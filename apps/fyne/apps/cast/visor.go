@@ -66,6 +66,21 @@ type Visor struct {
 	// sigue donde se dejó (reanudar.go); nil, no se ofrece.
 	AlDesdeInicio func()
 
+	// Capitulos son los de la descripción (marcas en la barra, anterior y siguiente);
+	// Tramo, el que se repite. AlCapitulo salta al anterior (−1) o al siguiente (1).
+	Capitulos  []Capitulo
+	Tramo      Tramo
+	AlCapitulo func(sentido int)
+	// AlMas abre «Más opciones»; nil, sin botón. MasActivo lo resalta: hay un tramo o un
+	// temporizador en marcha, que si no se ven no se sabe por qué se para el vídeo.
+	AlMas     func(disparador fyne.CanvasObject)
+	MasActivo bool
+	// AlCine entra y sale del modo cine (solo en ventana ancha); nil, sin botón.
+	AlCine func()
+	Cine   bool
+	// AlVolumen avisa de que se ha movido el volumen, para recordarlo.
+	AlVolumen func(float64)
+
 	// volumen es el del deslizador, de 0 a 1 (el reproductor no lo devuelve).
 	volumen float64
 
@@ -82,8 +97,14 @@ type Visor struct {
 	toque      *toque
 	raiz       *fyne.Container
 	tiempo     *canvas.Text
-	progreso   *ui.Deslizador
+	progreso   *progresoVisor
 	boton      *ui.BotonIcono
+	capitulo   *canvas.Text
+	// vecinos son los botones de capítulo anterior y siguiente (nil sin capítulos).
+	vecinos [2]*ui.BotonIcono
+	// frase es la caja de los subtítulos; encima, lo que tapa el cuadro («A continuación»).
+	frase  *fraseVisor
+	encima fyne.CanvasObject
 }
 
 // NuevoVisor crea el visor vacío (negro, con el póster si se le pone).
@@ -103,7 +124,8 @@ func NuevoVisor(v Vista) *Visor {
 	// como el clic sobre el <video> de la web).
 	x.toque = &toque{al: x.alternar}
 	x.toque.ExtendBaseWidget(x.toque)
-	x.raiz = container.New(&visorLayout{x: x}, x.fondo, x.imagen, x.toque, x.barraCaja)
+	x.frase = nuevaFrase()
+	x.raiz = container.New(&visorLayout{x: x}, x.fondo, x.imagen, x.toque, x.barraCaja, x.frase)
 	return x
 }
 
@@ -170,6 +192,15 @@ func (x *Visor) altoBarra() float32 {
 	return max(altoBarraVisor, x.ladoMando()+tema.Espacio(2))
 }
 
+// ponerVariante cambia de claro a oscuro: con el vídeo en pausa nadie más rehace los
+// mandos, y se quedaban con los colores de antes.
+func (x *Visor) ponerVariante(v tema.Variante) {
+	if x.v.Variante != v {
+		x.v.Variante = v
+		x.Rehacer()
+	}
+}
+
 // Rehacer vuelve a armar la barra de mandos con el estado del mando: se llama al
 // cambiar pausa, silencio o espectadores, y cada medio segundo para el tiempo.
 func (x *Visor) Rehacer() {
@@ -180,7 +211,7 @@ func (x *Visor) Rehacer() {
 	x.lineaBarra.Refresh()
 	ladoMando := x.ladoMando()
 	mando := func(icono iconos.Icono, rotulo string, al func(), activo bool) *ui.BotonIcono {
-		b := botonVisor(icono, rotulo, al, activo)
+		b := botonVisor(icono, rotulo, x.sinFoco(al), activo)
 		b.Lado = ladoMando
 		return b
 	}
@@ -190,15 +221,7 @@ func (x *Visor) Rehacer() {
 		glifoSil, rotuloSil = iconos.VozApagada, "player.unmute"
 	}
 	botonSilencio := mando(glifoSil, v.Traduce(rotuloSil), x.AlSilencio, x.AlSilencio != nil)
-	var volumen fyne.CanvasObject
-	if x.Mando != nil {
-		vol := ui.NuevoDeslizador(0, 1, x.volumen, func(f float64) {
-			x.volumen = f
-			x.Mando.Volumen(f)
-		}).Con(v.Traduce("player.volume"))
-		vol.Paso = 0.05
-		volumen = container.New(&anchoFijo{ancho: 5 * tema.Rem}, vol)
-	}
+	volumen := x.deslizadorVolumen()
 	if x.dosFilas() {
 		glifo, rotulo := iconos.Pausa, "player.pause"
 		if x.Mando.Pausado() {
@@ -206,42 +229,39 @@ func (x *Visor) Rehacer() {
 		}
 		x.boton = mando(glifo, v.Traduce(rotulo), x.Mando.Alternar, true)
 		d := x.Mando.Duracion()
-		x.progreso = ui.NuevoDeslizador(0, max(d.Seconds(), 0.001), x.Mando.Posicion().Seconds(), func(s float64) {
-			x.Mando.Buscar(time.Duration(s * float64(time.Second)))
-		}).Con(v.Traduce("player.seek"))
-		x.progreso.Paso = 5
+		x.progreso = nuevoProgreso(d, x.Mando.Posicion(), v.Traduce("player.seek"), x.Mando.Buscar)
+		x.progreso.capitulos, x.progreso.tramo = x.Capitulos, x.Tramo
 		x.tiempo = ui.Texto(x.textoTiempo(), tema.TextoXS, ui.Medio, tema.Color("text-muted", v.Variante))
 
-		izquierda := []fyne.CanvasObject{x.boton, botonSilencio}
+		izquierda := []fyne.CanvasObject{x.boton}
+		x.vecinos = [2]*ui.BotonIcono{}
+		var anchos []fyne.CanvasObject // lo que solo cabe en un reproductor ancho
+		if x.AlCapitulo != nil && len(x.Capitulos) > 0 {
+			for i, c := range []struct {
+				icono   iconos.Icono
+				clave   string
+				sentido int
+			}{{iconos.ChevronIzquierda, "player.previousChapter", -1}, {iconos.ChevronDerecha, "player.nextChapter", 1}} {
+				x.vecinos[i] = mando(c.icono, v.Traduce(c.clave), func() { x.AlCapitulo(c.sentido) }, true)
+				anchos = append(anchos, x.vecinos[i])
+			}
+			x.apagarVecinos()
+			izquierda = append(izquierda, anchos...)
+		}
+		izquierda = append(izquierda, botonSilencio)
 		if volumen != nil {
 			izquierda = append(izquierda, volumen)
+			anchos = append(anchos, volumen)
 		}
 		izquierda = append(izquierda, x.tiempo)
+		x.capitulo = nil
+		if len(x.Capitulos) > 0 {
+			x.capitulo = ui.Texto(x.tituloCapitulo(), tema.TextoXS, ui.Normal, tema.Color("text-muted", v.Variante))
+			izquierda = append(izquierda, x.capitulo)
+			anchos = append(anchos, x.capitulo)
+		}
 
-		var derecha []fyne.CanvasObject
-		if x.AlVelocidad != nil {
-			vel := x.Velocidad
-			if vel <= 0 {
-				vel = 1
-			}
-			etiquetaVel := i18n.FormatNumber(v.T.Locale(), vel) + "×"
-			var bVel *ui.Boton
-			bVel = ui.NuevoBoton(etiquetaVel, func() { x.AlVelocidad(bVel) }).Con(ui.Fantasma, ui.TallaSM)
-			bVel.Rotulo = v.Traduce("player.speedNow", i18n.Vars{"rate": etiquetaVel})
-			derecha = append(derecha, bVel)
-		}
-		if x.AlCalidad != nil {
-			var b *ui.BotonIcono
-			b = mando(iconos.Ajustes, v.Traduce("player.quality"), func() { x.AlCalidad(b) }, true)
-			derecha = append(derecha, b)
-		}
-		var pip fyne.CanvasObject
-		if x.AlPiP != nil {
-			pip = mando(iconos.ImagenEnImagen, v.Traduce("player.pip"), x.AlPiP, true)
-			derecha = append(derecha, pip)
-		}
-		derecha = append(derecha, mando(iconos.Maximizar, v.Traduce("player.fullscreen"), x.AlAmpliar, x.AlAmpliar != nil))
-
+		derecha, pip := x.mandosDerecha(mando)
 		hijos := make([]fyne.CanvasObject, 0, 1+len(izquierda)+len(derecha))
 		hijos = append(hijos, x.progreso)
 		hijos = append(hijos, izquierda...)
@@ -253,7 +273,9 @@ func (x *Visor) Rehacer() {
 			ladoMando:    ladoMando,
 			alto:         x.altoBarra(),
 			derecha:      len(derecha),
-			volumen:      volumen,
+			anchos:       anchos,
+			capitulo:     x.capitulo,
+			tituloCap:    x.tituloCapitulo,
 			tiempo:       x.tiempo,
 			pip:          pip,
 		}
@@ -277,6 +299,64 @@ func (x *Visor) Rehacer() {
 	x.raiz.Refresh()
 }
 
+// deslizadorVolumen es nil sin nada que suene.
+func (x *Visor) deslizadorVolumen() fyne.CanvasObject {
+	if x.Mando == nil {
+		return nil
+	}
+	vol := ui.NuevoDeslizador(0, 1, x.volumen, func(f float64) {
+		x.volumen = f
+		x.Mando.Volumen(f)
+		if x.AlVolumen != nil {
+			x.AlVolumen(f)
+		}
+	}).Con(x.v.Traduce("player.volume"))
+	vol.Paso = 0.05
+	return container.New(&anchoFijo{ancho: 5 * tema.Rem}, vol)
+}
+
+// mandosDerecha son los de la derecha de un vídeo; `pip`, el que se esconde si no cabe.
+func (x *Visor) mandosDerecha(mando func(iconos.Icono, string, func(), bool) *ui.BotonIcono) (derecha []fyne.CanvasObject, pip fyne.CanvasObject) {
+	v := x.v
+	if x.AlVelocidad != nil {
+		vel := x.Velocidad
+		if vel <= 0 {
+			vel = 1
+		}
+		etiquetaVel := i18n.FormatNumber(v.T.Locale(), vel) + "×"
+		var bVel *ui.Boton
+		bVel = ui.NuevoBoton(etiquetaVel, x.sinFoco(func() { x.AlVelocidad(bVel) })).Con(ui.Fantasma, ui.TallaSM)
+		bVel.Rotulo = v.Traduce("player.speedNow", i18n.Vars{"rate": etiquetaVel})
+		derecha = append(derecha, bVel)
+	}
+	if x.AlCalidad != nil {
+		var b *ui.BotonIcono
+		b = mando(iconos.Ajustes, v.Traduce("player.quality"), func() { x.AlCalidad(b) }, true)
+		derecha = append(derecha, b)
+	}
+	if x.AlMas != nil {
+		var b *ui.BotonIcono
+		b = mando(iconos.Puntos, v.Traduce("player.more"), func() { x.AlMas(b) }, true)
+		b.Pulsado = x.MasActivo
+		derecha = append(derecha, b)
+	}
+	if x.AlCine != nil {
+		rotulo := "player.cinema"
+		if x.Cine {
+			rotulo = "player.exitCinema"
+		}
+		b := mando(iconos.AjustarAncho, v.Traduce(rotulo), x.AlCine, true)
+		b.Pulsado = x.Cine
+		derecha = append(derecha, b)
+	}
+	if x.AlPiP != nil {
+		pip = mando(iconos.ImagenEnImagen, v.Traduce("player.pip"), x.AlPiP, true)
+		derecha = append(derecha, pip)
+	}
+	derecha = append(derecha, mando(iconos.Maximizar, v.Traduce("player.fullscreen"), x.AlAmpliar, x.AlAmpliar != nil))
+	return derecha, pip
+}
+
 // rehacerInicio pone o quita «Empezar desde el principio» (el botón de arriba a la
 // izquierda del Player de la web).
 func (x *Visor) rehacerInicio() {
@@ -284,7 +364,7 @@ func (x *Visor) rehacerInicio() {
 		x.raiz.Objects = sinObjeto(x.raiz.Objects, x.inicio)
 		x.inicio = nil
 	}
-	if x.AlDesdeInicio == nil || x.Mando == nil || x.Directo {
+	if x.AlDesdeInicio == nil || x.Mando == nil || x.Directo || x.encima != nil {
 		return
 	}
 	b := ui.NuevoBoton(x.v.Traduce("player.restart"), x.AlDesdeInicio)
@@ -342,7 +422,65 @@ func (x *Visor) Avanzar() {
 	x.tiempo.Refresh()
 	x.progreso.Valor = x.Mando.Posicion().Seconds()
 	x.progreso.Refresh()
+	x.apagarVecinos()
+	if x.capitulo != nil {
+		x.capitulo.Text = x.tituloCapitulo()
+	}
 	x.barra.Refresh()
+}
+
+// apagarVecinos deja inerte el botón de capítulo que no lleva a ninguna parte.
+func (x *Visor) apagarVecinos() {
+	for i, sentido := range []int{-1, 1} {
+		b := x.vecinos[i]
+		if b == nil {
+			continue
+		}
+		if _, hay := CapituloVecino(x.Capitulos, x.Mando.Posicion(), sentido); b.Inerte == hay {
+			b.Inerte = !hay
+			b.Refresh()
+		}
+	}
+}
+
+// tituloCapitulo es el del capítulo por el que va, o "" antes del primero.
+func (x *Visor) tituloCapitulo() string {
+	if x.Mando == nil {
+		return ""
+	}
+	if i := CapituloEn(x.Capitulos, x.Mando.Posicion()); i >= 0 {
+		return x.Capitulos[i].Titulo
+	}
+	return ""
+}
+
+// sinFoco suelta el foco antes de hacer `al`. Pulsar un mando le da el foco y Rehacer lo
+// sustituye por otro: las teclas del reproductor iban a un botón que ya no estaba.
+func (x *Visor) sinFoco(al func()) func() {
+	if al == nil {
+		return nil
+	}
+	return func() {
+		if c := fyne.CurrentApp().Driver().CanvasForObject(x.raiz); c != nil {
+			c.Unfocus()
+		}
+		al()
+	}
+}
+
+// Frase pone el subtítulo de ahora; "", ninguno.
+func (x *Visor) Frase(texto string) { x.frase.poner(texto) }
+
+// Encima tapa el cuadro con algo que se pulsa («A continuación»); nil lo quita.
+func (x *Visor) Encima(o fyne.CanvasObject) {
+	if x.encima != nil {
+		x.raiz.Objects = sinObjeto(x.raiz.Objects, x.encima)
+	}
+	x.encima = o
+	if o != nil {
+		x.raiz.Objects = append(x.raiz.Objects, o)
+	}
+	x.raiz.Refresh()
 }
 
 func (x *Visor) textoTiempo() string {
@@ -401,7 +539,7 @@ func (l *visorLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		radio := tema.Forma("radius-card")
 		// Por debajo de sm el vídeo va a sangre (`max-sm:*:rounded-none`); el resto
 		// conserva las esquinas de tarjeta, también al cambiar la forma abierto.
-		if x.v.Ventana > 0 && x.v.Ventana < ui.CorteSM {
+		if (x.v.Ventana > 0 && x.v.Ventana < ui.CorteSM) || x.Cine {
 			radio = 0
 		}
 		x.fondo.CornerRadius, x.imagen.CornerRadius = radio, radio
@@ -443,11 +581,16 @@ type barraVisor struct {
 	alto         float32
 	// derecha es cuántos de los últimos hijos van a la derecha.
 	derecha int
-	// volumen, tiempo y pip se ocultan por debajo de los cortes de contenedor de Player.tsx:
-	// @lg (32rem = 512 px), @sm (24rem = 384 px) y @xs (20rem = 320 px).
+	// volumen (en directo), anchos, tiempo y pip se ocultan por debajo de los cortes de
+	// contenedor de Player.tsx: @lg (32rem = 512 px), @sm (24rem = 384 px) y @xs (20rem =
+	// 320 px).
 	volumen fyne.CanvasObject
+	anchos  []fyne.CanvasObject
 	tiempo  *canvas.Text
 	pip     fyne.CanvasObject
+	// capitulo es el título del capítulo en curso, que se queda con lo que sobre.
+	capitulo  *canvas.Text
+	tituloCap func() string
 }
 
 // Cortes de contenedor de Player.tsx (`@lg`, `@sm`, `@xs`).
@@ -529,6 +672,16 @@ func (b *barraVisor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	p.Resize(fyne.NewSize(max(xt-2*margenBarra-x, 0), m.Height))
 }
 
+// siCabe enseña `o`, o lo esconde y lo quita de la fila.
+func siCabe(fila []fyne.CanvasObject, o fyne.CanvasObject, cabe bool) []fyne.CanvasObject {
+	if cabe {
+		o.Show()
+		return fila
+	}
+	o.Hide()
+	return sinObjeto(fila, o)
+}
+
 func (b *barraVisor) layoutDosFilas(objs []fyne.CanvasObject, t fyne.Size) {
 	// Fila 1: barra de progreso a todo el ancho (`px-2`).
 	prog := objs[0]
@@ -543,29 +696,14 @@ func (b *barraVisor) layoutDosFilas(objs []fyne.CanvasObject, t fyne.Size) {
 	derecha := resto[len(resto)-n:]
 	izquierda := resto[:len(resto)-n]
 
-	if b.volumen != nil {
-		if t.Width < anchoConVolumen {
-			b.volumen.Hide()
-			izquierda = sinObjeto(izquierda, b.volumen)
-		} else {
-			b.volumen.Show()
-		}
+	for _, o := range b.anchos {
+		izquierda = siCabe(izquierda, o, t.Width >= anchoConVolumen)
 	}
 	if b.tiempo != nil {
-		if t.Width < anchoConTiempo {
-			b.tiempo.Hide()
-			izquierda = sinObjeto(izquierda, b.tiempo)
-		} else {
-			b.tiempo.Show()
-		}
+		izquierda = siCabe(izquierda, b.tiempo, t.Width >= anchoConTiempo)
 	}
 	if b.pip != nil {
-		if t.Width < anchoConPiP {
-			b.pip.Hide()
-			derecha = sinObjeto(derecha, b.pip)
-		} else {
-			b.pip.Show()
-		}
+		derecha = siCabe(derecha, b.pip, t.Width >= anchoConPiP)
 	}
 
 	yFila := b.altoProgreso + tema.Espacio(1)
@@ -606,6 +744,16 @@ func (b *barraVisor) layoutDosFilas(objs []fyne.CanvasObject, t fyne.Size) {
 
 	x := margenBarra
 	for _, o := range izquierda {
+		if b.capitulo != nil && o == b.capitulo {
+			sitio := xd - 2*huecoBarra - tema.Espacio(1) - x
+			if sitio < 3*tema.Rem {
+				b.capitulo.Hide()
+				continue
+			}
+			ui.Truncar(b.capitulo, b.tituloCap(), tema.TextoXS, ui.Normal, sitio)
+			ui.ColocarTexto(b.capitulo, tema.TextoXS, x+tema.Espacio(1), yFila+(hFila-tema.TextoXS.Linea)/2)
+			continue
+		}
 		m := medir(o)
 		if b.tiempo != nil && o == b.tiempo && x+m.Width > xd-huecoBarra {
 			b.tiempo.Hide()

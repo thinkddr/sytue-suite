@@ -24,6 +24,8 @@ type FirmaPreparada struct {
 	HuecoFin     int
 	Atributos    []byte
 	Certificados []byte
+	// ExigeSello: el campo en que se firma pide sello de tiempo; sin él no se completa.
+	ExigeSello bool
 	// Reserva es el en_curso_hasta que puso TomarFirmaPreparada: soltar solo quita
 	// ESA reserva, no la de otra vuelta que la tomara al caducar la primera.
 	Reserva time.Time
@@ -60,10 +62,10 @@ func (s *Store) GuardarFirmaPreparada(ctx context.Context, f FirmaPreparada, max
 		}
 		return tx.QueryRow(ctx, `
 			INSERT INTO pdf_firmas_preparadas
-			    (tenant, sujeto, caduca, huella, hueco_inicio, hueco_fin, atributos, certificados)
-			VALUES (current_setting('app.tenant', true), $1, $2, $3, $4, $5, $6, $7)
+			    (tenant, sujeto, caduca, huella, hueco_inicio, hueco_fin, atributos, certificados, exige_sello)
+			VALUES (current_setting('app.tenant', true), $1, $2, $3, $4, $5, $6, $7, $8)
 			RETURNING id::text`,
-			f.Sujeto, f.Caduca, f.Huella, f.HuecoInicio, f.HuecoFin, f.Atributos, f.Certificados,
+			f.Sujeto, f.Caduca, f.Huella, f.HuecoInicio, f.HuecoFin, f.Atributos, f.Certificados, f.ExigeSello,
 		).Scan(&id)
 	})
 	if err != nil && !errors.Is(err, ErrDemasiadasFirmas) {
@@ -84,9 +86,9 @@ func (s *Store) TomarFirmaPreparada(ctx context.Context, id, sujeto string, plaz
 			SET en_curso_hasta = now() + make_interval(secs => $3)
 			WHERE id = $1::uuid AND sujeto = $2 AND caduca > now()
 			  AND (en_curso_hasta IS NULL OR en_curso_hasta < now())
-			RETURNING caduca, huella, hueco_inicio, hueco_fin, atributos, certificados, en_curso_hasta`,
+			RETURNING caduca, huella, hueco_inicio, hueco_fin, atributos, certificados, exige_sello, en_curso_hasta`,
 			id, sujeto, plazo.Seconds(),
-		).Scan(&f.Caduca, &f.Huella, &f.HuecoInicio, &f.HuecoFin, &f.Atributos, &f.Certificados, &f.Reserva)
+		).Scan(&f.Caduca, &f.Huella, &f.HuecoInicio, &f.HuecoFin, &f.Atributos, &f.Certificados, &f.ExigeSello, &f.Reserva)
 	})
 	if isNoRows(err) {
 		return FirmaPreparada{}, ErrFirmaNoDisponible

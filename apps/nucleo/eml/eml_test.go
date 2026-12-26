@@ -370,3 +370,16 @@ func TestLeerContentTypeConParametroRepetido(t *testing.T) {
 		t.Fatalf("texto plano inesperado: %q", m.Texto)
 	}
 }
+
+// Con el buzón en la bóveda, la baja la lee el dispositivo de estas cabeceras. Un enlace
+// http en claro no cuenta como método.
+func TestLeerTraeLaBaja(t *testing.T) {
+	const raw = "List-Unsubscribe: <http://lista.example/u>, <https://lista.example/u?id=1>, <mailto:baja@lista.example?subject=fuera>\r\nSubject: x\r\n\r\nhola\r\n"
+	want := Unsubscribe{HTTPS: "https://lista.example/u?id=1", Mailto: "baja@lista.example", MailtoSubject: "fuera"}
+	if m, err := Leer(strings.NewReader(raw)); err != nil || m.Baja != want {
+		t.Errorf("%+v %v", m.Baja, err)
+	}
+	if m, err := Leer(strings.NewReader("Subject: x\r\n\r\nhola\r\n")); err != nil || m.Baja.Has() {
+		t.Errorf("sin cabecera: %+v %v", m.Baja, err)
+	}
+}

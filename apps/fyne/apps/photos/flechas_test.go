@@ -23,7 +23,7 @@ func TestLasFlechasRecorrenLaGaleria(t *testing.T) {
 	scroll := container.NewVScroll(container.NewStack())
 	v.Desplaza = scroll
 	var meses [][]fyne.CanvasObject
-	grupos := PorMes(fotos, v.T)
+	grupos := Agrupar(fotos, AgruparMes, v.T)
 	if len(grupos) < 2 {
 		t.Fatalf("las fotos de prueba caen en %d meses; hacen falta dos", len(grupos))
 	}

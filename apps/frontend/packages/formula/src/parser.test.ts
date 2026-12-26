@@ -22,11 +22,11 @@ test('ECMA-376: la negación unaria liga más que ^ (-2^2 = 4)', () => {
   expect(b.left.kind).toBe('unary');
 });
 
-test('^ es asociativo por la derecha', () => {
+test('^ asocia por la izquierda, como en Excel (2^3^2 = 64)', () => {
   const b = bin(parseFormula('=2^3^2'));
   expect(b.op).toBe('^');
-  expect(b.left).toEqual({ kind: 'num', value: 2 });
-  expect(bin(b.right).op).toBe('^');
+  expect(bin(b.left).op).toBe('^');
+  expect(b.right).toEqual({ kind: 'num', value: 2 });
 });
 
 test('porcentaje postfijo', () => {

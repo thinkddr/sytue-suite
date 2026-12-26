@@ -228,7 +228,7 @@ func elementosDelMenu(w fyne.Window) []string {
 }
 
 // TestElMasDeLaFilaMueveUnCuadernoSinAbrirlo: el «…» de la fila de un cuaderno que NO
-// está abierto ofrece lo mismo que la web —nuevo dentro, mover, ajustes— y «Mover
+// está abierto ofrece lo mismo que la web —nuevo dentro, mover, duplicar, ajustes— y «Mover
 // cuaderno a…» manda el PUT sin pasar por abrirlo. VISTO EN ROJO con los dos botones
 // de antes: la fila no tenía «…» ni menú.
 func TestElMasDeLaFilaMueveUnCuadernoSinAbrirlo(t *testing.T) {
@@ -242,7 +242,7 @@ func TestElMasDeLaFilaMueveUnCuadernoSinAbrirlo(t *testing.T) {
 	_, mas := masDeFila(t, p, "hijo")
 	test.Tap(mas)
 	tr := p.tr.T
-	quiero := []string{tr("notebook.newChild", nil), tr("notebook.moveTo", nil), tr("notebook.settings", nil)}
+	quiero := []string{tr("notebook.newChild", nil), tr("notebook.moveTo", nil), tr("notebook.duplicate", nil), tr("notebook.favourite", nil), tr("notebook.settings", nil)}
 	if got := elementosDelMenu(w); !slices.Equal(got, quiero) {
 		t.Fatalf("el «…» de la fila ofrece %q; quiero %q", got, quiero)
 	}

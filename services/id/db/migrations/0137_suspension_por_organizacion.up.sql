@@ -1,0 +1,18 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2026 Daniel Delgado Ramos
+--
+-- SUSPENDER A ALGUIEN SOLO EN UNA ORGANIZACIÓN (dueño, 2026-12-22).
+--
+-- `users.status` es de la cuenta entera. El directorio de una empresa que desactivaba
+-- a alguien por SCIM (`active: false`, que es como dan de baja Okta y Entra) le cerraba
+-- también las demás organizaciones y su cuenta personal, y nadie de ellas lo había
+-- pedido. Con esta marca, a quien pertenece a otra organización solo se le corta esta.
+--
+-- Es una marca en la membresía y no quitarla: rol, grupos, buzón, contraseñas de
+-- aplicación y lo que guarda en cada servicio se quedan como están, y reactivar lo
+-- devuelve. Quien decide accesos trata a la suspendida como si no fuera miembro
+-- (store/suspension_de_membresia.go); quien administra la sigue viendo.
+--
+-- El disparador `memberships_call_identity` (0117) ya cubre los UPDATE: suspender y
+-- reactivar mueven la valla de las llamadas de documentos de esa organización.
+ALTER TABLE memberships ADD COLUMN suspended_at timestamptz;

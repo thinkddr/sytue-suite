@@ -85,7 +85,7 @@ export const it: AppCatalog<typeof en> = {
   'denied.title': 'Non hai il permesso',
   'demo.denied':
     'Non hai il permesso di vedere questi dati. Chiedi l’accesso all’amministrazione dell’organizzazione.',
-  'demo.loadError': 'Impossibile caricare i dati ({error}). Riprova tra qualche secondo.',
+  'demo.loadError': 'Impossibile caricare i dati. {error}',
   'demo.banner':
     'Modalità dimostrativa — i dati sono di esempio. Le modifiche non vengono salvate finché il control plane non è collegato.',
 
@@ -117,7 +117,9 @@ export const it: AppCatalog<typeof en> = {
   'metric.compute_gb_hours.label': 'Calcolo delle app',
   'metric.compute_gb_hours.hint': 'Memoria delle tue app per le ore in cui sono in esecuzione.',
   'metric.storage_gb.label': 'Archiviazione',
-  'metric.storage_gb.hint': 'Spazio occupato dai file dei tuoi progetti.',
+  'metric.storage_gb.hint':
+    'Spazio occupato dai file dei tuoi progetti. 10 GB conservati per tutto il mese sono 10 GB·mese.',
+  'metric.storage_gb.unit': 'GB·mese',
   'pricing.included': 'Include {parts}; l’eccedenza si paga a unità.',
   'pricing.includedPart': '{quantity} {unit} di {label}',
 
@@ -140,7 +142,6 @@ export const it: AppCatalog<typeof en> = {
   'service.managed.app': 'App open source',
   'service.status.running': 'in esecuzione',
   'service.status.provisioning': 'in provisioning',
-  'service.status.paused': 'in pausa',
 
   'projects.subtitle':
     'Collega un repository e vai in produzione in pochi secondi. Sovranità 100 % UE.',
@@ -214,9 +215,6 @@ export const it: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Il tuo progetto è creato',
   'projects.hook.ready.desc':
     'Verrà pubblicato da solo a ogni push, non appena dici al tuo provider Git dove inviarli.',
-  'projects.hook.once': 'Copia il segreto ora: non possiamo mostrartelo di nuovo',
-  'projects.hook.once.desc':
-    'È ciò che dimostra che un push arriva davvero dal tuo repository. Lo conserviamo cifrato e non viene mostrato una seconda volta. Se lo perdi, puoi generarne un altro dalle impostazioni del progetto.',
   'projects.hook.url': 'Indirizzo da avvisare',
   'projects.hook.secret': 'Segreto di firma',
   'projects.hook.next': 'Cosa fare ora',
@@ -261,8 +259,6 @@ export const it: AppCatalog<typeof en> = {
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
 
-  'deployments.subtitle':
-    'Ogni push su {project} crea una preview; pubblica o torna indietro con un clic.',
   'deployments.redeploy': 'Rilancia il deploy',
   'deployments.tab.all': 'Tutti ({count})',
   'deployments.tab.production': 'Produzione ({count})',
@@ -347,7 +343,7 @@ export const it: AppCatalog<typeof en> = {
     '{host} smetterà di servire traffico in questo progetto e il suo certificato TLS sarà revocato. L’operazione non è reversibile.',
 
   'env.subtitle':
-    'Vengono iniettate nei deployment; i segreti sono cifrati in Secret Manager e non toccano mai il repository.',
+    'Vengono iniettate nei deployment; i segreti sono cifrati e non toccano mai il repository.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -407,9 +403,8 @@ export const it: AppCatalog<typeof en> = {
   // ---- Sytue DB Studio ----
   'db.provision.title': 'Questo progetto non ha ancora un database',
   'db.provision.desc':
-    'Creiamo un Postgres 16 gestito con backup automatici e API REST. Resta nell’UE e si collega da solo alla tua applicazione.',
+    'Creiamo un Postgres 18 gestito con backup automatici e API REST. Resta nell’UE e si collega da solo alla tua applicazione.',
   'db.provision.cta': 'Crea il database',
-  'db.provision.started': 'Creazione del database…',
   'db.provision.fail': 'Impossibile creare il database',
   'db.backup.download': 'Scarica',
   'db.backup.download.aria': 'Scarica la copia {backup}',
@@ -427,13 +422,10 @@ export const it: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Non è stato possibile salvare l’orario',
   'db.drop.title': 'Eliminare questo database',
   'db.drop.desc': 'Il volume se ne va con lui: tabelle, righe e i backup già fatti.',
-  'db.drop.action': 'Elimina database',
   'db.drop.fail': 'Non è stato possibile eliminare il database',
-  'db.drop.confirm.title': 'Eliminare il database?',
   'db.drop.confirm.body':
     'Si perde tutto ciò che contiene e qualsiasi app che punta a lui smette subito di funzionare. Non sarà nemmeno possibile ripristinare un backup.',
-  'db.drop.confirm.action': 'Elimina definitivamente',
-  'db.subtitle': 'Postgres 16 gestito con API REST automatica — dati, SQL e credenziali.',
+  'db.subtitle': 'Postgres 18 gestito con API REST automatica — dati, SQL e credenziali.',
   'db.tab.tables': 'Tabelle',
   'db.tab.sql': 'Editor SQL',
   'db.tab.api': 'API e credenziali',
@@ -484,16 +476,12 @@ export const it: AppCatalog<typeof en> = {
   'db.api.desc':
     'Ogni tabella esposta genera endpoint REST in automatico. Le credenziali vengono iniettate nei deploy del progetto senza altra configurazione.',
   'db.api.restUrl': 'URL dell’endpoint REST',
-  'db.api.anonKey': 'Chiave anon (pubblica)',
-  'db.api.serviceKey': 'Chiave service (server)',
   'db.api.reveal': 'Mostra',
   'db.api.reveal.fail': 'Impossibile ottenere la stringa di connessione.',
   'db.api.reveal.forbidden':
     'La password si vede solo con permessi di proprietà o di amministrazione.',
   'db.api.connectionString': 'Stringa di connessione',
   'db.api.examples': 'Esempi d’uso',
-  'db.api.secretsNote':
-    'Le chiavi vere stanno in Variabili d’ambiente (Scaleway Secret Manager). Non finiscono mai nel repository.',
 
   'db.restore.action': 'Ripristina',
   'db.restore.loadFail': 'Impossibile caricare i backup',
@@ -517,7 +505,6 @@ export const it: AppCatalog<typeof en> = {
   'storage.access': 'Accesso compatibile S3',
   'storage.injected': 'iniettato nel progetto',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Access key',
   'storage.empty.title': 'Bucket vuoto',
   'storage.empty.desc':
     'Ancora nessun oggetto. Caricali con l’API compatibile S3 usando l’endpoint e la chiave di accesso qui sopra.',
@@ -527,15 +514,11 @@ export const it: AppCatalog<typeof en> = {
   'storage.caption': 'Oggetti del bucket',
   'storage.col.actions': 'Azioni',
   'storage.justNow': 'proprio ora',
-  'storage.upload.title': 'Carica un file',
   'storage.upload.prefix': 'Cartella (facoltativa)',
   'storage.upload.file': 'File',
   'storage.upload.limit':
     'Fino a 25 MB per file da qui. Per file più grandi, usa le credenziali S3 qui sopra.',
   'storage.upload.done': '{key} caricato',
-  'storage.upload.fail': 'Non è stato possibile caricare il file',
-  'storage.upload.tooLarge':
-    'Questo file supera i 25 MB. Caricalo con le credenziali S3 qui sopra.',
   'storage.download': 'Scarica',
   'storage.download.aria': 'Scarica {key}',
   'storage.download.fail': 'Non è stato possibile creare il link di download',
@@ -570,7 +553,6 @@ export const it: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Una delle immagini già costruite dal tuo progetto.',
   'functions.field.command': 'Comando di avvio',
   'functions.field.command.hint': 'Facoltativo: solo se l’immagine non parte da sola.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Non c’è ancora nulla di costruito',
   'functions.noImages.desc':
     'Una funzione esegue codice già costruito. Fai un deployment di questo progetto e la sua immagine comparirà qui.',
@@ -610,7 +592,6 @@ export const it: AppCatalog<typeof en> = {
   'tasks.job.created': 'Lavoro {name} avviato',
   'tasks.job.created.desc': 'Si esegue una volta e poi si ferma da solo.',
   'tasks.run.action': 'Esegui ora',
-  'tasks.run.aria': 'Esegui {name} ora',
   'tasks.run.done': '{name} avviata',
   'tasks.run.done.desc':
     'Viene eseguita con la stessa immagine e lo stesso comando dell’esecuzione programmata. Guarda «Registro» per l’output.',
@@ -663,8 +644,6 @@ export const it: AppCatalog<typeof en> = {
   'tasks.confirm.body':
     '{name} smette di essere eseguita da adesso. Ciò che è già stato eseguito non viene annullato.',
 
-  'copy.manage': 'Gestisci',
-  'copy.manageLabel': 'Gestisci {label} in Variabili e segreti',
   'copy.copy': 'Copia',
 
   'billing.subtitle':
@@ -1202,7 +1181,6 @@ export const it: AppCatalog<typeof en> = {
   'runtime.port': 'Porta',
   'runtime.port.help':
     'Dove ascolta la tua app. Te la passiamo anche nella variabile PORT: se la rispetti non devi toccare nulla.',
-  'runtime.port.use': 'Usa la porta tipica di {framework} ({port})',
   'runtime.healthPath': 'Percorso di salute',
   'runtime.healthPath.help':
     'Lo sondano readiness e liveness. Deve rispondere 2xx senza autenticazione.',
@@ -1643,4 +1621,237 @@ export const it: AppCatalog<typeof en> = {
   'projects.sort.recent': 'Più recenti prima',
   'projects.sort.name': 'Nome (A–Z)',
   'projects.sort.paused': 'In pausa prima ({count})',
+  'analytics.compare': 'Rispetto ai {days} giorni precedenti.',
+  'analytics.compare.none':
+    'Nessun confronto: non ci sono ancora {days} giorni precedenti misurati.',
+  'build.error.dir': 'Un percorso relativo, senza «/» iniziale né «..».',
+  'build.title': 'Impostazioni di compilazione',
+  'db.explain': 'Spiega',
+  'db.explain.invalid':
+    'Si può spiegare una sola istruzione: SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES o WITH.',
+  'db.explain.note': 'È una stima del database: la query non è stata eseguita.',
+  'db.explain.title': 'Piano di esecuzione',
+  'db.explain.unavailable': 'Il piano di esecuzione non è disponibile in questo momento.',
+  'db.saved.clear': 'Svuota',
+  'db.saved.clear.confirm': 'Sì, elimina la cronologia e le query salvate',
+  'db.saved.empty': 'Ancora nessuna query.',
+  'db.saved.fail': 'Non si può salvare: è troppo lunga o ce ne sono già 50 salvate.',
+  'db.saved.list': 'Salvate',
+  'db.saved.name': 'Salva quella dell’editor come',
+  'db.saved.privacy':
+    'Restano solo in questo browser e si cancellano quando esci. Una query può contenere dati personali; i risultati non vengono mai salvati.',
+  'db.saved.recent': 'Ultime eseguite',
+  'db.saved.secret': 'Non salvata: sembra contenere una password o una stringa di connessione.',
+  'db.saved.title': 'Le mie query',
+  'db.sql.download.note': 'Scarica le righe mostrate:',
+  'db.types.copied': 'Tipi copiati',
+  'db.types.desc':
+    'Le tabelle e le colonne attuali, perché il tuo editor le conosca. Copiali di nuovo quando cambia lo schema.',
+  'db.types.title': 'Tipi TypeScript',
+  'deployments.changes.in': 'Commit in più rispetto all’altra versione: {count}',
+  'deployments.changes.none': 'Non ci sono commit diversi tra le due.',
+  'deployments.changes.note': 'Sono i commit mandati in deploy, non tutti quelli del repository.',
+  'deployments.changes.out':
+    'È stata ripristinata una versione precedente. Commit che non sono più online: {count}',
+  'deployments.changes.repo': 'Vedi il confronto completo nel repository',
+  'deployments.changes.title': 'Cosa è cambiato in produzione',
+  'deployments.changes.with': 'Confronta con',
+  'deployments.finished.error': '{sha} non è riuscito',
+  'deployments.finished.ok': '{sha} è pronto',
+  'deployments.live': 'Questo elenco si aggiorna da solo finché c’è qualcosa in compilazione.',
+  'deployments.live.fail': 'Non è stato possibile aggiornare l’elenco. Si riproverà.',
+  'deployments.notify.denied': 'Il browser blocca le notifiche di questa pagina.',
+  'deployments.notify.on': 'Avvisami alla fine',
+  'deployments.notify.waiting': 'Ti avviseremo alla fine, finché questa scheda resta visibile.',
+  'deployments.retry.aria': 'Riprova il deploy di {sha}',
+  'env.compare.add': 'Aggiungi {key}',
+  'env.compare.missing': 'Mancano in questo progetto: {count}',
+  'env.compare.none': 'Non ne manca nessuna.',
+  'env.compare.paste': 'Un .env.example incollato',
+  'env.compare.paste.help': 'Si leggono solo i nomi, e non escono da questo browser.',
+  'env.compare.project': 'Confronta con',
+  'env.compare.title': 'Quali variabili mancano',
+  'invoice.planFee': 'Canone del piano',
+  'invoice.print': 'Stampa',
+  'invoice.print.note':
+    'Dettaglio dei consumi del periodo. Non contiene dati fiscali e non sostituisce la fattura.',
+  'invoice.ref': 'Riferimento',
+  'invoice.status.issued': 'Emessa',
+  'logs.older': 'Carica le precedenti',
+  'logs.range.invalid': 'La fine deve essere successiva all’inizio.',
+  'monitoring.alerts.edit.note':
+    'Riguarda tutta l’organizzazione. Se inserisci un nuovo indirizzo e-mail, gli manderemo un link di conferma.',
+  'name.help': 'Cambia solo il nome visibile. L’indirizzo resta {slug}.',
+  'name.title': 'Nome del progetto',
+  'rules.paste': 'Incolla un _redirects',
+  'rules.paste.add': 'Aggiungi al modulo ({count})',
+  'rules.paste.bad.code': 'codice non ammesso (301, 302, 307 o 308)',
+  'rules.paste.bad.format': 'non ha la forma «origine destinazione codice»',
+  'rules.paste.bad.limit': 'ci sono già {max} regole, il massimo',
+  'rules.paste.bad.repeated': 'c’è già una regola con questa origine',
+  'rules.paste.bad.wildcard':
+    'qui «*» conserva sempre il resto del percorso: la destinazione deve finire con :splat',
+  'rules.paste.help':
+    'Una regola per riga. Quelle che hai già non cambiano, e nulla si applica finché non salvi.',
+  'rules.paste.preview': 'Verranno aggiunte',
+  'rules.paste.skipped': 'Queste righe non vengono aggiunte',
+  'rules.security': 'Intestazioni di sicurezza',
+  'rules.security.help':
+    'Aggiunge HSTS, nosniff, X-Frame-Options e Referrer-Policy se mancano. Controllale e salva.',
+  'runtime.autoscale': 'Scalabilità automatica',
+  'runtime.autoscale.cost':
+    'Costo massimo di listino, con il tetto ({count}) attivo per tutto il mese: {cost}, IVA esclusa.',
+  'runtime.autoscale.cpu': 'Obiettivo di CPU (%)',
+  'runtime.autoscale.cpu.help': 'Oltre questo uso medio si aggiungono istanze. Vuoto = {cpu}.',
+  'runtime.autoscale.error.cpu': 'Tra {min} e {max}.',
+  'runtime.autoscale.error.max': 'Non può essere inferiore al numero di istanze ({count}).',
+  'runtime.autoscale.max': 'Massimo di istanze',
+  'runtime.autoscale.max.help':
+    'Fin dove può crescere da sola. Vuoto = automatico, cinque volte le istanze.',
+  'storage.folder.empty': 'Questa cartella è vuota',
+  'storage.open': 'Apri {name}',
+  'storage.path': 'Cartelle',
+  'storage.replace.action': 'Sostituisci',
+  'storage.replace.body':
+    'Esistono già qui e verranno sostituiti: {names}. Il bucket non conserva versioni.',
+  'storage.search': 'Cerca in questa cartella',
+  'storage.search.empty': 'Nessun risultato in questa cartella.',
+  'storage.upload.doneMany': 'File caricati: {count}',
+  'storage.upload.empty': 'È vuoto oppure è una cartella.',
+  'storage.upload.failed': 'Non caricati',
+  'storage.upload.many': 'Carica file (sceglili o trascinali qui)',
+  'storage.upload.progress': 'Caricamento: {done} di {total}',
+  'tokens.expired': 'scaduto il {date}',
+  'tokens.expires': 'scade il {date}',
+  'tokens.expiry.never': 'non scade',
+  'tokens.field.expiry': 'Scadenza',
+  'tokens.field.project.help': 'Se ne scegli uno, il token non può toccare nessun altro.',
+  'tokens.onlyProject': 'solo {project}',
+  'usage.csv.unit': 'Unità',
+  'usage.forecast': 'Previsione a fine mese',
+  'usage.forecast.line': '{amount} {unit} previsti · {included} inclusi',
+  'usage.forecast.noLimit': 'Nessun limite di spesa: impostalo in Fatturazione',
+  'usage.forecast.note':
+    'Stima IVA esclusa al ritmo del mese in corso (giorni completi: {days} su {total}). Conta il canone e ciò che il piano include.',
+  'usage.forecast.over': 'Supererebbe il limite di {limit}',
+  'usage.forecast.soon': 'Non ci sono ancora dati sufficienti per prevedere il mese.',
+  'usage.forecast.within': 'Entro il limite di {limit}',
+  'service.status.failed': 'con problemi',
+  'service.status.deleting': 'in eliminazione',
+  'storage.truncated':
+    'Ce ne sono più di {count}: scrivi come inizia il nome per trovare gli altri.',
+  'db.sql.truncated': 'Ci sono altre righe: sono mostrate solo le prime.',
+  'db.sql.timedOut': 'La query richiedeva troppo tempo ed è stata interrotta.',
+  'error.invalid_state':
+    'Non si può fare nello stato attuale. Ricarica la pagina per vedere cosa è cambiato.',
+  'error.domain_taken': 'Quel dominio è già usato da un altro progetto.',
+  'error.public_rest_taken':
+    'Questo progetto pubblica già un altro database allo stesso indirizzo. Prima bisogna smettere di pubblicarlo.',
+  'error.deploy_frozen': 'La produzione è congelata. Scongelala in «Deployment».',
+  'env.scopeField.help.allSecret':
+    'Un segreto per tutto arriva solo in produzione. Perché lo abbiano le preview, aggiungine un altro con la stessa chiave solo per loro.',
+  'person.apiToken': 'Token API',
+  'audit.action.deploy.create': 'Ha distribuito',
+  'audit.action.deploy.rollback': 'È tornato a una versione precedente',
+  'audit.action.env.set': 'Ha salvato una variabile',
+  'audit.action.env.delete': 'Ha eliminato una variabile',
+  'audit.action.env.export': 'Ha scaricato tutte le variabili',
+  'audit.action.exec.open': 'Ha aperto un terminale nell’app',
+  'audit.action.db.query': 'Ha eseguito una query SQL',
+  'audit.action.db.credentials.reveal': 'Ha visto la password del database',
+  'audit.action.service.provision': 'Ha creato un servizio',
+  'audit.action.service.delete': 'Ha eliminato un servizio e i suoi dati',
+  'audit.action.storage.delete': 'Ha eliminato un file',
+  'audit.action.project.update': 'Ha cambiato le impostazioni di un progetto',
+  'audit.action.domain.add': 'Ha aggiunto un dominio',
+  'audit.action.member.invite': 'Ha inviato un invito',
+  'audit.action.deploy.freeze': 'Ha congelato la produzione',
+  'storage.provision.title': 'Questo progetto non ha ancora uno spazio di archiviazione',
+  'storage.provision.desc':
+    'Creiamo un bucket compatibile con S3 per i file della tua applicazione. Resta nell’UE e si collega da solo.',
+  'storage.provision.cta': 'Crea lo spazio di archiviazione',
+  'storage.provision.fail': 'Impossibile creare lo spazio di archiviazione',
+  'storage.drop.title': 'Eliminare questo spazio di archiviazione',
+  'storage.drop.desc': 'Vengono eliminati il bucket e tutti i suoi file.',
+  'storage.drop.fail': 'Non è stato possibile eliminare lo spazio di archiviazione',
+  'storage.drop.confirm.body':
+    'Si perdono tutti i file e qualsiasi app che li usa smette subito di trovarli.',
+  'service.preparing':
+    'Di solito ci vogliono un paio di minuti. Questa pagina si aggiorna da sola.',
+  'db.noTables.title': 'Ancora nessuna tabella',
+  'db.noTables.desc': 'Creale dall’editor SQL o con le migrazioni della tua applicazione.',
+  'members.tokensRevoked': 'I token API creati da questa persona smettono di funzionare.',
+  'deployments.subtitle':
+    'Ogni push sul ramo principale viene pubblicato e ogni PR ha la sua preview.',
+  'audit.action.deploy.unfreeze': 'Ha scongelato la produzione',
+  'audit.action.deploy.cancel': 'Ha annullato un deployment',
+  'audit.action.deploy.promote_preview': 'Ha promosso una preview in produzione',
+  'audit.action.deploy.blocked_frozen': 'Deployment bloccato: produzione congelata',
+  'audit.action.app.restart': 'Ha riavviato l’app',
+  'audit.action.alert.create': 'Ha creato un avviso',
+  'audit.action.alert.update': 'Ha cambiato un avviso',
+  'audit.action.alert.delete': 'Ha eliminato un avviso',
+  'audit.action.uptime.create': 'Ha creato un controllo di uptime',
+  'audit.action.uptime.update': 'Ha cambiato un controllo di uptime',
+  'audit.action.uptime.delete': 'Ha eliminato un controllo di uptime',
+  'audit.action.domain.verify': 'Ha verificato un dominio',
+  'audit.action.db.explain': 'Ha analizzato una query SQL',
+  'audit.action.exec.close': 'Ha chiuso un terminale',
+  'audit.action.member.invitation.accept': 'Ha accettato un invito',
+  'audit.action.member.invitation.revoke': 'Ha ritirato un invito',
+  'audit.action.org.update': 'Ha cambiato le impostazioni dell’organizzazione',
+  'audit.action.project.clone': 'Ha duplicato un progetto',
+  'audit.action.project.create_from_template': 'Ha creato un progetto da un modello',
+  'audit.action.project.preview_protection.enable': 'Ha protetto le preview con password',
+  'audit.action.project.preview_protection.disable': 'Ha tolto la password dalle preview',
+  'audit.action.project.webhook_secret.rotate': 'Ha rinnovato il segreto di firma del webhook',
+  'audit.action.service.backup': 'Ha fatto un backup',
+  'audit.action.service.backup.download': 'Ha scaricato un backup',
+  'audit.action.service.run': 'Ha avviato un’attività a mano',
+  'audit.action.service.update': 'Ha cambiato un servizio',
+  'audit.action.storage.presign': 'Ha chiesto un link a un file',
+  'spend.belowPlan':
+    'Deve essere almeno il canone del tuo piano ({base}): con meno non si potrebbe distribuire nulla.',
+  'projects.hook.once': 'Copia il segreto di firma',
+  'projects.hook.once.desc':
+    'Dimostra che un push arriva davvero dal tuo repository. Lo conserviamo cifrato, e chi amministra l’organizzazione lo trova anche nelle impostazioni del progetto.',
+  'db.api.signNote':
+    "Senza firma, questa API restituisce solo ciò che pubblichi con GRANT SELECT … TO web_anon. Nella tua applicazione non devi fare nulla: @sytue/cloud firma ogni richiesta con la chiave che l'applicazione riceve al deploy (PGRST_JWT).",
+  'db.api.internalNote': 'Questo indirizzo risponde solo ai tuoi deploy, non a Internet.',
+  'source.github.title': 'Connessione a GitHub',
+  'source.github.desc':
+    'Collegalo per clonare un repository privato e lasciare il link della preview in ogni pull request. GitHub ti chiede a quali repository può arrivare Sytue DevX; il loro codice viene solo letto.',
+  'source.github.on':
+    'Collegato: il codice si legge con l’applicazione di GitHub e ogni pull request riceve il link della sua preview.',
+  'source.github.connect': 'Collega GitHub',
+  'source.github.disconnect': 'Scollega',
+  'source.github.off': 'GitHub scollegato',
+  'source.github.off.desc':
+    'Se il repository è privato, i prossimi deployment non potranno clonarlo.',
+  'source.github.fail': 'Non è stato possibile cambiare la connessione a GitHub',
+  'source.github.pending':
+    'Richiesta inviata. Quando sarà approvata in quell’organizzazione di GitHub, premi di nuovo «Collega GitHub».',
+  'source.github.denied': 'Non è stato collegato nulla: non hai dato il permesso su GitHub.',
+  'source.github.unreachable':
+    'Non collegato: il tuo account GitHub o l’applicazione di Sytue DevX non arriva a questo repository.',
+  'source.github.failed':
+    'Non collegato: GitHub non ha risposto o l’autorizzazione è scaduta. Riprova.',
+  'source.github.again':
+    'Se hai appena dato accesso a un repository su GitHub, premi di nuovo «Collega GitHub» nelle impostazioni del suo progetto.',
+  'tplw.back.denied': 'Non è stato creato nulla: non hai dato il permesso su Sytue Git.',
+  'tplw.back.failed':
+    'Non è stato possibile creare il progetto. Controlla se il repository è già nel tuo account Sytue Git: se c’è, ricomincia con quel codice.',
+  'db.public.open': 'Pubblica su Internet',
+  'db.public.close': 'Smetti di pubblicare',
+  'db.public.on': 'Questa API risponde a chiunque su Internet',
+  'db.public.warn':
+    'L’indirizzo risponderà a chiunque lo conosca, senza passare dall’accesso della tua organizzazione.',
+  'db.public.read': 'Tabelle che chiunque può leggere: {tables}',
+  'db.public.write': 'Tabelle che chiunque può modificare: {tables}',
+  'db.public.closed': 'Nessuna tabella è aperta alle richieste senza firma.',
+  'db.public.more':
+    'Valgono anche le viste che hai aperto a web_anon e le funzioni dello schema public, che Postgres lascia chiamare a chiunque finché non lo impedisci.',
+  'db.public.key':
+    'Con la chiave PGRST_JWT si legge e si modifica tutto: non metterla in una pagina web né in un’applicazione da scaricare.',
+  'db.public.fail': 'Non è stato possibile modificare l’accesso',
 };

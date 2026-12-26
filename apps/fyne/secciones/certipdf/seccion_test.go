@@ -11,8 +11,10 @@ import (
 	"fyne.io/fyne/v2/test"
 	"github.com/zalando/go-keyring"
 
+	"git.sytue.eu/sytue/one/apps/fyne/apps/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -52,13 +54,59 @@ func TestCertiPDFSeMontaSinCargarNada(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Montar: %v", err)
 	}
-	if m.Objeto == nil || m.Barra == nil || m.Arrancar == nil || m.Cerrar == nil {
+	if m.Objeto == nil || m.Barra == nil || m.Arrancar == nil || m.AntesDeCerrar == nil || m.Cerrar == nil {
 		t.Fatalf("la sección montada no trae contenido, barra, arranque o cierre: %+v", m)
+	}
+	if !m.AntesDeCerrar() {
+		t.Error("sin documento no deja cerrar la ventana")
 	}
 	if w.Title() != "" {
 		t.Errorf("Montar ha puesto el título %q sin que nadie lo pida", w.Title())
 	}
 	m.Cerrar()
+}
+
+// Las funciones del documento están en la paleta de la suite solo con la sección delante, y se
+// ponen también al montarse el Drive privado, que llega después.
+func TestLaPaletaDeLaSuiteEsDeLaSeccionQueEstaDelante(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	tr, err := Seccion.Traductor("es")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delante := false
+	pa := ui.NuevaPaletaDeLaSuite(tr)
+	h := &pdfStorage{paleta: func() *ui.PaletaDeLaSuite {
+		if !delante {
+			return nil
+		}
+		return pa
+	}}
+	capas := func() int {
+		pa.Abrir()
+		defer pa.Cerrar()
+		return len(pa.Capas())
+	}
+	h.usarPaleta() // sin montar todavía
+	h.soltarPaleta()
+	h.vista.Store(&pdfVista{pantalla: certipdf.NuevaPantalla(tr.T)})
+	sinBarra := &pdfStorage{}
+	sinBarra.vista.Store(h.vista.Load())
+	sinBarra.usarPaleta()
+	h.usarPaleta()
+	if n := capas(); n != 0 {
+		t.Errorf("detrás de otra sección pone %d capas", n)
+	}
+	delante = true
+	h.usarPaleta()
+	if n := capas(); n != 1 {
+		t.Errorf("delante pone %d capas y no una", n)
+	}
+	h.soltarPaleta()
+	if n := capas(); n != 0 {
+		t.Errorf("al irse deja %d capas", n)
+	}
 }
 
 // TestCertiPDFEsSuProducto: la clave es la de su esquema y su marca, y su catálogo —el de

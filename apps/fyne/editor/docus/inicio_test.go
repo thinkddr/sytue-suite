@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -31,6 +32,8 @@ func piezasDe(o fyne.CanvasObject) []fyne.CanvasObject {
 			for _, h := range x.Objects {
 				ir(h)
 			}
+		case *container.Scroll:
+			ir(x.Content)
 		default:
 			out = append(out, o)
 		}
@@ -59,7 +62,7 @@ func TestInicioEsElDeLaWeb(t *testing.T) {
 			muestras++
 		}
 	}
-	if len(selectores) != 3 || muestras != 2 || len(fichas) != 5 {
+	if len(selectores) != 3 || muestras != 2 || len(fichas) != 10 {
 		t.Fatalf("Inicio: %d selectores, %d muestras, %d fichas de estilo", len(selectores), muestras, len(fichas))
 	}
 	if selectores[0].Valor != "Georgia" || selectores[1].Valor != "5" || selectores[2].Valor != "1.5" {
@@ -71,7 +74,7 @@ func TestInicioEsElDeLaWeb(t *testing.T) {
 		}
 	}
 	// Pulsar «Título 1» cambia el bloque.
-	fichas[1].Tapped(nil)
+	fichas[3].Tapped(nil)
 	if got := f.Serializar(); got != `<h1><span style="font-family: Georgia; font-size: x-large;">Alcance</span></h1><p>x</p>` {
 		t.Errorf("la ficha «Título 1»: %s", got)
 	}
@@ -191,15 +194,15 @@ func TestLaPestanaInsertarEsLaDeLaWeb(t *testing.T) {
 	}
 	f := folioCon(t, `<p>x</p><table><tbody><tr><td>a</td></tr></tbody></table>`)
 	f.mover(punto{0, 0}, false)
-	quiero := "insert.table insert.image blocks.shapes blocks.chart smartart.insertOrEdit insert.link insert.horizontalRule insert.pageBreak insert.symbol insert.dateTime " +
-		"insert.header insert.footer insert.pageNumber insert.differentFirstPage form.fill form.responses insert.comment"
+	quiero := "insert.table table.fromText insert.image blocks.shapes blocks.chart smartart.insertOrEdit insert.link bookmark.title insert.horizontalRule insert.pageBreak insert.symbol insert.dateTime " +
+		"insert.header insert.footer insert.pageNumber pagenum.format insert.differentFirstPage form.fill form.responses insert.comment"
 	if got := strings.Join(botones(f), " "); got != quiero {
 		t.Errorf("Insertar fuera de una tabla:\n  hay     %s\n  quería  %s", got, quiero)
 	}
 	f.mover(punto{1, 0}, false)
 	quiero = "insert.table table.rowAbove table.rowBelow table.colLeft table.colRight sheet.merge table.splitCell " +
-		"table.cellColor selector table.delete insert.image blocks.shapes blocks.chart smartart.insertOrEdit insert.link insert.horizontalRule insert.pageBreak insert.symbol insert.dateTime " +
-		"insert.header insert.footer insert.pageNumber insert.differentFirstPage form.fill form.responses insert.comment"
+		"table.cellColor selector table.header table.sortBy table.toText table.delete insert.image blocks.shapes blocks.chart smartart.insertOrEdit insert.link bookmark.title insert.horizontalRule insert.pageBreak insert.symbol insert.dateTime " +
+		"insert.header insert.footer insert.pageNumber pagenum.format insert.differentFirstPage form.fill form.responses insert.comment"
 	if got := strings.Join(botones(f), " "); got != quiero {
 		t.Errorf("Insertar dentro de una tabla:\n  hay     %s\n  quería  %s", got, quiero)
 	}
@@ -256,7 +259,7 @@ func TestLaPestanaReferencias(t *testing.T) {
 			rotulos = append(rotulos, b.Rotulo)
 		}
 	}
-	if got := strings.Join(rotulos, " "); got != "ref.tocInsert ref.tocUpdate ref.indexMark ref.indexBuild ref.captionTable ref.captionFigure ref.crossReference.insert ref.captionsUpdate ref.footnote ref.endnote ref.endnotesUpdate bib.sources bib.cite bib.update insert.link comments.add extdata.source mail.mergeField.insert merge.preview mail.finishMerge" {
+	if got := strings.Join(rotulos, " "); got != "ref.tocInsert ref.tocUpdate ref.indexMark ref.indexBuild ref.captionTable ref.captionFigure ref.crossReference.insert ref.figureIndex ref.tableIndex ref.captionsUpdate ref.footnote ref.endnote ref.endnotesUpdate bib.sources bib.cite bib.update insert.link comments.add extdata.source mail.mergeField.insert merge.preview mail.finishMerge" {
 		t.Errorf("Referencias: %s", got)
 	}
 	f.mover(punto{1, 5}, false)

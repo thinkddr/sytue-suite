@@ -205,7 +205,7 @@ func TestTarjetaYAcuseConYSinCifrado(t *testing.T) {
 			if conBoton == cifrado || len(f.acuse) != 2 {
 				t.Errorf("la fila del acuse trae %d piezas y botón=%v", len(f.acuse), conBoton)
 			}
-			if r, ok := f.acuse[0].(*ui.Rotulo); cifrado && (!ok || r.Texto != tr.T("matrix.unsupported", nil)) {
+			if r, ok := f.acuse[0].(*ui.Parrafo); cifrado && (!ok || r.Texto != tr.T("matrix.unsupported", nil)) {
 				t.Errorf("con cifrado el acuse dice %#v", f.acuse[0])
 			}
 			sa.Acusar(sa.P.Canal.Historial.Mensajes[0])

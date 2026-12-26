@@ -52,7 +52,13 @@ describe('los vectores compartidos con la app nativa', () => {
 });
 
 describe('los atajos nuevos del visor', () => {
-  const tecla = (key: string, ctrlKey = false) => ({ key, ctrlKey, metaKey: false, altKey: false });
+  const tecla = (key: string, ctrlKey = false) => ({
+    key,
+    ctrlKey,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+  });
   test('Ctrl+G pide la página; también desde un campo', () => {
     expect(accionDeTecla(tecla('g', true), false)).toBe('irA');
     expect(accionDeTecla(tecla('G', true), true)).toBe('irA');

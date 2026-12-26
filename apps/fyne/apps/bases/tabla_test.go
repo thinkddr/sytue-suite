@@ -45,8 +45,16 @@ type falso struct {
 	// dias es el `today` de cada petición que lo lleva (método, ruta y día).
 	dias []string
 	n    int
-	// conflicto hace que la siguiente operación de celda diga que ha pisado un valor.
+	// conflicto hace que la siguiente operación de celda diga que ha pisado un valor, como
+	// un servicio anterior a `on_conflict`.
 	conflicto bool
+	// fallan son los estados con los que contesta una ruta (`DELETE /records/r002`) las
+	// próximas veces, en orden; un 0 es una que sale bien.
+	fallan map[string][]int
+	// trasTabla avisa de la tabla que se acaba de crear.
+	trasTabla func(id string)
+	// trasLeer cambia un registro justo después de que alguien lo haya leído.
+	trasLeer func(reg m)
 	// referenciado hace que borrar sin `force` conteste 409 `referenced`.
 	referenciado bool
 	// Con quién se comparte la base y los enlaces públicos de sus formularios.
@@ -130,6 +138,15 @@ func (f *falso) peticiones(prefijo string) []string {
 	return out
 }
 
+// enJSON es un valor como viaja, para comparar; vacío y sin poner son lo mismo.
+func enJSON(v any) string {
+	j, _ := json.Marshal(v)
+	if s := string(j); s != "[]" {
+		return s
+	}
+	return "null"
+}
+
 func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// El latido de presencia no es una escritura de datos y no se apunta. Sale solo, al
 	// elegir una tabla, y aquí lo corta el 404 del flujo solo si ese 404 llega antes: en
@@ -157,17 +174,31 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		di(m{"error": m{"code": codigo}})
 	}
 	f.n++
+	if estados := f.fallan[r.Method+" "+ruta]; len(estados) > 0 {
+		f.fallan[r.Method+" "+ruta] = estados[1:]
+		if estados[0] != 0 { // 0: esa vez, bien
+			falla(estados[0], "de_pega")
+			return
+		}
+	}
 	switch clave := r.Method + " " + x[0] + "/" + fmt.Sprint(len(x)); {
 	case ruta == "/bases/b1" && r.Method == http.MethodGet:
 		di(m{
 			"id": "b1", "name": "Clientes", "description": "", "owner_sub": "u1", "role": f.rol,
 			"created_at": "2026-10-01T09:00:00Z", "updated_at": "2026-10-02T09:00:00Z",
 		})
+	case ruta == "/bases" && r.Method == http.MethodGet:
+		di([]m{})
+	case ruta == "/bases" && r.Method == http.MethodPost:
+		di(m{"id": "b1", "name": pedido["name"], "owner_sub": "u1", "role": "owner", "created_at": "2026-10-01T09:00:00Z", "updated_at": "2026-10-02T09:00:00Z"})
 	case ruta == "/bases/b1/tables" && r.Method == http.MethodGet:
 		di(f.tablas)
 	case ruta == "/bases/b1/tables" && r.Method == http.MethodPost:
 		t := m{"id": fmt.Sprintf("t%d", f.n), "base_id": "b1", "name": pedido["name"], "position": len(f.tablas), "fields": []m{}}
 		f.tablas = append(f.tablas, t)
+		if f.trasTabla != nil {
+			f.trasTabla(t["id"].(string))
+		}
 		di(t)
 	case clave == "PATCH tables/2":
 		f.tabla(x[1])["name"] = pedido["name"]
@@ -263,7 +294,11 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if datos == nil {
 			datos = m{}
 		}
-		reg := m{"id": fmt.Sprintf("n%d", f.n), "table_id": x[1], "rev": 1, "data": datos, "links": m{}}
+		enlaces, _ := pedido["links"].(map[string]any)
+		if enlaces == nil {
+			enlaces = m{}
+		}
+		reg := m{"id": fmt.Sprintf("n%d", f.n), "table_id": x[1], "rev": 1, "data": datos, "links": enlaces}
 		f.registros[x[1]] = append(f.registros[x[1]], reg)
 		di(reg)
 	case clave == "GET tables/3" && x[2] == "views":
@@ -291,6 +326,15 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		nada()
 	case clave == "PUT records/4":
 		reg, _ := f.registro(x[1])
+		hay, viene := reg["data"].(m)[x[3]], pedido["value"]
+		if enlaces, es := pedido["links"]; es {
+			hay, viene = reg["links"].(m)[x[3]], enlaces
+		}
+		es := func(v any) bool { return enJSON(v) == enJSON(hay) }
+		if r.URL.Query().Get("on_conflict") == "reject" && !f.conflicto && !es(pedido["expected"]) && !es(viene) {
+			di(m{"record": reg, "conflict": true, "rejected": true, "replayed": false})
+			return
+		}
 		if enlaces, hay := pedido["links"]; hay {
 			reg["links"].(m)[x[3]] = enlaces
 		} else {
@@ -302,6 +346,9 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case clave == "GET records/2":
 		if reg, _ := f.registro(x[1]); reg != nil {
 			di(reg)
+			if f.trasLeer != nil {
+				f.trasLeer(reg)
+			}
 			return
 		}
 		falla(http.StatusNotFound, "not_found")
@@ -603,7 +650,7 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 
 	// Texto: escribir abre el editor con esa letra; Intro guarda y baja a la fila siguiente.
 	escribir(t, g, "Ana")
-	if got := ultima(); got != `r001/cells/nom?v=1 {"expected":"Persona 1","value":"Ana"}` {
+	if got := ultima(); got != `r001/cells/nom?on_conflict=reject&v=1 {"expected":"Persona 1","value":"Ana"}` {
 		t.Fatalf("texto: %s", got)
 	}
 	if g.foco != (celda{1, 0}) || g.editando {
@@ -613,7 +660,7 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 	tecla(g, fyne.KeyUp)
 	tecla(g, fyne.KeyRight)
 	escribir(t, g, "3,5")
-	if got := ultima(); got != `r001/cells/eda?v=1 {"expected":21,"value":3.5}` {
+	if got := ultima(); got != `r001/cells/eda?on_conflict=reject&v=1 {"expected":21,"value":3.5}` {
 		t.Fatalf("número: %s", got)
 	}
 	tecla(g, fyne.KeyUp)
@@ -629,18 +676,18 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 	// Fecha: se teclea como se escribe y viaja en ISO.
 	tecla(g, fyne.KeyRight)
 	escribir(t, g, "05/10/2026")
-	if got := ultima(); got != `r001/cells/alt?v=1 {"expected":null,"value":"2026-10-05"}` {
+	if got := ultima(); got != `r001/cells/alt?on_conflict=reject&v=1 {"expected":null,"value":"2026-10-05"}` {
 		t.Fatalf("fecha: %s", got)
 	}
 	// Casilla: Espacio la marca y la vuelve a desmarcar (null, no false).
 	tecla(g, fyne.KeyUp)
 	tecla(g, fyne.KeyRight)
 	g.TypedRune(' ')
-	if got := ultima(); got != `r001/cells/act?v=1 {"expected":null,"value":true}` {
+	if got := ultima(); got != `r001/cells/act?on_conflict=reject&v=1 {"expected":null,"value":true}` {
 		t.Fatalf("casilla: %s", got)
 	}
 	g.TypedRune(' ')
-	if got := ultima(); got != `r001/cells/act?v=1 {"expected":true,"value":null}` {
+	if got := ultima(); got != `r001/cells/act?on_conflict=reject&v=1 {"expected":true,"value":null}` {
 		t.Fatalf("casilla al desmarcar: %s", got)
 	}
 	// Elección única: Intro despliega sus opciones y elegir una la guarda.
@@ -657,7 +704,7 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 		t.Fatal("Intro sobre una elección única no despliega sus opciones")
 	}
 	test.Tap(plata)
-	if got := ultima(); got != `r001/cells/niv?v=1 {"expected":null,"value":"Plata"}` {
+	if got := ultima(); got != `r001/cells/niv?on_conflict=reject&v=1 {"expected":null,"value":"Plata"}` {
 		t.Fatalf("elección única: %s", got)
 	}
 	// Elección múltiple: un diálogo con una casilla por opción; se guarda en el orden de las opciones.
@@ -670,7 +717,7 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 		}
 	})
 	pulsar(t, w, "Guardar")
-	if got := ultima(); got != `r001/cells/eti?v=1 {"expected":null,"value":["vip","nuevo"]}` {
+	if got := ultima(); got != `r001/cells/eti?on_conflict=reject&v=1 {"expected":null,"value":["vip","nuevo"]}` {
 		t.Fatalf("elección múltiple: %s", got)
 	}
 	// Enlace: el mismo diálogo, con los registros de la otra tabla por su nombre.
@@ -683,7 +730,7 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 		}
 	})
 	pulsar(t, w, "Guardar")
-	if got := ultima(); got != `r001/cells/emp?v=1 {"expected":[],"links":["e2"]}` {
+	if got := ultima(); got != `r001/cells/emp?on_conflict=reject&v=1 {"expected":[],"links":["e2"]}` {
 		t.Fatalf("enlace: %s", got)
 	}
 	if got := g.textoCelda(g.Registros[0], g.Campos[6]); got != "Globex" {
@@ -710,12 +757,13 @@ func TestEditarCeldasSegunSuTipo(t *testing.T) {
 	// Supr vacía la celda (no un enlace).
 	tecla(g, fyne.KeyHome)
 	tecla(g, fyne.KeyDelete)
-	if got := ultima(); got != `r001/cells/nom?v=1 {"expected":"Ana","value":null}` {
+	if got := ultima(); got != `r001/cells/nom?on_conflict=reject&v=1 {"expected":"Ana","value":null}` {
 		t.Fatalf("Supr: %s", got)
 	}
 	capturar(t, w, "rejilla-editada")
 
-	// Si otra persona había cambiado la celda, se guarda y se avisa.
+	// Si otra persona había cambiado la celda y el servicio es anterior a preguntar, se
+	// guarda y se avisa.
 	f.conflicto = true
 	escribir(t, g, "Eva")
 	if got := textos(w); !strings.Contains(got, "Otra persona había cambiado esta celda. Se ha guardado tu valor.") {
@@ -788,13 +836,13 @@ func TestLaFichaRellenaElRegistro(t *testing.T) {
 	pulsar(t, w, "Añadir registro")
 	id := p.abierta.rejilla.Registros[1].ID
 	for _, quiero := range []string{
-		"PUT /records/" + id + `/cells/nom?v=1 {"expected":null,"value":"Ana"}`,
-		"PUT /records/" + id + `/cells/eda?v=1 {"expected":null,"value":33.5}`,
-		"PUT /records/" + id + `/cells/alt?v=1 {"expected":null,"value":"2026-10-05"}`,
-		"PUT /records/" + id + `/cells/act?v=1 {"expected":null,"value":true}`,
-		"PUT /records/" + id + `/cells/niv?v=1 {"expected":null,"value":"Oro"}`,
-		"PUT /records/" + id + `/cells/eti?v=1 {"expected":null,"value":["vip"]}`,
-		"PUT /records/" + id + `/cells/emp?v=1 {"expected":[],"links":["e1"]}`,
+		"PUT /records/" + id + `/cells/nom?on_conflict=reject&v=1 {"expected":null,"value":"Ana"}`,
+		"PUT /records/" + id + `/cells/eda?on_conflict=reject&v=1 {"expected":null,"value":33.5}`,
+		"PUT /records/" + id + `/cells/alt?on_conflict=reject&v=1 {"expected":null,"value":"2026-10-05"}`,
+		"PUT /records/" + id + `/cells/act?on_conflict=reject&v=1 {"expected":null,"value":true}`,
+		"PUT /records/" + id + `/cells/niv?on_conflict=reject&v=1 {"expected":null,"value":"Oro"}`,
+		"PUT /records/" + id + `/cells/eti?on_conflict=reject&v=1 {"expected":null,"value":["vip"]}`,
+		"PUT /records/" + id + `/cells/emp?on_conflict=reject&v=1 {"expected":[],"links":["e1"]}`,
 	} {
 		if !f.vio(quiero) {
 			t.Errorf("no se ha enviado %s; se envió:\n%s", quiero, strings.Join(f.peticiones("PUT"), "\n"))
@@ -852,9 +900,9 @@ func TestQuienSoloLeeNoEdita(t *testing.T) {
 			t.Errorf("un lector ve %s", no)
 		}
 	}
-	// El «⋯» de la tabla, a un lector, solo le da lo que no escribe: los totales y la hoja
-	// de atajos.
-	if acciones := elementosDe(t, w, "Personas"); !slices.Equal(acciones, []string{"Ver totales", "Atajos de teclado"}) {
+	// El «⋯» de la tabla, a un lector, solo le da lo que no escribe: el gráfico, los totales
+	// y la hoja de atajos.
+	if acciones := elementosDe(t, w, "Personas"); !slices.Equal(acciones, []string{"Gráfico", "Ver totales", "Atajos de teclado"}) {
 		t.Errorf("un lector tiene en el menú de la tabla %v", acciones)
 	}
 	cerrarMenus(w)
@@ -887,12 +935,14 @@ func TestLasVistasGuardadas(t *testing.T) {
 		t.Fatal("sin nombre, «Crear vista» tiene que estar apagado")
 	}
 	campoDeDialogo(t, w, "Nombre de la vista").PonerTexto("Mayores")
+	pulsar(t, w, "Añadir filtro")
 	elegir(t, w, "Campo por el que filtrar", "Edad")
 	elegir(t, w, "Condición", "mayor que")
 	if c := boton(w, "Crear vista"); !c.Inerte {
 		t.Error("con un filtro sin valor, «Crear vista» tiene que seguir apagado")
 	}
 	campoDeDialogo(t, w, "Valor").PonerTexto("30")
+	pulsar(t, w, "Añadir orden")
 	elegir(t, w, "Campo por el que ordenar", "Nombre")
 	elegir(t, w, "Sentido", "Descendente")
 	capturar(t, w, "dialogo-vista")
@@ -972,9 +1022,8 @@ func TestEditarUnaVistaGuardada(t *testing.T) {
 	capturar(t, w, "dialogo-editar-vista")
 	campoDeDialogo(t, w, "Nombre de la vista").PonerTexto("Muy mayores")
 	valor.PonerTexto("40")
-	elegir(t, w, "Campo por el que ordenar", "Ninguno")
+	test.Tap(botonIcono(w, "Quitar orden"))
 	pulsar(t, w, "Guardar cambios")
-	// El segundo filtro, que el diálogo no enseña, se conserva.
 	if !f.vio(`PATCH /views/vm {"config":{"filters":[{"field":"eda","op":"gt","value":40},{"field":"nom","op":"notempty"}]},"name":"Muy mayores"}`) {
 		t.Fatalf("la vista no se ha editado como se pidió: %q", f.peticiones("PATCH /views/"))
 	}
@@ -1145,7 +1194,7 @@ func TestElTableroMueveTarjetasDesdeSuMenu(t *testing.T) {
 		}
 	})
 	pulsarEnTarjeta(t, w, "Persona 2", "Mover a Oro")
-	if !f.vio(`PUT /records/r002/cells/niv?v=1 {"expected":"Plata","value":"Oro"}`) {
+	if !f.vio(`PUT /records/r002/cells/niv?on_conflict=reject&v=1 {"expected":"Plata","value":"Oro"}`) {
 		t.Fatalf("mover una tarjeta no escribe el campo: %q", f.peticiones("PUT"))
 	}
 	if got := cuentas(); !slices.Equal(got, []int{2, 0, 2}) {
@@ -1153,7 +1202,7 @@ func TestElTableroMueveTarjetasDesdeSuMenu(t *testing.T) {
 	}
 	capturar(t, w, "tablero-tarjeta-movida")
 	pulsarEnTarjeta(t, w, "Persona 1", "Mover a Sin valor")
-	if !f.vio(`PUT /records/r001/cells/niv?v=1 {"expected":"Oro","value":null}`) {
+	if !f.vio(`PUT /records/r001/cells/niv?on_conflict=reject&v=1 {"expected":"Oro","value":null}`) {
 		t.Fatalf("mover a «Sin valor» vacía el campo: %q", f.peticiones("PUT"))
 	}
 	// Su propia columna no se ofrece: «mover» ahí no haría nada.
@@ -1172,7 +1221,7 @@ func TestElTableroMueveTarjetasDesdeSuMenu(t *testing.T) {
 	p.Abrir("b1")
 	elegir(t, w, "Vistas", "Por nivel · Tablero")
 	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
-		if s, ok := o.(*ui.Selector); ok && s.Rotulo != "Vistas" && s.Rotulo != "Ordenar por" { // vistas y orden, sí
+		if s, ok := o.(*ui.Selector); ok && s.Rotulo != "Vistas" && s.Rotulo != "Ordenar por" && s.Rotulo != "Suma de cada columna" { // lo que solo es mirar, sí
 			t.Error("un lector puede mover tarjetas")
 		}
 		if _, ok := o.(*ui.AsaArrastre); ok {

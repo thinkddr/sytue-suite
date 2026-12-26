@@ -347,6 +347,19 @@ function fusion(error: unknown, depth: number): boolean {
 }
 
 /**
+ * El texto con el que el servicio se niega a eliminar del todo por una retención legal
+ * (`PqVaultError('held')`), venga de la bóveda o a través del núcleo, que solo sabe que su
+ * puerto dijo que no (`hostFailure`). Vacío si no es eso.
+ */
+export function motivoDeRetencion(error: unknown): string {
+  if (!(error instanceof Error)) return '';
+  const e = error as Error & { reason?: unknown; hostFailure?: { error?: unknown } | null };
+  if (e.name === 'PqVaultError') return e.reason === 'held' ? e.message : '';
+  const host = e.hostFailure?.error;
+  return host instanceof Error && host.name === 'PqVaultError' ? motivoDeRetencion(host) : '';
+}
+
+/**
  * Si el fallo de un Drive cuya bóveda abrió es de lo guardado, que reintentar no
  * cambia y vaciar sí: una comprobación de la importación lo paró (`DriveImportError`,
  * con su `check`), o lo que la bóveda guarda del Drive no cuadra (el `ErrSource` del

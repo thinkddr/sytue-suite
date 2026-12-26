@@ -165,3 +165,26 @@ func guardarEn(t *testing.T, dir, nombre string, img image.Image) {
 		t.Fatal(err)
 	}
 }
+
+// TestConElDedoLaMuestraDeColorTieneDianaDe44 en el editor de gráficos de Calcus: ocupa 44 y
+// el disco sigue en 20, en el centro. Con su lado declarado no crece: la diana es de quien la
+// coloca.
+//
+// ROJO DEDUCIDO sin el suelo en MinSize (20 × 20) y con el disco llenando la caja (44).
+func TestConElDedoLaMuestraDeColorTieneDianaDe44(t *testing.T) {
+	telefono(t)
+	azul := color.NRGBA{R: 0x3b, G: 0x82, B: 0xf6, A: 255}
+	m := NuevaMuestraColor(azul, "Azul", nil)
+	if got := m.MinSize(); got != fyne.NewSquareSize(SueloTactilBarra) {
+		t.Fatalf("con el dedo mide %v", got)
+	}
+	img := colocado(t, m, m.MinSize(), 10)
+	x0, x1, y0, y1 := tinta(img, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+	if an, al := x1-x0+1/escala, y1-y0+1/escala; absf(an-20) > 1/escala || absf(al-20) > 1/escala {
+		t.Errorf("el disco pinta %g×%g y son 20", an, al)
+	}
+	m.Lado = 24
+	if got := m.MinSize(); got != fyne.NewSquareSize(24) {
+		t.Errorf("con su lado declarado mide %v", got)
+	}
+}

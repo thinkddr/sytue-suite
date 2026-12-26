@@ -1,0 +1,360 @@
+{
+ "casos": {
+  "todos": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"kind\": \"existing_cms_validation\", \"expected\": 93, \"validated\": 93, \"complete\": true, \"writesPerformed\": 0, \"keychainAccessed\": false, \"signingIdentityChecked\": false, \"signingReady\": false}\n",
+   "errores": "",
+   "codigo": 0,
+   "preparados": 93
+  },
+  "uno-creado": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"kind\": \"existing_cms_validation\", \"expected\": 93, \"validated\": 92, \"complete\": false, \"writesPerformed\": 0, \"keychainAccessed\": false, \"signingIdentityChecked\": false, \"signingReady\": false}\n",
+   "errores": "",
+   "codigo": 1,
+   "preparados": 93
+  },
+  "uno-sin-perfil": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"developerid\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"kind\": \"existing_cms_validation\", \"expected\": 93, \"validated\": 92, \"complete\": false, \"writesPerformed\": 0, \"keychainAccessed\": false, \"signingIdentityChecked\": false, \"signingReady\": false}\n",
+   "errores": "",
+   "codigo": 1,
+   "preparados": 93
+  },
+  "listo-no-booleano": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"developerid\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"kind\": \"existing_cms_validation\", \"expected\": 93, \"validated\": 90, \"complete\": false, \"writesPerformed\": 0, \"keychainAccessed\": false, \"signingIdentityChecked\": false, \"signingReady\": false}\n",
+   "errores": "",
+   "codigo": 1,
+   "preparados": 93
+  },
+  "creado-ausente": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"macappstore\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"developerid\", \"CMSValidated\": false}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"kind\": \"existing_cms_validation\", \"expected\": 93, \"validated\": 90, \"complete\": false, \"writesPerformed\": 0, \"keychainAccessed\": false, \"signingIdentityChecked\": false, \"signingReady\": false}\n",
+   "errores": "",
+   "codigo": 1,
+   "preparados": 93
+  },
+  "error-a-mitad": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 40
+  },
+  "otro-origen": {
+   "salida": "",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 0
+  },
+  "origen-vacio": {
+   "salida": "",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 0
+  },
+  "origen-igual": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"macappstore\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"developerid\", \"CMSValidated\": true}\n{\"kind\": \"existing_cms_validation\", \"expected\": 93, \"validated\": 93, \"complete\": true, \"writesPerformed\": 0, \"keychainAccessed\": false, \"signingIdentityChecked\": false, \"signingReady\": false}\n",
+   "errores": "",
+   "codigo": 0,
+   "preparados": 93
+  },
+  "sin-emisor": {
+   "salida": "",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 0
+  },
+  "clave-vacia": {
+   "salida": "",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 0
+  },
+  "catorce-apps": {
+   "salida": "",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 0
+  },
+  "id-repetido": {
+   "salida": "{\"app_id\": \"eu.sytue.bases\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.bases.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calcus.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.calendar.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.cast.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.certipdf.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.contacts.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.docs.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.erp.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.mail.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.notes.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.photos.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets\", \"platform\": \"ios\", \"CMSValidated\": true}\n{\"app_id\": \"eu.sytue.sheets.widgets\", \"platform\": \"ios\", \"CMSValidated\": true}\n",
+   "errores": "::error::No se pudieron validar los 93 CMS existentes de Apple.\n",
+   "codigo": 1,
+   "preparados": 31
+  }
+ },
+ "rutas": [
+  [
+   "GET",
+   "/v1/bundleIds?limit=200",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/bundleIds",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds/ABC123/profiles?limit=200",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/profiles/abc",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/profiles/abc/certificates?limit=200",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "https://api.appstoreconnect.apple.com/v1/profiles/abc/certificates?cursor=x",
+   null,
+   true
+  ],
+  [
+   "POST",
+   "/v1/profiles",
+   {},
+   false
+  ],
+  [
+   "DELETE",
+   "/v1/profiles/abc",
+   null,
+   false
+  ],
+  [
+   "PATCH",
+   "/v1/profiles/abc",
+   {},
+   false
+  ],
+  [
+   "get",
+   "/v1/profiles/abc",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://attacker.invalid/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "//attacker.invalid/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/certificates",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds",
+   {},
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds",
+   [],
+   false
+  ],
+  [
+   "GET",
+   "https://user@api.appstoreconnect.apple.com/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://user:pw@api.appstoreconnect.apple.com/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://api.appstoreconnect.apple.com:443/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://API.appstoreconnect.apple.com/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "http://api.appstoreconnect.apple.com/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "HTTPS://api.appstoreconnect.apple.com/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds#x",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds#",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/bundleIds/",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/profiles/a_b",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/profiles/a/b",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/profiles/",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds/x/profiles/",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v2/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds/%2e%2e/profiles",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/profiles/abc?x=1#",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds\n",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/bundle\tIds",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "/v1/profiles/ñ",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/bundleIds?a#b",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://api.appstoreconnect.apple.com",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://api.appstoreconnect.apple.com/v1/bundleIds/X/bundleIdCapabilities",
+   null,
+   true
+  ],
+  [
+   "GET",
+   "https://api.appstoreconnect.apple.com@attacker.invalid/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://attacker.invalid\\@api.appstoreconnect.apple.com/v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "https://api.appstoreconnect.apple.com./v1/bundleIds",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/profiles/abc;x",
+   null,
+   false
+  ],
+  [
+   "GET",
+   "/v1/profiles/abc/certificates/",
+   null,
+   false
+  ]
+ ]
+}

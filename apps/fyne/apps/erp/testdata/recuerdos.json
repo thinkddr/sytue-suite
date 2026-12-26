@@ -1,0 +1,61 @@
+{
+  "modelo": {
+    "clave": "factura_venta",
+    "campos": [
+      { "clave": "cliente", "tipo": "relacion" },
+      { "clave": "fecha", "tipo": "fecha" },
+      { "clave": "base", "tipo": "dinero" },
+      { "clave": "total", "tipo": "dinero" },
+      { "clave": "notas", "tipo": "texto_largo" }
+    ],
+    "lista": ["ref", "cliente", "fecha", "total", "estado"],
+    "estados": ["borrador", "confirmado"]
+  },
+  "vistas": [
+    { "nombre": "nada guardado", "crudo": "", "vistas": [] },
+    { "nombre": "no es JSON", "crudo": "{", "vistas": [] },
+    { "nombre": "no es una lista", "crudo": "{\"nombre\":\"x\"}", "vistas": [] },
+    {
+      "nombre": "una entera, una a medias, una sin nombre y una repetida",
+      "crudo": "[{\"nombre\":\" De Ana \",\"q\":\"fv\",\"estado\":\"confirmado\",\"orden\":\"total\",\"asc\":true,\"filtro\":{\"campo\":\"cliente\",\"valor\":\"c1\",\"texto\":\"Ana\"}},{\"nombre\":\"Corta\",\"q\":7},{\"q\":\"x\"},null,3,{\"nombre\":\"Corta\",\"q\":\"otra\"}]",
+      "vistas": [
+        {
+          "nombre": "De Ana",
+          "q": "fv",
+          "estado": "confirmado",
+          "orden": "total",
+          "asc": true,
+          "filtro": { "campo": "cliente", "valor": "c1", "texto": "Ana" }
+        },
+        {
+          "nombre": "Corta",
+          "q": "",
+          "estado": "",
+          "orden": "",
+          "asc": false,
+          "filtro": { "campo": "", "valor": "", "texto": "" }
+        }
+      ]
+    }
+  ],
+  "aplicables": [
+    {
+      "nombre": "todo existe",
+      "vista": { "nombre": "a", "q": "x", "estado": "borrador", "orden": "ref", "asc": true, "filtro": { "campo": "cliente", "valor": "c1", "texto": "Ana" } },
+      "queda": { "nombre": "a", "q": "x", "estado": "borrador", "orden": "ref", "asc": true, "filtro": { "campo": "cliente", "valor": "c1", "texto": "Ana" } }
+    },
+    {
+      "nombre": "el estado, el orden y el campo ya no existen",
+      "vista": { "nombre": "a", "q": "x", "estado": "enviada", "orden": "margen", "asc": true, "filtro": { "campo": "zona", "valor": "norte", "texto": "norte" } },
+      "queda": { "nombre": "a", "q": "x", "estado": "", "orden": "", "asc": false, "filtro": { "campo": "", "valor": "", "texto": "" } }
+    }
+  ],
+  "columnas": [
+    { "nombre": "nada elegido: las de siempre", "crudo": "", "visibles": ["ref", "cliente", "fecha", "total", "estado"] },
+    { "nombre": "en el orden del catálogo, no en el de elegir", "crudo": "[\"base\",\"total\",\"ref\"]", "visibles": ["ref", "total", "base"] },
+    { "nombre": "una que ya no existe se ignora", "crudo": "[\"ref\",\"margen\"]", "visibles": ["ref"] },
+    { "nombre": "no queda ninguna: las de siempre", "crudo": "[\"margen\",3]", "visibles": ["ref", "cliente", "fecha", "total", "estado"] },
+    { "nombre": "un texto largo no es una columna", "crudo": "[\"notas\"]", "visibles": ["ref", "cliente", "fecha", "total", "estado"] },
+    { "nombre": "no es una lista", "crudo": "{\"a\":1}", "visibles": ["ref", "cliente", "fecha", "total", "estado"] }
+  ]
+}

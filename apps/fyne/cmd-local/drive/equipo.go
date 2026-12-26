@@ -193,6 +193,13 @@ func enEquipo(a fyne.App, disco *archivos.Archivos, rem *archivos.Remotas, t fun
 			return local.AbrirEn(a, "photos", r)
 		},
 		EsRemoto: archivos.EsRemoto,
+		RutaEnDisco: func(el drive.Elemento) string {
+			if archivos.EsRemoto(el.ID) {
+				return ""
+			}
+			r, _ := ruta(el)
+			return r
+		},
 		MostrarEnCarpeta: func(el drive.Elemento) error {
 			r, err := ruta(el)
 			if err != nil {

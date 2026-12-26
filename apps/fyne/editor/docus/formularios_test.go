@@ -88,7 +88,8 @@ func TestLosCamposDeFormularioSePintanComoFichas(t *testing.T) {
 	for _, o := range objs {
 		switch x := o.(type) {
 		case *canvas.Rectangle:
-			if x.FillColor == rico.FondoCampo && x.StrokeColor == rico.BordeCampo {
+			// La casilla lleva su borde propio, de 3:1: no tiene texto que la anuncie.
+			if x.FillColor == rico.FondoCampo && (x.StrokeColor == rico.BordeCampo || x.StrokeColor == rico.BordeCasilla) {
 				cajas++
 			}
 		case *canvas.Text:

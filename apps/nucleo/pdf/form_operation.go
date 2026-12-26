@@ -31,6 +31,10 @@ type FormOperationResult struct {
 	Data           []byte
 	ContentType    string
 	ImportedFields int
+	// Comments dice qué se hizo con cada comentario, tras `importar-comentarios`.
+	Comments *ComentariosImportados
+	// Report dice qué entró y qué no, tras `reunir` y `repartir` (ApplyFormSheet).
+	Report *InformeDeDatos
 }
 
 // DecodeOperationJSON preserves strict field validation and input limits across
@@ -63,19 +67,38 @@ func UploadedDocumentName(name string) string {
 	return name
 }
 
-// ApplyFormOperation is the single dispatcher for the existing eight form
-// operations. It calls the maintained PDF editor and XFDF codec directly.
+// changeFieldsOperation changes the fields themselves, not what they hold.
+func changeFieldsOperation(doc *PDFDoc, operation string, input FormOperationInput) (FormOperationResult, error) {
+	if doc.conservaFirmas() {
+		return FormOperationResult{}, fmt.Errorf("%w: creating, changing or flattening fields changes a signed document", ErrInvalidaFirmas)
+	}
+	switch operation {
+	case "crear":
+		return fieldsOperation(doc, input, AnadirCamposPDF)
+	case "cambiar":
+		return fieldsOperation(doc, input, CambiarCamposPDF)
+	case "ordenar":
+		return fieldsOperation(doc, input, OrdenarCamposPDF)
+	case "duplicar":
+		return fieldsOperation(doc, input, DuplicarCamposPDF)
+	}
+	data, err := AplanarFormularioPDF(doc)
+	return formPDFResult(data), err
+}
+
+// FormFields are the fields that ApplyFormOperation reads.
+var FormFields = []string{"op", "pagina", "campos", "valores", "ocultar", "imagenes", "restablecer", "formato"}
+
+// ApplyFormOperation is the single dispatcher for the form operations and for taking
+// comments in and out, which travel in the same formats. It calls the maintained PDF editor and XFDF codec directly.
 func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationResult, error) {
 	if doc == nil {
 		return FormOperationResult{}, inputError("The PDF is missing.")
 	}
 	operation := strings.TrimSpace(input.Fields["op"])
-	if (operation == "crear" || operation == "aplanar") && doc.conservaFirmas() {
-		return FormOperationResult{}, fmt.Errorf("%w: creating or flattening fields changes a signed document", ErrInvalidaFirmas)
-	}
 	switch operation {
 	case "", "leer":
-		return formJSONResult(map[string]any{"campos": doc.CamposDelFormulario(), "xfa": doc.FormularioXFA()})
+		return formJSONResult(map[string]any{"campos": conAvisos(doc.CamposDelFormulario()), "xfa": doc.FormularioXFA()})
 	case "detectar":
 		page, err := ParseOptionalInteger(input.Fields["pagina"], 1, doc.NumPaginas())
 		if err != nil {
@@ -87,29 +110,13 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 		}
 		return formJSONResult(map[string]any{"propuestas": proposals})
 	case "exportar-datos":
-		if input.Fields["formato"] == "fdf" {
-			data, err := doc.ExportarFDF(UploadedDocumentName(input.Filename))
-			return FormOperationResult{Data: data, ContentType: "application/vnd.fdf"}, err
-		}
-		data, err := doc.ExportarXFDF(UploadedDocumentName(input.Filename))
-		return FormOperationResult{Data: data, ContentType: "application/vnd.adobe.xfdf"}, err
-	case "crear":
-		var fields []CampoNuevo
-		if err := DecodeOperationJSON(input.Fields["campos"], "campos", &fields); err != nil {
-			return FormOperationResult{}, err
-		}
-		data, err := AnadirCamposPDF(doc, fields)
-		return formPDFResult(data), err
-	case "rellenar":
-		var values map[string]string
-		if err := DecodeOperationJSON(input.Fields["valores"], "valores", &values); err != nil {
-			return FormOperationResult{}, err
-		}
-		data, err := RellenarFormularioPDF(doc, values)
-		return formPDFResult(data), err
-	case "aplanar":
-		data, err := AplanarFormularioPDF(doc)
-		return formPDFResult(data), err
+		return exchangeExport(input, doc.ExportarXFDF, doc.ExportarFDF)
+	case "exportar-comentarios", "importar-comentarios":
+		return commentsOperation(doc, operation, input)
+	case "crear", "cambiar", "ordenar", "duplicar", "aplanar":
+		return changeFieldsOperation(doc, operation, input)
+	case "rellenar", "calcular":
+		return valuesOperation(doc, operation, input.Fields)
 	case "importar-datos":
 		return importFormOperation(doc, input)
 	case "restablecer":
@@ -124,8 +131,62 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 		data, err := RestablecerFormularioPDF(doc, reset)
 		return formPDFResult(data), err
 	default:
-		return FormOperationResult{}, inputError(fmt.Sprintf("%q is not a valid operation. Use leer, detectar, crear, rellenar, aplanar, restablecer, exportar-datos or importar-datos.", operation))
+		return FormOperationResult{}, inputError(fmt.Sprintf("%q is not a valid operation. Use leer, detectar, crear, cambiar, ordenar, duplicar, rellenar, calcular, aplanar, restablecer, exportar-datos, importar-datos, exportar-comentarios or importar-comentarios.", operation))
 	}
+}
+
+// valuesOperation fills the form, hides (true) or shows (false) the fields in `ocultar` and puts
+// in each field of `imagenes` its image file in base64, or takes it away if empty. With
+// `calcular` it only says what its totals would be.
+func valuesOperation(doc *PDFDoc, operation string, fields map[string]string) (FormOperationResult, error) {
+	var values map[string]string
+	if err := DecodeOperationJSON(fields["valores"], "valores", &values); err != nil {
+		return FormOperationResult{}, err
+	}
+	var hidden map[string]bool
+	if strings.TrimSpace(fields["ocultar"]) != "" {
+		if err := DecodeOperationJSON(fields["ocultar"], "ocultar", &hidden); err != nil {
+			return FormOperationResult{}, err
+		}
+	}
+	var images map[string][]byte
+	if strings.TrimSpace(fields["imagenes"]) != "" {
+		if err := DecodeOperationJSON(fields["imagenes"], "imagenes", &images); err != nil {
+			return FormOperationResult{}, err
+		}
+	}
+	if operation == "calcular" {
+		preview, err := doc.CalcularFormulario(values)
+		if err != nil {
+			return FormOperationResult{}, err
+		}
+		return formJSONResult(preview)
+	}
+	data, err := rellenarTodo(doc, loRellenado{valores: values, ocultos: hidden, imagenes: images})
+	return formPDFResult(data), err
+}
+
+// exchangeExport writes XFDF, or FDF when the caller asks for it.
+func exchangeExport(input FormOperationInput, xfdf, fdf func(string) ([]byte, error)) (FormOperationResult, error) {
+	export, contentType := xfdf, "application/vnd.adobe.xfdf"
+	if input.Fields["formato"] == "fdf" {
+		export, contentType = fdf, "application/vnd.fdf"
+	}
+	data, err := export(UploadedDocumentName(input.Filename))
+	return FormOperationResult{Data: data, ContentType: contentType}, err
+}
+
+func commentsOperation(doc *PDFDoc, operation string, input FormOperationInput) (FormOperationResult, error) {
+	if operation == "exportar-comentarios" {
+		return exchangeExport(input, doc.ExportarComentariosXFDF, doc.ExportarComentariosFDF)
+	}
+	if !input.DataProvided {
+		return FormOperationResult{}, inputError(`The "datos" file is missing.`)
+	}
+	data, comments, err := ImportarComentariosPDF(doc, input.Data)
+	result := formPDFResult(data)
+	result.Comments = &comments
+	return result, err
 }
 
 func formJSONResult(value any) (FormOperationResult, error) {
@@ -158,10 +219,41 @@ func importFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRe
 	return result, err
 }
 
+// MaxFormDataBytes is the limit of the uploaded "datos" file: comments travel with their
+// stamps and attachments, form values do not.
+func MaxFormDataBytes(operation string) int {
+	if strings.TrimSpace(operation) == "importar-comentarios" {
+		return maxBytesComentarios
+	}
+	return MaxOperationFileBytes
+}
+
+// FormCommentsHeader is the outcome of `importar-comentarios` as JSON, or empty.
+func FormCommentsHeader(result FormOperationResult) string {
+	if result.Comments == nil {
+		return ""
+	}
+	data, err := json.Marshal(result.Comments)
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
 // FormImportedFieldsHeader is present only for a successful import operation.
 func FormImportedFieldsHeader(result FormOperationResult) string {
 	if result.ImportedFields == 0 {
 		return ""
 	}
 	return strconv.Itoa(result.ImportedFields)
+}
+
+// fieldsOperation creates or changes the fields listed in "campos".
+func fieldsOperation[T any](doc *PDFDoc, input FormOperationInput, apply func(*PDFDoc, []T) ([]byte, error)) (FormOperationResult, error) {
+	var fields []T
+	if err := DecodeOperationJSON(input.Fields["campos"], "campos", &fields); err != nil {
+		return FormOperationResult{}, err
+	}
+	data, err := apply(doc, fields)
+	return formPDFResult(data), err
 }

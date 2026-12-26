@@ -23,7 +23,7 @@ func avisar(a Aviso) error {
 	if a.Esquema == "" {
 		return ErrNoDisponible // sin esquema el clic no tendría por dónde volver
 	}
-	guion := guionToast(cmp.Or(a.ID, a.Nombre), EnlaceDeAviso(a.Esquema, apuntar(a.AlPulsar), a.Destino), a.Titulo, a.Cuerpo)
+	guion := guionToast(cmp.Or(a.ID, a.Nombre), EnlaceDeAviso(a.Esquema, apuntar(a), a.Destino), a.Titulo, a.Cuerpo, a.Acciones...)
 	// El guion va entero en base64 y lo arma guionToast con todo escapado: lo que viene
 	// del Hub no llega a PowerShell como órdenes.
 	cmd := exec.CommandContext(context.Background(), "powershell.exe", //nolint:gosec // ver arriba
@@ -35,7 +35,5 @@ func avisar(a Aviso) error {
 	go func() { _ = cmd.Wait() }()
 	return nil
 }
-
-func insignia(string, int) error { return nil }
 
 func hayBandeja() bool { return true }

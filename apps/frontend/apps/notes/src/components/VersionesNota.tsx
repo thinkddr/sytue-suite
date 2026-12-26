@@ -14,13 +14,14 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, EmptyState, Modal, Spinner } from '@sytue/ui';
+import { Button, EmptyState, Modal, Spinner, Switch } from '@sytue/ui';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { Note, NoteVersion } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import * as api from '../client/notesApi.js';
 import { abrirContenidoNota } from '../client/notesEncrypted.js';
 import { textoDeNota } from '../client/extracto.js';
+import { Cambios } from './Cambios.js';
 
 /** Lo que se restaura: el texto en claro y los datos (adjuntos, casillas…). */
 export interface ClaroDeVersion {
@@ -58,6 +59,7 @@ export function VersionesNota({
   locale,
   note,
   clave,
+  ahora,
   onRestaurar,
   onClose,
 }: {
@@ -66,6 +68,8 @@ export function VersionesNota({
   note: Note;
   /** La clave del cuaderno cifrado, si está abierto; `null` si no hace falta o no la hay. */
   clave: CryptoKey | null;
+  /** La nota de ahora, en claro: con ella se compara la versión elegida. */
+  ahora: { title: string; content: string };
   /** Vuelve a la versión elegida con un guardado normal de la nota. */
   onRestaurar: (v: ClaroDeVersion) => Promise<void> | void;
   onClose: () => void;
@@ -76,6 +80,11 @@ export function VersionesNota({
     null,
   );
   const [restaurando, setRestaurando] = useState(false);
+  // «Ver cambios»: se conserva al pasar de una versión a otra.
+  const [conCambios, setConCambios] = useState(false);
+  // Suben con «Reintentar»: la lista, o solo la versión que no ha llegado.
+  const [intentoLista, setIntentoLista] = useState(0);
+  const [intentoVista, setIntentoVista] = useState(0);
   // `note` cambia de identidad con cada guardado; la versión elegida, no: se lee de
   // aquí para no volver a pedirla en cada autoguardado.
   const notaRef = useRef(note);
@@ -97,7 +106,7 @@ export function VersionesNota({
     return () => {
       vivo = false;
     };
-  }, [note.id]);
+  }, [note.id, intentoLista]);
 
   useEffect(() => {
     if (!elegida) {
@@ -115,7 +124,7 @@ export function VersionesNota({
     return () => {
       vivo = false;
     };
-  }, [note.id, elegida, clave]);
+  }, [note.id, elegida, clave, intentoVista]);
 
   const restaurar = async () => {
     if (!vista || typeof vista === 'string' || restaurando) return;
@@ -139,11 +148,7 @@ export function VersionesNota({
       </div>
     );
   } else if (lista === 'error') {
-    cuerpo = (
-      <p role="alert" class="text-danger-text text-sm">
-        {t('versions.loadFailed')}
-      </p>
-    );
+    cuerpo = <Fallo t={t} onReintentar={() => setIntentoLista((n) => n + 1)} />;
   } else if (lista.length === 0) {
     cuerpo = <EmptyState title={t('versions.empty')} description={t('versions.body')} />;
   } else {
@@ -165,31 +170,44 @@ export function VersionesNota({
             </li>
           ))}
         </ul>
-        <section
-          aria-live="polite"
-          class="border-border bg-bg-subtle min-h-32 rounded-md border p-3"
-        >
-          {vista === 'cargando' || vista === null ? (
-            <div class="flex justify-center py-6">
-              <Spinner label={t('versions.loading')} />
+        <div class="grid min-w-0 content-start gap-2">
+          {/* Fuera del recuadro, que se rehace con cada versión: el foco se queda en él. */}
+          {vista === 'cerrada' ? null : (
+            <div>
+              <Switch
+                label={t('versions.changes')}
+                checked={conCambios}
+                onChange={(e) => setConCambios((e.target as HTMLInputElement).checked)}
+              />
+              {conCambios ? <p class="sytue-meta mt-1">{t('versions.compareHint')}</p> : null}
             </div>
-          ) : vista === 'cerrada' ? (
-            <p class="text-text-muted text-sm">{t('versions.locked')}</p>
-          ) : vista === 'error' ? (
-            <p role="alert" class="text-danger-text text-sm">
-              {t('versions.loadFailed')}
-            </p>
-          ) : (
-            <>
-              <h3 class="text-text mb-2 font-semibold break-words">
-                {vista.title.trim() || t('note.untitled')}
-              </h3>
-              <p class="text-text text-sm break-words whitespace-pre-line">
-                {recortar(textoDeNota(vista.content).trim()) || t('conflict.empty')}
-              </p>
-            </>
           )}
-        </section>
+          <section
+            aria-live="polite"
+            class="border-border bg-bg-subtle min-h-32 rounded-md border p-3"
+          >
+            {vista === 'cargando' || vista === null ? (
+              <div class="flex justify-center py-6">
+                <Spinner label={t('versions.loading')} />
+              </div>
+            ) : vista === 'cerrada' ? (
+              <p class="text-text-muted text-sm">{t('versions.locked')}</p>
+            ) : vista === 'error' ? (
+              <Fallo t={t} onReintentar={() => setIntentoVista((n) => n + 1)} />
+            ) : conCambios ? (
+              <Cambios t={t} antes={vista} ahora={ahora} />
+            ) : (
+              <>
+                <h3 class="text-text mb-2 font-semibold break-words">
+                  {vista.title.trim() || t('note.untitled')}
+                </h3>
+                <p class="text-text text-sm break-words whitespace-pre-line">
+                  {recortar(textoDeNota(vista.content).trim()) || t('conflict.empty')}
+                </p>
+              </>
+            )}
+          </section>
+        </div>
       </div>
     );
   }
@@ -221,6 +239,17 @@ export function VersionesNota({
       ) : null}
       {cuerpo}
     </Modal>
+  );
+}
+
+function Fallo({ t, onReintentar }: { t: T; onReintentar: () => void }): JSX.Element {
+  return (
+    <div role="alert" class="grid justify-items-start gap-2">
+      <p class="text-danger-text text-sm">{t('versions.loadFailed')}</p>
+      <Button size="sm" variant="secondary" onClick={onReintentar}>
+        {t('common.retry')}
+      </Button>
+    </div>
   );
 }
 

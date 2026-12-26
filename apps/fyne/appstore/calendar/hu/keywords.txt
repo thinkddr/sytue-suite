@@ -1,1 +1,1 @@
-CalDAV,ICS,Naptár
+CalDAV,ICS,Események,emlékeztetők,meghívók

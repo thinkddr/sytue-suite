@@ -30,6 +30,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/tools/guiontest"
+	"git.sytue.eu/sytue/one/tools/internal/toml"
 )
 
 // empaquetarGoprivate es lo que el CI exporta antes de llamar al guion: apps/fyne
@@ -188,8 +189,9 @@ func empaquetarConstruir(t *testing.T, dir, goos, goarch string, extra ...string
 }
 
 // --- plist y TOML -----------------------------------------------------------------
-// Go no trae lector de plist ni de TOML: python3 (plistlib, tomllib) hace de
-// conversor a JSON, como jq en otras pruebas. Las comprobaciones son de Go.
+// El plist lo lee python3 (plistlib) y no tools/internal/plist, que es lo que se
+// prueba: hace de conversor a JSON, como jq en otras pruebas. Las comprobaciones son
+// de Go. El TOML, que aquí solo es la entrada, lo lee tools/internal/toml.
 
 const empaquetarPlistAJSON = `import json, plistlib, sys
 print(json.dumps(plistlib.loads(sys.stdin.buffer.read()), default=str))`
@@ -236,19 +238,16 @@ func empaquetarEscribirPlist(t *testing.T, ruta string, v any, binario bool) {
 	}
 }
 
-const empaquetarTOMLAJSON = `import json, sys, tomllib
-print(json.dumps(tomllib.load(open(sys.argv[1], "rb")), default=str))`
-
-// empaquetarTOML lee un FyneApp.toml como JSON genérico.
+// empaquetarTOML lee un FyneApp.toml con el mismo lector que las herramientas.
 func empaquetarTOML(t *testing.T, ruta string) map[string]any {
 	t.Helper()
-	r := guiontest.Ejecutar(t, guiontest.Opciones{}, "python3", "-c", empaquetarTOMLAJSON, ruta)
-	if r.Codigo != 0 {
-		t.Fatalf("no se pudo leer %s: %s", ruta, r.Error)
-	}
-	var v map[string]any
-	if err := json.Unmarshal([]byte(r.Salida), &v); err != nil {
+	raw, err := os.ReadFile(ruta) //nolint:gosec // G304: fichero del directorio temporal.
+	if err != nil {
 		t.Fatal(err)
+	}
+	v, err := toml.Decodificar(string(raw))
+	if err != nil {
+		t.Fatalf("no se pudo leer %s: %v", ruta, err)
 	}
 	return v
 }
@@ -316,9 +315,9 @@ func empaquetarApps(t *testing.T) []string {
 
 // empaquetarID es el ID del FyneApp.toml como lo lee el original:
 // `sed -n 's/^[[:space:]]*ID[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' | head -1`.
-func empaquetarID(t *testing.T, toml string) string {
+func empaquetarID(t *testing.T, ruta string) string {
 	t.Helper()
-	ids := empaquetarSed(guiontest.Leer(t, toml), `^[[:space:]]*ID[[:space:]]*=[[:space:]]*"(.*)".*`)
+	ids := empaquetarSed(guiontest.Leer(t, ruta), `^[[:space:]]*ID[[:space:]]*=[[:space:]]*"(.*)".*`)
 	if len(ids) == 0 {
 		return ""
 	}

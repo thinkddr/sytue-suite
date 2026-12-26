@@ -5,6 +5,7 @@ package pdf
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -38,11 +39,20 @@ type opTexto struct {
 	posicionado             bool
 	antes, despues          matriz
 	tamano, subida, escalaH float64
+	// aprieta es lo que su espaciado negativo echa atrás a lo que venga, en em (aprietaEnEm).
+	aprieta float64
+	// Lo que tiene que coincidir para juntarlo con el de al lado en una línea
+	// (fundirLineas): la CTM, cómo pinta y el contenido marcado en que va,
+	// que cambia en cada BDC, BMC o EMC.
+	ctm            matriz
+	relleno, trazo string
+	modo           int
+	tramoMarcado   int
 }
 
-// fundirMarcas convierte los operadores en fragmentos, uno por marca con
-// /ActualText cuando se puede.
-func fundirMarcas(ops []opTexto) []FragmentoEditable {
+// fundirOperadores convierte los operadores en fragmentos, uno por marca con
+// /ActualText o por línea escrita a trozos (pdfeditlineas.go) cuando se puede.
+func fundirOperadores(ops []opTexto) []FragmentoEditable {
 	// Una marca cuyos operadores no van seguidos (otra marca dentro, entre ellos)
 	// no se junta: no hay un sitio donde escribir lo nuevo.
 	tramos := map[int]int{}
@@ -53,33 +63,45 @@ func fundirMarcas(ops []opTexto) []FragmentoEditable {
 	}
 	var out []FragmentoEditable
 	for i := 0; i < len(ops); {
-		o := ops[i]
-		if o.f.marca == 0 {
-			if o.hay {
-				out = append(out, o.f)
-			}
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(ops) && ops[j].f.marca == o.f.marca {
-			j++
-		}
-		grupo := ops[i:j]
-		if f, ok := fragmentoDeMarca(grupo, j == len(ops) || ops[j].posicionado); ok && tramos[o.f.marca] == 1 {
-			// Un guion blando (U+00AD) o un espacio no se ven: no son un texto
-			// que editar, como un `( ) Tj`.
-			if strings.TrimFunc(f.Texto, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }) != "" {
-				out = append(out, f)
-			}
+		var fs []FragmentoEditable
+		if ops[i].f.marca == 0 {
+			fs, i = deUnaLinea(ops, i)
 		} else {
-			for _, g := range grupo {
-				if g.hay {
-					out = append(out, g.f)
-				}
-			}
+			fs, i = deUnaMarca(ops, i, tramos)
 		}
-		i = j
+		out = append(out, fs...)
+	}
+	return out
+}
+
+// deUnaMarca son los fragmentos de los operadores de la marca que empieza en
+// ops[i], y dónde acaban: uno si se juntan, el de cada uno si no.
+func deUnaMarca(ops []opTexto, i int, tramos map[int]int) ([]FragmentoEditable, int) {
+	j := i + 1
+	for j < len(ops) && ops[j].f.marca == ops[i].f.marca {
+		j++
+	}
+	grupo := ops[i:j]
+	f, ok := fragmentoDeMarca(grupo, j == len(ops) || ops[j].posicionado)
+	if !ok || tramos[ops[i].f.marca] != 1 {
+		return sueltos(grupo), j
+	}
+	// Un guion blando (U+00AD) o un espacio no se ven: no son un texto que
+	// editar, como un `( ) Tj`.
+	if strings.TrimFunc(f.Texto, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }) == "" {
+		return nil, j
+	}
+	return []FragmentoEditable{f}, j
+}
+
+// sueltos son los fragmentos de un grupo que no se ha podido juntar: el de cada
+// operador con texto propio.
+func sueltos(grupo []opTexto) []FragmentoEditable {
+	var out []FragmentoEditable
+	for _, o := range grupo {
+		if o.hay {
+			out = append(out, o.f)
+		}
 	}
 	return out
 }
@@ -102,19 +124,11 @@ func fragmentoDeMarca(grupo []opTexto, siguientePosicionado bool) (FragmentoEdit
 	if !siguientePosicionado {
 		return FragmentoEditable{}, false
 	}
-	a := primero.antes
-	norma := a[0]*a[0] + a[1]*a[1]
-	em := math.Abs(primero.tamano) * math.Hypot(a[2], a[3])
-	th := primero.escalaH
-	if norma <= 1e-12 || em <= 0 || th <= 0 || primero.tamano == 0 {
+	enTexto, em, ok := ejeDeLinea(primero)
+	if !ok {
 		return FragmentoEditable{}, false
 	}
-	// enTexto: la distancia desde el origen del primero, a lo largo de la línea
-	// (en el espacio del texto, como las anchuras por Th) y de través (en puntos).
-	enTexto := func(m matriz) (float64, float64) {
-		dx, dy := m[4]-a[4], m[5]-a[5]
-		return (dx*a[0] + dy*a[1]) / norma, (dy*a[0] - dx*a[1]) / math.Sqrt(norma)
-	}
+	a, th := primero.antes, primero.escalaH
 	inicio, fin, mayor, subida := math.Inf(1), 0.0, -1.0, primero.subida
 	var originales []glifo
 	for _, o := range grupo {
@@ -139,18 +153,43 @@ func fragmentoDeMarca(grupo []opTexto, siguientePosicionado bool) (FragmentoEdit
 	if fin <= inicio {
 		return FragmentoEditable{}, false
 	}
-	f.AnchoDisponible = fin * math.Abs(a[0])
-	f.ordenVisual = true
-	f.prefijoTJ = -inicio * 1000 / (primero.tamano * th)
-	f.secuencia = nil // se colocan con Tm o con Ts: no se aprenden como un TJ
+	abarcar(&f, grupo, inicio, fin)
 	f.originales = originales
-	for _, o := range grupo[1:] {
-		f.companeros = append(f.companeros, o.f.ID)
-	}
 	if subida != primero.subida {
 		f.subidaBase, f.subidaDistinta = subida, true
 	}
 	return f, true
+}
+
+// ejeDeLinea mide desde el primer operador de un grupo: enTexto da la
+// distancia desde su origen a lo largo de la línea (en el espacio del texto,
+// como las anchuras por Th) y de través (en puntos), y em es el tamaño de la
+// letra en puntos. false si su matriz no deja medir.
+func ejeDeLinea(primero opTexto) (enTexto func(matriz) (float64, float64), em float64, ok bool) {
+	a := primero.antes
+	norma := a[0]*a[0] + a[1]*a[1]
+	em = math.Abs(primero.tamano) * math.Hypot(a[2], a[3])
+	if norma <= 1e-12 || em <= 0 || primero.escalaH <= 0 || primero.tamano == 0 {
+		return nil, 0, false
+	}
+	return func(m matriz) (float64, float64) {
+		dx, dy := m[4]-a[4], m[5]-a[5]
+		return (dx*a[0] + dy*a[1]) / norma, (dy*a[0] - dx*a[1]) / math.Sqrt(norma)
+	}, em, true
+}
+
+// abarcar da al fragmento del primer operador el hueco de todo el grupo, de
+// inicio a fin a lo largo de su línea (ejeDeLinea), y le apunta los demás
+// como compañeros: al reescribirlo se vacían (planearMarcas).
+func abarcar(f *FragmentoEditable, grupo []opTexto, inicio, fin float64) {
+	primero := grupo[0]
+	f.AnchoDisponible = fin * math.Abs(primero.antes[0])
+	f.ordenVisual = true
+	f.prefijoTJ = -inicio * 1000 / (primero.tamano * primero.escalaH)
+	f.secuencia = nil // se colocan con Tm o con Ts: no se aprenden como un TJ
+	for _, o := range grupo[1:] {
+		f.companeros = append(f.companeros, o.f.ID)
+	}
 }
 
 func mismaOrientacion(m, n matriz) bool {
@@ -177,16 +216,19 @@ func planearMarcas(previos []FragmentoEditable, nuevos map[int]string) planMarca
 	for _, f := range previos {
 		p.porID[f.ID] = f
 		nuevo, hay := nuevos[f.ID]
-		if !hay || nuevo == f.Texto || f.marca == 0 {
+		if !hay || nuevo == f.Texto {
 			continue
 		}
-		if !f.deLaMarca {
-			p.sinTexto[f.marca] = true
-			continue
-		}
-		p.textoNuevo[f.marca] = nuevo
+		// Los compañeros son los de una marca o una línea juntadas en él.
 		for _, c := range f.companeros {
 			p.vaciar[c] = true
+		}
+		switch {
+		case f.marca == 0:
+		case f.deLaMarca:
+			p.textoNuevo[f.marca] = nuevo
+		default:
+			p.sinTexto[f.marca] = true
 		}
 	}
 	return p
@@ -212,20 +254,48 @@ func (p planMarcas) marcaReescrita(e *ejecucion, operandos []pdfObj) (string, bo
 	if !ok {
 		return "", false
 	}
-	prop := e.l.d.resolver(operandos[len(operandos)-1])
-	if nombre, ok := prop.(pdfName); ok {
-		catalogo, _ := e.l.d.resolver(e.recursos["Properties"]).(pdfDict)
-		prop = e.l.d.resolver(catalogo[nombre])
-	}
-	viejas, _ := prop.(pdfDict)
-	props := pdfDict{}
-	for k, v := range viejas {
-		if _, esRef := v.(pdfRef); !esRef && k != "ActualText" {
-			props[k] = v
-		}
-	}
+	_, viejas := e.l.d.propiedadesDeMarca(e.recursos, operandos)
+	props := propiedadesEnLinea(viejas, "ActualText")
 	if cambia {
 		props["ActualText"] = cadenaUTF16(nuevo)
 	}
-	return "\n" + string(serializarObjetoPDF(etiqueta)) + " " + string(serializarObjetoPDF(props)) + " BDC\n", true
+	return marcaEnLinea(etiqueta, props), true
+}
+
+// propiedadesDeMarca son las propiedades del BDC cuyos operandos son `ops`: las
+// que van en línea o las que nombra de las /Properties de `recursos`. `crudo`
+// es el operando ya traducido por /Properties y sin resolver, que es lo que se
+// compara con un grupo de contenido opcional.
+func (d *PDFDoc) propiedadesDeMarca(recursos pdfDict, ops []pdfObj) (crudo pdfObj, props pdfDict) {
+	if len(ops) < 2 {
+		return nil, nil
+	}
+	crudo = ops[len(ops)-1]
+	prop := d.resolver(crudo)
+	if nombre, ok := prop.(pdfName); ok {
+		catalogo, _ := d.resolver(recursos["Properties"]).(pdfDict)
+		crudo = catalogo[nombre]
+		prop = d.resolver(crudo)
+	}
+	props, _ = prop.(pdfDict)
+	return crudo, props
+}
+
+// propiedadesEnLinea copia las propiedades de una marca para escribirlas en
+// línea, sin las claves de `fuera`. En línea solo caben objetos directos
+// (§14.6.2), y las referencias se quedan fuera.
+func propiedadesEnLinea(props pdfDict, fuera ...pdfName) pdfDict {
+	out := pdfDict{}
+	for k, v := range props {
+		if _, esRef := v.(pdfRef); !esRef && !slices.Contains(fuera, k) {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// marcaEnLinea escribe un BDC con sus propiedades en línea, entre saltos de
+// línea para no pegarse a lo que tenga a los lados.
+func marcaEnLinea(etiqueta pdfName, props pdfDict) string {
+	return "\n" + string(serializarObjetoPDF(etiqueta)) + " " + string(serializarObjetoPDF(props)) + " BDC\n"
 }

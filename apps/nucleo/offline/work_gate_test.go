@@ -4,9 +4,13 @@ package offline
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
 
 func TestWorkGateDrainCancelsWaitsAndRejectsNewJobs(t *testing.T) {
@@ -210,4 +214,58 @@ func TestWorkGateStartBoundKeepsOriginalCallerLeaseAndCleansEveryFailure(t *test
 			}
 		})
 	}
+}
+
+// iOS kills an app suspended with a file lock in the App Group, and a work lease is one,
+// held for the whole network operation: it goes with the background time, and the work
+// that needed it stops.
+func TestWorkGateStopsWorkWhoseLeaseTheSystemTookAway(t *testing.T) {
+	ajustes.AlSostenerCerrojo(func(string) func() { return func() {} })
+	t.Cleanup(func() {
+		ajustes.AppEnPrimerPlano()
+		ajustes.AlSostenerCerrojo(nil)
+	})
+	route := filepath.Join(t.TempDir(), "session.work")
+	open := func() *os.File {
+		file, err := os.OpenFile(route, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	shutdown := func() error { // another app of the suite signing out
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+		defer cancel()
+		release, err := ajustes.CerrojoFichero(ctx, open())
+		if err == nil {
+			release()
+		}
+		return err
+	}
+	gate := NewWorkGateWithLease(t.Context(), ReentrantWorkLease(func(ctx context.Context) (func(), error) {
+		return ajustes.CerrojoFicheroCompartido(ctx, open())
+	}))
+	job, done, err := gate.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ajustes.AppEnFondo()
+	if job.Err() != nil || shutdown() == nil {
+		t.Fatal("work with background time left keeps going under its lease")
+	}
+	ajustes.FondoAgotado()
+	if !errors.Is(job.Err(), context.Canceled) {
+		t.Fatal("work goes on without the lease that held off a shutdown")
+	}
+	ajustes.AppEnPrimerPlano()
+	if err := shutdown(); err != nil {
+		t.Fatalf("the lease is still held: %v", err)
+	}
+	done()
+	next, done, err := gate.Start(t.Context())
+	if err != nil || next.Err() != nil {
+		t.Fatalf("back in the foreground, work starts again: %v", err)
+	}
+	done()
+	gate.Close()
 }

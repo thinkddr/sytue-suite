@@ -71,13 +71,14 @@ test('si la galería ya es otra o no está, restaura pero no pinta', async () =>
 // Lo reversible no pregunta (design §5.4): ni el visor ni la barra de selección
 // abren un diálogo antes de mandar a la papelera, y el aviso lleva su «Deshacer».
 test('la galería manda a la papelera sin preguntar y ofrece deshacer 10 s', () => {
-  const fuente = readFileSync(new URL('../components/PhotosApp.tsx', import.meta.url), 'utf8');
+  const leer = (f: string) => readFileSync(new URL(`../components/${f}`, import.meta.url), 'utf8');
+  const fuente = leer('PhotosApp.tsx') + leer('Visor.tsx');
   expect(fuente).not.toContain('confirmarPapelera');
   expect(fuente).not.toContain("t('viewer.deleteConfirm')");
   expect(fuente).not.toContain('gallery.trashSelectedConfirm');
   expect(fuente).toContain('duration: DURACION_DESHACER');
   expect(fuente).toContain('deshacerTirada(');
-  expect(fuente).toMatch(/case 'papelera':\s*if \(onDelete && !e\.repeat\) onDelete\(foto\)/);
+  expect(fuente).toMatch(/case 'papelera':\s*if \(onDelete && !e\.repeat\) onDelete\(foto,/);
 });
 
 test('un segundo toque con la primera llamada en vuelo no vuelve a mandar la foto', async () => {

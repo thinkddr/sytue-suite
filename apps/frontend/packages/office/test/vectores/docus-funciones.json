@@ -1,0 +1,2085 @@
+{
+  "version": 1,
+  "nota": "Las funciones de Docus que comparten la web y la app nativa. Los lee test/docs-funciones.test.ts, apps/fyne/editor/docus/funciones_test.go y apps/fyne/editor/legibilidad_test.go: un caso que solo pasa en una de las dos es un documento que se ve distinto según dónde se abra. Las posiciones de `casa` son unidades UTF-16.",
+  "expresiones": [
+    {
+      "patron": "a+",
+      "texto": "baaac aa",
+      "distinguir": false,
+      "casa": [
+        [1, 4],
+        [6, 8]
+      ],
+      "grupos": [["aaa"], ["aa"]]
+    },
+    {
+      "patron": "a+?",
+      "texto": "aaa",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2],
+        [2, 3]
+      ],
+      "grupos": [["a"], ["a"], ["a"]]
+    },
+    {
+      "patron": "A",
+      "texto": "aA",
+      "distinguir": true,
+      "casa": [[1, 2]],
+      "grupos": [["A"]]
+    },
+    {
+      "patron": "A",
+      "texto": "aA",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2]
+      ],
+      "grupos": [["a"], ["A"]]
+    },
+    {
+      "patron": "á",
+      "texto": "ÁáAa",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2]
+      ],
+      "grupos": [["Á"], ["á"]]
+    },
+    {
+      "patron": "ñandú",
+      "texto": "ÑANDÚ ñandu",
+      "distinguir": false,
+      "casa": [[0, 5]],
+      "grupos": [["ÑANDÚ"]]
+    },
+    {
+      "patron": ".",
+      "texto": "a\n😀",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [2, 4]
+      ],
+      "grupos": [["a"], ["😀"]]
+    },
+    {
+      "patron": "^\\w+",
+      "texto": "año nuevo",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["año"]]
+    },
+    {
+      "patron": "\\w+$",
+      "texto": "año nuevo",
+      "distinguir": false,
+      "casa": [[4, 9]],
+      "grupos": [["nuevo"]]
+    },
+    {
+      "patron": "\\bx",
+      "texto": "x",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "(a|ab)(c|bcd)",
+      "texto": "abcd",
+      "distinguir": false,
+      "casa": [[0, 4]],
+      "grupos": [["abcd", "a", "bcd"]]
+    },
+    {
+      "patron": "(\\d{2})/(\\d{2})/(\\d{4})",
+      "texto": "el 01/02/2026 y el 9/9/2026",
+      "distinguir": false,
+      "casa": [[3, 13]],
+      "grupos": [["01/02/2026", "01", "02", "2026"]],
+      "con": "$3-$2-$1",
+      "sale": ["2026-02-01"]
+    },
+    {
+      "patron": "(\\w+), (\\w+)",
+      "texto": "Pérez, Ana",
+      "distinguir": false,
+      "casa": [[0, 10]],
+      "grupos": [["Pérez, Ana", "Pérez", "Ana"]],
+      "con": "$2 $1",
+      "sale": ["Ana Pérez"]
+    },
+    {
+      "patron": "\\s+",
+      "texto": "a  \t b",
+      "distinguir": false,
+      "casa": [[1, 5]],
+      "grupos": [["  \t "]]
+    },
+    {
+      "patron": "\\S+",
+      "texto": "uno  dos",
+      "distinguir": false,
+      "casa": [
+        [0, 3],
+        [5, 8]
+      ],
+      "grupos": [["uno"], ["dos"]]
+    },
+    {
+      "patron": "[^aeiou\\s]+",
+      "texto": "murciélago azul",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [2, 4],
+        [5, 7],
+        [8, 9],
+        [12, 13],
+        [14, 15]
+      ],
+      "grupos": [["m"], ["rc"], ["él"], ["g"], ["z"], ["l"]]
+    },
+    {
+      "patron": "[a-c\\d]+",
+      "texto": "xab1z2c",
+      "distinguir": false,
+      "casa": [
+        [1, 4],
+        [5, 7]
+      ],
+      "grupos": [["ab1"], ["2c"]]
+    },
+    {
+      "patron": "[]a]",
+      "texto": "]a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "[a-]+",
+      "texto": "a-b",
+      "distinguir": false,
+      "casa": [[0, 2]],
+      "grupos": [["a-"]]
+    },
+    {
+      "patron": "[z-a]",
+      "texto": "z",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "a{2}",
+      "texto": "aaaaa",
+      "distinguir": false,
+      "casa": [
+        [0, 2],
+        [2, 4]
+      ],
+      "grupos": [["aa"], ["aa"]]
+    },
+    {
+      "patron": "a{2,}",
+      "texto": "aaaaa",
+      "distinguir": false,
+      "casa": [[0, 5]],
+      "grupos": [["aaaaa"]]
+    },
+    {
+      "patron": "a{1,2}",
+      "texto": "aaaaa",
+      "distinguir": false,
+      "casa": [
+        [0, 2],
+        [2, 4],
+        [4, 5]
+      ],
+      "grupos": [["aa"], ["aa"], ["a"]]
+    },
+    {
+      "patron": "a{0}",
+      "texto": "a",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "a{101}",
+      "texto": "a",
+      "distinguir": false,
+      "error": "larga"
+    },
+    {
+      "patron": "a{2,1}",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "a{",
+      "texto": "a{",
+      "distinguir": false,
+      "casa": [[0, 2]],
+      "grupos": [["a{"]]
+    },
+    {
+      "patron": "(a+)+$",
+      "texto": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "(?:ab)+",
+      "texto": "ababab",
+      "distinguir": false,
+      "casa": [[0, 6]],
+      "grupos": [["ababab"]]
+    },
+    {
+      "patron": "(?=a)",
+      "texto": "a",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "(?<n>a)",
+      "texto": "a",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "(a)\\1",
+      "texto": "aa",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "\\p{Lu}\\p{Ll}+",
+      "texto": "Ana y Ñoño",
+      "distinguir": false,
+      "casa": [
+        [0, 3],
+        [6, 10]
+      ],
+      "grupos": [["Ana"], ["Ñoño"]]
+    },
+    {
+      "patron": "\\p{Greek}",
+      "texto": "α",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "\\.",
+      "texto": "a.b",
+      "distinguir": false,
+      "casa": [[1, 2]],
+      "grupos": [["."]]
+    },
+    {
+      "patron": "\\$\\d+",
+      "texto": "$12",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["$12"]],
+      "con": "$$$0€",
+      "sale": ["$$12€"]
+    },
+    {
+      "patron": "x*",
+      "texto": "abc",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "a|",
+      "texto": "ba",
+      "distinguir": false,
+      "casa": [[1, 2]],
+      "grupos": [["a"]]
+    },
+    {
+      "patron": "(",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": ")",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "*a",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "a**",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "\\",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "\\q",
+      "texto": "q",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "[a",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "",
+      "texto": "a",
+      "distinguir": false,
+      "error": "sintaxis"
+    },
+    {
+      "patron": "\\n",
+      "texto": "a\nb",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "\\t",
+      "texto": "a\tb",
+      "distinguir": false,
+      "casa": [[1, 2]],
+      "grupos": [["\t"]]
+    },
+    {
+      "patron": "(a)|(b)",
+      "texto": "ab",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2]
+      ],
+      "grupos": [
+        ["a", "a", ""],
+        ["b", "", "b"]
+      ],
+      "con": "<$1|$2>",
+      "sale": ["<a|>", "<|b>"]
+    },
+    {
+      "patron": "a$b",
+      "texto": "a$b",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "ſ",
+      "texto": "s S ſ",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [2, 3],
+        [4, 5]
+      ],
+      "grupos": [["s"], ["S"], ["ſ"]]
+    },
+    {
+      "patron": "ß",
+      "texto": "ẞß",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2]
+      ],
+      "grupos": [["ẞ"], ["ß"]]
+    },
+    {
+      "patron": "i",
+      "texto": "İIıi",
+      "distinguir": false,
+      "casa": [
+        [1, 2],
+        [3, 4]
+      ],
+      "grupos": [["I"], ["i"]]
+    },
+    {
+      "patron": "\\D+",
+      "texto": "12ab34",
+      "distinguir": false,
+      "casa": [[2, 4]],
+      "grupos": [["ab"]]
+    },
+    {
+      "patron": "\\W",
+      "texto": "a_ñ-1",
+      "distinguir": false,
+      "casa": [[3, 4]],
+      "grupos": [["-"]]
+    },
+    {
+      "patron": "[\\w.]+@[\\w.]+",
+      "texto": "escribe a ana.p@sytue.test hoy",
+      "distinguir": false,
+      "casa": [[10, 26]],
+      "grupos": [["ana.p@sytue.test"]],
+      "con": "<$&>",
+      "sale": ["<ana.p@sytue.test>"]
+    },
+    {
+      "patron": "(.*?);",
+      "texto": "a;b;",
+      "distinguir": false,
+      "casa": [
+        [0, 2],
+        [2, 4]
+      ],
+      "grupos": [
+        ["a;", "a"],
+        ["b;", "b"]
+      ],
+      "con": "$1,",
+      "sale": ["a,", "b,"]
+    },
+    {
+      "patron": "[A-Z]+",
+      "texto": "aßſK1",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [2, 4]
+      ],
+      "grupos": [["a"], ["ſK"]]
+    },
+    {
+      "patron": "[^a-z]+",
+      "texto": "aBſ1ß2",
+      "distinguir": false,
+      "casa": [[3, 6]],
+      "grupos": [["1ß2"]]
+    },
+    {
+      "patron": "(|a)*",
+      "texto": "aab",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "(|a)+",
+      "texto": "aab",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "(a*)*b",
+      "texto": "aab",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["aab", "aa"]]
+    },
+    {
+      "patron": "(a|b*)*c",
+      "texto": "abbac",
+      "distinguir": false,
+      "casa": [[0, 5]],
+      "grupos": [["abbac", "a"]]
+    },
+    {
+      "patron": "(a??)+b",
+      "texto": "aab",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["aab", "a"]]
+    },
+    {
+      "patron": "(a*?){2,}b",
+      "texto": "aab",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["aab", "aa"]]
+    },
+    {
+      "patron": "(a|b)*?c",
+      "texto": "abcabc",
+      "distinguir": false,
+      "casa": [
+        [0, 3],
+        [3, 6]
+      ],
+      "grupos": [
+        ["abc", "b"],
+        ["abc", "b"]
+      ]
+    },
+    {
+      "patron": "((a)|b)+",
+      "texto": "abab",
+      "distinguir": false,
+      "casa": [[0, 4]],
+      "grupos": [["abab", "b", "a"]]
+    },
+    {
+      "patron": "(a{0,2}){1,3}b?",
+      "texto": "aaaaaab",
+      "distinguir": false,
+      "casa": [[0, 7]],
+      "grupos": [["aaaaaab", "aa"]]
+    },
+    {
+      "patron": "^$",
+      "texto": "",
+      "distinguir": false,
+      "casa": [],
+      "grupos": []
+    },
+    {
+      "patron": "^a|b$",
+      "texto": "a b ab",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [5, 6]
+      ],
+      "grupos": [["a"], ["b"]]
+    },
+    {
+      "patron": "x*y?",
+      "texto": "zxyzy",
+      "distinguir": false,
+      "casa": [
+        [1, 3],
+        [4, 5]
+      ],
+      "grupos": [["xy"], ["y"]]
+    },
+    {
+      "patron": "[\\]\\-^]+",
+      "texto": "a]-^b",
+      "distinguir": false,
+      "casa": [[1, 4]],
+      "grupos": [["]-^"]]
+    },
+    {
+      "patron": "[\\^a]",
+      "texto": "^a",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2]
+      ],
+      "grupos": [["^"], ["a"]]
+    },
+    {
+      "patron": "\\P{L}+",
+      "texto": "ab12-c",
+      "distinguir": false,
+      "casa": [[2, 5]],
+      "grupos": [["12-"]]
+    },
+    {
+      "patron": "[\\S]+",
+      "texto": "a b",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [2, 3]
+      ],
+      "grupos": [["a"], ["b"]]
+    },
+    {
+      "patron": "{2}",
+      "texto": "{2}",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["{2}"]]
+    },
+    {
+      "patron": "a{,2}",
+      "texto": "a{,2}",
+      "distinguir": false,
+      "casa": [[0, 5]],
+      "grupos": [["a{,2}"]]
+    },
+    {
+      "patron": "a{2",
+      "texto": "a{2",
+      "distinguir": false,
+      "casa": [[0, 3]],
+      "grupos": [["a{2"]]
+    },
+    {
+      "patron": "(?i)a",
+      "texto": "a",
+      "distinguir": false,
+      "error": "noAdmitido"
+    },
+    {
+      "patron": "[[:alpha:]]",
+      "texto": "a:]",
+      "distinguir": false,
+      "casa": [[1, 3]],
+      "grupos": [[":]"]]
+    },
+    {
+      "patron": "a&&b",
+      "texto": "a&&b",
+      "distinguir": false,
+      "casa": [[0, 4]],
+      "grupos": [["a&&b"]]
+    },
+    {
+      "patron": "(?:a{50}){20}",
+      "texto": "a",
+      "distinguir": false,
+      "error": "larga"
+    },
+    {
+      "patron": "[^\\W\\d]+",
+      "texto": "ab_1ñ",
+      "distinguir": false,
+      "casa": [
+        [0, 3],
+        [4, 5]
+      ],
+      "grupos": [["ab_"], ["ñ"]]
+    },
+    {
+      "patron": "[^A-Cñ]+",
+      "texto": "xabÑcy",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [5, 6]
+      ],
+      "grupos": [["x"], ["y"]]
+    },
+    {
+      "patron": "k",
+      "texto": "KkK",
+      "distinguir": false,
+      "casa": [
+        [0, 1],
+        [1, 2],
+        [2, 3]
+      ],
+      "grupos": [["K"], ["k"], ["K"]]
+    }
+  ],
+  "legibilidad": [
+    {
+      "idioma": "es",
+      "texto": "El perro corre por el campo. La niña mira el sol. Todo va bien.",
+      "sale": {
+        "indice": 100,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 4.7
+      }
+    },
+    {
+      "idioma": "es",
+      "texto": "La implementación de procedimientos administrativos internacionalizados requiere una coordinación interdepartamental extraordinariamente meticulosa, particularmente cuando intervienen organizaciones supranacionales.",
+      "sale": {
+        "indice": 0,
+        "banda": "muyDificil",
+        "palabrasPorFrase": 17
+      }
+    },
+    {
+      "idioma": "es-ES",
+      "texto": "Título sin punto\nUn párrafo corto. ¿Vienes? ¡Sí!",
+      "sale": {
+        "indice": 92,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 2
+      }
+    },
+    {
+      "idioma": "en",
+      "texto": "The cat sat on the mat. It was a warm day.",
+      "sale": {
+        "indice": 100,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 5.5
+      }
+    },
+    {
+      "idioma": "en",
+      "texto": "Administrative responsibilities necessitate considerable organizational infrastructure.",
+      "sale": {
+        "indice": 0,
+        "banda": "muyDificil",
+        "palabrasPorFrase": 6
+      }
+    },
+    {
+      "idioma": "fr",
+      "texto": "Le chat dort. Les enfants jouent dans le jardin avec une balle rouge.",
+      "sale": {
+        "indice": 100,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 6.5
+      }
+    },
+    {
+      "idioma": "de",
+      "texto": "Der Hund läuft über die Straße. Die Geschwindigkeitsbegrenzung gilt.",
+      "sale": {
+        "indice": 65,
+        "banda": "facil",
+        "palabrasPorFrase": 4.5
+      }
+    },
+    {
+      "idioma": "it",
+      "texto": "Il gatto dorme sul letto. Fuori piove.",
+      "sale": {
+        "indice": 91,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 3.5
+      }
+    },
+    {
+      "idioma": "pt",
+      "texto": "O menino correu para casa. Estava a chover muito.",
+      "sale": {
+        "indice": 75,
+        "banda": "facil",
+        "palabrasPorFrase": 4.5
+      }
+    },
+    {
+      "idioma": "nl",
+      "texto": "De kat zit op de mat. Het is een mooie dag.",
+      "sale": {
+        "indice": 100,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 5.5
+      }
+    },
+    {
+      "idioma": "pl",
+      "texto": "Kot siedzi.",
+      "sale": null
+    },
+    {
+      "idioma": "es",
+      "texto": "   ",
+      "sale": null
+    },
+    {
+      "idioma": "es",
+      "texto": "Son 3.5 kilos a las 10.30 h.",
+      "sale": {
+        "indice": 100,
+        "banda": "muyFacil",
+        "palabrasPorFrase": 5
+      }
+    }
+  ],
+  "silabas": [
+    {
+      "idioma": "es",
+      "palabra": "murciélago",
+      "sale": 4
+    },
+    {
+      "idioma": "es",
+      "palabra": "guitarra",
+      "sale": 3
+    },
+    {
+      "idioma": "es",
+      "palabra": "país",
+      "sale": 2
+    },
+    {
+      "idioma": "es",
+      "palabra": "ahí",
+      "sale": 2
+    },
+    {
+      "idioma": "es",
+      "palabra": "pingüino",
+      "sale": 3
+    },
+    {
+      "idioma": "es",
+      "palabra": "queso",
+      "sale": 2
+    },
+    {
+      "idioma": "en",
+      "palabra": "table",
+      "sale": 2
+    },
+    {
+      "idioma": "en",
+      "palabra": "phrase",
+      "sale": 1
+    },
+    {
+      "idioma": "en",
+      "palabra": "rhythm",
+      "sale": 1
+    },
+    {
+      "idioma": "fr",
+      "palabra": "jardins",
+      "sale": 2
+    },
+    {
+      "idioma": "fr",
+      "palabra": "école",
+      "sale": 2
+    },
+    {
+      "idioma": "de",
+      "palabra": "Straße",
+      "sale": 2
+    },
+    {
+      "idioma": "it",
+      "palabra": "aiuola",
+      "sale": 3
+    },
+    {
+      "idioma": "nl",
+      "palabra": "mooie",
+      "sale": 1
+    },
+    {
+      "idioma": "pt",
+      "palabra": "coração",
+      "sale": 3
+    }
+  ],
+  "ordenTabla": [
+    {
+      "idioma": "es",
+      "tipo": "auto",
+      "valores": ["10", "9", "", "1.234", "1.234,5", "-3"],
+      "asc": [5, 1, 0, 3, 4, 2],
+      "desc": [4, 3, 0, 1, 5, 2]
+    },
+    {
+      "idioma": "en",
+      "tipo": "auto",
+      "valores": ["1,234", "1.5", "900"],
+      "asc": [1, 2, 0],
+      "desc": [0, 2, 1]
+    },
+    {
+      "idioma": "es",
+      "tipo": "auto",
+      "valores": ["ñu", "nube", "Oso", "ábaco", ""],
+      "asc": [3, 1, 0, 2, 4],
+      "desc": [2, 0, 1, 3, 4]
+    },
+    {
+      "idioma": "es",
+      "tipo": "auto",
+      "valores": ["3/2/2026", "15/12/2025", "2026-01-01", ""],
+      "asc": [1, 2, 0, 3],
+      "desc": [0, 2, 1, 3]
+    },
+    {
+      "idioma": "es",
+      "tipo": "numero",
+      "valores": ["12 €", "nada", "(4)", "50 %", "USD 7"],
+      "asc": [2, 4, 0, 3, 1],
+      "desc": [3, 0, 4, 2, 1]
+    },
+    {
+      "idioma": "es",
+      "tipo": "fecha",
+      "valores": ["31/02/2026", "1.1.26", "1/1/99", "28/02/2026"],
+      "asc": [2, 1, 3, 0],
+      "desc": [3, 1, 2, 0]
+    },
+    {
+      "idioma": "es",
+      "tipo": "texto",
+      "valores": ["item 10", "item 9", "Item 1"],
+      "asc": [2, 0, 1],
+      "desc": [1, 0, 2]
+    },
+    {
+      "idioma": "de",
+      "tipo": "auto",
+      "valores": ["1.000", "999", "1’500"],
+      "asc": [1, 0, 2],
+      "desc": [2, 0, 1]
+    },
+    {
+      "idioma": "es",
+      "tipo": "auto",
+      "valores": ["b", "a", "b", "a"],
+      "asc": [1, 3, 0, 2],
+      "desc": [0, 2, 1, 3]
+    },
+    {
+      "idioma": "es",
+      "tipo": "auto",
+      "valores": ["", "", ""],
+      "asc": [0, 1, 2],
+      "desc": [0, 1, 2]
+    },
+    {
+      "idioma": "es",
+      "tipo": "auto",
+      "valores": ["1.2.3", "4"],
+      "asc": [1, 0],
+      "desc": [0, 1]
+    }
+  ],
+  "caracteres": [
+    [" ", "espacios", "nbsp"],
+    [" ", "espacios", "nnbsp"],
+    ["‑", "espacios", "nbhyphen"],
+    ["­", "espacios", "shy"],
+    [" ", "espacios", "thinsp"],
+    [" ", "espacios", "emsp"],
+    ["—", "puntuacion", "mdash"],
+    ["–", "puntuacion", "ndash"],
+    ["…", "puntuacion", "hellip"],
+    ["«", "puntuacion", "laquo"],
+    ["»", "puntuacion", "raquo"],
+    ["“", "puntuacion", "ldquo"],
+    ["”", "puntuacion", "rdquo"],
+    ["„", "puntuacion", "bdquo"],
+    ["‘", "puntuacion", "lsquo"],
+    ["’", "puntuacion", "rsquo apostrophe"],
+    ["‚", "puntuacion", "sbquo"],
+    ["‹", "puntuacion", "lsaquo"],
+    ["›", "puntuacion", "rsaquo"],
+    ["¿", "puntuacion", "iquest"],
+    ["¡", "puntuacion", "iexcl"],
+    ["·", "puntuacion", "middot"],
+    ["•", "puntuacion", "bull"],
+    ["‽", "puntuacion", "interrobang"],
+    ["§", "puntuacion", "sect"],
+    ["¶", "puntuacion", "para"],
+    ["†", "puntuacion", "dagger"],
+    ["‡", "puntuacion", "ddagger"],
+    ["′", "puntuacion", "prime"],
+    ["″", "puntuacion", "prime"],
+    ["※", "puntuacion", "reference"],
+    ["‰", "puntuacion", "permil"],
+    ["€", "moneda", "euro"],
+    ["£", "moneda", "pound"],
+    ["¥", "moneda", "yen"],
+    ["$", "moneda", "dollar"],
+    ["¢", "moneda", "cent"],
+    ["zł", "moneda", "zloty"],
+    ["₴", "moneda", "hryvnia"],
+    ["₺", "moneda", "lira"],
+    ["₽", "moneda", "ruble"],
+    ["₹", "moneda", "rupee"],
+    ["₿", "moneda", "bitcoin"],
+    ["¤", "moneda", "curren"],
+    ["±", "matematicas", "plusmn"],
+    ["×", "matematicas", "times"],
+    ["÷", "matematicas", "divide"],
+    ["−", "matematicas", "minus"],
+    ["≠", "matematicas", "ne"],
+    ["≈", "matematicas", "asymp"],
+    ["≡", "matematicas", "equiv"],
+    ["≤", "matematicas", "le"],
+    ["≥", "matematicas", "ge"],
+    ["∞", "matematicas", "infin"],
+    ["√", "matematicas", "radic"],
+    ["∑", "matematicas", "sum"],
+    ["∏", "matematicas", "prod"],
+    ["∫", "matematicas", "int"],
+    ["∂", "matematicas", "part"],
+    ["∆", "matematicas", "delta"],
+    ["∇", "matematicas", "nabla"],
+    ["∈", "matematicas", "isin"],
+    ["∉", "matematicas", "notin"],
+    ["⊂", "matematicas", "sub"],
+    ["⊆", "matematicas", "sube"],
+    ["∪", "matematicas", "cup"],
+    ["∩", "matematicas", "cap"],
+    ["∅", "matematicas", "empty"],
+    ["∀", "matematicas", "forall"],
+    ["∃", "matematicas", "exist"],
+    ["∧", "matematicas", "and"],
+    ["∨", "matematicas", "or"],
+    ["¬", "matematicas", "not"],
+    ["∝", "matematicas", "prop"],
+    ["∠", "matematicas", "ang"],
+    ["⊥", "matematicas", "perp"],
+    ["∥", "matematicas", "parallel"],
+    ["°", "matematicas", "deg"],
+    ["¹", "matematicas", "sup1"],
+    ["²", "matematicas", "sup2"],
+    ["³", "matematicas", "sup3"],
+    ["½", "matematicas", "frac12"],
+    ["¼", "matematicas", "frac14"],
+    ["¾", "matematicas", "frac34"],
+    ["⅓", "matematicas", "frac13"],
+    ["⅔", "matematicas", "frac23"],
+    ["←", "flechas", "larr left"],
+    ["↑", "flechas", "uarr up"],
+    ["→", "flechas", "rarr right"],
+    ["↓", "flechas", "darr down"],
+    ["↔", "flechas", "harr"],
+    ["↕", "flechas", "varr"],
+    ["⇐", "flechas", "larr"],
+    ["⇑", "flechas", "uarr"],
+    ["⇒", "flechas", "rarr"],
+    ["⇓", "flechas", "darr"],
+    ["⇔", "flechas", "harr"],
+    ["↩", "flechas", "hookleft"],
+    ["↪", "flechas", "hookright"],
+    ["↗", "flechas", "nearr"],
+    ["↘", "flechas", "searr"],
+    ["↻", "flechas", "clockwise"],
+    ["↺", "flechas", "anticlockwise"],
+    ["➜", "flechas", "arrow"],
+    ["á", "latinas", "aacute"],
+    ["à", "latinas", "agrave"],
+    ["â", "latinas", "acirc"],
+    ["ä", "latinas", "auml"],
+    ["ã", "latinas", "atilde"],
+    ["å", "latinas", "aring"],
+    ["ą", "latinas", "aogon"],
+    ["ā", "latinas", "amacr"],
+    ["ă", "latinas", "abreve"],
+    ["æ", "latinas", "aelig"],
+    ["ç", "latinas", "ccedil"],
+    ["ć", "latinas", "cacute"],
+    ["č", "latinas", "ccaron"],
+    ["ċ", "latinas", "cdot"],
+    ["ď", "latinas", "dcaron"],
+    ["đ", "latinas", "dstrok"],
+    ["ð", "latinas", "eth"],
+    ["é", "latinas", "eacute"],
+    ["è", "latinas", "egrave"],
+    ["ê", "latinas", "ecirc"],
+    ["ë", "latinas", "euml"],
+    ["ę", "latinas", "eogon"],
+    ["ė", "latinas", "edot"],
+    ["ě", "latinas", "ecaron"],
+    ["ē", "latinas", "emacr"],
+    ["ğ", "latinas", "gbreve"],
+    ["ġ", "latinas", "gdot"],
+    ["ģ", "latinas", "gcedil"],
+    ["ħ", "latinas", "hstrok"],
+    ["í", "latinas", "iacute"],
+    ["ì", "latinas", "igrave"],
+    ["î", "latinas", "icirc"],
+    ["ï", "latinas", "iuml"],
+    ["į", "latinas", "iogon"],
+    ["ī", "latinas", "imacr"],
+    ["ı", "latinas", "inodot"],
+    ["ķ", "latinas", "kcedil"],
+    ["ł", "latinas", "lstrok"],
+    ["ľ", "latinas", "lcaron"],
+    ["ĺ", "latinas", "lacute"],
+    ["ļ", "latinas", "lcedil"],
+    ["ñ", "latinas", "ntilde"],
+    ["ń", "latinas", "nacute"],
+    ["ň", "latinas", "ncaron"],
+    ["ņ", "latinas", "ncedil"],
+    ["ó", "latinas", "oacute"],
+    ["ò", "latinas", "ograve"],
+    ["ô", "latinas", "ocirc"],
+    ["ö", "latinas", "ouml"],
+    ["õ", "latinas", "otilde"],
+    ["ő", "latinas", "odblac"],
+    ["ø", "latinas", "oslash"],
+    ["œ", "latinas", "oelig"],
+    ["ř", "latinas", "rcaron"],
+    ["ŕ", "latinas", "racute"],
+    ["ś", "latinas", "sacute"],
+    ["š", "latinas", "scaron"],
+    ["ş", "latinas", "scedil"],
+    ["ș", "latinas", "scomma"],
+    ["ß", "latinas", "szlig"],
+    ["ť", "latinas", "tcaron"],
+    ["ț", "latinas", "tcomma"],
+    ["þ", "latinas", "thorn"],
+    ["ú", "latinas", "uacute"],
+    ["ù", "latinas", "ugrave"],
+    ["û", "latinas", "ucirc"],
+    ["ü", "latinas", "uuml"],
+    ["ű", "latinas", "udblac"],
+    ["ů", "latinas", "uring"],
+    ["ų", "latinas", "uogon"],
+    ["ū", "latinas", "umacr"],
+    ["ý", "latinas", "yacute"],
+    ["ÿ", "latinas", "yuml"],
+    ["ź", "latinas", "zacute"],
+    ["ž", "latinas", "zcaron"],
+    ["ż", "latinas", "zdot"],
+    ["ª", "latinas", "ordf"],
+    ["º", "latinas", "ordm"],
+    ["α", "griego", "alpha"],
+    ["β", "griego", "beta"],
+    ["γ", "griego", "gamma"],
+    ["δ", "griego", "delta"],
+    ["ε", "griego", "epsilon"],
+    ["ζ", "griego", "zeta"],
+    ["η", "griego", "eta"],
+    ["θ", "griego", "theta"],
+    ["ι", "griego", "iota"],
+    ["κ", "griego", "kappa"],
+    ["λ", "griego", "lambda"],
+    ["μ", "griego", "mu"],
+    ["ν", "griego", "nu"],
+    ["ξ", "griego", "xi"],
+    ["ο", "griego", "omicron"],
+    ["π", "griego", "pi"],
+    ["ρ", "griego", "rho"],
+    ["σ", "griego", "sigma"],
+    ["ς", "griego", "sigmaf"],
+    ["τ", "griego", "tau"],
+    ["υ", "griego", "upsilon"],
+    ["φ", "griego", "phi"],
+    ["χ", "griego", "chi"],
+    ["ψ", "griego", "psi"],
+    ["ω", "griego", "omega"],
+    ["Γ", "griego", "gamma"],
+    ["Δ", "griego", "delta"],
+    ["Θ", "griego", "theta"],
+    ["Λ", "griego", "lambda"],
+    ["Ξ", "griego", "xi"],
+    ["Π", "griego", "pi"],
+    ["Σ", "griego", "sigma"],
+    ["Φ", "griego", "phi"],
+    ["Ψ", "griego", "psi"],
+    ["Ω", "griego", "omega ohm"],
+    ["©", "simbolos", "copy copyright"],
+    ["®", "simbolos", "reg registered"],
+    ["™", "simbolos", "trade trademark"],
+    ["℠", "simbolos", "servicemark"],
+    ["№", "simbolos", "numero"],
+    ["℃", "simbolos", "celsius"],
+    ["℉", "simbolos", "fahrenheit"],
+    ["✓", "simbolos", "check"],
+    ["✗", "simbolos", "cross"],
+    ["☐", "simbolos", "box"],
+    ["☑", "simbolos", "boxcheck"],
+    ["★", "simbolos", "star"],
+    ["☆", "simbolos", "star"],
+    ["♥", "simbolos", "heart hearts"],
+    ["♦", "simbolos", "diams"],
+    ["♣", "simbolos", "clubs"],
+    ["♠", "simbolos", "spades"],
+    ["♪", "simbolos", "note music"],
+    ["☎", "simbolos", "phone"],
+    ["✉", "simbolos", "mail envelope"],
+    ["⚠", "simbolos", "warning"],
+    ["♻", "simbolos", "recycle"],
+    ["☀", "simbolos", "sun"],
+    ["☂", "simbolos", "umbrella"],
+    ["■", "simbolos", "square"],
+    ["□", "simbolos", "square"],
+    ["▲", "simbolos", "triangle"],
+    ["▼", "simbolos", "triangle"],
+    ["●", "simbolos", "circle"],
+    ["○", "simbolos", "circle"],
+    ["◆", "simbolos", "diamond"],
+    ["◇", "simbolos", "diamond"]
+  ],
+  "buscarCaracteres": [
+    {
+      "busca": "euro",
+      "sale": "U+20AC"
+    },
+    {
+      "busca": "€",
+      "sale": "U+20AC"
+    },
+    {
+      "busca": "20ac",
+      "sale": "U+20AC"
+    },
+    {
+      "busca": "U+2192",
+      "sale": "U+2192"
+    },
+    {
+      "busca": "a",
+      "sale": "U+00E1 U+00E0 U+00E2 U+00E4 U+00E3 U+00E5 U+0105 U+0101 U+0103 U+00E6"
+    },
+    {
+      "busca": "ñ",
+      "sale": "U+00F1 U+0144 U+0148 U+0146"
+    },
+    {
+      "busca": "flecha",
+      "sale": "U+2190 U+2191 U+2192 U+2193 U+2194 U+2195 U+21D0 U+21D1 U+21D2 U+21D3 U+21D4 U+21A9 U+21AA U+2197 U+2198 U+21BB U+21BA U+279C"
+    },
+    {
+      "busca": "no separación",
+      "sale": "U+00A0 U+202F U+2011"
+    },
+    {
+      "busca": "zzz",
+      "sale": ""
+    },
+    {
+      "busca": "alpha",
+      "sale": "U+03B1"
+    },
+    {
+      "busca": "moneda",
+      "sale": "U+20AC U+00A3 U+00A5 U+0024 U+00A2 U+007A U+20B4 U+20BA U+20BD U+20B9 U+20BF U+00A4"
+    }
+  ],
+  "autocorreccion": {
+    "lista": [
+      ["(c)", "©"],
+      ["(r)", "®"],
+      ["(tm)", "™"],
+      ["->", "→"],
+      ["<-", "←"],
+      ["tb", "también"],
+      ["ntra", "nuestra"]
+    ],
+    "casos": [
+      {
+        "idioma": "es",
+        "antes": "",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "«",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "dijo ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "«",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "dijo «hola",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "»",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "en",
+        "antes": "said ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "“",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "en",
+        "antes": "said “hi",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "”",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "de",
+        "antes": "sagte ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "„",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "fr",
+        "antes": "dit ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "« ",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "fr",
+        "antes": "dit « oui",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": " »",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "sv",
+        "antes": "sa ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "”",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "en",
+        "antes": "don",
+        "tecla": "'",
+        "sale": {
+          "quitar": 0,
+          "poner": "’",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "en",
+        "antes": "said ",
+        "tecla": "'",
+        "sale": {
+          "quitar": 0,
+          "poner": "‘",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "en",
+        "antes": "said ‘hi",
+        "tecla": "'",
+        "sale": {
+          "quitar": 0,
+          "poner": "’",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "se oye ",
+        "tecla": "'",
+        "sale": {
+          "quitar": 0,
+          "poner": "“",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "pt-BR",
+        "antes": "x ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "«",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "zz",
+        "antes": "x ",
+        "tecla": "\"",
+        "sale": {
+          "quitar": 0,
+          "poner": "“",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "espera..",
+        "tecla": ".",
+        "sale": {
+          "quitar": 2,
+          "poner": "…",
+          "tecla": true
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "espera...",
+        "tecla": ".",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "uno --",
+        "tecla": " ",
+        "sale": {
+          "quitar": 2,
+          "poner": "–",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "--",
+        "tecla": "H",
+        "sale": {
+          "quitar": 2,
+          "poner": "—",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "uno---",
+        "tecla": " ",
+        "sale": {
+          "quitar": 6,
+          "poner": "Uno---",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "<!--",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "a -",
+        "tecla": "-",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "",
+        "tecla": "h",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "hola",
+        "tecla": " ",
+        "sale": {
+          "quitar": 4,
+          "poner": "Hola",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "Hola. que",
+        "tecla": " ",
+        "sale": {
+          "quitar": 3,
+          "poner": "Que",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "Hola, que",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "¿vienes",
+        "tecla": "?",
+        "sale": {
+          "quitar": 6,
+          "poner": "Vienes",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "etc. y",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "Vale… bueno",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "a",
+        "tecla": ")",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "iPhone",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "«hola",
+        "tecla": ",",
+        "sale": {
+          "quitar": 4,
+          "poner": "Hola",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "de",
+        "antes": "ß",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "Son 3. uno",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "en",
+        "antes": "Really? yes",
+        "tecla": " ",
+        "sale": {
+          "quitar": 3,
+          "poner": "Yes",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "el Sr. pérez",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "el",
+        "antes": "άρα",
+        "tecla": " ",
+        "sale": {
+          "quitar": 3,
+          "poner": "Άρα",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "yo tb",
+        "tecla": " ",
+        "sale": {
+          "quitar": 2,
+          "poner": "también",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "atb",
+        "tecla": " ",
+        "sale": {
+          "quitar": 3,
+          "poner": "Atb",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "Es (c)",
+        "tecla": " ",
+        "sale": {
+          "quitar": 3,
+          "poner": "©",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "a->",
+        "tecla": " ",
+        "sale": {
+          "quitar": 2,
+          "poner": "→",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "tb",
+        "tecla": "x",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "marca(tm)",
+        "tecla": ".",
+        "sale": {
+          "quitar": 4,
+          "poner": "™",
+          "tecla": false
+        }
+      },
+      {
+        "idioma": "es",
+        "antes": "https://a.es/tb",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "www.uno",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "ana@uno",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "C:\\uno",
+        "tecla": " ",
+        "sale": null
+      },
+      {
+        "idioma": "es",
+        "antes": "visita sytue.eu/uno",
+        "tecla": " ",
+        "sale": null
+      }
+    ],
+    "apagada": null
+  },
+  "accesibilidad": [
+    {
+      "html": "<h1>Uno</h1><h3>Tres</h3><h2>Dos</h2><h4></h4><p>Texto</p>",
+      "sale": [
+        ["saltoDeNivel", "Tres"],
+        ["tituloVacio", ""]
+      ]
+    },
+    {
+      "html": "<p><img src=\"data:,\"><img src=\"data:,\" alt=\"Un gato\"><img src=\"data:,\" alt=\"\" role=\"presentation\"></p>",
+      "sale": [["sinAlternativa", ""]]
+    },
+    {
+      "html": "<table><tbody><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></tbody></table><table><tbody><tr><th>A</th></tr><tr><td>1</td></tr></tbody></table><table><tbody><tr><td>solo</td></tr></tbody></table>",
+      "sale": [["tablaSinCabecera", "A B"]]
+    },
+    {
+      "html": "<p><a href=\"https://uno.test\"></a><a href=\"https://dos.test\">Dos</a><a href=\"#x\"><img src=\"data:,\" alt=\"Ir\"></a></p>",
+      "sale": [["enlaceSinTexto", "https://uno.test"]]
+    },
+    {
+      "html": "<p>Uno <span style=\"color: #cccccc\">gris</span> y <font color=\"#dddddd\">otro</font></p><p><span style=\"color: #0a0a0a\">bien</span></p>",
+      "sale": [["contraste", "Uno gris y otro"]]
+    },
+    {
+      "html": "<p style=\"background-color: #111111\">Sobre oscuro</p><p style=\"background-color: #111111; color: #ffffff\">Bien</p>",
+      "sale": [["contraste", "Sobre oscuro"]]
+    },
+    {
+      "html": "<div data-sytue-page=\"\" data-color=\"#222222\"></div><p>Papel oscuro</p>",
+      "sale": [["contraste", "Papel oscuro"]]
+    },
+    {
+      "html": "<p><span style=\"color: #888888; font-size: 24pt\">Grande</span></p><p><span style=\"color: #888888\">Chico</span></p>",
+      "sale": [["contraste", "Chico"]]
+    },
+    {
+      "html": "<nav data-toc=\"\"><p><b>Índice</b></p><ol><li><a href=\"#h-1\"></a></li></ol></nav><h2>Primero</h2><h5>Quinto</h5>",
+      "sale": [["saltoDeNivel", "Quinto"]]
+    },
+    {
+      "html": "<p>Nada que decir.</p>",
+      "sale": []
+    }
+  ],
+  "listas": [
+    {
+      "id": "decimal",
+      "css": "",
+      "sale": ["1.", "2.", "4.", "26.", "27.", "53.", "1999.", "4000."]
+    },
+    {
+      "id": "decimal-par",
+      "css": "sytue-decimal-par",
+      "sale": ["1)", "2)", "4)", "26)", "27)", "53)", "1999)", "4000)"]
+    },
+    {
+      "id": "lower-alpha",
+      "css": "lower-alpha",
+      "sale": ["a.", "b.", "d.", "z.", "aa.", "ba.", "bxw.", "ewv."]
+    },
+    {
+      "id": "lower-alpha-par",
+      "css": "sytue-lower-alpha-par",
+      "sale": ["a)", "b)", "d)", "z)", "aa)", "ba)", "bxw)", "ewv)"]
+    },
+    {
+      "id": "upper-alpha",
+      "css": "upper-alpha",
+      "sale": ["A.", "B.", "D.", "Z.", "AA.", "BA.", "BXW.", "EWV."]
+    },
+    {
+      "id": "upper-alpha-par",
+      "css": "sytue-upper-alpha-par",
+      "sale": ["A)", "B)", "D)", "Z)", "AA)", "BA)", "BXW)", "EWV)"]
+    },
+    {
+      "id": "lower-roman",
+      "css": "lower-roman",
+      "sale": ["i.", "ii.", "iv.", "xxvi.", "xxvii.", "liii.", "mcmxcix.", "4000."]
+    },
+    {
+      "id": "lower-roman-par",
+      "css": "sytue-lower-roman-par",
+      "sale": ["i)", "ii)", "iv)", "xxvi)", "xxvii)", "liii)", "mcmxcix)", "4000)"]
+    },
+    {
+      "id": "upper-roman",
+      "css": "upper-roman",
+      "sale": ["I.", "II.", "IV.", "XXVI.", "XXVII.", "LIII.", "MCMXCIX.", "4000."]
+    }
+  ],
+  "paginas": [
+    {
+      "valor": "",
+      "sale": ["1", "2", "9"]
+    },
+    {
+      "valor": "decimal 5",
+      "sale": ["5", "6", "13"]
+    },
+    {
+      "valor": "lower-roman",
+      "sale": ["1", "2", "9"]
+    },
+    {
+      "valor": "lower-roman 3",
+      "sale": ["iii", "iv", "xi"]
+    },
+    {
+      "valor": "upper-roman 0",
+      "sale": ["0", "I", "VIII"]
+    },
+    {
+      "valor": "letras 2",
+      "sale": ["1", "2", "9"]
+    },
+    {
+      "valor": "lower-roman x",
+      "sale": ["1", "2", "9"]
+    }
+  ],
+  "marcadores": [
+    {
+      "nombre": "Mi capítulo",
+      "sale": "Mi_capítulo"
+    },
+    {
+      "nombre": "  uno-2 ",
+      "sale": null
+    },
+    {
+      "nombre": "2uno",
+      "sale": null
+    },
+    {
+      "nombre": "",
+      "sale": null
+    },
+    {
+      "nombre": "h-3",
+      "sale": null
+    },
+    {
+      "nombre": "cap-1",
+      "sale": null
+    },
+    {
+      "nombre": "fn-2",
+      "sale": null
+    },
+    {
+      "nombre": "año",
+      "sale": "año"
+    },
+    {
+      "nombre": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sale": null
+    },
+    {
+      "nombre": "x_y",
+      "sale": "x_y"
+    },
+    {
+      "nombre": "a b c",
+      "sale": "a_b_c"
+    }
+  ],
+  "citas": {
+    "fuentes": [
+      {
+        "id": "src-1",
+        "type": "libro",
+        "author": "García Márquez, Gabriel",
+        "title": "Cien años de soledad",
+        "year": "1967",
+        "publisher": "Sudamericana"
+      },
+      {
+        "id": "src-2",
+        "type": "articulo",
+        "author": "Ana Pérez; Luis Gil",
+        "title": "La red",
+        "year": "2020",
+        "publisher": "Revista X"
+      },
+      {
+        "id": "src-3",
+        "type": "web",
+        "author": "",
+        "title": "Sytue <b>One</b>",
+        "year": "",
+        "publisher": "Sytue",
+        "url": "https://sytue.eu/?a=1&b=2"
+      },
+      {
+        "id": "src-4",
+        "type": "web",
+        "author": "Ñandú, Eva",
+        "title": "Sin sitio",
+        "year": "2024",
+        "publisher": "",
+        "url": "javascript:alert(1)"
+      }
+    ],
+    "citadas": ["src-2", "src-1", "src-2", "src-3", "src-4", "src-9"],
+    "estilos": {
+      "apa": {
+        "cita": [
+          "(García Márquez, 1967)",
+          "(Ana Pérez; Luis Gil, 2020)",
+          "(Sytue <b>One</b>, s.f.)",
+          "(Ñandú, 2024)"
+        ],
+        "entrada": [
+          "García Márquez, Gabriel (1967). <i>Cien años de soledad</i>. Sudamericana.",
+          "Ana Pérez; Luis Gil (2020). La red. <i>Revista X</i>.",
+          "(s.f.). <i>Sytue &lt;b&gt;One&lt;/b&gt;</i>. Sytue. https://sytue.eu/?a=1&amp;b=2",
+          "Ñandú, Eva (2024). <i>Sin sitio</i>. javascript:alert(1)"
+        ],
+        "lista": "<p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">(s.f.). <i>Sytue &lt;b&gt;One&lt;/b&gt;</i>. Sytue. https://sytue.eu/?a=1&amp;b=2</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ana Pérez; Luis Gil (2020). La red. <i>Revista X</i>.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">García Márquez, Gabriel (1967). <i>Cien años de soledad</i>. Sudamericana.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ñandú, Eva (2024). <i>Sin sitio</i>. javascript:alert(1)</p>"
+      },
+      "mla": {
+        "cita": ["(García Márquez)", "(Ana Pérez; Luis Gil)", "(Sytue <b>One</b>)", "(Ñandú)"],
+        "entrada": [
+          "García Márquez, Gabriel. <i>Cien años de soledad</i>. Sudamericana, 1967.",
+          "Ana Pérez; Luis Gil. “La red.” <i>Revista X</i>, 2020.",
+          "“Sytue &lt;b&gt;One&lt;/b&gt;.” <i>Sytue</i>, s.f., https://sytue.eu/?a=1&amp;b=2.",
+          "Ñandú, Eva. “Sin sitio.” 2024, javascript:alert(1)."
+        ],
+        "lista": "<p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">“Sytue &lt;b&gt;One&lt;/b&gt;.” <i>Sytue</i>, s.f., https://sytue.eu/?a=1&amp;b=2.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ana Pérez; Luis Gil. “La red.” <i>Revista X</i>, 2020.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">García Márquez, Gabriel. <i>Cien años de soledad</i>. Sudamericana, 1967.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ñandú, Eva. “Sin sitio.” 2024, javascript:alert(1).</p>"
+      },
+      "chicago": {
+        "cita": [
+          "(García Márquez 1967)",
+          "(Ana Pérez; Luis Gil 2020)",
+          "(Sytue <b>One</b> s.f.)",
+          "(Ñandú 2024)"
+        ],
+        "entrada": [
+          "García Márquez, Gabriel. 1967. <i>Cien años de soledad</i>. Sudamericana.",
+          "Ana Pérez; Luis Gil. 2020. “La red.” <i>Revista X</i>.",
+          "s.f. “Sytue &lt;b&gt;One&lt;/b&gt;.” <i>Sytue</i>. https://sytue.eu/?a=1&amp;b=2",
+          "Ñandú, Eva. 2024. “Sin sitio.” javascript:alert(1)"
+        ],
+        "lista": "<p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">s.f. “Sytue &lt;b&gt;One&lt;/b&gt;.” <i>Sytue</i>. https://sytue.eu/?a=1&amp;b=2</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ana Pérez; Luis Gil. 2020. “La red.” <i>Revista X</i>.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">García Márquez, Gabriel. 1967. <i>Cien años de soledad</i>. Sudamericana.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ñandú, Eva. 2024. “Sin sitio.” javascript:alert(1)</p>"
+      },
+      "iso690": {
+        "cita": [
+          "(García Márquez, 1967)",
+          "(Ana Pérez; Luis Gil, 2020)",
+          "(Sytue <b>One</b>, s.f.)",
+          "(Ñandú, 2024)"
+        ],
+        "entrada": [
+          "GARCÍA MÁRQUEZ, Gabriel, 1967. <i>Cien años de soledad</i>. Sudamericana.",
+          "Ana Pérez; Luis Gil, 2020. La red. <i>Revista X</i>.",
+          "s.f. <i>Sytue &lt;b&gt;One&lt;/b&gt;</i>. Sytue. https://sytue.eu/?a=1&amp;b=2",
+          "ÑANDÚ, Eva, 2024. <i>Sin sitio</i>. javascript:alert(1)"
+        ],
+        "lista": "<p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">s.f. <i>Sytue &lt;b&gt;One&lt;/b&gt;</i>. Sytue. https://sytue.eu/?a=1&amp;b=2</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">Ana Pérez; Luis Gil, 2020. La red. <i>Revista X</i>.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">GARCÍA MÁRQUEZ, Gabriel, 1967. <i>Cien años de soledad</i>. Sudamericana.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">ÑANDÚ, Eva, 2024. <i>Sin sitio</i>. javascript:alert(1)</p>"
+      },
+      "ieee": {
+        "cita": ["[1]", "[2]", "[3]", "[4]"],
+        "entrada": [
+          "[1] G. García Márquez, <i>Cien años de soledad</i>. Sudamericana, 1967.",
+          "[2] Ana Pérez; Luis Gil, “La red,” <i>Revista X</i>, 2020.",
+          "[3] “Sytue &lt;b&gt;One&lt;/b&gt;,” <i>Sytue</i>, s.f. https://sytue.eu/?a=1&amp;b=2",
+          "[4] E. Ñandú, “Sin sitio,” 2024. javascript:alert(1)"
+        ],
+        "lista": "<p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">[1] Ana Pérez; Luis Gil, “La red,” <i>Revista X</i>, 2020.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">[2] G. García Márquez, <i>Cien años de soledad</i>. Sudamericana, 1967.</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">[3] “Sytue &lt;b&gt;One&lt;/b&gt;,” <i>Sytue</i>, s.f. https://sytue.eu/?a=1&amp;b=2</p><p data-bib-entry style=\"margin:.35em 0;padding-left:2em;text-indent:-2em\">[4] E. Ñandú, “Sin sitio,” 2024. javascript:alert(1)</p>"
+      }
+    }
+  },
+  "secciones": [
+    {
+      "html": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>",
+      "orden": "0:down",
+      "sale": "<p>antes</p><h1>B</h1><p>b</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>"
+    },
+    {
+      "html": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>",
+      "orden": "4:up",
+      "sale": "<p>antes</p><h1>B</h1><p>b</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>"
+    },
+    {
+      "html": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>",
+      "orden": "1:down",
+      "sale": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T2</h1><p>t2</p><h1>T1</h1><p>t1</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>"
+    },
+    {
+      "html": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>",
+      "orden": "4:down",
+      "sale": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>"
+    },
+    {
+      "html": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>",
+      "orden": "3:up",
+      "sale": "<p>antes</p><h1>A</h1><p>a</p><table><tbody><tr><td><h1>T1</h1><p>t1</p><h1>T2</h1><p>t2</p></td><td><h2>T3</h2></td></tr></tbody></table><h1>B</h1><p>b</p><div data-doc-footer=\"\">pie</div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[]}\"></section>"
+    },
+    {
+      "html": "<h2>X</h2><p>x</p><div class=\"sytue-cols\" data-cols=\"2\" style=\"column-count: 2; column-gap: 2em;\"><h2>C1</h2><p>c1</p><h2>C2</h2><p>c2</p></div><h2>Y</h2><ul><li>y</li></ul><p><br></p>",
+      "orden": "0:down",
+      "sale": "<h2>Y</h2><ul><li>y</li></ul><p><br></p><h2>X</h2><p>x</p><div class=\"sytue-cols\" data-cols=\"2\" style=\"column-count: 2; column-gap: 2em;\"><h2>C1</h2><p>c1</p><h2>C2</h2><p>c2</p></div>"
+    },
+    {
+      "html": "<h2>X</h2><p>x</p><div class=\"sytue-cols\" data-cols=\"2\" style=\"column-count: 2; column-gap: 2em;\"><h2>C1</h2><p>c1</p><h2>C2</h2><p>c2</p></div><h2>Y</h2><ul><li>y</li></ul><p><br></p>",
+      "orden": "2:up",
+      "sale": "<h2>X</h2><p>x</p><div class=\"sytue-cols\" data-cols=\"2\" style=\"column-count: 2; column-gap: 2em;\"><h2>C2</h2><p>c2</p><h2>C1</h2><p>c1</p></div><h2>Y</h2><ul><li>y</li></ul><p><br></p>"
+    },
+    {
+      "html": "<h1>U</h1><h2>U1</h2><p>u1</p><h3>U11</h3><h2>U2</h2><h1>V</h1>",
+      "orden": "1:down",
+      "sale": "<h1>U</h1><h2>U2</h2><h2>U1</h2><p>u1</p><h3>U11</h3><h1>V</h1>"
+    },
+    {
+      "html": "<h1>U</h1><h2>U1</h2><p>u1</p><h3>U11</h3><h2>U2</h2><h1>V</h1>",
+      "orden": "4:down",
+      "sale": "<h1>U</h1><h2>U1</h2><p>u1</p><h3>U11</h3><h2>U2</h2><h1>V</h1>"
+    }
+  ],
+  "escrito": {
+    "antes": "<p>La obra</p><p>Una bajada</p><p>indice</p><h1>Uno</h1><p>versal</p><p>en su caja</p><h2>Dos</h2><p>a</p><p>b</p><p>otra</p><h2>Tres</h2><p>c;10</p><p>d;11</p><p>e;9</p><p data-caption=\"tabla\" id=\"cap-1\" style=\"text-align:center;color:#475569;font-size:14px\"><i>Tabla 1. Gasto</i></p><h5>quinto</h5><p>fin</p><p>ir <a href=\"#El_final\">al final</a></p><p><a href=\"https://uno.test\">la web</a></p><p>como dice <span data-citation=\"src-1\" contenteditable=\"false\">(García Márquez, 1967)</span></p><div data-doc-footer=\"\">pág. <span data-page-field=\"\" style=\"white-space:nowrap\">1</span></div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[{&quot;id&quot;:&quot;src-1&quot;,&quot;type&quot;:&quot;libro&quot;,&quot;author&quot;:&quot;García Márquez, Gabriel&quot;,&quot;title&quot;:&quot;Cien años de soledad&quot;,&quot;year&quot;:&quot;1967&quot;,&quot;publisher&quot;:&quot;Sudamericana&quot;}]}\"></section>",
+    "ordenes": [
+      {
+        "en": "La obra",
+        "orden": "paragraphStyle",
+        "valor": "title"
+      },
+      {
+        "en": "Una bajada",
+        "orden": "paragraphStyle",
+        "valor": "subtitle"
+      },
+      {
+        "en": "versal",
+        "hasta": "versal",
+        "orden": "smallCaps"
+      },
+      {
+        "en": "en su caja",
+        "orden": "paragraphBorder",
+        "valor": "box"
+      },
+      {
+        "en": "en su caja",
+        "orden": "paragraphShading",
+        "valor": "#fef3c7"
+      },
+      {
+        "en": "en su caja",
+        "hasta": "en su caja",
+        "orden": "allCaps"
+      },
+      {
+        "en": "en su caja",
+        "hasta": "en su caja",
+        "orden": "letterSpacing",
+        "valor": "2"
+      },
+      {
+        "en": "a",
+        "hasta": "b",
+        "orden": "listStyle",
+        "valor": "lower-alpha-par"
+      },
+      {
+        "en": "b",
+        "orden": "listStart",
+        "valor": "5"
+      },
+      {
+        "en": "otra",
+        "orden": "listStyle",
+        "valor": "upper-roman"
+      },
+      {
+        "en": "c;10",
+        "hasta": "e;9",
+        "orden": "textToTable",
+        "valor": ";"
+      },
+      {
+        "en": "10",
+        "orden": "tableHeader"
+      },
+      {
+        "en": "9",
+        "orden": "tableSort",
+        "valor": "asc:auto:1"
+      },
+      {
+        "en": "Tres",
+        "orden": "moveSection",
+        "valor": "2:up"
+      },
+      {
+        "en": "fin",
+        "orden": "insertBookmark",
+        "valor": "El final"
+      },
+      {
+        "en": "la web",
+        "hasta": "la web",
+        "orden": "removeLink"
+      },
+      {
+        "en": "fin",
+        "orden": "pageNumberFormat",
+        "valor": "lower-roman 3"
+      }
+    ],
+    "despues": "<p style=\"font-size: 28pt; font-weight: 700;\">La obra</p><p style=\"font-size: 14pt; color: #475569;\">Una bajada</p><p>indice</p><h1>Uno</h1><p><span style=\"font-variant: small-caps;\">versal</span></p><p style=\"border: 1px solid #475569; padding: 4px 8px; background-color: #fef3c7;\"><span style=\"text-transform: uppercase; letter-spacing: 2px;\">en su caja</span></p><h2>Tres</h2><table><tbody><tr><th>c</th><th>10</th></tr><tr><td>e</td><td>9</td></tr><tr><td>d</td><td>11</td></tr></tbody></table><p data-caption=\"tabla\" id=\"cap-1\" style=\"text-align:center;color:#475569;font-size:14px\"><i>Tabla 1. Gasto</i></p><h5>quinto</h5><p id=\"El_final\">fin</p><p>ir <a href=\"#El_final\">al final</a></p><p>la web</p><p>como dice <span data-citation=\"src-1\" contenteditable=\"false\">(García Márquez, 1967)</span></p><h2>Dos</h2><ol style=\"list-style-type: sytue-lower-alpha-par;\"><li>a</li><li value=\"5\">b</li></ol><ol style=\"list-style-type: upper-roman;\"><li>otra</li></ol><div data-doc-footer=\"\">pág. <span data-page-field=\"lower-roman 3\" style=\"white-space:nowrap\">iii</span></div><section data-bibliography=\"{&quot;estilo&quot;:&quot;apa&quot;,&quot;fuentes&quot;:[{&quot;id&quot;:&quot;src-1&quot;,&quot;type&quot;:&quot;libro&quot;,&quot;author&quot;:&quot;García Márquez, Gabriel&quot;,&quot;title&quot;:&quot;Cien años de soledad&quot;,&quot;year&quot;:&quot;1967&quot;,&quot;publisher&quot;:&quot;Sudamericana&quot;}]}\"></section>"
+  }
+}

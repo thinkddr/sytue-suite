@@ -121,10 +121,12 @@ func (c *control) abrirCopia(ctx context.Context, uri string) error {
 
 func (c *control) mostrar(doc *certipdf.Documento) {
 	fyne.Do(func() {
-		c.w.SetTitle(doc.Nombre() + " — " + c.a.Metadata().Name)
+		c.titular(doc.Nombre())
 		c.p.Abrir(doc)
 	})
 }
+
+func (c *control) titular(nombre string) { c.w.SetTitle(nombre + " — " + c.a.Metadata().Name) }
 
 // portada es la salida de la cinta: sin Hub ni Drive al que volver, se vuelve a la
 // portada con los recientes.
@@ -200,6 +202,11 @@ func (c *control) abrirElegido(ruta string) {
 
 func (c *control) estadoPortada(abriendo bool, fallo string) {
 	fyne.Do(func() { c.p.EstadoAbrir(abriendo, fallo) })
+}
+
+// pegar convierte lo copiado en un PDF con el motor local y lo abre.
+func (c *control) pegar() {
+	c.p.Pegar(c.pdf, func(ctx context.Context, f api.File) { _ = c.abrirRuta(ctx, f.Path) })
 }
 
 // escanear convierte fotos en UN PDF con el motor local y lo abre.

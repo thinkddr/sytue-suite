@@ -440,7 +440,7 @@ func TestCompartirCopiaElEnlaceYLaInsercion(t *testing.T) {
 	if !strings.HasPrefix(got, `<iframe src="https://cast.sytue.eu/cast/embed/v01" width="640" height="360"`) {
 		t.Errorf("la inserción es %q", got)
 	}
-	if c := CodigoInsercion("https://x/cast/watch/1", "1", `A "B" <c>`); !strings.Contains(c, `title="A &quot;B&quot; &lt;c&gt;"`) {
+	if c := CodigoInsercion("https://x/cast/watch/1", "1", `A "B" <c>`, 0, 0, OpcionesInsercion{}); !strings.Contains(c, `title="A &quot;B&quot; &lt;c&gt;"`) {
 		t.Errorf("el título no se escapa: %s", c)
 	}
 }

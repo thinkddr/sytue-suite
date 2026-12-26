@@ -24,6 +24,7 @@ import (
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
 	tema.FormaDeLosGuardianes()
+	hayVistaRapida = func() bool { return false } // lo mismo en todos los sistemas, y sin abrir nada
 	os.Exit(m.Run())
 }
 

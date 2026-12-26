@@ -105,8 +105,8 @@ func nuevoTagTree(ancho, alto int) (*tagTree, error) {
 	if ancho <= 0 || alto <= 0 {
 		return nil, fmt.Errorf("jpx: tag tree de %d×%d", ancho, alto)
 	}
-	if ancho*alto > maxHojasTag {
-		return nil, fmt.Errorf("jpx: tag tree de %d hojas, demasiado", ancho*alto)
+	if areaExcede(ancho, alto, maxHojasTag) {
+		return nil, fmt.Errorf("jpx: tag tree de %d×%d hojas, demasiado", ancho, alto)
 	}
 	t := &tagTree{ancho: ancho, alto: alto}
 	w, h := ancho, alto

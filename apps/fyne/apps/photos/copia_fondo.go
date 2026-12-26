@@ -235,7 +235,7 @@ func resultadoDeCopia(p ProgresoCopia, err error) sesion.Resultado {
 	case err == nil, errors.Is(err, ErrCopiaEnMarcha), errors.Is(err, ErrCopiaEsperaBoveda),
 		errors.Is(err, carrete.ErrSinPermiso), errors.Is(err, carrete.ErrNoDisponible):
 		return sesion.SinCambios
-	case errors.Is(err, ErrCopiaEsperaWifi), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+	case errors.Is(err, ErrCopiaEsperaWifi), errors.Is(err, ErrCopiaEsperaEnergia), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		return sesion.Aplazado
 	default:
 		return sesion.Fallo

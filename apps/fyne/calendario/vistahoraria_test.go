@@ -61,8 +61,9 @@ func TestLaSemanaSePintaConSusMedidas(t *testing.T) {
 	img := pintar(t, p)
 	cab := altoCab + MedidaCabeceraHoraria(d)
 	// El primer bloque del lunes empieza a las 9:00: con el encuadre de las 7:00 (las
-	// 8:00 menos una hora) cae 2 h × 48 más abajo del borde de la cabecera.
-	y := int(cab + 2*HoraPx + 36) // bajo el título y la franja horaria
+	// 8:00 menos una hora, y el aire de su etiqueta) cae 2 h × 48 y ese aire más abajo
+	// del borde de la cabecera.
+	y := int(cab + 2*HoraPx + AireEncuadre + 36) // bajo el título y la franja horaria
 	x0 := int(tema.AnchoLateral + AnchoEje)
 	quieroFondo, _ := pinturaBloque(p.Eventos[0], false, tema.Claro)
 	if got := px(img, x0+20, y); !mismoColor(got, quieroFondo) {

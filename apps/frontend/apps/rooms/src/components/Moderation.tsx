@@ -11,7 +11,9 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Modal, Radio, Skeleton, Textarea, useToast, EmptyState } from '@sytue/ui';
+import { Button, Modal, Radio, Skeleton, Textarea, EmptyState, cx } from '@sytue/ui';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import {
   ChatHttpError,
   REPORT_REASONS,
@@ -46,7 +48,10 @@ export function BlockedFold({ t, onShow }: { t: T; onShow: () => void }): JSX.El
       {t('block.folded')}{' '}
       <button
         type="button"
-        class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+        class={cx(
+          'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+          DIANA_DE_ENLACE,
+        )}
         onClick={onShow}
       >
         {t('block.show')}
@@ -68,7 +73,7 @@ export function ReportModal({
   onClose: () => void;
   t: T;
 }): JSX.Element {
-  const toast = useToast();
+  const toast = useToastConSesion();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -190,7 +195,7 @@ export function ReportsModal({
   onClose: () => void;
   t: T;
 }): JSX.Element {
-  const toast = useToast();
+  const toast = useToastConSesion();
   const [reports, setReports] = useState<ModerationReport[] | null>(null);
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);

@@ -45,7 +45,7 @@ import (
 //     y el contenido de la principal;
 //  7. con escena, Arrancar y AlActivar de la que está al frente; las demás arrancan la
 //     primera vez que se ven;
-//  8. `Suite.Arrancar` y `ShowAndRun`. Montada.Bucle no se usa.
+//  8. `Suite.Arrancar` y el bucle: el Montada.Bucle de la principal o `ShowAndRun`.
 //
 // Cambiar de sección es AlDesactivar de la que se va, la barra a su producto
 // (`BarraSuite.CambiarProducto` y su Montada.Barra), su contenido, su título y su menú,
@@ -65,7 +65,7 @@ func Ejecutar(cfg Config) {
 	tema.ElegirCromo(tema.CromoPapel)
 	h.armar(s, cfg)
 	s.Arrancar(context.Background())
-	h.w.ShowAndRun()
+	h.bucle()
 }
 
 // anfitrion es el conjunto en marcha: la ventana real, la barra, la navegación y las
@@ -125,6 +125,16 @@ func nuevoAnfitrion(a fyne.App) *anfitrion {
 	}
 }
 
+// bucle corre la app hasta que se cierra. El de la principal, si lo trae: Sytue One arrancada
+// por el sistema al iniciar sesión se queda en la barra de menús, sin ventana.
+func (h *anfitrion) bucle() {
+	if m := h.secciones[0].m; m != nil && m.Bucle != nil {
+		m.Bucle()
+		return
+	}
+	h.w.ShowAndRun()
+}
+
 // atajoPaleta es el ⌘K de la barra de la suite, que lo pone ella en el lienzo real. Una
 // sección no lo recibe nunca —tampoco suelta, donde la barra lo apunta después que ella—:
 // lo pide con `CederAtajoSi`. Por eso no se reparte.
@@ -152,7 +162,6 @@ func (h *anfitrion) armar(s *sesion.Suite, cfg Config) {
 	nombre := nombreDe(h.a, cfg.Principal)
 	h.w = h.a.NewWindow(nombre)
 	h.w.SetPadded(false)
-	h.w.Resize(fyne.NewSize(anchoInicial, altoInicial))
 	h.repartir()
 
 	for i, sec := range append([]Seccion{cfg.Principal}, cfg.Secciones...) {
@@ -172,6 +181,7 @@ func (h *anfitrion) armar(s *sesion.Suite, cfg Config) {
 		h.secciones = append(h.secciones, v)
 		h.por[sec.Producto] = v
 	}
+	enMarcha(h.a, h.w, cfg.Principal, h.secciones[0].t)
 
 	principal := h.secciones[0]
 	h.montar(principal)
@@ -193,6 +203,12 @@ func (h *anfitrion) armar(s *sesion.Suite, cfg Config) {
 	h.nav.marcar(principal.sec.Producto)
 	h.pintado = aspectoDeAhora()
 	principal.aspecto = h.pintado
+	atenderServicios(h.w, func(producto string) *Montada {
+		if !h.irA(producto) {
+			return nil
+		}
+		return h.por[producto].m
+	})
 	s.CuandoHayaEscena(h.conEscena)
 	if p := h.pendiente; p != "" {
 		h.pendiente = ""
@@ -269,7 +285,7 @@ func (h *anfitrion) montar(v *viva) {
 	c := &Contexto{
 		Suite: v.suite, App: h.a, Traductor: v.t, Ventana: v.w,
 		Producto: v.sec.Producto, Marca: v.sec.Marca, Nombre: v.nombre,
-		activa: func() bool { return h.frente == v },
+		activa: func() bool { return h.frente == v }, cerrar: h.alIntentarCerrar,
 	}
 	m, err := v.sec.Montar(c)
 	if err != nil || m == nil || m.Objeto == nil {
@@ -465,6 +481,9 @@ var conMenu = runtime.GOOS == "darwin"
 // ponerMenu pone en la ventana el menú de la principal (el del Hub, que sustituye al
 // selector), el de la sección al frente si es otra y, detrás, «Secciones».
 func (h *anfitrion) ponerMenu() {
+	if h.barra != nil && h.frente != nil {
+		h.barra.PonerMenu(h.w, h.frente.sec.Producto, h.frente.t) // Archivo, Ajustes… y Ayuda son de la que está al frente
+	}
 	if !conMenu || h.frente == nil || h.nav == nil {
 		return
 	}

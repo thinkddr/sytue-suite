@@ -242,7 +242,7 @@ func nuevosDetalles(resumen string, contenido bloque) *Detalles {
 }
 
 // altoResumen es la franja que se pulsa: `py-2` y una línea de `text-sm`.
-func altoResumen() float32 { return 2*MargenDetallesY + tema.TextoSM.Linea }
+func altoResumen() float32 { return ui.SueloTactil(2*MargenDetallesY + tema.TextoSM.Linea) }
 
 func (d *Detalles) alto(ancho float32) float32 {
 	h := 2*tema.Borde + altoResumen()
@@ -304,7 +304,7 @@ func (r *detallesRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	// El anillo va alrededor del resumen, que es lo que recibe el foco en la web.
 	r.aro.Colocar(fyne.NewSize(t.Width, altoResumen()+2*tema.Borde))
-	x, y := tema.Borde+MargenDetallesX, tema.Borde+MargenDetallesY
+	x, y := tema.Borde+MargenDetallesX, tema.Borde+(altoResumen()-tema.TextoSM.Linea)/2
 	lado := tema.TextoSM.Tam
 	r.cerrado.Colocar(x, y+(tema.TextoSM.Linea-lado)/2, lado)
 	r.abierto.Colocar(x, y+(tema.TextoSM.Linea-lado)/2, lado)

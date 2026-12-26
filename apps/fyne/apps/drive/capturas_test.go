@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -84,8 +85,24 @@ func TestCapturasDeLasVistas(t *testing.T) {
 		recientes.Ventana, compartido.Ventana, equipos.Ventana, documentos.Ventana, explorador.Ventana = ancho, ancho, ancho, ancho, ancho
 		papelera.Ventana = ancho
 		for nombre, vista := range map[string]func() fyne.CanvasObject{
-			"recientes":  func() fyne.CanvasObject { return recientes.Objeto(tema.Claro) },
-			"papelera":   func() fyne.CanvasObject { return papelera.Objeto(tema.Claro) },
+			"recientes": func() fyne.CanvasObject { return recientes.Objeto(tema.Claro) },
+			"papelera":  func() fyne.CanvasObject { return papelera.Objeto(tema.Claro) },
+			// La de la bóveda: no caduca sola, así que la ayuda no habla de la cuenta atrás.
+			"papelera-boveda": func() fyne.CanvasObject {
+				con := papelera.Elementos
+				defer func() { papelera.Elementos = con }()
+				papelera.Elementos = slices.Clone(con)
+				for i := range papelera.Elementos {
+					papelera.Elementos[i].Purga = time.Time{}
+				}
+				return papelera.Objeto(tema.Claro)
+			},
+			// Con datos que no se pueden borrar del todo: solo «Restaurar», sin la ayuda.
+			"papelera-sin-purga": func() fyne.CanvasObject {
+				papelera.SinPurga = true
+				defer func() { papelera.SinPurga = false }()
+				return papelera.Objeto(tema.Claro)
+			},
 			"compartido": func() fyne.CanvasObject { return compartido.Objeto(tema.Claro) },
 			"equipos":    func() fyne.CanvasObject { return equipos.Objeto(tema.Claro) },
 			"documentos": func() fyne.CanvasObject { return documentos.Objeto(tema.Claro) },
@@ -97,6 +114,9 @@ func TestCapturasDeLasVistas(t *testing.T) {
 			"explorador-rejilla": func() fyne.CanvasObject {
 				rej := NuevoExplorador(tr)
 				rej.Fase, rej.Ventana, rej.Elementos, rej.AlOrdenar = Exito, ancho, explorador.Elementos, explorador.AlOrdenar
+				// Con su fila de filtros, como la pantalla: sin ella parecía que la
+				// cuadrícula la perdía.
+				rej.AlFiltrar = explorador.AlFiltrar
 				rej.Rejilla, rej.Orden = true, Orden{Campo: OrdenTamano, Desc: true}
 				return rej.Objeto(tema.Claro)
 			},

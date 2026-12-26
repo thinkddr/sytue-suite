@@ -105,7 +105,7 @@ export function ServidorPropio() {
           onAbrir={(c) => setAbiertas((a) => [...a, c])}
         />
       ) : (
-        <ul class="px-3 pb-6">
+        <ul class="px-3 pb-6 max-sm:px-1">
           {items.map((it) => {
             const recurso: DriveResource = {
               id: it.id,
@@ -115,7 +115,7 @@ export function ServidorPropio() {
             };
             return (
               <li key={it.id} class="border-border/60 flex flex-col gap-1.5 border-b px-3 py-2">
-                <div class="flex items-center gap-3">
+                <div class="relative flex items-center gap-3">
                   <FileIcon resource={recurso} size={36} />
                   <span class="min-w-0 flex-1">
                     {it.kind === 'folder' && it.path ? (
@@ -123,7 +123,7 @@ export function ServidorPropio() {
                         type="button"
                         onClick={() => setAbiertas([{ path: it.path, name: it.name }])}
                         title={t('files.openFolder', { name: it.name })}
-                        class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                        class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                       >
                         {it.name}
                       </button>
@@ -142,7 +142,7 @@ export function ServidorPropio() {
                       download={it.name}
                       aria-label={t('action.downloadName', { name: it.name })}
                       title={t('action.download')}
-                      class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+                      class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                     >
                       <Glyph name="download" size={16} />
                     </a>
@@ -216,7 +216,7 @@ function CarpetaDelServidor({
   }, [leer]);
 
   return (
-    <div class="px-3 pb-6">
+    <div class="px-3 pb-6 max-sm:px-1">
       <div class="flex items-center gap-2 px-3 py-2">
         <Button variant="secondary" size="sm" onClick={onVolver}>
           {t('servidor.back')}
@@ -241,7 +241,7 @@ function CarpetaDelServidor({
           {contenido.map((r) => (
             <li
               key={r.id ?? r.path}
-              class="border-border/60 flex items-center gap-3 border-b px-3 py-2"
+              class="border-border/60 relative flex items-center gap-3 border-b px-3 py-2"
             >
               <FileIcon resource={r} size={32} />
               {r.isDirectory ? (
@@ -249,7 +249,7 @@ function CarpetaDelServidor({
                   type="button"
                   onClick={() => onAbrir({ path: r.path, name: r.name })}
                   title={t('files.openFolder', { name: r.name })}
-                  class="text-text sytue-focus-ring min-w-0 flex-1 truncate rounded text-left font-medium hover:underline"
+                  class="text-text sytue-focus-ring min-w-0 flex-1 truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                 >
                   {r.name}
                 </button>
@@ -261,7 +261,7 @@ function CarpetaDelServidor({
                     download={r.name}
                     aria-label={t('action.downloadName', { name: r.name })}
                     title={t('action.download')}
-                    class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+                    class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                   >
                     <Glyph name="download" size={16} />
                   </a>

@@ -129,7 +129,7 @@ func TestLasPiezasDeLasPantallasSalenEnElIdiomaPedido(t *testing.T) {
 	t.Run("perfil de Apple en el idioma pedido", func(t *testing.T) {
 		pemTexto, _ := unCertificadoPEM(t)
 		for clave, k := range map[string]string{"": "apple_profile.description_ask", "abcd-efgh-ijkm-npqr-stuv": "apple_profile.description_key"} {
-			perfil, err := buildAppleProfile(loc, profileCfg(), profileUser, pemTexto, clave)
+			perfil, err := buildAppleProfile(loc, profileCfg(), profileUser, pemTexto, clave, false)
 			if err != nil {
 				t.Fatalf("buildAppleProfile: %v", err)
 			}

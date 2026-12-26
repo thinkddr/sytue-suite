@@ -43,6 +43,7 @@ type estadoGrafico struct {
 	ctm     matrizPDF
 	lw      float64
 	recorte cajaPDF
+	texto   estadoTexto
 }
 
 type ptPDF struct{ x, y float64 }
@@ -722,5 +723,10 @@ func (c *censor) grosorDeEstado(pila []pdfObj) {
 		c.lw = math.Abs(lw)
 	case int64:
 		c.lw = math.Abs(float64(lw))
+	}
+	// /Font [fuente tamaño] hace lo mismo que «Tf» (§8.4.5).
+	if f, ok := c.doc.resolver(gs["Font"]).(pdfArray); ok && len(f) == 2 {
+		c.fuente, c.medible = c.fuenteMedible(f[0])
+		c.tfs = comoReal(c.doc.resolver(f[1]))
 	}
 }

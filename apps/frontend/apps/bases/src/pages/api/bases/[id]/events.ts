@@ -12,6 +12,7 @@
  * del tiempo real: convierte la cookie en el token y deja pasar el cuerpo tal cual.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../../../lib/bff.js';
 import { DESTINO } from '../../../../lib/servicio.js';
 
@@ -23,7 +24,9 @@ export const GET: APIRoute = async (ctx) => {
   const id = ctx.params.id ?? '';
   if (!UUID.test(id)) return new Response(null, { status: 404 });
   const session = await getApiSession(ctx);
-  if (!session) return new Response(null, { status: 401 });
+  // El 401 de la suite (D25), el mismo que da cualquier otra ruta sin sesión.
+  // `EventSource` no lee el cuerpo y cierra igual que con el 401 vacío de antes.
+  if (!session) return respuestaSinSesion();
 
   // Solo lo que el contrato admite: la versión y la pestaña. Nada más del cliente sube.
   const q = new URL(ctx.request.url).searchParams;

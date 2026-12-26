@@ -375,13 +375,7 @@ func (s *Store) CreateFolder(ctx context.Context, parentID uuid.UUID, name, _ st
 	folderOwner := OwnerFrom(ctx)
 	var f domain.Folder
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		var exists bool
-		if err := tx.QueryRow(ctx,
-			`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-			t.Slug, parentID).Scan(&exists); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrInvalidParent
-			}
+		if err := ponerEnArbol(ctx, tx, t.Slug, parentID); err != nil {
 			return err
 		}
 		row := tx.QueryRow(ctx,
@@ -426,12 +420,30 @@ func (s *Store) RenameFolder(ctx context.Context, id uuid.UUID, name string) (do
 
 // MoveFolder reubica una carpeta bajo newParentID, evitando ciclos.
 func (s *Store) MoveFolder(ctx context.Context, id, newParentID uuid.UUID) (domain.Folder, error) {
+	return s.MoveFolderAs(ctx, id, newParentID, "")
+}
+
+// MoveFolderAs es MoveFolder con un nombre nuevo («» deja el suyo), en una sola
+// escritura: en dos, el nombre viejo podía chocar en el destino o el nuevo en el origen
+// aunque el resultado cupiera.
+func (s *Store) MoveFolderAs(ctx context.Context, id, newParentID uuid.UUID, name string) (domain.Folder, error) {
 	t := tenancy.MustFrom(ctx)
+	if name != "" && !domain.ValidName(name) {
+		return domain.Folder{}, domain.ErrInvalidName
+	}
 	if id == newParentID {
 		return domain.Folder{}, domain.ErrCycle
 	}
 	var f domain.Folder
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		if err := cambiarArbol(ctx, tx, t.Slug); err != nil {
+			return err
+		}
+		// Dentro del ámbito y viva: en una carpeta tirada, o en la de otra persona, lo
+		// movido dejaría de verse sin estar en ninguna papelera.
+		if err := carpetaViva(ctx, tx, t.Slug, newParentID); err != nil {
+			return err
+		}
 		// Detección de ciclo: newParent no puede ser descendiente de id.
 		descendant, err := isDescendant(ctx, tx, t.Slug, newParentID, id)
 		if err != nil {
@@ -441,10 +453,10 @@ func (s *Store) MoveFolder(ctx context.Context, id, newParentID uuid.UUID) (doma
 			return domain.ErrCycle
 		}
 		row := tx.QueryRow(ctx,
-			`UPDATE folders SET parent_id=$3, updated_at=now()
+			`UPDATE folders SET parent_id=$3, name=coalesce(nullif($4, ''), name), updated_at=now()
 			 WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL AND NOT is_root
 			 RETURNING `+folderCols,
-			t.Slug, id, newParentID)
+			t.Slug, id, newParentID, strings.TrimSpace(name))
 		var e error
 		f, e = scanFolder(row, t.Slug)
 		if uniqueViolation(e) {
@@ -512,6 +524,9 @@ func (s *Store) DeleteFolder(ctx context.Context, id uuid.UUID) ([]DeletedFile, 
 // TeamDeleteFolder (unidad de equipo): el ámbito lo impone la RLS del llamador. NO
 // libera cuota (el blob sigue en S3 hasta la purga). Devuelve los ficheros afectados.
 func softDeleteFolderTx(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID) ([]DeletedFile, error) {
+	if err := cambiarArbol(ctx, tx, tenant); err != nil {
+		return nil, err
+	}
 	var isRoot bool
 	if err := tx.QueryRow(ctx,
 		`SELECT is_root FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
@@ -725,13 +740,7 @@ func (s *Store) CreateFile(ctx context.Context, rec NewFileRecord) (domain.File,
 func createFileTx(ctx context.Context, tx pgx.Tx, tenant string, teamDriveID *uuid.UUID, rec NewFileRecord) (domain.File, error) {
 	var f domain.File
 	// Carpeta destino debe existir y estar viva (RLS acota el ámbito visible).
-	var ok bool
-	if err := tx.QueryRow(ctx,
-		`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-		tenant, rec.FolderID).Scan(&ok); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.File{}, domain.ErrInvalidParent
-		}
+	if err := ponerEnArbol(ctx, tx, tenant, rec.FolderID); err != nil {
 		return domain.File{}, err
 	}
 
@@ -840,22 +849,24 @@ func (s *Store) RenameFile(ctx context.Context, id uuid.UUID, name string) (doma
 
 // MoveFile reubica un fichero en otra carpeta.
 func (s *Store) MoveFile(ctx context.Context, id, newFolderID uuid.UUID) (domain.File, error) {
+	return s.MoveFileAs(ctx, id, newFolderID, "")
+}
+
+// MoveFileAs es MoveFile con un nombre nuevo («» deja el suyo); ver MoveFolderAs.
+func (s *Store) MoveFileAs(ctx context.Context, id, newFolderID uuid.UUID, name string) (domain.File, error) {
 	t := tenancy.MustFrom(ctx)
+	if name != "" && !domain.ValidName(name) {
+		return domain.File{}, domain.ErrInvalidName
+	}
 	var f domain.File
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		var ok bool
-		if err := tx.QueryRow(ctx,
-			`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-			t.Slug, newFolderID).Scan(&ok); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrInvalidParent
-			}
+		if err := ponerEnArbol(ctx, tx, t.Slug, newFolderID); err != nil {
 			return err
 		}
 		row := tx.QueryRow(ctx,
-			`UPDATE files SET folder_id=$3, updated_at=now()
+			`UPDATE files SET folder_id=$3, name=coalesce(nullif($4, ''), name), updated_at=now()
 			 WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL RETURNING `+fileCols,
-			t.Slug, id, newFolderID)
+			t.Slug, id, newFolderID, strings.TrimSpace(name))
 		var e error
 		f, e = scanFile(row, t.Slug)
 		if uniqueViolation(e) {
@@ -1031,13 +1042,7 @@ func copiarFichero(ctx context.Context, tx pgx.Tx, slug string, srcID, destFolde
 // referencia el mismo blob que `src`, ya leído por quien llama en SU ámbito.
 func insertarCopia(ctx context.Context, tx pgx.Tx, slug string, src domain.File, destFolderID uuid.UUID, ownerSub string) (domain.File, error) {
 	// Destino VIVO (RLS).
-	var ok bool
-	if err := tx.QueryRow(ctx,
-		`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-		slug, destFolderID).Scan(&ok); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.File{}, domain.ErrInvalidParent
-		}
+	if err := ponerEnArbol(ctx, tx, slug, destFolderID); err != nil {
 		return domain.File{}, err
 	}
 	// Cuota por bytes lógicos (aunque el blob se comparta por referencia); lo
@@ -1132,13 +1137,7 @@ func (s *Store) CopyFolder(ctx context.Context, srcID uuid.UUID, destParentID *u
 		if descendant {
 			return domain.ErrCycle
 		}
-		var ok bool
-		if err := tx.QueryRow(ctx,
-			`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-			t.Slug, *destParent).Scan(&ok); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrInvalidParent
-			}
+		if err := ponerEnArbol(ctx, tx, t.Slug, *destParent); err != nil {
 			return err
 		}
 
@@ -1486,10 +1485,10 @@ func (s *Store) RestoreVersion(ctx context.Context, fileID uuid.UUID, version in
 // Papelera: listar, restaurar y purgar (borrado definitivo)
 // ---------------------------------------------------------------------------
 
-// ListTrash lista los elementos en la papelera del tenant de NIVEL SUPERIOR: las
-// carpetas borradas cuyo padre NO está borrado y los ficheros borrados cuya
-// carpeta NO está borrada. Así una carpeta borrada con su contenido aparece como
-// una sola entrada (restaurarla recupera todo el subárbol), igual que en Drive.
+// ListTrash lista los elementos en la papelera del tenant de NIVEL SUPERIOR: lo que
+// no se tiró a la vez que su carpeta (misma fecha). Así una carpeta borrada con su
+// contenido aparece como una sola entrada (restaurarla lo recupera todo), igual que en
+// Drive, y lo que se tiró ANTES que su carpeta sigue saliendo por su cuenta.
 // Los índices parciales (tenant, deleted_at) WHERE deleted_at IS NOT NULL de la
 // migración 0004 cubren estos barridos (orden deleted_at DESC incluido).
 // ponytail: sin paginar — la papelera de un tenant es pequeña frente a sus
@@ -1507,7 +1506,7 @@ func (s *Store) ListTrash(ctx context.Context) ([]domain.Folder, []domain.File, 
 }
 
 // listTrashTx lista los elementos de papelera de NIVEL SUPERIOR (carpetas/ficheros
-// borrados cuyo contenedor NO está borrado) dentro de la tx dada. Núcleo compartido
+// no borrados junto con su contenedor) dentro de la tx dada. Núcleo compartido
 // por ListTrash («Mi unidad») y TeamListTrash (unidad de equipo): el ámbito lo
 // impone la RLS del llamador.
 func listTrashTx(ctx context.Context, tx pgx.Tx, tenant string) ([]domain.Folder, []domain.File, error) {
@@ -1518,7 +1517,7 @@ func listTrashTx(ctx context.Context, tx pgx.Tx, tenant string) ([]domain.Folder
 		 WHERE f.tenant=$1 AND `+ambitoF+` AND f.deleted_at IS NOT NULL AND NOT f.is_root
 		   AND NOT EXISTS (
 		     SELECT 1 FROM folders p
-		     WHERE p.tenant=$1 AND p.id=f.parent_id AND p.deleted_at IS NOT NULL)
+		     WHERE p.tenant=$1 AND p.id=f.parent_id AND p.deleted_at=f.deleted_at)
 		 ORDER BY f.deleted_at DESC, lower(f.name)`, tenant)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: listar papelera (carpetas): %w", err)
@@ -1541,7 +1540,7 @@ func listTrashTx(ctx context.Context, tx pgx.Tx, tenant string) ([]domain.Folder
 		 WHERE fi.tenant=$1 AND `+ambitoFi+` AND fi.deleted_at IS NOT NULL
 		   AND NOT EXISTS (
 		     SELECT 1 FROM folders p
-		     WHERE p.tenant=$1 AND p.id=fi.folder_id AND p.deleted_at IS NOT NULL)
+		     WHERE p.tenant=$1 AND p.id=fi.folder_id AND p.deleted_at=fi.deleted_at)
 		 ORDER BY fi.deleted_at DESC, lower(fi.name)`, tenant)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: listar papelera (ficheros): %w", err)
@@ -1557,24 +1556,13 @@ func listTrashTx(ctx context.Context, tx pgx.Tx, tenant string) ([]domain.Folder
 	return folders, files, frows.Err()
 }
 
-// RestoreFile devuelve un fichero de la papelera a su carpeta (deleted_at=NULL).
-// Si en esa carpeta ya vive un fichero con el mismo nombre, el índice único
-// parcial dispara ErrConflict (el usuario debe renombrar/eliminar el otro).
-// ponytail: no re-parenta a la raíz si la carpeta original está borrada; la
-// papelera solo lista ficheros de nivel superior, así que por UI no ocurre.
+// RestoreFile devuelve un fichero de la papelera (ver restoreFileTx).
 func (s *Store) RestoreFile(ctx context.Context, id uuid.UUID) (domain.File, error) {
 	t := tenancy.MustFrom(ctx)
 	var f domain.File
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		row := tx.QueryRow(ctx,
-			`UPDATE files SET deleted_at=NULL, updated_at=now()
-			 WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NOT NULL
-			 RETURNING `+fileCols, t.Slug, id)
 		var e error
-		f, e = scanFile(row, t.Slug)
-		if uniqueViolation(e) {
-			return domain.ErrConflict
-		}
+		f, e = restoreFileTx(ctx, tx, t.Slug, id)
 		return e
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1583,11 +1571,8 @@ func (s *Store) RestoreFile(ctx context.Context, id uuid.UUID) (domain.File, err
 	return f, err
 }
 
-// RestoreFolder devuelve una carpeta y todo su subárbol de la papelera. Restaura
-// primero la carpeta (que puede chocar con un hermano vivo del mismo nombre →
-// ErrConflict) y después sus subcarpetas y ficheros descendientes.
-// ponytail: restaura todo lo que esté borrado bajo el subárbol; si algún
-// descendiente se borró por separado ANTES que la carpeta, también revive.
+// RestoreFolder devuelve una carpeta de la papelera, con lo que se tiró con ella
+// (ver restoreFolderTx).
 func (s *Store) RestoreFolder(ctx context.Context, id uuid.UUID) (domain.Folder, error) {
 	t := tenancy.MustFrom(ctx)
 	var f domain.Folder
@@ -1600,45 +1585,6 @@ func (s *Store) RestoreFolder(ctx context.Context, id uuid.UUID) (domain.Folder,
 		return domain.Folder{}, domain.ErrNotFound
 	}
 	return f, err
-}
-
-// restoreFolderTx restaura una carpeta y su subárbol de la papelera dentro de la tx
-// dada. Núcleo compartido por RestoreFolder («Mi unidad») y TeamRestoreFolder
-// (unidad de equipo): el ámbito lo impone la RLS del llamador. Devuelve pgx.ErrNoRows
-// si la carpeta no está en papelera (el llamante lo traduce a ErrNotFound).
-func restoreFolderTx(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID) (domain.Folder, error) {
-	row := tx.QueryRow(ctx,
-		`UPDATE folders SET deleted_at=NULL, updated_at=now()
-		 WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NOT NULL AND NOT is_root
-		 RETURNING `+folderCols, tenant, id)
-	f, e := scanFolder(row, tenant)
-	if uniqueViolation(e) {
-		return domain.Folder{}, domain.ErrConflict
-	}
-	if e != nil {
-		return domain.Folder{}, e
-	}
-	if _, err := tx.Exec(ctx, `
-		WITH RECURSIVE sub AS (
-			SELECT id FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2
-			UNION ALL
-			SELECT c.id FROM folders c JOIN sub ON c.parent_id = sub.id WHERE c.tenant=$1
-		)
-		UPDATE folders SET deleted_at=NULL, updated_at=now()
-		WHERE tenant=$1 AND `+ambitoSQL+` AND deleted_at IS NOT NULL AND id IN (SELECT id FROM sub)`, tenant, id); err != nil {
-		return domain.Folder{}, fmt.Errorf("store: restaurar subcarpetas: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `
-		WITH RECURSIVE sub AS (
-			SELECT id FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2
-			UNION ALL
-			SELECT c.id FROM folders c JOIN sub ON c.parent_id = sub.id WHERE c.tenant=$1
-		)
-		UPDATE files SET deleted_at=NULL, updated_at=now()
-		WHERE tenant=$1 AND `+ambitoSQL+` AND deleted_at IS NOT NULL AND folder_id IN (SELECT id FROM sub)`, tenant, id); err != nil {
-		return domain.Folder{}, fmt.Errorf("store: restaurar ficheros del subárbol: %w", err)
-	}
-	return f, nil
 }
 
 // blobReferenced indica si ALGÚN metadato del tenant (fichero vivo o en papelera,
@@ -1824,7 +1770,10 @@ func (s *Store) PurgeFolder(ctx context.Context, id uuid.UUID) ([]DeletedFile, e
 	t := tenancy.MustFrom(ctx)
 	var deleted []DeletedFile
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		var e error
+		e := cambiarArbol(ctx, tx, t.Slug)
+		if e != nil {
+			return e
+		}
 		deleted, e = purgeFolderTx(ctx, tx, t.Slug, id)
 		return e
 	})
@@ -3057,10 +3006,14 @@ func (s *Store) ShareForResource(ctx context.Context, subject string, groups []s
 // ListSharedWithMe lista los recursos compartidos CON el usuario por otros vía
 // shares kind=user|group vigentes: el nodo raíz de cada share, DEDUPLICADO (un
 // recurso compartido por varias vías aparece una vez, con el permiso más fuerte y
-// el share más reciente como «compartido por»), con su ruta resuelta, el permiso y
-// quién lo compartió. Reciente-primero por la fecha del share. Sin N+1: shares en
-// un recorrido indexado, metadatos de destino en dos consultas por lote y rutas en
-// una (folderPaths). Los destinos en la papelera se omiten (reaparecen al restaurar).
+// el share más reciente como «compartido por»), con el permiso y quién lo compartió.
+// Reciente-primero por la fecha del share. Sin N+1: shares en un recorrido indexado y
+// metadatos de destino en dos consultas por lote. Los destinos en la papelera se omiten
+// (reaparecen al restaurar).
+//
+// La ruta es la que tiene PARA QUIEN LO RECIBE, donde el recurso es la raíz. La del Drive
+// de quien comparte diría cómo se llaman las carpetas que lo contienen, que nadie ha
+// compartido («/Despidos 2027/Actas»).
 //
 //nolint:gocognit,gocyclo // «compartido conmigo»: une shares directos, por grupo y por enlace, deduplicando en una pasada.
 func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []string) ([]SharedEntry, error) {
@@ -3115,7 +3068,6 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 			upd  time.Time
 		}
 		type fileMeta struct {
-			folderID uuid.UUID
 			name, ct string
 			size     int64
 			upd      time.Time
@@ -3123,9 +3075,7 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 		}
 		folderMetas := make(map[uuid.UUID]folderMeta, len(folderIDs))
 		fileMetas := make(map[uuid.UUID]fileMeta, len(fileIDs))
-		pathIDs := make([]uuid.UUID, 0, len(order))
 
-		var paths map[uuid.UUID]string
 		if err := conTodaLaOrganizacion(ctx, tx, func() error {
 			// Carpetas destino VIVAS (una tanda: leer y cerrar antes del siguiente Query).
 			if len(folderIDs) > 0 {
@@ -3144,7 +3094,6 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 						return err
 					}
 					folderMetas[id] = m
-					pathIDs = append(pathIDs, id) // la ruta de la propia carpeta
 				}
 				rows.Close()
 				if err := rows.Err(); err != nil {
@@ -3154,7 +3103,7 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 			// Ficheros destino VIVOS.
 			if len(fileIDs) > 0 {
 				rows, err := tx.Query(ctx,
-					`SELECT id, folder_id, name, size_bytes, content_type, updated_at, `+labelReadCols+` FROM files
+					`SELECT id, name, size_bytes, content_type, updated_at, `+labelReadCols+` FROM files
 					 WHERE tenant=$1 AND team_drive_id IS NULL AND channel_id IS NULL AND id = ANY($2) AND deleted_at IS NULL`,
 					t.Slug, fileIDs)
 				if err != nil {
@@ -3164,24 +3113,20 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 					var id uuid.UUID
 					var m fileMeta
 					var lb domain.Label
-					if err := rows.Scan(&id, &m.folderID, &m.name, &m.size, &m.ct, &m.upd,
+					if err := rows.Scan(&id, &m.name, &m.size, &m.ct, &m.upd,
 						&lb.ID, &lb.Name, &lb.Rank, &lb.BlockExternalShare); err != nil {
 						rows.Close()
 						return err
 					}
 					m.label = labelPtr(lb)
 					fileMetas[id] = m
-					pathIDs = append(pathIDs, m.folderID) // la ruta de la carpeta contenedora
 				}
 				rows.Close()
 				if err := rows.Err(); err != nil {
 					return err
 				}
 			}
-
-			var err error
-			paths, err = folderPaths(ctx, tx, t.Slug, pathIDs)
-			return err
+			return nil
 		}); err != nil {
 			return err
 		}
@@ -3194,7 +3139,7 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 					continue // destino borrado/inaccesible: se omite
 				}
 				out = append(out, SharedEntry{
-					ID: id, Name: m.name, IsDir: true, Path: paths[id], UpdatedAt: m.upd,
+					ID: id, Name: m.name, IsDir: true, Path: "/" + m.name, UpdatedAt: m.upd,
 					Permission: r.perm, SharedBy: r.sharedBy,
 				})
 				continue
@@ -3204,7 +3149,7 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 				continue
 			}
 			out = append(out, SharedEntry{
-				ID: id, Name: m.name, IsDir: false, Path: joinFilePath(paths[m.folderID], m.name),
+				ID: id, Name: m.name, IsDir: false, Path: "/" + m.name,
 				SizeBytes: m.size, ContentType: m.ct, UpdatedAt: m.upd, Label: m.label,
 				Permission: r.perm, SharedBy: r.sharedBy,
 			})
@@ -3287,13 +3232,10 @@ func (s *Store) BatchMove(ctx context.Context, fileIDs, folderIDs []uuid.UUID, t
 	fileIDs, folderIDs = idsOrEmpty(fileIDs), idsOrEmpty(folderIDs)
 	var res BatchResult
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		var ok bool
-		if err := tx.QueryRow(ctx,
-			`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-			t.Slug, targetFolderID).Scan(&ok); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrInvalidParent
-			}
+		if err := cambiarArbol(ctx, tx, t.Slug); err != nil {
+			return err
+		}
+		if err := carpetaViva(ctx, tx, t.Slug, targetFolderID); err != nil {
 			return err
 		}
 		if len(folderIDs) > 0 {
@@ -3369,6 +3311,9 @@ func (s *Store) BatchTrash(ctx context.Context, fileIDs, folderIDs []uuid.UUID) 
 	var deleted []DeletedFile
 	var folderCount int
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		if err := cambiarArbol(ctx, tx, t.Slug); err != nil {
+			return err
+		}
 		if len(fileIDs) > 0 {
 			rows, err := tx.Query(ctx,
 				`UPDATE files SET deleted_at=now(), updated_at=now()
@@ -3428,9 +3373,10 @@ func (s *Store) BatchTrash(ctx context.Context, fileIDs, folderIDs []uuid.UUID) 
 // (domain.ValidName, sin '/'/'..'); el servicio la re-sanea contra path traversal
 // antes de escribirla.
 type ZipEntry struct {
-	StorageKey string
-	Path       string
+	StorageKey string // «» en una carpeta vacía
+	Path       string // la de una carpeta acaba en «/»
 	Size       int64
+	Modified   time.Time
 }
 
 // CollectZip reúne, SIN N+1, los ficheros a incluir en un ZIP de una selección:
@@ -3458,9 +3404,14 @@ func (s *Store) CollectZip(ctx context.Context, fileIDs, folderIDs []uuid.UUID, 
 					FROM folders c JOIN tree tr ON c.parent_id = tr.id
 					WHERE c.tenant=$1 AND c.deleted_at IS NULL
 				)
-				SELECT f.storage_key, tr.relpath || '/' || f.name AS zip_path, f.size_bytes
+				SELECT f.storage_key, tr.relpath || '/' || f.name AS zip_path, f.size_bytes, f.updated_at
 				FROM tree tr JOIN files f ON f.folder_id = tr.id
 				WHERE f.tenant=$1 AND f.deleted_at IS NULL
+				UNION ALL
+				SELECT '', tr.relpath || '/', 0, d.updated_at
+				FROM tree tr JOIN folders d ON d.tenant=$1 AND d.id = tr.id
+				WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.tenant=$1 AND f.folder_id = tr.id AND f.deleted_at IS NULL)
+				  AND NOT EXISTS (SELECT 1 FROM folders c WHERE c.tenant=$1 AND c.parent_id = tr.id AND c.deleted_at IS NULL)
 				ORDER BY zip_path`, t.Slug, folderIDs)
 			if err != nil {
 				return fmt.Errorf("store: recolectar zip (subárbol): %w", err)
@@ -3472,7 +3423,7 @@ func (s *Store) CollectZip(ctx context.Context, fileIDs, folderIDs []uuid.UUID, 
 		}
 		if len(fileIDs) > 0 {
 			rows, err := tx.Query(ctx,
-				`SELECT storage_key, name AS zip_path, size_bytes FROM files
+				`SELECT storage_key, name AS zip_path, size_bytes, updated_at FROM files
 				 WHERE tenant=$1 AND `+ambitoSQL+` AND id = ANY($2) AND deleted_at IS NULL AND `+channelScopeSQL+`
 				 ORDER BY lower(name)`, t.Slug, fileIDs)
 			if err != nil {
@@ -3485,6 +3436,9 @@ func (s *Store) CollectZip(ctx context.Context, fileIDs, folderIDs []uuid.UUID, 
 		}
 		if maxFiles > 0 && len(out) > maxFiles {
 			return domain.ErrBatchTooLarge
+		}
+		if len(out) == 0 { // una carpeta vacía es una entrada: nada de lo pedido está
+			return domain.ErrNotFound
 		}
 		return nil
 	})
@@ -3500,7 +3454,7 @@ func scanZipEntries(rows pgx.Rows, acc []ZipEntry) ([]ZipEntry, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var e ZipEntry
-		if err := rows.Scan(&e.StorageKey, &e.Path, &e.Size); err != nil {
+		if err := rows.Scan(&e.StorageKey, &e.Path, &e.Size, &e.Modified); err != nil {
 			return nil, err
 		}
 		acc = append(acc, e)

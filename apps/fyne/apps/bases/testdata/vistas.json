@@ -1,0 +1,54 @@
+{
+  "campos": [
+    { "id": "n", "table_id": "t", "name": "Nombre", "kind": "text", "position": 0 },
+    { "id": "p", "table_id": "t", "name": "Precio", "kind": "number", "position": 1 },
+    { "id": "e", "table_id": "t", "name": "Estado", "kind": "select", "choices": ["Nuevo", "Hecho"], "position": 2 },
+    { "id": "f", "table_id": "t", "name": "Alta", "kind": "date", "position": 3 }
+  ],
+  "ida_y_vuelta": [
+    { "que": "rejilla vacía", "tipo": "grid", "config": {} },
+    { "que": "rejilla con columnas elegidas", "tipo": "grid", "config": { "fields": ["p", "n"] } },
+    { "que": "rejilla agrupada", "tipo": "grid", "config": { "group_by": "e" } },
+    {
+      "que": "rejilla con todo",
+      "tipo": "grid",
+      "config": {
+        "fields": ["e", "n"],
+        "group_by": "e",
+        "filters": [
+          { "field": "p", "op": "gt", "value": 5 },
+          { "field": "e", "op": "eq", "value": "Nuevo" },
+          { "field": "f", "op": "past_days", "value": 7 }
+        ],
+        "sort": [
+          { "field": "p", "dir": "desc" },
+          { "field": "n", "dir": "asc" },
+          { "field": "f", "dir": "asc" }
+        ]
+      }
+    },
+    { "que": "tablero con los campos de su tarjeta", "tipo": "kanban", "config": { "group_by": "e", "fields": ["n", "f"] } },
+    { "que": "galería con los campos de su tarjeta", "tipo": "gallery", "config": { "fields": ["f"] } },
+    { "que": "formulario", "tipo": "form", "config": { "fields": ["n", "p"], "required": ["n"] } }
+  ],
+  "visibles": [
+    { "que": "sin lista, todos", "ids": [], "quedan": ["n", "p", "e", "f"] },
+    { "que": "los elegidos, en su orden", "ids": ["f", "n"], "quedan": ["f", "n"] },
+    { "que": "uno borrado se salta", "ids": ["x", "p"], "quedan": ["p"] },
+    { "que": "todos borrados, todos los de la tabla", "ids": ["x"], "quedan": ["n", "p", "e", "f"] }
+  ],
+  "alternar": [
+    { "que": "ocultar uno", "ids": [], "id": "p", "quedan": ["n", "e", "f"] },
+    { "que": "volver a enseñarlo deja la lista vacía", "ids": ["n", "e", "f"], "id": "p", "quedan": [] },
+    { "que": "enseñar el primero", "ids": ["e"], "id": "n", "quedan": ["n", "e"] },
+    { "que": "enseñar en una lista reordenada", "ids": ["f", "n"], "id": "p", "quedan": ["f", "n", "p"] },
+    { "que": "el último no se oculta", "ids": ["e"], "id": "e", "quedan": ["e"] },
+    { "que": "un campo que no existe", "ids": ["e"], "id": "x", "quedan": ["e"] }
+  ],
+  "mover": [
+    { "que": "después", "ids": [], "id": "n", "paso": 1, "quedan": ["p", "n", "e", "f"] },
+    { "que": "antes, y vuelve a ser el orden de la tabla", "ids": ["p", "n", "e", "f"], "id": "n", "paso": -1, "quedan": [] },
+    { "que": "en el borde se queda", "ids": ["f", "n"], "id": "f", "paso": -1, "quedan": ["f", "n"] },
+    { "que": "uno oculto no se mueve", "ids": ["f", "n"], "id": "p", "paso": 1, "quedan": ["f", "n"] }
+  ]
+}

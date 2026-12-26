@@ -186,3 +186,70 @@ func TestCapturasDeLaFichaConDatosLargos(t *testing.T) {
 		}
 	}
 }
+
+// TestCapturasDeLaFichaAmpliada deja en SYTUE_CAPTURAS lo que se añadió a la ficha y sus
+// diálogos: compañeros, nota rápida, agrupar por organización, «ya existe», duplicados
+// con su descarte y la papelera entera. Sin la variable no hace nada.
+func TestCapturasDeLaFichaAmpliada(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		nacio := time.Date(1990, time.March, 3, 0, 0, 0, 0, time.UTC)
+		cs := equipoDePrueba()
+		for i, n := range []string{"Ana Ruiz", "Bruno Lamas", "Carla Benet", "Diego Sanz", "Elena Prats", "Fermín Gil", "Gala Ríos", "Hugo Vidal"} {
+			cs[i].FormattedName, cs[i].Organization = n, "Consorcio Internacional de Cooperación"
+			cs[i].Emails = []api.ContactEmail{{Email: "ana@ejemplo.test"}}
+		}
+		cs[0].Phones = []api.ContactPhone{{Phone: "+34 600 11 22 33", Type: "cell"}}
+		cs[0].Birthday, cs[0].Note = &nacio, "21 dic 2026 — Llamó por el presupuesto\nDe la feria"
+		cs[0].Related = []api.ContactRelated{{Name: "Bruno Lamas", Type: "spouse"}, {Name: "Nadie Conocido", Type: "friend"}}
+		cs = append(cs, persona("suelta", "Zoe Suelta"))
+		s := &servicioFalso{contactos: cs, papelera: []api.TrashItem{
+			{ID: "t1", FormattedName: "Carla Benet", PrimaryEmail: "carla@ejemplo.test"}, {ID: "t2", FormattedName: "Héctor Lamas"},
+		}}
+		a := appDePrueba(t, s)
+		a.Apex = "ejemplo.test"
+		a.Cargar()
+		var w fyne.Window
+		for _, x := range fyne.CurrentApp().Driver().AllWindows() {
+			if x.Canvas() == a.lienzo() {
+				w = x
+			}
+		}
+		cerrar := func() { a.lienzo().Overlays().Top().(interface{ Descartar() }).Descartar() }
+		for _, m := range []struct {
+			nombre string
+			w, h   float32
+		}{{"escritorio", ventana, 1200}, {"telefono", 390, 1500}} {
+			sufijo := "-" + m.nombre + "-" + modo
+			w.Resize(fyne.NewSize(m.w, m.h))
+			a.Pantalla.AlVolver()
+			a.ponerOrden(ordenOrganizacion)
+			guardar(t, a.lienzo().Capture(), "ampliada-lista"+sufijo)
+			a.elegir(a.todos[0])
+			guardar(t, a.lienzo().Capture(), "ampliada-ficha"+sufijo)
+			a.Pantalla.notaRapida = a.Pantalla.nuevaNotaRapida(a.todos[0].ID)
+			a.Pantalla.rehacerFicha()
+			guardar(t, a.lienzo().Capture(), "ampliada-nota"+sufijo)
+			a.Pantalla.notaRapida = nil
+			a.abrirFormularioCon(&a.todos[0], true)
+			guardar(t, a.lienzo().Capture(), "ampliada-duplicar"+sufijo)
+			cerrar()
+			a.verDuplicados()
+			guardar(t, a.lienzo().Capture(), "ampliada-duplicados"+sufijo)
+			cerrar()
+			a.verPapelera()
+			guardar(t, a.lienzo().Capture(), "ampliada-papelera"+sufijo)
+			cerrar()
+			a.verCumples()
+			guardar(t, a.lienzo().Capture(), "ampliada-cumples"+sufijo)
+			cerrar()
+		}
+		w.Resize(fyne.NewSize(ventana, altoUtil))
+		a.Pantalla.AlMarcar(a.todos[0].ID)
+		guardar(t, a.lienzo().Capture(), "ampliada-lote-"+modo)
+	}
+}

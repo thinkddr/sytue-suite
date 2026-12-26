@@ -46,6 +46,9 @@ func TestCastSeMontaSinCargarNada(t *testing.T) {
 	if m.Objeto == nil || m.Arrancar == nil || m.Cerrar == nil || m.Barra == nil {
 		t.Fatalf("la sección montada no trae contenido, barra, arranque o cierre: %+v", m)
 	}
+	if m.AntesDeCerrar == nil || !m.AntesDeCerrar() {
+		t.Error("sin nada grabado, cerrar no tiene que esperar a nada")
+	}
 	m.Cerrar()
 }
 

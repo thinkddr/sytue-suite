@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -68,6 +69,10 @@ type Lienzo struct {
 	// AlAviso enseña un aviso —«Se han quitado 3 duplicados»—, que en la web es un
 	// `notify` de la pila de avisos, con su tono. Lo pone quien monta el lienzo.
 	AlAviso func(tono ui.TonoAviso, titulo, detalle string)
+	// tam es lo que ocupaba el libro tras el último cambio (siNoCabe), y perdidasDichas, que
+	// ya se ha avisado de lo que el fichero traía y no se guarda.
+	tam            int
+	perdidasDichas bool
 	// combinarPendiente es «Combinar» esperando a que se confirme que se vacían celdas
 	// escritas (nil si no se pregunta nada): es lo que hace el botón de confirmar.
 	combinarPendiente func()
@@ -101,6 +106,11 @@ type Lienzo struct {
 	chipHref string
 	// menuCtx es el menú contextual de la rejilla (`menu_celda.go`), abierto o el último.
 	menuCtx *ui.Menu
+	// especial es «Ir a especial» en marcha (nil: no), y pieEspecial, su barra
+	// (`recorrido.go`). mensaje es el mensaje de entrada de la celda activa (`pintor_hoja.go`).
+	especial    *recorridoEspecial
+	pieEspecial *fyne.Container
+	mensaje     *avisoCelda
 }
 
 var _ fyne.Widget = (*Lienzo)(nil)
@@ -111,12 +121,16 @@ func NuevoLienzo(l *Libro) *Lienzo {
 	c := &Lienzo{
 		Libro: l, anclaFiltro: canvas.NewRectangle(color.Transparent), lanzar: func(f func()) { go f() },
 		tarjetas: map[string]*TarjetaGrafico{}, segmentos: map[string]*TarjetaSegmentacion{},
+		pieEspecial: container.NewStack(),
 	}
 	c.ExtendBaseWidget(c)
-	l.rotulo = func(clave string) string { return c.t(clave, nil) }
+	l.rotulo = c.t
 	c.Rejilla = NuevaRejilla(l)
 	c.Rejilla.T = c.t
 	c.Rejilla.Flotantes = c.flotantes
+	c.Rejilla.personal = leerVistaPersonal()
+	c.Rejilla.AlBrocha = c.aplicarBrocha
+	c.Rejilla.AlCasillas = c.alternarCasillas
 	c.Barra = NuevaBarra(c.Rejilla)
 	c.Barra.T = func(clave string) string { return c.t(clave, nil) }
 	c.Barra.AlCambiarAlto = c.Refresh
@@ -140,7 +154,9 @@ func NuevoLienzo(l *Libro) *Lienzo {
 		c.Mandar(cmd, valor)
 	}
 	c.Rejilla.AlHojaVecina = func(dir int) {
-		c.CambiarHoja(hojaVecina(c.Libro.Activa(), len(c.Libro.Hojas()), dir))
+		if i := c.Libro.VecinaVisible(c.Libro.Activa(), dir); i >= 0 {
+			c.CambiarHoja(i)
+		}
 	}
 	c.Rejilla.AlIrA = c.Barra.EnfocarCuadro
 	c.Barra.AlIrA = c.IrA
@@ -157,11 +173,18 @@ func (c *Lienzo) engancharFx() {
 	eds := c.Barra.Editores()
 	for i, ed := range []*ui.EditorPlano{c.Rejilla.ed, eds[0], eds[1]} {
 		barra := i > 0
-		ed.AlCambiar(func(string) { c.sincronizarFx(barra) })
+		ed.AlCambiar(func(string) {
+			if barra {
+				c.Barra.escrita()
+			}
+			c.sincronizarFx(barra)
+		})
 		ed.OnCursorChanged = func() { c.sincronizarFx(barra) }
 		previa := ed.Tecla
 		ed.Tecla = func(k *fyne.KeyEvent) bool { return c.teclaFx(barra, k) || previa(k) }
 	}
+	atajos := c.Rejilla.ed.Atajo
+	c.Rejilla.ed.Atajo = func(s fyne.Shortcut) bool { return c.atajoFx(s) || atajos(s) }
 	c.Rejilla.Señalar = func(zona int, celda Celda, gesto int) bool {
 		if c.señalar(zona, celda, gesto) {
 			c.mantenerFx = true
@@ -174,6 +197,7 @@ func (c *Lienzo) engancharFx() {
 		c.devolverFoco()
 	}
 	c.Rejilla.AlCerrarEdicion = c.terminarFx
+	c.Rejilla.AlDejarBarra = c.Barra.guardar
 	c.Rejilla.AlBotonValores = func() {
 		c.valAbierto = !c.valAbierto
 		c.Refresh()
@@ -182,6 +206,7 @@ func (c *Lienzo) engancharFx() {
 	c.Rejilla.AlBotonFiltro = c.abrirFiltro
 	c.Rejilla.AlEsquema = func(valor string) { c.Mandar(CmdEsquema, valor) }
 	c.Rejilla.AlProtegida = c.avisarProtegida
+	c.Rejilla.AlNoCaber = func() { c.advertir("sheet.msg.pasteFailed", "") }
 	c.Rejilla.AlMenu = c.abrirMenuContextual
 	c.Rejilla.AlRechazar = func(msg string) {
 		if c.AlAviso != nil {
@@ -193,16 +218,29 @@ func (c *Lienzo) engancharFx() {
 			c.sincronizarFx(true)
 			return
 		}
-		if !c.mantenerFx && c.fx != nil && c.fx.barra {
+		if c.mantenerFx {
+			return
+		}
+		if c.fx != nil && c.fx.barra {
 			c.terminarFx()
 		}
+		c.Barra.guardar()
 	}
+}
+
+// guardarEdicion pasa a su celda lo que se esté escribiendo, en ella o en la barra. Va antes
+// de todo lo que cambia el libro por otro lado —la cinta, otra hoja, salir—: es el `blur` de
+// la web.
+func (c *Lienzo) guardarEdicion() {
+	c.Rejilla.guardarEdicion()
+	c.Barra.guardar()
 }
 
 // Deshacer vuelve un paso atrás, o adelante con `rehacer`. La selección se queda donde
 // estaba, como en la web; lo que cambia es el libro, que puede tener otra hoja activa o
 // una hoja menos.
 func (c *Lienzo) Deshacer(rehacer bool) {
+	c.guardarEdicion()
 	var hecho bool
 	if rehacer {
 		hecho = c.Libro.Rehacer()
@@ -212,7 +250,6 @@ func (c *Lienzo) Deshacer(rehacer bool) {
 	if !hecho {
 		return
 	}
-	c.Rejilla.Cancelar()
 	c.sincronizar()
 	c.Rejilla.Refresh()
 	c.avisar()
@@ -252,8 +289,17 @@ func (c *Lienzo) CreateRenderer() fyne.WidgetRenderer {
 	sombra := ui.NuevaSombra(tema.SombraMD, tema.RadioLG)
 	return &lienzoRenderer{
 		c: c, sombra: sombra,
-		objetos: []fyne.CanvasObject{c.Barra, c.Rejilla, c.Pestanas, sombra.Objeto(), c.sug, c.anclaFiltro},
+		objetos: []fyne.CanvasObject{c.Barra, c.Rejilla, c.pieEspecial, c.Pestanas, sombra.Objeto(), c.sug, c.anclaFiltro},
 	}
+}
+
+// recolocar rehace el reparto del lienzo: ha aparecido o se ha ido la barra del pie.
+func (c *Lienzo) recolocar() {
+	if t := c.Size(); !t.IsZero() {
+		c.Resize(t.AddWidthHeight(0, 1)) // Fyne no recoloca un widget al que se le pide su mismo tamaño
+		c.Resize(t)
+	}
+	c.Refresh()
 }
 
 type lienzoRenderer struct {
@@ -274,9 +320,13 @@ func (r *lienzoRenderer) Layout(t fyne.Size) {
 	if ui.EsTactil() && t.Width > 0 && t.Width < ui.CorteMD && t.Height >= 400 {
 		altoPest = max(AltoPestanas, ui.SueloTactil(editor.LadoBotonCinta)+tema.Borde)
 	}
-	altoRejilla := max(t.Height-alto-altoPest, 0)
+	altoPie := r.c.pieEspecial.MinSize().Height // la barra de «Ir a especial», si está
+	altoRejilla := max(t.Height-alto-altoPie-altoPest, 0)
 	r.c.Rejilla.Move(fyne.NewPos(0, alto))
 	r.c.Rejilla.Resize(fyne.NewSize(t.Width, altoRejilla))
+	r.c.pieEspecial.Move(fyne.NewPos(0, alto+altoRejilla))
+	r.c.pieEspecial.Resize(fyne.NewSize(t.Width, altoPie))
+	altoRejilla += altoPie
 	r.c.Pestanas.Move(fyne.NewPos(0, alto+altoRejilla))
 	r.c.Pestanas.Resize(fyne.NewSize(t.Width, altoPest))
 	r.colocarSugerencias()
@@ -307,6 +357,9 @@ func (r *lienzoRenderer) colocarSugerencias() {
 		rj := c.Rejilla
 		vw := rj.vista()
 		pos = fyne.NewPos(vw.x(rj.sel.C), c.Barra.Alto()+vw.y(rj.sel.F)+vw.alto(rj.sel.F))
+	}
+	if ui.EsTactil() { // en el teléfono, desde la segunda columna la lista se salía por la derecha
+		pos.X = max(min(pos.X, c.Size().Width-tam.Width-MargenFilaAC), 0)
 	}
 	c.sug.Move(pos)
 	c.sug.Resize(tam)

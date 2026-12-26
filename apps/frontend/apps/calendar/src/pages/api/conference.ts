@@ -3,6 +3,9 @@
  *
  * Cuerpo: { uid: string, title: string } → { url: string }
  *
+ * GET /api/conference?event=<id> → { url: string } — la que ya tiene ese evento, o ''. La
+ * pide el centro de recordatorios, que sabe de qué evento avisa pero no si es en vídeo.
+ *
  * La sala vive en Sytue Rooms, no en Calendar: aquí solo se pide, ligada al evento por
  * su UID (`kind=calendar`, `ref_id=<uid>`). `from-source` es IDEMPOTENTE por origen, así
  * que reabrir el evento y volver a pulsar devuelve LA MISMA sala en vez de una nueva —
@@ -20,7 +23,7 @@ import type { APIRoute } from 'astro';
 import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { enlaceReunion } from '@sytue/config';
 import { getApiSession } from '../../lib/session.js';
-import { fallo, json } from '../../lib/caldav.js';
+import { fallo, json, rest } from '../../lib/caldav.js';
 
 export const prerender = false;
 
@@ -33,6 +36,29 @@ function roomsApi(env: ImportMetaEnv): string {
 function roomsPublic(env: ImportMetaEnv): string {
   return (serverEnv(env).SYTUE_ROOMS_PUBLIC_URL ?? 'https://rooms.sytue.eu').replace(/\/$/, '');
 }
+
+export const GET: APIRoute = async (ctx) => {
+  const session = await getApiSession(ctx);
+  if (!session) return respuestaSinSesion();
+
+  const id = ctx.url.searchParams.get('event');
+  if (!id) return json({ error: 'missing_event' }, 400);
+  try {
+    const res = await rest(session.accessToken, 'GET', `/events/${encodeURIComponent(id)}`);
+    // Un evento borrado después de avisar no es un fallo: no hay a qué unirse.
+    if (res.status === 404) return json({ url: '' });
+    if (!res.ok)
+      return json(
+        { error: 'calendar_error', status: res.status },
+        res.status < 500 ? res.status : 502,
+      );
+    const { conference_url: url = '' } = (await res.json()) as { conference_url?: string };
+    // El evento pudo llegar de fuera: solo una dirección web se puede abrir.
+    return json({ url: /^https?:\/\//i.test(url) ? url : '' });
+  } catch (err) {
+    return fallo(err, 'calendar_error');
+  }
+};
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);

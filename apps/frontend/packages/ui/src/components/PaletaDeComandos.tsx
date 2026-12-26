@@ -40,7 +40,8 @@ export interface OpcionDePaleta {
   rotulo: string;
   /** Encabezado del grupo, ya traducido; las opciones llegan ya agrupadas. */
   grupo?: string;
-  icono?: IconName;
+  /** Uno de la suite por su nombre, o el dibujo propio de la app (16 px, en `currentColor`). */
+  icono?: IconName | JSX.Element;
   /** Contexto a la derecha (el slug, el módulo). */
   pista?: string;
 }
@@ -329,11 +330,9 @@ export function PaletaDeComandos<O extends OpcionDePaleta>({
                     )}
                   >
                     {o.icono ? (
-                      <Icon
-                        name={o.icono}
-                        size={16}
-                        class={es ? 'text-primary-text' : 'text-text-subtle'}
-                      />
+                      <span class={cx('flex', es ? 'text-primary-text' : 'text-text-subtle')}>
+                        {typeof o.icono === 'string' ? <Icon name={o.icono} size={16} /> : o.icono}
+                      </span>
                     ) : null}
                     <span class="min-w-0 flex-1 truncate">{o.rotulo}</span>
                     {o.pista ? (

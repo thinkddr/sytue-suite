@@ -6,6 +6,8 @@ package contactos
 import (
 	"context"
 	"image/color"
+	"log/slog"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -14,8 +16,10 @@ import (
 	"fyne.io/fyne/v2/layout"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
@@ -66,18 +70,19 @@ func (p *Pantalla) cuando(dias int) string {
 }
 
 // dialogoCumples es BirthdaysModal: los cumpleaños del año que viene, del más cercano
-// al más lejano. Pulsar uno cierra el diálogo y abre su ficha.
-func (p *Pantalla) dialogoCumples(lienzo fyne.Canvas, cs []Cumpleanos, abrir func(api.Contact)) *ui.Dialogo {
+// al más lejano. Pulsar uno cierra el diálogo y abre su ficha; «Exportar al calendario» los
+// guarda en un .ics.
+func (p *Pantalla) dialogoCumples(lienzo fyne.Canvas, cs []Cumpleanos, abrir func(api.Contact), exportar func()) *ui.Dialogo {
 	var d *ui.Dialogo
 	var cuerpo fyne.CanvasObject
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if len(cs) == 0 {
-		cuerpo = ui.NuevoRotulo(p.t("birthdays.empty", nil), tema.TextoSM, ui.Normal, "text-muted")
+		cuerpo = ui.NuevoParrafo(p.t("birthdays.empty", nil), tema.TextoSM, ui.Normal, "text-muted", v)
 	} else {
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		filas := make([]fyne.CanvasObject, 0, 2*len(cs))
 		for i, c := range cs {
 			if i > 0 {
-				filas = append(filas, filete(tema.Color("border", v), 0.6))
+				filas = append(filas, filete(ui.BordeConOpacidad("border", 0.6, tema.Color("surface-raised", v), v)))
 			}
 			contacto := c.Contacto
 			f := nuevaFilaCumple(p, c, func() { d.Cerrar(); abrir(contacto) })
@@ -88,6 +93,10 @@ func (p *Pantalla) dialogoCumples(lienzo fyne.Canvas, cs []Cumpleanos, abrir fun
 		cuerpo = enCajaConBorde(container.New(&altoMaximo{Max: tope}, lista), 0, v)
 	}
 	d = ui.NuevoDialogo(p.t("birthdays.title", nil), cuerpo)
+	if len(cs) > 0 {
+		d.Con(ui.DialogoMD, container.New(ui.PieAcciones{},
+			ui.NuevoBoton(p.t("birthdays.export", nil), exportar).Con(ui.Secundario, ui.TallaMD)))
+	}
 	d.RotuloCerrar = p.t("ui.close", nil)
 	return d
 }
@@ -206,18 +215,120 @@ type papelera struct {
 	elementos  []api.TrashItem
 	ocupado    string // el id con una petición en vuelo
 	confirmado string // el id que pregunta «¿Eliminar para siempre?»
+	pie        *fyne.Container
+	buscador   *ui.Entrada
+	// entera es lo que se está haciendo con la papelera ENTERA; mientras tanto no se toca
+	// ninguna fila ni se cierra el diálogo.
+	entera accionPapelera
 
 	alRestaurar, alPurgar func(it api.TrashItem, listo func(error))
+	// alEntera restaura o vacía la papelera entera, y vuelve a cargarla.
+	alEntera func(que accionPapelera)
 }
+
+type accionPapelera uint8
+
+const (
+	nadaEntera accionPapelera = iota
+	restaurarEntera
+	vaciarEntera
+)
 
 func (p *Pantalla) nuevaPapelera(lienzo fyne.Canvas) *papelera {
 	x := &papelera{p: p, lienzo: lienzo, cargando: true, cuerpo: container.New(ui.Columna{})}
-	cerrar := ui.NuevoBoton(p.t("common.close", nil), nil).Con(ui.Secundario, ui.TallaMD)
-	x.d = ui.NuevoDialogo(p.t("trash.title", nil), x.cuerpo).Con(ui.DialogoMD, container.New(ui.PieAcciones{}, cerrar))
-	cerrar.AlPulsar = x.d.Cerrar
+	x.pie = container.New(ui.PieAcciones{})
+	x.buscador = ui.NuevaEntrada(p.t("trash.search", nil))
+	x.buscador.Icono, x.buscador.Busqueda, x.buscador.Rotulo = iconos.Buscar, true, p.t("trash.search", nil)
+	x.buscador.AlCambiar(func(string) { x.pintar() })
+	x.d = ui.NuevoDialogo(p.t("trash.title", nil), x.cuerpo).Con(ui.DialogoMD, x.pie)
 	x.d.RotuloCerrar = p.t("ui.close", nil)
+	x.d.AlCerrar = x.cerrar
 	x.pintar()
 	return x
+}
+
+func (x *papelera) cerrar() {
+	if x.entera == nadaEntera {
+		x.d.Cerrar()
+	}
+}
+
+// pintarPie pone «Vaciar la papelera» y «Restaurar todo» si hay algo dentro, y «Cerrar».
+func (x *papelera) pintarPie() {
+	p := x.p
+	cerrar := ui.NuevoBoton(p.t("common.close", nil), x.cerrar).Con(ui.Secundario, ui.TallaMD)
+	cerrar.Inerte = x.entera != nadaEntera
+	acciones, izquierda := []fyne.CanvasObject{cerrar}, 0
+	if len(x.elementos) > 0 && !x.cargando && x.alEntera != nil {
+		boton := func(clave string, v ui.Variante, que accionPapelera, f func()) *ui.Boton {
+			b := ui.NuevoBoton(p.t(clave, nil), f).Con(v, ui.TallaMD)
+			b.Cargando = x.entera == que
+			b.Inerte = !b.Cargando && (x.entera != nadaEntera || x.ocupado != "")
+			return b
+		}
+		acciones, izquierda = []fyne.CanvasObject{
+			// Vaciar no tiene vuelta atrás: pregunta.
+			boton("trash.emptyAll", ui.Peligro, vaciarEntera, func() {
+				p.confirmar(x.lienzo, p.t("trash.emptyAll", nil), p.t("trash.emptyAllConfirm", nil), p.t("trash.emptyAll", nil),
+					func() { x.conLaEntera(vaciarEntera) })
+			}),
+			boton("trash.restoreAll", ui.Secundario, restaurarEntera, func() { x.conLaEntera(restaurarEntera) }),
+			cerrar,
+		}, 1
+	}
+	if pie, ok := x.pie.Layout.(ui.PieAcciones); ok {
+		pie.Izquierda = izquierda
+		x.pie.Layout = pie
+	}
+	x.pie.Objects = acciones
+	x.pie.Refresh()
+}
+
+func (x *papelera) conLaEntera(que accionPapelera) {
+	if x.entera != nadaEntera {
+		return
+	}
+	x.entera, x.confirmado = que, ""
+	x.pintar()
+	x.alEntera(que)
+}
+
+// visibles son los que casan con el buscador: nombre, correo y organización.
+func (x *papelera) visibles() []api.TrashItem {
+	q := buscar.Plegar(strings.TrimSpace(x.buscador.Texto()))
+	if q == "" {
+		return x.elementos
+	}
+	var out []api.TrashItem
+	for _, it := range x.elementos {
+		if casaAlguno(q, it.FormattedName, it.PrimaryEmail, it.Organization) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// conToda repite `hacer` sobre la papelera ENTERA (`client/papeleraEntera.ts`): el servicio
+// la entrega cortada en 200, así que se vuelve a pedir hasta que no quede nada. Una vuelta
+// en la que no sale NINGUNO para: lo que falla volvería a salir siempre. De uno en uno: son
+// escrituras sobre la misma libreta y no hay prisa.
+func conToda(listar func() ([]api.TrashItem, error), hacer func(id string) error) (hechos, fallidos int, err error) {
+	for {
+		elementos, err := listar()
+		if err != nil || len(elementos) == 0 {
+			return hechos, 0, err
+		}
+		salieron := 0
+		for _, it := range elementos {
+			if hacer(it.ID) == nil {
+				salieron++
+			}
+		}
+		hechos += salieron
+		if salieron == 0 {
+			return hechos, len(elementos), nil
+		}
+	}
 }
 
 // cargada pone lo que devolvió el servicio.
@@ -235,10 +346,12 @@ func (x *papelera) quitar(id string) {
 	}
 }
 
-// avisoCentrado es el `<p class="py-6 text-center text-sm text-muted">`.
-func avisoCentrado(texto string) fyne.CanvasObject {
-	return container.New(ui.Margen{Arr: RellenoAvisoDialogo, Abj: RellenoAvisoDialogo},
-		container.NewCenter(ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text-muted")))
+// avisoCentrado es el `<p class="py-6 text-center text-sm text-muted">`, que parte de
+// línea: en la hoja del teléfono casi ninguna de estas frases cabe en una.
+func avisoCentrado(texto string, v tema.Variante) fyne.CanvasObject {
+	p := ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", v)
+	p.Alineacion = fyne.TextAlignCenter
+	return container.New(ui.Margen{Arr: RellenoAvisoDialogo, Abj: RellenoAvisoDialogo}, p)
 }
 
 func (x *papelera) pintar() {
@@ -254,22 +367,28 @@ func (x *papelera) pintar() {
 		hijos = []fyne.CanvasObject{container.New(ui.Margen{Arr: RellenoRuedaDialogo, Abj: RellenoRuedaDialogo},
 			container.NewCenter(rueda))}
 	case x.fallo:
-		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.loadFailed", nil))}
+		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.loadFailed", nil), v)}
 	case len(x.elementos) == 0:
-		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.empty", nil))}
+		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.empty", nil), v)}
 	default:
-		filas := make([]fyne.CanvasObject, 0, len(x.elementos))
-		for _, it := range x.elementos {
+		visibles := x.visibles()
+		filas := make([]fyne.CanvasObject, 0, len(visibles))
+		for _, it := range visibles {
 			filas = append(filas, x.fila(it, v))
+		}
+		if len(filas) == 0 {
+			filas = []fyne.CanvasObject{avisoCentrado(p.t("merge.noMatches", nil), v)}
 		}
 		hijos = []fyne.CanvasObject{
 			// Parte de línea como el `<p>` de la web: en la hoja de 390 se salía del panel.
 			ui.NuevoParrafo(p.t("trash.description", nil), tema.TextoSM, ui.Normal, "text-muted", v),
+			x.buscador,
 			container.New(ui.Columna{Hueco: HuecoPapelera}, filas...),
 		}
 	}
 	x.cuerpo.Objects = []fyne.CanvasObject{container.New(ui.Columna{Hueco: HuecoPapelera}, hijos...)}
 	x.cuerpo.Refresh()
+	x.pintarPie()
 	recolocar(x.lienzo, x.d)
 }
 
@@ -284,7 +403,7 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 		meta = "—"
 	}
 	persona := personaDeFila(it.FormattedName, meta, v)
-	enVuelo := x.ocupado != ""
+	enVuelo := x.ocupado != "" || x.entera != nadaEntera
 	boton := func(clave string, var_ ui.Variante, f func()) *ui.Boton {
 		b := ui.NuevoBoton(p.t(clave, nil), f).Con(var_, ui.TallaSM)
 		b.Inerte = enVuelo
@@ -313,10 +432,13 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 		// `max-md:flex-wrap`: la persona entera arriba y las acciones debajo, a la
 		// derecha (la pregunta, a la izquierda). En una fila, «Restaurar» y «Eliminar»
 		// dejaban el nombre en 102 y la confirmación lo hacía desaparecer.
-		if rotulo == nil {
-			rotulo = layout.NewSpacer()
+		// La pregunta parte de línea antes que quedar debajo de sus botones.
+		pregunta := layout.NewSpacer()
+		if rotulo != nil {
+			pregunta = ui.NuevoParrafo(p.t("trash.confirmPurge", nil), tema.TextoXS, ui.Normal, "text-muted", v)
 		}
-		abajo := container.New(filaEntre{}, rotulo, container.New(filaCentradaHueco{Hueco: hueco}, acciones...))
+		abajo := container.New(ui.FilaAuto{Hueco: hueco, Partir: true, Elastico: 1}, pregunta,
+			container.New(filaCentradaHueco{Hueco: hueco}, acciones...))
 		return enCajaConBorde(container.New(ui.Columna{Hueco: tema.Espacio(2)}, persona, abajo), RellenoCajaPapelera, v)
 	}
 	if rotulo != nil {
@@ -398,16 +520,14 @@ func (l *personaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // ---- Piezas de los dos ----
 
 // enCajaConBorde mete un hijo en una caja `rounded-md border` sin fondo propio (se ve
-// el del diálogo), con ese relleno por dentro.
+// el del diálogo), con ese relleno por dentro: la caja hueca de ui.
 func enCajaConBorde(dentro fyne.CanvasObject, relleno float32, v tema.Variante) fyne.CanvasObject {
-	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(&enCaja{caja: caja, margen: relleno + tema.Borde}, append(caja.Objetos(), dentro)...)
+	caja := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
+	return ui.DentroDeCaja(caja, ui.MargenXY(relleno+tema.Borde, relleno+tema.Borde), dentro)
 }
 
-// filete es un `divide-y` de un píxel con ese alfa sobre el color del borde
-// (`divide-border/60`).
-func filete(c color.NRGBA, alfa float32) fyne.CanvasObject {
-	c.A = uint8(float32(c.A)*alfa + 0.5)
+// filete es un `divide-y` de un píxel de ese color.
+func filete(c color.NRGBA) fyne.CanvasObject {
 	r := canvas.NewRectangle(c)
 	r.SetMinSize(fyne.NewSize(0, tema.Borde))
 	return r
@@ -465,7 +585,7 @@ func (a *App) verCumples() *ui.Dialogo {
 		return nil
 	}
 	cs := ProximosCumpleanos(a.todos, time.Now(), 365)
-	d := a.Pantalla.dialogoCumples(lienzo, cs, a.elegir)
+	d := a.Pantalla.dialogoCumples(lienzo, cs, a.elegir, func() { a.exportarCumples(cs) })
 	d.Mostrar(lienzo)
 	return d
 }
@@ -496,18 +616,67 @@ func (a *App) verPapelera() *papelera {
 				}
 			})
 	}
+	x.alEntera = func(que accionPapelera) {
+		a.programarEn(scope, func(scope cargaContacts) { a.conPapeleraEntera(scope, x, que) })
+	}
+	x.pintarPie()
 	a.mostrarEscritura("papelera", x.d, lienzo)
-	a.programarEn(scope, func(scope cargaContacts) {
-		ctx, fin := context.WithTimeout(scope.ctx, a.Plazo)
-		elementos, err := a.svc.Trash(ctx, 0) // sin tope: el del servicio, como la web
-		fin()
-		fyne.Do(func() {
-			if a.vigente(scope) {
-				x.cargada(elementos, err)
-			}
-		})
-	})
+	a.programarEn(scope, func(scope cargaContacts) { a.cargarPapelera(scope, x) })
 	return x
+}
+
+// cargarPapelera pide lo que hay dentro. Bloquea: en segundo plano.
+func (a *App) cargarPapelera(scope cargaContacts, x *papelera) {
+	elementos, err := a.papelera(scope)
+	fyne.Do(func() {
+		if a.vigente(scope) {
+			x.cargada(elementos, err)
+		}
+	})
+}
+
+// papelera es la lista, sin tope: el del servicio, como la web.
+func (a *App) papelera(scope cargaContacts) ([]api.TrashItem, error) {
+	ctx, fin := context.WithTimeout(scope.ctx, a.Plazo)
+	defer fin()
+	return a.svc.Trash(ctx, 0)
+}
+
+// conPapeleraEntera es «Restaurar todo» y «Vaciar la papelera». Bloquea.
+func (a *App) conPapeleraEntera(scope cargaContacts, x *papelera, que accionPapelera) {
+	hacer := a.svc.Restore
+	if que == vaciarEntera {
+		hacer = a.svc.Purge
+	}
+	hechos, fallidos, err := conToda(func() ([]api.TrashItem, error) { return a.papelera(scope) }, func(id string) error {
+		ctx, fin := context.WithTimeout(scope.ctx, a.Plazo)
+		defer fin()
+		return hacer(ctx, id)
+	})
+	if err != nil {
+		slog.Warn("contactos: la papelera entera", "error", err)
+	}
+	fyne.Do(func() {
+		if !a.vigente(scope) {
+			return
+		}
+		p := a.Pantalla
+		switch {
+		case err != nil:
+			a.avisar(ui.AvisoPeligro, "common.actionFailed", "common.tryAgainSoon")
+		case fallidos > 0:
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia,
+				p.t("trash.allPartial", i18n.Vars{"count": fallidos}), p.t("common.tryAgainSoon", nil)))
+		case que == vaciarEntera:
+			a.avisar(ui.AvisoExito, "trash.emptied", "")
+		default:
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.t("trash.allRestored", i18n.Vars{"count": hechos}), ""))
+		}
+		x.entera, x.cargando = nadaEntera, true
+		x.pintar()
+		a.recargarTodoEn(scope)
+		a.programarEn(scope, func(scope cargaContacts) { a.cargarPapelera(scope, x) })
+	})
 }
 
 // recargarTodo es el `onChanged` de la papelera: la libreta y los destacados.

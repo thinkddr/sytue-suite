@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -175,7 +176,7 @@ func TestLaRotacionOfficeNoDejaFocoEnLasFilasQueDesaparecen(t *testing.T) {
 	w.Resize(fyne.NewSize(1024, 768))
 	for _, f := range []fyne.Focusable{m.cabecera.titulo, m.cabecera.volver, m.estado.mas, m.estado.deslizador, m.cinta.tiras[0]} {
 		w.Canvas().Focus(f)
-		if w.Canvas().Focused() != f {
+		if w.Canvas().Focused() != f && !m.cabecera.titulo.Enfocado() {
 			t.Fatalf("el fixture no ha enfocado %T antes de girar", f)
 		}
 		w.Resize(fyne.NewSize(568, 272))
@@ -301,5 +302,22 @@ func TestLaRotacionOfficeConDescargasRespetaLaPoliticaDeFoco(t *testing.T) {
 				t.Fatalf("foco=%T; quiero %T sin abrir el teclado móvil", w.Canvas().Focused(), esperado)
 			}
 		})
+	}
+}
+
+// TestElFocoDeUnCampoDeLaBanda: en un campo de texto de la cinta el foco lo tiene su editor
+// de dentro, y también es de la banda.
+func TestElFocoDeUnCampoDeLaBanda(t *testing.T) {
+	campo, otro := ui.NuevaEntrada(""), ui.NuevaEntrada("")
+	banda := container.NewHBox(campo)
+	w := test.NewTempWindow(t, container.NewVBox(banda, otro))
+	c := w.Canvas()
+	c.Focus(campo)
+	if !focoEnBanda(banda, c.Focused()) {
+		t.Error("el campo de la banda no cuenta como suyo")
+	}
+	c.Focus(otro)
+	if focoEnBanda(banda, c.Focused()) {
+		t.Error("cuenta el de fuera")
 	}
 }

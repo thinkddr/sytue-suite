@@ -50,10 +50,10 @@ const (
 	RellenoVacioDescargas float32 = 6 * 0.25 * tema.Rem
 	MargenCuerpoVacio     float32 = 1 * 0.25 * tema.Rem
 	// RellenoTarjetaDescarga es el `p-4` de cada tarjeta destacada, y
-	// MargenEnlaceTarjeta el `mt-3` de su enlace.
+	// MargenEnlaceTarjeta el `mt-3` de su botón «Descargar».
 	RellenoTarjetaDescarga float32 = 4 * 0.25 * tema.Rem
 	MargenEnlaceTarjeta    float32 = 3 * 0.25 * tema.Rem
-	// La fila de la lista: `px-4 py-3` y `gap-4` entre el nombre y el enlace.
+	// La fila de la lista: `px-4 py-3` y `gap-4` entre el nombre y el botón.
 	RellenoFilaDescargaX float32 = 4 * 0.25 * tema.Rem
 	RellenoFilaDescargaY float32 = 3 * 0.25 * tema.Rem
 	HuecoFilaDescarga    float32 = 4 * 0.25 * tema.Rem
@@ -224,21 +224,22 @@ func (d *Descargas) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
-// tarjetaDescarga es una destacada: el producto, su línea gris y el enlace.
+// tarjetaDescarga es una destacada: el producto, su línea gris y «Descargar».
 type tarjetaDescarga struct {
 	caja         *ui.Caja
 	nombre, meta *ui.Parrafo
-	enlace       *ui.Enlace
+	enlace       *ui.Boton
 	// huella es «Copiar la huella» bajo el enlace (`mt-2`); nil sin huella.
 	huella *ui.Enlace
 }
 
-// filaDescarga es una de la lista: el nombre recortado, la línea gris y el enlace.
+// filaDescarga es una de la lista: el nombre recortado, la línea gris y «Descargar».
 type filaDescarga struct {
 	nombre, meta *canvas.Text
 	completo     string
-	enlace       *ui.Enlace
-	// huella es «Copiar la huella», a la izquierda del enlace; nil sin huella.
+	enlace       *ui.Boton
+	// huella es «Copiar la huella», a la izquierda del enlace y en el teléfono debajo; nil
+	// sin huella.
 	huella *ui.Enlace
 }
 
@@ -258,28 +259,29 @@ type descargasRenderer struct {
 	divisores                []*canvas.Rectangle
 	// enlaces sobreviven a `rehacer`, uno por fichero: rehacerlos al empezar una
 	// descarga le quitaría el foco a quien la ha pedido con el teclado.
-	enlaces map[string]*ui.Enlace
+	enlaces map[string]*ui.Boton
 
 	objetos []fyne.CanvasObject
 }
 
-func (r *descargasRenderer) enlace(i api.Instalador) *ui.Enlace {
+// enlace es «Descargar»: el `<Button href download>` primario de una tarjeta o el
+// fantasma de una fila de la lista, según `variante`.
+func (r *descargasRenderer) enlace(i api.Instalador, variante ui.Variante) *ui.Boton {
 	d := r.d
 	e, ok := r.enlaces[i.Fichero]
 	if !ok {
-		e = ui.NuevoEnlace(d.T.T("downloads.get", nil), tema.TextoRaiz, ui.Normal, "text", func() {
+		e = ui.NuevoBoton(d.T.T("downloads.get", nil), func() {
 			if d.AlDescargar != nil {
 				d.AlDescargar(i)
 			}
 		})
-		e.Liso = true
 		// El `<a download>` se anuncia con su rótulo; aquí, con el producto delante
 		// para que la lista no sean diez «Descargar» iguales.
-		e.Nombre = d.T.T("downloads.get", nil) + " — " + ProductoDeFichero(i.Fichero) + " (" + MetaInstalador(d.T.Locale(), i) + ")"
+		e.Rotulo = d.T.T("downloads.get", nil) + " — " + ProductoDeFichero(i.Fichero) + " (" + MetaInstalador(d.T.Locale(), i) + ")"
 		r.enlaces[i.Fichero] = e
 	}
-	if e.Inerte != d.Bajando[i.Fichero] {
-		e.Inerte = d.Bajando[i.Fichero]
+	if e.Inerte != d.Bajando[i.Fichero] || e.Variante != variante {
+		e.Inerte, e.Variante = d.Bajando[i.Fichero], variante
 		e.Refresh()
 	}
 	return e
@@ -293,7 +295,7 @@ func (r *descargasRenderer) huella(i api.Instalador) *ui.Enlace {
 	}
 	e := ui.NuevoEnlace(d.T.T("downloads.copyChecksum", nil), tema.TextoXS, ui.Normal, "text-muted", func() {
 		d.AlCopiarHuella(i)
-	})
+	}).ConDiana()
 	e.Liso = true
 	// Con el producto delante: en la lista serían diez «Copiar la huella» iguales.
 	e.Nombre = d.T.T("downloads.copyChecksum", nil) + " — " + ProductoDeFichero(i.Fichero) + " (" + MetaInstalador(d.T.Locale(), i) + ")"
@@ -310,7 +312,7 @@ func (r *descargasRenderer) rehacer() {
 	}
 	enlaces := r.enlaces
 	if enlaces == nil {
-		enlaces = map[string]*ui.Enlace{}
+		enlaces = map[string]*ui.Boton{}
 	}
 	*r = descargasRenderer{d: d, enlaces: enlaces, fondo: r.fondo}
 	r.fondo.PonerVariante(v)
@@ -353,7 +355,7 @@ func (r *descargasRenderer) rehacer() {
 				caja:   ui.NuevaCaja(tema.Color("bg", v), tema.Color("border", v), tema.RadioLG),
 				nombre: p(ProductoDeFichero(i.Fichero), tema.TextoRaiz, ui.Medio, "text"),
 				meta:   p(MetaInstalador(d.T.Locale(), i), tema.TextoXS, ui.Normal, "text-subtle"),
-				enlace: r.enlace(i),
+				enlace: r.enlace(i, ui.Primario),
 				huella: r.huella(i),
 			}
 			r.tarjetas = append(r.tarjetas, c)
@@ -383,7 +385,7 @@ func (r *descargasRenderer) rehacer() {
 				nombre:   ui.Texto(nombre, tema.TextoRaiz, ui.Medio, tema.Color("text", v)),
 				meta:     ui.Texto(MetaInstalador(d.T.Locale(), i), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 				completo: nombre,
-				enlace:   r.enlace(i),
+				enlace:   r.enlace(i, ui.Fantasma),
 				huella:   r.huella(i),
 			}
 			r.filas = append(r.filas, f)
@@ -405,9 +407,11 @@ func (r *descargasRenderer) Destroy()                     {}
 
 // Refresh rehace la pantalla (ver el comentario del lanzador).
 func (r *descargasRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.d, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.d.Size())
 	canvas.Refresh(r.d)
+	foco.Devolver(r.Objects())
 }
 
 func (r *descargasRenderer) alto(ventana float32) float32 { return r.colocar(ventana, false) }
@@ -480,7 +484,7 @@ func (r *descargasRenderer) colocarVacio(x, y, ancho float32, mover bool) float3
 // altoTarjeta es su contenido con el borde y el `p-4`.
 func altoTarjeta(c tarjetaDescarga, dentro float32) float32 {
 	alto := 2*(tema.Borde+RellenoTarjetaDescarga) + ui.AltoParrafo(c.nombre, dentro) +
-		ui.AltoParrafo(c.meta, dentro) + MargenEnlaceTarjeta + ui.MedidaEnlace(c.enlace).Height
+		ui.AltoParrafo(c.meta, dentro) + MargenEnlaceTarjeta + ui.MedidaBotonDe(c.enlace).Height
 	if c.huella != nil {
 		alto += MargenHuellaDescarga + ui.MedidaEnlace(c.huella).Height
 	}
@@ -518,9 +522,9 @@ func (r *descargasRenderer) colocarTarjetas(x, y, ancho float32, columnas int, m
 			ix, iy := cx+tema.Borde+RellenoTarjetaDescarga, y+tema.Borde+RellenoTarjetaDescarga
 			iy = ponerParrafo(c.nombre, ix, iy, dentro, true)
 			iy = ponerParrafo(c.meta, ix, iy, dentro, true) + MargenEnlaceTarjeta
-			ponerObjeto(c.enlace, ix, iy, ui.MedidaEnlace(c.enlace), true)
+			ponerObjeto(c.enlace, ix, iy, ui.MedidaBotonDe(c.enlace), true)
 			if c.huella != nil {
-				iy += ui.MedidaEnlace(c.enlace).Height + MargenHuellaDescarga
+				iy += ui.MedidaBotonDe(c.enlace).Height + MargenHuellaDescarga
 				ponerObjeto(c.huella, ix, iy, ui.MedidaEnlace(c.huella), true)
 			}
 		}
@@ -543,8 +547,20 @@ func bajadaDeBase(padre, hijo tema.Escalon) float32 {
 	return (padre.Linea-hijo.Linea)/2 + 0.35*(padre.Tam-hijo.Tam)
 }
 
+// altoDe es el de una fila: en el teléfono la huella va en su línea (`basis-full`), que
+// junto al botón dejaba el nombre en tres letras.
+func (f filaDescarga) altoDe(ancho float32) float32 {
+	if f.huella != nil && ancho < ui.CorteSM {
+		return altoFilaDescarga + ui.MedidaEnlace(f.huella).Height
+	}
+	return altoFilaDescarga
+}
+
 func (r *descargasRenderer) colocarLista(x, y, ancho float32, mover bool) float32 {
-	alto := 2*tema.Borde + float32(len(r.filas))*altoFilaDescarga + float32(len(r.divisores))*tema.Borde
+	alto := 2*tema.Borde + float32(len(r.divisores))*tema.Borde
+	for _, f := range r.filas {
+		alto += f.altoDe(ancho)
+	}
 	if !mover {
 		return y + alto
 	}
@@ -556,10 +572,14 @@ func (r *descargasRenderer) colocarLista(x, y, ancho float32, mover bool) float3
 			ColocarDivisor(r.divisores[i-1], fx, fy, ancho-2*tema.Borde)
 			fy += tema.Borde
 		}
-		m := ui.MedidaEnlace(f.enlace)
+		m := ui.MedidaBotonDe(f.enlace)
 		// `min-w-0` a la izquierda y `shrink-0` a la derecha: el nombre se recorta.
 		cabe := max(dentro-m.Width-HuecoFilaDescarga, 0)
-		if f.huella != nil {
+		switch {
+		case f.huella == nil:
+		case f.altoDe(ancho) > altoFilaDescarga:
+			ponerObjeto(f.huella, fx+RellenoFilaDescargaX, fy+altoFilaDescarga-RellenoFilaDescargaY, ui.MedidaEnlace(f.huella), true)
+		default:
 			mh := ui.MedidaEnlace(f.huella)
 			cabe = max(cabe-mh.Width-HuecoHuellaFila, 0)
 			ponerObjeto(f.huella, fx+RellenoFilaDescargaX+dentro-m.Width-HuecoHuellaFila-mh.Width,
@@ -569,9 +589,9 @@ func (r *descargasRenderer) colocarLista(x, y, ancho float32, mover bool) float3
 		ui.Truncar(f.nombre, f.completo, tema.TextoRaiz, ui.Medio, cabe)
 		ui.ColocarTexto(f.nombre, tema.TextoRaiz, cx, cy)
 		ui.ColocarTexto(f.meta, tema.TextoXS, cx, cy+tema.TextoRaiz.Linea+bajadaDeBase(tema.TextoRaiz, tema.TextoXS))
-		// `items-center`: el enlace, centrado en la fila.
+		// `items-center`: el botón, centrado en la fila.
 		ponerObjeto(f.enlace, fx+RellenoFilaDescargaX+dentro-m.Width, fy+(altoFilaDescarga-m.Height)/2, m, true)
-		fy += altoFilaDescarga
+		fy += f.altoDe(ancho)
 	}
 	return y + alto
 }

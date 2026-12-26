@@ -214,6 +214,12 @@ func TestPlatformCuentas_LaUnicaPropietariaNoSeBloqueaNiSeElimina(t *testing.T) 
 	if l.viva(t, "sesion-de-sola") {
 		t.Fatal("bloquear no cerró la sesión")
 	}
+	// La marca que impide levantarlo a su directorio y a su organización (mig 0138), y que
+	// solo dura el bloqueo.
+	const marcada = `SELECT count(*) FROM users WHERE id = $1 AND platform_blocked_at IS NOT NULL`
+	if l.cuenta(t, marcada, sola.ID) != 1 {
+		t.Fatal("bloquear no dejó la marca de la plataforma")
+	}
 
 	// Y se deshace.
 	if rec := l.pimReq(t, http.MethodPost, ruta+"/unblock", op, conMFA, `{"reason":"falsa alarma"}`); rec.Code != http.StatusOK {
@@ -221,6 +227,9 @@ func TestPlatformCuentas_LaUnicaPropietariaNoSeBloqueaNiSeElimina(t *testing.T) 
 	}
 	if st, _ := l.estado(t, sola.ID); st != string(domain.StatusActive) {
 		t.Fatalf("desbloqueada quedó %q", st)
+	}
+	if l.cuenta(t, marcada, sola.ID) != 0 {
+		t.Fatal("desbloquear no quitó la marca de la plataforma")
 	}
 
 	// Eliminar pide repetir el correo; con él, es la baja recuperable de siempre.
@@ -374,5 +383,71 @@ func TestPlatformCuentas_VerjasDeQuienSeToca(t *testing.T) {
 	}
 	if items, _ := out["items"].([]any); len(items) != 3 {
 		t.Fatalf("miembros = %d; quiero 3", len(items))
+	}
+}
+
+// Lo que bloquea la plataforma no lo levanta quien administra la organización: ni reactivando
+// a la persona, ni en un lote, ni dándola de baja y restaurándola, que la devuelve suspendida
+// y con su marca. La desbloquea la plataforma.
+//
+// Sin ver en rojo: necesita Postgres, que en este entorno no hay.
+func TestLaOrganizacionNoLevantaUnBloqueoDeLaPlataforma(t *testing.T) {
+	l := newLiveServer(t)
+	org, admin := l.seedOrgAdmin(t, "cliente")
+	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})
+	op := operadorElevado(t, l, "global@id.test")
+	ana := l.addMember(t, org, "ana@cliente.test", domain.RoleMember)
+	plataforma := func(accion string) int {
+		t.Helper()
+		return l.pimReq(t, http.MethodPost, "/api/v1/platform/orgs/"+org.ID+"/members/"+ana.ID+"/"+accion, op,
+			[]string{"pwd", "mfa"}, `{"reason":"cuenta comprometida"}`).Code
+	}
+	// No puede: 409 con su código, y en un lote el mismo, sin tocar ni el estado ni la marca.
+	noPuede := func(cuando, estado string) {
+		t.Helper()
+		rr, body := l.do(t, http.MethodPost, "/api/v1/admin/users/"+ana.ID+"/reactivate", tok, nil)
+		if e, _ := body["error"].(map[string]any); rr.Code != http.StatusConflict || e["code"] != "platform_blocked" {
+			t.Errorf("%s, reactivar: %d %s; quiero 409 platform_blocked", cuando, rr.Code, rr.Body)
+		}
+		_, body = l.do(t, http.MethodPost, "/api/v1/admin/users/bulk", tok, map[string]any{
+			"action": "reactivate", "user_ids": []string{ana.ID},
+		})
+		if res := resultadosPorID(t, body)[ana.ID]; res["code"] != "platform_blocked" {
+			t.Errorf("%s, en un lote: %v; quiero platform_blocked", cuando, res)
+		}
+		if n := l.cuenta(t, `SELECT count(*) FROM users WHERE id = $1 AND platform_blocked_at IS NOT NULL`, ana.ID); n != 1 {
+			t.Errorf("%s: ha perdido la marca", cuando)
+		}
+		if s, _ := l.estado(t, ana.ID); s != estado {
+			t.Errorf("%s: la cuenta queda %q; quiero %s", cuando, s, estado)
+		}
+	}
+
+	if c := plataforma("block"); c != http.StatusOK {
+		t.Fatalf("bloquear: %d", c)
+	}
+	noPuede("bloqueada", "suspended")
+
+	if ok, err := l.st.CloseUser(l.ctx, nil, ana.ID, admin.ID, "fin de contrato"); err != nil || !ok {
+		t.Fatalf("baja: %v, %v", ok, err)
+	}
+	noPuede("dada de baja", "deleted")
+	if err := l.st.RestoreUser(l.ctx, nil, ana.ID, time.Now().Add(-retencionBaja)); err != nil {
+		t.Fatal(err)
+	}
+	noPuede("restaurada", "suspended")
+
+	if c := plataforma("unblock"); c != http.StatusOK {
+		t.Fatalf("desbloquear: %d", c)
+	}
+	if n := l.cuenta(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'active' AND platform_blocked_at IS NULL`, ana.ID); n != 1 {
+		t.Error("desbloquear desde la plataforma no la ha dejado activa y sin marca")
+	}
+	// Ya sin bloqueo, su organización vuelve a mandar.
+	if _, err := l.st.SetUserStatus(l.ctx, nil, ana.ID, domain.StatusSuspended); err != nil {
+		t.Fatal(err)
+	}
+	if rr, _ := l.do(t, http.MethodPost, "/api/v1/admin/users/"+ana.ID+"/reactivate", tok, nil); rr.Code != http.StatusOK {
+		t.Errorf("reactivar a quien suspendió su organización: %d %s", rr.Code, rr.Body)
 	}
 }

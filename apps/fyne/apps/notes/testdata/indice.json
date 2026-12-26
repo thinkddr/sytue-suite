@@ -1,0 +1,25 @@
+{
+  "url": "https://notes.example/?notebook=c&note=n",
+  "casos": [
+    {
+      "nombre": "dos niveles",
+      "html": "<h1>Uno</h1><p>x</p><h2>Dos</h2><h1>Tres</h1>",
+      "quiere": "<ul><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=uno\">Uno</a><ul><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=dos\">Dos</a></li></ul></li><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=tres\">Tres</a></li></ul>"
+    },
+    {
+      "nombre": "el salto de nivel sangra una sola vez, y el repetido lleva su número",
+      "html": "<h2>A</h2><h4>B</h4><h2>A</h2>",
+      "quiere": "<ul><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=a\">A</a><ul><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=b\">B</a></li></ul></li><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=a-2\">A</a></li></ul>"
+    },
+    {
+      "nombre": "un primer título más hondo empieza en la raíz",
+      "html": "<h3>A</h3><h1>B</h1>",
+      "quiere": "<ul><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=a\">A</a></li><li><a href=\"https://notes.example/?notebook=c&amp;note=n&amp;h=b\">B</a></li></ul>"
+    },
+    {
+      "nombre": "sin títulos no hay índice",
+      "html": "<p>x</p>",
+      "quiere": ""
+    }
+  ]
+}

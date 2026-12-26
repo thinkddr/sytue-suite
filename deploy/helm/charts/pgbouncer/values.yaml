@@ -83,7 +83,7 @@ image:
   # socket y ficheros los pone el chart, no la imagen.
   # Upstream para desarrollo; values-prod usa el mirror privado de Scaleway.
   repository: ghcr.io/cloudnative-pg/pgbouncer
-  tag: "1.26.2-202612161030-trixie@sha256:8f0205cc5aa3d5ee98a28183f41459a4d47cf83c7fa1a9b93ee19734d5c3e18d"
+  tag: "1.26.2-202612211230-trixie@sha256:8de393efefa500815547af9008474a8af5ae7b1d50ef2197a027443c345d7b28"
   pullPolicy: IfNotPresent
   useGlobalRegistry: false
 

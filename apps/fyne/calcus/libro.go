@@ -11,6 +11,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/nombrehoja"
 )
@@ -50,6 +51,8 @@ type Libro struct {
 	motor          *formula.Engine
 	f              foto
 	pasado, futuro []foto
+	// perdidas es lo que traía el fichero del que salió y el libro no guarda (`lost`).
+	perdidas []string
 
 	// version cuenta los cambios, para no recalcular el formato condicional en cada
 	// pintado si nada ha cambiado.
@@ -91,7 +94,7 @@ type Libro struct {
 	}
 	// rotulo traduce lo poco que el libro PINTA con palabras (el «Total» de la fila de
 	// totales). Lo pone el lienzo; sin él sale la clave.
-	rotulo func(clave string) string
+	rotulo func(clave string, vars i18n.Vars) string
 	// yo es quien edita (su `sub`, FijarYo): las celdas de sus rangos editables de una
 	// hoja protegida se le enseñan desbloqueadas (proteccion.go).
 	yo string
@@ -115,6 +118,11 @@ type Libro struct {
 	resolubles struct {
 		version uint64
 		lista   []tablaResoluble
+	}
+	// vivas son las validaciones de cada hoja con sus listas al día (validacion.go).
+	vivas struct {
+		version uint64
+		por     map[int][]validacionViva
 	}
 }
 
@@ -174,6 +182,9 @@ type hojaLibro struct {
 	fusiones []string
 	// pestana es el color de la pestaña (`tabColor`, #RRGGBB); "" = sin color.
 	pestana string
+	// oculta, sinCuadricula y sinEncabezados son `hidden`, `hideGrid` y `hideHeadings`
+	// (visibilidad.go).
+	oculta, sinCuadricula, sinEncabezados bool
 	// id es la identidad de la hoja (`id`, sheets/idhoja.ts), "" en un libro anterior a
 	// ellas; filasA y colsA, la de sus filas y columnas (`rowIds`, `colIds`). Anclan los
 	// comentarios de una celda (anclas.go).
@@ -293,27 +304,24 @@ func (l *Libro) Pintura(c, f int) (texto, color string) {
 		pf = &fmtNum
 	}
 	if info, ok := infoTablaEn(l.tablasActivas(), c, f); ok && info.papel == papelTotal {
-		return l.totalDeTabla(info, l.FilasOcultas(), l.traducir("sheet.total")), ""
+		return l.totalDeTabla(info, l.FilasOcultas(), l.traducir("sheet.total", nil)), ""
 	}
-	if esFormula(html) {
-		return textoConFormato(l.Valor(c, f), pf)
+	if html == "" {
+		return "", ""
 	}
-	if html == "" || !conFmt || fmtNum.ID == "general" {
-		return textoPlano(html), ""
+	v := l.Valor(c, f)
+	if _, texto := v.(string); texto && !esFormula(html) {
+		return textoLiteral(html), ""
 	}
-	n, ok := l.Valor(c, f).(float64)
-	if !ok {
-		return textoPlano(html), "" // el formato solo re-pinta números
-	}
-	return aplicarFormato(fmtNum, n)
+	return textoConFormato(v, pf)
 }
 
 // traducir es el rótulo de esa clave, o la clave.
-func (l *Libro) traducir(clave string) string {
+func (l *Libro) traducir(clave string, vars i18n.Vars) string {
 	if l.rotulo == nil {
 		return clave
 	}
-	return l.rotulo(clave)
+	return l.rotulo(clave, vars)
 }
 
 // Valor es el valor calculado de una celda de la hoja activa.
@@ -370,8 +378,12 @@ func (l *Libro) Fijas() Fijas { return l.h().fijas }
 //
 // Escribir justo a la derecha o debajo de una tabla la hace crecer (`grownTables`), en
 // el mismo paso de deshacer.
-func (l *Libro) Escribir(c, f int, texto string) {
-	html := conTexto(l.HTML(c, f), texto)
+//
+// El texto va como se guarda; lo que escribe una persona entra por Teclear.
+func (l *Libro) Escribir(c, f int, texto string) { l.escribir(c, f, formula.Entrada{Raw: texto}) }
+
+func (l *Libro) escribir(c, f int, e formula.Entrada) {
+	html := conTexto(l.HTML(c, f), e.Raw)
 	if html == l.HTML(c, f) {
 		return
 	}
@@ -379,6 +391,19 @@ func (l *Libro) Escribir(c, f int, texto string) {
 	l.poner(l.f.activa, c, f, html)
 	if html == "" {
 		return
+	}
+	h, k := l.h(), Celda{C: c, F: f}
+	if e.Formato != nil {
+		h.formatos[k] = FormatoNum(*e.Formato)
+	}
+	if es := h.estilos[k]; strings.Contains(e.Raw, "\n") && !es.Ajustar {
+		// Con un salto dentro, la celda pasa a enseñar sus líneas, como al pulsar Alt+Intro
+		// en Excel.
+		es.Ajustar, es.Reducir = true, false
+		h.estilos[k] = es
+	}
+	if h.estilos[k].Ajustar {
+		l.crecerPorTexto(c, f, c, f)
 	}
 	if crecidas := crecerTablas(l.h().tablas, c, f); crecidas != nil {
 		l.cambiarTablas(crecidas)
@@ -412,44 +437,11 @@ type celdaCopia struct {
 	html string
 	num  *FormatoNum
 	est  *Estilo
-}
-
-// Pegar escribe un bloque a partir de (c0, f0) en UN paso de deshacer. Cada celda
-// pegada sustituye el contenido Y el formato de la de destino, como `applyPaste`. Lo que
-// se sale de la rejilla (`cols`×`fils`) se descarta, como en la web.
-//
-// Con `corte`, antes vacía ese rango de la hoja activa —contenido y formato—: cortar
-// es MOVER, y se vacía el origen antes de escribir el destino por si se solapan.
-func (l *Libro) Pegar(c0, f0, cols, fils int, bloque [][]celdaCopia, corte *[4]int) {
-	l.anotar()
-	h := l.h()
-	if corte != nil {
-		for f := corte[1]; f <= corte[3]; f++ {
-			for c := corte[0]; c <= corte[2]; c++ {
-				l.poner(l.f.activa, c, f, "")
-				delete(h.formatos, Celda{C: c, F: f})
-				delete(h.estilos, Celda{C: c, F: f})
-			}
-		}
-	}
-	for i, fila := range bloque {
-		for j, cc := range fila {
-			c, f := c0+j, f0+i
-			if c >= cols || f >= fils {
-				continue
-			}
-			k := Celda{C: c, F: f}
-			l.poner(l.f.activa, c, f, cc.html)
-			delete(h.formatos, k)
-			delete(h.estilos, k)
-			if cc.num != nil {
-				h.formatos[k] = *cc.num
-			}
-			if cc.est != nil {
-				h.estilos[k] = *cc.est
-			}
-		}
-	}
+	// vale es lo que vale, como se guarda en una celda —el resultado, si es una fórmula—, y
+	// valor, su número: el pegado especial pega el uno y opera con el otro. Los llena quien
+	// copia (Rejilla.Copiar).
+	vale  string
+	valor *float64
 }
 
 // CargarEn pone el HTML de una celda de cualquier hoja SIN anotarlo. Es para montar un
@@ -545,15 +537,21 @@ func (l *Libro) CombinarContenido(c1, f1, c2, f2 int) bool {
 		return false
 	}
 	var textos []string
+	unica := ""
 	rango(c1, f1, c2, f2, func(k Celda) {
-		if t := strings.TrimSpace(textoPlano(l.h().celdas[k])); t != "" {
+		if t := strings.TrimSpace(l.Texto(k.C, k.F)); t != "" {
 			textos = append(textos, t)
+			unica = l.Crudo(k.C, k.F)
 		}
 	})
 	arriba := leerCelda(l.HTML(c1, f1))
 	l.anotar()
 	rango(c1, f1, c2, f2, func(k Celda) { l.poner(l.f.activa, k.C, k.F, "") })
-	arriba.dentro = escaparHTML(strings.Join(textos, " "))
+	// Una sola se queda como estaba, fórmula incluida; de varias, lo que se leía en ellas.
+	if len(textos) > 1 {
+		unica = formula.TextoForzado(strings.Join(textos, " "))
+	}
+	arriba.dentro = escaparHTML(unica)
 	l.poner(l.f.activa, c1, f1, arriba.html())
 	return true
 }
@@ -706,9 +704,9 @@ func (l *Libro) Duplicar() {
 	l.restaurar(f)
 }
 
-// Borrar quita la hoja activa. Siempre queda al menos una.
+// Borrar quita la hoja activa. Siempre queda al menos una a la vista.
 func (l *Libro) Borrar() {
-	if len(l.f.hojas) <= 1 {
+	if !l.quedaOtraVisible(l.f.activa) {
 		return
 	}
 	l.anotar()
@@ -716,6 +714,7 @@ func (l *Libro) Borrar() {
 	f.nombres = quitarHojaDeNombres(f.nombres, f.hojas[f.activa].nombre)
 	f.hojas = slices.Delete(f.hojas, f.activa, f.activa+1)
 	f.activa = min(f.activa, len(f.hojas)-1)
+	f.activaVisible()
 	l.restaurar(f)
 }
 
@@ -729,7 +728,11 @@ func (l *Libro) Renombrar(i int, nombre string) {
 	}
 	l.anotar()
 	f := l.copia()
-	f.nombres = renombrarHojaEnNombres(f.nombres, f.hojas[i].nombre, nombre)
+	viejo := f.hojas[i].nombre
+	f.nombres = renombrarHojaEnNombres(f.nombres, viejo, nombre)
+	for j := range f.hojas {
+		seguirHojaRenombrada(&f.hojas[j], viejo, nombre)
+	}
 	// Una hoja sin id se ancla por el que se deduce de su nombre (`h:Datos`): se fija antes
 	// de cambiarlo, o sus comentarios se quedarían sin hoja.
 	if f.hojas[i].id == "" {
@@ -856,9 +859,11 @@ func (l *Libro) rehacerMotor() {
 // ---- resumen ----
 
 // Resumen es lo que enseña la barra de hojas de un rango: sus valores pasados por
-// resumenDe (`resumen.go`).
+// resumenDe (`resumen.go`). De una columna entera solo se mira hasta donde hay algo.
 func (l *Libro) Resumen(c1, f1, c2, f2 int) (Estadisticas, bool) {
-	vals := make([]formula.Value, 0, (c2-c1+1)*(f2-f1+1))
+	uc, uf := l.motor.UsedRange(l.Hoja())
+	c2, f2 = min(c2, uc), min(f2, uf)
+	var vals []formula.Value
 	for f := f1; f <= f2; f++ {
 		for c := c1; c <= c2; c++ {
 			vals = append(vals, l.Valor(c, f))
@@ -1012,9 +1017,6 @@ func (l *Libro) decorar() map[Celda]*decoracion {
 			f = "=" + f
 		}
 		movida := formula.ShiftRefs(f, dc, df)
-		if strings.HasPrefix(movida, "#") {
-			return false // #REF!: se sale de la rejilla y no dispara
-		}
 		usada = true
 		_ = l.motor.SetCell(hoja, celdaApoyo, movida)
 		v, _ := l.motor.GetValue(hoja, celdaApoyo)
@@ -1028,7 +1030,7 @@ func (l *Libro) decorar() map[Celda]*decoracion {
 	}
 	uc, uf := l.Usado()
 	topeC, topeF := extension(uc, uf, 0, 0, Vista{}, AnchoCelda, AltoCelda)
-	mapa := decorar(reglas, l.Valor, evaluar, topeC, topeF)
+	mapa := decorar(reglas, l.Valor, evaluar, topeC, topeF, serialDeHoy())
 	if usada {
 		_ = l.motor.SetCell(hoja, celdaApoyo, "")
 	}

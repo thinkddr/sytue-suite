@@ -10,20 +10,28 @@
  * Self-test: packages/office/test/sheets-format.test.ts (bun test).
  */
 import {
+  checkedDate,
   FormulaError,
   colToNum,
   compareValues,
   formatNumber,
   numToCol,
-  parseFormula,
+  parseRefEnd,
+  interpretarEntrada,
+  textoDeLiteral,
+  valorLiteral,
+  verNumero,
+  verValor,
+  type Enmascarado,
 } from '@sytue/formula/ligero';
-import type { AstNode, CellRef, CellValue, TableArea } from '@sytue/formula/motor';
+import type { CellRef, CellValue } from '@sytue/formula/motor';
 import type {
   BorderStroke,
   CellBorder,
   CellStyle,
   ChartLegend,
   ChartSpec,
+  ChartTrend,
   CondIconSet,
   CondKind,
   CondOp,
@@ -38,9 +46,11 @@ import type {
   Sparkline,
   WorkbookProtection,
 } from '../types';
-import { formatWithMask } from './numfmt-mask';
-import { MAX_COLS } from './rejilla';
-import type { DocsKey, DocsT } from '../../i18n';
+import { extractRefs } from './formula-edit';
+import { reglaVista, regionHoja } from './numfmt-mask';
+import { esPeriodo, tramoDePeriodo } from './periodos';
+import { AIRE_LINEAS, INTERLINEADO, MAX_COLS } from './rejilla';
+import { editorT, type DocsKey, type DocsT } from '../../i18n';
 
 /* ---------- HTML de celda (formato en línea: alineación → negrita → cursiva) ----------
  * Envoltorios canónicos que escribe/lee el lienzo; parseCell/renderCellHtml son
@@ -58,8 +68,35 @@ export function escapeHtml(text: string): string {
 
 /** Texto plano de una celda (para la barra de fórmulas y el formato numérico). */
 export function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, '')
+  let out = '';
+  let i = 0;
+  while (i < html.length) {
+    const ini = html.indexOf('<', i);
+    if (ini === -1) {
+      out += html.slice(i);
+      break;
+    }
+    out += html.slice(i, ini);
+    const fin = html.indexOf('>', ini + 1);
+    if (fin === -1) {
+      out += html.slice(ini);
+      break;
+    }
+    const otro = html.indexOf('<', ini + 1);
+    if (otro !== -1 && otro < fin) {
+      out += html.slice(ini, otro);
+      i = otro;
+      continue;
+    }
+    const tag = html
+      .slice(ini + 1, fin)
+      .trim()
+      .toLowerCase();
+    const sinBarra = tag.endsWith('/') ? tag.slice(0, -1).trimEnd() : tag;
+    if (sinBarra === 'br') out += '\n';
+    i = fin + 1;
+  }
+  return out
     .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -128,6 +165,19 @@ export function rawText(html: string): string {
   return stripHtml(html);
 }
 
+/** Lo que se LEE en una celda que no es una fórmula: su texto, sin el apóstrofo que lo fuerza a
+ *  serlo («'007» se lee «007»). */
+export function textoLiteral(html: string): string {
+  return textoDeLiteral(rawText(html));
+}
+
+/** Su HTML, igual: el apóstrofo es lo primero que hay detrás de su envoltorio. */
+export function htmlLiteral(html: string): string {
+  if (!html.includes("'")) return html;
+  const raw = rawText(html);
+  return textoDeLiteral(raw) === raw ? html : html.replace(/^((?:\s|<[^>]*>)*)'/, '$1');
+}
+
 /** ¿El texto crudo de esta celda es una fórmula? (empieza por «=»). */
 export function isFormula(html: string): boolean {
   return rawText(html).startsWith('=');
@@ -136,12 +186,13 @@ export function isFormula(html: string): boolean {
 /**
  * Desplaza dc columnas y dr filas el HTML de una celda: si es fórmula, ajusta
  * sus referencias relativas (shiftRefs) conservando negrita/cursiva/alineación;
- * si es literal, lo devuelve tal cual. Lo comparten el autorelleno y el pegado.
+ * si es literal, lo devuelve tal cual. Lo comparten el autorelleno, el pegado y las filas
+ * que cambian de sitio (`hoja`: ver shiftRefs).
  */
-export function shiftCellHtml(html: string, dc: number, dr: number): string {
+export function shiftCellHtml(html: string, dc: number, dr: number, hoja?: string): string {
   if (html === '' || !isFormula(html)) return html;
   const p = parseCell(html);
-  p.inner = escapeHtml(shiftRefs(rawText(html), dc, dr));
+  p.inner = escapeHtml(shiftRefs(rawText(html), dc, dr, hoja));
   return renderCellHtml(p);
 }
 
@@ -194,96 +245,42 @@ export function defaultDecimals(id: NumFmtId): number {
 
 /* ---------- Formato de número ---------- */
 
-/* Un Intl.NumberFormat por (id, decimales): construirlos es caro y el render
- * de la rejilla los pide por celda. */
-const NF_CACHE = new Map<string, Intl.NumberFormat>();
-
-function nf(key: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
-  let f = NF_CACHE.get(key);
-  if (!f) {
-    f = new Intl.NumberFormat('es-ES', opts);
-    NF_CACHE.set(key, f);
-  }
-  return f;
-}
-
-/* Sistema de fechas 1900 del motor (packages/formula functions/datetime.ts):
- * serial 0 = 1899-12-31 UTC y día fantasma 60 = «1900-02-29» (bug histórico).
- * Ese helper es privado del paquete; se reproduce aquí la conversión (4 líneas). */
-const DAY_MS = 86_400_000;
-const DATE_EPOCH_MS = Date.UTC(1899, 11, 31);
-const MAX_DATE_SERIAL = 2_958_465; // 9999-12-31
-const DATE_FMT = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
-
-function formatDateSerial(n: number): string {
-  const day = Math.trunc(n); // ponytail: solo la parte de día (sin hora en v1)
-  if (day < 1 || day > MAX_DATE_SERIAL) return formatNumber(n); // fuera del sistema → General
-  if (day === 60) return '29/2/1900'; // día fantasma: no existe en el calendario real
-  const real = day > 60 ? day - 1 : day;
-  return DATE_FMT.format(new Date(DATE_EPOCH_MS + real * DAY_MS));
-}
+/** Un número con su formato, y el color de un `[Rojo]` de su máscara. */
+export const numeroConFormato = (fmt: NumFmt, n: number): Enmascarado =>
+  verNumero(n, fmt, fmt.decimals ?? DEFAULT_DECIMALS[fmt.id], regionHoja());
 
 /** Aplica un formato de número a un número (los demás tipos no pasan por aquí). */
-export function applyNumFmt(fmt: NumFmt, n: number): string {
-  if (!Number.isFinite(n)) return formatNumber(n);
-  const d = fmt.decimals ?? DEFAULT_DECIMALS[fmt.id];
-  switch (fmt.id) {
-    case 'number':
-      return nf(`n${d}`, {
-        useGrouping: false,
-        minimumFractionDigits: d,
-        maximumFractionDigits: d,
-      }).format(n);
-    case 'thousands':
-      // 'always': el min2 del CLDR es-ES dejaría 1234 sin separador de miles.
-      return nf(`t${d}`, {
-        useGrouping: 'always',
-        minimumFractionDigits: d,
-        maximumFractionDigits: d,
-      }).format(n);
-    case 'currency':
-      return nf(`c${d}`, {
-        style: 'currency',
-        currency: 'EUR',
-        useGrouping: 'always',
-        minimumFractionDigits: d,
-        maximumFractionDigits: d,
-      }).format(n);
-    case 'percent':
-      return nf(`p${d}`, {
-        style: 'percent',
-        minimumFractionDigits: d,
-        maximumFractionDigits: d,
-      }).format(n);
-    case 'date':
-      return formatDateSerial(n);
-    case 'custom':
-      return fmt.mask ? formatWithMask(fmt.mask, n).text : formatNumber(n);
-    default:
-      return formatNumber(n); // general
-  }
-}
+export const applyNumFmt = (fmt: NumFmt, n: number): string => numeroConFormato(fmt, n).text;
 
-/** Texto a mostrar para un CellValue: números → numfmt (o General del motor);
- *  texto/booleano/error pasan de largo (mismo criterio que Engine.getDisplay). */
-export function formatCellValue(v: CellValue, fmt?: NumFmt): string {
+/** Valor de celda → texto que no depende de quién mire, para comparar y guardar: los errores
+ *  muestran su código, los números sin formato, con hasta 15 dígitos significativos. */
+export function formatCellValue(v: CellValue): string {
   // #BUSY!: la fórmula llama a una función que aún no ha llegado (`cargarFunciones` de
-  // @sytue/formula). Vacía hasta que llegue, no un error que parpadea.
+  // @sytue/formula/motor). La celda se ve vacía, no con un código, y al llegar se rellena.
   if (v instanceof FormulaError) return v.code === '#BUSY!' ? '' : v.code;
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
-  if (typeof v === 'number') return fmt ? applyNumFmt(fmt, v) : formatNumber(v);
+  if (typeof v === 'number') return formatNumber(v);
   return v;
 }
 
+/** Valor de celda → lo que se enseña, con la coma y los nombres de quien mira. */
+export function verCelda(v: CellValue, fmt?: NumFmt): string {
+  if (v instanceof FormulaError) return formatCellValue(v);
+  return typeof v === 'number' && fmt ? applyNumFmt(fmt, v) : verValor(v, regionHoja());
+}
+
+/** Lo que cabe en una máscara: lo que admite Excel en un código de formato. */
+const MAX_MASCARA = 255;
+
 /** Formato saneado desde datos no confiables (persistencia); null si no vale.
- *  `custom` exige una máscara no vacía (≤ 200 chars); sin ella no es un formato. */
+ *  `custom` exige una máscara no vacía; sin ella no es un formato. */
 export function sanitizeNumFmt(raw: unknown): NumFmt | null {
   if (!raw || typeof raw !== 'object') return null;
   const f = raw as Partial<NumFmt>;
   if (!f.id || !NUMFMT_IDS.includes(f.id)) return null;
   if (f.id === 'custom') {
     if (typeof f.mask !== 'string' || f.mask.trim() === '') return null;
-    return { id: 'custom', mask: f.mask.slice(0, 200) };
+    return { id: 'custom', mask: f.mask.slice(0, MAX_MASCARA) };
   }
   const out: NumFmt = { id: f.id };
   if (typeof f.decimals === 'number' && Number.isFinite(f.decimals)) {
@@ -330,15 +327,8 @@ export function parseEsDate(text: string): number | null {
   const y = m[1]!.length === 4 ? +m[1]! : +m[3]!;
   const d = m[1]!.length === 4 ? +m[3]! : +m[1]!;
   const mo = +m[2]!;
-  if (y < 1900 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const utc = Date.UTC(y, mo - 1, d);
-  const dt = new Date(utc);
-  // Rechaza desbordes de calendario (p. ej. 31/02 → marzo).
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d)
-    return null;
-  const realDays = Math.round((utc - DATE_EPOCH_MS) / DAY_MS);
-  if (realDays < 1) return null;
-  return realDays >= 60 ? realDays + 1 : realDays; // salta el día fantasma 1900-02-29 (serial 60)
+  const serial = y > 9999 ? 0 : (checkedDate(y, mo, d) ?? 0);
+  return serial < 1 ? null : serial;
 }
 
 export interface RangeRect {
@@ -449,6 +439,9 @@ const COND_KINDS: readonly CondKind[] = [
   'dataBar',
   'colorScale',
   'iconSet',
+  'above',
+  'below',
+  'date',
 ];
 const ICON_SETS: readonly CondIconSet[] = ['arrows', 'traffic', 'symbols'];
 
@@ -498,8 +491,16 @@ export function sanitizeCondRule(raw: unknown): CondRule | null {
       return withFill();
     }
     case 'dup':
-    case 'unique': {
+    case 'unique':
+    case 'above':
+    case 'below': {
       out.kind = kind;
+      return withFill();
+    }
+    case 'date': {
+      if (!esPeriodo(r.value)) return null;
+      out.kind = 'date';
+      out.value = r.value;
       return withFill();
     }
     case 'dataBar': {
@@ -533,7 +534,7 @@ export function condRuleLabel(r: CondRule, t: DocsT): string {
   const kind = r.kind ?? 'cell';
   switch (kind) {
     case 'formula':
-      return t('sheet.condLabel.formula', { formula: r.formula ?? '' });
+      return t('sheet.condLabel.formula', { formula: reglaVista(r.formula) });
     case 'top':
       return t(r.percent ? 'sheet.condLabel.topPercent' : 'sheet.condLabel.top', {
         n: r.rank ?? 0,
@@ -542,6 +543,12 @@ export function condRuleLabel(r: CondRule, t: DocsT): string {
       return t(r.percent ? 'sheet.condLabel.bottomPercent' : 'sheet.condLabel.bottom', {
         n: r.rank ?? 0,
       });
+    case 'above':
+      return t('sheet.cond.above');
+    case 'below':
+      return t('sheet.cond.below');
+    case 'date':
+      return esPeriodo(r.value) ? t(`sheet.period.${r.value}`) : t('sheet.cond.date');
     case 'dup':
       return t('sheet.cond.dup');
     case 'unique':
@@ -587,9 +594,12 @@ export interface CellDecor {
   bar?: CellDataBar;
   /** Icono principal: `${set}:${level}` (iconSet), level 0=bajo 1=medio 2=alto. */
   icon?: string;
+  /** Señal de una regla de media o de fecha: el color no puede ser lo único que lo diga. */
+  mark?: 'above' | 'below' | 'date';
 }
 
-const A1 = (c: number, r: number): string => `${numToCol(c)}${r + 1}`;
+/** «B2» de una celda por sus índices (0 = A, 0 = fila 1). */
+export const A1 = (c: number, r: number): string => `${numToCol(c)}${r + 1}`;
 
 /** «B2» (o «$b$2») → ref A1 normalizada de UNA celda; null si es rango o no parsea. */
 export const singleCellRef = (ref: string): string | null => {
@@ -676,12 +686,14 @@ export function colorScaleAt(scale: readonly string[], t: number): string {
  * sus reglas, en ORDEN DE PRIORIDAD (la primera que produce cada canal gana:
  * relleno, barra e icono son independientes). Puro: recibe `get` (valor
  * calculado de una celda) y `evalFormula` (evalúa una regla de fórmula en una
- * celda concreta; lo inyecta el lienzo con una celda de apoyo del motor).
+ * celda concreta; lo inyecta el lienzo con una celda de apoyo del motor). `hoy` es el
+ * número de serie de hoy, para las reglas por fechas.
  */
 export function buildCondDecor(
   rules: readonly CondRule[],
   get: (c: number, r: number) => CellValue,
   evalFormula: (formula: string, dc: number, dr: number) => boolean,
+  hoy = 0,
 ): Map<string, CellDecor> {
   const map = new Map<string, CellDecor>();
   const decorAt = (ref: string): CellDecor => {
@@ -703,6 +715,9 @@ export function buildCondDecor(
     if (rule.textColor) {
       const d = decorAt(A1(c, r));
       if (d.textColor === undefined) d.textColor = rule.textColor;
+    }
+    if (rule.kind === 'above' || rule.kind === 'below' || rule.kind === 'date') {
+      decorAt(A1(c, r)).mark ??= rule.kind;
     }
   };
 
@@ -738,6 +753,26 @@ export function buildCondDecor(
           if (n !== null && (kind === 'top' ? n >= threshold : n <= threshold)) {
             paint(c, r, rule);
           }
+        }
+      }
+    } else if ((kind === 'above' || kind === 'below') && paints) {
+      const nums = rectNumbers(rect, get);
+      if (nums.length === 0) continue;
+      const media = nums.reduce((s, n) => s + n, 0) / nums.length;
+      for (let r = rect.r1; r <= rect.r2; r++) {
+        for (let c = rect.c1; c <= rect.c2; c++) {
+          const n = numAt(get, c, r);
+          if (n !== null && (kind === 'above' ? n > media : n < media)) paint(c, r, rule);
+        }
+      }
+    } else if (kind === 'date' && paints && esPeriodo(rule.value)) {
+      const [desde, hasta] = tramoDePeriodo(rule.value, hoy);
+      for (let r = rect.r1; r <= rect.r2; r++) {
+        for (let c = rect.c1; c <= rect.c2; c++) {
+          // Una fecha tecleada («15/03/2026») se queda en texto: también es una fecha.
+          const v = get(c, r);
+          const n = typeof v === 'string' ? parseEsDate(v) : numAt(get, c, r);
+          if (n !== null && Math.floor(n) >= desde && Math.floor(n) <= hasta) paint(c, r, rule);
         }
       }
     } else if ((kind === 'dup' || kind === 'unique') && paints) {
@@ -869,6 +904,32 @@ export function iconSetSvg(icon: string): string {
   )}</svg>`;
 }
 
+const MARCAS_COND = {
+  above: 'M6 2.5 10 9H2Z',
+  below: 'M2 3h8L6 9.5Z',
+  date: 'M2.5 3h7v6.5h-7Z M4 1.5V4 M8 1.5V4 M2.5 5h7',
+} as const;
+
+/** La señal de una regla de media o de fecha, con su nombre para quien no la ve. En trazo, y
+ *  del color de la letra: así se distingue también sin ver el relleno. */
+export function marcaSvg(mark: keyof typeof MARCAS_COND, rotulo: string): string {
+  return `<svg viewBox="0 0 12 12" width="12" height="12" style="display:inline-block;vertical-align:-1px;margin-right:3px" role="img" aria-label="${escapeHtml(rotulo)}"><path d="${MARCAS_COND[mark]}" fill="none" stroke="currentColor" stroke-width="1.25"/></svg>`;
+}
+
+/** La casilla de una celda: el cuadro y, si está marcada, el tic. */
+export function casillaSvg(marcada: boolean, rotulo: string): string {
+  const tic = marcada
+    ? '<path d="M4 8.2 7 11l5.2-6.2" fill="none" stroke="currentColor" stroke-width="1.75"/>'
+    : '';
+  return `<svg data-casilla="" viewBox="0 0 16 16" width="16" height="16" style="display:block;margin:0 auto;height:100%" role="img" aria-label="${escapeHtml(rotulo)}"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.25"/>${tic}</svg>`;
+}
+
+/** Centra en la celda su contenido girado: gira el texto y no la celda, así que los bordes y
+ *  el fondo no se mueven. */
+export function textoGirado(html: string, grados: number): string {
+  return `<span style="position:absolute;left:50%;top:50%;white-space:nowrap;transform:translate(-50%,-50%) rotate(${-grados}deg)">${html}</span>`;
+}
+
 /* ---------- Validación de datos (pestaña Datos): lista/número/fecha/longitud/fórmula ---------- */
 
 /** Criterios ofrecidos por el diálogo (value = tipo, label = es-ES). */
@@ -878,6 +939,7 @@ export const DATA_VALIDATION_TYPES: { value: DataValidationType; labelKey: DocsK
   { value: 'date', labelKey: 'valid.kind.date' },
   { value: 'textLength', labelKey: 'valid.kind.textLength' },
   { value: 'formula', labelKey: 'cond.formula' },
+  { value: 'checkbox', labelKey: 'sheet.checkbox' },
 ];
 
 /** Operadores de comparación (number/date/textLength) para el diálogo. */
@@ -898,6 +960,7 @@ const DV_TYPE_SET: readonly DataValidationType[] = [
   'date',
   'textLength',
   'formula',
+  'checkbox',
 ];
 const DV_OP_SET: readonly DataValidationOp[] = [
   'between',
@@ -916,20 +979,13 @@ const DV_OP_SET: readonly DataValidationOp[] = [
 const parseOperand = (type: DataValidationType, raw: string): number | null =>
   type === 'date' ? parseEsDate(raw) : parseEsNumberStrict(raw);
 
-/** Trocea el texto del usuario (una entrada por línea o por coma) en valores
- *  únicos, sin espacios sobrantes ni vacíos, conservando el orden de aparición. */
-export function parseValidationValues(text: string): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const part of text.split(/[\n,]/)) {
-    const v = part.trim();
-    if (v !== '' && !seen.has(v)) {
-      seen.add(v);
-      out.push(v);
-    }
-  }
-  return out;
-}
+/** Valores únicos, sin espacios sobrantes ni vacíos, en su orden de aparición. */
+const valoresUnicos = (valores: readonly string[]): string[] => [
+  ...new Set(valores.map((v) => v.trim()).filter((v) => v !== '')),
+];
+
+/** Trocea el texto del usuario, una entrada por línea o por coma. */
+export const parseValidationValues = (text: string): string[] => valoresUnicos(text.split(/[\n,]/));
 
 /**
  * Validación saneada desde datos no confiables (persistencia o comando); null
@@ -949,14 +1005,22 @@ export function sanitizeDataValidation(raw: unknown): DataValidation | null {
   if (typeof d.error === 'string' && d.error.trim() !== '')
     out.error = d.error.trim().slice(0, 200);
   if (d.strict === true) out.strict = true;
+  // Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
+  if (typeof d.promptTitle === 'string' && d.promptTitle.trim() !== '')
+    out.promptTitle = d.promptTitle.trim().slice(0, 32);
+  if (typeof d.prompt === 'string' && d.prompt.trim() !== '')
+    out.prompt = d.prompt.trim().slice(0, 255);
 
+  if (type === 'checkbox') return out;
   if (type === 'list') {
-    if (!Array.isArray(d.values)) return null;
-    const values = parseValidationValues(
-      d.values.filter((v): v is string => typeof v === 'string').join('\n'),
+    const origen = typeof d.formula === 'string' ? d.formula.trim() : '';
+    // Una coma es del valor: «1,5» o «Pérez, Ana», que salen de un rango o de un fichero.
+    const values = valoresUnicos(
+      (Array.isArray(d.values) ? d.values : []).filter((v): v is string => typeof v === 'string'),
     );
-    if (values.length === 0) return null;
-    out.values = values;
+    if (values.length === 0 && origen === '') return null;
+    if (values.length > 0) out.values = values;
+    if (origen !== '') out.formula = origen.startsWith('=') ? origen : `=${origen}`;
     return out;
   }
   if (type === 'formula') {
@@ -1007,10 +1071,18 @@ export function validationAt(
 }
 
 /** ¿El texto es un valor de la LISTA permitida? La celda vacía SIEMPRE se admite
- *  (borrar). ponytail: cotejo exacto y sensible a mayúsculas; normalizar si se pide. */
+ *  (borrar), y una lista cuyo rango no se ha podido leer no rechaza nada. Un número de la
+ *  lista va escrito como se teclea («1,5»), y `text` es lo que se guarda («1.5»).
+ *  ponytail: cotejo exacto y sensible a mayúsculas; normalizar si se pide. */
 export function isAllowedValue(v: DataValidation, text: string): boolean {
   const t = text.trim();
-  return t === '' || (v.values ?? []).includes(t);
+  if (t === '' || !v.values || v.values.includes(t)) return true;
+  const valor = valorLiteral(t);
+  const año = new Date().getFullYear();
+  return (
+    typeof valor === 'number' &&
+    v.values.some((x) => valorLiteral(interpretarEntrada(x, regionHoja(), año).raw) === valor)
+  );
 }
 
 /** Compara x con los operandos de la validación según su `op`. Un operando
@@ -1050,9 +1122,8 @@ function compareValidationOp(v: DataValidation, x: number): boolean {
  * comparan el número/serial/longitud del texto; `formula` DELEGA en `evalFormula`
  * (lo inyecta el lienzo evaluando la expresión con la celda candidata puesta en
  * un motor). Sin evaluador, una validación `formula` se da por válida (no se
- * puede comprobar). Puro salvo por el evaluador inyectado. El candidato se coteja
- * como TEXTO literal; ponytail: una fórmula tecleada no se evalúa aquí (coherente
- * con la validación de lista), evaluar su resultado numérico es un follow-up.
+ * puede comprobar). Puro salvo por el evaluador inyectado. El candidato es lo que se
+ * guarda; de una fórmula, su resultado.
  */
 export function validateValue(
   v: DataValidation,
@@ -1067,24 +1138,33 @@ export function validateValue(
     case 'number': {
       // Estricto en la forma: «A1»/«abc123»/«12 kg» NO son números (Excel los
       // rechaza), a diferencia del extractor tolerante que se quedaría los dígitos.
-      const n = parseEsNumberStrict(t);
+      const n = numeroGuardado(t) ?? parseEsNumberStrict(t);
       if (n === null || (v.integer && !Number.isInteger(n))) return false;
       return compareValidationOp(v, n);
     }
     case 'date': {
-      const n = parseEsDate(t);
+      const n = numeroGuardado(t) ?? parseEsDate(t);
       return n === null ? false : compareValidationOp(v, n);
     }
     case 'textLength':
       return compareValidationOp(v, t.length);
+    case 'checkbox':
+      return t === 'TRUE' || t === 'FALSE';
     default:
       return isAllowedValue(v, t);
   }
 }
 
+/** El número de un texto ya guardado («1234.5»), o null. */
+function numeroGuardado(t: string): number | null {
+  const v = valorLiteral(t);
+  return typeof v === 'number' ? v : null;
+}
+
 /** Mensaje de rechazo de una validación (usa `error` si el usuario lo puso). */
 export function validationMessage(v: DataValidation, ref: string): string {
   if (v.error && v.error.trim() !== '') return v.error;
+  if (v.type === 'checkbox') return editorT()('sheet.checkbox.only', { ref });
   if ((v.type ?? 'list') === 'list') {
     return `La celda ${ref} solo admite: ${(v.values ?? []).join(', ')}.`;
   }
@@ -1104,8 +1184,10 @@ const OP_SYM: Record<Exclude<DataValidationOp, 'between' | 'notBetween'>, string
  *  (la misma que compone Calcus en nativo, `etiquetaValidacion`). */
 export function validationLabel(v: DataValidation, t: DocsT): string {
   const type = v.type ?? 'list';
-  if (type === 'list') return (v.values ?? []).join(', ');
-  if (type === 'formula') return t('sheet.condLabel.formula', { formula: v.formula ?? '' });
+  if (type === 'list')
+    return v.formula ? reglaVista(v.formula).slice(1) : (v.values ?? []).join(', ');
+  if (type === 'checkbox') return t('sheet.checkbox');
+  if (type === 'formula') return t('sheet.condLabel.formula', { formula: reglaVista(v.formula) });
   const noun = t(
     type === 'number'
       ? 'valid.kind.number'
@@ -1159,6 +1241,7 @@ export const CHART_SIZE_MIN = 120;
 export const CHART_SIZE_MAX = 1400;
 
 const CHART_LEGENDS: readonly ChartLegend[] = ['bottom', 'top', 'right', 'none'];
+const CHART_TRENDS: readonly ChartTrend[] = ['linear', 'avg', 'exp'];
 
 /** Título de eje saneado: texto recortado a 80 caracteres; undefined si queda vacío. */
 function cleanAxisTitle(v: unknown): string | undefined {
@@ -1217,6 +1300,11 @@ export function sanitizeChartSpec(raw: unknown): ChartSpec | null {
   if (yTitle) out.yTitle = yTitle;
   const colors = cleanSeriesColors(c.colors);
   if (colors) out.colors = colors;
+  if (c.trend && CHART_TRENDS.includes(c.trend)) {
+    out.trend = c.trend;
+    if (c.trend === 'avg' && typeof c.trendPeriod === 'number' && Number.isFinite(c.trendPeriod))
+      out.trendPeriod = clampNum(Math.trunc(c.trendPeriod), 2, 99);
+  }
   return out;
 }
 
@@ -1241,210 +1329,109 @@ export function sortCellCompare(a: CellValue, b: CellValue, dir: 1 | -1): number
   return typeof c === 'number' ? dir * c : 0;
 }
 
-/* ---------- Autorelleno: desplazar referencias (AST, nunca regex) ---------- */
+/* ---------- Autorelleno: desplazar referencias ---------- */
 
-/* Precedencias del serializador, espejo del parser de @sytue/formula:
- * comparación < concatenación < suma < producto < potencia < unario < «%».
- * (El «-» unario liga MÁS que «^», semántica ECMA-376: -2^2 = 4.) */
-const BIN_PREC: Record<string, number> = {
-  '=': 1,
-  '<>': 1,
-  '<': 1,
-  '>': 1,
-  '<=': 1,
-  '>=': 1,
-  '&': 2,
-  '+': 3,
-  '-': 3,
-  '*': 4,
-  '/': 4,
-  '^': 5,
-};
-const PREC_UNARY = 6;
-const PREC_PERCENT = 7;
-const PREC_ATOM = 8;
-
-function nodePrec(n: AstNode): number {
-  if (n.kind === 'binary') return BIN_PREC[n.op] ?? PREC_ATOM;
-  if (n.kind === 'unary') return PREC_UNARY;
-  if (n.kind === 'percent') return PREC_PERCENT;
-  return PREC_ATOM;
-}
-
-/** «Hoja1!» o «'Mi hoja'!» (comillas si el nombre no es una palabra simple). */
+/** «Hoja1!» o «'Mi hoja'!» (comillas si el nombre no es una palabra simple). Con acentos
+ *  también las lleva: es como lo escriben Excel y LibreOffice. */
 export function sheetPrefix(sheet: string | undefined): string {
   if (sheet === undefined) return '';
   return /^[A-Za-z_][A-Za-z0-9_.$]*$/.test(sheet) ? `${sheet}!` : `'${sheet.replace(/'/g, "''")}'!`;
 }
 
-function refText(ref: CellRef, withSheet: boolean): string {
-  const s = withSheet ? sheetPrefix(ref.sheet) : '';
-  return `${s}${ref.colAbs ? '$' : ''}${numToCol(ref.col)}${ref.rowAbs ? '$' : ''}${ref.row + 1}`;
-}
-
-/** Extremo de un rango de EJE ENTERO: solo la columna ($A) o la fila ($1). */
-function axisPart(ref: CellRef, axis: 'col' | 'row', withSheet: boolean): string {
-  const s = withSheet ? sheetPrefix(ref.sheet) : '';
-  return axis === 'col'
-    ? `${s}${ref.colAbs ? '$' : ''}${numToCol(ref.col)}`
-    : `${s}${ref.rowAbs ? '$' : ''}${ref.row + 1}`;
-}
-
-function wrap(n: AstNode, min: number): string {
-  const s = serialize(n);
-  return nodePrec(n) < min ? `(${s})` : s;
-}
-
-/** AST → texto que el parser re-lee al MISMO AST: paréntesis solo donde la
- *  precedencia los exige; separador de argumentos «;» (convención es-ES,
- *  el parser admite ambos). */
-function serialize(n: AstNode): string {
-  switch (n.kind) {
-    case 'num':
-      return formatNumber(n.value);
-    case 'str':
-      return `"${n.value.replace(/"/g, '""')}"`;
-    case 'bool':
-      return n.value ? 'TRUE' : 'FALSE';
-    case 'array':
-      // Constante matricial: «,» entre columnas y «;» entre filas, siempre (no hay variante regional).
-      return `{${n.rows
-        .map((r) =>
-          r
-            .map((v) =>
-              v instanceof FormulaError
-                ? v.code
-                : typeof v === 'string'
-                  ? v === ''
-                    ? ''
-                    : `"${v.replace(/"/g, '""')}"`
-                  : typeof v === 'boolean'
-                    ? v
-                      ? 'TRUE'
-                      : 'FALSE'
-                    : formatNumber(v),
-            )
-            .join(','),
-        )
-        .join(';')}}`;
-    case 'ref':
-      return refText(n.ref, true);
-    case 'range':
-      // El extremo derecho nunca lleva hoja («Hoja1!A1:B2»): así lo exige el parser.
-      if (n.whole === 'col') return `${axisPart(n.a, 'col', true)}:${axisPart(n.b, 'col', false)}`;
-      if (n.whole === 'row') return `${axisPart(n.a, 'row', true)}:${axisPart(n.b, 'row', false)}`;
-      return `${refText(n.a, true)}:${refText(n.b, false)}`;
-    case 'name':
-      return `${sheetPrefix(n.sheet)}${n.name}`;
-    case 'unary':
-      return n.op + wrap(n.operand, PREC_UNARY);
-    case 'percent':
-      return `${wrap(n.operand, PREC_PERCENT)}%`;
-    case 'binary': {
-      const p = BIN_PREC[n.op] ?? PREC_ATOM;
-      // «^» asocia por la derecha y el resto por la izquierda: el hijo del lado
-      // no asociativo con IGUAL precedencia necesita paréntesis para conservar la forma.
-      return `${wrap(n.left, n.op === '^' ? p + 1 : p)}${n.op}${wrap(n.right, n.op === '^' ? p : p + 1)}`;
-    }
-    case 'call':
-      return `${n.name}(${n.args.map(serialize).join(';')})`;
-    case 'structured':
-      return serializeStructured(n);
-    case 'empty':
-      return ''; // un argumento omitido se escribe como nada: «F(a;;c)»
-  }
-}
-
-/** Especificador de área ES para re-serializar una referencia estructurada. */
-const AREA_SPEC: Record<Exclude<TableArea, 'data'>, string> = {
-  all: '#Todo',
-  headers: '#Cabeceras',
-  totals: '#Totales',
-};
-
 /**
- * Re-serializa una referencia estructurada `Tabla[…]` a una forma que el parser
- * re-lee al MISMO AST (para el desplazamiento de copiar/pegar; las estructuradas
- * son por-NOMBRE, así que no se desplazan, solo se reescriben). Empareja las
- * formas que produce parseBracketSpec: `Tabla[Col]`, `Tabla[@Col]`, `Tabla[#Área]`
- * y la anidada `Tabla[[#Área],[Col]]` cuando hay área y columna.
- * ponytail: escapa solo un «@»/«#» inicial del nombre de columna (caso real); un
- * «[»/«]»/«,» dentro del nombre no se escapa (nombres así no ocurren en la práctica).
+ * Desplaza las referencias RELATIVAS de una fórmula dc columnas y dr filas (las ancladas con
+ * «$» no se mueven). Solo cambia el texto de cada una: lo demás —espacios, paréntesis,
+ * separadores— queda como lo escribió quien la hizo, y los «A1» de dentro de una cadena no
+ * son referencias. La que se sale de la rejilla por arriba o por la izquierda pasa a
+ * `#REF!` en su sitio, como en Excel: la fórmula sigue ahí y se puede arreglar.
+ *
+ * Con `hoja`, la fórmula es de una fila de esa hoja que cambia de sitio (ordenar, quitar
+ * duplicados) y lo de OTRA hoja se queda quieto: allí no se ha movido nada, y moverlo le
+ * daría a la fila el dato de otra.
  */
-function serializeStructured(n: Extract<AstNode, { kind: 'structured' }>): string {
-  const col = n.column !== undefined && /^[@#]/.test(n.column) ? `'${n.column}` : n.column;
-  let inner: string;
-  if (n.thisRow) inner = col === undefined ? '#Esta fila' : `@${col}`;
-  else if (n.area === 'data') inner = col === undefined ? '#Datos' : col;
-  else if (col === undefined) inner = AREA_SPEC[n.area];
-  else inner = `[${AREA_SPEC[n.area]}],[${col}]`;
-  return `${n.table}[${inner}]`;
-}
-
-/**
- * Desplaza las referencias RELATIVAS de una fórmula dc columnas y dr filas
- * (las ancladas con «$» no se mueven) vía parseFormula + serializador — nunca
- * regex: los «A1» dentro de cadenas y los nombres de hoja quedan intactos.
- * Si la fórmula no parsea se devuelve tal cual (se copia sin ajustar). Si
- * alguna referencia se sale de la rejilla por arriba o por la izquierda,
- * devuelve el literal «#REF!» (sin «=»): la celda lo muestra como texto,
- * aproximación del =#REF! de Excel (el parser no admite «#»).
- */
-export function shiftRefs(formula: string, dc: number, dr: number): string {
-  let ast: AstNode;
-  try {
-    ast = parseFormula(formula);
-  } catch {
-    return formula;
-  }
-  let ok = true;
-  const shift = (ref: CellRef): void => {
-    if (!ref.colAbs) ref.col += dc;
-    if (!ref.rowAbs) ref.row += dr;
-    if (ref.col < 0 || ref.row < 0) ok = false;
-  };
-  // Rango de eje entero: desplaza SOLO el eje que manda (una columna entera no se
-  // mueve al arrastrar en vertical; y su fila fantasma no debe dar #REF!).
-  const shiftAxis = (ref: CellRef, axis: 'col' | 'row'): void => {
-    if (axis === 'col') {
+export function shiftRefs(formula: string, dc: number, dr: number, hoja?: string): string {
+  const quieta = (ref: CellRef): boolean =>
+    hoja !== undefined && ref.sheet !== undefined && ref.sheet.toLowerCase() !== hoja.toLowerCase();
+  return moverRefs(
+    formula,
+    (ref) => {
+      if (quieta(ref)) return true;
       if (!ref.colAbs) ref.col += dc;
-      if (ref.col < 0) ok = false;
-    } else {
       if (!ref.rowAbs) ref.row += dr;
-      if (ref.row < 0) ok = false;
+      return ref.col >= 0 && ref.row >= 0;
+    },
+    // Rango de eje entero: desplaza SOLO el eje que manda (una columna entera no se
+    // mueve al arrastrar en vertical; y su fila fantasma no debe dar #REF!).
+    (ref, axis) => {
+      if (quieta(ref)) return true;
+      if (axis === 'col') {
+        if (!ref.colAbs) ref.col += dc;
+        return ref.col >= 0;
+      }
+      if (!ref.rowAbs) ref.row += dr;
+      return ref.row >= 0;
+    },
+  );
+}
+
+/**
+ * La fórmula de (`de`) tal como queda al pegarla TRANSPUESTA en (`a`): lo que estaba dos
+ * filas más abajo pasa a estar dos columnas a la derecha. Lo anclado con «$» no se mueve, y
+ * en una referencia mixta la parte suelta conserva su propia distancia. Una columna o una
+ * fila entera se desplaza sin girar: girada diría otra cosa.
+ */
+export function transposeRefs(
+  formula: string,
+  de: { c: number; r: number },
+  a: { c: number; r: number },
+): string {
+  return moverRefs(
+    formula,
+    (ref) => {
+      const dc = ref.col - de.c;
+      const dr = ref.row - de.r;
+      const girada = !ref.colAbs && !ref.rowAbs;
+      if (!ref.colAbs) ref.col = a.c + (girada ? dr : dc);
+      if (!ref.rowAbs) ref.row = a.r + (girada ? dc : dr);
+      return ref.col >= 0 && ref.row >= 0;
+    },
+    (ref, axis) => {
+      if (axis === 'col') {
+        if (!ref.colAbs) ref.col += a.c - de.c;
+        return ref.col >= 0;
+      }
+      if (!ref.rowAbs) ref.row += a.r - de.r;
+      return ref.row >= 0;
+    },
+  );
+}
+
+/** Reescribe las referencias de una fórmula; `mover` y `moverEje` cambian la suya en el
+ *  sitio y dicen si sigue dentro de la rejilla. */
+function moverRefs(
+  formula: string,
+  mover: (ref: CellRef) => boolean,
+  moverEje: (ref: CellRef, axis: 'col' | 'row') => boolean,
+): string {
+  let out = formula;
+  // De derecha a izquierda, para que las posiciones sigan valiendo mientras se sustituye.
+  for (const r of extractRefs(formula).sort((a, b) => b.start - a.start)) {
+    const corte = r.text.lastIndexOf('!') + 1;
+    const extremos: string[] = [];
+    for (const t of r.text.slice(corte).split(':')) {
+      const e = parseRefEnd(t);
+      if (!e) break;
+      const ref: CellRef = { ...e, sheet: r.sheet };
+      if (!(e.kind === 'cell' ? mover(ref) : moverEje(ref, e.kind))) break;
+      const col = `${ref.colAbs ? '$' : ''}${numToCol(ref.col)}`;
+      const fila = `${ref.rowAbs ? '$' : ''}${ref.row + 1}`;
+      extremos.push(e.kind === 'col' ? col : e.kind === 'row' ? fila : col + fila);
     }
-  };
-  const walk = (n: AstNode): void => {
-    switch (n.kind) {
-      case 'ref':
-        shift(n.ref);
-        break;
-      case 'range':
-        if (n.whole) {
-          shiftAxis(n.a, n.whole);
-          shiftAxis(n.b, n.whole);
-        } else {
-          shift(n.a);
-          shift(n.b);
-        }
-        break;
-      case 'unary':
-      case 'percent':
-        walk(n.operand);
-        break;
-      case 'binary':
-        walk(n.left);
-        walk(n.right);
-        break;
-      case 'call':
-        for (const a of n.args) walk(a);
-        break;
-      default:
-        break;
-    }
-  };
-  walk(ast);
-  return ok ? `=${serialize(ast)}` : '#REF!';
+    const entera = extremos.length === r.text.slice(corte).split(':').length;
+    const nueva = entera ? r.text.slice(0, corte) + extremos.join(':') : '#REF!';
+    out = out.slice(0, r.start) + nueva + out.slice(r.end);
+  }
+  return out;
 }
 
 /* ---------- Formato visual de celda (InicioSheets: fuente, color, bordes…) ---------- */
@@ -1469,8 +1456,14 @@ export const FONT_SIZES: { value: string; label: string }[] = [
   8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72,
 ].map((n) => ({ value: String(n), label: String(n) }));
 
-/** Color de los bordes manuales (token de marca, sin hex de UI nuevo). */
-const BORDER_CSS = '1px solid var(--sytue-border-strong)';
+/** Color de los bordes manuales que no traen el suyo: la tinta fuerte del PAPEL
+ *  (`--editor-grid-edge`, superficie-hoja.css), la misma del filo de lo inmovilizado. Las
+ *  celdas son blancas en los dos temas, y con `--sytue-border-strong`, que es del tema, en
+ *  oscuro salía su tinta clara sobre el blanco: (244, 246, 246), un borde que no se veía.
+ *  El token del tema queda de reserva para lo que se pinte fuera de `.sytue-editor`, que no
+ *  declara la tinta del papel. */
+const BORDER_INK = 'var(--editor-grid-edge, var(--sytue-border-strong))';
+const BORDER_CSS = `1px solid ${BORDER_INK}`;
 
 /** El CSS de cada trazo de borde: grosor y estilo. */
 const STROKE_CSS: Record<BorderStroke, string> = {
@@ -1485,7 +1478,7 @@ const STROKES = Object.keys(STROKE_CSS) as BorderStroke[];
 /** El CSS de un lado del borde: su trazo y su color, o la línea fina del color de serie. */
 function borderSideCss(stroke: BorderStroke | undefined, color: string | undefined): string {
   if (!stroke && !color) return BORDER_CSS;
-  return `${stroke ? STROKE_CSS[stroke] : '1px solid'} ${color ?? 'var(--sytue-border-strong)'}`;
+  return `${stroke ? STROKE_CSS[stroke] : '1px solid'} ${color ?? BORDER_INK}`;
 }
 
 const VALIGN_JUSTIFY: Record<NonNullable<CellStyle['valign']>, string> = {
@@ -1496,6 +1489,16 @@ const VALIGN_JUSTIFY: Record<NonNullable<CellStyle['valign']>, string> = {
 
 function isHex(text: unknown): text is string {
   return typeof text === 'string' && /^#[0-9a-fA-F]{6}$/.test(text);
+}
+
+/** Niveles de sangría como mucho: los de una hoja que se pueda leer (Excel admite 250). */
+export const MAX_SANGRIA = 15;
+/** Lo que mete cada nivel de sangría, en px de maqueta. */
+export const PASO_SANGRIA = 10;
+
+/** Un entero acotado, o 0 si no es un número. */
+function entero(v: unknown, min: number, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? clampNum(Math.trunc(v), min, max) : 0;
 }
 
 /** Borde saneado; null si no queda ningún lado. El color y el trazo, solo de los lados que se
@@ -1539,6 +1542,11 @@ export function sanitizeCellStyle(raw: unknown): CellStyle | null {
     out.valign = s['valign'];
   }
   if (s['wrap'] === true) out.wrap = true;
+  const rot = entero(s['rot'], -90, 90);
+  if (rot) out.rot = rot;
+  const indent = entero(s['indent'], 0, MAX_SANGRIA);
+  if (indent) out.indent = indent;
+  if (s['shrink'] === true) out.shrink = true;
   const border = sanitizeBorder(s['border']);
   if (border) out.border = border;
   // Protección de celda: solo el desbloqueo explícito y el ocultado se guardan
@@ -1561,19 +1569,24 @@ export function mergeCellStyle(
  * CellStyle → propiedades CSS para el div de la celda (camelCase, Preact). NO
  * incluye el relleno (`background`): lo gestiona el lienzo junto a la selección
  * y el formato condicional. Bordes con box-sizing:border-box → sin desplazar la
- * rejilla. `wrap` mantiene la altura fija (overflow oculto): el auto-alto de
- * fila queda pendiente (la geometría de congelar/autorelleno asume 24px).
+ * rejilla. Con `wrap` la fila crece al escribir (`altosDeTexto`, en el lienzo). La sangría sale
+ * del borde al que va el texto (`derecha`); el giro no es de aquí: gira el texto y no la
+ * celda, así que lo pinta `textoGirado` por dentro.
  */
-export function cellStyleCss(style: CellStyle): Record<string, string> {
+export function cellStyleCss(style: CellStyle, derecha = false): Record<string, string> {
   const css: Record<string, string> = {};
+  if (style.indent)
+    css[derecha ? 'paddingRight' : 'paddingLeft'] = `${4 + style.indent * PASO_SANGRIA}px`;
   if (style.font && style.font in FONT_STACKS) css['fontFamily'] = FONT_STACKS[style.font]!;
   if (typeof style.size === 'number') css['fontSize'] = `${style.size}pt`;
   if (style.color) css['color'] = style.color;
   const deco = [style.u ? 'underline' : '', style.s ? 'line-through' : ''].filter(Boolean);
   if (deco.length) css['textDecorationLine'] = deco.join(' ');
   if (style.wrap) {
-    css['whiteSpace'] = 'normal';
+    css['whiteSpace'] = 'pre-wrap'; // con los saltos y los espacios que se escribieron
     css['wordBreak'] = 'break-word';
+    css['lineHeight'] = String(INTERLINEADO);
+    css['paddingBlock'] = `${AIRE_LINEAS}px`;
   }
   if (style.valign) {
     css['display'] = 'flex';
@@ -1748,22 +1761,38 @@ export function sanitizeWorkbookProtection(raw: unknown): WorkbookProtection | n
 
 /* ---------- Portapapeles: TSV (interoperable con Excel/Sheets) ---------- */
 
-/** Celda → texto TSV de una línea (tabs/saltos → espacio; las celdas son de una línea). */
-function tsvCell(v: string): string {
-  return v.replace(/[\t\r\n]+/g, ' ');
-}
+/** Celda → TSV: con un salto o un tabulador dentro va entre comillas, como en Excel. */
+const celdaTsv = (v: string): string =>
+  /[\t\r\n]/.test(v) ? `"${v.replace(/\r\n?/g, '\n').replace(/"/g, '""')}"` : v;
 
 /** Rejilla de valores → TSV (filas por «\n», columnas por «\t»). */
 export function serializeTsv(rows: readonly (readonly string[])[]): string {
-  return rows.map((row) => row.map(tsvCell).join('\t')).join('\n');
+  return rows.map((row) => row.map(celdaTsv).join('\t')).join('\n');
 }
 
-/** TSV → rejilla de valores. Ignora un único salto final (los portapapeles lo añaden). */
+/** TSV → rejilla de valores. Ignora un único salto final (los portapapeles lo añaden). Una
+ *  celda entre comillas solo se abre si lleva un salto o un tabulador dentro, que es cuando
+ *  las ponen Excel, LibreOffice y Google: «"hola"» es un texto con sus comillas. */
 export function parseTsv(text: string): string[][] {
-  let t = text.replace(/\r\n?/g, '\n');
-  if (t.endsWith('\n')) t = t.slice(0, -1);
-  if (t === '') return [['']];
-  return t.split('\n').map((line) => line.split('\t'));
+  const t = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  const filas: string[][] = [[]];
+  const re = /(?:"((?:[^"]|"")*)"(?=[\t\n]|$)|([^\t\n]*))([\t\n]|$)/y;
+  for (let m = re.exec(t); m; m = re.exec(t)) {
+    const [todo, dentro, suelto = '', fin] = m;
+    const abierta = dentro !== undefined && /[\t\n]/.test(dentro);
+    filas
+      .at(-1)!
+      .push(
+        abierta
+          ? dentro.replace(/""/g, '"')
+          : dentro === undefined
+            ? suelto
+            : todo.slice(0, todo.length - fin!.length),
+      );
+    if (fin === '') break;
+    if (fin === '\n') filas.push([]);
+  }
+  return filas;
 }
 
 /* ---------- Herramientas de datos (pestaña Datos) ---------- */

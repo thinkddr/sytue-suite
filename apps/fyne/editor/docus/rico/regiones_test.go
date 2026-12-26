@@ -30,7 +30,7 @@ func TestLosEstilosDeLasRegionesSonLosDeLaWeb(t *testing.T) {
 			t.Errorf("%s:\n  web    %q\n  aquí   %q", nombre, got.String(), quiero)
 		}
 	}
-	if !strings.Contains(fuente, `<span data-page-field style="`+EstiloCampoPagina+`">`) {
+	if !strings.Contains(fuente, `<span data-page-field="${valor}" style="`+EstiloCampoPagina+`">`) {
 		t.Error("el número de página de Insertar.tsx ya no es el de aquí")
 	}
 }
@@ -90,7 +90,7 @@ func TestCrearLasRegiones(t *testing.T) {
 		`<div data-doc-footer="" style="`+EstiloPie+`"></div>`+notas)
 	e := abrir(t, d, 0)
 	e.Sustituir(0, 0, "Acme ")
-	abrir(t, d, 0).InsertarCampoPagina(5, "Página 1 de 1")
+	abrir(t, d, 0).InsertarCampoPagina(5, "Página 1 de 1", FormatoPagina{})
 	if _, nuevo := abrir(t, d, 0).Partir(2); nuevo || abrir(t, d, 0).CambiarTipo("h1") {
 		t.Error("en una región Intro no parte y no hay títulos")
 	}

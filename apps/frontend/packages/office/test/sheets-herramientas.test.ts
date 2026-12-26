@@ -90,7 +90,7 @@ describe('Limpiar texto con los vectores compartidos', () => {
 describe('CSV con los vectores compartidos', () => {
   for (const caso of vectores.csv) {
     test(JSON.stringify(caso.filas), () => {
-      expect(csvDeFilas(caso.filas)).toBe(caso.sale);
+      expect(csvDeFilas(caso.filas, 'sep' in caso ? ';' : ',')).toBe(caso.sale);
     });
   }
   for (const caso of vectores.nombres) {

@@ -10,8 +10,9 @@
  * abierto sigue en la lista hasta recargar (llega al canal por WS igualmente).
  */
 import type { JSX } from 'preact';
-import { EmptyState, Avatar, Button, Icon, Skeleton, IconButton } from '@sytue/ui';
+import { EmptyState, Avatar, Button, Icon, Skeleton, IconButton, cx } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { whenLabel } from '../lib/fechas.js';
 import type { ScheduledMessage } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
@@ -86,7 +87,10 @@ export function ScheduledPanel({
               {onRetry ? (
                 <button
                   type="button"
-                  class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+                  class={cx(
+                    'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+                    DIANA_DE_ENLACE,
+                  )}
                   onClick={onRetry}
                 >
                   {t('action.retry')}

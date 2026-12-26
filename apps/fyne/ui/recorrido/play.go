@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -35,6 +36,20 @@ func init() {
 // la ficha, y por debajo de 768 de ancho la app se pinta como en el teléfono.
 const anchoPlay, altoPlay, escalaPlay = 360, 640, 3
 
+// vestir monta la app como en un teléfono de verdad mientras se retrata, y devuelve con qué
+// dejarla como estaba. La pone `montaje` con AlRetratar: este paquete no depende de `ui`.
+var vestir func(fyne.Window) (restaurar func())
+
+// AlRetratar dice cómo se viste la app para el retrato FIEL del teléfono
+// (`SYTUE_CAPTURAS_FIEL=1`): bajo la barra de la suite, con el suelo táctil y con las
+// hojas del móvil. El driver de pruebas es de escritorio y el recorrido trabaja sobre el
+// contenido suelto, así que sin esto las capturas «de teléfono» son la app de escritorio
+// en una ventana estrecha: ni barra, ni objetivos de 44, ni diálogos en hoja.
+//
+// Es aparte y no lo de siempre porque el recorrido pulsa también la barra: cambia el
+// número de cada captura, y las fichas de las tiendas eligen las suyas por número.
+func AlRetratar(f func(fyne.Window) (restaurar func())) { vestir = f }
+
 // numeroPlay numera las capturas de todo el paquete: Docus y Calcus recorren dos
 // ventanas en el mismo test y no deben pisarse.
 var numeroPlay int
@@ -48,11 +63,23 @@ func Retratar(t testing.TB, w fyne.Window, dir string, tope int) Informe {
 	if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // la ruta la pone quien lanza el test
 		t.Fatal(err)
 	}
+	var medida *auditoria
+	if vestir != nil && os.Getenv("SYTUE_CAPTURAS_FIEL") == "1" {
+		defer vestir(w)()
+		medida = &auditoria{}
+		// Una por recorrido: Docus, Calcus y Cast hacen varios en el mismo test.
+		defer func() {
+			if err := medida.guardar(filepath.Join(dir, fmt.Sprintf("auditoria-%03d.tsv", numeroPlay))); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
 	AMedida(w)
 	c := w.Canvas()
 	vistas := map[[32]byte]bool{}
 	guardar := func(que string) {
-		b, err := imagenPNG(c.Capture())
+		img := c.Capture()
+		b, err := imagenPNG(img)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,6 +93,9 @@ func Retratar(t testing.TB, w fyne.Window, dir string, tope int) Informe {
 		// La ruta es la de SYTUE_CAPTURAS_PLAY, que pone quien lanza el test.
 		if err := os.WriteFile(ruta, b, 0o600); err != nil { //nolint:gosec // G703: ver arriba
 			t.Fatal(err)
+		}
+		if medida != nil {
+			medida.pantalla(c, img, filepath.Base(ruta))
 		}
 		// Y al lado, lo que se ha pintado y de qué color: para medir el color por pieza.
 		if os.Getenv("SYTUE_CAPTURAS_VOLCADO") != "" {
@@ -102,11 +132,14 @@ func Retratar(t testing.TB, w fyne.Window, dir string, tope int) Informe {
 		inf.Pulsados++
 		antes := len(c.Overlays().List())
 		que := describir(o)
+		inf.Lista = append(inf.Lista, que) // hay pruebas que miran hasta dónde se llegó
 		if pulsar(tp) != "" {
 			quitarEncima(c, antes)
 			continue
 		}
-		esperar(200 * time.Millisecond)
+		// Más que la entrada más larga (`DuracionHoja`, 220 ms): a medio camino, la hoja
+		// sale con el borde doble y el texto fuera de su recorte.
+		esperar(300 * time.Millisecond)
 		guardar(que)
 		if len(c.Overlays().List()) > antes {
 			escape(c)
@@ -170,16 +203,16 @@ func primerDesplazable(o fyne.CanvasObject) *container.Scroll {
 	return nil
 }
 
-// limpiar deja el texto pulsado como nombre de fichero.
+// limpiar deja el texto pulsado como nombre de fichero: letras, cifras, `-` y `_`. Un `?`
+// lo rechaza la subida de artefactos de Actions e ImageMagick lo toma por un comodín, y así
+// se perdió entero el primer retrato del teléfono. Corta por runas: por octetos partía una
+// tilde y el nombre dejaba de ser UTF-8.
 func limpiar(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if r == '/' || r == ' ' || r == '*' || r == '«' || r == '»' || r == '.' {
-			return '_'
+	r := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+			return r
 		}
-		return r
-	}, s)
-	if len(s) > 60 {
-		s = s[:60]
-	}
-	return s
+		return '_'
+	}, s))
+	return string(r[:min(len(r), 60)])
 }

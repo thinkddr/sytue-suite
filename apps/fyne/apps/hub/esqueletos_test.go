@@ -71,13 +71,15 @@ func TestLasCargasDelHubLatenAUna(t *testing.T) {
 		rotulos []string
 		mira    []bloque
 	}{
+		// La portada baja 34 desde las veinte funciones (los relojes bajo el título y el enlace
+		// de «Aplicaciones»), y lo de «Hoy», 45 más: la franja de hoy, mañana y la semana.
 		{"portada", l, 1600, []int{2, 16}, []string{"", tr.T("recent.loading", nil)}, []bloque{
-			{0, 0, fyne.NewSize(41, 814.375), fyne.NewSize(252.45937, 16)},
-			{0, 1, fyne.NewSize(41, 838.375), fyne.NewSize(198.36095, 16)},
+			{0, 0, fyne.NewSize(41, 893.375), fyne.NewSize(252.45937, 16)},
+			{0, 1, fyne.NewSize(41, 917.375), fyne.NewSize(198.36095, 16)},
 			// «Reciente» va a sangre desde el 2026-11-29 (`piezas.go`): sus filas de carga
 			// empiezan 16 antes y acaban 16 después que cuando el cuerpo llevaba relleno.
-			{1, 0, fyne.NewSize(459.65625, 812.375), fyne.NewSize(10, 10)},
-			{1, 3, fyne.NewSize(1191, 810.375), fyne.NewSize(48, 12)},
+			{1, 0, fyne.NewSize(459.65625, 846.375), fyne.NewSize(10, 10)},
+			{1, 3, fyne.NewSize(1191, 844.375), fyne.NewSize(48, 12)},
 		}},
 		{"bandeja", a, 1600, []int{3 * FilasEsqueletoAvisos}, []string{tr.T("inbox.loading", nil)}, []bloque{
 			{0, 0, fyne.NewSize(28, 226), fyne.NewSize(18, 18)},

@@ -74,6 +74,19 @@ func TestDeployHookSoloTokenDeployConProyecto(t *testing.T) {
 	}
 }
 
+// Quitar a una organización de las permitidas cierra también sus URLs de despliegue.
+func TestDeployHookSinAcceso(t *testing.T) {
+	pid := uuid.New()
+	f := &fakeSvc{resolvedTok: store.ResolvedToken{Tenant: "acme", Scope: domain.ScopeHook, ProjectID: &pid}}
+	h := newHandlers(f)
+	h.cfg.TenantsPermitidos = []string{"globex"}
+	rr := httptest.NewRecorder()
+	h.DeployHook(rr, hookReq("scl_loquesea"))
+	if rr.Code != http.StatusNotFound || f.deployIn != nil {
+		t.Errorf("status = %d, desplegado = %v", rr.Code, f.deployIn != nil)
+	}
+}
+
 // Un token hook solo vale en /hooks/deploy/{token}: como Bearer no entra en la
 // API, ni a leer (CLOUD-17).
 func TestTokenHookNoEntraEnLaAPI(t *testing.T) {

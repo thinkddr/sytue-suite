@@ -4,7 +4,10 @@
 package drive
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -136,12 +139,76 @@ func (e *Explorador) filtrando() bool { return e.Tipo != "" && e.Tipo != FiltroT
 
 // Visibles es lo que se ve con el filtro puesto: todo, si no hay. Es lo que pintan la
 // lista y la rejilla y sobre lo que cuentan la selección y la vista previa.
-func (e *Explorador) Visibles() []Elemento { return FiltrarPorTipo(e.Elementos, e.Tipo) }
+func (e *Explorador) Visibles() []Elemento {
+	els := FiltrarPorTipo(e.Elementos, e.Tipo)
+	if !e.afinando() {
+		return els
+	}
+	ahora := time.Now()
+	out := make([]Elemento, 0, len(els))
+	for _, el := range els {
+		mirar := el
+		mirar.Ruta = filepath.ToSlash(el.Ruta) // en Sytue Office es la del disco
+		if e.Afinado.Pasa(mirar, e.RutaAqui, ahora) {
+			out = append(out, el)
+		}
+	}
+	return out
+}
+
+// afinando dice si hay algún filtro de búsqueda puesto (busqueda.go).
+func (e *Explorador) afinando() bool { return e.EnBusqueda && e.Afinado.Puesto() }
+
+// rotulosAfinar son los de cada fecha y cada tamaño, en el orden en que se ofrecen.
+var (
+	rotuloFecha  = []string{"files.search.date.any", "recent.group.today", "files.search.date.week", "files.search.date.month", "files.search.date.year"}
+	rotuloTamano = []string{"files.search.size.any", "files.search.size.small", "files.search.size.medium", "files.search.size.large"}
+)
+
+// filaAfinar es la fila de filtros de una búsqueda: cuándo cambió, cuánto ocupa y si solo
+// en la carpeta abierta. Nil fuera de una búsqueda.
+func (e *Explorador) filaAfinar() fyne.CanvasObject {
+	if !e.EnBusqueda || e.AlAfinar == nil {
+		return nil
+	}
+	selector := func(rotulo string, claves, valores []string, elegido string, poner func(*FiltroBusqueda, string)) *ui.Selector {
+		opciones := make([]string, len(claves))
+		for i, k := range claves {
+			opciones[i] = e.t(k)
+		}
+		s := ui.NuevoSelector(opciones, func(i int) {
+			f := e.Afinado
+			poner(&f, valores[i])
+			e.AlAfinar(f)
+		}).Con(ui.CampoSM)
+		s.Elegida, s.Rotulo = max(slices.Index(valores, elegido), 0), rotulo
+		return s
+	}
+	hijos := []fyne.CanvasObject{
+		selector(e.t("files.search.date"), rotuloFecha, FechasBusqueda, e.Afinado.Fecha, func(f *FiltroBusqueda, x string) { f.Fecha = x }),
+		selector(e.t("files.col.size"), rotuloTamano, TamanosBusqueda, e.Afinado.Tamano, func(f *FiltroBusqueda, x string) { f.Tamano = x }),
+	}
+	if e.RutaAqui != "" && e.RutaAqui != "/" {
+		variante := ui.Fantasma
+		if e.Afinado.Aqui {
+			variante = ui.Secundario
+		}
+		hijos = append(hijos, ui.NuevoBoton(e.t("files.search.here"), func() {
+			f := e.Afinado
+			f.Aqui = !f.Aqui
+			e.AlAfinar(f)
+		}).Con(variante, ui.TallaSM))
+	}
+	if e.Afinado.Puesto() {
+		hijos = append(hijos, ui.NuevoBoton(e.t("files.search.clearFilters"), func() { e.AlAfinar(FiltroBusqueda{}) }).Con(ui.Fantasma, ui.TallaSM))
+	}
+	return container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(hijos), Partir: true, SaltoFila: tema.Espacio(2)}, hijos...)
+}
 
 // conFiltros dice si se pinta la fila: con algo cargado, o con un filtro puesto aunque
 // no deje nada (para poder quitarlo). Como la web: `items.length > 0 || tipo !== 'todo'`.
 func (e *Explorador) conFiltros() bool {
-	return e.AlFiltrar != nil && ((e.Fase == Exito && len(e.Elementos) > 0) || e.filtrando())
+	return e.AlFiltrar != nil && ((e.Fase == Exito && len(e.Elementos) > 0) || e.filtrando() || e.afinando())
 }
 
 // franjaFiltros es la fila «Todo / Carpetas / Documentos / PDF / Imágenes / Vídeo y
@@ -154,6 +221,7 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	if actual == "" {
 		actual = FiltroTodo
 	}
+	var elegido fyne.CanvasObject
 	for _, f := range FiltrosTipo {
 		variante := ui.Fantasma
 		if f == actual {
@@ -164,33 +232,30 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 				e.AlFiltrar(f)
 			}
 		}).Con(variante, ui.TallaXS)
+		if f == actual {
+			elegido = b
+		}
 		botones = append(botones, b)
 	}
 	var contenido fyne.CanvasObject
 	if e.Ventana > 0 && e.Ventana < ui.CorteSM {
 		tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaXS, 0).Height, HuecoFiltros, botones...)
 		tira.AnchoPropio = true
-		tira.Difuminar = fondoDifuminado()
+		tira.Difuminar = ui.FondoHojaEn(v)
+		// La franja se rehace al filtrar, con una tira nueva: sin esto, «Vídeo y audio»
+		// desaparecía detrás del difuminado justo al elegirlo.
+		tira.Elegido = elegido
 		contenido = tira
 	} else {
 		contenido = container.New(ui.FilaAuto{
 			Hueco: HuecoFiltros, Derecha: len(botones), Partir: true, SaltoFila: HuecoFiltros,
 		}, botones...)
 	}
+	if afinar := e.filaAfinar(); afinar != nil {
+		contenido = container.New(ui.Columna{Hueco: tema.Espacio(2)}, afinar, contenido)
+	}
 	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
 	return container.New(&filaFiltros{ventana: e.Ventana, contenido: contenido}, fondo, contenido)
-}
-
-// fondoDifuminado es el token en que se funde el borde de la tira: el color de la hoja
-// (ui.FondoHoja), pero con un nombre que exista en las DOS formas. La tira lo busca en
-// cada colocación, también después de cambiar de Marco a Carril y antes de repintar, y
-// `sheet-bg` no existe en Carril: el recorrido de rotación entraba en pánico. En Marco
-// la hoja es `bg` en claro y oscuro, y `surface` con el cromo «papel».
-func fondoDifuminado() string {
-	if tema.EsMarco() && tema.EsPapel() {
-		return "surface"
-	}
-	return "bg"
 }
 
 // HuecoFiltros es el `gap-1` entre los botones, MargenFiltros el `px-4` y AbajoFiltros el
@@ -239,6 +304,12 @@ func (f *filaFiltros) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // vacioFiltro es el estado de un filtro que no deja nada: lo dice y ofrece «Todo», como
 // el `EmptyState` de la web con el dibujo de la búsqueda vacía.
 func (e *Explorador) vacioFiltro(v tema.Variante) fyne.CanvasObject {
+	if e.afinando() {
+		x := ui.NuevoVacio(e.t("files.search.filteredEmpty"), "")
+		x.Ilustracion = ilustracion(iconos.VacioBusqueda, v)
+		x.Accion = ui.NuevoBoton(e.t("files.search.clearFilters"), func() { e.AlAfinar(FiltroBusqueda{}) }).Con(ui.Secundario, ui.TallaSM)
+		return centrar(x, v)
+	}
 	x := ui.NuevoVacio(e.t("files.type.empty"), "")
 	x.Ilustracion = ilustracion(iconos.VacioBusqueda, v)
 	if e.AlFiltrar != nil {

@@ -33,6 +33,7 @@ import { getEditorRoot, ponerCapaDelFolio } from '../canvas/exec';
 import { EditorIcon } from '../icons';
 import { paginaHtml } from '../pagedecor';
 import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from '../ribbon/primitives';
+import { BordeDeParrafoCuerpo } from '../ribbon/docus/cuerpos';
 import {
   dispatchSheetCommand,
   readSheetState,
@@ -855,6 +856,30 @@ function SeccionDiapositiva({ ctx }: { ctx: EditorContext }): JSX.Element {
           </button>
         ))}
       </div>
+      <div class="flex flex-wrap gap-1 px-3 pt-1.5">
+        <button
+          type="button"
+          disabled={ro}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => dispatchSlidesMobileAction('imagenFondo', 'elegir')}
+          class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+        >
+          <EditorIcon name="replaceImage" size="sm" />
+          <span class="truncate">{t('slides.bgImage')}</span>
+        </button>
+        {meta.backgroundImage && (
+          <button
+            type="button"
+            disabled={ro}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => dispatchSlidesMobileAction('imagenFondo')}
+            class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+          >
+            <EditorIcon name="close" size="sm" />
+            <span class="truncate">{t('slides.bgImage.remove')}</span>
+          </button>
+        )}
+      </div>
 
       <TituloSeccion>{t('slides.theme')}</TituloSeccion>
       <div class="grid grid-cols-2 gap-1 px-3">
@@ -1010,6 +1035,12 @@ export function SettingsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
         ) : (
           <>
             <SeccionParrafo alAplicar={alAplicar} />
+            <section>
+              <TituloSeccion>{t('paragraph.borders')}</TituloSeccion>
+              <div class="px-3 pt-1 pb-2">
+                <BordeDeParrafoCuerpo ctx={ctx} />
+              </div>
+            </section>
             <SeccionPaginaDocus ctx={ctx} />
           </>
         )}

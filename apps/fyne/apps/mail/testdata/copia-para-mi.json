@@ -1,0 +1,86 @@
+[
+  {
+    "nombre": "en CC",
+    "para": "luis@otra.eu",
+    "cc": "",
+    "cco": "",
+    "propia": "ana@acme.eu",
+    "modo": "cc",
+    "sale": {
+      "cc": "ana@acme.eu",
+      "cco": ""
+    }
+  },
+  {
+    "nombre": "en CCO, detrás de lo que hubiera",
+    "para": "luis@otra.eu",
+    "cc": "",
+    "cco": "eva@otra.eu",
+    "propia": "ana@acme.eu",
+    "modo": "cco",
+    "sale": {
+      "cc": "",
+      "cco": "eva@otra.eu, ana@acme.eu"
+    }
+  },
+  {
+    "nombre": "la coma del final no deja una ficha vacía",
+    "para": "luis@otra.eu",
+    "cc": "eva@otra.eu, ",
+    "cco": "",
+    "propia": "ana@acme.eu",
+    "modo": "cc",
+    "sale": {
+      "cc": "eva@otra.eu, ana@acme.eu",
+      "cco": ""
+    }
+  },
+  {
+    "nombre": "sin ella",
+    "para": "luis@otra.eu",
+    "cc": "eva@otra.eu",
+    "cco": "",
+    "propia": "ana@acme.eu",
+    "modo": "no",
+    "sale": {
+      "cc": "eva@otra.eu",
+      "cco": ""
+    }
+  },
+  {
+    "nombre": "ya está en Para, con nombre y en mayúsculas",
+    "para": "Ana <ANA@acme.eu>",
+    "cc": "",
+    "cco": "",
+    "propia": "ana@acme.eu",
+    "modo": "cc",
+    "sale": {
+      "cc": "",
+      "cco": ""
+    }
+  },
+  {
+    "nombre": "ya está en CCO",
+    "para": "luis@otra.eu",
+    "cc": "",
+    "cco": "ana@acme.eu",
+    "propia": "ana@acme.eu",
+    "modo": "cc",
+    "sale": {
+      "cc": "",
+      "cco": "ana@acme.eu"
+    }
+  },
+  {
+    "nombre": "sin dirección propia no hay nada que poner",
+    "para": "luis@otra.eu",
+    "cc": "",
+    "cco": "",
+    "propia": "",
+    "modo": "cco",
+    "sale": {
+      "cc": "",
+      "cco": ""
+    }
+  }
+]

@@ -236,8 +236,7 @@ func (g *dialogoLibreta) pintar() {
 		}
 		lista := container.NewVScroll(container.New(ui.Columna{}, objs...))
 		caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-		dentro = container.New(&enCaja{caja: caja}, append(caja.Objetos(),
-			container.New(fijo{alto: min(alto, g.altoLista-2*tema.Borde)}, lista))...)
+		dentro = ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), container.New(fijo{alto: min(alto, g.altoLista-2*tema.Borde)}, lista))
 	}
 	g.caja.Objects = []fyne.CanvasObject{g.buscar, dentro}
 	g.caja.Refresh()
@@ -246,11 +245,9 @@ func (g *dialogoLibreta) pintar() {
 	}
 }
 
-// fileteLibreta es el `divide-border/60`.
+// fileteLibreta es el `divide-border/60`, sobre la caja de la lista (`surface-raised`).
 func fileteLibreta(v tema.Variante) fyne.CanvasObject {
-	c := tema.Color("border", v)
-	c.A = uint8(float32(c.A) * 0.6)
-	r := canvas.NewRectangle(c)
+	r := canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color("surface-raised", v), v))
 	r.SetMinSize(fyne.NewSize(0, tema.Borde))
 	return r
 }

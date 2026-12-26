@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -152,27 +151,12 @@ func thumbOutputType(contentType string) (string, bool) {
 	return miniatura.TipoSalida(contentType)
 }
 
-// thumbVersion es la parte de la clave/ETag que INVALIDA la caché: el checksum del
-// fichero (cambia con cada subida) MÁS el lado máximo con el que se generó. Si faltara el
-// checksum (datos heredados), cae al número de versión.
-//
-// La dimensión va aquí y no es un adorno: sin ella, subir thumbMaxDim no habría servido
-// de nada. La derivada cacheada se seguiría sirviendo al tamaño viejo —misma clave— y el
-// navegador que ya la tuviera recibiría un 304 con el mismo ETag. Un cambio de una línea
-// que no cambia nada y no falla en ningún sitio.
-func thumbVersion(f domain.File) string {
-	base := f.Checksum
-	if base == "" {
-		base = "v" + strconv.Itoa(f.Version)
-	}
-	return base + "-" + strconv.Itoa(thumbMaxDim)
-}
+// thumbVersion es la parte de la clave/ETag que INVALIDA la caché (domain.File).
+func thumbVersion(f domain.File) string { return f.VersionDeMiniatura() }
 
-// thumbKey deriva la clave del object store para la miniatura cacheada. Estable por
-// (fichero, contenido); no lleva prefijo de tenant (lo añade objectstore).
-func thumbKey(f domain.File) string {
-	return "thumbs/" + f.ID.String() + "/" + thumbVersion(f)
-}
+// thumbKey es la clave del object store de la miniatura cacheada. La define el dominio
+// porque la necesita también quien borra el fichero del todo (store.ErasePQVault).
+func thumbKey(f domain.File) string { return f.ClaveDeMiniatura() }
 
 // thumbETag es un ETag fuerte estable de la miniatura (deriva del checksum): cambia
 // cuando el contenido del fichero cambia, permitiendo revalidación por If-None-Match.

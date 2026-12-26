@@ -18,7 +18,7 @@
  */
 import AppLayout from '../layouts/AppLayout.astro';
 import { useT } from '../i18n/index.js';
-import { EmptyState, formatBytes } from '@sytue/ui';
+import { Button, EmptyState, formatBytes } from '@sytue/ui';
 import Huella from '../components/Huella.astro';
 import { bff, toBffContext } from '../lib/auth';
 import { canonicaConOrg, returnToCanonico } from '@sytue/config';
@@ -117,9 +117,11 @@ const resto = catalogo.instaladores.filter((i) => !destacados.includes(i));
             <li class="border-border bg-bg rounded-lg border p-4">
               <p class="text-text font-medium">{i.producto}</p>
               <p class="sytue-meta">{ficha(i)}</p>
-              <a class="sy-btn sy-btn--primary mt-3 inline-flex" href={i.href} download>
+              {/* `Button href` y no un `<a>` con clases a mano: eran `sy-btn`, que no
+                  existían en ninguna hoja, y «Descargar» salía como texto suelto. */}
+              <Button href={i.href} download class="mt-3">
                 {t('downloads.get')}
-              </a>
+              </Button>
               {i.sha256 ? <Huella sha256={i.sha256} t={t} /> : null}
             </li>
           ))}
@@ -139,9 +141,9 @@ const resto = catalogo.instaladores.filter((i) => !destacados.includes(i));
                 <span class="text-text block truncate font-medium">{i.producto}</span>
                 <span class="sytue-meta">{ficha(i)}</span>
               </span>
-              <a class="sy-btn sy-btn--ghost shrink-0" href={i.href} download>
+              <Button variant="ghost" href={i.href} download class="shrink-0">
                 {t('downloads.get')}
-              </a>
+              </Button>
               {i.sha256 ? (
                 <div class="basis-full">
                   <Huella sha256={i.sha256} t={t} />

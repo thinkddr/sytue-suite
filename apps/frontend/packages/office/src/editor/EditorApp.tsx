@@ -48,6 +48,7 @@ import { Ribbon } from './ribbon/Ribbon';
 import { useEditorDe } from './tipos';
 import { useAtajosDelEditor } from './atajos';
 import { gruposDeAtajos } from './atajosAyuda';
+import { fijarPersona } from './recuerdos';
 
 /** Throttle del reflejo de formato bajo el cursor (§4.4: 100 ms). */
 const FMT_THROTTLE_MS = 100;
@@ -116,6 +117,7 @@ function sameFmt(a: FormatState, b: FormatState): boolean {
     a.bullet === b.bullet &&
     a.number === b.number &&
     a.heading === b.heading &&
+    a.link === b.link &&
     a.inTable === b.inTable &&
     a.imageSelected === b.imageSelected &&
     a.canUndo === b.canUndo &&
@@ -132,6 +134,8 @@ function EditorShell({
   volverA,
   kind,
 }: EditorAppProps): JSX.Element {
+  // Antes que nada: lo que se recuerda en el dispositivo es de quien ha entrado.
+  fijarPersona(userId);
   const data = useDocument(documentId, userId, tenant);
   const t = docsT(locale);
   // El editor del tipo: con el `kind` de la página, se pide ya, a la vez que el documento.

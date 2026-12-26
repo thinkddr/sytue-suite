@@ -1,0 +1,167 @@
+[
+  {
+    "nombre": "solo los suyos y solo los de Recibidos, del más reciente al más antiguo",
+    "mensajes": [
+      {
+        "id": "1",
+        "de": "ana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-01T10:00:00Z"
+      },
+      {
+        "id": "2",
+        "de": "Ana@ACME.eu",
+        "buzon": "in",
+        "fecha": "2026-12-03T10:00:00Z"
+      },
+      {
+        "id": "3",
+        "de": "luis@otra.eu",
+        "buzon": "in",
+        "fecha": "2026-12-04T10:00:00Z"
+      },
+      {
+        "id": "4",
+        "de": "ana@acme.eu",
+        "buzon": "archivo",
+        "fecha": "2026-12-05T10:00:00Z"
+      },
+      {
+        "id": "5",
+        "de": "susana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-06T10:00:00Z"
+      },
+      {
+        "id": "6",
+        "de": "ana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-02T10:00:00Z"
+      }
+    ],
+    "direccion": "ana@acme.eu",
+    "entrada": "in",
+    "conservar": false,
+    "ids": [
+      "2",
+      "6",
+      "1"
+    ]
+  },
+  {
+    "nombre": "conservar deja fuera el más reciente",
+    "mensajes": [
+      {
+        "id": "1",
+        "de": "ana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-01T10:00:00Z"
+      },
+      {
+        "id": "2",
+        "de": "Ana@ACME.eu",
+        "buzon": "in",
+        "fecha": "2026-12-03T10:00:00Z"
+      },
+      {
+        "id": "3",
+        "de": "luis@otra.eu",
+        "buzon": "in",
+        "fecha": "2026-12-04T10:00:00Z"
+      },
+      {
+        "id": "4",
+        "de": "ana@acme.eu",
+        "buzon": "archivo",
+        "fecha": "2026-12-05T10:00:00Z"
+      },
+      {
+        "id": "5",
+        "de": "susana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-06T10:00:00Z"
+      },
+      {
+        "id": "6",
+        "de": "ana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-02T10:00:00Z"
+      }
+    ],
+    "direccion": " ANA@acme.eu ",
+    "entrada": "in",
+    "conservar": true,
+    "ids": [
+      "6",
+      "1"
+    ]
+  },
+  {
+    "nombre": "con uno solo y conservar no queda nada",
+    "mensajes": [
+      {
+        "id": "3",
+        "de": "luis@otra.eu",
+        "buzon": "in",
+        "fecha": "2026-12-04T10:00:00Z"
+      }
+    ],
+    "direccion": "luis@otra.eu",
+    "entrada": "in",
+    "conservar": true,
+    "ids": []
+  },
+  {
+    "nombre": "una dirección que contiene a la otra no es la misma",
+    "mensajes": [
+      {
+        "id": "1",
+        "de": "ana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-01T10:00:00Z"
+      },
+      {
+        "id": "2",
+        "de": "Ana@ACME.eu",
+        "buzon": "in",
+        "fecha": "2026-12-03T10:00:00Z"
+      },
+      {
+        "id": "3",
+        "de": "luis@otra.eu",
+        "buzon": "in",
+        "fecha": "2026-12-04T10:00:00Z"
+      },
+      {
+        "id": "4",
+        "de": "ana@acme.eu",
+        "buzon": "archivo",
+        "fecha": "2026-12-05T10:00:00Z"
+      },
+      {
+        "id": "5",
+        "de": "susana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-06T10:00:00Z"
+      },
+      {
+        "id": "6",
+        "de": "ana@acme.eu",
+        "buzon": "in",
+        "fecha": "2026-12-02T10:00:00Z"
+      }
+    ],
+    "direccion": "na@acme.eu",
+    "entrada": "in",
+    "conservar": false,
+    "ids": []
+  },
+  {
+    "nombre": "sin mensajes",
+    "mensajes": [],
+    "direccion": "ana@acme.eu",
+    "entrada": "in",
+    "conservar": false,
+    "ids": []
+  }
+]

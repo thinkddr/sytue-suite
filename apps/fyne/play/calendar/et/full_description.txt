@@ -5,7 +5,7 @@ CalDAV-kalender, mis on seotud ülejäänud komplektiga.
 • Sündmused otse Maili e-kirjast.
 • Töötab iga CalDAV-kliendiga.
 • Kuu-, nädala-, päeva- ja päevakavavaade, minikalendri ja nupuga „Täna“.
-• Igapäevane, iganädalane või igakuine kordus lõpuga; muuda ainult seda, seda ja järgmisi või kõiki.
+• Igapäevane, iganädalane või igakuine kordus lõpuga; saate muuta ainult seda, seda ja järgmisi või kõiki.
 • Meeldetuletused iga sündmuse kohta ja teavitused komplektis.
 • Kutsed koos vastusega (osalen, võib-olla, ei) ja jälgimisega.
 • „Leia aeg“, mis sobib kõigile osalejatele.

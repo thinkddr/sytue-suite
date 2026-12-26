@@ -23,6 +23,7 @@ const NUEVOS: IconName[] = [
   'video',
   'ojo',
   'ojoOff',
+  'formas',
 ];
 
 function trazado(name: IconName): string {

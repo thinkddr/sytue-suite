@@ -19,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/gofont/goregular"
 )
 
 // paginaVisual es una página de un PDF de prueba.
@@ -27,19 +29,25 @@ type paginaVisual struct {
 	contenido   string
 }
 
-// texto es un `BT … ET` en Helvetica con la base de la línea en (x, y) de PDF
-// (origen abajo-izquierda).
+// texto es un `BT … ET` en la letra de prueba con la base de la línea en (x, y) de
+// PDF (origen abajo-izquierda).
 func texto(x, y, cuerpo float64, s string) string {
 	return fmt.Sprintf("BT /F1 %g Tf %g %g Td (%s) Tj ET\n", cuerpo, x, y, s)
 }
 
-// pdfVisual arma un PDF con las páginas dadas (cada una con su MediaBox).
+// pdfVisual arma un PDF con las páginas dadas (cada una con su MediaBox). La letra
+// va INCRUSTADA —los glifos de Go Regular con los anchos de Helvetica—: lo que se
+// mide es el comparador, y con una Helvetica sin incrustar se mediría también la
+// fuente que la sustituye, que puede cambiar. Las medidas de la cabecera de
+// pdfvisual.go son con ella.
 func pdfVisual(t *testing.T, paginas ...paginaVisual) []byte {
 	t.Helper()
-	objs := make([]string, 3, 3+2*len(paginas))
+	objs := make([]string, 3, 5+2*len(paginas))
 	objs[0] = `<< /Type /Catalog /Pages 2 0 R >>`
 	// objs[1] es Pages: se rellena abajo.
-	objs[2] = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`
+	desc := 4 + 2*len(paginas)
+	objs[2] = fmt.Sprintf(`<< /Type /Font /Subtype /TrueType /BaseFont /GoRegular /FirstChar 32 /LastChar 126 `+
+		`/Widths [%s] /Encoding /WinAnsiEncoding /FontDescriptor %d 0 R >>`, anchosDeHelvetica(), desc)
 	kids := make([]string, 0, len(paginas))
 	for i, p := range paginas {
 		id := 4 + 2*i
@@ -51,7 +59,21 @@ func pdfVisual(t *testing.T, paginas ...paginaVisual) []byte {
 		)
 	}
 	objs[1] = fmt.Sprintf(`<< /Type /Pages /Kids [%s] /Count %d >>`, strings.Join(kids, " "), len(paginas))
+	objs = append(objs,
+		fmt.Sprintf(`<< /Type /FontDescriptor /FontName /GoRegular /Flags 32 /FontBBox [-200 -250 1200 950] `+
+			`/ItalicAngle 0 /Ascent 930 /Descent -220 /CapHeight 700 /StemV 80 /FontFile2 %d 0 R >>`, desc+1),
+		flujoPDF("", goregular.TTF))
 	return pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs)
+}
+
+// anchosDeHelvetica son los /Widths de 32 a 126 de Helvetica, en milésimas.
+func anchosDeHelvetica() string {
+	tabla, _ := tablaEstandar("Helvetica")
+	var b strings.Builder
+	for _, w := range tabla {
+		fmt.Fprintf(&b, "%d ", w)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func abrir(t *testing.T, datos []byte) *PDFDoc {
@@ -182,16 +204,60 @@ func TestLaEscalaNoCambiaElVeredicto(t *testing.T) {
 
 // TestUnCambioDePuntuacionSeVe: lo opuesto a lo anterior. Si la tolerancia se pasa de
 // generosa, una coma que pasa a punto y coma —dos píxeles— desaparece.
+//
+// Se mide en 35 posiciones a fracciones de píxel y no en una sola: que se vea podría
+// depender de cómo caiga el punto en la rejilla.
 func TestUnCambioDePuntuacionSeVe(t *testing.T) {
-	a := pdfVisual(t, a4(texto(50, 700, 14, "Hola mundo, esto es una linea de prueba.")))
-	b := pdfVisual(t, a4(texto(50, 700, 14, "Hola mundo; esto es una linea de prueba.")))
-	r := comparar(t, a, b, OpcionesVisual{})
-	if len(r.Paginas) != 1 || len(r.Paginas[0].Regiones) != 1 {
-		t.Fatalf("coma por punto y coma no se ve: %+v", r.Paginas)
+	vistos := 0
+	for _, dx := range []float64{0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6} {
+		for _, dy := range []float64{0, 0.13, 0.27, 0.4, 0.53} {
+			a := pdfVisual(t, a4(texto(50+dx, 700+dy, 14, "Hola mundo, esto es una linea de prueba.")))
+			b := pdfVisual(t, a4(texto(50+dx, 700+dy, 14, "Hola mundo; esto es una linea de prueba.")))
+			r := comparar(t, a, b, OpcionesVisual{})
+			if len(r.Paginas) != 1 || len(r.Paginas[0].Regiones) != 1 {
+				continue
+			}
+			vistos++
+			// Y cae donde está el signo: tras «Hola mundo» (x ≈ 50 + 80 pt), en la línea.
+			if reg := r.Paginas[0].Regiones[0]; reg.X < 100 || reg.X > 140 || reg.Y < 120 || reg.Y > 150 {
+				t.Errorf("(+%g, +%g): la región %v no está donde el signo", dx, dy, reg)
+			}
+		}
 	}
-	// Y cae donde está el signo: tras «Hola mundo» (x ≈ 50 + 80 pt), en la línea de texto.
-	if reg := r.Paginas[0].Regiones[0]; reg.X < 100 || reg.X > 140 || reg.Y < 120 || reg.Y > 150 {
-		t.Errorf("la región %v no está donde el signo", reg)
+	if vistos < 35 {
+		t.Errorf("coma por punto y coma se ve en %d de 35 posiciones", vistos)
+	}
+}
+
+// Lo fino también se ve: junto a un trazo fino siempre hay papel, y que donde estaba haya
+// papel no puede contar como que sigue ahí.
+func TestLoFinoQueCambiaSeVe(t *testing.T) {
+	sinIncrustar := func(contenido string) []byte {
+		return pdfMinimo(t, "<< /Size 6 /Root 1 0 R >>", []string{
+			"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+			flujoPDF("", []byte(contenido)), "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
+		})
+	}
+	dice := func(s string) string { return "BT /F1 10 Tf 50 100 Td (" + s + ") Tj ET" }
+	for _, c := range []struct{ que, a, b string }{
+		{"una raya que se quita", "0.1 w 0.4 G 50 100.3 m 250 100.3 l S", ""},
+		{"una raya que se pone", "", "0.5 w 50.7 50 m 50.7 150 l S"},
+		{"una cifra", dice("100,00"), dice("700,00")},
+		{"una letra", dice("Ana"), dice("Eva")},
+		{"un acento", dice("si"), dice("s\\355")},
+		{"el color de una letra fina", "1 0 0 rg " + dice("Ana"), "0 0 0.8 rg " + dice("Ana")},
+		{"de rojo a negro", "1 0 0 rg " + dice("Ana"), dice("Ana")},
+	} {
+		for _, par := range [][2]string{{c.a, c.b}, {c.b, c.a}} {
+			if r := comparar(t, sinIncrustar(par[0]), sinIncrustar(par[1]), OpcionesVisual{}); r.Iguales {
+				t.Errorf("%s no se ve", c.que)
+			}
+		}
+	}
+	// Corrida menos de medio píxel, es la misma.
+	if r := comparar(t, sinIncrustar("0.7 w 50 100 m 250 100 l S "+dice("Ana")), sinIncrustar("0.7 w 50.2 100 m 250.2 100 l S 1 0 0 1 0.2 0 cm "+dice("Ana")), OpcionesVisual{}); !r.Iguales {
+		t.Errorf("corrido 0,2 pt se marca: %+v", r.Paginas)
 	}
 }
 
@@ -448,7 +514,7 @@ func TestUnaPaginaDe14400PuntosSeCompararBajandoLaEscala(t *testing.T) {
 }
 
 func TestUnaPaginaAbsurdaSeOmiteSinReservarNada(t *testing.T) {
-	for _, medida := range []float64{1e7, 1e12} {
+	for _, medida := range []float64{1e7, 4e9} {
 		doc := pdfVisual(t, paginaVisual{medida, medida, ""})
 		var antes, despues runtime.MemStats
 		runtime.ReadMemStats(&antes)

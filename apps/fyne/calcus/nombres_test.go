@@ -180,6 +180,6 @@ func TestLosNombresSiguenASusCeldas(t *testing.T) {
 	}
 	d := formula.Desplazamiento{Filas: true, Desde: 2, Cantidad: -2, Tope: MaxFilas}
 	if got := moverNombres([]Nombre{{Name: "X", Ref: "H!$B$3:$B$4"}}, "H", "H", d)[0].Ref; !strings.Contains(got, formula.RefRota) {
-		t.Errorf("lo borrado entero pasa a #¡REF!: %q", got)
+		t.Errorf("lo borrado entero pasa a #REF!: %q", got)
 	}
 }

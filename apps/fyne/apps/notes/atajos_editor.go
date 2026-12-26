@@ -48,6 +48,7 @@ func (e *EditorNota) gruposAtajosEditor() []ui.GrupoDeAtajos {
 		{Titulo: t("common.more"), Atajos: []ui.AtajoDeTeclado{
 			fila(t("editor.undo"), ui.AtajoDelSistema("Ctrl+Z")),
 			fila(t("editor.redo"), ui.AtajoDelSistema("Ctrl+Y"), ui.AtajoDelSistema("Ctrl+Shift+Z")),
+			fila(t("editor.calculate"), "="),
 			fila(t("editor.find"), ui.AtajoDelSistema("Ctrl+F")),
 			fila(t("editor.replace"), ui.AtajoDelSistema("Ctrl+H")),
 			fila(t("editor.shortcuts"), ui.AtajoDelSistema("Ctrl+/")),

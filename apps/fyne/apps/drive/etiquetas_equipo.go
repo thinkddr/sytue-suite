@@ -166,7 +166,7 @@ func (de *dialogoEtiquetas) pintar() {
 	ops := de.opciones()
 	switch {
 	case !de.cargado:
-		dentro = container.New(&altoFijo{alto: AltoCargaEtiquetas}, container.NewCenter(ui.NuevaRueda(20, "text", v)))
+		dentro = container.New(ui.AltoFijo(AltoCargaEtiquetas), container.NewCenter(ui.NuevaRueda(20, "text", v)))
 	case len(ops) == 0:
 		dentro = ui.AlAncho(de.ancho, ui.NuevoParrafo(de.p.textoEquipo("etiquetasVacio"), tema.TextoSM, ui.Normal, "text-muted", v))
 	default:

@@ -120,7 +120,7 @@ func TestLaListaEnsenaLaFotoDeQuienLaTiene(t *testing.T) {
 	}
 	// Y se VE: el centro del avatar es el rojo de la foto, no el color de las iniciales.
 	alto := MedidaFilaContacto(false)
-	x, y := int(xBoton()+ui.MedidaAvatar(ui.AvatarSM).Width/2), int(alto/2)
+	x, y := int(f.inicioContenido()+ui.MedidaAvatar(ui.AvatarSM).Width/2), int(alto/2)
 	if img := pintarObjeto(t, f, fyne.NewSize(360, alto)); !hayColorCerca(img, x, y, color.NRGBA{R: 200, A: 255}) {
 		t.Fatalf("en el centro del avatar de Ana hay %v", px(img, x, y))
 	}

@@ -83,6 +83,7 @@ func (m *marco) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	_, ancho := CajaPagina(m.ventana)
 	arriba := float32(0)
 	if m.cabecera {
+		m.sangrar(objs[1], m.ventana)
 		arriba = ui.AltoA(objs[1], m.ventana)
 	}
 	return fyne.NewSize(0, arriba+ui.AltoA(objs[len(objs)-1], ancho)+2*MargenPagina)
@@ -93,6 +94,7 @@ func (m *marco) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(t)
 	arriba := float32(0)
 	if m.cabecera {
+		m.sangrar(objs[1], t.Width)
 		arriba = ui.AltoA(objs[1], t.Width)
 		objs[1].Move(fyne.NewPos(0, 0))
 		objs[1].Resize(fyne.NewSize(t.Width, arriba))
@@ -101,6 +103,15 @@ func (m *marco) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	x, ancho := CajaPagina(t.Width)
 	caja.Move(fyne.NewPos(x, arriba+MargenPagina))
 	caja.Resize(fyne.NewSize(ancho, ui.AltoA(caja, ancho)))
+}
+
+// sangrar le da a la cabecera a sangre la sangría de la caja (`px-4 sm:px-6`): con la
+// suya, desde `sm` el título y los botones iban 8 px por fuera de las secciones. Es la
+// `CabeceraDePagina` de la web.
+func (m *marco) sangrar(o fyne.CanvasObject, ventana float32) {
+	if c, es := o.(*ui.CabeceraApp); es {
+		c.Sangria = MargenLateral(ventana)
+	}
 }
 
 // Cabecera es el `<SectionHeader level={1}>` de una página (HomeApp, ExploreApp,
@@ -133,43 +144,60 @@ func Fila(hijos ...fyne.CanvasObject) *fyne.Container {
 	return container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: len(hijos), Partir: true, SaltoFila: HuecoFila}, hijos...)
 }
 
-// Recuadro es una Card plana (`rounded-lg border bg-surface p-5`): el contenedor de
-// los formularios y paneles de Subir, Gestionar y Emitir.
+// tallaCampo es la talla de los campos de Cast: con el dedo, la `md` de la web, con su
+// letra y su relleno; con el ratón, `sm`.
+func tallaCampo() ui.TallaCampo {
+	if ui.EsTactil() {
+		return ui.CampoMD
+	}
+	return ui.CampoSM
+}
+
+// Recuadro es el `<Card class="flex flex-col gap-3 p-5">` de las islas de Cast, con
+// su `<h2 class="text-base font-semibold">` arriba si lleva título: el contenedor de
+// los formularios y paneles de Subir, Gestionar y Emitir. Las tarjetas con otro
+// relleno o con otro hueco bajo el título van con RecuadroCon.
 func Recuadro(v Vista, titulo string, cuerpo fyne.CanvasObject) fyne.CanvasObject {
+	return RecuadroCon(v, rellenoRecuadro, HuecoTitulo, titulo, cuerpo)
+}
+
+// RecuadroCon es Recuadro con el `p-*` y el `gap-*` de su tarjeta: la web no los
+// repite (`p-4` en la cuota de Subir, `gap-4` en Detalles o en Programar).
+//
+// La tarjeta es la de la casa, ui.Tarjeta —`.sytue-card`: `surface`, el filete
+// `border-subtle` y la sombra `xs`— y no una caja propia: fue `surface` con el
+// `border` de un control y sin sombra, una tarjeta plana que la web no pinta en ningún
+// sitio de Cast. Medido en Chromium el 2026-12-13: ver TestLosRecuadrosSonElCard.
+// El relleno se cuenta DESDE EL BORDE, como el `p-*` de la web con `box-sizing:
+// border-box`: el cuerpo empieza a 21 del canto con `p-5`, no a 20.
+func RecuadroCon(v Vista, relleno, hueco float32, titulo string, cuerpo fyne.CanvasObject) fyne.CanvasObject {
 	bloques := []ui.Bloque{}
 	if titulo != "" {
+		// `text-base` es el escalón de 14/22 de la hoja, no el `text-md` de 16/24.
 		bloques = append(bloques, ui.Bloque{
-			Obj:    ui.NuevoParrafo(titulo, tema.TextoMD, ui.SemiNegrita, "text", v.Variante),
-			Margen: HuecoTitulo,
+			Obj:    ui.NuevoParrafo(titulo, tema.TextoBase, ui.SemiNegrita, "text", v.Variante),
+			Margen: hueco,
 		})
 	}
 	bloques = append(bloques, ui.Bloque{Obj: cuerpo})
-	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border", v.Variante), tema.RadioLG)
-	return container.New(&recuadroLayout{caja: caja}, append(caja.Objetos(), ui.PilaBloques(bloques...))...)
+	d := tema.Borde + relleno
+	return (&ui.EnCaja{Fondo: fondoCard(), Margen: ui.MargenXY(d, d)}).Contenedor(ui.PilaBloques(bloques...))
 }
+
+// fondoCard es la tarjeta de la casa sin nada dentro, para ponerla de fondo: el cuerpo
+// lo coloca quien la usa, con su relleno y su alto según el ancho, que ui.Tarjeta no
+// sabe dar.
+func fondoCard() *ui.Tarjeta { return ui.NuevaTarjeta("", nil) }
 
 // rellenoRecuadro es el `p-5` del recuadro.
 const rellenoRecuadro = 5 * 0.25 * tema.Rem
 
-// recuadroLayout: la caja a todo el tamaño y el cuerpo (el último hijo) dentro, con
-// su relleno.
-type recuadroLayout struct{ caja *ui.Caja }
-
-func (r *recuadroLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*rellenoRecuadro, m.Height+2*rellenoRecuadro)
-}
-
-// AltoCon es el del cuerpo al ancho que le deja el relleno.
-func (r *recuadroLayout) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return ui.AltoA(objs[len(objs)-1], ancho-2*rellenoRecuadro) + 2*rellenoRecuadro
-}
-
-func (r *recuadroLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	r.caja.Redimensionar(t)
-	c := objs[len(objs)-1]
-	c.Move(fyne.NewPos(rellenoRecuadro, rellenoRecuadro))
-	c.Resize(fyne.NewSize(max(t.Width-2*rellenoRecuadro, 0), max(t.Height-2*rellenoRecuadro, 0)))
+// rellenoDesdeSM es un `p-<base> sm:p-<sm>`: el segundo desde CorteSM.
+func rellenoDesdeSM(v Vista, base, sm float32) float32 {
+	if v.Ventana >= ui.CorteSM {
+		return sm
+	}
+	return base
 }
 
 // ---- Los estados ----

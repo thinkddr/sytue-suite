@@ -30,6 +30,21 @@ export function tonoDeOpcion(campo: BasesField, valor: string): BadgeTone {
   return i < 0 ? 'neutral' : TONOS_DE_OPCION[i % TONOS_DE_OPCION.length]!;
 }
 
+/**
+ * El fondo de una fila coloreada por una opción: el tono de su insignia, rebajado para que
+ * el texto y las propias insignias se sigan leyendo encima. El color no dice nada que no
+ * diga ya la columna; una fila sin opción (o con una retirada) se queda como está.
+ */
+export const FONDO_DE_FILA: Record<BadgeTone, string> = {
+  neutral: '',
+  primary: 'bases-fila-primary',
+  success: 'bases-fila-success',
+  warning: 'bases-fila-warning',
+  accent: 'bases-fila-accent',
+  info: 'bases-fila-info',
+  danger: 'bases-fila-danger',
+};
+
 /** El color identifica la base y se conserva al reordenar la lista. */
 export function tonoDeBase(id: string): CardTone {
   let hash = 0;

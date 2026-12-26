@@ -6,6 +6,7 @@ package calcus
 import (
 	"encoding/json"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -54,6 +56,9 @@ var (
 		{"formula", "cond.formula"},
 		{"top", "sheet.cond.topN"},
 		{"bottom", "sheet.cond.bottomN"},
+		{"above", "sheet.cond.above"},
+		{"below", "sheet.cond.below"},
+		{"date", "sheet.cond.date"},
 		{"dup", "sheet.cond.dup"},
 		{"unique", "sheet.cond.unique"},
 		{"dataBar", "sheet.cond.dataBar"},
@@ -91,6 +96,7 @@ var (
 		{"date", "valid.kind.date"},
 		{"textLength", "valid.kind.textLength"},
 		{"formula", "cond.formula"},
+		{"checkbox", "sheet.checkbox"},
 	}
 	opsCriterio = []struct{ valor, clave string }{
 		{"between", "query.op.between"},
@@ -118,6 +124,7 @@ func opciones(c *editor.Contexto, lista []struct{ valor, clave string }) []edito
 // formCond es el estado del formulario, que sobrevive a rehacer el emergente.
 type formCond struct {
 	rango, clase, op, valor, formula, puesto string
+	periodo                                  string // el de una regla de fecha
 	porcien                                  bool
 	relleno, barra, escala, iconos           string
 }
@@ -127,7 +134,7 @@ func (lz *Lienzo) botonCondicional(c *editor.Contexto) *editor.BotonCinta {
 	b = editor.NuevoBotonCinta(iconos.EdFormatoCond, c.Traducir("cf.title"), func() {
 		f := &formCond{
 			rango: rangoTexto(lz.Rejilla), clase: claseReglaPorDefecto, op: operadorCondPorDefecto,
-			puesto: valorPorDefectoPuesto, relleno: rellenosRegla[0], barra: coloresBarra[0], escala: "gyr", iconos: "arrows",
+			puesto: valorPorDefectoPuesto, periodo: "today", relleno: rellenosRegla[0], barra: coloresBarra[0], escala: "gyr", iconos: "arrows",
 		}
 		lz.abrirCondicional(c, b, f)
 	})
@@ -150,8 +157,9 @@ func (lz *Lienzo) abrirCondicional(c *editor.Contexto, disparador *editor.BotonC
 		lz.abrirCondicional(c, disparador, f)
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cab := entre(ui.NuevoParrafo(c.Traducir("cf.rulesThisSheet"), tema.TextoXS, ui.Medio, "text", v),
-		ui.NuevoParrafo(c.Traducir("cf.priority"), tema.Texto2XS, ui.Normal, "text-subtle", v))
+	// Rótulos y no párrafos, que en una fila miden cero: el de la derecha salía cortado.
+	cab := entre(ui.NuevoRotulo(c.Traducir("cf.rulesThisSheet"), tema.TextoXS, ui.Medio, "text"),
+		ui.NuevoRotulo(c.Traducir("cf.priority"), tema.Texto2XS, ui.Normal, "text-subtle"))
 	filas := []fyne.CanvasObject{cab}
 	reglas := lz.Libro.Condiciones()
 	if len(reglas) == 0 {
@@ -171,7 +179,9 @@ func (lz *Lienzo) abrirCondicional(c *editor.Contexto, disparador *editor.BotonC
 // quitar.
 func (lz *Lienzo) filaRegla(c *editor.Contexto, i, n int, r ReglaCond, rehacer func()) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	muestra := ui.NuevaCaja(tema.Color("border", v), tema.Color("border", v), 2)
+	// Sin color propio la muestra es `var(--sytue-border)`, translúcida sobre el panel, y
+	// su borde va encima de ella: dos capas de la misma tinta sobre `menu-surface`.
+	muestra := ui.NuevaCaja(ui.BordeSobre("border", "menu-surface", v), tema.Color("border", v), 2)
 	if col, ok := editor.Hex(previaRegla(r)); ok {
 		muestra.Pintar(col, tema.Color("border", v))
 	}
@@ -183,7 +193,7 @@ func (lz *Lienzo) filaRegla(c *editor.Contexto, i, n int, r ReglaCond, rehacer f
 	vars := i18n.Vars{"range": r.Rango}
 	texto := r.Rango + " · " + etiquetaRegla(c, r)
 	return container.New(fila{hueco: tema.Espacio(1.5), elastico: 1},
-		container.New(ladoFijo{tema.Espacio(3)}, cajaDe(muestra)),
+		container.New(ladoFijo{tema.Espacio(3)}, ui.DentroDeCaja(muestra, ui.Margen{}, nil)),
 		ui.NuevoParrafo(texto, tema.TextoXS, ui.Normal, "text", v).Recortado(1),
 		accion(iconos.EdChevronArriba, c.Traducir("sheet.rule.up", vars), i == 0, func() { c.Mandar(CmdCondMover, strconv.Itoa(i)+",-1") }),
 		accion(iconos.EdChevronAbajo, c.Traducir("sheet.rule.down", vars), i == n-1, func() { c.Mandar(CmdCondMover, strconv.Itoa(i)+",1") }),
@@ -210,7 +220,7 @@ func previaRegla(r ReglaCond) string {
 func etiquetaRegla(c *editor.Contexto, r ReglaCond) string {
 	switch r.Clase {
 	case "formula":
-		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": r.Formula})
+		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": formula.AlEnsenar(r.Formula, region)})
 	case "top", "bottom":
 		clave := "sheet.condLabel." + r.Clase
 		if r.Porcien {
@@ -221,6 +231,13 @@ func etiquetaRegla(c *editor.Contexto, r ReglaCond) string {
 		return c.Traducir("sheet.cond.dup")
 	case "unique":
 		return c.Traducir("sheet.cond.unique")
+	case "above", "below":
+		return c.Traducir("sheet.cond." + r.Clase)
+	case "date":
+		if r.Valor != nil && slices.Contains(periodos, *r.Valor) {
+			return c.Traducir("sheet.period." + *r.Valor)
+		}
+		return c.Traducir("sheet.cond.date")
 	case "dataBar":
 		return c.Traducir("sheet.cond.dataBar")
 	case "colorScale":
@@ -254,52 +271,71 @@ func (lz *Lienzo) formularioCond(c *editor.Contexto, f *formCond, rehacer func()
 	rango := ui.NuevaEntrada("A1:B10").ConPropia(campoCinta)
 	rango.Ancho = anchoCampoRango
 	rango.PonerTexto(f.rango)
-	rango.AlCambiar(func(s string) { f.rango = s })
+	var anadir *editor.BotonPequeno
+	// alDia enciende «Añadir regla» en cuanto lo escrito vale, no al rehacer el panel.
+	alDia := func() {
+		if anadir != nil {
+			_, puede := f.regla()
+			anadir.Inerte = !puede || c.SoloLectura
+			anadir.Refresh()
+		}
+	}
+	rango.AlCambiar(func(s string) { f.rango = s; alDia() })
 	clase := editor.NuevoSelectorCinta(c.Traducir("sheet.ruleType"), anchoSelectorRegla, opciones(c, clasesRegla), f.clase,
 		func(s string) { f.clase = s; rehacer() })
-	filas := append([]fyne.CanvasObject{container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, rango, clase)}, lz.camposCond(c, f)...)
+	filas := append([]fyne.CanvasObject{container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, rango, clase)}, lz.camposCond(c, f, alDia)...)
 
-	anadir := botonPop(c.Traducir("cf.addRule"), false, func() {
+	anadir = botonPop(c.Traducir("cf.addRule"), false, func() {
 		if regla, ok := f.regla(); ok {
 			b, _ := json.Marshal(regla)
 			c.Mandar(CmdCondAnadir, string(b))
 			rehacer()
 		}
 	})
-	_, puede := f.regla()
-	anadir.Inerte = !puede || c.SoloLectura
+	alDia()
 	var izq fyne.CanvasObject = canvas.NewRectangle(color.NRGBA{})
 	if f.usaRelleno() {
-		izq = muestras(rellenosRegla, f.relleno, c.Traducir("group.fill"), func(col string) { f.relleno = col; rehacer() })
+		m := muestras(rellenosRegla, f.relleno, c.Traducir("group.fill"), func(col string) { f.relleno = col; rehacer() })
+		if ui.EsTactil() {
+			filas = append(filas, m) // al lado del botón no caben
+		} else {
+			izq = m
+		}
 	}
 	filas = append(filas, entre(izq, anadir)) // el botón con `ml-auto`
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	return container.New(bordeArriba{}, canvas.NewRectangle(tema.Color("border", v)),
+	return container.New(bordeArriba{}, filetePanel(v),
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, filas...))
 }
 
 // camposCond son los campos propios del tipo de regla elegido.
-func (lz *Lienzo) camposCond(c *editor.Contexto, f *formCond) []fyne.CanvasObject {
+func (lz *Lienzo) camposCond(c *editor.Contexto, f *formCond, alDia func()) []fyne.CanvasObject {
 	switch f.clase {
 	case "cell":
 		op := editor.NuevoSelectorCinta(c.Traducir("common.condition"), anchoSelectorOp, opciones(c, opsRegla), f.op,
 			func(s string) { f.op = s })
 		valor := ui.NuevaEntrada(c.Traducir("common.value")).ConPropia(campoCinta)
 		valor.PonerTexto(f.valor)
-		valor.AlCambiar(func(s string) { f.valor = s })
+		valor.AlCambiar(func(s string) { f.valor = s; alDia() })
 		return []fyne.CanvasObject{container.New(fila{hueco: tema.Espacio(1.5), elastico: 1}, op, valor)}
 	case "formula":
 		fx := ui.NuevaEntrada("=$A1>PROMEDIO($A$1:$A$10)").ConPropia(campoCinta)
 		fx.PonerTexto(f.formula)
-		fx.AlCambiar(func(s string) { f.formula = s })
+		fx.AlCambiar(func(s string) { f.formula = s; alDia() })
 		return []fyne.CanvasObject{fx}
 	case "top", "bottom":
 		n := ui.NuevaEntrada("").ConPropia(campoCinta)
 		n.Ancho = anchoCampoPuesto
 		n.PonerTexto(f.puesto)
-		n.AlCambiar(func(s string) { f.puesto = s })
+		n.AlCambiar(func(s string) { f.puesto = s; alDia() })
 		pct := nuevaCasillaXS(c.Traducir("sheet.mask.percent"), f.porcien, tema.Espacio(1.5), func(si bool) { f.porcien = si })
 		return []fyne.CanvasObject{container.New(ui.Fila{Hueco: tema.Espacio(2)}, n, pct)}
+	case "date":
+		ops := make([]editor.Opcion, len(periodos))
+		for i, p := range periodos {
+			ops[i] = editor.Opcion{Valor: p, Rotulo: c.Traducir("sheet.period." + p)}
+		}
+		return []fyne.CanvasObject{container.New(ui.Fila{}, editor.NuevoSelectorCinta(c.Traducir("sheet.cond.date"), anchoSelectorRegla, ops, f.periodo, func(s string) { f.periodo = s }))}
 	case "dataBar":
 		return []fyne.CanvasObject{muestras(coloresBarra, f.barra, c.Traducir("sheet.barColor"), func(col string) { f.barra = col })}
 	case "colorScale":
@@ -316,7 +352,7 @@ func (lz *Lienzo) camposCond(c *editor.Contexto, f *formCond) []fyne.CanvasObjec
 
 func (f *formCond) usaRelleno() bool {
 	switch f.clase {
-	case "cell", "formula", "top", "bottom", "dup", "unique":
+	case "cell", "formula", "top", "bottom", "dup", "unique", "above", "below", "date":
 		return true
 	}
 	return false
@@ -340,15 +376,17 @@ func (f *formCond) regla() (map[string]any, bool) {
 		if strings.TrimSpace(f.formula) == "" {
 			return nil, false
 		}
-		r["kind"], r["formula"], r["fill"] = f.clase, strings.TrimSpace(f.formula), f.relleno
+		r["kind"], r["formula"], r["fill"] = f.clase, formula.AlGuardar(strings.TrimSpace(f.formula), region), f.relleno
 	case "top", "bottom":
 		n, err := strconv.ParseFloat(strings.TrimSpace(f.puesto), 64)
 		if err != nil || n <= 0 {
 			return nil, false
 		}
 		r["kind"], r["rank"], r["percent"], r["fill"] = f.clase, n, f.porcien, f.relleno
-	case "dup", "unique":
+	case "dup", "unique", "above", "below":
 		r["kind"], r["fill"] = f.clase, f.relleno
+	case "date":
+		r["kind"], r["value"], r["fill"] = f.clase, f.periodo, f.relleno
 	case "dataBar":
 		r["kind"], r["color"] = f.clase, f.barra
 	case "colorScale":
@@ -369,6 +407,15 @@ func muestras(colores []string, actual, rotulo string, elegir func(string)) fyne
 	for i, hex := range colores {
 		col, _ := editor.Hex(hex)
 		objs[i] = nuevaMuestraRegla(col, rotulo+" "+hex, hex == actual, func() { elegir(hex) })
+	}
+	return filaDeMuestras(objs)
+}
+
+// filaDeMuestras las pone en fila; con el dedo miden 44 y van de cinco en cinco, que son las
+// que caben en el panel más estrecho.
+func filaDeMuestras(objs []fyne.CanvasObject) fyne.CanvasObject {
+	if ui.EsTactil() {
+		return container.New(&ui.Rejilla{Hueco: tema.Espacio(1), Fijas: 5}, objs...)
 	}
 	return container.New(ui.Fila{Hueco: tema.Espacio(1)}, objs...)
 }
@@ -433,7 +480,8 @@ func (m *muestraRegla) AccessibilityRole() fyne.AccessibleRole { return fyne.Acc
 
 func (m *muestraRegla) MinSize() fyne.Size {
 	m.ExtendBaseWidget(m)
-	return fyne.NewSize(LadoMuestraRegla, LadoMuestraRegla)
+	lado := ui.SueloTactil(LadoMuestraRegla)
+	return fyne.NewSize(lado, lado)
 }
 
 // inverso es el blanco en `mix-blend-difference` sobre ese color: |255 − c| por canal.
@@ -491,6 +539,9 @@ func (r *muestraReglaRenderer) Refresh() {
 type formValidacion struct {
 	tipo, texto, op, a, b, formula, error string
 	entero, estricta                      bool
+	// origen es de dónde sale la lista (un rango o un nombre), si no se escriben sus valores;
+	// titulo y aviso, el mensaje de entrada.
+	origen, titulo, aviso string
 }
 
 func (lz *Lienzo) botonValidacion(c *editor.Contexto) *editor.BotonCinta {
@@ -530,39 +581,84 @@ func (lz *Lienzo) abrirValidacion(c *editor.Contexto, disparador *editor.BotonCi
 	}
 	filas = append(filas, etiquetado("common.criterion", editor.NuevoSelectorCinta(c.Traducir("common.criterion"),
 		anchoSelectorCriterio, opciones(c, tiposCriterio), f.tipo, func(s string) { f.tipo = s; rehacer() })))
-	filas = append(filas, lz.camposValidacion(c, f, etiquetado, rehacer)...)
+	var aplicar *editor.BotonPequeno
+	seleccion := rangoTexto(lz.Rejilla)
+	alDia := func() {
+		if aplicar != nil {
+			_, puede := lz.cargaValidacion(f, seleccion)
+			aplicar.Inerte = !puede || c.SoloLectura
+			aplicar.Refresh()
+		}
+	}
+	filas = append(filas, lz.camposValidacion(c, f, etiquetado, rehacer, alDia, func() { em.Recolocar() })...)
 	errMsg := ui.NuevaEntrada(c.Traducir("data.validation.invalid")).ConPropia(campoPanel)
 	errMsg.PonerTexto(f.error)
 	errMsg.AlCambiar(func(s string) { f.error = s })
-	estricta := nuevaCasillaXS(c.Traducir("data.validation.reject"), f.estricta, tema.Espacio(1.5), func(si bool) { f.estricta = si })
-	seleccion := rangoTexto(lz.Rejilla)
-	aplicar := botonPop(c.Traducir("data.validation.applyTo", i18n.Vars{"range": seleccion}), false, func() {
-		if carga, ok := f.carga(seleccion); ok {
+	titulo := ui.NuevaEntrada("").ConPropia(campoPanel)
+	titulo.PonerTexto(f.titulo)
+	titulo.AlCambiar(func(s string) { f.titulo = s })
+	aviso := ui.NuevaEntrada("").ConPropia(campoPanel)
+	aviso.PonerTexto(f.aviso)
+	aviso.AlCambiar(func(s string) { f.aviso = s })
+	// Una casilla solo sabe estar marcada o sin marcar: siempre es estricta.
+	estricta := nuevaCasillaXS(c.Traducir("data.validation.reject"), f.estricta || f.tipo == "checkbox", tema.Espacio(1.5), func(si bool) { f.estricta = si })
+	if f.tipo == "checkbox" {
+		estricta.Inerte()
+	}
+	aplicar = botonPop(c.Traducir("data.validation.applyTo", i18n.Vars{"range": seleccion}), false, func() {
+		if carga, ok := lz.cargaValidacion(f, seleccion); ok {
 			b, _ := json.Marshal(carga)
 			c.Mandar(CmdValAnadir, string(b))
 			em.Cerrar()
 		}
 	})
-	_, puede := f.carga(seleccion)
-	aplicar.Inerte = !puede || c.SoloLectura
-	filas = append(filas, etiquetado("data.validation.errorMsg", errMsg), estricta, aplicar)
-	em = abrirEmergente(disparador, panel{ancho: anchoPanelValidacion, hueco: tema.Espacio(1.5), filas: filas}.objeto())
+	alDia()
+	filas = append(filas, etiquetado("sheet.valid.promptTitle", titulo), etiquetado("sheet.valid.prompt", aviso),
+		etiquetado("data.validation.errorMsg", errMsg), estricta, aplicar)
+	em = abrirEmergente(disparador, conTopeVivo(altoPanelLargo, panel{ancho: anchoPanelValidacion, hueco: tema.Espacio(1.5), filas: filas}.objeto()))
 }
 
-// camposValidacion son los del criterio elegido: la lista, la comparación o la fórmula.
-func (lz *Lienzo) camposValidacion(c *editor.Contexto, f *formValidacion, etiquetado func(string, fyne.CanvasObject) fyne.CanvasObject, rehacer func()) []fyne.CanvasObject {
+// camposValidacion son los del criterio elegido: la lista, la comparación o la fórmula. Una
+// casilla no tiene. alDia mira si ya se puede aplicar y recolocar, el alto del panel.
+func (lz *Lienzo) camposValidacion(c *editor.Contexto, f *formValidacion, etiquetado func(string, fyne.CanvasObject) fyne.CanvasObject,
+	rehacer, alDia, recolocar func(),
+) []fyne.CanvasObject {
 	campo := func(ph, valor string, poner func(string)) *ui.Entrada {
 		e := ui.NuevaEntrada(ph).ConPropia(campoPanel)
 		e.PonerTexto(valor)
-		e.AlCambiar(poner)
+		e.AlCambiar(func(s string) { poner(s); alDia() })
 		return e
 	}
 	switch f.tipo {
+	case "checkbox":
+		return nil
 	case "list":
 		area := ui.NuevaAreaTexto(c.Traducir("data.validation.listPlaceholder"))
 		area.PonerTexto(f.texto)
-		area.AlCambiar(func(s string) { f.texto = s })
-		return []fyne.CanvasObject{etiquetado("data.validation.allowedValues", area)}
+		area.AlCambiar(func(s string) { f.texto = s; alDia() })
+		mal := ui.NuevoParrafo(c.Traducir("sheet.valid.badSource"), tema.TextoXS, ui.Normal, "danger-text",
+			tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		columna := container.New(ui.Columna{Hueco: tema.Espacio(0.5)})
+		var origen *ui.Entrada
+		revisar := func() {
+			origen.Invalida = lz.origenMal(f.origen)
+			origen.Refresh()
+			columna.Objects = []fyne.CanvasObject{origen}
+			if origen.Invalida {
+				columna.Objects = append(columna.Objects, mal)
+			}
+			columna.Refresh()
+		}
+		origen = campo("A1:A9", f.origen, func(s string) {
+			antes := lz.origenMal(f.origen)
+			f.origen = s
+			revisar()
+			if antes != origen.Invalida {
+				recolocar()
+			}
+		})
+		revisar()
+		return []fyne.CanvasObject{etiquetado("data.validation.allowedValues", area), etiquetado("sheet.valid.source", columna)}
 	case "formula":
 		return []fyne.CanvasObject{etiquetado("data.validation.formula", campo("=A1>0", f.formula, func(s string) { f.formula = s }))}
 	}
@@ -587,13 +683,66 @@ func (lz *Lienzo) camposValidacion(c *editor.Contexto, f *formValidacion, etique
 	return out
 }
 
+// origenMal dice si el origen escrito para la lista no lleva a un rango.
+func (lz *Lienzo) origenMal(origen string) bool {
+	if strings.TrimSpace(origen) == "" {
+		return false
+	}
+	return !lz.origenRango(origen) && !listaPorFormula(origen)
+}
+
+func (lz *Lienzo) origenRango(origen string) bool {
+	_, codigo := irA(origen, lz.Libro.Hojas(), lz.Libro.Activa(), lz.Libro.Nombres())
+	return codigo == ""
+}
+
+// listaPorFormula dice si el origen es una fórmula que da un rango: `=INDIRECTO(A2)`, la lista
+// que depende de otra.
+func listaPorFormula(origen string) bool {
+	origen = strings.TrimSpace(origen)
+	return strings.HasPrefix(origen, "=") && strings.Contains(origen, "(")
+}
+
+// cargaValidacion es la carga del formulario con lo que hay que mirar en el libro: la lista
+// que sale de un rango o de un nombre. Se guarda su origen en absoluto y con su hoja, y lo que
+// hay ahora en él, que es lo que queda si algún día deja de existir.
+func (lz *Lienzo) cargaValidacion(f *formValidacion, rango string) (map[string]any, bool) {
+	origen := strings.TrimSpace(f.origen)
+	if f.tipo != "list" || origen == "" {
+		return f.carga(rango)
+	}
+	if lz.origenMal(origen) {
+		return nil, false
+	}
+	l := lz.Libro
+	p := map[string]any{"range": rango}
+	f.comunes(p)
+	if !lz.origenRango(origen) {
+		p["formula"] = formula.AlGuardar(origen, region)
+		return p, true
+	}
+	ref := "=" + NormalizarRefNombre(origen, l.Hoja())
+	p["formula"], p["values"] = ref, l.conListaViva(Validacion{Formula: ref}, l.Activa()).Valores
+	return p, true
+}
+
+// comunes pone lo que lleva cualquier criterio: si es estricto y sus mensajes.
+func (f *formValidacion) comunes(p map[string]any) {
+	p["strict"] = f.estricta
+	for campo, texto := range map[string]string{"error": f.error, "promptTitle": f.titulo, "prompt": f.aviso} {
+		if t := strings.TrimSpace(texto); t != "" {
+			p[campo] = t
+		}
+	}
+}
+
 // carga es el `payload` de `apply`, o false si el criterio no vale (`canApply`).
 func (f *formValidacion) carga(rango string) (map[string]any, bool) {
-	p := map[string]any{"range": rango, "strict": f.estricta}
-	if e := strings.TrimSpace(f.error); e != "" {
-		p["error"] = e
-	}
+	p := map[string]any{"range": rango}
+	f.comunes(p)
 	switch f.tipo {
+	case "checkbox":
+		p["type"], p["strict"] = "checkbox", true
 	case "list":
 		vs := valoresValidacion(f.texto)
 		if len(vs) == 0 {
@@ -604,7 +753,7 @@ func (f *formValidacion) carga(rango string) (map[string]any, bool) {
 		if strings.TrimSpace(f.formula) == "" {
 			return nil, false
 		}
-		p["type"], p["formula"] = "formula", strings.TrimSpace(f.formula)
+		p["type"], p["formula"] = "formula", formula.AlGuardar(strings.TrimSpace(f.formula), region)
 	default:
 		dos := f.op == "between" || f.op == "notBetween"
 		if _, ok := operando(f.tipo, f.a); !ok {
@@ -628,9 +777,14 @@ func (f *formValidacion) carga(rango string) (map[string]any, bool) {
 func etiquetaValidacion(c *editor.Contexto, v Validacion) string {
 	switch v.Tipo {
 	case "", "list":
+		if v.Formula != "" {
+			return strings.TrimPrefix(formula.AlEnsenar(v.Formula, region), "=")
+		}
 		return strings.Join(v.Valores, ", ")
+	case "checkbox":
+		return c.Traducir("sheet.checkbox")
 	case "formula":
-		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": v.Formula})
+		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": formula.AlEnsenar(v.Formula, region)})
 	}
 	op := map[string]string{"eq": "=", "ne": "≠", "gt": ">", "lt": "<", "ge": "≥", "le": "≤"}[v.Op]
 	operandos := v.A
@@ -665,6 +819,23 @@ func topeAlto(alto float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return desplazable(o, fyne.NewSize(o.MinSize().Width, min(o.MinSize().Height, alto)))
 }
 
+// conTopeVivo es topeAlto para un panel que cambia de alto sin cerrarse.
+func conTopeVivo(alto float32, o fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(topeVivo{alto, o}, desplazable(o, fyne.Size{}))
+}
+
+type topeVivo struct {
+	alto   float32
+	dentro fyne.CanvasObject
+}
+
+func (t topeVivo) MinSize([]fyne.CanvasObject) fyne.Size {
+	m := t.dentro.MinSize()
+	return fyne.NewSize(m.Width, min(m.Height, t.alto))
+}
+
+func (topeVivo) Layout(objs []fyne.CanvasObject, t fyne.Size) { objs[0].Resize(t) }
+
 // desplazable es un `overflow-auto` de esa medida mínima.
 func desplazable(o fyne.CanvasObject, medida fyne.Size) fyne.CanvasObject {
 	d := container.NewVScroll(o)
@@ -689,38 +860,39 @@ func (bordeArriba) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Resize(fyne.NewSize(t.Width, t.Height-d))
 }
 
-// recuadro es `border-border rounded-sm border p-1.5`: una caja con borde y su relleno.
+// filetePanel es la línea `border-border border-t` (o `border-b`) que separa dos bloques
+// DENTRO de un panel de la cinta. El panel es `ui.MostrarEmergente` —`POPOVER_SHELL`—, de
+// `menu-surface`, y la línea es el `rgba` de tinta sobre ese fondo. `tema.Color` la da
+// sobre `surface`: en claro los dos son blancos, pero en oscuro el panel es
+// `surface-raised` y en el traslúcido casi blanco, y la línea salía de otro gris.
+func filetePanel(v tema.Variante) *canvas.Rectangle {
+	return canvas.NewRectangle(ui.BordeSobre("border", "menu-surface", v))
+}
+
+// recuadro es `border-border rounded-sm border p-1.5` SIN fondo, dentro de un panel de la
+// cinta: lo que se ve por dentro es el panel, `menu-surface`, y el borde va sobre él. Era
+// una caja de `surface`, que en oscuro sacaba un rectángulo más hondo que el panel, y
+// luego una del color del panel, porque el trazo de entonces se repartía en dos filas a
+// media fuerza a escala 1. Es la caja hueca de ui (ConTrazo), nítida a ×1 y a ×2.
 func recuadro(dentro fyne.CanvasObject) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	c := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioSM)
-	return container.New(recuadroLayout{c}, append(c.Objetos(), dentro)...)
+	c := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioSM).ConTrazo()
+	return ui.DentroDeCaja(c, margenRecuadro(), dentro)
 }
 
-type recuadroLayout struct{ c *ui.Caja }
-
-func (l recuadroLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	d := 2 * (tema.Borde + tema.Espacio(1.5))
-	return fyne.NewSize(m.Width+d, m.Height+d)
+// recuadroCon es el recuadro sobre el fondo `fondo`: el `bg-surface` de la lista de
+// elementos de la tabla dinámica (PivotModal.tsx), que sí lo lleva.
+func recuadroCon(fondo string, dentro fyne.CanvasObject) fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	c := ui.NuevaCaja(tema.Color(fondo, v), tema.Color("border", v), tema.RadioSM)
+	return ui.DentroDeCaja(c, margenRecuadro(), dentro)
 }
 
-func (l recuadroLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	l.c.Redimensionar(t)
+// margenRecuadro es el borde y el `p-1.5` del recuadro: donde empieza lo de dentro.
+func margenRecuadro() ui.Margen {
 	d := tema.Borde + tema.Espacio(1.5)
-	dentro := objs[len(objs)-1]
-	dentro.Move(fyne.NewPos(d, d))
-	dentro.Resize(fyne.NewSize(t.Width-2*d, t.Height-2*d))
+	return ui.MargenXY(d, d)
 }
-
-// cajaDe convierte una ui.Caja en un objeto que se puede meter en un contenedor.
-func cajaDe(c *ui.Caja) fyne.CanvasObject {
-	return container.New(cajaLayout{c}, c.Objetos()...)
-}
-
-type cajaLayout struct{ c *ui.Caja }
-
-func (l cajaLayout) MinSize([]fyne.CanvasObject) fyne.Size     { return fyne.NewSize(0, 0) }
-func (l cajaLayout) Layout(_ []fyne.CanvasObject, t fyne.Size) { l.c.Redimensionar(t) }
 
 // fila es `flex items-center gap-*` con UN hijo en `flex-1` (o en `justify-between`,
 // con el elástico vacío entre los dos lados): los demás a su ancho mínimo, centrados en

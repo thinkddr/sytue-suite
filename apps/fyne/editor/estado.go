@@ -60,6 +60,8 @@ type BarraEstado struct {
 	// palabras es la cifra de Docus, que se pulsa para abrir el recuento (el `<button>`
 	// de las palabras de StatusBar.tsx).
 	palabras *ui.Enlace
+	// objetivo es lo que se lleva del objetivo de palabras de este documento, si lo tiene.
+	objetivo *ui.BarraProgreso
 	// idioma es el `<select>` del idioma del documento: su nombre, que abre la lista.
 	idioma     *ui.Enlace
 	menuIdioma *ui.Menu
@@ -102,6 +104,7 @@ func NuevaBarraEstado(ctx *Contexto) *BarraEstado {
 	b.ponerPorciento()
 	b.palabras = ui.NuevoEnlace("", tema.TextoXS, ui.Normal, "text-muted", b.abrirRecuento)
 	b.palabras.Boton, b.palabras.Liso = true, true
+	b.objetivo = ui.NuevaBarraProgreso(ctx.Traducir("goal.title"), 0)
 	b.idioma = ui.NuevoEnlace("", tema.TextoXS, ui.Normal, "text-muted", b.abrirIdiomas)
 	b.idioma.Boton, b.idioma.Liso = true, true
 	if ctx.Tipo == Documento {
@@ -202,6 +205,7 @@ func (b *BarraEstado) CreateRenderer() fyne.WidgetRenderer {
 		fondo:    canvas.NewRectangle(tema.Color("surface", v)),
 		linea:    canvas.NewRectangle(tema.Color("border", v)),
 		posicion: ui.Texto("", tema.TextoXS, ui.Normal, tinta),
+		hecho:    ui.Texto("", tema.TextoXS, ui.Normal, tinta),
 	}
 	r.poner(v)
 	return r
@@ -211,13 +215,14 @@ type estadoRenderer struct {
 	b            *BarraEstado
 	fondo, linea *canvas.Rectangle
 	posicion     *canvas.Text
+	hecho        *canvas.Text // el «42 %» del objetivo de palabras; vacío sin él
 }
 
 func (r *estadoRenderer) MinSize() fyne.Size { return r.b.MinSize() }
 
 func (r *estadoRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
-		r.fondo, r.linea, r.posicion, r.b.palabras, r.b.idioma,
+		r.fondo, r.linea, r.posicion, r.b.palabras, r.b.objetivo, r.hecho, r.b.idioma,
 		r.b.ajustar, r.b.menos, r.b.deslizador, r.b.porciento, r.b.mas,
 	}
 }
@@ -238,6 +243,12 @@ func (r *estadoRenderer) poner(v tema.Variante) {
 		}
 	}
 	r.b.palabras.Nombre = r.b.palabras.Texto
+	r.hecho.Text = ""
+	if o := ObjetivoDe(c.Documento); c.Tipo == Documento && c.Documento != "" && o > 0 {
+		r.b.objetivo.Fraccion = min(float64(palabras)/float64(o), 1)
+		r.hecho.Text = strconv.Itoa(min(palabras*100/o, 100)) + " %"
+	}
+	r.hecho.Color = tema.Color("text-muted", v)
 	r.b.idioma.Texto = ""
 	if _, ok := r.b.lienzoConIdioma(); ok {
 		idioma, editable := r.b.idiomaActual()
@@ -272,6 +283,19 @@ func (r *estadoRenderer) Layout(t fyne.Size) {
 		x += p.Width + HuecoEstado
 	} else {
 		r.b.palabras.Hide()
+	}
+	if r.hecho.Text != "" { // pegado a las palabras: `w-12`, `gap-1.5`
+		x += tema.Espacio(1.5) - HuecoEstado
+		r.b.objetivo.Move(fyne.NewPos(x, tema.Borde+(alto-ui.AltoBarraProgreso)/2))
+		r.b.objetivo.Resize(fyne.NewSize(tema.Espacio(12), ui.AltoBarraProgreso))
+		x += tema.Espacio(12) + tema.Espacio(1.5)
+		ui.ColocarTexto(r.hecho, tema.TextoXS, x, centroTexto)
+		x += ui.Medir(r.hecho.Text, tema.TextoXS, ui.Normal).Width + HuecoEstado
+		r.b.objetivo.Show()
+		r.hecho.Show()
+	} else {
+		r.b.objetivo.Hide()
+		r.hecho.Hide()
 	}
 	// Fuera por debajo de `sm`, como el `max-sm:hidden` del `<select>` de la web: la barra
 	// no envuelve y en un teléfono el idioma se montaba sobre el zoom.

@@ -250,6 +250,7 @@ export default function TableBrowser({
                       <EmptyState
                         tone="error"
                         title={t('db.rowsFail.title')}
+                        headingLevel={2}
                         description={t('db.rowsFail.desc')}
                         action={
                           <Button
@@ -269,7 +270,7 @@ export default function TableBrowser({
                         <Table
                           columns={dataColumns}
                           rows={rows.rows}
-                          rowKey={(r, i) => cellToString(r[rows.columns[0] ?? 'id']) || `row-${i}`}
+                          rowKey={(_, i) => `row-${i}`}
                           caption={t('db.rows.caption', { table: active.name })}
                           emptyContent={t('db.rows.empty')}
                         />

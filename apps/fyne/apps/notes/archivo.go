@@ -4,7 +4,9 @@
 package notes
 
 import (
+	"errors"
 	"image/color"
+	"slices"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -55,6 +57,9 @@ type Fijadas struct {
 	Fase  Fase
 
 	AlAbrir func(api.NoteHit)
+	// AlDesfijar le quita la chincheta sin abrirla, donde PuedeEscribir lo permite.
+	AlDesfijar    func(api.NoteHit)
+	PuedeEscribir func(cuaderno string) bool
 	// AlReintentar vuelve a pedirlas cuando no han llegado (el «Reintentar» del fallo).
 	AlReintentar func()
 	// ColorDe es el color del cuaderno de cada nota, para su punto (filaHit).
@@ -69,7 +74,12 @@ func (f *Fijadas) Objeto(v tema.Variante) fyne.CanvasObject {
 	}
 	filas := make([]fyne.CanvasObject, 0, len(f.Notas))
 	for _, h := range f.Notas {
-		filas = append(filas, filaHit(h, "", f.AlAbrir, f.ColorDe, v))
+		fila := filaHit(h, "", f.AlAbrir, f.ColorDe, v)
+		if f.AlDesfijar != nil && f.PuedeEscribir != nil && f.PuedeEscribir(h.NotebookID) {
+			soltar := enVozBaja(ui.NuevoBotonIcono(iconos.Chincheta, f.tr.T("note.unpin", nil), func() { f.AlDesfijar(h) }))
+			fila = container.New(&filaElastica{hueco: tema.Espacio(1)}, fila, soltar)
+		}
+		filas = append(filas, fila)
 	}
 	return paginaDe(f.tr.T("focus.pinned", nil), nil, filasDePagina(filas...), v)
 }
@@ -101,8 +111,9 @@ func (a *Archivo) Objeto(v tema.Variante) fyne.CanvasObject {
 		nombre := NuevaOpcion(c.Titulo, lineaTok(c.Titulo, tema.TextoBase, ui.Normal, "text", v),
 			func() { llamar1(a.AlAbrir, c) })
 		filaDePagina(nombre).Radio = tema.RadioSM
+		nombre.Fila = true // la fila ya mide 44 con el dedo por «Desarchivar»
 		fila := []fyne.CanvasObject{
-			celdaFila(Glifo(CuadernoD, 14, "text-subtle", v)),
+			celdaFila(Glifo(CuadernoD, GlifoLista, "text-subtle", v)),
 			nombre,
 			lineaTok(strconv.Itoa(c.Notas), tema.TextoXS, ui.Normal, "text-subtle", v),
 		}
@@ -217,11 +228,88 @@ func (p *Pantalla) archivar(c Cuaderno, si bool) {
 	if si {
 		clave = "archive.done"
 	}
-	p.avisar(ui.AvisoExito, p.tr.T(clave, nil), "")
 	p.enHilo(func() {
-		if si && p.activo.ID == c.ID {
+		eraElAbierto := si && p.activo.ID == c.ID
+		if eraElAbierto {
 			p.activo, p.notas, p.lienzo.Seleccionada = Cuaderno{}, nil, ""
 		}
+		// Deshacer es lo contrario; si el archivado era el que se tenía abierto, se vuelve a él.
+		p.avisarConAccion(p.tr.T(clave, nil), "history.undo", func() {
+			p.iniciar(func() {
+				p.archivar(c, !si)
+				if eraElAbierto {
+					p.enHilo(func() { p.reabrir(c.ID) })
+				}
+			})
+		})
 	})
 	p.cargarCuadernos()
+}
+
+// reabrir vuelve al cuaderno si está en el árbol: si no se ha podido devolver, no.
+func (p *Pantalla) reabrir(id string) {
+	for _, c := range enArbol(p.cuadernos) {
+		if c.ID == id {
+			p.abrirCuaderno(c)
+		}
+	}
+}
+
+// desfijar quita la chincheta de una nota desde «Fijadas». El resultado solo trae un resumen:
+// se lee la nota entera antes de guardarla. La fila se va ya, y vuelve si falla. Fuera del hilo.
+func (p *Pantalla) desfijar(h api.NoteHit, fijada bool) {
+	var antes []api.NoteHit
+	p.enHiloEsperar(func() {
+		antes = p.fijadas.Notas
+		if !fijada {
+			p.fijadas.poner(slices.DeleteFunc(slices.Clone(antes), func(x api.NoteHit) bool { return x.ID == h.ID }))
+			p.Repintar()
+		}
+	})
+	err := p.fijarEntera(h, fijada)
+	p.enHilo(func() {
+		if err != nil {
+			p.fijadas.poner(antes)
+			p.fallo("note.saveFailed", err)
+			p.Repintar()
+			return
+		}
+		if fijada {
+			p.iniciar(p.cargarFijadas) // vuelve a su sitio de la lista
+			return
+		}
+		p.avisarConAccion(p.tr.T("pinned.removed", nil), "history.undo", func() { p.iniciar(func() { p.desfijar(h, true) }) })
+	})
+}
+
+// errNotaSeFue: alguien la ha movido o la ha eliminado desde que se pidió la lista.
+var errNotaSeFue = errors.New("notes: la nota ya no está en su cuaderno")
+
+func (p *Pantalla) fijarEntera(h api.NoteHit, fijada bool) error {
+	ctx, cancelar := p.ctx()
+	defer cancelar()
+	notas, err := p.svc.ListNotes(ctx, h.NotebookID)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(notas, func(n api.Note) bool { return n.ID == h.ID })
+	if i < 0 {
+		return errNotaSeFue
+	}
+	_, err = p.svc.UpdateNote(ctx, h.ID, h.NotebookID, Parche{Fijada: &fijada}.sobre(notas[i]).Input())
+	return err
+}
+
+// puedeEscribirEn dice si se puede cambiar una nota de ese cuaderno sin abrirlo.
+func (p *Pantalla) puedeEscribirEn(id string) bool {
+	i := slices.IndexFunc(p.cuadernos, func(c Cuaderno) bool { return c.ID == id })
+	return p.svc != nil && p.hayRed() && i >= 0 && !p.cuadernos[i].Crudo.ReadOnly
+}
+
+func (f *Fijadas) poner(notas []api.NoteHit) {
+	f.Notas = notas
+	f.Fase = Exito
+	if len(notas) == 0 {
+		f.Fase = Vacia
+	}
 }

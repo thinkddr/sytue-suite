@@ -255,9 +255,9 @@ func (s *Store) MergeIdentity(ctx context.Context, sourceID, targetID string) (m
 			return err
 		}
 		const sqlMembers = `
-			INSERT INTO memberships (org_id, user_id, role)
+			INSERT INTO memberships (org_id, user_id, role, suspended_at)
 			SELECT $2, ms.user_id,
-			       CASE WHEN ms.role = 'owner' THEN 'admin' ELSE ms.role END
+			       CASE WHEN ms.role = 'owner' THEN 'admin' ELSE ms.role END, ms.suspended_at
 			FROM memberships ms
 			WHERE ms.org_id = $1
 			ON CONFLICT (org_id, user_id) DO NOTHING`

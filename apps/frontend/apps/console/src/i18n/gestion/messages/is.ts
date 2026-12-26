@@ -116,6 +116,8 @@ export const is: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'síðasti stjórnandi stofnunarinnar',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms staðfesti það ekki; engu var breytt, reyndu aftur þegar Rooms er komið aftur',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue lokaði á þennan aðgang; aðeins Sytue getur opnað hann aftur',
   'gestion.lote.codigo.error': 'óvænt villa; reyndu aftur',
   'gestion.lote.seleccionarVisibles': 'Velja allt sýnilegt ({count})',
   'gestion.lote.recortado':

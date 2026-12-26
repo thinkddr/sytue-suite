@@ -65,6 +65,9 @@ var ErrNoEsta = errors.New("videoteca: ese vídeo no está en la videoteca")
 // ErrSinFichero: el vídeo sigue en el índice pero su fichero ya no está donde estaba.
 var ErrSinFichero = errors.New("videoteca: el fichero del vídeo ya no está")
 
+// ErrCerrada: la videoteca ya se cerró y no pone en marcha conversiones nuevas.
+var ErrCerrada = errors.New("videoteca: está cerrada")
+
 // EsVideo dice si un nombre de fichero tiene extensión de vídeo.
 func EsVideo(nombre string) bool {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(nombre)), ".")
@@ -136,7 +139,8 @@ type Opciones struct {
 	Fotograma func(ctx context.Context, ruta string, en time.Duration) ([]byte, error)
 }
 
-// Videoteca es la biblioteca abierta. Es segura para varias rutinas.
+// Videoteca es la biblioteca abierta. Es segura para varias rutinas. Trabaja también en
+// segundo plano (convierte, saca pósters): Cerrar lo para y espera a que acabe.
 type Videoteca struct {
 	o Opciones
 
@@ -147,6 +151,15 @@ type Videoteca struct {
 	posters  map[string]bool
 	// medidos son los que ya se intentaron medir en esta sesión (aunque fallara).
 	medidos map[string]bool
+
+	// fondo es el contexto del trabajo en segundo plano, que vive lo que la videoteca:
+	// Cerrar lo cancela (parar), marca cerrada y espera a las rutinas. Con cerrada no se
+	// arranca ninguna más; se mira con v.mu tomado, así que ninguna se suma después de
+	// que Cerrar empiece a esperar.
+	fondo   context.Context //nolint:containedctx // vive lo que la videoteca; Cerrar lo cancela
+	parar   context.CancelFunc
+	rutinas sync.WaitGroup
+	cerrada bool
 }
 
 type trabajo struct {
@@ -162,7 +175,8 @@ type trabajo struct {
 // Lo que aparece en ella lo recoge la videoteca como suyo.
 func CarpetaEn(datos string) string { return filepath.Join(datos, "Vídeos") }
 
-// Abrir abre (o crea) la videoteca y recoge los vídeos nuevos de la carpeta.
+// Abrir abre (o crea) la videoteca y recoge los vídeos nuevos de la carpeta. Quien la
+// abre la cierra (Cerrar): hasta entonces sigue trabajando en segundo plano.
 func Abrir(o Opciones) (*Videoteca, error) {
 	if o.Carpeta == "" || o.Datos == "" || o.Cache == "" {
 		return nil, errors.New("videoteca: faltan carpetas")
@@ -185,16 +199,42 @@ func Abrir(o Opciones) (*Videoteca, error) {
 	if err := v.Recoger(); err != nil {
 		return nil, err
 	}
-	go v.convertidor()
+	v.fondo, v.parar = context.WithCancel(context.Background())
+	v.enFondo(v.convertidor)
 	// Los pósters que falten (lo recogido de la carpeta), de uno en uno y sin prisa.
-	go func() {
+	v.enFondo(func() {
 		for _, e := range v.Lista() {
+			if v.fondo.Err() != nil {
+				return
+			}
 			if e.Poster == "" {
 				v.posterPorDefecto(e.ID)
 			}
 		}
-	}()
+	})
 	return v, nil
+}
+
+// enFondo arranca f en segundo plano, contada para Cerrar. Con la videoteca cerrada no
+// la arranca.
+func (v *Videoteca) enFondo(f func()) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !v.cerrada {
+		v.rutinas.Go(f)
+	}
+}
+
+// Cerrar para el trabajo en segundo plano (la conversión en curso, los pósters que
+// faltan) y espera a que acabe: al volver, la videoteca ya no escribe nada en sus
+// carpetas por su cuenta. Lo que se consulte después se sigue contestando, pero no se
+// pone a convertir nada (ErrCerrada). Se puede llamar más de una vez.
+func (v *Videoteca) Cerrar() {
+	v.mu.Lock()
+	v.cerrada = true
+	v.mu.Unlock()
+	v.parar()
+	v.rutinas.Wait()
 }
 
 func (v *Videoteca) rutaIndice() string { return filepath.Join(v.o.Datos, "videoteca.json") }
@@ -355,7 +395,7 @@ func (v *Videoteca) alta(ctx context.Context, ruta string, copiar bool) (Entrada
 	if err != nil {
 		return Entrada{}, err
 	}
-	go v.posterPorDefecto(x.ID) //nolint:gosec,contextcheck // G118: el póster va aparte y con su propio plazo; el alta ya ha terminado
+	v.enFondo(func() { v.posterPorDefecto(x.ID) }) //nolint:contextcheck // el póster va aparte, con el plazo de la videoteca (Cerrar lo para): el alta ya ha terminado
 	return x, nil
 }
 
@@ -569,6 +609,11 @@ func (v *Videoteca) PosterDeFotograma(ctx context.Context, id string, en time.Du
 	if err != nil {
 		return Entrada{}, err
 	}
+	// Un descodificador que no mira ctx devuelve el fotograma aunque ya no se quiera (se
+	// cerró la videoteca, se acabó el plazo): entonces no se pone.
+	if err := ctx.Err(); err != nil {
+		return Entrada{}, err
+	}
 	return v.PonerPoster(id, jpg, "jpg")
 }
 
@@ -579,10 +624,11 @@ func (v *Videoteca) PonerFotograma(id string, jpg []byte) (Entrada, error) {
 }
 
 // posterPorDefecto saca un póster al dar de alta un vídeo, si hay ffmpeg y no tiene.
+// Corre en segundo plano (enFondo), con el plazo de la videoteca.
 func (v *Videoteca) posterPorDefecto(id string) {
 	v.mu.Lock()
 	e, ok := v.entradas[id]
-	if !ok || e.Poster != "" || v.posters[id] {
+	if !ok || e.Poster != "" || v.posters[id] || v.cerrada {
 		v.mu.Unlock()
 		return
 	}
@@ -591,12 +637,13 @@ func (v *Videoteca) posterPorDefecto(id string) {
 	ruta := e.Ruta
 	v.mu.Unlock()
 	en := min(time.Second, dur/2)
-	ctx, fin := context.WithTimeout(context.Background(), time.Minute)
+	ctx, fin := context.WithTimeout(v.fondo, time.Minute)
 	defer fin()
-	if _, err := v.PosterDeFotograma(ctx, id, en); err == nil {
+	if _, err := v.PosterDeFotograma(ctx, id, en); err == nil || v.fondo.Err() != nil {
 		return
 	}
-	// Sin ffmpeg ni descodificador que lo lea: la miniatura que ya hizo el sistema.
+	// Sin ffmpeg ni descodificador que lo lea (o sin acabar en su plazo): la miniatura que
+	// ya hizo el sistema. Cerrada la videoteca, ni eso.
 	if img, ext, err := MiniaturaDelSistema(ctx, ruta); err == nil {
 		_, _ = v.PonerPoster(id, img, ext)
 	}
@@ -747,6 +794,9 @@ func (v *Videoteca) visionado(id string, preparar bool) Estado {
 	if !preparar {
 		return Estado{}
 	}
+	if v.cerrada {
+		return Estado{Fallo: ErrCerrada}
+	}
 	v.trabajos[id] = &trabajo{enCurso: true}
 	select {
 	case v.cola <- id:
@@ -767,10 +817,18 @@ func (v *Videoteca) Reintentar(id string) {
 }
 
 // convertidor hace las conversiones de la cola de una en una: el equipo es uno y así la
-// primera acaba antes.
+// primera acaba antes. Acaba al cerrar la videoteca.
 func (v *Videoteca) convertidor() {
-	for id := range v.cola {
-		v.convertir(id)
+	for {
+		select {
+		case <-v.fondo.Done():
+			return
+		case id := <-v.cola:
+			if v.fondo.Err() != nil {
+				return
+			}
+			v.convertir(id)
+		}
 	}
 }
 
@@ -782,7 +840,7 @@ func (v *Videoteca) convertir(id string) {
 		v.mu.Unlock()
 		return
 	}
-	ctx, cancelar := context.WithCancel(context.Background())
+	ctx, cancelar := context.WithCancel(v.fondo)
 	t.cancelar = cancelar
 	entrada, salida, total := e.Ruta, v.rutaVisionado(e), time.Duration(e.DuracionMS)*time.Millisecond
 	v.mu.Unlock()
@@ -812,7 +870,7 @@ func (v *Videoteca) convertir(id string) {
 	}
 	v.mu.Unlock()
 	v.avisar(id)
-	go v.posterPorDefecto(id)
+	v.enFondo(func() { v.posterPorDefecto(id) })
 }
 
 // ---- api.CastData ----

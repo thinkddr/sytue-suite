@@ -43,8 +43,11 @@ type Cinta struct {
 	envolturaArchivo *fyne.Container
 	tiras            []*PestanaCinta
 	tira             *ui.DesplazaLado
-	cuerpo           fyne.CanvasObject
-	banda            *ui.DesplazaLado
+	// avisoTira es la tira con su aviso de que sigue (ui.ConFundidos): el difuminado de
+	// cada lado que esconde pestañas y, con puntero, la flecha que la corre.
+	avisoTira *fyne.Container
+	cuerpo    fyne.CanvasObject
+	banda     *ui.DesplazaLado
 
 	// «Más»: su botón, el separador que lo antecede y la banda desplegada, si lo está.
 	mas        *ChipCinta
@@ -66,6 +69,7 @@ func NuevaCinta(ctx *Contexto, r *Registro) *Cinta {
 	c.envolturaArchivo = container.New(ui.Margen{Arr: margen, Abj: margen}, c.archivo)
 	c.archivo.ancla = c.envolturaArchivo
 	c.tira = ui.NuevoDesplazaLado(container.NewWithoutLayout(), 0, nil)
+	c.avisoTira = ui.ConFundidos(c.tira, c.tira, "bg-subtle")
 	c.banda = ui.NuevoDesplazaLado(container.NewWithoutLayout(), 0, nil)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c.sepMas = canvas.NewRectangle(tema.Color("border", v))
@@ -170,9 +174,11 @@ func (c *Cinta) reconstruir() {
 	}
 }
 
-// mostrarPestana desliza la tira para que esa pestaña se vea entera.
+// mostrarPestana desliza la tira para que esa pestaña se vea entera, y fuera del
+// difuminado del lado por el que la tira sigue: debajo, con su flecha encima, no se leía.
+// En los extremos de la tira no hay difuminado y Mostrar no pasa de ellos.
 func (c *Cinta) mostrarPestana(p *PestanaCinta) {
-	c.tira.Mostrar(p.Position().X, p.Size().Width)
+	c.tira.Mostrar(p.Position().X-ui.AnchoDifuminado, p.Size().Width+2*ui.AnchoDifuminado)
 }
 
 // mostrarControl desliza la banda hasta el control enfocado con el tabulador.
@@ -320,7 +326,7 @@ func (r *cintaRenderer) MinSize() fyne.Size { return r.c.MinSize() }
 
 func (r *cintaRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
-		r.fondo, r.fondoTira, r.lineaT, r.lineaB, r.c.envolturaArchivo, r.c.tira,
+		r.fondo, r.fondoTira, r.lineaT, r.lineaB, r.c.envolturaArchivo, r.c.avisoTira,
 		r.c.banda, r.c.sepMas, r.c.mas, r.c.selector,
 	}
 }
@@ -337,6 +343,7 @@ func (r *cintaRenderer) Layout(t fyne.Size) {
 	c.selector.Hide()
 	c.restaurarArchivo()
 	c.tira.Show()
+	c.avisoTira.Show()
 	r.fondoTira.Show()
 	r.lineaT.Show()
 	tira := AltoDeTira()
@@ -360,8 +367,8 @@ func (r *cintaRenderer) Layout(t fyne.Size) {
 	c.envolturaArchivo.Move(fyne.NewPos(MargenTira, 0))
 	c.envolturaArchivo.Resize(fyne.NewSize(ma.Width, tira-tema.Borde))
 	x := MargenTira + ma.Width + HuecoTira
-	c.tira.Move(fyne.NewPos(x, 0))
-	c.tira.Resize(fyne.NewSize(max(fin-x, 0), tira-tema.Borde))
+	c.avisoTira.Move(fyne.NewPos(x, 0))
+	c.avisoTira.Resize(fyne.NewSize(max(fin-x, 0), tira-tema.Borde))
 	// Tras reconstruir, las pestañas son otras y aún no están colocadas: se colocan antes de
 	// llevar la activa a la vista (un Resize al mismo tamaño no recoloca nada).
 	c.tira.Refresh()

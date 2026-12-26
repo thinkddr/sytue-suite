@@ -75,7 +75,9 @@ const fotosVisor = datos.items.map((f) => ({ ...f, grande: img(f.id, 'grande') }
     <div class="mx-auto w-full max-w-7xl px-4 py-6">
       <header class="mb-6">
         <h1 class="text-2xl font-semibold">{datos.album.title}</h1>
-        <p class="text-text-muted text-sm">{t('public.count', { count: datos.album.count })}</p>
+        <p class="text-text-muted text-sm">
+          {t('gallery.photoCount', { count: datos.album.count })}
+        </p>
       </header>
       {/* Las mismas filas justificadas que la galería (`.filas`, en app.css): la
           rejilla de antes daba a cada foto su proporción dentro de una celda, y

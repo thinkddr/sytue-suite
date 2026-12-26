@@ -22,6 +22,7 @@ import (
 
 	"github.com/emersion/go-ical"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 )
 
@@ -102,6 +103,15 @@ func decodificarInvitacion(datos []byte) (Invitacion, error) {
 	if p := ev.Props.Get(ical.PropOrganizer); p != nil {
 		inv.Organizador = direccionCal(p.Value)
 		inv.NombreOrganizador = p.Params.Get(ical.ParamCommonName)
+	}
+	// Outlook escribe la zona con su nombre de Windows, que go-ical no conoce: la tarjeta
+	// salía sin hora. Solo para leerla: ICS se queda como llegó.
+	for _, n := range []string{ical.PropDateTimeStart, ical.PropDateTimeEnd} {
+		if p := ev.Props.Get(n); p != nil {
+			if iana, ok := event.ZonaDeWindows(p.Params.Get(ical.ParamTimezoneID)); ok {
+				p.Params.Set(ical.ParamTimezoneID, iana)
+			}
+		}
 	}
 	e := &ical.Event{Component: ev}
 	if p := ev.Props.Get(ical.PropDateTimeStart); p != nil {

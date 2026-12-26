@@ -26,8 +26,10 @@ export const POST: APIRoute = async (ctx) => {
     return json({ error: 'invalid_body' }, 400);
   }
 
-  const limit = Number(body.spend_limit_eur);
-  if (!Number.isFinite(limit) || limit < 0) return json({ error: 'invalid_spend_limit' }, 400);
+  // `null` quita el tope, igual que en la API.
+  const limit = body.spend_limit_eur === null ? null : Number(body.spend_limit_eur);
+  if (limit !== null && (!Number.isFinite(limit) || limit < 0))
+    return json({ error: 'invalid_spend_limit' }, 400);
 
   try {
     const live = await setSpendLimit(session, limit);

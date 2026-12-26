@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { funcs } from './logical.js';
 import { Engine } from '../engine.js';
-import { ERR, isError, type CellValue } from '../values.js';
+import { ERR, isError, type CellValue, VACIA } from '../values.js';
 import type { Arg, FnCtx } from '../registry.js';
 
 // Ninguna función lógica usa el ctx; basta un ctx mínimo válido.
@@ -50,9 +50,9 @@ test('IF: rama tomada y valor por defecto', () => {
   expect(call('IF', [arg(false), arg(1)])).toBe(false); // sin «si no» → FALSE
   expect(call('IF', [arg(0), arg('a'), arg('b')])).toBe('b'); // 0 → falso
   expect(call('IF', [arg('TRUE'), arg('sí'), arg('no')])).toBe('sí'); // texto → bool
-  // Convención blank≈"" (núcleo, decisión #4): cadena vacía → FALSE. Excel daría
-  // #VALUE! con "" LITERAL, pero aquí "" es indistinguible de celda en blanco.
-  expect(call('IF', [arg(''), arg('a'), arg('b')])).toBe('b');
+  // Un texto vacío no es una condición; una celda vacía, sí: es falsa.
+  expect(call('IF', [arg(''), arg('a'), arg('b')])).toBe(ERR.VALUE);
+  expect(call('IF', [{ ...arg(''), valor: () => VACIA }, arg('a'), arg('b')])).toBe('b');
 });
 
 test('IF: es perezoso (la rama no tomada no se evalúa)', () => {

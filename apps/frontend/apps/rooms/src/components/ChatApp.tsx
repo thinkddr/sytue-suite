@@ -8,7 +8,21 @@
 import type { ButtonHTMLAttributes, ComponentChildren, JSX } from 'preact';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
-import { nombreDeOrganizacion, SytueShell, useAtajosDeApp } from '@sytue/shell';
+import {
+  anunciarEstado,
+  AvisoDeSesion,
+  decidirEstado,
+  EVENTO_ESTADO,
+  guardarEstado,
+  leerEstado,
+  nombreDeOrganizacion,
+  pideCrear,
+  recortarEstado,
+  SytueShell,
+  useAtajosDeApp,
+  type CambioDeEstado,
+  type EstadoAnunciado,
+} from '@sytue/shell';
 import { useConnectivity } from '@sytue/offline/preact';
 import {
   Sidebar,
@@ -22,10 +36,10 @@ import {
   Spinner,
   EmptyState,
   cx,
-  useToast,
   usePointerDrag,
   useNavDrawer,
   useSondeo,
+  BulkActionBar,
   ConfirmDialog,
   useConfirm,
   usePrompt,
@@ -36,15 +50,27 @@ import {
   useBarraUnica,
   Kbd,
   marcarAppLista,
+  tituloConNoLeidos,
 } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { BarraMovilProps, VirtualListHandle } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import { appUrl, MARCA_ORG, orgActual, RE_SLUG_ORG, rutaConOrg } from '@sytue/config';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import { roomsT } from '../i18n/index.js';
+import { duenaDeLocal, leerLocal, useLocal } from '../lib/local.js';
+import { CanalesCitados, patronDeCanales } from '../lib/canalesCitados.js';
+import { cuerpoCitado } from '../lib/citar.js';
+import { DIANA_DE_CABECERA, DIANA_DE_ENLACE } from '../lib/dianas.js';
+import { borradosPendientes } from '../lib/borradoPendiente.js';
+import { buscarFecha } from '../lib/irAFecha.js';
+import type { Recordatorio } from '../lib/recordatorios.js';
+import { DialogoRecordatorio, PanelDeRecordatorios, useRecordatorios } from './Recordatorios.js';
+import { GuardarCifradoEnDrive } from './Attachments.js';
+import { IrAFecha } from './IrAFecha.js';
 import { ultimoEditable } from '../lib/editarUltimo.js';
 import { anotarRespuesta, deshacerRespuesta, esDifundida } from '../lib/hilos.js';
-import { sumaNoVisto, tituloConNoLeidos, totalNoLeidos } from '../lib/totalNoLeidos.js';
+import { sumaNoVisto, totalNoLeidos } from '../lib/totalNoLeidos.js';
 import { pausaActiva } from '../lib/pausa.js';
 import { claveErrorPrivado, conCanalPrivado, ofreceHacerPrivado } from '../lib/hacerPrivado.js';
 import { usePreferenciasAviso } from '../lib/usePreferenciasAviso.js';
@@ -129,6 +155,7 @@ import {
   DEFAULT_FAVORITES,
   DEFAULT_CHANNELS,
   DEFAULT_DMS,
+  pendientesDe,
   type SidebarGroup,
 } from '../lib/categories.js';
 import { canalVecino, ordenVisible, pasoDeNavegacion } from '../lib/navegarCanales.js';
@@ -139,6 +166,8 @@ import {
   matchesKeyword,
   inDndWindow,
   localMinutesNow,
+  CLAVE_OCULTAR_AVISOS,
+  mentionsWholeChannel,
 } from '../lib/mentions.js';
 import { unreadDividerIndex } from '../lib/unread.js';
 import { useCopiarConAviso } from './AccionesDeMensaje.js';
@@ -146,6 +175,7 @@ import { enTandas, TANDA_DE_LEIDOS } from '../lib/enTandas.js';
 import {
   conversacionEnTexto,
   descargarTexto,
+  mensajesEnTexto,
   nombreDeConversacion,
 } from '../lib/conversacionEnTexto.js';
 import { applyCardVotes, toggleMyCardVote } from '../lib/cards.js';
@@ -157,7 +187,7 @@ import {
 } from '../lib/hilo.js';
 import type { RemoteCommand } from '../lib/commands.js';
 import type { PreJoinChoice } from './PreJoin.js';
-import { TextoDelAsistente } from './TextoDelAsistente.js';
+import { pedirResumen, ResumenDelCanal, type Resumen } from './ResumenDelCanal.js';
 import { IncomingCall } from './IncomingCall.js';
 import { sonarTimbre } from '../lib/timbre.js';
 import {
@@ -210,7 +240,6 @@ import {
   draftId as draftScopeId,
   type LocalDraft,
 } from '../lib/drafts.js';
-import { loadCustomStatus, saveCustomStatus, storedExpiry } from '../lib/status.js';
 import { useDmNotifications } from '../lib/useDmNotifications.js';
 import { CIFRADO_DE_EXTREMO_A_EXTREMO, disponibleConCifrado } from '../lib/cifrado.js';
 import { MessageView } from './MessageView.js';
@@ -376,11 +405,13 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // invalidaría todas (el idioma solo cambia al recargar).
   const t = useMemo(() => roomsT(locale), [locale]);
   const tRef = useUltimo(t);
-  const toast = useToast();
+  const toast = useToastConSesion();
   // Comandos de servidor de la organización, para el autocompletado del compositor y
   // para reconocerlos al enviar. Se piden una vez: cambian cuando un admin los toca,
   // no mientras se escribe.
   const [remoteCommands, setRemoteCommands] = useState<RemoteCommand[]>([]);
+  // Antes de leer nada de este navegador: de quién es.
+  useState(() => duenaDeLocal(user.id));
   const [channels, setChannels] = useState<Channel[]>([]);
   // Ola 11: categorías del sidebar (per-usuario). El colapso de las secciones POR
   // DEFECTO vive en localStorage; el de las personalizadas, en Category.collapsed.
@@ -456,7 +487,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // "En línea"; el estado personalizado SÍ se restaura de localStorage al montar, ya
   // caducado si su expiración («Borrar después de») venció mientras Rooms estaba cerrado.
   const [myState, setMyState] = useState<PresenceState>('online');
-  const [myStatus, setMyStatus] = useState<string>(() => loadCustomStatus());
+  const [myStatus, setMyStatus] = useState<string>(() => leerEstado(user.id)?.texto ?? '');
   // Presencia de OTROS (sub -> Presence), poblada en batch desde el Hub.
   const [presences, setPresences] = useState<Record<string, Presence>>({});
   // "Escribiendo…" por canal: channelId -> (sub -> nombre); cada entrada expira a los ~5 s.
@@ -503,6 +534,15 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // channelId -> nombre, para etiquetar el origen de cada guardado (cross-canal).
   const channelNames = useMemo(
     () => Object.fromEntries(channels.map((c) => [c.id, c.name])),
+    [channels],
+  );
+
+  // El mismo, como se dice en voz alta: «#ventas», o el nombre de la persona en un directo.
+  const nombresVisibles = useMemo(
+    () =>
+      Object.fromEntries(
+        channels.map((c) => [c.id, c.kind === 'direct' ? c.name : `#${c.name}`] as const),
+      ),
     [channels],
   );
 
@@ -553,6 +593,8 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     | 'members'
     | 'meetings'
     | 'drafts'
+    | 'mentions'
+    | 'reminders'
     | null
   >(null);
 
@@ -681,14 +723,18 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Ola 2B: modal «Crear canal» (el «+» de la cabecera de «Canales» y el CTA del
   // estado vacío, la salida del callejón de un tenant recién creado).
   const [createOpen, setCreateOpen] = useState(false);
+  // «Nuevo canal» desde el lanzador o la paleta de Sytue One: solo abre el formulario.
+  useEffect(() => {
+    if (pideCrear()) setCreateOpen(true);
+  }, []);
   // Ola 8: mensaje que se está reenviando (abre el selector de canal destino).
-  const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+  const [forwarding, setForwarding] = useState<readonly ChatMessage[]>([]);
   const [editingTopic, setEditingTopic] = useState(false);
   const [topicDraft, setTopicDraft] = useState('');
   // «Ponme al día»: el resumen de lo hablado en el canal, que lo escribe Sytue
   // AI a partir de los últimos mensajes. Vive aquí y no en un panel porque se
   // lee una vez y se cierra: guardarlo sería inventarle una vida que no tiene.
-  const [resumen, setResumen] = useState<string | null>(null);
+  const [resumen, setResumen] = useState<Resumen | null>(null);
   const [resumiendo, setResumiendo] = useState(false);
 
   // Ref al canal activo para que el handler de WebSocket lea el valor vigente.
@@ -720,6 +766,11 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   myStateRef.current = myState;
   const myStatusRef = useRef(myStatus);
   myStatusRef.current = myStatus;
+  // Lo último que se le dijo al Hub: con ello se sabe si el mensaje vivo lo ha cambiado la
+  // persona en otra app (`decidirEstado`).
+  const anunciadoRef = useRef<EstadoAnunciado | null>(null);
+  // Hay un cambio de la persona sin publicar: ese latido manda lo suyo sin mirar qué había.
+  const cambioPendienteRef = useRef(false);
   // Dispara un heartbeat inmediato (al cambiar estado o al ocultarse la pestaña).
   const heartbeatNowRef = useRef<(() => void) | null>(null);
   // Temporizadores de expiración de "escribiendo…" por (canal:sub).
@@ -861,13 +912,20 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       : t('notification.mentioned', { name: msg.author.name });
     try {
       new Notification(title, {
-        body: mentionNotificationBody(msg.body),
+        body: cuerpoDelAviso(msg),
         tag: `sytue-chat-mention-${msg.channelId}`,
       });
     } catch {
       // Algunos navegadores exigen Service Worker o gesto de usuario: se ignora.
     }
   }
+
+  /** Lo que enseña el aviso del sistema debajo del nombre: el principio del mensaje, o
+   *  solo que ha llegado si se pidió no enseñarlo (se lee en cada aviso, como el sonido). */
+  const cuerpoDelAviso = (msg: ChatMessage): string =>
+    leerLocal(CLAVE_OCULTAR_AVISOS, false)
+      ? t('notify.newMessage')
+      : mentionNotificationBody(msg.body);
 
   /** Notifica un mensaje nuevo si la ventana no tiene foco: un DM, o un canal en el que
    *  el usuario pidió «Todas las notificaciones». El resto de condiciones —silenciado,
@@ -893,7 +951,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           ? msg.author.name
           : `${msg.author.name} · ${channel?.name ?? ''}`;
       new Notification(titulo, {
-        body: mentionNotificationBody(msg.body),
+        body: cuerpoDelAviso(msg),
         tag: `sytue-chat-dm-${msg.channelId}`,
       });
     } catch {
@@ -1587,16 +1645,55 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     // limpiar.
     const anuncio = (): string =>
       callRef.current ? tRef.current('presence.inCall') : myStatusRef.current;
+    // Un latido adelantado (`beatNow`) deja sin efecto al que esté esperando respuesta: si
+    // no, los dos programarían el siguiente y se latiría el doble.
+    let turno = 0;
     async function beat(): Promise<void> {
       if (stopped) return;
+      const mio = ++turno;
       let secs = 25; // fallback ~TTL/2 (TTL del Hub por defecto 45 s). Ajustar si cambia el TTL.
+      const enLlamada = callRef.current !== null;
+      const cambio = cambioPendienteRef.current;
+      if (enLlamada) {
+        // Al colgar se vuelve a anunciar el suyo, y no lo de la llamada que siga vivo.
+        cambioPendienteRef.current = true;
+      } else if (cambio) {
+        anunciadoRef.current = {
+          texto: myStatusRef.current,
+          adoptado: leerEstado(user.id) === null && myStatusRef.current !== '',
+        };
+      } else {
+        // El mensaje que se puso en el menú de cuenta de otra app no se borra desde aquí.
+        const vivo = await queryPresence([user.id]).then(
+          (m) => m[user.id],
+          () => undefined,
+        );
+        if (stopped || mio !== turno) return;
+        const nuevo = decidirEstado(
+          vivo ? { viva: vivo.state !== 'offline', mensaje: vivo.status ?? '' } : null,
+          leerEstado(user.id),
+          anunciadoRef.current,
+        );
+        if (nuevo.olvidar) guardarEstado(user.id, null);
+        anunciadoRef.current = nuevo;
+        if (nuevo.texto !== myStatusRef.current) {
+          myStatusRef.current = nuevo.texto;
+          setMyStatus(nuevo.texto);
+          anunciarEstado({
+            presencia: toPresenceStatus(myStateRef.current),
+            texto: nuevo.texto,
+          });
+        }
+      }
       try {
         const r = await sendHeartbeat(effective(), anuncio());
+        if (mio !== turno) return;
         if (r.heartbeat_seconds) secs = Math.min(Math.max(r.heartbeat_seconds, 15), 60);
+        if (cambio && !enLlamada) cambioPendienteRef.current = false;
       } catch {
         // Hub inaccesible: se reintenta en el siguiente tick (misma cadencia).
       }
-      if (!stopped) timer = setTimeout(() => void beat(), secs * 1000);
+      if (!stopped && mio === turno) timer = setTimeout(() => void beat(), secs * 1000);
     }
     const beatNow = (): void => {
       if (timer) clearTimeout(timer);
@@ -1611,25 +1708,43 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       document.removeEventListener('visibilitychange', beatNow);
       heartbeatNowRef.current = null;
     };
-  }, [tRef]);
+  }, [tRef, user.id]);
 
   /** Cambia el estado/estado-personalizado propio y hace heartbeat inmediato con el
    *  nuevo valor (sincroniza los refs antes de disparar: setState es asíncrono).
    *  `expiresAt` (epoch ms) fija la caducidad del estado personalizado; null = no caduca;
    *  ausente = conserva la vigente (p. ej. al solo cambiar de presencia). status vacío
    *  borra el estado persistido. */
-  function changeMyPresence(state: PresenceState, status: string, expiresAt?: number | null): void {
+  function changeMyPresence(state: PresenceState, texto: string, expiresAt?: number | null): void {
+    const status = recortarEstado(texto);
     setMyState(state);
     setMyStatus(status);
     myStateRef.current = state;
-    myStatusRef.current = status;
-    if (status === '') {
-      saveCustomStatus('', null);
-    } else {
-      saveCustomStatus(status, expiresAt !== undefined ? expiresAt : storedExpiry());
+    // Cambiar solo la presencia no convierte en propio un mensaje que se puso en otra app.
+    if (expiresAt !== undefined || status !== myStatusRef.current) {
+      const caduca = expiresAt !== undefined ? expiresAt : (leerEstado(user.id)?.caduca ?? null);
+      guardarEstado(user.id, status ? { texto: status, caduca } : null);
     }
+    cambioPendienteRef.current = true;
+    myStatusRef.current = status;
+    // El menú de cuenta de la barra enseña lo mismo.
+    anunciarEstado({ presencia: toPresenceStatus(state), texto: status });
     heartbeatNowRef.current?.();
   }
+
+  // Y al revés: lo que se elija en el menú de cuenta lo publica el latido de Rooms.
+  const cambiarPresenciaRef = useRef(changeMyPresence);
+  cambiarPresenciaRef.current = changeMyPresence;
+  useEffect(() => {
+    const alCambiar = (e: Event): void => {
+      const { presencia, texto } = (e as CustomEvent<CambioDeEstado>).detail;
+      const state = presencia === 'dnd' ? 'busy' : presencia;
+      if (state === myStateRef.current && texto === myStatusRef.current) return;
+      cambiarPresenciaRef.current(state, texto);
+    };
+    document.addEventListener(EVENTO_ESTADO, alCambiar);
+    return () => document.removeEventListener(EVENTO_ESTADO, alCambiar);
+  }, []);
 
   // Entrar o salir de una llamada cambia la presencia YA, sin esperar al siguiente
   // latido: veinticinco segundos anunciando que estás libre mientras hablas es
@@ -1641,19 +1756,19 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Expiración del estado personalizado: si tiene fecha de caducidad, prográmate para
   // limpiarlo al vencer (y reenviar el heartbeat sin status vía changeMyPresence).
   // Se reprograma cuando cambia myStatus (nueva caducidad, o borrado). Al montar, si ya
-  // venció, loadCustomStatus lo dejó en '' — aquí no hay fecha y no se programa nada.
+  // venció, leerEstado lo dejó en '' — aquí no hay fecha y no se programa nada.
   useEffect(() => {
-    const expiresAt = storedExpiry();
+    const expiresAt = leerEstado(user.id)?.caduca ?? null;
     if (expiresAt == null) return;
     const ms = expiresAt - Date.now();
-    const clear = (): void => changeMyPresence(myStateRef.current, '');
+    const clear = (): void => cambiarPresenciaRef.current(myStateRef.current, '');
     if (ms <= 0) {
       clear();
       return;
     }
     const id = setTimeout(clear, ms);
     return () => clearTimeout(id);
-  }, [myStatus]);
+  }, [myStatus, user.id]);
 
   /** Sub del otro participante de un DM 1:1 (o undefined si es grupo / no es DM). Usa
    *  `peerSubs` del backend (per-visor, alineado con `peers`): mapea el punto de
@@ -2150,16 +2265,36 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   }
 
   /**
-   * Borra un mensaje propio: confirma el servidor (borrado suave) y lo retira del
-   * histórico. El resto de clientes lo recibe por WebSocket (`message.deleted`).
+   * Borra un mensaje propio al acabar el plazo de «Deshacer» (`lib/borradoPendiente`):
+   * confirma el servidor (borrado suave) y lo retira del histórico. El resto de clientes
+   * lo recibe por WebSocket (`message.deleted`).
    */
-  function handleDelete(messageId: string): void {
-    // Una respuesta del hilo también baja el contador «N respuestas» de su raíz.
-    const parentId = buscarMensaje(messageId)?.parentId;
+  const [borrandose, setBorrandose] = useState<ReadonlySet<string>>(new Set());
+  // La raíz de la respuesta se apunta AL PEDIRLO: al acabar el plazo se puede estar ya en
+  // otro canal, y de ella depende el contador «N respuestas».
+  const raicesRef = useRef(new Map<string, string | undefined>());
+  const enviarBorradoRef = useUltimo((messageId: string): void => {
+    const parentId = raicesRef.current.get(messageId);
+    raicesRef.current.delete(messageId);
     deleteMessage({ messageId })
       .then(() => retirarMensaje(messageId, parentId))
-      .catch(() => undefined);
+      .catch(() => toast.notify({ tone: 'danger', title: t('message.deleteFailed') }));
+  });
+  const [borrados] = useState(() =>
+    borradosPendientes((id) => enviarBorradoRef.current(id), setBorrandose),
+  );
+  function handleDelete(messageId: string): void {
+    raicesRef.current.set(messageId, buscarMensaje(messageId)?.parentId);
+    borrados.pedir(messageId);
   }
+  // Se cierra la pestaña (o la app) con uno a medias: sale ya, que es lo que se pidió.
+  useEffect(() => {
+    window.addEventListener('pagehide', borrados.vaciar);
+    return () => {
+      window.removeEventListener('pagehide', borrados.vaciar);
+      borrados.vaciar();
+    };
+  }, [borrados]);
 
   /** Reintenta una respuesta de hilo fallida: la retira y la vuelve a enviar con sus
    *  adjuntos (ya subidos), como «Reintentar» en el canal. */
@@ -2231,7 +2366,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
 
   /** Abre el selector de canal destino para reenviar un mensaje. */
   function openForward(message: ChatMessage): void {
-    setForwarding(message);
+    setForwarding([message]);
   }
 
   /**
@@ -2242,10 +2377,88 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
    * al visitarlo. Devuelve la promesa para que el modal muestre el toast / el error.
    */
   async function handleForward(target: Channel): Promise<void> {
-    const msg = forwarding;
-    if (!msg) return;
-    const body = forwardedBody(msg.body, msg.author.name, messageLink(msg.channelId, msg.id));
-    await sendMessage({ channelId: target.id, body, clientId: newClientId() });
+    for (const [i, msg] of forwarding.entries()) {
+      const body = forwardedBody(msg.body, msg.author.name, messageLink(msg.channelId, msg.id));
+      try {
+        await sendMessage({ channelId: target.id, body, clientId: newClientId() });
+      } catch (e) {
+        // Los que ya salieron no se repiten al reintentar.
+        setForwarding(forwarding.slice(i));
+        throw e;
+      }
+    }
+    setSeleccion(null);
+  }
+
+  // --- Citar, recordar y seleccionar varios ---
+
+  // Lo citado, para la caja del canal (`n` distingue citar dos veces el mismo).
+  const [cita, setCita] = useState<{ texto: string; n: number } | null>(null);
+  function citar(m: ChatMessage): void {
+    const texto = m.body.trim() || (m.attachments ?? []).map((a) => a.name).join(', ');
+    setCita((c) => ({ texto: cuerpoCitado(texto, m.author.name), n: (c?.n ?? 0) + 1 }));
+  }
+
+  const [recordando, setRecordando] = useState<ChatMessage | null>(null);
+  const recordatorios = useRecordatorios((r: Recordatorio) => {
+    const donde = nombresVisibles[r.canal];
+    const ver = (): void => goToMessage(r.canal, r.mensaje);
+    // Se queda hasta que se cierre: un aviso que se va solo no recuerda nada.
+    toast.notify({
+      tone: 'info',
+      duration: 0,
+      title: t('remind.due'),
+      ...(donde ? { description: donde } : {}),
+      action: { label: t('message.goTo'), onClick: ver },
+    });
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (document.hasFocus() || inQuietHours()) return;
+    try {
+      const aviso = new Notification(t('remind.due'), {
+        ...(donde ? { body: donde } : {}),
+        tag: `sytue-chat-remind-${r.mensaje}`,
+      });
+      aviso.onclick = () => {
+        window.focus();
+        ver();
+      };
+    } catch {
+      // Algunos navegadores exigen Service Worker o gesto de usuario: se ignora.
+    }
+  }, !loadingChannels);
+  function recordar(m: ChatMessage, recordado: boolean): void {
+    if (recordado) recordatorios.quitar(m.id);
+    else setRecordando(m);
+  }
+
+  // Seleccionar varios: null = no se está seleccionando. Es del canal abierto.
+  const [seleccion, setSeleccion] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => setSeleccion(null), [activeId]);
+  // Lo marcado que SIGUE en el historial: otra persona puede haber borrado algo.
+  const elegidos = seleccion ? messages.filter((m) => seleccion.has(m.id)) : [];
+  const soloMios = elegidos.length > 0 && elegidos.every((m) => m.mine);
+  const soltarSeleccion = useCallback(() => setSeleccion(null), []);
+  function alternarSeleccion(m: ChatMessage): void {
+    setSeleccion((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(m.id)) next.add(m.id);
+      return next.size > 0 ? next : null;
+    });
+  }
+
+  // «Ir a una fecha» del canal abierto.
+  const [fechaAbierta, setFechaAbierta] = useState(false);
+  async function irAFecha(dia: { inicio: number; fin: number }): Promise<boolean> {
+    const canal = activeRef.current;
+    if (!canal) return false;
+    const m = await buscarFecha(
+      dia.inicio,
+      dia.fin,
+      (cuando) => listMessages(canal, cuando).then((r) => r.messages),
+      (id) => messagesAround(canal, id).then((r) => r.messages),
+    );
+    if (m) goToMessage(canal, m.id);
+    return m !== null;
   }
 
   // --- Ola 3: favoritos / silenciar / archivar / tema / DM ---
@@ -2583,28 +2796,13 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     ];
   }
 
-  /** Pide el resumen del canal activo. No cachea: lo interesante es lo de ahora. */
+  /** Pide el resumen del canal activo (`ResumenDelCanal`, también la sesión caída). */
   async function ponmeAlDia(): Promise<void> {
     const canal = activeRef.current;
     if (!canal || resumiendo) return;
     setResumiendo(true);
     try {
-      const res = await fetch('/api/resumen', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ channelId: canal }),
-      });
-      const j = (await res.json()) as { texto?: string; error?: string };
-      setResumen(
-        res.ok && j.texto
-          ? j.texto
-          : j.error === 'ai_not_configured'
-            ? t('channel.summaryOff')
-            : t('channel.summaryError'),
-      );
-    } catch {
-      setResumen(t('channel.summaryError'));
+      setResumen(await pedirResumen(canal));
     } finally {
       setResumiendo(false);
     }
@@ -2862,6 +3060,12 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
    * <h1> inerte, así que funciones ya construidas parecían no existir.
    */
   function channelHeaderMenuItems(c: Channel): MenuEntry[] {
+    const fecha: MenuEntry = {
+      key: 'go-date',
+      label: t('goDate.action'),
+      icon: <Icon name="clock" size={16} />,
+      onSelect: () => setFechaAbierta(true),
+    };
     const reunion: MenuEntry = {
       key: 'meeting',
       label: t('channel.scheduleMeeting'),
@@ -2870,6 +3074,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     };
     if (c.kind === 'direct') {
       return [
+        fecha,
         reunion,
         'separator',
         {
@@ -2888,6 +3093,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         icon: <Icon name="users" size={16} />,
         onSelect: toggleMembersPanel,
       },
+      fecha,
       reunion,
       {
         key: 'pinned',
@@ -3277,6 +3483,47 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     }
     setRhsView('saved');
     loadSaved();
+  }
+
+  // «Menciones»: los mensajes recientes de todos los canales que te nombran. El servidor
+  // no ve el texto, así que se buscan en la última página de cada canal, descifrada aquí;
+  // solo en memoria, como la búsqueda.
+  const [menciones, setMenciones] = useState<ChatMessage[]>([]);
+  const [mencionesEstado, setMencionesEstado] = useState<'cargando' | 'error' | 'lista'>('lista');
+  const mencionesVueltaRef = useRef(0);
+  function cargarMenciones(): void {
+    const vuelta = ++mencionesVueltaRef.current;
+    setMencionesEstado('cargando');
+    let fallos = 0;
+    const canales = channels.map((c) => c.id);
+    void cargarHistoriaLocal(canales, (id) =>
+      listMessages(id).catch((e: unknown) => {
+        fallos++;
+        throw e;
+      }),
+    ).then((historia) => {
+      if (vuelta !== mencionesVueltaRef.current) return;
+      setMenciones(
+        historia
+          .filter(
+            (m) =>
+              !blockedSubs.has(m.author.id) &&
+              (mentionsUser(m, user.id) || (!m.mine && mentionsWholeChannel(m.body))),
+          )
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      );
+      // Sin un solo canal leído, «no hay menciones» sería mentira.
+      setMencionesEstado(canales.length > 0 && fallos === canales.length ? 'error' : 'lista');
+    });
+  }
+  function toggleMentionsPanel(): void {
+    setThreadRoot(null);
+    if (rhsView === 'mentions') {
+      setRhsView(null);
+      return;
+    }
+    setRhsView('mentions');
+    cargarMenciones();
   }
 
   /** Carga la primera página de mis hilos seguidos (vista global «Hilos»). */
@@ -3873,7 +4120,18 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Ola 11: agrupación del sidebar en secciones (Favoritos/Canales/DMs por defecto +
   // categorías personalizadas). Un canal en una categoría personalizada conocida va solo
   // en ella; si no, cae a su sección por defecto según favorito/kind. Ver lib/categories.
-  const groups = groupChannels(channels, categories);
+  const todosLosGrupos = groupChannels(channels, categories);
+  // «Solo sin leer»: queda lo pendiente (la regla del badge: los silenciados no cuentan) y
+  // el canal abierto, que al leerse desaparecería de debajo del ratón.
+  const [soloSinLeer, setSoloSinLeer] = useLocal('solo-sin-leer', false);
+  const groups = soloSinLeer
+    ? todosLosGrupos
+        .map((g) => ({
+          ...g,
+          channels: g.channels.filter((c) => c.id === activeId || pendientesDe(c) > 0),
+        }))
+        .filter((g) => g.channels.length > 0)
+    : todosLosGrupos;
   const sidebarGestoId = useId();
   const [grupoPuntero, setGrupoPuntero] = useState<string | null>(null);
   const sidebarMovido = useRef(false);
@@ -4020,7 +4278,17 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         { teclas: ['↑'], descripcion: t('shortcuts.editLast') },
         { teclas: ['@'], descripcion: t('composer.hintMention') },
         { teclas: [':'], descripcion: t('composer.hintEmoji') },
+        { teclas: ['#'], descripcion: t('composer.hintChannel') },
         { teclas: ['/'], descripcion: t('composer.hintCommands') },
+      ],
+    },
+    {
+      titulo: t('shortcuts.group.call'),
+      atajos: [
+        { teclas: ['M'], descripcion: t('meet.muteMic') },
+        { teclas: ['V'], descripcion: t('meet.cameraOff') },
+        { teclas: ['H'], descripcion: t('meet.raiseHand') },
+        { teclas: [t('key.space')], descripcion: t('meet.pushToTalk') },
       ],
     },
   ]);
@@ -4120,17 +4388,37 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       }
     >
       {/* «Ir a un canal…»: la caja de arriba de Slack. Un botón con pinta de campo,
-          porque lo que abre es el conmutador, no un filtro de la lista. */}
-      <button
-        type="button"
-        onClick={() => setSwitcherOpen(true)}
-        title={`${t('switcher.open')} (${atajoIrACanal || 'Ctrl+G'})`}
-        class="border-sidebar-fg-muted/40 text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-control mx-2.5 mb-2 flex h-8 w-[calc(100%-1.25rem)] items-center gap-2 border px-2.5 text-sm transition-colors duration-150 focus-visible:outline-none"
-      >
-        <Icon name="search" size={14} />
-        <span class="min-w-0 flex-1 truncate text-left">{t('switcher.open')}</span>
-        <Kbd tone="chrome">{atajoIrACanal}</Kbd>
-      </button>
+          porque lo que abre es el conmutador, no un filtro de la lista. Filtrar la lista
+          es lo de al lado: solo lo que está sin leer. */}
+      <div class="mx-2.5 mb-2 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setSwitcherOpen(true)}
+          title={`${t('switcher.open')} (${atajoIrACanal || 'Ctrl+G'})`}
+          class="border-sidebar-fg-muted/40 text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-control flex h-8 min-w-0 flex-1 items-center gap-2 border px-2.5 text-sm transition-colors duration-150 focus-visible:outline-none pointer-coarse:h-11"
+        >
+          <Icon name="search" size={14} />
+          <span class="min-w-0 flex-1 truncate text-left">{t('switcher.open')}</span>
+          <Kbd tone="chrome" class="pointer-coarse:hidden">
+            {atajoIrACanal}
+          </Kbd>
+        </button>
+        <button
+          type="button"
+          aria-pressed={soloSinLeer}
+          aria-label={t('sidebar.unreadOnly')}
+          title={t('sidebar.unreadOnly')}
+          onClick={() => setSoloSinLeer(!soloSinLeer)}
+          class={cx(
+            'sytue-focus-ring-chrome rounded-control grid h-8 w-8 shrink-0 place-items-center border transition-colors duration-150 focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11',
+            soloSinLeer
+              ? 'border-sidebar-fg bg-sidebar-hover text-sidebar-fg'
+              : 'border-sidebar-fg-muted/40 text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg',
+          )}
+        >
+          <Glifo d="M4 6h16M7 12h10M10 18h4" size={16} />
+        </button>
+      </div>
       {/* «Hilos» (Ola 9): vista global de hilos seguidos, con el nº de hilos con no
           leídos. Toggle de panel RHS (aria-pressed, como los toggles de la cabecera). */}
       <SidebarSection>
@@ -4149,6 +4437,45 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
             {threadsUnreadCount > 0 ? <Badge count>{threadsUnreadCount}</Badge> : null}
           </button>
         </li>
+        {/* «Menciones»: lo que te nombra en cualquier canal, sin ir uno por uno. */}
+        <li>
+          <button
+            type="button"
+            aria-pressed={rhsView === 'mentions'}
+            title={t('mentions.title')}
+            onClick={toggleMentionsPanel}
+            class={cx(SIDEBAR_ITEM, sidebarItemState(rhsView === 'mentions'))}
+          >
+            <span class="grid h-6 w-6 shrink-0 place-items-center">
+              <Glifo
+                d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"
+                size={16}
+              />
+            </span>
+            <span class="min-w-0 flex-1 truncate">{t('mentions.title')}</span>
+          </button>
+        </li>
+        {/* «Recordatorios», solo si hay: se ponen desde el menú de cada mensaje. */}
+        {recordatorios.lista.length > 0 ? (
+          <li>
+            <button
+              type="button"
+              aria-pressed={rhsView === 'reminders'}
+              title={t('remind.list')}
+              onClick={() => {
+                setThreadRoot(null);
+                setRhsView(rhsView === 'reminders' ? null : 'reminders');
+              }}
+              class={cx(SIDEBAR_ITEM, sidebarItemState(rhsView === 'reminders'))}
+            >
+              <span class="grid h-6 w-6 shrink-0 place-items-center">
+                <ClockGlyph size={16} />
+              </span>
+              <span class="min-w-0 flex-1 truncate">{t('remind.list')}</span>
+              <Badge count>{recordatorios.lista.length}</Badge>
+            </button>
+          </li>
+        ) : null}
         {/* «Reuniones»: la puerta a las salas que NO cuelgan de un canal — convocar
             una, entrar por enlace, ver quién está y qué se grabó. Antes de esto, la
             única forma de hacer una videollamada era estar dentro de un canal. */}
@@ -4282,7 +4609,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
             <span>{t('sidebar.loadFailed')}</span>
             <button
               type="button"
-              class="text-sidebar-fg hover:text-sidebar-active-fg sytue-focus-ring-chrome rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150 focus-visible:outline-none"
+              class={cx(
+                'text-sidebar-fg hover:text-sidebar-active-fg sytue-focus-ring-chrome rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150 focus-visible:outline-none',
+                DIANA_DE_ENLACE,
+              )}
               onClick={() => setChannelsTick((n) => n + 1)}
             >
               {t('action.retry')}
@@ -4367,7 +4697,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setBrowseOpen(true)}
-                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none"
+                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       <span class="grid h-6 w-6 shrink-0 place-items-center">
                         <Icon name="search" size={16} />
@@ -4381,7 +4711,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setNewDmOpen(true)}
-                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none"
+                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       <span class="grid h-6 w-6 shrink-0 place-items-center">
                         <Icon name="plus" size={16} />
@@ -4393,11 +4723,25 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
               </CategorySection>
             );
           })}
+          {/* Con el filtro puesto y nada pendiente, decirlo y ofrecer la salida: una
+              lista vacía sin explicación parece un fallo. */}
+          {soloSinLeer && !channels.some((c) => c.id !== activeId && pendientesDe(c) > 0) ? (
+            <p class="text-sidebar-fg-muted mb-4 px-2.5 text-sm">
+              {t('sidebar.allRead')}{' '}
+              <button
+                type="button"
+                onClick={() => setSoloSinLeer(false)}
+                class="text-sidebar-fg sytue-focus-ring-chrome rounded-sm font-medium underline underline-offset-2 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
+              >
+                {t('sidebar.showAll')}
+              </button>
+            </p>
+          ) : null}
           {/* Crear una categoría personalizada (nombre por prompt nativo). */}
           <button
             type="button"
             onClick={() => void createNewCategory()}
-            class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav mb-4 flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none"
+            class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav mb-4 flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <span class="grid h-6 w-6 shrink-0 place-items-center">
               <Icon name="plus" size={16} />
@@ -4440,7 +4784,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         aria-label={t('channel.summarize')}
         disabled={resumiendo}
         onClick={() => void ponmeAlDia()}
-        class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-50"
+        class={cx(
+          'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-50',
+          DIANA_DE_CABECERA,
+        )}
       >
         <Icon name="info" size={16} />
       </button>
@@ -4466,6 +4813,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onClick={toggleSearchPanel}
         class={cx(
           'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150',
+          DIANA_DE_CABECERA,
           rhsView === 'search' && 'bg-chrome-active',
         )}
       >
@@ -4551,7 +4899,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
               <button
                 id={menuBtnId}
                 type="button"
-                class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control -ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 md:hidden"
+                class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control -ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 md:hidden pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                 aria-label={t('sidebar.openChannels')}
                 aria-expanded={drawerOpen}
                 aria-controls={drawerId}
@@ -4709,6 +5057,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   onClick={toggleMembersPanel}
                   class={cx(
                     'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 items-center gap-1.5 px-2 transition-colors duration-150 max-md:hidden',
+                    DIANA_DE_CABECERA,
                     rhsView === 'members' && 'bg-chrome-active',
                   )}
                 >
@@ -4746,6 +5095,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onClick={togglePinnedPanel}
                 class={cx(
                   'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 items-center gap-1 px-2 transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
                   rhsView === 'pinned' && 'bg-chrome-active',
                 )}
               >
@@ -4759,7 +5109,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 aria-label={t('channel.files')}
                 title={t('channel.files')}
                 onClick={openChannelFiles}
-                class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden"
+                class={cx(
+                  'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
+                )}
               >
                 <ClipGlyph size={16} />
               </button>
@@ -4771,6 +5124,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onClick={toggleSavedPanel}
                 class={cx(
                   'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
                   rhsView === 'saved' && 'bg-chrome-active',
                 )}
               >
@@ -4784,6 +5138,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onClick={toggleScheduledPanel}
                 class={cx(
                   'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
                   rhsView === 'scheduled' && 'bg-chrome-active',
                 )}
               >
@@ -4840,6 +5195,49 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         </div>
       ) : null}
 
+      <BulkActionBar
+        count={elegidos.length}
+        countLabel={t('select.count', { count: elegidos.length })}
+        onClear={soltarSeleccion}
+      >
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            copiarEnlaceDeCanal(mensajesEnTexto(elegidos), t('message.copied'));
+            setSeleccion(null);
+          }}
+        >
+          {t('action.copy')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setForwarding(elegidos)}>
+          {t('message.forward')}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            for (const m of elegidos) if (!savedIds.has(m.id)) toggleSave(m, false);
+            setSeleccion(null);
+          }}
+        >
+          {t('action.save')}
+        </Button>
+        {/* Solo se borra lo propio: con algo de otra persona marcado, dice por qué no. */}
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!soloMios}
+          title={soloMios ? undefined : t('select.onlyMine')}
+          onClick={() => {
+            for (const m of elegidos) handleDelete(m.id);
+            setSeleccion(null);
+          }}
+        >
+          {t('action.delete')}
+        </Button>
+      </BulkActionBar>
+
       <MessageView
         tarjeta={tarjeta}
         messages={messages}
@@ -4858,6 +5256,13 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onOpenThread={openThread}
         onEdit={handleEdit}
         onDelete={handleDelete}
+        borrandose={borrandose}
+        onUndoDelete={borrados.deshacer}
+        {...(active.archived ? {} : { onQuote: citar })}
+        recordados={recordatorios.mensajes}
+        onRemind={recordar}
+        seleccion={elegidos.length > 0 ? seleccion : null}
+        onSelect={alternarSeleccion}
         editRequest={editRequest}
         pinnedIds={pinnedIds}
         savedIds={savedIds}
@@ -4929,7 +5334,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           <button
             type="button"
             onClick={jumpToPresent}
-            class="text-primary-text hover:bg-selected sytue-focus-ring rounded-control flex w-full items-center justify-center gap-1.5 py-1 text-sm font-medium transition-colors duration-150"
+            class="text-primary-text hover:bg-selected sytue-focus-ring rounded-control flex w-full items-center justify-center gap-1.5 py-1 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <Glifo d="M12 5v14M6 13l6 6 6-6" size={14} />
             {t('message.goToRecent')}
@@ -4959,12 +5364,13 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         cifrado={CIFRADO_DE_EXTREMO_A_EXTREMO}
         onSend={handleSend}
         onEditLast={() => {
-          const m = ultimoEditable(messages);
+          const m = ultimoEditable(messages.filter((x) => !borrandose.has(x.id)));
           if (!m) return false;
           setEditRequest((r) => ({ id: m.id, n: (r?.n ?? 0) + 1 }));
           return true;
         }}
         onCommand={runCommand}
+        insertar={cita}
         remoteCommands={remoteCommands}
         onRemoteCommand={runRemoteCommand}
         // Entrada «Apps e integraciones» del menú «+» (antes solo desde el menú de
@@ -5023,7 +5429,39 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     />
   );
 
-  return (
+  // `#canal`: los de quien lee, sin los directos (su nombre es el de una persona) ni los
+  // archivados, que ya no se abren desde el carril.
+  const canalesCitados = useMemo(() => {
+    const canales = channels.filter((c) => c.kind !== 'direct' && !c.archived);
+    const nombres = canales.map((c) => c.name);
+    return {
+      nombres,
+      patron: patronDeCanales(nombres),
+      ir: (nombre: string) => {
+        const n = nombre.toLowerCase();
+        const c =
+          canales.find((x) => x.name === nombre) ?? canales.find((x) => x.name.toLowerCase() === n);
+        if (c) setActiveId(c.id);
+      },
+    };
+  }, [channels]);
+  // El motor del Drive cifrado pesa: se baja al guardar el primero, no al abrir Rooms.
+  const guardarCifrado = useCallback(
+    async (datos: Blob, nombre: string, tipo: string) => {
+      const { guardarEnDriveCifrado } = await import('../client/driveCifrado.js');
+      return guardarEnDriveCifrado({ actor: user.id, tenant: user.tenant }, datos, nombre, tipo);
+    },
+    [user.id, user.tenant],
+  );
+  const conContextos = (hijos: JSX.Element): JSX.Element => (
+    <CanalesCitados.Provider value={canalesCitados}>
+      <GuardarCifradoEnDrive.Provider value={guardarCifrado}>
+        {hijos}
+      </GuardarCifradoEnDrive.Provider>
+    </CanalesCitados.Provider>
+  );
+
+  return conContextos(
     <SytueShell
       currentApp="rooms"
       user={user}
@@ -5033,6 +5471,13 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     >
       {/* Sin canal abierto, la topbar del teléfono lleva al menos el ☰ de los canales. */}
       {!active ? <BarraMovil menu={menuCanales} soloEnLaTopbar /> : null}
+      {/* La sesión caída de toda la página (`client/chatApi.ts`): flota bajo la topbar,
+          por encima de la conversación, y deja el redactor como estaba. Se va sola al
+          volver la sesión. Antes, cualquier 401 mandaba la pestaña al login. */}
+      <AvisoDeSesion
+        locale={locale}
+        class="fixed inset-x-0 top-[var(--spacing-topbar)] z-[var(--z-toast)] mx-auto w-full max-w-xl px-3 pt-2"
+      />
       {/* Sidebar oscura de canales + vista de canal (layout canonico bajo la
           topbar de la shell; misma geometria que AppShell). En <768px la sidebar es un
           drawer sobre overlay (Ola 18); en ≥768px va en flujo, como siempre. */}
@@ -5117,6 +5562,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
               onReact={handleToggleReaction}
               onEdit={handleEdit}
               onDelete={handleDelete}
+              borrandose={borrandose}
+              onUndoDelete={borrados.deshacer}
+              recordados={recordatorios.mensajes}
+              onRemind={recordar}
               onResend={handleResendReply}
               pinnedIds={pinnedIds}
               savedIds={savedIds}
@@ -5187,6 +5636,32 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
               onClose={() => setRhsView(null)}
               onRetry={loadSaved}
               {...(savedNext ? { onLoadMore: loadMoreSaved, loadingMore: savedLoadingMore } : {})}
+              locale={locale}
+              t={t}
+            />
+          ) : rhsView === 'mentions' ? (
+            <MessageListPanel
+              title={t('mentions.title')}
+              subtitle={t('mentions.help')}
+              messages={menciones}
+              loading={mencionesEstado === 'cargando'}
+              error={mencionesEstado === 'error'}
+              memberNames={memberNames}
+              channelNames={channelNames}
+              emptyText={t('mentions.empty')}
+              onSelect={(m) => goToMessage(m.channelId, m.id)}
+              onClose={() => setRhsView(null)}
+              onRetry={cargarMenciones}
+              locale={locale}
+              t={t}
+            />
+          ) : rhsView === 'reminders' ? (
+            <PanelDeRecordatorios
+              lista={recordatorios.lista}
+              canales={nombresVisibles}
+              onIr={(r) => goToMessage(r.canal, r.mensaje)}
+              onQuitar={recordatorios.quitar}
+              onClose={() => setRhsView(null)}
               locale={locale}
               t={t}
             />
@@ -5374,7 +5849,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         t={t}
       />
       <Modal open={resumen !== null} onClose={() => setResumen(null)} title={t('channel.summary')}>
-        <TextoDelAsistente texto={resumen ?? ''} />
+        {resumen ? <ResumenDelCanal resumen={resumen} t={t} /> : null}
       </Modal>
 
       <QuickSwitcher
@@ -5396,13 +5871,31 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       />
       {/* Ola 8: reenviar el mensaje seleccionado a otro canal (selector + toast). */}
       <ForwardMessageModal
-        open={forwarding !== null}
-        onClose={() => setForwarding(null)}
+        open={forwarding.length > 0}
+        onClose={() => setForwarding([])}
         channels={channels}
-        message={forwarding}
+        messages={forwarding}
         onForward={handleForward}
         t={t}
       />
+      {recordando ? (
+        <DialogoRecordatorio
+          onClose={() => setRecordando(null)}
+          onElegir={(cuando) => {
+            recordatorios.poner({ canal: recordando.channelId, mensaje: recordando.id, cuando });
+            setRecordando(null);
+            toast.notify({
+              tone: 'success',
+              title: t('remind.set', { when: formatSchedule(locale, toLocalValue(cuando)) }),
+            });
+          }}
+          locale={locale}
+          t={t}
+        />
+      ) : null}
+      {fechaAbierta ? (
+        <IrAFecha onClose={() => setFechaAbierta(false)} onIr={irAFecha} t={t} />
+      ) : null}
       {/* Ola 13: preferencias de notificación (palabras clave + No molestar). */}
       <NotifySettingsModal
         open={notifySettingsOpen}
@@ -5468,7 +5961,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       </ConfirmDialog>
       {dialogoConfirmar}
       {dialogoPreguntar}
-    </SytueShell>
+    </SytueShell>,
   );
 }
 

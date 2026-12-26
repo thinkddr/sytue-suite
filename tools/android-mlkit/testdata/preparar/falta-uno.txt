@@ -1,0 +1,14 @@
+error: el árbol ya no declara [('queries/package', 'com.google.android.aicore')] (o declara []): ¿ha cambiado el arranque de ML Kit?
+jars/
+jars/common-18.11.0.jar 38cd495f2470011dd0f711e02fddc966a16fc495d69c3e043ccf809b288337e1
+jars/genai-prompt-1.0.0-beta5.jar 55ea6f06733db22dd20ae5fc48637e629bcd515ea106a7135f0339c1ef9db132
+jars/play-services-basement-18.1.0.jar d5bc47836558835443642408f623374f20f9d940d876a27d31a81a0fbdc056eb
+res/
+res/01-common/
+res/01-common/layout/
+res/01-common/layout/caja.xml 0f54987fce0e4a6357ea164354daa89f80ebfd3dcd438ba3f641f4daaa04a003
+res/02-play-services-basement/
+res/02-play-services-basement/values/
+res/02-play-services-basement/values/values.xml eb182e6c14903d43d527668bf967143be813c7e94526339ef5d56a7c3d3358c2
+rtxt/
+rtxt/com.google.mlkit.common.txt adbe429bd0246f377ef34e94035be3fbd5637d9e00bd538a5da5ccd855afd47a

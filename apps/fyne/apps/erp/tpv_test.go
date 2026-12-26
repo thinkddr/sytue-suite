@@ -444,3 +444,57 @@ func TestTPVMovilBarraTicketYNombreYEnvoltura(t *testing.T) {
 		t.Error("fuera de móvil (> 600 px) la fila inferior no debe envolver")
 	}
 }
+
+// TestLaTeselaApagadaSeComponeSobreLaCaja: un producto sin precio es la tesela
+// `disabled`, y `.erp-tpv-product:disabled { opacity: 0.55 }` la compone ENTERA sobre lo
+// que tiene detrás, que es la caja `bg-subtle` de `.erp-tpv-layout` (disposicion), no
+// `surface`. El relleno es `card-blue` (el tono por defecto) y la tinta, `text`.
+//
+// A mano, con el .55 en un byte (140/255 = .54902):
+//
+//	claro   relleno  card-blue (232,239,255) sobre bg-subtle (236,238,239):
+//	                 (236,238,239) + .54902·(−4, 1, 16) = (233,80 238,55 247,78)
+//	                 → (234,239,248); Chromium 158 (233,238,247)
+//	        tinta    text (15,29,32): (236,238,239) + .54902·(−221,−209,−207)
+//	                 = (114,67 123,25 125,35) → (115,123,125); Chromium (114,122,124)
+//	oscuro  relleno  card-blue es rgba(36,87,232,.22) (56/255): el grupo multiplica su
+//	                 alfa, 56/255·.55 = .12078, sobre bg-subtle (42,47,49):
+//	                 (42,47,49) + .12078·(−6, 40, 183) = (41,28 51,83 71,10)
+//	                 → (41,52,71); Chromium (41,51,71)
+//	        tinta    text (229,235,236): (42,47,49) + .54902·(187,188,187)
+//	                 = (144,67 150,22 151,67) → (145,150,152); Chromium (144,150,151)
+//
+// Chromium medido con la tesela y la caja con las clases de PuntoVenta.tsx y la hoja
+// del ERP compilada de este árbol, la tinta con un `<span class="bg-current">` en el
+// nombre.
+//
+// VISTO EN ROJO (2026-12-14, `go test -overlay` con `apagar` sobre `surface`, que es lo
+// que hacía `ui.Atenuar`): en claro el relleno salía (242,246,255) y en oscuro
+// (30,40,59).
+func TestLaTeselaApagadaSeComponeSobreLaCaja(t *testing.T) {
+	for _, caso := range []struct {
+		nombre         string
+		v              tema.Variante
+		relleno, tinta [3]uint8
+	}{
+		{"claro", tema.Claro, [3]uint8{234, 239, 248}, [3]uint8{115, 123, 125}},
+		{"oscuro", tema.Oscuro, [3]uint8{41, 52, 71}, [3]uint8{145, 150, 152}},
+	} {
+		te := NuevaTeselaTPV(productoTPV("p1", "Café", "", 0, "producto"), 0, nil)
+		te.Inerte = true
+		fondo, _, tinta, _ := te.colores(caso.v)
+		for _, c := range []struct {
+			que  string
+			got  [4]uint8
+			want [3]uint8
+		}{
+			{"el relleno", [4]uint8{fondo.R, fondo.G, fondo.B, fondo.A}, caso.relleno},
+			{"la tinta", [4]uint8{tinta.R, tinta.G, tinta.B, tinta.A}, caso.tinta},
+		} {
+			d := func(a, b uint8) int { return max(int(a), int(b)) - min(int(a), int(b)) }
+			if c.got[3] != 0xff || d(c.got[0], c.want[0])+d(c.got[1], c.want[1])+d(c.got[2], c.want[2]) > 4 {
+				t.Errorf("%s: %s de la tesela apagada es %v y la web %v", caso.nombre, c.que, c.got, c.want)
+			}
+		}
+	}
+}

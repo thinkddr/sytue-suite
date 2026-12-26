@@ -19,7 +19,7 @@ import (
 )
 
 // testdata/trazas.json es lo que el motor TypeScript CONTESTÓ mientras corrían sus
-// propios tests (scripts/grabar-formulas.ts): una traza por Engine, con sus operaciones
+// propios tests (packages/formula/scripts/grabar-formulas.ts): una traza por Engine, con sus operaciones
 // en orden y, de cada una, el resultado. Este test repite cada traza en el motor de Go y
 // exige la misma respuesta, el mismo azar pedido las mismas veces y el mismo reloj.
 //
@@ -48,6 +48,10 @@ var cancelaciones = map[string]float64{
 	"=XNPV(0.3733625335121688, A1:A5, B1:B5)": 1e-10,
 }
 
+// aPropositoDistintas son fórmulas que aquí se resuelven y en la web no: RE2 no tiene vuelta
+// atrás, y no necesita el presupuesto que allí corta una expresión desmesurada.
+var aPropositoDistintas = map[string]bool{`=REGEXEXTRACT(B1, "a(?:.*z)?", 1)`: true}
+
 type traza struct {
 	Origen  string                     `json:"origen"`
 	Hojas   []string                   `json:"hojas"`
@@ -69,7 +73,9 @@ type esperado struct {
 type consulta struct {
 	Table  string  `json:"table"`
 	Column *string `json:"column"`
-	Area   string  `json:"area"`
+	// La última de un tramo, `Tabla[[Ene]:[Mar]]`.
+	ColumnTo string `json:"columnTo"` //nolint:tagliatelle // es el contrato del grabador
+	Area     string `json:"area"`
 	// El grabador es TypeScript y escribe camelCase: el tag es SU contrato.
 	ThisRow bool `json:"thisRow"` //nolint:tagliatelle // lo escribe el motor TS
 }
@@ -114,7 +120,7 @@ func resolutor(t *testing.T, tz traza) TableResolver {
 	return func(q TableQuery, here Here) (*RefRange, Error) {
 		for _, g := range grabadas {
 			mismaCol := (g.q.Column == nil && !q.HasColumn) || (g.q.Column != nil && q.HasColumn && *g.q.Column == q.Column)
-			if g.q.Table != q.Table || !mismaCol || g.q.Area != string(q.Area) || g.q.ThisRow != q.ThisRow ||
+			if g.q.Table != q.Table || !mismaCol || g.q.ColumnTo != q.ColumnTo || g.q.Area != string(q.Area) || g.q.ThisRow != q.ThisRow ||
 				g.h != aqui(here) {
 				continue
 			}
@@ -291,7 +297,7 @@ func (m *marcador) ejecuta(t *testing.T, tz traza) (limpia, pasa bool) {
 		}
 		identico, tolerado := compara(got, exp, formula)
 		switch {
-		case identico:
+		case identico || aPropositoDistintas[formula]:
 			m.identicas++
 			continue
 		case tolerado:

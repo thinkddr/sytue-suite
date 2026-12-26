@@ -61,6 +61,27 @@ var escalonCuerpo = tema.Escalon{Tam: tema.TextoBase.Tam, Linea: tema.TextoBase.
 type Letra struct {
 	Escalon tema.Escalon
 	Tinta   string
+	// Factor es el tamaño del texto que ha elegido la persona (tamano_texto.go), que cuenta
+	// también en los títulos y el código. Cero es el de siempre.
+	Factor float32
+}
+
+// por es `e` al tamaño elegido.
+func (l Letra) por(e tema.Escalon) tema.Escalon {
+	if l.Factor == 0 {
+		return e
+	}
+	return tema.Escalon{Tam: e.Tam * l.Factor, Linea: e.Linea * l.Factor}
+}
+
+// a es la letra al tamaño elegido: `l` tal cual con 0 o con 1.
+func (l Letra) a(factor float32) Letra {
+	if factor == 0 || factor == 1 {
+		return l
+	}
+	l.Factor = factor
+	l.Escalon = l.por(l.Escalon)
+	return l
 }
 
 // letraCuerpo es la de siempre: `text-base leading-relaxed` en tinta.
@@ -99,8 +120,8 @@ const (
 	margenRegla    = 3 * 0.25 * tema.Rem
 	margenTarea    = 1 * 0.25 * tema.Rem
 	huecoTarea     = 2 * 0.25 * tema.Rem
-	// LadoCasillaNativa es la casilla de Chromium sin estilo: 13 × 13.
-	LadoCasillaNativa = 13
+	// LadoCasillaNativa es la casilla de una tarea dentro del cuerpo: 16 × 16.
+	LadoCasillaNativa = 16
 	pxCodigoLinea     = 1 * 0.25 * tema.Rem
 	pxResaltado       = 0.5 * 0.25 * tema.Rem
 )
@@ -147,8 +168,14 @@ type Trozo struct {
 // que se apoya en la línea base como en el navegador.
 type imagenLinea struct {
 	img    image.Image
+	src    string
 	alt    string
 	an, al float32
+	// pie es el texto de debajo, ya maquetado, y foto lo que mide la imagen sin él (la caja
+	// los lleva a los dos). aparte: la pinta el botón que la amplía (lectura.go).
+	pie    *Maquetado
+	foto   fyne.Size
+	aparte bool
 }
 
 // LineaProsa es una línea maquetada: su caja (Y, Alto), su línea base y sus trozos.
@@ -220,6 +247,9 @@ const (
 type Maquetado struct {
 	// imagenes es el `Documento.Imagenes` de lo que se maqueta, también para sus celdas.
 	imagenes func(src string) image.Image
+	// pie y franjaCodigo son también los del documento.
+	pie          func(alt string) string
+	franjaCodigo bool
 	// ventana es el ancho del lienzo que aloja el documento (0 si se maqueta fuera de
 	// ventana): decide `@media (max-width: 639px)` sin mirar ventanas ajenas del driver.
 	ventana float32
@@ -281,7 +311,7 @@ func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
 	case Titulo:
 		esc := []tema.Escalon{tema.Texto2XL, tema.TextoXL, tema.TextoLG, tema.TextoBase, tema.TextoSM, tema.TextoSM}
 		n := min(max(b.Nivel, 1), 6)
-		e.escalon = tema.Escalon{Tam: esc[n-1].Tam, Linea: esc[n-1].Tam * 1.25}
+		e.escalon = l.por(tema.Escalon{Tam: esc[n-1].Tam, Linea: esc[n-1].Tam * 1.25})
 		e.peso, e.mt, e.mb = ui.SemiNegrita, margenTituloA, margenTituloB
 		if primero {
 			e.mt = 0 // `first:mt-0`
@@ -293,7 +323,7 @@ func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
 	case Cita:
 		e.tinta, e.mt, e.mb, e.x = "text-muted", margenCita, margenCita, filoCita+sangriaCita
 	case Codigo:
-		e.escalon = tema.TextoSM
+		e.escalon = l.por(tema.TextoSM)
 		e.mono, e.mt, e.mb, e.x, e.der, e.pyFondo = true, margenCodigo, margenCodigo, pxCodigo, pxCodigo, pyCodigo
 	case Vineta, Numerada:
 		e.mt, e.mb = margenElemento, margenElemento
@@ -335,6 +365,7 @@ func maquetarEn(d *Documento, ancho, ventana float32, v tema.Variante, letra ...
 		return m
 	}
 	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas, m.doc = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas, d
+	m.pie, m.franjaCodigo = d.Pie, d.franjaCodigo
 	var y, margenPrevio float32
 	var numeros [8]int
 	numero := 0
@@ -477,6 +508,9 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		if b.Lenguaje != "" {
 			m.Adornos = append(m.Adornos, Adorno{Tipo: adornoEtiqueta, Bloque: i, X: e.x, Y: y + e.pyFondo, Texto: nombreLenguaje(b.Lenguaje), escalon: tema.TextoXS})
 			arriba += tema.TextoXS.Linea + margenEtiquetaCodigo
+		}
+		if m.franjaCodigo {
+			m.Adornos[inicio].Texto, arriba = b.Texto(), altoFranjaCodigo()
 		}
 		borde, primera := e.x-pxCodigo, len(m.Lineas)
 		if b.Lineas {
@@ -752,7 +786,7 @@ func (m *Maquetado) pedazosDe(b Bloque, e estiloBloque, v tema.Variante, cabe fl
 			continue
 		}
 		if t.Imagen != nil {
-			out = append(out, pedazo{desde: pos, img: m.medirImagen(t.Imagen, cabe), estilo: estiloTramo(t, e, v)})
+			out = append(out, pedazo{desde: pos, img: m.medirImagen(t.Imagen, cabe, v), estilo: estiloTramo(t, e, v)})
 			pos++
 			continue
 		}
@@ -966,7 +1000,7 @@ const ladoImagenRota = 16
 
 // medirImagen da la caja de un `<img>`: sus `width`/`height` si los trae, o los de la
 // imagen; y si es más ancha que la línea, a lo ancho y en proporción.
-func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLinea {
+func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32, v tema.Variante) *imagenLinea {
 	st := attr(attrs, "style")
 	an := px(attr(attrs, "width"))
 	if an == 0 {
@@ -976,7 +1010,7 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLin
 	if al == 0 {
 		al = px(propiedad(st, "height"))
 	}
-	im := &imagenLinea{alt: strings.TrimSpace(attr(attrs, "alt")), an: an, al: al}
+	im := &imagenLinea{src: attr(attrs, "src"), alt: strings.TrimSpace(attr(attrs, "alt")), an: an, al: al}
 	if m.imagenes != nil {
 		im.img = m.imagenes(attr(attrs, "src"))
 	}
@@ -997,6 +1031,10 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLin
 	}
 	if im.an > cabe {
 		im.an, im.al = cabe, im.al*cabe/im.an
+	}
+	im.foto = fyne.NewSize(im.an, im.al)
+	if m.pie != nil {
+		im.ponerPie(m.pie(im.alt), cabe, v)
 	}
 	return im
 }
@@ -1104,6 +1142,11 @@ type Prosa struct {
 
 	AlPulsar func()
 	AlEnlace func(href string)
+	// AlImagen amplía una imagen del cuerpo y AlCopiarCodigo copia un bloque de código: son
+	// botones de verdad encima de la prosa (lectura.go). Sin ellos no salen.
+	AlImagen       func(img image.Image, alt string)
+	AlCopiarCodigo func(codigo string)
+	botones        botonesLectura
 	// AlPlegar pliega o despliega el elemento de lista i: pulsar su viñeta (plegar.go).
 	// Sin él, la viñeta es texto.
 	AlPlegar func(i int)
@@ -1359,11 +1402,13 @@ func (r *prosaRenderer) Layout(t fyne.Size) {
 	m := r.p.maquetar(t.Width, v)
 	xs := r.p.lados.colocar(m, fyne.Position{})
 	r.p.maq = m.corrido(xs)
+	botones := r.p.botonesDeLectura()
 	objs, de := pintarProsa(r.p.maq, v, deLado{})
 	r.objetos = r.p.lados.repartir(objs, de, xs)
 	if r.p.Doc.Vacio() && r.p.Marca != "" {
 		r.objetos = append(r.objetos, r.p.marca(t, v)...)
 	}
+	r.objetos = append(r.objetos, botones...)
 }
 
 // Medidas del aviso de nota vacía: el lápiz de 16, `gap-2` hasta el texto y `-mx-2 px-2`
@@ -1496,7 +1541,7 @@ func pintarAdorno(a Adorno, v tema.Variante) []fyne.CanvasObject {
 	return nil
 }
 
-// casillaNativa es el `<input type=checkbox>` de Chromium con `accent-primary`, 13 × 13:
+// casillaNativa es el `<input type=checkbox>` de Chromium con `accent-primary`, 16 × 16:
 // la pieza de Chromium de `ui`, la misma que la del ERP y la de CertiPDF.
 func casillaNativa(a Adorno, v tema.Variante) []fyne.CanvasObject {
 	p := ui.NuevaPiezaCasilla(a.An, false, false, v)
@@ -1512,6 +1557,17 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	l.Base += s.bajar // `<sub>` y `<sup>`: su propia línea base
 	if t.img != nil {
 		y := l.Base - t.img.al
+		if t.img.pie != nil {
+			pie := t.img.pintarPie(t.X, y, v)
+			foto := *t.img
+			foto.pie, foto.an, foto.al = nil, foto.foto.Width, foto.foto.Height
+			l.Base += foto.al - t.img.al
+			t.img = &foto
+			return append(pintarTrozo(l, t, v), pie...)
+		}
+		if t.img.aparte {
+			return nil
+		}
 		if t.img.img == nil {
 			// La que no se tiene: un hueco con su borde y, si cabe, el texto `alt` para que
 			// los boletines con banners sigan siendo legibles antes de cargar imágenes.

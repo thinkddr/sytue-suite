@@ -1,1 +1,1 @@
-CardDAV,CSV,vCard
+CardDAV,CSV,vCard,Personnes,groupes,carnets,adresses

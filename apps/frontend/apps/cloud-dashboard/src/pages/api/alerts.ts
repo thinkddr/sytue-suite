@@ -13,7 +13,12 @@
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
-import { createAlertPolicy, deleteAlertPolicy, httpErrorInfo } from '../../lib/cloud.js';
+import {
+  createAlertPolicy,
+  deleteAlertPolicy,
+  updateAlertPolicy,
+  httpErrorInfo,
+} from '../../lib/cloud.js';
 import type { AlertEvent } from '../../lib/types.js';
 
 export const prerender = false;
@@ -25,6 +30,10 @@ const EVENTS: readonly AlertEvent[] = [
   'uptime.up',
   'billing.spend_threshold',
   'sizing.advice',
+  // El panel los ofrecía y esta lista no los conocía: crear la alerta de CPU o de
+  // memoria acababa siempre en «evento no válido».
+  'metric.cpu_high',
+  'metric.memory_high',
 ];
 
 /**
@@ -59,6 +68,7 @@ export const POST: APIRoute = async (ctx) => {
     event?: unknown;
     channel_url?: unknown;
     policy_id?: unknown;
+    enabled?: unknown;
     delete?: unknown;
   };
   try {
@@ -73,6 +83,31 @@ export const POST: APIRoute = async (ctx) => {
       if (!id) return json({ error: 'missing_policy_id' }, 400);
       const live = await deleteAlertPolicy(session, id);
       return json({ ok: true, live });
+    }
+
+    // Con `policy_id` se edita la que ya existe: solo viaja lo que cambia, y cada
+    // campo pasa la misma validación que al crearla.
+    if (body.policy_id !== undefined) {
+      const id = typeof body.policy_id === 'string' ? body.policy_id.trim() : '';
+      if (!id) return json({ error: 'missing_policy_id' }, 400);
+      const patch: { event?: AlertEvent; channel_url?: string; enabled?: boolean } = {};
+      if (body.enabled !== undefined) {
+        if (typeof body.enabled !== 'boolean') return json({ error: 'invalid_enabled' }, 400);
+        patch.enabled = body.enabled;
+      }
+      if (body.event !== undefined) {
+        const ev = EVENTS.find((e) => e === body.event);
+        if (!ev) return json({ error: 'invalid_event' }, 400);
+        patch.event = ev;
+      }
+      if (body.channel_url !== undefined) {
+        const url = typeof body.channel_url === 'string' ? body.channel_url.trim() : '';
+        if (!isAlertChannel(url)) return json({ error: 'invalid_channel_url' }, 400);
+        patch.channel_url = url;
+      }
+      if (Object.keys(patch).length === 0) return json({ error: 'no_changes' }, 400);
+      const res = await updateAlertPolicy(session, id, patch);
+      return json({ ok: true, live: res.live, policy: res.policy });
     }
 
     const event = typeof body.event === 'string' ? (body.event as AlertEvent) : undefined;

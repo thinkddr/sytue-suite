@@ -18,12 +18,12 @@ import (
 )
 
 // TestLaVistaPreviaEsSoloParaLoQueNoTieneApp: el texto (hasta 1 MB), el WebP y el AVIF
-// se ven aquí; un PDF, una foto o un documento van a su app, y lo demás —el SVG
-// también, desde FYS-07— se descarga.
+// se ven aquí, y un ZIP por dentro; un PDF, una foto o un documento van a su app, y lo
+// demás —el SVG también, desde FYS-07— se descarga.
 func TestLaVistaPreviaEsSoloParaLoQueNoTieneApp(t *testing.T) {
 	for nombre, quiero := range map[string]string{
 		"notas.md": "texto", "main.go": "texto", "foto.webp": "imagen", "logo.svg": "", "foto.avif": "imagen",
-		"informe.pdf": "", "playa.jpg": "", "acta.docx": "", "copia.zip": "",
+		"informe.pdf": "", "playa.jpg": "", "acta.docx": "", "copia.zip": "zip",
 	} {
 		if got := TipoVista(Elemento{Nombre: nombre, Tamano: 10}, false); got != quiero {
 			t.Errorf("%s: %q y quiero %q", nombre, got, quiero)

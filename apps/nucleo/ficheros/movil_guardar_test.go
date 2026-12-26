@@ -68,7 +68,9 @@ func reflejosDePrueba(t *testing.T, base string) *reflejos {
 	return r
 }
 
-// escribir como la biblioteca: un temporal y un renombrado, con la fecha de ahora.
+// escribir como la biblioteca: un temporal y un renombrado. La fecha, distinta en cada
+// texto, se le pone al temporal: puesta después de renombrar, el reflejo podía mirar
+// entre las dos cosas, ver dos fechas del mismo guardado y copiarlo dos veces.
 func escribir(t *testing.T, ruta, texto string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(ruta), 0o700); err != nil {
@@ -78,11 +80,13 @@ func escribir(t *testing.T, ruta, texto string) {
 	if err := os.WriteFile(tmp, []byte(texto), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	ahora := time.Now().Add(time.Duration(len(texto)) * time.Millisecond)
+	if err := os.Chtimes(tmp, ahora, ahora); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(tmp, ruta); err != nil {
 		t.Fatal(err)
 	}
-	ahora := time.Now().Add(time.Duration(len(texto)) * time.Millisecond)
-	_ = os.Chtimes(ruta, ahora, ahora)
 }
 
 func TestElReflejoLlevaCadaGuardarAlDestino(t *testing.T) {

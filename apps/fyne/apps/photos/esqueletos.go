@@ -82,11 +82,12 @@ func EsqueletoFilas(v Vista, cuantas int, mes bool) *ui.BloquesEsqueleto {
 	return b.Con(ui.PilaBloques(ui.Bloque{Obj: cab}, ui.Bloque{Obj: filas}))
 }
 
-// EsqueletoAlbumes es `<EsqueletoAlbumes>`: tarjetas con la portada 4:3, el título y la
-// cuenta de tarjetaAlbumLayout, en la rejilla de «Álbumes» (`gap-6`) o en la de
-// «Compartidos conmigo» (la de serie, `gap-3`).
+// EsqueletoAlbumes es `<EsqueletoAlbumes>`: tarjetas con la portada, el título y la cuenta
+// de tarjetaAlbumLayout, en la rejilla de «Álbumes» (`gap-6`, portadas 4:3) o en la de
+// «Compartidos conmigo» (la de serie: `gap-3` y `cuadradas`).
 func EsqueletoAlbumes(v Vista, cuantas int, hueco float32) *ui.BloquesEsqueleto {
 	b := nuevaCarga(v)
+	tarjeta := tarjetaAlbumLayout{cuadrada: hueco <= 0}
 	tarjetas := make([]fyne.CanvasObject, cuantas)
 	for i := range tarjetas {
 		portada := teselaEsqueleto(b)
@@ -97,7 +98,7 @@ func EsqueletoAlbumes(v Vista, cuantas int, hueco float32) *ui.BloquesEsqueleto 
 		cuenta := b.BloqueFraccion(0.35, 0)
 		margenT := (tema.TextoSM.Linea - tema.Rem) / 2
 		margenC := (tema.TextoXS.Linea - 0.75*tema.Rem) / 2
-		tarjetas[i] = container.New(tarjetaAlbumLayout{}, portada,
+		tarjetas[i] = container.New(tarjeta, portada,
 			container.New(ui.Margen{Arr: margenT, Abj: margenT}, titulo),
 			container.New(ui.Margen{Arr: margenC, Abj: margenC}, cuenta))
 	}
@@ -119,9 +120,12 @@ func EsqueletoRepetidas(v Vista, grupos int) *ui.BloquesEsqueleto {
 		}
 		hijos := make([]fyne.CanvasObject, n)
 		for i := range hijos {
-			hijos[i] = container.New(columnaRepetida{}, teselaEsqueleto(b), b.Bloque(ladoRepetida, 2*tema.Rem))
+			linea := func(ancho float32) fyne.CanvasObject {
+				return container.New(ui.Margen{Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)}, b.Bloque(ancho, tema.TextoXS.Tam))
+			}
+			hijos[i] = container.New(columnaRepetida{}, teselaEsqueleto(b), linea(ladoRepetida*0.9), linea(ladoRepetida*0.75), b.Bloque(ladoRepetida, 2*tema.Rem))
 		}
-		fila := container.New(ui.Fila{Hueco: tema.Espacio(3)}, hijos...)
+		fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: n, Partir: true, SaltoFila: tema.Espacio(3)}, hijos...)
 		bloques[g] = ui.Bloque{
 			Obj: recuadro(v, "", "border", tema.RadioMD,
 				ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)}, fila),

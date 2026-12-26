@@ -3,7 +3,8 @@
 // Como `subir-flotante.test.ts`, se vigila el fuente (Drive no monta componentes en
 // sus pruebas): el botón solo aparece con algo que vaciar, pasa por su confirmación
 // —no purga al pulsarlo— y purga cada elemento por su id y su clase, en tandas, para
-// que lo que el servicio niegue se cuente aparte (`lote.test.ts`). La pareja nativa es
+// que lo que el servicio niegue se cuente aparte (`lote.test.ts`). Con el Drive cifrado
+// es una sola operación (`PrivateFileBrowser.test.tsx`). La pareja nativa es
 // `TestVaciarLaPapeleraPreguntaYPurgaTodo`.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -17,8 +18,9 @@ test('el botón solo sale con algo que vaciar y abre la confirmación', () => {
   );
 });
 
-test('confirmar purga cada elemento por su id y su clase, en tandas', () => {
-  expect(papelera).toMatch(/enTandas\(conId\(items\), \(x\) => drive\.purge\(x\.id, x\.kind\)\)/);
+test('confirmar purga cada elemento por su id y su clase, en tandas o de una vez', () => {
+  expect(papelera).toMatch(/enTandas\(todos, \(x\) => drive\.purge\(x\.id, x\.kind\)\)/);
+  expect(papelera).toMatch(/await privateData\.purge\(todos\)/);
   expect(papelera).toMatch(
     /<Modal\s+open=\{emptyAllOpen\}[^]*?onClick=\{\(\) => void onEmptyAll\(\)\}/,
   );

@@ -419,4 +419,35 @@ export const nucleo = {
   'seo.site_noindex': 'L’intero sito è nascosto ai motori di ricerca (noindex).',
   'seo.share_image_missing':
     'Il sito non ha un’immagine di condivisione: i link nei messaggi e sui social appariranno senza immagine.',
+  'releases.title': 'Pubblicazioni',
+  'releases.intro': 'Tutto ciò che è stato pubblicato. Tornare a una cambia il sito, non la bozza.',
+  'releases.load_error': 'Impossibile caricare le pubblicazioni',
+  'releases.empty': 'Non è ancora stato pubblicato nulla.',
+  'releases.number': 'Pubblicazione {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Torna a questa',
+  'releases.restore_named': 'Torna alla pubblicazione {numero}',
+  'releases.confirm_title': 'Tornare alla pubblicazione {numero}?',
+  'releases.confirm': 'Su {direccion} si vedrà il sito com’era alla pubblicazione del {fecha}.',
+  'releases.confirm_extra':
+    'Comprende i testi legali e i prodotti di allora. La bozza nell’editor non cambia.',
+  'releases.done': 'La pubblicazione {numero} è online.',
+  'releases.error': 'Impossibile tornare a quella pubblicazione. Riprova.',
+  'settings.unpublish': 'Ritira il sito',
+  'settings.unpublish_desc': 'Il sito non si vede più. Non viene eliminato nulla.',
+  'settings.unpublish_confirm':
+    '{direccion} non mostrerà più il sito: chi ci entra vedrà che non esiste. Anche le anteprime smettono di funzionare. La bozza, gli ordini e le risposte restano, e puoi ripubblicarlo quando vuoi.',
+  'settings.unpublished': 'Il sito non si vede più. Puoi ripubblicarlo quando vuoi.',
+  'settings.unpublish_error': 'Impossibile ritirare il sito. Riprova.',
+  'settings.unpublish_pending':
+    'Il sito potrebbe essere ancora visibile. Riprova per completare il ritiro.',
+  'analytics.period': 'Periodo',
+  'analytics.days': { one: '{count} giorno', many: '{count} giorni', other: '{count} giorni' },
+  'analytics.top_pages': 'Pagine più viste',
+  'analytics.sources': 'Da dove arrivano le visite',
+  'analytics.sources_help':
+    'Siti con un link che qualcuno ha seguito. Le visite dirette non compaiono.',
+  'analytics.no_data': 'Niente in questo periodo.',
+  'analytics.other': 'Altre',
+  'analytics.old_service': 'Per ora ci sono solo i totali degli ultimi 30 giorni.',
 };

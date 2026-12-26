@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -74,6 +75,21 @@ const (
 	// CodePQVaultCopyInProgress: otro dispositivo copia en ella, o la marca con
 	// la que se escribía ya no vale (se canceló o la tomó otro).
 	CodePQVaultCopyInProgress = "pq_vault_copy_in_progress"
+	// CodePQVaultLegalHold: la persona o su organización están en retención legal; no
+	// se borró nada (ErasePQVault).
+	CodePQVaultLegalHold = "legal_hold"
+)
+
+// ErrPQVaultEraseUnavailable: el services/drive que contesta es anterior al borrado
+// definitivo de la bóveda (404 o 405 en `/erase`). No se ha tocado nada.
+var ErrPQVaultEraseUnavailable = storage.ErrEraseUnavailable
+
+// Topes de una petición de borrado (ErasePQVault); lo que no quepa va por tandas.
+const (
+	MaxPQVaultEraseCommits = storage.MaxEraseCommits
+	MaxPQVaultEraseRecords = 20000
+	MaxPQVaultEraseBlobs   = 20000
+	MaxPQVaultEraseSource  = 20000
 )
 
 // IsPQVaultCode dice si `err` es un rechazo de services/drive con ese código.
@@ -250,6 +266,75 @@ func (d *Drive) AppendPQVaultRecord(ctx context.Context, scope storage.Scope, va
 	headers.Set("Content-Type", "application/json")
 	rec, err := JSON[PQVaultRecord](ctx, d.c, Request{Method: http.MethodPost, Path: path, Header: headers, Body: body})
 	return rec, enFusion(err)
+}
+
+// PQVaultErase es un borrado definitivo en la bóveda: los commits que dejan los
+// objetos como eliminados y el contenido que se va con ellos. VaultID y Version son
+// los que se leyeron ANTES de cargar el catálogo con el que se decidió.
+type PQVaultErase struct {
+	VaultID string               `json:"vault_id"`
+	Version int64                `json:"version"`
+	Commits []PQVaultEraseCommit `json:"commits"`
+	// Records son registros de contenido (`$pqe_…`), nunca commits de índice: sin uno
+	// solo de esos, ningún cliente vuelve a abrir el catálogo, y el servidor no puede
+	// distinguirlos.
+	Records []string `json:"records"`
+	// Blobs son los trozos de /cipher/blobs/{product}.
+	Blobs []string `json:"blobs"`
+	// Source (solo `drive`) son los elementos que se importaron de la copia que el
+	// servidor congeló al pasar a la bóveda: su contenido antiguo se borra también.
+	Source []PQVaultEraseSource `json:"source,omitempty"`
+}
+
+// PQVaultEraseCommit es un sobre que se publica dentro del borrado.
+type PQVaultEraseCommit struct {
+	TransactionID string          `json:"transaction_id"`
+	Payload       json.RawMessage `json:"payload"`
+}
+
+// PQVaultEraseSource es storage.EraseSource.
+type PQVaultEraseSource = storage.EraseSource
+
+// PQVaultErased es lo que hizo el borrado. Records y Blobs cuentan lo que de verdad
+// estaba: un identificador que ya no estaba no cuenta ni es un error.
+type PQVaultErased struct {
+	Version int64           `json:"version"`
+	Commits []PQVaultRecord `json:"commits"`
+	Records int             `json:"records"`
+	Blobs   int             `json:"blobs"`
+	// SourceRetained son los elementos de Source que siguen en la copia del servidor:
+	// están compartidos, cambiaron después de congelarla, o no se pueden quitar solos.
+	SourceRetained int `json:"source_retained"`
+}
+
+// ErasePQVault borra de verdad en la bóveda: o todo o nada. Si la bóveda ya no está
+// en `req.Version`, 409 CodePQVaultChanged; con una marca de copia activa, 409
+// CodePQVaultCopyInProgress; en retención legal, 409 CodePQVaultLegalHold. En los tres
+// no se ha tocado nada. Contra un servidor anterior, ErrPQVaultEraseUnavailable.
+//
+// Si la respuesta se pierde, no se repite la misma petición: se recarga la bóveda y
+// se vuelve a decidir, y lo que ya se eliminó sale como eliminado.
+func (d *Drive) ErasePQVault(ctx context.Context, scope storage.Scope, req PQVaultErase) (PQVaultErased, error) {
+	if req.VaultID == "" || req.Version < 0 ||
+		len(req.Commits) > MaxPQVaultEraseCommits || len(req.Records) > MaxPQVaultEraseRecords ||
+		len(req.Blobs) > MaxPQVaultEraseBlobs || len(req.Source) > MaxPQVaultEraseSource {
+		return PQVaultErased{}, storage.ErrRecord
+	}
+	path, headers, err := pqVaultRequest(scope, "/erase")
+	if err != nil {
+		return PQVaultErased{}, err
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		return PQVaultErased{}, err
+	}
+	headers.Set("Content-Type", "application/json")
+	out, err := JSON[PQVaultErased](ctx, d.c, Request{Method: http.MethodPost, Path: path, Header: headers, Body: body})
+	var failure *Error
+	if errors.As(err, &failure) && (failure.Status == http.StatusNotFound || failure.Status == http.StatusMethodNotAllowed) {
+		return PQVaultErased{}, fmt.Errorf("%w: %w", ErrPQVaultEraseUnavailable, err)
+	}
+	return out, enFusion(err)
 }
 
 // ClaimPQVaultCopy pone o renueva la marca de copia de la bóveda. Otra marca

@@ -52,6 +52,15 @@ export function protagonista(e: Escena): string | null {
 }
 
 /**
+ * Fijar es elegir a quién ver en grande, y con una sola tesela —tú, sin nadie más—
+ * no hay a quién: el botón sobra, y en el teléfono, donde Fyne lo enseña siempre
+ * porque no hay «pasar por encima», asomaba bajo el aviso de la sala vacía.
+ */
+export function sePuedeFijar(teselas: number): boolean {
+  return teselas > 1;
+}
+
+/**
  * Ordena los tiles dejando al protagonista el primero, sin tocar el orden
  * relativo del resto.
  *

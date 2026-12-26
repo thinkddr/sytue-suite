@@ -33,6 +33,8 @@ const { CAPAS_DE_DIALOGOS, COLORES, COMBINACIONES, FAMILIAS, FORMAS, MODOS, Mues
  */
 const FUERA_DEL_MUESTRARIO: Record<string, string> = {
   ImageError: 'es la clase de error de reducirImagen, no un componente que se pinte',
+  FlechasTira:
+    'no se pinta sola: es la parte de puntero de una tira que no cabe, y sale dentro de Tabs cuando su tira desborda',
 };
 
 /** Lo que exporta `index.ts` con nombre de componente: función y en PascalCase. */

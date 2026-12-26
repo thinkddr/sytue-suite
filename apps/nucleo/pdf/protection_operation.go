@@ -3,12 +3,13 @@ package pdf
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// ProtectionOperationResult retains the warning that an untouched XMP block may
-// override edited document properties in another reader.
+// ProtectionOperationResult retains the warning that an XMP block we could not read
+// may still show the old document properties in another reader.
 type ProtectionOperationResult struct {
 	Data         []byte
 	UnchangedXMP bool
@@ -24,8 +25,18 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 		return ProtectionOperationResult{}, inputError("The PDF is missing.")
 	}
 	var result ProtectionOperationResult
+	op := strings.TrimSpace(fields["op"])
+	if op == "desproteger" && !doc.EstaCifrado() {
+		return result, &OperationFailure{Status: 422, Code: "pdf_not_protected", Message: "The document has no password and is not encrypted."}
+	}
+	// Las propiedades se anexan; lo demás escribe el documento entero.
+	if slices.Contains([]string{"proteger", "desproteger", "sanear", "redactar"}, op) {
+		if err := MayBeRewritten(doc); err != nil {
+			return result, err
+		}
+	}
 	var err error
-	switch op := strings.TrimSpace(fields["op"]); op {
+	switch op {
 	case "proteger":
 		if pem := strings.TrimSpace(fields["certificados"]); pem != "" {
 			// Con certificado: los destinatarios en PEM, uno o varios bloques.

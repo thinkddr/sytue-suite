@@ -240,3 +240,29 @@ func altoDe(img image.Image, x, y int, c color.NRGBA) int {
 	}
 	return abajo - arriba + 1
 }
+
+// ventanaCerrable apunta lo que se le pide al cerrarla.
+type ventanaCerrable struct {
+	fyne.Window
+	cerrar   func()
+	cerradas int
+}
+
+func (v *ventanaCerrable) SetCloseIntercept(f func()) { v.cerrar = f }
+func (v *ventanaCerrable) Close()                     { v.cerradas++ }
+
+// La ventana no se cierra hasta que lo pendiente está guardado, y entonces se cierra sola.
+func TestLaVentanaEsperaAQueSeGuarde(t *testing.T) {
+	v := &ventanaCerrable{}
+	guardado, seguir := false, func() {}
+	GuardarAlCerrar(v, func(s func()) bool { seguir = s; return guardado })
+	v.cerrar()
+	if v.cerradas != 0 {
+		t.Fatal("se cierra con algo sin guardar")
+	}
+	guardado = true
+	seguir()
+	if v.cerradas != 1 || v.cerrar != nil {
+		t.Errorf("cerradas %d", v.cerradas)
+	}
+}

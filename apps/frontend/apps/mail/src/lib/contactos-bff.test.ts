@@ -12,7 +12,11 @@ mock.module('./session.js', () => ({
     Promise.resolve({ accessToken: 't', user: { id: 'ada', name: 'Ada', email: 'ada@sytue.eu' } }),
 }));
 
+// Con las dos puestas, como en el clúster: las rutas tienen que llamar a la interna.
+process.env.SYTUE_CONTACTS_INTERNAL_URL = 'http://contacts.interno';
+process.env.SYTUE_CONTACTS_BASE_URL = 'https://contacts.publico';
 const { GET, POST } = await import('../pages/api/contacts.js');
+const libreta = await import('../pages/api/libreta.js');
 const { contactoConCorreo, esSinRespuesta, ofrecerContacto, nombreDelContacto } =
   await import('./contactoRemitente.js');
 
@@ -185,4 +189,19 @@ test('a quién se ofrece: ni Spam, ni no-reply, ni uno mismo', () => {
     expect(esSinRespuesta(c)).toBe(false);
   expect(contactoConCorreo([{ id: 'a', emails: [{ email: 'ana@x.eu' }] }], ' ANA@x.eu ')).toBe('a');
   expect(nombreDelContacto(undefined, 'ana@x.eu')).toBe('ana@x.eu');
+});
+
+/**
+ * El dominio público de Contacts no resuelve desde un pod: con él, ni las sugerencias ni
+ * la libreta del redactor llegaban nunca, y sin error a la vista.
+ */
+test('se llama a Contacts por su dirección interna, no por la pública', async () => {
+  const hosts: string[] = [];
+  globalThis.fetch = ((url: string | URL | Request) => {
+    hosts.push(new URL(String(url)).host);
+    return Promise.resolve(Response.json({ contacts: [] }));
+  }) as unknown as typeof fetch;
+  await GET(contexto(new Request('https://mail.sytue.test/api/contacts?q=ana')));
+  await libreta.GET(contexto(new Request('https://mail.sytue.test/api/libreta')));
+  expect(hosts).toEqual(['contacts.interno', 'contacts.interno']);
 });

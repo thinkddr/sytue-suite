@@ -14,6 +14,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { expect, test } from 'bun:test';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { docsT } from '../i18n';
 import type { Permisos } from './api';
 import { BarraHerramientas } from './Barra';
@@ -46,6 +47,8 @@ function montar(onDialogo: (d: Dialogo) => void = () => undefined): HTMLElement 
       t={t}
       herramienta="mano"
       onHerramienta={nada}
+      escala="1"
+      onEscala={nada}
       color="#f9b923"
       onColor={nada}
       grosor={2}
@@ -53,17 +56,21 @@ function montar(onDialogo: (d: Dialogo) => void = () => undefined): HTMLElement 
       zoom={1}
       ajuste="ancho"
       onZoom={nada}
+      onPonerZoom={nada}
       onAjuste={nada}
       dosPaginas={false}
       onDosPaginas={nada}
       leyendo={false}
       onLeer={nada}
+      onExportar={nada}
       onDescargarTexto={nada}
       onResumenComentarios={nada}
       onCopiarPagina={nada}
+      conCajas
       pagina={1}
       total={3}
       onIrA={nada}
+      onIrAEscrita={nada}
       onDialogo={onDialogo}
       permisos={TODO}
       trabajando={false}
@@ -143,4 +150,45 @@ test('«Versiones» vive en Documento de Organizar y abre su diálogo', async ()
   expect(boton).toBeDefined();
   boton!.click();
   expect(abiertos).toEqual(['versiones']);
+});
+
+// LA FILA DE PESTAÑAS AVISA DE QUE SIGUE. En el teléfono acababa en «Organizar», justo en
+// el hueco antes de «Firmar», sin difuminado: nada decía que seguían dos pestañas más. Con
+// ratón, además, una flecha la corre. happy-dom no maqueta: las medidas se ponen a mano.
+test('la fila de pestañas que no cabe se difumina y, con puntero, lleva su flecha', () => {
+  // `act`: el efecto que observa la tira se engancha al pintar, no después.
+  let host!: HTMLElement;
+  act(() => {
+    host = montar();
+  });
+  const tira = host.querySelector<HTMLElement>('[role="tablist"]')!;
+  Object.defineProperty(tira, 'clientWidth', { configurable: true, get: () => 300 });
+  Object.defineProperty(tira, 'scrollWidth', { configurable: true, get: () => 420 });
+  act(() => {
+    tira.dispatchEvent(new Event('scroll'));
+  });
+  expect(tira.className).toContain('mask-image');
+  const flecha = host.querySelector('[data-flecha-tira="fin"]');
+  expect(flecha).not.toBeNull();
+  expect(tira.contains(flecha)).toBe(false);
+});
+
+// ROJO DEDUCIDO: pulsar la pestaña que asomaba por el borde la dejaba cortada, y su banda se
+// abría corrida hasta donde se hubiera llevado la de la anterior.
+test('la pestaña que se abre se ve entera y su banda empieza por el principio', async () => {
+  let host!: HTMLElement;
+  act(() => {
+    host = montar();
+  });
+  const tira = host.querySelector<HTMLElement>('[role="tablist"]')!;
+  const banda = host.querySelector<HTMLElement>('[role="toolbar"]')!;
+  const suya = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].at(-1)!;
+  Object.defineProperty(tira, 'clientWidth', { configurable: true, get: () => 300 });
+  Object.defineProperty(tira, 'scrollWidth', { configurable: true, get: () => 420 });
+  tira.getBoundingClientRect = () => new DOMRect(0, 0, 300, 44);
+  suya.getBoundingClientRect = () => new DOMRect(270 - tira.scrollLeft, 0, 60, 44);
+  banda.scrollLeft = 200;
+  await act(async () => suya.click());
+  expect(suya.getBoundingClientRect().right).toBeLessThanOrEqual(300);
+  expect(banda.scrollLeft).toBe(0);
 });

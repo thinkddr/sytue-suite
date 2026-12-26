@@ -102,6 +102,7 @@ import {
   Table,
   Tabs,
   Tag,
+  TextoEnlazado,
   Textarea,
   ToastProvider,
   Toolbar,
@@ -408,6 +409,11 @@ function Campos() {
           tamano="sm"
           aria-label="Color pequeño"
         />
+      </Fila>
+      <Fila rotulo="Texto con enlaces">
+        <p class="text-text text-sm">
+          <TextoEnlazado texto="La sala está en www.sytue.eu/salas; dudas a hola@sytue.eu." />
+        </p>
       </Fila>
       <Fila rotulo="Teclas">
         <Kbd>Ctrl</Kbd>

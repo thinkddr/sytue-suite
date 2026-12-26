@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
@@ -160,6 +161,19 @@ func SueloTactil(v float32) float32 {
 
 func sueloTactil(v float32) float32 { return SueloTactil(v) }
 
+// ColocarDiana pone `o` en la caja `pos`×`tam` y, con el dedo, le da una diana de al
+// menos 44 por lado que crece lo mismo hacia fuera por los cuatro: lo pintado —un glifo
+// centrado— no se mueve ni lo de alrededor cede sitio. Es el `pointer-coarse:after:-inset-*`
+// de la web, para lo que va tan justo que no puede ensancharse (el aspa de una ficha).
+//
+// Dos dianas vecinas no deben pisarse: si sus centros están a menos de 44, lo que toca es
+// separarlas, que es ensanchar la pieza con [SueloTactil].
+func ColocarDiana(o fyne.CanvasObject, pos fyne.Position, tam fyne.Size) {
+	d := fyne.NewSize(SueloTactil(tam.Width), SueloTactil(tam.Height))
+	o.Move(pos.SubtractXY((d.Width-tam.Width)/2, (d.Height-tam.Height)/2))
+	o.Resize(d)
+}
+
 // MedidaBotonCon es MedidaBoton contando los glifos: el `leadingIcon`/`trailingIcon` y
 // el `iconOnly` de Button.tsx.
 //
@@ -268,6 +282,10 @@ type Boton struct {
 	Destructivo bool
 	// Grupo es la opacidad del contenedor que lo envuelve (ver Grupo). Cero, ninguna.
 	Grupo Grupo
+	// Sobre es el token de lo que hay DETRÁS del botón, que es contra lo que se compone
+	// al apagarse (`disabled:opacity-50`, ver atenuar). Vacío es `surface`; en la hoja va
+	// `FondoHoja()` y en el pie y el cuerpo de un diálogo lo pone el propio Dialogo.
+	Sobre string
 	// Rotulo es el `aria-label`: el nombre accesible. Como en el navegador, MANDA sobre
 	// el texto escrito («Copiar» se anuncia «Copiar la dirección para Slack»); vacío, se
 	// anuncia el texto. Con `SoloIcono` y un `Texto` vacío es lo único que llega al lector
@@ -606,8 +624,9 @@ func (b *Boton) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
-// atenuar es `disabled:opacity-50`, y devuelve un color OPACO ya mezclado con la
-// superficie. Lo segundo no es un detalle: es lo que hace que la cuenta salga.
+// atenuar es `disabled:opacity-50`, y devuelve un color OPACO ya mezclado con `fondo`,
+// que es lo que hay DETRÁS del control. Lo de opaco no es un detalle: es lo que hace que
+// la cuenta salga.
 //
 // # Por qué no basta con bajar el alfa a la mitad. Medido el 2026-09-21
 //
@@ -628,38 +647,109 @@ func (b *Boton) CreateRenderer() fyne.WidgetRenderer {
 // `apps/nucleo/tokens`, así que ahí no había dos translúcidas— y el fallo estaba en el
 // relleno, con hasta 31 niveles de más. Tras el cambio los dos salen a 0.
 //
-// # Contra qué se mezcla
+// # Contra qué se mezcla: lo que hay detrás, que lo dice quien llama
 //
-// Contra `surface`, que es sobre lo que va un control, y es lo mismo que hace
-// `aplanarBordes` en los tokens. Cuando lo de detrás NO es la superficie —un control
-// sobre `bg-subtle`, o apoyado en la hoja— queda un residuo de `0,5 × (surface − fondo
-// real)`, que entre `surface` y `bg` de esta paleta son unos cuatro niveles, y unos diez
-// contra el marco. Es una fracción del defecto que corrige, y arreglarlo del todo pediría
-// opacidad de GRUPO, que Fyne no tiene.
+// Hasta el 2026-12-14 se mezclaba siempre contra `surface`, y el residuo era
+// `(1 − o) × (surface − fondo real)` donde lo de detrás era otra cosa. Medido en Chromium
+// 158: un `Button` secundario apagado en la HOJA, en oscuro, rellena (25,30,32) y aquí
+// salía (29,34,36); en el pie de un `Modal`, sobre `panel-surface`, (32,37,39) contra el
+// mismo (29,34,36); y la tesela apagada del TPV, al 55 % sobre la caja `bg-subtle`,
+// (233,238,247) en claro contra (242,246,255) mezclada con blanco. Por eso el fondo es
+// un parámetro, como en `BordeSobre`: cada control lo toma de su campo `Sobre` (vacío,
+// `surface`), el ítem de menú lo fija en `menu-surface`, y el diálogo (`panel-surface`,
+// en el pie y en el cuerpo) y la barra de lote (`bg-subtle`) se lo ponen a sus controles
+// con PonerSobre.
 //
-// Un color ya transparente se devuelve tal cual: mezclarlo daría la superficie opaca,
-// y un botón fantasma inerte pasaría a tener fondo.
-func atenuar(c color.NRGBA, inerte bool) color.NRGBA {
+// Un color ya transparente se devuelve tal cual: mezclarlo daría el fondo opaco, y un
+// botón fantasma inerte pasaría a tener fondo.
+func atenuar(c color.NRGBA, inerte bool, fondo color.NRGBA) color.NRGBA {
 	if !inerte {
 		return c
 	}
-	return atenuarCon(c, 0.5)
+	return atenuarCon(c, 0.5, fondo)
 }
 
-// Atenuar es la `opacity` de un elemento entero aplicada a uno de sus colores, compuesta
-// sobre la superficie: lo que hace el navegador con un control `disabled` que no es un
-// botón (la tesela de un producto sin precio en el TPV del ERP).
-func Atenuar(c color.NRGBA, o float32) color.NRGBA { return atenuarCon(c, o) }
+// AtenuarSobre es la `opacity` de un elemento entero aplicada a uno de sus colores,
+// compuesta sobre el token `fondo`, que es lo que hay detrás del elemento: lo que hace el
+// navegador con un control `disabled` que no es un botón (la tesela de un producto sin
+// precio en el TPV del ERP, al 55 % sobre la caja `bg-subtle` de `.erp-tpv-layout`).
+func AtenuarSobre(c color.NRGBA, o float32, fondo string, v tema.Variante) color.NRGBA {
+	return Tintas{V: v}.AtenuarSobre(c, o, fondo)
+}
 
 // atenuarCon es atenuar con la opacidad del grupo, que en un botón cargando es 0,75 y
 // no 0,5. El alfa se TRUNCA, que es lo que hacía la división entera de la primera
-// versión: con 0,5 un 255 da 127, no 128.
-func atenuarCon(c color.NRGBA, o float32) color.NRGBA {
+// versión: con 0,5 un 255 da 127, no 128. Sobre un fondo translúcido (el traslúcido, o
+// «lo que haya detrás») conserva el alfa combinado y lo compone el pintor.
+func atenuarCon(c color.NRGBA, o float32, fondo color.NRGBA) color.NRGBA {
 	if o >= 1 || c.A == 0 {
 		return c
 	}
 	c.A = uint8(float32(c.A) * o)
-	return tokens.SobreSRGB(c, tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	if fondo.A != 0xff {
+		return tokens.SobreConAlfa(c, fondo)
+	}
+	return tokens.SobreSRGB(c, fondo)
+}
+
+// FondoDe es el color de lo que hay detrás de un control: el token `sobre` o, si quien
+// lo monta no ha dicho nada, `surface`, que es donde va la mayoría (una tarjeta, un
+// formulario, la cabecera de una vista).
+func FondoDe(sobre string, v tema.Variante) color.NRGBA {
+	return Tintas{V: v}.Fondo(sobre)
+}
+
+// PonerSobre dice a los controles de `o` —él mismo, o los de dentro si es un
+// `*fyne.Container`, a cualquier profundidad— que lo que tienen detrás es el token
+// `sobre`. Solo a los que no lo tienen dicho ya, y repinta los que cambia. No entra en
+// otros widgets ni en una caja con relleno propio (DentroDeCaja, EnCaja): una tarjeta o
+// un recuadro ponen su propio fondo, y lo que llevan dentro no es asunto del contenedor
+// de fuera. Una caja hueca y un desplazamiento sí dejan ver lo de fuera, y en esos entra.
+//
+// Es para quien sabe sobre qué va una tira entera de controles: el pie y el cuerpo de un
+// diálogo (`panel-surface`) o la barra de una lista apoyada en la hoja (`FondoHoja()`).
+func PonerSobre(o fyne.CanvasObject, sobre string) {
+	poner := func(campo *string) bool {
+		if *campo != "" {
+			return false
+		}
+		*campo = sobre
+		return true
+	}
+	var cambia bool
+	switch c := o.(type) {
+	case *fyne.Container:
+		if e, ok := c.Layout.(*EnCaja); ok && e.conFondo() {
+			return
+		}
+		for _, h := range c.Objects {
+			PonerSobre(h, sobre)
+		}
+		return
+	case *container.Scroll:
+		// Un desplazamiento no pinta fondo: lo de dentro sigue sobre lo de fuera.
+		if c.Content != nil {
+			PonerSobre(c.Content, sobre)
+		}
+		return
+	case *Boton:
+		cambia = poner(&c.Sobre)
+	case *BotonIcono:
+		cambia = poner(&c.Sobre)
+	case *Entrada:
+		cambia = poner(&c.Sobre)
+	case *Selector:
+		cambia = poner(&c.Sobre)
+	case *Eleccion:
+		cambia = poner(&c.Sobre)
+	case *Conmutador:
+		cambia = poner(&c.Sobre)
+	default:
+		return
+	}
+	if cambia {
+		o.Refresh()
+	}
 }
 
 // Grupo es el `opacity-*` de un contenedor que envuelve al control —una tarjeta apagada
@@ -683,9 +773,10 @@ func (g Grupo) Aplicar(c color.NRGBA, v tema.Variante) color.NRGBA {
 	return tokens.SobreSRGB(c, tema.Color(g.Fondo, v))
 }
 
-// pintura es un color del botón con su opacidad propia y la de su grupo.
+// pintura es un color del botón con su opacidad propia, compuesta sobre lo que tiene
+// detrás (Sobre), y la de su grupo, sobre lo que tiene detrás el grupo (Grupo.Fondo).
 func (b *Boton) pintura(c color.NRGBA, v tema.Variante) color.NRGBA {
-	return b.Grupo.Aplicar(atenuarCon(c, b.opacidad()), v)
+	return b.Grupo.Aplicar(atenuarCon(c, b.opacidad(), FondoDe(b.Sobre, v)), v)
 }
 
 // Tapped es `onClick`.
@@ -860,8 +951,12 @@ func (r *botonRenderer) Layout(t fyne.Size) {
 	// `justify-center`: el bloque entero (glifos + hueco + rótulo) va centrado, salvo
 	// con AlInicio.
 	bloque := bloqueBoton(ancho, glifos, lado, hueco)
+	// Lo de delante es el glifo o, cargando, la rueda. La rueda que ya ha cargado se
+	// queda montada y escondida (`montarRueda`): no guarda sitio, o el rótulo se iba 28
+	// px a la derecha y se salía del relleno.
+	conDelante := r.delante != nil || r.rueda != nil && r.b.Cargando
 	margen := float32(0)
-	if r.b.Texto != "" && (r.delante != nil || r.rueda != nil) {
+	if r.b.Texto != "" && conDelante {
 		margen = r.b.MargenIcono
 		bloque += margen
 	}
@@ -869,7 +964,7 @@ func (r *botonRenderer) Layout(t fyne.Size) {
 	if r.b.AlInicio {
 		x = medidas[r.b.Talla].margen
 	}
-	if r.delante != nil || r.rueda != nil {
+	if conDelante {
 		if r.delante != nil {
 			r.delante.Colocar(x, (t.Height-lado)/2, lado)
 		}

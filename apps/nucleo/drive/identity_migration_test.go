@@ -376,11 +376,18 @@ func TestPrivateCatalogMigrationPreservesEveryRevisionBranchTrashAndExactJSON(t 
 			t.Fatal("migration rounded or dropped exact domain JSON")
 		}
 	}
-	if len(f.target.versions(objectID("folder", f.child))) != 2 {
+	branches := 0
+	for _, head := range storage.HeadsOf(newSnapshot.History) {
+		if head.ObjectID == objectID("folder", f.child) {
+			branches++
+		}
+	}
+	if branches != 2 {
 		t.Fatal("concurrent trash/delete branches were silently resolved")
 	}
-	if _, err := f.target.ReadRaw(t.Context(), "folder", f.child); !errors.Is(err, ErrConflict) {
-		t.Fatal("conflict no longer requires resolution", err)
+	// Both branches are kept, and a permanent deletion wins over the other one.
+	if _, err := f.target.ReadRaw(t.Context(), "folder", f.child); !errors.Is(err, ErrNotFound) {
+		t.Fatal("a permanently deleted folder came back", err)
 	}
 	f.assertNoPlaintextSource(t)
 }

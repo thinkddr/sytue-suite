@@ -387,9 +387,12 @@ export const resolveStructuredRef = (
   let c1 = def.rect.c1;
   let c2 = def.rect.c2;
   if (q.column !== undefined) {
-    const idx = def.columns.findIndex((n) => eqCI(n, q.column!));
-    if (idx < 0) return ERR.REF; // columna inexistente → #REF!
-    c1 = c2 = def.rect.c1 + idx;
+    const de = (nombre: string): number => def.columns.findIndex((n) => eqCI(n, nombre));
+    const i = de(q.column);
+    const j = q.columnTo === undefined ? i : de(q.columnTo);
+    if (i < 0 || j < 0) return ERR.REF; // columna inexistente → #REF!
+    c1 = def.rect.c1 + Math.min(i, j);
+    c2 = def.rect.c1 + Math.max(i, j);
   }
 
   // Filas por área.
@@ -406,6 +409,14 @@ export const resolveStructuredRef = (
       break;
     case 'all':
       r1 = def.rect.r1;
+      r2 = def.rect.r2;
+      break;
+    case 'headersData':
+      r1 = def.rect.r1;
+      r2 = def.bodyR2;
+      break;
+    case 'dataTotals':
+      r1 = def.bodyR1;
       r2 = def.rect.r2;
       break;
     default: // 'data'

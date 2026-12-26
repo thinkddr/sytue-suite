@@ -26,6 +26,23 @@ func EsFDF(datos []byte) bool {
 	return bytes.Contains(datos[:min(len(datos), 1024)], []byte("%FDF-"))
 }
 
+// abrirFDF lee la estructura de un FDF y su diccionario /FDF.
+func abrirFDF(datos []byte) (*PDFDoc, pdfDict, error) {
+	i := bytes.Index(datos[:min(len(datos), 1024)], []byte("%FDF-"))
+	if i < 0 {
+		return nil, nil, fmt.Errorf("pdf: el fichero no es un FDF")
+	}
+	// El lector de siempre, sin el árbol de páginas (un FDF no tiene): la
+	// tabla si la hay, y si no —lo normal— el barrido que la reconstruye.
+	d := &PDFDoc{buf: datos[i:], objs: map[int]pdfObj{}, xref: map[int]xrefEntrada{}}
+	if err := d.cargarXref(); err != nil && !d.reconstruirXref() {
+		return nil, nil, fmt.Errorf("pdf: el fichero no es un FDF válido: %w", err)
+	}
+	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
+	fdf, _ := d.resolver(raiz["FDF"]).(pdfDict)
+	return d, fdf, nil
+}
+
 // ImportarFDF lee los valores de un FDF, con los mismos nombres completos y el
 // mismo formato que ImportarXFDF: lo que devuelve se aplica con
 // RellenarFormularioPDF.
@@ -36,18 +53,10 @@ func ImportarFDF(datos []byte) (map[string]string, error) {
 	if len(datos) > maxXFDFBytes {
 		return nil, fmt.Errorf("pdf: el fichero de datos es demasiado grande")
 	}
-	i := bytes.Index(datos[:min(len(datos), 1024)], []byte("%FDF-"))
-	if i < 0 {
-		return nil, fmt.Errorf("pdf: el fichero no es un FDF")
+	d, fdf, err := abrirFDF(datos)
+	if err != nil {
+		return nil, err
 	}
-	// El lector de siempre, sin el árbol de páginas (un FDF no tiene): la
-	// tabla si la hay, y si no —lo normal— el barrido que la reconstruye.
-	d := &PDFDoc{buf: datos[i:], objs: map[int]pdfObj{}, xref: map[int]xrefEntrada{}}
-	if err := d.cargarXref(); err != nil && !d.reconstruirXref() {
-		return nil, fmt.Errorf("pdf: el fichero no es un FDF válido: %w", err)
-	}
-	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
-	fdf, _ := d.resolver(raiz["FDF"]).(pdfDict)
 	campos, _ := d.resolver(fdf["Fields"]).(pdfArray)
 	out := map[string]string{}
 	d.camposFDF(campos, "", out, 0, map[int]bool{})
@@ -222,4 +231,96 @@ func (c CampoFormulario) exportadasDeLista() []string {
 		out = append(out, v)
 	}
 	return out
+}
+
+// --- Comentarios ------------------------------------------------------------------
+
+// ExportarComentariosFDF devuelve los comentarios en FDF: los mismos diccionarios del
+// documento, con su página en /Page y sus respuestas por nombre (ISO 32000-1, tabla 170).
+func (d *PDFDoc) ExportarComentariosFDF(nombreFichero string) ([]byte, error) {
+	propios := d.comentariosQueViajan()
+	if len(propios) == 0 {
+		return nil, inputError("The document has no comments.")
+	}
+	nombreDe := map[int]string{}
+	for _, c := range propios {
+		nombreDe[c.num] = c.nombre
+	}
+	delete(nombreDe, 0)
+	e := NuevoEnsambladorPDF()
+	raiz := e.reservar()
+	annots := make(pdfArray, 0, len(propios))
+	for _, c := range propios {
+		suyo := pdfDict{}
+		for _, k := range clavesDeComentario {
+			if v, hay := c.dict[k]; hay {
+				suyo[k] = v
+			}
+		}
+		dict, _ := e.copiarValor(d, suyo).(pdfDict)
+		dict["Type"], dict["Page"], dict["NM"] = pdfName("Annot"), int64(c.pagina), cadenaDeTexto(c.nombre)
+		if r, ok := c.dict["IRT"].(pdfRef); ok && nombreDe[r.Num] != "" {
+			dict["IRT"] = cadenaDeTexto(nombreDe[r.Num])
+		} else {
+			delete(dict, "RT")
+		}
+		num := e.reservar()
+		e.cuerpos[num-1] = objetoSalida{valor: dict}
+		annots = append(annots, pdfRef{Num: num})
+	}
+	if e.fallo != nil {
+		return nil, e.fallo
+	}
+	fdf := pdfDict{"Annots": annots}
+	if nombreFichero != "" {
+		fdf["F"] = cadenaUTF16(nombreFichero)
+	}
+	e.cuerpos[raiz-1] = objetoSalida{valor: pdfDict{"FDF": fdf}}
+	var b bytes.Buffer
+	b.WriteString("%FDF-1.2\n%\xe2\xe3\xcf\xd3\n")
+	for i, o := range e.cuerpos {
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, e.serializar(i+1, o))
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Root %d 0 R >>\n%%%%EOF\n", raiz)
+	return b.Bytes(), nil
+}
+
+func leerComentariosFDF(datos []byte) (lecturaDeComentarios, error) {
+	d, fdf, err := abrirFDF(datos)
+	if err != nil {
+		return lecturaDeComentarios{}, inputError("The file is not valid XFDF or FDF.")
+	}
+	out := lecturaDeComentarios{fuente: d}
+	annots, _ := d.resolver(fdf["Annots"]).(pdfArray)
+	// /IRT debería traer el nombre, pero hay quien deja la referencia.
+	nombreDe := map[int]string{}
+	for i, a := range annots {
+		ad, ok := d.resolver(a).(pdfDict)
+		pagina, hay := comoEntero(d.resolver(ad["Page"]))
+		if ok {
+			ad = copiaLlana(ad)
+			conCaja(d, ad)
+		}
+		if !ok || !hay || !valeComoComentario(d, ad) {
+			out.omitidos++
+			continue
+		}
+		c := comentarioAjeno{pagina: int(min(max(pagina, -1), maxPaginasArbol)), dict: ad, nombre: strings.TrimSpace(d.textoDe(ad["NM"]))}
+		if c.nombre == "" {
+			c.nombre = d.nombreDeComentario(c.pagina+i<<20, ad)
+		}
+		if r, ok := a.(pdfRef); ok {
+			nombreDe[r.Num] = c.nombre
+		}
+		out.lista = append(out.lista, c)
+	}
+	for i := range out.lista {
+		c := &out.lista[i]
+		if r, ok := c.dict["IRT"].(pdfRef); ok && nombreDe[r.Num] != "" {
+			c.padre = nombreDe[r.Num]
+		} else if s, ok := d.resolver(c.dict["IRT"]).(pdfString); ok {
+			c.padre = decodificarTextoPDF(s)
+		}
+	}
+	return out, nil
 }

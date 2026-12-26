@@ -110,8 +110,10 @@ static void alProcesar(void *d) {
 	struct spa_data *sd = &b->buffer->datas[0];
 	int w = c->formato.size.width, h = c->formato.size.height;
 	int paso = sd->chunk->stride ? sd->chunk->stride : w * 4;
-	if (sd->data != NULL && w > 0 && h > 0 && (size_t)paso * h <= sd->maxsize &&
-	    !(sd->chunk->flags & SPA_CHUNK_FLAG_CORRUPTED)) {
+	// Se lee desde data + offset: el offset cuenta para no leer más allá del mapa.
+	size_t desde = sd->chunk->offset;
+	if (sd->data != NULL && w > 0 && h > 0 && paso >= w * 4 && desde <= sd->maxsize &&
+	    (size_t)paso * h <= sd->maxsize - desde && !(sd->chunk->flags & SPA_CHUNK_FLAG_CORRUPTED)) {
 		if (w * h * 4 > c->cap) {
 			free(c->buf);
 			c->buf = malloc((size_t)w * h * 4);
@@ -119,7 +121,7 @@ static void alProcesar(void *d) {
 		}
 		if (c->buf != NULL) {
 			int bgr = c->formato.format == SPA_VIDEO_FORMAT_BGRx || c->formato.format == SPA_VIDEO_FORMAT_BGRA;
-			const uint8_t *o = (const uint8_t *)sd->data + sd->chunk->offset;
+			const uint8_t *o = (const uint8_t *)sd->data + desde;
 			for (int y = 0; y < h; y++) {
 				const uint8_t *s = o + (size_t)y * paso;
 				uint8_t *t = c->buf + (size_t)y * w * 4;
@@ -149,6 +151,7 @@ static const struct pw_stream_events eventos = {
 static sytuePW *sytuePWAbrir(int fd, uint32_t nodo) {
 	if (sytuePWCargar() < 0) return NULL;
 	sytuePW *c = calloc(1, sizeof(*c));
+	if (c == NULL) return NULL;
 	c->bucle = p_pw_thread_loop_new("sytue-pantalla", NULL);
 	if (c->bucle == NULL) { free(c); return NULL; }
 	c->ctx = p_pw_context_new(p_pw_thread_loop_get_loop(c->bucle), NULL, 0);
@@ -186,6 +189,7 @@ mal:
 	if (c->core) p_pw_core_disconnect(c->core);
 	if (c->ctx) p_pw_context_destroy(c->ctx);
 	p_pw_thread_loop_destroy(c->bucle);
+	free(c->buf);
 	free(c);
 	return NULL;
 }

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -182,6 +183,11 @@ func conTesseract(ctx context.Context, ruta string, imagen []byte, idiomas strin
 	if idiomas != "" {
 		args = append(args, "-l", idiomas)
 	}
+	// Con el modelo de orientación, un papel que entró de lado en el escáner se
+	// endereza en vez de leerse como basura (`modoDePagina` del servicio).
+	if instalados, err := idiomasDeTesseract(ctx, ruta); err == nil && slices.Contains(instalados, "osd") {
+		args = append(args, "--psm", "1")
+	}
 	//nolint:gosec // G204: el tesseract del PATH (BuscarTesseract) con argumentos sueltos, sin intérprete de órdenes
 	cmd := exec.CommandContext(ctx, ruta, append(args, "tsv")...)
 	cmd.Stdin = bytes.NewReader(imagen)
@@ -223,7 +229,7 @@ func palabrasDeTSV(tsv []byte) []PDFPalabra {
 			}
 		}
 		if ok {
-			out = append(out, PDFPalabra{Texto: texto, X: n[0], Y: n[1], Ancho: n[2], Alto: n[3]})
+			out = append(out, PDFPalabra{Texto: texto, X: n[0], Y: n[1], Ancho: n[2], Alto: n[3], Confianza: conf})
 		}
 	}
 	return out

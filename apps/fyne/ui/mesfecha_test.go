@@ -136,3 +136,62 @@ func TestSemanaFechaLlevaSusMarcas(t *testing.T) {
 		}
 	}
 }
+
+// Con el teclado se abre en el día escrito y se llega a cualquier otro sin salir de la rejilla.
+func TestElCalendarioSeRecorreConLasFlechas(t *testing.T) {
+	campo := CampoFecha(CampoMD)
+	w := test.NewWindow(campo)
+	defer w.Close()
+	w.Resize(fyne.NewSize(400, 500))
+	var elegido time.Time
+	dia := func(mes time.Month, d int) time.Time { return time.Date(2027, mes, d, 0, 0, 0, 0, time.UTC) }
+	MostrarMes(campo, "es", dia(1, 31), time.UTC, func(d time.Time) { elegido = d })
+	en := func() time.Time {
+		d, _ := w.Canvas().Focused().(*diaFecha)
+		if d == nil {
+			return time.Time{}
+		}
+		return d.dia
+	}
+	if en() != dia(1, 31) {
+		t.Fatalf("se abre con el foco en %v", en())
+	}
+	for _, paso := range []struct {
+		tecla fyne.KeyName
+		en    time.Time
+	}{
+		{fyne.KeyLeft, dia(1, 30)},
+		{fyne.KeyRight, dia(1, 31)},
+		{fyne.KeyPageDown, dia(2, 28)},
+		{fyne.KeyDown, dia(3, 7)},
+		{fyne.KeyUp, dia(2, 28)},
+		{fyne.KeyPageUp, dia(1, 28)},
+		{fyne.KeyPageUp, dia(1, 28).AddDate(0, -1, 0)},
+	} {
+		w.Canvas().Focused().TypedKey(&fyne.KeyEvent{Name: paso.tecla})
+		if en() != paso.en {
+			t.Fatalf("%s lleva a %v, no a %v", paso.tecla, en(), paso.en)
+		}
+	}
+	w.Canvas().Focused().TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	if elegido != dia(1, 28).AddDate(0, -1, 0) || w.Canvas().Overlays().Top() != nil {
+		t.Errorf("Intro elige %v", elegido)
+	}
+
+	hoy := time.Now().UTC()
+	MostrarMes(campo, "es", time.Time{}, time.UTC, nil)
+	if !mismaFecha(en(), hoy) {
+		t.Errorf("sin fecha se abre en %v", en())
+	}
+}
+
+func TestConElDedoCadaDiaMide44(t *testing.T) {
+	defer TactilDePrueba(true)()
+	m := NuevoMesFecha("es", time.Time{}, time.UTC)
+	m.Objeto()
+	for _, d := range m.dias {
+		if d.Size().Width < 44 || d.Size().Height < 44 {
+			t.Fatalf("mide %v", d.Size())
+		}
+	}
+}

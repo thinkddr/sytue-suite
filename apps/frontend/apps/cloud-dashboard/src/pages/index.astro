@@ -1,6 +1,7 @@
 ---
 import DashboardLayout from '../layouts/DashboardLayout.astro';
 import ProjectsList from '../components/ProjectsList';
+import { InlineHelp } from '@sytue/ui';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../server/bff.js';
 import { loadProjects } from '../lib/cloud.js';
@@ -17,8 +18,16 @@ const guard = await requireSession(getBff(), toBffContext(Astro));
 if (guard instanceof Response) return guard;
 
 const { live, data: projects, error } = await loadProjects(guard.session);
+
+// La vuelta de GitHub cuando no se sabe a qué proyecto era (`/api/github/callback`).
+const vuelta = Astro.url.searchParams.get('github');
 ---
 
 <DashboardLayout title={t('nav.projects')} section="projects" error={error}>
+  {vuelta === 'failed' || vuelta === 'again' ? (
+    <InlineHelp tone={vuelta === 'again' ? 'info' : 'warning'} class="mb-4">
+      {t(vuelta === 'again' ? 'source.github.again' : 'source.github.failed')}
+    </InlineHelp>
+  ) : null}
   <ProjectsList client:load projects={projects} live={live} locale={locale} error={error} />
 </DashboardLayout>

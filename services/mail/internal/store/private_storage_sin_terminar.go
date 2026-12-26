@@ -31,28 +31,9 @@ func (s *Store) PrivateStorageUnfinishedOutbound(ctx context.Context, owner stri
 		if err := privateMailEpoch(ctx, tx, tenantOf(ctx), owner, epoch); err != nil {
 			return err
 		}
-		// Con account_id, la consulta va por la clave primaria de la captura entera.
-		rows, err := tx.Query(ctx, `SELECT o.id,convert_from(o.payload,'UTF8')::jsonb->>'state'
- FROM mail_private_storage_source o JOIN mail_private_storage_states st
-   ON st.tenant=o.tenant AND st.account_id=o.account_id AND st.owner_sub=o.owner_sub AND st.epoch=o.epoch
- WHERE st.tenant=$1 AND st.owner_sub=$2 AND st.epoch=$3 AND o.kind='outbound'
- ORDER BY o.id`, tenantOf(ctx), owner, epoch)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			var state *string
-			if err := rows.Scan(&id, &state); err != nil {
-				return err
-			}
-			result.Total++
-			if sinTerminar(state) {
-				result.IDs = append(result.IDs, id)
-			}
-		}
-		return rows.Err()
+		var err error
+		result.Total, result.IDs, err = enviosDeLaCaptura(ctx, tx, tenantOf(ctx), owner, epoch)
+		return err
 	})
 	if err != nil {
 		return model.EnviosSinTerminar{}, err
@@ -63,6 +44,34 @@ func (s *Store) PrivateStorageUnfinishedOutbound(ctx context.Context, owner stri
 		return model.EnviosSinTerminar{}, err
 	}
 	return result, nil
+}
+
+// enviosDeLaCaptura cuenta las filas 'outbound' de la captura y dice cuáles no estaban
+// terminadas, en orden. La retirada de la fuente (retirada_fuente.go) conserva esas.
+func enviosDeLaCaptura(ctx context.Context, tx pgx.Tx, tenant, owner string, epoch uuid.UUID) (total int64, sinAcabar []string, err error) {
+	sinAcabar = []string{}
+	// Con account_id, la consulta va por la clave primaria de la captura entera.
+	rows, err := tx.Query(ctx, `SELECT o.id,convert_from(o.payload,'UTF8')::jsonb->>'state'
+ FROM mail_private_storage_source o JOIN mail_private_storage_states st
+   ON st.tenant=o.tenant AND st.account_id=o.account_id AND st.owner_sub=o.owner_sub AND st.epoch=o.epoch
+ WHERE st.tenant=$1 AND st.owner_sub=$2 AND st.epoch=$3 AND o.kind='outbound'
+ ORDER BY o.id`, tenant, owner, epoch)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var state *string
+		if err := rows.Scan(&id, &state); err != nil {
+			return 0, nil, err
+		}
+		total++
+		if sinTerminar(state) {
+			sinAcabar = append(sinAcabar, id)
+		}
+	}
+	return total, sinAcabar, rows.Err()
 }
 
 // sinTerminar: una fila sin estado (NULL) tampoco está terminada; el núcleo la lee y

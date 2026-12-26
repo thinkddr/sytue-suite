@@ -22,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/autorizacion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
@@ -49,6 +50,8 @@ type App struct {
 	avisos  *ui.PilaAvisos
 	raiz    *fyne.Container
 	abierto *abierto
+	// cierre son los libros con algo sin guardar: los que espera la ventana al cerrarse.
+	cierre editor.Cierre
 	// lanzar corre una petición fuera del hilo de la interfaz; las pruebas la cambian
 	// por una llamada directa.
 	lanzar func(func())
@@ -94,7 +97,8 @@ type abierto struct {
 	// Un guardado que acaba con cambios nuevos detrás deja el chip en «sin guardar»,
 	// como la web.
 	cambios, guardados uint64
-	pausaTit           *time.Timer
+	// tit manda el título nuevo, tras su pausa o al salir.
+	tit editor.Renombrado
 	// cola son fotos del libro que van cada una en SU guardado, en orden y antes que lo
 	// que haya después: las de un cambio de estructura y lo pendiente de antes de él
 	// (`aparte`). ultimo es lo último que salió o entró en la cola, para no repetirlo.
@@ -102,15 +106,14 @@ type abierto struct {
 	ultimo string
 }
 
-// PausaTitulo es el `RENAME_MS` de `useDocument.ts`.
-const PausaTitulo = 800 * time.Millisecond
-
 // NuevaApp monta Calcus. `svc` puede ser nil: la portada se pinta y no pide nada.
 func NuevaApp(t func(string, i18n.Vars) string, loc i18n.Locale, svc *api.Docs) *App {
+	region = formula.RegionDe(string(loc))
 	a := &App{
 		T: t, Svc: svc, Plazo: 30 * time.Second, avisos: ui.NuevaPilaAvisos(),
 		lanzar: func(f func()) { go f() },
 	}
+	a.cierre = editor.Cierre{Lanzar: func(f func()) { a.lanzar(f) }, Avisar: a.Avisar, Idioma: loc}
 	a.portada = editor.NuevaPortada(editor.Hoja, t, loc, svc)
 	a.portada.Avisos = a.avisos
 	a.portada.AlAbrir = func(d api.Document) { a.AbrirID(d.ID, d.Title) }
@@ -177,23 +180,7 @@ func (a *App) titulo(s string) {
 
 // Volver cierra el documento y enseña la portada, con la lista al día.
 func (a *App) Volver() {
-	if ab := a.abierto; ab != nil {
-		switch {
-		case ab.auto == nil:
-		case ab.ctx.Guardado == editor.Sucio:
-			// Salir no es perder lo último: el `flush` de useDocument.ts al irse de la
-			// página, y lo que ya hacen Docus y Diapos. Con `Parar` a secas, lo escrito en
-			// el último segundo y medio se perdía al volver a la portada.
-			a.lanzar(ab.auto.Ahora)
-		default:
-			ab.auto.Parar()
-		}
-		ab.mu.Lock()
-		if ab.pausaTit != nil {
-			ab.pausaTit.Stop()
-		}
-		ab.mu.Unlock()
-	}
+	a.soltar()
 	a.abierto = nil
 	editor.DejarDeEscucharRol()
 	a.mostrar(a.portada.Objeto())
@@ -201,8 +188,18 @@ func (a *App) Volver() {
 	a.portada.Cargar()
 }
 
+// soltar deja el libro abierto con lo último guardándose, la celda a medias y el título incluidos:
+// el `flush` de useDocument.ts al irse de la página.
+func (a *App) soltar() {
+	if ab := a.abierto; ab != nil {
+		ab.lz.guardarEdicion()
+		a.cierre.Soltar(ab)
+	}
+}
+
 // editorDe monta el cromo con un lienzo nuevo, en «cargando».
 func (a *App) editorDe(id, titulo string) *abierto {
+	a.soltar() // lo que hubiera abierto se guarda antes de cambiarlo por otro
 	ctx := &editor.Contexto{Tipo: editor.Hoja, Titulo: titulo, Estado: editor.Cargando, Zoom: 100, T: a.T}
 	libro := NuevoLibroCon([]string{a.T0("sheet.defaultName", i18n.Vars{"n": 1})}, 0)
 	lz := NuevoLienzo(libro)
@@ -239,6 +236,8 @@ func (a *App) editorDe(id, titulo string) *abierto {
 	lz.AlCambiar = marco.Recomponer // lo que no se guarda también cambia la barra de estado
 	ctx.BloqueoPropio = func() (string, func()) { return lz.bloqueoPropio(ctx) }
 	ab := &abierto{id: id, ctx: ctx, lz: lz, marco: marco, actor: actorNuevo()}
+	ab.tit.Mandar = func(titulo string) error { return a.mandarTitulo(ab, titulo) }
+	a.cierre.Vigilar(ab)
 	// «Comentarios» es el panel de Docus (`CommentsPanel` en los dos editores de la web).
 	ctx.Paneles = func(p editor.Panel) fyne.CanvasObject {
 		if p == editor.PanelComentarios && a.Svc != nil {
@@ -398,21 +397,51 @@ func (a *App) exportar(ab *abierto, formato string) {
 // hacer una copia): nil si no hay nada pendiente. Para el reloj del autoguardado aquí,
 // en el hilo de la interfaz, y guarda en la rutina de quien llame.
 func (a *App) guardarAntes(ab *abierto) func() error {
-	if ab.auto == nil {
+	ab.lz.guardarEdicion()
+	if ab.sinGuardar() == 0 {
 		return nil
 	}
+	return ab.auto.Volcar
+}
+
+// sinGuardar cuenta los cambios del libro si alguno no está guardado, o se está guardando ahora.
+func (ab *abierto) sinGuardar() uint64 {
 	ab.mu.Lock()
-	pendiente := ab.cambios > ab.guardados || len(ab.cola) > 0
-	ab.mu.Unlock()
-	if !pendiente {
-		return nil
+	defer ab.mu.Unlock()
+	if ab.auto == nil || ab.cambios == ab.guardados && len(ab.cola) == 0 && ab.ctx.Guardado != editor.Guardando {
+		return 0
 	}
-	ab.auto.Parar()
-	return func() error {
-		err := a.guardar(ab)
-		ab.auto.AlTerminar(err) // el chip, como tras un autoguardado
-		return err
+	return ab.cambios + 1
+}
+
+// ID, Debe y Volcar son [editor.PorGuardar].
+func (ab *abierto) ID() string { return ab.id }
+
+// Debe suma lo del libro y lo del título.
+func (ab *abierto) Debe() uint64 { return ab.sinGuardar() + ab.tit.Debe() }
+
+// Volcar guarda el libro y el título.
+func (ab *abierto) Volcar() error {
+	var auto *editor.Autoguardado
+	fyne.DoAndWait(func() {
+		if ab.sinGuardar() > 0 {
+			auto = ab.auto
+		}
+	})
+	var err error
+	if auto != nil {
+		err = auto.Volcar()
 	}
+	return errors.Join(err, ab.tit.Volcar())
+}
+
+// AntesDeCerrar guarda lo que falte antes de cerrar la ventana, la celda abierta incluida, y dice si
+// ya se puede ([editor.Cierre.Antes]).
+func (a *App) AntesDeCerrar(seguir func()) bool {
+	if a.abierto != nil {
+		a.abierto.lz.guardarEdicion()
+	}
+	return a.cierre.Antes(seguir)
 }
 
 func (a *App) exportarCon(ab *abierto, formato string, plantilla bool) {
@@ -456,7 +485,11 @@ func (a *App) AbrirID(id, titulo string) {
 	if a.Svc == nil {
 		return
 	}
-	a.lanzar(func() { a.cargar(ab) })
+	anterior := a.cierre.Anterior(ab)
+	a.lanzar(func() {
+		anterior()
+		a.cargar(ab)
+	})
 }
 
 // AbrirConvertido enseña un fichero de fuera ya convertido —de Drive o de la
@@ -546,7 +579,7 @@ func (a *App) poner(ab *abierto, titulo, rol string, cont api.DocContent) {
 	ab.lz.Libro.FijarAjeno(rol != "owner") // `fijarPropietario` de la web
 	ultimo := ab.lz.Serializar()
 	ab.mu.Lock()
-	ab.cola, ab.ultimo = nil, ultimo // lo de antes se basaba en otro libro
+	ab.cola, ab.ultimo, ab.guardados = nil, ultimo, ab.cambios // lo de antes se basaba en otro libro
 	ab.mu.Unlock()
 	escribe := api.CanWrite(rol)
 	ctx.SoloLectura = !entendido || !escribe
@@ -613,6 +646,9 @@ func (a *App) engancharGuardado(ab *abierto) {
 				switch {
 				case err != nil:
 					ab.ctx.Guardado = editor.FalloAlGuardar
+					if editor.Reintentable(err) {
+						ab.auto.En(editor.ReintentoMS * time.Millisecond)
+					}
 				case sucio:
 					ab.ctx.Guardado = editor.Sucio
 				default:
@@ -623,7 +659,10 @@ func (a *App) engancharGuardado(ab *abierto) {
 		},
 	}
 	// El chip de la cabecera, en error: guarda ya, fuera del hilo de la interfaz.
-	ab.ctx.GuardarYa = func() { a.lanzar(ab.auto.Ahora) }
+	ab.ctx.GuardarYa = func() {
+		ab.lz.guardarEdicion() // lo que se está escribiendo también
+		a.lanzar(ab.auto.Ahora)
+	}
 	// Un cambio de estructura va en su propio guardado y enseguida, con lo pendiente de
 	// antes en otro: en una hoja protegida el servidor solo reconoce UN desplazamiento
 	// por guardado, y dos inserciones en el mismo autoguardado se rechazaban. Si llega
@@ -685,6 +724,7 @@ func (a *App) guardar(ab *abierto) error {
 			ab.marco.Recomponer()
 		})
 		ab.mu.Lock()
+		antes := ab.guardados
 		if !deCola {
 			ab.guardados = ab.cambios
 		}
@@ -703,6 +743,10 @@ func (a *App) guardar(ab *abierto) error {
 			return nil
 		}
 		if err != nil {
+			// Sigue pendiente: volver a la portada, descargar o cerrar lo vuelven a intentar.
+			ab.mu.Lock()
+			ab.guardados = antes
+			ab.mu.Unlock()
 			return err
 		}
 		fyne.DoAndWait(func() { ab.lz.Libro.OlvidarSobre(sobre) })
@@ -777,31 +821,24 @@ func (a *App) adoptarServidor(ab *abierto, codigo string) {
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco
 // no se manda: el documento se queda con el que tenía.
 func (a *App) renombrar(ab *abierto, titulo string) {
-	titulo = strings.TrimSpace(titulo)
-	if titulo == "" {
-		return
+	if titulo = strings.TrimSpace(titulo); titulo != "" {
+		ab.ctx.Titulo = titulo
+		ab.tit.Cambio(titulo)
 	}
-	ab.ctx.Titulo = titulo
-	ab.mu.Lock()
-	defer ab.mu.Unlock()
-	if ab.pausaTit != nil {
-		ab.pausaTit.Stop()
-	}
-	ab.pausaTit = time.AfterFunc(PausaTitulo, func() {
-		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-		defer cancelar()
-		err := a.Svc.Rename(c, ab.id, titulo)
-		fyne.Do(func() {
-			if a.abierto != ab {
-				return
-			}
-			if err != nil {
-				a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("rename.error"), ""))
-				return
-			}
+}
+
+func (a *App) mandarTitulo(ab *abierto, titulo string) error {
+	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+	defer cancelar()
+	err := a.Svc.Rename(c, ab.id, titulo)
+	fyne.Do(func() {
+		if err != nil {
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("rename.error"), ""))
+		} else if a.abierto == ab {
 			a.titulo(titulo)
-		})
+		}
 	})
+	return err
 }
 
 // IDDeEnlace saca el identificador de un enlace de edición de una hoja: el esquema

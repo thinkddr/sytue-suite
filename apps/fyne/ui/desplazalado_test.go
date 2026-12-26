@@ -118,6 +118,39 @@ func TestDesplazaLadoArrastraConElDedoYCedeElVertical(t *testing.T) {
 	}
 }
 
+// TestDesplazaLadoSinAfueraEncuentraLaPagina: sin `Afuera` —las categorías del TPV, las
+// cintas de los editores— el arrastre vertical del dedo mueve la página que hay debajo; con
+// ratón, donde se desplaza con la rueda, no cambia nada.
+//
+// EN ROJO, deducido leyendo y sin ejecutar: sin `ceder`, la página se queda en 0.
+func TestDesplazaLadoSinAfueraEncuentraLaPagina(t *testing.T) {
+	for _, tactil := range []bool{true, false} {
+		restaurar := TactilDePrueba(tactil)
+		ancho, alto := canvas.NewRectangle(color.Black), canvas.NewRectangle(color.Black)
+		ancho.SetMinSize(fyne.NewSize(900, 44))
+		alto.SetMinSize(fyne.NewSize(100, 900))
+		lado := NuevoDesplazaLado(ancho, 0, nil)
+		pag := container.NewVScroll(container.New(Columna{Hueco: 8}, lado, alto))
+		w := test.NewTempWindow(t, pag)
+		w.SetPadded(false)
+		w.Resize(fyne.NewSize(240, 300))
+		en := fyne.PointEvent{AbsolutePosition: fyne.NewPos(60, 22)}
+		lado.Dragged(&fyne.DragEvent{PointEvent: en, Dragged: fyne.NewDelta(-4, -120)})
+		lado.DragEnd()
+		quiero := float32(0)
+		if tactil {
+			quiero = 120
+		}
+		if pag.Offset.Y != quiero {
+			t.Errorf("con tactil %v la página va a %v; quiero %v", tactil, pag.Offset.Y, quiero)
+		}
+		if lado.pagina != nil || lado.buscada {
+			t.Error("al soltar sigue apuntando a la página")
+		}
+		restaurar()
+	}
+}
+
 // TestDesplazaLadoDejaElArrastreDelRatonARaton: en el escritorio, con Raton, arrastrar
 // encima es de Raton —un editor que selecciona—, en SU sistema y con su DragEnd, y el
 // contenido no se corre; la rueda de lado lo sigue corriendo. En el teléfono el dedo
@@ -164,4 +197,32 @@ func (a *arrastreApuntado) Dragged(e *fyne.DragEvent) { a.en = append(a.en, e.Po
 func (a *arrastreApuntado) DragEnd()                  { a.fin = true }
 func (a *arrastreApuntado) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
+}
+
+// TestDesplazaLadoAvisaSiCambiaLoQueEsconde: AlDesplazar avisa también cuando el
+// contenido o la ventana cambian de ancho sin que cambie el desplazamiento. La cinta del
+// editor rehace sus pestañas al elegir otra —la elegida, en negrita, es más ancha— en una
+// tira del mismo tamaño, y el difuminado de ui.ConFundidos se quedaba con lo que
+// escondía la fila de antes: encendido sobre una tira que ya cabía, o apagado sobre una
+// que ya no.
+func TestDesplazaLadoAvisaSiCambiaLoQueEsconde(t *testing.T) {
+	relleno := canvas.NewRectangle(color.Black)
+	relleno.SetMinSize(fyne.NewSize(100, 20))
+	d := NuevoDesplazaLado(relleno, 0, nil)
+	avisos := 0
+	d.AlDesplazar = func() { avisos++ }
+	w := test.NewTempWindow(t, container.NewWithoutLayout(d))
+	d.Resize(fyne.NewSize(200, 20))
+	antes := avisos
+	relleno.SetMinSize(fyne.NewSize(300, 20))
+	d.Refresh()
+	if d.X() != 0 || avisos == antes {
+		t.Fatalf("el contenido pasó de caber a no caber sin aviso (x=%g, avisos %d→%d)", d.X(), antes, avisos)
+	}
+	antes = avisos
+	d.Resize(fyne.NewSize(400, 20))
+	if avisos == antes {
+		t.Fatal("la tira se ensanchó hasta caber sin aviso")
+	}
+	_ = w
 }

@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/drive"
@@ -230,6 +232,46 @@ func TestDrivePrivadoLaReanudacionNoBloqueaLaPantallaYSeDrenaAlCerrar(t *testing
 	if repo.cerrados.Load() != 1 || d.pantalla != nil {
 		t.Fatal("late upload completion restored closed screen")
 	}
+}
+
+// repoQueAvisa tiene algo que no se puede enseñar, y dice cuándo algo quedó en otro sitio.
+type repoQueAvisa struct {
+	*repoPantalla
+	movido func()
+}
+
+func (r *repoQueAvisa) OnDisplaced(f func())                  { r.movido = f }
+func (r *repoQueAvisa) SetAside(context.Context) (int, error) { return 2, nil }
+
+// Las dos cosas que la bóveda dice sin que nadie se las pregunte salen en la pantalla.
+func TestDriveAvisaDeLoMovidoYDeLoQueNoSePuedeLeer(t *testing.T) {
+	d, repo, queue, _, _ := controladorEn(t)
+	avisa := &repoQueAvisa{repoPantalla: repo}
+	d.ciclo.repo = avisa
+	d.preparar(d.ciclo.ctx)
+	uiPaso(t, queue)
+	w := test.NewWindow(d.pantalla.Objeto())
+	defer w.Close()
+	w.Resize(fyne.NewSize(1000, 700))
+	quiero := func(texto string) {
+		t.Helper()
+		for range 500 {
+			select {
+			case fn := <-queue:
+				fn()
+			case <-time.After(10 * time.Millisecond):
+			}
+			for _, o := range test.LaidOutObjects(w.Content()) {
+				if tx, ok := o.(*canvas.Text); ok && strings.Contains(tx.Text, texto) {
+					return
+				}
+			}
+		}
+		t.Fatalf("no sale en pantalla «%s»", texto)
+	}
+	quiero("Algo de tu Drive no se puede leer")
+	avisa.movido()
+	quiero("Otro dispositivo eliminó esa carpeta")
 }
 
 func TestDrivePrivadoAgrupaRefrescosSinReproducirCallbacksViejos(t *testing.T) {

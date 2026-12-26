@@ -58,6 +58,13 @@ func (e IngressExecutor) reconcile(ctx context.Context, task ingress.Task, targe
 	}
 	var accepted *storage.Reference
 	err = e.Repository.run(ctx, true, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
+		if ref := entregadoYEliminado(snapshot, message.ID); ref != nil {
+			if ref.RoomID != target.RoomID {
+				return ingress.ErrReceipt
+			}
+			accepted = ref
+			return nil
+		}
 		raw, err := e.Repository.document(ctx, snapshot, "message", message.ID)
 		if errors.Is(err, ErrNotFound) {
 			return nil
@@ -74,8 +81,8 @@ func (e IngressExecutor) reconcile(ctx context.Context, task ingress.Task, targe
 		if document.Operation != task.ID {
 			return ErrConflict
 		}
-		// Lo importado se guardó en la carpeta que eligió el receptor: se compara
-		// con ese sobre, que solo puede diferir del de la cola en mailbox_id.
+		// Se guardó con lo que decidió el receptor (la carpeta de lo importado; las
+		// reglas y los campos del MIME de lo recibido): se compara con ese sobre.
 		expected, err := adoptEnvelope(metadata, document.Envelope)
 		if err != nil {
 			return err
@@ -100,6 +107,24 @@ func (e IngressExecutor) reconcile(ctx context.Context, task ingress.Task, targe
 		return nil
 	})
 	return accepted, err
+}
+
+// entregadoYEliminado: el mensaje se guardó y la persona ya lo eliminó del todo. Está
+// entregado, y su acuse es el commit con el que se guardó, que no se borra nunca y es el
+// que el receptor apuntó si llegó a apuntarlo. Antes la cola no tenía qué acusar: lo
+// entregaba otra vez, y el mensaje volvía.
+func entregadoYEliminado(s storage.AtomicCatalogSnapshot, id string) *storage.Reference {
+	object := objectID("message", id)
+	if !eliminado(s, object) {
+		return nil
+	}
+	for _, version := range s.History {
+		if version.ObjectID == object {
+			ref := version.Reference
+			return &ref
+		}
+	}
+	return nil
 }
 
 func (e IngressExecutor) Execute(ctx context.Context, claim ingress.Claim, metadata []byte, source io.ReaderAt, size int64) (storage.Reference, error) {

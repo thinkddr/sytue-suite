@@ -1,0 +1,15 @@
+# ruta	tipo	aplica_a	revisar_antes_de	motivo y cuándo se retira
+# Parches que aplicamos a código de terceros al construir. Lo vigila
+# scripts/check-parches-terceros.mjs (job «parches de terceros» de security):
+# ningún .patch fuera de esta lista, cada uno casa con lo que se instala, aplica
+# SIN fuzz sobre la fuente original y se revisa antes de su fecha. Al revisar: si
+# upstream ya lo arregla, se retira el parche; si no, se renueva la fecha diciendo
+# por qué sigue. Tipos: bun (patchedDependencies), go (módulo del proxy de Go),
+# helm (chart vendorizado; aplica_a es el .tgz del repositorio).
+apps/frontend/patches/astro@7.5.2.patch	bun	astro@7.5.2	2027-03-21	writeResponse del adaptador de Node respeta la contrapresión (espera a «drain»): un origen más rápido que el cliente no acumula el cuerpo entero en memoria (incidente del instalador de 660 MB). Se retira cuando Astro lo haga por sí mismo.
+apps/frontend/patches/livekit-client@2.26.3.patch	bun	livekit-client@2.26.3	2027-03-21	Los paquetes de datos cifrados (EncryptedPacket) declaran encryptionType GCM; sin él, el lado Go de LiveKit no los reconoce como cifrados. Se retira cuando livekit-client lo envíe.
+apps/frontend/patches/matrix-js-sdk@45.4.0.patch	bun	matrix-js-sdk@45.4.0	2027-03-21	No se publica un evento cifrado sin copia de claves de confianza confirmada, con guarda del cliente tras cifrar y antes de publicar, y firma de JSON público con la cuenta propia sin sacar la clave del SDK. Se retira cuando matrix-js-sdk ofrezca esas garantías (45.4.0 no las ofrece; portado el 2026-12-21 porque upstream reorganizó el envío y la copia de claves).
+apps/mobile/rooms/patches/plist@5.2.2.patch	bun	plist@5.2.2	2027-03-21	plist se fuerza a 5.2.2 por GHSA-rwwr-mcmf-whxp y la 5 es solo ESM: el parche añade el export por defecto que piden @capacitor/cli, @trapezedev/project y simple-plist desde CommonJS. Se retira cuando esos paquetes pidan plist >= 5.0.1.
+apps/mobile/suite/patches/plist@5.2.2.patch	bun	plist@5.2.2	2027-03-21	plist se fuerza a 5.2.2 por GHSA-rwwr-mcmf-whxp y la 5 es solo ESM: el parche añade el export por defecto que piden @capacitor/cli, @trapezedev/project y simple-plist desde CommonJS. Se retira cuando esos paquetes pidan plist >= 5.0.1.
+apps/fyne/patches/livekit-server-sdk-go-v2.20.1-vp8.patch	go	github.com/livekit/server-sdk-go/v2@v2.20.1	2027-03-21	Formato VP8 del E2EE de LiveKit JS (cabecera autenticada de fotograma clave/delta) y política estricta de datos cifrados; la criptografía de upstream no se toca. Lo aplica apps/fyne/scripts/preparar-livekit.sh. Se retira cuando server-sdk-go soporte ese formato.
+deploy/helm/upstream/parches/0001-traefik-secrets-fuera-del-clusterrole.patch	helm	deploy/helm/upstream/traefik-41.1.0.tgz	2027-03-21	Los Secrets salen del ClusterRole de Traefik a un Role por namespace vigilado (KSV-0041: leer Secrets de todo el clúster equivale a cluster-admin). Lo aplica scripts/prepare-helm-vendor.sh. Se retira cuando el chart permita acotarlo sin parche.

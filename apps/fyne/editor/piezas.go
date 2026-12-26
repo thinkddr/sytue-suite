@@ -488,7 +488,7 @@ func (g *Grupo) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &grupoRenderer{
 		g:      g,
-		rotulo: ui.Texto(g.Rotulo, tema.Texto2XS, ui.Normal, tema.Color("neutral-500", v)),
+		rotulo: ui.Texto(g.Rotulo, tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
 	}
 	r.objetos = append(append([]fyne.CanvasObject{}, g.Controles...), r.rotulo)
 	return r
@@ -570,7 +570,7 @@ func (r *grupoRenderer) Layout(t fyne.Size) {
 func (r *grupoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.rotulo.Text = r.g.Rotulo
-	r.rotulo.Color = tema.Color("neutral-500", v)
+	r.rotulo.Color = tema.Color("text-subtle", v) // `sytue-meta-dense`
 	r.rotulo.Refresh()
 }
 

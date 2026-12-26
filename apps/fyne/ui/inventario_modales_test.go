@@ -58,7 +58,7 @@ var capasPropias = []string{
 }
 
 // aperturasSuite son las llamadas de `ui` que ponen algo encima.
-var aperturasSuite = regexp.MustCompile(`^(NuevoDialogo|Confirmacion|Pregunta|PreguntaOpcional|PreguntaCon|MostrarPopover|MostrarEmergente|MostrarEmergenteEn|MostrarCalendario|NuevoMenu|NuevoFlotante)$`)
+var aperturasSuite = regexp.MustCompile(`^(NuevoDialogo|Confirmacion|Pregunta|PreguntaOpcional|PreguntaCon|MostrarPopover|MostrarEmergente|MostrarEmergenteEn|MostrarCalendario|MostrarMes|NuevoMenu|NuevoFlotante)$`)
 
 func inventario(t *testing.T) (suite map[string]int, propias, avisos, tragones []string) {
 	t.Helper()

@@ -58,14 +58,11 @@ func TestConstantesMatriciales(t *testing.T) {
 	}
 }
 
-// Una constante vuelve a escribirse como se leyó (desplazar y el editor la re-serializan).
-func TestConstanteMatricialSeSerializa(t *testing.T) {
-	n, err := parseFormula(`={1,"a ""b""";TRUE,#N/A}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := serializar(n), `{1,"a ""b""";TRUE,#N/A}`; got != want {
-		t.Errorf("serializar = %s", got)
+// Al copiar una fórmula, su constante queda como se escribió.
+func TestConstanteMatricialNoSeTocaAlDesplazar(t *testing.T) {
+	const f = `=SUM(A2,{1, "a ""b""";TRUE,#N/A})`
+	if got, want := ShiftRefs(f, 0, -1), `=SUM(A1,{1, "a ""b""";TRUE,#N/A})`; got != want {
+		t.Errorf("ShiftRefs = %s", got)
 	}
 }
 

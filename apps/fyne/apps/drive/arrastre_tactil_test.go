@@ -111,3 +111,20 @@ func TestLaFilaTactilDeDriveDejaElAnchoAlNombre(t *testing.T) {
 		t.Fatalf("pulsar el asa de la tarjeta debe abrir «Mover a…»: %q", movido.ID)
 	}
 }
+
+// Con el dedo, junto a la casilla se marca; más allá se abre.
+func TestTocarJuntoALaCasillaMarca(t *testing.T) {
+	fila := NuevoExplorador(traductor(t)).nuevaFilaTactil()
+	fila.fila.ConCasilla = true
+	marcadas, abiertas := 0, 0
+	fila.fila.AlMarcar = func() { marcadas++ }
+	fila.fila.AlAbrir = func() { abiertas++ }
+	fila.Resize(fyne.NewSize(360, 68))
+	fin := ui.MargenFila + medidaCasillaTactil().Width
+	for _, x := range []float32{2, fin + 8, fin + 30, 200} {
+		fila.Tapped(&fyne.PointEvent{Position: fyne.NewPos(x, 5)})
+	}
+	if marcadas != 2 || abiertas != 2 {
+		t.Errorf("marca %d y abre %d; se esperaba 2 y 2", marcadas, abiertas)
+	}
+}

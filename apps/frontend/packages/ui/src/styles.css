@@ -515,6 +515,15 @@ dialog::backdrop {
 }
 
 @layer components {
+  /* Los colores de la tarjeta (Card sin `fill="solid"`): filete suave, papel y tinta.
+     En esta capa y no en la cadena de clases para que CEDAN ante los de quien llama
+     —cualquier utilidad gana a un componente—; ver el comentario en Card.tsx. */
+  .sytue-card {
+    border-color: var(--color-border-subtle);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+  }
+
   /* Roles tipograficos canonicos (docs/design.md §4). */
 
   /* Los cuatro escalones grandes parten palabra cuando no cabe. No es cosmetica:

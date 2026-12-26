@@ -4,11 +4,14 @@ import { expect, test } from 'bun:test';
 import type { BasesAttachment, BasesField, BasesRecord, BasesView } from '@sytue/api-clients/bases';
 import {
   SIN_VALOR,
+  alternarVisible,
   borradorDeVista,
   camposDeFormulario,
+  camposVisibles,
   columnasDeTablero,
   configDeBorrador,
   datosDeColumna,
+  moverVisible,
   portadaDe,
   type BorradorVista,
 } from './vistas.js';
@@ -74,11 +77,8 @@ const base: BorradorVista = {
   tipo: 'grid',
   agrupar: '',
   campos: [],
-  filtroCampo: '',
-  filtroOp: 'eq',
-  filtroValor: '',
-  ordenCampo: '',
-  ordenDir: 'asc',
+  filtros: [],
+  orden: [],
 };
 
 test('configDeBorrador: kanban pide campo, formulario pide campos, filtro pide valor del tipo', () => {
@@ -91,21 +91,23 @@ test('configDeBorrador: kanban pide campo, formulario pide campos, filtro pide v
     fields: ['s', 'n'],
   });
   expect(
-    configDeBorrador({ ...base, filtroCampo: 'n', filtroOp: 'gt', filtroValor: 'diez' }, [num]),
+    configDeBorrador({ ...base, filtros: [{ campo: 'n', op: 'gt', valor: 'diez' }] }, [num]),
   ).toBeNull();
   expect(
-    configDeBorrador({ ...base, filtroCampo: 'n', filtroOp: 'gt', filtroValor: '10,5' }, [num]),
+    configDeBorrador({ ...base, filtros: [{ campo: 'n', op: 'gt', valor: '10,5' }] }, [num]),
   ).toEqual({
     filters: [{ field: 'n', op: 'gt', value: 10.5 }],
   });
-  expect(configDeBorrador({ ...base, filtroCampo: 'n', filtroOp: 'empty' }, [num])).toEqual({
+  expect(
+    configDeBorrador({ ...base, filtros: [{ campo: 'n', op: 'empty', valor: '' }] }, [num]),
+  ).toEqual({
     filters: [{ field: 'n', op: 'empty' }],
   });
   // Un operador que el tipo no admite nunca sale.
   expect(
-    configDeBorrador({ ...base, filtroCampo: 'n', filtroOp: 'contains', filtroValor: 'x' }, [num]),
+    configDeBorrador({ ...base, filtros: [{ campo: 'n', op: 'contains', valor: 'x' }] }, [num]),
   ).toBeNull();
-  expect(configDeBorrador({ ...base, ordenCampo: 'n', ordenDir: 'desc' }, [num])).toEqual({
+  expect(configDeBorrador({ ...base, orden: [{ campo: 'n', dir: 'desc' }] }, [num])).toEqual({
     sort: [{ field: 'n', dir: 'desc' }],
   });
   expect(configDeBorrador(base, [num])).toEqual({});
@@ -145,7 +147,7 @@ test('editar una vista: el borrador de lo guardado vuelve a dar lo guardado', ()
   expect(configDeBorrador(k, [num, sel])).toEqual({ group_by: 's' });
 });
 
-test('editar una vista no pierde los filtros y órdenes que el diálogo no enseña', () => {
+test('editar una vista conserva todos sus filtros y órdenes, salvo los de un campo borrado', () => {
   const cfg: BasesView['config'] = {
     filters: [
       { field: 'n', op: 'gt', value: 1 },
@@ -158,10 +160,12 @@ test('editar una vista no pierde los filtros y órdenes que el diálogo no ense�
     ],
   };
   const b = borradorDeVista(vista('grid', cfg), [sel, num]);
-  expect(b.filtroCampo).toBe('n');
-  expect(b.ordenCampo).toBe('s');
-  // Se cambia el primer filtro; lo demás sigue, salvo lo del campo que ya no existe.
-  expect(configDeBorrador({ ...b, filtroValor: '5' }, [sel, num])).toEqual({
+  expect(b.filtros.map((f) => f.campo)).toEqual(['n', 's']);
+  expect(b.orden.map((o) => o.campo)).toEqual(['s', 'n']);
+  const [primero, ...resto] = b.filtros;
+  expect(
+    configDeBorrador({ ...b, filtros: [{ ...primero!, valor: '5' }, ...resto] }, [sel, num]),
+  ).toEqual({
     filters: [
       { field: 'n', op: 'gt', value: 5 },
       { field: 's', op: 'eq', value: 'hecho' },
@@ -222,17 +226,14 @@ test('la portada de la galería es la primera imagen con miniatura, por orden de
   expect(portadaDe([num, docs, fotos], reg('vacío', {}))).toBeNull();
 });
 
-test('una galería se guarda como la rejilla: filtro y orden, sin agrupar', () => {
+test('una galería se guarda como la rejilla: filtro y orden', () => {
   const b: BorradorVista = {
     nombre: 'Fotos',
     tipo: 'gallery',
-    agrupar: 's',
+    agrupar: '',
     campos: [],
-    filtroCampo: 'n',
-    filtroOp: 'gt',
-    filtroValor: '3',
-    ordenCampo: 'n',
-    ordenDir: 'desc',
+    filtros: [{ campo: 'n', op: 'gt', valor: '3' }],
+    orden: [{ campo: 'n', dir: 'desc' }],
   };
   expect(configDeBorrador(b, [sel, num])).toEqual({
     filters: [{ field: 'n', op: 'gt', value: 3 }],
@@ -261,7 +262,9 @@ test('un formulario guarda como obligatorios solo los que enseña, en su orden',
 
 test('los filtros de fecha relativos: hoy y este mes sin valor, N días entre 1 y 3650', () => {
   const con = (filtroOp: string, filtroValor = '') =>
-    configDeBorrador({ ...base, filtroCampo: 'f', filtroOp, filtroValor }, [fecha]);
+    configDeBorrador({ ...base, filtros: [{ campo: 'f', op: filtroOp, valor: filtroValor }] }, [
+      fecha,
+    ]);
   expect(con('today')).toEqual({ filters: [{ field: 'f', op: 'today' }] });
   expect(con('this_month', 'basura')).toEqual({ filters: [{ field: 'f', op: 'this_month' }] });
   expect(con('past_days', '7')).toEqual({ filters: [{ field: 'f', op: 'past_days', value: 7 }] });
@@ -270,5 +273,48 @@ test('los filtros de fecha relativos: hoy y este mes sin valor, N días entre 1 
   });
   for (const malo of ['', '0', '1.5', 'siete', '3651']) expect(con('past_days', malo)).toBeNull();
   // Un número no tiene «hoy».
-  expect(configDeBorrador({ ...base, filtroCampo: 'n', filtroOp: 'today' }, [num])).toBeNull();
+  expect(
+    configDeBorrador({ ...base, filtros: [{ campo: 'n', op: 'today', valor: '' }] }, [num]),
+  ).toBeNull();
+});
+
+// Los casos que también recorre Fyne (`TestLasVistasSonLasDeLaWeb`): qué se conserva al
+// editar, qué columnas se ven y cómo se ocultan y mueven.
+interface CasosDeVistas {
+  campos: BasesField[];
+  ida_y_vuelta: { que: string; tipo: BasesView['kind']; config: BasesView['config'] }[];
+  visibles: { que: string; ids: string[]; quedan: string[] }[];
+  alternar: { que: string; ids: string[]; id: string; quedan: string[] }[];
+  mover: { que: string; ids: string[]; id: string; paso: -1 | 1; quedan: string[] }[];
+}
+const casos = (await Bun.file(
+  new URL('../../../../../fyne/apps/bases/testdata/vistas.json', import.meta.url),
+).json()) as CasosDeVistas;
+
+test('abrir una vista y guardarla sin tocarla no pierde nada (rejilla incluida)', () => {
+  for (const c of casos.ida_y_vuelta) {
+    const b = borradorDeVista(vista(c.tipo, c.config), casos.campos);
+    expect({ que: c.que, config: configDeBorrador(b, casos.campos) }).toEqual({
+      que: c.que,
+      config: c.config,
+    });
+  }
+});
+
+test('los campos visibles de una vista: cuáles, ocultar, enseñar y mover', () => {
+  for (const c of casos.visibles)
+    expect({ que: c.que, ids: camposVisibles(casos.campos, c.ids).map((x) => x.id) }).toEqual({
+      que: c.que,
+      ids: c.quedan,
+    });
+  for (const c of casos.alternar)
+    expect({ que: c.que, ids: alternarVisible(casos.campos, c.ids, c.id) }).toEqual({
+      que: c.que,
+      ids: c.quedan,
+    });
+  for (const c of casos.mover)
+    expect({ que: c.que, ids: moverVisible(casos.campos, c.ids, c.id, c.paso) }).toEqual({
+      que: c.que,
+      ids: c.quedan,
+    });
 });

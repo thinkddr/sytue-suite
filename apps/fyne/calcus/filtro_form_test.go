@@ -120,7 +120,7 @@ func TestFiltrarPorCondicionDesdeElDesplegable(t *testing.T) {
 	// «Volver a los valores» vuelve a la lista de casillas.
 	porCond(abrir()).Tapped(nil)
 	boton(formulario(), "filtro.back").AlPulsar()
-	if n := len(lz.Libro.ValoresFiltro(0)); n == 0 || len(filasDe(formulario())) != n {
+	if n := len(lz.Libro.ValoresFiltro(0)); n == 0 || len(filasDe(formulario())) != n+1 { // y «(Seleccionar todo)»
 		t.Errorf("«Volver a los valores» no vuelve a la lista: %d filas, %d capas", len(filasDe(formulario())), len(w.Canvas().Overlays().List()))
 	}
 }

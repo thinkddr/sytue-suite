@@ -69,18 +69,27 @@ export const ROTULOS = {
 } as const;
 
 /** La fecha de una opción, corta: «mar, 8:00». */
-function fechaCorta(locale: Locale, d: Date): string {
+export function fechaCorta(locale: Locale, d: Date): string {
   return formatDateTime(locale, d, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
 /** El `min` (dentro de un minuto) y el valor inicial (mañana a las 8) del selector
  *  de fecha y hora. Solo lo llama el manejador que lo abre: el render no lee el reloj. */
-function valoresDelSelector(): { minimo: string; inicial: string } {
+export function valoresDelSelector(): { minimo: string; inicial: string } {
   const ahora = new Date();
   return {
     minimo: toLocalInput(new Date(ahora.getTime() + 60_000)),
     inicial: toLocalInput(aLas(masDias(ahora, 1), HORA_MANANA)),
   };
+}
+
+/**
+ * Lo mismo que exige el servicio al posponer: entre un minuto y un año. Se dice junto al
+ * campo, en vez de esperar al rechazo.
+ */
+export function esFechaDePosponer(fecha: Date, ahora: number): boolean {
+  const cuando = fecha.getTime();
+  return cuando >= ahora + 60_000 && cuando <= ahora + 366 * 86_400_000;
 }
 
 interface Props {
@@ -112,15 +121,7 @@ export function PosponerMenu({ locale, onPosponer, rotulo }: Props): JSX.Element
 
   function confirmar(): void {
     const fecha = new Date(valor);
-    const ahora = Date.now();
-    // Lo mismo que exige el servicio: entre un minuto y un año. Se dice aquí, junto
-    // al campo, en vez de esperar al rechazo.
-    if (
-      !valor ||
-      Number.isNaN(fecha.getTime()) ||
-      fecha.getTime() < ahora + 60_000 ||
-      fecha.getTime() > ahora + 366 * 86_400_000
-    ) {
+    if (!esFechaDePosponer(fecha, Date.now())) {
       setInvalida(true);
       return;
     }

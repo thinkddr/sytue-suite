@@ -9,7 +9,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -86,4 +88,65 @@ func TestColaDeDominiosSeReparte(t *testing.T) {
 		}
 	}
 	t.Fatalf("la segunda vuelta no recoge el que no se miró (%d dominios)", len(segunda))
+}
+
+// Un dominio que se activa o se quita rehace el Ingress de la producción, aunque lleve meses
+// desplegada: el controlador solo reaplica las tocadas hace poco.
+func TestElDominioLlegaALaProduccionEstable(t *testing.T) {
+	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
+	st, fondo, ctx := store.New(h.Pool), context.Background(), tenantCtx("acme")
+	pid, otro := proyectoDe(ctx, t, st, "web"), proyectoDe(ctx, t, st, "api")
+	for _, p := range []uuid.UUID{pid, otro} {
+		d, err := st.CreateDeployment(ctx, store.NewDeploymentRecord{ProjectID: p, Target: domain.TargetProduction, GitRef: "main", ImageRef: "rg/web:1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.PromoteBuilt(ctx, d.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// reaplica dice qué proyectos rehace el controlador, y los deja otra vez quietos.
+	reaplica := func() []uuid.UUID {
+		t.Helper()
+		ps, err := st.ListReadyProductions(fondo, time.Now().Add(-5*time.Minute), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]uuid.UUID, 0, len(ps))
+		for _, p := range ps {
+			out = append(out, p.Project.ID)
+		}
+		maintExec(t, h.Pool, `UPDATE deployments SET updated_at = now() - interval '90 days'`)
+		return out
+	}
+	reaplica()
+
+	d, err := st.AddDomain(ctx, pid, "a.b-example.eu", "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		estado domain.DomainStatus
+		quiero []uuid.UUID
+	}{{domain.DomainVerified, nil}, {domain.DomainActive, []uuid.UUID{pid}}} {
+		if err := st.SetDomainStatus(fondo, "acme", d.ID, c.estado); err != nil {
+			t.Fatal(err)
+		}
+		if got := reaplica(); !slices.Equal(got, c.quiero) {
+			t.Errorf("%s: se reaplican %v, quiero %v", c.estado, got, c.quiero)
+		}
+	}
+	// Su certificado se llamaría igual que el que ya está sirviendo.
+	if _, err := st.AddDomain(ctx, otro, "a-b.example.eu", "t"); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Errorf("a-b.example.eu junto a a.b-example.eu: %v", err)
+	}
+	if _, err := st.AddDomain(tenantCtx("globex"), proyectoDe(tenantCtx("globex"), t, st, "suya"), "a-b.example.eu", "t"); err != nil {
+		t.Errorf("en otra organización no choca con nada: %v", err)
+	}
+	if _, err := st.RemoveDomain(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := reaplica(); !slices.Equal(got, []uuid.UUID{pid}) {
+		t.Errorf("al quitarlo se reaplican %v", got)
+	}
 }

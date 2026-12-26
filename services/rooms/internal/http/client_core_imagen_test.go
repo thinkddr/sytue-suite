@@ -27,7 +27,7 @@ import (
 //	scripts/client-core-assets.sh services/rooms/internal/http/client_core_assets
 //	go test -tags imagen -run TestLaImagenSirveElNucleoDeCliente ./services/rooms/internal/http/
 //
-// Un módulo que pase de su límite (16 MiB core y vault, 64 MiB office y mail, 32 MiB pdf) también
+// Un módulo que pase de su límite (16 MiB core y vault, 64 MiB office y mail, 48 MiB pdf) también
 // sale aquí: NewCompilerAssets lo descarta y el manifiesto vuelve a ser un 503.
 func TestLaImagenSirveElNucleoDeCliente(t *testing.T) {
 	router := chi.NewRouter()

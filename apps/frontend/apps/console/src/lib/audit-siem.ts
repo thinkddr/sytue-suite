@@ -33,6 +33,7 @@
  * el BFF. El esquema normalizado de aquí es exactamente lo que ese forwarder emitiría.
  */
 import { HttpClient, bearer } from '@sytue/api-clients';
+import { csvCell } from '@sytue/config/csv';
 import type { SytueSession } from '@sytue/auth';
 import {
   adminBaseUrl,
@@ -382,17 +383,9 @@ export function parseAuditFilters(p: URLSearchParams): AuditFilters {
 
 const SIEM_COLUMNS = ['ts', 'service', 'actor', 'action', 'target', 'detail'] as const;
 
-/**
- * Neutraliza la inyección de fórmulas CSV (CWE-1236) y entrecomilla si hace falta.
- * Exportada para el CSV del directorio: una sola regla para todo lo que la consola
- * entrega para abrir en una hoja de cálculo.
- */
-export function csvCell(s: string): string {
-  let v = s;
-  if (v && '=+-@\t\r'.includes(v[0]!)) v = `'${v}`; // fuerza texto en Excel/Sheets
-  if (/[",\r\n]/.test(v)) v = `"${v.replace(/"/g, '""')}"`;
-  return v;
-}
+// También para el CSV del directorio: una sola regla para todo lo que la consola entrega
+// para abrir en una hoja de cálculo.
+export { csvCell };
 
 /** CSV del conjunto agregado (cabecera normalizada + una fila por registro). */
 export function toCsv(records: SiemRecord[]): string {

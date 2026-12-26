@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // La llamada entrante: lo que se ve —y, en un directo, lo que suena— cuando alguien
@@ -293,14 +294,21 @@ func (sa *Sala) alLlamadaEntrante(canal string, empieza bool) {
 	if !a.Directo {
 		return
 	}
-	if sa.Timbre != nil {
+	if sa.Timbre != nil && !noMolestar() {
 		sa.pararTimbre = sa.Timbre()
 	}
 	// «Pausar avisos» calla el del sistema, como calla los del Hub (BarraSuite).
 	if sa.enFondo && sa.AvisarSistema != nil && !sa.AvisosEnPausa() {
 		sa.AvisarSistema(sa.P.Entrante.Rotulo(), sa.P.Entrante.Detalle())
+		if sa.LlamarAtencion != nil {
+			sa.LlamarAtencion()
+		}
 	}
 }
+
+// noMolestar es el silencio que se pide al SISTEMA (No molestar, una presentación): calla
+// el timbre, que suena por su cuenta; el aviso ya lo calla él. La tarjeta se ve igual.
+var noMolestar = escritorio.NoMolestar
 
 // retirarEntrante quita el aviso y para el timbre. El timbre va atado al aviso, no a
 // cada sitio que lo apaga: contestar, rechazar, que cuelguen y salir de la sesión son

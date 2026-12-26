@@ -37,16 +37,15 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  copiarAlPortapapeles,
   FieldGroup,
   FieldHint,
   InlineHelp,
   Input,
   useConfirm,
-  withBase,
 } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
-import { primeraLectura } from '../lib/primeraLectura.js';
+import { useRecurso } from '../lib/recurso.js';
+import type { Yo } from '../lib/yo.js';
 import {
   altaPasskey,
   soportaPasskeys,
@@ -56,27 +55,21 @@ import {
 } from '../lib/passkeys.js';
 import { pideVolverAEntrar, sesionCaida } from '@sytue/auth';
 import { motivoDelServicio, type TextosDelServicio } from '../lib/motivo.js';
-import {
-  AL_APAGAR,
-  AL_CAMBIAR_CONTRASENA,
-  AL_PEDIR_CODIGOS,
-  AL_QUITAR_PASSKEY,
-} from '../lib/textosDeSeguridad.js';
+import { AL_APAGAR, AL_PEDIR_CODIGOS, AL_QUITAR_PASSKEY } from '../lib/textosDeSeguridad.js';
 import { sobreDeContrasena } from '../lib/desbloqueo.js';
-import {
-  leerPolitica,
-  requisitosPassword,
-  type PoliticaPassword,
-} from '../lib/requisitosPassword.js';
-import { RequisitosPassword } from './RequisitosPassword.js';
+import { leerPolitica } from '../lib/requisitosPassword.js';
+import { CampoContrasena } from './CampoContrasena.js';
 import { CodigosRecuperacion } from './CodigosRecuperacion.js';
 import { DosPasosWizard } from './DosPasosWizard.js';
 import { FilaPasskey, type Passkey } from './FilaPasskey.js';
-import { sugerirContrasena } from '../lib/contrasenaSegura.js';
 import { LISTA, SUBTITULO } from './filas.js';
-import { VolverAEntrar } from './VolverAEntrar.js';
+import { ContrasenaCambiada, FormContrasena } from './FormContrasena.js';
+import { VolverAEntrar } from '@sytue/shell';
 
 type Estado = 'quieto' | 'enviando' | 'error';
+
+/** Con estos o menos códigos de recuperación, se avisa de que conviene pedir otros. */
+const POCOS_CODIGOS = 3;
 
 export function SeguridadCard({
   t,
@@ -91,48 +84,36 @@ export function SeguridadCard({
   /** El sobre del desbloqueo para la contraseña nueva (ADR 0085); el puente de Sytue ID. */
   sobreDeSeguridad?: typeof sobreDeContrasena;
 }): JSX.Element {
-  const [mfa, setMfa] = useState<boolean | null>(null);
+  const yo = useRecurso<Yo>('/api/me');
+  const datos = yo.error ? null : yo.valor;
+  const siSeSabe = (v: boolean | undefined): boolean | null => (typeof v === 'boolean' ? v : null);
+  const mfa = datos ? Boolean(datos.mfa_enabled) : null;
   // Si la aplicación de autenticación (TOTP) está activa (`totp_enabled` de /me). Con
   // el segundo paso solo por passkey es `false`: no hay TOTP que desactivar ni códigos
   // que pedir, y se ofrece configurarla. `null`, un Sytue ID que aún no lo dice.
-  const [totp, setTotp] = useState<boolean | null>(null);
+  const totp = siSeSabe(datos?.totp_enabled);
   // Si la cuenta tiene contraseña (`has_password` de /me). Sin ella la última passkey
   // es la única forma de entrar y no se quita; con ella, quitarla apaga el segundo
   // paso si no hay aplicación. `null`, un Sytue ID que aún no lo dice: entonces no se
   // promete nada de lo que pasará.
-  const [conContrasena, setConContrasena] = useState<boolean | null>(null);
+  const conContrasena = siSeSabe(datos?.has_password);
   // Si alguna organización le exige el segundo paso al entrar (`mfa_required_by_org`
   // de /me): entonces no se puede apagar, y no se ofrece. `null`, un Sytue ID que aún
   // no lo dice: se ofrece como antes y, si se niega, lo dice su código.
-  const [exigido, setExigido] = useState<boolean | null>(null);
+  const exigido = siSeSabe(datos?.mfa_required_by_org);
+  // Cuántos códigos de recuperación quedan. Sin el dato (un Sytue ID de antes, o que no
+  // ha podido contarlos) no se dice nada: ni un cero ni una alarma.
+  const quedan = datos?.recovery_codes_left;
+  // Lo que `/me` ya dijo de la cuenta no se olvida porque una relectura falle.
+  const cuenta = yo.valor?.email ?? '';
   // La sesión se ha caído (D25): no es «no se ha podido», es volver a entrar.
   const [sinSesion, setSinSesion] = useState(false);
-  // El `sub` de Sytue ID: de quién es la clave de desbloqueo que rehace el puente.
-  const [sujeto, setSujeto] = useState('');
   const [error, setError] = useState('');
-  // Separado de `error` para que `cargar` no dependa de `t`: con la traducción
-  // dentro, el efecto de montaje la tenía como dependencia y se reejecutaba al
-  // cambiar de idioma. El texto lo pone el render, que es donde se pinta.
-  const [fallo, setFallo] = useState(false);
-
-  // Contraseña
-  const [actual, setActual] = useState('');
-  const [nueva, setNueva] = useState('');
-  const [estadoPwd, setEstadoPwd] = useState<Estado>('quieto');
-  // La contraseña que se ha sugerido, mientras siga siendo la del campo: entonces se
-  // enseña en claro (hay que poder leerla para guardarla) y se ofrece copiarla. En
-  // cuanto se teclea encima deja de ser la sugerida y el campo vuelve a ocultarse.
-  const [sugerida, setSugerida] = useState<string | null>(null);
-  const [copiaSugerida, setCopiaSugerida] = useState<'nada' | 'hecha' | 'fallo'>('nada');
   const [cerrada, setCerrada] = useState(false);
-  // La política efectiva que sirve `/me`. Sin ella (servicio antiguo o `/me`
-  // caído) no se pinta la lista ni se bloquea nada: el servidor sigue validando.
-  const [politica, setPolitica] = useState<PoliticaPassword | null>(null);
 
   // Segundo factor. El alta va en su asistente (DosPasosWizard), que lleva su
   // propio estado: aquí solo se sabe si está abierto.
   const [asistente, setAsistente] = useState(false);
-  const [cuenta, setCuenta] = useState('');
   const [respaldo, setRespaldo] = useState<string[] | null>(null);
   const [respaldoGuardado, setRespaldoGuardado] = useState(false);
   // D4: los códigos de `respaldo` son los de la primera passkey de una cuenta SSO, y
@@ -152,7 +133,9 @@ export function SeguridadCard({
   const [volverAEntrarMfa, setVolverAEntrarMfa] = useState(false);
 
   // Passkeys
-  const [llaves, setLlaves] = useState<Passkey[] | null>(null);
+  const passkeys = useRecurso<Passkey[]>('/api/passkeys', 'credentials');
+  // Si no llegan, una lista vacía: el alta se puede hacer igual.
+  const llaves = passkeys.valor ?? (passkeys.error ? [] : null);
   const [nombreLlave, setNombreLlave] = useState('');
   const [altaEnCurso, setAltaEnCurso] = useState(false);
   // Dar de alta o quitar una llave pide haberse identificado hace poco: con una
@@ -168,52 +151,13 @@ export function SeguridadCard({
   // La página resuelve `?mfa=required` en SSR. El aviso ya aparece en el HTML,
   // incluso mientras /api/me carga o si falla, sin esperar a la hidratación.
 
-  async function cargar(inicial = false): Promise<void> {
-    try {
-      const res = await (inicial ? primeraLectura('/api/me') : fetch('/api/me'));
-      if (!res.ok) {
-        if (await sesionCaida(res)) setSinSesion(true);
-        throw new Error(String(res.status));
-      }
-      const datos = (await res.json()) as {
-        mfa_enabled?: boolean;
-        totp_enabled?: boolean;
-        has_password?: boolean;
-        mfa_required_by_org?: boolean;
-        email?: string;
-        id?: string;
-      };
-      setMfa(Boolean(datos.mfa_enabled));
-      setTotp(typeof datos.totp_enabled === 'boolean' ? datos.totp_enabled : null);
-      setConContrasena(typeof datos.has_password === 'boolean' ? datos.has_password : null);
-      setExigido(typeof datos.mfa_required_by_org === 'boolean' ? datos.mfa_required_by_org : null);
-      setSujeto(typeof datos.id === 'string' ? datos.id : '');
-      setCuenta(typeof datos.email === 'string' ? datos.email : '');
-      setPolitica(leerPolitica(datos));
-      setFallo(false);
-    } catch {
-      setMfa(null);
-      setTotp(null);
-      setFallo(true);
-    }
-  }
+  const cargar = yo.releer;
+  const cargarLlaves = passkeys.releer;
 
-  async function cargarLlaves(inicial = false): Promise<void> {
-    try {
-      const res = await (inicial ? primeraLectura('/api/passkeys') : fetch('/api/passkeys'));
-      if (!res.ok) throw new Error(String(res.status));
-      const datos = (await res.json()) as { credentials?: Passkey[] };
-      setLlaves(datos.credentials ?? []);
-    } catch {
-      setLlaves([]);
-    }
-  }
-
+  useEffect(() => setHayWebAuthn(soportaPasskeys()), []);
   useEffect(() => {
-    void cargar(true);
-    void cargarLlaves(true);
-    setHayWebAuthn(soportaPasskeys());
-  }, []);
+    if (yo.sinSesion) setSinSesion(true);
+  }, [yo.sinSesion]);
 
   // «Añadir una llave de acceso» desde el final del asistente: el campo existe
   // cuando el asistente ya se ha desmontado, así que el foco va tras el render.
@@ -237,55 +181,8 @@ export function SeguridadCard({
     return motivoDelServicio(res, t, textos);
   }
 
-  const verSugerida = sugerida !== null && nueva === sugerida;
-
-  function sugerir(): void {
-    const nuevaSugerida = sugerirContrasena(politica);
-    setSugerida(nuevaSugerida);
-    setNueva(nuevaSugerida);
-    setCopiaSugerida('nada');
-  }
-
-  async function copiarSugerida(): Promise<void> {
-    if (sugerida === null) return;
-    setCopiaSugerida((await copiarAlPortapapeles(sugerida)) ? 'hecha' : 'fallo');
-  }
-
-  const requisitos = politica ? requisitosPassword(politica, nueva, actual) : [];
   // Si quedan passkeys: entonces desactivar la aplicación no apaga el segundo paso.
   const conLlaves = (llaves?.length ?? 0) > 0;
-  const faltanRequisitos = requisitos.some((r) => !r.cumplido);
-
-  async function cambiarPassword(e: Event): Promise<void> {
-    e.preventDefault();
-    setEstadoPwd('enviando');
-    setError('');
-    setSinSesion(false);
-    // ADR 0085: el sobre del desbloqueo con la contraseña nueva viaja con el cambio,
-    // y el servicio lo guarda solo si el cambio sale bien. Sin él, el cambio sigue.
-    const sobre = await sobreDeSeguridad(sujeto, actual, nueva);
-    const res = await fetch('/api/password', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        current_password: actual,
-        new_password: nueva,
-        ...(sobre ? { unlock_envelope: sobre } : {}),
-      }),
-    });
-    if (!res.ok) {
-      setError(await motivo(res, AL_CAMBIAR_CONTRASENA));
-      setEstadoPwd('error');
-      return;
-    }
-    // Sin volver a pedir nada: esta sesión ya no existe del lado del servicio.
-    setActual('');
-    setNueva('');
-    setSugerida(null);
-    setEstadoPwd('quieto');
-    setCerrada(true);
-  }
-
   function abrirApagar(): void {
     setCodigo('');
     setPwdApagar('');
@@ -454,6 +351,8 @@ export function SeguridadCard({
     setRespaldo(datos.recovery_codes ?? []);
     setAltaConCodigos(null);
     setEstadoMfa('quieto');
+    // Vuelve a haber los que tocan: que la tarjeta no siga diciendo que quedan dos.
+    void cargar();
   }
 
   if (cerrada) {
@@ -461,22 +360,7 @@ export function SeguridadCard({
       <Card id="seguridad">
         <div class="flex flex-col gap-4 p-4 sm:p-5">
           <h2 class="text-lg font-semibold">{t('security.title')}</h2>
-          {/* `alert` y no `status`: esta tarjeta sustituye entera a la del
-              formulario, y una región `status` que nace ya con su texto muchos
-              lectores de pantalla no la anuncian. Además el aviso importa: las
-              sesiones se han cerrado y hay que volver a entrar. */}
-          <p role="alert" class="text-sm">
-            {t('security.password.done')}
-          </p>
-          {/* `withBase`: la app se sirve bajo `/account`, así que `/auth/login` a
-              secas es la raíz del host, donde no hay nada que enrutar. Lo vigila
-              `rutaDeLogin.test.ts`, que fue quien lo cazó aquí. */}
-          <a
-            href={withBase(import.meta.env.BASE_URL, '/auth/login')}
-            class="text-primary text-sm font-medium underline"
-          >
-            {t('security.password.signin_again')}
-          </a>
+          <ContrasenaCambiada t={t} />
         </div>
       </Card>
     );
@@ -487,9 +371,9 @@ export function SeguridadCard({
       <div class="flex flex-col gap-5 p-4 sm:p-5">
         <h2 class="text-lg font-semibold">{t('security.title')}</h2>
         {sinSesion ? (
-          <VolverAEntrar t={t} motivo={t('security.session_expired')} reautenticar={false} />
+          <VolverAEntrar motivo={t('security.session_expired')} reautenticar={false} />
         ) : (
-          (error || fallo) && (
+          (error || yo.error) && (
             <p role="alert" class="text-danger-text text-sm">
               {error || t('security.failed')}
             </p>
@@ -497,89 +381,35 @@ export function SeguridadCard({
         )}
 
         {/* --- Contraseña --- */}
-        {/* `(e) => void f(e)` y no `f` a secas: un manejador que devuelve una
-            promesa en un atributo que espera `void` deja los rechazos sin
-            recoger —el navegador los tira como «unhandled rejection» y el
-            formulario se queda como si nada hubiera pasado—. Es el patrón que
-            usa el resto de la suite. */}
-        <form onSubmit={(e) => void cambiarPassword(e)} class="flex flex-col gap-4">
+        <div class="flex flex-col gap-4">
           <h3 class={SUBTITULO}>{t('security.password.title')}</h3>
-          <p class="text-text-muted text-xs">{t('security.password.warning')}</p>
-          <FieldGroup label={t('security.password.current')} htmlFor="pwd-actual" required>
-            <Input
-              id="pwd-actual"
-              type="password"
-              autocomplete="current-password"
-              value={actual}
-              onInput={(e: Event) => setActual((e.target as HTMLInputElement).value)}
-              required
-            />
-          </FieldGroup>
-          <FieldGroup label={t('security.password.new')} htmlFor="pwd-nueva" required>
-            <Input
-              id="pwd-nueva"
-              type={verSugerida ? 'text' : 'password'}
-              autocomplete="new-password"
-              value={nueva}
-              onInput={(e: Event) => setNueva((e.target as HTMLInputElement).value)}
-              aria-describedby={politica ? 'pwd-requisitos' : undefined}
-              required
-            />
-          </FieldGroup>
-          {/* Una contraseña larga y aleatoria, que cumple la política de la
-              organización. Se genera en el navegador (`crypto.getRandomValues`) y
-              no viaja a ningún sitio hasta que se pulsa «Cambiar». */}
-          <div class="-mt-2 flex flex-wrap items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={sugerir}>
-              {t('security.password.suggest')}
-            </Button>
-            {verSugerida && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => void copiarSugerida()}>
-                {t('common.copy')}
-              </Button>
-            )}
-            {/* Siempre montada y dentro de la fila: una región `status` que nace con
-                el texto no la anuncian todos los lectores, y suelta en el
-                formulario sumaría un hueco vacío entre campos. */}
-            <span
-              role="status"
-              class={
-                copiaSugerida === 'fallo' ? 'text-danger-text text-xs' : 'text-success-text text-xs'
-              }
-            >
-              {verSugerida && copiaSugerida === 'hecha'
-                ? t('common.copied')
-                : verSugerida && copiaSugerida === 'fallo'
-                  ? t('common.copy_failed')
-                  : ''}
-            </span>
-          </div>
-          {verSugerida && (
-            <p class="text-text-muted -mt-2 text-xs">{t('security.password.suggested')}</p>
+          {/* Sin contraseña (entra con su organización o con una clave de acceso) no hay
+              ninguna actual que escribir y Sytue ID rechazaría siempre el cambio: se dice y
+              no se ofrece. */}
+          {yo.valor?.has_password === false ? (
+            <p class="text-text-muted text-sm">{t('password.unset')}</p>
+          ) : (
+            <>
+              <p class="text-text-muted text-xs">{t('security.password.warning')}</p>
+              <FormContrasena
+                t={t}
+                politica={yo.valor ? leerPolitica(yo.valor) : null}
+                sujeto={yo.valor?.id ?? ''}
+                sobreDeSeguridad={sobreDeSeguridad}
+                onCambiada={() => setCerrada(true)}
+                onSinSesion={() => setSinSesion(true)}
+              />
+            </>
           )}
-          {politica && (
-            <RequisitosPassword
-              t={t}
-              id="pwd-requisitos"
-              requisitos={requisitos}
-              minimo={politica.min_length}
-            />
-          )}
-          <div>
-            <Button
-              type="submit"
-              disabled={estadoPwd === 'enviando' || !actual || !nueva || faltanRequisitos}
-            >
-              {t('security.password.submit')}
-            </Button>
-          </div>
-        </form>
+        </div>
 
         <hr class="border-border" />
 
         {/* --- Verificación en dos pasos --- */}
         <div class="flex flex-col gap-4">
-          <h3 class={SUBTITULO}>{t('security.mfa.title')}</h3>
+          <h3 id="dos-pasos" class={SUBTITULO}>
+            {t('security.mfa.title')}
+          </h3>
 
           {mfa === null && <p class="text-text-muted text-sm">{t('common.loading')}</p>}
 
@@ -655,9 +485,27 @@ export function SeguridadCard({
               {exigido === true && !conLlaves && (
                 <p class="text-text-muted text-xs">{t('security.mfa.required_by_org')}</p>
               )}
-              {volverAEntrarMfa && <VolverAEntrar t={t} motivo={t('security.mfa.reautenticar')} />}
+              {volverAEntrarMfa && <VolverAEntrar motivo={t('security.mfa.reautenticar')} />}
             </>
           )}
+
+          {/* También con el segundo paso solo por passkeys: la primera de una cuenta sin
+              contraseña trae códigos (D4). Ahí no se pueden pedir otros, así que sin
+              ninguno no hay nada que decir, y con pocos no se manda a pedirlos. */}
+          {mfa === true &&
+            !respaldo &&
+            quedan !== undefined &&
+            (quedan > 0 || totp === true) &&
+            (quedan <= POCOS_CODIGOS && totp === true ? (
+              <InlineHelp tone="warning" live="off">
+                <span id="codigos-que-quedan">{t('security.codes.left', { count: quedan })}</span>{' '}
+                {t('security.codes.low')}
+              </InlineHelp>
+            ) : (
+              <p id="codigos-que-quedan" class="text-text-muted text-xs">
+                {t('security.codes.left', { count: quedan })}
+              </p>
+            ))}
 
           {respaldo && (
             <div class="border-border flex flex-col gap-3 rounded border p-3">
@@ -691,11 +539,11 @@ export function SeguridadCard({
               exige un diálogo del navegador y va en su propia tanda. */}
           {llaves !== null && (
             <div class="flex flex-col gap-2">
-              <h3 class={SUBTITULO}>{t('security.passkeys.title')}</h3>
+              <h3 id="claves-de-acceso" class={SUBTITULO}>
+                {t('security.passkeys.title')}
+              </h3>
               <p class="text-text-muted text-xs">{t('security.passkeys.hint')}</p>
-              {volverAEntrar && (
-                <VolverAEntrar t={t} motivo={t('security.passkeys.reautenticar')} />
-              )}
+              {volverAEntrar && <VolverAEntrar motivo={t('security.passkeys.reautenticar')} />}
               {sinPrf && (
                 <InlineHelp tone="warning" live="alert">
                   {t('security.passkeys.sin_prf')}
@@ -771,15 +619,13 @@ export function SeguridadCard({
               onInput={(e: Event) => setCodigo((e.target as HTMLInputElement).value)}
             />
           </FieldGroup>
-          <FieldGroup label={t('security.password.current')} htmlFor="mfa-pwd">
-            <Input
-              id="mfa-pwd"
-              type="password"
-              autocomplete="current-password"
-              value={pwdApagar}
-              onInput={(e: Event) => setPwdApagar((e.target as HTMLInputElement).value)}
-            />
-          </FieldGroup>
+          <CampoContrasena
+            t={t}
+            id="mfa-pwd"
+            etiqueta={t('security.password.current')}
+            valor={pwdApagar}
+            onValor={setPwdApagar}
+          />
           {errorApagar && <FieldHint tone="danger">{errorApagar}</FieldHint>}
         </div>
       </ConfirmDialog>

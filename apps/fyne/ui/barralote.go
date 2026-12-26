@@ -315,6 +315,35 @@ func (b *BarraDeLote) mover(desde, delta int, extremo bool) {
 	}
 }
 
+// fondoLote y fileteLote son los tokens de la franja (BulkActionBar.tsx): `bg-bg-subtle` con
+// el filete `border`, y en Marco `marco:bg-surface-raised` con `marco:border-border-subtle`.
+func fondoLote() string {
+	if tema.EsMarco() {
+		return "surface-raised"
+	}
+	return "bg-subtle"
+}
+
+func fileteLote() string {
+	if tema.EsMarco() {
+		return "border-subtle"
+	}
+	return "border"
+}
+
+// sobreLaFranja dice a las acciones y al aspa que van sobre la franja `bg-bg-subtle` de
+// BulkActionBar.tsx: una acción apagada («Restaurar» sin nada que restaurar) se compone
+// sobre ella y no sobre `surface`. En claro son nueve niveles y medio (#eceeef frente a
+// blanco); ver TestLaAccionApagadaDelLoteSeComponeSobreLaFranja.
+func (b *BarraDeLote) sobreLaFranja() {
+	for _, a := range b.Acciones {
+		PonerSobre(a, fondoLote())
+	}
+	if b.quitar != nil {
+		PonerSobre(b.quitar, fondoLote())
+	}
+}
+
 // CreateRenderer compone la franja y ata el foco rotatorio.
 func (b *BarraDeLote) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -323,11 +352,12 @@ func (b *BarraDeLote) CreateRenderer() fyne.WidgetRenderer {
 	b.quitar.Icono = iconos.Cerrar
 	b.quitar.TamIcono = 16 // el `<Icon name="close" size={16} />` de la web
 	b.quitar.Rotulo = b.RotuloQuitar
+	b.sobreLaFranja()
 
 	r := &barraLoteRenderer{
 		b:       b,
-		fondo:   canvas.NewRectangle(tema.Color("bg-subtle", v)),
-		filete:  canvas.NewRectangle(tema.Color("border", v)),
+		fondo:   canvas.NewRectangle(tema.Color(fondoLote(), v)),
+		filete:  canvas.NewRectangle(tema.Color(fileteLote(), v)),
 		pildora: canvas.NewRectangle(tema.Color("primary", v)),
 	}
 	r.pildora.Hidden = true
@@ -519,19 +549,12 @@ func (r *barraLoteRenderer) colocarTactil(t fyne.Size, canalon, linea float32, c
 // Refresh repinta la franja con los tokens del tema actual.
 func (r *barraLoteRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	marco := tema.EsMarco()
-	if marco {
-		r.fondo.FillColor = tema.Color("surface-raised", v)
-		r.filete.FillColor = tema.Color("border-subtle", v)
-		if r.tira != nil {
-			r.tira.Difuminar = "surface-raised"
-		}
-	} else {
-		r.fondo.FillColor = tema.Color("bg-subtle", v)
-		r.filete.FillColor = tema.Color("border", v)
-		if r.tira != nil {
-			r.tira.Difuminar = "bg-subtle"
-		}
+	r.b.sobreLaFranja()
+	fondo := fondoLote()
+	r.fondo.FillColor = tema.Color(fondo, v)
+	r.filete.FillColor = tema.Color(fileteLote(), v)
+	if r.tira != nil {
+		r.tira.Difuminar = fondo
 	}
 	r.fondo.Refresh()
 	r.filete.Refresh()
@@ -539,10 +562,10 @@ func (r *barraLoteRenderer) Refresh() {
 	e, p := r.b.escalonRecuento()
 	r.texto.TextSize, r.texto.FontSource = e.Tam, p.cara()
 	switch {
-	case marco && r.b.Numero > 0 && r.b.enMovil():
+	case tema.EsMarco() && r.b.Numero > 0 && r.b.enMovil():
 		r.pildora.FillColor = tema.Color("primary", v)
 		r.texto.Color = tema.Color("on-primary", v)
-	case marco:
+	case tema.EsMarco():
 		r.pildora.FillColor = tema.Color("selected", v)
 		r.texto.Color = tema.Color("primary-text", v)
 	default:

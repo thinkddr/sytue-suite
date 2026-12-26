@@ -43,7 +43,7 @@ type ReglaCond struct {
 func (r ReglaCond) pinta() bool { return r.Relleno != "" || r.Tinta != "" }
 
 var (
-	clasesCond = []string{"cell", "formula", "top", "bottom", "dup", "unique", "dataBar", "colorScale", "iconSet"}
+	clasesCond = []string{"cell", "formula", "top", "bottom", "dup", "unique", "dataBar", "colorScale", "iconSet", "above", "below", "date"}
 	opsCond    = []string{"gt", "ge", "lt", "le", "eq", "ne", "contains"}
 	juegosIcon = []string{"arrows", "traffic", "symbols"}
 )
@@ -85,7 +85,7 @@ func (c reglaCruda) sanear() (ReglaCond, bool) {
 // Las de relleno van por sanearRelleno; las demás, aquí.
 func (c reglaCruda) sanearClase(clase string, r ReglaCond) (ReglaCond, bool) {
 	switch clase {
-	case "cell", "formula", "top", "bottom", "dup", "unique":
+	case "cell", "formula", "top", "bottom", "dup", "unique", "above", "below", "date":
 		r, ok := c.sanearRelleno(clase, r)
 		if !ok {
 			return ReglaCond{}, false
@@ -154,7 +154,13 @@ func (c reglaCruda) sanearRelleno(clase string, r ReglaCond) (ReglaCond, bool) {
 			tope = 100
 		}
 		r.Puesto = min(tope, r.Puesto)
-	default: // dup, unique: sin campos propios
+	case "date":
+		p, _ := c.Valor.(string)
+		if !contiene(periodos, p) {
+			return ReglaCond{}, false
+		}
+		r.Clase, r.Valor = clase, &p
+	default: // dup, unique, above, below: sin campos propios
 		r.Clase = clase
 	}
 	return r, true
@@ -248,13 +254,17 @@ type decoracion struct {
 	tinta   string // el color de letra
 	barra   *barraDatos
 	icono   string // «juego:nivel»
+	// marca es la señal de una regla de media o de fecha («above», «below» o «date»): el
+	// color no puede ser lo único que lo diga.
+	marca string
 }
 
 // decorar es `buildCondDecor`: la decoración de cada celda de la hoja activa según sus
 // reglas, en orden de prioridad. `evalFormula` evalúa una regla de fórmula desplazada a
 // una celda (la pone el libro, con una celda de apoyo del motor). topeC y topeF acotan
-// lo que se recorre: la extensión de la hoja, no el millón de filas de Excel.
-func decorar(reglas []ReglaCond, valor func(c, f int) formula.Value, evalFormula func(f string, dc, df int) bool, topeC, topeF int) map[Celda]*decoracion {
+// lo que se recorre: la extensión de la hoja, no el millón de filas de Excel. `hoy` es el
+// número de serie de hoy, para las reglas por fechas.
+func decorar(reglas []ReglaCond, valor func(c, f int) formula.Value, evalFormula func(f string, dc, df int) bool, topeC, topeF, hoy int) map[Celda]*decoracion {
 	d := decorador{mapa: map[Celda]*decoracion{}, valor: valor, evalFormula: evalFormula}
 	for _, r := range reglas {
 		rect, ok := formula.ParseRangeRef(r.Rango)
@@ -280,6 +290,10 @@ func decorar(reglas []ReglaCond, valor func(c, f int) formula.Value, evalFormula
 			d.barras(r)
 		case "iconSet":
 			d.iconos(r)
+		case "above", "below":
+			d.media(r)
+		case "date":
+			d.fechas(r, hoy)
 		}
 	}
 	return d.mapa
@@ -317,8 +331,12 @@ func (d *decorador) pintar(c, f int, r ReglaCond) {
 	if r.Relleno != "" {
 		d.rellenar(c, f, r.Relleno)
 	}
-	if x := d.en(c, f); r.Tinta != "" && x.tinta == "" {
+	x := d.en(c, f)
+	if r.Tinta != "" && x.tinta == "" {
 		x.tinta = r.Tinta
+	}
+	if x.marca == "" && (r.Clase == "above" || r.Clase == "below" || r.Clase == "date") {
+		x.marca = r.Clase
 	}
 }
 
@@ -383,6 +401,42 @@ func (d *decorador) extremos(r ReglaCond) {
 	umbral := nums[cuantos-1]
 	d.recorrer(func(c, f int) {
 		if n, ok := d.numero(c, f); ok && ((r.Clase == "top" && n >= umbral) || (r.Clase == "bottom" && n <= umbral)) {
+			d.pintar(c, f, r)
+		}
+	})
+}
+
+// media son las que pasan de la media del rango, o las que no llegan.
+func (d *decorador) media(r ReglaCond) {
+	nums := d.numeros()
+	if !r.pinta() || len(nums) == 0 {
+		return
+	}
+	suma := 0.0
+	for _, n := range nums {
+		suma += n
+	}
+	media := suma / float64(len(nums))
+	d.recorrer(func(c, f int) {
+		if n, ok := d.numero(c, f); ok && (r.Clase == "above" && n > media || r.Clase == "below" && n < media) {
+			d.pintar(c, f, r)
+		}
+	})
+}
+
+// fechas son las que caen en el periodo de la regla. Una fecha tecleada («15/03/2026») se
+// queda en texto: también es una fecha.
+func (d *decorador) fechas(r ReglaCond, hoy int) {
+	if !r.pinta() || r.Valor == nil {
+		return
+	}
+	desde, hasta := tramoDePeriodo(*r.Valor, hoy)
+	d.recorrer(func(c, f int) {
+		n, ok := d.numero(c, f)
+		if s, texto := d.valor(c, f).(string); texto {
+			n, ok = fechaTecleada(s)
+		}
+		if ok && math.Floor(n) >= float64(desde) && math.Floor(n) <= float64(hasta) {
 			d.pintar(c, f, r)
 		}
 	})
@@ -523,6 +577,18 @@ func hexRGB(s string) [3]int64 {
 		out[i], _ = strconv.ParseInt(s[1+2*i:3+2*i], 16, 64)
 	}
 	return out
+}
+
+// svgSenal es `marcaSvg`: la señal de una regla de media o de fecha, en trazo y del color de
+// la letra, para que se distinga también sin ver el relleno.
+func svgSenal(marca, color string) string {
+	trazo := map[string]string{
+		"above": "M6 2.5 10 9H2Z",
+		"below": "M2 3h8L6 9.5Z",
+		"date":  "M2.5 3h7v6.5h-7Z M4 1.5V4 M8 1.5V4 M2.5 5h7",
+	}[marca]
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="12" height="12"><path d="` + trazo +
+		`" fill="none" stroke="` + color + `" stroke-width="1.25" stroke-linejoin="round"/></svg>`
 }
 
 // svgIcono es `iconSetSvg`: el icono de un juego (12×12) en SVG, los mismos trazos que

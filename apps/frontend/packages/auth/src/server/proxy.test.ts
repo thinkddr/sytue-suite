@@ -9,6 +9,8 @@
  */
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { APIContext } from 'astro';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+import { SIN_SESION } from '../volver-a-entrar.js';
 import type { Bff } from './bff.js';
 import { crearProxyDeServicio } from './proxy.js';
 
@@ -41,9 +43,13 @@ const proxy = (token: string | null) =>
     denegar: (ruta) => ruta.includes('/internal'),
   });
 
-test('sin sesión no se llama al servicio', async () => {
+// VISTO EN ROJO (2026-12-14): el 401 salía sin cuerpo, y el navegador no podía leer
+// en él la sesión caída de la suite: «Expected: "unauthenticated" Received: undefined».
+test('sin sesión no se llama al servicio, y el 401 es el de la suite', async () => {
   const f = espia();
-  expect((await proxy(null)(ctx('bases'))).status).toBe(401);
+  const res = await proxy(null)(ctx('bases'));
+  expect(res.status).toBe(401);
+  expect(codigoDeError(await res.json().catch(() => null))).toBe(SIN_SESION);
   expect(f).not.toHaveBeenCalled();
 });
 

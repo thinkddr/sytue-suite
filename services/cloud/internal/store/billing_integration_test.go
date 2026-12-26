@@ -10,6 +10,7 @@
 package store_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -83,5 +84,57 @@ func TestBillingAccountUpsertAndInvoiceIdempotent(t *testing.T) {
 	}
 	if len(invs) != 1 {
 		t.Fatalf("esperada 1 factura, got %d", len(invs))
+	}
+}
+
+// TestElPlanSabeDesdeCuandoRige: el mes cerrado se factura con el plan que tenía, aunque
+// después haya cambiado más de una vez.
+func TestElPlanSabeDesdeCuandoRige(t *testing.T) {
+	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
+	st := store.New(h.Pool)
+	ctx := tenantCtx("acme")
+	hasta := time.Date(time.Now().UTC().Year(), time.Now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+	desde := hasta.AddDate(0, -1, 0)
+
+	poner := func(p domain.Plan) domain.BillingAccount {
+		t.Helper()
+		a, err := st.SetPlan(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	porFacturar := func() []string {
+		t.Helper()
+		ts, err := st.ListTenantsToInvoice(t.Context(), desde, hasta, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ts
+	}
+
+	// Contratado hoy: el mes pasado no existía y no debe nada.
+	if a := poner(domain.PlanPro); a.PlanAtClose(hasta) != domain.PlanFree || a.PlanAtClose(time.Now().Add(time.Hour)) != domain.PlanPro {
+		t.Errorf("recién contratado: %+v", a)
+	}
+	if ts := porFacturar(); len(ts) != 0 {
+		t.Errorf("se factura el mes anterior a contratar: %v", ts)
+	}
+
+	// Contratado hace dos meses y cambiado dos veces este: el mes pasado sigue siendo pro.
+	maintExec(t, h.Pool, `UPDATE billing_accounts SET plan_since = $1`, desde.AddDate(0, -1, 0))
+	poner(domain.PlanTeam)
+	poner(domain.PlanTeam) // repetirlo no lo mueve
+	if a := poner(domain.PlanFree); a.PlanAtClose(hasta) != domain.PlanPro {
+		t.Errorf("tras dejarlo, el mes cerrado sale con %q", a.PlanAtClose(hasta))
+	}
+	if ts := porFacturar(); !slices.Equal(ts, []string{"acme"}) {
+		t.Errorf("por facturar = %v", ts)
+	}
+
+	// Una cuenta de antes de apuntarlo se factura como siempre.
+	maintExec(t, h.Pool, `UPDATE billing_accounts SET plan = 'pro', plan_since = NULL, plan_before = NULL`)
+	if ts := porFacturar(); !slices.Equal(ts, []string{"acme"}) {
+		t.Errorf("cuenta anterior: por facturar = %v", ts)
 	}
 }

@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -48,6 +49,26 @@ func (s *Store) EnqueueBuild(ctx context.Context, rec NewBuildRecord) (domain.Bu
 		return e
 	})
 	return b, err
+}
+
+// EnqueueDeployment encola una compilación y el despliegue que la espera, las dos o
+// ninguna. En dos transacciones, un fallo entre medias dejaba una compilación que se
+// ejecutaba y se facturaba sin despliegue al que ir, y el constructor podía cogerla antes
+// de que existiera el despliegue que dice para qué es.
+func (s *Store) EnqueueDeployment(
+	ctx context.Context, build NewBuildRecord, dep NewDeploymentRecord,
+) (b domain.Build, d domain.Deployment, err error) {
+	t := tenancy.MustFrom(ctx)
+	err = s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		var e error
+		if b, e = enqueueBuildTx(ctx, tx, t.Slug, build); e != nil {
+			return e
+		}
+		dep.BuildID = &b.ID
+		d, e = createDeploymentTx(ctx, tx, t.Slug, dep)
+		return e
+	})
+	return b, d, err
 }
 
 // enqueueBuildTx es el cuerpo transaccional de EnqueueBuild (ver createProjectTx:
@@ -179,7 +200,7 @@ func (s *Store) ClaimNextBuild(ctx context.Context, worker string) (ClaimedBuild
 		err := tx.QueryRow(ctx, `
 			SELECT id, tenant FROM builds
 			WHERE status='queued'
-			ORDER BY created_at
+			ORDER BY created_at, id
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1`).Scan(&id, &tenant)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -207,13 +228,12 @@ func (s *Store) ClaimNextBuild(ctx context.Context, worker string) (ClaimedBuild
 			return fmtErr("cargar proyecto de build", e)
 		}
 		var credsEnc []byte
-		var installationID int64
 		if err := tx.QueryRow(ctx,
-			`SELECT repo_creds_enc, github_installation_id FROM projects WHERE tenant=$1 AND id=$2`, tenant, b.ProjectID).
-			Scan(&credsEnc, &installationID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			`SELECT repo_creds_enc FROM projects WHERE tenant=$1 AND id=$2`, tenant, b.ProjectID).
+			Scan(&credsEnc); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmtErr("cargar credenciales de repo", err)
 		}
-		cb = ClaimedBuild{Build: b, Project: p, RepoCredsEnc: credsEnc, InstallationID: installationID}
+		cb = ClaimedBuild{Build: b, Project: p, RepoCredsEnc: credsEnc, InstallationID: p.GitHubInstallationID}
 		found = true
 		return nil
 	})
@@ -227,10 +247,16 @@ type BuildResult struct {
 	Framework domain.Framework
 	LogsKey   string
 	ErrorMsg  string
+	// CommitSHA es el commit que se ha compilado, si el constructor lo sabe, y
+	// CommitMessage su asunto ya saneado por domain.SanitizeCommitMessage.
+	CommitSHA, CommitMessage string
 }
 
 // FinishBuild marca una build como terminada (succeeded/failed/canceled). Es
 // cross-tenant: el builder pasa el tenant de la build.
+//
+// Una que se canceló mientras corría se queda cancelada, aunque llegara a terminar bien:
+// solo se le guarda el registro.
 func (s *Store) FinishBuild(ctx context.Context, tenant string, id uuid.UUID, res BuildResult) error {
 	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
 		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
@@ -239,22 +265,85 @@ func (s *Store) FinishBuild(ctx context.Context, tenant string, id uuid.UUID, re
 		fw := string(res.Framework)
 		tag, err := tx.Exec(ctx, `
 			UPDATE builds SET
-				status      = $3,
-				image_ref   = COALESCE(NULLIF($4,''), image_ref),
+				status      = CASE WHEN status='canceled' THEN status ELSE $3 END,
+				image_ref   = CASE WHEN status='canceled' THEN image_ref ELSE COALESCE(NULLIF($4,''), image_ref) END,
 				framework   = COALESCE(NULLIF($5,'auto'), framework),
 				logs_key    = COALESCE(NULLIF($6,''), logs_key),
-				error_msg   = $7,
-				finished_at = now()
+				error_msg   = CASE WHEN status='canceled' THEN error_msg ELSE $7 END,
+				finished_at = COALESCE(finished_at, now()),
+				commit_sha  = COALESCE(NULLIF($8,''), commit_sha)
 			WHERE tenant=$1 AND id=$2`,
-			tenant, id, string(res.Status), res.ImageRef, fw, res.LogsKey, res.ErrorMsg)
+			tenant, id, string(res.Status), res.ImageRef, fw, res.LogsKey,
+			domain.TrimMessage(res.ErrorMsg, domain.MaxErrorMsg), res.CommitSHA)
 		if err != nil {
 			return fmtErr("finalizar build", err)
 		}
 		if tag.RowsAffected() == 0 {
 			return domain.ErrNotFound
 		}
+		if res.CommitSHA == "" {
+			return nil
+		}
+		// «Desplegar main» no dice qué commit es hasta que se clona: sin apuntarlo, el
+		// historial no decía qué se había publicado ni se podía repetir ni comparar.
+		_, err = tx.Exec(ctx, `
+			UPDATE deployments SET commit_sha=$3, commit_message=COALESCE(NULLIF(commit_message,''), $4)
+			WHERE tenant=$1 AND build_id=$2 AND commit_sha<>$3`,
+			tenant, id, res.CommitSHA, res.CommitMessage)
+		if err != nil {
+			return fmtErr("apuntar el commit del despliegue", err)
+		}
 		return nil
 	})
+}
+
+// RequeueBuild devuelve a la cola una build que se quedó a medias porque el builder se
+// apaga (un despliegue nuestro, un nodo que se retira). Solo si seguía en curso.
+func (s *Store) RequeueBuild(ctx context.Context, tenant string, id uuid.UUID) error {
+	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
+		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE builds SET status='queued', started_at=NULL, kaniko_job_name=''
+			 WHERE tenant=$1 AND id=$2 AND status='running'`, tenant, id); err != nil {
+			return fmtErr("devolver build a la cola", err)
+		}
+		return nil
+	})
+}
+
+// FailStaleBuilds cierra como fallidas las builds 'running' que empezaron hace más de
+// maxAge y devuelve cuántas. Es la red para un builder que murió sin poder decirlo
+// (falta de memoria, nodo caído): nadie más las cerraba, así que el despliegue se
+// quedaba «construyendo» para siempre y su hueco en la cola de la organización también.
+func (s *Store) FailStaleBuilds(ctx context.Context, maxAge time.Duration) (int64, error) {
+	var n int64
+	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE builds SET status='failed', finished_at=now(),
+				error_msg='la compilación se interrumpió; vuelve a desplegar'
+			WHERE status='running' AND started_at < now() - make_interval(secs => $1)`, maxAge.Seconds())
+		if err != nil {
+			return fmtErr("cerrar builds interrumpidas", err)
+		}
+		n = tag.RowsAffected()
+		return nil
+	})
+	return n, err
+}
+
+// BuildTarget devuelve para qué se construye una build: el destino de su despliegue.
+func (s *Store) BuildTarget(ctx context.Context, tenant string, id uuid.UUID) (domain.DeployTarget, error) {
+	var t domain.DeployTarget
+	err := s.pool.InTx(ctx, func(tx pgx.Tx) error {
+		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT target FROM deployments WHERE tenant=$1 AND build_id=$2
+			ORDER BY created_at LIMIT 1`, tenant, id).Scan(&t)
+	})
+	return t, normalizeNoRows(err, domain.ErrNotFound)
 }
 
 // SetBuildJobName persiste el nombre del Job Kaniko (cross-tenant, builder).

@@ -1,0 +1,3406 @@
+{
+  "version": 1,
+  "nota": "Las funciones de Diapos del 2026-12-21: trazo, texto, opacidad, enlace, recorte, volteo, tamaño, formato, tiempos, ensayo, lápiz, deshacer, buscar y gráficos. La web los recorre en slides-funciones.test.ts y Go en apps/fyne/diapos/funciones_test.go. `null` en lo que sale es «no lleva».",
+  "trazo": [
+    {
+      "en": {
+        "forma": "rect"
+      },
+      "sale": {
+        "grosor": 2,
+        "rayas": null,
+        "margen": 0
+      }
+    },
+    {
+      "en": {
+        "forma": "line"
+      },
+      "sale": {
+        "grosor": 3,
+        "rayas": null,
+        "margen": 0.5
+      }
+    },
+    {
+      "en": {
+        "forma": "arrow",
+        "strokeWidth": 0
+      },
+      "sale": {
+        "grosor": 3,
+        "rayas": null,
+        "margen": 0.5
+      }
+    },
+    {
+      "en": {
+        "forma": "rect",
+        "strokeWidth": 6,
+        "dash": "dash"
+      },
+      "sale": {
+        "grosor": 6,
+        "rayas": "24 18",
+        "margen": 2
+      }
+    },
+    {
+      "en": {
+        "forma": "rect",
+        "strokeWidth": 1,
+        "dash": "dot"
+      },
+      "sale": {
+        "grosor": 1,
+        "rayas": "1 3",
+        "margen": 0
+      }
+    },
+    {
+      "en": {
+        "forma": "ellipse",
+        "strokeWidth": 200,
+        "dash": "dashDot"
+      },
+      "sale": {
+        "grosor": 24,
+        "rayas": "96 72 24 72",
+        "margen": 11
+      }
+    },
+    {
+      "en": {
+        "forma": "rect",
+        "strokeWidth": 0.1,
+        "dash": "raro"
+      },
+      "sale": {
+        "grosor": 0.5,
+        "rayas": null,
+        "margen": 0
+      }
+    },
+    {
+      "en": {
+        "strokeWidth": 2.5,
+        "dash": "dash"
+      },
+      "sale": {
+        "grosor": 2.5,
+        "rayas": "10 7.5",
+        "margen": 0.25
+      }
+    }
+  ],
+  "texto": [
+    {
+      "en": {},
+      "sale": {
+        "pad": null,
+        "valign": null
+      }
+    },
+    {
+      "en": {
+        "pad": 0,
+        "valign": "middle"
+      },
+      "sale": {
+        "pad": 0,
+        "valign": "middle"
+      }
+    },
+    {
+      "en": {
+        "pad": 500,
+        "valign": "bottom"
+      },
+      "sale": {
+        "pad": 120,
+        "valign": "bottom"
+      }
+    },
+    {
+      "en": {
+        "pad": -3,
+        "valign": "top"
+      },
+      "sale": {
+        "pad": 0,
+        "valign": null
+      }
+    },
+    {
+      "en": {
+        "pad": 12.5,
+        "valign": "raro"
+      },
+      "sale": {
+        "pad": 12.5,
+        "valign": null
+      }
+    }
+  ],
+  "opacidad": [
+    {
+      "en": {},
+      "sale": 1
+    },
+    {
+      "en": {
+        "opacity": 0
+      },
+      "sale": 0
+    },
+    {
+      "en": {
+        "opacity": 0.4
+      },
+      "sale": 0.4
+    },
+    {
+      "en": {
+        "opacity": 3
+      },
+      "sale": 1
+    },
+    {
+      "en": {
+        "opacity": -1
+      },
+      "sale": 0
+    }
+  ],
+  "enlace": [
+    {
+      "en": "https://sytue.eu/ayuda?x=1#dos",
+      "sale": {
+        "web": "https://sytue.eu/ayuda?x=1#dos",
+        "escrito": "https://sytue.eu/ayuda?x=1#dos"
+      }
+    },
+    {
+      "en": "HTTP://Ejemplo.com",
+      "sale": {
+        "web": "HTTP://Ejemplo.com",
+        "escrito": "HTTP://Ejemplo.com"
+      }
+    },
+    {
+      "en": "sytue.eu",
+      "sale": {
+        "web": null,
+        "escrito": "https://sytue.eu"
+      }
+    },
+    {
+      "en": "sytue.eu:8443/ruta",
+      "sale": {
+        "web": null,
+        "escrito": "https://sytue.eu:8443/ruta"
+      }
+    },
+    {
+      "en": "ana@ejemplo.com",
+      "sale": {
+        "web": null,
+        "escrito": "mailto:ana@ejemplo.com"
+      }
+    },
+    {
+      "en": "mailto:ana@ejemplo.com?subject=Hola",
+      "sale": {
+        "web": "mailto:ana@ejemplo.com?subject=Hola",
+        "escrito": "mailto:ana@ejemplo.com?subject=Hola"
+      }
+    },
+    {
+      "en": " https://sytue.eu ",
+      "sale": {
+        "web": "https://sytue.eu",
+        "escrito": "https://sytue.eu"
+      }
+    },
+    {
+      "en": "https:sytue.eu",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "https://",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "mailto:",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "javascript:alert(1)",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "JaVaScRiPt:alert(1)",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "java\nscript:alert(1)",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "data:text/html,hola",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "file:///etc/passwd",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "ftp://ejemplo.com",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "//ejemplo.com",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "/ruta",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "#ancla",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "hola",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "hola que tal",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "https://ejemplo.com/a b",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "https:\\\\ejemplo.com",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    },
+    {
+      "en": "tel:+34600000000",
+      "sale": {
+        "web": null,
+        "escrito": null
+      }
+    }
+  ],
+  "fondo": [
+    {
+      "en": "data:image/png;base64,iVBORw0KGgo=",
+      "sale": true
+    },
+    {
+      "en": "data:image/jpeg;base64,/9j/4AAQ",
+      "sale": true
+    },
+    {
+      "en": "data:image/svg+xml;base64,PHN2Zz4=",
+      "sale": false
+    },
+    {
+      "en": "https://ejemplo.com/a.png",
+      "sale": false
+    },
+    {
+      "en": "data:image/png;base64,abc\")",
+      "sale": false
+    },
+    {
+      "en": "",
+      "sale": false
+    }
+  ],
+  "recorte": [
+    {
+      "en": {
+        "nat": {
+          "w": 200,
+          "h": 100
+        },
+        "caja": {
+          "w": 288,
+          "h": 108
+        }
+      },
+      "sale": {
+        "ventana": {
+          "x": 36,
+          "y": 0,
+          "w": 216,
+          "h": 108
+        },
+        "imagen": {
+          "x": 0,
+          "y": 0,
+          "w": 216,
+          "h": 108
+        }
+      }
+    },
+    {
+      "en": {
+        "nat": {
+          "w": 200,
+          "h": 100
+        },
+        "caja": {
+          "w": 288,
+          "h": 108
+        },
+        "crop": {
+          "t": 0.1,
+          "r": 0.2,
+          "b": 0,
+          "l": 0.3
+        }
+      },
+      "sale": {
+        "ventana": {
+          "x": 84,
+          "y": 0,
+          "w": 120,
+          "h": 108
+        },
+        "imagen": {
+          "x": -72,
+          "y": -12,
+          "w": 240,
+          "h": 120
+        }
+      }
+    },
+    {
+      "en": {
+        "nat": {
+          "w": 50,
+          "h": 100
+        },
+        "caja": {
+          "w": 100,
+          "h": 100
+        },
+        "crop": {
+          "t": 0.6,
+          "r": 0,
+          "b": 0.6,
+          "l": 0
+        }
+      },
+      "sale": {
+        "ventana": {
+          "x": 0,
+          "y": 40,
+          "w": 100,
+          "h": 20
+        },
+        "imagen": {
+          "x": 0,
+          "y": -90,
+          "w": 100,
+          "h": 200
+        }
+      }
+    }
+  ],
+  "recortar": [
+    {
+      "en": {
+        "box": {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "image",
+          "src": "x"
+        },
+        "nat": {
+          "w": 200,
+          "h": 100
+        },
+        "crop": {
+          "t": 0,
+          "r": 0.5,
+          "b": 0,
+          "l": 0
+        },
+        "sh": 540
+      },
+      "sale": {
+        "id": "a",
+        "x": 13.75,
+        "y": 10,
+        "w": 11.25,
+        "h": 20,
+        "html": "",
+        "kind": "image",
+        "src": "x",
+        "crop": {
+          "t": 0,
+          "r": 0.5,
+          "b": 0,
+          "l": 0
+        }
+      }
+    },
+    {
+      "en": {
+        "box": {
+          "id": "a",
+          "x": 14,
+          "y": 10,
+          "w": 22.5,
+          "h": 20,
+          "html": "",
+          "kind": "image",
+          "src": "x",
+          "crop": {
+            "t": 0,
+            "r": 0.5,
+            "b": 0,
+            "l": 0
+          }
+        },
+        "nat": {
+          "w": 200,
+          "h": 100
+        },
+        "crop": {
+          "t": 0,
+          "r": 0,
+          "b": 0,
+          "l": 0
+        },
+        "sh": 540
+      },
+      "sale": {
+        "id": "a",
+        "x": 19.625,
+        "y": 10,
+        "w": 22.5,
+        "h": 20,
+        "html": "",
+        "kind": "image",
+        "src": "x"
+      }
+    },
+    {
+      "en": {
+        "box": {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "image",
+          "src": "x",
+          "flipH": true,
+          "rot": 90
+        },
+        "nat": {
+          "w": 200,
+          "h": 100
+        },
+        "crop": {
+          "t": 0.25,
+          "r": 0,
+          "b": 0,
+          "l": 0.25
+        },
+        "sh": 540
+      },
+      "sale": {
+        "id": "a",
+        "x": 15.156,
+        "y": 7.5,
+        "w": 16.875,
+        "h": 15,
+        "html": "",
+        "kind": "image",
+        "src": "x",
+        "flipH": true,
+        "rot": 90,
+        "crop": {
+          "t": 0.25,
+          "r": 0,
+          "b": 0,
+          "l": 0.25
+        }
+      }
+    }
+  ],
+  "voltear": [
+    {
+      "en": {
+        "boxes": [
+          {
+            "id": "a",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": "",
+            "kind": "image",
+            "src": "x"
+          },
+          {
+            "id": "b",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": "",
+            "kind": "shape",
+            "shape": "rect",
+            "flipH": true
+          },
+          {
+            "id": "c",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          }
+        ],
+        "ids": ["a", "b", "c"],
+        "eje": "h"
+      },
+      "sale": [
+        {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "image",
+          "src": "x",
+          "flipH": true
+        },
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "shape",
+          "shape": "rect"
+        },
+        {
+          "id": "c",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": ""
+        }
+      ]
+    },
+    {
+      "en": {
+        "boxes": [
+          {
+            "id": "b",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": "",
+            "kind": "shape",
+            "shape": "rect",
+            "flipH": true
+          }
+        ],
+        "ids": ["b"],
+        "eje": "v"
+      },
+      "sale": [
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "shape",
+          "shape": "rect",
+          "flipH": true,
+          "flipV": true
+        }
+      ]
+    }
+  ],
+  "igualar": [
+    {
+      "en": {
+        "boxes": [
+          {
+            "id": "a",
+            "x": 10,
+            "y": 10,
+            "w": 12,
+            "h": 34,
+            "html": ""
+          },
+          {
+            "id": "b",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          },
+          {
+            "id": "c",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          }
+        ],
+        "ids": ["a", "b"],
+        "ref": "a",
+        "que": "w"
+      },
+      "sale": [
+        {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 12,
+          "h": 34,
+          "html": ""
+        },
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 12,
+          "h": 20,
+          "html": ""
+        },
+        {
+          "id": "c",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": ""
+        }
+      ]
+    },
+    {
+      "en": {
+        "boxes": [
+          {
+            "id": "a",
+            "x": 10,
+            "y": 10,
+            "w": 12,
+            "h": 34,
+            "html": ""
+          },
+          {
+            "id": "b",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          },
+          {
+            "id": "c",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          }
+        ],
+        "ids": ["a", "b"],
+        "ref": "a",
+        "que": "h"
+      },
+      "sale": [
+        {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 12,
+          "h": 34,
+          "html": ""
+        },
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 34,
+          "html": ""
+        },
+        {
+          "id": "c",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": ""
+        }
+      ]
+    },
+    {
+      "en": {
+        "boxes": [
+          {
+            "id": "a",
+            "x": 10,
+            "y": 10,
+            "w": 12,
+            "h": 34,
+            "html": ""
+          },
+          {
+            "id": "b",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          },
+          {
+            "id": "c",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          }
+        ],
+        "ids": ["a", "b", "c"],
+        "ref": "a",
+        "que": "wh"
+      },
+      "sale": [
+        {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 12,
+          "h": 34,
+          "html": ""
+        },
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 12,
+          "h": 34,
+          "html": ""
+        },
+        {
+          "id": "c",
+          "x": 10,
+          "y": 10,
+          "w": 12,
+          "h": 34,
+          "html": ""
+        }
+      ]
+    },
+    {
+      "en": {
+        "boxes": [
+          {
+            "id": "b",
+            "x": 10,
+            "y": 10,
+            "w": 30,
+            "h": 20,
+            "html": ""
+          }
+        ],
+        "ids": ["b"],
+        "ref": "z",
+        "que": "wh"
+      },
+      "sale": [
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": ""
+        }
+      ]
+    }
+  ],
+  "formato": [
+    {
+      "en": {
+        "de": {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "shape",
+          "shape": "rect",
+          "fill": "#DC2626",
+          "strokeWidth": 6,
+          "dash": "dot",
+          "opacity": 0.5,
+          "link": "https://sytue.eu"
+        },
+        "a": {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "shape",
+          "shape": "rect",
+          "stroke": "#16A34A",
+          "shadow": true
+        }
+      },
+      "sale": {
+        "id": "b",
+        "x": 10,
+        "y": 10,
+        "w": 30,
+        "h": 20,
+        "html": "",
+        "kind": "shape",
+        "shape": "rect",
+        "fill": "#DC2626",
+        "strokeWidth": 6,
+        "dash": "dot",
+        "opacity": 0.5
+      }
+    },
+    {
+      "en": {
+        "de": {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "shape",
+          "shape": "rect",
+          "fill": "#DC2626",
+          "opacity": 0.5,
+          "shadow": true
+        },
+        "a": {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "valign": "middle",
+          "pad": 8
+        }
+      },
+      "sale": {
+        "id": "b",
+        "x": 10,
+        "y": 10,
+        "w": 30,
+        "h": 20,
+        "html": "",
+        "valign": "middle",
+        "pad": 8,
+        "opacity": 0.5,
+        "shadow": true
+      }
+    },
+    {
+      "en": {
+        "de": {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "valign": "bottom",
+          "pad": 16
+        },
+        "a": {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "<p>hola</p>",
+          "opacity": 0.2
+        }
+      },
+      "sale": {
+        "id": "b",
+        "x": 10,
+        "y": 10,
+        "w": 30,
+        "h": 20,
+        "html": "<p>hola</p>",
+        "valign": "bottom",
+        "pad": 16
+      }
+    },
+    {
+      "en": {
+        "de": {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": ""
+        },
+        "a": {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "kind": "shape",
+          "shape": "rect",
+          "fill": "#DC2626",
+          "opacity": 0.2
+        }
+      },
+      "sale": {
+        "id": "b",
+        "x": 10,
+        "y": 10,
+        "w": 30,
+        "h": 20,
+        "html": "",
+        "kind": "shape",
+        "shape": "rect",
+        "fill": "#DC2626"
+      }
+    }
+  ],
+  "tiempos": [
+    {
+      "en": {},
+      "sale": {
+        "dur": null,
+        "delay": 0,
+        "transitionMs": null,
+        "advance": null
+      }
+    },
+    {
+      "en": {
+        "dur": 750,
+        "delay": 300,
+        "transitionMs": 1200,
+        "advance": 12.34
+      },
+      "sale": {
+        "dur": 750,
+        "delay": 300,
+        "transitionMs": 1200,
+        "advance": 12.3
+      }
+    },
+    {
+      "en": {
+        "dur": 10,
+        "delay": -5,
+        "transitionMs": 99999,
+        "advance": 0
+      },
+      "sale": {
+        "dur": 100,
+        "delay": 0,
+        "transitionMs": 5000,
+        "advance": null
+      }
+    },
+    {
+      "en": {
+        "dur": 99999,
+        "delay": 99999,
+        "transitionMs": 20,
+        "advance": 99999
+      },
+      "sale": {
+        "dur": 20000,
+        "delay": 20000,
+        "transitionMs": 100,
+        "advance": 3600
+      }
+    }
+  ],
+  "plan": [
+    {
+      "en": [
+        {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "anims": [
+            {
+              "type": "fade",
+              "order": 1
+            },
+            {
+              "type": "pulse",
+              "order": 3,
+              "trigger": "after"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "anims": [
+            {
+              "type": "zoom",
+              "order": 2,
+              "trigger": "with"
+            },
+            {
+              "type": "fade-out",
+              "order": 4
+            }
+          ]
+        }
+      ],
+      "sale": [
+        {
+          "boxId": "a",
+          "index": 0,
+          "step": 1,
+          "delayMs": 0
+        },
+        {
+          "boxId": "b",
+          "index": 0,
+          "step": 1,
+          "delayMs": 0
+        },
+        {
+          "boxId": "a",
+          "index": 1,
+          "step": 1,
+          "delayMs": 260
+        },
+        {
+          "boxId": "b",
+          "index": 1,
+          "step": 2,
+          "delayMs": 0
+        }
+      ]
+    },
+    {
+      "en": [
+        {
+          "id": "a",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "anims": [
+            {
+              "type": "fade",
+              "order": 1,
+              "dur": 1000,
+              "delay": 200
+            },
+            {
+              "type": "pulse",
+              "order": 3,
+              "trigger": "after",
+              "delay": 50
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "x": 10,
+          "y": 10,
+          "w": 30,
+          "h": 20,
+          "html": "",
+          "anims": [
+            {
+              "type": "zoom",
+              "order": 2,
+              "trigger": "with",
+              "dur": 500
+            },
+            {
+              "type": "fade-out",
+              "order": 4,
+              "trigger": "after"
+            }
+          ]
+        }
+      ],
+      "sale": [
+        {
+          "boxId": "a",
+          "index": 0,
+          "step": 1,
+          "delayMs": 200
+        },
+        {
+          "boxId": "b",
+          "index": 0,
+          "step": 1,
+          "delayMs": 0
+        },
+        {
+          "boxId": "a",
+          "index": 1,
+          "step": 1,
+          "delayMs": 1250
+        },
+        {
+          "boxId": "b",
+          "index": 1,
+          "step": 1,
+          "delayMs": 1510
+        }
+      ]
+    }
+  ],
+  "automatico": [
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": []
+          },
+          {
+            "id": "b",
+            "boxes": []
+          }
+        ],
+        "slide": 1,
+        "step": 0,
+        "avance": 5
+      },
+      "sale": {
+        "ms": 5000,
+        "slide": 0,
+        "step": 0
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 4
+          },
+          {
+            "id": "b",
+            "boxes": []
+          }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": {
+        "ms": 4000,
+        "slide": 1,
+        "step": 0
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 4
+          },
+          {
+            "id": "b",
+            "boxes": []
+          }
+        ],
+        "slide": 1,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": null
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": []
+          },
+          {
+            "id": "b",
+            "boxes": [],
+            "advance": 4
+          }
+        ],
+        "slide": 1,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": null
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 4
+          },
+          {
+            "id": "b",
+            "boxes": [],
+            "hidden": true
+          },
+          {
+            "id": "c",
+            "boxes": []
+          }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": {
+        "ms": 4000,
+        "slide": 2,
+        "step": 0
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  {
+                    "type": "fade",
+                    "order": 1
+                  },
+                  {
+                    "type": "fade-out",
+                    "order": 2
+                  }
+                ]
+              }
+            ],
+            "advance": 6
+          },
+          {
+            "id": "b",
+            "boxes": []
+          }
+        ],
+        "slide": 0,
+        "step": 1,
+        "avance": -1
+      },
+      "sale": {
+        "ms": 2000,
+        "slide": 0,
+        "step": 2
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 4
+          },
+          {
+            "id": "b",
+            "boxes": []
+          }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": 0
+      },
+      "sale": null
+    }
+  ],
+  "ensayo": [
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 9
+          },
+          {
+            "id": "b",
+            "boxes": []
+          },
+          {
+            "id": "c",
+            "boxes": [],
+            "advance": 3
+          }
+        ],
+        "pasos": [
+          {
+            "id": "a",
+            "ahora": 0
+          },
+          {
+            "id": "b",
+            "ahora": 2340
+          },
+          {
+            "id": "a",
+            "ahora": 2360
+          },
+          {
+            "id": "",
+            "ahora": 3000
+          }
+        ]
+      },
+      "sale": {
+        "ms": {
+          "a": 2980,
+          "b": 20
+        },
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 3
+          },
+          {
+            "id": "b",
+            "boxes": [],
+            "advance": 0.1
+          },
+          {
+            "id": "c",
+            "boxes": [],
+            "advance": 3
+          }
+        ]
+      }
+    }
+  ],
+  "lapiz": [
+    {
+      "en": [],
+      "sale": ""
+    },
+    {
+      "en": [
+        {
+          "x": 1.24,
+          "y": 2
+        }
+      ],
+      "sale": "M1.2 2L1.2 2"
+    },
+    {
+      "en": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 10.06,
+          "y": 5
+        },
+        {
+          "x": 20,
+          "y": 5.55
+        }
+      ],
+      "sale": "M0 0L10.1 5L20 5.6"
+    }
+  ],
+  "deshacer": [
+    {
+      "en": {
+        "de": "lo mío se quita y lo ajeno se queda",
+        "antes": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 10,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "boxes": []
+            }
+          ]
+        },
+        "despues": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 50,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "boxes": []
+            }
+          ]
+        },
+        "actual": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 50,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "boxes": [],
+              "notes": "de otra persona"
+            }
+          ]
+        }
+      },
+      "sale": {
+        "deshecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 10,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "boxes": [],
+              "notes": "de otra persona"
+            }
+          ]
+        },
+        "activa": 0,
+        "rehecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 50,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "boxes": [],
+              "notes": "de otra persona"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "en": {
+        "de": "si las dos han movido la misma caja, no se pisa la ajena",
+        "antes": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 10,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            }
+          ]
+        },
+        "despues": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 50,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            }
+          ]
+        },
+        "actual": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 70,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "sale": {
+        "deshecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 70,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            }
+          ]
+        },
+        "activa": 0,
+        "rehecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 70,
+                  "y": 10,
+                  "w": 30,
+                  "h": 20,
+                  "html": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "en": {
+        "de": "vuelve la diapositiva quitada, con lo que ha añadido otra persona",
+        "antes": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": []
+            },
+            {
+              "id": "b",
+              "boxes": [],
+              "notes": "x"
+            },
+            {
+              "id": "c",
+              "boxes": []
+            }
+          ]
+        },
+        "despues": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": []
+            },
+            {
+              "id": "c",
+              "boxes": []
+            }
+          ]
+        },
+        "actual": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": []
+            },
+            {
+              "id": "c",
+              "boxes": []
+            },
+            {
+              "id": "d",
+              "boxes": []
+            }
+          ]
+        }
+      },
+      "sale": {
+        "deshecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": []
+            },
+            {
+              "id": "b",
+              "boxes": [],
+              "notes": "x"
+            },
+            {
+              "id": "c",
+              "boxes": []
+            },
+            {
+              "id": "d",
+              "boxes": []
+            }
+          ]
+        },
+        "activa": 1,
+        "rehecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": []
+            },
+            {
+              "id": "c",
+              "boxes": []
+            },
+            {
+              "id": "d",
+              "boxes": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "en": {
+        "de": "un campo quitado vuelve",
+        "antes": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [],
+              "bg": "#DC2626"
+            }
+          ]
+        },
+        "despues": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": []
+            }
+          ]
+        },
+        "actual": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [],
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "sale": {
+        "deshecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [],
+              "hidden": true,
+              "bg": "#DC2626"
+            }
+          ]
+        },
+        "activa": 0,
+        "rehecho": {
+          "slides": [
+            {
+              "id": "a",
+              "boxes": [],
+              "hidden": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "buscar": [
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>Informe <b>anu</b>al</p><p>al fin</p>"
+              },
+              {
+                "id": "y",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "kind": "smartart",
+                "smartart": {
+                  "layout": "process",
+                  "items": [
+                    {
+                      "text": "Plan anual"
+                    },
+                    {
+                      "text": "Otro"
+                    }
+                  ]
+                }
+              }
+            ],
+            "notes": "El plan ANUAL."
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "z",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<table><tr><td>Anual</td><td>A&amp;B &lt;anual&gt;</td></tr></table>"
+              }
+            ]
+          }
+        ],
+        "consulta": "anual",
+        "por": "mensual & más"
+      },
+      "sale": {
+        "hallazgos": [
+          {
+            "slide": 0,
+            "box": "x",
+            "desde": 8,
+            "hasta": 13
+          },
+          {
+            "slide": 0,
+            "box": "y",
+            "item": 0,
+            "desde": 5,
+            "hasta": 10
+          },
+          {
+            "slide": 0,
+            "desde": 8,
+            "hasta": 13
+          },
+          {
+            "slide": 1,
+            "box": "z",
+            "desde": 0,
+            "hasta": 5
+          },
+          {
+            "slide": 1,
+            "box": "z",
+            "desde": 11,
+            "hasta": 16
+          }
+        ],
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>Informe <b>mensual &amp; más</b></p><p>al fin</p>"
+              },
+              {
+                "id": "y",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "kind": "smartart",
+                "smartart": {
+                  "layout": "process",
+                  "items": [
+                    {
+                      "text": "Plan mensual & más"
+                    },
+                    {
+                      "text": "Otro"
+                    }
+                  ]
+                }
+              }
+            ],
+            "notes": "El plan mensual & más."
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "z",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<table><tr><td>mensual &amp; más</td><td>A&amp;B &lt;mensual &amp; más&gt;</td></tr></table>"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>Anual y bianual</p>"
+              }
+            ],
+            "notes": "anual"
+          }
+        ],
+        "consulta": "anual",
+        "opts": {
+          "wholeWord": true,
+          "caseSensitive": true
+        },
+        "por": ""
+      },
+      "sale": {
+        "hallazgos": [
+          {
+            "slide": 0,
+            "desde": 0,
+            "hasta": 5
+          }
+        ],
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>Anual y bianual</p>"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>al</p><p>al</p>"
+              }
+            ]
+          }
+        ],
+        "consulta": "alal",
+        "por": "z"
+      },
+      "sale": {
+        "hallazgos": [],
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>al</p><p>al</p>"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>camión y camion</p>"
+              }
+            ]
+          }
+        ],
+        "consulta": "camion",
+        "por": "coche"
+      },
+      "sale": {
+        "hallazgos": [
+          {
+            "slide": 0,
+            "box": "x",
+            "desde": 0,
+            "hasta": 6
+          },
+          {
+            "slide": 0,
+            "box": "x",
+            "desde": 9,
+            "hasta": 15
+          }
+        ],
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>coche y coche</p>"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "grafico": [
+    {
+      "en": {
+        "w": 400,
+        "h": 240,
+        "chart": {
+          "type": "bar",
+          "grid": [
+            ["", "Norte", "Sur"],
+            ["Enero", "10", "4,5"],
+            ["Febrero", "-3", "8"],
+            ["Marzo", "7", "12"]
+          ]
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 220,
+            "y2": 220,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 223.52,
+            "text": "-5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 167,
+            "y2": 167,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 170.52,
+            "text": "0",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 114,
+            "y2": 114,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 117.52,
+            "text": "5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 61,
+            "y2": 61,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 64.52,
+            "text": "10",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 8,
+            "y2": 8,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 11.52,
+            "text": "15",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "rect",
+            "x": 55.61,
+            "y": 61,
+            "w": 40.72,
+            "h": 106,
+            "fill": "#2563EB",
+            "title": "Enero — Norte: 10"
+          },
+          {
+            "k": "rect",
+            "x": 174.28,
+            "y": 167,
+            "w": 40.72,
+            "h": 31.8,
+            "fill": "#2563EB",
+            "title": "Febrero — Norte: -3"
+          },
+          {
+            "k": "rect",
+            "x": 292.95,
+            "y": 92.8,
+            "w": 40.72,
+            "h": 74.2,
+            "fill": "#2563EB",
+            "title": "Marzo — Norte: 7"
+          },
+          {
+            "k": "rect",
+            "x": 98.33,
+            "y": 119.3,
+            "w": 40.72,
+            "h": 47.7,
+            "fill": "#DC2626",
+            "title": "Enero — Sur: 4,5"
+          },
+          {
+            "k": "rect",
+            "x": 217,
+            "y": 82.2,
+            "w": 40.72,
+            "h": 84.8,
+            "fill": "#DC2626",
+            "title": "Febrero — Sur: 8"
+          },
+          {
+            "k": "rect",
+            "x": 335.67,
+            "y": 39.8,
+            "w": 40.72,
+            "h": 127.2,
+            "fill": "#DC2626",
+            "title": "Marzo — Sur: 12"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 167,
+            "y2": 167,
+            "stroke": "#94A3B8"
+          },
+          {
+            "k": "text",
+            "x": 97.33,
+            "y": 233.3,
+            "text": "Enero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 216,
+            "y": 233.3,
+            "text": "Febrero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 334.67,
+            "y": 233.3,
+            "text": "Marzo",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 400,
+        "h": 240,
+        "chart": {
+          "type": "bar",
+          "variant": "barh",
+          "grid": [
+            ["", "Norte", "Sur"],
+            ["Enero", "10", "4,5"],
+            ["Febrero", "-3", "8"],
+            ["Marzo", "7", "12"]
+          ],
+          "title": "Ventas por zona",
+          "legend": "bottom",
+          "labels": true
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "text",
+            "x": 200,
+            "y": 18.85,
+            "text": "Ventas por zona",
+            "size": 14.85,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "rect",
+            "x": 157,
+            "y": 227.2,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#2563EB"
+          },
+          {
+            "k": "text",
+            "x": 169.8,
+            "y": 235.12,
+            "text": "Norte",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "rect",
+            "x": 212.05,
+            "y": 227.2,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#DC2626"
+          },
+          {
+            "k": "text",
+            "x": 224.85,
+            "y": 235.12,
+            "text": "Sur",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "line",
+            "x1": 64,
+            "x2": 64,
+            "y1": 28.85,
+            "y2": 201.5,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 64,
+            "y": 214.7,
+            "text": "-5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "line",
+            "x1": 146.5,
+            "x2": 146.5,
+            "y1": 28.85,
+            "y2": 201.5,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 146.5,
+            "y": 214.7,
+            "text": "0",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "line",
+            "x1": 229,
+            "x2": 229,
+            "y1": 28.85,
+            "y2": 201.5,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 229,
+            "y": 214.7,
+            "text": "5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "line",
+            "x1": 311.5,
+            "x2": 311.5,
+            "y1": 28.85,
+            "y2": 201.5,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 311.5,
+            "y": 214.7,
+            "text": "10",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "line",
+            "x1": 394,
+            "x2": 394,
+            "y1": 28.85,
+            "y2": 201.5,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 394,
+            "y": 214.7,
+            "text": "15",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "rect",
+            "x": 146.5,
+            "y": 153.01,
+            "w": 165,
+            "h": 18.72,
+            "fill": "#2563EB",
+            "title": "Enero — Norte: 10"
+          },
+          {
+            "k": "rect",
+            "x": 97,
+            "y": 95.46,
+            "w": 49.5,
+            "h": 18.72,
+            "fill": "#2563EB",
+            "title": "Febrero — Norte: -3"
+          },
+          {
+            "k": "rect",
+            "x": 146.5,
+            "y": 37.91,
+            "w": 115.5,
+            "h": 18.72,
+            "fill": "#2563EB",
+            "title": "Marzo — Norte: 7"
+          },
+          {
+            "k": "rect",
+            "x": 146.5,
+            "y": 173.73,
+            "w": 74.25,
+            "h": 18.72,
+            "fill": "#DC2626",
+            "title": "Enero — Sur: 4,5"
+          },
+          {
+            "k": "rect",
+            "x": 146.5,
+            "y": 116.18,
+            "w": 132,
+            "h": 18.72,
+            "fill": "#DC2626",
+            "title": "Febrero — Sur: 8"
+          },
+          {
+            "k": "rect",
+            "x": 146.5,
+            "y": 58.63,
+            "w": 198,
+            "h": 18.72,
+            "fill": "#DC2626",
+            "title": "Marzo — Sur: 12"
+          },
+          {
+            "k": "line",
+            "x1": 146.5,
+            "x2": 146.5,
+            "y1": 28.85,
+            "y2": 201.5,
+            "stroke": "#94A3B8"
+          },
+          {
+            "k": "text",
+            "x": 60,
+            "y": 176.25,
+            "text": "Enero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "text",
+            "x": 60,
+            "y": 118.7,
+            "text": "Febrero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "text",
+            "x": 60,
+            "y": 61.15,
+            "text": "Marzo",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "text",
+            "x": 314.5,
+            "y": 165.67,
+            "text": "10",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "start"
+          },
+          {
+            "k": "text",
+            "x": 94,
+            "y": 108.12,
+            "text": "-3",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "end"
+          },
+          {
+            "k": "text",
+            "x": 265,
+            "y": 50.57,
+            "text": "7",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "start"
+          },
+          {
+            "k": "text",
+            "x": 223.75,
+            "y": 186.38,
+            "text": "4,5",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "start"
+          },
+          {
+            "k": "text",
+            "x": 281.5,
+            "y": 128.83,
+            "text": "8",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "start"
+          },
+          {
+            "k": "text",
+            "x": 347.5,
+            "y": 71.28,
+            "text": "12",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "start"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 400,
+        "h": 240,
+        "chart": {
+          "type": "line",
+          "variant": "area",
+          "grid": [
+            ["", "Norte", "Sur"],
+            ["Enero", "10", "4,5"],
+            ["Febrero", "-3", "8"],
+            ["Marzo", "7", "12"]
+          ],
+          "legend": "right",
+          "colors": ["", "#123456"]
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "rect",
+            "x": 348.95,
+            "y": 111.35,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#2563EB"
+          },
+          {
+            "k": "text",
+            "x": 361.75,
+            "y": 119.27,
+            "text": "Norte",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "rect",
+            "x": 348.95,
+            "y": 127.85,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#123456"
+          },
+          {
+            "k": "text",
+            "x": 361.75,
+            "y": 135.77,
+            "text": "Sur",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 340.95,
+            "y1": 220,
+            "y2": 220,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 223.52,
+            "text": "-5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 340.95,
+            "y1": 167,
+            "y2": 167,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 170.52,
+            "text": "0",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 340.95,
+            "y1": 114,
+            "y2": 114,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 117.52,
+            "text": "5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 340.95,
+            "y1": 61,
+            "y2": 61,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 64.52,
+            "text": "10",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 340.95,
+            "y1": 8,
+            "y2": 8,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 11.52,
+            "text": "15",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "path",
+            "d": "M88.49 61L189.48 198.8L290.46 92.8L290.46 167L88.49 167Z",
+            "fill": "#2563EB",
+            "op": 0.25
+          },
+          {
+            "k": "path",
+            "d": "M88.49 61L189.48 198.8L290.46 92.8",
+            "fill": "none",
+            "stroke": "#2563EB",
+            "sw": 2,
+            "round": true
+          },
+          {
+            "k": "path",
+            "d": "M88.49 119.3L189.48 82.2L290.46 39.8L290.46 167L88.49 167Z",
+            "fill": "#123456",
+            "op": 0.25
+          },
+          {
+            "k": "path",
+            "d": "M88.49 119.3L189.48 82.2L290.46 39.8",
+            "fill": "none",
+            "stroke": "#123456",
+            "sw": 2,
+            "round": true
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 340.95,
+            "y1": 167,
+            "y2": 167,
+            "stroke": "#94A3B8"
+          },
+          {
+            "k": "text",
+            "x": 88.49,
+            "y": 233.3,
+            "text": "Enero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 189.48,
+            "y": 233.3,
+            "text": "Febrero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 290.46,
+            "y": 233.3,
+            "text": "Marzo",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 400,
+        "h": 240,
+        "chart": {
+          "type": "line",
+          "grid": [
+            ["", "Norte", "Sur"],
+            ["Enero", "10", "4,5"],
+            ["Febrero", "-3", "8"],
+            ["Marzo", "7", "12"]
+          ],
+          "labels": true,
+          "title": "  Un   título  "
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "text",
+            "x": 200,
+            "y": 18.85,
+            "text": "Un título",
+            "size": 14.85,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 220,
+            "y2": 220,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 223.52,
+            "text": "-5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 174.96,
+            "y2": 174.96,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 178.48,
+            "text": "0",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 129.93,
+            "y2": 129.93,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 133.45,
+            "text": "5",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 84.89,
+            "y2": 84.89,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 88.41,
+            "text": "10",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 39.85,
+            "y2": 39.85,
+            "stroke": "#E2E8F0"
+          },
+          {
+            "k": "text",
+            "x": 35,
+            "y": 43.37,
+            "text": "15",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "end"
+          },
+          {
+            "k": "path",
+            "d": "M97.33 84.89L216 201.99L334.67 111.91",
+            "fill": "none",
+            "stroke": "#2563EB",
+            "sw": 2,
+            "round": true
+          },
+          {
+            "k": "path",
+            "d": "M97.33 134.43L216 102.9L334.67 66.87",
+            "fill": "none",
+            "stroke": "#DC2626",
+            "sw": 2,
+            "round": true
+          },
+          {
+            "k": "line",
+            "x1": 38,
+            "x2": 394,
+            "y1": 220,
+            "y2": 220,
+            "stroke": "#94A3B8"
+          },
+          {
+            "k": "text",
+            "x": 97.33,
+            "y": 233.3,
+            "text": "Enero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 216,
+            "y": 233.3,
+            "text": "Febrero",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 334.67,
+            "y": 233.3,
+            "text": "Marzo",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 97.33,
+            "y": 80.89,
+            "text": "10",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 216,
+            "y": 197.99,
+            "text": "-3",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 334.67,
+            "y": 107.91,
+            "text": "7",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 97.33,
+            "y": 130.43,
+            "text": "4,5",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 216,
+            "y": 98.9,
+            "text": "8",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 334.67,
+            "y": 62.87,
+            "text": "12",
+            "size": 9.9,
+            "fill": "currentColor",
+            "anchor": "middle"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 300,
+        "h": 300,
+        "chart": {
+          "type": "pie",
+          "grid": [
+            ["", "Ventas"],
+            ["A", "60"],
+            ["B", "30"],
+            ["C", "4"],
+            ["D", "6"]
+          ],
+          "labels": true,
+          "colors": ["#0F766E"]
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "path",
+            "d": "M150 151L150 10A141 141 0 1 1 67.12 265.07Z",
+            "fill": "#0F766E",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "A: 60 (60 %)"
+          },
+          {
+            "k": "path",
+            "d": "M150 151L67.12 265.07A141 141 0 0 1 67.12 36.93Z",
+            "fill": "#DC2626",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "B: 30 (30 %)"
+          },
+          {
+            "k": "path",
+            "d": "M150 151L67.12 36.93A141 141 0 0 1 98.09 19.9Z",
+            "fill": "#16A34A",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "C: 4 (4 %)"
+          },
+          {
+            "k": "path",
+            "d": "M150 151L98.09 19.9A141 141 0 0 1 150 10Z",
+            "fill": "#7C3AED",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "D: 6 (6 %)"
+          },
+          {
+            "k": "text",
+            "x": 237.16,
+            "y": 182.84,
+            "text": "60 %",
+            "size": 11,
+            "fill": "#FFFFFF",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 58.35,
+            "y": 154.52,
+            "text": "30 %",
+            "size": 11,
+            "fill": "#FFFFFF",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 132.83,
+            "y": 64.49,
+            "text": "6 %",
+            "size": 11,
+            "fill": "#FFFFFF",
+            "anchor": "middle"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 300,
+        "h": 200,
+        "chart": {
+          "type": "pie",
+          "variant": "doughnut",
+          "grid": [
+            ["", "Ventas"],
+            ["A", "60"],
+            ["B", "30"],
+            ["C", "4"],
+            ["D", "6"]
+          ],
+          "labels": true,
+          "legend": "right",
+          "title": "Reparto"
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "text",
+            "x": 150,
+            "y": 18.85,
+            "text": "Reparto",
+            "size": 14.85,
+            "fill": "currentColor",
+            "anchor": "middle"
+          },
+          {
+            "k": "rect",
+            "x": 273.15,
+            "y": 85.28,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#2563EB"
+          },
+          {
+            "k": "text",
+            "x": 285.95,
+            "y": 93.2,
+            "text": "A",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "rect",
+            "x": 273.15,
+            "y": 101.78,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#DC2626"
+          },
+          {
+            "k": "text",
+            "x": 285.95,
+            "y": 109.7,
+            "text": "B",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "rect",
+            "x": 273.15,
+            "y": 118.28,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#16A34A"
+          },
+          {
+            "k": "text",
+            "x": 285.95,
+            "y": 126.2,
+            "text": "C",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "rect",
+            "x": 273.15,
+            "y": 134.78,
+            "w": 8.8,
+            "h": 8.8,
+            "fill": "#7C3AED"
+          },
+          {
+            "k": "text",
+            "x": 285.95,
+            "y": 142.7,
+            "text": "D",
+            "size": 11,
+            "fill": "#475569",
+            "anchor": "start"
+          },
+          {
+            "k": "path",
+            "d": "M135.57 30.85A80.58 80.58 0 1 1 88.21 176.61L108.11 149.23A46.73 46.73 0 1 0 135.57 64.69Z",
+            "fill": "#2563EB",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "A: 60 (60 %)"
+          },
+          {
+            "k": "path",
+            "d": "M88.21 176.61A80.58 80.58 0 0 1 88.21 46.24L108.11 73.62A46.73 46.73 0 0 0 108.11 149.23Z",
+            "fill": "#DC2626",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "B: 30 (30 %)"
+          },
+          {
+            "k": "path",
+            "d": "M88.21 46.24A80.58 80.58 0 0 1 105.91 36.51L118.37 67.97A46.73 46.73 0 0 0 108.11 73.62Z",
+            "fill": "#16A34A",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "C: 4 (4 %)"
+          },
+          {
+            "k": "path",
+            "d": "M105.91 36.51A80.58 80.58 0 0 1 135.57 30.85L135.57 64.69A46.73 46.73 0 0 0 118.37 67.97Z",
+            "fill": "#7C3AED",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "D: 6 (6 %)"
+          },
+          {
+            "k": "text",
+            "x": 196.11,
+            "y": 134.62,
+            "text": "60 %",
+            "size": 11,
+            "fill": "#FFFFFF",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 71.92,
+            "y": 114.95,
+            "text": "30 %",
+            "size": 11,
+            "fill": "#FFFFFF",
+            "anchor": "middle"
+          },
+          {
+            "k": "text",
+            "x": 123.65,
+            "y": 52.42,
+            "text": "6 %",
+            "size": 11,
+            "fill": "#FFFFFF",
+            "anchor": "middle"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 300,
+        "h": 200,
+        "chart": {
+          "type": "pie",
+          "variant": "doughnut",
+          "grid": [
+            ["", "V"],
+            ["Todo", "5"]
+          ]
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "circle",
+            "cx": 150,
+            "cy": 101,
+            "r": 71.89,
+            "fill": "none",
+            "stroke": "#2563EB",
+            "sw": 38.22,
+            "title": "Todo: 5 (100 %)"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 300,
+        "h": 200,
+        "chart": {
+          "type": "pie",
+          "variant": "barh",
+          "grid": [
+            ["", "V"],
+            ["Todo", "5"]
+          ]
+        }
+      },
+      "sale": {
+        "marcas": [
+          {
+            "k": "circle",
+            "cx": 150,
+            "cy": 101,
+            "r": 91,
+            "fill": "#2563EB",
+            "stroke": "#FFFFFF",
+            "sw": 1.5,
+            "title": "Todo: 5 (100 %)"
+          }
+        ],
+        "vacio": false,
+        "letra": 11
+      }
+    },
+    {
+      "en": {
+        "w": 300,
+        "h": 200,
+        "chart": {
+          "type": "pie",
+          "grid": [
+            ["", "V"],
+            ["Nada", "0"]
+          ]
+        }
+      },
+      "sale": {
+        "marcas": [],
+        "vacio": true,
+        "letra": 11
+      }
+    }
+  ]
+}

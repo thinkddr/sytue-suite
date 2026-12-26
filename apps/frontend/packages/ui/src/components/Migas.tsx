@@ -99,8 +99,10 @@ export function pliegueDeMigas(
   return { visibles: [0, n - 2, n - 1], ocultos: todos.slice(1, n - 2) };
 }
 
+// Con el dedo, 44 de alto sin que crezca la línea que la lleva: lo que gana de relleno lo
+// devuelve en margen.
 const BASE =
-  'hover:bg-surface-sunken active:bg-surface-sunken sytue-focus-ring rounded-control px-2 py-1 transition-colors duration-150';
+  'hover:bg-surface-sunken active:bg-surface-sunken sytue-focus-ring rounded-control px-2 py-1 transition-colors duration-150 pointer-coarse:-my-[7px] pointer-coarse:py-[11px]';
 const tinta = (actual: boolean): string =>
   actual ? 'text-text font-semibold' : 'text-text-muted hover:text-text font-medium';
 

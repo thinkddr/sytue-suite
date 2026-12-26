@@ -52,3 +52,24 @@ func TestSpdSayRecibeElTextoYElIdioma(t *testing.T) {
 		t.Errorf("spd-say recibió %q", lineas)
 	}
 }
+
+// TestSpdSayRecibeLaVozYElRitmo: la voz elegida y la velocidad van cada una en su
+// argumento, detrás de los de siempre, aunque el nombre lleve espacios y comillas.
+func TestSpdSayRecibeLaVozYElRitmo(t *testing.T) {
+	dir := t.TempDir()
+	apunte := filepath.Join(dir, "apunte")
+	guion := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> " + apunte + "; done\n"
+	if err := os.WriteFile(filepath.Join(dir, "spd-say"), []byte(guion), 0o755); err != nil { //nolint:gosec // G306: tiene que poder ejecutarse
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	acabo := make(chan struct{})
+	if _, err := LeerCon("hola", "es", `Ana "la" $(voz)`, 1.5, func() { close(acabo) }); err != nil {
+		t.Fatal(err)
+	}
+	<-acabo
+	datos, _ := os.ReadFile(apunte) //nolint:gosec // G304: fichero del propio test
+	if got := strings.Join(strings.Split(strings.TrimSpace(string(datos)), "\n"), "|"); got != `-e|-w|-l|es|-y|Ana "la" $(voz)|-r|32` {
+		t.Errorf("spd-say recibió %s", got)
+	}
+}

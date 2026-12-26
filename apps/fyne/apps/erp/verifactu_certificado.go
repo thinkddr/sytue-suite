@@ -190,7 +190,7 @@ func (c *CertificadoVF) Cuerpo(v tema.Variante, ancho float32) fyne.CanvasObject
 	if c.Fallo != "" {
 		arriba = tema.Espacio(4)
 	}
-	p.add(pasos, ui.AltoPasos, arriba)
+	p.add(pasos, ui.AltoPasos(), arriba)
 	enc := &pila{}
 	cabeza := []string{c.t("vf.cert.fileHeading"), c.t("vf.cert.confirmHeading"), c.t("vf.cert.saved")}[c.Paso]
 	addParrafo(enc, cabeza, tema.TextoXL, ui.SemiNegrita, "text", v, ancho, 0)

@@ -25,6 +25,8 @@ type Gestionar struct {
 	Titulo      *ui.Entrada
 	Descripcion *ui.AreaTexto
 	Persona     *ui.Entrada
+	// Capitulos es el editor de los que van en la descripción; nil, no se enseña.
+	Capitulos *EditorCapitulos
 	// Visor es el reproductor para elegir el fotograma del póster; nil si el vídeo aún
 	// no se puede ver (entonces se enseña el póster).
 	Visor fyne.CanvasObject
@@ -71,12 +73,18 @@ func PantallaGestionar(v Vista, d Gestionar) *fyne.Container {
 	guardar := ui.NuevoBoton(v.Traduce("ui.save"), d.AlGuardar).Con(ui.Primario, ui.TallaMD)
 	guardar.Cargando = d.Guardando
 	guardar.Inerte = d.Guardando || !d.Cambiado || d.Titulo == nil || strings.TrimSpace(d.Titulo.Texto()) == ""
-	detalles := Recuadro(v, v.Traduce("manage.details"), ui.PilaBloques(
+	var capitulos fyne.CanvasObject
+	if d.Capitulos != nil {
+		capitulos = editorCapitulos(v, *d.Capitulos)
+	}
+	// `<Card class="p-5">` con un `<form class="flex flex-col gap-4">`: el título, a 16.
+	detalles := RecuadroCon(v, rellenoRecuadro, tema.Espacio(4), v.Traduce("manage.details"), ui.PilaBloques(
 		ui.Bloque{Obj: ui.GrupoCampo(v.Traduce("manage.titleField"), true, d.Titulo, "", ""), Margen: tema.Espacio(4)},
 		ui.Bloque{Obj: ui.GrupoCampo(v.Traduce("manage.descriptionField"), false, d.Descripcion, "", ""), Margen: tema.Espacio(4)},
+		ui.Bloque{Obj: capitulos, Margen: tema.Espacio(5)},
 		ui.Bloque{Obj: container.New(ui.FilaAuto{}, guardar)},
 	))
-	visibilidad := []ui.Bloque{{Obj: SelectorVisibilidad(v, vid.Visibility, d.AlVisibilidad)}}
+	visibilidad := []ui.Bloque{{Obj: SelectorVisibilidad(v, "", vid.Visibility, d.AlVisibilidad)}}
 	if vid.Visibility == api.CastPeople {
 		visibilidad[0].Margen = tema.Espacio(4)
 		visibilidad = append(visibilidad, ui.Bloque{Obj: selectorPersonas(v, d)})
@@ -122,7 +130,7 @@ func alertaPeligro(v Vista, texto string) fyne.CanvasObject {
 	glifo := iconos.Trazo(iconos.Peligro, 16, "danger-text", v.Variante).Objeto()
 	p := Parrafo(v, texto, tema.TextoSM, ui.Normal, "danger-text")
 	fila := container.New(&glifoYTexto{}, glifo, p)
-	return container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), fila)...)
+	return recuadroFino(caja, fila)
 }
 
 // glifoYTexto: el glifo arriba a la izquierda (`items-start gap-2`) y el párrafo al
@@ -177,56 +185,54 @@ func selectorPersonas(v Vista, d Gestionar) fyne.CanvasObject {
 	return ui.PilaBloques(bloques...)
 }
 
-// fichaPersona es un chip: avatar, nombre, @usuario y el aspa de quitar.
+// fichaPersona es el `<li>` de PeoplePicker.tsx: `flex items-center gap-2 rounded-md
+// border border-border bg-surface py-1 pr-1 pl-1.5`, con el avatar `xs`, el nombre en
+// `text-sm`, el «@usuario» aparte en `text-xs text-subtle` y el aspa (`IconButton
+// size="sm"` con el glifo de 14). Fue una pastilla del `bg` de la página, gris dentro de
+// la tarjeta blanca, con el nombre y el usuario en un solo texto `xs`. Medido en
+// Chromium: TestLaFichaDeUnaPersonaEsLaDeLaWeb.
 func fichaPersona(v Vista, p api.CastPerson, alQuitar func(api.CastPerson)) fyne.CanvasObject {
-	nombre := p.Name
-	if p.Username != "" {
-		nombre += " · @" + p.Username
-	}
 	quitar := ui.NuevoBotonIcono(iconos.Cerrar, v.Traduce("manage.people.remove", i18n.Vars{"name": p.Name}), func() {
 		if alQuitar != nil {
 			alQuitar(p)
 		}
 	})
-	quitar.Lado = ui.LadoIconoSM
-	caja := ui.NuevaCaja(tema.Color("bg", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
-	fila := container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
+	quitar.Lado, quitar.TamIcono = ui.LadoIconoSM, 14
+	hijos := []fyne.CanvasObject{
 		ui.NuevoAvatar(p.Name).Con(ui.AvatarXS),
-		container.New(&centradoV{alto: ui.LadoIconoSM}, ui.Texto(nombre, tema.TextoXS, ui.Medio, tema.Color("text", v.Variante))),
-		quitar,
-	)
+		ui.NuevoRotulo(p.Name, tema.TextoSM, ui.Normal, "text"),
+	}
+	if p.Username != "" {
+		hijos = append(hijos, ui.NuevoRotulo("@"+p.Username, tema.TextoXS, ui.Normal, "text-subtle"))
+	}
+	hijos = append(hijos, quitar)
+	// `tema.Color("border")` ya va aplanado sobre `surface`, que es el relleno.
+	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
+	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(hijos)}, hijos...)
 	return container.New(&ficha{caja: caja}, append(caja.Objetos(), fila)...)
 }
 
-// ficha es la píldora de una persona: `pl-1 pr-1 py-0.5`.
+// Lo que va del canto de la ficha a lo de dentro: el borde y `pl-1.5`, `pr-1` y `py-1`.
+const (
+	fichaIzq = tema.Borde + 1.5*0.25*tema.Rem
+	fichaDer = tema.Borde + 1*0.25*tema.Rem
+	fichaY   = tema.Borde + 1*0.25*tema.Rem
+)
+
+// ficha coloca la fila de la persona dentro de su caja.
 type ficha struct{ caja *ui.Caja }
 
 func (f *ficha) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*tema.Espacio(1), m.Height+2*tema.Espacio(0.5))
+	return fyne.NewSize(m.Width+fichaIzq+fichaDer, m.Height+2*fichaY)
 }
 
 func (f *ficha) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	f.caja.Redimensionar(t)
 	c := objs[len(objs)-1]
 	m := c.MinSize()
-	c.Move(fyne.NewPos(tema.Espacio(1), (t.Height-m.Height)/2))
+	c.Move(fyne.NewPos(fichaIzq, (t.Height-m.Height)/2))
 	c.Resize(m)
-}
-
-// centradoV centra un texto en una fila de ese alto.
-type centradoV struct{ alto float32 }
-
-func (c *centradoV) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(objs[0].MinSize().Width, c.alto)
-}
-
-func (c *centradoV) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	if tx, ok := objs[0].(interface{ MinSize() fyne.Size }); ok {
-		m := tx.MinSize()
-		objs[0].Move(fyne.NewPos(0, (t.Height-m.Height)/2))
-		objs[0].Resize(m)
-	}
 }
 
 // bloquePoster es la tarjeta del póster: el reproductor para ir al fotograma (o, si

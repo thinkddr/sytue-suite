@@ -1,0 +1,281 @@
+{
+ "preparar": {
+  "sondeo-reutiliza": {
+   "linea": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": true, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"IOS\"}",
+   "gets": [
+    "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+    "/v1/bundleIds/bundle/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+    "/v1/bundleIds/bundle/profiles?limit=200"
+   ],
+   "escritos": "[]",
+   "ficheros": null
+  },
+  "guarda-existente": {
+   "linea": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": true, \"certificate_verified\": true, \"created\": false, \"registered_platform\": \"IOS\", \"path\": \"{DIR}/perfiles/eu.sytue.rooms.mobileprovision\"}",
+   "gets": [
+    "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+    "/v1/bundleIds/bundle/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+    "/v1/bundleIds/bundle/profiles?limit=200",
+    "/v1/profiles/perfil/certificates?limit=200"
+   ],
+   "escritos": "[]",
+   "ficheros": [
+    "eu.sytue.rooms.mobileprovision"
+   ]
+  },
+  "solo-existentes-guarda": {
+   "linea": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": true, \"certificate_verified\": true, \"created\": false, \"registered_platform\": \"IOS\", \"path\": \"{DIR}/perfiles/eu.sytue.rooms.mobileprovision\"}",
+   "gets": [
+    "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+    "/v1/bundleIds/bundle/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+    "/v1/bundleIds/bundle/profiles?limit=200",
+    "/v1/profiles/ajeno/certificates?limit=200",
+    "/v1/profiles/perfil/certificates?limit=200"
+   ],
+   "escritos": "[]",
+   "ficheros": [
+    "eu.sytue.rooms.mobileprovision"
+   ]
+  },
+  "crea-y-guarda": {
+   "linea": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": true, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"IOS\", \"path\": \"{DIR}/perfiles/eu.sytue.rooms.mobileprovision\"}",
+   "gets": [
+    "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+    "/v1/bundleIds/bundle/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+    "/v1/bundleIds/bundle/profiles?limit=200",
+    "/v1/profiles/ajeno/certificates?limit=200",
+    "/v1/profiles/creado/certificates?limit=200"
+   ],
+   "escritos": "[[\"profiles\", {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE f522dd1d2dbb AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"bundle\"}, \"certificates\": [{\"type\": \"certificates\", \"id\": \"cert-importado\"}]}]]",
+   "ficheros": [
+    "eu.sytue.rooms.mobileprovision"
+   ]
+  },
+  "crea-sin-contenido": {
+   "linea": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": true, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"IOS\", \"path\": \"{DIR}/perfiles/eu.sytue.rooms.mobileprovision\"}",
+   "gets": [
+    "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+    "/v1/bundleIds/bundle/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+    "/v1/bundleIds/bundle/profiles?limit=200",
+    "GET /v1/profiles/creado",
+    "/v1/profiles/creado/certificates?limit=200"
+   ],
+   "escritos": "[[\"profiles\", {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE f522dd1d2dbb AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"bundle\"}, \"certificates\": [{\"type\": \"certificates\", \"id\": \"cert-importado\"}]}]]",
+   "ficheros": [
+    "eu.sytue.rooms.mobileprovision"
+   ]
+  },
+  "crea-no-autorizado": {
+   "linea": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"IOS\", \"detail\": \"el perfil no autoriza el AppGroup\", \"reason\": \"profile_does_not_authorize_requested_rights\"}",
+   "gets": [
+    "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+    "/v1/bundleIds/bundle/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+    "/v1/bundleIds/bundle/profiles?limit=200",
+    "/v1/profiles/creado/certificates?limit=200"
+   ],
+   "escritos": "[[\"profiles\", {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE f48045e43917 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"bundle\"}, \"certificates\": [{\"type\": \"certificates\", \"id\": \"cert-no\"}]}]]",
+   "ficheros": null
+  }
+ },
+ "vigente": [
+  [
+   "2050-01-01T00:00:00Z",
+   true
+  ],
+  [
+   "2050-01-01T00:00:00.000+00:00",
+   true
+  ],
+  [
+   "2050-01-01T00:00:00+0100",
+   true
+  ],
+  [
+   "2050-01-01 00:00Z",
+   true
+  ],
+  [
+   "20500101T000000Z",
+   true
+  ],
+  [
+   "2050-01-01T00Z",
+   true
+  ],
+  [
+   "2050-01-01Tx00:00:00Z",
+   false
+  ],
+  [
+   "2050-01-01T12.5Z",
+   true
+  ],
+  [
+   "2050-01-01T12:30:45:67Z",
+   true
+  ],
+  [
+   "2050-01-01T00:00:00",
+   false
+  ],
+  [
+   "2050-01-01",
+   false
+  ],
+  [
+   "2050-W01-1T00:00Z",
+   true
+  ],
+  [
+   "2050W017T00:00Z",
+   true
+  ],
+  [
+   "2026-W53-4T00:00Z",
+   true
+  ],
+  [
+   "2027-W53-1T00:00Z",
+   false
+  ],
+  [
+   "2050-02-30T00:00:00Z",
+   false
+  ],
+  [
+   "2050-01-01T24:00:00Z",
+   false
+  ],
+  [
+   "2050-01-01T00:00:00+24:00",
+   false
+  ],
+  [
+   "2050-01-01T00:00:00+00:99",
+   true
+  ],
+  [
+   "2050-01-01T00:00:00z",
+   false
+  ],
+  [
+   "2050-01-01é00:00:00Z",
+   true
+  ],
+  [
+   "２050-01-01T00:00:00Z",
+   false
+  ],
+  [
+   "2020-01-01T00:00:00Z",
+   false
+  ],
+  [
+   "2050-01-01T00:00:00+01:00x",
+   false
+  ],
+  [
+   "2050-01-01T00:00:00x+01:00",
+   true
+  ],
+  [
+   "0001-01-01T00:00:00+01:00",
+   false
+  ],
+  [
+   "9999-12-31T23:59:59-23:59",
+   true
+  ],
+  [
+   "",
+   false
+  ],
+  [
+   null,
+   false
+  ],
+  [
+   20500101,
+   false
+  ],
+  [
+   [
+    "2050"
+   ],
+   false
+  ]
+ ],
+ "pathlib": [
+  [
+   "",
+   ".",
+   ".",
+   "f"
+  ],
+  [
+   ".",
+   ".",
+   ".",
+   "f"
+  ],
+  [
+   "/",
+   "/",
+   "/",
+   "/f"
+  ],
+  [
+   "//",
+   "//",
+   "//",
+   "//f"
+  ],
+  [
+   "///",
+   "/",
+   "/",
+   "/f"
+  ],
+  [
+   "a//b/",
+   "a/b",
+   "a",
+   "a/b/f"
+  ],
+  [
+   "./a/./b",
+   "a/b",
+   "a",
+   "a/b/f"
+  ],
+  [
+   "a/../b",
+   "a/../b",
+   "a/..",
+   "a/../b/f"
+  ],
+  [
+   "//a/b",
+   "//a/b",
+   "//a",
+   "//a/b/f"
+  ],
+  [
+   "/a/b/",
+   "/a/b",
+   "/a",
+   "/a/b/f"
+  ],
+  [
+   "~",
+   "~",
+   ".",
+   "~/f"
+  ]
+ ],
+ "errores": [
+  "[Errno 2] No such file or directory: '/no/existe/x'",
+  "Command '['false', \"a'b\", 'c\"d', 'e\\nf', 'ñ']' returned non-zero exit status 1.",
+  "[Errno 2] No such file or directory: 'no-existe-orden-x'"
+ ]
+}

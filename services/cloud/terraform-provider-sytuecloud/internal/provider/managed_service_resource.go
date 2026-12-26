@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -44,7 +43,7 @@ func (r *managedServiceResource) Metadata(_ context.Context, req resource.Metada
 func (r *managedServiceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		Description: "A managed backing service (postgres/storage/functions/cron/job/auth). The API has no update endpoint, so any change replaces the service.",
+		Description: "A managed backing service (postgres/storage/functions/cron/job/worker/auth/app). Changing the name or the config updates it in place; its data stays.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -52,15 +51,18 @@ func (r *managedServiceResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Description:   "Service UUID.",
 			},
 			"project_id": schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "Owning project UUID."},
-			"kind":       schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "postgres | storage | functions | cron | job | auth."},
-			"name":       schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: replace, Description: "Service name."},
-			"status":     schema.StringAttribute{Computed: true, Description: "provisioning | ready | failed | deleting."},
-			"config": schema.MapAttribute{
-				ElementType:   types.StringType,
+			"kind":       schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "postgres | storage | functions | cron | job | worker | auth | app (change = replace, and its data is lost)."},
+			"name": schema.StringAttribute{
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: []planmodifier.Map{mapplanmodifier.RequiresReplace()},
-				Description:   "Non-sensitive config (string→string), e.g. cron schedule/image.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Description:   "Service name.",
+			},
+			"status": schema.StringAttribute{Computed: true, Description: "provisioning | ready | failed | deleting."},
+			"config": schema.MapAttribute{
+				ElementType: types.StringType,
+				Optional:    true,
+				Description: "The settings you choose (string→string), e.g. cron schedule/image. What provisioning writes next to them (host, bucket…) is not shown here.",
 			},
 		},
 	}
@@ -113,8 +115,30 @@ func (r *managedServiceResource) Read(ctx context.Context, req resource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Update is unreachable (every writable attribute RequiresReplace).
-func (r *managedServiceResource) Update(_ context.Context, _ resource.UpdateRequest, _ *resource.UpdateResponse) {
+func (r *managedServiceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state managedServiceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	cfg, was := map[string]string{}, map[string]string{}
+	resp.Diagnostics.Append(plan.Config.ElementsAs(ctx, &cfg, false)...)
+	resp.Diagnostics.Append(state.Config.ElementsAs(ctx, &was, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// The API merges config: a key left out keeps its value, so one that was removed has
+	// to be sent empty to go back to its default.
+	for k := range was {
+		if _, ok := cfg[k]; !ok {
+			cfg[k] = ""
+		}
+	}
+	out, err := r.c.UpdateService(ctx, state.ID.ValueString(), client.ManagedService{Name: plan.Name.ValueString(), Config: cfg})
+	if err != nil {
+		resp.Diagnostics.AddError("Update service failed", err.Error())
+		return
+	}
+	r.apply(ctx, &plan, out, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *managedServiceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -132,17 +156,30 @@ func (r *managedServiceResource) ImportState(ctx context.Context, req resource.I
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// apply copies API fields into the model. config is left as planned unless the
-// API returned one (it echoes the non-sensitive config back).
+// apply copies API fields into the model. Of config it only takes the keys the practitioner
+// manages: the API returns in the same map what provisioning writes (host, bucket, rest_url…),
+// and taking those made the next plan see a change nobody asked for. That plan destroyed the
+// database to create it again.
 func (r *managedServiceResource) apply(ctx context.Context, m *managedServiceModel, s *client.ManagedService, diags *diag.Diagnostics) {
 	m.ID = types.StringValue(s.ID)
 	m.ProjectID = types.StringValue(s.ProjectID)
 	m.Kind = types.StringValue(s.Kind)
 	m.Name = types.StringValue(s.Name)
 	m.Status = types.StringValue(s.Status)
-	if s.Config != nil {
-		cfg, d := types.MapValueFrom(ctx, types.StringType, s.Config)
-		diags.Append(d...)
-		m.Config = cfg
+	if m.Config.IsNull() || m.Config.IsUnknown() {
+		m.Config = types.MapNull(types.StringType)
+		return
 	}
+	mine := map[string]string{}
+	diags.Append(m.Config.ElementsAs(ctx, &mine, false)...)
+	for k := range mine {
+		if v, ok := s.Config[k]; ok {
+			mine[k] = v
+		} else {
+			delete(mine, k)
+		}
+	}
+	cfg, d := types.MapValueFrom(ctx, types.StringType, mine)
+	diags.Append(d...)
+	m.Config = cfg
 }

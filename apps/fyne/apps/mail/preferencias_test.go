@@ -12,6 +12,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -166,5 +167,22 @@ func TestArchivarAvanzaComoDiceLaLecturaDelDispositivo(t *testing.T) {
 	b.P.Acciones.Archivar(b.P.Bandeja.Conversaciones[1])
 	if b.hiloID != "h1" || b.P.Lector.Conversacion.HiloID != "h1" {
 		t.Fatalf("tras archivar h2 se lee %q; con «la más reciente» tenía que abrirse h1", b.hiloID)
+	}
+}
+
+// TestElSelectorDeAvanceNoRecortaSuOpcion: «Después de archivar o eliminar» mide su
+// opción más larga, con el `w-56` de suelo (`w-auto min-w-56` en MailSettings.tsx).
+// Con el `w-56` fijo, «Abrir la siguiente (más antigua)» salía «Abrir la siguiente
+// (más anti…» con 700 px libres a su izquierda.
+func TestElSelectorDeAvanceNoRecortaSuOpcion(t *testing.T) {
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.verAjustes()
+	avance := b.P.Ajustes.Selector("auto-advance")
+	if avance == nil {
+		t.Fatal("falta la fila «Después de archivar o eliminar»")
+	}
+	justo := ui.NuevoSelector(avance.Opciones, nil).MinSize().Width
+	if got := avance.MinSize().Width; got < justo || got < anchoSelectorAvance {
+		t.Errorf("el selector mide %v y su opción más larga pide %v (suelo %v)", got, justo, anchoSelectorAvance)
 	}
 }

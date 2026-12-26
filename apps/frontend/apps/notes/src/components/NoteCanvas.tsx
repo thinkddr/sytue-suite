@@ -31,11 +31,13 @@ import type { Note, Notebook, Reminder } from '@sytue/api-clients';
 import { textoPegado } from '../client/html.js';
 import type { T } from '../i18n/index.js';
 import { colocarNota, conSangria } from '../client/arbol.js';
+import { posicionesLibres } from '../client/libre.js';
 import { interpretarCaptura, type Captura } from '../client/captura.js';
 import type { DestinoInterno } from '../client/enlaces.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
+import type { RichTextProps } from './RichText.js';
 import { EsqueletoCuaderno } from './Esqueletos.js';
-import { NoteCard } from './NoteCard.js';
+import { NoteCard, type NoteAttachment } from './NoteCard.js';
 import type { ClaroDeNota } from '../client/crypto.js';
 
 /** Cuántas columnas tiene la disposición en columnas. */
@@ -124,6 +126,17 @@ interface Props {
   onPegarLineas?: ((texto: string) => boolean) | undefined;
   /** «Añadir al calendario» de una nota (fuera de cuadernos cifrados). */
   onCrearEvento?: ((note: Note) => void) | undefined;
+  /** «Llevar a una nota nueva» lo seleccionado en el editor de una nota. */
+  onNotaNueva?: ((note: Note) => RichTextProps['onNotaNueva']) | undefined;
+  /** «Dividir por sus títulos» y «Convertir las casillas en tareas» (useVariasNotas.ts). */
+  onDividir?: ((note: Note) => void) | undefined;
+  onPasarCasillas?: ((note: Note) => void) | undefined;
+  onQuitarAdjunto?: ((note: Note, a: NoteAttachment) => void) | undefined;
+  /** La nota recién creada desde «Ir a», que se abre ya escribiendo. */
+  escribirEn?: string | null | undefined;
+  /** El estado por el que se filtra, y pulsar la etiqueta de una nota para filtrar por él. */
+  estadoFiltrado?: string | null | undefined;
+  onFiltrarEstado?: ((stateId: string) => void) | undefined;
   /** Soltar una nota sobre un día de la tira de la semana (`data-drop-day`) la lleva allí. */
   onSoltarEnDia?: ((noteId: string, dia: string) => void) | undefined;
   /** Y sobre un cuaderno del árbol (`data-drop-notebook`), a ese cuaderno. */
@@ -171,6 +184,13 @@ export function NoteCanvas({
   enlaces,
   onNavigate,
   onCrearEvento,
+  onNotaNueva,
+  onDividir,
+  onPasarCasillas,
+  onQuitarAdjunto,
+  escribirEn,
+  estadoFiltrado,
+  onFiltrarEstado,
   onSoltarEnDia,
   onSoltarEnCuaderno,
 }: Props): JSX.Element {
@@ -187,6 +207,11 @@ export function NoteCanvas({
   const [alturaLibre, setAlturaLibre] = useState(0);
 
   const libre = notebook.layout === 'free';
+  // Dónde se PINTA cada nota en libre: las que comparten punto, en cascada (ver
+  // client/libre.ts). Arrastrar y Alt+flechas parten de aquí, no de lo guardado, o la
+  // nota saltaría a la posición de la que está debajo.
+  const enLibre = libre ? posicionesLibres(notes) : null;
+  const puntoLibre = (note: Note) => enLibre?.get(note.id) ?? note;
   // En lista las notas son FILAS —en un día y en cualquier cuaderno—; la nota de un
   // árbol, que llena su panel, es una hoja.
   const enFilas = notebook.layout === 'list' && !llenar;
@@ -361,8 +386,8 @@ export function NoteCanvas({
     if (!caja) return;
     arrastre.iniciarArrastre(e, {
       note,
-      dx: e.clientX - caja.left - note.x,
-      dy: e.clientY - caja.top - note.y,
+      dx: e.clientX - caja.left - puntoLibre(note).x,
+      dy: e.clientY - caja.top - puntoLibre(note).y,
       x0: e.clientX,
       y0: e.clientY,
     });
@@ -391,10 +416,12 @@ export function NoteCanvas({
         group_id?: string | null;
       } | null = null;
       if (libre) {
-        if (e.key === 'ArrowLeft') pos = { ...pd(note), x: Math.max(0, note.x - PASO) };
-        else if (e.key === 'ArrowRight') pos = { ...pd(note), x: note.x + PASO };
-        else if (e.key === 'ArrowUp') pos = { ...pd(note), y: Math.max(0, note.y - PASO) };
-        else if (e.key === 'ArrowDown') pos = { ...pd(note), y: note.y + PASO };
+        // Desde donde se ve, que en cascada no es lo guardado (`posicionesLibres`).
+        const { x, y } = posicionesLibres(notes).get(note.id) ?? note;
+        if (e.key === 'ArrowLeft') pos = { ...pd(note), x: Math.max(0, x - PASO), y };
+        else if (e.key === 'ArrowRight') pos = { ...pd(note), x: x + PASO, y };
+        else if (e.key === 'ArrowUp') pos = { ...pd(note), x, y: Math.max(0, y - PASO) };
+        else if (e.key === 'ArrowDown') pos = { ...pd(note), x, y: y + PASO };
       } else {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           const hermanos = enOrden
@@ -642,6 +669,13 @@ export function NoteCanvas({
           }
         : {})}
       {...(onCrearEvento ? { onCrearEvento: () => onCrearEvento(note) } : {})}
+      onNotaNueva={onNotaNueva?.(note)}
+      onDividir={onDividir && (() => onDividir(note))}
+      onPasarCasillas={onPasarCasillas && (() => onPasarCasillas(note))}
+      onQuitarAdjunto={onQuitarAdjunto && ((a) => onQuitarAdjunto(note, a))}
+      escribir={escribirEn === note.id}
+      estadoFiltrado={estadoFiltrado}
+      onFiltrarEstado={onFiltrarEstado}
     />
   );
   const flotante =
@@ -681,8 +715,8 @@ export function NoteCanvas({
               key={note.id}
               class={cx('absolute', arr && 'z-10 cursor-grabbing select-none')}
               style={{
-                left: `${arr?.x ?? note.x}px`,
-                top: `${arr?.y ?? note.y}px`,
+                left: `${arr?.x ?? puntoLibre(note).x}px`,
+                top: `${arr?.y ?? puntoLibre(note).y}px`,
                 width: `${note.width}px`,
               }}
             >
@@ -730,7 +764,12 @@ export function NoteCanvas({
     >
       {flotante}
       {Array.from({ length: COLUMNAS }, (_, i) => (
-        <div key={i} data-note-column={i} class="grid min-h-32 content-start gap-2.5">
+        // En el teléfono van una debajo de otra: una vacía reserva solo lo que coge el dedo.
+        <div
+          key={i}
+          data-note-column={i}
+          class="grid min-h-32 content-start gap-2.5 max-md:min-h-11"
+        >
           {notes
             .filter((n) => Math.min(Math.max(n.col, 0), COLUMNAS - 1) === i)
             .map((note) => tarjeta(note))}

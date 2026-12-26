@@ -82,5 +82,11 @@
     "md": "## Lista\r\n  - con sangría\r\n\t- con tabulador\r\n",
     "parece": true,
     "html": "<h2>Lista</h2><ul><li>con sangría</li><li>con tabulador</li></ul>"
+  },
+  {
+    "nombre": "una marca con la barra delante es esa letra",
+    "md": "- 2\\*3\n- \\_x\\_ y **a\\*b**",
+    "parece": true,
+    "html": "<ul><li>2*3</li><li>_x_ y <b>a*b</b></li></ul>"
   }
 ]

@@ -229,8 +229,8 @@ func (a *AbrirArchivo) lanzar(f func()) {
 // un documento vacío es peor que uno honesto, porque se creería que el fichero no traía
 // nada y se escribiría encima.
 //
-// Con `fuente` (`drive:<id>`) el documento se ancla al fichero, salvo una plantilla o un
-// libro recortado, que son siempre uno nuevo. Si el anclado ya existía con contenido, se
+// Con `fuente` (`drive:<id>`) el documento se ancla al fichero, salvo si va aparte
+// (api.Importado.CopiaAparte), que es siempre uno nuevo. Si el anclado ya existía con contenido, se
 // abre tal cual: sembrarlo pisaría lo que lleve escrito.
 func (a *AbrirArchivo) importar(ctx context.Context, ap api.Apertura, fuente string) (api.Document, error) {
 	if a.AbrirLocal != nil && ap.Local != "" {
@@ -249,7 +249,7 @@ func (a *AbrirArchivo) importar(ctx context.Context, ap api.Apertura, fuente str
 	if imp.Kind != a.Tipo.Kind() {
 		return api.Document{}, fmt.Errorf("editor: lo convertido es %s y esta app abre %s", imp.Kind, a.Tipo.Kind())
 	}
-	if imp.Template || imp.Truncated {
+	if imp.CopiaAparte() {
 		fuente = ""
 	}
 	doc, creado, err := a.Svc.CreateDesde(ctx, imp.Kind, imp.Title, fuente)

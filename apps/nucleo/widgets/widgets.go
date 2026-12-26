@@ -179,6 +179,10 @@ type Snapshot struct {
 // tiene firmado (`sytue-<producto>:`), así que una ruta no puede llevar a otra app, a la
 // web ni a otra cuenta. Lleva identificadores y, en Drive, el nombre que ya es el
 // título; nunca un token. Su forma la fija ValidRoute, la misma en Swift y en Java.
+//
+// Ref y Action (los dos o ninguno) dicen que el widget puede PEDIR algo sobre la fila sin
+// abrir la app: Ref es su identificador opaco y Action una de Acciones. El lector lo
+// apunta y lo hace la app con su sesión (acciones.go, ADR 0096).
 type Item struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle,omitempty"`
@@ -190,6 +194,8 @@ type Item struct {
 	Unread   bool   `json:"unread,omitempty"`
 	Done     bool   `json:"done,omitempty"`
 	Route    string `json:"route,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	Action   string `json:"action,omitempty"`
 }
 
 // CalendarGrid describes the displayed month's busy days and accent colors so
@@ -273,6 +279,10 @@ func SanitizeItem(in Item) (Item, bool) {
 	if endAt > 0 && in.StartAt > 0 && endAt < in.StartAt {
 		endAt = in.StartAt
 	}
+	ref, action := in.Ref, in.Action
+	if !accionValida(ref, action) {
+		ref, action = "", ""
+	}
 	return Item{
 		Title:    title,
 		Subtitle: SanitizeText(in.Subtitle, MaxSubtitleBytes),
@@ -284,6 +294,8 @@ func SanitizeItem(in Item) (Item, bool) {
 		Unread:   in.Unread,
 		Done:     in.Done,
 		Route:    SanitizeRoute(in.Route),
+		Ref:      ref,
+		Action:   action,
 	}, true
 }
 
@@ -609,7 +621,7 @@ func validItems(items []Item) bool {
 		if it.EndAt > 0 && it.StartAt > 0 && it.EndAt < it.StartAt {
 			return false
 		}
-		if !ValidRoute(it.Route) {
+		if !ValidRoute(it.Route) || it.Ref+it.Action != "" && !accionValida(it.Ref, it.Action) {
 			return false
 		}
 	}
@@ -676,6 +688,12 @@ func path(bundle string) (string, error) { return rutaSnapshot(bundle, "") }
 // rutaSnapshot es la ruta del snapshot de la sección `seccion` del binario `bundle`
 // (vacía, la del producto principal): FicheroSnapshot dentro de la carpeta de widgets.
 func rutaSnapshot(bundle, seccion string) (string, error) {
+	return rutaEn("", bundle, seccion)
+}
+
+// rutaEn es el fichero que se llama como el snapshot en la subcarpeta `sub` de la de
+// widgets (vacía, la de los propios snapshots), con la carpeta creada.
+func rutaEn(sub, bundle, seccion string) (string, error) {
 	nombre, err := FicheroSnapshot(bundle, seccion)
 	if err != nil {
 		return "", err
@@ -684,7 +702,7 @@ func rutaSnapshot(bundle, seccion string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir = filepath.Join(dir, "widgets")
+	dir = filepath.Join(dir, "widgets", sub)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
@@ -704,41 +722,45 @@ func rutaSnapshot(bundle, seccion string) (string, error) {
 // marca actual. Una sesión cambiada por una compilación que no conoce la época falla
 // cerrado hasta que otra la adopte. Renovar el token no cambia la época: no invalida ni
 // la captura ni lo ya publicado.
-func PublishDetail(ctx context.Context, bundle, product string, scope Scope, detail Detail, age time.Duration) (result error) {
+func PublishDetail(ctx context.Context, bundle, product string, scope Scope, detail Detail, age time.Duration) error {
 	return publishDetail(ctx, bundle, "", product, scope, detail, age)
 }
 
 // publishDetail es PublishDetail en el snapshot de la sección `seccion` del binario
 // (FicheroSnapshot; vacía, el del producto principal).
-func publishDetail(ctx context.Context, bundle, seccion, product string, scope Scope, detail Detail, age time.Duration) (result error) {
+func publishDetail(ctx context.Context, bundle, seccion, product string, scope Scope, detail Detail, age time.Duration) error {
+	escrito, err := escribirDetalle(ctx, bundle, seccion, product, scope, detail, age)
+	if escrito {
+		Notify(bundle)
+	}
+	return err
+}
+
+// escribirDetalle es publishDetail sin avisar al sistema: dice si ha escrito, y avisa
+// quien lo llama.
+func escribirDetalle(ctx context.Context, bundle, seccion, product string, scope Scope, detail Detail, age time.Duration) (escrito bool, err error) {
 	if !hayLector() {
-		return ErrSinLector
+		return false, ErrSinLector
 	}
 	if !api.EsProducto(product) || age <= 0 || age > MaxAge ||
 		!validCounters(detail.Counters) || !validItems(detail.Items) || !validCalendar(detail.Calendar) {
-		return ErrInvalid
+		return false, ErrInvalid
 	}
 	destination, err := rutaSnapshot(bundle, seccion)
 	if err != nil {
-		return err
+		return false, err
 	}
 	release, err := ajustes.Cerrojo(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
-	changed := false
-	defer func() {
-		release()
-		if result == nil && changed {
-			Notify(bundle)
-		}
-	}()
+	defer release()
 	entorno, err := entornoActual()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !scope.vigente(entorno) {
-		return ErrPrivate
+		return false, ErrPrivate
 	}
 	now := time.Now()
 	// Real-time deltas and repeated list refreshes can return the same payload.
@@ -746,7 +768,7 @@ func publishDetail(ctx context.Context, bundle, seccion, product string, scope S
 	// and only under the same epoch: after that the snapshot is rewritten so
 	// updated_at («Actualizado hace X») and the expiry move forward.
 	if previous, err := readFile(destination); err == nil && previous.reusable(product, entorno, detail, now, age) {
-		return nil
+		return false, nil
 	}
 	s := Snapshot{
 		Version:    Version,
@@ -763,13 +785,12 @@ func publishDetail(ctx context.Context, bundle, seccion, product string, scope S
 	}
 	data, err := json.Marshal(s)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := ajustes.EscribirEntero(destination, data); err != nil {
-		return err
+		return false, err
 	}
-	changed = true
-	return nil
+	return true, nil
 }
 
 // reusable is called after validating the current session lock under the suite
@@ -963,7 +984,7 @@ func clearSnapshots(ctx context.Context, expected *string, onlyBundle, onlyFile 
 	if err != nil {
 		return err
 	}
-	var failures []error
+	failures := borrarAnejos(filepath.Join(dir, "widgets"), onlyFile)
 	for _, entry := range entries {
 		if _, _, deLaSuite := SnapshotDeFichero(entry.Name()); entry.IsDir() || !deLaSuite ||
 			onlyFile != "" && entry.Name() != onlyFile {
@@ -974,4 +995,20 @@ func clearSnapshots(ctx context.Context, expected *string, onlyBundle, onlyFile 
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// borrarAnejos quita lo que acompaña a los snapshots, que se va con ellos: las acciones
+// pedidas (la de una sesión no se hace con la siguiente) y el lienzo (una imagen no
+// sobrevive a sus datos). `onlyFile` es el snapshot cuyos anejos se quitan; vacío, todos.
+func borrarAnejos(dir, onlyFile string) []error {
+	stem := strings.TrimSuffix(onlyFile, ".json")
+	var failures []error
+	for _, anejo := range []string{
+		filepath.Join(carpetaAcciones, onlyFile), filepath.Join(carpetaLienzos, stem),
+	} {
+		if err := os.RemoveAll(filepath.Join(dir, anejo)); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return failures
 }

@@ -1,0 +1,103 @@
+{
+  "filtros": {
+    "calido": [0.1, 0.05, 0.1, 0.5],
+    "frio": [0, 0.05, 0, -0.5],
+    "byn": [0, 0.15, -1, 0],
+    "vivido": [0.1, 0.2, 0.35, 0],
+    "suave": [0.15, -0.2, -0.15, 0.1]
+  },
+  "historial": [
+    {
+      "nombre": "deshacer y rehacer devuelven el mismo paso",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["deshacer", "rehacer"],
+      "quedan": ["exposicion:1", "giro:90"],
+      "rehacibles": 0
+    },
+    {
+      "nombre": "un cambio nuevo tira lo deshecho",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["deshacer", "contraste:0.5", "rehacer"],
+      "quedan": ["exposicion:1", "contraste:0.5"],
+      "rehacibles": 0
+    },
+    {
+      "nombre": "restablecer se rehace paso a paso, en su orden",
+      "pasos": ["exposicion:1", "giro:90", "saturacion:0.2"],
+      "ordenes": ["restablecer", "rehacer", "rehacer"],
+      "quedan": ["exposicion:1", "giro:90"],
+      "rehacibles": 1
+    },
+    {
+      "nombre": "sin nada que deshacer no pasa nada",
+      "pasos": [],
+      "ordenes": ["deshacer", "rehacer"],
+      "quedan": [],
+      "rehacibles": 0
+    },
+    {
+      "nombre": "enderezar cambia en su sitio y a cero se quita",
+      "pasos": ["giro:90", "enderezar:5", "exposicion:1"],
+      "ordenes": ["enderezar:-3"],
+      "quedan": ["giro:90", "enderezar:-3", "exposicion:1"],
+      "rehacibles": 0
+    },
+    {
+      "nombre": "enderezar a cero",
+      "pasos": ["enderezar:5", "exposicion:1"],
+      "ordenes": ["enderezar:0"],
+      "quedan": ["exposicion:1"],
+      "rehacibles": 0
+    }
+  ],
+  "pegar": [
+    {
+      "nombre": "solo el color; la geometría de la foto se queda",
+      "destino": ["giro:90", "exposicion:2", "saturacion:0.5"],
+      "copiada": ["enderezar:4", "contraste:0.3", "giro:180"],
+      "todo": false,
+      "queda": ["giro:90", "contraste:0.3"]
+    },
+    {
+      "nombre": "entera, si se pide",
+      "destino": ["giro:90", "exposicion:2"],
+      "copiada": ["enderezar:4", "contraste:0.3"],
+      "todo": true,
+      "queda": ["enderezar:4", "contraste:0.3"]
+    }
+  ],
+  "lote": [
+    {
+      "nombre": "la primera vez gira lo que hay",
+      "actual": ["exposicion:1"],
+      "queda": ["exposicion:1", "giro:90"]
+    },
+    {
+      "nombre": "se guardó pero la respuesta se perdió: repetir no gira otra vez",
+      "actual": ["exposicion:1", "giro:90"],
+      "previo": {
+        "base": ["exposicion:1"],
+        "objetivo": ["exposicion:1", "giro:90"]
+      },
+      "queda": null
+    },
+    {
+      "nombre": "no se guardó: el mismo objetivo",
+      "actual": ["exposicion:1"],
+      "previo": {
+        "base": ["exposicion:1"],
+        "objetivo": ["exposicion:1", "giro:90"]
+      },
+      "queda": ["exposicion:1", "giro:90"]
+    },
+    {
+      "nombre": "otra sesión la cambió entretanto: se gira lo de ahora",
+      "actual": ["contraste:0.2"],
+      "previo": {
+        "base": ["exposicion:1"],
+        "objetivo": ["exposicion:1", "giro:90"]
+      },
+      "queda": ["contraste:0.2", "giro:90"]
+    }
+  ]
+}

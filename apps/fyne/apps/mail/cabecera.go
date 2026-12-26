@@ -6,6 +6,7 @@ package mail
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -132,11 +133,29 @@ func (f filaDock) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	if f.derecha >= 0 && f.derecha < len(objs) {
 		o := objs[f.derecha]
+		rotularSiCabe(o, t.Width-x)
 		m := o.MinSize()
 		w := m.Width
 		rx := max(t.Width-w, x)
 		o.Move(fyne.NewPos(rx, (t.Height-alto)/2))
 		o.Resize(fyne.NewSize(min(w, max(t.Width-rx, 0)), alto))
+	}
+}
+
+// rotularSiCabe deja en su glifo el botón principal del muelle cuando su rótulo no cabe
+// (`max-[26rem]:sr-only`): con los cinco iconos, a 360 de ancho se leía «Respo…».
+func rotularSiCabe(o fyne.CanvasObject, libre float32) {
+	b, ok := o.(*ui.Boton)
+	if !ok {
+		return
+	}
+	antes := b.Texto
+	b.Texto = b.Rotulo // el nombre accesible, que no cambia
+	if b.MinSize().Width > libre {
+		b.Texto = ""
+	}
+	if b.Texto != antes {
+		b.Refresh()
 	}
 }
 
@@ -150,6 +169,8 @@ func (x *Lector) claveBarra(estrecha bool) string {
 		x.CreandoEvento, c.Destacada, c.SinLeer, c.HiloID,
 		x.AlNavegar != nil, x.HayAnterior, x.HaySiguiente, x.CargandoSiguiente)
 	fmt.Fprintf(&b, "|%v|%d", x.Silenciada, x.PospuestaHasta.Unix())
+	fmt.Fprintf(&b, "|%v%v%v|%d", x.AlFijar != nil, x.Fijada, x.AlSeguir != nil, x.AvisaEl.Unix())
+	fmt.Fprintf(&b, "|%v%v|%d", x.principal(), x.FalloHilo, x.RecordarEl.Unix())
 	if a != nil {
 		fmt.Fprintf(&b, "|%v%v%v", a.Posponer != nil, a.QuitarPosposicion != nil, a.Silenciar != nil)
 		fmt.Fprintf(&b, "|%v%v%v%v%v%v%v|%d|%d", a.Archivar != nil, a.Papelera != nil, a.Spam != nil,
@@ -166,14 +187,14 @@ func (x *Lector) claveBarra(estrecha bool) string {
 }
 
 // barraMovilInferior monta el muelle de pulgar del lector en móvil (`sytue-mail-mobile-dock`,
-// `< 768 px` / `md:hidden`): archivar, posponer, papelera, destacar y responder al alcance
-// del pulgar. Nil desde 768 px o en solo lectura.
+// `< 768 px` / `md:hidden`): archivar, posponer, papelera, destacar, «Más acciones» y
+// responder al alcance del pulgar. Nil desde 768 px o en solo lectura.
 func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
 	if !angosta || x.SoloLectura {
 		return nil
 	}
 	t, a, c := x.T, x.Acciones, x.Conversacion
-	objs := make([]fyne.CanvasObject, 0, 5)
+	objs := make([]fyne.CanvasObject, 0, 6)
 	if a != nil && a.Archivar != nil {
 		objs = append(objs, botonIconoDock(t.T("action.archive", nil), ArchivarD, "", false, func() { a.Archivar(c) }))
 	}
@@ -190,22 +211,46 @@ func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
 		}
 		objs = append(objs, botonIconoDock(rot, EstrellaD, tono, c.Destacada, func() { a.Destacar(c) }))
 	}
-	responder := botonCabecera(t.T("reader.reply", nil), ResponderD, ui.Primario, "", false, false, iconos.Ninguno,
-		func() { x.responder(Responder) })
+	if a != nil {
+		// La barra de arriba no se ve en el teléfono: sin este «⋯», ahí no había forma de
+		// reenviar, darse de baja, fijar ni crear una regla.
+		mas := ui.NuevoBoton(t.T("reader.moreActions", nil), nil).Con(ui.Fantasma, ui.TallaSM)
+		mas.Rotulo, mas.SoloIcono, mas.Icono, mas.TamIcono = mas.Texto, true, iconos.Puntos, TallaGlifoDock
+		mas.Ancho = tema.Espacio(11)
+		x.botonMas = mas
+		mas.AlPulsar = func() {
+			m := x.menuMas(x.elementosDelPulgar()...)
+			m.Arriba = true
+			m.Mostrar(mas)
+		}
+		objs = append(objs, mas)
+	}
+	responder := x.botonResponder(x.principal(), ui.Primario, false)
 	responder.Talla = ui.TallaMD // `px-4` con el glifo de 16 y `min-h-11` del muelle
 	objs = append(objs, responder)
 	return container.New(filaDock{hueco: tema.Espacio(1), derecha: len(objs) - 1}, objs...)
 }
 
+// botonResponder es «Responder» o «Responder a todos», según a quién conteste.
+func (x *Lector) botonResponder(modo Respuesta, v ui.Variante, soloGlifo bool) *ui.Boton {
+	clave, d := "reader.reply", ResponderD
+	if modo == ResponderATodos {
+		clave, d = "reader.replyAll", ResponderTodosD
+	}
+	return botonCabecera(x.T.T(clave, nil), d, v, "", false, soloGlifo, iconos.Ninguno, func() { x.responder(modo) })
+}
+
 // barra monta la fila de botones de la cabecera.
 func (x *Lector) barra(estrecha bool) *fyne.Container {
 	t := x.T
+	principal, otra := x.principal(), ResponderATodos
+	if principal == ResponderATodos {
+		otra = Responder
+	}
 	objs := []fyne.CanvasObject{
-		// «Responder» conserva el rótulo también en el móvil: es la acción del lector.
-		botonCabecera(t.T("reader.reply", nil), ResponderD, ui.Primario, "", false, false, iconos.Ninguno,
-			func() { x.responder(Responder) }),
-		botonCabecera(t.T("reader.replyAll", nil), ResponderTodosD, ui.Secundario, "", false, estrecha, iconos.Ninguno,
-			func() { x.responder(ResponderATodos) }),
+		// El principal conserva el rótulo también en el móvil: es la acción del lector.
+		x.botonResponder(principal, ui.Primario, false),
+		x.botonResponder(otra, ui.Secundario, estrecha),
 		botonCabecera(t.T("reader.forward", nil), ReenviarD, ui.Secundario, "", false, estrecha, iconos.Ninguno,
 			func() { x.responder(Reenviar) }),
 	}
@@ -232,6 +277,9 @@ func (x *Lector) barra(estrecha bool) *fyne.Container {
 	}
 	if !x.SoloLectura && x.Acciones != nil {
 		objs = append(objs, x.grupoTriaje(estrecha))
+	}
+	if x.SoloLectura {
+		objs = append(objs, container.New(ui.Flujo{}, x.botonLectura()))
 	}
 	return container.New(ui.Flujo{Hueco: HuecoBarraLector, UltimoADerecha: true}, objs...)
 }
@@ -293,6 +341,7 @@ func (x *Lector) grupoTriaje(estrecha bool) *fyne.Container {
 	mas := ui.NuevoBoton(t.T("reader.moreActions", nil), nil).Con(ui.Fantasma, ui.TallaSM)
 	mas.Rotulo, mas.SoloIcono, mas.Icono, mas.TamIcono = mas.Texto, true, iconos.Puntos, 16
 	mas.AlPulsar = func() { x.menuMas().Mostrar(mas) }
+	x.botonMas = mas
 	objs = append(objs, mas)
 	x.botonEtiquetar, x.botonMover = nil, nil
 	// En el teléfono (`max-sm:`) el triaje va sin hueco —cada diana ya mide 44 y el
@@ -377,33 +426,54 @@ func (x *Lector) elementoBloquear() (*ui.ElementoMenu, bool) {
 		func() { a.Bloquear(x.Conversacion) }), true
 }
 
-// menuMas es «Más acciones»: marcar como no leído, crear una regla, spam y el borrado
-// definitivo, en ese orden.
-func (x *Lector) menuMas() *ui.Menu {
+// elementosDelPulgar es lo que en el teléfono solo cabe en «Más acciones»: lo que en
+// escritorio tiene botón en la barra, con las mismas condiciones que allí.
+func (x *Lector) elementosDelPulgar() []fyne.CanvasObject {
 	t, a := x.T, x.Acciones
-	els := []fyne.CanvasObject{
-		// Es el mismo conmutador que el de la fila (`onMarkUnread={handleToggleSeen}`):
-		// un hilo abierto ya está leído, así que lo deja sin leer y lo cierra.
-		elementoGlifo(t.T("action.markUnread", nil), SinLeerD, false, func() {
-			if a.Leido != nil {
-				a.Leido(x.Conversacion)
-			}
-		}),
+	var els []fyne.CanvasObject
+	// El muelle lleva la principal; aquí, la otra.
+	if x.principal() == ResponderATodos {
+		els = append(els, elementoGlifo(t.T("reader.reply", nil), ResponderD, false, func() { x.responder(Responder) }))
+	} else {
+		els = append(els, elementoGlifo(t.T("reader.replyAll", nil), ResponderTodosD, false, func() { x.responder(ResponderATodos) }))
 	}
-	if x.AlCompartirEnRooms != nil {
-		els = append(els, elementoGlifo(t.T("reader.shareToRooms", nil), ReenviarD, false, func() {
+	// Su menú se abre donde estaba este, como una hoja.
+	if a.Etiquetar != nil && !esExterno(x.Conversacion.Ultimo.ID) {
+		els = append(els, elementoGlifo(t.T("action.label", nil), EtiquetaD, false,
+			func() { x.abrirHoja(x.menuEtiquetas(), nil) }))
+	}
+	if a.Mover != nil && len(a.Destinos) > 0 {
+		els = append(els, elementoGlifo(t.T("reader.moveToFolder", nil), CarpetaD, false,
+			func() { m := x.menuMover(); x.abrirHoja(m.Menu, m) }))
+	}
+	if a.NoSpam != nil {
+		els = append(els, elementoGlifo(t.T("action.notSpam", nil), SpamD, false,
+			func() { a.NoSpam(x.Conversacion) }))
+	}
+	if x.AlCrearEvento != nil && !x.CreandoEvento {
+		evento := ui.NuevoElementoMenu(t.T("reader.createEvent", nil), iconos.Mas, func() {
 			if len(x.Conversacion.Mensajes) > 0 {
-				x.AlCompartirEnRooms(x.Conversacion.Mensajes[0])
+				x.AlCrearEvento(x.Conversacion.Mensajes[0])
+			}
+		})
+		evento.TamIcono = TallaGlifoLector
+		els = append(els, evento)
+	}
+	els = append(els, elementoGlifo(t.T("reader.forward", nil), ReenviarD, false, func() { x.responder(Reenviar) }))
+	if x.Baja && !x.DandoDeBaja && x.AlDarseDeBaja != nil {
+		els = append(els, elementoGlifo(t.T("reader.unsubscribe", nil), BajaD, false, func() {
+			if len(x.Conversacion.Mensajes) > 0 {
+				x.AlDarseDeBaja(x.Conversacion.Mensajes[0])
 			}
 		}))
 	}
-	if a.CrearRegla != nil && !esExterno(x.Conversacion.Ultimo.ID) {
-		els = append(els, elementoGlifo(t.T("reader.createRule", nil), CarpetaD, false,
-			func() { a.CrearRegla(x.Conversacion) }))
-	}
-	if e, hay := x.elementoCopiarDireccion(); hay {
-		els = append(els, e)
-	}
+	return els
+}
+
+// elementosDelRemitente son «Buscar correos de esta persona» y su ficha de Contactos.
+func (x *Lector) elementosDelRemitente() []fyne.CanvasObject {
+	t, a := x.T, x.Acciones
+	var els []fyne.CanvasObject
 	// La búsqueda es la del servicio de Sytue: lo de una cuenta externa no está en ella,
 	// y ofrecerlo daría «sin resultados» por respuesta.
 	if remitente := remitenteDe(x.Conversacion); a.BuscarRemitente != nil && remitente != "" &&
@@ -413,6 +483,7 @@ func (x *Lector) menuMas() *ui.Menu {
 		e.TamIcono = TallaGlifoLector
 		els = append(els, e)
 	}
+	els = append(els, x.elementosDeImportante()...)
 	// Ni en Spam, ni a un no-reply, ni a uno mismo (OfrecerContacto, libreta.go).
 	if remitente := remitenteDe(x.Conversacion); a.FichaDe != nil && remitente != "" {
 		if id, ofrecer := a.FichaDe(remitente); ofrecer && id != "" && a.VerEnContactos != nil {
@@ -428,6 +499,51 @@ func (x *Lector) menuMas() *ui.Menu {
 			els = append(els, e)
 		}
 	}
+	return els
+}
+
+// menuMas es «Más acciones»: marcar como no leído, fijar, avisar si no responden, crear una
+// regla, spam y el borrado definitivo, en ese orden. `antes` va por delante.
+func (x *Lector) menuMas(antes ...fyne.CanvasObject) *ui.Menu {
+	t, a := x.T, x.Acciones
+	els := append(slices.Clone(antes),
+		// Es el mismo conmutador que el de la fila (`onMarkUnread={handleToggleSeen}`):
+		// un hilo abierto ya está leído, así que lo deja sin leer y lo cierra.
+		elementoGlifo(t.T("action.markUnread", nil), SinLeerD, false, func() {
+			if a.Leido != nil {
+				a.Leido(x.Conversacion)
+			}
+		}),
+	)
+	els = append(els, x.elementosDeLectura()...)
+	if x.AlFijar != nil {
+		clave := "action.pin"
+		if x.Fijada {
+			clave = "action.unpin"
+		}
+		els = append(els, elementoGlifo(t.T(clave, nil), ChinchetaD, false, x.AlFijar))
+	}
+	if x.AlSeguir != nil {
+		els = append(els, elementoGlifo(t.T("followUp.action", nil), RelojD, false, x.AlSeguir))
+	}
+	if e := x.elementoRecordar(); e != nil {
+		els = append(els, e)
+	}
+	if x.AlCompartirEnRooms != nil {
+		els = append(els, elementoGlifo(t.T("reader.shareToRooms", nil), ReenviarD, false, func() {
+			if len(x.Conversacion.Mensajes) > 0 {
+				x.AlCompartirEnRooms(x.Conversacion.Mensajes[0])
+			}
+		}))
+	}
+	if a.CrearRegla != nil && !esExterno(x.Conversacion.Ultimo.ID) {
+		els = append(els, elementoGlifo(t.T("reader.createRule", nil), CarpetaD, false,
+			func() { a.CrearRegla(x.Conversacion) }))
+	}
+	if e, hay := x.elementoCopiarDireccion(); hay {
+		els = append(els, e)
+	}
+	els = append(els, x.elementosDelRemitente()...)
 	// «Bloquear a …» va junto a «Marcar como spam», que es su pariente: esto además
 	// manda a Spam lo que esa dirección escriba después.
 	if e, hay := x.elementoBloquear(); hay {
@@ -480,9 +596,10 @@ func (x *Lector) menuEtiquetas() *ui.Menu {
 	}
 	if len(els) == 0 {
 		// «No tienes etiquetas todavía.»: un párrafo, no una acción.
-		els = append(els, container.New(ui.Margen{
-			Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(2), Abj: tema.Espacio(2),
-		}, ui.NuevoRotulo(t.T("reader.noLabelsYet", nil), tema.TextoSM, ui.Normal, "text-subtle")))
+		els = append(els, notaDeMenu(t.T("reader.noLabelsYet", nil)))
+	}
+	if x.AlCrearEtiqueta != nil {
+		els = append(els, elementoCrearEtiqueta(t, x.AlCrearEtiqueta))
 	}
 	m := ui.NuevoMenu(els...)
 	m.Rotulo = t.T("reader.labelConversation", nil)
@@ -493,16 +610,30 @@ func (x *Lector) menuEtiquetas() *ui.Menu {
 const puntoMenu float32 = 2.5 * 0.25 * tema.Rem
 
 // menuMover es «Mover a otra carpeta»: las carpetas destino con el glifo de carpeta.
-func (x *Lector) menuMover() *ui.Menu {
-	t, a := x.T, x.Acciones
-	els := make([]fyne.CanvasObject, 0, len(a.Destinos))
-	for _, c := range a.Destinos {
-		els = append(els, elementoGlifo(RotuloCarpeta(t, c.Nombre, c.Rol), CarpetaD, false,
-			func() { a.Mover(x.Conversacion, c) }))
+func (x *Lector) menuMover() *menuCarpetas {
+	a := x.Acciones
+	return menuDeCarpetas(x.T, x.T.T("reader.moveToFolder", nil), a.Destinos,
+		func(c Carpeta) { a.Mover(x.Conversacion, c) })
+}
+
+// elementoCrearEtiqueta es el final del menú de etiquetas, el del lector y el del lote.
+func elementoCrearEtiqueta(t *i18n.Translator, crear func()) *ui.ElementoMenu {
+	e := ui.NuevoElementoMenu(t.T("labels.emptyAction", nil), iconos.Mas, crear)
+	e.TamIcono = TallaGlifoLector
+	return e
+}
+
+// abrirHoja abre un menú donde estaba «Más acciones», que en el teléfono es una hoja.
+func (x *Lector) abrirHoja(m *ui.Menu, carpetas *menuCarpetas) {
+	if x.botonMas == nil || fyne.CurrentApp().Driver().CanvasForObject(x.botonMas) == nil {
+		return
 	}
-	m := ui.NuevoMenu(els...)
-	m.Rotulo = t.T("reader.moveToFolder", nil)
-	return m
+	m.Arriba = true
+	if carpetas != nil {
+		carpetas.Mostrar(x.botonMas)
+		return
+	}
+	m.Mostrar(x.botonMas)
 }
 
 // chips monta la fila de etiquetas del hilo. Nil si no lleva ninguna.

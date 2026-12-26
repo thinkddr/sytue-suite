@@ -7,6 +7,7 @@ package bases
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -64,7 +65,9 @@ func (p *Pantalla) ajustarCrear() {
 	p.crear.Refresh()
 }
 
-// crearBase crea la base con el nombre escrito y la abre.
+// crearBase crea la base con el nombre escrito y, si se ha elegido una, su plantilla; y la
+// abre. Una plantilla son varias peticiones: si una falla, la base está creada pero le
+// falta algo, y eso se dice en vez de abrirla como si nada.
 func (p *Pantalla) crearBase() {
 	nombre := strings.TrimSpace(p.nombre.Texto())
 	if nombre == "" || p.creando || p.svc == nil {
@@ -72,12 +75,25 @@ func (p *Pantalla) crearBase() {
 	}
 	p.creando, p.Fallo = true, ""
 	p.ajustarCrear()
+	tablas := p.tablasDePlantilla(p.plantilla)
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
-		defer cancelar()
 		b, err := p.svc.CreateBase(ctx, nombre)
+		cancelar()
+		var aMedias error
+		if err == nil {
+			aMedias = p.crearPlantilla(b.ID, tablas)
+		}
 		enHilo(func() {
 			p.creando = false
+			if aMedias != nil {
+				p.nombre.PonerTexto("")
+				p.ajustarCrear()
+				p.cargarLista()
+				p.Fallo = p.t("template.partial", i18n.Vars{"name": nombre}) + " " + p.mensajeDeError(aMedias)
+				p.Repintar()
+				return
+			}
 			if err != nil {
 				p.Fallo = p.mensajeDeError(err)
 				p.ajustarCrear()
@@ -85,6 +101,7 @@ func (p *Pantalla) crearBase() {
 				return
 			}
 			p.nombre.PonerTexto("")
+			p.plantilla = ""
 			p.ajustarCrear()
 			p.Abrir(b.ID)
 		})
@@ -105,11 +122,26 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 	filete := ui.NuevoLiso("border-subtle")
 	filete.Minimo = fyne.NewSize(0, tema.Borde)
 	campoAlta := ui.GrupoCampo(p.t("bases.newName"), false, p.nombre, "", "")
+	rotulos := append(make([]string, 0, 1+len(plantillas)), p.t("template.none"))
+	for _, x := range plantillas {
+		rotulos = append(rotulos, p.t(claveDePlantilla[x]))
+	}
+	selector := ui.NuevoSelector(rotulos, func(i int) {
+		p.plantilla = ""
+		if i > 0 {
+			p.plantilla = plantillas[i-1]
+		}
+	})
+	selector.Rotulo, selector.Elegida = p.t("template.label"), slices.Index(plantillas, p.plantilla)+1
+	campoPlantilla := ui.GrupoCampo(p.t("template.label"), false, selector, "", "")
 	var alta fyne.CanvasObject
 	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
-		alta = container.New(ui.Columna{Hueco: tema.Espacio(3)}, campoAlta, container.New(ui.Fila{}, p.crear))
+		alta = container.New(ui.Columna{Hueco: tema.Espacio(3)}, campoAlta, campoPlantilla, container.New(ui.Fila{}, p.crear))
 	} else {
-		alta = container.New(extremos{Hueco: tema.Espacio(3)}, campoAlta, p.crear)
+		for _, r := range rotulos { // `w-auto`: lo que mide su opción más larga
+			selector.Ancho = max(selector.Ancho, ui.Medir(r, tema.TextoBase, ui.Normal).Width+3.5*tema.Rem)
+		}
+		alta = container.New(extremos{Hueco: tema.Espacio(3)}, campoAlta, campoPlantilla, p.crear)
 	}
 	hijos := []fyne.CanvasObject{
 		ui.NuevoRotulo(p.t("bases.title"), tema.Texto2XL, ui.SemiNegrita, "text"),
@@ -134,15 +166,16 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 		var bloque []fyne.CanvasObject
 		q := strings.TrimSpace(p.buscar.Texto())
 		if len(p.Lista) > 1 || p.buscar.Texto() != "" {
-			bloque = append(bloque, p.buscar)
+			bloque = append(bloque, p.buscadorYOrden())
 		}
-		vistas := filtrarBases(p.Lista, q)
+		g := p.recuerdosGenerales()
+		vistas := ordenarBases(filtrarBases(p.Lista, q), g.Favoritas, g.Orden)
 		if len(vistas) == 0 && q != "" {
 			bloque = append(bloque, ui.NuevoParrafo(p.t("bases.noMatches", i18n.Vars{"q": q}), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoContenido()))
 		}
 		filas := make([]fyne.CanvasObject, 0, len(vistas))
 		for _, b := range vistas {
-			filas = append(filas, p.tarjeta(b))
+			filas = append(filas, container.New(conFavorita{}, p.tarjeta(b), p.botonFavorita(b)))
 		}
 		if len(filas) > 0 {
 			bloque = append(bloque, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
@@ -153,6 +186,62 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 	}
 	return container.New(acotado{Max: anchoLista, Margen: p.margenPagina()},
 		container.New(ui.Columna{Hueco: tema.Espacio(6)}, hijos...))
+}
+
+// buscadorYOrden es la búsqueda de la lista y, a su lado, cómo se ordena: lo último
+// cambiado primero o por nombre. Las favoritas van siempre delante.
+func (p *Pantalla) buscadorYOrden() fyne.CanvasObject {
+	g := p.recuerdosGenerales()
+	ordenes := []string{ordenFecha, ordenNombre}
+	rotulos := []string{p.t("bases.order.date"), p.t("bases.order.name")}
+	orden := ui.NuevoSelector(rotulos, func(i int) {
+		g.Orden = ordenes[i]
+		p.guardarGenerales()
+		p.Repintar()
+	})
+	orden.Rotulo, orden.Elegida = p.t("bases.order"), slices.Index(ordenes, g.Orden)
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
+		return container.New(ui.Columna{Hueco: tema.Espacio(2)}, p.buscar, orden)
+	}
+	for _, r := range rotulos {
+		orden.Ancho = max(orden.Ancho, ui.Medir(r, tema.TextoBase, ui.Normal).Width+3.5*tema.Rem)
+	}
+	return container.New(extremos{Hueco: tema.Espacio(2), Centro: true}, p.buscar, orden)
+}
+
+// botonFavorita es el corazón de una base: relleno si es favorita. Va al lado de la
+// tarjeta y no dentro, para que el teclado llegue a los dos.
+func (p *Pantalla) botonFavorita(b api.BasesBase) *ui.BotonIcono {
+	g := p.recuerdosGenerales()
+	x := ui.NuevoBotonIcono(iconos.Corazon, p.t("bases.favorite", i18n.Vars{"name": b.Name}), func() {
+		g.Favoritas = alternarEn(g.Favoritas, b.ID)
+		p.guardarGenerales()
+		p.Repintar()
+	})
+	x.Lado = ladoFavorita()
+	x.Pulsado = slices.Contains(g.Favoritas, b.ID)
+	return x
+}
+
+// ladoFavorita es el lado del corazón: 44 donde se pulsa con el dedo.
+func ladoFavorita() float32 { return ui.SueloTactil(ui.LadoIconoLG) }
+
+// conFavorita pone el corazón al final de la tarjeta, encima de su margen.
+type conFavorita struct{}
+
+func (conFavorita) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
+
+// AltoCon es el de la tarjeta: lo pregunta la columna que la coloca.
+func (conFavorita) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return ui.AltoA(objs[0], ancho)
+}
+
+func (conFavorita) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	lado := ladoFavorita()
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
+	objs[1].Move(fyne.NewPos(t.Width-lado-tema.Espacio(2), (t.Height-lado)/2))
+	objs[1].Resize(fyne.NewSquareSize(lado))
 }
 
 // enUnParrafo es la descripción como la reparte un `<span>` de la web: los saltos de
@@ -210,8 +299,10 @@ var (
 // 2026-11-29: 78 de alto sin descripción, 100 con una línea y 118 con dos.
 var (
 	margenTarjeta = tema.Borde + tema.Espacio(4)
-	huecoTarjeta  = tema.Espacio(3)
-	huecoLineas   = tema.Espacio(1)
+	// margenFavorita es el `pe-14` que deja sitio al corazón al final de la tarjeta.
+	margenFavorita = tema.Borde + tema.Espacio(14)
+	huecoTarjeta   = tema.Espacio(3)
+	huecoLineas    = tema.Espacio(1)
 )
 
 // lineasDescripcion es el `line-clamp-2` de la descripción.
@@ -224,13 +315,13 @@ var (
 )
 
 func (x *tarjetaBase) MinSize() fyne.Size {
-	ancho := ladoIconoBase + huecoTarjeta + ui.MedidaInsignia(x.Rol).Width + 2*margenTarjeta + huecoTarjeta
+	ancho := ladoIconoBase + huecoTarjeta + ui.MedidaInsignia(x.Rol).Width + margenTarjeta + margenFavorita + huecoTarjeta
 	return fyne.NewSize(ancho, x.altoA(x.Size().Width))
 }
 
 // anchoTexto es lo que queda para las líneas en una tarjeta de ese ancho.
 func (x *tarjetaBase) anchoTexto(ancho float32) float32 {
-	return max(ancho-2*margenTarjeta-ladoIconoBase-2*huecoTarjeta-ui.MedidaInsignia(x.Rol).Width, 0)
+	return max(ancho-margenTarjeta-margenFavorita-ladoIconoBase-2*huecoTarjeta-ui.MedidaInsignia(x.Rol).Width, 0)
 }
 
 // parrafoDescripcion es la descripción como la reparte la tarjeta: la misma cuenta
@@ -239,6 +330,22 @@ func (x *tarjetaBase) parrafoDescripcion(tinta color.NRGBA) *ui.Parrafo {
 	p := ui.NuevoParrafoConTinta(x.Descripcion, tema.TextoSM, ui.Normal, tinta).Recortado(lineasDescripcion)
 	p.PartirPalabras = true
 	return p
+}
+
+// parrafoDetalle es la fecha y la organización, repartidas y sin tope: en la web el detalle no
+// lleva `truncate`, y en un teléfono con «…» se perdía justo de qué organización es la base.
+func (x *tarjetaBase) parrafoDetalle(tinta color.NRGBA) *ui.Parrafo {
+	p := ui.NuevoParrafoConTinta(x.Detalle, tema.TextoSM, ui.Normal, tinta)
+	p.PartirPalabras = true
+	return p
+}
+
+// lineasDetalle son las líneas del detalle a ese ancho de tarjeta; una mientras no se sabe.
+func (x *tarjetaBase) lineasDetalle(ancho float32) int {
+	if ancho <= 0 {
+		return 1
+	}
+	return max(len(ui.LineasDe(x.parrafoDetalle(color.NRGBA{}), x.anchoTexto(ancho))), 1)
 }
 
 // lineasDe son las líneas que ocupa la descripción a ese ancho de tarjeta. Sin ancho
@@ -262,7 +369,7 @@ func (x *tarjetaBase) AltoPara(ancho float32) float32 { return x.altoA(ancho) }
 // altoTexto es lo que ocupan las líneas de texto a ese ancho: nombre, descripción si la
 // hay y detalle, con su `gap-1`.
 func (x *tarjetaBase) altoTexto(ancho float32) float32 {
-	alto := tema.TextoRaiz.Linea + huecoLineas + tema.TextoSM.Linea
+	alto := tema.TextoRaiz.Linea + huecoLineas + float32(x.lineasDetalle(ancho))*tema.TextoSM.Linea
 	if n := x.lineasDe(ancho); n > 0 {
 		alto += float32(n)*tema.TextoSM.Linea + huecoLineas
 	}
@@ -317,7 +424,7 @@ func (x *tarjetaBase) CreateRenderer() fyne.WidgetRenderer {
 		aro:      ui.NuevoAro(tema.RadioLG, ui.ConHueco, v),
 		caja:     ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
 		nombre:   ui.Texto(x.Nombre, tema.TextoRaiz, ui.SemiNegrita, tema.Color("text", v)),
-		detalle:  ui.Texto(x.Detalle, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
+		detalle:  x.parrafoDetalle(tema.Color("text-muted", v)),
 		descr:    x.parrafoDescripcion(tema.Color("text-muted", v)),
 		insignia: ui.NuevaInsignia(x.Rol, x.Tono),
 		icono:    canvas.NewRectangle(color.Transparent),
@@ -333,15 +440,15 @@ func (x *tarjetaBase) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type tarjetaRenderer struct {
-	x               *tarjetaBase
-	aro             *ui.Aro
-	caja            *ui.Caja
-	nombre, detalle *canvas.Text
-	descr           *ui.Parrafo
-	insignia        *ui.Insignia
-	icono           *canvas.Rectangle
-	glifo           *iconos.Dibujo
-	objetos         []fyne.CanvasObject
+	x              *tarjetaBase
+	aro            *ui.Aro
+	caja           *ui.Caja
+	nombre         *canvas.Text
+	descr, detalle *ui.Parrafo
+	insignia       *ui.Insignia
+	icono          *canvas.Rectangle
+	glifo          *iconos.Dibujo
+	objetos        []fyne.CanvasObject
 }
 
 func (r *tarjetaRenderer) Destroy()                     {}
@@ -353,7 +460,7 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	ins := ui.MedidaInsignia(r.x.Rol)
 	r.insignia.Resize(ins)
-	r.insignia.Move(fyne.NewPos(t.Width-margenTarjeta-ins.Width, (t.Height-ins.Height)/2))
+	r.insignia.Move(fyne.NewPos(t.Width-margenFavorita-ins.Width, (t.Height-ins.Height)/2))
 	yIcono := (t.Height - ladoIconoBase) / 2
 	r.icono.Move(fyne.NewPos(margenTarjeta, yIcono))
 	r.icono.Resize(fyne.NewSquareSize(ladoIconoBase))
@@ -361,7 +468,6 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	xTexto := margenTarjeta + ladoIconoBase + huecoTarjeta
 	cabe := r.x.anchoTexto(t.Width)
 	ui.Truncar(r.nombre, r.x.Nombre, tema.TextoRaiz, ui.SemiNegrita, cabe)
-	ui.Truncar(r.detalle, r.x.Detalle, tema.TextoSM, ui.Normal, cabe)
 	y := (t.Height - r.x.altoTexto(t.Width)) / 2
 	ui.ColocarTexto(r.nombre, tema.TextoRaiz, xTexto, y)
 	y += tema.TextoRaiz.Linea + huecoLineas
@@ -376,7 +482,10 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 		r.descr.Refresh()
 		y += m.Height + huecoLineas
 	}
-	ui.ColocarTexto(r.detalle, tema.TextoSM, xTexto, y)
+	r.detalle.Texto = r.x.Detalle
+	r.detalle.Move(fyne.NewPos(xTexto, y))
+	r.detalle.Resize(ui.MedidaParrafo(r.detalle, cabe))
+	r.detalle.Refresh()
 }
 
 func (r *tarjetaRenderer) Refresh() {
@@ -385,7 +494,7 @@ func (r *tarjetaRenderer) Refresh() {
 	r.icono.FillColor = relleno
 	r.glifo.TenirCon(tinta)
 	r.nombre.Color = tema.Color("text", v)
-	r.detalle.Color = tema.Color("text-muted", v)
+	r.detalle.Tinta = tema.Color("text-muted", v)
 	r.descr.Tinta = tema.Color("text-muted", v)
 	r.insignia.Refresh()
 	fondo := "surface"

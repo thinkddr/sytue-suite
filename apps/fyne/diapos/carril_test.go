@@ -194,3 +194,35 @@ func TestElCronometroDelModeradorEsElDeLaWeb(t *testing.T) {
 		}
 	}
 }
+
+// TestLaMiniaturaQueNoEsLaActivaLlevaSuBorde: la web pinta `0 0 0 1px var(--sytue-border)`
+// en las que no son la activa, y el anillo de 2 px de acento en la activa. Sin el de 1 px,
+// una diapositiva blanca sobre el carril blanco no se veía: quedaban el asa y el número
+// flotando sobre nada.
+//
+// Visto en ROJO el 2026-12-22: blanco puro un píxel por fuera de la miniatura.
+func TestLaMiniaturaQueNoEsLaActivaLlevaSuBorde(t *testing.T) {
+	tema.Elegir("claro")
+	t.Cleanup(func() { tema.Elegir("") })
+	m := leeModelo(t)
+	borde := tema.Color("border", tema.Claro)
+	for _, activa := range []bool{false, true} {
+		mini := NuevaMiniatura(m, 0, nil)
+		mini.Activa = activa
+		tam := MedidaMiniatura(m)
+		mini.Resize(tam)
+		mini.Move(fyne.NewPos(4, 4))
+		img := pinta(t, tam.Width+8, tam.Height+8, mini)
+		// Un píxel por fuera del canto izquierdo, a media altura.
+		x, y := int((4-0.5)*escala), int((4+tam.Height/2)*escala)
+		cr, cg, cb, _ := img.At(x, y).RGBA()
+		dif := func(a uint32, b uint8) int { return max(int(a>>8)-int(b), int(b)-int(a>>8)) }
+		esBorde := dif(cr, borde.R)+dif(cg, borde.G)+dif(cb, borde.B) <= 6
+		if !activa && !esBorde {
+			t.Errorf("la que no es activa pinta (%d,%d,%d) por fuera; la web, el borde %v", cr>>8, cg>>8, cb>>8, borde)
+		}
+		if activa && esBorde {
+			t.Error("la activa pinta el borde de 1 px: el anillo de acento lo sustituye")
+		}
+	}
+}

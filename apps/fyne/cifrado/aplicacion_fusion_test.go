@@ -26,17 +26,17 @@ func fusionEnCurso() error {
 // «Reintentar» a mano y sin «Vaciar», que no arregla nada que no esté roto.
 func comoFusion(t *testing.T, o any) {
 	t.Helper()
-	vacio, ok := o.(*ui.Vacio)
+	aviso, ok := o.(*ui.Desbloqueo)
 	if !ok {
 		t.Fatalf("la app no enseña un aviso: %T", o)
 	}
-	if vacio.Titulo != "vault.releaseMerging" || vacio.Tono == ui.VacioError || vacio.Descripcion != "" {
-		t.Fatalf("la fusión sale como un fallo: título %q, tono %v, código %q", vacio.Titulo, vacio.Tono, vacio.Descripcion)
+	if aviso.Descripcion != "vault.releaseMerging" || aviso.Estado != ui.DesbloqueoEspera || aviso.Codigo != "" {
+		t.Fatalf("la fusión sale como un fallo: dice %q, estado %v, código %q", aviso.Descripcion, aviso.Estado, aviso.Codigo)
 	}
-	if boton, ok := vacio.Accion.(*ui.Boton); !ok || boton.Texto != "action.retry" {
+	if boton, ok := aviso.Acciones[0].(*ui.Boton); !ok || boton.Texto != "action.retry" {
 		t.Fatal("la fusión no deja reintentar cuando acabe")
 	}
-	if vacio.AccionSecundaria != nil {
+	if aviso.Discreta != nil {
 		t.Fatal("la fusión ofrece vaciar")
 	}
 }

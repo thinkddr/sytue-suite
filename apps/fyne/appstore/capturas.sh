@@ -10,7 +10,7 @@
 #   capturas.sh --seleccion <clase> <app>  imprime solo la selección para el CI
 #
 # No cambia ni un píxel: el recorrido ya escribe PNG RGB sin alfa (la ventana es opaca) a
-# la medida exacta, y appstore-publicar.py --seco es rojo si no. Si hay ImageMagick, solo
+# la medida exacta, y `go run ./tools/appstore-publicar --seco` es rojo si no. Si hay ImageMagick, solo
 # los vuelve a comprimir sin pérdida (de 33 a 24 MB las 138 del 2026-10-12).
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"

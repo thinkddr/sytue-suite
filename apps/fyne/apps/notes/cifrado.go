@@ -196,6 +196,20 @@ func (p *Pantalla) olvidarClaveActiva() {
 	p.clave = nil
 }
 
+// tarjetaBloqueado es lo que enseña un cuaderno cerrado en lugar de sus notas: la pantalla de
+// desbloqueo de la suite, con el nombre del cuaderno. Una lista de «Bloqueado» repetido tantas
+// veces como notas haya no dice nada ni ofrece abrirlas.
+func (p *Pantalla) tarjetaBloqueado() *ui.Desbloqueo {
+	if p.puerta == nil || p.puertaDe != p.activo.ID {
+		abrir := ui.NuevoBoton(p.tr.T("crypto.unlock", nil), p.desbloquear).Con(ui.Primario, ui.TallaLG)
+		p.puerta = ui.NuevoDesbloqueo(ui.DesbloqueoCerrado, "", p.tr.T("crypto.unlockHint", nil)).Con(abrir)
+		p.puerta.Titulo, p.puerta.Nota = p.tr.T("crypto.locked", nil), p.tr.T("vault.gateNote", nil)
+		p.puertaDe = p.activo.ID
+	}
+	p.puerta.Marca = p.activo.Titulo
+	return p.puerta
+}
+
 // bloquear olvida la clave y vuelve a cerrar lo descifrado.
 func (p *Pantalla) bloquear() {
 	p.cancelarMigracion()
@@ -224,7 +238,6 @@ func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func
 		return
 	}
 	t := p.tr.T
-	v := p.variante()
 	titulo, pista, accion := t("crypto.unlock", nil), t("crypto.unlockHint", nil), t("crypto.unlock", nil)
 	if crear {
 		titulo, pista, accion = t("crypto.title", nil), t("crypto.hint", nil), t("crypto.enable", nil)
@@ -239,15 +252,24 @@ func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func
 	// Una `Columna` y no un `Stack`: pasa el ancho a la pista al medir (`ui.AltoA`) y la
 	// pista parte de línea al ancho de verdad. A 352 fijos se cortaba en el teléfono.
 	cuerpo := container.New(ui.Columna{})
+	// Una contraseña larga y a ciegas se escribe mal: se puede enseñar, y si no es la buena
+	// se queda escrita para corregirla.
+	ver := ui.NuevaCasilla(t("vault.gateShow", nil), func(si bool) {
+		for _, e := range []*ui.Entrada{pass, repite} {
+			e.Contrasena(!si)
+			e.Refresh()
+		}
+	})
 	var d *ui.Dialogo
 	pintar := func(err string) {
 		piezas := []fyne.CanvasObject{
-			ui.NuevoParrafo(pista, tema.TextoBase, ui.Normal, "text-muted", v),
+			ui.CabeceraDesbloqueo(ui.DesbloqueoCerrado, pista),
 			ui.GrupoCampo(t("crypto.passphrase", nil), false, pass, "", err),
 		}
 		if crear {
 			piezas = append(piezas, ui.GrupoCampo(t("crypto.passphraseRepeat", nil), false, repite, "", ""))
 		}
+		piezas = append(piezas, ver)
 		if extra != nil {
 			piezas = append(piezas, extra)
 		}

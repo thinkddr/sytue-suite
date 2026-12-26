@@ -56,6 +56,8 @@ function staleIn(
  */
 export function useExternalAccounts(): {
   summary: ExternalMailAccountSummary[];
+  /** A summary has arrived at least once: an empty one means no accounts, not «not yet». */
+  loaded: boolean;
   error: boolean;
   retry: () => void;
   /** The dialog's list, each time it loads. */
@@ -67,6 +69,7 @@ export function useExternalAccounts(): {
   settle: () => void;
 } {
   const [summary, setSummary] = useState<ExternalMailAccountSummary[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // The summary painted, for `update` to compare without waiting for a render.
@@ -93,6 +96,7 @@ export function useExternalAccounts(): {
         // An account the dialog removed while this load was out does not come back.
         const ids = pending && new Set(pending.map((item) => item.instance_id));
         put(ids ? result.items.filter((item) => ids.has(item.instance_id)) : result.items);
+        setLoaded(true);
         if (pending && staleIn(result.items, pending)) setAttempt((n) => n + 1);
       })
       .catch(() => {
@@ -107,6 +111,7 @@ export function useExternalAccounts(): {
   }, [attempt]);
   return {
     summary,
+    loaded,
     error,
     retry: () => setAttempt((n) => n + 1),
     update: (items) => {

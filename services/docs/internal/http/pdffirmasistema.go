@@ -130,6 +130,13 @@ func (h *Handler) pdfFirmaPreparar(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, errorDeDominio(err))
 		return
 	}
+	// Se dice antes de pedir el PIN: sin autoridad, la firma no se podría completar.
+	if p.ExigeSello && h.sello.URL == "" {
+		httpx.Fail(w, r, errorDeDominio(&domain.SemillaIncumplida{
+			Que: domain.SemillaSello, Detalle: "pide sello de tiempo y no hay autoridad de sellado configurada",
+		}))
+		return
+	}
 
 	huella := sha256.Sum256(p.PDF)
 	var certs []byte
@@ -140,6 +147,7 @@ func (h *Handler) pdfFirmaPreparar(w http.ResponseWriter, r *http.Request) {
 	id, err := h.firmas.GuardarFirmaPreparada(r.Context(), store.FirmaPreparada{
 		Sujeto: quien.Sub, Caduca: caduca, Huella: huella[:],
 		HuecoInicio: p.Inicio, HuecoFin: p.Fin, Atributos: p.PorFirmar, Certificados: certs,
+		ExigeSello: p.ExigeSello,
 	}, maxFirmasAbiertas)
 	if errors.Is(err, store.ErrDemasiadasFirmas) {
 		httpx.Fail(w, r, httpx.NewError(http.StatusTooManyRequests, "pdf_signature_too_many",
@@ -244,6 +252,7 @@ func (h *Handler) pdfFirmaCompletar(w http.ResponseWriter, r *http.Request) {
 
 	firmado, sellado, err := domain.CompletarFirmaPDF(domain.FirmaPreparada{
 		PDF: preparado, Inicio: f.HuecoInicio, Fin: f.HuecoFin, PorFirmar: f.Atributos,
+		ExigeSello: f.ExigeSello,
 	}, cadena, firma, sello)
 	switch {
 	case errors.Is(err, domain.ErrSelloNoDisponible):

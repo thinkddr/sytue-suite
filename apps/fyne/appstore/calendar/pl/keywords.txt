@@ -1,1 +1,1 @@
-CalDAV,ICS,Kalendarz
+CalDAV,ICS,Wydarzenia,przypomnienia,zaproszenia

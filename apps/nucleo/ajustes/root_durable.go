@@ -109,15 +109,15 @@ func abrirRaizDurable(ancla *os.Root, ruta string, op operacionesDurables) (*Rai
 	}
 	r := &RaizDurable{raices: []*os.Root{actual}, op: op}
 	cambiado := false
-	fail := func(cause error) (*RaizDurable, error) {
+	fail := func(cause error) error {
 		closeErr := r.cerrar()
 		if cambiado {
-			return nil, errors.Join(ErrPersistenciaIncierta, cause, closeErr)
+			return errors.Join(ErrPersistenciaIncierta, cause, closeErr)
 		}
-		return nil, errors.Join(cause, closeErr)
+		return errors.Join(cause, closeErr)
 	}
 	if err := r.syncRaiz(actual); err != nil {
-		return fail(err)
+		return nil, fail(err)
 	}
 	limpia := filepath.Clean(ruta)
 	if limpia == "." {
@@ -129,7 +129,7 @@ func abrirRaizDurable(ancla *os.Root, ruta string, op operacionesDurables) (*Rai
 			cambiado = true
 		}
 		if err != nil {
-			return fail(err)
+			return nil, fail(err)
 		}
 		actual = hijo
 	}

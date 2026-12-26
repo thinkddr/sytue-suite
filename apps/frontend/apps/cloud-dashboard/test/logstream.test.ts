@@ -6,7 +6,15 @@
  * no entrar en el `astro check`/eslint de la app. Ejecutar: `bun test`.
  */
 import { expect, test } from 'bun:test';
-import { appendCapped, levelOf, runtimeLine, takeLines } from '../src/lib/logstream.js';
+import {
+  appendCapped,
+  esperaParaReconectar,
+  levelOf,
+  runtimeLine,
+  seReintenta,
+  takeLines,
+  yaVistas,
+} from '../src/lib/logstream.js';
 
 /** Emula al servidor: un evento por línea de log. */
 const frame = (line: string) => `data: ${line}\n\n`;
@@ -74,4 +82,40 @@ test('appendCapped conserva solo las últimas N líneas', () => {
   // Sin líneas nuevas devuelve el mismo array (evita re-render inútil).
   const prev = mk(2);
   expect(appendCapped(prev, [], 10)).toBe(prev);
+});
+
+/** Lo que queda en pantalla al volver a conectar: lo que había y lo que no estaba. */
+function alVolver(previas: string[], llega: string[]): string[] {
+  const repetida = yaVistas(previas.map(runtimeLine));
+  return llega.filter((l) => !repetida(l));
+}
+
+test('al reconectar no se repite el final que el servidor manda otra vez', () => {
+  expect(alVolver(['a', 'b', 'c'], ['a', 'b', 'c', 'd'])).toEqual(['d']);
+  // Una línea que se escribe a cada rato: las que ya estaban, no; la nueva, sí.
+  expect(alVolver(['late', 'late'], ['late', 'late', 'late'])).toEqual(['late']);
+});
+
+test('pasado el final repetido, una línea igual a otra vieja es nueva', () => {
+  const doscientas = Array.from({ length: 200 }, (_, i) => `n${i}`);
+  // «vieja» ya se cayó de las 200 que se repiten: si llega, es que se ha vuelto a escribir.
+  expect(alVolver(['vieja', ...doscientas], [...doscientas, 'vieja', 'n5'])).toEqual([
+    'vieja',
+    'n5',
+  ]);
+});
+
+test('con dos copias se cuenta el final de cada una, aunque antes hubiera una sola', () => {
+  const de = (copia: string) => Array.from({ length: 200 }, (_, i) => `[${copia}] ${copia}${i}`);
+  expect(alVolver([...de('aaaaa'), ...de('bbbbb')], [...de('bbbbb'), ...de('aaaaa')])).toEqual([]);
+  expect(alVolver(['x', 'y'], ['[aaaaa] x', '[bbbbb] arranca', '[aaaaa] y'])).toEqual([
+    '[bbbbb] arranca',
+  ]);
+});
+
+test('cada corte seguido espera más, con techo, y un «no» no se insiste', () => {
+  expect([0, 1, 2, 3, 4, 50].map(esperaParaReconectar)).toEqual([
+    2000, 4000, 8000, 16_000, 30_000, 30_000,
+  ]);
+  expect([401, 403, 404, 429, 500, 503].filter(seReintenta)).toEqual([429, 500, 503]);
 });

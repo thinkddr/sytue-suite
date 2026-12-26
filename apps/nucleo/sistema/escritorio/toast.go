@@ -19,16 +19,31 @@ import (
 // 10 y 11 y `activationType="protocol"`, que al pulsarlo abre `enlace`. El
 // `SendNotification` de Fyne usa la plantilla vieja `ToastImageAndText02`, que no admite
 // ni `launch` ni el tipo de activación: por eso este va aparte.
-func guionToast(appID, enlace, titulo, cuerpo string) string {
+//
+// Los botones vuelven igual, cada uno con su enlace ([EnlaceDeAccion]).
+func guionToast(appID, enlace, titulo, cuerpo string, acciones ...Accion) string {
 	toast := `<toast activationType="protocol" launch="` + textoXML(enlace) + `">` +
 		`<visual><binding template="ToastGeneric"><text>` + textoXML(titulo) + `</text><text>` +
-		textoXML(cuerpo) + `</text></binding></visual></toast>`
+		textoXML(cuerpo) + `</text></binding></visual>` + botonesXML(enlace, acciones) + `</toast>`
 	return "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n" +
 		"[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null\n" +
 		"$xml = New-Object Windows.Data.Xml.Dom.XmlDocument\n" +
 		"$xml.LoadXml('" + toast + "')\n" +
 		"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('" + comillasLiteralPS.Replace(appID) + "')" +
 		".Show([Windows.UI.Notifications.ToastNotification]::new($xml))\n"
+}
+
+// botonesXML son los botones del toast; vacío si no hay ninguno.
+func botonesXML(enlace string, acciones []Accion) string {
+	var b strings.Builder
+	for _, a := range accionesOfrecidas(acciones) {
+		b.WriteString(`<action activationType="protocol" content="` + textoXML(a.Titulo) +
+			`" arguments="` + textoXML(EnlaceDeAccion(enlace, a.ID)) + `"/>`)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "<actions>" + b.String() + "</actions>"
 }
 
 // comillasPS son las que PowerShell toma por comilla simple: la recta y las cuatro

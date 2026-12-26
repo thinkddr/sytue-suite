@@ -180,7 +180,8 @@ func (g *gestorCarpetas) pintar() {
 	if g.selCuenta != nil {
 		filas = append([]fyne.CanvasObject{ui.GrupoCampo(t.T("externalMail.account", nil), false, g.selCuenta, "", "")}, filas...)
 	}
-	nueva := seccion(t.T("folders.newTitle", nil), t.T("folders.newDescription", nil), g.ancho, filas...)
+	// Sin descripción: la pista del campo ya lo dice, y lo decía dos veces seguidas.
+	nueva := seccion(t.T("folders.newTitle", nil), "", g.ancho, filas...)
 
 	g.caja.Objects = []fyne.CanvasObject{
 		ayuda,
@@ -232,8 +233,11 @@ func (g *gestorCarpetas) fila(m api.Mailbox) fyne.CanvasObject {
 		fin = x
 	}
 	glifo := Glifo(CarpetaD, 16, "text-subtle", v).Objeto()
+	// En el teléfono el recuento va debajo del nombre (`max-md:order-last basis-full pl-7`):
+	// en la misma línea, el campo se quedaba en cien píxeles y el nombre no se leía.
+	tel := enTelefono(g.b)
 	return container.New(ui.Margen{Izq: margenXFilaEtiqueta, Der: margenXFilaEtiqueta, Arr: margenYFilaEtiqueta, Abj: margenYFilaEtiqueta},
-		container.New(&filaEtiqueta{lado: 16, finAbajo: g.borrando == m.ID && enTelefono(g.b)}, glifo, nombre, recuento, fin))
+		container.New(&filaEtiqueta{lado: 16, coloresAbajo: tel, finAbajo: tel && g.borrando == m.ID, ancho: g.ancho - 2*margenXFilaEtiqueta}, glifo, nombre, recuento, fin))
 }
 
 // informar es `reportar`: el motivo del rechazo en palabras, o el aviso de hecho y el

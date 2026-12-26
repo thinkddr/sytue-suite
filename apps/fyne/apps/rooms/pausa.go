@@ -97,6 +97,7 @@ func (sa *Sala) cargarPausa() {
 	pedir(sa, sa.S.NotifyPrefs, func(p api.RoomsNotifyPrefs, err error) {
 		if err == nil && sa.pausaTurno.Load() == turno {
 			sa.ponerPausa(p)
+			sa.prefsAviso = p // la franja de «No molestar», para los recordatorios
 		}
 	})
 }

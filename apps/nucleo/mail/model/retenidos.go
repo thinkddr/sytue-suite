@@ -30,8 +30,8 @@ func EnvioTerminado(state string) bool {
 // EnviosSinTerminar es la respuesta de services/mail a
 // GET /api/v1/private-storage/migration/{epoch}/unfinished-outbound: de la captura
 // retenida de esa época, cuántas filas 'outbound' tiene y cuáles no estaban terminadas
-// (EnvioTerminado) al congelar. La captura no cambia nunca (no tiene UPDATE ni DELETE),
-// así que la respuesta tampoco.
+// (EnvioTerminado) al congelar. La captura solo cambia cuando Mail la retira (ADR 0097),
+// y a la bóveda que la importó se le sigue contestando lo mismo.
 //
 // Es una pista, no la fuente: el dispositivo sigue leyendo de la bóveda, con su SHA-256,
 // los metadatos de cada envío que se lista, y vuelve a mirar el estado. Solo se ahorra

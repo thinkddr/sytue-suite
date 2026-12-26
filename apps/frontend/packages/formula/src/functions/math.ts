@@ -5,7 +5,7 @@
  * Funciones matemáticas básicas (SUM, PRODUCT, ABS, ROUND, …). Semántica
  * OpenFormula / ECMA-376, código original (clean-room). NO edites index.ts.
  */
-import type { Arg, FnTable } from '../registry.js';
+import { type Arg, esSuelto, type FnTable } from '../registry.js';
 import type { CellValue, FormulaError } from '../values.js';
 import { ERR, isError, coerceNumber, numeroDeLiteral } from '../values.js';
 
@@ -26,13 +26,13 @@ function num(args: Arg[], i: number): number | FormulaError {
  */
 function eachNumber(args: Arg[], cb: (n: number) => void): FormulaError | undefined {
   for (const a of args) {
-    const isRange = a.ref !== undefined;
+    const suelto = esSuelto(a);
     for (const row of a.matrix()) {
       for (const v of row) {
         if (isError(v)) return v;
         if (typeof v === 'number') cb(v);
-        else if (typeof v === 'boolean' && !isRange) cb(v ? 1 : 0);
-        else if (typeof v === 'string' && a.literal) {
+        else if (typeof v === 'boolean' && suelto) cb(v ? 1 : 0);
+        else if (typeof v === 'string' && a.literal && suelto) {
           const n = numeroDeLiteral(v);
           if (isError(n)) return n;
           cb(n);

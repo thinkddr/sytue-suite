@@ -13,7 +13,7 @@
  * Las variantes «A» (AVERAGEA/MAXA/MINA/COUNTA) sí incluyen texto (=0) y
  * booleanos (TRUE=1/FALSE=0) también dentro de rangos.
  */
-import type { Arg, FnTable } from '../registry.js';
+import { type Arg, esSuelto, type FnTable, matrizDe } from '../registry.js';
 import { erfc } from './erf.js';
 import {
   coerceBoolean,
@@ -23,6 +23,7 @@ import {
   isError,
   numeroDeLiteral,
   type CellValue,
+  Vacia,
 } from '../values.js';
 
 /* ---------- Distribución normal (aproximaciones estándar) ---------- */
@@ -99,13 +100,13 @@ function normInvAprox(p: number): number {
 function collectNumbers(args: Arg[]): number[] | FormulaError {
   const out: number[] = [];
   for (const a of args) {
-    const isRange = a.ref !== undefined;
+    const suelto = esSuelto(a);
     for (const row of a.matrix()) {
       for (const v of row) {
         if (isError(v)) return v;
         if (typeof v === 'number') out.push(v);
-        else if (typeof v === 'boolean' && !isRange) out.push(v ? 1 : 0);
-        else if (typeof v === 'string' && a.literal) {
+        else if (typeof v === 'boolean' && suelto) out.push(v ? 1 : 0);
+        else if (typeof v === 'string' && a.literal && suelto) {
           const n = numeroDeLiteral(v);
           if (isError(n)) return n;
           out.push(n);
@@ -117,19 +118,19 @@ function collectNumbers(args: Arg[]): number[] | FormulaError {
 }
 
 /**
- * Recolección para las variantes «A»: número→su valor, booleano→1/0, texto no
- * vacío→0 (cuenta), blanco («»)→se ignora, error→se propaga. Sin distinción
+ * Recolección para las variantes «A»: número→su valor, booleano→1/0, texto→0
+ * (cuenta, también el vacío), celda en blanco→se ignora, error→se propaga. Sin distinción
  * rango/escalar (los booleanos cuentan también en rangos).
  */
 function collectA(args: Arg[]): number[] | FormulaError {
   const out: number[] = [];
   for (const a of args) {
-    for (const row of a.matrix()) {
+    for (const row of matrizDe(a)) {
       for (const v of row) {
         if (isError(v)) return v;
         if (typeof v === 'number') out.push(v);
         else if (typeof v === 'boolean') out.push(v ? 1 : 0);
-        else if (v !== '') out.push(0); // texto no vacío cuenta como 0
+        else if (typeof v === 'string') out.push(0);
       }
     }
   }
@@ -583,26 +584,28 @@ export const funcs: FnTable = {
   COUNT(_ctx, args) {
     let n = 0;
     for (const a of args) {
-      const isRange = a.ref !== undefined;
+      const suelto = esSuelto(a);
       for (const row of a.matrix()) {
         for (const v of row) {
           if (typeof v === 'number') n++;
-          else if (typeof v === 'boolean' && !isRange) n++;
+          else if (typeof v === 'boolean' && suelto) n++;
           // Un texto numérico escrito como argumento cuenta (COUNT("1";1) = 2 en Excel).
-          else if (typeof v === 'string' && a.literal && !isError(numeroDeLiteral(v))) n++;
+          else if (typeof v === 'string' && a.literal && suelto && !isError(numeroDeLiteral(v)))
+            n++;
         }
       }
     }
     return n;
   },
 
-  // Cuenta valores no vacíos (números, texto, booleanos y errores).
+  // Cuenta lo que no está en blanco: números, texto (también el "" que da una fórmula),
+  // booleanos y errores.
   COUNTA(_ctx, args) {
     let n = 0;
     for (const a of args) {
-      for (const row of a.matrix()) {
+      for (const row of matrizDe(a)) {
         for (const v of row) {
-          if (v !== '') n++; // «» ≈ celda en blanco
+          if (!(v instanceof Vacia)) n++;
         }
       }
     }

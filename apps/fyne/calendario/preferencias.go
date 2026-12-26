@@ -31,7 +31,7 @@ type Almacen interface {
 // nombresVista son los valores de la web (`ViewMode`), para que lo guardado diga lo mismo
 // en las dos plataformas.
 var nombresVista = map[Vista]string{
-	VistaMes: "month", VistaSemana: "week", VistaDia: "day", VistaAgenda: "agenda",
+	VistaMes: "month", VistaSemana: "week", VistaDias: "days", VistaDia: "day", VistaAgenda: "agenda",
 }
 
 // restaurarPreferencias lee lo guardado de quien acaba de entrar: la vista (salvo que un

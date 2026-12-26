@@ -49,7 +49,7 @@ func TestInterrogacionAbreLaHojaDeAtajos(t *testing.T) {
 			}
 		}
 	}
-	if accionDeTecla('M') != atajoMes || accionDeTecla('g') != atajoIrA || accionDeTecla('x') != "" {
+	if accionDeTecla('M') != atajoMes || accionDeTecla('g') != atajoIrA || accionDeTecla('x') != atajoDias || accionDeTecla('z') != "" {
 		t.Error("las teclas de siempre ya no hacen lo suyo")
 	}
 }

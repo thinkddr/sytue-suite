@@ -122,10 +122,8 @@ func TestSinRLSMiUnidadNoVeOtrosAmbitos(t *testing.T) {
 	if pagina, err := st.ListFilesPage(ctx, a.legal.RootFolderID, store.FileCursor{}, 50); err == nil && len(pagina.Files) != 0 {
 		t.Errorf("«Mi unidad» lista %d ficheros de la raíz de una unidad de equipo", len(pagina.Files))
 	}
-	zs, err := st.CollectZip(ctx, []uuid.UUID{a.enLegal.ID, a.adjunto.ID}, []uuid.UUID{a.legal.RootFolderID}, 0)
-	if err != nil || len(zs) != 0 {
-		t.Errorf("el ZIP de «Mi unidad» recoge %d ficheros de otros ámbitos (%v)", len(zs), err)
-	}
+	_, err = st.CollectZip(ctx, []uuid.UUID{a.enLegal.ID, a.adjunto.ID}, []uuid.UUID{a.legal.RootFolderID}, 0)
+	noExiste("CollectZip de otros ámbitos", err)
 
 	// Escrituras por identificador.
 	for de, f := range ajenos {

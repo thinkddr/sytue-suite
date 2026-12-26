@@ -36,10 +36,14 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { BadgeTone, ToastInput } from '@sytue/ui';
 import { formatDate, formatDateTime, type Locale } from '@sytue/i18n';
 import { useTPrivacidad, type TPrivacidad } from '../i18n/privacidad/index.js';
 import type { en } from '../i18n/privacidad/messages/en.js';
+import { useTGestion } from '../i18n/gestion/index.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
+import { descargarCsv } from '../lib/csv.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
 import {
   CANALES,
@@ -110,6 +114,50 @@ const ERROR_ALTA: Record<'subject' | 'email' | 'date', Clave> = {
 
 type Filtro = 'open' | 'overdue' | 'all';
 
+/** Las que devuelve Sytue ID como mucho si no se le pide otra cosa (`ListarSolicitudesRGPD`). */
+const MAX_SOLICITUDES = 200;
+
+function filasDelRegistro(solicitudes: readonly SolicitudRGPD[]): string[][] {
+  return [
+    [
+      'id',
+      'email',
+      'name',
+      'kind',
+      'channel',
+      'status',
+      'received_at',
+      'due_at',
+      'extended',
+      'extension_reason',
+      'identity_verified',
+      'identity_method',
+      'resolution',
+      'notes',
+      'erasure_completed_at',
+      'closed_at',
+    ],
+    ...solicitudes.map((s) => [
+      s.id,
+      s.subject_email,
+      s.subject_name,
+      s.kind,
+      s.channel,
+      s.status,
+      s.received_at,
+      s.due_at,
+      s.extended ? 'yes' : 'no',
+      s.extension_reason ?? '',
+      s.identity_verified ? 'yes' : 'no',
+      s.identity_method ?? '',
+      s.resolution ?? '',
+      s.notes ?? '',
+      s.erasure_completed_at ?? '',
+      s.closed_at ?? '',
+    ]),
+  ];
+}
+
 /** Una persona del directorio, lo justo para elegirla. */
 export interface PersonaDirectorio {
   id: string;
@@ -124,7 +172,7 @@ interface Props {
 }
 
 /** Lee el motivo que manda el BFF (código y mensaje de Sytue ID), si lo hay. */
-async function motivoDe(res: Response | null): Promise<string> {
+async function motivoDe(res: Response | null | undefined): Promise<string> {
   const b = (await res?.json().catch(() => null)) as { message?: string } | null;
   return typeof b?.message === 'string' ? b.message : '';
 }
@@ -172,6 +220,34 @@ function Inner({ locale, personas, inicial }: Props): JSX.Element {
     if (filtro !== 'open' || !conInicial) void cargar(filtro);
   }, [filtro, conInicial, cargar]);
 
+  const tg = useTGestion(locale);
+  const th = useTHerramientas(locale);
+  const [exportando, setExportando] = useState(false);
+
+  /** El registro entero, no lo que se esté filtrando: es lo que pide una inspección. */
+  async function exportar(): Promise<void> {
+    setExportando(true);
+    const res = await fetch('/api/admin/privacy/requests', { credentials: 'include' }).catch(
+      () => null,
+    );
+    const todas = res?.ok
+      ? ((await res.json().catch(() => null)) as ListadoRGPD | null)?.requests
+      : undefined;
+    setExportando(false);
+    if (!todas) {
+      toast.notify({ tone: 'danger', title: t('privacidad.errorCarga') });
+      return;
+    }
+    descargarCsv('solicitudes-rgpd', filasDelRegistro(todas));
+    // El servicio no da más de esta cantidad: un registro cortado sin decirlo no vale.
+    if (todas.length >= MAX_SOLICITUDES) {
+      toast.notify({
+        tone: 'warning',
+        title: th('herr.registro.cortado', { count: MAX_SOLICITUDES }),
+      });
+    }
+  }
+
   const filas = listado?.requests ?? [];
   return (
     <SettingsShell title={t('privacidad.titulo')} description={t('privacidad.descripcion')}>
@@ -197,10 +273,16 @@ function Inner({ locale, personas, inicial }: Props): JSX.Element {
                 { valor: 'all', rotulo: t('privacidad.filtro.todas') },
               ]}
             />
-            <Button variant="primary" onClick={() => setAlta(true)}>
-              {t('privacidad.registrar')}
-            </Button>
+            <div class="flex flex-wrap gap-2">
+              <Button variant="secondary" loading={exportando} onClick={() => void exportar()}>
+                {tg('gestion.directorio.exportar')}
+              </Button>
+              <Button variant="primary" onClick={() => setAlta(true)}>
+                {t('privacidad.registrar')}
+              </Button>
+            </div>
           </div>
+          <p class="text-text-muted text-sm">{th('herr.registro.aviso')}</p>
           {cargando ? (
             <div class="flex justify-center py-8" aria-busy="true">
               <Spinner size={22} />
@@ -306,6 +388,9 @@ function Alta({
   const [notas, setNotas] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // Con la sesión caída, dar de alta no es «No se pudo»: es volver a entrar, en otra
+  // pestaña para no perder la solicitud escrita (useSesionCaida).
+  const sesion = useSesionCaida();
 
   async function guardar(): Promise<void> {
     const a: AltaSolicitud = {
@@ -325,13 +410,16 @@ function Alta({
     }
     setGuardando(true);
     setError('');
-    const res = await fetch('/api/admin/privacy/requests', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(a),
-    }).catch(() => null);
+    const res = await sesion
+      .mandar('/api/admin/privacy/requests', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(a),
+      })
+      .catch(() => undefined);
     setGuardando(false);
+    if (res === null) return;
     if (res?.ok) {
       onHecha();
       return;
@@ -465,6 +553,7 @@ function Alta({
             onInput={(e) => setNotas((e.target as HTMLTextAreaElement).value)}
           />
         </FieldGroup>
+        {sesion.aviso}
         {error ? (
           <p role="alert" class="text-danger-text text-sm">
             {error}
@@ -498,6 +587,9 @@ function Detalle({
   const [confirmacion, setConfirmacion] = useState('');
   const [ocupado, setOcupado] = useState<'' | 'guardar' | 'prorrogar' | 'suprimir' | 'copia'>('');
   const [error, setError] = useState('');
+  // Con la sesión caída, guardar, prorrogar o suprimir no es «No se pudo»: es volver a
+  // entrar, en otra pestaña para no perder la resolución y las notas escritas.
+  const sesionDetalle = useSesionCaida({ locale });
   // La supresión ya no espera a Rooms (D1): si Rooms no confirmó el corte, las
   // sesiones de Rooms de la persona siguen abiertas hasta que vuelva. Se dice aquí
   // además de en el aviso, que desaparece solo: es lo que quien administra tiene
@@ -533,13 +625,16 @@ function Detalle({
   ): Promise<void> {
     setOcupado(que);
     setError('');
-    const res = await fetch(ruta, {
-      method: metodo,
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(cuerpo),
-    }).catch(() => null);
+    const res = await sesionDetalle
+      .mandar(ruta, {
+        method: metodo,
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+      })
+      .catch(() => undefined);
     setOcupado('');
+    if (res === null) return;
     if (res && (await pedirReautenticacion(res))) return;
     if (res?.ok) {
       toast.notify(
@@ -783,6 +878,7 @@ function Detalle({
             </section>
           ) : null}
 
+          {sesionDetalle.aviso}
           {error ? (
             <p role="alert" class="text-danger-text text-sm">
               {error}

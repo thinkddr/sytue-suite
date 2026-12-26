@@ -14,9 +14,19 @@
  *
  * NO edites functions/index.ts: se fusiona automáticamente.
  */
+import { ERROR_RE } from '../parser.js';
+import { matrizDe, valorDe } from '../registry.js';
 import type { Arg, FnCtx, FnTable } from '../registry.js';
-import type { CellValue } from '../values.js';
-import { coerceNumber, compareValues, ERR, FormulaError } from '../values.js';
+import type { CellValue, Valor } from '../values.js';
+import {
+  compareValues,
+  ERR,
+  FormulaError,
+  numeroDeTexto,
+  sinVacias,
+  VACIA,
+  Vacia,
+} from '../values.js';
 
 /**
  * Guard local: el `isError` del núcleo solo acepta `CellValue`, pero aquí
@@ -32,7 +42,7 @@ type Op = '=' | '<>' | '>' | '<' | '>=' | '<=';
 /** Criterio ya parseado, listo para aplicar a cada celda de un rango. */
 interface Criterion {
   op: Op;
-  kind: 'num' | 'text' | 'empty' | 'bool';
+  kind: 'num' | 'text' | 'empty' | 'bool' | 'error';
   n: number; // válido si kind === 'num'
   b: boolean; // válido si kind === 'bool'
   text: string; // operando textual (kind === 'text', para orden con compareValues)
@@ -75,17 +85,16 @@ function wildcardToRegex(pattern: string): RegExp {
   return new RegExp(re + '$', 'i');
 }
 
-/** Parsea el operando a número reutilizando la coacción del núcleo. Vacío = no numérico. */
+/** El número que dice el operando. Vacío = ninguno. */
 function operandNumber(s: string): number | undefined {
-  if (s.trim() === '') return undefined;
-  const n = coerceNumber(s);
-  return isErr(n) ? undefined : n;
+  return s.trim() === '' ? undefined : numeroDeTexto(s);
 }
 
-/** Parsea un valor-criterio a `Criterion`. Propaga el error si el criterio lo es.
- *  Exportado para reutilizarlo en las funciones de base de datos (database.ts). */
-export function parseCriterion(v: CellValue): Criterion | FormulaError {
-  if (isErr(v)) return v;
+/** Parsea un valor-criterio a `Criterion`. Un criterio vacío (`COUNTIF(A:A,C1)` sin nada en
+ *  C1) es un 0, y uno que es un error cuenta ese error. Exportado para reutilizarlo en las
+ *  funciones de base de datos (database.ts). */
+export function parseCriterion(x: Valor): Criterion {
+  const v = x instanceof Vacia ? 0 : isErr(x) ? x.code : x;
   if (typeof v === 'number')
     return { op: '=', kind: 'num', n: v, b: false, text: '', regex: undefined };
   if (typeof v === 'boolean')
@@ -105,8 +114,14 @@ export function parseCriterion(v: CellValue): Criterion | FormulaError {
     }
   }
 
-  if (rest === '') return { op, kind: 'empty', n: 0, b: false, text: '', regex: undefined };
+  if (rest === '') {
+    // `text` distingue "" (lo que se ve vacío) de «=» (lo que no tiene nada).
+    return { op, kind: 'empty', n: 0, b: false, text: v === '' ? '""' : '', regex: undefined };
+  }
 
+  if ((op === '=' || op === '<>') && ERROR_RE.exec(rest)?.[0] === rest) {
+    return { op, kind: 'error', n: 0, b: false, text: rest.toUpperCase(), regex: undefined };
+  }
   const num = operandNumber(rest);
   if (num !== undefined) return { op, kind: 'num', n: num, b: false, text: rest, regex: undefined };
 
@@ -120,31 +135,34 @@ export function parseCriterion(v: CellValue): Criterion | FormulaError {
   return { op, kind: 'text', n: 0, b: false, text: rest, regex: undefined };
 }
 
+/** La igualdad de «=», «<>» y del criterio sin operador. */
+function igual(cell: Valor, c: Criterion): boolean {
+  if (c.kind === 'empty') return cell instanceof Vacia || (c.text === '""' && cell === '');
+  if (cell instanceof Vacia) return false;
+  if (isErr(cell)) return c.kind === 'error' && cell.code === c.text;
+  switch (c.kind) {
+    case 'bool':
+      return cell === c.b;
+    case 'num':
+      return typeof cell === 'string' ? operandNumber(cell) === c.n : cell === c.n;
+    case 'text':
+      return typeof cell === 'string' && c.regex!.test(cell);
+    default:
+      return false;
+  }
+}
+
 /**
- * ¿La celda cumple el criterio? Reglas de hoja de cálculo: las celdas de error
- * y en blanco nunca cuentan (salvo el blanco con operando vacío en «=»). Las
- * comparaciones numéricas de orden solo aplican a números; los comodines solo a
- * texto; «<>» cuenta todo lo no-igual (incluidos tipos distintos), menos blanco.
+ * ¿La celda cumple el criterio? «<>» es lo contrario de «=»: cuenta todo lo demás, también
+ * lo vacío, lo de otro tipo y los errores. «=3» casa con un 3 y con el texto «3»; las de
+ * orden (>, <) solo con números, o solo con textos si el operando lo es. Sin operando, «=»
+ * son las celdas vacías, «<>» las que tienen algo y "" las que se ven vacías.
  */
-export function matches(cell: CellValue, c: Criterion): boolean {
-  if (isErr(cell)) return false;
-  const blank = cell === '';
-
-  if (c.kind === 'empty') {
-    if (c.op === '=') return blank;
-    if (c.op === '<>') return !blank;
-    return false; // orden con operando vacío: sin sentido → no cuenta
-  }
-  if (blank) return false; // el blanco solo cuenta con operando vacío en «=»
-
-  if (c.kind === 'bool') {
-    const eq = typeof cell === 'boolean' && cell === c.b;
-    return c.op === '<>' ? !eq : eq;
-  }
-
+export function matches(cell: Valor, c: Criterion): boolean {
+  if (c.op === '<>') return !igual(cell, c);
+  if (c.op === '=') return igual(cell, c);
+  if (cell instanceof Vacia || isErr(cell)) return false;
   if (c.kind === 'num') {
-    if (c.op === '=') return typeof cell === 'number' && cell === c.n;
-    if (c.op === '<>') return !(typeof cell === 'number' && cell === c.n);
     if (typeof cell !== 'number') return false;
     switch (c.op) {
       case '>':
@@ -156,15 +174,8 @@ export function matches(cell: CellValue, c: Criterion): boolean {
       case '<=':
         return cell <= c.n;
     }
-    return false;
   }
-
-  // kind === 'text'
-  if (c.op === '=' || c.op === '<>') {
-    if (typeof cell !== 'string') return c.op === '<>'; // no-texto: nunca «=», siempre «<>»
-    const m = c.regex!.test(cell);
-    return c.op === '=' ? m : !m;
-  }
+  if (c.kind !== 'text') return false;
   // Orden (>,<,>=,<=) con operando textual: Excel segrega por tipo, solo compara
   // contra celdas de texto (un número no es «<texto» ni un booleano «>texto»).
   if (typeof cell !== 'string') return false;
@@ -186,7 +197,7 @@ export function matches(cell: CellValue, c: Criterion): boolean {
 /** Malla de pares criterio-rango ya resueltos (todos del mismo tamaño). */
 interface Grid {
   crits: Criterion[];
-  ranges: CellValue[][][];
+  ranges: Valor[][][];
   rows: number;
   cols: number;
 }
@@ -197,11 +208,11 @@ interface Grid {
  */
 function parseGrid(args: Arg[], start: number): Grid | FormulaError {
   const crits: Criterion[] = [];
-  const ranges: CellValue[][][] = [];
+  const ranges: Valor[][][] = [];
   let rows = -1;
   let cols = -1;
   for (let i = start; i + 1 < args.length; i += 2) {
-    const m = args[i]!.matrix();
+    const m = matrizDe(args[i]!);
     const r = m.length;
     const c = m[0]?.length ?? 0;
     if (rows === -1) {
@@ -210,10 +221,8 @@ function parseGrid(args: Arg[], start: number): Grid | FormulaError {
     } else if (r !== rows || c !== cols) {
       return ERR.VALUE;
     }
-    const parsed = parseCriterion(args[i + 1]!.value());
-    if (isErr(parsed)) return parsed;
     ranges.push(m);
-    crits.push(parsed);
+    crits.push(parseCriterion(valorDe(args[i + 1]!)));
   }
   return { crits, ranges, rows, cols };
 }
@@ -221,7 +230,7 @@ function parseGrid(args: Arg[], start: number): Grid | FormulaError {
 /** ¿La posición (r,c) cumple TODOS los criterios de la malla? */
 function allMatch(g: Grid, r: number, c: number): boolean {
   for (let i = 0; i < g.crits.length; i++) {
-    if (!matches(g.ranges[i]![r]?.[c] ?? '', g.crits[i]!)) return false;
+    if (!matches(g.ranges[i]![r]?.[c] ?? VACIA, g.crits[i]!)) return false;
   }
   return true;
 }
@@ -249,13 +258,15 @@ function alignRange(
   if (m.length === rows && (m[0]?.length ?? 0) === cols) return m;
   const ref = arg.ref;
   if (!ref) return ERR.VALUE;
-  return ctx.resolve({
-    sheet: ref.sheet,
-    c1: ref.c1,
-    r1: ref.r1,
-    c2: ref.c1 + cols - 1,
-    r2: ref.r1 + rows - 1,
-  });
+  return sinVacias(
+    ctx.resolve({
+      sheet: ref.sheet,
+      c1: ref.c1,
+      r1: ref.r1,
+      c2: ref.c1 + cols - 1,
+      r2: ref.r1 + rows - 1,
+    }),
+  );
 }
 
 export const funcs: FnTable = {
@@ -273,9 +284,8 @@ export const funcs: FnTable = {
 
   SUMIF(ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const range = args[0]!.matrix();
-    const crit = parseCriterion(args[1]!.value());
-    if (isErr(crit)) return crit;
+    const range = matrizDe(args[0]!);
+    const crit = parseCriterion(valorDe(args[1]!));
     const rows = range.length;
     const cols = range[0]?.length ?? 0;
     const sum = alignRange(ctx, args.length === 3 ? args[2]! : args[0]!, rows, cols);
@@ -283,7 +293,7 @@ export const funcs: FnTable = {
     let acc = 0;
     for (let r = 0; r < rows; r++)
       for (let c = 0; c < cols; c++) {
-        if (!matches(range[r]?.[c] ?? '', crit)) continue;
+        if (!matches(range[r]?.[c] ?? VACIA, crit)) continue;
         const v = sum[r]?.[c] ?? '';
         if (isErr(v)) return v;
         if (typeof v === 'number') acc += v;
@@ -310,9 +320,8 @@ export const funcs: FnTable = {
 
   AVERAGEIF(ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const range = args[0]!.matrix();
-    const crit = parseCriterion(args[1]!.value());
-    if (isErr(crit)) return crit;
+    const range = matrizDe(args[0]!);
+    const crit = parseCriterion(valorDe(args[1]!));
     const rows = range.length;
     const cols = range[0]?.length ?? 0;
     const avg = alignRange(ctx, args.length === 3 ? args[2]! : args[0]!, rows, cols);
@@ -321,7 +330,7 @@ export const funcs: FnTable = {
     let n = 0;
     for (let r = 0; r < rows; r++)
       for (let c = 0; c < cols; c++) {
-        if (!matches(range[r]?.[c] ?? '', crit)) continue;
+        if (!matches(range[r]?.[c] ?? VACIA, crit)) continue;
         const v = avg[r]?.[c] ?? '';
         if (isErr(v)) return v;
         if (typeof v === 'number') {

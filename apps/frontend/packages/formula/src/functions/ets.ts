@@ -24,7 +24,7 @@
  */
 import type { Arg, FnTable } from '../registry.js';
 import { coerceNumber, ERR, FormulaError, isError, type CellValue } from '../values.js';
-import { ymdFromSerial } from './datetime.js';
+import { ymdFromSerial } from '../fechas.js';
 import { normInv } from './stats.js';
 
 /** Periodo estacional máximo que admite Excel. */

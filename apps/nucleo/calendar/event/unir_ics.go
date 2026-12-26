@@ -3,7 +3,11 @@
 
 package event
 
-import "strings"
+import (
+	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ics"
+)
 
 // UnirICS junta los objetos iCalendar de un calendario —CalDAV guarda uno por
 // evento— en un único VCALENDAR. Es lo que importan Google Calendar y Outlook,
@@ -17,7 +21,7 @@ func UnirICS(nombre string, objetos []string) string {
 	var b strings.Builder
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sytue//Sytue Calendar//EN\r\nCALSCALE:GREGORIAN\r\n")
 	if nombre != "" {
-		b.WriteString("X-WR-CALNAME:" + escaparTextoICS(nombre) + "\r\n")
+		b.WriteString("X-WR-CALNAME:" + ics.Escapar(nombre) + "\r\n")
 	}
 	zonas := map[string]bool{}
 	for _, obj := range objetos {
@@ -60,9 +64,4 @@ func UnirICS(nombre string, objetos []string) string {
 	}
 	b.WriteString("END:VCALENDAR\r\n")
 	return b.String()
-}
-
-// escaparTextoICS escapa un valor TEXT (RFC 5545 §3.3.11).
-func escaparTextoICS(s string) string {
-	return strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`).Replace(s)
 }

@@ -40,6 +40,7 @@ function productoNuevo(): Product {
     slug: { es: '' },
     description: { es: '' },
     category: '',
+    images: [],
     vat_rate: 21,
     kind: 'general',
     withdrawal_exempt: '',

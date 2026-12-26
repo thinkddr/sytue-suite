@@ -10,6 +10,7 @@ import {
 } from '@sytue/config/matrix';
 import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import { serverEnv, type EnvLike } from '../config.js';
+import type { SytueUser } from '../types.js';
 import type { Bff } from './bff.js';
 import { crearProxyDeServicio } from './proxy.js';
 import {
@@ -144,6 +145,52 @@ export function rutaMailPrivado(options: PrivateRouteOptions): APIRoute {
   });
   return async (ctx) => reply(await proxy(ctx));
 }
+const clientesDeCorreoTimeoutMs = 3000;
+
+/**
+ * Si los clientes de correo (IMAP y SMTP) están cortados para esta persona: su correo está
+ * en la bóveda, o en ello, y el servidor de Mail les cierra el buzón antiguo (cualquier
+ * modo de la fuente que no sea `legacy`, la misma condición con la que los rechaza). Lo
+ * miran las páginas que enseñan los datos de conexión. Si no se puede saber, `false`: la
+ * página se queda como estaba y el servidor rechaza igual.
+ */
+export async function clientesDeCorreoCortados(options: {
+  env: EnvLike;
+  accessToken: string;
+  user: Pick<SytueUser, 'id' | 'tenant'>;
+  fetchImpl?: typeof fetch;
+}): Promise<boolean> {
+  const { user } = options,
+    env = serverEnv(options.env);
+  if (!user.tenant) return false;
+  try {
+    const response = await (options.fetchImpl ?? fetch)(
+      new URL(
+        '/api/v1/private-storage/migration',
+        env.SYTUE_MAIL_INTERNAL_URL ?? env.SYTUE_MAIL_API_URL ?? appDomains.mail,
+      ),
+      {
+        headers: {
+          accept: 'application/json',
+          authorization: `Bearer ${options.accessToken}`,
+          [storageScopeHeader]: encodeStorageScopeHeader({
+            tenant: user.tenant,
+            subject: user.id,
+            product: 'mail',
+          }),
+        },
+        redirect: 'error',
+        signal: AbortSignal.timeout(clientesDeCorreoTimeoutMs),
+      },
+    );
+    if (!response.ok) return false;
+    const { mode } = (await response.json()) as { mode?: unknown };
+    return typeof mode === 'string' && mode !== 'legacy';
+  } catch {
+    return false;
+  }
+}
+
 /** Identity cutover is distinct from the SQL source snapshot epoch. */
 export function rutaCorteIdentidadMatrixPrivada(
   options: PrivateRouteOptions & { product: MatrixStorageProduct },

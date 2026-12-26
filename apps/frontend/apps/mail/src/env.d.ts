@@ -22,6 +22,7 @@ interface ImportMetaEnv {
   readonly SYTUE_HUB_BASE_URL?: string;
   // Sytue Contacts (autocompletado de direcciones en el compositor).
   readonly SYTUE_CONTACTS_BASE_URL?: string;
+  readonly SYTUE_CONTACTS_INTERNAL_URL?: string;
 }
 
 interface ImportMeta {

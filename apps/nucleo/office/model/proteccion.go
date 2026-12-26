@@ -366,7 +366,10 @@ func ganaRegistro(est EstadoProteccion, op Op) bool {
 //nolint:gocognit,gocyclo // una pasada por ámbito protegido; trocearla esconde el orden de las reglas.
 func (c *evaluador) transicion(prev, nuevo *libro) error {
 	prevA, nuevoA := prev.ambitos(), nuevo.ambitos()
-	ajenas := &ajenasLibro{prev: prev, nuevo: nuevo}
+	// Con una hoja renombrada, el contenido se compara contra el libro de antes ya con ese
+	// nombre (proteccion_renombrar.go); la estructura, contra el de verdad.
+	seguido := prev.trasRenombrar(nuevo)
+	ajenas := &ajenasLibro{prev: seguido, nuevo: nuevo}
 	for ambito, pp := range prevA {
 		np, sigue := nuevoA[ambito]
 		incl := claveEnClaro(np)
@@ -405,7 +408,11 @@ func (c *evaluador) transicion(prev, nuevo *libro) error {
 			delete(c.claves, ambito)
 		}
 		if !aut {
-			if contenidoProtegido(ambito, prev, nuevo, pp, np, c.p.Quien, ajenas) != nil {
+			antes := seguido
+			if ambito == AmbitoLibro {
+				antes = prev
+			}
+			if contenidoProtegido(ambito, antes, nuevo, pp, np, c.p.Quien, ajenas) != nil {
 				return c.denegar(ambito) // con contraseña presentada y mala, lo dice
 			}
 		}
@@ -494,6 +501,12 @@ func contenidoProtegido(ambito string, prev, nuevo *libro, pp, np map[string]jso
 		// Estructura: ni añadir, ni borrar, ni renombrar, ni reordenar hojas.
 		if !reflect.DeepEqual(prev.nombres, nuevo.nombres) {
 			return ErrProtegido
+		}
+		// Ni ocultar una hoja ni enseñar una oculta, que es justo lo que la estructura guarda.
+		for i := range prev.hojas {
+			if distinto(prev.hojas[i], nuevo.hojas[i], "hidden") {
+				return ErrProtegido
+			}
 		}
 		return nil
 	}
@@ -621,8 +634,10 @@ func contenidoHoja(nombre string, p, n, pp, np map[string]json.RawMessage, quien
 	// eso se decide al final con todas (proteccion_ajenas.go). Igual las tablas
 	// dinámicas que siguen a la hoja de la que leen, y, con un permiso estructural, las
 	// fórmulas de esta misma hoja que siguen a sus celdas al insertar o borrar aquí
-	// (proteccion_propia.go).
-	necesita := !celdasPermitidas(pc, nc, bloqueada, relajado)
+	// (proteccion_propia.go). Las filas que cambian de sitio al ordenar se explican solas
+	// (proteccion_orden.go).
+	necesita := !celdasPermitidas(pc, nc, bloqueada, relajado) &&
+		(!dice(pp, "sort", true) || !filasOrdenadas(nombre, pc, nc, bloqueada))
 	if necesita && ajenas == nil {
 		return ErrProtegido
 	}
@@ -898,7 +913,7 @@ func sinProteccion(s estilo) estilo {
 }
 
 func union[V any](a, b map[string]V) map[string]struct{} {
-	out := make(map[string]struct{}, len(a)+len(b))
+	out := make(map[string]struct{}, max(len(a), len(b)))
 	for k := range a {
 		out[k] = struct{}{}
 	}

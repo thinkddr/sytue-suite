@@ -1,0 +1,34 @@
+{
+  "nota": "El mensaje de estado. `decidir`: qué se publica en el próximo latido (sesion/mensaje_estado.go y packages/shell/src/estado.ts). `vivo` es lo que tiene el Hub: null, no se ha podido preguntar; `viva` false, no hay presencia. `propio` es el texto puesto en esta app y sin caducar. `previo` es lo último que publicó. `recortar`: lo que admite el Hub, en bytes.",
+  "decidir": [
+    { "caso": "al abrir, manda el propio", "vivo": { "viva": false, "mensaje": "" }, "propio": "En una feria", "previo": null, "texto": "En una feria", "adoptado": false, "olvidar": false },
+    { "caso": "al abrir, el propio gana a uno vacío", "vivo": { "viva": true, "mensaje": "" }, "propio": "En una feria", "previo": null, "texto": "En una feria", "adoptado": false, "olvidar": false },
+    { "caso": "al abrir sin red", "vivo": null, "propio": "En una feria", "previo": null, "texto": "En una feria", "adoptado": false, "olvidar": false },
+    { "caso": "al abrir, el puesto en otra app se respeta", "vivo": { "viva": true, "mensaje": "De viaje" }, "propio": null, "previo": null, "texto": "De viaje", "adoptado": true, "olvidar": false },
+    { "caso": "al abrir sin nada", "vivo": { "viva": false, "mensaje": "" }, "propio": null, "previo": null, "texto": "", "adoptado": false, "olvidar": false },
+    { "caso": "sigue el propio", "vivo": { "viva": true, "mensaje": "En una feria" }, "propio": "En una feria", "previo": { "texto": "En una feria", "adoptado": false }, "texto": "En una feria", "adoptado": false, "olvidar": false },
+    { "caso": "cambiado en otro sitio", "vivo": { "viva": true, "mensaje": "De viaje" }, "propio": "En una feria", "previo": { "texto": "En una feria", "adoptado": false }, "texto": "De viaje", "adoptado": true, "olvidar": true },
+    { "caso": "quitado en otro sitio", "vivo": { "viva": true, "mensaje": "" }, "propio": "En una feria", "previo": { "texto": "En una feria", "adoptado": false }, "texto": "", "adoptado": false, "olvidar": true },
+    { "caso": "cambiado en otra pestaña de la misma app: sigue siendo propio y no pierde su plazo", "vivo": { "viva": true, "mensaje": "En una feria" }, "propio": "En una feria", "previo": { "texto": "Comiendo", "adoptado": false }, "texto": "En una feria", "adoptado": false, "olvidar": false },
+    { "caso": "el Hub se quedó sin él: se renueva", "vivo": { "viva": false, "mensaje": "" }, "propio": "En una feria", "previo": { "texto": "En una feria", "adoptado": false }, "texto": "En una feria", "adoptado": false, "olvidar": false },
+    { "caso": "el propio ha caducado", "vivo": { "viva": true, "mensaje": "En una feria" }, "propio": null, "previo": { "texto": "En una feria", "adoptado": false }, "texto": "", "adoptado": false, "olvidar": false },
+    { "caso": "el propio ha caducado y no hay red", "vivo": null, "propio": null, "previo": { "texto": "En una feria", "adoptado": false }, "texto": "", "adoptado": false, "olvidar": false },
+    { "caso": "el adoptado se renueva mientras siga vivo", "vivo": { "viva": true, "mensaje": "De viaje" }, "propio": null, "previo": { "texto": "De viaje", "adoptado": true }, "texto": "De viaje", "adoptado": true, "olvidar": false },
+    { "caso": "el adoptado se va con quien lo puso", "vivo": { "viva": false, "mensaje": "" }, "propio": null, "previo": { "texto": "De viaje", "adoptado": true }, "texto": "", "adoptado": false, "olvidar": false },
+    { "caso": "una consulta fallida no borra el adoptado", "vivo": null, "propio": null, "previo": { "texto": "De viaje", "adoptado": true }, "texto": "De viaje", "adoptado": true, "olvidar": false }
+  ],
+  "caducar": [
+    { "plazo": "never", "ahora": "2026-07-15T10:00", "hasta": null },
+    { "plazo": "30m", "ahora": "2026-07-15T10:00", "hasta": "2026-07-15T10:30" },
+    { "plazo": "1h", "ahora": "2026-07-15T23:30", "hasta": "2026-07-16T00:30" },
+    { "plazo": "today", "ahora": "2026-07-15T10:00", "hasta": "2026-07-16T00:00" },
+    { "plazo": "week", "ahora": "2026-07-15T10:00", "hasta": "2026-07-20T00:00" },
+    { "plazo": "week", "ahora": "2026-07-19T23:59", "hasta": "2026-07-20T00:00" },
+    { "plazo": "week", "ahora": "2026-07-20T00:00", "hasta": "2026-07-27T00:00" }
+  ],
+  "recortar": [
+    { "texto": "  hola ", "quiero": "hola" },
+    { "texto": "", "quiero": "" },
+    { "texto": "🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴", "quiero": "🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴🌴" }
+  ]
+}

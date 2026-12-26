@@ -204,6 +204,46 @@ export function etiquetaDeRegistro(campos: readonly BasesField[], r: BasesRecord
   return r.id.slice(0, 8);
 }
 
+/**
+ * Los datos con los que nace un registro del que solo se ha escrito el nombre (el que se
+ * crea al enlazar): van al campo que lo nombraría en `etiquetaDeRegistro`, el primero en
+ * el que encajan. `null` si la tabla no tiene ninguno.
+ */
+export function datosDeNombre(
+  campos: readonly BasesField[],
+  nombre: string,
+): Record<string, BasesValue> | null {
+  const limpio = nombre.trim();
+  if (!limpio) return null;
+  for (const c of campos) {
+    if (c.kind === 'link' || c.kind === 'checkbox' || c.kind === 'attachment') continue;
+    const v = valorDeTexto(c, limpio);
+    if (v !== undefined && v !== null) return { [c.id]: v };
+  }
+  return null;
+}
+
+/** Los nombres de los registros enlazados desde un campo; uno sin cargar, el principio de su id. */
+export function nombresDeEnlace(
+  r: BasesRecord,
+  campo: BasesField,
+  etiquetas: Record<string, Map<string, string>> | undefined,
+): string[] {
+  const mapa = etiquetas?.[campo.link_table_id ?? ''];
+  return enlacesDe(r, campo).map((id) => mapa?.get(id) ?? id.slice(0, 8));
+}
+
+/** Lo que una tarjeta (tablero o galería) escribe de un campo elegido para ella. */
+export function textoEnTarjeta(
+  c: BasesField,
+  r: BasesRecord,
+  etiquetas: Record<string, Map<string, string>> | undefined,
+): string {
+  if (c.kind === 'link') return nombresDeEnlace(r, c, etiquetas).join(', ');
+  if (c.kind === 'attachment') return (r.attachments?.[c.id] ?? []).map((a) => a.name).join(', ');
+  return textoVisible(c, r.data[c.id]);
+}
+
 /** Los ids de los enlaces de un registro en un campo, o []. */
 export function enlacesDe(r: BasesRecord, campo: BasesField): string[] {
   return r.links[campo.id] ?? [];

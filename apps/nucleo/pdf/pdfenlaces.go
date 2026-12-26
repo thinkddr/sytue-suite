@@ -26,6 +26,8 @@ type Enlace struct {
 	// Destino es la página a la que salta (0-based), o -1 si no es interno o no
 	// se pudo resolver. Un enlace sin URL y sin destino NO se entrega.
 	Destino int `json:"destino"`
+	// Nombrado es el ID del destino con nombre por el que salta, si lo hace por uno.
+	Nombrado IDDeDestino `json:"nombrado,omitempty"`
 }
 
 // maxEnlacesPorDocumento acota un documento con un enlace por palabra.
@@ -33,14 +35,24 @@ const maxEnlacesPorDocumento = 5000
 
 // EnlacesDelDocumento devuelve las zonas pulsables de todas las páginas.
 func (d *PDFDoc) EnlacesDelDocumento() []Enlace {
-	porObjeto := d.paginaPorObjeto()
 	var out []Enlace
+	d.recorrerEnlaces(func(e Enlace, _ sitioDeEnlace) { out = append(out, e) })
+	return out
+}
+
+// sitioDeEnlace es dónde está escrito: su objeto (0 si va dentro de /Annots), su lugar
+// en el /Annots de su página y su diccionario.
+type sitioDeEnlace struct {
+	num, lugar int
+	dict       pdfDict
+}
+
+func (d *PDFDoc) recorrerEnlaces(f func(Enlace, sitioDeEnlace)) {
+	porObjeto := d.paginaPorObjeto()
+	quedan := maxEnlacesPorDocumento
 	for i := range d.paginas {
-		if len(out) >= maxEnlacesPorDocumento {
-			break
-		}
 		anots, _ := d.resolver(d.paginas[i].dict["Annots"]).(pdfArray)
-		for _, a := range anots {
+		for k, a := range anots {
 			ad, ok := d.resolver(a).(pdfDict)
 			if !ok {
 				continue
@@ -52,13 +64,14 @@ func (d *PDFDoc) EnlacesDelDocumento() []Enlace {
 			if !ok {
 				continue
 			}
-			out = append(out, e)
-			if len(out) >= maxEnlacesPorDocumento {
-				break
+			if quedan == 0 {
+				return
 			}
+			quedan--
+			r, _ := a.(pdfRef)
+			f(e, sitioDeEnlace{num: r.Num, lugar: k, dict: ad})
 		}
 	}
-	return out
 }
 
 // enlaceDe traduce una anotación /Link. Devuelve false si no lleva a ninguna
@@ -74,46 +87,48 @@ func (d *PDFDoc) enlaceDe(ad pdfDict, pagina int, porObjeto map[int]int) (Enlace
 	// El destino directo (/Dest) y la acción (/A) son excluyentes en la práctica;
 	// si vienen los dos manda /Dest, como hace cualquier lector.
 	if dest := ad["Dest"]; dest != nil {
-		e.Destino = d.paginaDeDestino(dest, porObjeto, 0)
+		e.Destino, e.Nombrado = d.paginaDeDestino(dest, porObjeto), d.nombreDelDestino(dest)
 		return e, e.Destino >= 0
 	}
 
 	accion, _ := d.resolver(ad["A"]).(pdfDict)
-	if accion == nil {
-		return Enlace{}, false
-	}
+	a, ok := d.adondeLlevaLaAccion(accion, porObjeto)
+	e.URL, e.Destino, e.Nombrado = a.URL, a.Destino, a.Nombrado
+	return e, ok
+}
+
+// adondeLlevaLaAccion lee las dos que navegan, URI y GoTo.
+func (d *PDFDoc) adondeLlevaLaAccion(accion pdfDict, porObjeto map[int]int) (AdondeLleva, bool) {
 	switch s, _ := d.resolver(accion["S"]).(pdfName); s {
 	case "URI":
 		u, _ := d.resolver(accion["URI"]).(pdfString)
 		url, ok := urlSegura(string(u))
-		if !ok {
-			return Enlace{}, false
-		}
-		e.URL = url
-		return e, true
+		return AdondeLleva{URL: url, Destino: -1}, ok
 	case "GoTo":
-		e.Destino = d.paginaDeDestino(accion["D"], porObjeto, 0)
-		return e, e.Destino >= 0
+		n := d.paginaDeDestino(accion["D"], porObjeto)
+		return AdondeLleva{Destino: n, Nombrado: d.nombreDelDestino(accion["D"])}, n >= 0
 	default:
 		// GoToR (otro fichero), Launch (ejecutar un programa), JavaScript,
 		// SubmitForm… Ninguna se entrega: son justo las que convierten un PDF
 		// ajeno en un vector de ataque, y ninguna tiene sentido en un visor web.
-		return Enlace{}, false
+		return AdondeLleva{}, false
 	}
 }
 
 // rectDeAnotacion normaliza el /Rect, que puede venir con las esquinas en
 // cualquier orden.
-func (d *PDFDoc) rectDeAnotacion(ad pdfDict) ([4]float64, bool) {
-	arr, _ := d.resolver(ad["Rect"]).(pdfArray)
+func (d *PDFDoc) rectDeAnotacion(ad pdfDict) ([4]float64, bool) { return d.rectConArea(ad["Rect"]) }
+
+func (d *PDFDoc) rectConArea(v pdfObj) ([4]float64, bool) {
+	arr, _ := d.resolver(v).(pdfArray)
 	if len(arr) < 4 {
 		return [4]float64{}, false
 	}
-	var v [4]float64
+	var n [4]float64
 	for i := range 4 {
-		v[i] = comoReal(d.resolver(arr[i]))
+		n[i] = comoReal(d.resolver(arr[i]))
 	}
-	r := [4]float64{min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3])}
+	r := [4]float64{min(n[0], n[2]), min(n[1], n[3]), max(n[0], n[2]), max(n[1], n[3])}
 	// Un rectángulo sin área no se puede pulsar; entregarlo solo añade ruido.
 	if r[2]-r[0] < 0.5 || r[3]-r[1] < 0.5 {
 		return [4]float64{}, false

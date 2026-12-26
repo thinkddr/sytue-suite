@@ -114,3 +114,78 @@ func TestCompuestaSinToUnicodeUsaLaCmapDeLaTrueType(t *testing.T) {
 		t.Fatalf("texto = %q, quería «Hola»", got)
 	}
 }
+
+// El modo de escritura de una CMap incrustada es el que fija su programa
+// («/WMode 1 def»), no el /WMode del diccionario del flujo: PDFium y Poppler
+// escriben así las siete combinaciones, y `usecmap` de Identity-V no hereda el
+// modo. Antes mandaba el diccionario, y `isartor-6-3-3-3-t02-fail-a.pdf`
+// (diccionario 1, programa 0) salía en columna.
+func TestModoDeEscrituraDelProgramaDeLaCMap(t *testing.T) {
+	programa := func(wm, usa string) string {
+		p := "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n" +
+			"/CMapName /Prueba def /CMapType 1 def\n"
+		if usa != "" {
+			p += "/" + usa + " usecmap\n"
+		}
+		if wm != "" {
+			p += "/WMode " + wm + " def\n"
+		}
+		if usa == "" {
+			p += "1 begincodespacerange <0000> <FFFF> endcodespacerange\n" +
+				"1 begincidrange <0000> <FFFF> 0 endcidrange\n"
+		}
+		return p + "endcmap CMapName currentdict /CMap defineresource pop end end"
+	}
+	for _, caso := range []struct {
+		dicc, prog, usa string
+		vertical        bool
+	}{
+		{"1", "0", "", false},
+		{"0", "1", "", true},
+		{"", "1", "", true},
+		{"1", "", "", false},
+		{"", "", "Identity-V", false},
+		{"0", "", "Identity-V", false},
+		{"", "0", "Identity-V", false},
+	} {
+		dict := pdfDict{"Type": pdfName("CMap")}
+		if caso.dicc != "" {
+			dict["WMode"] = int64(caso.dicc[0] - '0')
+		}
+		l := &lienzo{d: &PDFDoc{}, fuentes: map[string]*fuentePDF{}}
+		f := l.construir(pdfDict{
+			"Subtype": pdfName("Type0"), "BaseFont": pdfName("Prueba"),
+			"Encoding": &pdfStream{Dict: dict, Raw: []byte(programa(caso.prog, caso.usa))},
+			"DescendantFonts": pdfArray{pdfDict{
+				"Subtype": pdfName("CIDFontType2"), "BaseFont": pdfName("Prueba"), "CIDToGIDMap": pdfName("Identity"),
+			}},
+		})
+		if f.vertical != caso.vertical {
+			t.Errorf("diccionario %q, programa %q, usecmap %q: vertical = %v, quería %v",
+				caso.dicc, caso.prog, caso.usa, f.vertical, caso.vertical)
+		}
+	}
+}
+
+// De las CMaps predefinidas escriben en columna las «-V» y la «V», que es la
+// vertical de «H» (la JIS X 0208) y la única cuyo nombre no acaba en «-V».
+// Antes «V» escribía en fila: `simple3.pdf` de pdfminer.six, con
+// Ryumin-Light-V, sale en columna en PDFium y aquí salía en fila.
+func TestModoDeEscrituraDeLaCMapPredefinida(t *testing.T) {
+	for nombre, vertical := range map[string]bool{
+		"H": false, "V": true, "90ms-RKSJ-H": false, "90ms-RKSJ-V": true,
+		"UniJIS-UCS2-HW-V": true, "Identity-H": false, "Identity-V": true,
+	} {
+		l := &lienzo{d: &PDFDoc{}, fuentes: map[string]*fuentePDF{}}
+		f := l.construir(pdfDict{
+			"Subtype": pdfName("Type0"), "BaseFont": pdfName("Ryumin-Light-V"), "Encoding": pdfName(nombre),
+			"DescendantFonts": pdfArray{pdfDict{
+				"Subtype": pdfName("CIDFontType0"), "BaseFont": pdfName("Ryumin-Light"),
+				"CIDSystemInfo": pdfDict{"Registry": pdfString("Adobe"), "Ordering": pdfString("Japan1"), "Supplement": int64(1)},
+			}},
+		})
+		if f.vertical != vertical {
+			t.Errorf("/Encoding /%s: vertical = %v, quería %v", nombre, f.vertical, vertical)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
@@ -226,10 +227,14 @@ func (l *App) hacerTraslado(w fyne.Window, origen, destino string) {
 				return err
 			},
 			Progreso: func(p traslado.Progreso) {
+				if p.Total > 0 && p.Fase != traslado.Midiendo {
+					ventana.Progreso("datos", float64(p.Hecho)/float64(p.Total))
+				}
 				fyne.Do(func() { l.pintarProgreso(idioma, fase, barra, cuanto, p) })
 			},
 			Libre: traslado.LibreEn,
 		})
+		ventana.Progreso("datos", -1)
 		fyne.Do(func() {
 			d.Cerrar()
 			l.trasTraslado(w, inf, err)

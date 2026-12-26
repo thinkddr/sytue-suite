@@ -77,6 +77,8 @@ func AltoA(o fyne.CanvasObject, ancho float32) float32 {
 			return l.AltoCon(x.Objects, ancho)
 		case Rejilla:
 			return l.MinSizeCon(x.Objects, ancho).Height
+		case *Rejilla: // por puntero también vale como layout, y caía en su mínimo: una columna
+			return l.MinSizeCon(x.Objects, ancho).Height
 		}
 	}
 	return o.MinSize().Height
@@ -192,6 +194,9 @@ type FilaAuto struct {
 	Partir    bool
 	SaltoFila float32
 	Elastico  int
+	// Entre es `justify-between` y no `ml-auto`: lo empujado que baja a otra fila la empieza por
+	// la izquierda.
+	Entre bool
 	// AlFinal alinea todas las filas al final, también después de partir: las
 	// acciones de un diálogo conservan su alineación al bajar a otra fila.
 	AlFinal bool
@@ -341,7 +346,7 @@ func (f FilaAuto) colocarFila(objs []fyne.CanvasObject, desde, hasta int, y, anc
 	partir := hasta
 	if f.AlFinal {
 		partir = desde
-	} else if f.Derecha >= desde && f.Derecha < hasta {
+	} else if f.Derecha >= desde && f.Derecha < hasta && (!f.Entre || f.Derecha > desde || desde == 0) {
 		partir = f.Derecha
 	}
 	for i := desde; i < partir; i++ {

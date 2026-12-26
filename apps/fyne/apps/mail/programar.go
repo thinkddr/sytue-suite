@@ -39,7 +39,9 @@ func nuevoCampoCuando(t time.Time) *campoCuando {
 	c := &campoCuando{fecha: ui.CampoFecha(ui.CampoMD), hora: ui.CampoHora(ui.CampoMD)}
 	c.fecha.PonerTexto(ui.EscribirFecha(t))
 	c.hora.PonerTexto(ui.EscribirHora(t))
-	c.fecha.Ancho, c.hora.Ancho = 8*ui.AltoCampo(ui.CampoMD)/2, 5*ui.AltoCampo(ui.CampoMD)/2
+	// `w-36` y `w-22.5`, sin contar el suelo táctil del alto: con él pedían 294 y al
+	// reprogramar, en un teléfono de 360, la hora se salía de la caja.
+	c.fecha.Ancho, c.hora.Ancho = tema.Espacio(36), tema.Espacio(22.5)
 	c.fila = container.New(ui.Fila{Hueco: huecoFilaCab}, c.fecha, c.hora)
 	return c
 }
@@ -62,11 +64,22 @@ func (c *campoCuando) leer() (time.Time, bool) {
 // programar es `handleSchedule`: la hora tiene que ser futura, el mensaje tiene que
 // poder enviarse, y al programarse se cierra el redactor diciendo cuándo saldrá.
 func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
+	b.programarCon(rd, cuando, ok, false)
+}
+
+// programarCon es programar sabiendo si ya se contestó a lo de muchas direcciones a la vista.
+func (b *Buzon) programarCon(rd *redaccion, cuando time.Time, ok, muchas bool) {
 	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
 		b.reintentarEnvioPrivado(rd)
 		return
 	}
-	if !b.redaccionVigente(rd) || rd.enviando || rd.guardando {
+	if !b.redaccionVigente(rd) || rd.enviando || rd.preparando > 0 {
+		return
+	}
+	if rd.guardando {
+		if rd.auto {
+			b.trasGuardar(rd, func() { b.programarCon(rd, cuando, ok, muchas) })
+		}
 		return
 	}
 	if !ok || !cuando.After(time.Now()) {
@@ -76,6 +89,10 @@ func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
 	br := rd.r.B
 	if len(direccionesLaxas(br.Para)) == 0 {
 		rd.r.PonerError(b.P.T.T("compose.toRequired", nil))
+		return
+	}
+	sigue := func() { b.programarCon(rd, cuando, ok, true) }
+	if !muchas && b.preguntoPorMuchas(rd, sigue) || b.preguntoPorFuera(rd, sigue) {
 		return
 	}
 	de, s, crudo, err := b.componer(br, false)
@@ -108,16 +125,10 @@ func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
 			return
 		}
 		b.borrarCopia(br.Copia)
-		if id := br.ID; id != "" {
-			ctx := b.ctx
-			b.Lanzar(func() {
-				if ctx.Err() == nil {
-					_ = b.S.Delete(ctx, id)
-				}
-			})
-		}
+		b.borrarBorrador(br.ID)
 		b.cerrar(rd)
 		b.alGuardarBorrador()
+		b.cargarProgramados()
 		b.P.Avisar(ui.AvisoExito, b.P.T.T("compose.scheduled", nil), FechaLarga(b.P.Locale, cuando))
 	})
 }
@@ -153,7 +164,14 @@ type listaProgramados struct {
 	items    []api.MailScheduled
 	editando string
 	ocupado  string
+	// adelantando es el que se va a enviar ahora, mientras se confirma en su fila.
+	adelantando string
+	foco        *ui.Boton
 }
+
+// esperaEnviarAhora es lo que falta para la hora de un envío adelantado: el servicio solo
+// admite una que no haya pasado.
+const esperaEnviarAhora = 5 * time.Second
 
 func (l *listaProgramados) cargar() {
 	l.pintar(Cargando)
@@ -163,13 +181,21 @@ func (l *listaProgramados) cargar() {
 			return
 		}
 		l.items = xs
+		l.contar()
 		l.pintar(Listo)
 	})
+}
+
+// contar pone en el lateral los que quedan.
+func (l *listaProgramados) contar() {
+	l.b.P.Menu.Programados = len(l.items)
+	l.b.P.Refrescar()
 }
 
 // pintar rehace el cuerpo en el estado pedido y vuelve a medir el diálogo.
 func (l *listaProgramados) pintar(e Estado) {
 	t := l.b.P.T
+	l.foco = nil
 	var objs []fyne.CanvasObject
 	switch {
 	case e == Cargando:
@@ -177,12 +203,11 @@ func (l *listaProgramados) pintar(e Estado) {
 		rueda := ui.NuevaRueda(16, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 		rueda.Rotulo = t.T("scheduled.loading", nil)
 		objs = append(objs, container.New(ui.Margen{Arr: tema.Espacio(6), Abj: tema.Espacio(6)},
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle"))))
 	case e == Error:
-		objs = append(objs, container.New(ui.Columna{Hueco: tema.Espacio(2)},
-			ui.NuevoRotulo(t.T("scheduled.loadError", nil), tema.TextoSM, ui.Normal, "text"),
-			ui.NuevoBoton(t.T("common.retry", nil), l.cargar).Con(ui.Secundario, ui.TallaSM)))
+		objs = append(objs, errorConReintento(t.T("scheduled.loadError", nil), t.T("common.retry", nil), l.cargar,
+			tema.Espacio(2), l.ancho, tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
 	case len(l.items) == 0:
 		objs = append(objs, container.New(ui.Margen{Arr: tema.Espacio(6), Abj: tema.Espacio(6)},
 			ui.NuevoParrafo(t.T("scheduled.empty", nil), tema.TextoSM, ui.Normal, "text-subtle",
@@ -198,6 +223,10 @@ func (l *listaProgramados) pintar(e Estado) {
 	l.caja.Refresh()
 	if l.d != nil {
 		l.d.Recolocar() // el diálogo se vuelve a medir con su contenido nuevo
+	}
+	// Al preguntar, el foco va a lo que no envía nada.
+	if c := l.b.P.Lienzo(); c != nil && l.foco != nil && !l.foco.Inerte {
+		c.Focus(l.foco)
 	}
 }
 
@@ -220,13 +249,27 @@ func (l *listaProgramados) fila(x api.MailScheduled) fyne.CanvasObject {
 			ui.NuevoRotulo(FechaLarga(loc, x.ReleaseAt), tema.TextoXS, ui.Normal, "text-subtle")))
 	var cabeza []fyne.CanvasObject
 	cabeza = append(cabeza, texto)
-	if l.editando != x.ID {
+	sinRed := l.b.P.Bandeja.Estado == SinConexion
+	switch x.ID {
+	case l.editando:
+	case l.adelantando:
+		si := ui.NuevoBoton(t.T("scheduled.sendNow", nil), func() { l.enviarAhora(x.ID) }).Con(ui.Primario, ui.TallaSM)
+		si.Cargando, si.Inerte = l.ocupado == x.ID, sinRed
+		no := ui.NuevoBoton(t.T("common.no", nil), func() { l.adelantando = ""; l.pintar(Listo) }).Con(ui.Secundario, ui.TallaSM)
+		no.Inerte = l.ocupado == x.ID
+		l.foco = no
+		cabeza = append(cabeza, container.New(ui.Fila{Hueco: tema.Espacio(2)},
+			preguntaEnFila(t.T("scheduled.retainedConfirmNow", nil), tema.TextoSM), si, no))
+	default:
+		ahora := ui.NuevoBoton(t.T("scheduled.sendNow", nil), func() { l.adelantando = x.ID; l.pintar(Listo) }).
+			Con(ui.Fantasma, ui.TallaSM)
+		ahora.Inerte = sinRed || l.ocupado == x.ID
 		editar := ui.NuevoBoton(t.T("scheduled.editTime", nil), func() { l.editando = x.ID; l.pintar(Listo) }).
 			Con(ui.Fantasma, ui.TallaSM)
 		editar.Inerte = l.ocupado == x.ID
 		cancelar := ui.NuevoBoton(t.T("common.cancel", nil), func() { l.cancelar(x.ID) }).Con(ui.Fantasma, ui.TallaSM)
 		cancelar.Cargando = l.ocupado == x.ID
-		cabeza = append(cabeza, container.New(ui.Fila{Hueco: tema.Espacio(2)}, editar, cancelar))
+		cabeza = append(cabeza, container.New(ui.Fila{Hueco: tema.Espacio(2)}, ahora, editar, cancelar))
 	}
 	partes := []fyne.CanvasObject{container.New(&extremos{}, cabeza...)}
 	if enTelefono(l.b) && len(cabeza) == 2 {
@@ -268,8 +311,48 @@ func (l *listaProgramados) cancelar(id string) {
 				break
 			}
 		}
-		l.b.avisar(ui.AvisoExito, "scheduled.canceled", nil)
+		l.contar()
+		// El mensaje no se ha perdido: está entero en Borradores.
+		if borradores, hay := l.b.carpetaDeRol("drafts"); hay {
+			l.b.avisarConAccion(ui.AvisoExito, l.b.P.T.T("scheduled.canceled", nil), "", "shortcuts.goDrafts", func() {
+				l.d.Cerrar()
+				l.b.ElegirCarpeta(borradores)
+			})
+		} else {
+			l.b.avisar(ui.AvisoExito, "scheduled.canceled", nil)
+		}
 		l.pintar(Listo)
+	})
+}
+
+// preguntaEnFila es la pregunta que va delante de sus botones `sm`, centrada con ellos.
+func preguntaEnFila(texto string, letra tema.Escalon) fyne.CanvasObject {
+	arriba := (ui.MedidaBoton("", ui.TallaSM, 1).Height - letra.Linea) / 2
+	return container.New(ui.Margen{Arr: arriba}, ui.NuevoRotulo(texto, letra, ui.Normal, "text-muted"))
+}
+
+// enviarAhora adelanta un programado: le cambia la hora, no envía otro. Sale por el mismo
+// sitio que si se hubiera esperado, así que no puede salir dos veces.
+func (l *listaProgramados) enviarAhora(id string) {
+	l.ocupado = id
+	l.pintar(Listo)
+	pedir(l.b, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, l.b.S.Reschedule(ctx, id, time.Now().Add(esperaEnviarAhora))
+	}, func(_ struct{}, err error) {
+		l.ocupado, l.adelantando = "", ""
+		switch {
+		case err == nil:
+			l.items = slices.DeleteFunc(slices.Clone(l.items), func(x api.MailScheduled) bool { return x.ID == id })
+			l.contar()
+			l.b.avisar(ui.AvisoExito, "scheduled.retainedConfirmNow", nil)
+			l.pintar(Listo)
+		case estadoDe(err) == SinConexion:
+			l.b.avisar(ui.AvisoPeligro, "scheduled.retainedError", nil)
+			l.pintar(Listo)
+		default:
+			l.b.avisar(ui.AvisoPeligro, "scheduled.rescheduleGone", nil)
+			l.cargar()
+		}
 	})
 }
 
@@ -310,9 +393,6 @@ func joinComa(xs []string) string { return strings.Join(xs, ", ") }
 type extremos struct {
 	hueco  float32
 	centro bool
-	// desborda es para un primero que no encoge (un botón): si no cabe, lo de la
-	// derecha se sale en vez de pisarlo.
-	desborda bool
 }
 
 func (e extremos) gap() float32 {
@@ -356,14 +436,6 @@ func (e extremos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	m := objs[0].MinSize()
 	objs[0].Move(fyne.NewPos(0, y(m)))
 	objs[0].Resize(fyne.NewSize(max(x, 0), m.Height))
-	// Con `desborda`, sin sitio el `ms-auto` se queda en cero: lo de la derecha va
-	// detrás del primero y se sale por el borde, en vez de montarse encima.
-	if e.desborda && x < m.Width {
-		for i, xi := 1, m.Width+e.gap(); i < len(objs); i++ {
-			objs[i].Move(fyne.NewPos(xi, objs[i].Position().Y))
-			xi += objs[i].MinSize().Width + e.gap()
-		}
-	}
 }
 
 // canvasFilete es el `border-t` de un bloque: una línea de un píxel.
@@ -386,21 +458,5 @@ func enCajaConFiletes(filas []fyne.CanvasObject) fyne.CanvasObject {
 	}
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
 	dentro := container.New(ui.Columna{}, objs...)
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)
-}
-
-// enCaja coloca la caja a todo el tamaño y el contenido un borde por dentro: con
-// `box-sizing: border-box` el borde ocupa sitio. El último hijo es el contenido.
-type enCaja struct{ caja *ui.Caja }
-
-func (e *enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*tema.Borde, m.Height+2*tema.Borde)
-}
-
-func (e *enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	d := objs[len(objs)-1]
-	d.Move(fyne.NewPos(tema.Borde, tema.Borde))
-	d.Resize(fyne.NewSize(t.Width-2*tema.Borde, t.Height-2*tema.Borde))
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), dentro)
 }

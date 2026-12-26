@@ -1,0 +1,170 @@
+[
+  {
+    "nombre": "la favorita manda aunque sea menor",
+    "fotos": [
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      },
+      {
+        "id": "b",
+        "favorite": true,
+        "width": 2000,
+        "height": 1500,
+        "sizeBytes": 900000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "b"
+  },
+  {
+    "nombre": "más píxeles",
+    "fotos": [
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 2000,
+        "height": 1500,
+        "sizeBytes": 9000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      },
+      {
+        "id": "b",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "b"
+  },
+  {
+    "nombre": "a igual tamaño, más peso",
+    "fotos": [
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      },
+      {
+        "id": "b",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 4000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "b"
+  },
+  {
+    "nombre": "a igual peso, la que trae fecha de captura",
+    "fotos": [
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": false,
+        "takenAt": "2026-05-01T10:00:00Z"
+      },
+      {
+        "id": "b",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "b"
+  },
+  {
+    "nombre": "a igual todo, la primera que se hizo",
+    "fotos": [
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:02Z"
+      },
+      {
+        "id": "b",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "b"
+  },
+  {
+    "nombre": "empate total, el id menor",
+    "fotos": [
+      {
+        "id": "b",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      },
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "a"
+  },
+  {
+    "nombre": "girada cuenta igual",
+    "fotos": [
+      {
+        "id": "a",
+        "favorite": false,
+        "width": 3000,
+        "height": 4000,
+        "sizeBytes": 3000001,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      },
+      {
+        "id": "b",
+        "favorite": false,
+        "width": 4000,
+        "height": 3000,
+        "sizeBytes": 3000000,
+        "takenAtFromExif": true,
+        "takenAt": "2026-05-01T10:00:00Z"
+      }
+    ],
+    "mejor": "a"
+  }
+]

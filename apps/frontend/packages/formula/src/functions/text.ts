@@ -10,7 +10,8 @@
  * Contrato en ../registry.ts. Las cadenas se miden en unidades UTF-16 (como
  * hacen LEN/LEFT/MID en una hoja real). NO se edita functions/index.ts.
  */
-import type { Arg, FnTable } from '../registry.js';
+import { conMascara, textoConMascara } from '../mascara.js';
+import { type Arg, type FnTable, valorDe } from '../registry.js';
 import type { CellValue } from '../values.js';
 import {
   ERR,
@@ -19,7 +20,8 @@ import {
   coerceNumber,
   coerceText,
   coerceBoolean,
-  formatNumber,
+  numeroDeTexto,
+  Vacia,
 } from '../values.js';
 import { compilarRegex, Desmesurado, grupo, Maquina, type Coincidencia } from './regex.js';
 
@@ -157,405 +159,11 @@ function concatImpl(args: Arg[]): CellValue {
   return out;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Formato numérico y de fecha para TEXT                              */
-/* ------------------------------------------------------------------ */
-// ponytail: soporta patrones «0 # ? , . %» y fecha/hora + secciones «;».
-// NO soporta notación científica («0.00E+00»), fracciones («# ?/?») ni color
-// ([Red]); ampliar aquí si una plantilla real lo pide. VALUE tampoco parsea
-// fechas/horas de texto (eso es DATEVALUE/TIMEVALUE en datetime.ts).
-
-const MONTHS_FULL = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-const MONTHS_ABBR = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-const DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const DAYS_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-/** Redondea `n` a `dec` decimales (mitad hacia el infinito, como Excel). `dec`
- *  puede ser negativo (redondea a decenas/centenas). Para DOLLAR/FIXED con
- *  decimales negativos; con dec ≥ 0 el propio patrón (toFixed) ya redondea. */
+/** Redondea `n` a `dec` decimales, que pueden ser negativos (a decenas, a centenas). Solo
+ *  para DOLLAR y FIXED con decimales negativos: con `dec` ≥ 0 redondea la máscara. */
 function roundDec(n: number, dec: number): number {
   const p = Math.pow(10, dec);
   return (Math.sign(n) * Math.round(Math.abs(n) * p)) / p;
-}
-
-/** Serial de hoja (1900, base 1899-12-30) → componentes de fecha en UTC. */
-function serialToDate(serial: number): {
-  Y: number;
-  Mon: number;
-  Day: number;
-  H: number;
-  Min: number;
-  Sec: number;
-  dow: number;
-} {
-  // 25569 = serial de 1970-01-01. Redondeo a segundos para limpiar el ruido f64.
-  const ms = Math.round((serial - 25569) * 86400) * 1000;
-  const d = new Date(ms);
-  return {
-    Y: d.getUTCFullYear(),
-    Mon: d.getUTCMonth() + 1,
-    Day: d.getUTCDate(),
-    H: d.getUTCHours(),
-    Min: d.getUTCMinutes(),
-    Sec: d.getUTCSeconds(),
-    dow: d.getUTCDay(),
-  };
-}
-
-/** Divide un formato en secciones «;» respetando comillas y escapes. */
-function splitSections(f: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  for (let i = 0; i < f.length; i++) {
-    const c = f[i]!;
-    if (c === '"') {
-      cur += c;
-      i++;
-      while (i < f.length && f[i] !== '"') cur += f[i++];
-      if (i < f.length) cur += '"';
-    } else if (c === '\\') {
-      cur += c + (f[i + 1] ?? '');
-      i++;
-    } else if (c === ';') {
-      out.push(cur);
-      cur = '';
-    } else {
-      cur += c;
-    }
-  }
-  out.push(cur);
-  return out;
-}
-
-/** ¿La sección es un formato de fecha/hora? (letras de fecha fuera de comillas). */
-function isDateFormat(section: string): boolean {
-  let s = '';
-  for (let i = 0; i < section.length; i++) {
-    const c = section[i]!;
-    if (c === '"') {
-      i++;
-      while (i < section.length && section[i] !== '"') i++;
-    } else if (c === '\\') {
-      i++;
-    } else {
-      s += c;
-    }
-  }
-  return /[yYdDhHsSmM]/.test(s);
-}
-
-/** Aplica un patrón numérico (solo dígitos «0#?», «.», «,») a un número ≥ 0. */
-function applyPattern(n: number, pattern: string): string {
-  const dot = pattern.indexOf('.');
-  const intPat = dot < 0 ? pattern : pattern.slice(0, dot);
-  const fracPat = dot < 0 ? '' : pattern.slice(dot + 1);
-  const useGroup = intPat.includes(',');
-  const minInt = (intPat.match(/0/g) ?? []).length;
-  const fracPlaces = fracPat.match(/[0#?]/g) ?? [];
-  const fracLen = fracPlaces.length;
-
-  const fixed = n.toFixed(fracLen);
-  const parts = fixed.split('.');
-  let ip = parts[0] ?? '';
-  const fp = parts[1] ?? '';
-
-  if (ip.length < minInt) ip = '0'.repeat(minInt - ip.length) + ip;
-  if (minInt === 0 && ip === '0') ip = ''; // «#» sin parte entera → se omite el 0
-  if (useGroup && ip.length > 0) ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-  // Recorta los ceros finales que caen sobre un «#» (opcional) de la fracción.
-  let keep = fracLen;
-  for (let k = fracLen - 1; k >= 0; k--) {
-    if (fracPlaces[k] === '#' && fp[k] === '0') keep = k;
-    else break;
-  }
-  const frac = fp.slice(0, keep);
-  return keep > 0 ? ip + '.' + frac : ip;
-}
-
-/** Formatea una sección numérica: prefijo/sufijo literales + patrón + «%». */
-function formatNumericSection(value: number, section: string): string {
-  const toks: { t: 'num' | 'lit' | 'pct'; s: string }[] = [];
-  for (let i = 0; i < section.length; i++) {
-    const c = section[i]!;
-    if (c === '"') {
-      let lit = '';
-      i++;
-      while (i < section.length && section[i] !== '"') lit += section[i++];
-      toks.push({ t: 'lit', s: lit });
-    } else if (c === '\\') {
-      toks.push({ t: 'lit', s: section[i + 1] ?? '' });
-      i++;
-    } else if (c === '%') {
-      toks.push({ t: 'pct', s: '%' });
-    } else if ('0#?.,'.includes(c)) {
-      toks.push({ t: 'num', s: c });
-    } else {
-      toks.push({ t: 'lit', s: c });
-    }
-  }
-
-  const percent = toks.filter((t) => t.t === 'pct').length;
-  const scaled = value * Math.pow(100, percent);
-
-  let firstNum = -1;
-  toks.forEach((t, idx) => {
-    if (t.t === 'num' && firstNum < 0) firstNum = idx;
-  });
-
-  let prefix = '';
-  let suffix = '';
-  let pattern = '';
-  toks.forEach((t, idx) => {
-    if (t.t === 'num') pattern += t.s;
-    else if (firstNum < 0 || idx < firstNum) prefix += t.s;
-    else suffix += t.s; // literales tras el patrón (incluye «%») → sufijo
-  });
-
-  if (firstNum < 0) return prefix + suffix;
-  return prefix + applyPattern(scaled, pattern) + suffix;
-}
-
-/** Formatea una sección de fecha/hora a partir de un serial. */
-function formatDateSection(serial: number, section: string): string {
-  const t = serialToDate(serial);
-  type Tk = { k: string; len: number; text?: string };
-  const toks: Tk[] = [];
-  let ampm = false;
-  const f = section;
-  const low = f.toLowerCase();
-  let i = 0;
-  while (i < f.length) {
-    const c = f[i]!;
-    if (c === '"') {
-      let lit = '';
-      i++;
-      while (i < f.length && f[i] !== '"') lit += f[i++];
-      i++;
-      toks.push({ k: 'lit', len: 0, text: lit });
-      continue;
-    }
-    if (c === '\\') {
-      toks.push({ k: 'lit', len: 0, text: f[i + 1] ?? '' });
-      i += 2;
-      continue;
-    }
-    const rest = low.slice(i);
-    if (rest.startsWith('am/pm')) {
-      toks.push({ k: 'ap', len: 5, text: f.slice(i, i + 5) });
-      ampm = true;
-      i += 5;
-      continue;
-    }
-    if (rest.startsWith('a/p')) {
-      toks.push({ k: 'ap', len: 3, text: f.slice(i, i + 3) });
-      ampm = true;
-      i += 3;
-      continue;
-    }
-    if (rest.startsWith('yyyy')) {
-      toks.push({ k: 'y', len: 4 });
-      i += 4;
-      continue;
-    }
-    if (rest.startsWith('yy')) {
-      toks.push({ k: 'y', len: 2 });
-      i += 2;
-      continue;
-    }
-    if (rest.startsWith('mmmmm')) {
-      toks.push({ k: 'm', len: 5 });
-      i += 5;
-      continue;
-    }
-    if (rest.startsWith('mmmm')) {
-      toks.push({ k: 'm', len: 4 });
-      i += 4;
-      continue;
-    }
-    if (rest.startsWith('mmm')) {
-      toks.push({ k: 'm', len: 3 });
-      i += 3;
-      continue;
-    }
-    if (rest.startsWith('mm')) {
-      toks.push({ k: 'm', len: 2 });
-      i += 2;
-      continue;
-    }
-    if (rest.startsWith('m')) {
-      toks.push({ k: 'm', len: 1 });
-      i += 1;
-      continue;
-    }
-    if (rest.startsWith('dddd')) {
-      toks.push({ k: 'wd', len: 4 });
-      i += 4;
-      continue;
-    }
-    if (rest.startsWith('ddd')) {
-      toks.push({ k: 'wd', len: 3 });
-      i += 3;
-      continue;
-    }
-    if (rest.startsWith('dd')) {
-      toks.push({ k: 'd', len: 2 });
-      i += 2;
-      continue;
-    }
-    if (rest.startsWith('d')) {
-      toks.push({ k: 'd', len: 1 });
-      i += 1;
-      continue;
-    }
-    if (rest.startsWith('hh')) {
-      toks.push({ k: 'h', len: 2 });
-      i += 2;
-      continue;
-    }
-    if (rest.startsWith('h')) {
-      toks.push({ k: 'h', len: 1 });
-      i += 1;
-      continue;
-    }
-    if (rest.startsWith('ss')) {
-      toks.push({ k: 's', len: 2 });
-      i += 2;
-      continue;
-    }
-    if (rest.startsWith('s')) {
-      toks.push({ k: 's', len: 1 });
-      i += 1;
-      continue;
-    }
-    toks.push({ k: 'lit', len: 0, text: c });
-    i += 1;
-  }
-
-  // Resuelve «m»/«mm»: minutos si va tras «h» o antes de «s»; si no, mes.
-  for (let k = 0; k < toks.length; k++) {
-    if (toks[k]!.k !== 'm') continue;
-    let prev = '';
-    for (let p = k - 1; p >= 0; p--)
-      if (toks[p]!.k !== 'lit') {
-        prev = toks[p]!.k;
-        break;
-      }
-    let next = '';
-    for (let p = k + 1; p < toks.length; p++)
-      if (toks[p]!.k !== 'lit') {
-        next = toks[p]!.k;
-        break;
-      }
-    if (prev === 'h' || next === 's') toks[k]!.k = 'mi';
-  }
-
-  const h12 = t.H % 12 || 12;
-  const pm = t.H >= 12;
-  let out = '';
-  for (const tk of toks) {
-    switch (tk.k) {
-      case 'lit':
-        out += tk.text ?? '';
-        break;
-      case 'y':
-        out += tk.len <= 2 ? pad2(t.Y % 100) : String(t.Y);
-        break;
-      case 'm':
-        out +=
-          tk.len >= 5
-            ? MONTHS_FULL[t.Mon - 1]!.charAt(0)
-            : tk.len === 4
-              ? MONTHS_FULL[t.Mon - 1]!
-              : tk.len === 3
-                ? MONTHS_ABBR[t.Mon - 1]!
-                : tk.len === 2
-                  ? pad2(t.Mon)
-                  : String(t.Mon);
-        break;
-      case 'mi':
-        out += tk.len >= 2 ? pad2(t.Min) : String(t.Min);
-        break;
-      case 'd':
-        out += tk.len >= 2 ? pad2(t.Day) : String(t.Day);
-        break;
-      case 'wd':
-        out += tk.len >= 4 ? DAYS_FULL[t.dow]! : DAYS_ABBR[t.dow]!;
-        break;
-      case 'h': {
-        const hv = ampm ? h12 : t.H;
-        out += tk.len >= 2 ? pad2(hv) : String(hv);
-        break;
-      }
-      case 's':
-        out += tk.len >= 2 ? pad2(t.Sec) : String(t.Sec);
-        break;
-      case 'ap': {
-        const txt = tk.text ?? '';
-        const upper = /[A-Z]/.test(txt);
-        if (txt.length === 3) out += pm ? (upper ? 'P' : 'p') : upper ? 'A' : 'a';
-        else out += pm ? (upper ? 'PM' : 'pm') : upper ? 'AM' : 'am';
-        break;
-      }
-    }
-  }
-  return out;
-}
-
-/** Aplica un formato «TEXT» completo (secciones, signo, número o fecha). */
-function formatWithPattern(value: number, fmt: string): string {
-  if (fmt === '' || /^\s*general\s*$/i.test(fmt)) return formatNumber(value);
-  const sections = splitSections(fmt);
-  let section: string;
-  let sign = '';
-  if (value < 0) {
-    value = -value;
-    const neg = sections[1];
-    if (neg !== undefined && neg.trim() !== '') section = neg;
-    else {
-      section = sections[0]!;
-      sign = '-';
-    }
-  } else if (value === 0 && sections.length >= 3) {
-    section = sections[2]!;
-  } else {
-    section = sections[0]!;
-  }
-  if (isDateFormat(section)) return sign + formatDateSection(value, section);
-  const body = formatNumericSection(value, section);
-  // Excel no imprime «-0»: si la magnitud redondeada no tiene ningún dígito
-  // significativo, se omite el signo (TEXT(-0.4,"0")="0", no "-0").
-  return sign && /[1-9]/.test(body) ? sign + body : body;
 }
 
 /* ------------------------------------------------------------------ */
@@ -848,32 +456,26 @@ export const funcs: FnTable = {
 
   TEXT(_ctx, args) {
     if (args.length !== 2) return ERR.VALUE;
-    const raw = args[0]!.value();
+    const raw = valorDe(args[0]!);
     if (isError(raw)) return raw;
     const fmt = coerceText(args[1]!.value());
     if (isError(fmt)) return fmt;
-    const n = coerceNumber(raw);
-    if (isError(n)) return coerceText(raw); // valor de texto → se devuelve tal cual
-    return formatWithPattern(n, fmt);
+    if (fmt === '') return '';
+    if (typeof raw === 'boolean') return coerceText(raw);
+    // El texto que se lee como número o fecha se formatea como tal; el que no, con la «@».
+    const n = typeof raw === 'string' ? numeroDeTexto(raw) : coerceNumber(raw);
+    if (n === undefined) return textoConMascara(fmt, String(raw)).text;
+    return isError(n) ? n : conMascara(fmt, n).text;
   },
 
   VALUE(_ctx, args) {
     if (args.length !== 1) return ERR.VALUE;
-    const v = args[0]!.value();
+    const v = valorDe(args[0]!);
+    if (v instanceof Vacia) return 0;
     if (isError(v)) return v;
     if (typeof v === 'number') return v;
     if (typeof v === 'boolean') return ERR.VALUE; // VALUE no acepta booleanos
-    let s = v.trim();
-    if (s === '') return ERR.VALUE; // ponytail: VALUE("")=#VALUE!; celda en blanco es otro caso
-    let pct = 0;
-    while (s.endsWith('%')) {
-      pct++;
-      s = s.slice(0, -1).trim();
-    }
-    s = s.replace(/^[\s$€£¥]+/, ''); // símbolo de moneda inicial
-    s = s.replace(/,/g, ''); // separadores de miles
-    if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) return ERR.VALUE;
-    return Number(s) / Math.pow(100, pct);
+    return numeroDeTexto(v) ?? ERR.VALUE;
   },
 
   NUMBERVALUE(_ctx, args) {
@@ -919,8 +521,13 @@ export const funcs: FnTable = {
 
   TEXTJOIN(_ctx, args) {
     if (args.length < 3) return ERR.VALUE;
-    const delim = textArg(args[0]!);
-    if (isError(delim)) return delim;
+    // Varios separadores se van turnando: `TEXTJOIN({", "," y "},…)`.
+    const delims: string[] = [];
+    for (const v of args[0]!.matrix().flat()) {
+      const t = coerceText(v);
+      if (isError(t)) return t;
+      delims.push(t);
+    }
     const ignoreEmpty = coerceBoolean(args[1]!.value());
     if (isError(ignoreEmpty)) return ignoreEmpty;
     const parts: string[] = [];
@@ -934,7 +541,9 @@ export const funcs: FnTable = {
         }
       }
     }
-    return parts.join(delim);
+    return parts
+      .map((t, i) => (i === 0 ? t : (delims[(i - 1) % delims.length] ?? '') + t))
+      .join('');
   },
 
   CHAR(_ctx, args) {
@@ -1174,7 +783,7 @@ export const funcs: FnTable = {
     const places = Math.max(dec, 0);
     const value = dec < 0 ? roundDec(n, dec) : n;
     const body = places > 0 ? '.' + '0'.repeat(places) : '';
-    return formatWithPattern(value, `"$"#,##0${body};("$"#,##0${body})`);
+    return conMascara(`"$"#,##0${body};("$"#,##0${body})`, value).text;
   },
 
   // FIXED(numero, [decimales=2], [sin_comas=FALSE]): número con `decimales` fijos;
@@ -1198,7 +807,7 @@ export const funcs: FnTable = {
     const places = Math.max(dec, 0);
     const value = dec < 0 ? roundDec(n, dec) : n;
     const body = places > 0 ? '.' + '0'.repeat(places) : '';
-    return formatWithPattern(value, (noCommas ? '0' : '#,##0') + body);
+    return conMascara((noCommas ? '0' : '#,##0') + body, value).text;
   },
 
   // REGEXTEST(texto, patrón, [case=0]): ¿el patrón encuentra alguna coincidencia?

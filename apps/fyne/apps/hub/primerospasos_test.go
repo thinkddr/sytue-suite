@@ -74,9 +74,9 @@ func TestLosPrimerosPasosMidenLoQueLaWeb(t *testing.T) {
 		}
 		x, ancho := CajaContenido(c.ventana)
 		pos, tam := r.pasos.Position(), r.pasos.Size()
-		if !cerca(pos.X, x) || !cerca(pos.Y, MargenY+r.cabecera.alto(ancho)+MargenSeccion) {
+		if !cerca(pos.X, x) || !cerca(pos.Y, MargenY+r.cabecera.alto(ancho)+MargenRelojes+r.altoRelojes+MargenSeccion) {
 			t.Errorf("a %v: la tarjeta está en %v y va bajo la cabecera, en (%v, %v)",
-				c.ventana, pos, x, MargenY+r.cabecera.alto(ancho)+MargenSeccion)
+				c.ventana, pos, x, MargenY+r.cabecera.alto(ancho)+MargenRelojes+r.altoRelojes+MargenSeccion)
 		}
 		if !cerca(tam.Width, ancho) || !cerca(tam.Height, c.alto) {
 			t.Errorf("a %v: la tarjeta mide %v y en la web %v × %v", c.ventana, tam, ancho, c.alto)

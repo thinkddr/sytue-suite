@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"math"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
@@ -48,9 +50,38 @@ func GrupoCampo(rotulo string, obligatorio bool, control fyne.CanvasObject, ayud
 	case err != "":
 		hijos = append(hijos, LineaError(err))
 	case ayuda != "":
-		hijos = append(hijos, NuevoRotulo(ayuda, tema.TextoXS, Normal, "text-muted"))
+		// El `<p class="text-xs">` de FieldGroup: parte en el ancho del campo y no lo
+		// ensancha. Un rótulo de una línea empujaba la columna fuera de su diálogo.
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		hijos = append(hijos, container.New(&ayudaCampo{}, NuevoParrafo(ayuda, tema.TextoXS, Normal, "text-muted", v)))
 	}
 	return container.New(Columna{Hueco: HuecoGrupoCampo}, hijos...)
+}
+
+// ayudaCampo es el sitio de la ayuda: sin ancho (0 de mínimo, como un `<p>` que no
+// ensancha su columna) y de alto las líneas en las que parte AL ANCHO que tenga. Antes
+// de colocarse, una línea: un párrafo sin colocar se mide a 1 px, una palabra por línea,
+// y el formulario entero pedía de más hasta el primer reparto.
+type ayudaCampo struct{ ancho float32 }
+
+func (a *ayudaCampo) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ancho := a.ancho
+	if ancho <= 0 {
+		ancho = math.MaxFloat32
+	}
+	return fyne.NewSize(0, AltoA(objs[0], ancho))
+}
+
+func (a *ayudaCampo) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return AltoA(objs[0], ancho)
+}
+
+func (a *ayudaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if t.Width > 0 {
+		a.ancho = t.Width
+	}
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(fyne.NewSize(t.Width, AltoA(objs[0], t.Width)))
 }
 
 // LineaError es el `<p role="alert">` de un campo con error: el icono de peligro de 14
@@ -102,7 +133,7 @@ type filaCentrada struct{ Hueco float32 }
 var _ fyne.Layout = filaCentrada{}
 
 func (f filaCentrada) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return Fila(f).MinSize(objs)
+	return Fila{Hueco: f.Hueco}.MinSize(objs)
 }
 
 func (f filaCentrada) Layout(objs []fyne.CanvasObject, t fyne.Size) {

@@ -20,21 +20,21 @@
  * cliente (encodeSlideImage) para no reventar el op-body de 1 MiB del colab
  * Go; y se añade el grupo «Formas» (rect/elipse/línea/flecha → 'forma').
  */
-import type { ComponentChildren, JSX, TargetedEvent } from 'preact';
+import type { JSX, TargetedEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, useToast, Checkbox, reducirImagen, useMobileBack, Spinner } from '@sytue/ui';
-import { executeEditingCommand } from '@sytue/ui/browser/editing';
+import { Button, useToast, Checkbox, Spinner } from '@sytue/ui';
 import { formatDate, formatTime, type Locale } from '@sytue/i18n';
 import { useT } from '../../context';
 import type { DocsKey, DocsT } from '../../../i18n';
 import type { EditorContext } from '../../types';
-import { EditorIcon } from '../../icons';
-import type { EditorIconName } from '../../icons';
 import { getEditorRoot } from '../../canvas/exec';
+import { estadoDeTabla } from '../../canvas/ordenes';
 import { buildEmbedHtml } from '../../canvas/embedDom';
 import { applyImage, getSelectedImage, readModel, removeImage } from '../../canvas/imageDom';
+import { encodeSlideImage } from '../../slides/imagen';
 import { IMAGE_WRAPS, isFloatWrap } from '../../images';
 import type { ImageAlign, ImageWrap } from '../../images';
+import { leerNumeroDePagina, valorDeNumero } from '../../numeroPagina';
 import { answersToText, buildFormFieldHtml, parseOptions } from '../../formfields';
 import type { FormAnswer, FormFieldSpec, FormFieldType } from '../../formfields';
 import {
@@ -52,11 +52,22 @@ import {
   RibbonGroup,
   RibbonSelect,
   RibbonSeparator,
-  POPOVER_SHELL,
   FIELD_CLASS as RIBBON_FIELD,
-  useBloqueado,
 } from '../primitives';
-import type { IdComando } from '../../comandos';
+import {
+  captureSelection,
+  insertCaptured,
+  RibbonPopover,
+  type CapturedSelection,
+} from '../emergente';
+import {
+  ConvertirCuerpo,
+  EnlaceCuerpo,
+  MarcadoresCuerpo,
+  NumeroDePaginaCuerpo,
+  OrdenarTablaCuerpo,
+  SimbolosCuerpo,
+} from '../docus/cuerpos';
 import { SmartArtDocGroup } from './SmartArtDoc';
 import { DibujoDocGroup } from './DibujoDoc';
 import { BloquesGroup } from '../BloquesGroup';
@@ -68,65 +79,9 @@ import { FormasDocGroup, GraficoDocGroup } from './BloquesDoc';
 // definición para toda la suite, en vez de la copia que cada fichero perdía a su manera.
 const FOCUS_RING = 'sytue-focus-ring';
 
-/* Receta literal del botón-icono 28×28 del blueprint §5 (la const de
- * primitives.tsx no se exporta y ese fichero es de A3: no se toca). */
-const TRIGGER_CLASS =
-  'inline-flex h-7 w-7 items-center justify-center rounded-sm text-text-muted ' +
-  'hover:bg-bg-subtle hover:text-text ' +
-  'disabled:pointer-events-none disabled:opacity-40 ' +
-  FOCUS_RING;
-
 /* Campo de texto compacto de popover (foco visible con focus:, no solo
  * focus-visible:, porque en inputs el anillo debe verse también con ratón). */
 const FIELD_CLASS = `${RIBBON_FIELD} w-full`;
-
-/* ---------- Selección capturada e inserción local ---------- */
-
-interface CapturedSelection {
-  /** Range clonado dentro del lienzo; null si no había selección en él. */
-  range: Range | null;
-  /** Texto plano de esa selección ('' si estaba colapsada). */
-  text: string;
-}
-
-/** Fotografía la selección actual del lienzo (antes de que un popover con
- *  inputs se lleve el foco y, con él, la selección viva). */
-function captureSelection(): CapturedSelection {
-  const root = getEditorRoot();
-  const sel = document.getSelection();
-  if (!root || !sel || sel.rangeCount === 0) return { range: null, text: '' };
-  const range = sel.getRangeAt(0);
-  if (!root.contains(range.commonAncestorContainer)) return { range: null, text: '' };
-  return { range: range.cloneRange(), text: sel.toString() };
-}
-
-/**
- * Restaura la selección capturada y ejecuta insertHTML/insertText en el lienzo.
- * Los caminos execCommand emiten `input` nativo → el autosave se programa solo.
- * ponytail: si nunca hubo selección en el lienzo, focus() deja el caret donde
- * decida el navegador (normalmente la última posición); suficiente en v1.
- */
-function insertCaptured(
-  captured: CapturedSelection,
-  command: 'insertHTML' | 'insertText',
-  payload: string,
-): void {
-  const root = getEditorRoot();
-  if (!root) return;
-  root.focus({ preventScroll: true });
-  if (captured.range && root.contains(captured.range.commonAncestorContainer)) {
-    const sel = document.getSelection();
-    if (sel) {
-      sel.removeAllRanges();
-      sel.addRange(captured.range);
-    }
-  }
-  try {
-    executeEditingCommand(command, payload);
-  } catch {
-    /* navegador sin soporte: no-op */
-  }
-}
 
 /* Escape mínimo de HTML (duplicado consciente: el de exec.ts es privado). */
 const HTML_ESCAPES: Record<string, string> = {
@@ -139,69 +94,6 @@ const HTML_ESCAPES: Record<string, string> = {
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch);
-}
-
-/* ---------- Popover genérico del ribbon ---------- */
-
-interface RibbonPopoverProps {
-  icon: EditorIconName;
-  label: string; // aria-label + title del disparador y aria-label del panel
-  /** Comando del registro que despacha el panel: lo apaga en solo lectura. */
-  commandId?: IdComando;
-  /** Cuerpo del popover; se monta al abrir (el estado interno nace fresco). */
-  render: (p: { captured: CapturedSelection; close: () => void }) => ComponentChildren;
-}
-
-/** Disparador 28×28 + panel flotante. Captura la selección del lienzo AL ABRIR
- *  y la pasa al cuerpo. Cierre con Escape y clic fuera (patrón §5). */
-function RibbonPopover(props: RibbonPopoverProps): JSX.Element {
-  const [open, setOpen] = useState(false);
-  useMobileBack(open, () => setOpen(false));
-  const [captured, setCaptured] = useState<CapturedSelection>({ range: null, text: '' });
-  const rootRef = useRef<HTMLDivElement>(null);
-  const bloqueado = useBloqueado(props.commandId);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={rootRef} class="relative">
-      <button
-        type="button"
-        class={TRIGGER_CLASS}
-        aria-label={props.label}
-        title={props.label}
-        aria-haspopup="true"
-        aria-expanded={open}
-        disabled={bloqueado}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          if (!open) setCaptured(captureSelection());
-          setOpen((v) => !v);
-        }}
-      >
-        <EditorIcon name={props.icon} />
-      </button>
-      {open && (
-        <div role="group" aria-label={props.label} class={`${POPOVER_SHELL} left-0 p-2`}>
-          {props.render({ captured, close: () => setOpen(false) })}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /* ---------- Tabla: rejilla 8×8 + encabezado opcional ---------- */
@@ -275,11 +167,7 @@ function TablaPanel(props: { captured: CapturedSelection; close: () => void }): 
         {rows > 0 ? `${rows} × ${cols}` : t('insert.table.pickSize')}
       </div>
       <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-        <Checkbox
-          checked={header}
-          onChange={(e) => setHeader(e.currentTarget.checked)}
-          class="accent-primary"
-        />
+        <Checkbox checked={header} onChange={(e) => setHeader(e.currentTarget.checked)} />
         {t('insert.table.headerRow')}
       </label>
     </div>
@@ -287,28 +175,6 @@ function TablaPanel(props: { captured: CapturedSelection; close: () => void }): 
 }
 
 /* ---------- Imagen: fichero → dataURL → insertImage / caja de diapositiva ---------- */
-
-/** Techo del dataURL de una imagen de diapositiva: holgura amplia bajo el
- * 1 MiB del op-body del colab Go (client.go, maxMessageBytes), que transporta
- * TODA la presentación serializada en cada autosave. */
-const SLIDE_IMAGE_MAX_CHARS = 700 * 1024;
-/** Lado mayor máximo tras la reescala inicial. */
-const SLIDE_IMAGE_MAX_SIDE = 1600;
-
-/**
- * Reescala y re-encoda una imagen en cliente hasta que el dataURL baje de
- * ~700 KiB: máx. 1600 px de lado y JPEG q 0,82 (PNG solo si hay transparencia);
- * si no cabe, reduce tamaño y calidad por pasos. `null` = ni al mínimo cabe
- * (el llamante avisa con un toast honesto y NO inserta).
- * Delega en la primitiva compartida `reducirImagen` de @sytue/ui.
- */
-export async function encodeSlideImage(file: File): Promise<string | null> {
-  const reducida = await reducirImagen(file, {
-    maxLado: SLIDE_IMAGE_MAX_SIDE,
-    maxBytes: SLIDE_IMAGE_MAX_CHARS,
-  });
-  return reducida ? reducida.dataUrl : null;
-}
 
 function ImagenGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = useT();
@@ -528,11 +394,7 @@ function MediaPanel({ close }: { close: () => void }): JSX.Element {
 
   const flag = (label: string, checked: boolean, set: (v: boolean) => void): JSX.Element => (
     <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-      <Checkbox
-        checked={checked}
-        onChange={(e) => set(e.currentTarget.checked)}
-        class="accent-primary"
-      />
+      <Checkbox checked={checked} onChange={(e) => set(e.currentTarget.checked)} />
       {label}
     </label>
   );
@@ -913,11 +775,14 @@ function ensureRegion(which: 'header' | 'footer'): void {
 /** Inserta el campo de número de página en el caret (útil en encabezado/pie). */
 // El marcador de página se INSERTA en el documento, así que su texto va resuelto
 // en el momento de insertarlo: dentro de una cadena de HTML no hay JSX que evaluar.
-function insertPageField(captured: CapturedSelection, t: DocsT): void {
+export function insertPageField(captured: CapturedSelection, t: DocsT): void {
+  // Con el formato de los que ya haya: el documento numera sus páginas de una sola manera.
+  const otro = getEditorRoot()?.querySelector('[data-page-field]');
+  const valor = valorDeNumero(leerNumeroDePagina(otro?.getAttribute('data-page-field')));
   insertCaptured(
     captured,
     'insertHTML',
-    `<span data-page-field style="white-space:nowrap">${t('status.pageOf')}</span>`,
+    `<span data-page-field="${valor}" style="white-space:nowrap">${t('status.pageOf')}</span>`,
   );
 }
 
@@ -934,7 +799,7 @@ function toggleFirstPageDifferent(): void {
   root.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function EncabezadoPieGroup(): JSX.Element {
+function EncabezadoPieGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = useT();
   return (
     <RibbonGroup label={t('group.headerFooter')}>
@@ -944,6 +809,19 @@ function EncabezadoPieGroup(): JSX.Element {
         commandId="pageNumber"
         icon="pageNumber"
         onAction={() => insertPageField(captureSelection(), t)}
+      />
+      <RibbonPopover
+        commandId="pageNumberFormat"
+        icon="settings"
+        label={t('pagenum.format')}
+        clase="w-60"
+        render={({ captured, close }) => (
+          <NumeroDePaginaCuerpo
+            ctx={ctx}
+            close={close}
+            insertar={() => insertPageField(captured, t)}
+          />
+        )}
       />
       <RibbonButton
         commandId="differentFirstPage"
@@ -988,6 +866,20 @@ function TablaContextualGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
         icon="colRight"
         onAction={() => exec('tableColRight')}
       />
+      {ctx.kind === 'presentation' && (
+        <>
+          <RibbonButton
+            commandId="tableDelRow"
+            icon="rowDelete"
+            onAction={() => exec('tableDelRow')}
+          />
+          <RibbonButton
+            commandId="tableDelCol"
+            icon="colDelete"
+            onAction={() => exec('tableDelCol')}
+          />
+        </>
+      )}
       <RibbonButton
         commandId="tableMergeCells"
         icon="merge"
@@ -1011,6 +903,26 @@ function TablaContextualGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
         value="top"
         options={valignOptions(t)}
         onSelect={(v) => exec('tableCellValign', v)}
+      />
+      <RibbonButton
+        commandId="tableHeader"
+        icon="header"
+        active={estadoDeTabla()?.cabecera ?? false}
+        onAction={() => exec('tableHeader')}
+      />
+      <RibbonPopover
+        commandId="tableSort"
+        icon="sortAsc"
+        label={t('table.sortBy')}
+        clase="w-60"
+        render={({ close }) => <OrdenarTablaCuerpo ctx={ctx} close={close} />}
+      />
+      <RibbonPopover
+        commandId="tableToText"
+        icon="tableText"
+        label={t('table.toText')}
+        clase="w-56"
+        render={({ close }) => <ConvertirCuerpo ctx={ctx} close={close} sentido="tableToText" />}
       />
       <RibbonButton commandId="tableDelete" icon="trash" onAction={() => exec('tableDelete')} />
     </RibbonGroup>
@@ -1106,11 +1018,7 @@ function CampoFieldPanel(props: {
       )}
       {props.type === 'checkbox' && (
         <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-          <Checkbox
-            checked={checked}
-            onChange={(e) => setChecked(e.currentTarget.checked)}
-            class="accent-primary"
-          />
+          <Checkbox checked={checked} onChange={(e) => setChecked(e.currentTarget.checked)} />
           {t('form.field.checked')}
         </label>
       )}
@@ -1473,9 +1381,20 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           label={t('insert.table')}
           render={({ captured, close }) => <TablaPanel captured={captured} close={close} />}
         />
+        {ctx.kind === 'document' && !ctx.fmt.inTable && (
+          <RibbonPopover
+            commandId="textToTable"
+            icon="tableText"
+            label={t('table.fromText')}
+            clase="w-56"
+            render={({ close }) => (
+              <ConvertirCuerpo ctx={ctx} close={close} sentido="textToTable" />
+            )}
+          />
+        )}
       </RibbonGroup>
       {/* Herramientas de celda solo con el caret dentro de una tabla (documento). */}
-      {ctx.kind === 'document' && ctx.fmt.inTable && (
+      {(ctx.kind === 'document' || ctx.kind === 'presentation') && ctx.fmt.inTable && (
         <>
           <RibbonSeparator />
           <TablaContextualGroup ctx={ctx} />
@@ -1523,9 +1442,25 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
         <RibbonPopover
           commandId="insertLink"
           icon="link"
-          label={t('insert.link')}
-          render={({ captured, close }) => <EnlacePanel captured={captured} close={close} />}
+          label={t(ctx.fmt.link ? 'link.edit' : 'insert.link')}
+          clase={ctx.kind === 'document' ? 'w-64' : ''}
+          render={({ captured, close }) =>
+            ctx.kind === 'document' ? (
+              <EnlaceCuerpo ctx={ctx} close={close} />
+            ) : (
+              <EnlacePanel captured={captured} close={close} />
+            )
+          }
         />
+        {ctx.kind === 'document' && (
+          <RibbonPopover
+            commandId="insertBookmark"
+            icon="bookmark"
+            label={t('bookmark.title')}
+            clase="w-60"
+            render={({ close }) => <MarcadoresCuerpo ctx={ctx} close={close} />}
+          />
+        )}
       </RibbonGroup>
       <RibbonSeparator />
       <RibbonGroup label={t('group.elements')}>
@@ -1539,7 +1474,20 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           commandId="insertText"
           icon="symbol"
           label={t('insert.symbol')}
-          render={({ captured, close }) => <SimboloPanel captured={captured} close={close} />}
+          clase={ctx.kind === 'document' ? 'w-72' : ''}
+          render={({ captured, close }) =>
+            ctx.kind === 'document' ? (
+              <SimbolosCuerpo
+                ctx={ctx}
+                alElegir={(c) => {
+                  insertCaptured(captured, 'insertText', c);
+                  close();
+                }}
+              />
+            ) : (
+              <SimboloPanel captured={captured} close={close} />
+            )
+          }
         />
         {ctx.kind === 'document' && (
           <RibbonPopover
@@ -1555,7 +1503,7 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
       {ctx.kind === 'document' && (
         <>
           <RibbonSeparator />
-          <EncabezadoPieGroup />
+          <EncabezadoPieGroup ctx={ctx} />
           <RibbonSeparator />
           <FormularioGroup ctx={ctx} />
         </>

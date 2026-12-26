@@ -96,9 +96,15 @@ func releaseStateOf(job *batchv1.Job) ReleaseState {
 		return ReleaseSucceeded
 	case job.Status.Failed > 0:
 		return ReleaseFailed
-	default:
-		return ReleaseRunning
 	}
+	// Pasado el tope de duración sin que el pod llegara a crearse (no cabía en el cupo),
+	// el Job termina sin contar ningún fallo: solo lo dice la condición.
+	for _, cond := range job.Status.Conditions {
+		if cond.Type == batchv1.JobFailed && cond.Status == corev1.ConditionTrue {
+			return ReleaseFailed
+		}
+	}
+	return ReleaseRunning
 }
 
 // releaseJob construye el Job del paso de release.

@@ -270,7 +270,9 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
                       t.action?.onClick();
                       dismiss(t.id);
                     }}
-                    class="text-primary-text sytue-focus-ring mt-1.5 rounded-sm text-sm font-semibold hover:underline"
+                    // Con el dedo la zona crece a 44 sin mover el texto: «Deshacer» dura diez
+                    // segundos y no puede exigir puntería.
+                    class="text-primary-text sytue-focus-ring relative mt-1.5 rounded-sm text-sm font-semibold hover:underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-top-4 pointer-coarse:after:-bottom-3 pointer-coarse:after:content-['']"
                   >
                     {t.action.label}
                   </button>
@@ -280,7 +282,7 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label={tr('ui.dismissNotification')}
-                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control marco:rounded-full mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start transition-colors"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control marco:rounded-full mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start transition-colors pointer-coarse:-mx-2 pointer-coarse:mt-0 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               >
                 <Icon name="close" size={16} />
               </button>

@@ -46,47 +46,47 @@ func resolveField(cabeceras []Value, campo *Arg) (int, Error) {
 }
 
 // casaFila: ¿el registro cumple todas las condiciones no vacías de esta fila de criterios?
-func casaFila(registro, condiciones []Value, colMap []int) (bool, Error) {
+func casaFila(registro, condiciones []Value, colMap []int) bool {
 	for c, destino := range colMap {
-		celda := Value("")
+		celda := Value(Vacia{})
 		if c < len(condiciones) {
 			celda = condiciones[c]
 		}
-		if celda == "" {
+		if celda == "" || esVacia(celda) {
 			continue // condición vacía: se ignora
 		}
 		if destino < 0 {
-			return false, "" // cabecera de criterio sin columna
+			return false // cabecera de criterio sin columna
 		}
-		crit, err := parseCriterion(celda)
-		if err != "" {
-			return false, err
-		}
-		valor := Value("")
+		valor := Value(Vacia{})
 		if destino < len(registro) {
 			valor = registro[destino]
 		}
-		if !matches(valor, crit) {
-			return false, ""
+		if !matches(valor, parseCriterion(celda)) {
+			return false
 		}
 	}
-	return true, ""
+	return true
 }
 
-// collect reúne los valores de la columna `campo` de los registros que casan.
-func collect(args []*Arg) ([]Value, Error) {
+// collect reúne los valores de la columna `campo` de los registros que casan. Con `sinCampo`
+// el campo se puede no escribir (`DCOUNT(tabla,,criterios)`), y cuentan los registros.
+func collect(args []*Arg, sinCampo bool) ([]Value, Error) {
 	if len(args) != 3 {
 		return nil, ErrValue
 	}
-	db := args[0].Matrix()
+	db := args[0].cruda()
 	if len(db) < 1 {
 		return nil, ErrValue
 	}
-	campo, err := resolveField(db[0], args[1])
-	if err != "" {
-		return nil, err
+	campo := -1
+	if !sinCampo || !args[1].Omitido() {
+		var err Error
+		if campo, err = resolveField(db[0], args[1]); err != "" {
+			return nil, err
+		}
 	}
-	crit := args[2].Matrix()
+	crit := args[2].cruda()
 	cabeceras := fila0(crit)
 	colMap := make([]int, len(cabeceras))
 	for i, h := range cabeceras {
@@ -98,23 +98,27 @@ func collect(args []*Arg) ([]Value, Error) {
 	vals := []Value{}
 	for _, registro := range db[1:] {
 		for _, condiciones := range crit[min(1, len(crit)):] {
-			casa, err := casaFila(registro, condiciones, colMap)
-			if err != "" {
-				return nil, err
+			if !casaFila(registro, condiciones, colMap) {
+				continue
 			}
-			if casa {
-				vals = append(vals, en(Matrix{registro}, 0, campo, ""))
-				break
+			if campo < 0 {
+				vals = append(vals, 1.0)
+			} else {
+				vals = append(vals, en(Matrix{registro}, 0, campo, Vacia{}))
 			}
+			break
 		}
 	}
 	return vals, ""
 }
 
 // conNumeros envuelve las que solo miran los números de la columna (propaga #error).
-func conNumeros(f func(ns []float64) Value) fn {
+func conNumeros(f func(ns []float64) Value) fn { return deLaColumna(false, f) }
+
+// deLaColumna es conNumeros diciendo si el campo se puede no escribir.
+func deLaColumna(sinCampo bool, f func(ns []float64) Value) fn {
 	return func(_ *FnCtx, args []*Arg) any {
-		vals, err := collect(args)
+		vals, err := collect(args, sinCampo)
 		if err != "" {
 			return err
 		}
@@ -194,15 +198,15 @@ func init() {
 		}),
 		"DMAX":   extremo0(math.Max),
 		"DMIN":   extremo0(math.Min),
-		"DCOUNT": conNumeros(func(ns []float64) Value { return float64(len(ns)) }),
+		"DCOUNT": deLaColumna(true, func(ns []float64) Value { return float64(len(ns)) }),
 		"DCOUNTA": func(_ *FnCtx, args []*Arg) any {
-			vals, err := collect(args)
+			vals, err := collect(args, true)
 			if err != "" {
 				return err
 			}
 			n := 0.0
 			for _, v := range vals {
-				if v != "" {
+				if !esVacia(v) {
 					n++
 				}
 			}
@@ -210,7 +214,7 @@ func init() {
 		},
 		// Ninguno → #VALUE!; más de uno → #NUM!.
 		"DGET": func(_ *FnCtx, args []*Arg) any {
-			vals, err := collect(args)
+			vals, err := collect(args, false)
 			switch {
 			case err != "":
 				return err

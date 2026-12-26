@@ -28,7 +28,7 @@
  *   las cabeceras pegajosas, cosa que `transform` rompería).
  */
 import { Fragment, cloneElement, toChildArray } from 'preact';
-import type { JSX, RefObject, TargetedEvent, VNode, ComponentChildren } from 'preact';
+import type { CSSProperties, JSX, TargetedEvent, VNode, ComponentChildren } from 'preact';
 import { celdasARellenar } from './aifill.js';
 import { conIdsDeHoja, nuevoIdHoja } from './idhoja.js';
 import {
@@ -43,9 +43,14 @@ import {
   accionDeTeclaEnPestana,
   conColorDePestana,
   esTeclaDeMenu,
+  conActivaVisible,
+  conHojaOculta,
+  conHojaVisible,
   hojaGemela,
+  hojasVisibles,
   nombreLibreDeHoja,
   opcionesDePestana,
+  vecinaVisible,
 } from './pestana.js';
 import {
   ROTULO_MENU,
@@ -82,10 +87,11 @@ import {
   useToast,
   Icon,
   useListReorder,
-  Checkbox,
   useUltimo,
   useMobileBack,
   saneaHtmlDeDocumento,
+  mascaraScrollX,
+  useScrollRestante,
 } from '@sytue/ui';
 import {
   BOTON_DE_BARRA,
@@ -95,6 +101,7 @@ import {
   useDedo,
   usePointerDrag,
 } from '@sytue/ui';
+import { formatList, type Locale } from '@sytue/i18n';
 import {
   cargarFunciones,
   FormulaError,
@@ -103,6 +110,7 @@ import {
   numToCol,
   type Engine,
 } from '@sytue/formula/motor';
+import { nombreIngles, nombreLocal, textoDeLiteral, textoForzado } from '@sytue/formula/ligero';
 import type { CellValue } from '@sytue/formula/motor';
 import type {
   CellBorder,
@@ -119,6 +127,7 @@ import type {
   SheetData,
   SheetGroup,
   SheetSpan,
+  Perdida,
   SheetModel,
   SheetProtection,
   SheetTable,
@@ -139,7 +148,6 @@ import { applyTransform, type QueryResolver } from './querytransform';
 import { writePivot, pivotLabels, pivotSource, legacyPivot } from './pivot-hoja';
 import { nextPivotName, pivotItems, sanitizePivot, type SheetPivot } from './pivot';
 import { setEditorRoot } from '../canvas/exec';
-import type { MatchOptions } from '../canvas/exec';
 import {
   anclarPosHoja,
   cursorPosKey,
@@ -158,10 +166,11 @@ import {
 import { CONTENT_PALETTE, RibbonButton } from '../ribbon/primitives';
 import { EditorIcon } from '../icons';
 import {
+  A1,
   NUMFMT_IDS,
   alineacionPintada,
-  applyNumFmt,
   buildCondDecor,
+  casillaSvg,
   canEditCell,
   canEditCellContent,
   estiloParaMi,
@@ -178,8 +187,11 @@ import {
   isFormula,
   isFormulaHidden,
   isPermissionGranted,
+  marcaSvg,
   mergeCellStyle,
   parseCell,
+  parseEsDate,
+  PASO_SANGRIA,
   parseRangeRef,
   parseTsv,
   rawText,
@@ -194,12 +206,16 @@ import {
   sanitizeWorkbookProtection,
   selectionStats,
   serializeTsv,
-  shiftCellHtml,
   shiftRefs,
   singleCellRef,
   sortCellCompare,
   sparklineSvg,
+  htmlLiteral,
+  numeroConFormato,
   stripHtml,
+  textoLiteral,
+  verCelda,
+  textoGirado,
   validateValue,
   validationAt,
   validationMessage,
@@ -210,7 +226,7 @@ import {
   moverNombres,
   namesVisibleFrom,
   quitarHojaDeNombres,
-  renombrarHojaEnNombres,
+  renombrarHoja,
   sanitizeNames,
   withNames,
 } from './nombres';
@@ -236,17 +252,22 @@ import {
   withView,
 } from './filtro';
 import { FiltroCondicion } from './FiltroCondicion';
+import { FiltroValores } from './FiltroValores';
 import { FiltroVistasBarra, useFiltroVistas } from './FiltroVistas';
 import {
   MAX_COLS,
   MAX_ROWS,
+  sinCola,
   VISTA_PASO_COLS,
   VISTA_PASO_FILAS,
+  AIRE_AJUSTE,
   ALTO_MAX,
   ANCHO_MAX,
   acumulado,
   cuantiza,
   altoAjustado,
+  altoDeLineas,
+  lineasAjustadas,
   anchoAjustado,
   conMedidas,
   extension,
@@ -265,21 +286,16 @@ import { estructuraDistinta } from './anclas';
 import {
   combinarHoja,
   combinarPierdeDatos,
+  fusionARango,
   fusionEn,
   fusionesEnVentana,
   moverPorFusiones,
   parseFusiones,
   separar,
 } from './fusiones';
-import {
-  anotar,
-  deshacer as deshacerHistorial,
-  nuevoHistorial,
-  rehacer as rehacerHistorial,
-  type Historial,
-} from '@sytue/ui';
+import { anotarPaso, historialVacio, moverPaso, type HistorialDePasos } from '../state/deshacer';
+import { dondeCambia, mismaCelda, mismaHoja } from './recarga';
 import type { CellDataBar, CellDecor, SelectionStats, SheetPermission } from './format';
-import { formatWithMask } from './numfmt-mask';
 import {
   HIT_ACTIVE_BG,
   HIT_BG,
@@ -291,9 +307,8 @@ import {
   setSearchTarget,
   sheetMatches,
   splice,
-  withText,
 } from './search';
-import type { SheetMatch } from './search';
+import type { OpcionesHoja, SheetMatch } from './search';
 import {
   compileTable,
   autofilterBody,
@@ -337,7 +352,18 @@ import {
 } from './formula-edit';
 import type { FormulaRef, StructuredResolver } from './formula-edit';
 import { lookupSignature, splitSignature } from './formula-catalog';
-import { SheetChart } from './Chart';
+import { escribirHtml, escribirTexto, htmlDeEdicion, textoDeEdicion } from './edicion';
+import {
+  attrHtml,
+  elementosHtml,
+  leerPegado,
+  parsearHtml,
+  textoHtml,
+  type ElementoHtml,
+  type Pegado,
+} from './tablaAjena';
+import { cargarRegion, regionHoja } from './numfmt-mask';
+import { SheetChart, type ParcheGrafico } from './Chart';
 import { SheetSlicer } from './SlicerPanel';
 import {
   excludedFromSelection,
@@ -362,6 +388,7 @@ import type { SolverEvaluate } from './solver';
 import { useT } from '../context';
 import { CuadroNombres } from './CuadroNombres';
 import { irA, nombresParaIrA, type LibroIrA } from './irA';
+import { documentLocale } from '@sytue/i18n';
 import { editorT } from '../../i18n';
 import type { DocsKey, DocsT } from '../../i18n';
 import { comandoDelAtajo } from '../comandos';
@@ -376,6 +403,36 @@ import {
 } from './atajosHoja';
 import { esFuncionAutosuma, formulaDeAutosuma, planDeAutosuma } from './autosuma';
 import { esModoTextoCeldas, literalReescribible, transformarTextoCelda } from './textoCeldas';
+import { cabeAlCrecer } from '../state/coedicion';
+import { conForma } from './forma';
+import { altoGirado, esEstiloCelda, saneaBorde } from './formatoHoja';
+import {
+  alternarCasillas,
+  conCasillas,
+  dejarFilas,
+  formatoDe,
+  hayCombinadas,
+  moverFilas,
+  pegarEspecial,
+  pintarFormato,
+  ponerBordes,
+  ponerEstiloDeCelda,
+  rellenarSerie,
+  pegarBloque,
+  rellenarArrastrando,
+  type Bloque,
+  type CeldaCopiada,
+  type FormatoOrigen,
+} from './operaciones';
+import { moverRango } from './mover-rango';
+import { saneaPegado, type OrdenPegado } from './pegado';
+import { listasDelIdioma, saneaSerie, serieSugerida } from './serie';
+import { filasOrdenadas, pareceCabecera, saneaOrden } from './ordenar';
+import { celdasEspeciales, esClaseEspecial, vecinaEspecial, type ClaseEspecial } from './especial';
+import { estadisticasDeColumna } from './estadisticas';
+import { dependientes, precedentes, type Rastro } from './rastreo';
+import { BarraEspecial, DialogosHoja, type DialogoHoja } from './DialogosHoja';
+import { guardarVistaHoja, leerVistaHoja } from '../recuerdos';
 import '../canvas/superficies.css';
 import './superficie-hoja.css';
 import {
@@ -444,6 +501,8 @@ export async function pedirMedidaDeHoja(
  *  y el servicio no deja cambiarlo con la hoja protegida (proteccion.go). */
 export const PROTECT_CONTENT_CMDS: ReadonlySet<SheetCommand> = new Set<SheetCommand>([
   'paste',
+  'pastespecial',
+  'series',
   'dedupe',
   'text2cols',
   'cleantext',
@@ -477,6 +536,8 @@ export const PROTECT_FORMAT_CMDS: ReadonlySet<SheetCommand> = new Set<SheetComma
   'decimals',
   'style',
   'border',
+  'cellstyle',
+  'formatPainter',
   'clearstyle',
   'bold',
   'italic',
@@ -498,6 +559,7 @@ export const PROTECT_PERMISSION_CMDS: ReadonlyMap<SheetCommand, SheetPermission>
   ['inscol', 'insertCols'],
   ['delcol', 'deleteCols'],
   ['sort', 'sort'],
+  ['sortmulti', 'sort'],
   ['autofilter', 'autoFilter'],
   ['filterset', 'autoFilter'],
   ['filtercond', 'autoFilter'],
@@ -507,6 +569,7 @@ export const PROTECT_PERMISSION_CMDS: ReadonlyMap<SheetCommand, SheetPermission>
   ['condmove', 'objects'],
   ['validadd', 'objects'],
   ['validdel', 'objects'],
+  ['checkbox', 'objects'],
   ['chartadd', 'objects'],
   ['sparkadd', 'objects'],
   ['sparkdel', 'objects'],
@@ -542,9 +605,85 @@ export function comandoVetadoPorProteccion(
 /** Decoración vacía compartida (reglas ausentes): evita crear un Map por render. */
 const EMPTY_DECOR: Map<string, CellDecor> = new Map();
 
-/** Ref A1 («B2») de una celda por índices 0-based. */
-function A1(c: number, r: number): string {
-  return `${numToCol(c)}${r + 1}`;
+/** El mensaje de entrada de una validación, para quien lo oye. */
+const textoDeAviso = (v: DataValidation): string =>
+  [v.promptTitle, v.prompt].filter(Boolean).join('. ');
+
+/** La punta (un triángulo) de la flecha que va de `de` a `a`. */
+function puntaDeFlecha(de: readonly [number, number], a: readonly [number, number]): string {
+  const ang = Math.atan2(a[1] - de[1], a[0] - de[0]);
+  const punto = (giro: number): string =>
+    `${(a[0] - 9 * Math.cos(ang + giro)).toFixed(1)} ${(a[1] - 9 * Math.sin(ang + giro)).toFixed(1)}`;
+  return `M${a[0]} ${a[1]}L${punto(0.4)}L${punto(-0.4)}Z`;
+}
+
+/** Lo que dice la señal de una regla de media o de fecha. */
+const MARCA_ROTULO = {
+  above: 'sheet.cond.above',
+  below: 'sheet.cond.below',
+  date: 'sheet.cond.date',
+} as const;
+
+/** El rectángulo con contenido de una hoja; null si está vacía. */
+function rectUsado(cells: Readonly<Record<string, string>>): Rect | null {
+  const rc: Rect = { c1: MAX_COLS, r1: MAX_ROWS, c2: -1, r2: -1 };
+  for (const ref in cells) {
+    const p = parseRangeRef(ref);
+    if (!p) continue;
+    rc.c1 = Math.min(rc.c1, p.c1);
+    rc.r1 = Math.min(rc.r1, p.r1);
+    rc.c2 = Math.max(rc.c2, p.c1);
+    rc.r2 = Math.max(rc.r2, p.r1);
+  }
+  return rc.c2 < 0 ? null : rc;
+}
+
+/** El libro como lo pide «Ir a». */
+const libroIrA = (m: SheetModel, activa = m.active): LibroIrA => ({
+  hojas: m.sheets.map((x) => x.name),
+  activa,
+  nombres: m.names,
+});
+
+/** Cuántos valores se leen como mucho del rango de una lista. */
+const MAX_LISTA = 5000;
+
+/**
+ * La validación con su lista al día: si sale de un rango o de un nombre, lo que hay AHORA en
+ * él, sin vacíos ni repetidos; y si sale de una fórmula (`=INDIRECT($A2)`, la lista que depende
+ * de otra), lo que da para la celda `en`. Si ya no se puede leer (se borró la hoja o el nombre),
+ * se queda con lo que había al crearla.
+ */
+function conListaViva(
+  v: DataValidation,
+  m: SheetModel,
+  engine: Engine,
+  activa = m.active,
+  en?: Pos,
+): DataValidation {
+  if ((v.type ?? 'list') !== 'list' || !v.formula) return v;
+  const d = irA(v.formula, libroIrA(m, activa));
+  const hoja = 'error' in d ? undefined : m.sheets[d.hoja];
+  if ('error' in d || !hoja) {
+    const de = parseRangeRef(v.range);
+    const aqui = m.sheets[activa];
+    if (!en || !de || !aqui) return v;
+    const f = shiftRefs(v.formula, en.c - de.c1, en.r - de.r1);
+    const valores = engine.evaluateMatrix(aqui.name, f, en.c, en.r).flat().slice(0, MAX_LISTA);
+    if (valores.some((x) => x instanceof FormulaError)) return v;
+    const textos = valores.map((x) => verCelda(x, undefined).trim()).filter((x) => x !== '');
+    return { ...v, values: [...new Set(textos)] };
+  }
+  const u = engine.usedRange(hoja.name); // una columna entera son un millón de filas vacías
+  const vistos = new Set<string>();
+  for (let r = d.r1; r <= Math.min(d.r2, u.maxRow) && vistos.size < MAX_LISTA; r++) {
+    for (let c = d.c1; c <= Math.min(d.c2, u.maxCol); c++) {
+      const ref = A1(c, r);
+      const texto = verCelda(engine.getValue(hoja.name, ref), hoja.formats?.[ref]).trim();
+      if (texto !== '') vistos.add(texto);
+    }
+  }
+  return { ...v, values: [...vistos] };
 }
 
 /** ¿El valor de una regla de fórmula dispara? TRUE o número no nulo (criterio Excel). */
@@ -575,6 +714,8 @@ const OUTLINE_PAD = 5;
 
 /** Azul de selección (canvas/superficies.css): lo que se señala está sobre papel blanco en los dos temas. */
 const ACCENT = 'var(--editor-select, var(--sytue-primary-500))';
+/** El velo de la fila y la columna de la celda activa: plano, y por encima del relleno. */
+const VELO_CRUZ = `inset 0 0 0 999px color-mix(in srgb, ${ACCENT} 9%, transparent)`;
 /** Tinta del contenido sobre papel blanco (negro de marca de CONTENT_PALETTE, §5). */
 const INK = CONTENT_PALETTE[0];
 /** Rojo de marca (CONTENT_PALETTE, §5) para marcar valores fuera de la validación. */
@@ -677,6 +818,15 @@ const cellDomId = (ref: string): string => `sytue-cell-${ref}`;
  * Nombres de función EN VIVO del registro del motor (cobertura completa; el
  * registro es estático, se construye una vez). El resto de la lógica de texto/
  * cursor es pura y vive en ./formula-edit (con tests). */
+/** Lo que mueve cada flecha, en columnas y filas. */
+const FLECHAS: Readonly<Record<string, readonly [number, number] | undefined>> = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+};
+/** El cuerpo de la letra de una celda sin tamaño propio (`text-sm`). */
+const PX_LETRA = 14;
 const FN_NAMES: readonly string[] = nombresDeFunciones();
 
 /** Un color por referencia distinta de una fórmula; se cicla cada seis.
@@ -858,7 +1008,19 @@ function sanitizeAnclas(
   return out;
 }
 
-function sanitizeSheet(s: SheetData, i: number): SheetData {
+/** Anchos o altos guardados: medidas de verdad y con índice de la hoja. */
+function sanitizeMedidas(raw: unknown, tope: number): Record<string, number> | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const i = Number(k);
+    if (Number.isInteger(i) && i >= 0 && i < tope && typeof v === 'number' && Number.isFinite(v))
+      out[String(i)] = v;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export function sanitizeSheet(s: SheetData, i: number): SheetData {
   const out: SheetData = {
     ...(typeof s.id === 'string' && s.id !== '' ? { id: s.id } : {}),
     name:
@@ -869,6 +1031,19 @@ function sanitizeSheet(s: SheetData, i: number): SheetData {
   };
   if (typeof s.tabColor === 'string' && /^#[0-9a-f]{6}$/i.test(s.tabColor))
     out.tabColor = s.tabColor;
+  if (s.hidden === true) out.hidden = true;
+  if (s.hideGrid === true) out.hideGrid = true;
+  if (s.hideHeadings === true) out.hideHeadings = true;
+  // Las medidas y las combinadas no se copiaban: un libro con ellas las perdía al abrirse
+  // en la web, y el siguiente guardado se las quitaba a todos.
+  const colWidths = sanitizeMedidas(s.colWidths, MAX_COLS);
+  if (colWidths) out.colWidths = colWidths;
+  const rowHeights = sanitizeMedidas(s.rowHeights, MAX_ROWS);
+  if (rowHeights) out.rowHeights = rowHeights;
+  if (Array.isArray(s.merges)) {
+    const merges = s.merges.filter((m): m is string => typeof m === 'string' && !!parseRangeRef(m));
+    if (merges.length > 0) out.merges = merges;
+  }
   if (s.formats && typeof s.formats === 'object') {
     const formats: Record<string, NumFmt> = {};
     for (const ref in s.formats) {
@@ -1007,29 +1182,27 @@ function sanitizeSheet(s: SheetData, i: number): SheetData {
   return out;
 }
 
+const PERDIDAS: readonly Perdida[] = ['macros', 'images', 'print'];
+
+/** Lo que el fichero traía y el libro no guarda, si lo dice. */
+function perdidasDe(m: SheetModel): Pick<SheetModel, 'lost'> {
+  const lost = Array.isArray(m.lost) ? PERDIDAS.filter((x) => m.lost?.includes(x)) : [];
+  return lost.length > 0 ? { lost } : {};
+}
+
 /* ---------- Portapapeles (Ctrl+C/X/V; TSV + HTML de alta fidelidad) ---------- */
 
-/** Celda de un pegado de alta fidelidad (formato interno). */
-interface ClipCell {
-  raw: string; // HTML crudo de la celda (fórmula/literal envuelta), como en cells[ref]
-  fmt: NumFmt | null;
-  style: CellStyle | null;
-  display: string; // valor mostrado (para el pegado especial de solo valores)
-}
 /** Contenido del portapapeles ya interpretado. */
 type ClipPayload =
-  { kind: 'sytue'; c0: number; r0: number; grid: ClipCell[][] } | { kind: 'tsv'; grid: string[][] };
+  { kind: 'sytue'; id: string; bloque: Bloque } | { kind: 'ajeno'; pegado: Pegado };
 
-/** Inner HTML de una celda numérica: una máscara personalizada con [Color]
- *  (p. ej. negativos en rojo) envuelve el texto en un <span> con color de un
- *  conjunto FIJO (sin inyección); el resto pasa por formatCellValue. */
-function numFmtInnerHtml(v: CellValue, fmt: NumFmt | undefined): string {
-  if (fmt?.id === 'custom' && fmt.mask && typeof v === 'number' && Number.isFinite(v)) {
-    const m = formatWithMask(fmt.mask, v);
-    const t = escapeHtml(m.text);
-    return m.color ? `<span style="color:${m.color}">${t}</span>` : t;
-  }
-  return escapeHtml(formatCellValue(v, fmt));
+/** Inner HTML del valor de una celda: una máscara con [Color] (p. ej. negativos en
+ *  rojo) envuelve el texto en un <span> con color de un conjunto FIJO (sin inyección). */
+function valorHtml(v: CellValue, fmt: NumFmt | undefined): string {
+  if (typeof v !== 'number' || !fmt) return escapeHtml(verCelda(v));
+  const m = numeroConFormato(fmt, v);
+  const t = escapeHtml(m.text);
+  return m.color ? `<span style="color:${m.color}">${t}</span>` : t;
 }
 
 /** Valor mostrado (texto plano) de una celda, espejo de cellHtml sin DOM. */
@@ -1038,23 +1211,39 @@ function clipDisplay(s: SheetData, engine: Engine, c: number, r: number): string
   const raw = s.cells[ref] ?? '';
   const fmt = s.formats?.[ref];
   const v = engine.getValue(s.name, ref);
-  if (isFormula(raw)) return formatCellValue(v, fmt);
-  if (fmt && fmt.id !== 'general' && typeof v === 'number') return applyNumFmt(fmt, v);
-  return stripHtml(raw);
+  return isFormula(raw) || typeof v !== 'string' ? verCelda(v, fmt) : textoLiteral(raw);
 }
 
 /** Rango → { tsv, html }: TSV de valores (interop) + tabla de alta fidelidad
- *  con data-raw/data-fmt/data-style para el pegado interno. Puro (sin DOM). */
+ *  con data-raw/data-fmt/data-style para el pegado interno. Puro (sin DOM). `salta`: las
+ *  filas que esconde el filtro, que no se copian. */
 function buildClipboardPayload(
   s: SheetData,
   rect: Rect,
   engine: Engine,
+  id: string,
+  salta: (r: number) => boolean,
 ): { tsv: string; html: string } {
   const displayRows: string[][] = [];
-  let html = `<table data-sytue-sheet="1" data-c0="${rect.c1}" data-r0="${rect.r1}"><tbody>`;
+  const merges = parseFusiones(s.merges)
+    .filter((f) => f.c1 >= rect.c1 && f.r1 >= rect.r1 && f.c2 <= rect.c2 && f.r2 <= rect.r2)
+    .map((f) =>
+      fusionARango({
+        c1: f.c1 - rect.c1,
+        r1: f.r1 - rect.r1,
+        c2: f.c2 - rect.c1,
+        r2: f.r2 - rect.r1,
+      }),
+    );
+  let conHueco = false;
+  let filas = '';
   for (let r = rect.r1; r <= rect.r2; r++) {
+    if (salta(r)) {
+      conHueco = true;
+      continue;
+    }
     const drow: string[] = [];
-    html += '<tr>';
+    filas += `<tr data-r="${r}">`;
     for (let c = rect.c1; c <= rect.c2; c++) {
       const ref = refOf({ c, r });
       const display = clipDisplay(s, engine, c, r);
@@ -1063,22 +1252,30 @@ function buildClipboardPayload(
       // La celda y la barra fx ya la escondían, pero el `data-raw` del
       // portapapeles la sacaba entera con un Ctrl+C.
       const stored = s.cells[ref] ?? '';
+      const v = engine.getValue(s.name, ref);
+      // Su valor tal como se guarda, para pegar solo los valores: lo que se ve va redondeado y
+      // con los signos de cada idioma.
+      const valor = typeof v === 'string' ? textoForzado(v) : formatCellValue(v);
       const raw =
         isFormulaHidden(!!s.protect, s.styles?.[ref]) && isFormula(stored)
-          ? escapeHtml(display)
+          ? escapeHtml(valor)
           : stored;
       const fmt = s.formats?.[ref];
       const style = s.styles?.[ref];
       const attrs =
-        ` data-raw="${escapeHtml(raw)}"` +
+        (typeof v === 'number' ? ` data-v="${v}"` : '') +
+        (valor === display ? '' : ` data-valor="${escapeHtml(valor)}"`) +
+        (raw === '' ? '' : ` data-raw="${escapeHtml(raw)}"`) +
         (fmt ? ` data-fmt="${escapeHtml(JSON.stringify(fmt))}"` : '') +
         (style ? ` data-style="${escapeHtml(JSON.stringify(style))}"` : '');
-      html += `<td${attrs}>${escapeHtml(display)}</td>`;
+      filas += `<td${attrs}>${escapeHtml(display)}</td>`;
     }
-    html += '</tr>';
+    filas += '</tr>';
     displayRows.push(drow);
   }
-  html += '</tbody></table>';
+  // Con filas que faltan, una combinada ya no sabría cuántas ocupa.
+  const juntas = conHueco || merges.length === 0 ? '' : ` data-merges="${merges.join(' ')}"`;
+  const html = `<table data-sytue-sheet="1" data-id="${id}" data-c0="${rect.c1}"${juntas}><tbody>${filas}</tbody></table>`;
   return { tsv: serializeTsv(displayRows), html };
 }
 
@@ -1091,28 +1288,43 @@ function safeJson(text: string | null): unknown {
   }
 }
 
+/** El número de un atributo del portapapeles; null si no lo hay. */
+function numeroDe(texto: string | null): number | null {
+  const n = Number(texto);
+  return texto === null || texto === '' || !Number.isFinite(n) ? null : n;
+}
+
 /** HTML del portapapeles → ClipPayload si es nuestra tabla de alta fidelidad; null si no. */
-function parseSytueHtml(html: string): ClipPayload | null {
-  if (typeof DOMParser === 'undefined' || !html.includes('data-sytue-sheet')) return null;
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const table = doc.querySelector('table[data-sytue-sheet]');
+async function parseSytueHtml(html: string): Promise<ClipPayload | null> {
+  if (!html.includes('data-sytue-sheet')) return null;
+  const doc = await parsearHtml(html);
+  const table = elementosHtml(doc, new Set(['table'])).find(
+    (el) => attrHtml(el, 'data-sytue-sheet') !== null,
+  );
   if (!table) return null;
-  const c0 = Math.max(0, Math.trunc(Number(table.getAttribute('data-c0')) || 0));
-  const r0 = Math.max(0, Math.trunc(Number(table.getAttribute('data-r0')) || 0));
-  const grid: ClipCell[][] = [];
-  for (const tr of Array.from(table.querySelectorAll('tr'))) {
-    const row: ClipCell[] = [];
-    for (const td of Array.from(tr.querySelectorAll('td'))) {
-      row.push({
-        raw: td.getAttribute('data-raw') ?? '',
-        fmt: sanitizeNumFmt(safeJson(td.getAttribute('data-fmt'))),
-        style: sanitizeCellStyle(safeJson(td.getAttribute('data-style'))),
-        display: td.textContent ?? '',
-      });
-    }
-    if (row.length > 0) grid.push(row);
+  const indice = (el: ElementoHtml, attr: string): number =>
+    Math.max(0, Math.trunc(Number(attrHtml(el, attr)) || 0));
+  const filas: number[] = [];
+  const celdas: CeldaCopiada[][] = [];
+  for (const tr of elementosHtml(table, new Set(['tr']))) {
+    const row = elementosHtml(tr, new Set(['td'])).map((td) => ({
+      raw: attrHtml(td, 'data-raw') ?? '',
+      fmt: sanitizeNumFmt(safeJson(attrHtml(td, 'data-fmt'))),
+      style: sanitizeCellStyle(safeJson(attrHtml(td, 'data-style'))),
+      valor: attrHtml(td, 'data-valor') ?? textoHtml(td),
+      num: numeroDe(attrHtml(td, 'data-v')),
+    }));
+    if (row.length === 0) continue;
+    filas.push(indice(tr, 'data-r'));
+    celdas.push(row);
   }
-  return grid.length > 0 ? { kind: 'sytue', c0, r0, grid } : null;
+  if (celdas.length === 0) return null;
+  const merges = (attrHtml(table, 'data-merges') ?? '').split(' ').filter(parseRangeRef);
+  return {
+    kind: 'sytue',
+    id: attrHtml(table, 'data-id') ?? '',
+    bloque: { c0: indice(table, 'data-c0'), filas, celdas, merges },
+  };
 }
 
 /** Escribe TSV + HTML en el portapapeles (con reserva a writeText). */
@@ -1134,37 +1346,54 @@ async function writeClipboard(tsv: string, html: string): Promise<void> {
   throw new Error('sin portapapeles');
 }
 
+/** Lo copiado: nuestra tabla, si la trae, o su texto; null si no hay nada que pegar. */
+async function leerCopiado(html: string, texto: string): Promise<ClipPayload | null> {
+  const propio = await parseSytueHtml(html);
+  if (propio) return propio;
+  return texto === '' ? null : { kind: 'ajeno', pegado: await leerPegado(parseTsv(texto), html) };
+}
+
 /** Lee el portapapeles: prioriza nuestra tabla (fidelidad), si no TSV de texto. */
 async function readClipboard(): Promise<ClipPayload | null> {
   const nav = navigator.clipboard;
   if (nav && 'read' in nav) {
     try {
+      const de = async (it: ClipboardItem, tipo: string): Promise<string> =>
+        it.types.includes(tipo) ? (await it.getType(tipo)).text() : '';
       for (const it of await nav.read()) {
-        if (it.types.includes('text/html')) {
-          const parsed = parseSytueHtml(await (await it.getType('text/html')).text());
-          if (parsed) return parsed;
-        }
-      }
-      for (const it of await nav.read()) {
-        if (it.types.includes('text/plain')) {
-          return { kind: 'tsv', grid: parseTsv(await (await it.getType('text/plain')).text()) };
-        }
+        const copiado = await leerCopiado(await de(it, 'text/html'), await de(it, 'text/plain'));
+        if (copiado) return copiado;
       }
     } catch {
       /* algunos navegadores no permiten read(); se prueba readText */
     }
   }
-  if (nav?.readText) return { kind: 'tsv', grid: parseTsv(await nav.readText()) };
-  return null;
+  return nav?.readText ? leerCopiado('', await nav.readText()) : null;
 }
 
+/** Días y meses para las series: los del idioma, y los del español y el inglés. */
+const listasDeSeries = (): string[][] =>
+  [...new Set([documentLocale(), 'es', 'en'])].flatMap(listasDelIdioma);
+
 /* ---------- Componente ---------- */
+
+/** Lo que recorre «Ir a especial»: la clase y el rango en el que se busca (el que había al
+ *  empezar: la selección se va moviendo por él), y por cuál va. */
+interface PeticionEspecial {
+  clase: ClaseEspecial;
+  hoja: string;
+  rect: Rect;
+  i: number;
+  n: number;
+}
 
 /** El reloj, para el antirebote de `notifyProtected`. Aparte porque ese manejador viaja
  *  dentro de `commandActionsRef`, que se arma en el render, y `react(purity)` da por
  *  hecho que lo que se pasa a un hook durante el render puede ejecutarse ahí; nunca
  *  se ejecuta: solo lo llaman los comandos y los manejadores de teclado. */
 const ahoraMs = (): number => Date.now();
+/** El día de hoy, para las reglas por fechas; aparte por lo mismo. */
+const hoySerial = (): number => serialDeHoy(new Date());
 
 export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = useT();
@@ -1178,7 +1407,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const [model, setModel] = useState<SheetModel>(emptyModel);
   const [sel, setSel] = useState<Pos>({ c: 0, r: 0 });
   const [ext, setExt] = useState<Pos | null>(null);
-  const [editing, setEditing] = useState(false);
+  /** Lo que pintaba la celda al empezar a editarla; null si no se edita ninguna. No cambia hasta
+   *  que se confirma: si el valor lo cambiara otra persona, el repintado se llevaría lo que se
+   *  está escribiendo. */
+  const [htmlEnEdicion, setHtmlEnEdicion] = useState<string | null>(null);
+  const editing = htmlEnEdicion !== null;
+  /** Cuál se edita. */
+  const editadaRef = useRef<string | null>(null);
   const [fx, setFx] = useState('');
   /** Rango destino del autorelleno mientras se arrastra el asa (previsualización). */
   const [fillRect, setFillRect] = useState<Rect | null>(null);
@@ -1193,6 +1428,18 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const dedo = useDedo();
   /** Desplegable de validación de datos (lista) abierto sobre la celda activa. */
   const [validOpen, setValidOpen] = useState(false);
+  /** Ver las fórmulas y resaltar la fila y la columna: de cada persona, no del libro. */
+  const [vistaHoja, setVistaHoja] = useState(leerVistaHoja);
+  /** El formato que lleva la brocha; null si no está cargada. */
+  const [brocha, setBrocha] = useState<FormatoOrigen | null>(null);
+  /** Las marcas de rastreo, con el libro al que corresponden: al cambiar, se quitan. */
+  const [rastreo, setRastreo] = useState<{ rastro: Rastro; model: SheetModel } | null>(null);
+  /** El cuadro abierto (pegado especial, ordenar, serie…) y con qué se abrió. */
+  const [dialogo, setDialogo] = useState<DialogoHoja | null>(null);
+  /** «Ir a especial»: qué se recorre y dónde. La lista se saca al pulsar, no se guarda. */
+  const [especial, setEspecial] = useState<PeticionEspecial | null>(null);
+  /** Celda cuyo mensaje de entrada se cerró con Esc: no vuelve hasta moverse. */
+  const [avisoCerrado, setAvisoCerrado] = useState('');
   useMobileBack(validOpen, () => setValidOpen(false));
   /** Columna cuyo desplegable de autofiltro está abierto (encabezado); null = ninguno. */
   const [filterCol, setFilterCol] = useState<number | null>(null);
@@ -1200,7 +1447,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /** El formulario «Filtrar por condición» abierto en el desplegable de `filterCol`. */
   const [condOpen, setCondOpen] = useState(false);
   /** Portapapeles interno pendiente: rango origen y si fue CORTAR (mover). */
-  const clipRef = useRef<{ cut: boolean; rect: Rect; sheet: string } | null>(null);
+  /** Lo que trae el gesto de pegar, mientras dura. */
+  const pegadoRef = useRef<ClipPayload | null>(null);
+  /** Lo cortado, hasta que se pega o se copia otra cosa. */
+  const clipRef = useRef<{ id: string; rect: Rect; hoja: string | undefined } | null>(null);
 
   /* ----- edición de fórmulas: estado del editor activo (celda o barra fx) ----- */
   /** Fórmula en edición y posición del cursor; null si no se edita ninguna. */
@@ -1218,12 +1468,19 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const pickDragRef = useRef<{ anchor: Pos; kind?: 'col' | 'row' } | null>(null);
   /** Ancla de la última ref insertada por clic (para extender con Mayús+clic). */
   const pickAnchorRef = useRef<Pos | null>(null);
+  /** El otro extremo de lo que se apunta: de ahí siguen las flechas. */
+  const pickFocusRef = useRef<Pos | null>(null);
+  /** Se ha empezado a editar tecleando, y las flechas salen de la celda o apuntan a otra (el
+   *  modo «Introducir» de Excel). Con F2 o dos clics mueven el cursor por el texto. */
+  const introducirRef = useRef(false);
   /** IME en curso: no re-tintar la celda (evita romper la composición). */
   const composingRef = useRef(false);
   /** Cursor pendiente que colocar en la barra fx tras un cambio programático. */
   const pendingBarCaretRef = useRef<number | null>(null);
   /** El campo de la barra fx: `<input>` de una línea o, desplegada, `<textarea>`. */
-  const fxInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const fxInputRef = useRef<HTMLTextAreaElement>(null);
+  /** Lo escrito en la barra y aún sin pasar a su celda. */
+  const fxPendienteRef = useRef<{ pos: Pos; texto: string } | null>(null);
   const fxBackdropRef = useRef<HTMLDivElement>(null);
 
   /** Medida que se está arrastrando en una cabecera: se pinta sin tocar el modelo (ni el
@@ -1284,6 +1541,19 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       montado = false;
     };
   }, [conFunciones]);
+  /* Los nombres de función de este idioma, también en su trozo: hasta que llegan, las
+   * fórmulas se enseñan y se teclean con los ingleses. */
+  const [conNombres, setConNombres] = useState(false);
+  useEffect(() => {
+    let montado = true;
+    cargarRegion().then(
+      () => montado && setConNombres(true),
+      () => undefined,
+    );
+    return () => {
+      montado = false;
+    };
+  }, []);
   const engine = useMemo(() => {
     const previo =
       motorRef.current?.engine.esperaFunciones && conFunciones ? null : motorRef.current;
@@ -1391,8 +1661,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const colLevels = maxOutlineLevel(colGroups);
   const RGUT = rowLevels > 0 ? rowLevels * OUTLINE_STEP + OUTLINE_PAD : 0;
   const CGUT = colLevels > 0 ? colLevels * OUTLINE_STEP + OUTLINE_PAD : 0;
-  const OX = RGUT + HEAD_W; // x del borde izquierdo de la columna 0
-  const OY = CGUT + CELL_H; // y del borde superior de la fila 0
+  // Sin encabezados («Encabezados» de la pestaña Vista) la rejilla empieza en el borde.
+  const conCabeceras = !sheet.hideHeadings;
+  const OX = RGUT + (conCabeceras ? HEAD_W : 0); // x del borde izquierdo de la columna 0
+  const OY = CGUT + (conCabeceras ? CELL_H : 0); // y del borde superior de la fila 0
   /* x del borde izquierdo de la columna c (px de maqueta, saltando columnas
    * ocultas); colX[nCols] = borde derecho de la última columna. */
   const colX: number[] = new Array<number>(nCols + 1);
@@ -1439,15 +1711,30 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const get = (c: number, r: number): CellValue => engine.getValue(sheet.name, A1(c, r));
     const evalFormula = (formula: string, dc: number, dr: number): boolean => {
       const shifted = shiftRefs(formula.startsWith('=') ? formula : `=${formula}`, dc, dr);
-      if (shifted.startsWith('#')) return false; // #REF! fuera de rejilla → no dispara
       return isTruthy(engine.evaluate(sheet.name, shifted));
     };
-    return buildCondDecor(rules, get, evalFormula);
+    return buildCondDecor(rules, get, evalFormula, hoySerial());
     // `model` va en las dependencias aunque el cuerpo no lo lea: el motor es la MISMA instancia
     // entre ediciones (ver motor-vivo), así que lo único que avisa de que cambió una celda,
     // incluso de OTRA hoja, es el modelo.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, model, sheet]);
+
+  /* Las validaciones de la hoja, con las listas que salen de un rango ya leídas. */
+  const validRects = useMemo(
+    () => compileValidations((sheet.validations ?? []).map((v) => conListaViva(v, model, engine))),
+    // `model` avisa de que cambió una celda del origen de una lista: el motor es la MISMA
+    // instancia entre ediciones (ver motor-vivo).
+    [sheet, model, engine],
+  );
+  /** La de una celda: la que sale de una fórmula se calcula para cada una. */
+  const validacionEn = (c: number, r: number): DataValidation | null => {
+    const v = validationAt(validRects, c, r);
+    return v?.formula && !v.values ? conListaViva(v, model, engine, model.active, { c, r }) : v;
+  };
+  const hayCasillas = validRects.some((k) => k.v.type === 'checkbox');
+  const esCasilla = (c: number, r: number): boolean =>
+    hayCasillas && validationAt(validRects, c, r)?.type === 'checkbox';
 
   /* Sparklines por celda anfitriona (barato: pocas; sin useMemo). */
   const sparkByCell = new Map<string, Sparkline>();
@@ -1469,6 +1756,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     rowTop,
     colX,
     fusiones,
+    /** Lo que no se ve, y lo que las herramientas de la hoja tienen entre manos. */
+    ocultas: hidden,
+    colsOcultas: hiddenCols,
+    usado,
+    vistaHoja,
+    brocha,
+    rastreo,
     /** Extensión de la hoja (lo que se recorre); los límites son MAX_COLS/MAX_ROWS. */
     cols: nCols,
     rows: nRows,
@@ -1505,7 +1799,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    *  navega con el teclado. Se resuelve por geometría y DESPUÉS de pintar, porque la
    *  celda de destino puede no existir aún en el DOM (fuera de la ventana) ni caber en
    *  la extensión de antes; scrollIntoView sobre ella no haría nada. */
-  const revelarRef = useRef<boolean | 'ancla'>(false);
+  const revelarRef = useRef<boolean | 'ancla' | Pos>(false);
   /** El cuadro de nombres, al que llevan Ctrl+G y F5. */
   const cuadroNombresRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -1513,7 +1807,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     if (!revelarRef.current || !el) return;
     // «Ir a» trae a la vista la esquina de ARRIBA del rango, que es por donde se lee;
     // el teclado, el extremo que se mueve.
-    const p = revelarRef.current === 'ancla' ? sel : (ext ?? sel);
+    // Apuntando con las flechas, la celda a la que se ha llegado.
+    const r0 = revelarRef.current;
+    const p = typeof r0 === 'object' ? r0 : r0 === 'ancla' ? sel : (ext ?? sel);
     revelarRef.current = false;
     const z = ctx.ui.zoom / 100;
     const top = el.scrollTop / z;
@@ -1555,10 +1851,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /** Antepone el icono de conjunto (formato condicional) al contenido, dentro
    *  del envoltorio canónico (negrita/cursiva/alineación) para que quede en línea. */
-  const withIcon = (html: string, icon: string | undefined): string => {
+  const withIcon = (html: string, icon: string): string => {
     if (!icon) return html;
     const p = parseCell(html);
-    p.inner = iconSetSvg(icon) + p.inner;
+    p.inner = icon + p.inner;
     return renderCellHtml(p);
   };
 
@@ -1575,14 +1871,36 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
     // Formatea con el numfmt de la celda de totales o, si no, el de la última fila de datos.
     const fmt = sheet.formats?.[A1(absCol, ct.rect.r2)] ?? sheet.formats?.[A1(absCol, ct.bodyR2)];
-    return `<b>${escapeHtml(formatCellValue(tableTotalValue(fn, vals), fmt))}</b>`;
+    return `<b>${escapeHtml(verCelda(tableTotalValue(fn, vals), fmt))}</b>`;
   };
 
   /** HTML a pintar en una celda: fila de totales de tabla o sparkline si las hay;
-   *  si no, el texto CRUDO (literal o «=fórmula») formateado, con el icono
-   *  condicional antepuesto. Se usa engine.getValue (valor crudo), nunca
-   *  getDisplay, para poder formatearlo. */
+   *  si no, su valor formateado, con el icono condicional antepuesto. Se usa engine.getValue (valor crudo), nunca
+   *  getDisplay, para poder formatearlo. Encima, lo que la celda pide: su casilla, el
+   *  texto reducido hasta caber y el giro. */
   const cellHtml = (ref: string): string => {
+    const cs = sheet.styles?.[ref];
+    const rc = hayCasillas || cs?.shrink ? parseRangeRef(ref) : null;
+    if (rc && esCasilla(rc.c1, rc.r1)) {
+      const v = engine.getValue(sheet.name, ref);
+      const formula = vistaHoja.formulas && isFormula(sheet.cells[ref] ?? '');
+      if ((v === '' || typeof v === 'boolean') && !formula)
+        return casillaSvg(v === true, t(v === true ? 'sheet.checkbox.on' : 'sheet.checkbox.off'));
+    }
+    let html = contenidoDe(ref);
+    if (html === '' || !cs) return html;
+    if (cs.shrink && !cs.wrap && rc) {
+      const f = fusionEn(fusiones, rc.c1, rc.r1);
+      const ancho = colX[(f?.c2 ?? rc.c1) + 1]! - colX[rc.c1]! - AIRE_AJUSTE;
+      const pide = medirTexto(stripHtml(html), cs, /<b\b/i.test(html));
+      if (pide > ancho && ancho > 0)
+        html = `<span style="font-size:${Math.max(25, Math.floor((ancho / pide) * 100))}%">${html}</span>`;
+    }
+    return cs.rot ? textoGirado(html, cs.rot) : html;
+  };
+
+  /** Lo que se lee en una celda, sin su casilla, su reducción ni su giro. */
+  const contenidoDe = (ref: string): string => {
     if (tableRects.length > 0) {
       const rc = parseRangeRef(ref);
       const info = rc ? tableCellInfo(tableRects, rc.c1, rc.r1) : null;
@@ -1591,21 +1909,30 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const spark = sparkByCell.get(ref);
     if (spark) return sparklineSvg(sparkValues(spark.range), spark.type, spark.color);
     // El literal de una celda se pinta como HTML (`dangerouslySetInnerHTML`), y lo
-    // pudo escribir un coeditor: se sanea en las dos ramas de abajo que lo emiten
-    // sin escapar. Las ramas de fórmula/formato ya emiten el valor escapado.
+    // pudo escribir un coeditor: se sanea en la rama de abajo que lo emite sin escapar.
+    // Las demás ya emiten el valor escapado.
     const raw = sheet.cells[ref] ?? '';
     const fmt = sheet.formats?.[ref];
-    const icon = decorMap.get(ref)?.icon;
+    const decor = decorMap.get(ref);
+    const icon =
+      (decor?.icon ? iconSetSvg(decor.icon) : '') +
+      (decor?.mark ? marcaSvg(decor.mark, t(MARCA_ROTULO[decor.mark])) : '');
     if (isFormula(raw)) {
       const p = parseCell(raw); // conserva negrita/cursiva/alineación de la celda
-      p.inner = numFmtInnerHtml(engine.getValue(sheet.name, ref), fmt);
+      // «Mostrar fórmulas» no enseña las que la protección oculta: siguen dando su valor.
+      if (vistaHoja.formulas && !isFormulaHidden(!!sheet.protect, sheet.styles?.[ref])) {
+        p.align = '';
+        p.inner = escapeHtml(textoDeEdicion(raw, fmt));
+        return renderCellHtml(p);
+      }
+      p.inner = valorHtml(engine.getValue(sheet.name, ref), fmt);
       return withIcon(renderCellHtml(p), icon);
     }
-    if (!fmt || fmt.id === 'general') return withIcon(saneaHtmlDeDocumento(raw), icon);
     const v = engine.getValue(sheet.name, ref);
-    if (typeof v !== 'number') return withIcon(saneaHtmlDeDocumento(raw), icon); // el numfmt solo re-pinta números
+    // Un texto se pinta como se escribió; un número o un lógico, como se lee aquí.
+    if (typeof v === 'string') return withIcon(saneaHtmlDeDocumento(htmlLiteral(raw)), icon);
     const p = parseCell(raw);
-    p.inner = numFmtInnerHtml(v, fmt);
+    p.inner = valorHtml(v, fmt);
     return withIcon(renderCellHtml(p), icon);
   };
 
@@ -1614,14 +1941,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /**
    * Deshacer y rehacer. Vive aquí porque `apply` es el ÚNICO sitio por el que
    * pasan los sesenta y un comandos del lienzo: anotando en él, ninguno se queda
-   * fuera y ninguno tiene que acordarse de nada. Ver sheets/historial.ts.
+   * fuera y ninguno tiene que acordarse de nada. Ver state/deshacer.ts.
    */
-  const historialRef = useRef<Historial<SheetModel>>(nuevoHistorial<SheetModel>());
+  const historialRef = useRef<HistorialDePasos<SheetModel>>(historialVacio());
 
   /**
-   * `anota` es false SOLO cuando el cambio viene de deshacer o rehacer: si no,
-   * deshacer se anotaría a sí mismo y Ctrl+Z se quedaría rebotando entre los dos
-   * últimos estados sin llegar nunca al tercero.
+   * `anota` es false cuando el cambio viene de deshacer o rehacer —si no, deshacer se
+   * anotaría a sí mismo y Ctrl+Z se quedaría rebotando entre los dos últimos estados
+   * sin llegar nunca al tercero— y al cambiar de hoja, que no cambia nada del libro.
    *
    * Un cambio de ESTRUCTURA —insertar o borrar filas o columnas, `estructural`, o
    * deshacerlo o rehacerlo, que se ve en las anclas— va en su propio guardado, sin lo
@@ -1632,28 +1959,43 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    */
   const apply = (next: SheetModel, anota = true, estructural = false): void => {
     const prev = stateRef.current.model;
-    if (anota) historialRef.current = anotar(historialRef.current, prev);
+    const guardado = JSON.stringify(conForma(next));
+    if (anota && !cabeAlCrecer(stateRef.current.ctx.content, guardado)) {
+      notify({
+        tone: 'warning',
+        title: t('sheet.msg.noRoom'),
+        description: t('sheet.msg.bookTooBig'),
+      });
+      return;
+    }
+    if (anota)
+      historialRef.current = anotarPaso(historialRef.current, {
+        antes: prev,
+        despues: next,
+        hora: ahoraMs(),
+      });
     stateRef.current.model = next; // coherencia dentro del mismo tick
     setModel(next);
-    stateRef.current.ctx.onContentInput(
-      JSON.stringify(next),
-      estructural || estructuraDistinta(prev, next),
-    );
+    stateRef.current.ctx.onContentInput(guardado, estructural || estructuraDistinta(prev, next));
   };
 
-  const irAtras = (): void => {
-    const r = deshacerHistorial(historialRef.current, stateRef.current.model);
+  /** Un paso atrás o adelante, enseñando dónde ha cambiado algo. */
+  const moverEnHistorial = (adelante: boolean): void => {
+    const antes = stateRef.current.model;
+    const r = moverPaso(historialRef.current, antes, adelante);
     if (!r) return;
     historialRef.current = r.historial;
-    apply(r.modelo, false);
+    const donde = dondeCambia(antes, r.modelo);
+    const active = donde?.hoja ?? Math.min(r.modelo.active, r.modelo.sheets.length - 1);
+    apply({ ...r.modelo, active }, false);
+    if (!donde?.rect) return;
+    const { c1, r1, c2, r2 } = donde.rect;
+    setSel({ c: c1, r: r1 });
+    setExt(c1 === c2 && r1 === r2 ? null : { c: c2, r: r2 });
+    revelarRef.current = 'ancla';
   };
-
-  const irAlante = (): void => {
-    const r = rehacerHistorial(historialRef.current, stateRef.current.model);
-    if (!r) return;
-    historialRef.current = r.historial;
-    apply(r.modelo, false);
-  };
+  const irAtras = (): void => moverEnHistorial(false);
+  const irAlante = (): void => moverEnHistorial(true);
 
   /** Parchea la hoja activa (cells, formats, condFormats…) y persiste. */
   const applySheet = (patch: Partial<SheetData>): void => {
@@ -1662,6 +2004,16 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
 
   const applyCells = (cells: Record<string, string>): void => applySheet({ cells });
+
+  const switchSheet = (i: number): void => {
+    const model = stateRef.current.model;
+    if (i === model.active) return;
+    apply({ ...model, active: i }, false); // el cambio de hoja también se persiste (§7.1)
+    setSel({ c: 0, r: 0 });
+    setExt(null);
+    ponEdicion(null);
+    setFilterCol(null);
+  };
 
   /* ----- Medidas de columna y fila: valor exacto o autoajuste a lo usado ----- */
 
@@ -1715,6 +2067,36 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     return out;
   };
 
+  /** El alto que piden, por fila, los textos girados o ajustados en varias líneas de `refs`.
+   *  Las combinadas de varias filas no cuentan, como en Excel. */
+  const altosDeTexto = (s: SheetData, refs: Iterable<string>): Map<number, number> => {
+    const out = new Map<number, number>();
+    const eng = motorRef.current?.engine ?? engine;
+    let fs: ReturnType<typeof parseFusiones> | null = null;
+    for (const ref of refs) {
+      const cs = s.styles?.[ref];
+      const raw = s.cells[ref] ?? '';
+      const p = (cs?.rot || cs?.wrap) && raw !== '' ? parseRangeRef(ref) : null;
+      if (!cs || !p) continue;
+      const texto = clipDisplay(s, eng, p.c1, p.r1);
+      const negrita = /<b\b/i.test(raw);
+      const px = typeof cs.size === 'number' ? (cs.size * 4) / 3 : PX_LETRA;
+      let alto: number;
+      if (cs.rot) alto = altoGirado(medirTexto(texto, cs, negrita), px + 4, cs.rot) + 6;
+      else {
+        const f = fusionEn((fs ??= parseFusiones(s.merges)), p.c1, p.r1);
+        if (f && f.r1 !== f.r2) continue;
+        let ancho = -AIRE_AJUSTE - (cs.indent ?? 0) * PASO_SANGRIA;
+        for (let c = p.c1; c <= (f?.c2 ?? p.c1); c++)
+          ancho += medidaDe(s.colWidths, c, CELL_W, ANCHO_MAX);
+        const lineas = lineasAjustadas(texto, ancho, (x) => medirTexto(x, cs, negrita));
+        alto = altoDeLineas(lineas, px);
+      }
+      out.set(p.r1, Math.min(ALTO_MAX, Math.max(out.get(p.r1) ?? 0, alto)));
+    }
+    return out;
+  };
+
   /** Parche de `colWidths`/`rowHeights` con `indices` a `pedida` (px o autoajuste). */
   const medidasPedidas = (
     s: SheetData,
@@ -1726,10 +2108,19 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const tope = col ? ANCHO_MAX : ALTO_MAX;
     let medidas = col ? s.colWidths : s.rowHeights;
     if (pedida === 'auto') {
-      const usado = usadoEn(s, col, new Set(indices));
+      const elegidas = new Set(indices);
+      const usado = usadoEn(s, col, elegidas);
+      const altos = col
+        ? null
+        : altosDeTexto(
+            s,
+            Object.keys(s.cells).filter((ref) => elegidas.has(parseRangeRef(ref)?.r1 ?? -1)),
+          );
       for (const i of indices) {
         const lo = usado.get(i) ?? [];
-        const px = col ? anchoAjustado(lo, serie) : altoAjustado(lo, serie);
+        const px = col
+          ? anchoAjustado(lo, serie)
+          : Math.max(altoAjustado(lo, serie), altos?.get(i) ?? 0);
         medidas = conMedidas(medidas, [i], px, serie, tope);
       }
     } else medidas = conMedidas(medidas, indices, pedida, serie, tope);
@@ -1880,7 +2271,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /** Edita un gráfico existente (tipo/título/rango/series desde su tarjeta). El
    *  parche se sanea; si el rango nuevo no vale, conserva el gráfico anterior. */
-  const editChart = (id: string, patch: Partial<ChartSpec>): void => {
+  const editChart = (id: string, patch: ParcheGrafico): void => {
     if (objectsLocked()) return;
     const m = stateRef.current.model;
     const s = m.sheets[m.active];
@@ -1981,7 +2372,12 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    *  o, sin vista, en el autofiltro compartido por el comando de siempre (con su permiso). */
   const editarFiltro = (
     cmd: 'filterset' | 'filtercond',
-    req: { col: number; value?: string; hidden?: boolean; cond?: FilterCondition | null },
+    req: {
+      col: number;
+      value?: string | string[];
+      hidden?: boolean;
+      cond?: FilterCondition | null;
+    },
   ): void => {
     if (!vistaActiva) {
       dispatchSheetCommand(cmd, JSON.stringify(req));
@@ -2062,8 +2458,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
 
   /** Validación de datos que cubre una celda de la hoja (null si ninguna). */
-  const validationOf = (s: SheetData, c: number, r: number): DataValidation | null =>
-    s.validations ? validationAt(compileValidations(s.validations), c, r) : null;
+  const validationOf = (s: SheetData, c: number, r: number): DataValidation | null => {
+    const v = s.validations ? validationAt(compileValidations(s.validations), c, r) : null;
+    const { model: m, engine: e } = stateRef.current;
+    return v && conListaViva(v, m, e, m.sheets.indexOf(s), { c, r });
+  };
 
   /** Evalúa la fórmula de una validación `formula` para la celda (c,r) con el
    *  valor CANDIDATO puesto en un motor DESECHABLE (como Buscar objetivo/Solver):
@@ -2071,7 +2470,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    *  inicio del rango de la validación hasta la celda (criterio Excel). El
    *  candidato entra como texto crudo (literal «42» o fórmula «=…»), así que su
    *  RESULTADO es lo que ve la validación. */
-  const dvFormulaOk = (dv: DataValidation, c: number, r: number, candidate: string): boolean => {
+  const dvFormulaOk = (
+    dv: DataValidation,
+    c: number,
+    r: number,
+    candidate: string,
+    hoja = stateRef.current.model.active,
+  ): boolean => {
     if (!dv.formula) return true;
     const rect = parseRangeRef(dv.range);
     if (!rect) return true;
@@ -2080,9 +2485,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       c - rect.c1,
       r - rect.r1,
     );
-    if (shifted.startsWith('#')) return false; // #REF! fuera de rejilla → no cumple
     const cur = stateRef.current;
-    const s = cur.model.sheets[cur.model.active];
+    const s = cur.model.sheets[hoja];
     if (!s) return true;
     const eng = buildEngine(cur.model);
     eng.setCell(s.name, refOf({ c, r }), candidate);
@@ -2105,8 +2509,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
   /** ¿Se puede editar AHORA el contenido de esta celda? (hoja protegida + bloqueada = no;
    *  o fórmula OCULTA aunque esté desbloqueada: editarla la revelaría o borraría). */
-  const canEditAt = (pos: Pos): boolean => {
-    const s = stateRef.current.model.sheets[stateRef.current.model.active];
+  const canEditAt = (pos: Pos, hoja = stateRef.current.model.active): boolean => {
+    const s = stateRef.current.model.sheets[hoja];
     const ref = refOf(pos);
     return canEditCellContent(
       !!s?.protect,
@@ -2115,8 +2519,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
   };
   /** ¿Se puede SELECCIONAR esta celda? (protegida sin «seleccionar celdas» ⇒ solo desbloqueadas). */
-  const canSelectAt = (pos: Pos): boolean => {
-    const s = stateRef.current.model.sheets[stateRef.current.model.active];
+  const canSelectAt = (pos: Pos, hoja = stateRef.current.model.active): boolean => {
+    const s = stateRef.current.model.sheets[hoja];
     if (!s?.protect || s.protect.selectCells !== false) return true;
     const ref = refOf(pos);
     return canEditCell(true, estiloParaMi(s.protect, ref, s.styles?.[ref], yo()));
@@ -2202,6 +2606,12 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const moveToData = (dc: number, dr: number, extend: boolean): void => {
     const cur = stateRef.current;
     const base = extend ? (cur.ext ?? cur.sel) : cur.sel;
+    const to = bordeDeDatos(base, dc, dr);
+    move(to.c - base.c, to.r - base.r, extend);
+  };
+
+  const bordeDeDatos = (base: Pos, dc: number, dr: number): Pos => {
+    const cur = stateRef.current;
     const cells = cur.model.sheets[cur.model.active]?.cells ?? {};
     // Las posiciones con datos de esa fila o columna. Una pasada por las celdas de la
     // hoja: con cien mil son milisegundos, y solo se hace al pulsar.
@@ -2214,8 +2624,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       else if (dc !== 0 && p.r1 === base.r) llenas.push(p.c1);
     }
     llenas.sort((a, b) => a - b);
-    if (dr !== 0) move(0, saltoADatos(llenas, base.r, dr > 0 ? 1 : -1, MAX_ROWS) - base.r, extend);
-    else move(saltoADatos(llenas, base.c, dc > 0 ? 1 : -1, MAX_COLS) - base.c, 0, extend);
+    return dr !== 0
+      ? { c: base.c, r: saltoADatos(llenas, base.r, dr > 0 ? 1 : -1, MAX_ROWS) }
+      : { c: saltoADatos(llenas, base.c, dc > 0 ? 1 : -1, MAX_COLS), r: base.r };
   };
 
   /** Al entrar en edición, mostrar el texto CRUDO: el «=…» de una fórmula o el
@@ -2231,12 +2642,21 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // revelado para que ningún llamador futuro filtre la fórmula).
     if (isFormulaHidden(!!s?.protect, s?.styles?.[ref]) && isFormula(raw)) return;
     // El literal lo pudo escribir un coeditor: se sanea como en `cellHtml`.
-    if (isFormula(raw)) el.innerHTML = escapeHtml(rawText(raw));
-    else if (s?.formats?.[ref]) el.innerHTML = saneaHtmlDeDocumento(raw);
-    else if (s?.sparklines?.some((sp) => sp.cell === ref))
-      el.innerHTML = saneaHtmlDeDocumento(raw); // limpia el SVG de la sparkline
-    else if (tableCellInfo(compileTables(s?.tables ?? []), pos.c, pos.r)?.role === 'total')
-      el.innerHTML = saneaHtmlDeDocumento(raw); // limpia el total renderizado (<b>…</b>): su valor vive derivado, no en cells
+    // Lo pintado no siempre es lo guardado: el número formateado, un minigráfico, el total
+    // de una tabla, el icono de una regla, la casilla o el texto girado. Editar encima de
+    // eso lo guardaría como contenido de la celda.
+    const limpio = saneaHtmlDeDocumento(htmlDeEdicion(raw, s?.formats?.[ref]));
+    if (el.innerHTML !== limpio) el.innerHTML = limpio;
+  };
+
+  /** Entra a editar una celda, o sale. Se sabe en el momento, sin esperar al pintado: el
+   *  `focus()` que viene detrás dispara ya `focusin` y `focusout`, y quien los atiende tiene que
+   *  saber si la celda ya está abierta (si no, repondría lo que había y se perdería la primera
+   *  tecla) o ya cerrada (si no, guardaría lo que se acaba de repintar con Escape). */
+  const ponEdicion = (pos: Pos | null): void => {
+    stateRef.current.editing = pos !== null;
+    editadaRef.current = pos && refOf(pos);
+    setHtmlEnEdicion(pos && cellHtml(refOf(pos)));
   };
 
   const startEdit = (pos: Pos, replaceWith?: string): void => {
@@ -2249,18 +2669,20 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
     setSel(pos);
     setExt(null);
-    setEditing(true);
+    ponEdicion(pos);
+    introducirRef.current = replaceWith !== undefined;
     const el = cellEl(pos);
     if (!el) return;
-    if (replaceWith !== undefined) el.innerHTML = escapeHtml(replaceWith);
-    else showEditSource(pos, el);
+    if (replaceWith === undefined) showEditSource(pos, el);
+    else {
+      // Lo tecleado sustituye al texto, no a la negrita ni a la alineación de la celda.
+      const m = stateRef.current.model;
+      const p = parseCell(m.sheets[m.active]?.cells[refOf(pos)] ?? '');
+      p.inner = escapeHtml(replaceWith);
+      el.innerHTML = replaceWith.startsWith('=') ? p.inner : renderCellHtml(p);
+    }
     el.focus();
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    range.collapse(false); // caret al final
-    const s = window.getSelection();
-    s?.removeAllRanges();
-    s?.addRange(range);
+    setCaretOffsetIn(el, readCellText(el).length);
     // Si el contenido es una fórmula, arranca autocompletado/hints/tintado.
     if (readCellText(el).startsWith('=')) syncCellFx(el, true);
     else endFx();
@@ -2274,37 +2696,40 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       el.innerHTML = cellHtml(refOf(pos)); // restaura el render
       return;
     }
-    // Una fórmula en edición lleva los <span> de tinte (UX de color): la fuente
-    // de verdad es su TEXTO plano, así que se persiste el «=…» limpio (escapado),
-    // no el marcado. Los literales conservan su envoltorio (negrita/cursiva/alineación).
-    const text = stripHtml(el.innerHTML);
-    const raw = text.trim().startsWith('=') ? escapeHtml(text) : el.innerHTML;
-    // ponytail: celda «vacía» = sin texto plano (v1 no contempla imágenes en celdas).
-    const html = text.trim() === '' ? '' : raw;
     const m = stateRef.current.model;
     const s = m.sheets[m.active];
     if (!s) return;
     const ref = refOf(pos);
+    const { html, formato } = escribirHtml(el.innerHTML, s.cells[ref] ?? '', s.formats?.[ref]);
     if ((s.cells[ref] ?? '') === html) {
       // Sin cambios: el DOM quedó mostrando el texto crudo (showEditSource) y no
       // habrá re-render que lo repinte; restaura el render (valor/formato).
       el.innerHTML = cellHtml(ref);
       return;
     }
-    // Validación de datos estricta: se rechaza lo que no cumple el criterio (vacío OK).
+    // Si lo tecleado no vale, vuelve lo que había.
+    if (!escribirEn(pos, html, formato)) el.innerHTML = cellHtml(ref);
+  };
+
+  /** Escribe `html` en una celda de la hoja, con su formato si lo trae: lo que comparten la
+   *  celda y la barra de fórmulas. False si la validación de datos lo rechaza. */
+  const escribirEn = (pos: Pos, html: string, formato: NumFmt | undefined): boolean => {
+    const m = stateRef.current.model;
+    const s = m.sheets[m.active];
+    if (!s) return false;
+    const ref = refOf(pos);
     const dv = validationOf(s, pos.c, pos.r);
-    const candidate = stripHtml(html);
+    const raw = rawText(html);
     if (
       dv?.strict &&
-      !validateValue(dv, candidate, () => dvFormulaOk(dv, pos.c, pos.r, candidate))
+      !validateValue(dv, valorTecleado(pos, raw), () => dvFormulaOk(dv, pos.c, pos.r, raw))
     ) {
       notify({
         tone: 'warning',
         title: t('sheet.msg.badValue'),
         description: validationMessage(dv, ref),
       });
-      el.innerHTML = cellHtml(ref); // revierte al valor anterior
-      return;
+      return false;
     }
     const cells = { ...s.cells };
     if (html === '') delete cells[ref];
@@ -2312,8 +2737,30 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     anotarCambio(cells, s.cells, [ref]); // el motor no compara la hoja entera
     // Auto-expandir una tabla si se escribe en su columna/fila adyacente (Excel).
     const grown = html === '' ? null : grownTables(s.tables, pos.c, pos.r);
-    if (grown) applySheet({ cells, tables: grown });
-    else applyCells(cells);
+    // Con un salto dentro, la celda pasa a enseñar sus líneas (como al pulsar Alt+Intro en
+    // Excel), y la fila crece lo que pidan.
+    let { styles } = s;
+    if (raw.includes('\n') && !styles?.[ref]?.wrap) {
+      const { shrink: _, ...cs } = styles?.[ref] ?? {};
+      styles = { ...styles, [ref]: { ...cs, wrap: true } };
+    }
+    const next: SheetData = {
+      ...s,
+      cells,
+      ...(styles && { styles }),
+      ...(formato && { formats: { ...s.formats, [ref]: formato } }),
+      ...(grown && { tables: grown }),
+    };
+    ponHojaActiva(html !== '' && styles?.[ref]?.wrap ? conAltoDeTexto(next, [ref]) : next);
+    return true;
+  };
+
+  /** Lo que la validación mira de lo tecleado: el resultado, si es una fórmula. */
+  const valorTecleado = (pos: Pos, raw: string, i = stateRef.current.model.active): string => {
+    if (!raw.startsWith('=')) return textoDeLiteral(raw);
+    const cur = stateRef.current;
+    const hoja = cur.model.sheets[i]?.name ?? '';
+    return formatCellValue(cur.engine.evaluate(hoja, raw, pos.c, pos.r));
   };
 
   /** Tablas con el rango extendido si (c,r) cae en su borde derecho/inferior;
@@ -2337,7 +2784,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   const finishEdit = (el: HTMLElement, dc: number, dr: number): void => {
     commitCell(posOf(el), el);
-    setEditing(false);
+    ponEdicion(null);
     endFx();
     gridRef.current?.focus();
     move(dc, dr, false);
@@ -2346,8 +2793,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const cancelEdit = (el: HTMLElement): void => {
     // Restaura lo mostrado: valor calculado si es fórmula, HTML con formato si no.
     // (Escape no toca el modelo, así que no hay re-render que lo repinte por sí solo.)
-    el.innerHTML = cellHtml(refOf(posOf(el)));
-    setEditing(false);
+    const ref = refOf(posOf(el));
+    el.innerHTML = cellHtml(ref);
+    setFx(textoDeEdicion(sheet.cells[ref] ?? '', sheet.formats?.[ref])); // la barra seguía lo escrito
+    ponEdicion(null);
     endFx();
     gridRef.current?.focus();
   };
@@ -2443,12 +2892,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       if (items.length < 4 && n.toUpperCase().startsWith(up))
         items.push({ label: n, kind: 'name' });
     }
-    for (const n of FN_NAMES) {
-      if (n.startsWith(up)) {
-        items.push({ label: n, kind: 'fn' });
-        if (items.length >= 8) break;
-      }
-    }
+    // Se ofrecen con el nombre de aquí y en su orden; quien teclea el inglés también las
+    // encuentra, detrás.
+    const region = regionHoja();
+    const fns = FN_NAMES.filter((n) => n.startsWith(up) || nombreLocal(n, region).startsWith(up))
+      .map((n) => nombreLocal(n, region))
+      .sort((a, b) => +b.startsWith(up) - +a.startsWith(up) || (a < b ? -1 : 1));
+    for (const label of fns.slice(0, 8 - items.length)) items.push({ label, kind: 'fn' });
     for (const t of book) {
       if (items.length >= 12) break;
       if (
@@ -2468,6 +2918,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const applyFxText = (surface: 'cell' | 'bar', text: string, caret: number): void => {
     if (surface === 'bar') {
       setFx(text);
+      fxPendienteRef.current = { pos: sel, texto: text };
       pendingBarCaretRef.current = caret;
     } else {
       const el = cellEl(sel);
@@ -2503,12 +2954,35 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const end = prev ? prev.end : onRef ? onRef.end : fe.caret;
     const text = fe.text.slice(0, start) + refStr + fe.text.slice(end);
     refInsertRef.current = { start, end: start + refStr.length };
+    setAcDismissed(true); // «A1» también es el principio de un nombre, pero ya está elegido
     applyFxText(fe.surface, text, start + refStr.length);
   };
 
   /** Inserta la ref del rango ancla→foco (clic/arrastre sobre celdas). */
   const insertRefFromPick = (fe: FxEditState, anchor: Pos, focus: Pos): void => {
     insertRefText(fe, rangeRefStr(anchor, focus));
+  };
+
+  /** Apunta con las flechas la referencia de la fórmula en curso, como en Excel: la primera
+   *  parte de la celda que se edita y las siguientes la mueven; con Mayús crece, y con Ctrl
+   *  salta al borde de los datos. False si ahí no cabe una referencia. */
+  const apuntarConFlecha = (fe: FxEditState, dc: number, dr: number, e: KeyboardEvent): boolean => {
+    const apuntando = refInsertRef.current !== null && pickFocusRef.current !== null;
+    if (!apuntando && !(introducirRef.current && expectsRef(fe.text, fe.caret))) return false;
+    const base = apuntando ? pickFocusRef.current! : stateRef.current.sel;
+    const to =
+      e.ctrlKey || e.metaKey
+        ? bordeDeDatos(base, dc, dr)
+        : {
+            c: Math.min(MAX_COLS - 1, Math.max(0, base.c + dc)),
+            r: Math.min(MAX_ROWS - 1, Math.max(0, base.r + dr)),
+          };
+    const ancla = e.shiftKey && apuntando ? pickAnchorRef.current! : to;
+    pickAnchorRef.current = ancla;
+    pickFocusRef.current = to;
+    revelarRef.current = to;
+    insertRefFromPick(fe, ancla, to);
+    return true;
   };
 
   /** Inserta una ref de COLUMNA (A:C) o FILA (1:3) entera (clic/arrastre sobre las
@@ -2602,8 +3076,20 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     if (cmd === 'copy') {
       const cut = value === 'cut';
       const r = rectOf(cur.sel, cur.ext);
-      const { tsv, html } = buildClipboardPayload(s, r, cur.engine);
-      clipRef.current = { cut, rect: r, sheet: s.name };
+      if (cut && rangeLocked(r)) {
+        notifyProtected(refOf({ c: r.c1, r: r.r1 }));
+        return;
+      }
+      const id = crypto.randomUUID();
+      // Lo que esconde un filtro no se copia: no se ve que esté ahí.
+      const { tsv, html } = buildClipboardPayload(
+        s,
+        r,
+        cur.engine,
+        id,
+        (f) => !cut && !!s.autofilter && cur.ocultas.has(f),
+      );
+      clipRef.current = cut ? { id, rect: r, hoja: s.id } : null;
       try {
         await writeClipboard(tsv, html);
       } catch {
@@ -2614,6 +3100,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           description: t('sheet.msg.clipboardDenied'),
         });
       }
+      return;
+    }
+    if (pegadoRef.current) {
+      applyPaste(pegadoRef.current, false);
       return;
     }
     let payload: ClipPayload | null = null;
@@ -2633,80 +3123,87 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     applyPaste(payload, value === 'values');
   };
 
-  /** Vuelca un ClipPayload anclado en la esquina superior-izquierda de la selección. */
+  /** Pega en la selección lo copiado; lo cortado aquí se MUEVE. */
   const applyPaste = (payload: ClipPayload, valuesOnly: boolean): void => {
     const cur = stateRef.current;
-    const s = cur.model.sheets[cur.model.active];
+    const m = cur.model;
+    const s = m.sheets[m.active];
     if (!s) return;
-    const a = rectOf(cur.sel, cur.ext);
-    const anchor = { c: a.c1, r: a.r1 };
-    const cells = { ...s.cells };
-    const formats = { ...s.formats };
-    const styles = { ...s.styles };
-
-    // Cortar = mover: se vacía el origen ANTES de escribir el destino (por si solapan).
-    // Solo si el contenido pegado es NUESTRO (kind 'sytue'): si otra app pisó el
-    // portapapeles entre el corte y el pegado, no se toca el origen (no perder datos).
+    const a = sinCola(rectOf(cur.sel, cur.ext), cur.usado.maxCol, cur.usado.maxRow);
+    // Solo si lo que hay en el portapapeles es lo que se cortó: si otra ventana o programa lo
+    // pisó entre el corte y el pegado, no se toca el origen.
     const clip = clipRef.current;
-    if (clip?.cut && clip.sheet === s.name && payload.kind === 'sytue') {
-      for (let r = clip.rect.r1; r <= clip.rect.r2; r++) {
-        for (let c = clip.rect.c1; c <= clip.rect.c2; c++) {
-          const ref = refOf({ c, r });
-          delete cells[ref];
-          delete formats[ref];
-          delete styles[ref];
-        }
-      }
+    if (payload.kind === 'sytue' && clip?.id === payload.id && !valuesOnly) {
+      const de = m.sheets.findIndex((x) => x.id === clip.hoja);
+      const next = moverRango(m, de, clip.rect, { hoja: m.active, c: a.c1, r: a.r1 });
       clipRef.current = null;
+      if (!next) {
+        avisar('sheet.msg.pasteFailed');
+        return;
+      }
+      apply(next);
+      const { c1, r1, c2, r2 } = clip.rect;
+      elegir({ c1: a.c1, r1: a.r1, c2: a.c1 + c2 - c1, r2: a.r1 + r2 - r1 });
+      gridRef.current?.focus();
+      return;
     }
-
-    let maxC = anchor.c;
-    let maxR = anchor.r;
-    const put = (
-      dc: number,
-      dr: number,
-      rawHtml: string,
-      fmt: NumFmt | null,
-      style: CellStyle | null,
-    ): void => {
-      const c = anchor.c + dc;
-      const r = anchor.r + dr;
-      if (c >= MAX_COLS || r >= MAX_ROWS) return; // recorta lo que se sale de la rejilla
-      maxC = Math.max(maxC, c);
-      maxR = Math.max(maxR, r);
-      const ref = refOf({ c, r });
-      if (rawHtml === '') delete cells[ref];
-      else cells[ref] = rawHtml;
-      if (fmt) formats[ref] = fmt;
-      else delete formats[ref];
-      if (style) styles[ref] = style;
-      else delete styles[ref];
-    };
-
-    if (payload.kind === 'sytue' && !valuesOnly) {
-      const dc = anchor.c - payload.c0;
-      const dr = anchor.r - payload.r0;
-      payload.grid.forEach((row, ri) =>
-        row.forEach((cell, ci) =>
-          put(ci, ri, shiftCellHtml(cell.raw, dc, dr), cell.fmt, cell.style),
-        ),
-      );
-    } else {
-      // Solo valores: literales de texto (display de nuestra tabla o TSV externo).
-      const grid =
-        payload.kind === 'sytue'
-          ? payload.grid.map((row) => row.map((c) => c.display))
-          : payload.grid;
-      grid.forEach((row, ri) =>
-        row.forEach((text, ci) => put(ci, ri, text ? escapeHtml(text) : '', null, null)),
-      );
+    let bloque: Bloque;
+    if (payload.kind === 'sytue') bloque = payload.bloque;
+    else {
+      const { celdas, merges } = payload.pegado;
+      bloque = { c0: a.c1, filas: celdas.map((_, i) => a.r1 + i), celdas, merges };
     }
-
-    applySheet({ cells, formats, styles });
-    setSel(anchor);
-    setExt(maxC === anchor.c && maxR === anchor.r ? null : { c: maxC, r: maxR });
+    if (valuesOnly) {
+      // Lo de otro programa se queda con su formato de número: sin él, una fecha es un número.
+      const valor = (x: CeldaCopiada): CeldaCopiada => ({
+        ...x,
+        raw: escapeHtml(x.valor),
+        fmt: payload.kind === 'sytue' ? null : x.fmt,
+      });
+      bloque = { ...bloque, celdas: bloque.celdas.map((f) => f.map(valor)) };
+    }
+    const todo = !valuesOnly && (payload.kind === 'sytue' || payload.pegado.conFormato);
+    const { hoja, rect } = pegarBloque(s, bloque, a, todo);
+    ponHojaActiva(hoja);
+    elegir(rect);
     gridRef.current?.focus();
   };
+
+  /** Ctrl+V con la rejilla enfocada, y pegar dentro de una celda abierta: el navegador da lo
+   *  copiado en el propio gesto, sin pedir permiso. */
+  const onPaste = (e: ClipboardEvent): void => {
+    const datos = e.clipboardData;
+    const foco = document.activeElement;
+    if (!datos || !gridRef.current?.contains(foco)) return;
+    if (stateRef.current.editing) {
+      // Dentro de una celda se pega texto: el HTML de otra página traería sus estilos.
+      e.preventDefault();
+      document.execCommand(
+        'insertText',
+        false,
+        datos.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, ''),
+      );
+      return;
+    }
+    const html = datos.getData('text/html');
+    const texto = datos.getData('text/plain');
+    e.preventDefault();
+    void leerCopiado(html, texto)
+      .then((copiado) => {
+        if (!copiado || !gridRef.current?.isConnected) return;
+        // Por el mando, que es quien mira los permisos.
+        pegadoRef.current = copiado;
+        dispatchSheetCommand('paste');
+        pegadoRef.current = null;
+      })
+      .catch(() => {});
+  };
+  const onPasteRef = useUltimo(onPaste);
+  useEffect(() => {
+    const pegar = (e: ClipboardEvent): void => onPasteRef.current(e);
+    document.addEventListener('paste', pegar);
+    return () => document.removeEventListener('paste', pegar);
+  }, [onPasteRef]);
 
   /* ----- insertar/borrar filas y columnas (lo que rebosa del límite de la hoja se pierde) ----- */
 
@@ -2722,17 +3219,26 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // una hoja de cálculo. Ver sheets/refshift.ts para las reglas. Lo que rebosa el
     // límite de la hoja se pierde.
     // `hoja`: solo se mueven las referencias que apuntan a esta hoja, estén donde estén.
+    // Se insertan tantas como hay elegidas, como en Excel; con columnas enteras elegidas, una
+    // sola fila, y al revés.
+    const cuantas = (a: number, b: number, todas: number): number =>
+      a === 0 && b >= todas - 1 ? 1 : b - a + 1;
     const desplazamiento: Desplazamiento = {
       hoja: s.name,
       ...(cmd === 'insrow'
-        ? { eje: 'fila', desde: value === 'below' ? rc.r2 + 1 : rc.r1, cantidad: 1, tope: MAX_ROWS }
+        ? {
+            eje: 'fila',
+            desde: value === 'below' ? rc.r2 + 1 : rc.r1,
+            cantidad: cuantas(rc.r1, rc.r2, nRows),
+            tope: MAX_ROWS,
+          }
         : cmd === 'delrow'
           ? { eje: 'fila', desde: rc.r1, cantidad: -(rc.r2 - rc.r1 + 1), tope: MAX_ROWS }
           : cmd === 'inscol'
             ? {
                 eje: 'columna',
                 desde: value === 'right' ? rc.c2 + 1 : rc.c1,
-                cantidad: 1,
+                cantidad: cuantas(rc.c1, rc.c2, nCols),
                 tope: MAX_COLS,
               }
             : { eje: 'columna', desde: rc.c1, cantidad: -(rc.c2 - rc.c1 + 1), tope: MAX_COLS }),
@@ -2815,8 +3321,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         // Nombres de columna únicos en la cabecera (rellena vacíos, desambigua duplicados).
         const raw: string[] = [];
         for (let c = rect.c1; c <= c2; c++)
-          raw.push(stripHtml(cells[refOf({ c, r: rect.r1 })] ?? ''));
+          raw.push(textoLiteral(cells[refOf({ c, r: rect.r1 })] ?? ''));
         uniqueHeaderNames(raw).forEach((nm, i) => {
+          if (nm === raw[i]) return;
           const ref = refOf({ c: rect.c1 + i, r: rect.r1 });
           const p = parseCell(cells[ref] ?? ''); // conserva negrita/cursiva/alineación
           p.inner = escapeHtml(nm);
@@ -2954,13 +3461,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       return;
     }
     const ref = refOf(cur.sel);
-    const p = parseCell(s.cells[ref] ?? ''); // conserva negrita/cursiva/alineación
-    p.inner = escapeHtml(val);
-    const html = renderCellHtml(p);
-    const cells = { ...s.cells };
-    if (html === '') delete cells[ref];
-    else cells[ref] = html;
-    applyCells(cells);
+    const { html, formato } = escribirTexto(val, s.cells[ref] ?? '', s.formats?.[ref]);
+    escribirEn(cur.sel, html, formato);
     gridRef.current?.focus();
   };
 
@@ -2999,6 +3501,21 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       document.removeEventListener('keydown', onKey);
     };
   }, [validOpen]);
+
+  // Lo que no cabe a la derecha o por abajo se corre y se encoge: en el teléfono, el de una
+  // columna del borde salía cortado.
+  const panelFiltroRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = panelFiltroRef.current;
+    const caja = scrollRef.current?.getBoundingClientRect();
+    if (!el || !caja) return;
+    el.style.translate = '';
+    const r = el.getBoundingClientRect();
+    const zoom = r.width / el.offsetWidth || 1;
+    const sobra = Math.min(r.right - caja.right + 4, r.left - caja.left);
+    if (sobra > 0) el.style.translate = `${-sobra / zoom}px`;
+    el.style.maxHeight = `${Math.min(384, Math.max(160, (caja.bottom - r.top - 4) / zoom))}px`;
+  }, [filterCol, condOpen]);
 
   // Toque/clic fuera y Escape cierran el desplegable de autofiltro abierto.
   useEffect(() => {
@@ -3084,16 +3601,17 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setFillRect(null);
   };
 
-  const onFillUp = (): void => {
+  /** Al soltar, sigue la serie; con Ctrl, copia. */
+  const onFillUp = (e: { ctrlKey: boolean; metaKey: boolean }): void => {
     const drag = fillDragRef.current;
     onFillCancel();
-    if (drag?.rect) applyFill(drag.src, drag.rect);
+    if (drag?.rect) applyFill(drag.src, drag.rect, !e.ctrlKey && !e.metaKey);
   };
 
   /** Copia el bloque origen sobre el destino en mosaico ajustando las
    *  referencias RELATIVAS de las fórmulas (shiftRefs); literales, formato de
    *  celda (HTML) y formato de número viajan tal cual. */
-  const applyFill = (src: Rect, target: Rect): void => {
+  const applyFill = (src: Rect, target: Rect, serie: boolean): void => {
     const m = stateRef.current.model;
     const s = m.sheets[m.active];
     if (!s) return;
@@ -3101,37 +3619,18 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       notifyProtected(refOf({ c: target.c1, r: target.r1 }));
       return;
     }
-    const nC = src.c2 - src.c1 + 1;
-    const nR = src.r2 - src.r1 + 1;
-    const cells = { ...s.cells };
-    const formats = { ...s.formats };
-    const styles = { ...s.styles };
-    for (let r = target.r1; r <= target.r2; r++) {
-      for (let c = target.c1; c <= target.c2; c++) {
-        let sc = c;
-        let sr = r;
-        if (target.r1 > src.r2)
-          sr = src.r1 + ((r - src.r1) % nR); // hacia abajo
-        else if (target.r2 < src.r1)
-          sr = src.r2 - ((src.r2 - r) % nR); // hacia arriba
-        else if (target.c1 > src.c2)
-          sc = src.c1 + ((c - src.c1) % nC); // derecha
-        else sc = src.c2 - ((src.c2 - c) % nC); // izquierda
-        const from = refOf({ c: sc, r: sr });
-        const to = refOf({ c, r });
-        const html = s.cells[from] ?? '';
-        // shiftCellHtml ajusta refs si es fórmula (conservando negrita/cursiva/alineación); literal tal cual.
-        if (html === '') delete cells[to];
-        else cells[to] = shiftCellHtml(html, c - sc, r - sr);
-        const f = s.formats?.[from];
-        if (f) formats[to] = f;
-        else delete formats[to];
-        const st = s.styles?.[from];
-        if (st) styles[to] = st;
-        else delete styles[to];
-      }
-    }
-    applySheet({ cells, formats, styles });
+    const { engine: motor, ocultas } = stateRef.current;
+    ponHojaActiva(
+      rellenarArrastrando(
+        s,
+        src,
+        target,
+        serie,
+        (c, r) => motor.getValue(s.name, A1(c, r)),
+        listasDeSeries(),
+        (r) => ocultas.has(r),
+      ),
+    );
     // La selección pasa a cubrir origen + relleno (criterio Excel).
     setSel({ c: Math.min(src.c1, target.c1), r: Math.min(src.r1, target.r1) });
     setExt({ c: Math.max(src.c2, target.c2), r: Math.max(src.r2, target.r2) });
@@ -3139,10 +3638,422 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /* ----- registro de comandos de la pestaña InicioSheets ----- */
 
+  const avisar = (title: DocsKey, description?: string): void => {
+    notify({ tone: 'warning', title: t(title), ...(description ? { description } : {}) });
+  };
+
+  /** La hoja con sitio para los textos girados y para los que ocupan varias líneas en esas
+   *  celdas: solo crece, y solo donde hay texto. */
+  const conAltoDeTexto = (s: SheetData, refs: Iterable<string>): SheetData => {
+    let next = s;
+    for (const [r, alto] of altosDeTexto(s, refs)) {
+      if (alto > medidaDe(s.rowHeights, r, CELL_H, ALTO_MAX))
+        next = medidasPedidas(next, false, [r], alto);
+    }
+    return next;
+  };
+
+  /** Lo que no se ve de una hoja cualquiera: lo oculto a mano, el esquema plegado y lo que
+   *  esconde el filtro que ve esta persona. */
+  const ocultasDe = (s: SheetData): Record<'filas' | 'cols', { has: (i: number) => boolean }> => {
+    const totales = new Set(
+      compileTables(s.tables ?? []).flatMap((ct) => (ct.totals ? [ct.rect.r2] : [])),
+    );
+    const af = s.autofilter && withView(s.autofilter, vistas.activeOf(s.name));
+    const filas = filteredRows(af, stateRef.current.engine, s.name, totales, s.styles);
+    for (const r of hiddenUnits(s.rowGroups ?? [])) filas.add(r);
+    const cols = hiddenUnits(s.colGroups ?? []);
+    return {
+      filas: { has: (r) => filas.has(r) || isSpanHidden(s.hiddenRows, r) },
+      cols: { has: (c) => cols.has(c) || isSpanHidden(s.hiddenCols, c) },
+    };
+  };
+
+  /** Pinta con la brocha lo elegido y la suelta: vale para una vez, como en Docus. */
+  const aplicarBrocha = (): void => {
+    const cur = stateRef.current;
+    const s = cur.model.sheets[cur.model.active];
+    setBrocha(null);
+    if (!s || !cur.brocha) return;
+    if (comandoVetadoPorProteccion(s.protect, 'formatPainter')) {
+      notifyProtected(refOf(cur.sel));
+      return;
+    }
+    const uso = cur.engine.usedRange(s.name);
+    const { hoja, rect: pintado } = pintarFormato(
+      s,
+      cur.brocha,
+      sinCola(rectOf(cur.sel, cur.ext), uso.maxCol, uso.maxRow),
+      (r) => cur.ocultas.has(r),
+      (c) => cur.colsOcultas.has(c),
+    );
+    ponHojaActiva(hoja);
+    elegir(pintado);
+  };
+
+  const elegir = (rc: Rect): void => {
+    setSel({ c: rc.c1, r: rc.r1 });
+    setExt(rc.c1 === rc.c2 && rc.r1 === rc.r2 ? null : { c: rc.c2, r: rc.r2 });
+  };
+
+  /** Pega del portapapeles como pide la orden (el cuadro «Pegado especial»). */
+  const pegarComo = async (o: OrdenPegado): Promise<void> => {
+    let payload: ClipPayload | null = null;
+    try {
+      payload = await readClipboard();
+    } catch {
+      payload = null;
+    }
+    if (!payload) {
+      avisar('sheet.msg.pasteFailed', t('sheet.msg.clipboardEmpty'));
+      return;
+    }
+    const cur = stateRef.current;
+    const s = cur.model.sheets[cur.model.active];
+    if (!s) return;
+    const a = rectOf(cur.sel, cur.ext);
+    const { celdas: copiado } = payload.kind === 'sytue' ? payload.bloque : payload.pegado;
+    const ancla = { c: a.c1, r: a.r1 };
+    const res = pegarEspecial(
+      s,
+      copiado,
+      payload.kind === 'sytue' ? { c: payload.bloque.c0, r: payload.bloque.filas[0]! } : ancla,
+      ancla,
+      o,
+      (c, r) => cur.engine.getValue(s.name, A1(c, r)),
+      (r) => cur.ocultas.has(r),
+    );
+    if ('error' in res) {
+      if (res.error === 'merged') avisar('sheet.msg.pasteFailed', t('sheet.msg.mergedCells'));
+      return;
+    }
+    if (rangeLocked(res.rect)) {
+      notifyProtected(refOf(ancla));
+      return;
+    }
+    ponHojaActiva(res.hoja);
+    elegir(res.rect);
+    if (res.saltadas > 0) {
+      notify({ tone: 'info', title: t('sheet.paste.skipped', { n: res.saltadas }) });
+    }
+    gridRef.current?.focus();
+  };
+
+  /** Las celdas de «Ir a especial», al día. */
+  const especiales = (p: { clase: ClaseEspecial; rect: Rect }): Pos[] => {
+    const cur = stateRef.current;
+    const s = cur.model.sheets[cur.model.active];
+    if (!s) return [];
+    return celdasEspeciales(
+      s.cells,
+      p.rect,
+      p.clase,
+      (c, r) => cur.engine.getValue(s.name, A1(c, r)) instanceof FormulaError,
+      (c, r) => {
+        const ref = A1(c, r);
+        const f = fusionEn(cur.fusiones, c, r);
+        return (
+          cur.ocultas.has(r) ||
+          cur.colsOcultas.has(c) ||
+          !canSelectAt({ c, r }) ||
+          // Lo que tapa una combinada no se ve: solo cuenta su ancla.
+          (!!f && (f.c1 !== c || f.r1 !== r)) ||
+          (isFormulaHidden(!!s.protect, s.styles?.[ref]) && isFormula(s.cells[ref] ?? ''))
+        );
+      },
+    );
+  };
+
+  /** A la siguiente o la anterior de «Ir a especial», contando desde donde se está ahora. */
+  const irEspecial = (dir: 1 | -1): void => {
+    const cur = stateRef.current;
+    const nombre = cur.model.sheets[cur.model.active]?.name;
+    if (!especial || especial.hoja !== nombre) return setEspecial(null);
+    const celdas = especiales(especial);
+    const i = vecinaEspecial(celdas, cur.sel, dir);
+    if (i < 0) return setEspecial(null);
+    setEspecial({ ...especial, i, n: celdas.length });
+    select(celdas[i]!, false);
+    revelarRef.current = true;
+  };
+
+  /** Lo que lee una fórmula de otra hoja, con las tablas del libro resueltas desde su celda. */
+  const tablasDesde =
+    (hoja: number, c: number, r: number): StructuredResolver =>
+    (x) => {
+      const nombre = stateRef.current.model.sheets[hoja]?.name ?? '';
+      const rr = resolveStructuredRef(book, x, { sheet: nombre, col: c, row: r });
+      return !rr || rr instanceof FormulaError
+        ? null
+        : { sheet: rr.sheet, rect: { c1: rr.c1, r1: rr.r1, c2: rr.c2, r2: rr.r2 } };
+    };
+
+  const rastrear = (tipo: Rastro['tipo']): void => {
+    const cur = stateRef.current;
+    const m = cur.model;
+    const s = m.sheets[m.active];
+    if (!s) return;
+    const raw = rawText(s.cells[refOf(cur.sel)] ?? '');
+    const oculta = (h: number, ref: string): boolean =>
+      isFormulaHidden(!!m.sheets[h]?.protect, m.sheets[h]?.styles?.[ref]);
+    let rastro: Rastro;
+    if (tipo === 'dep') rastro = dependientes(m.sheets, cur.sel, libroIrA(m), oculta, tablasDesde);
+    else {
+      // De una fórmula oculta no se dice nada que no diga ya la barra: como si no la hubiera.
+      const formula = raw.startsWith('=') && !oculta(m.active, refOf(cur.sel)) ? raw : '';
+      const tablas = tablasDesde(m.active, cur.sel.c, cur.sel.r);
+      rastro = precedentes(formula, cur.sel, libroIrA(m), tablas);
+    }
+    const aqui = rastro.aqui.length;
+    if (aqui + rastro.fuera === 0) {
+      setRastreo(null);
+      avisar(tipo === 'prec' ? 'sheet.trace.noPrecedents' : 'sheet.trace.noDependents');
+      return;
+    }
+    setRastreo({ rastro, model: m });
+    // Las flechas solo las ve quien mira, y las de otras hojas no las ve nadie.
+    notify({
+      tone: 'info',
+      title: t(tipo === 'prec' ? 'sheet.trace.precedents' : 'sheet.trace.dependents'),
+      description: t('sheet.trace.count', { n: aqui, m: rastro.fuera }),
+    });
+  };
+
+  /**
+   * Las herramientas de la hoja: true si `cmd` es una de ellas. Las que tienen cuadro
+   * (`DialogosHoja`) lo abren si llegan sin valor y actúan si lo traen.
+   */
+  const herramienta = (cmd: SheetCommand, value?: string): boolean => {
+    const cur = stateRef.current;
+    const m = cur.model;
+    const s = m.sheets[m.active];
+    if (!s) return false;
+    const valor = (c: number, r: number): CellValue => cur.engine.getValue(s.name, A1(c, r));
+    const uso = cur.engine.usedRange(s.name);
+    const rc = sinCola(rectOf(cur.sel, cur.ext), uso.maxCol, uso.maxRow);
+    let orden: unknown = null;
+    if (value?.startsWith('{')) {
+      try {
+        orden = JSON.parse(value);
+      } catch {
+        return true; // orden malformada: no se hace nada
+      }
+    }
+    switch (cmd) {
+      case 'formatPainter':
+        setBrocha(cur.brocha ? null : formatoDe(s, rc));
+        return true;
+      case 'cellstyle':
+        if (esEstiloCelda(value)) {
+          ponHojaActiva(ponerEstiloDeCelda(s, rc, value, (r) => cur.ocultas.has(r)));
+        }
+        return true;
+      case 'border': {
+        const o = saneaBorde(orden);
+        if (!o) return false; // los de siempre: 'all', 'outer', 'bottom', 'none'
+        ponHojaActiva(ponerBordes(s, rc, o));
+        return true;
+      }
+      case 'pastespecial': {
+        const o = saneaPegado(orden);
+        if (o) void pegarComo(o);
+        else setDialogo({ cmd });
+        return true;
+      }
+      case 'sortmulti': {
+        // Lo elegido, sin las filas y columnas vacías de más allá de los datos.
+        const suelta = !cur.ext;
+        const usado = rectUsado(s.cells);
+        const rango =
+          usado && !suelta
+            ? { ...rc, c2: Math.min(rc.c2, usado.c2), r2: Math.min(rc.r2, usado.r2) }
+            : usado;
+        if (!rango || rango.r2 <= rango.r1 || rango.c2 < rango.c1) {
+          avisar('sheet.sortMulti', t('sheet.sort.nothing'));
+          return true;
+        }
+        if (hayCombinadas(s, rango)) {
+          avisar('sheet.sortMulti', t('sheet.msg.mergedCells'));
+          return true;
+        }
+        if (value === undefined) {
+          setDialogo({
+            cmd,
+            c1: rango.c1,
+            columnas: Array.from({ length: rango.c2 - rango.c1 + 1 }, (_, i) => ({
+              letra: numToCol(rango.c1 + i),
+              titulo: formatCellValue(valor(rango.c1 + i, rango.r1)),
+            })),
+            col: clamp(cur.sel.c, rango.c1, rango.c2),
+            cabecera: pareceCabecera(rango, valor),
+          });
+          return true;
+        }
+        const o = saneaOrden(orden, rango);
+        if (!o) return true;
+        // Lo oculto a mano no se mueve de su sitio; lo que esconde un filtro, sí: el filtro
+        // va por valor y sigue ocultándolo donde caiga (como «Ordenar» de su desplegable).
+        const plegadas = new Set(hiddenUnits(s.rowGroups ?? []));
+        const filas: number[] = [];
+        for (let r = rango.r1 + (o.header ? 1 : 0); r <= rango.r2; r++) {
+          if (!plegadas.has(r) && !isSpanHidden(s.hiddenRows, r)) filas.push(r);
+        }
+        const nuevas = filasOrdenadas(filas, o.keys, valor);
+        if (nuevas.some((r, i) => r !== filas[i])) {
+          ponHojaActiva(moverFilas(s, rango, nuevas, filas));
+        }
+        elegir(rango);
+        return true;
+      }
+      case 'series': {
+        const suelta = !cur.ext;
+        if (value === undefined) {
+          const a = valor(rc.c1, rc.r1);
+          const porFila = rc.r1 === rc.r2;
+          const b = suelta ? '' : porFila ? valor(rc.c1 + 1, rc.r1) : valor(rc.c1, rc.r1 + 1);
+          const fecha = typeof a === 'string' ? parseEsDate(a) : null;
+          if (a === '' || typeof a === 'object') {
+            avisar('sheet.series', t('sheet.series.noSeed'));
+            return true;
+          }
+          const n = (v: CellValue): number | string | null =>
+            typeof v === 'number'
+              ? v
+              : typeof v === 'string' && v !== ''
+                ? (parseEsDate(v) ?? v)
+                : null;
+          setDialogo({
+            cmd,
+            sugerida: serieSugerida(
+              n(a) ?? '',
+              n(b),
+              fecha !== null || s.formats?.[A1(rc.c1, rc.r1)]?.id === 'date',
+            ),
+            suelta,
+          });
+          return true;
+        }
+        const o = saneaSerie(orden);
+        if (!o) return true;
+        const res = rellenarSerie(
+          s,
+          rc,
+          o,
+          valor,
+          listasDeSeries(),
+          (r) => cur.ocultas.has(r),
+          (c) => cur.colsOcultas.has(c),
+        );
+        if ('error' in res) {
+          avisar(
+            'sheet.series',
+            t(
+              res.error === 'merged'
+                ? 'sheet.msg.mergedCells'
+                : res.error === 'seed'
+                  ? 'sheet.series.noSeed'
+                  : 'sheet.series.stopNeeded',
+            ),
+          );
+          return true;
+        }
+        ponHojaActiva(res.hoja);
+        elegir(res.rect);
+        return true;
+      }
+      case 'colstats': {
+        // Una columna, o el trozo de ella que se haya elegido; sin lo que esconde el filtro.
+        const c = cur.sel.c;
+        const trozo = cur.ext !== null && rc.c1 === rc.c2;
+        const r1 = trozo ? rc.r1 : 0;
+        const r2 = Math.min(trozo ? rc.r2 : MAX_ROWS, uso.maxRow);
+        const conTitulo = pareceCabecera({ c1: c, c2: c, r1, r2 }, valor);
+        const valores: CellValue[] = [];
+        for (let r = r1 + (conTitulo ? 1 : 0); r <= r2; r++) {
+          if (!cur.ocultas.has(r)) valores.push(valor(c, r));
+        }
+        setDialogo({
+          cmd,
+          letra: numToCol(c),
+          titulo: conTitulo ? formatCellValue(valor(c, r1)) : '',
+          datos: estadisticasDeColumna(valores),
+          fmt: s.formats?.[A1(c, r1 + (conTitulo ? 1 : 0))],
+        });
+        return true;
+      }
+      case 'checkbox': {
+        const tenia =
+          validationAt(compileValidations(s.validations ?? []), cur.sel.c, cur.sel.r)?.type ===
+          'checkbox';
+        ponHojaActiva(conCasillas(s, rc, tenia));
+        return true;
+      }
+      case 'hidesheet':
+        cambiarVisibilidad(value === undefined ? m.active : Number(value), true);
+        return true;
+      case 'showsheet': {
+        const hojas = m.sheets.flatMap((x, index) => (x.hidden ? [{ index, name: x.name }] : []));
+        if (value !== undefined) cambiarVisibilidad(Number(value), false);
+        else if (hojas.length === 1) cambiarVisibilidad(hojas[0]!.index, false);
+        else if (hojas.length > 1 && guardStructure()) setDialogo({ cmd, hojas });
+        return true;
+      }
+      case 'traceprec':
+        rastrear('prec');
+        return true;
+      case 'tracedep':
+        rastrear('dep');
+        return true;
+      case 'traceclear':
+        setRastreo(null);
+        return true;
+      case 'gotospecial': {
+        if (!esClaseEspecial(value)) {
+          setDialogo({ cmd });
+          return true;
+        }
+        // Dentro de lo elegido o, con una celda suelta, en todo lo usado.
+        const donde = cur.ext ? rc : rectUsado(s.cells);
+        const celdas = donde ? especiales({ clase: value, rect: donde }) : [];
+        if (!donde || !celdas[0]) {
+          setEspecial(null);
+          avisar('sheet.goToSpecial', t('sheet.special.none'));
+          return true;
+        }
+        setEspecial({ clase: value, hoja: s.name, rect: donde, i: 0, n: celdas.length });
+        select(celdas[0], false);
+        revelarRef.current = true;
+        gridRef.current?.focus();
+        return true;
+      }
+      case 'showformulas':
+      case 'crosshair': {
+        const v = cur.vistaHoja;
+        const nueva =
+          cmd === 'crosshair' ? { ...v, cruz: !v.cruz } : { ...v, formulas: !v.formulas };
+        setVistaHoja(nueva);
+        guardarVistaHoja(nueva);
+        return true;
+      }
+      case 'gridlines':
+      case 'headings': {
+        const clave = cmd === 'gridlines' ? 'hideGrid' : 'hideHeadings';
+        const next: SheetData = { ...s };
+        if (s[clave]) delete next[clave];
+        else next[clave] = true;
+        ponHojaActiva(next);
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+
   // El registro global se instala una sola vez, pero cada invocación debe usar
   // las operaciones de la renderización más reciente.
   const commandActionsRef = useUltimo({
     startEdit,
+    ponEdicion,
     apply,
     applyCells,
     applySheet,
@@ -3155,12 +4066,15 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     runTableCommand,
     medidasPedidas,
     ponHojaActiva,
+    conAltoDeTexto,
+    herramienta,
   });
 
   useEffect(() => {
     const run = (cmd: SheetCommand, value?: string): void => {
       const {
         startEdit,
+        ponEdicion,
         apply,
         applyCells,
         applySheet,
@@ -3173,6 +4087,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         runTableCommand,
         medidasPedidas,
         ponHojaActiva,
+        conAltoDeTexto,
+        herramienta,
       } = commandActionsRef.current;
       const cur = stateRef.current;
       // Con el caret dentro de la celda, negrita/cursiva son formato en línea (§3 vía exec).
@@ -3202,7 +4118,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         }
         const next: SheetData = { ...s, protect: prot };
         apply({ ...m, sheets: m.sheets.map((x, i) => (i === m.active ? next : x)) });
-        setEditing(false); // cierra cualquier edición en curso
+        ponEdicion(null); // cierra cualquier edición en curso
         endFx();
         return;
       }
@@ -3287,10 +4203,12 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         return;
       }
 
+      if (herramienta(cmd, value)) return;
+
       const range = rectOf(cur.sel, cur.ext);
-      const eachRef = (fn: (ref: string) => void): void => {
+      const eachRef = (fn: (ref: string, c: number, r: number) => void): void => {
         for (let r = range.r1; r <= range.r2; r++) {
-          for (let c = range.c1; c <= range.c2; c++) fn(refOf({ c, r }));
+          for (let c = range.c1; c <= range.c2; c++) fn(refOf({ c, r }), c, r);
         }
       };
 
@@ -3350,6 +4268,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       /* --- Formato VISUAL de celda (fuente, color, relleno, bordes, subrayado…): mapa `styles` aparte. --- */
       if (cmd === 'style' || cmd === 'clearstyle' || cmd === 'border') {
         const styles = { ...s.styles };
+        let crece = false;
         const setStyle = (ref: string, patch: Partial<Record<keyof CellStyle, unknown>>): void => {
           const merged = mergeCellStyle(styles[ref], patch);
           if (merged) styles[ref] = merged;
@@ -3365,6 +4284,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             /* parche malformado → no-op */
           }
           if (!patch || typeof patch !== 'object') return;
+          crece = 'rot' in patch || 'wrap' in patch || 'size' in patch;
           eachRef((ref) => setStyle(ref, patch));
         } else {
           // border: caja/contorno/inferior/quitar sobre la posición de cada celda.
@@ -3386,7 +4306,21 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             }
           }
         }
-        applySheet({ styles });
+        // Un texto girado o en varias líneas pide más alto: la fila crece en el mismo paso de
+        // deshacer.
+        if (crece) {
+          const refs = Object.keys(s.cells).filter((ref) => {
+            const p = parseRangeRef(ref);
+            return (
+              p !== null &&
+              p.r1 >= range.r1 &&
+              p.r1 <= range.r2 &&
+              p.c1 >= range.c1 &&
+              p.c1 <= range.c2
+            );
+          });
+          ponHojaActiva(conAltoDeTexto({ ...s, styles }, refs));
+        } else applySheet({ styles });
         return;
       }
       if (cmd === 'copy' || cmd === 'paste') {
@@ -3479,20 +4413,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           rc = { c1: af.c1, c2: af.c2, ...body };
         } else if (rc.c1 === rc.c2 && rc.r1 === rc.r2) {
           // Celda suelta: se ordena el rectángulo usado completo de la hoja.
-          let c1 = MAX_COLS;
-          let r1 = MAX_ROWS;
-          let c2 = -1;
-          let r2 = -1;
-          for (const ref in s.cells) {
-            const rr = parseRangeRef(ref);
-            if (!rr) continue;
-            c1 = Math.min(c1, rr.c1);
-            r1 = Math.min(r1, rr.r1);
-            c2 = Math.max(c2, rr.c1);
-            r2 = Math.max(r2, rr.r1);
-          }
-          if (c2 < 0 || r1 === r2) return; // hoja vacía o una sola fila
-          rc = { c1, c2, r1, r2 };
+          const usado = rectUsado(s.cells);
+          if (!usado || usado.r1 === usado.r2) return; // hoja vacía o una sola fila
+          rc = usado;
         }
         keyCol = clamp(keyCol, rc.c1, rc.c2);
         const keyVal = (r: number) => cur.engine.getValue(s.name, refOf({ c: keyCol, r }));
@@ -3500,28 +4423,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         for (let r = rc.r1; r <= rc.r2; r++) order.push(r);
         order.sort((a, b) => sortCellCompare(keyVal(a), keyVal(b), dir)); // sort estable (ES2019)
         if (order.every((r, i) => r === rc.r1 + i)) return; // ya está ordenado
-        const cells = { ...s.cells };
-        const formats = { ...s.formats };
-        const styles = { ...s.styles };
-        for (let i = 0; i < order.length; i++) {
-          const from = order[i]!;
-          const to = rc.r1 + i;
-          for (let c = rc.c1; c <= rc.c2; c++) {
-            const fromRef = refOf({ c, r: from });
-            const toRef = refOf({ c, r: to });
-            const html = s.cells[fromRef];
-            if (html !== undefined) cells[toRef] = html;
-            else delete cells[toRef];
-            const f = s.formats?.[fromRef];
-            if (f) formats[toRef] = f;
-            else delete formats[toRef];
-            const st = s.styles?.[fromRef];
-            if (st) styles[toRef] = st;
-            else delete styles[toRef];
-          }
-        }
-        // ponytail: las fórmulas se mueven con su texto tal cual (sin reescribir refs), como Excel.
-        applySheet({ cells, formats, styles });
+        const destinos = order.map((_, i) => rc.r1 + i);
+        ponHojaActiva(moverFilas(s, rc, order, destinos));
         return;
       }
 
@@ -3573,7 +4476,16 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         const crit =
           cmd === 'filtercond'
             ? setCond(af, col, cond)
-            : toggleValue(af, col, typeof req.value === 'string' ? req.value : '', !!req.hidden);
+            : toggleValue(
+                af,
+                col,
+                Array.isArray(req.value)
+                  ? req.value.filter((v) => typeof v === 'string')
+                  : typeof req.value === 'string'
+                    ? req.value
+                    : '',
+                !!req.hidden,
+              );
         applySheet({ autofilter: withCriterios(af, crit) });
         return;
       }
@@ -3591,32 +4503,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         for (let r = rc.r1; r <= rc.r2; r++) keys.push(keyOf(r));
         const keep = dedupeRowIndices(keys); // índices 0-based dentro del bloque
         if (keep.length === keys.length) return; // sin duplicados
-        const cells = { ...s.cells };
-        const formats = { ...s.formats };
-        const styles = { ...s.styles };
-        keep.forEach((srcIdx, i) => {
-          const from = rc.r1 + srcIdx;
-          const to = rc.r1 + i;
-          for (let c = rc.c1; c <= rc.c2; c++) {
-            const fr = refOf({ c, r: from });
-            const tr = refOf({ c, r: to });
-            if (s.cells[fr] !== undefined) cells[tr] = s.cells[fr]!;
-            else delete cells[tr];
-            if (s.formats?.[fr]) formats[tr] = s.formats[fr]!;
-            else delete formats[tr];
-            if (s.styles?.[fr]) styles[tr] = s.styles[fr]!;
-            else delete styles[tr];
-          }
-        });
-        for (let to = rc.r1 + keep.length; to <= rc.r2; to++) {
-          for (let c = rc.c1; c <= rc.c2; c++) {
-            const tr = refOf({ c, r: to });
-            delete cells[tr];
-            delete formats[tr];
-            delete styles[tr];
-          }
-        }
-        applySheet({ cells, formats, styles });
+        ponHojaActiva(
+          dejarFilas(
+            s,
+            rc,
+            keep.map((i) => rc.r1 + i),
+          ),
+        );
         setSel({ c: rc.c1, r: rc.r1 });
         setExt({ c: rc.c2, r: rc.r1 + keep.length - 1 });
         notify({
@@ -3640,7 +4533,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         if (plan === null) {
           // Sin números al lado, como Excel: la celda se abre con la función para que el
           // rango se elija con el ratón o se teclee.
-          startEdit(cur.sel, `=${fn}(`);
+          startEdit(cur.sel, `=${nombreLocal(fn, regionHoja())}(`);
           return;
         }
         if (plan.length === 0) return;
@@ -3689,10 +4582,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       if (cmd === 'text2cols') {
         const delim = value && value.length > 0 ? value : '\t';
         const cells = { ...s.cells };
+        const formats = { ...s.formats };
         let changed = false;
         for (let r = range.r1; r <= range.r2; r++) {
           const srcRef = refOf({ c: range.c1, r });
-          const text = stripHtml(cells[srcRef] ?? '');
+          const text = textoLiteral(cells[srcRef] ?? '');
           if (text === '' || isFormula(cells[srcRef] ?? '')) continue; // no trocea fórmulas
           const parts = text.split(delim);
           if (parts.length <= 1) continue;
@@ -3700,13 +4594,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             const c = range.c1 + i;
             if (c >= MAX_COLS) return; // recorta más allá de la rejilla
             const ref = refOf({ c, r });
-            const t = part.trim();
-            if (t === '') delete cells[ref];
-            else cells[ref] = escapeHtml(t);
+            const { html, formato } = escribirTexto(part.trim(), '', formats[ref]);
+            if (html === '') delete cells[ref];
+            else cells[ref] = html;
+            if (formato) formats[ref] = formato;
           });
           changed = true;
         }
-        if (changed) applyCells(cells);
+        if (changed) applySheet({ cells, formats });
         return;
       }
       if (cmd === 'insrow' || cmd === 'delrow' || cmd === 'inscol' || cmd === 'delcol') {
@@ -3974,7 +4869,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           for (let r = rect.r1; r <= Math.min(rect.r2, MAX_ROWS - 1); r++) {
             const row: string[] = [];
             for (let c = rect.c1; c <= Math.min(rect.c2, MAX_COLS - 1); c++)
-              row.push(stripHtml(s.cells[refOf({ c, r })] ?? ''));
+              row.push(textoLiteral(s.cells[refOf({ c, r })] ?? ''));
             g.push(row);
           }
           return gridToQueryTable(g) ?? undefined;
@@ -4769,15 +5664,19 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         if (range.c1 === range.c2 && range.r1 === range.r2) return;
         const topRef = refOf({ c: range.c1, r: range.r1 });
         const texts: string[] = [];
-        eachRef((ref) => {
-          const text = stripHtml(cells[ref] ?? '').trim();
-          if (text !== '') texts.push(text);
+        let unica = '';
+        eachRef((ref, c, r) => {
+          const text = clipDisplay(s, cur.engine, c, r).trim();
+          if (text === '') return;
+          texts.push(text);
+          unica = rawText(cells[ref] ?? '');
         });
         const top = parseCell(cells[topRef] ?? '');
         eachRef((ref) => {
           delete cells[ref];
         });
-        top.inner = escapeHtml(texts.join(' '));
+        // Una sola se queda como estaba, fórmula incluida; de varias, lo que se leía en ellas.
+        top.inner = escapeHtml(texts.length === 1 ? unica : textoForzado(texts.join(' ')));
         const html = renderCellHtml(top);
         if (html !== '') cells[topRef] = html;
         changed = true;
@@ -4854,6 +5753,16 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         names: cur.model.names ?? [],
         sheetNames: cur.model.sheets.map((x) => x.name),
         activeSheet: s?.name ?? '',
+        painter: cur.brocha !== null,
+        showFormulas: cur.vistaHoja.formulas,
+        crosshair: cur.vistaHoja.cruz,
+        gridlines: !s?.hideGrid,
+        headings: !s?.hideHeadings,
+        hiddenSheets: cur.model.sheets.flatMap((x, index) =>
+          x.hidden ? [{ index, name: x.name }] : [],
+        ),
+        canHideSheet: opcionesDePestana(cur.model, cur.model.active, cur.ctx.soloLectura).ocultar,
+        tracing: cur.rastreo?.model === cur.model,
       };
     };
     /** Última columna y fila que merece la pena leer de una hoja: la extensión, o lo
@@ -5021,11 +5930,56 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   useEffect(() => {
     for (const fn of lienzoDeHoja.sheetStateListeners) fn();
-  }, [model, sel.c, sel.r, ext]);
+  }, [model, sel.c, sel.r, ext, brocha, vistaHoja, rastreo]);
 
   /* ----- carga por época (contrato §7): parse inválido → modelo vacío + toast ----- */
 
+  /** Ya se ha enseñado el libro: lo que llegue después es lo de otra persona, o una versión
+   *  restaurada, y quien mira sigue donde estaba. */
+  const cargadoRef = useRef(false);
+  const recargarRef = useUltimo((nuevo: SheetModel, conContenido: boolean): void => {
+    const { model: antes, sel: p, ext: q, editing: abierta } = stateRef.current;
+    const i = cargadoRef.current ? mismaHoja(antes, nuevo) : -1;
+    cargadoRef.current = conContenido;
+    setEspecial(null);
+    const vieja = antes.sheets[antes.active];
+    if (i < 0 || !vieja) {
+      stateRef.current.model = nuevo;
+      setModel(nuevo);
+      setSel({ c: 0, r: 0 });
+      setExt(null);
+      ponEdicion(null);
+      setFilterCol(null); // el autofiltro se persiste; solo se cierra su desplegable
+      return;
+    }
+    const next = { ...nuevo, active: i };
+    const hoja = next.sheets[i]!;
+    const alli = mismaCelda(vieja, hoja, p);
+    const movida = alli.c !== p.c || alli.r !== p.r;
+    const el = abierta && movida ? cellEl(p) : null;
+    stateRef.current.model = next;
+    setModel(next);
+    setSel(alli);
+    setExt(q && mismaCelda(vieja, hoja, q));
+    if (fxPendienteRef.current) fxPendienteRef.current.pos = alli;
+    if (el) {
+      // Han insertado o quitado filas por encima de la celda que se está escribiendo: se
+      // guarda donde ha ido a parar, y se cierra.
+      const ref = refOf(alli);
+      const { html, formato } = escribirHtml(
+        el.innerHTML,
+        hoja.cells[ref] ?? '',
+        hoja.formats?.[ref],
+      );
+      if (html !== (hoja.cells[ref] ?? '')) escribirEn(alli, html, formato);
+      ponEdicion(null);
+      endFx();
+      gridRef.current?.focus();
+    }
+  });
+
   const loadRef = useUltimo({ content: ctx.content, notify });
+  const perdidasDichasRef = useRef(false); // una vez al abrir, no con cada cambio que llega
 
   useEffect(() => {
     const latest = loadRef.current;
@@ -5036,12 +5990,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
           const bookProtect = sanitizeWorkbookProtection(parsed.protect);
           const names = sanitizeNames(parsed.names);
-          next = {
+          next = conActivaVisible({
             active: clamp(Math.trunc(Number(parsed.active) || 0), 0, parsed.sheets.length - 1),
             sheets: conIdsDeHoja(parsed.sheets.map((s, i) => sanitizeSheet(s, i))),
             ...(bookProtect ? { protect: bookProtect } : {}),
             ...(names ? { names } : {}),
-          };
+            ...perdidasDe(parsed),
+          });
         } else {
           latest.notify({
             tone: 'warning',
@@ -5057,25 +6012,38 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         });
       }
     }
-    setModel(next);
-    setSel({ c: 0, r: 0 });
-    setExt(null);
-    setEditing(false);
-    setFilterCol(null); // el autofiltro se persiste; solo se cierra su desplegable
-  }, [ctx.contentEpoch, t, loadRef]);
+    recargarRef.current(next, latest.content !== '');
+    if (next.lost && !perdidasDichasRef.current) {
+      perdidasDichasRef.current = true;
+      latest.notify({
+        tone: 'warning',
+        title: t('sheet.lost.title'),
+        description: t('sheet.lost.detail', {
+          what: formatList(
+            regionHoja().idioma as Locale,
+            next.lost.map((x) => t(`sheet.lost.${x}`)),
+          ),
+        }),
+      });
+    }
+  }, [ctx.contentEpoch, t, loadRef, recargarRef]);
 
   /* ----- estadísticas (§7.1) y limpieza del root de exec ----- */
 
   const reportStats = ctx.reportStats;
+  // De las que se ven: contar las ocultas diría que falta alguna en la barra.
+  const aLaVista = hojasVisibles(model);
+  const pages = aLaVista.length;
+  const page = aLaVista.indexOf(model.active) + 1;
   useEffect(() => {
-    reportStats({ pages: model.sheets.length, page: model.active + 1 });
-  }, [model.sheets.length, model.active, reportStats]);
+    reportStats({ pages, page });
+  }, [pages, page, reportStats]);
 
   useEffect(() => () => setEditorRoot(null), []);
 
   /* ----- «Buscar» del carril sobre las celdas de la hoja (sheets/search.ts) ----- */
 
-  const searchRef = useRef<{ matches: SheetMatch[]; q: string; opts: MatchOptions }>({
+  const searchRef = useRef<{ matches: SheetMatch[]; q: string; opts: OpcionesHoja }>({
     matches: [],
     q: '',
     opts: {},
@@ -5092,22 +6060,38 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   // Sin dependencias a propósito: cada render deja el objetivo con SUS filas ocultas
   // y su protección, y el panel lo pide al pulsar; nunca se queda con uno viejo.
   useEffect(() => {
-    const findNow = (): SheetMatch[] => {
+    const LIMITE = 500;
+    /** Las de una hoja, por su índice. */
+    const enHoja = (i: number, quedan: number): SheetMatch[] => {
       const cur = stateRef.current;
-      const s = cur.model.sheets[cur.model.active];
-      if (!s) return [];
+      const s = cur.model.sheets[i];
+      if (!s || quedan <= 0) return [];
       const { q, opts } = searchRef.current;
+      const ocultas = i === cur.model.active ? { filas: hidden, cols: hiddenCols } : ocultasDe(s);
       return sheetMatches(
         s.cells,
         q,
         opts,
-        (ref) => rawText(s.cells[ref] ?? ''),
+        (ref) => textoDeEdicion(s.cells[ref] ?? '', s.formats?.[ref]),
         (c, r, ref) =>
-          hidden.has(r) ||
-          hiddenCols.has(c) ||
-          !canSelectAt({ c, r }) ||
+          ocultas.filas.has(r) ||
+          ocultas.cols.has(c) ||
+          !canSelectAt({ c, r }, i) ||
           (isFormulaHidden(!!s.protect, s.styles?.[ref]) && isFormula(s.cells[ref] ?? '')),
+        quedan,
       );
+    };
+    const findNow = (): SheetMatch[] => {
+      const m = stateRef.current.model;
+      const { q, opts } = searchRef.current;
+      if (!opts.libro) return enHoja(m.active, LIMITE);
+      const out: SheetMatch[] = [];
+      if (q === '') return out;
+      // Las ocultas no: no se podría ir a lo encontrado, y su dueño no espera que asomen.
+      for (const hoja of hojasVisibles(m)) {
+        for (const x of enHoja(hoja, LIMITE - out.length)) out.push({ ...x, hoja });
+      }
+      return out;
     };
     const badValue = (dv: DataValidation, ref: string): void => {
       notify({
@@ -5119,6 +6103,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const goTo = (i: number): void => {
       const m = searchRef.current.matches[i];
       if (!m) return;
+      if (m.hoja !== undefined) switchSheet(m.hoja);
       select({ c: m.c, r: m.r }, false);
       revelarRef.current = true;
     };
@@ -5130,6 +6115,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       },
       count: () => searchRef.current.matches.length,
       goTo,
+      where: (i) => {
+        const hoja = searchRef.current.matches[i]?.hoja;
+        return hoja === undefined ? '' : (stateRef.current.model.sheets[hoja]?.name ?? '');
+      },
       editable: () => !ctx.soloLectura,
       replace: (i, by) => {
         const st = searchRef.current;
@@ -5138,59 +6127,64 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         const vieja = !sameMatch(m, st.matches[i]);
         st.matches = fresh;
         if (ctx.soloLectura || vieja || !m) return 0; // no se escribe con una búsqueda vieja
+        if (m.hoja !== undefined) switchSheet(m.hoja);
         const cur = stateRef.current;
         const s = cur.model.sheets[cur.model.active];
         if (!s) return 0;
         const ref = refOf(m);
         select({ c: m.c, r: m.r }, false);
         let after = m.end; // si no se escribe, se pasa igual a la siguiente
-        const text = splice(rawText(s.cells[ref] ?? ''), m.start, m.end, by);
-        const dv = validationOf(s, m.c, m.r);
+        const antes = s.cells[ref] ?? '';
+        const fmt = s.formats?.[ref];
+        const texto = splice(textoDeEdicion(antes, fmt), m.start, m.end, by);
+        const { html, formato } = escribirTexto(texto, antes, fmt);
         if (!canEditAt(m)) notifyProtected(ref);
-        else if (dv?.strict && !validateValue(dv, text, () => dvFormulaOk(dv, m.c, m.r, text)))
-          badValue(dv, ref);
-        else {
-          const html = withText(s.cells[ref] ?? '', text);
-          if (html !== (s.cells[ref] ?? '')) {
-            const cells = { ...s.cells };
-            if (html === '') delete cells[ref];
-            else cells[ref] = html;
-            applyCells(cells);
-          }
-          after = m.start + by.length;
-        }
+        else if (html === antes || escribirEn(m, html, formato)) after = m.start + by.length;
         setMatches(findNow());
-        return nextFrom(st.matches, m.c, m.r, after);
+        return nextFrom(st.matches, m.c, m.r, after, m.hoja);
       },
       replaceAll: (by) => {
         const st = searchRef.current;
         st.matches = findNow();
-        const cur = stateRef.current;
-        const s = cur.model.sheets[cur.model.active];
-        if (ctx.soloLectura || !s) return;
-        const cells = { ...s.cells };
+        const m = stateRef.current.model;
+        if (ctx.soloLectura) return;
+        const sheets = [...m.sheets];
         let changed = false;
         let warned = false; // lo que no se puede escribir se avisa UNA vez
-        for (const p of replaceAllPlan(st.matches, (m) => rawText(s.cells[refOf(m)] ?? ''), by)) {
+        const leido = (x: SheetMatch): string => {
+          const s = m.sheets[x.hoja ?? m.active];
+          return textoDeEdicion(s?.cells[refOf(x)] ?? '', s?.formats?.[refOf(x)]);
+        };
+        for (const p of replaceAllPlan(st.matches, leido, by)) {
+          const hoja = p.hoja ?? m.active;
+          const s = m.sheets[hoja]!;
           const ref = refOf(p);
-          const html = withText(s.cells[ref] ?? '', p.text);
-          if (html === (s.cells[ref] ?? '')) continue; // nada que escribir
+          const antes = s.cells[ref] ?? '';
+          const { html, formato } = escribirTexto(p.text, antes, s.formats?.[ref]);
+          if (html === antes) continue; // nada que escribir
+          const raw = rawText(html);
           const dv = validationOf(s, p.c, p.r);
-          const locked = !canEditAt(p);
+          const locked = !canEditAt(p, hoja);
           if (
             locked ||
-            (dv?.strict && !validateValue(dv, p.text, () => dvFormulaOk(dv, p.c, p.r, p.text)))
+            (dv?.strict &&
+              !validateValue(dv, valorTecleado(p, raw, hoja), () =>
+                dvFormulaOk(dv, p.c, p.r, raw, hoja),
+              ))
           ) {
             if (!warned && locked) notifyProtected(ref);
             else if (!warned && dv) badValue(dv, ref);
             warned = true;
             continue;
           }
-          if (html === '') delete cells[ref];
-          else cells[ref] = html;
+          if (sheets[hoja] === s) sheets[hoja] = { ...s, cells: { ...s.cells } };
+          const nueva = sheets[hoja]!;
+          if (html === '') delete nueva.cells[ref];
+          else nueva.cells[ref] = html;
+          if (formato) nueva.formats = { ...nueva.formats, [ref]: formato };
           changed = true;
         }
-        if (changed) applyCells(cells); // UN paso de deshacer
+        if (changed) apply({ ...m, sheets }); // UN paso de deshacer, también en varias hojas
         setMatches(findNow());
       },
     });
@@ -5200,12 +6194,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /* ----- barra de fórmulas: refleja la celda ancla; Enter escribe y baja ----- */
 
   useEffect(() => {
+    if (fxPendienteRef.current) return; // lo que se está escribiendo no lo pisa un cambio de otro
     const ref = refOf(sel);
     const raw = sheet.cells[ref] ?? '';
     // Con la hoja protegida, una celda `hidden` no revela su fórmula en la barra.
     if (isFormulaHidden(!!sheet.protect, sheet.styles?.[ref]) && isFormula(raw)) setFx('');
-    else setFx(stripHtml(raw));
-  }, [sel, sheet]);
+    else setFx(textoDeEdicion(raw, sheet.formats?.[ref]));
+  }, [sel, sheet, conNombres]);
 
   /** Ajusta el fondo tintado al desplazamiento del campo: horizontal en el `<input>`,
    *  vertical en el `<textarea>` de la barra desplegada. */
@@ -5216,12 +6211,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
   };
 
-  /** Despliega o recoge la barra fx. El campo cambia de elemento (`<input>` ↔
-   *  `<textarea>`): si se estaba escribiendo en él, el foco y el cursor pasan al nuevo
-   *  por el mismo camino que tras aceptar el autocompletado. */
+  /** Despliega o recoge la barra fx. */
   const alternarFxDesplegada = (): void => {
-    const el = fxInputRef.current;
-    if (el && document.activeElement === el) pendingBarCaretRef.current = el.selectionStart;
     const v = !fxDesplegada;
     setFxDesplegada(v);
     recordarFxDesplegada(v);
@@ -5239,19 +6230,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
   });
 
-  const onFxInput = (e: TargetedEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+  const onFxInput = (e: TargetedEvent<HTMLTextAreaElement>): void => {
     const el = e.currentTarget;
-    let v = el.value;
-    // El `<textarea>` de la barra desplegada deja pegar saltos de línea, y una celda no
-    // los tiene: se quitan como hace el `<input>` de una línea al pegar, con el cursor
-    // en su sitio, para que desplegar no cambie lo que se escribe.
-    if (/[\r\n]/.test(v)) {
-      const antes = v.slice(0, el.selectionStart ?? v.length).replace(/[\r\n]/g, '').length;
-      v = v.replace(/[\r\n]/g, '');
-      el.value = v;
-      el.setSelectionRange(antes, antes);
-    }
+    const v = el.value;
     setFx(v);
+    fxPendienteRef.current = { pos: stateRef.current.sel, texto: v };
     setAcDismissed(false);
     setAcIndex(0);
     refInsertRef.current = null;
@@ -5263,7 +6246,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /** Foco o movimiento del cursor en la barra: arranca/actualiza la UX de fórmula.
    *  Solo si el input sigue enfocado (evita reabrirla tras confirmar y saltar). */
-  const onFxCaret = (e: TargetedEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+  const onFxCaret = (e: TargetedEvent<HTMLTextAreaElement>): void => {
     const el = e.currentTarget;
     if (document.activeElement !== el || !el.value.startsWith('=')) return;
     // Celda bloqueada (hoja protegida): la barra es de solo lectura; no arranca la
@@ -5275,9 +6258,26 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   const [fxFocused, setFxFocused] = useState(false);
 
+  /** Salir de la barra escribe lo que hubiera en ella, como salir de una celda. */
   const onFxBlur = (): void => {
     setFxFocused(false);
+    escribirDeLaBarra();
     if (fxEditRef.current?.surface === 'bar') endFx();
+  };
+
+  /** Pasa a su celda lo escrito en la barra. False si no se ha podido, y vuelve lo que había. */
+  const escribirDeLaBarra = (): boolean => {
+    const p = fxPendienteRef.current;
+    fxPendienteRef.current = null;
+    const { model: m } = stateRef.current;
+    const s = m.sheets[m.active];
+    if (!p || !s) return true;
+    const ref = refOf(p.pos);
+    const antes = s.cells[ref] ?? '';
+    const { html, formato } = escribirTexto(p.texto, antes, s.formats?.[ref]);
+    if (html === antes || escribirEn(p.pos, html, formato)) return true;
+    setFx(textoDeEdicion(antes, s.formats?.[ref]));
+    return false;
   };
 
   const commitFxBar = (): void => {
@@ -5289,23 +6289,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       notifyProtected(ref);
       return;
     }
-    const dv = validationOf(s, cur.sel.c, cur.sel.r);
-    if (dv?.strict && !validateValue(dv, fx, () => dvFormulaOk(dv, cur.sel.c, cur.sel.r, fx))) {
-      notify({
-        tone: 'warning',
-        title: t('sheet.msg.badValue'),
-        description: validationMessage(dv, ref),
-      });
-      return;
-    }
-    // Texto escapado (§7.1) conservando negrita/cursiva/alineación de la celda.
-    const p = parseCell(s.cells[ref] ?? '');
-    p.inner = escapeHtml(fx);
-    const html = renderCellHtml(p);
-    const cells = { ...s.cells };
-    if (html === '') delete cells[ref];
-    else cells[ref] = html;
-    applyCells(cells);
+    if (!escribirDeLaBarra()) return;
     endFx();
     setFxFocused(false);
     move(0, 1, false);
@@ -5316,7 +6300,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const cur = stateRef.current;
     const s = cur.model.sheets[cur.model.active];
     const ref = refOf(cur.sel);
-    setFx(s ? rawText(s.cells[ref] ?? '') : '');
+    fxPendienteRef.current = null;
+    setFx(s ? textoDeEdicion(s.cells[ref] ?? '', s.formats?.[ref]) : '');
     endFx();
     setFxFocused(false);
     fxInputRef.current?.blur();
@@ -5356,9 +6341,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       cancelFxBar();
       return;
     }
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    commitFxBar();
+    if (e.altKey) {
+      // Alt+Intro abre otra línea.
+      const el = e.currentTarget as HTMLTextAreaElement;
+      const i = el.selectionStart;
+      applyFxText('bar', `${el.value.slice(0, i)}\n${el.value.slice(el.selectionEnd)}`, i + 1);
+    } else commitFxBar();
   };
 
   /* ----- eventos delegados de la rejilla (2600 celdas sin closures por celda) ----- */
@@ -5444,6 +6434,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       const anchor =
         e.shiftKey && refInsertRef.current && pickAnchorRef.current ? pickAnchorRef.current : pos;
       pickAnchorRef.current = anchor;
+      pickFocusRef.current = pos;
       pickDragRef.current = { anchor };
       insertRefFromPick(fe, anchor, pos);
       return;
@@ -5472,6 +6463,40 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     select(pos, e.shiftKey);
     selDragRef.current = 'cell'; // clic y arrastrar = marcar rango (§ gesto de toda hoja)
     gridRef.current?.focus();
+    // La casilla se marca con el clic en su dibujo; con el dedo, que no apunta a 16 px, en
+    // cualquier punto de la celda.
+    if (!e.shiftKey && !brocha && esCasilla(pos.c, pos.r)) {
+      if (dedo || target.closest('[data-casilla]')) alternarCasilla([pos]);
+    }
+  };
+
+  /** Marca o desmarca esas casillas: lo que hace también Espacio. */
+  const alternarCasilla = (celdas: readonly Pos[]): void => {
+    const cur = stateRef.current;
+    const s = cur.model.sheets[cur.model.active];
+    if (!s || ctx.soloLectura) return;
+    const libres = celdas.filter((p) => canEditAt(p) && !isFormula(s.cells[refOf(p)] ?? ''));
+    if (libres.length === 0) {
+      if (celdas[0] && !canEditAt(celdas[0])) notifyProtected(refOf(celdas[0]));
+      return;
+    }
+    const cells = alternarCasillas(s, libres);
+    anotarCambio(cells, s.cells, libres.map(refOf));
+    applyCells(cells);
+  };
+
+  /** Las casillas de la selección, sin lo que no se ve. */
+  const casillasElegidas = (): Pos[] => {
+    const out: Pos[] = [];
+    if (!hayCasillas) return out;
+    const rc = sinCola(rect, usado.maxCol, usado.maxRow);
+    for (let r = rc.r1; r <= rc.r2; r++) {
+      if (hidden.has(r)) continue;
+      for (let c = rc.c1; c <= rc.c2; c++) {
+        if (!hiddenCols.has(c) && esCasilla(c, r)) out.push({ c, r });
+      }
+    }
+    return out;
   };
 
   /** Cierra la edición abierta confirmando la celda (clic fuera de ella). */
@@ -5479,7 +6504,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     if (!stateRef.current.editing) return;
     const prev = cellEl(stateRef.current.sel);
     if (prev) commitCell(stateRef.current.sel, prev);
-    setEditing(false);
+    ponEdicion(null);
     endFx();
   };
 
@@ -5525,10 +6550,15 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]');
     const pos = el ? posOf(el) : posFromPoint(e.clientX, e.clientY);
-    if (pos) insertRefFromPick(fe, drag.anchor, pos);
+    if (pos) {
+      pickFocusRef.current = pos;
+      insertRefFromPick(fe, drag.anchor, pos);
+    }
   };
 
   const onGridMouseUp = (e: MouseEvent): void => {
+    // Con la brocha cargada, soltar el ratón pinta lo que se acaba de marcar.
+    if (brocha && selDragRef.current) aplicarBrocha();
     pickDragRef.current = null;
     selDragRef.current = null;
     // Clic dentro de la propia celda en edición: recoloca el cursor del hint.
@@ -5547,7 +6577,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
 
   const onGridDblClick = (e: MouseEvent): void => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]');
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-casilla]')) return; // son dos clics en la casilla
+    const el = target.closest<HTMLElement>('[data-ref]');
     if (el) startEdit(posOf(el));
   };
 
@@ -5562,6 +6594,26 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setAcIndex(0);
     refInsertRef.current = null;
     syncCellFx(el, true);
+  };
+
+  /** Un salto de línea en el cursor de la celda que se edita. */
+  const insertarSalto = (el: HTMLElement): void => {
+    const s = window.getSelection();
+    if (!s || s.rangeCount === 0) return;
+    const r = s.getRangeAt(0);
+    r.deleteContents();
+    // Al final del texto hacen falta dos para que se vea la línea nueva: el último no cuenta
+    // (`escribirHtml` lo quita).
+    const resto = document.createRange();
+    resto.selectNodeContents(el);
+    resto.setStart(r.endContainer, r.endOffset);
+    const salto = document.createTextNode(resto.toString() === '' ? '\n\n' : '\n');
+    r.insertNode(salto);
+    r.setStart(salto, 1);
+    r.collapse(true);
+    s.removeAllRanges();
+    s.addRange(r);
+    if (readCellText(el).startsWith('=')) syncCellFx(el, true);
   };
 
   /** Movimiento de cursor con flechas dentro de la celda: actualiza el hint. */
@@ -5601,7 +6653,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       showEditSource(pos, el); // fórmula → editar el «=…» crudo, no el valor
       setSel(pos);
       setExt(null);
-      setEditing(true);
+      ponEdicion(pos);
     }
     // Arranca la UX de fórmulas si el contenido es una fórmula.
     if (readCellText(el).startsWith('=')) syncCellFx(el, true);
@@ -5614,8 +6666,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // Perder el foco confirma SIEMPRE la celda. El point-and-click de rangos no
     // pasa por aquí: onGridMouseDown hace preventDefault(), así que elegir una
     // celda mientras editas no dispara este focusout.
-    commitCell(posOf(el), el);
-    setEditing(false);
+    const pos = posOf(el);
+    commitCell(pos, el);
+    // Al pasar de una celda a otra, la otra ya está abierta.
+    if (editadaRef.current === refOf(pos)) ponEdicion(null);
     endFx();
   };
 
@@ -5649,6 +6703,23 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           doF4('cell');
           return;
         }
+        const f = FLECHAS[e.key];
+        if (f && apuntarConFlecha(fe, f[0], f[1], e)) {
+          e.preventDefault();
+          return;
+        }
+      }
+      if (e.key === 'F2') {
+        e.preventDefault();
+        introducirRef.current = !introducirRef.current;
+        refInsertRef.current = null;
+        return;
+      }
+      if (e.key === 'Enter' && e.altKey) {
+        // Alt+Intro abre otra línea dentro de la celda.
+        e.preventDefault();
+        insertarSalto(target);
+        return;
       }
       // FLECHAS SIN FÓRMULA EN CURSO: confirman y mueven, arrastrando el foco a la
       // celda nueva. Es lo que hacen Excel y Sheets, y lo que faltaba: al escribir
@@ -5661,19 +6732,24 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       // otra mitad del comportamiento de una hoja de cálculo y se pierde si esto se
       // aplica siempre. `fxEditRef` es quien lo sabe.
       //
-      // Solo VERTICALES a propósito. Izquierda/derecha mueven el caret dentro del
-      // texto: es el modo «Modificar» de Excel, y es lo que espera quien está
-      // corrigiendo una palabra a mitad de celda. Arriba/abajo no tienen ese doble
-      // sentido, así que ahí no hay ambigüedad que resolver.
+      // Izquierda y derecha solo salen si se ha empezado TECLEANDO (el modo
+      // «Introducir» de Excel): con F2 o dos clics se está corrigiendo lo que había, y
+      // mueven el cursor. Arriba y abajo salen siempre, menos en una celda con varias
+      // líneas, que se recorren con ellas.
       const enFormula = fxEditRef.current?.surface === 'cell';
-      if (!enFormula && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        e.preventDefault();
-        finishEdit(target, 0, e.key === 'ArrowDown' ? 1 : -1);
-        return;
+      const f = FLECHAS[e.key];
+      const sola = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+      if (f && sola && !enFormula) {
+        const varias = !introducirRef.current && /\n|<br/i.test(target.innerHTML);
+        if (f[0] === 0 ? !varias : introducirRef.current) {
+          e.preventDefault();
+          finishEdit(target, f[0], f[1]);
+          return;
+        }
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        finishEdit(target, 0, 1);
+        finishEdit(target, 0, e.shiftKey ? -1 : 1);
       } else if (e.key === 'Tab') {
         e.preventDefault();
         // Mayús+Tab retrocede: ignorar shiftKey movía a la derecha en ambos casos.
@@ -5692,17 +6768,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // Navegación con la rejilla enfocada (§7.1): flechas mueven; Mayús extiende el rango.
     const extend = e.shiftKey;
     const atajo = comandoDelAtajo(e, 'spreadsheet');
-    const deHoja = atajoDeHoja(e);
-    const arrow =
-      e.key === 'ArrowUp'
-        ? [0, -1]
-        : e.key === 'ArrowDown'
-          ? [0, 1]
-          : e.key === 'ArrowLeft'
-            ? [-1, 0]
-            : e.key === 'ArrowRight'
-              ? [1, 0]
-              : null;
+    const zona = zonaDeSeleccion(rectOf(sel, ext), nCols, nRows);
+    const deHoja = atajoDeHoja(e, zona);
+    const arrow = FLECHAS[e.key];
     if (esTeclaDeMenu(e)) {
       e.preventDefault();
       abrirMenuTeclado();
@@ -5711,12 +6779,12 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       // primero porque Mayús+Espacio también es «una tecla de un carácter» y empezaría
       // a editar, y Ctrl+D y Ctrl+R son el marcador y recargar del navegador.
       e.preventDefault();
-      atenderAtajoDeHoja(deHoja);
+      atenderAtajoDeHoja(deHoja, zona);
     } else if (arrow) {
       e.preventDefault();
       // Ctrl (Cmd en Mac) salta al borde de los datos; sin él, una celda.
-      if (e.ctrlKey || e.metaKey) moveToData(arrow[0]!, arrow[1]!, extend);
-      else move(arrow[0]!, arrow[1]!, extend);
+      if (e.ctrlKey || e.metaKey) moveToData(arrow[0], arrow[1], extend);
+      else move(arrow[0], arrow[1], extend);
     } else if (e.key === 'Home') {
       // Inicio → columna A de la fila; Ctrl/Cmd+Inicio → A1 (criterio Excel).
       e.preventDefault();
@@ -5743,6 +6811,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       // lo mismo que Ctrl/⌘+clic sin tener que ir a buscar el chip.
       e.preventDefault();
       abrirEnlace(enlaceEn(sel.c, sel.r) ?? '');
+    } else if (e.key === 'Enter' && brocha) {
+      // Sin ratón, la brocha se aplica con Intro.
+      e.preventDefault();
+      aplicarBrocha();
     } else if (e.key === 'Enter' || e.key === 'F2') {
       e.preventDefault();
       startEdit(sel);
@@ -5758,7 +6830,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       // celdas, así que sin esto no había forma de abandonar el role=grid solo con
       // teclado (trampa de teclado, WCAG 2.1.2). Escape cierra primero la selección
       // extendida y, si no hay ninguna, suelta el foco.
-      if (ext) setExt(null);
+      // Antes que nada, lo que está a medio hacer: la brocha y el mensaje de la celda.
+      if (brocha) setBrocha(null);
+      else if (avisoEntrada) setAvisoCerrado(refOf(sel));
+      else if (ext) setExt(null);
       else gridRef.current?.blur();
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
       // Sin esto, Ctrl+A caía en el «seleccionar todo» del navegador y marcaba el
@@ -5776,19 +6851,28 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       irAlante();
+    } else if (atajo?.id === 'paste' && !atajo.value && 'onpaste' in document) {
+      // Lo trae el navegador en el propio gesto (`onPaste`), sin pedir permiso para leer.
     } else if (atajo) {
       // Negrita, cursiva, copiar, cortar y pegar: los atajos del registro de comandos.
       e.preventDefault();
       dispatchSheetCommand(atajo.id as SheetCommand, atajo.value);
+    } else if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && esCasilla(sel.c, sel.r)) {
+      e.preventDefault();
+      alternarCasilla(casillasElegidas());
     } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // Teclear = editar; como en toda hoja de cálculo, lo tecleado sustituye al contenido.
       e.preventDefault();
       startEdit(sel, e.key);
+    } else if ((e.key === 'Dead' || e.key === 'Process') && !e.ctrlKey && !e.metaKey) {
+      // La tilde de «África» o un teclado que compone (japonés, chino): la celda se abre ya,
+      // y lo que se está componiendo cae en ella. Sin esto se perdía la tilde.
+      startEdit(sel, '');
     }
   };
 
   /** Los atajos de `atajosHoja.ts` con la rejilla enfocada. */
-  const atenderAtajoDeHoja = (a: AtajoHoja): void => {
+  const atenderAtajoDeHoja = (a: AtajoHoja, zona: ZonaMenu): void => {
     const cur = stateRef.current;
     if (a === 'ayuda') {
       // La hoja del editor entero (`atajosAyuda.ts`), que en Calcus lleva también los de
@@ -5808,7 +6892,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
     if (a === 'hojaSiguiente' || a === 'hojaAnterior') {
       const m = cur.model;
-      switchSheet(hojaVecina(m.active, m.sheets.length, a === 'hojaSiguiente' ? 1 : -1));
+      switchSheet(
+        hojaVecina(
+          m.active,
+          m.sheets.length,
+          a === 'hojaSiguiente' ? 1 : -1,
+          (i) => m.sheets[i]?.hidden === true,
+        ),
+      );
       return;
     }
     if (ctx.soloLectura) return;
@@ -5824,12 +6915,19 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       escribirHoy(cur.sel);
       return;
     }
+    if (a === 'insertar' || a === 'eliminar') {
+      const filas = zona === 'filas';
+      if (a === 'eliminar') dispatchSheetCommand(filas ? 'delrow' : 'delcol');
+      else if (filas) dispatchSheetCommand('insrow', 'above');
+      else dispatchSheetCommand('inscol', 'left');
+      return;
+    }
     const relleno = rellenoDeAtajo(
       rectOf(cur.sel, cur.ext),
       a === 'rellenarAbajo' ? 'abajo' : 'derecha',
     );
     if (!relleno) return;
-    applyFill(relleno.origen, relleno.destino);
+    applyFill(relleno.origen, relleno.destino, false);
     // Ctrl+D no mueve la selección: con una sola fila, `applyFill` la ampliaría a la de
     // encima, que es de donde se copió y no lo que la persona había marcado.
     setSel(cur.sel);
@@ -5848,23 +6946,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       notifyProtected(ref);
       return;
     }
-    const valor = String(serialDeHoy(new Date()));
-    const dv = validationOf(s, pos.c, pos.r);
-    if (dv?.strict && !validateValue(dv, valor, () => dvFormulaOk(dv, pos.c, pos.r, valor))) {
-      notify({
-        tone: 'warning',
-        title: t('sheet.msg.badValue'),
-        description: validationMessage(dv, ref),
-      });
-      return;
-    }
     const partes = parseCell(s.cells[ref] ?? '');
-    partes.inner = valor;
-    const cells = { ...s.cells, [ref]: renderCellHtml(partes) };
-    anotarCambio(cells, s.cells, [ref]);
-    const formats = { ...s.formats };
-    if (formats[ref]?.id !== 'date') formats[ref] = { id: 'date' };
-    applySheet({ cells, formats });
+    partes.inner = String(serialDeHoy(new Date()));
+    escribirEn(pos, renderCellHtml(partes), { id: 'date' });
   };
 
   /* ----- pestañas de hoja (§7.1) ----- */
@@ -5883,33 +6967,20 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     return false;
   };
 
-  const switchSheet = (i: number): void => {
-    if (i === model.active) return;
-    apply({ ...model, active: i }); // el cambio de hoja también se persiste (§7.1)
-    setSel({ c: 0, r: 0 });
-    setExt(null);
-    setEditing(false);
-    setFilterCol(null);
-  };
-
-  /** El libro como lo lee «Ir a» (`irA.ts`). */
-  const libroIrA = (): LibroIrA => {
-    const m = stateRef.current.model;
-    return { hojas: m.sheets.map((h) => h.name), activa: m.active, nombres: m.names };
-  };
-
   /** Intro en el cuadro de nombres: salta a lo escrito o avisa sin moverse. */
   const irAlDestino = (texto: string): boolean => {
-    const d = irA(texto, libroIrA());
-    if ('error' in d) {
-      if (d.error === 'vacio') {
+    const libro = stateRef.current.model;
+    const d = irA(texto, libroIrA(libro));
+    const error = 'error' in d ? d.error : libro.sheets[d.hoja]?.hidden ? 'oculta' : null;
+    if ('error' in d || error !== null) {
+      if (error === 'vacio') {
         gridRef.current?.focus();
         return true;
       }
       notify({
         tone: 'warning',
         title: t('sheet.goTo.error'),
-        description: t(`sheet.goTo.${d.error}`, { texto: texto.trim() }),
+        description: t(`sheet.goTo.${error!}`, { texto: texto.trim() }),
       });
       return false;
     }
@@ -5940,7 +7011,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     lienzoDeHoja.sheetCellRevealer = (a: AnclaCelda): boolean => {
       const cur = stateRef.current;
       const celda = celdaDeAncla(cur.model, a);
-      if (!celda) return false;
+      if (!celda || cur.model.sheets[celda.hoja]?.hidden) return false;
       const { switchSheet: cambiar, select: seleccionar } = accionesCeldaRef.current;
       cambiar(celda.hoja);
       seleccionar({ c: celda.c, r: celda.r }, false);
@@ -6020,12 +7091,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       notify({ tone: 'warning', title: aviso });
       return;
     }
-    apply(
-      withNames(
-        { ...model, sheets: model.sheets.map((s, j) => (j === i ? { ...s, name } : s)) },
-        renombrarHojaEnNombres(model.names, current.name, name),
-      ),
-    );
+    apply(renombrarHoja(model, i, name));
   };
 
   /* ----- UX multi-hoja (fase Visual): duplicar, borrar y reordenar ----- */
@@ -6057,13 +7123,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     });
     setSel({ c: 0, r: 0 });
     setExt(null);
-    setEditing(false);
+    ponEdicion(null);
     setFilterCol(null);
   };
 
   const deleteSheet = async (): Promise<void> => {
     if (!guardStructure()) return;
-    if (model.sheets.length <= 1) return; // siempre queda al menos una hoja
+    if (!opcionesDePestana(model, model.active).eliminar) return; // siempre queda una a la vista
     const name = model.sheets[model.active]?.name ?? '';
     if (
       !(await confirmarEnEditor({
@@ -6074,19 +7140,41 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     )
       return;
     const sheets = model.sheets.filter((_, i) => i !== model.active);
+    const active = Math.min(model.active, sheets.length - 1);
     apply(
       withNames(
-        { ...model, active: Math.min(model.active, sheets.length - 1), sheets },
+        conActivaVisible({ ...model, active, sheets }),
         quitarHojaDeNombres(model.names, name),
       ),
     );
     setSel({ c: 0, r: 0 });
     setExt(null);
-    setEditing(false);
+    ponEdicion(null);
     setFilterCol(null);
   };
 
-  const sheetOrderPanel = useRef<HTMLDivElement>(null);
+  /** Oculta una hoja o vuelve a mostrarla: es estructura del libro, como borrarla. */
+  const cambiarVisibilidad = (i: number, ocultar: boolean): void => {
+    if (ctx.soloLectura || !guardStructure()) return;
+    const m = stateRef.current.model;
+    const next = ocultar ? conHojaOculta(m, i) : conHojaVisible(m, i);
+    if (next === m) return;
+    apply(next);
+    if (next.active === m.active) return;
+    setSel({ c: 0, r: 0 });
+    setExt(null);
+    ponEdicion(null);
+    setFilterCol(null);
+  };
+
+  // La tira de pestañas de hoja: el reordenado la usa como contenedor y la máscara dice
+  // lo que no cabe (lib/scrollX). Con seis hojas en un teléfono la última pestaña se
+  // cortaba a tijera en el canto, sin nada que dijera que seguían otras.
+  const {
+    ref: sheetOrderPanel,
+    queda: hojasQueda,
+    antes: hojasAntes,
+  } = useScrollRestante<HTMLDivElement>(model.sheets.length);
 
   const moveSheetTo = (from: number, to: number): void => {
     if (from === to) return;
@@ -6214,7 +7302,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   }>((d) => abrirMenuEn(d.obj, d.punto));
   const onGridPointerDown = (e: PointerEvent): void => {
     const obj = objetivoDeMenu(e.target);
-    if (obj) pulsacionLarga.iniciar(e, { obj, punto: { x: e.clientX, y: e.clientY } });
+    // Las celdas son `contenteditable` aunque no se estén editando. En la abierta, el dedo
+    // que se mantiene elige texto.
+    const enEdicion = editing && editadaRef.current === (e.target as HTMLElement).dataset['ref'];
+    if (obj && !enEdicion)
+      pulsacionLarga.iniciar(e, { obj, punto: { x: e.clientX, y: e.clientY } }, true);
   };
 
   /** Lo que hace una opción del menú. */
@@ -6302,11 +7394,12 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   // Protección de LIBRO: estructura bloqueada (deshabilita botones y arrastre de pestañas).
   const protectedWorkbook = !!model.protect;
   const sheetOrder = useListReorder({
-    ids: model.sheets.map((s) => s.id ?? s.name),
+    // Solo se arrastran las que se ven: el puesto es entre ellas.
+    ids: aLaVista.map((i) => model.sheets[i]!.id ?? model.sheets[i]!.name),
     container: () => sheetOrderPanel.current,
     axis: 'x',
     disabled: protectedWorkbook,
-    onReorder: moveSheetTo,
+    onReorder: (de, a) => moveSheetTo(aLaVista[de]!, aLaVista[a]!),
   });
   const selRef = refOf(sel);
   const canEditSel = canEditCellContent(
@@ -6517,6 +7610,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const gridH = topDe(visRows.length);
   const multi = rect.c1 !== rect.c2 || rect.r1 !== rect.r2;
 
+  /* Sin encabezados, ni la fila de letras ni la columna de números (Vista › Encabezados). */
   const headerCells: JSX.Element[] = [
     <div
       key="esquina"
@@ -6556,13 +7650,16 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
   }
 
-  /* Validaciones de datos compiladas (mismo criterio: parse de rango una vez). */
-  const validRects = compileValidations(sheet.validations ?? []);
+  const dvActiva = validacionEn(sel.c, sel.r);
+  const avisoEntrada =
+    dvActiva && (dvActiva.prompt || dvActiva.promptTitle) && avisoCerrado !== refOf(sel)
+      ? dvActiva
+      : null;
+  const rastro = rastreo?.model === model ? rastreo.rastro : null;
   /* Validación de LISTA sobre la celda activa: habilita el desplegable in-situ
    * (no si la celda está bloqueada por protección: no se puede escribir en ella).
    * Solo la lista ofrece opciones; los demás criterios se comprueban al confirmar. */
-  const selDv =
-    validRects.length > 0 && !editing && canEditSel ? validationAt(validRects, sel.c, sel.r) : null;
+  const selDv = !editing && canEditSel ? dvActiva : null;
   const selValidation =
     selDv && (selDv.type ?? 'list') === 'list' && (selDv.values?.length ?? 0) > 0 ? selDv : null;
 
@@ -6570,17 +7667,39 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    * (los rowheader saltan numeración, como en Excel). Congelar = sticky: la FILA
    * entera con offset top acumulado y cada CELDA de columna congelada con offset
    * left; hairline 1px border-*-strong en el borde de la zona congelada. */
+  /** Al escribir, la celda crece sobre las de al lado para que se lea entera, y si su texto va
+   *  ajustado o está en una columna fija, solo hacia abajo. */
+  const cajaDeEdicion = (c: number, vi: number, style: CSSProperties): CSSProperties => {
+    const ancho = colX[c + 1]! - colX[c]!;
+    const crece = c >= freeze.cols && style.lineHeight === undefined;
+    const hasta = Math.min(560, vista.left + vista.w - colX[c]! - 8);
+    return {
+      ...(crece && { width: 'max-content', minWidth: style.width ?? `${ancho}px` }),
+      ...(crece && { maxWidth: `${Math.max(ancho, hasta)}px` }),
+      height: 'auto',
+      minHeight: style.height ?? `${altoDe(vi)}px`,
+      whiteSpace: 'pre-wrap',
+      wordBreak: 'break-word',
+      overflow: 'visible',
+      zIndex: '3',
+    };
+  };
   const rows: JSX.Element[] = [];
   for (const vi of pintaFilas) {
     const r = visRows[vi]!;
     const rowHl = r >= rect.r1 && r <= rect.r2;
     const fzRow = r < freeze.rows;
-    const rowEdge = r === freeze.rows - 1 ? ' border-b-border-strong' : '';
+    // El filo de las filas inmovilizadas: en la cabecera, el `border-strong` del tema, que
+    // va sobre su `bg-subtle`; en las celdas, el del papel (`--editor-grid-edge`), que va
+    // sobre blanco en los dos temas.
+    const filoFila = r === freeze.rows - 1;
+    const rowEdge = filoFila ? ' border-b-border-strong' : '';
+    const filoFilaCelda = filoFila ? ' border-b-[var(--editor-grid-edge)]' : '';
     const trasOcultas = r > 0 && isSpanHidden(sheet.hiddenRows, r - 1);
     const cells: JSX.Element[] = [];
     const rg = rowGutterCell(r);
     if (rg) cells.push(rg);
-    cells.push(
+    const cabecera = (
       <div
         key="cabecera"
         role="rowheader"
@@ -6592,8 +7711,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       >
         {r + 1}
         {asaMedida(false, r, altoDe(vi))}
-      </div>,
+      </div>
     );
+    if (conCabeceras) cells.push(cabecera);
     for (const ci of pintaCols) {
       const c = visCols[ci]!;
       const ref = `${colName(c)}${r + 1}`;
@@ -6617,13 +7737,17 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       const fill = decor?.fill ?? cs?.fill ?? tableBg;
       const fzCol = c < freeze.cols;
       let style = cellStyle(ringSel, inRange, fill, decor?.bar);
-      if (cs) style = { ...style, ...cellStyleCss(cs) }; // fuente/color/bordes/subrayado/valign/wrap
       // «General»: sin alineación propia, los números a la derecha. La propia la lleva el
       // `<div>` de dentro y manda sobre esta.
-      if (alineacionPintada(sheet.cells[ref] ?? '', engine.getValue(sheet.name, ref)) === 'right')
+      const derecha =
+        alineacionPintada(sheet.cells[ref] ?? '', engine.getValue(sheet.name, ref)) === 'right';
+      // fuente/color/bordes/subrayado/valign/wrap y sangría (del lado al que se alinea)
+      if (cs) style = { ...style, ...cellStyleCss(cs, derecha) };
+      if (derecha && !(vistaHoja.formulas && isFormula(sheet.cells[ref] ?? '')))
         style = { ...style, textAlign: 'right' };
       // «Buscar»: amarillo en las celdas que casan y melocotón en la actual (la seleccionada).
-      if (searchHits.has(`${c},${r}`)) {
+      const hallada = searchHits.has(`${c},${r}`) || searchHits.has(`${model.active}:${c},${r}`);
+      if (hallada) {
         style = { ...style, backgroundColor: isSel ? HIT_ACTIVE_BG : HIT_BG, color: HIT_INK };
       }
       if (tinfo && tstyle) {
@@ -6636,14 +7760,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       }
       // El color de letra del formato condicional gana al del estilo y al de la tabla, como su
       // relleno; no al de «Buscar», que tiene que leerse sobre el amarillo.
-      if (decor?.textColor && !searchHits.has(`${c},${r}`))
-        style = { ...style, color: decor.textColor };
+      if (decor?.textColor && !hallada) style = { ...style, color: decor.textColor };
       // Enlace: subrayado siempre y el azul de marca salvo que la celda ya tenga su color
       // (el del usuario, el condicional o el de «Buscar», que mandan sobre el de enlace).
       const href = enlaceEnHoja(sheet, engine, c, r);
       const marca = marcas.size > 0 ? marcas.get(ref) : undefined;
       if (href) {
-        const conColor = !!cs?.color || !!decor?.textColor || searchHits.has(`${c},${r}`);
+        const conColor = !!cs?.color || !!decor?.textColor || hallada;
         const linea = style?.['textDecorationLine'];
         style = {
           ...style,
@@ -6659,14 +7782,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       // ponytail: se coteja el TEXTO crudo; las celdas con FÓRMULA no se marcan (evaluar
       // su resultado —o una validación tipo `formula`— pediría el motor en el render).
       if (validRects.length > 0) {
-        const dv = validationAt(validRects, c, r);
+        const dv = validacionEn(c, r);
         const raw = sheet.cells[ref] ?? '';
         if (
           dv &&
           !dv.strict &&
           raw !== '' &&
           !isFormula(raw) &&
-          !validateValue(dv, stripHtml(raw))
+          !validateValue(dv, textoLiteral(raw))
         ) {
           style = { ...style, outline: `1px solid ${DANGER}`, outlineOffset: '-1px' };
         }
@@ -6688,7 +7811,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         ...(hayAltos ? { height: `${altoDe(vi)}px` } : {}),
       };
       if (marca) style = conMarcaDeComentario(style);
+      // La cruz de la celda activa: un velo sobre lo que haya, que deja ver los rellenos.
+      if (vistaHoja.cruz && !isSel && !inRange && (c === sel.c || r === sel.r))
+        style = { ...style, boxShadow: VELO_CRUZ };
       if (ref === refResalte) style = { ...style, boxShadow: RESALTE_COMENTARIO };
+      const enEdicion = isSel && htmlEnEdicion !== null;
       // Combinada: el ancla ocupa todo el rango (encima de las cubiertas) y las cubiertas no se ven.
       const fu = fusVis.length > 0 ? fusionEn(fusVis, c, r) : null;
       if (fu && fu.c1 === c && fu.r1 === r) {
@@ -6731,7 +7858,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           // `aria-description` es global en ARIA 1.3 (el lector lee el comentario tras el
           // valor); la tabla de oxlint aún no lo recoge.
           // oxlint-disable-next-line jsx-a11y/role-supports-aria-props
-          aria-description={marca ? textoDeMarca(marca, t) : undefined}
+          aria-description={
+            [
+              isSel && avisoEntrada ? textoDeAviso(avisoEntrada) : '',
+              marca ? textoDeMarca(marca, t) : '',
+            ]
+              .filter(Boolean)
+              .join('. ') || undefined
+          }
           contentEditable={cellEditable}
           spellcheck={false}
           // `--editor-grid-line` y NO `border-border`: la celda se pinta sobre
@@ -6740,12 +7874,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           // contrastar contra fondos oscuros. El resultado era una línea casi
           // blanca sobre blanco y la cuadrícula desaparecía en modo noche. Es el
           // mismo motivo por el que la tinta de la regla tampoco sale de los
-          // tokens de tema (ver editor.css).
-          class={`h-[24px] w-[96px] shrink-0 overflow-hidden border-r border-b border-[var(--editor-grid-line)] bg-[var(--editor-page-bg)] px-1 text-sm leading-[24px] whitespace-nowrap tabular-nums outline-none ${
+          // tokens de tema (ver editor.css). Y por lo mismo el filo de lo
+          // inmovilizado es `--editor-grid-edge` y no `border-border-strong`, que
+          // es el de la cabecera (superficie-hoja.css).
+          class={`h-[24px] w-[96px] shrink-0 overflow-hidden border-r border-b ${sheet.hideGrid ? 'border-transparent' : 'border-[var(--editor-grid-line)]'} bg-[var(--editor-page-bg)] px-1 text-sm leading-[24px] whitespace-nowrap tabular-nums outline-none ${
             fzCol ? 'sticky z-10' : 'absolute top-0'
-          } ${c === freeze.cols - 1 ? 'border-r-border-strong' : ''} ${rowEdge}`}
-          style={style}
-          dangerouslySetInnerHTML={{ __html: cellHtml(ref) }}
+          } ${c === freeze.cols - 1 ? 'border-r-[var(--editor-grid-edge)]' : ''}${filoFilaCelda}`}
+          style={enEdicion ? { ...style, ...cajaDeEdicion(c, vi, style) } : style}
+          dangerouslySetInnerHTML={{ __html: enEdicion ? htmlEnEdicion : cellHtml(ref) }}
         />,
       );
     }
@@ -6755,7 +7891,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         role="row"
         aria-rowindex={r + 2}
         class={`flex ${fzRow ? 'sticky z-20 bg-[var(--editor-page-bg)]' : 'absolute left-0'}`}
-        style={{ top: `${topDe(vi)}px`, width: `${gridW}px`, height: `${altoDe(vi)}px` }}
+        style={{
+          top: `${topDe(vi)}px`,
+          width: `${gridW}px`,
+          height: `${altoDe(vi)}px`,
+          // Lo que se escribe tapa las filas de abajo.
+          ...(editing && r === sel.r && !fzRow && { zIndex: '15' }),
+        }}
       >
         {cells}
       </div>,
@@ -6801,8 +7943,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 <button
                   type="button"
                   role="option"
-                  aria-selected={stripHtml(selRaw) === val}
-                  class={`text-text hover:bg-bg-subtle aria-selected:bg-selected block w-full px-2 py-0.5 text-left text-sm ${FOCUS_RING}`}
+                  aria-selected={textoLiteral(selRaw) === val}
+                  class={`text-text hover:bg-bg-subtle aria-selected:bg-selected block w-full px-2 py-0.5 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)] ${FOCUS_RING}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pickValue(val)}
                 >
@@ -6843,6 +7985,79 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     </Button>
   ) : null;
 
+  /* El mensaje de entrada de la validación, debajo de la celda (y del chip del enlace, si lo
+   * hay). Se cierra con Esc; el lector de pantalla lo oye en la descripción de la celda. */
+  const avisoDeCelda =
+    avisoEntrada && selVi >= 0 ? (
+      <div
+        aria-hidden="true"
+        data-aviso-entrada
+        class="sytue-popover-surface border-border text-text pointer-events-none absolute z-10 max-w-64 min-w-32 rounded-lg border px-2 py-1.5 text-xs leading-4 whitespace-pre-wrap shadow-[var(--shadow-md)]"
+        style={{
+          left: `${colX[sel.c]}px`,
+          top: `${topDe(selVi + 1) + (linkChip ? 32 : 4)}px`,
+        }}
+      >
+        {avisoEntrada.promptTitle && (
+          <strong class="block font-semibold">{avisoEntrada.promptTitle}</strong>
+        )}
+        {avisoEntrada.prompt}
+      </div>
+    ) : null;
+
+  /* Rastrear precedentes y dependientes: el marco de cada celda o rango y una flecha con la
+   * celda rastreada. Los precedentes van a trazos y los dependientes, con línea llena: el
+   * sentido se distingue también sin ver la punta. */
+  const marcasDeRastreo = (() => {
+    if (!rastro) return null;
+    /** Rectángulo en px de un rango, recortado a lo que se pinta; null si no se ve nada. */
+    const caja = (x: Rect): { x: number; y: number; w: number; h: number } | null => {
+      if (x.c1 >= nCols) return null;
+      const top = primeroDesde(visRows, x.r1);
+      const bot = primeroDesde(visRows, x.r2 + 1) - 1;
+      const w = colX[Math.min(x.c2, nCols - 1) + 1]! - colX[x.c1]!;
+      return bot < top || w <= 0
+        ? null
+        : { x: colX[x.c1]!, y: topDe(top), w, h: topDe(bot + 1) - topDe(top) };
+    };
+    const yo = caja({ c1: rastro.de.c, r1: rastro.de.r, c2: rastro.de.c, r2: rastro.de.r });
+    const otras = rastro.aqui.flatMap((x) => caja(x) ?? []);
+    if (!yo || otras.length === 0) return null;
+    const centro = (b: { x: number; y: number; w: number; h: number }): [number, number] => [
+      b.x + b.w / 2,
+      // De una columna entera, el principio: el centro queda fuera de la pantalla.
+      b.y + Math.min(b.h, 4 * CELL_H) / 2,
+    ];
+    return (
+      <svg
+        aria-hidden="true"
+        data-rastreo={rastro.tipo}
+        class="pointer-events-none absolute top-0 left-0 z-[5]"
+        width={gridW}
+        height={gridH}
+        fill="none"
+      >
+        {otras.map((b, i) => {
+          const [de, a] =
+            rastro.tipo === 'prec' ? [centro(b), centro(yo)] : [centro(yo), centro(b)];
+          return (
+            <g
+              key={i}
+              stroke={ACCENT}
+              stroke-width="1.5"
+              stroke-dasharray={rastro.tipo === 'prec' ? '5 3' : undefined}
+            >
+              <rect x={b.x + 1} y={b.y + 1} width={b.w - 2} height={b.h - 2} />
+              <path d={`M${de[0]} ${de[1]}L${a[0]} ${a[1]}`} />
+              <circle cx={de[0]} cy={de[1]} r="3" fill={ACCENT} stroke="none" />
+              <path d={puntaDeFlecha(de, a)} fill={ACCENT} stroke="none" />
+            </g>
+          );
+        })}
+      </svg>
+    );
+  })();
+
   const fillHandleVi = editing || dedo ? -1 : viOf(rect.r2);
   const fillHandle =
     fillHandleVi < 0 ? null : (
@@ -6865,7 +8080,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /* Los dos tiradores del rango, con el dedo: un círculo en `ACCENT` con borde de papel,
    * centrado en cada esquina, dentro de una caja de 44 px que es lo que coge el dedo. Con una
    * celda sola también están: es como se empieza un rango sin ratón. Una celda combinada los
-   * lleva en las esquinas de lo que se ve. */
+   * lleva en las esquinas de lo que se ve. En `z-40`, ENCIMA de las cabeceras (`z-20` y
+   * `z-30`): el de A1 tiene el centro en su esquina, y debajo solo asomaba una cuña. */
   const tiradores = (() => {
     if (!dedo || editing || rect.c1 >= nCols) return null;
     let { c1, c2, r1, r2 } = rect;
@@ -6883,7 +8099,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         key={`tirador-${tirador}`}
         aria-hidden="true"
         data-tirador={tirador}
-        class="absolute z-10 grid touch-none place-items-center select-none"
+        class="absolute z-40 grid touch-none place-items-center select-none"
         style={{
           left: `${x - ZONA_TIRADOR}px`,
           top: `${y - ZONA_TIRADOR}px`,
@@ -6914,10 +8130,22 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const af = afVisto;
   const afHeaderVi = af ? viOf(af.row) : -1;
   const filterEntries = (col: number): SlicerEntry[] => {
-    const texts: string[] = [];
-    for (let r = (af?.row ?? 0) + 1; r < nRows; r++)
-      texts.push(cellText(engine, sheet.name, col, r));
-    return slicerEntries(texts, af?.excl?.[String(col)] ?? []);
+    // Hasta la última fila usada, que es hasta donde se filtra: debajo no hay «(Vacías)».
+    const fin = engine.usedRange(sheet.name).maxRow;
+    const fila = new Map<string, number>(); // la primera con cada valor
+    for (let r = (af?.row ?? 0) + 1; r <= fin; r++) {
+      const texto = cellText(engine, sheet.name, col, r);
+      if (!fila.has(texto)) fila.set(texto, r);
+    }
+    // Se agrupan por su valor y se leen como en la hoja: una fecha, como fecha.
+    return slicerEntries([...fila.keys()], af?.excl?.[String(col)] ?? []).map((e) => {
+      const r = fila.get(e.value) ?? 0;
+      const label = verCelda(
+        engine.getValue(sheet.name, refOf({ c: col, r })),
+        sheet.formats?.[refOf({ c: col, r })],
+      );
+      return e.value === '' || label === e.value ? e : { ...e, label };
+    });
   };
   /** Colores manuales (relleno o texto) que hay en el cuerpo de la columna, para filtrar por color. */
   const coloresDeColumna = (col: number, campo: 'fill' | 'color'): string[] => {
@@ -6950,7 +8178,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             >
               <button
                 type="button"
-                class={`mx-auto mt-[3px] flex h-[18px] w-[14px] items-center justify-center rounded-[3px] border bg-[var(--editor-page-bg)] ${FOCUS_RING} ${
+                /* Con el dedo se pulsa medio rótulo: 14 px no se aciertan, y hacia abajo ya
+                   es la primera fila de datos. */
+                class={`relative mx-auto mt-[3px] flex h-[18px] w-[14px] items-center justify-center rounded-[3px] border bg-[var(--editor-page-bg)] pointer-coarse:before:absolute pointer-coarse:before:-top-[3px] pointer-coarse:before:-right-[2px] pointer-coarse:before:-bottom-[3px] pointer-coarse:before:-left-[30px] pointer-coarse:before:content-[''] ${FOCUS_RING} ${
                   active
                     ? 'border-[var(--editor-select)] text-[var(--editor-select)]'
                     : 'border-[var(--editor-grid-line)] text-[var(--sytue-neutral-600)] hover:border-[var(--editor-select)] hover:text-[var(--editor-select)]'
@@ -6980,6 +8210,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 /* Arranca en el borde izquierdo de la columna, como en Excel y Calc: pegado
                  * al «▾» por la derecha, en la columna A se salía de la rejilla y se cortaba. */
                 <div
+                  ref={panelFiltroRef}
                   class="sytue-menu-surface border-border absolute top-full z-[var(--z-popover)] mt-0.5 max-h-56 w-max min-w-32 overflow-auto rounded-lg border py-1 shadow-[var(--shadow-md)]"
                   style={{ left: `${colX[c]! - (colX[c + 1]! - 16)}px` }}
                 >
@@ -7042,28 +8273,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                       onBack={() => setCondOpen(false)}
                     />
                   ) : (
-                    <ul role="listbox" aria-label={t('sheet.filter.values', { col: colName(c) })}>
-                      {filterEntries(c).map((en) => (
-                        <li key={en.value}>
-                          <label class="text-text hover:bg-bg-subtle flex cursor-pointer items-center gap-2 px-2 py-0.5 text-xs">
-                            <Checkbox
-                              checked={!en.hidden}
-                              class="accent-primary"
-                              onChange={() =>
-                                editarFiltro('filterset', {
-                                  col: c,
-                                  value: en.value,
-                                  hidden: !en.hidden,
-                                })
-                              }
-                            />
-                            <span class="min-w-0 flex-1 truncate">
-                              {en.value === '' ? t('slicer.blanks') : en.value}
-                            </span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
+                    <FiltroValores
+                      entradas={filterEntries(c)}
+                      rotulo={t('sheet.filter.values', { col: colName(c) })}
+                      onPoner={(value, hidden) =>
+                        editarFiltro('filterset', { col: c, value, hidden })
+                      }
+                    />
                   )}
                 </div>
               )}
@@ -7150,9 +8366,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         class="pointer-events-none absolute z-[5]"
         style={{
           left: `${left}px`,
-          top: `${OY + top * CELL_H}px`,
+          // `topDe` y no `top * CELL_H`: con filas más altas el marco se quedaba corto.
+          top: `${topDe(top)}px`,
           width: `${right - left}px`,
-          height: `${(bot - top + 1) * CELL_H}px`,
+          height: `${topDe(bot + 1) - topDe(top)}px`,
           boxShadow: `inset 0 0 0 2px ${ACCENT}`,
         }}
       />
@@ -7164,8 +8381,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const acOpen = !!ac && !acDismissed;
   useMobileBack(acOpen, () => setAcDismissed(true));
   const acIdx = Math.min(acIndex, Math.max(0, (ac?.items.length ?? 0) - 1));
-  const argHint = fxEdit && !acOpen ? argHintAt(fxEdit.text, fxEdit.caret) : null;
-  const argSig = argHint ? lookupSignature(argHint.name) : undefined;
+  const argHint =
+    fxEdit && !acOpen ? argHintAt(fxEdit.text, fxEdit.caret, regionHoja().decimal === ',') : null;
+  const argSig = argHint ? lookupSignature(nombreIngles(argHint.name, regionHoja())) : undefined;
   const fxRefs = fxEdit ? extractRefs(fxEdit.text, resolveStructuredRect) : [];
   const editVi = viOf(sel.r);
 
@@ -7175,10 +8393,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     <ul
       role="listbox"
       aria-label={t('sheet.suggestions')}
-      class="sytue-menu-surface border-border max-h-56 w-max max-w-[380px] min-w-[240px] overflow-auto rounded-lg border py-1 shadow-[var(--shadow-md)]"
+      class="sytue-menu-surface border-border max-h-56 w-max max-w-[380px] min-w-[240px] overflow-auto rounded-lg border py-1 shadow-[var(--shadow-md)] max-md:max-w-[calc(100vw-8rem)]"
     >
       {(ac?.items ?? []).map((item, i) => {
-        const sig = item.kind === 'fn' ? lookupSignature(item.label) : undefined;
+        const sig =
+          item.kind === 'fn' ? lookupSignature(nombreIngles(item.label, regionHoja())) : undefined;
         const hint =
           item.kind === 'table'
             ? t('sheet.ac.table')
@@ -7193,7 +8412,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               type="button"
               role="option"
               aria-selected={i === acIdx}
-              class={`flex w-full items-baseline gap-2 px-2 py-0.5 text-left text-sm ${
+              class={`flex w-full items-baseline gap-2 px-2 py-0.5 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:items-center ${
                 i === acIdx ? 'bg-selected text-text' : 'text-text hover:bg-bg-subtle'
               } ${FOCUS_RING}`}
               onMouseDown={(e) => {
@@ -7213,16 +8432,17 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     </ul>
   );
 
-  /** Tooltip de firma con el argumento actual resaltado (del catálogo). */
+  /** Tooltip de firma con el argumento actual resaltado (del catálogo). En el teléfono, él y
+   *  la lista no pasan del ancho que queda a la derecha de la «fx»: se salían de la pantalla. */
   const hintContent =
     argHint && argSig
       ? (() => {
           const sp = splitSignature(argSig.args);
           const active = Math.min(argHint.argIndex, Math.max(0, sp.params.length - 1));
           return (
-            <div class="sytue-popover-surface border-border w-max max-w-[400px] rounded-lg border px-2 py-1 text-xs shadow-[var(--shadow-md)]">
+            <div class="sytue-popover-surface border-border w-max max-w-[400px] rounded-lg border px-2 py-1 text-xs shadow-[var(--shadow-md)] max-md:max-w-[calc(100vw-8rem)]">
               <div class="text-text">
-                <span class="font-medium">{sp.name}</span>
+                <span class="font-medium">{nombreLocal(sp.name, regionHoja())}</span>
                 <span>(</span>
                 {sp.params.map((p, i) => (
                   <span key={i}>
@@ -7369,36 +8589,17 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
 
   const fxIsFormula = fx.startsWith('=');
-  /* Lo que comparten el `<input>` y el `<textarea>` de la barra fx. Con el texto de una
-   * fórmula transparente: lo que se lee es el fondo tintado. */
-  const campoFx = {
-    style: fxIsFormula ? { color: 'transparent', caretColor: 'var(--sytue-text)' } : undefined,
-    'aria-label': t('sheet.formulaBar'),
-    spellcheck: false,
-    readOnly: !canEditSel,
-    value: fx,
-    onInput: onFxInput,
-    onKeyDown: onFxKeyDown,
-    onKeyUp: onFxCaret,
-    onClick: onFxCaret,
-    onFocus: (e: TargetedEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFxFocused(true);
-      onFxCaret(e);
-    },
-    onBlur: onFxBlur,
-    onScroll: syncBackdropScroll,
-  };
-
   return (
     <div class="flex h-full min-h-0 flex-1 flex-col">
       {/* Barra de fórmulas (§7.1): referencia + fx; Enter escribe y baja una fila.
-       *  Desplegada, el campo es un `<textarea>` de tres líneas que reparte la fórmula
-       *  larga en vez de correrla de lado; Enter sigue escribiendo (no hay saltos de
-       *  línea en una celda), así que lo único que cambia es cuánto se ve. */}
+       *  Recogida enseña una línea, y desplegada, tres, con lo largo repartido en vez de
+       *  corrido de lado. Enter escribe en las dos; Alt+Enter abre otra línea.
+       *  Con el dedo sus botones miden 44: la primera fila es la de la barra plegada y ellos
+       *  suben al borde, que si no caían 10 px por debajo del cuadro de nombres. */}
       <div
         class={
           fxDesplegada
-            ? 'border-border bg-surface flex shrink-0 items-start gap-2 border-b px-2 py-1'
+            ? 'border-border bg-surface flex shrink-0 items-start gap-2 border-b px-2 py-1 pointer-coarse:pt-[10px]'
             : 'border-border bg-surface flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:min-h-[max(44px,2.75rem)] pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]'
         }
       >
@@ -7413,7 +8614,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           fx
         </span>
         {/* Editor fx: campo transparente sobre un fondo tintado por referencia
-         *  (los <span> no caben dentro de un <input>). El desplegable de
+         *  (los <span> no caben dentro de un <textarea>). El desplegable de
          *  autocompletado y el hint cuelgan bajo la barra.
          *  El texto va con la tinta de TEMA (--sytue-text), no con la de contenido
          *  (INK): esta barra vive en el cromo, así que INK la dejaba invisible en
@@ -7442,22 +8643,34 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               />
             ) : null}
           </div>
-          {fxDesplegada ? (
-            <textarea
-              id={FX_CAMPO_ID}
-              ref={fxInputRef as RefObject<HTMLTextAreaElement | null>}
-              rows={3}
-              class={`text-text relative z-[1] block h-15 w-full min-w-0 resize-none [scrollbar-gutter:stable] overflow-y-auto rounded-sm bg-transparent px-1 text-sm leading-5 break-all ${FOCUS_RING}`}
-              {...campoFx}
-            />
-          ) : (
-            <input
-              id={FX_CAMPO_ID}
-              ref={fxInputRef as RefObject<HTMLInputElement | null>}
-              class={`text-text relative z-[1] h-5 w-full min-w-0 rounded-sm bg-transparent px-1 text-sm ${FOCUS_RING}`}
-              {...campoFx}
-            />
-          )}
+          <textarea
+            id={FX_CAMPO_ID}
+            ref={fxInputRef}
+            rows={fxDesplegada ? 3 : 1}
+            enterkeyhint="done"
+            class={`text-text relative z-[1] block w-full min-w-0 resize-none rounded-sm bg-transparent px-1 text-sm leading-5 ${
+              fxDesplegada
+                ? 'h-15 [scrollbar-gutter:stable] overflow-y-auto break-all'
+                : 'h-5 overflow-hidden whitespace-pre'
+            } ${FOCUS_RING}`}
+            style={
+              fxIsFormula ? { color: 'transparent', caretColor: 'var(--sytue-text)' } : undefined
+            }
+            aria-label={t('sheet.formulaBar')}
+            spellcheck={false}
+            readOnly={!canEditSel}
+            value={fx}
+            onInput={onFxInput}
+            onKeyDown={onFxKeyDown}
+            onKeyUp={onFxCaret}
+            onClick={onFxCaret}
+            onFocus={(e) => {
+              setFxFocused(true);
+              onFxCaret(e);
+            }}
+            onBlur={onFxBlur}
+            onScroll={syncBackdropScroll}
+          />
           {fxEdit?.surface === 'bar' && (acOpen || hintContent) ? (
             <div class="absolute top-full left-0 z-[var(--z-popover)] mt-1">
               {acOpen ? autoList('bar') : hintContent}
@@ -7465,7 +8678,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           ) : null}
         </div>
         {(fxFocused || fxEdit?.surface === 'bar') && canEditSel ? (
-          <div class="flex shrink-0 items-center gap-0.5">
+          <div
+            class={`flex shrink-0 items-center gap-0.5 ${fxDesplegada ? 'pointer-coarse:-mt-[10px]' : ''}`}
+          >
             <button
               type="button"
               class={`${BOTON_DE_BARRA} text-text-muted hover:text-danger shrink-0`}
@@ -7492,7 +8707,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
          *  `aria-pressed`: lo que hace es enseñar más del campo al que apunta. */}
         <button
           type="button"
-          class={`${BOTON_DE_BARRA} shrink-0`}
+          class={`${BOTON_DE_BARRA} shrink-0 ${fxDesplegada ? 'pointer-coarse:-mt-[10px]' : ''}`}
           aria-label={t(fxDesplegada ? 'sheet.formulaBar.collapse' : 'sheet.formulaBar.expand')}
           title={t(fxDesplegada ? 'sheet.formulaBar.collapse' : 'sheet.formulaBar.expand')}
           aria-expanded={fxDesplegada}
@@ -7537,7 +8752,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             }
             tabIndex={0}
             class="sytue-focus-ring-inner relative w-max outline-none"
-            style={{ width: `${gridW}px`, height: `${gridH}px` }}
+            style={{
+              width: `${gridW}px`,
+              height: `${gridH}px`,
+              ...(brocha ? { cursor: 'copy' } : {}),
+            }}
             onMouseDown={onGridMouseDown}
             onContextMenu={onGridContextMenu}
             onPointerDown={onGridPointerDown}
@@ -7556,14 +8775,16 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             onFocusOut={onGridFocusOut}
           >
             {colGutterRow}
-            <div
-              role="row"
-              aria-rowindex={1}
-              class="sticky z-20 flex"
-              style={{ top: `${CGUT}px`, width: `${gridW}px`, height: `${CELL_H}px` }}
-            >
-              {headerCells}
-            </div>
+            {conCabeceras && (
+              <div
+                role="row"
+                aria-rowindex={1}
+                class="sticky z-20 flex"
+                style={{ top: `${CGUT}px`, width: `${gridW}px`, height: `${CELL_H}px` }}
+              >
+                {headerCells}
+              </div>
+            )}
             {rows}
             {tableOverlays}
             {rangeFrame}
@@ -7573,6 +8794,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             {tiradores}
             {validDropdown}
             {linkChip}
+            {avisoDeCelda}
+            {marcasDeRastreo}
             {cellFxPopover}
             {filtroEnFila ? null : filterOverlay}
           </div>
@@ -7586,6 +8809,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               spec={ch}
               engine={engine}
               sheetName={sheet.name}
+              formats={sheet.formats}
               zoom={ctx.ui.zoom / 100}
               onMove={(cx, cy) => moveChart(ch.id, cx, cy)}
               onRemove={() => removeChart(ch.id)}
@@ -7696,6 +8920,27 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         }}
       </Dropdown>
 
+      {especial && (
+        <BarraEspecial
+          clase={especial.clase}
+          i={especial.i}
+          n={especial.n}
+          onIr={irEspecial}
+          onCerrar={() => {
+            setEspecial(null);
+            gridRef.current?.focus();
+          }}
+        />
+      )}
+      <DialogosHoja
+        d={dialogo}
+        onClose={() => setDialogo(null)}
+        onHacer={(cmd, value) => {
+          setDialogo(null);
+          dispatchSheetCommand(cmd, value);
+        }}
+      />
+
       {/* Pestañas de hoja (§7.1): activa con subrayado del acento del producto;
        * doble clic renombra y el asa compartida reordena con dedo, ratón o teclado. */}
       <div class="border-border bg-bg-subtle flex h-8 shrink-0 items-center gap-1 border-t px-2 text-xs pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]">
@@ -7708,93 +8953,97 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         <div
           ref={sheetOrderPanel}
           data-scroll-x
-          class="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          class={`flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto ${mascaraScrollX(hojasAntes, hojasQueda) || ''}`}
         >
-          {model.sheets.map((s, i) => (
-            <span
-              key={s.id ?? i}
-              {...sheetOrder.itemProps(s.id ?? s.name)}
-              class="flex h-full shrink-0 items-center"
-            >
-              {/* El asa de reordenar solo con más de una hoja: con una no hay nada que
+          {model.sheets.map((s, i) =>
+            s.hidden ? null : (
+              <span
+                key={s.id ?? i}
+                {...sheetOrder.itemProps(s.id ?? s.name)}
+                class="flex h-full shrink-0 items-center"
+              >
+                {/* El asa de reordenar solo con más de una hoja: con una no hay nada que
                   mover, y era un control más —44 px en el teléfono— delante de la única
                   pestaña del libro, que es el caso de casi todos. */}
-              {model.sheets.length > 1 && (
+                {aLaVista.length > 1 && (
+                  <button
+                    type="button"
+                    {...sheetOrder.handleProps(s.id ?? s.name)}
+                    disabled={protectedWorkbook}
+                    aria-label={t('sheet.tab.hint', { name: s.name })}
+                    aria-keyshortcuts="ArrowLeft ArrowRight Home End"
+                    class="sytue-focus-ring text-text-muted hover:text-text h-full w-6 shrink-0 cursor-grab touch-none rounded-sm select-none [-webkit-user-select:none] active:cursor-grabbing disabled:cursor-default disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                  >
+                    <Icon name="grip" size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
-                  {...sheetOrder.handleProps(s.id ?? s.name)}
-                  disabled={protectedWorkbook}
-                  aria-label={t('sheet.tab.hint', { name: s.name })}
-                  aria-keyshortcuts="ArrowLeft ArrowRight Home End"
-                  class="sytue-focus-ring text-text-muted hover:text-text h-full w-6 shrink-0 cursor-grab touch-none rounded-sm select-none [-webkit-user-select:none] active:cursor-grabbing disabled:cursor-default disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                  // Se acota el ancho para que un nombre largo no se coma la tira entera;
+                  // el nombre completo sigue en el `title`.
+                  class={`relative h-full max-w-[12rem] shrink-0 truncate px-2 ${FOCUS_RING} ${
+                    i === model.active
+                      ? 'bg-surface text-text font-medium'
+                      : 'text-text-muted hover:bg-surface/60 hover:text-text'
+                  }`}
+                  aria-pressed={i === model.active}
+                  title={
+                    protectedWorkbook
+                      ? t('sheet.tab.locked', { name: s.name })
+                      : t('sheet.tab.hint', { name: s.name })
+                  }
+                  // F2 renombra y Mayús+F10 abre el menú: el doble clic no lo alcanzan
+                  // ni el teclado (WCAG 2.1.1) ni el dedo.
+                  aria-keyshortcuts="F2 Shift+F10"
+                  onClick={() => switchSheet(i)}
+                  onDblClick={() => void renameSheet(i)}
+                  onKeyDown={(e) => {
+                    const accion = accionDeTeclaEnPestana(e);
+                    if (!accion) return;
+                    e.preventDefault();
+                    if (accion === 'renombrar') void renameSheet(i);
+                    else requestTabMenu(i);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    requestTabMenu(i);
+                  }}
                 >
-                  <Icon name="grip" size={14} />
+                  {s.name}
+                  {s.tabColor && (
+                    // El color de la pestaña (el de Excel): una banda debajo del nombre.
+                    <span
+                      aria-hidden="true"
+                      class="absolute inset-x-1 bottom-0 h-1 rounded-full"
+                      style={{ background: s.tabColor }}
+                    />
+                  )}
+                  {i === model.active && (
+                    <span
+                      aria-hidden="true"
+                      class="absolute inset-x-0 top-0 h-0.5"
+                      style={{ background: 'var(--editor-app-accent)' }}
+                    />
+                  )}
                 </button>
-              )}
-              <button
-                type="button"
-                // Se acota el ancho para que un nombre largo no se coma la tira entera;
-                // el nombre completo sigue en el `title`.
-                class={`relative h-full max-w-[12rem] shrink-0 truncate px-2 ${FOCUS_RING} ${
-                  i === model.active
-                    ? 'bg-surface text-text font-medium'
-                    : 'text-text-muted hover:bg-surface/60 hover:text-text'
-                }`}
-                aria-pressed={i === model.active}
-                title={
-                  protectedWorkbook
-                    ? t('sheet.tab.locked', { name: s.name })
-                    : t('sheet.tab.hint', { name: s.name })
-                }
-                // F2 renombra y Mayús+F10 abre el menú: el doble clic no lo alcanzan
-                // ni el teclado (WCAG 2.1.1) ni el dedo.
-                aria-keyshortcuts="F2 Shift+F10"
-                onClick={() => switchSheet(i)}
-                onDblClick={() => void renameSheet(i)}
-                onKeyDown={(e) => {
-                  const accion = accionDeTeclaEnPestana(e);
-                  if (!accion) return;
-                  e.preventDefault();
-                  if (accion === 'renombrar') void renameSheet(i);
-                  else requestTabMenu(i);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  requestTabMenu(i);
-                }}
-              >
-                {s.name}
-                {s.tabColor && (
-                  // El color de la pestaña (el de Excel): una banda debajo del nombre.
-                  <span
-                    aria-hidden="true"
-                    class="absolute inset-x-1 bottom-0 h-1 rounded-full"
-                    style={{ background: s.tabColor }}
-                  />
-                )}
                 {i === model.active && (
-                  <span
-                    aria-hidden="true"
-                    class="absolute inset-x-0 top-0 h-0.5"
-                    style={{ background: 'var(--editor-app-accent)' }}
+                  <MenuPestana
+                    name={s.name}
+                    tabColor={s.tabColor}
+                    options={opcionesDePestana(model, i, ctx.soloLectura)}
+                    triggerRef={tabMenuTrigger}
+                    onRename={() => void renameSheet(i)}
+                    onDuplicate={duplicateSheet}
+                    onMove={(d) => moveSheetTo(i, vecinaVisible(model, i, d))}
+                    onColor={(c) => setTabColor(i, c)}
+                    onHide={() => cambiarVisibilidad(i, true)}
+                    onShow={() => dispatchSheetCommand('showsheet')}
+                    onDelete={() => void deleteSheet()}
                   />
                 )}
-              </button>
-              {i === model.active && (
-                <MenuPestana
-                  name={s.name}
-                  tabColor={s.tabColor}
-                  options={opcionesDePestana(model, i, ctx.soloLectura)}
-                  triggerRef={tabMenuTrigger}
-                  onRename={() => void renameSheet(i)}
-                  onDuplicate={duplicateSheet}
-                  onMove={(d) => moveSheetTo(i, i + d)}
-                  onColor={(c) => setTabColor(i, c)}
-                  onDelete={() => void deleteSheet()}
-                />
-              )}
-            </span>
-          ))}
+              </span>
+            ),
+          )}
         </div>
         <RibbonButton
           icon="plus"
@@ -7812,7 +9061,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           <RibbonButton
             icon="trash"
             label={t('sheet.delete')}
-            disabled={protectedWorkbook || model.sheets.length <= 1}
+            disabled={protectedWorkbook || aLaVista.length <= 1}
             onAction={() => void deleteSheet()}
           />
           <RibbonButton

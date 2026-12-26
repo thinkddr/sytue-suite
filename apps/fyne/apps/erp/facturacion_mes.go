@@ -224,7 +224,7 @@ func (b *Bienvenida) tarjetaFacturacion(v tema.Variante, ancho float32) (fyne.Ca
 		}
 	}
 	alto := y + TarjetaPX + tema.Borde
-	fondo, _ := fondoConCaja(v, tema.Color("surface-raised", v), tema.Color("border", v), tema.SombraSM)
+	fondo, _ := fondoTarjeta(v, bordeTarjeta(v))
 	// El fondo debajo de todo: el alto no se sabe hasta haber colocado lo de dentro.
 	l.puestos = append([]puesto{{o: fondo, w: ancho, h: alto}}, l.puestos...)
 	return l.objeto(alto)

@@ -116,6 +116,9 @@ type CabeceraVista struct {
 	// conmutador: en la cuadrícula, que no tiene cabeceras de columna, y en la lista por
 	// debajo de 768, donde «Tamaño» y «Modificado» no se pintan. Nil: no se ofrece.
 	Orden fyne.CanvasObject
+	// Mas es el «⋯» de la derecha del todo; en dos filas baja junto al buscador, que
+	// arriba no quedaría sitio para la ruta. Nil: no lo hay.
+	Mas fyne.CanvasObject
 	// Ventana es el ancho de la VENTANA en px de CSS: decide el canalón (`sm:px-6`).
 	Ventana float32
 	// AlCambiarAlto lo llama Layout cuando el ancho cambia el número de líneas: quien la
@@ -143,6 +146,9 @@ func (c *CabeceraVista) Objeto(v tema.Variante) fyne.CanvasObject {
 	}
 	if c.Conmutador != nil {
 		hijos = append(hijos, c.Conmutador)
+	}
+	if c.Mas != nil {
+		hijos = append(hijos, c.Mas)
 	}
 	return container.New(c, hijos...)
 }
@@ -178,7 +184,7 @@ func altoFila(hijos ...fyne.CanvasObject) float32 {
 func (c *CabeceraVista) colocarRejilla(ancho float32) {
 	canalon := CanalonCabecera(c.Ventana)
 	hArriba := altoFila(c.Ruta, c.Orden, c.Conmutador)
-	hAbajo := altoFila(c.Acciones[0])
+	hAbajo := altoFila(c.Acciones[0], c.Mas)
 
 	// Arriba, el conmutador en la tercera columna, pegado al canalón; el selector
 	// «Ordenar» en la segunda, pegado a la derecha (`max-md:col-start-2 max-md:row-start-1
@@ -192,11 +198,20 @@ func (c *CabeceraVista) colocarRejilla(ancho float32) {
 		x -= HuecoAcciones + w
 		centrarEnLinea(c.Orden, x, y, w, hArriba)
 	}
-	centrarEnLinea(c.Ruta, canalon, y, min(c.Ruta.MinSize().Width, max(x-HuecoAcciones-canalon, 0)), hArriba)
+	// `max-md:-ml-2`: el texto de la primera miga, y no su relleno, en el margen del buscador.
+	ruta := canalon - tema.Espacio(2)
+	centrarEnLinea(c.Ruta, ruta, y, min(c.Ruta.MinSize().Width, max(x-HuecoAcciones-ruta, 0)), hArriba)
 
-	// Abajo, el buscador de canalón a canalón.
+	// Abajo, el buscador de canalón a canalón, con el «⋯» a su derecha.
 	y += hArriba + HuecoAcciones
-	centrarEnLinea(c.Acciones[0], canalon, y, max(ancho-2*canalon, 0), hAbajo)
+	derecha := ancho - canalon
+	if c.Mas != nil {
+		w := c.Mas.MinSize().Width
+		derecha -= w
+		centrarEnLinea(c.Mas, derecha, y, w, hAbajo)
+		derecha -= HuecoAcciones
+	}
+	centrarEnLinea(c.Acciones[0], canalon, y, max(derecha-canalon, 0), hAbajo)
 }
 
 // MinSize es el alto de las líneas que ocupa en el ancho de la última vez que se colocó
@@ -213,7 +228,7 @@ func (c *CabeceraVista) MinSize([]fyne.CanvasObject) fyne.Size {
 // con el ancho útil de la hoja en vez de conservar el de la ventana anterior.
 func (c *CabeceraVista) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
 	if c.enRejilla() {
-		return 2*RellenoYCabecera + altoFila(c.Ruta, c.Orden, c.Conmutador) + HuecoAcciones + altoFila(c.Acciones[0]) + tema.Borde
+		return 2*RellenoYCabecera + altoFila(c.Ruta, c.Orden, c.Conmutador) + HuecoAcciones + altoFila(c.Acciones[0], c.Mas) + tema.Borde
 	}
 	lineas := c.lineas(ancho)
 	if len(lineas) == 0 {
@@ -254,6 +269,9 @@ func (c *CabeceraVista) lineas(ancho float32) []linea {
 	}
 	if c.Conmutador != nil {
 		grupo = append(grupo, c.Conmutador)
+	}
+	if c.Mas != nil {
+		grupo = append(grupo, c.Mas)
 	}
 	hueco := func(i int) float32 { // lo que va delante del hijo i del grupo en su línea
 		if i < len(grupo) && grupo[i] == c.Conmutador {
@@ -350,6 +368,11 @@ func (c *CabeceraVista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // empieza en y (`items-center`).
 func centrarEnLinea(o fyne.CanvasObject, x, y, ancho, altoLinea float32) {
 	alto := o.MinSize().Height
+	if _, campo := o.(*ui.Entrada); campo {
+		// `pointer-coarse:min-h-[max(44px,2.75rem)]` del buscador: la talla del cromo se
+		// queda en 32 al lado de controles de 44.
+		alto = ui.SueloTactil(alto)
+	}
 	o.Move(fyne.NewPos(x, y+(altoLinea-alto)/2))
 	o.Resize(fyne.NewSize(ancho, alto))
 }

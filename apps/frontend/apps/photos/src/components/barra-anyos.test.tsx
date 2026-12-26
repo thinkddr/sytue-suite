@@ -35,12 +35,18 @@ const ANYOS = [
   { year: 2019, count: 40 },
 ];
 
-function montar(activo: number | null, onElegir: (a: number | null) => void = () => {}) {
+function montar(activo: string, onElegir: (desde: string) => void = () => {}) {
   host = document.createElement('div');
   document.body.appendChild(host);
   act(() =>
     render(
-      <BarraDeAnyos t={traductor('es')} anyos={ANYOS} activo={activo} onElegir={onElegir} />,
+      <BarraDeAnyos
+        t={traductor('es')}
+        locale="es"
+        anyos={ANYOS}
+        activo={activo}
+        onElegir={onElegir}
+      />,
       host,
     ),
   );
@@ -48,16 +54,16 @@ function montar(activo: number | null, onElegir: (a: number | null) => void = ()
 }
 
 test('un botón por año, con «Recientes» delante, dentro de una navegación con nombre', () => {
-  const botones = montar(null);
+  const botones = montar('');
   expect(botones.map((b) => b.textContent)).toEqual(['Recientes', '2024', '2021', '2019']);
   expect(host.querySelector('nav')?.getAttribute('aria-label')).toBe('Saltar a un año');
   expect(botones[3]?.getAttribute('title')).toBe('40 fotos');
 });
 
 test('marca el año elegido y avisa del que se pulsa', () => {
-  const elegidos: (number | null)[] = [];
-  const botones = montar(2021, (a) => elegidos.push(a));
-  expect(botones.map((b) => b.getAttribute('aria-pressed'))).toEqual([
+  const elegidos: string[] = [];
+  const botones = montar('2021', (a) => elegidos.push(a));
+  expect(botones.slice(0, 4).map((b) => b.getAttribute('aria-pressed'))).toEqual([
     'false',
     'false',
     'true',
@@ -65,18 +71,35 @@ test('marca el año elegido y avisa del que se pulsa', () => {
   ]);
   act(() => botones[3]?.click());
   act(() => botones[0]?.click());
-  expect(elegidos).toEqual([2019, null]);
+  expect(elegidos).toEqual(['2019', '']);
 });
 
-test('con un solo año no hay barra', () => {
+test('con un año elegido salen sus meses, y el campo lleva a un día', () => {
+  const elegidos: string[] = [];
+  const botones = montar('2021-07', (a) => elegidos.push(a));
+  const meses = botones.slice(4);
+  expect(meses).toHaveLength(12);
+  expect(meses.findIndex((b) => b.getAttribute('aria-pressed') === 'true')).toBe(6);
+  expect(botones[2]?.getAttribute('aria-pressed')).toBe('true');
+  act(() => meses[1]?.click());
+  const campo = host.querySelector<HTMLInputElement>('input[type="date"]')!;
+  act(() => {
+    campo.value = '2019-03-14';
+    campo.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(elegidos).toEqual(['2021-02', '2019-03-14']);
+});
+
+test('con un solo año y pocas fotos no hay barra', () => {
   host = document.createElement('div');
   document.body.appendChild(host);
   act(() =>
     render(
       <BarraDeAnyos
         t={traductor('es')}
+        locale="es"
         anyos={[{ year: 2024, count: 5 }]}
-        activo={null}
+        activo=""
         onElegir={() => {}}
       />,
       host,

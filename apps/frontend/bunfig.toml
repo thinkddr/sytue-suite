@@ -25,3 +25,8 @@ registry = "https://registry.npmjs.org"
 # Si vuelve a bloquear una actualización, la respuesta es ESPERAR o fijar una
 # versión que ya haya cumplido la ventana — no bajar el número.
 minimumReleaseAge = 432000
+
+# Para `bun test <fichero>` desde esta carpeta; cada app lleva lo mismo en el suyo, porque
+# Bun solo lee el bunfig.toml del directorio desde el que se lanza.
+[test]
+preload = ["./scripts/ssr-en-pruebas.mjs"]

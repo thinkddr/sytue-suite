@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 const t = ((k: string, v?: Record<string, string>) =>
-  v ? `${v['label']} (${v['key']})` : k) as never;
+  v?.['label'] ? `${v['label']} (${v['key']})` : k) as never;
 
 function montar(rejilla = false): { host: HTMLElement; vistas: ViewMode[] } {
   const vistas: ViewMode[] = [];
@@ -59,14 +59,16 @@ test('un radiogroup con nombre, la vista marcada y su atajo en el title', () => 
     'true',
     'false',
     'false',
+    'false',
   ]);
   expect(radios(host).map((r) => r.title)).toEqual([
     'view.month (M)',
     'view.week (W)',
+    'findTime.windowDays (X)',
     'view.day (D)',
     'view.agenda (A)',
   ]);
-  expect(radios(host).map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
+  expect(radios(host).map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
 });
 
 test('las flechas cambian de vista; en el cajón ↓ baja de fila', () => {
@@ -76,7 +78,7 @@ test('las flechas cambian de vista; en el cajón ↓ baja de fila', () => {
       new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
     );
   });
-  expect(fila.vistas).toEqual(['day']);
+  expect(fila.vistas).toEqual(['days']);
   render(null, document.body);
 
   const cajon = montar(true);
@@ -86,5 +88,5 @@ test('las flechas cambian de vista; en el cajón ↓ baja de fila', () => {
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
     );
   });
-  expect(cajon.vistas).toEqual(['agenda']);
+  expect(cajon.vistas).toEqual(['day']);
 });

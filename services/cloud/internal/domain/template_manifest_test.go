@@ -127,7 +127,7 @@ func TestParseTemplateManifest_env(t *testing.T) {
 			"la plantilla no aprovisiona storage",
 		},
 		{"origen desconocido", `{"key":"API_KEY","origin":"env"}`, false, "origen fuera del enum"},
-		{"clave inválida", `{"key":"api-key","origin":"value","value":"x"}`, false, "no es MAYUS_CON_GUION_BAJO"},
+		{"clave inválida", `{"key":"api-key","origin":"value","value":"x"}`, false, "un guion no vale en el nombre"},
 		{
 			"clave duplicada",
 			`{"key":"A","origin":"value","value":"1"},{"key":"A","origin":"value","value":"2"}`, false,

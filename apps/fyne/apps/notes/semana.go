@@ -11,6 +11,7 @@ import (
 	"context"
 	"html"
 	"image/color"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,12 +34,14 @@ import (
 const (
 	VistaDia   = "day"
 	VistaSem   = "week"
+	VistaMes   = "month"
 	VistaDias  = "days"
 	tramoDias  = 14 // `TRAMO_DIAS`: días por petición en la vista Días
+	topeRango  = 31 // lo que da el servicio con notas de una vez: un mes
 	maxResumen = 140
 )
 
-var vistasDiario = []string{VistaDia, VistaSem, VistaDias}
+var vistasDiario = []string{VistaDia, VistaSem, VistaMes, VistaDias}
 
 // estadoDiario es lo que el diario trae del servicio además de las notas del día. Cada
 // carga lleva su clave: se pide cuando cambia, y la respuesta que llega tarde (de otra
@@ -53,6 +56,13 @@ type estadoDiario struct {
 	dias     map[string]api.DailyDay
 	diasDe   string
 	diasMal  bool
+	// sitio es qué semana, qué mes o desde qué día hacia atrás son `dias`, y desde, el más
+	// antiguo que ha llegado: «Días anteriores» pide solo lo que falta. antesMal es que esos
+	// no han llegado.
+	sitio    string
+	desde    time.Time
+	antesDe  string
+	antesMal bool
 	este     []api.DailyDay
 	esteDe   string
 	agenda   []api.EventoAgenda
@@ -118,11 +128,21 @@ func (p *Pantalla) asegurarDiario(dia time.Time) {
 	p.pedirDiario(cargaMarcas, &p.dia.marcasDe, fecha+v, dia.AddDate(0, 0, -3), dia.AddDate(0, 0, 3))
 	if p.vistaDiario() != VistaDia {
 		fechas := p.fechasVista(dia)
-		desde, hasta := fechas[len(fechas)-1], fechas[0]
-		if p.vistaDiario() == VistaSem {
-			desde, hasta = fechas[0], fechas[6]
+		desde, hasta := fechas[0], fechas[len(fechas)-1]
+		if hasta.Before(desde) {
+			desde, hasta = hasta, desde // Días va hacia atrás
 		}
-		p.pedirDiario(cargaDias, &p.dia.diasDe, p.vistaDiario()+desde.Format(time.DateOnly)+hasta.Format(time.DateOnly)+v, desde, hasta)
+		sitio := p.vistaDiario() + hasta.Format(time.DateOnly)
+		if p.dia.sitio != sitio {
+			// Otra semana u otro mes: lo que había no es de aquí, y se ve que está cargando.
+			p.dia.sitio, p.dia.dias, p.dia.diasMal = sitio, nil, false
+			p.dia.desde, p.dia.antesDe, p.dia.antesMal = time.Time{}, "", false
+		}
+		if p.dia.diasDe == sitio+v && p.dia.dias != nil && desde.Before(p.dia.desde) {
+			p.pedirDiario(cargaAntes, &p.dia.antesDe, desde.Format(time.DateOnly)+v, desde, p.dia.desde.AddDate(0, 0, -1))
+			return
+		}
+		p.pedirDiario(cargaDias, &p.dia.diasDe, sitio+v, desde, hasta)
 		return
 	}
 	p.pedirDiario(cargaEsteDia, &p.dia.esteDe, fecha, dia, dia)
@@ -153,6 +173,7 @@ type carga int
 const (
 	cargaMarcas carga = iota
 	cargaDias
+	cargaAntes
 	cargaEsteDia
 	cargaAgenda
 )
@@ -173,11 +194,15 @@ func (p *Pantalla) cargarDiario(c carga, clave *string, nueva string, desde, has
 		var r []api.DailyDay
 		r, err = p.svc.DailyRange(ctx, desde.Format(time.DateOnly), hasta.Format(time.DateOnly), false)
 		poner = func() { p.dia.marcas = porFecha(r) }
-	case cargaDias:
+	case cargaDias, cargaAntes:
 		var todos []api.DailyDay
+		tramo := tramoDias
+		if hasta.Before(desde.AddDate(0, 0, topeRango)) {
+			tramo = topeRango
+		}
 		// Un tramo por petición: el servicio da 31 días con notas como mucho.
-		for fin := hasta; err == nil && !fin.Before(desde); fin = fin.AddDate(0, 0, -tramoDias) {
-			ini := fin.AddDate(0, 0, -(tramoDias - 1))
+		for fin := hasta; err == nil && !fin.Before(desde); fin = fin.AddDate(0, 0, -tramo) {
+			ini := fin.AddDate(0, 0, -(tramo - 1))
 			if ini.Before(desde) {
 				ini = desde
 			}
@@ -185,7 +210,16 @@ func (p *Pantalla) cargarDiario(c carga, clave *string, nueva string, desde, has
 			r, err = p.svc.DailyRange(ctx, ini.Format(time.DateOnly), fin.Format(time.DateOnly), true)
 			todos = append(todos, r...)
 		}
-		poner = func() { p.dia.dias, p.dia.diasMal = porFecha(todos), false }
+		poner = func() {
+			llegados := porFecha(todos)
+			if c == cargaAntes {
+				maps.Copy(llegados, p.dia.dias)
+				p.dia.antesMal = false
+			} else {
+				p.dia.diasMal = false
+			}
+			p.dia.dias, p.dia.desde = llegados, desde
+		}
 	case cargaEsteDia:
 		var r []api.DailyDay
 		r, err = p.svc.ThisDay(ctx, desde.Format(time.DateOnly))
@@ -199,20 +233,26 @@ func (p *Pantalla) cargarDiario(c carga, clave *string, nueva string, desde, has
 		if *clave != nueva {
 			return
 		}
-		if err == nil {
+		switch {
+		case err == nil:
 			poner()
-		} else if c == cargaDias {
+		case c == cargaDias:
 			p.dia.diasMal = true
+		case c == cargaAntes:
+			p.dia.antesMal = true
 		}
 		p.Repintar()
 	})
 }
 
-// fechasVista son los días de la vista Semana (lunes a domingo) o Días (de `dia` hacia
-// atrás, un tramo por cada «Días anteriores»).
+// fechasVista son los días de la vista Semana (lunes a domingo), del Mes o de Días (de `dia`
+// hacia atrás, un tramo por cada «Días anteriores»).
 func (p *Pantalla) fechasVista(dia time.Time) []time.Time {
-	if p.vistaDiario() == VistaSem {
+	switch p.vistaDiario() {
+	case VistaSem:
 		return semanaDe(dia)
+	case VistaMes:
+		return diasDelMes(dia)
 	}
 	n := tramoDias * max(p.dia.tramos, 1)
 	out := make([]time.Time, n)
@@ -250,7 +290,7 @@ func (p *Pantalla) marcaDia(dia, abierto time.Time) (int, string) {
 	return marca, p.tr.T("daily.marks", i18n.Vars{"total": total, "pending": pendientes})
 }
 
-// selectorVista es el segmentado Día / Semana / Días (`.notes-seg`).
+// selectorVista es el segmentado Día / Semana / Mes / Días (`.notes-seg`).
 func (p *Pantalla) selectorVista(v tema.Variante) fyne.CanvasObject {
 	bs := make([]fyne.CanvasObject, 0, len(vistasDiario))
 	for _, vista := range vistasDiario {
@@ -335,7 +375,7 @@ func (p *Pantalla) crearEvento(n Nota) {
 		defer cancelar()
 		l, err := suite.CrearEventoDelDia(ctx, fecha, resumen)
 		if err == nil {
-			_, err = p.editarConEntrada(ctx, n.ID, Parche{Enlaces: append(slices.Clone(n.Enlaces), l)}, false, "", nil)
+			_, err = p.editarConEntrada(ctx, n.ID, Parche{Enlaces: append(slices.Clone(n.Enlaces), l)}, false, "")
 		}
 		//nolint:contextcheck // Rendering installs future actions that use the retained presenter lifetime.
 		p.enHilo(func() {
@@ -347,7 +387,9 @@ func (p *Pantalla) crearEvento(n Nota) {
 				return
 			}
 			p.dia.version++
-			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.tr.T("event.created", nil), ""))
+			a := ui.NuevoAviso(ui.AvisoExito, p.tr.T("event.created", nil), "")
+			a.RotuloAccion, a.AlPulsarAccion = p.tr.T("note.openIn", i18n.Vars{"app": "Sytue Calendar"}), func() { p.seguirEnlace(l.URL) }
+			p.avisos.Notificar(a)
 			p.Repintar()
 		})
 	})
@@ -379,41 +421,38 @@ func (p *Pantalla) cabeceraEnDia(rotulo string, d time.Time, e tema.Escalon, v t
 	if d.Format(time.DateOnly) == time.Now().Format(time.DateOnly) {
 		tinta = "primary-text"
 	}
-	o := NuevaOpcion(rotulo, lineaTok(conMayuscula(rotulo), e, ui.SemiNegrita, tinta, v), func() {
-		if !p.hayRed() {
-			return
-		}
-		p.dia.vista = VistaDia
-		llamar1(p.lateral.AlDia, d.Format(time.DateOnly))
-	})
+	o := NuevaOpcion(rotulo, lineaTok(conMayuscula(rotulo), e, ui.SemiNegrita, tinta, v), func() { p.irAlDia(d) })
 	o.PX, o.Radio = tema.Espacio(1), tema.RadioSM
 	filaDePagina(o)
 	return container.New(ui.FilaAuto{Derecha: 1}, o)
 }
 
 // lineaNota es una nota en una línea: la casilla de una tarea o la raya de una cosa, y su
-// resumen (`.notes-day-box` y `.notes-day-dot`).
+// resumen (`.notes-day-box` y `.notes-day-dot`). Pulsarla abre su día con ella elegida.
 func (p *Pantalla) lineaNota(n api.Note, v tema.Variante) fyne.CanvasObject {
 	var marca fyne.CanvasObject
-	lado := tema.Espacio(3.5)
 	tinta := "text"
 	if n.Kind == "todo" {
-		caja := canvas.NewRectangle(tema.Color("surface", v))
-		caja.StrokeColor, caja.StrokeWidth, caja.CornerRadius = tema.Color("border-strong", v), BordeCasilla, 3
+		marca = casillaVacia(v)
 		if n.Checked {
-			// Hecha, en gris: `bg-text-subtle border-transparent`.
-			caja.FillColor, caja.StrokeColor = tema.Color("text-subtle", v), color.Transparent
+			// Hecha, en gris y con su tic: un cuadrado liso no dice que esté marcada.
+			caja := canvas.NewRectangle(tema.Color("text-subtle", v))
+			caja.CornerRadius = RadioCasillaMenor
+			marca = container.NewStack(caja, container.NewCenter(Icono(iconos.Tic, 14, "surface", v)))
 			tinta = "text-muted"
 		}
-		marca = caja
 	} else {
-		// La raya, a su escala (`h-[1.5px] w-2`), centrada en el sitio de la casilla.
-		r := raya(v)
-		r.SetMinSize(fyne.NewSize(tema.Espacio(2), GruesoRaya))
-		marca = container.NewCenter(r)
+		marca = container.NewCenter(rayaMenor(v)) // centrada en el sitio de la casilla
 	}
-	cuerpo := p.texto(resumenNota(n.Title, n.Content, maxResumen), tema.TextoSM, ui.Normal, tinta, v)
-	return container.New(filaMarca{lado: lado, hueco: tema.Espacio(2), ancho: tema.Espacio(3.5), pad: tema.Espacio(1)}, marca, cuerpo)
+	resumen := resumenNota(n.Title, n.Content, maxResumen)
+	cuerpo := p.texto(resumen, tema.TextoSM, ui.Normal, tinta, v)
+	o := NuevaOpcion(resumen, container.New(filaMarca{lado: LadoCasillaMenor, hueco: tema.Espacio(2), ancho: LadoCasillaMenor, pad: tema.Espacio(1)}, marca, cuerpo),
+		func() {
+			p.dia.vista = VistaDia
+			p.abrirResultado(api.NoteHit{ID: n.ID, NotebookID: n.NotebookID})
+		})
+	o.Radio, o.Fila = tema.RadioSM, true
+	return filaDePagina(o)
 }
 
 // filaMarca es `flex items-start gap-2 px-1 py-1`: la marca, centrada en la primera
@@ -457,18 +496,41 @@ func (p *Pantalla) listaDia(d api.DailyDay, vacio bool, v tema.Variante) []ui.Bl
 	return out
 }
 
-// vistaDias es Semana (siete columnas, una en el teléfono) o Días (el diario seguido).
+// sinDias es lo que se pinta mientras no hay días: el esqueleto —en siete columnas para la
+// semana y el mes—, el fallo con «Reintentar» o que no hay conexión.
+func (p *Pantalla) sinDias(margenX float32, v tema.Variante) fyne.CanvasObject {
+	margen := ui.Margen{Izq: margenX, Der: margenX, Arr: tema.Espacio(6), Abj: tema.Espacio(6)}
+	switch {
+	case p.dia.diasMal:
+		return container.New(margen, falloDePagina(p.tr, func() {
+			p.dia.diasMal, p.dia.diasDe = false, ""
+			p.Repintar()
+		}))
+	case !p.hayRed():
+		return container.New(margen, fraseVacia(p.tr.T("offline.status", nil), v))
+	case p.vistaDiario() == VistaDias || p.anchoVentana() < ui.CorteMD:
+		return container.New(margen, filasDeCarga(FilasEsqueletoPagina, 2))
+	}
+	cols := make([]fyne.CanvasObject, 7)
+	for i := range cols {
+		cols[i] = container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2)}, filasDeCarga(FilasEsqueletoPagina, 1))
+	}
+	return container.New(margen, container.New(ui.Rejilla{Fijas: 7}, cols...))
+}
+
+// vistaDias es Semana (siete columnas, una en el teléfono), Mes (mes.go) o Días (el diario
+// seguido).
 func (p *Pantalla) vistaDias(dia time.Time, v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
-	if p.dia.diasMal {
-		return container.New(ui.Margen{Izq: tema.Espacio(6), Arr: tema.Espacio(6)}, p.texto(t("error.loadFailed", nil), tema.TextoSM, ui.Normal, "text-muted", v))
-	}
-	if p.dia.dias == nil {
-		return centrar(ui.NuevaRueda(20, "text-muted", v), v)
-	}
 	margenX := tema.Espacio(4)
 	if p.anchoVentana() >= ui.CorteSM {
 		margenX = tema.Espacio(6)
+	}
+	if p.dia.dias == nil {
+		return p.sinDias(margenX, v)
+	}
+	if p.vistaDiario() == VistaMes {
+		return p.vistaMes(dia, margenX, v)
 	}
 	margen := ui.Margen{Izq: margenX, Der: margenX, Abj: tema.Espacio(6)}
 	fechas := p.fechasVista(dia)
@@ -511,6 +573,15 @@ func (p *Pantalla) vistaDias(dia time.Time, v tema.Variante) fyne.CanvasObject {
 		bloques = append(bloques, ui.Bloque{Obj: ui.PilaBloques(entrada...), Margen: tema.Espacio(6)})
 	}
 	mas := botonDiario(t("daily.more", nil), ui.TallaSM, false, func() { p.dia.tramos = max(p.dia.tramos, 1) + 1; p.Repintar() })
+	switch {
+	case p.dia.antesMal:
+		mas = botonDiario(t("common.retry", nil), ui.TallaSM, false, func() {
+			p.dia.antesMal, p.dia.antesDe = false, ""
+			p.Repintar()
+		})
+	case fechas[len(fechas)-1].Before(p.dia.desde) && p.hayRed():
+		mas.Cargando = true // hasta que lleguen los que se han pedido
+	}
 	bloques = append(bloques, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, mas)})
 	// La misma columna de lectura que el día (`.notes-col`), con `mt-6`.
 	margen.Arr = tema.Espacio(6)

@@ -27,7 +27,14 @@ import type { Locale } from '@sytue/i18n';
 import type { LogLevel, LogLine, UsageMetric } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { appendCapped, runtimeLine, takeLines } from '../lib/logstream.js';
+import {
+  appendCapped,
+  esperaParaReconectar,
+  runtimeLine,
+  seReintenta,
+  takeLines,
+  yaVistas,
+} from '../lib/logstream.js';
 import { r } from '../lib/rutas.js';
 import { codigoDelBff } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
@@ -46,6 +53,8 @@ const levelTone: Record<LogLevel, string> = {
 const MAX_LIVE_LINES = 5000;
 /** Cadencia de volcado del buffer a estado: agrupa ráfagas en un solo re-render. */
 const FLUSH_MS = 300;
+/** Una conexión que duró esto iba bien: si se corta, se vuelve enseguida. */
+const CONEXION_SANA_MS = 10_000;
 
 /**
  * Parte el mensaje en fragmentos resaltando cada coincidencia de `q`
@@ -185,10 +194,20 @@ function LiveLogs({
   // Evento SSE que la red partió entre dos lecturas (ver takeLines).
   const carryRef = useRef('');
   const pausedRef = useUltimo(paused);
+  const linesRef = useUltimo(lines);
+  // Cortes seguidos: cada uno espera más que el anterior (ver esperaParaReconectar).
+  const cortesRef = useRef(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
     let cancelled = false;
+    let vuelta: ReturnType<typeof setTimeout> | undefined;
+    const volver = () => {
+      vuelta = setTimeout(
+        () => setAttempt((n) => n + 1),
+        esperaParaReconectar(cortesRef.current++),
+      );
+    };
     setStatus('connecting');
     setFailure(null);
 
@@ -204,10 +223,13 @@ function LiveLogs({
           if (!cancelled) {
             setFailure({ status: res.status, code });
             setStatus('error');
+            if (seReintenta(res.status)) volver();
           }
           return;
         }
         if (!cancelled) setStatus('streaming');
+        const abierto = Date.now();
+        const repetida = yaVistas([...linesRef.current, ...pendingRef.current]);
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
         carryRef.current = '';
         for (;;) {
@@ -215,27 +237,35 @@ function LiveLogs({
           if (done || cancelled) break;
           const cut = takeLines(carryRef.current, value);
           carryRef.current = cut.carry;
-          for (const raw of cut.lines) pendingRef.current.push(runtimeLine(raw));
+          for (const raw of cut.lines) {
+            if (!repetida(raw)) pendingRef.current.push(runtimeLine(raw));
+          }
           // También en pausa: el buffer no puede crecer sin límite.
           if (pendingRef.current.length > MAX_LIVE_LINES) {
             pendingRef.current.splice(0, pendingRef.current.length - MAX_LIVE_LINES);
           }
         }
-        if (!cancelled) setStatus('ended');
+        if (!cancelled) {
+          setStatus('ended');
+          if (Date.now() - abierto > CONEXION_SANA_MS) cortesRef.current = 0;
+          volver();
+        }
       } catch {
         // El abort del cleanup también entra aquí: no es un fallo que contar.
         if (!cancelled) {
           setFailure(null);
           setStatus('error');
+          volver();
         }
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimeout(vuelta);
       ctrl.abort();
     };
-  }, [project, deployment, attempt]);
+  }, [project, deployment, attempt, linesRef]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -264,8 +294,7 @@ function LiveLogs({
   );
 
   const reconnect = () => {
-    pendingRef.current = [];
-    setQueued(0);
+    cortesRef.current = 0;
     setAttempt((n) => n + 1);
   };
 
@@ -341,9 +370,24 @@ function LiveLogs({
   );
 }
 
+/** Lo que da un `datetime-local` (hora de quien mira) en ISO; '' si está vacío o a medias. */
+function aIso(local: string): string {
+  const ms = local ? Date.parse(local) : NaN;
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+}
+
+/** Una página de registros: las líneas, de la más nueva a la más vieja, y por dónde seguir. */
+interface Pagina {
+  /** El filtro que la produjo: con otro puesto, no vale. */
+  clave: string;
+  lines: LogLine[];
+  cursor: string;
+}
+
 export default function LogsPanel({
   project,
   logs,
+  nextCursor,
   usage,
   live,
   error,
@@ -354,6 +398,8 @@ export default function LogsPanel({
   /** Slug del proyecto — para pedir la búsqueda server-side al BFF. */
   project: string;
   logs: LogLine[];
+  /** Por dónde siguen las anteriores a `logs`; ausente si no hay más. */
+  nextCursor?: string | undefined;
   usage: UsageMetric[];
   live: boolean;
   /** Error REAL del control-plane en la carga SSR (403/500), si lo hubo. */
@@ -371,17 +417,56 @@ export default function LogsPanel({
   const t = useT(locale);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<'all' | LogLine['source']>('all');
-  // Resultado de la última búsqueda server-side (con la `q` que lo produjo) y su
-  // estado. `null` = aún no hay búsqueda para la query actual (caja vacía o en vuelo).
-  const [result, setResult] = useState<{ q: string; lines: LogLine[] } | null>(null);
+  // Rango de fechas, tal cual lo da el campo (hora de quien mira).
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  // Resultado de la última consulta al servidor y las páginas anteriores que se le han
+  // ido pidiendo. `null` = nada que valga para el filtro de ahora.
+  const [result, setResult] = useState<Pagina | null>(null);
+  const [anteriores, setAnteriores] = useState<Pagina | null>(null);
   const [status, setStatus] = useState<'idle' | 'searching' | 'error'>('idle');
+  const [cargando, setCargando] = useState(false);
+  const [falloAnteriores, setFalloAnteriores] = useState(false);
 
   const trimmed = query.trim();
+  // El registro de compilación no se busca por fechas: es un texto, el de una compilación.
+  const deCompilacion = build !== undefined || source === 'build';
+  const since = deCompilacion ? '' : aIso(desde);
+  const until = deCompilacion ? '' : aIso(hasta);
+  const rangoMal = since !== '' && until !== '' && since >= until;
+  const sinFiltro = !trimmed && !since && !until;
+  // El origen elegido decide a qué registro se pregunta: «Build» al log de la
+  // compilación, cualquier otro al de ejecución. Antes esta búsqueda iba SIEMPRE al
+  // de compilación, así que preguntar por un error de producción devolvía el log de
+  // cuando se construyó — dos cosas que se parecen lo justo para no notarlo.
+  const clave = useMemo(() => {
+    const params = new URLSearchParams({ project });
+    if (trimmed) params.set('q', trimmed);
+    if (since) params.set('since', since);
+    if (until) params.set('until', until);
+    if (deCompilacion) params.set('source', 'build');
+    // Con una compilación fijada, la búsqueda es sobre SU log y no sobre el
+    // último: es el que se está leyendo.
+    if (build) params.set('build', build.id);
+    return params.toString();
+  }, [project, trimmed, since, until, deCompilacion, build]);
 
-  // Búsqueda server-side con debounce: filtra sobre TODO el log (?q=), no solo el
-  // tramo cargado por SSR. Caja vacía → sin búsqueda (se muestra el tail SSR).
+  /** Pide una página al servidor. La clave ES la consulta, así que no pueden no casar. */
+  async function pedir(cursor = ''): Promise<Pagina> {
+    const res = await fetch(
+      `/api/logs?${clave}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    );
+    if (!res.ok) throw new Error('http');
+    const body = (await res.json()) as { logs: LogLine[]; nextCursor?: string };
+    return { clave, lines: body.logs, cursor: body.nextCursor ?? '' };
+  }
+  const pedirRef = useUltimo(pedir);
+
+  // Búsqueda server-side con debounce: filtra sobre TODO el log, no solo el tramo
+  // cargado por SSR. Sin filtro → sin búsqueda (se muestra el tail SSR).
   useEffect(() => {
-    if (!trimmed) {
+    setFalloAnteriores(false);
+    if (sinFiltro || rangoMal) {
       setResult(null);
       setStatus('idle');
       return;
@@ -389,22 +474,11 @@ export default function LogsPanel({
     let cancelled = false;
     setStatus('searching');
     const timer = setTimeout(() => {
-      // El origen elegido decide a qué registro se pregunta: «Build» al log de la
-      // compilación, cualquier otro al de ejecución. Antes esta búsqueda iba SIEMPRE al
-      // de compilación, así que preguntar por un error de producción devolvía el log de
-      // cuando se construyó — dos cosas que se parecen lo justo para no notarlo.
-      const params = new URLSearchParams({ project, q: trimmed });
-      // Con una compilación fijada, la búsqueda es sobre SU log y no sobre el
-      // último: es el que se está leyendo.
-      if (build) {
-        params.set('source', 'build');
-        params.set('build', build.id);
-      } else if (source === 'build') params.set('source', 'build');
-      fetch(`/api/logs?${params.toString()}`)
-        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('http'))))
-        .then((body: { logs: LogLine[] }) => {
+      pedirRef
+        .current()
+        .then((pagina) => {
           if (cancelled) return;
-          setResult({ q: trimmed, lines: body.logs });
+          setResult(pagina);
           setStatus('idle');
         })
         .catch(() => {
@@ -417,26 +491,44 @@ export default function LogsPanel({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [trimmed, project, source, build]);
+  }, [clave, sinFiltro, rangoMal, pedirRef]);
 
-  // Resultado del servidor que corresponde a la query actual (null si la caja está
-  // vacía o la búsqueda aún no ha llegado: entonces se filtra en cliente).
-  const matched = trimmed !== '' && result?.q === trimmed ? result : null;
-  // Query con la que resaltar/contar: la del resultado servido, o la tecleada
-  // mientras llega (filtrado cliente de feedback inmediato sobre el tramo cargado).
-  const activeQuery = matched ? matched.q : trimmed;
+  // Lo del servidor que corresponde al filtro de ahora (null si no hay filtro o la
+  // respuesta aún no ha llegado: entonces se filtra en cliente lo cargado).
+  const matched = !sinFiltro && result?.clave === clave ? result : null;
+  const mas = anteriores?.clave === clave ? anteriores : null;
+  const cursor =
+    mas?.cursor ?? matched?.cursor ?? (sinFiltro && !deCompilacion ? (nextCursor ?? '') : '');
+
+  async function cargarAnteriores() {
+    setCargando(true);
+    setFalloAnteriores(false);
+    try {
+      const pagina = await pedir(cursor);
+      setAnteriores((prev) =>
+        prev?.clave === pagina.clave
+          ? { ...pagina, lines: [...prev.lines, ...pagina.lines] }
+          : pagina,
+      );
+    } catch {
+      // Lo que ya se ve se queda; el botón sigue ahí para repetir.
+      setFalloAnteriores(true);
+    } finally {
+      setCargando(false);
+    }
+  }
 
   const shown = useMemo(() => {
-    const base = matched ? matched.lines : logs;
-    const q = activeQuery.toLowerCase();
-    return base.filter(
-      (l) =>
-        (source === 'all' || l.source === source) &&
-        // Con resultado del servidor las líneas ya casan; si no, filtra por `q` en
-        // cliente sobre el tramo cargado (feedback inmediato).
-        (matched !== null || !q || contiene(l.message, q)),
-    );
-  }, [logs, matched, activeQuery, source]);
+    const q = trimmed.toLowerCase();
+    // Con resultado del servidor las líneas ya casan; si no, se filtra en cliente
+    // sobre el tramo cargado (feedback inmediato).
+    const casa = (l: LogLine) =>
+      (!q || contiene(l.message, q)) &&
+      (!since || Date.parse(l.ts) >= Date.parse(since)) &&
+      (!until || Date.parse(l.ts) <= Date.parse(until));
+    const base = matched ? matched.lines : logs.filter(casa);
+    return [...base, ...(mas?.lines ?? [])].filter((l) => source === 'all' || l.source === source);
+  }, [logs, matched, mas, trimmed, since, until, source]);
 
   const buildTab = (
     <>
@@ -452,7 +544,35 @@ export default function LogsPanel({
           <option value="runtime">Runtime</option>
           <option value="edge">Edge</option>
         </Select>
-        {trimmed ? (
+        {deCompilacion ? null : (
+          <>
+            <label class="text-text-muted flex items-center gap-2 text-sm">
+              {t('audit.filter.since')}
+              <Input
+                type="datetime-local"
+                value={desde}
+                invalid={rangoMal}
+                class="w-56"
+                onInput={(e) => setDesde(e.currentTarget.value)}
+              />
+            </label>
+            <label class="text-text-muted flex items-center gap-2 text-sm">
+              {t('audit.filter.until')}
+              <Input
+                type="datetime-local"
+                value={hasta}
+                invalid={rangoMal}
+                class="w-56"
+                onInput={(e) => setHasta(e.currentTarget.value)}
+              />
+            </label>
+          </>
+        )}
+        {rangoMal ? (
+          <span class="text-danger-text text-sm" role="alert">
+            {t('logs.range.invalid')}
+          </span>
+        ) : !sinFiltro ? (
           <span
             class="text-text-muted flex items-center gap-1.5 text-sm tabular-nums"
             role="status"
@@ -472,16 +592,18 @@ export default function LogsPanel({
       </div>
       <LogViewer
         lines={shown}
-        query={activeQuery}
+        query={trimmed}
         t={t}
         empty={
-          trimmed || source !== 'all' ? (
+          !sinFiltro || source !== 'all' ? (
             <>
               <p class="text-white/50">{t('logs.empty.filtered')}</p>
               <DarkButton
                 onClick={() => {
                   setQuery('');
                   setSource('all');
+                  setDesde('');
+                  setHasta('');
                 }}
               >
                 {t('logs.clearFilters')}
@@ -492,6 +614,24 @@ export default function LogsPanel({
           )
         }
       />
+      {/* Lo más reciente va arriba, así que las anteriores se añaden debajo. */}
+      {cursor && !rangoMal ? (
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={cargando}
+            onClick={() => void cargarAnteriores()}
+          >
+            {t('logs.older')}
+          </Button>
+          {falloAnteriores ? (
+            <span class="text-danger-text text-sm" role="alert">
+              {t('common.retry')}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 
@@ -547,6 +687,8 @@ export default function LogsPanel({
               import.meta.env.BASE_URL,
               `/api/logs?project=${encodeURIComponent(project)}&download=1${
                 trimmed ? `&q=${encodeURIComponent(trimmed)}` : ''
+              }${since ? `&since=${encodeURIComponent(since)}` : ''}${
+                until ? `&until=${encodeURIComponent(until)}` : ''
               }`,
             )}
           >

@@ -239,6 +239,7 @@ func TestAbrirGuardaLosComentariosDelFicheroAntesDeSembrar(t *testing.T) {
 func TestUnFicheroDeFueraSeAbreEditable(t *testing.T) {
 	var pedidos []string
 	anclado, fallaCrear := "", false
+	var perdidas []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cuerpo, _ := io.ReadAll(r.Body)
 		pedidos = append(pedidos, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+string(cuerpo))
@@ -261,7 +262,7 @@ func TestUnFicheroDeFueraSeAbreEditable(t *testing.T) {
 		Tipo: Documento, Svc: api.NewDocs(srv.URL, sesionFija{}, srv.Client()),
 		Importar: func(context.Context, api.Apertura) (api.Importado, error) {
 			importados++
-			return api.Importado{Kind: api.DocText, Title: "Acta", Content: "<p>hola</p>"}, nil
+			return api.Importado{Kind: api.DocText, Title: "Acta", Content: "<p>hola</p>", Lost: perdidas}, nil
 		},
 		AbrirID: func(id, titulo string) { abiertos = append(abiertos, id+" "+titulo) },
 		Cargar:  func(context.Context, api.Apertura) error { cargados++; return nil },
@@ -283,6 +284,14 @@ func TestUnFicheroDeFueraSeAbreEditable(t *testing.T) {
 	if len(abiertos) != 1 || !strings.Contains(strings.Join(pedidos, "\n"), `"source_ref":"drive:f1"`) {
 		t.Fatalf("el de Drive, nuevo: abre %v, pide %v", abiertos, pedidos)
 	}
+
+	// Uno que traía algo que aquí no se guarda va aparte: guardar encima lo borraría.
+	abiertos, pedidos, perdidas = nil, nil, []string{"macros"}
+	abrir(api.Apertura{Ref: api.Referencia{ID: "f1"}})
+	if len(abiertos) != 1 || strings.Contains(strings.Join(pedidos, "\n"), "source_ref\":") {
+		t.Fatalf("el que pierde algo: abre %v, pide %v", abiertos, pedidos)
+	}
+	perdidas = nil
 
 	abiertos, pedidos, anclado, importados = nil, nil, `{"id":"d7","kind":"document","title":"Acta","seq":4}`, 0
 	abrir(api.Apertura{Ref: api.Referencia{ID: "f1"}})

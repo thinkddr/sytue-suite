@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -20,7 +21,7 @@ func scanManagedService(row pgx.Row, t string) (domain.ManagedService, error) {
 	var m domain.ManagedService
 	var cfg []byte
 	if err := row.Scan(&m.ID, &m.Tenant, &m.ProjectID, &m.Kind, &m.Name, &m.Status,
-		&cfg, &m.CreatedAt, &m.UpdatedAt, &m.Target); err != nil {
+		&cfg, &m.CreatedAt, &m.UpdatedAt, &m.Target, &m.HasCredentials, &m.LastError); err != nil {
 		return domain.ManagedService{}, err
 	}
 	// En contextos tenant-scoped se pasa el slug para reforzar; en listados
@@ -34,7 +35,7 @@ func scanManagedService(row pgx.Row, t string) (domain.ManagedService, error) {
 	return m, nil
 }
 
-const managedCols = `id, tenant, project_id, kind, name, status, config_json, created_at, updated_at, target`
+const managedCols = `id, tenant, project_id, kind, name, status, config_json, created_at, updated_at, target, creds_enc IS NOT NULL, last_error`
 
 // NewServiceRecord son los datos para aprovisionar un servicio gestionado.
 type NewServiceRecord struct {
@@ -233,7 +234,7 @@ func (s *Store) UpdateServiceConfig(
 		row := tx.QueryRow(ctx, `
 			UPDATE managed_services SET
 				name        = COALESCE($3, name),
-				config_json = COALESCE(config_json, '{}'::jsonb) || $4::jsonb,
+				config_json = CASE WHEN jsonb_typeof(config_json) = 'object' THEN config_json ELSE '{}'::jsonb END || $4::jsonb,
 				status      = 'provisioning',
 				updated_at  = now()
 			WHERE tenant=$1 AND id=$2 AND status <> 'deleting' AND deleted_at IS NULL
@@ -269,23 +270,47 @@ func (s *Store) DeleteService(ctx context.Context, id uuid.UUID) error {
 
 // MarkServiceReady fija el servicio como listo y guarda config pública +
 // credenciales cifradas. Cross-tenant (lo invoca el controller).
-func (s *Store) MarkServiceReady(ctx context.Context, tenant string, id uuid.UUID, config map[string]string, credsEnc []byte) error {
-	cfg, _ := json.Marshal(config)
-	if len(cfg) == 0 {
-		cfg = []byte(`{}`)
+//
+// `config` se MEZCLA con la que hay. Trae solo lo que escribe el aprovisionamiento
+// (host, bucket, rest_url…), y ponerla en lugar de la otra borraba lo que pidió el
+// cliente: la imagen y el comando de una tarea, el horario y los días de las copias.
+// La siguiente edición fallaba por «falta la imagen», o salía sin ellos.
+//
+// `seen` es el updated_at que leyó el controller. Aprovisionar tarda, y en ese rato
+// alguien puede haber cambiado el servicio o haberlo borrado: darlo por listo pisaría
+// el borrado o el cambio, que ya nadie volvería a mirar. Entonces no se toca nada y
+// devuelve ErrConflict; el siguiente ciclo lo recoge con lo nuevo.
+//
+// Un servicio pedido sin configuración guarda un `null` de JSON, y mezclar con eso daría
+// una lista: de ahí el jsonb_typeof.
+//
+// credsEnc nil conserva las credenciales que haya: es lo que devuelve el
+// aprovisionador cuando no acuña otras.
+func (s *Store) MarkServiceReady(
+	ctx context.Context, tenant string, id uuid.UUID, seen time.Time, config map[string]string, credsEnc []byte,
+) error {
+	if config == nil {
+		config = map[string]string{}
+	}
+	cfg, err := json.Marshal(config)
+	if err != nil {
+		return err
 	}
 	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
 		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `
-			UPDATE managed_services SET status='ready', config_json=$3, creds_enc=$4, updated_at=now()
-			WHERE tenant=$1 AND id=$2`, tenant, id, cfg, credsEnc)
+			UPDATE managed_services SET status='ready',
+				config_json = CASE WHEN jsonb_typeof(config_json) = 'object' THEN config_json ELSE '{}'::jsonb END || $4::jsonb,
+				creds_enc = COALESCE($5, creds_enc), last_error='', updated_at=now()
+			WHERE tenant=$1 AND id=$2 AND status='provisioning' AND updated_at=$3 AND deleted_at IS NULL`,
+			tenant, id, seen, cfg, credsEnc)
 		if err != nil {
 			return fmtErr("marcar servicio ready", err)
 		}
 		if tag.RowsAffected() == 0 {
-			return domain.ErrNotFound
+			return domain.ErrConflict
 		}
 		return nil
 	})
@@ -302,6 +327,23 @@ func (s *Store) FinalizeServiceDeletion(ctx context.Context, tenant string, id u
 			`UPDATE managed_services SET deleted_at=now(), updated_at=now()
 			 WHERE tenant=$1 AND id=$2`, tenant, id)
 		return err
+	})
+}
+
+// SetServiceError guarda por qué no se ha podido aprovisionar un servicio. No toca el
+// estado —se sigue intentando— ni updated_at, que es lo que MarkServiceReady compara.
+func (s *Store) SetServiceError(ctx context.Context, tenant string, id uuid.UUID, msg string) error {
+	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
+		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE managed_services SET last_error=$3
+			WHERE tenant=$1 AND id=$2 AND last_error IS DISTINCT FROM $3`,
+			tenant, id, domain.TrimMessage(msg, domain.MaxErrorMsg))
+		if err != nil {
+			return fmtErr("guardar error del servicio", err)
+		}
+		return nil
 	})
 }
 
@@ -340,9 +382,15 @@ func (s *Store) ListPendingServices(ctx context.Context, limit int) ([]domain.Ma
 	return out, err
 }
 
-// ResolveServiceCreds devuelve las credenciales cifradas de los servicios ready
-// de un proyecto para que el controller las descifre e inyecte en el deployment.
+// ResolveServiceCreds devuelve las credenciales cifradas de los servicios de un
+// proyecto para que el controller las descifre e inyecte en el deployment.
 // Cross-tenant.
+//
+// Cuentan también los que están en 'provisioning' si ya tienen credenciales: cambiar
+// el horario de la copia devuelve la base a la cola un momento, y un despliegue que
+// cayera ahí arrancaba SIN su DATABASE_URL. Y si el proyecto tiene dos del mismo tipo,
+// gana siempre el más antiguo —es el que enseña el panel—: sin un orden, renombrar uno
+// bastaba para que el siguiente despliegue cambiara de base de datos.
 //
 // SOLO las de los servicios de ESE destino: una vista previa recibe las de los
 // servicios creados para vistas previas y nunca las de producción, y al revés.
@@ -366,7 +414,8 @@ func (s *Store) ResolveServiceCreds(
 		rows, err := tx.Query(ctx, `
 			SELECT kind, creds_enc FROM managed_services
 			WHERE tenant=$1 AND project_id=$2 AND target=$3
-			  AND status='ready' AND deleted_at IS NULL AND creds_enc IS NOT NULL`,
+			  AND status IN ('ready','provisioning') AND deleted_at IS NULL AND creds_enc IS NOT NULL
+			ORDER BY created_at DESC, id DESC`,
 			tenant, projectID, string(target))
 		if err != nil {
 			return fmtErr("resolver credenciales de servicios", err)

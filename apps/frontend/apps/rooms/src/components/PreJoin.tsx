@@ -23,6 +23,7 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Button } from '@sytue/ui';
+import { medirNivel } from '@sytue/ui/browser/nivelMicro';
 import type { T } from '../i18n/index.js';
 
 /** Lo que el usuario decide aquí y la sala tiene que respetar al conectar. */
@@ -94,7 +95,7 @@ export function PreJoin({ roomTitle, onJoin, onCancel, t }: Props): JSX.Element 
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const flujoRef = useRef<MediaStream | null>(null);
-  const audioRef = useRef<{ ctx: AudioContext; raf: number } | null>(null);
+  const pararNivelRef = useRef<() => void>(() => undefined);
 
   // El navegador solo revela las ETIQUETAS de los dispositivos después de haber
   // concedido permiso una vez; por eso la lista se recarga tras cada getUserMedia.
@@ -113,11 +114,8 @@ export function PreJoin({ roomTitle, onJoin, onCancel, t }: Props): JSX.Element 
   const soltarFlujo = useCallback(() => {
     flujoRef.current?.getTracks().forEach((tr) => tr.stop());
     flujoRef.current = null;
-    if (audioRef.current) {
-      cancelAnimationFrame(audioRef.current.raf);
-      void audioRef.current.ctx.close();
-      audioRef.current = null;
-    }
+    pararNivelRef.current();
+    pararNivelRef.current = () => undefined;
     setNivel(0);
   }, []);
 
@@ -152,23 +150,7 @@ export function PreJoin({ roomTitle, onJoin, onCancel, t }: Props): JSX.Element 
 
         // Medidor de nivel: sirve para saber que el micro CAPTA antes de entrar,
         // que es la mitad de los «no se me oye» de una reunión.
-        if (elección.micOn && typeof AudioContext === 'function') {
-          const ctx = new AudioContext();
-          const fuente = ctx.createMediaStreamSource(flujo);
-          const analizador = ctx.createAnalyser();
-          analizador.fftSize = 512;
-          fuente.connect(analizador);
-          const datos = new Uint8Array(analizador.frequencyBinCount);
-          const medir = (): void => {
-            analizador.getByteTimeDomainData(datos);
-            let pico = 0;
-            for (const v of datos) pico = Math.max(pico, Math.abs(v - 128));
-            setNivel(Math.min(1, pico / 64));
-            const raf = requestAnimationFrame(medir);
-            if (audioRef.current) audioRef.current.raf = raf;
-          };
-          audioRef.current = { ctx, raf: requestAnimationFrame(medir) };
-        }
+        if (elección.micOn) pararNivelRef.current = medirNivel(flujo, setNivel);
       } catch {
         // Permiso denegado o dispositivo ocupado: se puede entrar igual, solo a
         // escuchar. Bloquear la entrada por no tener cámara sería peor.

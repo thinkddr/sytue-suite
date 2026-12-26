@@ -6,16 +6,17 @@
  * nota, flechas e Intro, sin tocar el ratón. Es el «quick switcher» de
  * cualquier editor. Los cuadernos y las notas del cuaderno abierto salen al
  * instante; las de los demás, de la búsqueda del servicio (solo las indexables,
- * las mismas que encuentra el buscador).
+ * las mismas que encuentra el buscador). La última fila crea la nota con lo escrito.
  *
  * Su espejo en el escritorio es `abrir_rapido.go` de apps/fyne/apps/notes.
  */
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Input, Modal, Resaltado, cx, EmptyState } from '@sytue/ui';
+import { Icon, Input, Modal, Resaltado, cx, EmptyState } from '@sytue/ui';
 import { contiene } from '@sytue/i18n';
 import type { Note, NoteHit, Notebook } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
+import { RECIENTES_EN_IR_A, type Reciente } from '../client/recuerdos.js';
 import { Glyph } from './glyphs.js';
 import { principioDe } from './VistaPreviaEnlace.js';
 
@@ -32,6 +33,49 @@ export interface OpcionIrA {
   notebookId: string;
   titulo: string;
   detalle: string;
+  /** Sale por ser de lo último abierto, no por el nombre. */
+  reciente?: boolean;
+}
+
+/**
+ * Lo último abierto, que es lo que «Ir a» ofrece antes de escribir nada. Con el nombre de
+ * AHORA si se conoce, y sin lo que ya no está en el árbol ni el sitio en el que se está.
+ */
+export function opcionesRecientes(
+  recientes: readonly Reciente[],
+  cuadernos: readonly Notebook[],
+  notas: readonly Note[],
+  sinTitulo: string,
+  aqui: { cuaderno: string | null; nota: string | null },
+): OpcionIrA[] {
+  return recientes
+    .flatMap<OpcionIrA>((r) => {
+      const cuaderno = cuadernos.find((c) => c.id === r.cuaderno);
+      if (!cuaderno || (r.cuaderno === aqui.cuaderno && (r.nota ?? null) === aqui.nota)) return [];
+      if (!r.nota)
+        return [
+          {
+            tipo: 'cuaderno',
+            id: r.cuaderno,
+            notebookId: r.cuaderno,
+            titulo: cuaderno.title,
+            detalle: '',
+            reciente: true,
+          },
+        ];
+      const viva = notas.find((n) => n.id === r.nota);
+      return [
+        {
+          tipo: 'nota',
+          id: r.nota,
+          notebookId: r.cuaderno,
+          titulo: viva?.title || r.titulo || sinTitulo,
+          detalle: cuaderno.title,
+          reciente: true,
+        },
+      ];
+    })
+    .slice(0, RECIENTES_EN_IR_A);
 }
 
 /**
@@ -90,6 +134,10 @@ export function AbrirRapido({
   cuadernos,
   notas,
   buscar,
+  recientes = [],
+  aqui = { cuaderno: null, nota: null },
+  crearEn,
+  onCrear,
   onClose,
   onPick,
 }: {
@@ -99,12 +147,22 @@ export function AbrirRapido({
   /** Las notas del cuaderno abierto, que salen sin esperar a la búsqueda. */
   notas: Note[];
   buscar: (q: string) => Promise<NoteHit[]>;
+  /** Lo último abierto (client/recuerdos.ts), que sale mientras no se escribe nada. */
+  recientes?: readonly Reciente[];
+  /** Dónde se está: no se ofrece ir ahí. */
+  aqui?: { cuaderno: string | null; nota: string | null };
+  /** El cuaderno en que caería una nota nueva; sin él (sin red) no se ofrece crearla. */
+  crearEn?: string | null;
+  /** `false` si no se ha podido, y ya se ha dicho: el diálogo se queda con lo escrito. */
+  onCrear?: (titulo: string) => Promise<boolean>;
   onClose: () => void;
   onPick: (o: OpcionIrA) => void;
 }): JSX.Element {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const [remotas, setRemotas] = useState<NoteHit[]>([]);
+  const [remoto, setRemoto] = useState<'listo' | 'buscando' | 'fallo'>('listo');
+  const [creando, setCreando] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -122,14 +180,24 @@ export function AbrirRapido({
     const consulta = q.trim();
     if (consulta.length < MINIMO_REMOTO) {
       setRemotas([]);
+      setRemoto('listo');
       return;
     }
+    setRemoto('buscando');
     // Lo que llega de una consulta ya pasada no se pinta.
     let vigente = true;
     const id = window.setTimeout(() => {
       buscar(consulta)
-        .then((r) => vigente && setRemotas(r))
-        .catch(() => vigente && setRemotas([]));
+        .then((r) => {
+          if (!vigente) return;
+          setRemotas(r);
+          setRemoto('listo');
+        })
+        .catch(() => {
+          if (!vigente) return;
+          setRemotas([]);
+          setRemoto('fallo');
+        });
     }, ESPERA);
     return () => {
       vigente = false;
@@ -137,14 +205,31 @@ export function AbrirRapido({
     };
   }, [q, buscar]);
 
-  const filas = useMemo(
-    () => opcionesIrA(q.trim(), cuadernos, notas, remotas, t('note.new')),
-    [q, cuadernos, notas, remotas, t],
-  );
+  const { cuaderno: cuadernoAqui, nota: notaAqui } = aqui;
+  const filas = useMemo(() => {
+    const todas = opcionesIrA(q.trim(), cuadernos, notas, remotas, t('note.new'));
+    if (q.trim()) return todas;
+    const ultimas = opcionesRecientes(recientes, cuadernos, notas, t('note.new'), {
+      cuaderno: cuadernoAqui,
+      nota: notaAqui,
+    });
+    const ya = new Set(ultimas.map((o) => o.id));
+    return [...ultimas, ...todas.filter((o) => !ya.has(o.id))];
+  }, [q, cuadernos, notas, remotas, t, recientes, cuadernoAqui, notaAqui]);
+  const titulo = q.trim();
+  const crear = Boolean(titulo && crearEn && onCrear);
+  const ultima = filas.length - (crear ? 0 : 1);
   const actual = filas[idx];
+  const enCrear = crear && idx === filas.length;
   const elegir = (o: OpcionIrA) => {
     onPick(o);
     onClose();
+  };
+  const crearla = async () => {
+    if (creando || !onCrear) return;
+    setCreando(true);
+    const hecha = await onCrear(titulo).finally(() => setCreando(false));
+    if (hecha) onClose();
   };
 
   return (
@@ -157,26 +242,37 @@ export function AbrirRapido({
           placeholder={t('quickOpen.placeholder')}
           aria-label={t('quickOpen.placeholder')}
           role="combobox"
-          aria-expanded={filas.length > 0}
+          aria-expanded={filas.length > 0 || crear}
           aria-controls="notes-ir-a-lista"
-          aria-activedescendant={actual ? `notes-ir-a-${actual.tipo}-${actual.id}` : undefined}
+          aria-activedescendant={
+            actual
+              ? `notes-ir-a-${actual.tipo}-${actual.id}`
+              : enCrear
+                ? 'notes-ir-a-crear'
+                : undefined
+          }
           autocomplete="off"
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
-              setIdx((i) => Math.min(i + 1, filas.length - 1));
+              setIdx((i) => Math.min(i + 1, ultima));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setIdx((i) => Math.max(i - 1, 0));
             } else if (e.key === 'Enter' && actual) {
               e.preventDefault();
               elegir(actual);
+            } else if (e.key === 'Enter' && enCrear) {
+              e.preventDefault();
+              void crearla();
             }
           }}
         />
-        {filas.length === 0 ? (
-          <EmptyState compact icon="search" title={t('quickOpen.empty')} />
+        {filas.length === 0 && !crear ? (
+          remoto === 'listo' ? (
+            <EmptyState compact icon="search" title={t('quickOpen.empty')} />
+          ) : null
         ) : (
           <ul
             id="notes-ir-a-lista"
@@ -185,7 +281,8 @@ export function AbrirRapido({
             class="border-border max-h-[50dvh] overflow-y-auto rounded-md border p-1"
           >
             {filas.map((o, i) => {
-              const grupo = i === 0 || filas[i - 1]?.tipo !== o.tipo;
+              const antes = filas[i - 1];
+              const grupo = !(o.reciente ? antes : !antes?.reciente && antes?.tipo === o.tipo);
               return (
                 <li
                   key={`${o.tipo}-${o.id}`}
@@ -195,7 +292,13 @@ export function AbrirRapido({
                 >
                   {grupo ? (
                     <span class="sytue-meta block px-2 pt-1.5 pb-0.5" aria-hidden="true">
-                      {t(o.tipo === 'cuaderno' ? 'quickOpen.notebooks' : 'quickOpen.notes')}
+                      {t(
+                        o.reciente
+                          ? 'quickOpen.recent'
+                          : o.tipo === 'cuaderno'
+                            ? 'quickOpen.notebooks'
+                            : 'quickOpen.notes',
+                      )}
                     </span>
                   ) : null}
                   <button
@@ -210,7 +313,7 @@ export function AbrirRapido({
                   >
                     <Glyph
                       name={o.tipo === 'cuaderno' ? 'notebook' : 'note'}
-                      size={15}
+                      size={18}
                       class="text-text-muted shrink-0"
                     />
                     <span class="min-w-0 flex-1 truncate">
@@ -223,8 +326,36 @@ export function AbrirRapido({
                 </li>
               );
             })}
+            {crear ? (
+              <li id="notes-ir-a-crear" role="option" aria-selected={enCrear}>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={creando}
+                  onMouseEnter={() => setIdx(filas.length)}
+                  onClick={() => void crearla()}
+                  class={cx(
+                    'text-text flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]',
+                    enCrear ? 'bg-selected' : 'hover:bg-bg-subtle',
+                  )}
+                >
+                  <Icon name="plus" size={18} class="text-text-muted shrink-0" />
+                  <span class="min-w-0 flex-1 truncate">
+                    {t('quickOpen.create', { name: titulo })}
+                  </span>
+                  <span class="sytue-meta max-w-[40%] shrink-0 truncate">{crearEn}</span>
+                </button>
+              </li>
+            ) : null}
           </ul>
         )}
+        <p role="status" class="sytue-meta px-1 empty:sr-only">
+          {remoto === 'buscando'
+            ? t('search.searching')
+            : remoto === 'fallo'
+              ? t('search.failed')
+              : ''}
+        </p>
         <p class="sytue-meta px-1">{t('quickOpen.hint')}</p>
       </div>
     </Modal>

@@ -21,7 +21,7 @@
 //     sabe pintar y no puede romper, y además leerlo y volverlo a escribir da el mismo
 //     árbol. Si no, se lee —con lo que no se sabe pintar dicho, no escondido— y no se toca.
 //     La excepción es un puñado de propiedades de presentación que trae un .docx importado
-//     (bordes y anchos de celda, espaciado entre letras…): se dejan sin pintar, ninguna
+//     (bordes y anchos de celda, «Primera en mayúscula»…): se dejan sin pintar, ninguna
 //     edición las toca y la web las sigue pintando ([Documento.Ignorado]).
 package rico
 
@@ -177,7 +177,7 @@ func (d *Documento) NoEntendido() []string { return slices.Clone(d.motivos) }
 
 // Ignorado lista, ordenado, lo que el documento lleva y aquí no se pinta pero tampoco impide
 // editarlo: el formato de presentación que trae un .docx importado (los bordes, el relleno y el
-// ancho de una celda, el espaciado entre letras…). Vive en el atributo `style` de un nodo que
+// ancho de una celda, un borde que no se sabe leer…). Vive en el atributo `style` de un nodo que
 // la edición no reescribe, así que vuelve al servidor tal cual y la web lo sigue pintando.
 func (d *Documento) Ignorado() []string { return slices.Clone(d.ignorados) }
 
@@ -191,7 +191,7 @@ const ignorado = "~"
 var ignorables = map[string]bool{
 	"width": true, "padding": true, "padding-top": true, "padding-right": true, "padding-bottom": true,
 	"padding-left": true, "border": true, "border-top": true, "border-right": true, "border-bottom": true,
-	"border-left": true, "letter-spacing": true, "font-variant": true, "text-transform": true,
+	"border-left": true, "border-width": true, "border-style": true, "border-color": true, "border-image": true, "letter-spacing": true, "font-variant": true, "text-transform": true,
 	"vertical-align": true, "display": true, "table-layout": true, "margin-left": true, "margin-right": true, "float": true,
 }
 
@@ -314,7 +314,10 @@ var (
 		atom.Div: {"data-marco"},
 		// Lo que escribe «Referencias»: los ids de los títulos que enlaza el índice, sus
 		// entradas con su nivel, el marcador de una nota al pie y la nota.
-		atom.H1: {"id"}, atom.H2: {"id"}, atom.H3: {"id"}, atom.Nav: {"data-toc"},
+		// Un párrafo o una cita con id son un marcador (marcadores.go).
+		atom.H1: {"id"}, atom.H2: {"id"}, atom.H3: {"id"}, atom.H4: {"id"}, atom.H5: {"id"}, atom.H6: {"id"},
+		atom.P: {"id"}, atom.Blockquote: {"id"}, atom.Nav: {"data-toc"},
+		atom.Ol: {"start"},
 		// La lista de casillas (canvas/casillas.ts): la marca de la lista y el estado de cada elemento.
 		atom.Ul: {"data-checklist"},
 		atom.Li: {"data-level", "id", "value", "data-index-term", "data-index-sub", "data-checked"}, atom.Sup: {"data-footnote-ref", "data-endnote-ref", "data-note-class", "id"},
@@ -472,6 +475,27 @@ func estiloFijo(n *html.Node, v string) bool {
 	return false
 }
 
+// entenderEstilo apunta las propiedades del `style` de `n` que no se pintan.
+func entenderEstilo(n *html.Node, estilo string, bloque bool, motivos map[string]bool) {
+	prueba := estiloBase // con tamaño: `1.5em` de nada no es un tamaño
+	sin := prueba.declarar(estilo, bloque)
+	if llevaCaja[n.DataAtom] { // el borde y el relleno de un párrafo los lee su caja
+		sin = append(slices.DeleteFunc(sin, deCaja), prueba.Caja.leer(estilo, prueba.Tamano)...)
+	}
+	for _, prop := range sin {
+		if prop == "background" && esCelda(n) {
+			if _, ok := fondoAbreviado(n); ok {
+				continue // el fondo de una celda importada: se pinta y se cambia
+			}
+		}
+		if ignorables[prop] || n.DataAtom == atom.Table && deTablaImportada(n, prop) {
+			motivos[ignorado+"style: "+prop] = true
+		} else {
+			motivos["style: "+prop] = true
+		}
+	}
+}
+
 func entenderAtributo(n *html.Node, a html.Attribute, bloque bool, motivos map[string]bool) {
 	if a.Namespace == "" && atributoFijo(n, a) {
 		return
@@ -482,14 +506,7 @@ func entenderAtributo(n *html.Node, a html.Attribute, bloque bool, motivos map[s
 			motivos["style: --sytue-track"] = true
 		}
 	case a.Namespace == "" && a.Key == "style" && n.DataAtom != atom.Br && n.DataAtom != atom.Hr:
-		prueba := estiloBase // con tamaño: `1.5em` de nada no es un tamaño
-		for _, prop := range prueba.declarar(a.Val, bloque) {
-			if ignorables[prop] {
-				motivos[ignorado+"style: "+prop] = true
-			} else {
-				motivos["style: "+prop] = true
-			}
-		}
+		entenderEstilo(n, a.Val, bloque, motivos)
 	case a.Namespace == "" && a.Key == "color" && n.DataAtom == atom.Font:
 		if _, ok := colorCSS(a.Val); !ok {
 			motivos["font[color]"] = true

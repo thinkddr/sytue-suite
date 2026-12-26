@@ -5,7 +5,8 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
-import { mascaraScrollX, useScrollRestante } from '../lib/scrollX.js';
+import { mascaraScrollX, revelarEnTira, useScrollRestante } from '../lib/scrollX.js';
+import { FlechasTira } from './FlechasTira.js';
 
 export interface TabItem {
   id: string;
@@ -67,13 +68,7 @@ export function Tabs({
     montadaRef.current = true;
     // Al montar se corre solo la TIRA, que no mueve la página: la pestaña que llega
     // elegida —por `defaultTab` o por el `#hash`— no se queda escondida al otro lado.
-    const el = tiraRef.current;
-    if (!el || !pestana || el.scrollWidth <= el.clientWidth) return;
-    const caja = el.getBoundingClientRect();
-    const p = pestana.getBoundingClientRect();
-    if (p.left < caja.left || p.right > caja.right) {
-      el.scrollLeft += p.left - caja.left - (caja.width - p.width) / 2;
-    }
+    if (tiraRef.current && pestana) revelarEnTira(tiraRef.current, pestana);
   }, [active, baseId, tiraRef]);
 
   const onKeyDown = (e: KeyboardEvent, index: number) => {
@@ -107,54 +102,58 @@ export function Tabs({
           recortar.
 
           `scroll-px-8`: la pestaña que se elige no se queda pegada al canto, debajo
-          del difuminado (24 px), sino 32 px antes, y la siguiente asoma. Con ratón, la
-          tira entera se alcanza así, a clics, sin rueda horizontal. */}
-      <div
-        ref={tiraRef}
-        role="tablist"
-        aria-label={label}
-        data-scroll-x
-        class={cx(
-          'border-border marco:gap-2 marco:border-b-0 marco:py-1 flex scroll-px-8 gap-1 overflow-x-auto border-b',
-          mascaraScrollX(antes, queda),
-        )}
-        aria-orientation="horizontal"
-      >
-        {items.map((item, i) => {
-          const selected = item.id === active;
-          return (
-            <button
-              key={item.id}
-              id={`${baseId}-tab-${item.id}`}
-              role="tab"
-              type="button"
-              aria-selected={selected}
-              aria-controls={`${baseId}-panel-${item.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => setActive(item.id)}
-              onKeyDown={(e) => onKeyDown(e, i)}
-              class={cx(
-                // En Carril conserva la pestaña subrayada clásica; en estilos modernized
-                // (Marco en escritorio y móvil) es una ficha con la esquina de un control:
-                // fue una píldora hasta el 2026-12-20 (docs/design.md §4.3).
-                'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-base font-medium whitespace-nowrap pointer-coarse:min-h-[max(44px,2.75rem)]',
-                'marco:rounded-control marco:border marco:px-3 marco:py-1.5 marco:text-sm',
-                // `sytue-focus-ring-inner` es exactamente este box-shadow (styles.css
-                // §focus): se escribía a mano aquí, en el componente canónico de
-                // pestañas, que es justo desde donde se copia al resto.
-                'sytue-focus-ring-inner transition-colors duration-150',
-                // La activa con el subrayado de «estás aquí» en Carril y la ficha
-                // destacada en estilos modernized.
-                selected
-                  ? 'text-text border-indicator marco:bg-selected marco:border-border-strong marco:font-semibold'
-                  : 'text-text-muted hover:border-border-strong hover:text-text marco:bg-surface-raised marco:border-border-subtle marco:hover:border-border-strong marco:hover:bg-bg-subtle border-transparent',
-              )}
-            >
-              {item.icon}
-              {item.label}
-            </button>
-          );
-        })}
+          del difuminado (24 px), sino 32 px antes, y la siguiente asoma. Con ratón,
+          además, la flecha de cada lado que esconde algo (`FlechasTira`) la corre: el
+          difuminado solo dice que sigue, no cómo llegar sin rueda horizontal. */}
+      <div class="relative">
+        <div
+          ref={tiraRef}
+          role="tablist"
+          aria-label={label}
+          data-scroll-x
+          class={cx(
+            'border-border marco:gap-2 marco:border-b-0 marco:py-1 flex scroll-px-8 gap-1 overflow-x-auto border-b',
+            mascaraScrollX(antes, queda),
+          )}
+          aria-orientation="horizontal"
+        >
+          {items.map((item, i) => {
+            const selected = item.id === active;
+            return (
+              <button
+                key={item.id}
+                id={`${baseId}-tab-${item.id}`}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                aria-controls={`${baseId}-panel-${item.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActive(item.id)}
+                onKeyDown={(e) => onKeyDown(e, i)}
+                class={cx(
+                  // En Carril conserva la pestaña subrayada clásica; en estilos modernized
+                  // (Marco en escritorio y móvil) es una ficha con la esquina de un control:
+                  // fue una píldora hasta el 2026-12-20 (docs/design.md §4.3).
+                  'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-base font-medium whitespace-nowrap pointer-coarse:min-h-[max(44px,2.75rem)]',
+                  'marco:rounded-control marco:border marco:px-3 marco:py-1.5 marco:text-sm',
+                  // `sytue-focus-ring-inner` es exactamente este box-shadow (styles.css
+                  // §focus): se escribía a mano aquí, en el componente canónico de
+                  // pestañas, que es justo desde donde se copia al resto.
+                  'sytue-focus-ring-inner transition-colors duration-150',
+                  // La activa con el subrayado de «estás aquí» en Carril y la ficha
+                  // destacada en estilos modernized.
+                  selected
+                    ? 'text-text border-indicator marco:bg-selected marco:border-border-strong marco:font-semibold'
+                    : 'text-text-muted hover:border-border-strong hover:text-text marco:bg-surface-raised marco:border-border-subtle marco:hover:border-border-strong marco:hover:bg-bg-subtle border-transparent',
+                )}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+        <FlechasTira tira={tiraRef} antes={antes} queda={queda} />
       </div>
       {items.map((item) => (
         <div

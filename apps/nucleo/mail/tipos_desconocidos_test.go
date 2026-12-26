@@ -85,12 +85,12 @@ func TestUnaIntencionDeTipoDesconocidoSeQuedaEnElDiario(t *testing.T) {
 	}
 }
 
-// Guardián: tolerar un tipo desconocido no es tolerar una cabecera rota. Lo que no
-// se sabe qué es sigue fallando cerrado, y no se confunde con un tipo nuevo.
+// Guardián: tolerar un tipo desconocido no es tolerar una cabecera rota. Lo que no se sabe
+// qué es no se confunde con un tipo nuevo: se aparta y se dice, y el resto abre.
 //
 // VISTO EN ROJO (2026-12-07): quitando la comprobación de storage.Identifier, el
-// tipo «a/b» y el vacío salían como errTipoDesconocido y Messages los saltaba.
-func TestUnaCabeceraMalFormadaSigueFallando(t *testing.T) {
+// tipo «a/b» y el vacío salían como errTipoDesconocido y Messages los saltaba sin decirlo.
+func TestUnaCabeceraMalFormadaSeApartaYSeDice(t *testing.T) {
 	version := func(object string, h header) storage.ObjectVersion {
 		raw, _ := json.Marshal(h)
 		return storage.ObjectVersion{ObjectID: object, Commit: storage.ObjectCommit{Metadata: raw}}
@@ -114,8 +114,12 @@ func TestUnaCabeceraMalFormadaSigueFallando(t *testing.T) {
 
 	f := setupDrafts(t)
 	f.crypto.seed(t, "a/b", "x", map[string]any{})
-	if _, _, err := f.repo.Messages(t.Context(), "inbox", "", 20); !errors.Is(err, ErrRecord) {
-		t.Fatal("una cabecera mal formada en el catálogo no cerró el listado:", err)
+	f.crypto.seed(t, "ajustes", "x", map[string]any{}) // de una versión más nueva: no se cuenta
+	if _, _, err := f.repo.Messages(t.Context(), "inbox", "", 20); err != nil {
+		t.Fatal("una cabecera mal formada cierra el listado:", err)
+	}
+	if n, err := f.repo.Ilegibles(t.Context()); err != nil || n != 1 {
+		t.Fatal("no se dice que hay algo que no se puede leer:", n, err)
 	}
 }
 

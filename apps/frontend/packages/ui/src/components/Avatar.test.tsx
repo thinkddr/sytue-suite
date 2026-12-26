@@ -32,8 +32,16 @@ function mount(children: VNode): HTMLElement {
   return host;
 }
 
-/** Preact re-renderiza en el siguiente tick, no dentro del propio evento. */
-const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
+/**
+ * Preact re-renderiza en el siguiente tick, no dentro del propio evento, y sus efectos esperan
+ * además al siguiente cuadro. Se espera a que pase, no un rato fijo: 20 ms no bastaban en el CI.
+ */
+const hasta = async (listo: () => boolean): Promise<void> => {
+  for (let i = 0; i < 200 && !listo(); i++) await new Promise((r) => setTimeout(r, 10));
+};
+
+/** Un booleano, y no el nodo: al fallar, `expect(nodo)` vuelca el DOM entero (300 MB de registro). */
+const hayFoto = (host: HTMLElement): boolean => host.querySelector('img') !== null;
 
 /** Las iniciales que se ven: van en `data-iniciales` y las pinta el `::before`. */
 const iniciales = (host: HTMLElement): string | null =>
@@ -56,12 +64,12 @@ test('las iniciales no son texto del DOM y la persona se anuncia por su nombre',
 
 test('una foto que no carga cae a las iniciales, no deja un cuadro vacío', async () => {
   const host = mount(<Avatar name="Daniel Delgado" src="https://x.invalido/f.jpg" size="sm" />);
-  expect(host.querySelector('img')).not.toBeNull();
+  expect(hayFoto(host)).toBe(true);
 
   host.querySelector('img')!.dispatchEvent(new Event('error'));
-  await tick();
+  await hasta(() => !hayFoto(host));
 
-  expect(host.querySelector('img')).toBeNull();
+  expect(hayFoto(host)).toBe(false);
   expect(iniciales(host)).toBe('DD');
 });
 
@@ -73,8 +81,8 @@ test('una foto que ya falló antes de montar también cae a las iniciales', asyn
   yaFallo = true;
   try {
     const host = mount(<Avatar name="Daniel Delgado" src="https://x.invalido/g.jpg" size="sm" />);
-    await tick();
-    expect(host.querySelector('img')).toBeNull();
+    await hasta(() => !hayFoto(host));
+    expect(hayFoto(host)).toBe(false);
     expect(iniciales(host)).toBe('DD');
   } finally {
     yaFallo = false;
@@ -84,11 +92,11 @@ test('una foto que ya falló antes de montar también cae a las iniciales', asyn
 test('cambiar de foto vuelve a intentarlo: el fallo es de UNA url, no del avatar', async () => {
   const host = mount(<Avatar name="Ana Soto" src="https://x.invalido/1.jpg" size="sm" />);
   host.querySelector('img')!.dispatchEvent(new Event('error'));
-  await tick();
+  await hasta(() => iniciales(host) !== null);
   expect(iniciales(host)).toBe('AS');
 
   render(<Avatar name="Ana Soto" src="https://x.valido/2.jpg" size="sm" />, host);
-  await tick();
+  await hasta(() => hayFoto(host));
   expect(host.querySelector('img')?.getAttribute('src')).toBe('https://x.valido/2.jpg');
 });
 

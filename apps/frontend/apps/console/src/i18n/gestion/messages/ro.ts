@@ -14,7 +14,7 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.acceso.ver': 'Afișează',
   'gestion.acceso.error': 'Accesul efectiv nu a putut fi încărcat.',
   'gestion.acceso.ayuda':
-    'Calculat de Sytue ID cu aceeași regulă pe care o aplică la autorizare. Fiecare permisiune arată de unde provine; dacă elimini acea sursă, verifică-le și pe celelalte de aici.',
+    'Calculat de Sytue ID cu aceeași regulă pe care o aplică la autorizare. Fiecare permisiune arată de unde provine; dacă eliminați acea sursă, verificați-le și pe celelalte de aici.',
   'gestion.acceso.sinPermisos': 'Nicio permisiune de administrare.',
   'gestion.acceso.fuente.integrado': 'Rol integrat: {role}',
   'gestion.acceso.fuente.rol': 'Rol: {name}',
@@ -33,22 +33,22 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.sesiones.mfa': 'Al doilea factor',
   'gestion.sesiones.sinMfa': 'Doar parolă',
   'gestion.sesiones.total': 'Sesiuni deschise: {count}',
-  'gestion.bajas.titulo': 'Conturi închise pe care încă le poți restaura',
+  'gestion.bajas.titulo': 'Conturi închise pe care încă le puteți restaura',
   'gestion.bajas.ayuda':
-    'Un cont închis își păstrează datele {days} zile. Restaurarea îl readuce suspendat: reactivează-l în director pentru a-i reda accesul.',
+    'Un cont închis își păstrează datele {days} zile. Restaurarea îl readuce suspendat: reactivați-l în director pentru a-i reda accesul.',
   'gestion.bajas.cerrada': 'închis la {when}',
   'gestion.bajas.motivo': 'motiv: {reason}',
   'gestion.bajas.quedan': 'Zile rămase: {count}',
   'gestion.bajas.restaurar': 'Restaurează',
-  'gestion.bajas.confirmarTitulo': 'Restaurezi {name}?',
+  'gestion.bajas.confirmarTitulo': 'Restaurați {name}?',
   'gestion.bajas.confirmar':
-    'Contul revine suspendat, cu datele sale. Nimeni nu se poate conecta cu el până nu îl reactivezi.',
+    'Contul revine suspendat, cu datele sale. Nimeni nu se poate conecta cu el până nu îl reactivați.',
   'gestion.bajas.restaurada': '{name} restaurat',
-  'gestion.bajas.reactivar': 'Este suspendat: reactivează-l în director pentru a-i reda accesul.',
+  'gestion.bajas.reactivar': 'Este suspendat: reactivați-l în director pentru a-i reda accesul.',
   'gestion.bajas.fallo': 'Contul nu a putut fi restaurat',
   'gestion.retenidas.titulo': 'Aplicații reținute ale persoanelor care au plecat',
   'gestion.retenidas.ayuda':
-    'Când cineva a mutat o aplicație în seiful său privat, copia de pe server a datelor sale din ea a fost înghețată. Dacă persoana nu mai este aici ca s-o elibereze, o poți readuce la datele de pe server. Mail nu se eliberează niciodată de aici.',
+    'Când cineva a mutat o aplicație în seiful său privat, copia de pe server a datelor sale din ea a fost înghețată. Dacă persoana nu mai este aici ca s-o elibereze, o puteți readuce la datele de pe server. Mail nu se eliberează niciodată de aici.',
   'gestion.retenidas.personales':
     '{drive} și {hub} aparțin persoanei: pot fi eliberate aici doar când contul nu mai poate reveni.',
   'gestion.retenidas.situacion.former_member': 'Nu mai este membru',
@@ -64,7 +64,7 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.retenidas.gracia':
     'Dacă persoana revine înainte de {date}, își găsește aplicațiile așa cum le-a lăsat. Eliberarea acum nu așteaptă acea zi și nu poate fi anulată.',
   'gestion.retenidas.soltar': 'Eliberează',
-  'gestion.retenidas.confirmarTitulo': 'Readuci aplicațiile lui {name} la datele de pe server?',
+  'gestion.retenidas.confirmarTitulo': 'Readuceți aplicațiile lui {name} la datele de pe server?',
   'gestion.retenidas.confirmar':
     'Revin la datele de pe server așa cum erau la înghețare: {products}. Persoana este anunțată dacă contul său este încă deschis și aparține altei organizații.',
   'gestion.retenidas.entiendo': 'Înțeleg că se pierde ce s-a scris doar în seif după înghețare',
@@ -74,13 +74,13 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.retenidas.resultado.not_releasable':
     'Nu poate fi eliberată pentru acest cont: {products}',
   'gestion.retenidas.resultado.merging':
-    'Organizația este în curs de fuzionare; nu s-a eliberat nimic. Încearcă din nou după ce se încheie: {products}',
-  'gestion.retenidas.resultado.error': 'Nu s-a putut elibera; încearcă din nou: {products}',
+    'Organizația este în curs de fuzionare; nu s-a eliberat nimic. Încercați din nou după ce se încheie: {products}',
+  'gestion.retenidas.resultado.error': 'Nu s-a putut elibera; încercați din nou: {products}',
   'gestion.retenidas.nada': 'Această persoană nu mai are nimic reținut aici',
   'gestion.retenidas.esMiembro':
     'Este din nou membru: doar această persoană își poate elibera aplicațiile',
   'gestion.retenidas.fallo':
-    'Eliberarea nu s-a terminat: verifică lista ca să vezi ce rămâne reținut.',
+    'Eliberarea nu s-a terminat: verificați lista ca să vedeți ce rămâne reținut.',
   'gestion.directorio.exportar': 'Exportă CSV',
   'gestion.dispositivos.buscar': 'Caută persoană, dispozitiv sau IP',
   'gestion.dispositivos.confianza': 'Filtrează după încredere',
@@ -109,15 +109,16 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.lote.fallos': 'Neaplicat pentru',
   'gestion.lote.cerrar': 'Închide',
   'gestion.lote.codigo.not_found': 'nu este în această organizație',
-  'gestion.lote.codigo.self': 'ești chiar tu',
+  'gestion.lote.codigo.self': 'este chiar contul dumneavoastră',
   'gestion.lote.codigo.forbidden':
     'un cont cu rol de proprietate se modifică doar cu drepturi de proprietate',
   'gestion.lote.codigo.deleted': 'contul este închis',
   'gestion.lote.codigo.last_owner': 'ultimul proprietar al organizației',
   'gestion.lote.codigo.last_admin': 'ultimul administrator al organizației',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
-    'Rooms nu a confirmat; nu s-a schimbat nimic, încearcă din nou când Rooms revine',
-  'gestion.lote.codigo.error': 'eroare neașteptată; încearcă din nou',
+    'Rooms nu a confirmat; nu s-a schimbat nimic, încercați din nou când Rooms revine',
+  'gestion.lote.codigo.platform_blocked': 'Sytue a blocat acest cont; numai Sytue îl poate debloca',
+  'gestion.lote.codigo.error': 'eroare neașteptată; încercați din nou',
   'gestion.lote.seleccionarVisibles': 'Selectează toate cele vizibile ({count})',
   'gestion.lote.recortado':
     'O acțiune în masă cuprinde cel mult {max} persoane: au fost selectate primele {max} vizibile.',

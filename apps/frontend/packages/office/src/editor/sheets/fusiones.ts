@@ -90,7 +90,7 @@ export function fusionARango(f: Fusion): string {
   return `${numToCol(f.c1)}${f.r1 + 1}:${numToCol(f.c2)}${f.r2 + 1}`;
 }
 
-const tocan = (a: Fusion, b: Fusion): boolean =>
+export const tocan = (a: Fusion, b: Fusion): boolean =>
   a.c1 <= b.c2 && a.c2 >= b.c1 && a.r1 <= b.r2 && a.r2 >= b.r1;
 
 /**

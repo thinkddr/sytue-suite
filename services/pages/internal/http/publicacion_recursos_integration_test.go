@@ -96,7 +96,10 @@ func TestPublicacionInicialConRecursosReales(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	datos := h.construirDatosRender(ctx, site)
+	datos, err := h.construirDatosRender(ctx, site)
+	if err != nil {
+		t.Fatal(err)
+	}
 	token := "0123456789abcdef0123456789abcdef"
 	render := func(base string, vista bool) []publicar.FicheroSalida {
 		t.Helper()

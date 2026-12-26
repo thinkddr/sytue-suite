@@ -536,7 +536,7 @@ func (c *capa) avisos() *PilaAvisos {
 func (r *capaRenderer) Destroy() {}
 
 func (r *capaRenderer) Layout(t fyne.Size) {
-	r.c.fondo.Resize(t)
+	r.colocarVelo(t)
 	pos, tam := r.c.coloca(t)
 	r.c.panel.Resize(tam)
 	r.c.panel.Move(pos)
@@ -547,10 +547,15 @@ func (r *capaRenderer) Layout(t fyne.Size) {
 		// Del borde de abajo del panel al de la pantalla, mientras no esté entrando.
 		hasta := t.Height
 		if l := lienzoDe(r.c); l != nil {
-			hasta = max(hasta, l.Size().Height-r.c.Position().Y)
+			_, total := areaDelLienzo(l)
+			hasta = max(hasta, total.Height-r.c.Position().Y)
 		}
-		f.Move(fyne.NewPos(pos.X, pos.Y+tam.Height))
-		f.Resize(fyne.NewSize(tam.Width, max(hasta-pos.Y-tam.Height, 0)))
+		y := pos.Y + tam.Height
+		if hasta > y {
+			y -= tema.Borde // el borde de abajo de la hoja quedaría de raya a media altura
+		}
+		f.Move(fyne.NewPos(pos.X, y))
+		f.Resize(fyne.NewSize(tam.Width, max(hasta-y, 0)))
 		if r.c.fundido.objeto() != nil {
 			f.Hide()
 		} else {
@@ -560,6 +565,19 @@ func (r *capaRenderer) Layout(t fyne.Size) {
 	if p := r.c.avisos(); p != nil {
 		p.colocar(t)
 	}
+}
+
+// colocarVelo oscurece la pantalla entera, también bajo la barra de estado y la de inicio:
+// la capa vive en `InteractiveArea`, y sin esto ahí quedaban dos tiras sin velo.
+func (r *capaRenderer) colocarVelo(t fyne.Size) {
+	desde, tam := fyne.Position{}, t
+	if l := lienzoDe(r.c); l != nil && EsTactil() {
+		// La del driver y no la de la capa: al girar, la mide antes de moverla.
+		segura, total := areaDelLienzo(l)
+		desde, tam = fyne.Position{}.Subtract(segura), total.Max(t)
+	}
+	r.c.fondo.Move(desde)
+	r.c.fondo.Resize(tam)
 }
 
 func (r *capaRenderer) Refresh() {
@@ -597,6 +615,11 @@ func ocultar(c fyne.Canvas, cp *capa, previo fyne.Focusable) {
 	}
 	c.Overlays().Remove(cp)
 	enfocar(c, previo)
+	trasQuitarla(c)
+}
+
+// trasQuitarla pone al día lo que depende de qué capa hay encima.
+func trasQuitarla(c fyne.Canvas) {
 	sincronizarExclusionMenuMovil(c)
 	if p := pilaDe(c); p != nil {
 		p.refrescar() // los avisos vuelven a la pila, o a la capa de debajo

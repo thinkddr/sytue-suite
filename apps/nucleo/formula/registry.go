@@ -34,29 +34,80 @@ type Arg struct {
 	n   *nodo
 	env *entorno
 
-	sv         Value
-	mv         Matrix
-	ref        *RefRange
-	svOK, mvOK bool
-	refOK      bool
+	mv      Matrix // entera: lo que pide quien lee una matriz
+	uv      Matrix // para quien pide un solo valor
+	limpia  Matrix // mv con las vacías como texto vacío
+	ref     *RefRange
+	mvOK    bool
+	uvOK    bool
+	limpOK  bool
+	refOK   bool
+	elevado bool // se le pidió un valor y son varios: ver llamar
 }
 
-// Value da el argumento como escalar: un rango 1×1 colapsa a su valor y uno de varias
-// celdas da #VALUE!. Memorizado.
-func (a *Arg) Value() Value {
-	if !a.svOK {
-		a.sv, a.svOK = collapse(a.e.evalNodeMatrix(a.n, a.env)), true
+// Value da el argumento como escalar: un rango 1×1 colapsa a su valor. Con uno de varias
+// celdas, la función se llama una vez por elemento (llamar). Memorizado.
+func (a *Arg) Value() Value { return sinVacia(a.valor()) }
+
+// valor es Value distinguiendo la celda vacía, que es Vacia y no un texto vacío. Lo usan las
+// funciones que devuelven lo que leen (IF, INDEX, SORT).
+func (a *Arg) valor() Value {
+	if !a.uvOK {
+		if a.env.matricial || !llevaEje(a.n) {
+			a.uv, a.uvOK = a.cruda(), true
+		} else {
+			a.uv, a.uvOK = a.e.evalNodeMatrix(a.n, a.env), true
+		}
 	}
-	return a.sv
+	if f, c := dims(a.uv); f > 1 || c > 1 {
+		a.elevado = true
+	}
+	return collapse(a.uv)
 }
 
-// Matrix da el argumento como matriz; un escalar se envuelve en 1×1. Memorizado aparte
-// de Value, como en el original: pedir los dos evalúa dos veces.
+// Matrix da el argumento como matriz; un escalar se envuelve en 1×1. Memorizado.
 func (a *Arg) Matrix() Matrix {
-	if !a.mvOK {
-		a.mv, a.mvOK = a.e.evalNodeMatrix(a.n, a.env), true
+	if !a.limpOK {
+		a.limpia, a.limpOK = sinVacias(a.cruda()), true
+	}
+	return a.limpia
+}
+
+// cruda es Matrix con las celdas vacías como Vacia.
+func (a *Arg) cruda() Matrix {
+	if a.mvOK {
+		return a.mv
+	}
+	// Una llamada que devuelve una referencia se evalúa una vez: con RANDBETWEEN dentro de
+	// OFFSET, el rango que se mide y el que se lee tienen que ser el mismo.
+	rr := a.ref
+	if a.n.clase == nCall && referenciales(a.n.str) != nil {
+		rr = a.Ref()
+	}
+	if a.mvOK {
+		return a.mv // no era un rango, sino un error
+	}
+	if rr != nil {
+		a.mv = a.e.resolveRange(*rr)
+	} else {
+		a.mv = a.e.evalNodeMatrix(a.n, a.env.enMatriz())
+	}
+	a.mvOK = true
+	if !a.uvOK && (a.env.matricial || !llevaEje(a.n)) {
+		a.uv, a.uvOK = a.mv, true
 	}
 	return a.mv
+}
+
+// suelto dice si es un solo valor que no sale de una celda. Es donde SUM, MIN o COUNT cuentan
+// un VERDADERO o un texto numérico; en un rango o en una matriz los ignoran, y por eso
+// `MIN(IF(A1:A9="Ana",B1:B9))` no ve los FALSO de quien no es Ana.
+func (a *Arg) suelto() bool {
+	if a.Ref() != nil {
+		return false
+	}
+	f, c := dims(a.Matrix())
+	return f == 1 && c == 1
 }
 
 // Literal dice si el argumento es un VALOR escrito en la fórmula —un texto entre comillas o
@@ -79,8 +130,8 @@ func numeroDeLiteral(s string) (float64, Error) {
 	return CoerceNumber(s)
 }
 
-// Ref da el rango si el argumento es una referencia LITERAL (A1, A1:B2, Hoja1!A1 o una
-// tabla que resuelve), y nil si no.
+// Ref da el rango si el argumento es una referencia —escrita, un nombre que lo es, o lo que
+// devuelven OFFSET, INDIRECT, INDEX, IF y CHOOSE—, y nil si es un valor.
 func (a *Arg) Ref() *RefRange {
 	if a.refOK {
 		return a.ref
@@ -89,26 +140,21 @@ func (a *Arg) Ref() *RefRange {
 	if a.n == nil {
 		return nil
 	}
-	switch a.n.clase {
-	case nRef:
-		rr := toRefRange(a.n.a, a.env.hoja)
-		a.ref = &rr
-	case nRange:
-		rr := a.e.rangeToRefRange(a.n, a.env.hoja)
-		a.ref = &rr
-	case nStructured:
-		if rr, err := a.e.resolveTableRef(a.n, Here{a.env.hoja, a.env.col, a.env.fila}); err == "" {
-			a.ref = rr
-		}
-	default: // el argumento no es una referencia: se queda en nil
+	rr, err := a.e.evalRef(a.n, a.env)
+	if err != "" {
+		a.mv, a.mvOK = uno(err), true
+		a.uv, a.uvOK = a.mv, true
+		return nil
 	}
-	return a.ref
+	a.ref = rr
+	return rr
 }
 
-// scalarArg envuelve un valor ya calculado (para difundir una función celda a celda).
-func scalarArg(v Value) *Arg {
-	return &Arg{sv: v, svOK: true, mv: Matrix{{v}}, mvOK: true, refOK: true}
-}
+// Omitido dice si falta entre dos separadores: `OFFSET(A1,1,0,,2)`.
+func (a *Arg) Omitido() bool { return a.n != nil && a.n.clase == nVacio }
+
+// Areas son las que tiene la referencia: dos en `(A1:A3,C1)` (AREAS).
+func (a *Arg) Areas() int { return areasDe(a.n) }
 
 // FnCtx es el contexto que el motor pasa a cada función.
 type FnCtx struct {
@@ -125,8 +171,19 @@ func (c *FnCtx) Random() float64 { return c.e.rng() }
 // Resolve lee un rango como matriz de valores.
 func (c *FnCtx) Resolve(rr RefRange) Matrix { return c.e.resolveRange(rr) }
 
-// ParseRef parsea «Hoja1!A1:B2» a rango (INDIRECT); nil si no es una referencia.
-func (c *FnCtx) ParseRef(text string) *RefRange { return c.e.parseRefText(text, c.Here.Sheet) }
+// ParseRef es el rango que nombra un texto —«A1:B2», «Hoja1!A:A», un nombre definido,
+// `Tabla[Col]`— (INDIRECT); nil si no es una referencia.
+func (c *FnCtx) ParseRef(text string) *RefRange {
+	n, err := parseFormula(text)
+	if err != nil || n.clase == nCall { // INDIRECT no ejecuta fórmulas
+		return nil
+	}
+	rr, fallo := c.e.evalRef(n, &entorno{hoja: c.Here.Sheet, col: c.Here.Col, fila: c.Here.Row, ctx: c})
+	if fallo != "" {
+		return nil
+	}
+	return rr
+}
 
 // IsFormula dice si la celda superior izquierda del rango es una fórmula.
 func (c *FnCtx) IsFormula(rr RefRange) bool {

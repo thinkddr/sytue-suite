@@ -35,6 +35,17 @@ type PDFFirmaOpciones struct {
 	Pagina   int        `json:"Pagina,omitempty"`
 	Rect     [4]float64 `json:"Rect"`
 	Bloquear bool       `json:"Bloquear,omitempty"`
+	// Campo firma dentro de un campo de firma vacío del documento: su página y su
+	// recuadro mandan sobre los de arriba.
+	Campo string `json:"Campo,omitempty"`
+	// TodasLasPaginas la pone en las de Paginas («1-3,7», «:pares»; vacío, todas): firma en la
+	// primera y repite su dibujo en las demás.
+	TodasLasPaginas bool   `json:"TodasLasPaginas,omitempty"`
+	Paginas         string `json:"Paginas,omitempty"`
+	// InvalidarFirmas es el sí de la persona a una firma que rompe la certificación
+	// del documento (el 409 pdf_invalidates_signatures): se anexa igual, y la firma
+	// de certificación dice después que se cambió el documento.
+	InvalidarFirmas bool `json:"-"`
 }
 
 // PDFFirmaPreparada es la respuesta del primer paso: lo que se firma y lo que la
@@ -99,7 +110,11 @@ func (p *PDF) PrepararFirma(ctx context.Context, doc PDFFichero, clave string, o
 	for i, c := range cadena {
 		partes[i] = PDFParte{Campo: "certificado", Nombre: "certificado-" + strconv.Itoa(i) + ".der", Datos: c}
 	}
-	r, err := p.Motor(ctx, "/pdf/sign/prepare", map[string]string{"firma": string(j), "clave": clave}, partes, doc)
+	campos := map[string]string{"firma": string(j), "clave": clave}
+	if opts.InvalidarFirmas {
+		campos["invalidar_firmas"] = "1"
+	}
+	r, err := p.Motor(ctx, "/pdf/sign/prepare", campos, partes, doc)
 	if err != nil {
 		return PDFFirmaPreparada{}, err
 	}

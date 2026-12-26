@@ -457,6 +457,8 @@ interface AccessPolicyWizardProps {
   locale: Locale;
   /** Regla existente: el asistente arranca en el resumen, con todo relleno. */
   editing?: AccessPolicy | undefined;
+  /** Regla nueva que no empieza en blanco: una plantilla o la copia de otra. */
+  inicial?: { policy: AccessPolicy; paso: number } | undefined;
   groups: AdminGroup[];
   users: PickUser[];
   /** Prioridad propuesta para una regla nueva (va al final de la lista). */
@@ -470,6 +472,7 @@ export default function AccessPolicyWizard({
   t,
   locale,
   editing,
+  inicial,
   groups,
   users,
   nextPriority,
@@ -479,11 +482,15 @@ export default function AccessPolicyWizard({
 }: AccessPolicyWizardProps) {
   const toast = useToast();
   const [form, setForm] = useState<PolicyFormState>(
-    editing ? formFromPolicy(editing) : emptyForm(nextPriority),
+    editing
+      ? formFromPolicy(editing)
+      : inicial
+        ? { ...formFromPolicy(inicial.policy), priority: nextPriority }
+        : emptyForm(nextPriority),
   );
   // En edición se entra por el resumen: todo está relleno y desde ahí se salta a lo
   // que haya que cambiar (los pasos anteriores quedan accesibles en el progreso).
-  const [step, setStep] = useState(editing ? 3 : 0);
+  const [step, setStep] = useState(editing ? 3 : (inicial?.paso ?? 0));
   const [busy, setBusy] = useState(false);
   const [understood, setUnderstood] = useState(false);
 

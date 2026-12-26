@@ -7,6 +7,7 @@ import {
   buscarPaginas,
   cargaSinNovedad,
   enlaceCargarMas,
+  filtrosPedidos,
   groupBySource,
   hayMas,
   MAX_PAGINAS,
@@ -59,7 +60,11 @@ function hubFalso(fallaSi: (limit: number) => boolean = () => false) {
   const llamadas: { limit: number; offset: number }[] = [];
   return {
     llamadas,
-    search: async (_q: string, _s: undefined, page: { limit: number; offset: number }) => {
+    search: async (
+      _q: string,
+      _s: SearchResult['source'][] | undefined,
+      page: { limit: number; offset: number },
+    ) => {
       llamadas.push(page);
       if (fallaSi(page.limit)) throw new Error('hub caído');
       const ids = Array.from({ length: Math.min(page.limit, 250) }, (_, i) => `x${i}`);
@@ -145,4 +150,28 @@ test('cargaSinNovedad: una petición que falla o que no trae nada nuevo se dice'
   expect(cargaSinNovedad(b(POR_PAGINA, 1, true))).toBe(true);
   expect(cargaSinNovedad(b(POR_PAGINA + 1, 2))).toBe(false);
   expect(cargaSinNovedad(b(POR_PAGINA, 2))).toBe(true);
+});
+
+test('filtros: lo escrito a mano que no vale se ignora en vez de tumbar la página', () => {
+  const f = (q: string) => filtrosPedidos(new URLSearchParams(q));
+  expect(f('app=mail&periodo=semana')).toEqual({ app: 'mail', periodo: 'semana' });
+  // Photos existe, pero el Hub no busca en ella y contestaría 400.
+  expect(f('app=photos')).toEqual({ app: undefined, periodo: undefined });
+  expect(f('app=<script>&periodo=toString')).toEqual({ app: undefined, periodo: undefined });
+});
+
+test('filtros: llegan al Hub y sobreviven a «Cargar más»', async () => {
+  const pedido: unknown[] = [];
+  const hub = {
+    search: async (_q: string, s: SearchResult['source'][] | undefined, p: { from?: Date }) => {
+      pedido.push(s, p.from instanceof Date);
+      return pagina(['a'], 1, false);
+    },
+  };
+  await buscarPaginas(hub, 'iva', 1, { app: 'mail', periodo: 'mes' });
+  await buscarPaginas(hub, 'iva', 1);
+  expect(pedido).toEqual([['mail'], true, undefined, false]);
+  const enlace = enlaceCargarMas((x) => x, 'iva', 1, 25, { app: 'mail', periodo: 'mes' });
+  expect(enlace).toContain('app=mail');
+  expect(enlace).toContain('periodo=mes');
 });

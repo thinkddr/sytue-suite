@@ -1,0 +1,18 @@
+bien
+aapt2 compile --dir <tmp>/res -o <tmp>/compiled.zip
+aapt2 link -o <tmp>/resources.apk --manifest <tmp>/AndroidManifest.xml -I /opt/sdk/platforms/android.jar --min-sdk-version 24 --target-sdk-version 36 --auto-add-overlay <tmp>/compiled.zip
+AndroidManifest.xml f920407e9ccc95b005b9c10ffcfa7ea09cdfbbc283edc881c121f46b57180129
+apk/AndroidManifest.xml 4a2b04b1f28f1c0d3f395b73ab54007531555791cd059d7c1ac4067286807c05
+apk/assets/existing.txt 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/assets/sytue-widget.json a3148d885784868b66700480dc1566a277b7aa0ff6ce923ce3afed2572bead14
+apk/classes.dex 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/lib/arm64-v8a/libSytue_Prueba.so 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/res/layout/sytue_widget.xml ff0bcb5bc91337316c8ae76bffa7e37cfb0fc7adb0bddd36b5924cf89a9ef499
+apk/res/mipmap-xxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd
+apk/res/mipmap-xxxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd
+apk/res/values/colors.xml caa937d7418fc01f6b90bc6a63ae3f2c8ca56e09cbb4cc11b6794e02908f397b
+apk/res/values/sytue_widget.xml 9e9da020ab44044480d7514caae0e95a5e29e4bce17493ca7f4c96fd70f725e6
+apk/res/values-es/sytue_widget.xml ebe6b8d23cfa1e60fdc76eaa7c2cdb3e10af975c09e34482520cfb87869feb36
+apk/res/values-fr/sytue_widget.xml d607d5ba877eebfb798633dce28999c6b3afa170c81868ea707fe5c2d872c51a
+apk/res/xml/sytue_widget_info.xml d4b1a793f4b84ea9e99425666796d9a8f23d0e6cc0a90104f5795bf8fa12558e
+apk/resources.arsc 4a106a9d5ab0bb93b5b43a631db37df385a14c174875bea35bf244e5f35eedc8

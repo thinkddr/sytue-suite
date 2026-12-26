@@ -104,7 +104,7 @@ func readCallIdentity(ctx context.Context, q pg.Querier, subject, tenant string)
 	err := q.QueryRow(ctx, `SELECT COALESCE(o.status='active' AND m.role IN ('owner','admin'),false),u.status='active',COALESCE(o.status='active' AND m.user_id IS NOT NULL,false),COALESCE(f.version,0),
  CASE WHEN o.status='active' AND m.user_id IS NOT NULL THEN ARRAY(SELECT g.name FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id AND g.org_id=o.id ORDER BY g.name) ELSE ARRAY[]::text[] END,
  CASE WHEN o.status='active' AND m.user_id IS NOT NULL THEN ARRAY[m.role::text]||ARRAY(SELECT cr.name FROM user_custom_roles ur JOIN custom_roles cr ON cr.id=ur.role_id AND cr.org_id=ur.org_id WHERE ur.user_id=u.id AND ur.org_id=o.id ORDER BY cr.name) ELSE ARRAY[]::text[] END
- FROM users u LEFT JOIN organizations o ON o.slug=$2 LEFT JOIN memberships m ON m.org_id=o.id AND m.user_id=u.id
+ FROM users u LEFT JOIN organizations o ON o.slug=$2 LEFT JOIN memberships m ON m.org_id=o.id AND m.user_id=u.id AND m.suspended_at IS NULL
  LEFT JOIN identity_call_access_fences f ON f.subject=u.id AND f.org_slug=$2 WHERE u.id=$1`, subject, tenant).Scan(&out.OrganizationAdmin, &out.Active, &out.Member, &out.Version, &out.Groups, &out.Roles)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, callaccess.ErrUnavailable

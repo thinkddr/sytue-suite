@@ -47,9 +47,14 @@ type servicioDocs struct {
 	remotas  string
 	// copias cuenta los «Hacer una copia» que llegan (POST /documents con copy_of).
 	copias int
+	// alGuardar corre antes de atender un guardado: la prueba que quiere uno que tarde.
+	alGuardar func()
 }
 
 func (s *servicioDocs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && s.alGuardar != nil && strings.HasSuffix(r.URL.Path, "/ops") {
+		s.alGuardar()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fallo != 0 {

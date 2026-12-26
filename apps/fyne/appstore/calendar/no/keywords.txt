@@ -1,1 +1,1 @@
-CalDAV,ICS,Kalender
+CalDAV,ICS,Hendelser,påminnelser,invitasjoner

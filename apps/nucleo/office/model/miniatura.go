@@ -24,6 +24,7 @@ package model
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"image"
 	"image/color"
@@ -177,11 +178,13 @@ func miniaturaHoja(s *State) *image.RGBA {
 			}
 		}
 	}
-	for _, x := range r.xs {
-		rellenarRect(img, x, 0, 1, alto, hojaLinea)
-	}
-	for _, y := range r.ys {
-		rellenarRect(img, 0, y, ancho, 1, hojaLinea)
+	if !r.sd.HideGrid {
+		for _, x := range r.xs {
+			rellenarRect(img, x, 0, 1, alto, hojaLinea)
+		}
+		for _, y := range r.ys {
+			rellenarRect(img, 0, y, ancho, 1, hojaLinea)
+		}
 	}
 	if r.eng != nil {
 		for f := range r.ys {
@@ -223,10 +226,7 @@ func nuevaRejilla(m *sheetModel) *rejillaHoja {
 	if len(m.Sheets) == 0 {
 		return r
 	}
-	activa := m.Active
-	if activa < 0 || activa >= len(m.Sheets) {
-		activa = 0
-	}
+	activa := m.primeraVisible() // nunca una hoja oculta: la miniatura la ve cualquiera con acceso
 	e, nombres := motorDelLibro(m)
 	r.sd, r.nombre, r.eng = m.Sheets[activa], nombres[activa], e
 	return r
@@ -320,7 +320,19 @@ func miniaturaDiapositiva(s *State) *image.RGBA {
 	if c, ok := colorCSS(sl.Bg); ok {
 		fondo = c
 	}
+	if m.tintaInvertida(sl) {
+		if c, ok := colorCSS("#" + th.Bg); ok {
+			tinta = c
+		}
+	}
 	img := lienzoMiniatura(MiniaturaAncho, alto, fondo)
+	if src := fondoImagen(sl); src != "" {
+		var recorte slideCrop
+		if _, datos, ok := decodeDataURL(src); ok {
+			recorte, _ = recorteParaCubrir(datos, float64(MiniaturaAncho)/float64(alto))
+		}
+		dibujarRecorte(img, src, recorte, 1, 0, 0, MiniaturaAncho, float64(alto))
+	}
 	var cajas []slideBox
 	if m.Master != nil && !sl.HideMaster {
 		cajas = append(cajas, m.Master.Boxes...)
@@ -339,9 +351,13 @@ func dibujarCaja(img *image.RGBA, caras *pilaCaras, b slideBox, w, h float64, ti
 		return
 	}
 	k := w / diapoAncho
+	opaca := opacidadCaja(b)
+	velo := func(c color.NRGBA) color.NRGBA { return conAlfa(c, uint8(math.Round(float64(c.A)*opaca))) } //nolint:gosec // de 0 a 255
+	tinta = velo(tinta)
 	switch b.Kind {
 	case "image":
-		if !dibujarImagen(img, b.Src, x, y, cw, ch) {
+		recorte, _ := recorteCaja(b)
+		if !dibujarRecorte(img, b.Src, recorte, opaca, x, y, cw, ch) {
 			rellenarRect(img, x, y, cw, ch, slidesTintaNo)
 		}
 		return
@@ -354,16 +370,16 @@ func dibujarCaja(img *image.RGBA, caras *pilaCaras, b slideBox, w, h float64, ti
 		return
 	case "shape":
 		if c, ok := colorCSS("#" + shapeColor(b.Fill, shapeFillDefault)); ok && b.Shape != "line" {
-			rellenarForma(img, b.Shape, x, y, cw, ch, c)
+			rellenarForma(img, b.Shape, x, y, cw, ch, velo(c))
 		}
 		if c, ok := colorCSS("#" + shapeColor(b.Stroke, shapeStrokeDefault)); ok && b.Shape == "line" {
-			rellenarRect(img, x, y+ch/2, cw, math.Max(1, 2*k), c)
+			rellenarRect(img, x, y+ch/2, cw, math.Max(1, cmp.Or(grosorPropio(b.StrokeWidth), 2)*k), velo(c))
 		}
 		// El texto de una forma va centrado en vertical (anchor="ctr" en el .pptx).
-		escribirCaja(img, caras, b.HTML, x, y, cw, ch, k, tinta, true)
+		escribirCaja(img, caras, b.HTML, x, y, cw, ch, k, tinta, "forma")
 		return
 	}
-	escribirCaja(img, caras, b.HTML, x, y, cw, ch, k, tinta, false)
+	escribirCaja(img, caras, b.HTML, x, y, cw, ch, k, tinta, b.VAlign)
 }
 
 // lineaDiapo es una línea ya partida del texto de una caja.
@@ -375,7 +391,9 @@ type lineaDiapo struct {
 	alinea string
 }
 
-func escribirCaja(img *image.RGBA, caras *pilaCaras, htmlStr string, x, y, w, h, k float64, tinta color.NRGBA, centrar bool) {
+// escribirCaja pone el texto de una caja: arriba, a media altura («middle» y las formas, que
+// además lo centran a lo ancho) o abajo («bottom»).
+func escribirCaja(img *image.RGBA, caras *pilaCaras, htmlStr string, x, y, w, h, k float64, tinta color.NRGBA, valign string) {
 	if strings.TrimSpace(htmlStr) == "" {
 		return
 	}
@@ -410,7 +428,7 @@ func escribirCaja(img *image.RGBA, caras *pilaCaras, htmlStr string, x, y, w, h,
 		px := tam * k
 		for _, l := range partirLineas(cara, px, texto, w) {
 			alinea := p.align
-			if alinea == "" && centrar {
+			if alinea == "" && valign == "forma" {
 				alinea = "center" // el texto de una forma va centrado, como en el escenario
 			}
 			lineas = append(lineas, lineaDiapo{texto: l, cara: cara, tam: px, tinta: col, alinea: alinea})
@@ -421,8 +439,11 @@ func escribirCaja(img *image.RGBA, caras *pilaCaras, htmlStr string, x, y, w, h,
 		total += l.tam * 1.2
 	}
 	cy := y
-	if centrar {
+	switch valign {
+	case "middle", "forma":
 		cy = y + (h-total)/2
+	case "bottom":
+		cy = y + h - total
 	}
 	for _, l := range lineas {
 		if cy > float64(img.Bounds().Dy()) {
@@ -436,6 +457,12 @@ func escribirCaja(img *image.RGBA, caras *pilaCaras, htmlStr string, x, y, w, h,
 // dibujarImagen pinta una imagen embebida (data: URL) estirada a la caja, como el
 // escenario. Una URL externa no se descarga nunca: false y la caja sale como marcador.
 func dibujarImagen(img *image.RGBA, src string, x, y, w, h float64) bool {
+	return dibujarRecorte(img, src, slideCrop{}, 1, x, y, w, h)
+}
+
+// dibujarRecorte es dibujarImagen con lo que queda de la imagen tras su recorte y con la opacidad
+// de su caja.
+func dibujarRecorte(img *image.RGBA, src string, c slideCrop, opaca, x, y, w, h float64) bool {
 	_, datos, ok := decodeDataURL(src)
 	if !ok {
 		return false
@@ -449,7 +476,14 @@ func dibujarImagen(img *image.RGBA, src string, x, y, w, h float64) bool {
 		return false
 	}
 	dst := image.Rect(int(math.Round(x)), int(math.Round(y)), int(math.Round(x+w)), int(math.Round(y+h)))
-	draw.ApproxBiLinear.Scale(img, dst, src2, src2.Bounds(), draw.Over, nil)
+	zona := src2.Bounds()
+	an, al := float64(zona.Dx()), float64(zona.Dy())
+	zona = image.Rect(zona.Min.X+int(c.L*an), zona.Min.Y+int(c.T*al), zona.Max.X-int(c.R*an), zona.Max.Y-int(c.B*al))
+	var op *draw.Options
+	if opaca < 1 {
+		op = &draw.Options{SrcMask: image.NewUniform(color.Alpha{A: uint8(math.Round(opaca * 255))})} //nolint:gosec // de 0 a 255
+	}
+	draw.ApproxBiLinear.Scale(img, dst, src2, zona, draw.Over, op)
 	return true
 }
 

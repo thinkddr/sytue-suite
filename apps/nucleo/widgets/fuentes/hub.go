@@ -4,6 +4,7 @@
 package fuentes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -121,6 +122,10 @@ var appsDeActividad = map[string]string{
 	"rooms": "Rooms", "cast": "Cast",
 }
 
+// NombreApp es el nombre corto de la app de `producto`, el de la actividad de One; sin
+// uno, la clave.
+func NombreApp(producto string) string { return cmp.Or(appsDeActividad[producto], producto) }
+
 // actividadReciente: cada fila dice de qué app es (su nombre en la insignia y su color,
 // para que el widget le ponga su icono) y, debajo, el tamaño del fichero o el fragmento,
 // como la actividad de One (ui.DetalleHit); antes iba el tipo en crudo («file»).
@@ -139,12 +144,8 @@ func actividadReciente(c Comunes, hits []api.HubHit) []widgets.Item {
 		if h.SizeBytes != nil {
 			detalle = i18n.FormatBytes(c.idioma(), float64(*h.SizeBytes))
 		}
-		nombre, ok := appsDeActividad[h.Source]
-		if !ok {
-			nombre = h.Source
-		}
 		out = append(out, widgets.Item{
-			Title: titulo, Subtitle: detalle, Badge: nombre, Color: colorDeApp(h.Source), StartAt: cuando,
+			Title: titulo, Subtitle: detalle, Badge: NombreApp(h.Source), Color: colorDeApp(h.Source), StartAt: cuando,
 			Route: RutaActividad(),
 		})
 		if llenos(out) {

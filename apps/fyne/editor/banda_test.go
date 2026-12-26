@@ -424,3 +424,24 @@ func TestLaCintaMovilSeDesplazaConElDedoSobrePestanasYBotones(t *testing.T) {
 		t.Fatal("en modo compacto el dedo no desplaza la banda")
 	}
 }
+
+// TestElRotuloDelGrupoSeLeeEnLosDosTemas: el rótulo de un grupo de la cinta es
+// `sytue-meta-dense`, que tiñe de `text-subtle` y cambia con el tema. Fyne usaba
+// `neutral-500` en los dos: en claro casi coincide, pero en oscuro quedaba a 2,1:1 sobre
+// la cinta y «Fuente», «Párrafo» o «Trazo» no se leían.
+//
+// Visto en ROJO el 2026-12-22: en oscuro pintaba {84 101 105} y `text-subtle` es
+// {163 174 177}.
+func TestElRotuloDelGrupoSeLeeEnLosDosTemas(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, variante := range []string{"claro", "oscuro"} {
+		tema.Elegir(variante)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		g := NuevoGrupo("Fuente", NuevoBotonCinta(iconos.EdNegrita, "b", nil))
+		r := test.WidgetRenderer(g).(*grupoRenderer)
+		r.Refresh()
+		if got, want := r.rotulo.Color, tema.Color("text-subtle", v); got != want {
+			t.Errorf("%s: el rótulo pinta %v y `text-subtle` es %v", variante, got, want)
+		}
+	}
+}

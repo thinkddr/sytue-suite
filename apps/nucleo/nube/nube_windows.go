@@ -204,6 +204,10 @@ var (
 )
 
 func registrada(dir string) bool {
+	// Sin cldapi (Windows anterior a 10 1709) Call entra en pánico: no hay nada registrado.
+	if procInfoPorRuta.Find() != nil {
+		return false
+	}
 	ruta, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {
 		return false
@@ -241,6 +245,9 @@ func registrar(dir string) error {
 func desconectar(dir string) error {
 	if enShell(context.Background(), dir, true) == nil && !registrada(dir) {
 		return nil
+	}
+	if procUnregister.Find() != nil {
+		return ErrNoDisponible // Windows anterior a 10 1709
 	}
 	ruta, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {

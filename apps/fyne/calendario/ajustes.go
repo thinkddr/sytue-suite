@@ -5,8 +5,8 @@ package calendario
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -45,18 +46,42 @@ type Ajustes struct {
 	NumeroSemana bool `json:"numeroSemana"` //nolint:tagliatelle // el JSON es el de la web
 	// Rechazados: con false, los eventos a los que he dicho que no salen de la vista.
 	Rechazados bool `json:"rechazados"`
+	// FormatoHora es «auto» (el del idioma), «24» o «12».
+	FormatoHora string `json:"formatoHora"` //nolint:tagliatelle // el JSON es el de la web
+	// PrimerDia es el `time.Weekday` en que empieza la semana: 1, 0 o 6.
+	PrimerDia int `json:"primerDia"` //nolint:tagliatelle // el JSON es el de la web
+	// ZonaExtra es la segunda zona del eje de horas (IANA); vacía, ninguna.
+	ZonaExtra string `json:"zonaExtra"` //nolint:tagliatelle // el JSON es el de la web
+	// DiasVista son los de la vista de varios días.
+	DiasVista int `json:"diasVista"` //nolint:tagliatelle // el JSON es el de la web
+	// Calendario es el id del que reciben los eventos nuevos; vacío, el principal. Es de
+	// este dispositivo porque el servicio fija `is_default` al crear la cuenta y no deja
+	// cambiarlo.
+	Calendario string `json:"calendario"`
 }
 
 // Duraciones y Recordatorios son lo que se ofrece, como `DURACIONES` y `RECORDATORIOS`.
 var (
 	Duraciones    = []int{15, 30, 45, 60, 90, 120}
 	Recordatorios = []int{0, 5, 10, 15, 30, 60, 1440}
+	// DuracionesRapidas son los botones del formulario: las mismas menos las dos horas.
+	DuracionesRapidas = []int{15, 30, 45, 60, 90}
+	// FormatosHora, PrimerosDias y DiasDeVista son las opciones de Ajustes, en su orden.
+	FormatosHora = []string{"auto", "24", "12"}
+	PrimerosDias = []int{1, 0, 6}
+	DiasDeVista  = []int{2, 3, 4, 5, 6}
 )
+
+// maxIDCalendario acota el id guardado: es de un JSON que puede venir roto.
+const maxIDCalendario = 200
 
 // AjustesPorDefecto son los de siempre: una hora, sin recordatorio, de 9 a 18, la
 // semana entera, sin número y con los rechazados a la vista.
 func AjustesPorDefecto() Ajustes {
-	return Ajustes{Duracion: 60, InicioLaboral: 9, FinLaboral: 18, FinesDeSemana: true, Rechazados: true}
+	return Ajustes{
+		Duracion: 60, InicioLaboral: 9, FinLaboral: 18, FinesDeSemana: true, Rechazados: true,
+		FormatoHora: "auto", PrimerDia: 1, DiasVista: 3,
+	}
 }
 
 // ajustesLeidos es lo leído antes de normalizar: los campos que falten se distinguen
@@ -69,6 +94,12 @@ type ajustesLeidos struct {
 	FinesDeSemana *bool `json:"finesDeSemana"` //nolint:tagliatelle // el JSON es el de la web
 	NumeroSemana  *bool `json:"numeroSemana"`  //nolint:tagliatelle // el JSON es el de la web
 	Rechazados    *bool `json:"rechazados"`
+	// `any`: un valor de otro tipo no tira el JSON entero, vuelve al de siempre.
+	FormatoHora any `json:"formatoHora"` //nolint:tagliatelle // el JSON es el de la web
+	PrimerDia   any `json:"primerDia"`   //nolint:tagliatelle // el JSON es el de la web
+	ZonaExtra   any `json:"zonaExtra"`   //nolint:tagliatelle // el JSON es el de la web
+	DiasVista   any `json:"diasVista"`   //nolint:tagliatelle // el JSON es el de la web
+	Calendario  any `json:"calendario"`
 }
 
 // LeerAjustes es `normalizarAjustes(JSON.parse(...))`: un campo roto vuelve al valor de
@@ -105,7 +136,31 @@ func LeerAjustes(texto string) Ajustes {
 	if l.Rechazados != nil {
 		a.Rechazados = *l.Rechazados
 	}
+	l.leerFechas(&a)
 	return a
+}
+
+// leerFechas son los que cambian cómo se ven la hora y la semana, y el calendario de los
+// eventos nuevos.
+func (l ajustesLeidos) leerFechas(a *Ajustes) {
+	if f, _ := l.FormatoHora.(string); slices.Contains(FormatosHora, f) {
+		a.FormatoHora = f
+	}
+	if n, ok := l.PrimerDia.(float64); ok && slices.Contains(PrimerosDias, int(n)) {
+		a.PrimerDia = int(n)
+	}
+	// Una zona que este equipo no conoce no se puede pintar.
+	if z, _ := l.ZonaExtra.(string); z != "" {
+		if _, err := time.LoadLocation(z); err == nil {
+			a.ZonaExtra = z
+		}
+	}
+	if n, ok := l.DiasVista.(float64); ok && slices.Contains(DiasDeVista, int(n)) {
+		a.DiasVista = int(n)
+	}
+	if c, _ := l.Calendario.(string); len(c) <= maxIDCalendario {
+		a.Calendario = c
+	}
 }
 
 // Texto es el JSON que se guarda, el mismo que escribe la web.
@@ -128,12 +183,14 @@ func (a *App) restaurarAjustes() {
 	if a.Almacen != nil {
 		a.P.Ajustes = LeerAjustes(a.Almacen.Leer(ClaveAjustes))
 	}
+	ajustarFechas(a.P.Ajustes)
 }
 
 // cambiarAjustes guarda los nuevos y repinta: la página sigue abierta con el valor
 // puesto y el calendario lo aplica al volver a él.
 func (a *App) cambiarAjustes(nuevos Ajustes) {
 	a.P.Ajustes = nuevos
+	ajustarFechas(nuevos)
 	if a.Almacen != nil {
 		a.Almacen.Poner(ClaveAjustes, nuevos.Texto())
 	}
@@ -154,6 +211,8 @@ const AnchoPaginaAjustes float32 = 64 * tema.Rem
 // controlesAjustes son los controles de la página, para las pruebas.
 type controlesAjustes struct {
 	duracion, recordatorio, inicio, fin *ui.Selector
+	calendario, formato, primerDia      *ui.Selector
+	zona, dias                          *ui.Selector
 	finde, numero, rechazados           *ui.Conmutador
 	volver                              *ui.Boton
 }
@@ -203,7 +262,7 @@ func (p *Pantalla) paginaAjustes() fyne.CanvasObject {
 	c.recordatorio.Rotulo = p.t("settings.reminder", nil)
 
 	// Jornada: solo las horas que dejan una jornada al derecho.
-	hora := func(h int) string { return fmt.Sprintf("%02d:00", h) }
+	hora := func(h int) string { return horaEje(p.locale(), h) }
 	var inicios, fines []string
 	for h := 0; h < aj.FinLaboral; h++ {
 		inicios = append(inicios, hora(h))
@@ -220,6 +279,30 @@ func (p *Pantalla) paginaAjustes() fyne.CanvasObject {
 	c.fin.Elegida = aj.FinLaboral - aj.InicioLaboral - 1
 	c.fin.Rotulo = p.t("settings.workEnd", nil)
 
+	// El calendario de los eventos nuevos. El elegido puede haberse borrado: entonces
+	// manda el de la cuenta.
+	var escribibles []api.Calendar
+	for _, x := range slices.Concat(p.Calendarios, p.Compartidos) {
+		if !x.ReadOnly && x.ID != "" {
+			escribibles = append(escribibles, x)
+		}
+	}
+	cals := append(make([]string, 0, 1+len(escribibles)), p.t("settings.defaultCalendarAuto", nil))
+	for _, x := range escribibles {
+		cals = append(cals, x.Title())
+	}
+	c.calendario = ui.NuevoSelector(cals, func(i int) {
+		poner(func(n *Ajustes) {
+			n.Calendario = ""
+			if i > 0 {
+				n.Calendario = escribibles[i-1].ID
+			}
+		})
+	})
+	c.calendario.Elegida = slices.IndexFunc(escribibles, func(x api.Calendar) bool { return x.ID == aj.Calendario }) + 1
+	c.calendario.Rotulo = p.t("settings.defaultCalendar", nil)
+	p.ajustesDeFechas(c, aj, poner)
+
 	// Vista.
 	c.finde = ui.NuevoConmutador(p.t("settings.weekends", nil), func(si bool) {
 		poner(func(n *Ajustes) { n.FinesDeSemana = si })
@@ -234,11 +317,11 @@ func (p *Pantalla) paginaAjustes() fyne.CanvasObject {
 	})
 	c.rechazados.Encendido = aj.Rechazados
 
-	c.volver = ui.NuevoBoton(p.t("settings.back", nil), func() {
+	c.volver = ui.EsAtras(ui.NuevoBoton(p.t("settings.back", nil), func() {
 		if p.AlCerrarAjustes != nil {
 			p.AlCerrarAjustes()
 		}
-	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, iconos.TallaSM)
+	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, iconos.TallaSM))
 
 	campo := func(clave string, s *ui.Selector) fyne.CanvasObject {
 		return ui.EnColumna(tema.Espacio(1.5),
@@ -263,14 +346,65 @@ func (p *Pantalla) paginaAjustes() fyne.CanvasObject {
 	pagina := ui.EnColumna(tema.Espacio(6),
 		cabecera,
 		seccion("settings.eventsTitle", "settings.eventsDescription",
-			container.New(columnas, campo("settings.duration", c.duracion), campo("settings.reminder", c.recordatorio))),
+			container.New(columnas, campo("settings.duration", c.duracion), campo("settings.reminder", c.recordatorio),
+				campo("settings.defaultCalendar", c.calendario))),
 		seccion("settings.workTitle", "settings.workDescription",
 			container.New(columnas, campo("settings.workStart", c.inicio), campo("settings.workEnd", c.fin))),
 		seccion("settings.viewTitle", "settings.viewDescription",
-			ui.EnColumna(tema.Espacio(3), c.finde, c.numero, c.rechazados)),
+			ui.EnColumna(tema.Espacio(4),
+				container.New(columnas, campo("settings.timeFormat", c.formato), campo("settings.firstDay", c.primerDia),
+					campo("settings.extraZone", c.zona), campo("settings.daysView", c.dias)),
+				ui.EnColumna(tema.Espacio(3), c.finde, c.numero, c.rechazados))),
 	)
 	marco := container.New(&anchoAcotado{max: AnchoPaginaAjustes, canalon: tema.Espacio(6)}, pagina)
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(marco))
+	// Con el hueco del «+» flotante al final, como las vistas: la última tarjeta se baja por
+	// encima de él (`ajustesOpen && 'sytue-reserva-flotante'` en CalendarApp.tsx).
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(ui.ConReservaFlotante(marco)))
+}
+
+// ajustesDeFechas son los selectores de cómo se ven la hora, la semana y la vista de varios
+// días.
+func (p *Pantalla) ajustesDeFechas(c *controlesAjustes, aj Ajustes, poner func(func(*Ajustes))) {
+	c.formato = ui.NuevoSelector([]string{
+		p.t("settings.timeFormatAuto", nil), p.t("settings.timeFormat24", nil), p.t("settings.timeFormat12", nil),
+	}, func(i int) { poner(func(n *Ajustes) { n.FormatoHora = FormatosHora[i] }) })
+	c.formato.Elegida = max(slices.Index(FormatosHora, aj.FormatoHora), 0)
+	c.formato.Rotulo = p.t("settings.timeFormat", nil)
+
+	nombres := i18n.WeekdaysLong(p.locale())
+	primeros := make([]string, len(PrimerosDias))
+	for i, d := range PrimerosDias {
+		primeros[i] = nombres[(d+6)%7] // los nombres van de lunes a domingo
+	}
+	c.primerDia = ui.NuevoSelector(primeros, func(i int) { poner(func(n *Ajustes) { n.PrimerDia = PrimerosDias[i] }) })
+	c.primerDia.Elegida = max(slices.Index(PrimerosDias, aj.PrimerDia), 0)
+	c.primerDia.Rotulo = p.t("settings.firstDay", nil)
+
+	// La de quien mira no se ofrece: sería el mismo eje dos veces.
+	mia := p.nombreZona()
+	zonas := slices.DeleteFunc(slices.Clone(i18n.ZonasHorarias()), func(z string) bool { return z == mia })
+	rotulos := append(make([]string, 0, 1+len(zonas)), p.t("settings.extraZoneNone", nil))
+	for _, z := range zonas {
+		rotulos = append(rotulos, i18n.EtiquetaZona(z, p.ahora()))
+	}
+	c.zona = ui.NuevoSelector(rotulos, func(i int) {
+		poner(func(n *Ajustes) {
+			n.ZonaExtra = ""
+			if i > 0 {
+				n.ZonaExtra = zonas[i-1]
+			}
+		})
+	})
+	c.zona.Elegida = slices.Index(zonas, aj.ZonaExtra) + 1
+	c.zona.Rotulo = p.t("settings.extraZone", nil)
+
+	dias := make([]string, len(DiasDeVista))
+	for i, n := range DiasDeVista {
+		dias[i] = p.t("findTime.windowDays", i18n.Vars{"count": n})
+	}
+	c.dias = ui.NuevoSelector(dias, func(i int) { poner(func(n *Ajustes) { n.DiasVista = DiasDeVista[i] }) })
+	c.dias.Elegida = max(slices.Index(DiasDeVista, aj.DiasVista), 0)
+	c.dias.Rotulo = p.t("settings.daysView", nil)
 }
 
 // columnasAjustes es el `grid gap-4 sm:grid-cols-2` de la web: los campos de una
@@ -289,42 +423,36 @@ func (l *columnasAjustes) apiladas() bool {
 	return v > 0 && v < ui.CorteSM
 }
 
+// columnas son cuántas hay; todos los campos miden lo mismo de alto.
+func (l *columnasAjustes) columnas() int {
+	if l.apiladas() {
+		return 1
+	}
+	return 2
+}
+
+// MinSize no pide ancho: un selector recorta su valor, y el nombre de una zona horaria es
+// más largo que un teléfono.
 func (l *columnasAjustes) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	var w, h float32
-	for i, o := range objs {
-		m := o.MinSize()
-		w = max(w, m.Width)
-		switch {
-		case !l.apiladas():
-			h = max(h, m.Height)
-		case i > 0:
-			h += HuecoColumnasAjustes + m.Height
-		default:
-			h = m.Height
-		}
+	var h float32
+	for _, o := range objs {
+		h = max(h, o.MinSize().Height)
 	}
-	if n := float32(len(objs)); n > 0 && !l.apiladas() {
-		w = n*w + (n-1)*HuecoColumnasAjustes
-	}
-	return fyne.NewSize(w, h)
+	n := l.columnas()
+	filas := (len(objs) + n - 1) / n
+	return fyne.NewSize(0, float32(filas)*(h+HuecoColumnasAjustes)-HuecoColumnasAjustes)
 }
 
 func (l *columnasAjustes) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	if l.apiladas() {
-		y := float32(0)
-		for _, o := range objs {
-			h := o.MinSize().Height
-			o.Move(fyne.NewPos(0, y))
-			o.Resize(fyne.NewSize(t.Width, h))
-			y += h + HuecoColumnasAjustes
-		}
-		return
+	n := l.columnas()
+	ancho := max((t.Width-float32(n-1)*HuecoColumnasAjustes)/float32(n), 0)
+	var alto float32
+	for _, o := range objs {
+		alto = max(alto, o.MinSize().Height)
 	}
-	n := float32(len(objs))
-	ancho := max((t.Width-(n-1)*HuecoColumnasAjustes)/n, 0)
 	for i, o := range objs {
-		o.Move(fyne.NewPos(float32(i)*(ancho+HuecoColumnasAjustes), 0))
-		o.Resize(fyne.NewSize(ancho, t.Height))
+		o.Move(fyne.NewPos(float32(i%n)*(ancho+HuecoColumnasAjustes), float32(i/n)*(alto+HuecoColumnasAjustes)))
+		o.Resize(fyne.NewSize(ancho, alto))
 	}
 }
 

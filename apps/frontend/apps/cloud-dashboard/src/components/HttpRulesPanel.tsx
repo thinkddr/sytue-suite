@@ -33,20 +33,20 @@ import type { Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import {
+  cabecerasQueFaltan,
+  MAX_REGLAS,
+  type FilaCabecera,
+  type FilaRedireccion,
+} from '../lib/reglasHttp.js';
+import PegarRedirects from './PegarRedirects.js';
 
-export interface Redirect {
-  from: string;
-  to: string;
-  status?: number;
-}
+export type Redirect = FilaRedireccion;
 
 export interface HttpRules {
   redirects?: Redirect[];
   headers?: Record<string, string>;
 }
-
-/** Mismos topes que el dominio (MaxRedirects / MaxHeaders). */
-const MAX = 20;
 
 interface Props {
   project: string;
@@ -81,20 +81,16 @@ function errorTitle(t: T, err: unknown): string {
   }
 }
 
-/** Par clave/valor editable, para que las cabeceras no sean un textarea de JSON. */
-interface HeaderRow {
-  name: string;
-  value: string;
-}
-
 function Inner({ project, rules, live, locale }: Props) {
   const t = useT(locale);
   const toast = useToast();
   const [redirects, setRedirects] = useState<Redirect[]>(rules.redirects ?? []);
-  const [headers, setHeaders] = useState<HeaderRow[]>(
+  const [headers, setHeaders] = useState<FilaCabecera[]>(
     Object.entries(rules.headers ?? {}).map(([name, value]) => ({ name, value })),
   );
   const [busy, setBusy] = useState(false);
+  const [pegando, setPegando] = useState(false);
+  const deSeguridad = cabecerasQueFaltan(headers);
 
   async function save() {
     setBusy(true);
@@ -165,7 +161,8 @@ function Inner({ project, rules, live, locale }: Props) {
                   <Input
                     id={`rule-to-${i}`}
                     value={r.to}
-                    placeholder="/noticias"
+                    // Con la barra final: lo que caza el `*` se pega detrás tal cual.
+                    placeholder="/noticias/"
                     class="font-mono"
                     onInput={(e) =>
                       setRedirects((prev) =>
@@ -205,16 +202,20 @@ function Inner({ project, rules, live, locale }: Props) {
               </li>
             ))}
           </ul>
-          <Button
-            variant="secondary"
-            size="sm"
-            class="mt-2"
-            leadingIcon={<Icon name="plus" size={16} />}
-            disabled={redirects.length >= MAX}
-            onClick={() => setRedirects((prev) => [...prev, { from: '', to: '', status: 308 }])}
-          >
-            {t('rules.addRedirect')}
-          </Button>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Icon name="plus" size={16} />}
+              disabled={redirects.length >= MAX_REGLAS}
+              onClick={() => setRedirects((prev) => [...prev, { from: '', to: '', status: 308 }])}
+            >
+              {t('rules.addRedirect')}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setPegando(true)}>
+              {t('rules.paste')}
+            </Button>
+          </div>
         </section>
 
         <section aria-labelledby="rules-headers">
@@ -266,16 +267,32 @@ function Inner({ project, rules, live, locale }: Props) {
               </li>
             ))}
           </ul>
-          <Button
-            variant="secondary"
-            size="sm"
-            class="mt-2"
-            leadingIcon={<Icon name="plus" size={16} />}
-            disabled={headers.length >= MAX}
-            onClick={() => setHeaders((prev) => [...prev, { name: '', value: '' }])}
-          >
-            {t('rules.addHeader')}
-          </Button>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Icon name="plus" size={16} />}
+              disabled={headers.length >= MAX_REGLAS}
+              onClick={() => setHeaders((prev) => [...prev, { name: '', value: '' }])}
+            >
+              {t('rules.addHeader')}
+            </Button>
+            {/* Escribe las filas; no guarda. La que ya esté puesta se queda como está. */}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={deSeguridad.length === 0}
+              onClick={() =>
+                setHeaders((prev) => [
+                  ...prev.filter((h) => h.name.trim() || h.value.trim()),
+                  ...deSeguridad.map((h) => ({ ...h })),
+                ])
+              }
+            >
+              {t('rules.security')}
+            </Button>
+          </div>
+          <p class="text-text-muted mt-2 text-sm">{t('rules.security.help')}</p>
         </section>
 
         <div class="flex items-center gap-3">
@@ -285,6 +302,20 @@ function Inner({ project, rules, live, locale }: Props) {
           <span class="text-text-subtle text-sm">{t('rules.applyNote')}</span>
         </div>
       </CardBody>
+      {pegando ? (
+        <PegarRedirects
+          actuales={redirects}
+          t={t}
+          onAnadir={(nuevas) => {
+            setRedirects((prev) => [
+              ...prev.filter((r) => r.from.trim() || r.to.trim()),
+              ...nuevas,
+            ]);
+            setPegando(false);
+          }}
+          onClose={() => setPegando(false)}
+        />
+      ) : null}
     </Card>
   );
 }

@@ -35,6 +35,7 @@ type AuditBudget struct {
 
 // AuditBinaries validates the observed private Drive catalog and reads every
 // body revision in that history, including older revisions and metadata bodies.
+// The content of permanently deleted objects is gone from the provider and skipped.
 // Reads happen over an interval: they do not prove simultaneous availability.
 // Matching catalogs detect observed changes, not an intervening change that is
 // later undone; the journal lock does not fence writers on other devices.
@@ -87,12 +88,16 @@ func (r *Repository) planBinaryAudit(ctx context.Context, before storage.Catalog
 	if len(before.Entries) > budget.MaxRevisions {
 		return nil, ErrAuditBudget
 	}
+	// El contenido de lo eliminado del todo ya no está: de esos objetos solo queda por
+	// mirar su commit `deleted`.
+	deleted := make(map[string]bool)
 	seen := make(map[string]bool, len(before.Heads))
-	for _, head := range before.Heads {
+	for _, head := range storage.DeletedWins(before.Heads) {
 		if seen[head.ObjectID] {
 			return nil, ErrConflict
 		}
 		seen[head.ObjectID] = true
+		deleted[head.ObjectID] = head.Commit.State == "deleted"
 	}
 	versions := make(map[storage.Reference]storage.ObjectVersion, len(before.Entries))
 	var plannedBytes int64
@@ -103,6 +108,9 @@ func (r *Repository) planBinaryAudit(ctx context.Context, before storage.Catalog
 		version, err := storage.DecodeObject(entry, r.cfg.Scope)
 		if err != nil {
 			return nil, err
+		}
+		if deleted[version.ObjectID] && version.Commit.State != "deleted" {
+			continue
 		}
 		var header bodySummary
 		if json.Unmarshal(version.Commit.Metadata, &header) != nil {

@@ -168,9 +168,9 @@ func TestPegarUnBloqueDeUnaHoja(t *testing.T) {
 	clip.texto = "Ana\t30\r\nBea\tcuarenta\r\nCarla\t52,5\r\n"
 	g.TypedShortcut(&fyne.ShortcutPaste{Clipboard: clip})
 	for _, quiero := range []string{
-		`PUT /records/r001/cells/nom?v=1 {"expected":"Persona 1","value":"Ana"}`,
-		`PUT /records/r001/cells/eda?v=1 {"expected":21,"value":30}`,
-		`PUT /records/r002/cells/nom?v=1 {"expected":"Persona 2","value":"Bea"}`,
+		`PUT /records/r001/cells/nom?on_conflict=reject&v=1 {"expected":"Persona 1","value":"Ana"}`,
+		`PUT /records/r001/cells/eda?on_conflict=reject&v=1 {"expected":21,"value":30}`,
+		`PUT /records/r002/cells/nom?on_conflict=reject&v=1 {"expected":"Persona 2","value":"Bea"}`,
 		`POST /tables/t1/records {"data":{"eda":52.5,"nom":"Carla"}}`,
 	} {
 		if !f.vio(quiero) {
@@ -180,13 +180,13 @@ func TestPegarUnBloqueDeUnaHoja(t *testing.T) {
 	if len(f.peticiones("PUT /records/r002/cells/eda")) != 0 {
 		t.Error("«cuarenta» se ha mandado como edad")
 	}
-	if len(g.Registros) != 3 || !strings.Contains(textos(w), "Ese valor no encaja en este campo.") {
+	if len(g.Registros) != 3 || !strings.Contains(textos(w), "no encajan en su campo: 1.") {
 		t.Fatalf("el registro que sobraba no se ha añadido (%d) o no se avisa del valor que no encaja", len(g.Registros))
 	}
 
 	// Soltar el mismo texto sobre una celda lo pega desde ella.
 	p.SoltarTexto("Dani", sobreFila(p, 2))
-	if !f.vio(`PUT /records/` + g.Registros[2].ID + `/cells/nom?v=1 {"expected":"Carla","value":"Dani"}`) {
+	if !f.vio(`PUT /records/` + g.Registros[2].ID + `/cells/nom?on_conflict=reject&v=1 {"expected":"Carla","value":"Dani"}`) {
 		t.Fatalf("soltar texto sobre una celda no lo escribe ahí: %q", f.peticiones("PUT"))
 	}
 }

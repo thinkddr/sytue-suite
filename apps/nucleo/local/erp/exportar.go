@@ -6,7 +6,6 @@ package erp
 import (
 	"encoding/csv"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -19,17 +18,17 @@ import (
 const maxExportar = 50_000
 
 // exportarCSV — GET /{modelo}/export — la lista en CSV con los filtros de la pantalla
-// (`q`, `estado`) o solo las filas de `ids`, con las mismas celdas que el servidor
+// (`q`, `estado`, `campo`, orden) o solo las filas de `ids`, con las mismas celdas que el servidor
 // (apps/nucleo/erp/exportar).
 func (s *Servidor) exportarCSV(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) {
-	q := r.URL.Query()
-	f := api.ERPFiltro{Q: q.Get("q"), Estado: q.Get("estado"), Limite: 200}
-	if f.Estado != "" && !slices.Contains(m.Estados, f.Estado) {
-		estadoInvalido(w)
+	f, ok := filtroDe(w, r, m)
+	if !ok {
 		return
 	}
+	// De los filtros, los que acotan y el orden; la página y la papelera no son de aquí.
+	f.Limite, f.Cursor, f.Papelera = 200, "", false
 	var ids map[string]bool
-	if crudo := q.Get("ids"); crudo != "" {
+	if crudo := r.URL.Query().Get("ids"); crudo != "" {
 		partes := strings.Split(crudo, ",")
 		if len(partes) > 500 {
 			fallo(w, http.StatusBadRequest, "ids_invalidos", "The ids must be record ids separated by commas, at most 500.", nil)
@@ -39,7 +38,7 @@ func (s *Servidor) exportarCSV(w http.ResponseWriter, r *http.Request, m *catalo
 		for _, id := range partes {
 			ids[id] = true
 		}
-		f.Q, f.Estado = "", ""
+		f = api.ERPFiltro{Limite: 200}
 	}
 	ctx := r.Context()
 	l := idioma(r)

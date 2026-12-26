@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Formato de WordprocessingML: propiedades de carácter (rPr, ECMA-376 Parte 1 §17.3.2), de
@@ -265,6 +267,10 @@ type docxHoja struct {
 	anchoTexto   float64           // ancho de página menos sus márgenes laterales, en twips; 0 si no se sabe
 	altoPag      float64           // alto de página de la última sección, en twips; 0 si no se sabe
 	exportado    bool              // el paquete trae el styles.xml que escribe la exportación de Docus
+	// exportadoAntes es que lo escribió una versión anterior: todas sus listas numeradas eran la
+	// misma (Word las seguía contando, el editor no) y su Título, el título 1.
+	exportadoAntes bool
+	pagina         numeracion.Pagina // formato y comienzo del número de página de la última sección
 	// descartes cuenta lo que se lee y no se traduce (ver corpus_docx_test.go); nil no cuenta.
 	descartes map[string]int
 }
@@ -309,13 +315,13 @@ func parseDocxHoja(files map[string][]byte) *docxHoja {
 		// Sin estilos, o con los que escribe la exportación de Docus: esos son el reflejo de los
 		// del editor (Calibri 11 para Word, la cursiva de la cita), no formato del autor, y
 		// aplicarlos al volver a abrir el fichero cambiaría el documento que se exportó. De ellos
-		// solo cuenta la negrita de los títulos 1 a 3, que es la del editor: así un título que
-		// se exportó sin negrita (<w:b w:val="0"/>) vuelve sin ella.
+		// solo cuenta la negrita de los títulos, que es la del editor: así un título que se
+		// exportó sin negrita (<w:b w:val="0"/>) vuelve sin ella.
 		if len(data) > 0 {
-			h.exportado = true
-			for _, id := range []string{"Heading1", "Heading2", "Heading3"} {
+			h.exportado, h.exportadoAntes = true, string(data) != docxStyles
+			for n := 1; n <= 6; n++ {
 				si := true
-				h.estilos[id] = &docxEstilo{tipo: "paragraph", r: docxRPr{b: &si}}
+				h.estilos["Heading"+strconv.Itoa(n)] = &docxEstilo{tipo: "paragraph", r: docxRPr{b: &si}}
 			}
 		}
 		return h

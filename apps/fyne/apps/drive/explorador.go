@@ -66,12 +66,22 @@ type Explorador struct {
 	// se ve es Visibles, no Elementos. AlFiltrar lo cambia; nil, la fila no se pinta.
 	Tipo      FiltroTipo
 	AlFiltrar func(FiltroTipo)
+	// Afinado son los filtros de una búsqueda (busqueda.go) y RutaAqui la carpeta a la que
+	// se ciñe «Solo en esta carpeta». AlAfinar los cambia; nil, no se ofrecen.
+	Afinado  FiltroBusqueda
+	RutaAqui string
+	AlAfinar func(FiltroBusqueda)
+	// AlMas abre el «⋯» de la cabecera y AlMasLote el «Más» de la barra de selección,
+	// colgados de su botón; nil, el botón no sale.
+	AlMas, AlMasLote func(disparador fyne.CanvasObject)
 	// Consulta es lo que hay escrito en el buscador, y EnBusqueda si los elementos
 	// que se enseñan son su resultado.
 	Consulta   string
 	EnBusqueda bool
 	// Subida es el progreso de la subida en curso; nil, no hay ninguna.
 	Subida *Progreso
+	// Espera es lo que no se ha podido subir (espera.go); nil, nada.
+	Espera *Espera
 	// Ventana es el ancho de la VENTANA en px de CSS: decide los cortes `sm:`/`md:`.
 	Ventana float32
 
@@ -116,6 +126,11 @@ type Explorador struct {
 	AlMover func(Elemento)
 	// AlMoverA mueve lo arrastrado a una carpeta soltándolo encima; nil, no se arrastra.
 	AlMoverA func(origenes []Elemento, destino Elemento)
+	// AlSacar recibe lo arrastrado en cada movimiento y dice si ya se lo ha quedado el
+	// sistema, porque el puntero ha salido de la ventana (sacar.go); nil, no sale.
+	AlSacar func(origenes []Elemento, abs fyne.Position) bool
+	// AlAmpliar es Mayús + flecha: marca de paso, del elemento que se deja al que se llega.
+	AlAmpliar func(de, a Elemento)
 	// AlMenu abre el menú de acciones de un elemento —el «⋯» de la fila o de la
 	// tarjeta— colgado de `disparador`. El de «Nuevo» no es suyo: cuelga del «+» flotante
 	// de la pantalla.
@@ -160,11 +175,16 @@ type Explorador struct {
 	// rueda es la de la franja de progreso: la MISMA de un repintado a otro, que se
 	// repinta cuatro veces por segundo y una rueda nueva cada vez no llegaría a girar.
 	rueda *ui.Rueda
+	// cancelar es el botón de esa franja, el mismo mientras dure el trabajo: rehecho en
+	// cada latido, un clic que empieza en uno y acaba en otro no llegaría a ninguno.
+	cancelar   *ui.Boton
+	cancelarDe *Progreso
 	// marcados es Marcados() de este pintado, para no recontar en cada fila.
 	marcados int
 	// arrastrando es lo que viaja en un arrastre y destino la carpeta sobre la que se
 	// soltaría (su id; vacío, ninguna que lo acepte).
 	arrastrando  []Elemento
+	sacado       bool // el arrastre en curso ya es del sistema (AlSacar)
 	autoArrastre ui.AutoScrollArrastre
 	destino      string
 	// tarjetas son las de la rejilla de este pintado, en su orden, con lo que está en el
@@ -176,7 +196,7 @@ type Explorador struct {
 	arriba bool
 	// franjas son las piezas de la vista montada que no dependen de la selección, y
 	// cabLista la cabecera de columnas de la lista: ActualizarSeleccion las conserva.
-	franjas  struct{ cab, filtros, subida, cuerpo fyne.CanvasObject }
+	franjas  struct{ cab, filtros, subida, espera, cuerpo fyne.CanvasObject }
 	cabLista *ui.CabeceraDrive
 }
 
@@ -314,12 +334,15 @@ func (e *Explorador) Objeto(v tema.Variante) fyne.CanvasObject {
 		e.vista = nil
 	}
 	e.marcados = e.Marcados()
-	e.franjas.cab, e.franjas.filtros, e.franjas.subida, e.cabLista = e.cabecera(v), nil, nil, nil
+	e.franjas.cab, e.franjas.filtros, e.franjas.subida, e.franjas.espera, e.cabLista = e.cabecera(v), nil, nil, nil, nil
 	if e.conFiltros() {
 		e.franjas.filtros = e.franjaFiltros(v)
 	}
 	if e.Subida != nil {
 		e.franjas.subida = e.barraSubida(v)
+	}
+	if e.Espera != nil {
+		e.franjas.espera = e.franjaEspera()
 	}
 	e.franjas.cuerpo = e.conVeloSoltar(e.cuerpo(v), v)
 	// Pila mide AltoCon con el ancho actual antes de colocar la cabecera.
@@ -342,6 +365,9 @@ func (e *Explorador) apilarFranjas(v tema.Variante) (Pila, []fyne.CanvasObject) 
 	}
 	if e.franjas.subida != nil {
 		franjas = append(franjas, e.franjas.subida)
+	}
+	if e.franjas.espera != nil {
+		franjas = append(franjas, e.franjas.espera)
 	}
 	return Pila{Elastico: len(franjas)}, append(franjas, e.franjas.cuerpo)
 }
@@ -418,6 +444,12 @@ func (e *Explorador) cabecera(v tema.Variante) fyne.CanvasObject {
 		orden = ui.NuevoBoton(e.t("files.sort.label"), func() { e.menuOrden(orden) }).Con(ui.Secundario, ui.TallaSM)
 		orden.IconoDetras, orden.TamIcono, orden.Hueco = iconos.ChevronAbajo, LadoGalonNuevo, HuecoNuevo
 		c.Orden = orden
+	}
+	if e.AlMas != nil {
+		var mas *ui.BotonIcono
+		mas = ui.NuevoBotonIcono(iconos.Puntos, e.t("action.more"), func() { e.AlMas(mas) })
+		mas.Lado, mas.TamIcono = AltoLineaCabecera(), iconos.TallaMD
+		c.Mas = mas
 	}
 	return c.Objeto(v)
 }
@@ -524,8 +556,8 @@ func conGlifo(b *ui.Boton, cuerpo string, v tema.Variante) *ui.Boton {
 // barraSeleccion es la franja de acciones en lote: `ui.BarraDeLote` con las
 // acciones de Drive y su canalón (`px-4 sm:px-6`).
 //
-// Lleva «Combinar PDF» (solo si se puede, ver PuedeCombinar), «Mover», «Descargar» y
-// «Papelera», en el orden de la web.
+// Lleva «Combinar PDF» (solo si se puede, ver PuedeCombinar), «Mover», «Descargar»,
+// «Más» y «Papelera», en el orden de la web.
 //
 // ponytail: sin el `title` de la web («Se combinan en el orden en que aparecen en la
 // lista»): `ui.BarraDeLote` recibe botones sueltos y no los envuelve en una `ui.Pista`.
@@ -550,9 +582,14 @@ func (e *Explorador) accionesLote(v tema.Variante) []*ui.Boton {
 	acciones = append(acciones,
 		conGlifo(ui.NuevoBoton(e.t("files.selection.move"), e.AlMoverLote).Con(ui.Secundario, ui.TallaSM), glifoMover, v),
 		conGlifo(ui.NuevoBoton(e.t("files.selection.download"), e.AlDescargarLote).Con(ui.Secundario, ui.TallaSM), glifoDescargar, v),
-		conGlifo(ui.NuevoBoton(e.t("files.selection.trash"), e.AlPapeleraLote).Con(ui.Peligro, ui.TallaSM), glifoPapelera, v),
 	)
-	return acciones
+	if e.AlMasLote != nil {
+		var mas *ui.Boton
+		mas = ui.NuevoBoton(e.t("action.more"), func() { e.AlMasLote(mas) }).Con(ui.Secundario, ui.TallaSM)
+		acciones = append(acciones, conGlifo(mas, glifoMas, v))
+	}
+	return append(acciones,
+		conGlifo(ui.NuevoBoton(e.t("files.selection.trash"), e.AlPapeleraLote).Con(ui.Peligro, ui.TallaSM), glifoPapelera, v))
 }
 
 func (e *Explorador) limpiarSeleccion() {
@@ -573,8 +610,12 @@ func (e *Explorador) barraSubida(v tema.Variante) fyne.CanvasObject {
 	p := e.Subida.Instantanea()
 	escrito := p.Nombre
 	if !e.Subida.Bajada {
-		escrito = e.t("files.uploadProgress.text", i18n.Vars{
-			"current": p.Actual, "total": p.Total, "name": p.Nombre,
+		clave := e.Subida.Clave
+		if clave == "" {
+			clave = "files.uploadProgress.text"
+		}
+		escrito = e.t(clave, i18n.Vars{
+			"current": p.Actual, "total": p.Total, "done": p.Completos, "name": p.Nombre,
 		})
 	}
 	texto := ui.Texto(escrito, tema.TextoSM, ui.Normal, tema.Color("text", v))
@@ -585,12 +626,38 @@ func (e *Explorador) barraSubida(v tema.Variante) fyne.CanvasObject {
 	if e.rueda == nil {
 		e.rueda = ui.NuevaRueda(LadoRuedaSubida, "text", v)
 	}
-	return container.New(&filaSubida{
-		ventana: e.Ventana, fraccion: p.Fraccion(), texto: texto, rueda: e.rueda, canal: canal, relleno: relleno,
-	},
+	fila := &filaSubida{
+		ventana: e.Ventana, fraccion: p.Fraccion(), texto: texto, completo: escrito, rueda: e.rueda, canal: canal, relleno: relleno,
+		cancelar: e.botonCancelar(),
+	}
+	objs := []fyne.CanvasObject{
 		canvas.NewRectangle(tema.Color("bg-subtle", v)),
 		canvas.NewRectangle(tema.Color("border", v)),
-		e.rueda, texto, canal, relleno)
+		e.rueda, texto, canal, relleno,
+	}
+	if fila.cancelar != nil {
+		objs = append(objs, fila.cancelar)
+	}
+	return container.New(fila, objs...)
+}
+
+// botonCancelar es el «Cancelar» del trabajo en curso; nil si no se puede parar. Pulsado,
+// se apaga: lo que va termina, y otro clic no haría nada.
+func (e *Explorador) botonCancelar() *ui.Boton {
+	prog := e.Subida
+	if prog == nil || prog.Cancelar == nil {
+		return nil
+	}
+	if e.cancelar == nil || e.cancelarDe != prog {
+		var b *ui.Boton
+		b = ui.NuevoBoton(e.t("files.cancel"), func() {
+			b.Inerte = true
+			b.Refresh()
+			prog.Cancelar()
+		}).Con(ui.Fantasma, ui.TallaXS)
+		e.cancelar, e.cancelarDe = b, prog
+	}
+	return e.cancelar
 }
 
 // LadoRuedaSubida es el `<Spinner size={16} />` de la franja de progreso y HuecoRuedaSubida
@@ -604,8 +671,21 @@ const (
 type filaSubida struct {
 	ventana, fraccion float32
 	texto             fyne.CanvasObject
-	rueda             fyne.CanvasObject
-	canal, relleno    *canvas.Rectangle
+	// completo es el texto entero: Layout recorta desde él y no desde lo que pintó la
+	// vez anterior, que a un ancho estrecho ya iba recortado.
+	completo       string
+	rueda          fyne.CanvasObject
+	canal, relleno *canvas.Rectangle
+	// cancelar es el botón de la derecha; nil, no hay.
+	cancelar *ui.Boton
+}
+
+// linea es el alto de la primera línea: el texto o, si lo hay, el botón.
+func (f *filaSubida) linea() float32 {
+	if f.cancelar == nil {
+		return tema.TextoSM.Linea
+	}
+	return max(tema.TextoSM.Linea, f.cancelar.MinSize().Height)
 }
 
 var _ fyne.Layout = (*filaSubida)(nil)
@@ -621,7 +701,7 @@ const (
 const AltoBarraSubida float32 = 2*rellenoSubida + 1.125*tema.Rem + separaBarra + altoBarra + tema.Borde
 
 func (f *filaSubida) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, AltoBarraSubida)
+	return fyne.NewSize(0, AltoBarraSubida-tema.TextoSM.Linea+f.linea())
 }
 
 func (f *filaSubida) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -634,14 +714,22 @@ func (f *filaSubida) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	canalon := CanalonCabecera(f.ventana)
 	ancho := max(t.Width-2*canalon, 0)
 	// `flex items-center gap-3`: la rueda de 16 centrada en la línea de 17,5 del texto.
-	f.rueda.Move(fyne.NewPos(canalon, rellenoSubida+(tema.TextoSM.Linea-LadoRuedaSubida)/2))
+	linea, derecha := f.linea(), canalon+ancho
+	if f.cancelar != nil {
+		m := f.cancelar.MinSize()
+		derecha -= m.Width
+		f.cancelar.Move(fyne.NewPos(derecha, rellenoSubida+(linea-m.Height)/2))
+		f.cancelar.Resize(m)
+		derecha -= HuecoRuedaSubida
+	}
+	f.rueda.Move(fyne.NewPos(canalon, rellenoSubida+(linea-LadoRuedaSubida)/2))
 	f.rueda.Resize(fyne.NewSize(LadoRuedaSubida, LadoRuedaSubida))
 	x := canalon + LadoRuedaSubida + HuecoRuedaSubida
 	if txt, ok := f.texto.(*canvas.Text); ok {
-		ui.Truncar(txt, txt.Text, tema.TextoSM, ui.Normal, max(canalon+ancho-x, 0))
-		ui.ColocarTexto(txt, tema.TextoSM, x, rellenoSubida)
+		ui.Truncar(txt, f.completo, tema.TextoSM, ui.Normal, max(derecha-x, 0))
+		ui.ColocarTexto(txt, tema.TextoSM, x, rellenoSubida+(linea-tema.TextoSM.Linea)/2)
 	}
-	y := rellenoSubida + tema.TextoSM.Linea + separaBarra
+	y := rellenoSubida + linea + separaBarra
 	f.canal.Move(fyne.NewPos(canalon, y))
 	f.canal.Resize(fyne.NewSize(ancho, altoBarra))
 	f.relleno.Move(fyne.NewPos(canalon, y))
@@ -660,7 +748,7 @@ func (e *Explorador) cuerpo(v tema.Variante) fyne.CanvasObject {
 		return e.problema(v)
 	case Exito:
 	}
-	if e.filtrando() && len(e.Visibles()) == 0 {
+	if (e.filtrando() || e.afinando()) && len(e.Visibles()) == 0 {
 		return e.vacioFiltro(v)
 	}
 	if e.Rejilla {
@@ -705,7 +793,7 @@ func (e *Explorador) conVeloSoltar(cuerpo fyne.CanvasObject, v tema.Variante) fy
 		ui.Margen{Izq: tema.Espacio(7), Arr: tema.Espacio(5), Der: tema.Espacio(7), Abj: tema.Espacio(5)},
 		container.New(ui.Columna{Hueco: tema.Espacio(2), Encaja: true}, caja, texto),
 	)
-	centro := container.NewCenter(dentroDeCaja(tarjeta, 0, contenidoTarjeta))
+	centro := container.NewCenter(ui.DentroDeCaja(tarjeta, ui.Margen{}, contenidoTarjeta))
 	m := MargenVeloSoltar
 	velo := container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m}, container.NewStack(
 		placa, ui.NuevoBordeDiscontinuo(GrosorVeloSoltar, RadioVeloSoltar, "primary"), centro,
@@ -861,7 +949,7 @@ func (e *Explorador) lista(v tema.Variante) fyne.CanvasObject {
 	e.llevarAVista()
 
 	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
-	col := &columnaLista{cab: cab, filas: e.filasObj}
+	col := &columnaLista{cab: cab, filas: e.filasObj, ventana: e.Ventana}
 	hijos := []fyne.CanvasObject{fondo, cab, e.filasObj}
 	e.tarjetas = e.tarjetas[:0]
 	if len(carpetas) > 0 {
@@ -919,13 +1007,14 @@ func (e *Explorador) prepararFilas(conCasilla bool, lineas int, v tema.Variante)
 		e.plantillaFila(conCasilla, v),
 		e.rellenarFila,
 	)
+	e.filas.alAmpliar = e.ampliarEnLista
 	e.filas.HideSeparators = true
 	// Una fila vacía al final: el «+» flotante tapaba la última.
 	e.reservaFilas = ui.ReservarEnLista(&e.filas.List)
 	// El `widget.List` separa sus filas con el relleno del TEMA —7 px con el de la
 	// suite, y también con HideSeparators—: 35.000 px de desvío en 5.000 filas.
 	// Con esto van pegadas, que es lo que hace la web.
-	e.filasObj = ui.RefrescarAlTirar(container.NewThemeOverride(e.filas, SinRelleno{}), &e.Refresco)
+	e.filasObj = ui.RefrescarAlTirar(container.NewThemeOverride(e.filas, ui.TemaDeLista{}), &e.Refresco)
 	e.filasCasilla, e.filasLineas = conCasilla, lineas
 }
 
@@ -1063,7 +1152,7 @@ func (e *Explorador) pieCargando(v tema.Variante) fyne.CanvasObject {
 	texto := ui.Texto(e.t("files.loadingMore"), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	rueda := ui.NuevaRueda(LadoRuedaPie, "text-subtle", v)
 	return container.New(&pieLista{texto: texto, rueda: rueda},
-		canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), canvas.NewRectangle(conAlfaBorde(v)), rueda, texto)
+		canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color(ui.FondoHoja(), v), v)), rueda, texto)
 }
 
 // LadoRuedaPie es el `<Spinner size={14} />` del pie de carga, y AltoPieCargando lo
@@ -1145,6 +1234,8 @@ type columnaLista struct {
 	compacta   bool
 	ancho      float32
 	altoFilas  float32
+	// ventana es el ancho de la ventana: decide el canalón (canalonLista).
+	ventana float32
 	// reserva es el hueco del «+» flotante al final del desplazamiento de la franja
 	// compacta (ui.ReservaFlotante): la lista de dos filas queda encima del botón al
 	// bajar del todo. Sin compactar, la reserva va en la lista. altoVista
@@ -1154,18 +1245,27 @@ type columnaLista struct {
 
 var _ fyne.Layout = (*columnaLista)(nil)
 
+// canalonLista es el `px-3 max-sm:px-1` de las listas de Drive (con ventana a 0, el del
+// escritorio): lo que falta, con los 12 de cada fila, para que lo de dentro empiece donde
+// el resto de la pantalla (CanalonCabecera). En el teléfono la lista empezaba en 24, y el
+// buscador y los filtros, en 16.
+func canalonLista(ventana float32) float32 { return CanalonCabecera(ventana) - ui.MargenFila }
+
+// altoCabeceraLista es el de la cabecera de columnas: con el dedo, 44, que ordena y marca.
+func altoCabeceraLista() float32 { return ui.SueloTactil(ui.AltoCabeceraDrive) }
+
 // PieLista es el `pb-6` de debajo del listado.
 const PieLista float32 = 6 * 0.25 * tema.Rem
 
 func (c *columnaLista) MinSize([]fyne.CanvasObject) fyne.Size {
 	if c.compacta {
-		alto := c.altoFranja(c.ancho) + ui.AltoCabeceraDrive + c.altoFilas + c.pieCompacta()
+		alto := c.altoFranja(c.ancho) + altoCabeceraLista() + c.altoFilas + c.pieCompacta()
 		if c.pie != nil {
 			alto += AltoPieCargando
 		}
 		return fyne.NewSize(0, alto)
 	}
-	return fyne.NewSize(0, ui.AltoCabeceraDrive)
+	return fyne.NewSize(0, altoCabeceraLista())
 }
 
 func (c *columnaLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -1185,9 +1285,10 @@ func (c *columnaLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		c.franja.Move(fyne.NewPos(0, 0))
 		c.franja.Resize(fyne.NewSize(t.Width, arriba))
 	}
-	ancho := max(t.Width-2*CanalonLista, 0)
-	c.cab.Move(fyne.NewPos(CanalonLista, arriba))
-	c.cab.Resize(fyne.NewSize(ancho, ui.AltoCabeceraDrive))
+	canalon := canalonLista(c.ventana)
+	ancho := max(t.Width-2*canalon, 0)
+	c.cab.Move(fyne.NewPos(canalon, arriba))
+	c.cab.Resize(fyne.NewSize(ancho, altoCabeceraLista()))
 	abajo, debajo := t.Height, PieLista
 	if c.compacta {
 		debajo = c.pieCompacta()
@@ -1199,8 +1300,8 @@ func (c *columnaLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		c.pie.Move(fyne.NewPos(0, abajo))
 		c.pie.Resize(fyne.NewSize(t.Width, AltoPieCargando))
 	}
-	c.filas.Move(fyne.NewPos(CanalonLista, arriba+ui.AltoCabeceraDrive))
-	c.filas.Resize(fyne.NewSize(ancho, max(abajo-arriba-ui.AltoCabeceraDrive-debajo, 0)))
+	c.filas.Move(fyne.NewPos(canalon, arriba+altoCabeceraLista()))
+	c.filas.Resize(fyne.NewSize(ancho, max(abajo-arriba-altoCabeceraLista()-debajo, 0)))
 }
 
 // pieCompacta es lo que queda debajo de la lista de la franja compacta: el `pb-6` o, en
@@ -1234,7 +1335,7 @@ func franjaCompacta(alto float32) bool {
 }
 
 func (*viewportListaCarpetas) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, ui.AltoCabeceraDrive)
+	return fyne.NewSize(0, altoCabeceraLista())
 }
 
 func (v *viewportListaCarpetas) preparar(t fyne.Size) {
@@ -1261,11 +1362,10 @@ func (v *viewportListaCarpetas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // ---- La franja de carpetas ----
 
 // La franja de teselas de carpetas sobre la lista (forma Marco): `max-h-[45%] shrink-0
-// overflow-y-auto px-6 pt-4 pb-1` con la rejilla de `FileGrid` en `gap-2.5`.
+// overflow-y-auto px-4 pt-4 pb-1 sm:px-6` con la rejilla de `FileGrid` en `gap-2.5`.
 const (
 	TopeFranja         float32 = 0.45
 	HuecoFranja        float32 = 2.5 * 0.25 * tema.Rem
-	CanalonFranja      float32 = 6 * 0.25 * tema.Rem
 	RellenoFranja      float32 = 4 * 0.25 * tema.Rem
 	RellenoFranjaAbajo float32 = 1 * 0.25 * tema.Rem
 )
@@ -1286,7 +1386,8 @@ func (e *Explorador) franja(carpetas []Elemento) (fyne.CanvasObject, func(ancho 
 	// dos columnas también en el teléfono, sin bajarlas a una.
 	rej := ui.RejillaTarjetas(e.Ventana, HuecoFranja, CortesRejillaDrive)
 	alto := func(float32) float32 { return AltoTeselaFranja }
-	interior := container.New(&marcoFranja{}, container.New(&rejillaDrive{rej: rej, ancho: &e.anchoFranja, alto: alto}, teselas...))
+	canalon := CanalonCabecera(e.Ventana)
+	interior := container.New(&marcoFranja{canalon: canalon}, container.New(&rejillaDrive{rej: rej, ancho: &e.anchoFranja, alto: alto}, teselas...))
 	// El desplazable es el MISMO de un pintado a otro: marcar una casilla repinta, y con
 	// uno nuevo la franja volvía arriba.
 	if e.franjaScroll == nil {
@@ -1299,7 +1400,7 @@ func (e *Explorador) franja(carpetas []Elemento) (fyne.CanvasObject, func(ancho 
 	refresco := e.Refresco
 	refresco.Arriba = func() bool { return e.franjaScroll.Offset.Y <= 0.5 }
 	return ui.RefrescarAlTirar(e.franjaScroll, &refresco), func(ancho float32) float32 {
-		cols := rej.Columnas(max(ancho-2*CanalonFranja, 0))
+		cols := rej.Columnas(max(ancho-2*canalon, 0))
 		filas := float32((n + cols - 1) / cols)
 		return RellenoFranja + filas*AltoTeselaFranja + (filas-1)*HuecoFranja + RellenoFranjaAbajo
 	}
@@ -1318,8 +1419,8 @@ func franjaEnFilas(tope float32) float32 {
 	return RellenoFranja + float32(filas)*AltoTeselaFranja + float32(filas-1)*HuecoFranja + RellenoFranjaAbajo
 }
 
-// marcoFranja es el relleno de la franja: `px-6 pt-4 pb-1`.
-type marcoFranja struct{}
+// marcoFranja es el relleno de la franja: `px-4 pt-4 pb-1 sm:px-6`.
+type marcoFranja struct{ canalon float32 }
 
 var _ fyne.Layout = marcoFranja{}
 
@@ -1327,9 +1428,9 @@ func (marcoFranja) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, RellenoFranja+objs[0].MinSize().Height+RellenoFranjaAbajo)
 }
 
-func (marcoFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(CanalonFranja, RellenoFranja))
-	objs[0].Resize(fyne.NewSize(max(t.Width-2*CanalonFranja, 0), max(t.Height-RellenoFranja-RellenoFranjaAbajo, 0)))
+func (m marcoFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.NewPos(m.canalon, RellenoFranja))
+	objs[0].Resize(fyne.NewSize(max(t.Width-2*m.canalon, 0), max(t.Height-RellenoFranja-RellenoFranjaAbajo, 0)))
 }
 
 // ---- El esqueleto de carga ----
@@ -1351,7 +1452,7 @@ func (e *Explorador) esqueletoCuerpo(v tema.Variante) fyne.CanvasObject {
 	haySM := e.Ventana == 0 || e.Ventana >= ui.CorteSM
 	hayMD := e.Ventana == 0 || e.Ventana >= ui.CorteMD
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueleto, ui.DelanteroTesela, 1)
-	filas.Margen = CanalonLista
+	filas.Margen = canalonLista(e.Ventana)
 	filas.Rotulo = e.t("files.loading")
 	filas.Meta = []ui.MetaEsqueleto{{Ancho: 44, Oculta: !haySM}, {Ancho: 76, Oculta: !hayMD}}
 	// La cabecera (el `header` de la web): tres rayas de `0.6rem` donde van los tres
@@ -1783,7 +1884,15 @@ func (e *Explorador) ponerTarjeta(t *TarjetaDrive, el Elemento) {
 	if e.AlMenu != nil {
 		t.AlMenu = func(d fyne.CanvasObject) { e.AlMenu(elemento, d) }
 	}
-	t.AlFlecha = func(tecla fyne.KeyName) bool { return e.flechaEnTarjetas(t, tecla) }
+	t.AlFlecha = func(tecla fyne.KeyName) bool {
+		if !e.flechaEnTarjetas(t, tecla) {
+			return false
+		}
+		if destino, ok := e.conFoco(); ok && e.AlAmpliar != nil && mayus() {
+			e.AlAmpliar(elemento, destino)
+		}
+		return true
+	}
 	if ConMiniatura(el) {
 		if img, ya := e.Miniaturas[el.ID]; ya {
 			t.Miniatura = img
@@ -1842,6 +1951,9 @@ type listaFilas struct {
 	// `ui.ReservarEnLista` le añade a `Length`: Fin y ↓ no van más allá.
 	reales    func() int
 	resaltada widget.ListItemID
+	enfocada  bool
+	// alAmpliar es Mayús + ↑ ↓: se marca de paso, de la fila que se deja a la que se llega.
+	alAmpliar func(de, a int)
 	// sincronizando: OnHighlighted también salta al pasar el ratón por una fila, sin mover
 	// el resalte del teclado; solo vale cuando lo provoca la propia lista (teclas y foco).
 	// Si no, Intro abría la fila de debajo del puntero y no la resaltada.
@@ -1886,7 +1998,9 @@ func (l *listaFilas) TypedKey(ev *fyne.KeyEvent) {
 		if l.resaltada >= l.reales()-1 {
 			return
 		}
-		l.List.TypedKey(ev)
+		l.ampliar(ev)
+	case fyne.KeyUp:
+		l.ampliar(ev)
 	case fyne.KeyHome, fyne.KeyEnd:
 		if d := ui.VecinoEnLista(l.resaltada, l.reales(), ev.Name); d >= 0 {
 			antes := l.resaltada
@@ -1895,15 +2009,65 @@ func (l *listaFilas) TypedKey(ev *fyne.KeyEvent) {
 			l.RefreshItem(d)
 		}
 	default:
-		l.List.TypedKey(ev)
+		// Supr, F2 y Escape son atajos de la ventana, como con una tarjeta enfocada: la
+		// lista se los quedaba y con el foco en ella no hacían nada.
+		ui.SubirTecla(l.lienzo(), ev)
 	}
+}
+
+// ampliar mueve el resalte y, con Mayús, marca de paso.
+func (l *listaFilas) ampliar(ev *fyne.KeyEvent) {
+	antes := l.resaltada
+	l.List.TypedKey(ev)
+	if l.resaltada != antes && l.alAmpliar != nil && mayus() {
+		l.alAmpliar(antes, l.resaltada)
+	}
+}
+
+// mayus es `ui.Mayus`; las pruebas la cambian, porque su driver no tiene modificadores.
+var mayus = ui.Mayus
+
+func (l *listaFilas) lienzo() fyne.Canvas {
+	if a := fyne.CurrentApp(); a != nil {
+		return a.Driver().CanvasForObject(l)
+	}
+	return nil
 }
 
 // FocusGained: la lista avisa de su resalte al recibir el foco.
 func (l *listaFilas) FocusGained() {
 	l.sincronizando = true
 	defer func() { l.sincronizando = false }()
+	l.enfocada = true
 	l.List.FocusGained()
+}
+
+// FocusLost apunta que las teclas ya no son de la lista.
+func (l *listaFilas) FocusLost() {
+	l.enfocada = false
+	l.List.FocusLost()
+}
+
+// conFoco es el elemento que tiene el foco del teclado: la fila resaltada o la tarjeta.
+func (e *Explorador) conFoco() (Elemento, bool) {
+	for _, tp := range e.tarjetas {
+		if tp.t.enfocado {
+			return tp.el, true
+		}
+	}
+	if l := e.filas; l != nil && l.enfocada {
+		if els := e.filasDeLista(); l.resaltada >= 0 && l.resaltada < len(els) {
+			return els[l.resaltada], true
+		}
+	}
+	return Elemento{}, false
+}
+
+// ampliarEnLista traduce las filas a sus elementos.
+func (e *Explorador) ampliarEnLista(de, a int) {
+	if els := e.filasDeLista(); e.AlAmpliar != nil && min(de, a) >= 0 && max(de, a) < len(els) {
+		e.AlAmpliar(els[de], els[a])
+	}
 }
 
 // TypedRune: Espacio abre, como en un botón.
@@ -1912,7 +2076,7 @@ func (l *listaFilas) TypedRune(r rune) {
 		l.alAbrir(l.resaltada)
 		return
 	}
-	l.List.TypedRune(r)
+	ui.SubirRuna(l.lienzo(), r)
 }
 
 // ConMiniatura es el `thumbable` de la web (lib/miniaturas.ts): el servicio hace
@@ -2045,8 +2209,15 @@ type tarjetaPintada struct {
 // mover solo ese es lo contrario de lo que acaba de pedir quien los marcó—, y si no, solo
 // él. El destino es la carpeta de debajo, si acepta algo de lo que viaja.
 func (e *Explorador) arrastrar(el Elemento, abs fyne.Position) {
+	if e.sacado {
+		return // ya es del sistema, hasta que se suelte
+	}
 	e.seguirScrollArrastre(el, abs)
 	e.marcarCarpetaArrastre(el, abs)
+	if e.AlSacar != nil && e.AlSacar(e.arrastrando, abs) {
+		e.cancelarArrastre()
+		e.sacado = true
+	}
 }
 
 func (e *Explorador) seguirScrollArrastre(el Elemento, abs fyne.Position) {
@@ -2086,6 +2257,7 @@ func (e *Explorador) marcarCarpetaArrastre(el Elemento, abs fyne.Position) {
 
 // soltar termina el arrastre: si hay carpeta de destino, mueve; si no, no pasa nada.
 func (e *Explorador) soltar() {
+	e.sacado = false
 	e.autoArrastre.Parar()
 	origenes, destino := e.arrastrando, e.destino
 	e.arrastrando, e.destino = nil, ""
@@ -2175,7 +2347,7 @@ func cajaMasTactil(t fyne.Size) (fyne.Position, fyne.Size) {
 func medidaCasillaTactil() fyne.Size {
 	m := ui.MedidaEleccion("")
 	if ui.EsTactil() {
-		lado := tema.Espacio(6)
+		lado := ui.LadoEleccionDedo
 		return fyne.NewSize(max(m.Width, lado), max(m.Height, lado))
 	}
 	return m
@@ -2193,7 +2365,19 @@ func (a *filaTactilDrive) verMas() bool {
 	return a.fila.AlMenu != nil && a.fila.GlifoMas != nil && (a.encima || a.fila.SiempreMenu)
 }
 
+// enCasilla dice si el dedo ha caído en los 44 px de la casilla: a 10 px de ella se abría
+// el fichero en vez de marcarlo. Esta fila solo existe con el dedo.
+func (a *filaTactilDrive) enCasilla(p fyne.Position) bool {
+	const holgura = 10
+	return a.fila.ConCasilla && a.fila.AlMarcar != nil &&
+		p.X < ui.MargenFila+medidaCasillaTactil().Width+holgura
+}
+
 func (a *filaTactilDrive) Tapped(e *fyne.PointEvent) {
+	if e != nil && a.enCasilla(e.Position) {
+		a.fila.AlMarcar()
+		return
+	}
 	if e != nil && a.enMas(e.Position) {
 		if a.zonaMas != nil {
 			a.fila.AlMenu(a.zonaMas)
@@ -2239,7 +2423,7 @@ func (a *filaTactilDrive) CreateRenderer() fyne.WidgetRenderer {
 		a:         a,
 		base:      canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)),
 		velo:      canvas.NewRectangle(color.NRGBA{}),
-		linea:     canvas.NewRectangle(conAlfaBorde(v)),
+		linea:     canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 		tesela:    ui.NuevaTeselaTipo(f.Extension, f.Carpeta, ui.TeselaDrive),
 		nombre:    ui.Texto(f.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		tamano:    ui.Texto(f.Tamano, tema.TextoBase, ui.Normal, tema.Color("text-muted", v)),
@@ -2256,6 +2440,7 @@ func (a *filaTactilDrive) CreateRenderer() fyne.WidgetRenderer {
 			}
 		})
 		r.casilla.SinEtiqueta, r.casilla.Marcada, r.casilla.SubeTeclas = true, f.Seleccionada, true
+		r.casilla.LadoDedo = ui.LadoEleccionDedo
 		r.objetos = append(r.objetos, r.casilla)
 	}
 	r.objetos = append(r.objetos, r.tesela.Objetos()...)
@@ -2292,7 +2477,7 @@ type filaTactilRenderer struct {
 const separaMetaFilaTactil float32 = 0.5 * 0.25 * tema.Rem
 
 func (r *filaTactilRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(2*ui.MargenFila+ui.TeselaDrive+ui.HuecoFila+r.a.asa.MinSize().Width, ui.AltoFilaDriveCon(r.a.fila.Lineas()))
+	return fyne.NewSize(2*ui.MargenFila+ui.TeselaDrive+r.a.asa.MinSize().Width, ui.AltoFilaDriveCon(r.a.fila.Lineas()))
 }
 
 func (r *filaTactilRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -2318,17 +2503,18 @@ func (r *filaTactilRenderer) Layout(t fyne.Size) {
 	x := ui.MargenFila
 	if r.casilla != nil {
 		m := medidaCasillaTactil()
-		r.casilla.Resize(m)
-		r.casilla.Move(fyne.NewPos(x, centro(m.Height)))
+		ui.ColocarDiana(r.casilla, fyne.NewPos(x, centro(m.Height)), m)
 		x += m.Width + ui.HuecoFila
 	}
 	r.tesela.Colocar(x, centro(ui.TeselaDrive))
-	x += ui.TeselaDrive + ui.HuecoFila
+	x += ui.TeselaDrive
 
+	// Sin hueco a los lados (`pointer-coarse:-mx-3`): el asa mide 44 y su glifo, 16. Con
+	// ellos había 68 px en blanco entre el icono y el nombre.
 	ma := r.a.asa.MinSize()
 	r.a.asa.Resize(ma)
 	r.a.asa.Move(fyne.NewPos(x, centro(ma.Height)))
-	x += ma.Width + ui.HuecoFila
+	x += ma.Width
 
 	derecha := t.Width - ui.MargenFila
 	o, m := cajaMasTactil(t)
@@ -2383,7 +2569,7 @@ func (r *filaTactilRenderer) Refresh() {
 	f := r.a.fila
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.base.FillColor = tema.Color(ui.FondoHoja(), v)
-	r.linea.FillColor = conAlfaBorde(v)
+	r.linea.FillColor = ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)
 	for _, an := range r.anillo {
 		an.FillColor = tema.Color("primary", v)
 		an.Hidden = !f.Destino

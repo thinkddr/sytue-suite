@@ -13,7 +13,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { useT as traductor } from '../i18n/index.js';
 import type { Foto } from '../client/photosApi.js';
-import { Visor } from './PhotosApp.js';
+import { Visor } from './Visor.js';
 
 // El DOM falso solo mientras corre ESTE fichero (ver miniatura-seleccion.test.tsx).
 let registrado = false;
@@ -63,6 +63,7 @@ function montar(conBorrar: boolean): { d: HTMLDialogElement; llamadas: Llamadas 
   act(() =>
     render(
       <Visor
+        persona="u1"
         foto={foto}
         t={t}
         locale="es"

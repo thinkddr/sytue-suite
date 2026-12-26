@@ -83,7 +83,7 @@ func (e *Editor) campoAltPara(p Caja) fyne.CanvasObject {
 				return false
 			}
 			// Intro confirma: soltar el foco es lo que guarda, como el `blur()` de la web.
-			if c := fyne.CurrentApp().Driver().CanvasForObject(a.entrada); c != nil && c.Focused() == fyne.Focusable(a.entrada) {
+			if c := fyne.CurrentApp().Driver().CanvasForObject(a.entrada); c != nil && a.entrada.Enfocado() {
 				c.Unfocus()
 			} else {
 				e.confirmarAlt()

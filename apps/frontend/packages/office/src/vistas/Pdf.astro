@@ -31,6 +31,7 @@ const path = Astro.url.searchParams.get('path');
 // De dónde vino, si vino de Drive. `volverA` es la verja: solo una RUTA, porque
 // un destino completo en la query haría de esta página un redirector abierto.
 const volver = volverA(Astro.url.searchParams.get('volver'));
+const repasar = Astro.url.searchParams.get('repasar') === '1';
 
 const locale = Astro.locals.locale;
 const t = docsT(locale);
@@ -49,6 +50,7 @@ const claseMarco = path
         locale={locale}
         autor={session.user.name ?? session.user.email ?? ''}
         volverA={volver}
+        repasar={repasar}
         actor={session.user.id}
         tenant={session.user.tenant}
       />

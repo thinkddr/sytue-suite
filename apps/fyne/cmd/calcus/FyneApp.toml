@@ -43,7 +43,7 @@ Website = "https://sytue.eu"
 # abre en este producto (`api.Extensiones`, espejo de `abrir-con.ts`), y
 # `TestCadaAppDeclaraLasExtensionesDeSuProducto` las compara. `empaquetar.sh` las
 # escribe como tipos MIME en Linux y Android y como `OpenWithProgids` en Windows.
-  extensiones = "numbers,ods,ots,xlsx,xltx"
+  extensiones = "numbers,ods,ots,xlsm,xlsx,xltx"
   # Abre ficheros del equipo que la persona elige (subir, adjuntar, importar, insertar): en
   # la Mac App Store, `empaquetar.sh macappstore` le da el derecho de sandbox
   # `files.user-selected.read-write`. Las que no lo declaran no lo llevan.

@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
  * POR REFLEXIÓN, Y NO CON LAS CLASES DE ML KIT: la APK la arma `empaquetar.sh` con javac
  * contra el `android.jar` y nada más (sin Gradle ni AAR), así que estas clases tienen que
  * compilar sin la biblioteca. La APK de Sytue Office la lleva dexada detrás de estas clases
- * (`android-mlkit.py`, salvo con SYTUE_MLKIT=no); si no la lleva, o el teléfono no tiene
+ * (`tools/android-mlkit`, salvo con SYTUE_MLKIT=no); si no la lleva, o el teléfono no tiene
  * AICore, {@link #estado} lo dice y Go devuelve `ErrSinIANativa`. Que cada método que se
  * busca aquí exista en la versión fijada lo comprueba `IASistemaContrato` al empaquetar.
  *

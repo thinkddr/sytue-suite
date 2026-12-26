@@ -15,7 +15,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -23,7 +22,7 @@ import (
 El panel BUSCAR (`Buscar` de `Paneles.tsx`): buscar en el texto de TODO el documento y,
 debajo, reemplazar.
 
-Buscar va sobre el texto que el motor extrae (`op: texto`), no sobre lo dibujado: el
+Buscar lo hace el motor (`buscar-zonas`, en hallazgos.go), no sobre lo dibujado: el
 buscador de un visor solo encontraría lo que ya está pintado, y aquí solo están pintadas
 las páginas por las que se ha pasado. Reemplazar cuelga de la búsqueda porque es la misma
 pregunta: primero se ve qué hay y qué cambiaría —y si el texto nuevo va a quedar apretado,
@@ -40,45 +39,23 @@ type Coincidencia struct {
 	Cabe bool `json:"cabe"`
 }
 
-// resultadoBusqueda es una fila de la lista: la página (1-based) y el fragmento.
-type resultadoBusqueda struct {
-	pagina int
-	texto  string
-}
-
-// Buscar busca `q` en los fragmentos, sin distinguir mayúsculas. Es la cuenta de
-// `buscar` de la web, con su tope: pasados 300 resultados, cada página aporta como mucho
-// uno más (el `return` de la web sale de la página, no de la búsqueda).
-func Buscar(paginas [][]Fragmento, q string) []resultadoBusqueda {
-	aguja := buscar.Plegar(q)
-	var out []resultadoBusqueda
-	for i, frags := range paginas {
-		for _, f := range frags {
-			if !strings.Contains(buscar.Plegar(f.Texto), aguja) {
-				continue
-			}
-			out = append(out, resultadoBusqueda{pagina: i + 1, texto: f.Texto})
-			if len(out) > 300 {
-				break
-			}
-		}
-	}
-	return out
-}
-
 // panelBuscar es el estado del panel: sobrevive a cambiar de pestaña y a recomponer.
 type panelBuscar struct {
 	l *PanelLateral
 
 	campo, reemplazo *ui.Entrada
 	consulta         string
-	resultados       []resultadoBusqueda
-	buscando         bool
-	abierto          bool
-	revisando        bool
+	// filas son las de los resultados, desde el número `desde`; posicion repinta la cuenta.
+	filas     []*filaResultado
+	desde     int
+	posicion  func()
+	abierto   bool
+	revisando bool
 	// coincidencias es nil mientras no se haya preguntado qué cambiaría.
 	coincidencias []Coincidencia
 	revisadas     bool
+	censurar      censurarBuscando
+	marcar        marcarBuscando
 
 	vista *fyne.Container
 }
@@ -90,11 +67,19 @@ func (l *PanelLateral) buscar() fyne.CanvasObject {
 		// propio: medido, 4.
 		b.campo = nuevoCampoPanel(l.t("pdf.search.placeholder", nil), tema.Espacio(1.5), 4, anchoUtil())
 		b.campo.Busqueda = true // `type="search"`
+		if l.pant != nil {
+			b.consulta = l.pant.halla.consulta // la de [Pantalla.buscarEsto]
+			b.campo.PonerTexto(b.consulta)
+		}
 		b.campo.AlCambiar(b.alEscribir)
+		b.campo.AlTeclear = b.teclaDeBuscar
 		b.reemplazo = nuevoCampoPanel(l.t("pdf.replace.placeholder", nil), tema.Espacio(1.5), tema.RadioMD,
 			anchoUtil()-2*tema.Borde-2*tema.Espacio(2))
 		b.vista = container.New(ui.Columna{Hueco: tema.Espacio(2)})
 		l.buscarP = b
+	}
+	if p := l.pant; p != nil && p.halla.consulta != strings.TrimSpace(l.buscarP.consulta) {
+		p.resaltar(l.buscarP.consulta) // al salir de la pestaña se quitó de las hojas
 	}
 	l.buscarP.rehacer()
 	// El foco entra en el campo al abrir la pestaña: es lo que hace que Ctrl+F sirva.
@@ -111,54 +96,26 @@ func (b *panelBuscar) t(clave string) string { return b.l.t(clave, nil) }
 
 func (b *panelBuscar) alEscribir(q string) {
 	b.consulta = q
-	if len([]rune(strings.TrimSpace(q))) < 2 {
-		b.resultados = nil
-		b.rehacer()
-		return
-	}
-	p := b.l.pant
-	if p == nil {
-		return
-	}
-	b.buscando = true
+	b.l.pant.resaltar(q)
 	b.rehacer()
-	p.cargarTexto(func(paginas [][]Fragmento) {
-		b.buscando = false
-		if paginas != nil && b.consulta == q {
-			b.resultados = Buscar(paginas, q)
-		}
-		b.rehacer()
-	})
 }
 
 // rehacer recompone el panel con su estado; el campo es el MISMO objeto, así que no
 // pierde el foco ni el cursor.
 func (b *panelBuscar) rehacer() {
 	l := b.l
-	partes := []fyne.CanvasObject{b.campo}
+	partes := append([]fyne.CanvasObject{b.campo}, b.mandosDeHallazgos()...)
+	if l.pant != nil {
+		partes = append(partes, container.New(alPrincipio{},
+			paraElDedo(botonPanel(b.t("pdf.many.open"), tema.Texto2XS, tema.Espacio(1), l.pant.buscarEnVarios))))
+	}
 	if l.sinCapaDeTexto() {
 		partes = append(partes, avisoAmbar(b.t("pdf.search.scanned"), anchoUtil()))
 	}
 	partes = append(partes, b.cajaReemplazar())
-	if b.buscando {
-		partes = append(partes, ui.NuevoRotulo(b.t("pdf.search.working"), tema.Texto2XS, ui.Normal, "text-subtle"))
-	}
-	if !b.buscando && len([]rune(strings.TrimSpace(b.consulta))) >= 2 {
-		partes = append(partes, ui.NuevoRotulo(
-			l.t("pdf.search.count", i18n.Vars{"count": len(b.resultados)}), tema.Texto2XS, ui.Normal, "text-muted"))
-	}
-	if len(b.resultados) > 0 {
-		filas := make([]fyne.CanvasObject, 0, len(b.resultados))
-		for _, r := range b.resultados {
-			n := r.pagina
-			filas = append(filas, nuevaFilaResultado(l.t("pdf.page.n", i18n.Vars{"n": n}), r.texto, anchoUtil(), func() {
-				if l.AlIrA != nil {
-					l.AlIrA(n)
-				}
-			}))
-		}
-		partes = append(partes, container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...))
-	}
+	partes = append(partes, b.cajaMarcar()...)
+	partes = append(partes, b.cajaCensurar())
+	partes = append(partes, b.resultados()...)
 	b.vista.Objects = partes
 	b.vista.Refresh()
 }
@@ -224,7 +181,7 @@ func (b *panelBuscar) filaCoincidencia(c Coincidencia, ancho float32) fyne.Canva
 	l := b.l
 	dentro := ancho - 2*tema.Espacio(2)
 	n := c.Pagina + 1
-	ir := enlaceBoton(l.t("pdf.page.n", i18n.Vars{"n": n}), "primary-text", func() {
+	ir := enlaceBoton(l.t("pdf.page.n", i18n.Vars{"n": l.c.NombreDePagina(n)}), "primary-text", func() {
 		if l.AlIrA != nil {
 			l.AlIrA(n)
 		}
@@ -296,17 +253,46 @@ type filaResultado struct {
 	pagina string
 	parr   *ui.Parrafo
 	ancho  float32
+	// actual es la del que se mira.
+	actual bool
+	// alMover, si está, es ir a la siguiente (1) o a la anterior (-1) con las flechas.
+	alMover func(paso int)
 }
 
-func nuevaFilaResultado(pagina, texto string, ancho float32, alPulsar func()) *filaResultado {
+// letrasPorDelante son las que se dejan ver: con más, lo encontrado se iría a la segunda línea.
+const letrasPorDelante = 24
+
+func nuevaFilaResultado(pagina string, z ZonaEncontrada, ancho float32, alPulsar func()) *filaResultado {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	antes := z.Antes
+	if rs := []rune(antes); len(rs) > letrasPorDelante {
+		antes = string(rs[len(rs)-letrasPorDelante:])
+		if _, entera, hay := strings.Cut(antes, " "); hay {
+			antes = entera
+		}
+		antes = "…" + antes
+	}
+	texto := antes + z.Texto + z.Despues
 	f := &filaResultado{
 		pagina: pagina, ancho: ancho,
-		parr: ui.NuevoParrafo(texto, tema.TextoXS, ui.Normal, "text", v).Recortado(2).A(ancho - 2*tema.Espacio(1.5)),
+		parr: ui.NuevoParrafo(texto, tema.TextoXS, ui.Normal, "text", v).Recortado(2).A(ancho-2*tema.Espacio(1.5)).
+			Resaltando(z.Texto, fondoDeHallazgo(v)),
 	}
 	f.Nombre, f.AlPulsar = pagina+". "+texto, alPulsar
 	f.ExtendBaseWidget(f)
 	return f
+}
+
+// TypedKey lleva las flechas a la fila de al lado.
+func (f *filaResultado) TypedKey(e *fyne.KeyEvent) {
+	switch {
+	case f.alMover != nil && e.Name == fyne.KeyDown:
+		f.alMover(1)
+	case f.alMover != nil && e.Name == fyne.KeyUp:
+		f.alMover(-1)
+	default:
+		f.Pulsable.TypedKey(e)
+	}
 }
 
 func (f *filaResultado) MinSize() fyne.Size {
@@ -350,8 +336,11 @@ func (r *filaResultadoRenderer) Layout(t fyne.Size) {
 
 func (r *filaResultadoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.Hidden = !r.f.Encima()
+	r.fondo.Hidden = !r.f.Encima() && !r.f.actual
 	r.fondo.FillColor = tema.Color("bg-subtle", v)
+	if r.f.actual {
+		r.fondo.FillColor = tema.Color("selected", v)
+	}
 	r.fondo.Refresh()
 	r.pagina.Color = tema.Color("text-subtle", v)
 	r.pagina.Refresh()

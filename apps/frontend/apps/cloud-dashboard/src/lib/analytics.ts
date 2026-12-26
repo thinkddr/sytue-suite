@@ -58,6 +58,13 @@ export interface AnalyticsView {
   /** Ausente = el host de este proyecto aún no se mide. */
   site?: AnalyticsSite;
   totals?: AnalyticsTotals;
+  /** Días que abarca la vista. */
+  days: number;
+  /**
+   * Los mismos días, justo antes. Ausente si no se pueden comparar: el sitio empezó a
+   * medirse después, y medio periodo contra uno entero siempre sale «subiendo».
+   */
+  previous?: AnalyticsTotals;
   points: AnalyticsPoint[];
   topPaths: AnalyticsRow[];
   topReferrers: AnalyticsRow[];
@@ -139,9 +146,21 @@ function http(session: SytueSession): HttpClient {
   });
 }
 
-/** Rango [desde, hasta] en fechas ISO, con `hasta` = hoy. */
-function range(days: number): { from: string; to: string } {
-  const to = new Date();
+/** Periodos que se ofrecen. El servicio admite hasta 400 días. */
+export const PERIODOS = [7, 30, 90] as const;
+
+/** El periodo pedido en `?days=`, o 30 si no es uno de los que se ofrecen. */
+export function periodoDe(raw: string | null): number {
+  return PERIODOS.find((d) => String(d) === raw) ?? 30;
+}
+
+/** Rango [desde, hasta] en fechas ISO, con `hasta` = hoy, o `hace` días antes. */
+export function range(
+  days: number,
+  hace = 0,
+  ahora: Date = new Date(),
+): { from: string; to: string } {
+  const to = new Date(ahora.getTime() - hace * 86_400_000);
   const from = new Date(to.getTime() - (days - 1) * 86_400_000);
   return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
 }
@@ -185,6 +204,7 @@ export async function loadAnalytics(
 ): Promise<AnalyticsView> {
   const empty: AnalyticsView = {
     live: false,
+    days,
     points: [],
     topPaths: [],
     topReferrers: [],
@@ -208,6 +228,7 @@ export async function loadAnalytics(
 
     const { from, to } = range(days);
     const q = { from, to };
+    const antes = range(days, days);
     const c = http(session);
     const breakdown = (dim: string, limit: string) =>
       c
@@ -217,6 +238,7 @@ export async function loadAnalytics(
         })
         .then((r) => r.rows ?? []);
     const [
+      previous,
       summary,
       series,
       topPaths,
@@ -232,6 +254,16 @@ export async function loadAnalytics(
       topUtmMedium,
       topUtmCampaign,
     ] = await Promise.all([
+      site.createdAt.slice(0, 10) <= antes.from
+        ? c
+            .json<{ totals?: AnalyticsTotals }>({
+              path: `/sites/${encodeURIComponent(site.id)}/summary`,
+              query: antes,
+            })
+            // La comparación es un añadido: si falla, se pierde ella y no la pantalla.
+            .then((r) => r.totals)
+            .catch(() => undefined)
+        : undefined,
       c.json<{ totals: AnalyticsTotals; visitors_are_daily_sum?: boolean }>({
         path: `/sites/${encodeURIComponent(site.id)}/summary`,
         query: q,
@@ -260,7 +292,9 @@ export async function loadAnalytics(
     return {
       live: true,
       site,
+      days,
       totals: summary.totals,
+      ...(previous ? { previous } : {}),
       points: series.points ?? [],
       topPaths,
       topReferrers,

@@ -15,6 +15,7 @@ import { comandoDelAtajo, type IdComando, type Pulsacion } from '../comandos';
 import { siguienteModoMayusculas } from '../mayusculas';
 import { textoDeLaSeleccion } from '../recuento';
 import type { EditorCommand } from '../types';
+import { enlaceDelCursor } from './ordenes';
 
 /**
  * Lo que los atajos del registro pueden hacer al texto del editor de celda: las marcas.
@@ -76,7 +77,10 @@ async function pedirEnlace(destino: DestinoDeAtajo): Promise<void> {
           '[contenteditable="true"],[contenteditable=""]',
         ) ?? null)
       : null;
-  const url = (await preguntarEnEditor({ mensaje: editorT()('dialog.link.url') }))?.trim();
+  const previo = enlaceDelCursor(); // con el cursor en un enlace, Ctrl+K lo cambia
+  const url = (
+    await preguntarEnEditor({ mensaje: editorT()('dialog.link.url'), valor: previo?.href ?? '' })
+  )?.trim();
   if (!url) {
     editable?.focus({ preventScroll: true });
     return;
@@ -87,7 +91,7 @@ async function pedirEnlace(destino: DestinoDeAtajo): Promise<void> {
     ahora?.removeAllRanges();
     ahora?.addRange(rango);
   }
-  destino.exec('insertLink', url);
+  destino.exec(previo ? 'editLink' : 'insertLink', url);
 }
 
 const nodoElemento = (n: Node): Element | null =>

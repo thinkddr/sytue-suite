@@ -21,6 +21,7 @@ package store_test
 
 import (
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	clouddb "git.sytue.eu/sytue/one/services/cloud/db"
@@ -72,6 +73,43 @@ func TestDeleteMembershipRevokesAPITokens(t *testing.T) {
 	}
 	if toks[0].CreatedBy != "queda" {
 		t.Fatalf("se ha revocado el token equivocado: created_by=%q", toks[0].CreatedBy)
+	}
+}
+
+// TestDejarDeAdministrarRevocaSusTokens: un token de despliegue emitido como admin seguía
+// publicando en producción después de pasar a su dueño a member o a billing.
+func TestDejarDeAdministrarRevocaSusTokens(t *testing.T) {
+	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
+	st := store.New(h.Pool)
+	ctx := tenantCtx("acme")
+	for sub, role := range map[string]domain.Role{
+		"queda": domain.RoleOwner, "sube": domain.RoleAdmin, "baja": domain.RoleAdmin, "invitado": domain.RoleAdmin,
+	} {
+		if _, err := st.UpsertMembership(ctx, sub, role); err != nil {
+			t.Fatalf("UpsertMembership(%s): %v", sub, err)
+		}
+		if _, err := st.CreateAPIToken(ctx, store.NewAPITokenRecord{
+			Name: "ci-" + sub, TokenHash: "hash-" + sub, Scope: domain.ScopeDeploy, CreatedBy: sub,
+		}); err != nil {
+			t.Fatalf("CreateAPIToken(%s): %v", sub, err)
+		}
+	}
+	for sub, role := range map[string]domain.Role{"sube": domain.RoleOwner, "baja": domain.RoleMember} {
+		if _, err := st.UpsertMembership(ctx, sub, role); err != nil {
+			t.Fatalf("UpsertMembership(%s): %v", sub, err)
+		}
+	}
+	// Aceptar una invitación de menos rol también lo baja.
+	if _, err := st.UpsertMemberInvitation(ctx, "invitado@acme.example", domain.RoleMember, "queda", time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("UpsertMemberInvitation: %v", err)
+	}
+	if _, ok, err := st.AcceptMemberInvitation(ctx, "invitado", "invitado@acme.example"); err != nil || !ok {
+		t.Fatalf("AcceptMemberInvitation: %v %v", ok, err)
+	}
+	for sub, vive := range map[string]bool{"queda": true, "sube": true, "baja": false, "invitado": false} {
+		if _, err := st.ResolveAPIToken(ctx, "hash-"+sub); (err == nil) != vive {
+			t.Errorf("token de %q: %v; ¿debía seguir valiendo? %v", sub, err, vive)
+		}
 	}
 }
 

@@ -388,7 +388,7 @@ func Importar(nombre string, datos []byte, comentarios bool) (api.Importado, err
 	if err != nil {
 		return api.Importado{}, err
 	}
-	out := api.Importado{Kind: api.DocKind(res.Kind), Title: res.Title, Content: res.Content, Template: res.Template, Truncated: res.Truncated}
+	out := api.Importado{Kind: api.DocKind(res.Kind), Title: res.Title, Content: res.Content, Template: res.Template, Truncated: res.Truncated, Lost: res.Lost}
 	for _, c := range res.Comments {
 		ic := api.ImportadoComentario{ID: c.ID, ParentID: c.ParentID, Text: c.Text, Quote: c.Quote, Anchored: c.Anchored, Resolved: c.Resolved}
 		if c.Cell != nil {

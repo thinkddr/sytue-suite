@@ -31,9 +31,8 @@ const I18nContext = createContext<I18nValue | null>(null);
 export interface I18nProviderProps {
   /**
    * Idioma ya negociado en el servidor (`negotiateLocale` con las cabeceras de la
-   * petición). Si se omite, la isla lo deduce del `<html lang>` al hidratar; en
-   * SSR eso significa renderizar en inglés y corregir en el cliente, así que el
-   * layout DEBE pasarlo en cuanto la app tenga negociación de idioma.
+   * petición). Si se omite, la isla lo deduce del `<html lang>` al hidratar y, en
+   * el SSR, de la petición que se está pintando (`leerIdiomaDePeticion`).
    */
   locale?: Locale | undefined;
   children?: ComponentChildren;
@@ -111,7 +110,7 @@ export function useI18n(): I18nValue {
   if (ctx !== null) return ctx;
   return valorHuerfano(
     typeof document === 'undefined'
-      ? ''
+      ? detectLocale()
       : `${document.documentElement.lang}\0${readLocalePreference() ?? ''}`,
   );
 }

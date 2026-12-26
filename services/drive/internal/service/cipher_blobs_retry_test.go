@@ -121,8 +121,9 @@ func TestCipherBlobRetryCancellationAndConflict(t *testing.T) {
 }
 
 type concurrentCipherCommit struct {
-	prior domain.CipherBlob
-	reads int
+	cipherBlobStore // lo que no se espera aquí, sin implementar
+	prior           domain.CipherBlob
+	reads           int
 }
 
 func (s *concurrentCipherCommit) CipherBlob(context.Context, string, string) (domain.CipherBlob, error) {

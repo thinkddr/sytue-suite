@@ -86,6 +86,12 @@ func TestCreateProjectValidation(t *testing.T) {
 	if _, _, err := s.CreateProject(ctx, CreateProjectInput{Slug: "ok", Framework: domain.Framework("weird")}); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("framework inválido: %v", err)
 	}
+	if _, _, err := s.CreateProject(ctx, CreateProjectInput{Slug: "ok", ProductionRef: "--upload-pack=x"}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("rama inválida: %v", err)
+	}
+	if _, err := s.UpdateProject(ctx, uuid.New(), store.UpdateProjectRecord{ProductionRef: new("main..otra")}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("rama inválida al editar: %v", err)
+	}
 }
 
 func TestCreateProjectDefaultsAndDelegates(t *testing.T) {
@@ -214,6 +220,19 @@ func TestDeployProjectNotFound(t *testing.T) {
 	}
 }
 
+// Con un valor para todos y otro para producción, el fichero lleva el de producción.
+func TestEffectiveEnv(t *testing.T) {
+	t.Parallel()
+	got := effectiveEnv([]store.ResolvedEnvVar{
+		{Key: "Z", Value: "todos", Scope: domain.ScopeAll},
+		{Key: "API", Value: "todos", Scope: domain.ScopeAll},
+		{Key: "API", Value: "prod", Scope: domain.ScopeProduction},
+	})
+	if len(got) != 2 || got[0].Value != "prod" || got[1].Key != "Z" {
+		t.Fatalf("effectiveEnv = %+v; quiero API=prod y Z", got)
+	}
+}
+
 // Un .env que no se puede volver a leer no sirve de nada: el valor con un espacio
 // se corta, el que lleva almohadilla se convierte en comentario y el que trae un
 // salto de línea inventa claves nuevas con el resto. Por eso el entrecomillado no
@@ -294,6 +313,20 @@ func TestCloneProjectPasaPorElAltaNormal(t *testing.T) {
 	}
 	if fs.clonedTo == uuid.Nil {
 		t.Error("no se copiaron las variables al proyecto nuevo")
+	}
+}
+
+// Un clon a medias se deshace: sin la contraseña de las previews las dejaría abiertas, con
+// los mismos secretos que las del original.
+func TestCloneProjectAMediasNoQueda(t *testing.T) {
+	src := domain.Project{ID: uuid.New(), Slug: "web", RepoURL: "https://git.example.eu/acme/web.git"}
+	fs := &fakeStore{project: src, clonedEnvErr: errors.New("se cayó la base")}
+	p, secret, _, err := newTestService(fs, nil).CloneProject(tenantCtx(t), src.ID, "web-staging", "")
+	if err == nil || p.ID != uuid.Nil || secret != "" {
+		t.Errorf("CloneProject = %v, %q, %v", p.ID, secret, err)
+	}
+	if fs.deletedProj == uuid.Nil {
+		t.Error("el proyecto a medias se queda creado")
 	}
 }
 
@@ -889,5 +922,119 @@ func TestProvisionYUpdateServiceRechazanPVCSizePorEncimaDelPlan(t *testing.T) {
 	})
 	if !errors.Is(err, domain.ErrQuotaExceeded) {
 		t.Fatalf("UpdateService con pvc_size=10Gi en plan free = %v, quiero ErrQuotaExceeded", err)
+	}
+}
+
+// Lo que escribe el aprovisionamiento no se puede mandar desde fuera, ni al crear ni al
+// editar: con el `web_host` de otra organización, el servicio se publicaba en la
+// dirección de ella.
+func TestLaConfiguracionDelAprovisionamientoNoSeMandaDesdeFuera(t *testing.T) {
+	projID, svcID := uuid.New(), uuid.New()
+	fs := &fakeStore{
+		org: domain.Organization{Plan: domain.PlanTeam}, project: domain.Project{ID: projID, Slug: "web"},
+		svc: domain.ManagedService{
+			ID: svcID, Tenant: "acme", ProjectID: projID, Kind: domain.ServiceApp,
+			Config: map[string]string{"app_id": "ghost", "web_host": "propio.app.apps.example"},
+		},
+	}
+	s := newTestService(fs, &capturePub{})
+	ctx := tenantCtx(t)
+	if _, err := s.UpdateService(ctx, UpdateServiceInput{
+		ServiceID: svcID, Config: map[string]string{"web_host": "ajeno.app.apps.example"},
+	}); !errors.Is(err, domain.ErrInvalidInput) || fs.svcCfg != nil {
+		t.Errorf("editar web_host: err = %v, guardado = %v; se esperaba rechazo", err, fs.svcCfg)
+	}
+	if _, err := s.ProvisionService(ctx, ProvisionServiceInput{
+		ProjectID: projID, Kind: domain.ServiceStorage, Name: "ficheros", Config: map[string]string{"bucket": "sytue-app-ajeno"},
+	}); !errors.Is(err, domain.ErrInvalidInput) || fs.newSvc != nil {
+		t.Errorf("crear con bucket: err = %v; se esperaba rechazo", err)
+	}
+}
+
+// El disco no se redimensiona y las copias no se guardan más días de los del plan: se
+// dice al pedirlo, no se guarda un número que no se cumple.
+func TestEditarUnaBaseDiceLoQueNoSePuede(t *testing.T) {
+	svcID := uuid.New()
+	fs := &fakeStore{
+		org: domain.Organization{Plan: domain.PlanFree},
+		svc: domain.ManagedService{
+			ID: svcID, Tenant: "acme", ProjectID: uuid.New(), Kind: domain.ServicePostgres,
+			Config: map[string]string{"pvc_size": "1Gi", "backup_retention_days": "7"},
+		},
+	}
+	s := newTestService(fs, &capturePub{})
+	for _, c := range []struct {
+		cfg  map[string]string
+		want error
+	}{
+		{map[string]string{"pvc_size": "2Gi"}, domain.ErrInvalidInput},
+		{map[string]string{"backup_retention_days": "3650"}, domain.ErrQuotaExceeded},
+		{map[string]string{"pvc_size": "1Gi", "backup_retention_days": "3"}, nil},
+	} {
+		if _, err := s.UpdateService(tenantCtx(t), UpdateServiceInput{ServiceID: svcID, Config: c.cfg}); !errors.Is(err, c.want) {
+			t.Errorf("%v: err = %v, se esperaba %v", c.cfg, err, c.want)
+		}
+	}
+}
+
+// La dirección pública de la API de datos es una por proyecto: con dos bases publicadas
+// respondía la que Traefik eligiera. Despublicar, y editar otra cosa, siguen pudiéndose.
+func TestUnProyectoPublicaUnaSolaBase(t *testing.T) {
+	proj, svcID := uuid.New(), uuid.New()
+	base := func(id uuid.UUID, estado domain.ServiceStatus, publicada string) domain.ManagedService {
+		return domain.ManagedService{
+			ID: id, Tenant: "acme", ProjectID: proj, Kind: domain.ServicePostgres, Status: estado,
+			Config: map[string]string{"public_rest": publicada},
+		}
+	}
+	for _, c := range []struct {
+		nombre  string
+		hermana domain.ManagedService
+		cfg     map[string]string
+		want    error
+	}{
+		{"otra publicada", base(uuid.New(), domain.ServiceReady, "true"), map[string]string{"public_rest": "1"}, domain.ErrPublicRESTTaken},
+		{"otra sin publicar", base(uuid.New(), domain.ServiceReady, "false"), map[string]string{"public_rest": "true"}, nil},
+		{"otra que se está borrando", base(uuid.New(), domain.ServiceDeleting, "true"), map[string]string{"public_rest": "true"}, nil},
+		{"ella misma", base(svcID, domain.ServiceReady, "true"), map[string]string{"public_rest": "true"}, nil},
+		{"despublicar con otra publicada", base(uuid.New(), domain.ServiceReady, "true"), map[string]string{"public_rest": "false"}, nil},
+		{"cambiar el horario con otra publicada", base(uuid.New(), domain.ServiceReady, "true"), map[string]string{"backup_schedule": "@daily"}, nil},
+	} {
+		fs := &fakeStore{
+			svc: base(svcID, domain.ServiceReady, "true"), svcs: []domain.ManagedService{c.hermana},
+			org: domain.Organization{Plan: domain.PlanFree},
+		}
+		s := newTestService(fs, &capturePub{})
+		if _, err := s.UpdateService(tenantCtx(t), UpdateServiceInput{ServiceID: svcID, Config: c.cfg}); !errors.Is(err, c.want) {
+			t.Errorf("%s, al editar: %v, quiero %v", c.nombre, err, c.want)
+		}
+	}
+	fs := &fakeStore{svcs: []domain.ManagedService{base(uuid.New(), domain.ServiceReady, "true")}, org: domain.Organization{Plan: domain.PlanFree}}
+	if _, err := newTestService(fs, &capturePub{}).ProvisionService(tenantCtx(t), ProvisionServiceInput{
+		ProjectID: proj, Kind: domain.ServicePostgres, Config: map[string]string{"public_rest": "true"},
+	}); !errors.Is(err, domain.ErrPublicRESTTaken) {
+		t.Errorf("al crear: %v", err)
+	}
+}
+
+// Abrir una base a Internet queda en la auditoría con lo que se cambió, no como una
+// edición más.
+func TestAbrirUnaBaseAInternetQuedaEnLaAuditoria(t *testing.T) {
+	svcID := uuid.New()
+	fs := &fakeStore{svc: domain.ManagedService{
+		ID: svcID, Tenant: "acme", ProjectID: uuid.New(), Kind: domain.ServicePostgres,
+		Config: map[string]string{"pvc_size": "1Gi"},
+	}, org: domain.Organization{Plan: domain.PlanFree}}
+	s := newTestService(fs, &capturePub{})
+	for _, cfg := range []map[string]string{{"public_rest": "true"}, {"backup_schedule": "@daily"}} {
+		if _, err := s.UpdateService(tenantCtx(t), UpdateServiceInput{ServiceID: svcID, Config: cfg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(fs.audited) != 2 || fs.audited[0].Detail["public_rest"] != "true" {
+		t.Fatalf("la apertura no se distingue: %+v", fs.audited)
+	}
+	if _, ok := fs.audited[1].Detail["public_rest"]; ok {
+		t.Errorf("cambiar el horario no la abre: %+v", fs.audited[1])
 	}
 }

@@ -52,7 +52,7 @@ func (e *Editor) EmpezarEscritura(id string) {
 	// Nace ya con la medida de la caja (en px del escenario, a escala 1) para repartir las
 	// líneas una sola vez; la capa lo pone luego a la escala de verdad.
 	tam := fyne.NewSize(float32(c.W)/100*AnchoEscenario, float32(c.H)/100*e.m.AltoEscenario())
-	w.folio = docus.NuevoFolioCaja(ctx, w.caja(e, tam, 1, e.m.Visuales(e.activa).Tinta))
+	w.folio = docus.NuevoFolioCaja(ctx, w.caja(e, *c, tam, 1, e.m.Visuales(e.activa).Tinta))
 	if e.Programar != nil {
 		w.folio.Programar = e.Programar
 	}
@@ -73,8 +73,8 @@ func (e *Editor) EmpezarEscritura(id string) {
 
 // caja es la geometría del folio para la caja pintada en `tam` a la escala `k`, con la
 // tinta de la diapositiva y lo que hace al salir.
-func (w *escritura) caja(e *Editor, tam fyne.Size, k float32, tinta color.NRGBA) docus.Caja {
-	c := cajaFolio(tam, k, hojaCaja(tinta, e.m.Visuales(e.activa).Familia, ""))
+func (w *escritura) caja(e *Editor, de Caja, tam fyne.Size, k float32, tinta color.NRGBA) docus.Caja {
+	c := cajaFolio(de, tam, k, hojaCaja(tinta, e.m.Visuales(e.activa).Familia, ""))
 	c.AlDesplazar = e.desliz.Scrolled
 	c.Rotulo = e.t("slides.textBox")
 	c.AlPegar = func(texto string) string {
@@ -139,8 +139,8 @@ func (e *Editor) Folio() *docus.Folio {
 }
 
 // colocar pone el folio encima de la caja, que es donde el lienzo la pinta.
-func (w *escritura) colocar(e *Editor, pos fyne.Position, tam fyne.Size, k float32, tinta color.NRGBA) fyne.CanvasObject {
-	w.folio.PonerCaja(w.caja(e, tam, k, tinta))
+func (w *escritura) colocar(e *Editor, de Caja, pos fyne.Position, tam fyne.Size, k float32, tinta color.NRGBA) fyne.CanvasObject {
+	w.folio.PonerCaja(w.caja(e, de, tam, k, tinta))
 	o := w.folio.Objeto()
 	o.Move(pos)
 	o.Resize(tam)
@@ -152,6 +152,6 @@ func (w *escritura) colocar(e *Editor, pos fyne.Position, tam fyne.Size, k float
 func (w *escritura) consolidar(e *Editor) {
 	nuevo := w.folio.Serializar()
 	if c := e.m.caja(e.objetivo(), w.id); c != nil && c.HTML != nuevo {
-		e.cambiarLigero(func() { c.HTML = nuevo })
+		e.cambiarLigero("", func() { c.HTML = nuevo })
 	}
 }

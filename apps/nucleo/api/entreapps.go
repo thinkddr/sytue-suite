@@ -4,6 +4,7 @@
 package api
 
 import (
+	"net/mail"
 	"net/url"
 	"strings"
 )
@@ -23,6 +24,8 @@ import (
 // Redactar es lo que otra app le pide a Sytue Mail: un correo nuevo con esto ya puesto.
 type Redactar struct {
 	Para, Asunto string
+	// Cc solo viene de un `mailto:` ([LeerMailto]).
+	Cc string
 	// Cuerpo es texto plano: el ERP deja así escrito el correo de una factura.
 	Cuerpo string
 	// Drive son ids de ficheros de Drive que van ADJUNTOS POR REFERENCIA: viaja el
@@ -82,6 +85,57 @@ func LeerRedactar(u *url.URL) (Redactar, bool) {
 		}
 	}
 	return r, true
+}
+
+// LeerMailto desarma un enlace de correo (RFC 6068), que puede venir de cualquier web o
+// programa: solo sirve para abrir el redactor, y de lo que trae se queda con los
+// destinatarios, el asunto y el cuerpo. Lo demás no se lee y no se cuenta: `attach`
+// (que otro sitio elija un fichero de este equipo), `bcc` (una copia que la persona no
+// vería) y cualquier otra cabecera.
+func LeerMailto(u *url.URL) (Redactar, bool) {
+	if u == nil || !strings.EqualFold(u.Scheme, "mailto") {
+		return Redactar{}, false
+	}
+	var para, cc []string
+	if a, err := url.PathUnescape(u.Opaque); err == nil {
+		para = append(para, a)
+	}
+	var r Redactar
+	for par := range strings.SplitSeq(u.RawQuery, "&") {
+		clave, valor, _ := strings.Cut(par, "=")
+		// PathUnescape y no QueryUnescape: aquí un «+» es un «+» (`ada+lista@…`), no un
+		// espacio.
+		valor, err := url.PathUnescape(valor)
+		if err != nil {
+			continue
+		}
+		switch strings.ToLower(clave) {
+		case "to":
+			para = append(para, valor)
+		case "cc":
+			cc = append(cc, valor)
+		case "subject":
+			r.Asunto = strings.Join(strings.Fields(valor), " ") // una línea: es una cabecera
+		case "body":
+			r.Cuerpo = strings.ReplaceAll(strings.ReplaceAll(valor, "\r\n", "\n"), "\r", "\n")
+		}
+	}
+	r.Para, r.Cc = SoloDirecciones(para...), SoloDirecciones(cc...)
+	return r, true
+}
+
+// SoloDirecciones son las direcciones válidas de esas listas separadas por comas, sin el
+// nombre: lo que se pone en «Para» desde un enlace es lo que la persona ve.
+func SoloDirecciones(listas ...string) string {
+	var r []string
+	for _, l := range listas {
+		for d := range strings.SplitSeq(l, ",") {
+			if a, err := mail.ParseAddress(strings.TrimSpace(d)); err == nil {
+				r = append(r, a.Address)
+			}
+		}
+	}
+	return strings.Join(r, ", ")
 }
 
 // Compartir es lo que otra app le pide a Sytue Rooms: publicar algo en un canal que la

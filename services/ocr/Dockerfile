@@ -87,11 +87,35 @@ RUN : "$SYTUE_SECURITY_REFRESH" \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       tesseract-ocr \
       tesseract-ocr-osd \
-      tesseract-ocr-spa \
-      tesseract-ocr-eng \
-      tesseract-ocr-fra \
+      tesseract-ocr-bul \
+      tesseract-ocr-cat \
+      tesseract-ocr-ces \
+      tesseract-ocr-dan \
       tesseract-ocr-deu \
+      tesseract-ocr-ell \
+      tesseract-ocr-eng \
+      tesseract-ocr-est \
+      tesseract-ocr-eus \
+      tesseract-ocr-fin \
+      tesseract-ocr-fra \
+      tesseract-ocr-gle \
+      tesseract-ocr-glg \
+      tesseract-ocr-hrv \
+      tesseract-ocr-hun \
+      tesseract-ocr-isl \
       tesseract-ocr-ita \
+      tesseract-ocr-lav \
+      tesseract-ocr-lit \
+      tesseract-ocr-mlt \
+      tesseract-ocr-nld \
+      tesseract-ocr-nor \
+      tesseract-ocr-pol \
+      tesseract-ocr-por \
+      tesseract-ocr-ron \
+      tesseract-ocr-slk \
+      tesseract-ocr-slv \
+      tesseract-ocr-spa \
+      tesseract-ocr-swe \
  && if [ "${BUILDARCH:-}" != "${TARGETARCH:-}" ]; then \
       rm -f /usr/local/bin/grep /usr/local/bin/egrep /usr/local/bin/fgrep \
       && DEBIAN_FRONTEND=noninteractive apt-get purge -y busybox; \

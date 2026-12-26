@@ -4,16 +4,17 @@
 package docus
 
 import (
+	"errors"
 	"image/color"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 	"unicode"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -28,32 +29,104 @@ import (
 
 // ---- buscar ----
 
-// coincidencia es un trozo de un bloque que casa con la búsqueda.
-type coincidencia struct{ b, desde, hasta int }
+// coincidencia es un trozo de un bloque que casa con la búsqueda. La de una expresión lleva lo
+// que casó cada grupo, para los `$1` del reemplazo.
+type coincidencia struct {
+	b, desde, hasta int
+	casado          *casado
+}
+
+// sustituto es el texto que entra en su lugar.
+func (m coincidencia) sustituto(por string) string {
+	if m.casado != nil {
+		return m.casado.sustitutoDe(por)
+	}
+	return por
+}
 
 // Buscar resalta las coincidencias y devuelve cuántas hay. A diferencia de la web —que
 // busca nodo de texto a nodo de texto y no ve «ho<b>la</b>»—, aquí se busca en el texto
 // del bloque entero: una palabra con media negrita también se encuentra.
 func (f *Folio) Buscar(q string, mayus, palabra bool) int {
 	f.resaltes, f.activa = nil, 0
-	f.buscado.q, f.buscado.mayus, f.buscado.palabra = q, mayus, palabra
+	f.buscado.q, f.buscado.mayus, f.buscado.palabra, f.buscado.fallo = q, mayus, palabra, ""
+	var re *regexp.Regexp
+	if f.buscado.expresion && q != "" {
+		var err error
+		if re, err = compilarExpresion(q, mayus); err != nil {
+			f.buscado.fallo = motivoDeExpresion(err)
+			f.pag.Refresh()
+			return 0
+		}
+	}
 	aguja := []rune(q)
 	for i, b := range f.bloques {
 		if !f.deTexto(i) {
 			continue
 		}
-		for _, m := range editor.Casar([]rune(b.Texto()), aguja, mayus, palabra) {
+		casan := func() []coincidencia {
+			if re != nil {
+				return casarBloque(re, b.Texto(), palabra)
+			}
+			var out []coincidencia
+			for _, m := range editor.Casar([]rune(b.Texto()), aguja, mayus, palabra) {
+				out = append(out, coincidencia{desde: m[0], hasta: m[1]})
+			}
+			return out
+		}()
+		for _, m := range casan {
 			if len(f.resaltes) == editor.MaxCoincidencias {
 				break
 			}
-			f.resaltes = append(f.resaltes, coincidencia{i, m[0], m[1]})
+			m.b = i
+			f.resaltes = append(f.resaltes, m)
 		}
 	}
 	f.pag.Refresh()
 	return len(f.resaltes)
 }
 
-var _ editor.ResaltesDeBusqueda = (*Folio)(nil)
+// casarBloque es lo que casa la expresión en un párrafo. Un objeto —una imagen— no es ningún
+// carácter: se quita del texto y las posiciones se devuelven a las del bloque. Tampoco cuenta
+// el salto que cierra el párrafo.
+func casarBloque(re *regexp.Regexp, texto string, palabra bool) []coincidencia {
+	var limpio []rune
+	var donde []int
+	for i, r := range []rune(strings.TrimSuffix(texto, "\n")) {
+		if r != rico.ObjetoRuna {
+			limpio, donde = append(limpio, r), append(donde, i)
+		}
+	}
+	var out []coincidencia
+	for _, c := range casarExpresion(re, string(limpio)) {
+		if palabra && ((c.desde > 0 && esDePalabra(limpio[c.desde-1])) || (c.hasta < len(limpio) && esDePalabra(limpio[c.hasta]))) {
+			continue
+		}
+		out = append(out, coincidencia{desde: donde[c.desde], hasta: donde[c.hasta-1] + 1, casado: &c})
+	}
+	return out
+}
+
+// PonerExpresion enciende o apaga las expresiones regulares ([editor.BuscableConExpresion]).
+func (f *Folio) PonerExpresion(activa bool) { f.buscado.expresion = activa }
+
+// FalloDeExpresion es la clave de por qué la última expresión no vale, o "".
+func (f *Folio) FalloDeExpresion() string { return f.buscado.fallo }
+
+func motivoDeExpresion(err error) string {
+	switch {
+	case errors.Is(err, errNoAdmitido):
+		return "find.regex.unsupported"
+	case errors.Is(err, errLarga):
+		return "find.regex.long"
+	}
+	return "find.regex.invalid"
+}
+
+var (
+	_ editor.ResaltesDeBusqueda   = (*Folio)(nil)
+	_ editor.BuscableConExpresion = (*Folio)(nil)
+)
 
 // OcultarResaltes deja de pintar las coincidencias al cerrar el panel, como la web.
 func (f *Folio) OcultarResaltes() {
@@ -106,6 +179,7 @@ func (f *Folio) Reemplazar(por, q string, mayus, palabra bool) {
 		return
 	}
 	m := f.resaltes[f.activa]
+	por = m.sustituto(por)
 	f.antesDeCambiar(false)
 	f.bloques[m.b].Editar().Sustituir(m.desde, m.hasta, por)
 	f.ed = nil
@@ -130,7 +204,7 @@ func (f *Folio) ReemplazarTodo(por, q string, mayus, palabra bool) {
 	}
 	f.antesDeCambiar(false)
 	for _, m := range slices.Backward(f.resaltes) {
-		f.bloques[m.b].Editar().Sustituir(m.desde, m.hasta, por)
+		f.bloques[m.b].Editar().Sustituir(m.desde, m.hasta, m.sustituto(por))
 	}
 	f.ed = nil
 	f.cambiado()
@@ -183,42 +257,6 @@ func trim(s string) string {
 	return string(rs[i:j])
 }
 
-// ---- esquema ----
-
-// PanelEsquema es el cuerpo de «Esquema»: los títulos h1–h3 del documento, sangrados
-// por nivel (`pl-2`, `pl-4`, `pl-6`); pulsar uno lo lleva arriba de la vista.
-func (f *Folio) PanelEsquema(t func(string, i18n.Vars) string) fyne.CanvasObject {
-	tr := func(k string) string {
-		if t == nil {
-			return k
-		}
-		return t(k, nil)
-	}
-	var filas []fyne.CanvasObject
-	for i, b := range f.bloques {
-		if b.Tipo != rico.Titulo || b.Nivel > 3 {
-			continue
-		}
-		texto := trim(b.Texto())
-		if texto == "" {
-			texto = tr("outline.untitled")
-		}
-		filas = append(filas, nuevaFilaEsquema(texto, b.Nivel, func() {
-			f.llevarArriba(i)
-		}))
-	}
-	if len(filas) == 0 {
-		// `<p class="text-text-muted p-3 text-sm">`.
-		p := ui.NuevoParrafo(tr("outline.empty"), tema.TextoSM, ui.Normal, "text-muted",
-			tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-		return container.New(layout.NewCustomPaddedLayout(MargenCuerpo, MargenCuerpo, MargenCuerpo, MargenCuerpo), p)
-	}
-	// `px-1 py-3` y `gap-px` entre filas.
-	lista := container.New(ui.Columna{Hueco: 1}, filas...)
-	return container.NewVScroll(container.New(
-		layout.NewCustomPaddedLayout(MargenCuerpo, MargenCuerpo, tema.Espacio(1), tema.Espacio(1)), lista))
-}
-
 // llevarArriba desplaza para que el bloque i quede arriba (`block: 'start'`).
 func (f *Folio) llevarArriba(i int) {
 	if i < 0 || i >= len(f.cajas) {
@@ -237,6 +275,7 @@ type filaEsquema struct {
 	Texto            string
 	nivel            int
 	alPulsar         func()
+	alLlegar         func() // el puntero o el foco: enseña los mandos de su sección
 	encima, enfocado bool
 }
 
@@ -251,10 +290,18 @@ func (f *filaEsquema) Tapped(*fyne.PointEvent) {
 		f.alPulsar()
 	}
 }
-func (f *filaEsquema) MouseIn(*desktop.MouseEvent)    { f.encima = true; f.Refresh() }
+
+func (f *filaEsquema) llegar() {
+	if f.alLlegar != nil {
+		f.alLlegar()
+	}
+	f.Refresh()
+}
+
+func (f *filaEsquema) MouseIn(*desktop.MouseEvent)    { f.encima = true; f.llegar() }
 func (f *filaEsquema) MouseMoved(*desktop.MouseEvent) {}
 func (f *filaEsquema) MouseOut()                      { f.encima = false; f.Refresh() }
-func (f *filaEsquema) FocusGained()                   { f.enfocado = true; f.Refresh() }
+func (f *filaEsquema) FocusGained()                   { f.enfocado = true; f.llegar() }
 func (f *filaEsquema) FocusLost()                     { f.enfocado = false; f.Refresh() }
 func (f *filaEsquema) TypedRune(r rune) {
 	if r == ' ' {
@@ -273,18 +320,28 @@ func (f *filaEsquema) TypedKey(e *fyne.KeyEvent) {
 func (f *filaEsquema) AccessibilityLabel() string             { return f.Texto }
 func (f *filaEsquema) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
-// sangriaEsquema es el `pl-2`/`pl-4`/`pl-6` de cada nivel.
-func sangriaEsquema(nivel int) float32 { return tema.Espacio(float32(2 * max(nivel, 1))) }
+// sangriaEsquema es la de cada nivel (`pl-0`, `pl-3`… `pl-12`).
+func sangriaEsquema(nivel int) float32 {
+	return tema.Espacio([]float32{0, 3, 6, 8, 10, 12}[min(max(nivel, 1), 6)-1])
+}
+
+// peso es el `font-medium` de los títulos de primer nivel.
+func (f *filaEsquema) peso() ui.Peso {
+	if f.nivel == 1 {
+		return ui.Medio
+	}
+	return ui.Normal
+}
 
 func (f *filaEsquema) MinSize() fyne.Size {
 	f.ExtendBaseWidget(f)
-	return fyne.NewSize(0, tema.TextoSM.Linea+2*tema.Espacio(1))
+	return fyne.NewSize(0, ui.SueloTactil(tema.TextoSM.Linea+2*tema.Espacio(1)))
 }
 
 func (f *filaEsquema) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &filaEsquemaRenderer{f: f, caja: ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioSM), aro: ui.NuevoAro(tema.RadioSM, ui.SinHueco, v)}
-	r.texto = ui.Texto(f.Texto, tema.TextoSM, ui.Normal, tema.Color("text", v))
+	r.texto = ui.Texto(f.Texto, tema.TextoSM, f.peso(), tema.Color("text", v))
 	r.objs = r.aro.Antes(append(r.caja.Objetos(), r.texto)...)
 	return r
 }
@@ -303,9 +360,9 @@ func (r *filaEsquemaRenderer) Destroy()                     {}
 func (r *filaEsquemaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	r.aro.Colocar(t)
-	x := sangriaEsquema(r.f.nivel)
-	ui.Truncar(r.texto, r.f.Texto, tema.TextoSM, ui.Normal, max(t.Width-x-tema.Espacio(2), 0))
-	ui.ColocarTexto(r.texto, tema.TextoSM, x, tema.Espacio(1))
+	x := tema.Espacio(1)
+	ui.Truncar(r.texto, r.f.Texto, tema.TextoSM, r.f.peso(), max(t.Width-2*x, 0))
+	ui.ColocarTexto(r.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 }
 
 func (r *filaEsquemaRenderer) Refresh() {
@@ -335,6 +392,8 @@ func panelesDe(f *Folio, t func(string, i18n.Vars) string, loc i18n.Locale) func
 			return f.PanelEsquema(t)
 		case editor.PanelRevision:
 			return f.PanelRevision(t, loc)
+		case editor.PanelAccesibilidad:
+			return f.PanelAccesibilidad()
 		case editor.SinPanel, editor.PanelComentarios, editor.PanelIA:
 		}
 		return nil

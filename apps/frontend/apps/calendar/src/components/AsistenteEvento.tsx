@@ -16,7 +16,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, Icon, Input } from '@sytue/ui';
-import { browserZone } from './tz.js';
+import { browserZone } from '@sytue/api-clients/zonas';
 import { eventoDe, instruccionEvento, type EventoPropuesto } from '../lib/ai.js';
 import type { T } from '../i18n/index.js';
 

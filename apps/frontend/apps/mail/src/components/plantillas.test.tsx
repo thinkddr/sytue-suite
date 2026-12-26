@@ -27,6 +27,9 @@ else
 const { ComposeModal } = await import('./ComposeModal.js');
 const { TemplatesModal } = await import('./TemplatesModal.js');
 const { ToastProvider } = await import('@sytue/ui');
+const { cargarRichText } = await import('../client/richtext.js');
+// El redactor no pinta hasta tener el editor: aquí ya está, y no lo mide el reloj.
+await cargarRichText();
 
 interface Plantilla {
   id: string;

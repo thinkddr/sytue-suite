@@ -1,0 +1,73 @@
+[
+  {
+    "nombre": "oscura y plana",
+    "histograma": {
+      "4": 300,
+      "10": 500,
+      "20": 200
+    },
+    "resultado": {
+      "exposicion": 0.74,
+      "contraste": 0.4
+    }
+  },
+  {
+    "nombre": "quemada",
+    "histograma": {
+      "20": 100,
+      "50": 500,
+      "60": 400
+    },
+    "resultado": {
+      "exposicion": -0.39,
+      "contraste": 0.4
+    }
+  },
+  {
+    "nombre": "equilibrada",
+    "histograma": {
+      "1": 50,
+      "12": 250,
+      "29": 250,
+      "45": 350,
+      "61": 100
+    },
+    "resultado": null
+  },
+  {
+    "nombre": "sin contraste",
+    "histograma": {
+      "26": 300,
+      "29": 400,
+      "33": 300
+    },
+    "resultado": {
+      "exposicion": 0,
+      "contraste": 0.4
+    }
+  },
+  {
+    "nombre": "de un solo tono",
+    "histograma": {
+      "30": 1000
+    },
+    "resultado": null
+  },
+  {
+    "nombre": "vacía",
+    "histograma": {},
+    "resultado": null
+  },
+  {
+    "nombre": "noche con luces",
+    "histograma": {
+      "2": 700,
+      "8": 250,
+      "62": 50
+    },
+    "resultado": {
+      "exposicion": 1.0,
+      "contraste": 0
+    }
+  }
+]

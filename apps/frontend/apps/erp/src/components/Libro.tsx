@@ -22,13 +22,14 @@ import {
   Button,
   ConfirmDialog,
   FieldGroup,
+  Icon,
   InlineHelp,
   Input,
   Modal,
   Spinner,
   usePrompt,
 } from '@sytue/ui';
-import { api, consulta, mensajeDeError } from '../lib/api.js';
+import { api, consulta, ErrorApi, mensajeDeError } from '../lib/api.js';
 import type { Asiento, EstadoCierre, Mayor, MovimientoCierre, RespuestaBalance } from './tipos.js';
 import { formatearDinero, formatearFecha } from './formato.js';
 import type { T } from '../i18n/index.js';
@@ -36,10 +37,20 @@ import {
   PERIODOS,
   ROTULO_PERIODO,
   ROTULO_PROPUESTA,
+  SIN_CORTE,
+  corteAlReves,
   propuestasDeCierre,
-  rangoDePeriodo,
+  rangoDeCorte,
+  type Corte,
   type Periodo,
 } from './periodo.js';
+import {
+  csvDelBalance,
+  csvDelDiario,
+  csvDelMayor,
+  descargarCsv,
+  diarioEntero,
+} from '../lib/libro-csv.js';
 import { hoyISO } from './Seguimiento.js';
 
 /** Importe en céntimos, o un guion si es cero: una columna de ceros no informa. */
@@ -66,7 +77,7 @@ export function AsientoCompacto({
     <div class="border-border bg-surface rounded-card border px-4 py-3">
       <header class="mb-2 flex flex-wrap items-baseline gap-2">
         <span class="text-text font-mono text-xs">{asiento.ref}</span>
-        <span class="text-text-muted text-sm">{formatearFecha(asiento.fecha, locale)}</span>
+        <span class="text-text-muted text-sm">{formatearFecha(dia(asiento.fecha), locale)}</span>
         <span class="text-text mr-auto truncate text-sm font-medium">{asiento.concepto}</span>
         <Badge tone={asiento.estado === 'anulado' ? 'danger' : 'success'}>{asiento.estado}</Badge>
       </header>
@@ -113,35 +124,112 @@ export function AsientoCompacto({
 /**
  * El título de la pantalla con el selector de período a la derecha. El `<select>`
  * es el de la barra de lote (`text-xs`): más bajo que el título, no cambia el alto
- * de la fila.
+ * de la fila. Con «Entre dos fechas» salen debajo sus dos campos.
  */
-function CabeceraPeriodo({
+export function CabeceraPeriodo({
   titulo,
-  periodo,
-  onPeriodo,
+  corte,
+  onCorte,
+  acciones,
   t,
 }: {
   titulo: string;
-  periodo: Periodo;
-  onPeriodo: (p: Periodo) => void;
+  corte: Corte;
+  onCorte: (c: Corte) => void;
+  /** Lo que se hace con lo que hay a la vista: exportarlo. */
+  acciones?: JSX.Element | null;
   t: T;
 }): JSX.Element {
+  const id = useId();
+  const control =
+    'sytue-focus-ring border-border bg-surface text-text rounded-control min-h-8 border px-2.5 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:text-sm';
   return (
     <header class="mb-5 flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-text text-2xl font-semibold">{titulo}</h1>
-      <select
-        aria-label={t('ledger.period')}
-        class="sytue-focus-ring border-border bg-surface text-text rounded-control min-h-8 border px-2.5 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:text-sm"
-        value={periodo}
-        onChange={(e) => onPeriodo((e.target as HTMLSelectElement).value as Periodo)}
-      >
-        {PERIODOS.map((p) => (
-          <option key={p} value={p}>
-            {t(ROTULO_PERIODO[p])}
-          </option>
-        ))}
-      </select>
+      <div class="flex flex-wrap items-center gap-2">
+        {acciones}
+        <select
+          aria-label={t('ledger.period')}
+          class={control}
+          value={corte.periodo}
+          onChange={(e) => {
+            const periodo = (e.target as HTMLSelectElement).value as Periodo;
+            // Se arranca del rango que ya se estaba mirando: lo normal es retocarlo.
+            const { desde = '', hasta = '' } = rangoDeCorte(corte);
+            onCorte(periodo === 'propio' ? { periodo, desde, hasta } : { ...SIN_CORTE, periodo });
+          }}
+        >
+          {PERIODOS.map((p) => (
+            <option key={p} value={p}>
+              {t(ROTULO_PERIODO[p])}
+            </option>
+          ))}
+        </select>
+      </div>
+      {corte.periodo === 'propio' ? (
+        <div class="flex basis-full flex-wrap items-center justify-end gap-3">
+          {(
+            [
+              ['desde', 'ledger.from'],
+              ['hasta', 'ledger.to'],
+            ] as const
+          ).map(([lado, rotulo]) => (
+            <label key={lado} class="text-text-muted flex items-center gap-2 text-xs">
+              {t(rotulo)}
+              <input
+                type="date"
+                class={control}
+                value={corte[lado]}
+                aria-invalid={corteAlReves(corte)}
+                aria-describedby={corteAlReves(corte) ? `${id}-reves` : undefined}
+                onInput={(e) => onCorte({ ...corte, [lado]: e.currentTarget.value })}
+              />
+            </label>
+          ))}
+          {corteAlReves(corte) ? (
+            <p
+              id={`${id}-reves`}
+              role="alert"
+              class="text-danger-text basis-full text-right text-xs"
+            >
+              {t('ledger.rangeInvalid')}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </header>
+  );
+}
+
+/** «libro-diario-2026-01-01-2026-03-31.csv»: el período va en el nombre del fichero. */
+function nombreCsv(que: string, corte: Corte): string {
+  const { desde, hasta } = rangoDeCorte(corte);
+  return `${[que, desde, hasta].filter(Boolean).join('-')}.csv`;
+}
+
+/** «Exportar CSV»: el botón de las listas, con su rueda si hay que pedir más páginas. */
+function BotonCsv({
+  t,
+  onClick,
+  ...resto
+}: {
+  t: T;
+  onClick: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+}): JSX.Element {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="secondary"
+      title={t('list.exportCsv')}
+      onClick={onClick}
+      {...resto}
+    >
+      <Icon name="download" size={14} class="sm:mr-1" />
+      <span class="max-sm:sr-only">{t('list.exportCsv')}</span>
+    </Button>
   );
 }
 
@@ -152,7 +240,7 @@ function CabeceraPeriodo({
  * cerrado (que dispara `change` en cada paso), había que volver con Tab cada vez—
  * y, si un período fallaba, no quedaba forma de volver a «Todo».
  */
-function Cargando(): JSX.Element {
+export function Cargando(): JSX.Element {
   return (
     <div class="flex justify-center py-16">
       <Spinner size={22} />
@@ -160,18 +248,18 @@ function Cargando(): JSX.Element {
   );
 }
 
-function Fallo({ texto }: { texto: string }): JSX.Element {
+export function Fallo({ texto }: { texto: string }): JSX.Element {
   return <InlineHelp tone="danger">{texto}</InlineHelp>;
 }
 
 /** «Todavía no hay nada asentado», o «Nada asentado en este período» con un corte puesto. */
-function textoVacio(periodo: Periodo, t: T): string {
+export function textoVacio({ periodo }: Corte, t: T): string {
   return periodo === 'todo' ? t('ledger.empty') : t('ledger.emptyPeriod');
 }
 
 // --- El cierre del ejercicio ------------------------------------------------------
 
-/** El día de un `hasta` del historial, que llega como instante RFC 3339. */
+/** El día de una fecha del servicio, que llega como instante RFC 3339 o ya como día. */
 function dia(hasta: string | null | undefined): string {
   return hasta ? hasta.slice(0, 10) : '';
 }
@@ -465,45 +553,146 @@ export function LibroDiario({
 }): JSX.Element {
   const [asientos, setAsientos] = useState<Asiento[] | null>(null);
   const [error, setError] = useState('');
-  const [periodo, setPeriodo] = useState<Periodo>('todo');
+  const [corte, setCorte] = useState<Corte>(SIN_CORTE);
+  /** Puede haber más: la última página vino llena. */
+  const [hayMas, setHayMas] = useState(false);
+  const [masCargando, setMasCargando] = useState(false);
+  const [exportando, setExportando] = useState(false);
+  // Lo que no se pudo traer o exportar con el libro ya a la vista: no lo sustituye.
+  const [aviso, setAviso] = useState('');
 
   useEffect(() => {
+    setAviso('');
+    if (corteAlReves(corte)) return;
     let vivo = true;
     setAsientos(null);
     setError('');
-    api<{ asientos: Asiento[] | null }>(
-      `libro${consulta({ limite: 50, ...rangoDePeriodo(periodo) })}`,
-    )
-      .then((r) => vivo && setAsientos(r.asientos ?? []))
+    pagina(corte)
+      .then((r) => {
+        if (!vivo) return;
+        setAsientos(r);
+        setHayMas(r.length === PAGINA_DIARIO);
+      })
       .catch((err: unknown) => {
         if (vivo) setError(mensajeDeError(err, t));
       });
     return () => {
       vivo = false;
     };
-  }, [t, periodo]);
+  }, [t, corte]);
+
+  async function verMas(): Promise<void> {
+    const ultimo = asientos?.at(-1);
+    if (!ultimo || masCargando) return;
+    setMasCargando(true);
+    setAviso('');
+    try {
+      const mas = await pagina(corte, ultimo.id);
+      // Si entretanto se cambió el período, esta página ya no sigue a nada.
+      setAsientos((antes) => (antes?.at(-1)?.id === ultimo.id ? [...antes, ...mas] : antes));
+      setHayMas(mas.length === PAGINA_DIARIO);
+    } catch (err) {
+      setAviso(mensajeDeError(err, t));
+    } finally {
+      setMasCargando(false);
+    }
+  }
+
+  async function exportar(): Promise<void> {
+    setExportando(true);
+    setAviso('');
+    try {
+      // Todo el período y no lo que hay a la vista: se vuelve a pedir página a página.
+      const todos = await diarioEntero(rangoDeCorte(corte));
+      descargarCsv(
+        nombreCsv('libro-diario', corte),
+        csvDelDiario(
+          [
+            t('ledger.date'),
+            t('ledger.journal'),
+            t('ledger.reference'),
+            t('ledger.concept'),
+            t('list.status'),
+            t('ledger.account'),
+            t('ledger.debit'),
+            t('ledger.credit'),
+          ],
+          todos,
+        ),
+      );
+    } catch (err) {
+      setAviso(err instanceof ErrorApi ? mensajeDeError(err, t) : t('ledger.exportFailed'));
+    } finally {
+      setExportando(false);
+    }
+  }
 
   return (
     <div class="mx-auto max-w-5xl px-6 py-6">
-      <CabeceraPeriodo titulo={t('nav.ledger')} periodo={periodo} onPeriodo={setPeriodo} t={t} />
+      <CabeceraPeriodo
+        titulo={t('nav.ledger')}
+        corte={corte}
+        onCorte={setCorte}
+        acciones={
+          <BotonCsv
+            t={t}
+            loading={exportando}
+            disabled={!asientos?.length || corteAlReves(corte)}
+            onClick={() => void exportar()}
+          />
+        }
+        t={t}
+      />
       <CierreDelLibro locale={locale} t={t} puedeCerrar={puedeCerrar} />
+      {aviso ? (
+        <div class="mb-3">
+          <Fallo texto={aviso} />
+        </div>
+      ) : null}
       {error ? (
         <Fallo texto={error} />
       ) : !asientos ? (
         <Cargando />
       ) : asientos.length === 0 ? (
-        <p class="text-text-muted py-16 text-center text-sm">{textoVacio(periodo, t)}</p>
+        <p class="text-text-muted py-16 text-center text-sm">{textoVacio(corte, t)}</p>
       ) : (
-        <ul class="space-y-3">
-          {asientos.map((a) => (
-            <li key={a.id}>
-              <AsientoCompacto asiento={a} locale={locale} t={t} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul class="space-y-3">
+            {asientos.map((a) => (
+              <li key={a.id}>
+                <AsientoCompacto asiento={a} locale={locale} t={t} />
+              </li>
+            ))}
+          </ul>
+          <footer class="mt-4 flex items-center gap-3">
+            <span class="text-text-subtle text-xs">
+              {t('list.showing', { n: String(asientos.length) })}
+            </span>
+            {hayMas ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={masCargando}
+                onClick={() => void verMas()}
+              >
+                {t('action.more')}
+              </Button>
+            ) : null}
+          </footer>
+        </>
       )}
     </div>
   );
+}
+
+const PAGINA_DIARIO = 50;
+
+/** Una página del diario; con `tras`, la que sigue a ese asiento. */
+async function pagina(corte: Corte, tras = ''): Promise<Asiento[]> {
+  const r = await api<{ asientos: Asiento[] | null }>(
+    `libro${consulta({ limite: PAGINA_DIARIO, ...rangoDeCorte(corte), tras })}`,
+  );
+  return r.asientos ?? [];
 }
 
 /**
@@ -514,13 +703,13 @@ export function LibroDiario({
  */
 export function MayorCuenta({
   cuenta,
-  periodo,
+  corte,
   locale,
   t,
   onCerrar,
 }: {
   cuenta: string;
-  periodo: Periodo;
+  corte: Corte;
   locale: string;
   t: T;
   onCerrar: () => void;
@@ -529,7 +718,7 @@ export function MayorCuenta({
   const [error, setError] = useState('');
   useEffect(() => {
     let vivo = true;
-    api<Mayor>(`mayor${consulta({ cuenta, ...rangoDePeriodo(periodo) })}`)
+    api<Mayor>(`mayor${consulta({ cuenta, ...rangoDeCorte(corte) })}`)
       .then((r) => vivo && setDatos(r))
       .catch((err: unknown) => {
         if (vivo) setError(mensajeDeError(err, t));
@@ -537,14 +726,40 @@ export function MayorCuenta({
     return () => {
       vivo = false;
     };
-  }, [cuenta, periodo, t]);
+  }, [cuenta, corte, t]);
   return (
     <Modal
       open
       size="lg"
       onClose={onCerrar}
       title={t('ledger.accountTitle', { account: cuenta })}
-      footer={<Button onClick={onCerrar}>{t('action.close')}</Button>}
+      footer={
+        <>
+          {/* Recortado no se exporta: un mayor al que le faltan apuntes no es un mayor. */}
+          <BotonCsv
+            t={t}
+            disabled={!datos || datos.recortado || datos.apuntes.length === 0}
+            onClick={() => {
+              if (!datos) return;
+              descargarCsv(
+                nombreCsv(`mayor-${cuenta}`, corte),
+                csvDelMayor(
+                  [
+                    t('ledger.date'),
+                    t('ledger.reference'),
+                    t('ledger.concept'),
+                    t('ledger.debit'),
+                    t('ledger.credit'),
+                    t('balance.balance'),
+                  ],
+                  datos,
+                ),
+              );
+            }}
+          />
+          <Button onClick={onCerrar}>{t('action.close')}</Button>
+        </>
+      }
     >
       {error ? (
         <Fallo texto={error} />
@@ -556,7 +771,7 @@ export function MayorCuenta({
             {t('ledger.openingBalance', { amount: formatearDinero(datos.saldo_inicial, locale) })}
           </p>
           {datos.apuntes.length === 0 ? (
-            <p class="text-text-muted py-6 text-center text-sm">{textoVacio(periodo, t)}</p>
+            <p class="text-text-muted py-6 text-center text-sm">{textoVacio(corte, t)}</p>
           ) : (
             <div class="max-w-full overflow-x-auto">
               <table class="w-full text-sm">
@@ -582,7 +797,7 @@ export function MayorCuenta({
                       <td class="px-2 py-1.5">
                         <span class="text-text block">{a.concepto || a.ref}</span>
                         <span class="text-text-subtle font-mono text-xs">
-                          {formatearFecha(a.fecha, locale)} · {a.ref}
+                          {formatearFecha(dia(a.fecha), locale)} · {a.ref}
                         </span>
                       </td>
                       <td class="text-text px-2 py-1.5 text-right tabular-nums">
@@ -603,7 +818,9 @@ export function MayorCuenta({
           <p class="text-text text-sm font-medium tabular-nums">
             {t('ledger.closingBalance', { amount: formatearDinero(datos.saldo_final, locale) })}
           </p>
-          {datos.recortado ? <p class="text-text-subtle text-xs">{t('ai.truncated')}</p> : null}
+          {datos.recortado ? (
+            <InlineHelp tone="warning">{t('ledger.exportShorter')}</InlineHelp>
+          ) : null}
         </div>
       )}
     </Modal>
@@ -613,15 +830,16 @@ export function MayorCuenta({
 export function Balance({ locale, t }: { locale: string; t: T }): JSX.Element {
   const [datos, setDatos] = useState<RespuestaBalance | null>(null);
   const [error, setError] = useState('');
-  const [periodo, setPeriodo] = useState<Periodo>('todo');
+  const [corte, setCorte] = useState<Corte>(SIN_CORTE);
   /** La cuenta cuyo mayor está abierto. */
   const [mayor, setMayor] = useState<string | null>(null);
 
   useEffect(() => {
+    if (corteAlReves(corte)) return;
     let vivo = true;
     setDatos(null);
     setError('');
-    api<RespuestaBalance>(`balance${consulta(rangoDePeriodo(periodo))}`)
+    api<RespuestaBalance>(`balance${consulta(rangoDeCorte(corte))}`)
       .then((r) => vivo && setDatos(r))
       .catch((err: unknown) => {
         if (vivo) setError(mensajeDeError(err, t));
@@ -629,7 +847,7 @@ export function Balance({ locale, t }: { locale: string; t: T }): JSX.Element {
     return () => {
       vivo = false;
     };
-  }, [t, periodo]);
+  }, [t, corte]);
 
   const cuentas = datos?.cuentas ?? [];
   // Que los dos lados coincidan es LO PRIMERO que mira quien abre esta pantalla.
@@ -638,13 +856,39 @@ export function Balance({ locale, t }: { locale: string; t: T }): JSX.Element {
 
   return (
     <div class="mx-auto max-w-4xl px-6 py-6">
-      <CabeceraPeriodo titulo={t('nav.balance')} periodo={periodo} onPeriodo={setPeriodo} t={t} />
+      <CabeceraPeriodo
+        titulo={t('nav.balance')}
+        corte={corte}
+        onCorte={setCorte}
+        acciones={
+          <BotonCsv
+            t={t}
+            disabled={cuentas.length === 0 || corteAlReves(corte)}
+            onClick={() => {
+              if (!datos) return;
+              descargarCsv(
+                nombreCsv('sumas-y-saldos', corte),
+                csvDelBalance(
+                  [
+                    t('ledger.account'),
+                    t('ledger.debit'),
+                    t('ledger.credit'),
+                    t('balance.balance'),
+                  ],
+                  datos,
+                ),
+              );
+            }}
+          />
+        }
+        t={t}
+      />
       {error ? (
         <Fallo texto={error} />
       ) : !datos ? (
         <Cargando />
       ) : cuentas.length === 0 ? (
-        <p class="text-text-muted py-16 text-center text-sm">{textoVacio(periodo, t)}</p>
+        <p class="text-text-muted py-16 text-center text-sm">{textoVacio(corte, t)}</p>
       ) : (
         <table class="w-full text-sm">
           <thead>
@@ -712,7 +956,7 @@ export function Balance({ locale, t }: { locale: string; t: T }): JSX.Element {
       {mayor ? (
         <MayorCuenta
           cuenta={mayor}
-          periodo={periodo}
+          corte={corte}
           locale={locale}
           t={t}
           onCerrar={() => setMayor(null)}

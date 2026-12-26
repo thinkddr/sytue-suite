@@ -3,7 +3,7 @@ package api
 
 import (
 	"context"
-	"strings"
+	"fmt"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -11,14 +11,15 @@ import (
 func (p *PDF) localContentEdit(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 	input := localpdf.EditOperationInput{Fields: fields}
 	if len(parts) > 0 {
-		if strings.TrimSpace(fields["op"]) != "imagen" || len(parts) != 1 || parts[0].Campo != "imagen" {
-			return PDFRespuesta{}, localPDFError(400, "bad_request", "Send a single imagen file.")
+		campo, tope := localpdf.EditOperationFile(fields["op"])
+		if campo == "" || len(parts) != 1 || parts[0].Campo != campo {
+			return PDFRespuesta{}, localPDFError(400, "bad_request", "Send only the file this operation takes.")
 		}
-		input.Image = parts[0].Datos
-		if len(input.Image) > localpdf.MaxOperationFileBytes {
-			return PDFRespuesta{}, localPDFError(400, "bad_request", `The "imagen" file is too large.`)
+		if len(parts[0].Datos) > tope {
+			return PDFRespuesta{}, localPDFError(400, "bad_request", fmt.Sprintf("The %q file is too large.", campo))
 		}
-		remaining := PDFMaxBytes - len(input.Image)
+		input.SetFile(parts[0].Datos)
+		remaining := PDFMaxBytes - len(parts[0].Datos)
 		for _, doc := range docs {
 			if len(doc.Datos) > remaining {
 				return PDFRespuesta{}, ErrPDFGrande

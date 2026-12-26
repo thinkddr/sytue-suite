@@ -250,22 +250,22 @@ type tablaResuelta struct {
 	altos  []float32
 }
 
-// columnasERP son las de la tabla: la casilla, las de `modelo.lista` y la de
-// «Duplicar». El rótulo de `ref` es `#`, y la columna sin rótulo —el estado— dice
-// «Ordenar», que es lo que escribe la web (`rotulo || t('list.sortBy')`).
+// columnasERP son las de la tabla: la casilla, las que se han elegido ver y la de
+// «Duplicar». El rótulo de `ref` es `#`, y el de la columna de las insignias, «Estado»
+// (`list.status`, como la web; hasta el 2026-12-20 no tenía y salía «Ordenar»).
 func (l *Lista) columnasERP() []columnaERP {
 	porClave := map[string]Campo{}
 	for _, c := range l.Modelo.Campos {
 		porClave[c.Clave] = c
 	}
 	cols := []columnaERP{{clave: "", fija: ColCasillaERP}}
-	for _, clave := range l.Modelo.Lista {
+	for _, clave := range l.columnas() {
 		col := columnaERP{clave: clave}
 		switch clave {
 		case "ref":
 			col.rotulo, col.entera = "#", true
 		case "estado":
-			col.rotulo = l.t("list.sortBy")
+			col.rotulo = l.t("list.status")
 		default:
 			col.rotulo = clave
 			if c, hay := porClave[clave]; hay {
@@ -374,7 +374,30 @@ func (l *Lista) tablaERP(v tema.Variante, ancho float32) (fyne.CanvasObject, flo
 	}
 	lay.filete = canvas.NewRectangle(tema.Color("border", v))
 	hijos = append(hijos, lay.filete)
-	return container.New(lay, hijos...), AltoTablaERP(res.altos)
+	return l.siDesborda(container.New(lay, hijos...), res.anchos, ancho), AltoTablaERP(res.altos)
+}
+
+// siDesborda es el `overflow-x-auto` de la caja: con muchas columnas elegidas ni partidas
+// caben, y la tabla se desplaza de lado en vez de cortarse.
+func (l *Lista) siDesborda(tabla fyne.CanvasObject, anchos []float32, ancho float32) fyne.CanvasObject {
+	pide := 2 * tema.Borde
+	for _, w := range anchos {
+		pide += w
+	}
+	if pide <= ancho+1 {
+		return tabla
+	}
+	if l.lado == nil {
+		l.lado = nuevoDesplazaLado(tabla, pide, func() Desplazador {
+			if l.Afuera == nil {
+				return nil
+			}
+			return l.Afuera()
+		})
+	}
+	l.lado.Contenido, l.lado.Ancho = tabla, pide
+	l.lado.Refresh()
+	return l.lado
 }
 
 // cajaTabla coloca la caja, la cabecera, las filas y los filetes. Los filetes van
@@ -652,8 +675,12 @@ func (f *filaCeldas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		f.fondo.Resize(t)
 	}
 	if f.casilla != nil {
+		// `casillaY` es la de una fila de una línea; la celda es `vertical-align: middle`,
+		// así que en una fila más alta baja la mitad de lo que crece. La cabecera, más
+		// baja que una fila, no crece y se queda donde está.
+		y := f.casillaY + max(t.Height-AltoFilaERP, 0)/2
 		f.casilla.Resize(fyne.NewSize(LadoCasillaNativa, LadoCasillaNativa))
-		f.casilla.Move(fyne.NewPos((f.anchos[0]-LadoCasillaNativa)/2, f.casillaY))
+		f.casilla.Move(fyne.NewPos((f.anchos[0]-LadoCasillaNativa)/2, y))
 	}
 	for _, p := range f.piezas {
 		px := p.px

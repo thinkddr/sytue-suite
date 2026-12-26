@@ -181,7 +181,9 @@ func (d *PDFDoc) prepararCriptoPubSec(enc pdfDict, clave string) error {
 	if !ok {
 		return ErrPDFCertificadoNecesario
 	}
-	c := &criptoPDF{clave: p.clave(semilla), version: p.version, metadatos: p.metadatos}
+	c := &criptoPDF{clave: p.clave(semilla), version: p.version, metadatos: p.metadatos, contrasena: clave}
+	c.encrypt, _ = d.copiaDirecta(enc, 0).(pdfDict)
+	c.id0 = d.primerID()
 	c.flujos, c.cadenas = modoRC4, modoRC4
 	if c.version >= 4 {
 		c.flujos = d.modoDeFiltro(enc, "StmF")
@@ -264,6 +266,11 @@ func propios(cadena []*x509.Certificate, clave crypto.Signer) []*x509.Certificat
 
 // abrirSobrePubSec busca el sobre dirigido a alguno de los certificados y lo
 // abre. El contenido es la semilla y, desde adbe.pkcs7.s4, los permisos.
+//
+// Los certificados son los de la clave (propios), así que un sobre dirigido a uno
+// que no se abre es cosa del documento —un algoritmo que no se conoce, un sobre
+// roto— y no del certificado: se dice ErrPDFCifrado, no ErrCertificadoNoUsable,
+// que la pantalla cuenta como «no sirve para firmar».
 func abrirSobrePubSec(sobres [][]byte, certs []*x509.Certificate, clave crypto.PrivateKey) ([]byte, error) {
 	var fallo error
 	for _, sobre := range sobres {
@@ -273,7 +280,7 @@ func abrirSobrePubSec(sobres [][]byte, certs []*x509.Certificate, clave crypto.P
 			case errors.Is(err, cms.ErrNoEsDestinatario):
 				continue
 			case err != nil:
-				fallo = err
+				fallo = fmt.Errorf("%w: %w", ErrPDFCifrado, err)
 				continue
 			case len(contenido) < tamSemillaPubSec:
 				fallo = fmt.Errorf("%w: el sobre no trae la semilla", ErrPDFCifrado)
@@ -283,7 +290,7 @@ func abrirSobrePubSec(sobres [][]byte, certs []*x509.Certificate, clave crypto.P
 		}
 	}
 	if fallo != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCertificadoNoUsable, fallo)
+		return nil, fallo
 	}
 	return nil, ErrPDFCertificadoAjeno
 }

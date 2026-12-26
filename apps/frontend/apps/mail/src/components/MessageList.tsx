@@ -9,14 +9,18 @@
  * docs/design.md §3.7 / §3.17.
  */
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   Avatar,
   Button,
+  Dropdown,
   Input,
   List,
   ListItem,
-  MASCARA_SCROLL_X,
+  FlechasTira,
+  mascaraScrollX,
+  revelarEnTira,
+  MenuItem,
   Skeleton,
   Spinner,
   EmptyState,
@@ -27,9 +31,10 @@ import {
   Resaltado,
   useScrollRestante,
 } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { formatList, type Locale } from '@sytue/i18n';
+import { useI18n } from '@sytue/i18n/preact';
 import { useT, type MailMessageKey } from '../i18n/index.js';
-import { senderLogoUrl, type Label, type SwipeAction } from '../client/mailApi.js';
+import { senderLogoUrl, type Label, type Mailbox, type SwipeAction } from '../client/mailApi.js';
 import type { AccionDeslizar, SpotName } from '@sytue/ui';
 import {
   FILTROS_RAPIDOS,
@@ -39,15 +44,19 @@ import {
   quienDeLaFila,
   shortDate,
   conversationLabels,
+  esDeImportante,
   fechaDeOrden,
   labelDot,
   type Conversation,
   type FiltroRapido,
   type GrupoDeFecha,
 } from './utils.js';
+import type { Busquedas, Densidad } from '../client/enElDispositivo.js';
 import { Glyph } from './glyphs.js';
 import { CATEGORIAS_BANDEJA, type CategoriaBandeja } from './categorias.js';
+import { AvisoConReintento } from './AvisoConReintento.js';
 import { BatchActionBar } from './BatchActionBar.js';
+import type { EstadoDeEtiqueta } from './MenusDeDestino.js';
 import { PanelOpcionesBusqueda } from './PanelOpcionesBusqueda.js';
 
 /**
@@ -75,7 +84,9 @@ interface Props {
   filtro: FiltroRapido;
   onFiltro: (filtro: FiltroRapido) => void;
   /** Conteos vivos de cada filtro rápido sobre la lista cargada (opcional). */
-  filterCounts?: { noLeidas: number; destacadas: number; conAdjuntos: number } | undefined;
+  filterCounts?: Record<Exclude<FiltroRapido, 'todas'>, number> | undefined;
+  /** Los remitentes importantes: su marca en la fila y, si hay alguno, su filtro. */
+  importantes?: readonly string[];
   /** Categoría activa de la bandeja de entrada en móvil (estilo modernized). */
   categoria?: CategoriaBandeja | undefined;
   onCategoria?: ((categoria: CategoriaBandeja) => void) | undefined;
@@ -95,8 +106,19 @@ interface Props {
   loading: boolean;
   /** Fallo al cargar la carpeta: estado de error con reintento. */
   error: boolean;
+  /** No hay red: el fallo al cargar lo dice en vez de parecer del servicio. */
+  sinConexion?: boolean;
   selectedThreadId: string | null;
   mailboxName: string;
+  /** Los no leídos de la carpeta entera, como en el lateral. null: contar los que se ven. */
+  noLeidos?: number | null;
+  /** Qué se está viendo (carpeta, etiqueta o búsqueda): cada una recuerda su sitio. */
+  vista?: string;
+  /** Al cambiar, la lista vuelve arriba (actualizar, o pulsar la carpeta en la que se está). */
+  arribaVez?: number;
+  /** «Solo en Recibidos», para lo buscado desde una carpeta. null: no se ofrece. */
+  ambito?: { carpeta: string; solo: boolean } | null;
+  onAmbito?: ((solo: boolean) => void) | undefined;
   /** «Vaciar carpeta» (papelera y spam): borra definitivamente todo lo que hay. */
   onEmptyFolder?: (() => void) | null | undefined;
   /** «Marcar todo como leído» de la carpeta entera; el padre lo da solo si hay no leídos. */
@@ -110,6 +132,10 @@ interface Props {
   /** Se está cargando la página siguiente. */
   loadingMore: boolean;
   onLoadMore: () => void;
+  /** Lo mismo al llegar al final de la lista; sin él, `onLoadMore`. */
+  onMasSolo?: (() => void) | undefined;
+  /** La página siguiente falló: se dice, y no se vuelve a pedir sola. */
+  masFallido?: boolean;
   onQueryChange: (value: string) => void;
   onSelect: (conv: Conversation) => void;
   /** Abre la redaccion (CTA del estado vacio). */
@@ -140,6 +166,16 @@ interface Props {
    * enseña entonces cuándo VUELVE en lugar de cuándo llegó.
    */
   pospuestos?: Map<string, string> | null | undefined;
+  /** Los hilos fijados de esta vista, que ya llegan delante; llevan su propio grupo. */
+  fijadas?: ReadonlySet<string> | null | undefined;
+  /** Compacta: sin el extracto y con menos aire, para ver más de un vistazo. */
+  densidad?: Densidad;
+  /** Lo que va encima de las filas y se desplaza con ellas (los envíos sin respuesta). */
+  avisos?: JSX.Element | null;
+  /** Búsquedas recientes y guardadas, para el panel de opciones. */
+  busquedas?: Busquedas | undefined;
+  onBusquedas?: ((busquedas: Busquedas) => void) | undefined;
+  nombresDeBusqueda?: Readonly<Record<string, string>> | undefined;
   // ---- Multiselección + acciones en lote ----
   /** threadIds seleccionados (para checkbox por fila y barra de lote). */
   selected: Set<string>;
@@ -147,6 +183,8 @@ interface Props {
   onToggleSelect: (threadId: string, index: number, shift: boolean) => void;
   /** Alterna «seleccionar todo» (indeterminate cuando hay selección parcial). */
   onToggleSelectAll: () => void;
+  /** Selecciona estas en lugar de las que hubiera. */
+  onSelectOnly?: (threadIds: string[]) => void;
   /** Limpia la selección. */
   onClearSelection: () => void;
   /** Acciones en lote sobre la selección (null oculta la acción según la vista). */
@@ -157,8 +195,22 @@ interface Props {
   onBatchPurge: (() => void) | null;
   onBatchRead: () => void;
   onBatchUnread: () => void;
-  onBatchLabel: (labelId: string) => void;
+  onBatchLabel: (labelId: string, poner: boolean) => void;
+  onBatchStar?: () => void;
+  batchDestacadas?: boolean;
+  /** A dónde puede ir la selección entera. */
+  batchDestinos?: readonly Mailbox[];
+  onBatchMove?: (carpeta: Mailbox) => void;
+  batchEstadoDeEtiqueta?: (labelId: string) => EstadoDeEtiqueta;
+  onBatchDownload?: (() => void) | null;
+  batchDescarga?: { hechos: number; total: number } | null;
 }
+
+/**
+ * Dónde se quedó cada vista, mientras dure la página: la primera fila a la vista y cuánto
+ * asomaba. Por hilo y no en píxeles, que con correo nuevo encima caería en otra fila.
+ */
+const lugares = new Map<string, { hilo: string; asoma: number }>();
 
 /**
  * Anclas estables para los atajos de teclado de la app (MailApp los busca por
@@ -206,6 +258,7 @@ const ROTULO_FILTRO = {
   noLeidas: 'filter.unread',
   destacadas: 'filter.starred',
   conAdjuntos: 'filter.attachments',
+  importantes: 'vip.filter',
 } as const satisfies Record<FiltroRapido, string>;
 
 const ROTULO_CATEGORIA = {
@@ -222,13 +275,14 @@ const GLIFO_CATEGORIA = {
   boletines: 'newsletter',
 } as const;
 
-const ROTULO_GRUPO_FECHA = {
+const ROTULO_GRUPO = {
   today: 'list.group.today',
   yesterday: 'list.group.yesterday',
   thisWeek: 'list.group.thisWeek',
   thisMonth: 'list.group.thisMonth',
   older: 'list.group.older',
-} as const satisfies Record<GrupoDeFecha, MailMessageKey>;
+  pinned: 'list.group.pinned',
+} as const satisfies Record<GrupoDeFecha | 'pinned', MailMessageKey>;
 export const CONVERSATION_LIST_ID = 'mail-conversations';
 
 /**
@@ -306,6 +360,13 @@ function accionDeslizar(
   }
 }
 
+const NADIE: readonly string[] = [];
+const SIN_CARPETAS: readonly Mailbox[] = [];
+
+/** Las filas pintadas, una por conversación y en el mismo orden. */
+const filasDe = (raiz: HTMLElement): NodeListOf<HTMLElement> =>
+  raiz.querySelectorAll<HTMLElement>(`#${CONVERSATION_LIST_ID} [role="option"]`);
+
 export function MessageList({
   gestoDerecha = null,
   gestoIzquierda = null,
@@ -323,10 +384,17 @@ export function MessageList({
   mobileSearchOpen = false,
   onCloseMobileSearch,
   onMasFiltro,
+  importantes = NADIE,
   loading,
   error,
+  sinConexion = false,
   selectedThreadId,
   mailboxName,
+  noLeidos = null,
+  vista = '',
+  arribaVez = 0,
+  ambito = null,
+  onAmbito,
   onEmptyFolder,
   onMarkAllRead,
   query,
@@ -334,6 +402,8 @@ export function MessageList({
   hasMore,
   loadingMore,
   onLoadMore,
+  onMasSolo = onLoadMore,
+  masFallido = false,
   onQueryChange,
   onSelect,
   onCompose,
@@ -350,6 +420,7 @@ export function MessageList({
   selected,
   onToggleSelect,
   onToggleSelectAll,
+  onSelectOnly = () => undefined,
   onClearSelection,
   onBatchArchive,
   onBatchTrash,
@@ -358,10 +429,25 @@ export function MessageList({
   onBatchRead,
   onBatchUnread,
   onBatchLabel,
+  onBatchStar = () => undefined,
+  batchDestacadas = false,
+  batchDestinos = SIN_CARPETAS,
+  onBatchMove = () => undefined,
+  batchEstadoDeEtiqueta = () => false,
+  onBatchDownload = null,
+  batchDescarga = null,
   pospuestos = null,
+  fijadas = null,
+  densidad = 'comoda',
+  avisos = null,
+  busquedas,
+  onBusquedas,
+  nombresDeBusqueda,
 }: Props): JSX.Element {
   const t = useT(locale);
-  const unreadCount = conversations.reduce((n, c) => (c.unread ? n + 1 : n), 0);
+  const { t: tc } = useI18n();
+  const compacta = densidad === 'compacta';
+  const unreadCount = noLeidos ?? conversations.reduce((n, c) => (c.unread ? n + 1 : n), 0);
   const name = mailboxName || t('list.fallbackName');
   const heading = searchMode ? t('list.searchResults') : name;
   // Lo buscado se marca en los resultados, como en Notes; fuera de la búsqueda la
@@ -389,22 +475,91 @@ export function MessageList({
     const el = document.getElementById(SEARCH_INPUT_ID);
     if (el instanceof HTMLInputElement) el.focus();
   }, [mobileSearchOpen]);
+  // La categoría elegida, a la vista: quedaba detrás del difuminado y nada decía por qué
+  // faltaban conversaciones. En Fyne, `ui.TiraDeslizable.Elegido`.
+  const { ref: tiraCategorias } = barraCategorias;
+  useEffect(() => {
+    const tira = tiraCategorias.current;
+    const elegida = tira?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (tira && elegida) revelarEnTira(tira, elegida);
+  }, [tiraCategorias, categoria, filtro]);
   useEffect(() => {
     const root = scrollRef.current;
     const target = sentinelRef.current;
-    if (!root || !target || !hasMore || loading) return;
+    if (!root || !target || !hasMore || loading || masFallido) return;
     const obs = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) onLoadMore();
+        if (entries.some((e) => e.isIntersecting)) onMasSolo();
       },
       { root, rootMargin: '200px' },
     );
     obs.observe(target);
     return () => obs.disconnect();
-  }, [hasMore, loading, loadingMore, count, onLoadMore]);
+  }, [hasMore, loading, loadingMore, masFallido, count, onMasSolo]);
+
+  // Volver a una carpeta la deja donde estaba. Arriba solo si se pide (`arribaVez`).
+  const colocada = useRef<string | null>(null);
+  const arribaVista = useRef(arribaVez);
+  function recordarSitio(): void {
+    const raiz = scrollRef.current;
+    // Escondida (el lector en el teléfono) o a medio cargar, lo que mida no vale.
+    if (!raiz || loading || raiz.clientHeight === 0) return;
+    const tope = raiz.getBoundingClientRect().top;
+    const filas = [...filasDe(raiz)];
+    const i = filas.findIndex((fila) => fila.getBoundingClientRect().bottom > tope);
+    const hilo = conversations[i]?.threadId;
+    if (raiz.scrollTop === 0 || !hilo) lugares.delete(vista);
+    else lugares.set(vista, { hilo, asoma: filas[i]!.getBoundingClientRect().top - tope });
+  }
+  useLayoutEffect(() => {
+    const raiz = scrollRef.current;
+    if (!raiz) return;
+    if (arribaVista.current !== arribaVez) {
+      arribaVista.current = arribaVez;
+      lugares.delete(vista);
+      raiz.scrollTop = 0;
+    }
+    if (loading) {
+      colocada.current = null;
+      return;
+    }
+    if (colocada.current === vista || count === 0) return;
+    colocada.current = vista;
+    const lugar = lugares.get(vista);
+    const fila = lugar
+      ? filasDe(raiz)[conversations.findIndex((c) => c.threadId === lugar.hilo)]
+      : undefined;
+    raiz.scrollTop =
+      lugar && fila
+        ? raiz.scrollTop +
+          fila.getBoundingClientRect().top -
+          raiz.getBoundingClientRect().top -
+          lugar.asoma
+        : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- al cambiar de vista o acabar de cargar
+  }, [vista, loading, count === 0, arribaVez]);
 
   const mostrarBusquedaMovil = mobileSearchOpen || query.length > 0;
-  const filtroExtraMovil = filtro === 'destacadas' || filtro === 'conAdjuntos';
+  const filtroExtraMovil = filtro !== 'todas' && filtro !== 'noLeidas';
+  const filtrosDelTelefono = [
+    ['destacadas', () => <Glyph name="star" filled={filtro === 'destacadas'} size={15} />],
+    ['conAdjuntos', () => <Glyph name="paperclip" size={15} />],
+    ...(importantes.length > 0
+      ? ([['importantes', () => <Icon name="userCheck" size={15} />]] as const)
+      : []),
+  ] as const;
+  const nombresDe = (ls: readonly Label[]): string =>
+    formatList(
+      locale,
+      ls.map((l) => l.name),
+    );
+  const seleccionables = [
+    ['select.all', conversations],
+    ['select.none', []],
+    ['select.read', conversations.filter((c) => !c.unread)],
+    ['filter.unread', conversations.filter((c) => c.unread)],
+    ['filter.starred', conversations.filter((c) => c.flagged)],
+  ] as const;
 
   return (
     <section
@@ -504,7 +659,14 @@ export function MessageList({
           </div>
           {/* Los operadores en lenguaje llano. Antes de «Limpiar» para no cambiar de
               sitio cuando este aparece al escribir. */}
-          <PanelOpcionesBusqueda locale={locale} query={query} onBuscar={onQueryChange} />
+          <PanelOpcionesBusqueda
+            locale={locale}
+            query={query}
+            onBuscar={onQueryChange}
+            busquedas={busquedas}
+            onBusquedas={onBusquedas}
+            nombres={nombresDeBusqueda}
+          />
           {query ? (
             <Button
               type="button"
@@ -520,75 +682,78 @@ export function MessageList({
         {/* Píldoras móviles estilo modernized (Principal · Social · Promociones · Boletines
             + Destacados / Con adjuntos desplazando a la derecha). */}
         {!searchMode && !mostrarBusquedaMovil ? (
-          <div
-            ref={barraCategorias.ref}
-            role="group"
-            aria-label={t('category.group')}
-            data-scroll-x
-            class={cx(
-              'flex [scrollbar-width:none] flex-nowrap items-center gap-2 overflow-x-auto px-4 pt-1 pb-2.5 md:hidden [&::-webkit-scrollbar]:hidden',
-              barraCategorias.queda && MASCARA_SCROLL_X,
-            )}
-          >
-            {enBandejaEntrada && onCategoria
-              ? CATEGORIAS_BANDEJA.map((cat) => {
-                  const activa = categoria === cat && !filtroExtraMovil;
-                  const conPunto =
-                    !activa && cat !== 'principal' && (categoriaNoLeidos?.[cat] ?? 0) > 0;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      aria-pressed={activa}
-                      onClick={() => {
-                        onCategoria(cat);
-                        if (filtroExtraMovil) onFiltro('todas');
-                      }}
-                      class={cx(
-                        'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-[14px] whitespace-nowrap transition-colors duration-150',
-                        activa
-                          ? 'bg-primary text-on-primary border-transparent font-semibold'
-                          : 'bg-surface-raised border-border-subtle text-text-muted hover:text-text font-medium',
-                      )}
-                    >
-                      <span class="relative inline-flex shrink-0 items-center justify-center">
-                        <Glyph name={GLIFO_CATEGORIA[cat]} size={16} />
-                        {conPunto ? (
-                          <span
-                            class="bg-primary ring-surface-raised absolute -top-0.5 -right-0.5 h-[7px] w-[7px] rounded-full ring-2"
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                      </span>
-                      <span>{t(ROTULO_CATEGORIA[cat])}</span>
-                    </button>
-                  );
-                })
-              : null}
-            {(['destacadas', 'conAdjuntos'] as const).map((f) => {
-              const activo = filtro === f;
-              return (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={activo}
-                  onClick={() => onFiltro(activo ? 'todas' : f)}
-                  class={cx(
-                    'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-[14px] whitespace-nowrap transition-colors duration-150',
-                    activo
-                      ? 'bg-primary text-on-primary border-transparent font-semibold'
-                      : 'bg-surface-raised border-border-subtle text-text-muted hover:text-text font-medium',
-                  )}
-                >
-                  <Glyph
-                    name={f === 'destacadas' ? 'star' : 'paperclip'}
-                    filled={f === 'destacadas' && activo}
-                    size={15}
-                  />
-                  <span>{t(ROTULO_FILTRO[f])}</span>
-                </button>
-              );
-            })}
+          <div class="relative md:hidden">
+            <div
+              ref={barraCategorias.ref}
+              role="group"
+              aria-label={t('category.group')}
+              data-scroll-x
+              class={cx(
+                'flex [scrollbar-width:none] flex-nowrap items-center gap-2 overflow-x-auto px-4 pt-1 pb-2.5 md:hidden [&::-webkit-scrollbar]:hidden',
+                mascaraScrollX(barraCategorias.antes, barraCategorias.queda),
+              )}
+            >
+              {enBandejaEntrada && onCategoria
+                ? CATEGORIAS_BANDEJA.map((cat) => {
+                    const activa = categoria === cat && !filtroExtraMovil;
+                    const conPunto =
+                      !activa && cat !== 'principal' && (categoriaNoLeidos?.[cat] ?? 0) > 0;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={activa}
+                        onClick={() => {
+                          onCategoria(cat);
+                          if (filtroExtraMovil) onFiltro('todas');
+                        }}
+                        class={cx(
+                          'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-[14px] whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
+                          activa
+                            ? 'bg-primary text-on-primary border-transparent font-semibold'
+                            : 'bg-surface-raised border-border-subtle text-text-muted hover:text-text font-medium',
+                        )}
+                      >
+                        <span class="relative inline-flex shrink-0 items-center justify-center">
+                          <Glyph name={GLIFO_CATEGORIA[cat]} size={16} />
+                          {conPunto ? (
+                            <span
+                              class="bg-primary ring-surface-raised absolute -top-0.5 -right-0.5 h-[7px] w-[7px] rounded-full ring-2"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </span>
+                        <span>{t(ROTULO_CATEGORIA[cat])}</span>
+                      </button>
+                    );
+                  })
+                : null}
+              {filtrosDelTelefono.map(([f, icono]) => {
+                const activo = filtro === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => onFiltro(activo ? 'todas' : f)}
+                    class={cx(
+                      'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-[14px] whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
+                      activo
+                        ? 'bg-primary text-on-primary border-transparent font-semibold'
+                        : 'bg-surface-raised border-border-subtle text-text-muted hover:text-text font-medium',
+                    )}
+                  >
+                    {icono()}
+                    <span>{t(ROTULO_FILTRO[f])}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <FlechasTira
+              tira={barraCategorias.ref}
+              antes={barraCategorias.antes}
+              queda={barraCategorias.queda}
+            />
           </div>
         ) : null}
         {/* Filtros rápidos de escritorio en una sola fila desplazable (cero saltos huérfanos
@@ -598,72 +763,146 @@ export function MessageList({
             bordes lo anuncia), y así lo entienden el detector de desbordamientos y el
             gesto de tirar para refrescar. Sin la marca, el barrido de producción contaba
             «Mit Anhängen» fuera de la fila como un defecto (+2 a +76 px). */}
-        <div
-          ref={barraFiltros.ref}
-          role="group"
-          aria-label={t('filter.group')}
-          data-scroll-x
-          class={cx(
-            'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-4 py-1.5 max-md:hidden [&::-webkit-scrollbar]:hidden',
-            barraFiltros.queda && MASCARA_SCROLL_X,
-          )}
-        >
-          {FILTROS_RAPIDOS.filter((f) => f !== 'todas').map((f) => {
-            const activo = filtro === f;
-            const totalFiltro = filterCounts ? filterCounts[f] : undefined;
-            return (
+        <div class="relative max-md:hidden">
+          <div
+            ref={barraFiltros.ref}
+            role="group"
+            aria-label={t('filter.group')}
+            data-scroll-x
+            class={cx(
+              'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-4 py-1.5 max-md:hidden [&::-webkit-scrollbar]:hidden',
+              mascaraScrollX(barraFiltros.antes, barraFiltros.queda),
+            )}
+          >
+            {FILTROS_RAPIDOS.filter(
+              (f) => f !== 'todas' && (f !== 'importantes' || importantes.length > 0),
+            ).map((f) => {
+              const activo = filtro === f;
+              const totalFiltro = f === 'todas' ? undefined : filterCounts?.[f];
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={activo}
+                  onClick={() => onFiltro(activo ? 'todas' : f)}
+                  class={cx(
+                    'sytue-focus-ring rounded-control inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-xs whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3',
+                    activo
+                      ? 'bg-selected text-primary-text font-semibold'
+                      : 'text-text-muted hover:bg-bg-subtle hover:text-text bg-transparent font-medium',
+                  )}
+                >
+                  <span>{t(ROTULO_FILTRO[f])}</span>
+                  {totalFiltro !== undefined && totalFiltro > 0 ? (
+                    <span
+                      class={cx(
+                        'text-[11px] leading-none tabular-nums',
+                        activo
+                          ? 'text-primary-text/85 font-semibold'
+                          : 'text-text-subtle font-normal',
+                      )}
+                    >
+                      {totalFiltro}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+          <FlechasTira
+            tira={barraFiltros.ref}
+            antes={barraFiltros.antes}
+            queda={barraFiltros.queda}
+          />
+        </div>
+        {ambito && onAmbito ? (
+          <div
+            role="group"
+            aria-label={t('list.scopeGroup')}
+            class="border-border-subtle flex flex-wrap items-center gap-1.5 border-b px-4 py-1.5"
+          >
+            {[false, true].map((solo) => (
               <button
-                key={f}
+                key={String(solo)}
                 type="button"
-                aria-pressed={activo}
-                onClick={() => onFiltro(activo ? 'todas' : f)}
+                aria-pressed={ambito.solo === solo}
+                onClick={() => onAmbito(solo)}
                 class={cx(
-                  'sytue-focus-ring rounded-control inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-xs whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3',
-                  activo
+                  'sytue-focus-ring rounded-control inline-flex h-7 max-w-full items-center px-2.5 text-xs transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3',
+                  ambito.solo === solo
                     ? 'bg-selected text-primary-text font-semibold'
                     : 'text-text-muted hover:bg-bg-subtle hover:text-text bg-transparent font-medium',
                 )}
               >
-                <span>{t(ROTULO_FILTRO[f])}</span>
-                {totalFiltro !== undefined && totalFiltro > 0 ? (
-                  <span
-                    class={cx(
-                      'text-[11px] leading-none tabular-nums',
-                      activo
-                        ? 'text-primary-text/85 font-semibold'
-                        : 'text-text-subtle font-normal',
-                    )}
-                  >
-                    {totalFiltro}
-                  </span>
-                ) : null}
+                <span class="truncate">
+                  {solo ? t('list.scopeFolder', { folder: ambito.carpeta }) : t('list.scopeAll')}
+                </span>
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ) : null}
         {/* Barra de acciones en lote: aparece al seleccionar (no ocupa espacio en
             reposo). Trae «seleccionar todo» (indeterminate) + las acciones. */}
         {selectionActive ? (
           <div class="border-border bg-bg-subtle flex items-center gap-2 border-b px-4 py-1.5">
-            <Checkbox
-              indeterminate={someSelected}
-              checked={allSelected}
-              onChange={onToggleSelectAll}
-              aria-label={t('list.selectAll')}
-              class="border-border-strong accent-primary h-4 w-4 shrink-0 rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
-            />
+            <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-my-2.5 pointer-coarse:-ml-4 pointer-coarse:py-2.5 pointer-coarse:pl-4">
+              <Checkbox
+                indeterminate={someSelected}
+                checked={allSelected}
+                onChange={onToggleSelectAll}
+                aria-label={t('list.selectAll')}
+                class="border-border-strong accent-primary h-4 w-4 shrink-0 rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
+              />
+            </label>
+            <Dropdown
+              label={t('select.menu')}
+              trigger={(p) => (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  iconOnly
+                  class="-ml-1.5 shrink-0 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                  aria-label={t('select.menu')}
+                  title={t('select.menu')}
+                  leadingIcon={<Icon name="chevronDown" size={14} />}
+                  {...p}
+                />
+              )}
+            >
+              {(cerrar) =>
+                seleccionables.map(([rotulo, cuales]) => (
+                  <MenuItem
+                    key={rotulo}
+                    disabled={rotulo !== 'select.none' && cuales.length === 0}
+                    onClick={() => {
+                      cerrar();
+                      onSelectOnly(cuales.map((c) => c.threadId));
+                    }}
+                  >
+                    {t(rotulo)}
+                  </MenuItem>
+                ))
+              }
+            </Dropdown>
             <BatchActionBar
               locale={locale}
               count={selectedCount}
               onRead={onBatchRead}
               onUnread={onBatchUnread}
+              onStar={onBatchStar}
+              destacadas={batchDestacadas}
               onArchive={onBatchArchive}
               onTrash={onBatchTrash}
               onSpam={onBatchSpam}
               onPurge={onBatchPurge}
               onClear={onClearSelection}
+              destinos={batchDestinos}
+              onMove={onBatchMove}
               labels={labels}
+              estadoDeEtiqueta={batchEstadoDeEtiqueta}
               onLabel={onBatchLabel}
+              onDownload={onBatchDownload}
+              descarga={batchDescarga}
             />
           </div>
         ) : null}
@@ -678,9 +917,11 @@ export function MessageList({
           barra flotante inferior en el teléfono (y del «+» en escritorio). */}
       <div
         ref={scrollRef}
-        class="sytue-reserva-flotante relative min-h-0 flex-1 scroll-pt-8 overflow-x-hidden overflow-y-auto max-md:pb-24"
+        class="sytue-reserva-flotante relative min-h-0 flex-1 scroll-pt-8 overflow-x-hidden overflow-y-auto max-md:pb-24 max-md:[body:has([data-minimizado])_&]:pb-36"
         aria-busy={loading}
+        onScroll={recordarSitio}
       >
+        {avisos}
         {loading ? (
           <>
             <p class="sr-only" role="status">
@@ -698,7 +939,10 @@ export function MessageList({
               {Array.from({ length: 8 }).map((_, i) => (
                 <li
                   key={i}
-                  class="border-b-border flex h-[83px] items-center gap-3 border-b border-l-2 border-l-transparent px-3"
+                  class={cx(
+                    'border-b-border flex items-center gap-3 border-b border-l-2 border-l-transparent px-3',
+                    compacta ? 'h-[51px]' : 'h-[83px]',
+                  )}
                 >
                   <span class="flex items-center gap-1">
                     <span class="h-2 w-2 shrink-0" />
@@ -710,7 +954,7 @@ export function MessageList({
                       <Skeleton height="12px" width="36px" />
                     </div>
                     <Skeleton height="12px" width="80%" class="mt-2" />
-                    <Skeleton height="12px" width="65%" class="mt-2" />
+                    {compacta ? null : <Skeleton height="12px" width="65%" class="mt-2" />}
                   </div>
                 </li>
               ))}
@@ -719,8 +963,8 @@ export function MessageList({
         ) : error ? (
           <EmptyState
             class="h-full"
-            title={t('list.errorTitle')}
-            description={t('list.errorDescription')}
+            title={sinConexion ? tc('offline.status') : t('list.errorTitle')}
+            description={sinConexion ? tc('offline.description') : t('list.errorDescription')}
             tone="error"
             spot="errorRetry"
             action={
@@ -730,14 +974,25 @@ export function MessageList({
             }
           />
         ) : count === 0 ? (
-          filtro !== 'todas' ? (
+          filtro !== 'todas' || ambito?.solo ? (
             <EmptyState
               class="h-full"
               title={t('filter.emptyTitle')}
               description={t('filter.emptyDescription')}
               spot="emptySearch"
               action={
-                onMasFiltro ? (
+                ambito?.solo ? (
+                  <span class="flex flex-wrap justify-center gap-2">
+                    {onMasFiltro ? (
+                      <Button variant="secondary" size="sm" onClick={onMasFiltro}>
+                        {t('common.loadMore')}
+                      </Button>
+                    ) : null}
+                    <Button variant="secondary" size="sm" onClick={() => onAmbito?.(false)}>
+                      {t('list.scopeAll')}
+                    </Button>
+                  </span>
+                ) : onMasFiltro ? (
                   <Button variant="secondary" size="sm" onClick={onMasFiltro}>
                     {t('common.loadMore')}
                   </Button>
@@ -754,6 +1009,18 @@ export function MessageList({
               title={t('list.emptySearchTitle', { query: query.trim() })}
               description={t('list.emptySearchDescription')}
               spot="emptySearch"
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    onQueryChange('');
+                    document.getElementById(SEARCH_INPUT_ID)?.focus();
+                  }}
+                >
+                  {t('list.clearSearch')}
+                </Button>
+              }
             />
           ) : enBandejaEntrada && categoria !== 'principal' && onCategoria ? (
             <EmptyState
@@ -791,7 +1058,7 @@ export function MessageList({
           <>
             <List id={CONVERSATION_LIST_ID} selectable label={t('list.region', { folder: name })}>
               {(() => {
-                let ultimoGrupo: GrupoDeFecha | null = null;
+                let ultimoGrupo: GrupoDeFecha | 'pinned' | null = null;
                 const ahora = new Date();
                 const agruparPorFecha = !pospuestos && conversations.length > 1;
                 return conversations.map((conv, index) => {
@@ -801,7 +1068,12 @@ export function MessageList({
                   // que se enseña, con el reloj, como la etiqueta «Pospuesto» de Gmail.
                   const volvio = vuelve ? undefined : email.unsnoozedAt;
                   const fecha = fechaDeOrden(email);
-                  const grupo = agruparPorFecha ? grupoDeFecha(fecha, ahora) : null;
+                  const fijada = fijadas?.has(conv.threadId) ?? false;
+                  const grupo = !agruparPorFecha
+                    ? null
+                    : fijada
+                      ? 'pinned'
+                      : grupoDeFecha(fecha, ahora);
                   const mostrarSeparador = grupo !== null && grupo !== ultimoGrupo;
                   if (grupo !== null) ultimoGrupo = grupo;
                   const unread = conv.unread;
@@ -818,7 +1090,7 @@ export function MessageList({
                           role="presentation"
                           class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none max-md:hidden"
                         >
-                          {t(ROTULO_GRUPO_FECHA[grupo])}
+                          {t(ROTULO_GRUPO[grupo])}
                         </div>
                       ) : null}
                       <ListItem
@@ -838,6 +1110,7 @@ export function MessageList({
                           // Una fila MARCADA con la casilla se pinta como elegida, igual
                           // que la conversación abierta.
                           marcada && 'bg-selected',
+                          compacta && 'py-1! max-md:py-1.5!',
                         )}
                         selected={conv.threadId === selectedThreadId}
                         unread={unread}
@@ -872,7 +1145,7 @@ export function MessageList({
                                 e.stopPropagation();
                                 if (!readOnly) onToggleSelect(conv.threadId, index, e.shiftKey);
                               }}
-                              class="sytue-focus-ring relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[26%] md:hidden"
+                              class="sytue-focus-ring relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[26%] md:hidden pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5 pointer-coarse:after:content-['']"
                             >
                               {marcada ? (
                                 <span class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[26%]">
@@ -914,20 +1187,24 @@ export function MessageList({
                                   />
                                 </span>
                                 {!readOnly ? (
-                                  <Checkbox
-                                    checked={marcada}
-                                    aria-label={t('list.selectConversation', { subject })}
-                                    class={cx(
-                                      'border-border-strong accent-primary absolute h-4 w-4 shrink-0 rounded-sm transition-opacity duration-150 pointer-coarse:h-5 pointer-coarse:w-5',
-                                      marcada || selectionActive
-                                        ? 'opacity-100'
-                                        : 'opacity-0 group-focus-within/avatar:opacity-100 group-hover/avatar:opacity-100 focus-visible:opacity-100',
-                                    )}
-                                    onClick={(e: MouseEvent) => {
-                                      e.stopPropagation(); // no abrir la conversación
-                                      onToggleSelect(conv.threadId, index, e.shiftKey);
-                                    }}
-                                  />
+                                  // Encima del avatar: `Checkbox` trae su propio envoltorio, que en la
+                                  // fila caería detrás y pondría la casilla sobre el asunto.
+                                  <span class="absolute inset-0 grid place-items-center">
+                                    <Checkbox
+                                      checked={marcada}
+                                      aria-label={t('list.selectConversation', { subject })}
+                                      class={cx(
+                                        'border-border-strong accent-primary h-4 w-4 shrink-0 rounded-sm transition-opacity duration-150 pointer-coarse:h-5 pointer-coarse:w-5',
+                                        marcada || selectionActive
+                                          ? 'opacity-100'
+                                          : 'opacity-0 group-focus-within/avatar:opacity-100 group-hover/avatar:opacity-100 focus-visible:opacity-100',
+                                      )}
+                                      onClick={(e: MouseEvent) => {
+                                        e.stopPropagation(); // no abrir la conversación
+                                        onToggleSelect(conv.threadId, index, e.shiftKey);
+                                      }}
+                                    />
+                                  </span>
                                 ) : null}
                               </span>
                             </span>
@@ -947,6 +1224,16 @@ export function MessageList({
                             >
                               <Resaltado texto={sender} consulta={resalte} />
                             </span>
+                            {esDeImportante(conv, importantes) ? (
+                              <span
+                                class="text-primary-text shrink-0"
+                                title={t('vip.badge')}
+                                role="img"
+                                aria-label={t('vip.badge')}
+                              >
+                                <Icon name="userCheck" size={14} />
+                              </span>
+                            ) : null}
                             {conv.total > 1 ? (
                               <span
                                 class="border-border-subtle bg-surface-sunken text-text-muted rounded-control max-md:border-border-strong inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center border px-1 text-[11px] font-semibold tabular-nums max-md:rounded-[5px] max-md:bg-transparent"
@@ -956,6 +1243,16 @@ export function MessageList({
                               </span>
                             ) : null}
                             <span class="ms-auto flex shrink-0 items-center gap-1.5 pl-2">
+                              {fijada ? (
+                                <span
+                                  class="text-text-subtle shrink-0"
+                                  title={t('list.pinned')}
+                                  role="img"
+                                  aria-label={t('list.pinned')}
+                                >
+                                  <Glyph name="pin" size={14} />
+                                </span>
+                              ) : null}
                               {conv.answered ? (
                                 <span
                                   class="text-text-subtle shrink-0"
@@ -979,7 +1276,8 @@ export function MessageList({
                                 <span
                                   class="text-text-subtle inline-flex shrink-0 md:hidden"
                                   title={t('list.attachment')}
-                                  aria-hidden="true"
+                                  role="img"
+                                  aria-label={t('list.attachment')}
                                 >
                                   <Glyph name="paperclip" size={14} />
                                 </span>
@@ -1110,7 +1408,7 @@ export function MessageList({
                                     onToggleFlag(conv);
                                   }}
                                   class={cx(
-                                    'sytue-focus-ring -my-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors md:hidden',
+                                    'sytue-focus-ring -my-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors md:hidden pointer-coarse:-my-3 pointer-coarse:-mr-3 pointer-coarse:-ml-1.5 pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]',
                                     conv.flagged
                                       ? 'text-warning-text'
                                       : 'text-text-subtle hover:text-text-muted',
@@ -1120,13 +1418,15 @@ export function MessageList({
                                 </button>
                               ) : null}
                             </span>
-                            <span class="text-text-subtle block min-w-0 truncate text-[13px] leading-snug font-normal max-md:hidden">
-                              {email.preview ? (
-                                <Resaltado texto={email.preview} consulta={resalte} />
-                              ) : (
-                                t('list.noPreview')
-                              )}
-                            </span>
+                            {compacta ? null : (
+                              <span class="text-text-subtle block min-w-0 truncate text-[13px] leading-snug font-normal max-md:hidden">
+                                {email.preview ? (
+                                  <Resaltado texto={email.preview} consulta={resalte} />
+                                ) : (
+                                  t('list.noPreview')
+                                )}
+                              </span>
+                            )}
                             {convLabels.length > 0 ? (
                               <span class="mt-0.5 flex flex-wrap items-center gap-1">
                                 {convLabels.slice(0, 2).map((l) => {
@@ -1148,8 +1448,12 @@ export function MessageList({
                                   );
                                 })}
                                 {convLabels.length > 2 ? (
-                                  <span class="border-border-subtle bg-surface-sunken text-text-subtle rounded-control inline-flex items-center border px-1.5 py-px text-[11px] leading-tight font-medium tabular-nums">
-                                    +{convLabels.length - 2}
+                                  <span
+                                    class="border-border-subtle bg-surface-sunken text-text-subtle rounded-control inline-flex items-center border px-1.5 py-px text-[11px] leading-tight font-medium tabular-nums"
+                                    title={nombresDe(convLabels.slice(2))}
+                                  >
+                                    <span aria-hidden="true">+{convLabels.length - 2}</span>
+                                    <span class="sr-only">{nombresDe(convLabels.slice(2))}</span>
                                   </span>
                                 ) : null}
                               </span>
@@ -1164,7 +1468,14 @@ export function MessageList({
             </List>
 
             {/* Sentinel + respaldo de paginación. */}
-            {hasMore ? (
+            {hasMore && masFallido && !loadingMore ? (
+              <AvisoConReintento
+                t={t}
+                texto={t('list.loadMoreFailed')}
+                alReintentar={onLoadMore}
+                class="m-4"
+              />
+            ) : hasMore ? (
               <div ref={sentinelRef} class="flex items-center justify-center px-4 py-4">
                 {loadingMore ? (
                   <span class="text-text-subtle flex items-center gap-2 text-sm">

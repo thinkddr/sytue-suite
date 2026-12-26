@@ -8,7 +8,8 @@
  * Ejecutar: cd apps/frontend/packages/office && bun test
  */
 import { expect, test } from 'bun:test';
-import { formatWithMask, splitSections } from '../src/editor/sheets/numfmt-mask';
+import { splitSections } from '@sytue/formula/ligero';
+import { formatWithMask } from '../src/editor/sheets/numfmt-mask';
 
 const T = (mask: string, n: number): string => formatWithMask(mask, n).text;
 
@@ -31,20 +32,17 @@ test('enteros, decimales y millares (salida es-ES)', () => {
 });
 
 test('decimales: # recorta ceros finales, 0 los conserva', () => {
-  expect(T('#.##', 5)).toBe('5'); // ambos # → sin decimales
+  expect(T('#.##', 5)).toBe('5,'); // ambos # → sin decimales
   expect(T('#.##', 5.5)).toBe('5,5');
   expect(T('0.##', 5.5)).toBe('5,5');
   expect(T('0.00', 5.5)).toBe('5,50');
   expect(T('.00', 12.5)).toBe('12,50'); // sin placeholder entero
 });
 
-test('máscara con >100 decimales: acota a 100 sin RangeError de toFixed', () => {
-  const mask = '0.' + '#'.repeat(101); // 101 marcadores decimales, alcanzable desde el input
-  expect(() => T(mask, 3.14)).not.toThrow(); // antes: crash en toFixed (0..100)
-  expect(T(mask, 3.14).startsWith('3,14')).toBe(true);
-  const forced = T('0.' + '0'.repeat(101), 0.5); // «0» fuerza los decimales
-  expect(forced.startsWith('0,5')).toBe(true);
-  expect(forced.length - forced.indexOf(',') - 1).toBe(100); // topado a 100, no 101
+test('una máscara con más de cien decimales no revienta', () => {
+  const mask = '0.' + '#'.repeat(101); // alcanzable desde el cuadro de la máscara
+  expect(T(mask, 3.14)).toBe('3,14');
+  expect(T('0.' + '0'.repeat(101), 0.5)).toBe('0,5' + '0'.repeat(100));
 });
 
 test('negativos: signo automático, sección dedicada y paréntesis', () => {
@@ -83,7 +81,7 @@ test('color: [Red]/[Rojo] y por-sección', () => {
 });
 
 test('General y no finitos', () => {
-  expect(T('General', 1234.5)).toBe('1234.5'); // defiere al motor (no localiza)
+  expect(T('General', 1234.5)).toBe('1234,5');
   expect(T('General', -5)).toBe('-5');
   expect(T('0.00', Infinity)).toBe(formatWithMask('', Infinity).text);
   expect(Number.isNaN(NaN) && T('0.00', NaN)).toBeTruthy();

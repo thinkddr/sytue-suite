@@ -350,4 +350,143 @@ export const nl: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Herstelopties gewijzigd',
   'activity.kind.username_changed': 'Gebruikersnaam gewijzigd',
   'activity.kind.other': 'Accountwijziging',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'In orde: {ok} van {total}',
+  'checkup.unknown': 'Kon niet worden gecontroleerd: {what}',
+  'checkup.ok.recuperacion': 'Je kunt weer inloggen als je je wachtwoord vergeet',
+  'checkup.ok.sesiones': 'Geen sessies op andere apparaten',
+  'checkup.ok.contrasenas_app': 'Geen app-wachtwoorden die 90 dagen ongebruikt zijn',
+  'checkup.ok.dispositivos': 'Geen vertrouwde apparaten die 90 dagen niet zijn gezien',
+
+  // --- Buscador del índice ---
+  'search.label': 'Een instelling zoeken',
+  'search.empty': 'Geen instelling gevonden.',
+  'search.results': 'Gevonden instellingen: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Tonen: {field}',
+  'password.caps': 'Caps Lock staat aan.',
+  'password.unset':
+    'Dit account heeft geen wachtwoord: je logt in met een passkey of via je organisatie.',
+  'password.unknown':
+    'We weten niet of het wachtwoord is gewijzigd. Probeer in te loggen met het nieuwe voordat je het opnieuw doet.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Niet-opgeslagen wijzigingen',
+  'profile.discard': 'Wijzigingen verwerpen',
+  'profile.email.hint_plain': 'Wijzigen is een apart proces.',
+  'verify.pending':
+    'Dit adres is nog niet geverifieerd: open de link in de e-mail die we je sturen.',
+  'verify.send': 'De link opnieuw sturen',
+  'verify.sent': 'Link verstuurd. Open hem in die mailbox en laad deze pagina opnieuw.',
+  'verify.failed': 'De link kon niet worden verstuurd. Probeer het later opnieuw.',
+  'verify.unknown':
+    'We weten niet of de link is verstuurd. Kijk in je inbox voordat je een nieuwe vraagt.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Je contactkaart',
+  'card.hint': 'Een bestand met je naam, functie en e-mailadres, om te geven aan wie je wilt.',
+  'card.phone': 'Mijn mobiele nummer opnemen: {phone}',
+  'card.download': '.vcf downloaden',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Kader je foto af',
+  'crop.hint':
+    'Sleep de foto of gebruik de schuifregelaars, die ook met de pijltjestoetsen bewegen.',
+  'crop.zoom': 'Vergroting',
+  'crop.x': 'Horizontale positie',
+  'crop.y': 'Verticale positie',
+  'crop.use': 'Foto gebruiken',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Je organisaties',
+  'orgs.hint': 'Lid worden of vertrekken wordt geregeld door het beheer van de organisatie.',
+  'orgs.in_use': 'In gebruik',
+  'orgs.not_active': 'Niet actief',
+  'orgs.personal': 'Persoonlijk account',
+  'orgs.switch': 'Overstappen',
+  'orgs.switch_named': 'Overstappen naar {org}',
+  'orgs.switch_failed':
+    'Overstappen naar de andere organisatie is niet gelukt. Probeer het opnieuw.',
+  'orgs.failed': 'Je organisaties konden niet worden geladen.',
+  'orgs.empty': 'Dit account hoort bij geen enkele organisatie.',
+  'orgs.role.owner': 'Eigenaar',
+  'orgs.role.admin': 'Beheerder',
+  'orgs.role.member': 'Lid',
+  'orgs.role.billing': 'Facturering',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Opslag',
+  'storage.org_hint': 'Deze ruimte is van de hele organisatie en wordt daar beheerd.',
+  'storage.failed': 'De gebruikte opslag kon niet worden geladen.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Details',
+  'sessions.close_rest': 'De andere sessies sluiten',
+  'sessions.close_rest_confirm':
+    'Open sessies: {total}. Ze worden allemaal gesloten, behalve de sessie die je nu gebruikt.',
+  'sessions.close_rest_done': 'Klaar: de andere sessies zijn gesloten.',
+  'sessions.close_rest_failed': 'Ze zijn niet gesloten. Andere sessies die nog open zijn: {count}',
+  'sessions.maybe_this': 'Lijkt deze browser te zijn',
+  'sessions.how': 'Ingelogd met',
+  'sessions.amr.org': 'Je organisatie',
+  'sessions.expires': 'Verloopt',
+  'sessions.browser': 'Browser',
+  'devices.first_seen': 'Voor het eerst gezien',
+  'devices.last_seen': 'Voor het laatst gezien',
+  'devices.forget_old': 'Vergeten wat 90 dagen niet is gezien',
+  'devices.forget_old_confirm':
+    'Apparaten die worden vergeten: {count}. Ze zijn niet meer vertrouwd en vragen weer om verificatie in twee stappen.',
+  'devices.forget_old_kept': 'Blijven staan omdat ze op deze browser lijken: {device}',
+  'cleanup.working': 'Bezig: {done} van {total}',
+  'cleanup.done': 'Verwijderd: {done}',
+  'cleanup.partial': 'Verwijderd: {done}. Nog te doen: {left}.',
+  'cleanup.wait': 'Te veel verzoeken achter elkaar: je kunt over {seconds} s verder.',
+  'cleanup.unknown': 'Er kwam geen antwoord, dus we weten niet of het is gelukt.',
+  'cleanup.check': 'Opnieuw controleren',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Intrekken wat 90 dagen ongebruikt is',
+  'app_passwords.revoke_old_confirm':
+    'Wachtwoorden die worden ingetrokken: {count}. De apps die ze gebruiken, kunnen geen verbinding meer maken.',
+  'connect.title': 'Verbindingsgegevens',
+  'connect.hint': 'Wat de app vraagt naast dat wachtwoord. Beide mailservers gebruiken SSL/TLS.',
+  'connect.failed': 'De verbindingsgegevens konden niet worden geladen.',
+  'connect.user': 'Je adres (gebruikersnaam)',
+  'connect.imap_host': 'Inkomende server (IMAP)',
+  'connect.imap_port': 'Inkomende poort',
+  'connect.smtp_host': 'Uitgaande server (SMTP)',
+  'connect.smtp_port': 'Uitgaande poort',
+  'connect.caldav': 'Agenda (CalDAV)',
+  'connect.carddav': 'Contacten (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Resterende herstelcodes: {count}',
+  'security.codes.low': 'Vraag nieuwe aan voordat ze op zijn.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filteren op type',
+  'activity.filter.all': 'Alles',
+  'activity.new_ip': 'IP-adres niet eerder gezien in deze lijst',
+  'activity.export_hint': 'Rijen: {count}, met de datum, de gebeurtenis en het IP-adres.',
+  'activity.csv.date': 'Datum',
+  'activity.csv.event': 'Gebeurtenis',
+  'activity.export': '.csv downloaden',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Dit was ik niet',
+  'notme.sessions':
+    'Begin hier: wie binnen is gekomen, wordt afgemeld en alleen jouw sessie blijft open.',
+  'notme.devices':
+    'Vink aan wat je niet herkent: een vertrouwd apparaat slaat de verificatie in twee stappen over.',
+  'notme.apps':
+    'Vink aan wat je niet herkent: ze openen je mail zonder verificatie in twee stappen, en je wachtwoord wijzigen trekt ze niet in.',
+  'notme.second':
+    'Controleer of verificatie in twee stappen aanstaat en of alles wat hier staat van jou is.',
+  'notme.elsewhere':
+    'Iets verwijderen of wijzigen doe je in het betreffende onderdeel. Als je terugkomt, ga je verder bij deze stap.',
+  'notme.password':
+    'Bewaar dit voor het laatst: als je het wijzigt, worden alle sessies gesloten, ook deze.',
+  'notme.remove': 'Aangevinkte verwijderen',
 };

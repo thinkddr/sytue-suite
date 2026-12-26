@@ -75,8 +75,17 @@ func TestLaListaPideAlServicioLoQueSeFiltra(t *testing.T) {
 	p.Abrir(facturas())
 	l := p.lista
 	l.AlEstado("pagado")
+	// El recuento del servidor llega a la cabecera —el de lo que se ve— y a las píldoras.
+	if l.Total != 40 || l.Todos != 42 || l.PorEstado["borrador"] != 2 || l.SumaDinero != 1210000 {
+		t.Errorf("recuento: total %d de %d, por estado %v, suma %d", l.Total, l.Todos, l.PorEstado, l.SumaDinero)
+	}
+	textos := textosDe(l.Objeto(tema.Claro))
 	l.AlOrdenar(l.Orden.Siguiente("total"))
 	l.AlPapelera(true)
+	// Y en la papelera, que el servicio no cuenta, no se dice el de fuera.
+	if l.Total >= 0 || l.PorEstado != nil {
+		t.Errorf("la papelera enseña el recuento de fuera: %d, %v", l.Total, l.PorEstado)
+	}
 
 	var listas []string
 	for _, v := range sf.vistas() {
@@ -93,12 +102,7 @@ func TestLaListaPideAlServicioLoQueSeFiltra(t *testing.T) {
 	if !slices.Equal(listas, quiere) {
 		t.Errorf("consultas = %q\nquiere     %q", listas, quiere)
 	}
-	// Y el recuento del servidor llega a la cabecera y a las píldoras.
-	if l.Total != 42 || l.PorEstado["borrador"] != 2 || l.SumaDinero != 1210000 {
-		t.Errorf("recuento: total %d, por estado %v, suma %d", l.Total, l.PorEstado, l.SumaDinero)
-	}
-	textos := textosDe(l.Objeto(tema.Claro))
-	for _, s := range []string{"Todos (42)", "Borrador (2)", "42 registros cargados"} {
+	for _, s := range []string{"Todos (42)", "Borrador (2)", "40 registros cargados"} {
 		if !contiene(textos, s) {
 			t.Errorf("no se pinta «%s»; se pintó %v", s, textos)
 		}

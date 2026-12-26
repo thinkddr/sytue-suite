@@ -286,12 +286,14 @@ export function setExcluded(t: Criterios, col: number, excluded: readonly string
 export const toggleValue = (
   t: Criterios,
   col: number,
-  value: string,
+  value: string | readonly string[],
   hidden: boolean,
 ): Criterios => {
   const set = new Set(t.excl?.[String(col)] ?? []);
-  if (hidden) set.add(value);
-  else set.delete(value);
+  for (const v of typeof value === 'string' ? [value] : value) {
+    if (hidden) set.add(v);
+    else set.delete(v);
+  }
   return setExcluded(t, col, [...set]);
 };
 

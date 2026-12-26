@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -566,13 +567,16 @@ func formatoEsperado(formato, pulsacion, validacion string) *FormatoCampo {
 	} else {
 		f.Clase, f.Patron, f.Ejemplo = descripcionDeFormato(formato)
 	}
+	if minimo, maximo, ok := rangoDeAcrobat(validacion); ok {
+		f.Minimo, f.Maximo = minimo, maximo
+		if !dentroDeRango(f.Ejemplo, minimo, maximo) {
+			f.Ejemplo = ejemploEnRango(f.Ejemplo, minimo, maximo)
+		}
+	}
 	if f.Ejemplo != "" {
 		if visto, ok := formatoDeAcrobat(formato, f.Ejemplo); ok && visto != f.Ejemplo {
 			f.Ejemplo += " → " + visto
 		}
-	}
-	if minimo, maximo, ok := rangoDeAcrobat(validacion); ok {
-		f.Minimo, f.Maximo = minimo, maximo
 	}
 	if f == (FormatoCampo{}) {
 		return nil
@@ -580,13 +584,43 @@ func formatoEsperado(formato, pulsacion, validacion string) *FormatoCampo {
 	return &f
 }
 
+// ejemploEnRango cambia un ejemplo que AFRange_Validate rechazaría por el
+// extremo del que se sale, con la misma coma decimal: un número de 1 a 4 no se
+// enseña con 1234.56 (xfdfJavaScriptForms.pdf de iText). Vacío si el rango no
+// admite nada.
+func ejemploEnRango(ejemplo string, minimo, maximo *float64) string {
+	v, _ := numeroEstricto(ejemplo)
+	extremo := maximo
+	if minimo != nil && v < *minimo {
+		extremo = minimo
+	}
+	if extremo == nil {
+		return ""
+	}
+	s := strconv.FormatFloat(*extremo, 'f', -1, 64)
+	if strings.Contains(ejemplo, ",") {
+		s = strings.Replace(s, ".", ",", 1)
+	}
+	if !dentroDeRango(s, minimo, maximo) {
+		return ""
+	}
+	return s
+}
+
+// esCalculoConocido dice si ese guion de cálculo es de los que se saben hacer.
+func esCalculoConocido(codigo string) bool {
+	return reNotacion.MatchString(codigo) || reCalculoSimple.MatchString(codigo) || esGuionDeCalculo(codigo) || reGuionCodigo.MatchString(codigo)
+}
+
 // leerGuiones guarda los guiones de cálculo, formato, pulsaciones y validación
 // de un campo de texto, y lo que la pantalla necesita saber de ellos.
 func (d *PDFDoc) leerGuiones(c *CampoFormulario, dict pdfDict) {
 	c.calculo, c.guionFormato = d.javascriptDeAccion(dict, "C"), d.javascriptDeAccion(dict, "F")
 	c.pulsacion, c.validacion = d.javascriptDeAccion(dict, "K"), d.javascriptDeAccion(dict, "V")
-	c.Calculado = reNotacion.MatchString(c.calculo) || reCalculoSimple.MatchString(c.calculo) || esGuionDeCalculo(c.calculo)
+	c.Calculado = esCalculoConocido(c.calculo)
 	c.Formato = formatoEsperado(c.guionFormato, c.pulsacion, c.validacion)
+	c.FormatoPuesto, c.Cuenta = formatoPuesto(c.pulsacion, c.guionFormato), cuentaDeCampo(c.calculo)
+	d.leerCodigo(c, dict)
 }
 
 // comprobarValores mira, ANTES de escribir nada, que el formulario admite cada

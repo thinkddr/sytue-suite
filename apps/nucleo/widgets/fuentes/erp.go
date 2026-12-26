@@ -4,8 +4,10 @@
 package fuentes
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -13,7 +15,8 @@ import (
 )
 
 // ERP lee las tareas propias pendientes que vencen hoy o ya vencieron, también las que
-// otra persona acaba de asignar. Peticiones: 1.
+// otra persona acaba de asignar: delante, la que venció antes. Se dan por hechas desde el
+// widget (CompletarActividad). Peticiones: 1.
 //
 // Las tareas son del servicio y el repositorio privado no las tiene (api.ERPData): con la
 // cuenta en Matrix la app enseña su lista de tareas vacía, y el widget lo mismo, sin
@@ -28,6 +31,10 @@ func ERP(c Comunes, e *api.ERP) widgets.Fuente {
 		if err != nil {
 			return widgets.Detail{}, err
 		}
+		// La fecha es AAAA-MM-DD: por orden de texto, y sin fecha al final.
+		slices.SortStableFunc(tareas, func(a, b api.ERPActividad) int {
+			return cmp.Compare(cmp.Or(a.Vence, "~"), cmp.Or(b.Vence, "~"))
+		})
 		items := make([]widgets.Item, 0, min(len(tareas), widgets.MaxItems))
 		for _, a := range tareas {
 			titulo := primero(a.Resumen, a.RegistroEtiqueta)
@@ -42,6 +49,7 @@ func ERP(c Comunes, e *api.ERP) widgets.Fuente {
 			items = append(items, widgets.Item{
 				Title: titulo, Subtitle: primero(a.RegistroEtiqueta, a.Modelo), Badge: a.Vence,
 				Color: color, Unread: vencida || a.Vence == hoy, Route: RutaTareasERP(),
+				Ref: a.ID, Action: widgets.AccionCompletar,
 			})
 			if llenos(items) {
 				break

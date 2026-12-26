@@ -27,6 +27,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -84,6 +85,8 @@ type Mensaje struct {
 	ResponderA    []string
 	ID            string
 	Fecha         time.Time
+	// Baja: los métodos de List-Unsubscribe. Leerlos no pide nada a nadie.
+	Baja Unsubscribe
 }
 
 // Leer descompone un .eml. Un mensaje mal formado devuelve lo que se haya podido leer
@@ -104,8 +107,14 @@ func LeerConLimite(ctx context.Context, r io.Reader, limite int64) (Mensaje, err
 // building a complete plaintext attachment in memory. Datos is nil in metadata.
 type ConsumirAdjunto func(context.Context, Adjunto, io.Reader) error
 
-func LeerConAdjuntos(ctx context.Context, r io.Reader, limite int64, consumir ConsumirAdjunto) (Mensaje, error) {
-	var m Mensaje
+func LeerConAdjuntos(ctx context.Context, r io.Reader, limite int64, consumir ConsumirAdjunto) (m Mensaje, err error) {
+	// Un correo mal formado de una forma que el lector no previó es un error, no un
+	// pánico que tumbe la app que lo abre.
+	defer func() {
+		if e := recover(); e != nil {
+			err = fmt.Errorf("eml: mensaje ilegible: %v", e)
+		}
+	}()
 	if ctx == nil || r == nil || limite <= 0 || limite >= 1<<63-1 {
 		return m, ErrLimiteInvalido
 	}
@@ -157,6 +166,7 @@ func leerCabeceras(m *Mensaje, cabecera mail.Header) {
 	m.ResponderA = direccionesDe(cabecera, "Reply-To")
 	m.ID = strings.Trim(strings.TrimSpace(cabecera.Get("Message-ID")), "<>")
 	m.Fecha, _ = cabecera.Date()
+	m.Baja = unsubscribeOf(cabecera)
 }
 
 // maxCabecera acota lo que LeerCabecera lee antes de dar la cabecera por rota.

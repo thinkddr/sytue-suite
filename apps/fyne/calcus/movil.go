@@ -97,6 +97,7 @@ func (lz *Lienzo) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Can
 			accion(iconos.EdFiltro, "data.autofilter", st.Autofiltro, CmdAutofiltro, ""),
 			accion(iconos.EdInmovilizar, "data.freezePanes", congelado, CmdFijar, valCongelar),
 		),
+		container.New(ui.Columna{Hueco: tema.Espacio(3)}, lz.herramientasMovil(c, cerrar)...),
 	)
 }
 

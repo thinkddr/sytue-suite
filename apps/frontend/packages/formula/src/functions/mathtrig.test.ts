@@ -129,8 +129,9 @@ test('propagación de errores y coacción', () => {
 
   e.setCell('Hoja1', 'C1', '1');
   e.setCell('Hoja1', 'C2', '2');
-  e.setCell('Hoja1', 'C3', '=SIN(C1:C2)'); // rango multicelda escalar → #VALUE!
-  expect(e.getDisplay('Hoja1', 'C3')).toBe('#VALUE!');
+  e.setCell('Hoja1', 'C3', '=SIN(C1:C2)'); // un rango: un seno por celda, derramados
+  expect(e.getDisplay('Hoja1', 'C3')).toBe('0.841470984807897');
+  expect(e.getDisplay('Hoja1', 'C4')).toBe('0.909297426825682');
 
   e.setCell('Hoja1', 'D1', '=1/0');
   e.setCell('Hoja1', 'D2', '=COMBIN(D1,2)'); // el error llega por referencia

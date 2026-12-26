@@ -143,6 +143,12 @@ type AccionesFormulario struct {
 	// Choques son los eventos ya cargados que se pisan con [inicio, fin), sin contar el
 	// de `uid` («Coincide con…»). Nil: no se avisa.
 	Choques func(inicio, fin time.Time, uid string) []Solape
+	// Plantillas son las guardadas en este dispositivo y GuardarPlantillas deja la lista
+	// nueva. Nil: el formulario no las ofrece.
+	Plantillas        func() []Plantilla
+	GuardarPlantillas func([]Plantilla)
+	// Notificar pinta un aviso de que algo ha ido bien, ya traducido.
+	Notificar func(texto string)
 }
 
 // formulario es el estado vivo del modal.
@@ -168,6 +174,13 @@ type formulario struct {
 	aviso string
 	// dias son los días elegidos de una semanal (`repeatDays`); nil, el del inicio.
 	dias []string
+	// intervalo es «Repetir cada N», y posicion la de una mensual («2TU»; vacía, el mismo
+	// día del mes), que sigue al inicio si cambia.
+	intervalo *ui.Entrada
+	posicion  string
+	// duraciones son los botones de la duración rápida, para marcar la puesta.
+	duraciones []*ui.Boton
+	pl         *plantillasForm
 	// reglaCruda es la RRULE personalizada con la que se abrió el formulario, para
 	// devolverla si se vuelve a elegir «Personalizada» tras probar otra opción.
 	reglaCruda string
@@ -218,13 +231,23 @@ func (p *Pantalla) AbrirFormulario(c fyne.Canvas, e Edicion, destinos []api.Cale
 func (p *Pantalla) nuevoFormulario(e Edicion, destinos []api.Calendar, a AccionesFormulario) *formulario {
 	f := &formulario{p: p, e: e, destinos: destinos, a: a, nuevo: e.O == nil, invitadosIniciales: slices.Clone(e.Invitados)}
 	if f.e.CalendarioID == "" {
-		f.e.CalendarioID = calendarioPorDefecto(destinos)
+		f.e.CalendarioID = p.calendarioNuevos(destinos)
 	}
 	if f.e.Zona == "" {
 		f.e.Zona = p.nombreZona()
 	}
 	f.construir()
 	return f
+}
+
+// calendarioNuevos es el que recibe los eventos nuevos: el elegido en Ajustes si se puede
+// escribir en él, y si no el de siempre.
+func (p *Pantalla) calendarioNuevos(destinos []api.Calendar) string {
+	id := p.ajustes().Calendario
+	if slices.ContainsFunc(destinos, func(c api.Calendar) bool { return c.ID == id }) {
+		return id
+	}
+	return calendarioPorDefecto(destinos)
 }
 
 // calendarioPorDefecto es `defaultUrl`: el marcado por defecto o, si no, el primero.
@@ -303,6 +326,8 @@ func (f *formulario) construir() {
 	}
 
 	f.construirRepeticion()
+	f.construirDuraciones()
+	f.construirPlantillas()
 
 	f.lugar = ui.NuevaEntrada(p.t("event.locationPlaceholder", nil))
 	f.lugar.PonerTexto(e.Lugar)
@@ -407,17 +432,21 @@ func (f *formulario) construirRepeticion() {
 			if f.e.Regla == nil {
 				f.e.Regla = &Recurrencia{}
 			}
-			f.e.Regla.Freq, f.e.Regla.Dias = frecuencias[i], nil
+			f.e.Regla.Freq, f.e.Regla.Dias, f.e.Regla.Posicion = frecuencias[i], nil, ""
+			f.e.Regla.Intervalo = f.saltos()
 			switch frecuencias[i] {
 			case "WEEKDAYS":
 				// Siempre cada semana: «cada 2 semanas, de lunes a viernes» no es esto.
 				f.e.Regla.Freq, f.e.Regla.Dias, f.e.Regla.Intervalo = "WEEKLY", slices.Clone(Laborables), 0
 			case "WEEKLY":
 				f.e.Regla.Dias = f.diasRegla()
+			case "MONTHLY":
+				f.e.Regla.Posicion = f.posicion
 			}
 		}
 		f.rehacer()
 	})
+	f.construirIntervalo()
 	f.finSerie = ui.NuevoSelector([]string{
 		p.t("event.repeatEndNever", nil), p.t("event.repeatEndCount", nil), p.t("event.repeatEndUntil", nil),
 	}, f.cambiarFinSerie)
@@ -466,6 +495,7 @@ func (f *formulario) elegirRegla(r Recurrencia) {
 	} else if r.Freq == "WEEKLY" && len(r.Dias) > 0 {
 		f.dias = slices.Clone(r.Dias)
 	}
+	f.posicion = r.Posicion
 	switch {
 	case r.Cuenta > 0:
 		f.finSerie.Elegida = 1
@@ -578,7 +608,7 @@ func (f *formulario) construirInvitados() {
 		}
 		// Con la lista de la libreta abierta, salir del campo puede ser pulsar una de
 		// sus direcciones: lo escrito a medias no es un error todavía.
-		if len(f.sugerencias) > 0 && !correoValido.MatchString(strings.TrimSpace(f.correo.Texto())) {
+		if len(f.sugerencias) > 0 {
 			return
 		}
 		f.anadirInvitado(f.correo.Texto()) // `onBlur`
@@ -645,10 +675,19 @@ func (f *formulario) cambiarInicio(s string) {
 		fin += ", " + ui.EscribirHora(f.e.Fin.In(loc))
 	}
 	f.fin.PonerTexto(fin)
-	if f.errFin != "" {
+	mensual := f.mensual()
+	if f.posicion != "" {
+		// «El segundo martes» sigue al evento: movido al jueves 19, es el tercer jueves.
+		f.posicion = mismaPosicion(f.posicion, nuevo.In(loc))
+		if mensual {
+			f.e.Regla.Posicion = f.posicion
+		}
+	}
+	if f.errFin != "" || mensual {
 		f.errFin, f.fin.Invalida = "", false
 		f.rehacer()
 	}
+	f.marcarDuracion()
 	f.pedirRecursos()
 	f.revisarChoques()
 }
@@ -662,6 +701,7 @@ func (f *formulario) cambiarFin(s string) {
 		return
 	}
 	f.e.Fin = t
+	f.marcarDuracion()
 	if f.rec != nil {
 		f.pedirRecursos()
 	}
@@ -697,8 +737,8 @@ func (f *formulario) textoChoques() string {
 	loc := f.p.zona()
 	vars := i18n.Vars{
 		"title": resumenDe(l[0].O, f.p.t("event.untitled", nil)),
-		"time": i18n.FormatTimeDigits(f.p.locale(), l[0].Inicio.In(loc)) + "–" +
-			i18n.FormatTimeDigits(f.p.locale(), l[0].Fin.In(loc)),
+		"time": textoHora(f.p.locale(), l[0].Inicio.In(loc)) + "–" +
+			textoHora(f.p.locale(), l[0].Fin.In(loc)),
 	}
 	if len(l) == 1 {
 		return f.p.t("event.overlaps", vars)
@@ -765,6 +805,9 @@ func (f *formulario) rehacerFilas() {
 	if f.ia != nil {
 		filas = append(filas, f.bloqueAsistente())
 	}
+	if b := f.bloqueElegirPlantilla(); b != nil {
+		filas = append(filas, b)
+	}
 	filas = append(filas, ui.GrupoCampo(p.t("event.title", nil), true, f.titulo, "", f.errTitulo),
 		ui.GrupoCampo(p.t("event.calendar", nil), false, f.calendario, "", ""))
 
@@ -775,33 +818,23 @@ func (f *formulario) rehacerFilas() {
 	gInicio := ui.GrupoCampo(p.t("event.start", nil), false, f.inicioCaja, "", "")
 	gFin := ui.GrupoCampo(p.t("event.end", nil), false, f.finCaja, "", f.errFin)
 	filas = append(filas, container.New(&dosColumnas{Hueco: tema.Espacio(4), Corte: CorteSM, ventana: f.ventana}, gInicio, gFin))
+	if !e.TodoElDia && !e.SoloLectura {
+		filas = append(filas, f.bloqueDuracion())
+	}
 	if f.aviso != "" {
 		// «Coincide con…» bajo las horas, que es lo que se toca para arreglarlo: un aviso
 		// en `warning-text`, no un error (no bloquea Guardar).
 		filas = append(filas, ui.NuevoParrafo(f.aviso, tema.TextoSM, ui.Normal, "warning-text", v).A(f.util()))
 	}
-	filas = append(filas, ui.GrupoCampo(p.t("event.showAs", nil), false, f.mostrar, p.t("event.showAsHint", nil), ""))
+	// Con la ayuda que parte de línea: la de `ui.GrupoCampo` es de una y esta no cabe.
+	filas = append(filas, nuevoGrupoVivo(p.t("event.showAs", nil), false, f.mostrar, p.t("event.showAsHint", nil)).c)
 	if !e.TodoElDia {
 		filas = append(filas, ui.GrupoCampo(p.t("event.timeZone", nil), false, f.zona, "", ""))
 		if f.bh != nil {
 			filas = append(filas, f.bloqueHuecos())
 		}
 	}
-	gRepetir := ui.GrupoCampo(p.t("event.repeat", nil), false, f.repetir, "", "")
-	fila := []fyne.CanvasObject{gRepetir}
-	if e.Regla != nil {
-		fila = append(fila, ui.GrupoCampo(p.t("event.repeatEnds", nil), false, f.finSerie, "", ""))
-	}
-	filas = append(filas, container.New(&dosColumnas{Hueco: tema.Espacio(4), Corte: CorteSM, ventana: f.ventana}, fila...))
-	if f.semanal() {
-		filas = append(filas, f.bloqueDias())
-	}
-	if e.Regla != nil && f.finSerie.Elegida == 1 {
-		filas = append(filas, ui.GrupoCampo(p.t("event.repeatCount", nil), false, f.cuenta, "", ""))
-	}
-	if e.Regla != nil && f.finSerie.Elegida == 2 {
-		filas = append(filas, ui.GrupoCampo(p.t("event.repeatUntil", nil), false, f.hasta, "", ""))
-	}
+	filas = append(filas, f.filasRepetir()...)
 	filas = append(filas, ui.GrupoCampo(p.t("event.location", nil), false, f.lugar, "", ""),
 		f.bloqueVideollamada())
 	if b := f.bloqueRecursos(); b != nil {
@@ -819,7 +852,33 @@ func (f *formulario) rehacerFilas() {
 	if b := f.bloqueRecordatorios(); b != nil {
 		filas = append(filas, b)
 	}
+	if b := f.bloqueGuardarPlantilla(); b != nil {
+		filas = append(filas, b)
+	}
 	f.cuerpo.Objects = filas
+}
+
+// filasRepetir es la repetición: cada cuánto, qué días y hasta cuándo.
+func (f *formulario) filasRepetir() []fyne.CanvasObject {
+	p, e := f.p, f.e
+	fila := []fyne.CanvasObject{ui.GrupoCampo(p.t("event.repeat", nil), false, f.repetir, "", "")}
+	if e.Regla != nil {
+		fila = append(fila, ui.GrupoCampo(p.t("event.repeatEnds", nil), false, f.finSerie, "", ""))
+	}
+	filas := []fyne.CanvasObject{container.New(&dosColumnas{Hueco: tema.Espacio(4), Corte: CorteSM, ventana: f.ventana}, fila...)}
+	if f.conIntervalo() {
+		filas = append(filas, f.bloqueIntervalo())
+	}
+	if f.semanal() {
+		filas = append(filas, f.bloqueDias())
+	}
+	if e.Regla != nil && f.finSerie.Elegida == 1 {
+		filas = append(filas, ui.GrupoCampo(p.t("event.repeatCount", nil), false, f.cuenta, "", ""))
+	}
+	if e.Regla != nil && f.finSerie.Elegida == 2 {
+		filas = append(filas, ui.GrupoCampo(p.t("event.repeatUntil", nil), false, f.hasta, "", ""))
+	}
+	return filas
 }
 
 // rotuloFuerte es el `<span class="text-text text-sm font-semibold">` de los bloques
@@ -963,28 +1022,31 @@ func quitar(l []string, s string) []string {
 	return out
 }
 
-// anadirInvitado es `addInvitee`: al pulsar Intro o al salir del campo.
+// anadirInvitado es `addInvitee`: al pulsar Intro o al salir del campo. Vale un correo o
+// una lista pegada entera; lo que no es un correo se queda en el campo, con el error, para
+// corregirlo en vez de perderlo.
 func (f *formulario) anadirInvitado(bruto string) {
-	correo := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(bruto), ",;"))
-	if correo == "" {
+	correos, resto := CorreosDe(bruto)
+	if len(correos) == 0 && resto == "" {
 		return
 	}
-	if !correoValido.MatchString(correo) {
-		f.errCorreo, f.correo.Invalida = f.p.t("event.guestInvalid", nil), true
-		f.rehacer()
-		return
-	}
-	for _, x := range f.e.Invitados {
-		if strings.EqualFold(x, correo) {
-			f.correo.PonerTexto("")
-			return
+	antes := len(f.e.Invitados)
+	for _, c := range correos {
+		if !contieneCorreo(f.e.Invitados, c) {
+			f.e.Invitados = append(f.e.Invitados, c)
 		}
 	}
-	f.e.Invitados = append(f.e.Invitados, correo)
-	f.correo.PonerTexto("")
-	f.errCorreo, f.correo.Invalida = "", false
+	if f.correo.Texto() != resto {
+		f.correo.PonerTexto(resto)
+	}
+	f.errCorreo, f.correo.Invalida = "", resto != ""
+	if resto != "" {
+		f.errCorreo = f.p.t("event.guestInvalid", nil)
+	}
 	f.rehacer()
-	f.invitadosCambiaron()
+	if len(f.e.Invitados) != antes {
+		f.invitadosCambiaron()
+	}
 }
 
 // pie es el de EventModal: «Eliminar» a la izquierda al editar, y «Cancelar» y
@@ -1014,6 +1076,7 @@ func (f *formulario) inertes() {
 	if f.enlace != nil {
 		f.enlace.Inerte(true)
 	}
+	f.intervalo.Inerte(true)
 	for _, s := range []*ui.Selector{f.calendario, f.zona, f.repetir, f.finSerie} {
 		s.Inerte(true)
 	}
@@ -1074,12 +1137,10 @@ func (f *formulario) enviar() {
 		f.e.Invitados = slices.Clone(f.invitadosIniciales)
 	} else if borrador := strings.TrimSpace(f.correo.Texto()); borrador != "" {
 		// Un correo tecleado y sin confirmar: se añade si vale y, si no, se para aquí.
-		if !correoValido.MatchString(borrador) {
-			f.errCorreo, f.correo.Invalida = p.t("event.guestInvalid", nil), true
-			f.rehacer()
+		f.anadirInvitado(borrador)
+		if f.errCorreo != "" {
 			return
 		}
-		f.anadirInvitado(borrador)
 	}
 	if f.a.Guardar == nil {
 		return

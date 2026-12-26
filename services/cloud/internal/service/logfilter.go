@@ -4,23 +4,19 @@
 package service
 
 import (
-	"bufio"
 	"io"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/services/cloud/internal/loglines"
 )
 
-// maxBuildLogLines acota las líneas devueltas del log de build: sin filtro son las
-// primeras N; con filtro, las primeras N que casan. Es la cota de memoria de la
-// respuesta (solo se acumulan las líneas devueltas), complementaria a la cota de
-// entrada maxBuildLogBytes (LimitReader sobre el objeto S3).
+// maxBuildLogLines acota las líneas devueltas del log de build: las ÚLTIMAS N, o las
+// últimas N que casan con el filtro. El error está al final: con las primeras, una
+// compilación larga que fallaba enseñaba la descarga de dependencias y nada más. Es la
+// cota de memoria de la respuesta; la de lo que se lee es maxBuildLogBytes.
 const maxBuildLogLines = 5000
-
-// maxLogLineBytes acota una sola línea del scanner (líneas muy largas de un log de
-// build: trazas, JSON en una línea). Evita que una línea patológica dispare la
-// memoria; bufio.Scanner sin este tope aborta en líneas > 64 KiB.
-const maxLogLineBytes = 1 << 20 // 1 MiB
 
 // filterLogLines lee r línea a línea y devuelve las que casan el filtro (streaming:
 // solo acumula las líneas devueltas). q casa por subcadena case-insensitive; level
@@ -33,24 +29,25 @@ func filterLogLines(r io.Reader, q, level string, maxLines int) string {
 	q = buscar.Plegar(q)
 	level = strings.ToUpper(strings.TrimSpace(level))
 
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), maxLogLineBytes)
-
-	var b strings.Builder
-	n := 0
-	for n < maxLines && sc.Scan() {
-		line := sc.Text()
-		if q != "" && !strings.Contains(buscar.Plegar(line), q) {
-			continue
+	kept := make([]string, 0, 256)
+	first := 0 // kept es circular una vez lleno: la más antigua está aquí
+	// Un fallo a mitad de la lectura no tira lo leído: medio registro vale más que ninguno.
+	_ = loglines.Each(r, func(line string) bool {
+		if (q != "" && !strings.Contains(buscar.Plegar(line), q)) || (level != "" && !lineHasLevel(line, level)) {
+			return true
 		}
-		if level != "" && !lineHasLevel(line, level) {
-			continue
+		if len(kept) < maxLines {
+			kept = append(kept, line)
+		} else {
+			kept[first] = line
+			first = (first + 1) % maxLines
 		}
-		b.WriteString(line)
-		b.WriteByte('\n')
-		n++
+		return true
+	})
+	if len(kept) == 0 {
+		return ""
 	}
-	return b.String()
+	return strings.Join(slices.Concat(kept[first:], kept[:first]), "\n") + "\n"
 }
 
 // lineHasLevel indica si line contiene level (ya en mayúsculas) como TOKEN,

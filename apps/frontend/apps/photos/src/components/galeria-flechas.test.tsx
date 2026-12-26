@@ -96,7 +96,10 @@ test('las flechas desde el corazón no mueven el foco: no es una tesela', () => 
 test('la galería, los álbumes, las parecidas y «cerca» escuchan las flechas', () => {
   const fuente = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   expect(fuente('./PhotosApp.tsx')).toContain('<div onKeyDown={alTeclearEnGaleria}>');
-  for (const f of ['./AlbumView.tsx', './Similares.tsx', './Cerca.tsx']) {
-    expect(fuente(f)).toContain('<ul class="filas" onKeyDown={alTeclearEnGaleria}>');
+  for (const f of ['./AlbumView.tsx', './RejillaConVisor.tsx']) {
+    expect(fuente(f)).toMatch(/<ul\s+class="filas"[^>]*onKeyDown=\{alTeclearEnGaleria\}/);
   }
+  // La rejilla de las dos últimas es la misma.
+  for (const f of ['./Similares.tsx', './Cerca.tsx'])
+    expect(fuente(f)).toContain('<RejillaConVisor');
 });

@@ -142,7 +142,7 @@ func TestUnaImagenGrandeSeReduceHastaCaber(t *testing.T) {
 	if err := png.Encode(&b, ruido); err != nil {
 		t.Fatal(err)
 	}
-	url, err := CodificarImagen(b.Bytes(), false)
+	url, err := CodificarImagen(b.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestUnaImagenGrandeSeReduceHastaCaber(t *testing.T) {
 	vidrio.Set(1, 1, color.NRGBA{R: 255, A: 128})
 	b.Reset()
 	_ = png.Encode(&b, vidrio)
-	if url, _ := CodificarImagen(b.Bytes(), false); !strings.HasPrefix(url, "data:image/png;") {
+	if url, _ := CodificarImagen(b.Bytes()); !strings.HasPrefix(url, "data:image/png;") {
 		t.Error("con transparencia tiene que seguir siendo PNG")
 	}
 }

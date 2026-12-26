@@ -342,4 +342,136 @@ export const da: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Gendannelsesmuligheder ændret',
   'activity.kind.username_changed': 'Brugernavn ændret',
   'activity.kind.other': 'Ændring af kontoen',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'I orden: {ok} af {total}',
+  'checkup.unknown': 'Kunne ikke kontrolleres: {what}',
+  'checkup.ok.recuperacion': 'Du kan komme ind igen, hvis du glemmer adgangskoden',
+  'checkup.ok.sesiones': 'Ingen sessioner på andre enheder',
+  'checkup.ok.contrasenas_app': 'Ingen app-adgangskoder ubrugt i 90 dage',
+  'checkup.ok.dispositivos': 'Ingen betroede enheder ikke set i 90 dage',
+
+  // --- Buscador del índice ---
+  'search.label': 'Find en indstilling',
+  'search.empty': 'Ingen indstilling passer.',
+  'search.results': 'Fundne indstillinger: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Vis: {field}',
+  'password.caps': 'Caps Lock er slået til.',
+  'password.unset':
+    'Denne konto har ingen adgangskode: du logger ind med en adgangsnøgle eller via din organisation.',
+  'password.unknown':
+    'Vi ved ikke, om adgangskoden blev ændret. Prøv at logge ind med den nye, før du prøver igen.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Ændringer, der ikke er gemt',
+  'profile.discard': 'Kassér ændringerne',
+  'profile.email.hint_plain': 'At ændre den er en separat proces.',
+  'verify.pending': 'Denne adresse er ikke bekræftet endnu: åbn linket i den mail, vi sender dig.',
+  'verify.send': 'Send linket igen',
+  'verify.sent': 'Linket er sendt. Åbn det i den postkasse, og genindlæs siden.',
+  'verify.failed': 'Linket kunne ikke sendes. Prøv igen senere.',
+  'verify.unknown': 'Vi ved ikke, om linket blev sendt. Se i din indbakke, før du beder om et nyt.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Dit kontaktkort',
+  'card.hint':
+    'En fil med dit navn, din stilling og din mailadresse, som du kan give til hvem du vil.',
+  'card.phone': 'Medtag mit mobilnummer: {phone}',
+  'card.download': 'Download .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Beskær billedet',
+  'crop.hint': 'Træk i billedet, eller brug skyderne, som også flyttes med piletasterne.',
+  'crop.zoom': 'Forstørrelse',
+  'crop.x': 'Vandret placering',
+  'crop.y': 'Lodret placering',
+  'crop.use': 'Brug billedet',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Dine organisationer',
+  'orgs.hint': 'Ind- og udmeldelse klares af organisationens administration.',
+  'orgs.in_use': 'I brug',
+  'orgs.not_active': 'Ikke aktiv',
+  'orgs.personal': 'Personlig konto',
+  'orgs.switch': 'Skift',
+  'orgs.switch_named': 'Skift til {org}',
+  'orgs.switch_failed': 'Det lykkedes ikke at skifte organisation. Prøv igen.',
+  'orgs.failed': 'Dine organisationer kunne ikke indlæses.',
+  'orgs.empty': 'Denne konto hører ikke til nogen organisation.',
+  'orgs.role.owner': 'Ejer',
+  'orgs.role.admin': 'Administrator',
+  'orgs.role.member': 'Medlem',
+  'orgs.role.billing': 'Fakturering',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Lagerplads',
+  'storage.org_hint': 'Pladsen hører til hele organisationen og styres af dens administration.',
+  'storage.failed': 'Den brugte plads kunne ikke indlæses.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Detaljer',
+  'sessions.close_rest': 'Luk de andre sessioner',
+  'sessions.close_rest_confirm': 'Åbne sessioner: {total}. Alle lukkes undtagen den, du bruger nu.',
+  'sessions.close_rest_done': 'Færdig: de andre sessioner er lukket.',
+  'sessions.close_rest_failed': 'De blev ikke lukket. Andre sessioner, der stadig er åbne: {count}',
+  'sessions.maybe_this': 'Ligner denne browser',
+  'sessions.how': 'Logget ind med',
+  'sessions.amr.org': 'Din organisation',
+  'sessions.expires': 'Udløber',
+  'sessions.browser': 'Browser',
+  'devices.first_seen': 'Set første gang',
+  'devices.last_seen': 'Set sidst',
+  'devices.forget_old': 'Glem dem, der ikke er set i 90 dage',
+  'devices.forget_old_confirm':
+    'Enheder, der glemmes: {count}. De er ikke længere betroede og beder igen om totrinsbekræftelse.',
+  'devices.forget_old_kept': 'Beholdes, fordi de ligner denne browser: {device}',
+  'cleanup.working': 'I gang: {done} af {total}',
+  'cleanup.done': 'Fjernet: {done}',
+  'cleanup.partial': 'Fjernet: {done}. Mangler: {left}.',
+  'cleanup.wait': 'For mange anmodninger i træk: du kan fortsætte om {seconds} sek.',
+  'cleanup.unknown': 'Der kom intet svar, så vi ved ikke, om det blev gjort.',
+  'cleanup.check': 'Kontrollér igen',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Tilbagekald dem, der er ubrugt i 90 dage',
+  'app_passwords.revoke_old_confirm':
+    'Adgangskoder, der tilbagekaldes: {count}. De apps, der bruger dem, kan ikke længere oprette forbindelse.',
+  'connect.title': 'Forbindelsesoplysninger',
+  'connect.hint': 'Det, appen beder om ud over adgangskoden. Begge mailservere bruger SSL/TLS.',
+  'connect.failed': 'Forbindelsesoplysningerne kunne ikke indlæses.',
+  'connect.user': 'Din adresse (brugernavn)',
+  'connect.imap_host': 'Indgående server (IMAP)',
+  'connect.imap_port': 'Indgående port',
+  'connect.smtp_host': 'Udgående server (SMTP)',
+  'connect.smtp_port': 'Udgående port',
+  'connect.caldav': 'Kalender (CalDAV)',
+  'connect.carddav': 'Kontakter (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Gendannelseskoder tilbage: {count}',
+  'security.codes.low': 'Bed om nye, før du løber tør.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrér efter type',
+  'activity.filter.all': 'Alt',
+  'activity.new_ip': 'IP-adresse, der ikke er set før på denne liste',
+  'activity.export_hint': 'Rækker: {count}, med dato, hændelse og IP-adresse.',
+  'activity.csv.date': 'Dato',
+  'activity.csv.event': 'Hændelse',
+  'activity.export': 'Download .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Det var ikke mig',
+  'notme.sessions': 'Begynd her: den, der er kommet ind, logges ud, og kun din session er åben.',
+  'notme.devices':
+    'Markér dem, du ikke genkender: en betroet enhed springer totrinsbekræftelsen over.',
+  'notme.apps':
+    'Markér dem, du ikke genkender: de åbner din mail uden totrinsbekræftelse, og en ny adgangskode tilbagekalder dem ikke.',
+  'notme.second': 'Kontrollér, at totrinsbekræftelse er slået til, og at alt på listen er dit.',
+  'notme.elsewhere':
+    'Fjern eller ret noget i det pågældende afsnit. Når du kommer tilbage, fortsætter du fra dette trin.',
+  'notme.password': 'Gem det til sidst: når du ændrer den, lukkes alle sessioner, også denne.',
+  'notme.remove': 'Fjern de markerede',
 };

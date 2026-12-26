@@ -7,7 +7,9 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -98,5 +100,44 @@ func TestElNucleoNoImportaNingunToolkit(t *testing.T) {
 	}
 	if vistos < 50 {
 		t.Fatalf("solo se han mirado %d ficheros: el guardián estaría mirando el directorio equivocado", vistos)
+	}
+}
+
+// variableStatic: una variable `static` de fichero en el C de cgo. Las de dentro de una función
+// van sangradas y no se alcanzan desde Go.
+var variableStatic = regexp.MustCompile(`(?m)^static [^(){}=;]*?\b(\w+)(?:\[\w*\])*\s*(?:=[^;]*)?;`)
+
+// TestGoNoLeeVariablesStaticDeC: Go no enlaza `C.x` si en C `x` es una variable `static`, y solo
+// lo dice al enlazar un programa que la use. Los ejecutores del CI son Linux: lo que es de Apple
+// se compila al publicar, y así la v4.2.3 no llegó a la Mac App Store. VISTO EN ROJO con ella.
+func TestGoNoLeeVariablesStaticDeC(t *testing.T) {
+	con := 0
+	for _, raiz := range []string{"..", "../../fyne"} {
+		err := filepath.WalkDir(raiz, func(ruta string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() || !strings.HasSuffix(ruta, ".go") {
+				return err
+			}
+			fuente, err := os.ReadFile(ruta)
+			if err != nil {
+				return err
+			}
+			c, resto, hay := strings.Cut(string(fuente), "import \"C\"")
+			if !hay {
+				return nil
+			}
+			con++
+			for _, m := range variableStatic.FindAllStringSubmatch(c, -1) {
+				if regexp.MustCompile(`\bC\.` + m[1] + `\b`).MatchString(resto) {
+					t.Errorf("%s lee C.%s, que es una variable static: no enlaza. Que la devuelva una función de C.", ruta, m[1])
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if con < 20 {
+		t.Fatalf("solo se han mirado %d ficheros con C: el guardián estaría mirando el directorio equivocado", con)
 	}
 }

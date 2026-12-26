@@ -156,11 +156,11 @@ describe('series con una regla que el formulario no sabe editar', () => {
  */
 describe('«todos» en una serie de día completo', () => {
   const fetchReal = globalThis.fetch;
-  const tzReal = process.env.TZ;
+  // No basta con borrar TZ al acabar: dejaría la zona del equipo a las pruebas de detrás.
+  const tzReal = Intl.DateTimeFormat().resolvedOptions().timeZone;
   afterEach(() => {
     globalThis.fetch = fetchReal;
-    if (tzReal === undefined) delete process.env.TZ;
-    else process.env.TZ = tzReal;
+    process.env.TZ = tzReal;
   });
 
   test('cruzar un cambio de hora no recorta el día', async () => {

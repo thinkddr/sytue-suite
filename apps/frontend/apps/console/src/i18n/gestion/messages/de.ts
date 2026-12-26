@@ -14,7 +14,7 @@ export const de: AppCatalog<typeof en> = {
   'gestion.acceso.ver': 'Anzeigen',
   'gestion.acceso.error': 'Der effektive Zugriff konnte nicht geladen werden.',
   'gestion.acceso.ayuda':
-    'Berechnet von Sytue ID nach derselben Regel, mit der es autorisiert. Jede Berechtigung zeigt ihre Quelle; entfernst du diese, prüfe die übrigen hier aufgeführten.',
+    'Berechnet von Sytue ID nach derselben Regel, mit der es autorisiert. Jede Berechtigung zeigt ihre Quelle; entfernen Sie diese, prüfen Sie die übrigen hier aufgeführten.',
   'gestion.acceso.sinPermisos': 'Keine Administrationsberechtigungen.',
   'gestion.acceso.fuente.integrado': 'Integrierte Rolle: {role}',
   'gestion.acceso.fuente.rol': 'Rolle: {name}',
@@ -33,23 +33,23 @@ export const de: AppCatalog<typeof en> = {
   'gestion.sesiones.mfa': 'Zweiter Faktor',
   'gestion.sesiones.sinMfa': 'Nur Passwort',
   'gestion.sesiones.total': 'Offene Sitzungen: {count}',
-  'gestion.bajas.titulo': 'Geschlossene Konten, die du wiederherstellen kannst',
+  'gestion.bajas.titulo': 'Geschlossene Konten, die Sie wiederherstellen können',
   'gestion.bajas.ayuda':
-    'Ein geschlossenes Konto behält seine Daten {days} Tage. Wiederherstellen bringt es gesperrt zurück: Reaktiviere es im Verzeichnis, um den Zugriff zurückzugeben.',
+    'Ein geschlossenes Konto behält seine Daten {days} Tage. Wiederherstellen bringt es gesperrt zurück: Reaktivieren Sie es im Verzeichnis, um den Zugriff zurückzugeben.',
   'gestion.bajas.cerrada': 'geschlossen am {when}',
   'gestion.bajas.motivo': 'Grund: {reason}',
   'gestion.bajas.quedan': 'Verbleibende Tage: {count}',
   'gestion.bajas.restaurar': 'Wiederherstellen',
   'gestion.bajas.confirmarTitulo': '{name} wiederherstellen?',
   'gestion.bajas.confirmar':
-    'Das Konto kommt gesperrt und mit seinen Daten zurück. Niemand kann sich damit anmelden, bis du es reaktivierst.',
+    'Das Konto kommt gesperrt und mit seinen Daten zurück. Niemand kann sich damit anmelden, bis Sie es reaktivieren.',
   'gestion.bajas.restaurada': '{name} wiederhergestellt',
   'gestion.bajas.reactivar':
-    'Es ist gesperrt: Reaktiviere es im Verzeichnis, um den Zugriff zurückzugeben.',
+    'Es ist gesperrt: Reaktivieren Sie es im Verzeichnis, um den Zugriff zurückzugeben.',
   'gestion.bajas.fallo': 'Das Konto konnte nicht wiederhergestellt werden',
   'gestion.retenidas.titulo': 'Zurückgehaltene Apps ausgeschiedener Personen',
   'gestion.retenidas.ayuda':
-    'Als jemand eine App in seinen privaten Tresor verschoben hat, wurde die Serverkopie seiner Daten darin eingefroren. Ist die Person nicht mehr da, um sie freizugeben, kannst du sie zu den Daten auf dem Server zurückführen. Mail wird hier nie freigegeben.',
+    'Als jemand eine App in seinen privaten Tresor verschoben hat, wurde die Serverkopie seiner Daten darin eingefroren. Ist die Person nicht mehr da, um sie freizugeben, können Sie sie zu den Daten auf dem Server zurückführen. Mail wird hier nie freigegeben.',
   'gestion.retenidas.personales':
     '{drive} und {hub} gehören der Person: Sie können hier erst freigegeben werden, wenn das Konto nicht mehr zurückkommen kann.',
   'gestion.retenidas.situacion.former_member': 'Kein Mitglied mehr',
@@ -75,14 +75,14 @@ export const de: AppCatalog<typeof en> = {
     'Seit dem Laden der Liste geändert; nichts wurde getan: {products}',
   'gestion.retenidas.resultado.not_releasable': 'Für dieses Konto nicht freigebbar: {products}',
   'gestion.retenidas.resultado.merging':
-    'Die Organisation wird zusammengeführt; nichts wurde freigegeben. Versuche es erneut, wenn das abgeschlossen ist: {products}',
+    'Die Organisation wird zusammengeführt; nichts wurde freigegeben. Versuchen Sie es erneut, wenn das abgeschlossen ist: {products}',
   'gestion.retenidas.resultado.error':
-    'Konnte nicht freigegeben werden; versuche es erneut: {products}',
+    'Konnte nicht freigegeben werden; versuchen Sie es erneut: {products}',
   'gestion.retenidas.nada': 'Diese Person hat hier nichts mehr zurückgehalten',
   'gestion.retenidas.esMiembro':
     'Die Person ist wieder Mitglied: Nur sie selbst kann ihre Apps freigeben',
   'gestion.retenidas.fallo':
-    'Die Freigabe wurde nicht abgeschlossen: Prüfe in der Liste, was noch zurückgehalten wird.',
+    'Die Freigabe wurde nicht abgeschlossen: Prüfen Sie in der Liste, was noch zurückgehalten wird.',
   'gestion.directorio.exportar': 'CSV exportieren',
   'gestion.dispositivos.buscar': 'Person, Gerät oder IP suchen',
   'gestion.dispositivos.confianza': 'Nach Vertrauen filtern',
@@ -112,13 +112,15 @@ export const de: AppCatalog<typeof en> = {
   'gestion.lote.fallos': 'Nicht angewendet bei',
   'gestion.lote.cerrar': 'Schließen',
   'gestion.lote.codigo.not_found': 'nicht in dieser Organisation',
-  'gestion.lote.codigo.self': 'das bist du',
+  'gestion.lote.codigo.self': 'das sind Sie',
   'gestion.lote.codigo.forbidden': 'ein Eigentümerkonto ändern erfordert Eigentumsrechte',
   'gestion.lote.codigo.deleted': 'das Konto ist geschlossen',
   'gestion.lote.codigo.last_owner': 'letzter Eigentümer der Organisation',
   'gestion.lote.codigo.last_admin': 'letzter Administrator der Organisation',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms hat es nicht bestätigt; nichts geändert, erneut versuchen, wenn Rooms wieder da ist',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue hat dieses Konto gesperrt; nur Sytue kann es entsperren',
   'gestion.lote.codigo.error': 'unerwarteter Fehler; erneut versuchen',
   'gestion.lote.seleccionarVisibles': 'Alle sichtbaren auswählen ({count})',
   'gestion.lote.recortado':

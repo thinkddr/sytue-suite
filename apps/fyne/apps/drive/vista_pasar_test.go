@@ -67,7 +67,7 @@ func carpetaVista() []Elemento {
 	hoy := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	return []Elemento{
 		{ID: "c1", Nombre: "Actas", Carpeta: true, Tamano: -1, Modificado: hoy},
-		{ID: "a", Nombre: "a.md", Tamano: 20, Modificado: hoy},
+		{ID: "a", Nombre: "a.txt", Tamano: 20, Modificado: hoy},
 		{ID: "pdf", Nombre: "informe.pdf", Tamano: 1536000, Modificado: hoy},
 		{ID: "b", Nombre: "b.txt", Tamano: 20, Modificado: hoy},
 		{ID: "mp4", Nombre: "reunion.mp4", Tamano: 9_000_000, Modificado: hoy},
@@ -111,7 +111,7 @@ func TestPasarDeUnFicheroAOtroEnLaVistaPrevia(t *testing.T) {
 	p.explor.Elementos, p.explor.Fase = carpetaVista(), Exito
 	tr := p.tr
 
-	vp := p.pedirVista(p.explor.Elementos[1]) // a.md
+	vp := p.pedirVista(p.explor.Elementos[1]) // a.txt
 	if vp == nil || !vp.d.Abierto() {
 		t.Fatal("la vista previa no se abre")
 	}
@@ -185,7 +185,7 @@ func TestPasarDeUnFicheroAOtroEnLaVistaPrevia(t *testing.T) {
 
 	// Un fichero que no está en la carpeta (de Recientes) va solo, sin botones de pasar.
 	p.explor.Tipo = ""
-	vp = p.pedirVista(Elemento{ID: "x", Nombre: "suelto.md", Tamano: 3})
+	vp = p.pedirVista(Elemento{ID: "x", Nombre: "suelto.txt", Tamano: 3})
 	if vp.pasa() || vp.anterior != nil || botonCon(vp.d, tr.T("preview.next", nil)) != nil {
 		t.Error("un fichero suelto tiene botones de pasar")
 	}

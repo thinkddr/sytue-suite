@@ -8,15 +8,20 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
+	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/cache"
 	"git.sytue.eu/sytue/one/platform/pkg/events"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 	"git.sytue.eu/sytue/one/services/cloud/internal/github"
@@ -59,35 +64,54 @@ func TestConnectGitHubAppValidatesInstallationAndRepo(t *testing.T) {
 	}
 }
 
-// ghOAuthServer simula los dos endpoints del flujo de propiedad: el canje de code
-// (github.com/login/oauth/access_token) y las instalaciones del usuario
-// (api.github.com/user/installations). userInstalls son los IDs que el user token
-// "posee". failExchange/failInstalls fuerzan un fallo de red (500) en cada paso.
-func ghOAuthServer(t *testing.T, userInstalls []int64, failExchange, failInstalls bool) *github.Client {
+// githubDePrueba simula lo que GitHub contesta en la conexión de un repositorio.
+type githubDePrueba struct {
+	// suyas son las instalaciones que ve la persona que ha vuelto: id → cuenta.
+	suyas map[int64]string
+	// lee son los repositorios que esa persona puede leer.
+	lee []string
+	// llega es la instalación por la que la App llega a cada repositorio.
+	llega map[string]int64
+	// falla responde 500 en esa ruta.
+	falla string
+	// comoApp apunta los repositorios por los que se ha preguntado COMO App.
+	comoApp []string
+}
+
+func (g *githubDePrueba) cliente(t *testing.T) *github.Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/login/oauth/access_token":
-			if failExchange {
-				w.WriteHeader(http.StatusInternalServerError)
-				return
-			}
+		repo, esInstalacion := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/installation")
+		switch {
+		case r.URL.Path == g.falla:
+			w.WriteHeader(http.StatusInternalServerError)
+		case r.URL.Path == "/login/oauth/access_token":
 			_, _ = w.Write([]byte(`{"access_token":"ghu_user"}`))
-		case "/user/installations":
-			if failInstalls {
-				w.WriteHeader(http.StatusInternalServerError)
+		case r.URL.Path == "/user/installations":
+			type cuenta struct {
+				Login string `json:"login"`
+			}
+			type instalacion struct {
+				ID      int64  `json:"id"`
+				Account cuenta `json:"account"`
+			}
+			todas := make([]instalacion, 0, len(g.suyas))
+			for id, login := range g.suyas {
+				todas = append(todas, instalacion{id, cuenta{login}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(todas), "installations": todas})
+		case r.URL.Path == "/app":
+			_, _ = w.Write([]byte(`{"slug":"sytue-devx"}`))
+		case esInstalacion:
+			g.comoApp = append(g.comoApp, repo)
+			if id := g.llega[repo]; id != 0 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
 				return
 			}
-			body := `{"total_count":` + strconv.Itoa(len(userInstalls)) + `,"installations":[`
-			for i, id := range userInstalls {
-				if i > 0 {
-					body += ","
-				}
-				body += `{"id":` + strconv.FormatInt(id, 10) + `}`
-			}
-			body += `]}`
-			_, _ = w.Write([]byte(body))
-		default:
+			w.WriteHeader(http.StatusNotFound)
+		case slices.Contains(g.lee, repo):
+			_, _ = w.Write([]byte(`{"id":1}`))
+		default: // GitHub contesta 404 a un repositorio que la persona no puede leer
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
@@ -105,92 +129,163 @@ func ghOAuthServer(t *testing.T, userInstalls []int64, failExchange, failInstall
 	return c
 }
 
-func TestConnectGitHubAppWithOwnership(t *testing.T) {
-	ctx := tenantCtx(t)
-	ghRepo := domain.Project{RepoURL: "https://github.com/o/r"}
+// conGitHub es un servicio con la App configurada y un proyecto sobre `repo`.
+func conGitHub(t *testing.T, g *githubDePrueba, repo string) (*Service, *fakeStore) {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	c, err := cache.New(context.Background(), "redis://"+mr.Addr())
+	if err != nil {
+		t.Fatalf("cache: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	fs := &fakeStore{project: domain.Project{Slug: "web", RepoURL: repo}}
+	s := newTestService(fs, nil)
+	s.UsarCache(c)
+	s.cfg.PublicURL = "https://cloud.sytue.localhost"
+	s.cfg.GitHubAppClientID, s.cfg.GitHubAppClientSecret = "Iv1.cid", "secret"
+	s.SetGitHub(g.cliente(t))
+	return s, fs
+}
 
-	withOAuthCfg := func(s *Service) *Service {
-		s.cfg.GitHubAppClientID = "Iv1.cid"
-		s.cfg.GitHubAppClientSecret = "secret"
-		return s
+// estadoDeLaURL saca el `state` de la dirección a la que se manda a la persona.
+func estadoDeLaURL(t *testing.T, donde string) string {
+	t.Helper()
+	u, err := url.Parse(donde)
+	if err != nil || u.Query().Get("state") == "" {
+		t.Fatalf("la dirección no lleva state: %q %v", donde, err)
 	}
+	return u.Query().Get("state")
+}
 
-	// PROPIEDAD OK: la instalación 999 está entre las del usuario → liga + persiste.
-	fs := &fakeStore{project: ghRepo}
-	s := withOAuthCfg(newTestService(fs, nil))
-	s.SetGitHub(ghOAuthServer(t, []int64{111, 999}, false, false))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); err != nil {
-		t.Fatalf("propiedad válida debe ligar: %v", err)
+func empezar(t *testing.T, s *Service) string {
+	t.Helper()
+	donde, err := s.StartGitHubInstall(tenantCtx(t), uuid.New(), "ana")
+	if err != nil {
+		t.Fatalf("empezar: %v", err)
 	}
-	if fs.setInstallID != 999 {
-		t.Fatalf("debe persistir la instalación 999: %d", fs.setInstallID)
-	}
+	return estadoDeLaURL(t, donde)
+}
 
-	// NO PERTENECE: la instalación 999 NO está entre las del usuario → ErrPermission
-	// SIN persistir (cierre del confused-deputy cross-tenant).
-	fs = &fakeStore{project: ghRepo}
-	s = withOAuthCfg(newTestService(fs, nil))
-	s.SetGitHub(ghOAuthServer(t, []int64{111, 222}, false, false))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); !errors.Is(err, domain.ErrPermission) {
-		t.Fatalf("instalación ajena debe ser ErrPermission: %v", err)
+func TestEmpezarAConectarGitHub(t *testing.T) {
+	s, _ := conGitHub(t, &githubDePrueba{}, "https://github.com/acme/web")
+	donde, err := s.StartGitHubInstall(tenantCtx(t), uuid.New(), "ana")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if fs.setInstallID != 0 {
-		t.Fatalf("instalación ajena NO debe persistir: %d", fs.setInstallID)
+	u, _ := url.Parse(donde)
+	if u.Path != "/login/oauth/authorize" || u.Query().Get("client_id") != "Iv1.cid" {
+		t.Errorf("no se empieza por decir quién es: %s", donde)
 	}
-
-	// SIN CLIENT_ID/SECRET → ErrInvalidState sin persistir (OAuth no configurado).
-	fs = &fakeStore{project: ghRepo}
-	s = newTestService(fs, nil) // sin withOAuthCfg
-	s.SetGitHub(ghOAuthServer(t, []int64{999}, false, false))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); !errors.Is(err, domain.ErrInvalidState) {
-		t.Fatalf("sin CLIENT_ID/SECRET debe ser ErrInvalidState: %v", err)
-	}
-	if fs.setInstallID != 0 {
-		t.Fatalf("sin OAuth NO debe persistir: %d", fs.setInstallID)
-	}
-
-	// gh nil (App no configurada) → ErrInvalidState sin persistir.
-	fs = &fakeStore{project: ghRepo}
-	s = withOAuthCfg(newTestService(fs, nil)) // cfg OK pero gh nil
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); !errors.Is(err, domain.ErrInvalidState) {
-		t.Fatalf("gh nil debe ser ErrInvalidState: %v", err)
-	}
-	if fs.setInstallID != 0 {
-		t.Fatalf("gh nil NO debe persistir: %d", fs.setInstallID)
+	// Al PANEL: la API contesta 401 a un navegador.
+	if vuelta := u.Query().Get("redirect_uri"); vuelta != "https://cloud.sytue.localhost/cloud/api/github/callback" {
+		t.Errorf("vuelve a %q", vuelta)
 	}
 
-	// ERROR DE RED en el canje del code → fail-closed (ErrPermission) sin persistir.
-	fs = &fakeStore{project: ghRepo}
-	s = withOAuthCfg(newTestService(fs, nil))
-	s.SetGitHub(ghOAuthServer(t, []int64{999}, true, false))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); !errors.Is(err, domain.ErrPermission) {
-		t.Fatalf("fallo de canje debe ser fail-closed (ErrPermission): %v", err)
+	s, _ = conGitHub(t, &githubDePrueba{}, "https://gitlab.com/acme/web")
+	if _, err := s.StartGitHubInstall(tenantCtx(t), uuid.New(), "ana"); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Errorf("un repositorio que no es de GitHub: %v", err)
 	}
-	if fs.setInstallID != 0 {
-		t.Fatalf("fallo de canje NO debe persistir: %d", fs.setInstallID)
+	for falta, quitar := range map[string]func(*Service){
+		"la App":          func(s *Service) { s.gh = nil },
+		"el client_id":    func(s *Service) { s.cfg.GitHubAppClientID = "" },
+		"el secreto":      func(s *Service) { s.cfg.GitHubAppClientSecret = "" },
+		"dónde guardarlo": func(s *Service) { s.cache = nil },
+	} {
+		s, _ = conGitHub(t, &githubDePrueba{}, "https://github.com/acme/web")
+		quitar(s)
+		if _, err := s.StartGitHubInstall(tenantCtx(t), uuid.New(), "ana"); !errors.Is(err, domain.ErrInvalidState) || s.GitHubEnabled() {
+			t.Errorf("sin %s se ofrece igual: %v", falta, err)
+		}
+	}
+}
+
+func TestVolverDeGitHub(t *testing.T) {
+	const repo = "https://github.com/acme/web"
+	casos := map[string]struct {
+		github  githubDePrueba
+		vuelta  GitHubReturn
+		quiero  GitHubStatus
+		ligada  int64
+		comoApp bool
+	}{
+		"todo en orden": {
+			github: githubDePrueba{suyas: map[int64]string{111: "otra", 999: "Acme"}, lee: []string{"acme/web"}, llega: map[string]int64{"acme/web": 999}},
+			vuelta: GitHubReturn{Code: "c"}, quiero: GitHubConnected, ligada: 999, comoApp: true,
+		},
+		// La App está instalada en la cuenta de otros. Ni se liga ni se dice: sería contar
+		// quién usa Sytue DevX.
+		"la instalación no es de quien vuelve": {
+			github: githubDePrueba{suyas: map[int64]string{111: "otra"}, lee: []string{"acme/web"}, llega: map[string]int64{"acme/web": 999}},
+			vuelta: GitHubReturn{Code: "c"}, quiero: GitHubInstall,
+		},
+		// Es de su organización, y ese repositorio, de otro equipo: la App sí lo lee.
+		"no puede leer ese repositorio": {
+			github: githubDePrueba{suyas: map[int64]string{999: "acme"}, lee: []string{"acme/otro"}, llega: map[string]int64{"acme/web": 999}},
+			vuelta: GitHubReturn{Code: "c"}, quiero: GitHubInstall,
+		},
+		"la App solo llega a otros de la cuenta": {
+			github: githubDePrueba{suyas: map[int64]string{999: "acme"}, lee: []string{"acme/web"}},
+			vuelta: GitHubReturn{Code: "c"}, quiero: GitHubInstall, comoApp: true,
+		},
+		"llega por una instalación que no ve": {
+			github: githubDePrueba{suyas: map[int64]string{999: "acme"}, lee: []string{"acme/web"}, llega: map[string]int64{"acme/web": 555}},
+			vuelta: GitHubReturn{Code: "c"}, quiero: GitHubInstall, comoApp: true,
+		},
+		"dice que no":                      {vuelta: GitHubReturn{}, quiero: GitHubDenied},
+		"lo pide a quien manda":            {vuelta: GitHubReturn{Code: "c", Requested: true}, quiero: GitHubPending},
+		"el canje falla":                   {github: githubDePrueba{falla: "/login/oauth/access_token"}, vuelta: GitHubReturn{Code: "c"}, quiero: GitHubFailed},
+		"no se saben sus instalaciones":    {github: githubDePrueba{falla: "/user/installations"}, vuelta: GitHubReturn{Code: "c"}, quiero: GitHubFailed},
+		"no se sabe si lee el repositorio": {github: githubDePrueba{suyas: map[int64]string{999: "acme"}, falla: "/repos/acme/web"}, vuelta: GitHubReturn{Code: "c"}, quiero: GitHubFailed},
+		"no se sabe si la App llega": {
+			github: githubDePrueba{suyas: map[int64]string{999: "acme"}, lee: []string{"acme/web"}, falla: "/repos/acme/web/installation"},
+			vuelta: GitHubReturn{Code: "c"}, quiero: GitHubFailed,
+		},
+	}
+	for nombre, c := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			s, fs := conGitHub(t, &c.github, repo)
+			c.vuelta.State = empezar(t, s)
+			out, err := s.FinishGitHubInstall(tenantCtx(t), c.vuelta, "ana")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Status != c.quiero || out.ProjectSlug != "web" {
+				t.Errorf("acaba en %+v, se esperaba %q", out, c.quiero)
+			}
+			if fs.setInstallID != c.ligada {
+				t.Errorf("queda ligada la instalación %d, se esperaba %d", fs.setInstallID, c.ligada)
+			}
+			if preguntado := len(c.github.comoApp) > 0; preguntado != c.comoApp {
+				t.Errorf("se pregunta como App: %v, se esperaba %v", preguntado, c.comoApp)
+			}
+		})
+	}
+}
+
+// Falta instalar la App: se manda a hacerlo con otro `state`, y al volver se conecta. Si
+// sigue sin llegar se dice, sin volver a mandar.
+func TestInstalarLaAppPorElCamino(t *testing.T) {
+	g := &githubDePrueba{lee: []string{"acme/web"}}
+	s, fs := conGitHub(t, g, "https://github.com/acme/web")
+	ida := func() string {
+		t.Helper()
+		out, err := s.FinishGitHubInstall(tenantCtx(t), GitHubReturn{State: empezar(t, s), Code: "c"}, "ana")
+		if err != nil || out.Status != GitHubInstall || !strings.Contains(out.InstallURL, "/apps/sytue-devx/installations/new?") {
+			t.Fatalf("%+v %v", out, err)
+		}
+		return estadoDeLaURL(t, out.InstallURL)
 	}
 
-	// ERROR DE RED al listar instalaciones → fail-closed sin persistir.
-	fs = &fakeStore{project: ghRepo}
-	s = withOAuthCfg(newTestService(fs, nil))
-	s.SetGitHub(ghOAuthServer(t, []int64{999}, false, true))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); !errors.Is(err, domain.ErrPermission) {
-		t.Fatalf("fallo al listar instalaciones debe ser fail-closed: %v", err)
-	}
-	if fs.setInstallID != 0 {
-		t.Fatalf("fallo al listar NO debe persistir: %d", fs.setInstallID)
+	out, err := s.FinishGitHubInstall(tenantCtx(t), GitHubReturn{State: ida(), Code: "c2"}, "ana")
+	if err != nil || out.Status != GitHubUnreachable || out.InstallURL != "" {
+		t.Errorf("sin instalarla: %+v %v", out, err)
 	}
 
-	// installation_id <= 0 → ErrInvalidInput; repo no-GitHub → ErrInvalidInput.
-	s = withOAuthCfg(newTestService(&fakeStore{project: ghRepo}, nil))
-	s.SetGitHub(ghOAuthServer(t, []int64{999}, false, false))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 0, "code"); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Fatalf("installation<=0 debe ser ErrInvalidInput: %v", err)
-	}
-	s = withOAuthCfg(newTestService(&fakeStore{project: domain.Project{RepoURL: "https://gitlab.com/o/r"}}, nil))
-	s.SetGitHub(ghOAuthServer(t, []int64{999}, false, false))
-	if err := s.ConnectGitHubAppWithOwnership(ctx, uuid.New(), 999, "code"); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Fatalf("repo no-GitHub debe ser ErrInvalidInput: %v", err)
+	state := ida()
+	g.suyas, g.llega = map[int64]string{999: "acme"}, map[string]int64{"acme/web": 999}
+	out, err = s.FinishGitHubInstall(tenantCtx(t), GitHubReturn{State: state, Code: "c3"}, "ana")
+	if err != nil || out.Status != GitHubConnected || fs.setInstallID != 999 {
+		t.Errorf("instalada: %+v %v (ligada %d)", out, err, fs.setInstallID)
 	}
 }
 

@@ -13,7 +13,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -29,33 +28,20 @@ import (
 func TestConVaciarTrasFalloPideConfirmacionYVuelveAlAviso(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	vacio := ui.NuevoVacioError("matrix.failed", "drive.source")
+	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, "vault.attention", "matrix.failed")
 	var enseñado fyne.CanvasObject
 	vaciados := 0
-	ConVaciarTrasFallo(vacio, privateDrive.ErrSource, func(k string) string { return k }, func(o fyne.CanvasObject) { enseñado = o }, SalidasTrasFallo{Vaciar: func() { vaciados++ }})
-	boton, ok := vacio.AccionSecundaria.(*ui.Boton)
+	ConVaciarTrasFallo(aviso, privateDrive.ErrSource, func(k string) string { return k }, func(o fyne.CanvasObject) { enseñado = o }, SalidasTrasFallo{Vaciar: func() { vaciados++ }})
+	boton, ok := aviso.Discreta.(*ui.Boton)
 	if !ok || boton.Texto != "vault.empty" {
 		t.Fatal("el aviso no ofrece vaciar")
 	}
 	boton.AlPulsar()
-	confirmacion, ok := enseñado.(*fyne.Container)
-	if !ok {
-		t.Fatal("vaciar no pidió confirmación")
-	}
-	var casillas []*ui.Eleccion
-	var peligro, atras *ui.Boton
-	for _, o := range confirmacion.Objects {
-		switch v := o.(type) {
-		case *ui.Eleccion:
-			casillas = append(casillas, v)
-		case *fyne.Container:
-			for _, b := range v.Objects {
-				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
-					peligro = boton
-				} else if ok {
-					atras = boton
-				}
-			}
+	casillas, peligro := casillasDeConfirmacion(t, enseñado)
+	var atras *ui.Boton
+	for _, o := range enseñado.(*ui.Desbloqueo).Acciones {
+		if b := o.(*ui.Boton); b != peligro {
+			atras = b
 		}
 	}
 	if len(casillas) == 0 || peligro == nil || atras == nil {
@@ -71,7 +57,7 @@ func TestConVaciarTrasFalloPideConfirmacionYVuelveAlAviso(t *testing.T) {
 		t.Fatalf("con la casilla marcada no vació: vaciados = %d", vaciados)
 	}
 	atras.AlPulsar()
-	if enseñado != vacio {
+	if enseñado != aviso {
 		t.Fatal("«Atrás» no vuelve al aviso")
 	}
 }
@@ -119,9 +105,9 @@ func TestConVaciarTrasFalloSoloSiReintentarNoLoArregla(t *testing.T) {
 		{errors.New("sin vista"), false},
 	}
 	for _, c := range casos {
-		vacio := ui.NuevoVacioError("matrix.failed", CodigoFallo(c.err))
-		ConVaciarTrasFallo(vacio, c.err, func(k string) string { return k }, func(fyne.CanvasObject) {}, SalidasTrasFallo{Vaciar: func() {}})
-		switch ofrece := vacio.AccionSecundaria != nil; {
+		aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, "vault.attention", "matrix.failed")
+		ConVaciarTrasFallo(aviso, c.err, func(k string) string { return k }, func(fyne.CanvasObject) {}, SalidasTrasFallo{Vaciar: func() {}})
+		switch ofrece := aviso.Discreta != nil; {
 		case ofrece && !c.ofrecer:
 			t.Errorf("%s: ofrece vaciar el Drive entero ante un fallo que reintentar puede arreglar", CodigoFallo(c.err))
 		case !ofrece && c.ofrecer:
@@ -147,15 +133,15 @@ func TestConVaciarTrasFalloReintentaConUnaPuertaNueva(t *testing.T) {
 		&privateDrive.ImportError{Check: "begin_items", Err: privateDrive.ErrSource},
 		&api.Error{Status: 503},
 	} {
-		vacio := ui.NuevoVacioError("matrix.failed", CodigoFallo(err))
+		aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, "vault.attention", "matrix.failed")
 		mismo := 0
-		vacio.Accion = ui.NuevoBoton("action.retry", func() { mismo++ })
+		aviso.Con(ui.NuevoBoton("action.retry", func() { mismo++ }))
 		puertas, vaciados := 0, 0
-		ConVaciarTrasFallo(vacio, err, func(k string) string { return k }, func(fyne.CanvasObject) {}, SalidasTrasFallo{
+		ConVaciarTrasFallo(aviso, err, func(k string) string { return k }, func(fyne.CanvasObject) {}, SalidasTrasFallo{
 			Vaciar:     func() { vaciados++ },
 			Reintentar: func() { puertas++ },
 		})
-		boton, ok := vacio.Accion.(*ui.Boton)
+		boton, ok := aviso.Acciones[0].(*ui.Boton)
 		if !ok || boton.Texto != "action.retry" {
 			t.Fatalf("%s: el aviso se quedó sin «Reintentar»", CodigoFallo(err))
 		}
@@ -170,26 +156,12 @@ func TestConVaciarTrasFalloReintentaConUnaPuertaNueva(t *testing.T) {
 // su cuerpo, el segundo texto tras el título, y su casilla.
 func textosDeConfirmacion(t *testing.T, o fyne.CanvasObject) (cuerpo, casilla string) {
 	t.Helper()
-	confirmacion, ok := o.(*fyne.Container)
-	if !ok {
-		t.Fatalf("vaciar no pidió confirmación: %T", o)
+	confirmacion, ok := o.(*ui.Desbloqueo)
+	if !ok || confirmacion.Estado != ui.DesbloqueoBorrado || len(confirmacion.Cuerpo) == 0 {
+		t.Fatalf("vaciar no pidió confirmación: %#v", o)
 	}
-	var textos []string
-	for _, o := range confirmacion.Objects {
-		switch v := o.(type) {
-		case *widget.Label:
-			textos = append(textos, v.Text)
-		case *ui.Eleccion:
-			// La primera: la de vaciar. En el Drive le sigue la de soltar la fuente.
-			if casilla == "" {
-				casilla = v.Etiqueta
-			}
-		}
-	}
-	if len(textos) < 2 || casilla == "" {
-		t.Fatalf("la confirmación no tiene título, cuerpo y casilla: %q, casilla %q", textos, casilla)
-	}
-	return textos[1], casilla
+	// La primera casilla: la de vaciar. En el Drive le sigue la de soltar la fuente.
+	return confirmacion.Descripcion, confirmacion.Cuerpo[0].(*ui.Eleccion).Etiqueta
 }
 
 // En el Drive, vaciar sigue diciendo el texto común: lo que dice Mail (D11) es de Mail,
@@ -202,16 +174,16 @@ func textosDeConfirmacion(t *testing.T, o fyne.CanvasObject) (cuerpo, casilla st
 func TestDriveVaciarSigueConElTextoComun(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	vacio := ui.NuevoVacioError("matrix.failed", "drive.source")
+	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, "vault.attention", "matrix.failed")
 	var enseñado fyne.CanvasObject
-	ConVaciarTrasFallo(vacio, privateDrive.ErrSource, func(k string) string { return k }, func(o fyne.CanvasObject) { enseñado = o }, SalidasTrasFallo{Vaciar: func() {}})
-	vacio.AccionSecundaria.(*ui.Boton).AlPulsar()
+	ConVaciarTrasFallo(aviso, privateDrive.ErrSource, func(k string) string { return k }, func(o fyne.CanvasObject) { enseñado = o }, SalidasTrasFallo{Vaciar: func() {}})
+	aviso.Discreta.(*ui.Boton).AlPulsar()
 	if cuerpo, casilla := textosDeConfirmacion(t, enseñado); cuerpo != "vault.emptyBody" || casilla != "vault.emptyUnderstood" {
 		t.Fatalf("la app Drive no vacía con el texto común: cuerpo %q, casilla %q", cuerpo, casilla)
 	}
-	aviso, cuerpo, casilla := textosVaciarPuerta(t, "drive")
-	if aviso != "vault.failed" || cuerpo != "vault.emptyBody" || casilla != "vault.emptyUnderstood" {
-		t.Fatalf("la puerta del Drive no vacía con el texto común: aviso %q, cuerpo %q, casilla %q", aviso, cuerpo, casilla)
+	texto, cuerpo, casilla := textosVaciarPuerta(t, "drive", nil)
+	if texto != "vault.failed" || cuerpo != "vault.emptyBody" || casilla != "vault.emptyUnderstood" {
+		t.Fatalf("la puerta del Drive no vacía con el texto común: aviso %q, cuerpo %q, casilla %q", texto, cuerpo, casilla)
 	}
 }
 
@@ -219,22 +191,20 @@ func TestDriveVaciarSigueConElTextoComun(t *testing.T) {
 // (confirmacionVaciar), en orden, y su botón de peligro.
 func casillasDeConfirmacion(t *testing.T, o fyne.CanvasObject) ([]*ui.Eleccion, *ui.Boton) {
 	t.Helper()
-	confirmacion, ok := o.(*fyne.Container)
-	if !ok {
-		t.Fatalf("vaciar no pidió confirmación: %T", o)
+	confirmacion, ok := o.(*ui.Desbloqueo)
+	if !ok || confirmacion.Estado != ui.DesbloqueoBorrado {
+		t.Fatalf("vaciar no pidió confirmación: %#v", o)
 	}
 	var casillas []*ui.Eleccion
 	var peligro *ui.Boton
-	for _, o := range confirmacion.Objects {
-		switch v := o.(type) {
-		case *ui.Eleccion:
-			casillas = append(casillas, v)
-		case *fyne.Container:
-			for _, b := range v.Objects {
-				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
-					peligro = boton
-				}
-			}
+	for _, o := range confirmacion.Cuerpo {
+		if casilla, ok := o.(*ui.Eleccion); ok {
+			casillas = append(casillas, casilla)
+		}
+	}
+	for _, o := range confirmacion.Acciones {
+		if boton, ok := o.(*ui.Boton); ok && boton.Variante == ui.Peligro {
+			peligro = boton
 		}
 	}
 	if len(casillas) == 0 || peligro == nil {
@@ -263,7 +233,7 @@ func TestDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
 	vaciados := 0
-	casillas, peligro := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "drive", func() { vaciados++ }, func() {}))
+	casillas, peligro := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "drive", false, func() { vaciados++ }, func() {}))
 	etiquetas := make([]string, 0, len(casillas))
 	for _, c := range casillas {
 		etiquetas = append(etiquetas, c.Etiqueta)
@@ -291,7 +261,7 @@ func TestDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 	if vaciados != 1 {
 		t.Fatalf("con las dos casillas no vació: %d", vaciados)
 	}
-	correo, _ := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "mail", func() {}, func() {}))
+	correo, _ := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "mail", false, func() {}, func() {}))
 	if len(correo) != 1 {
 		t.Fatalf("Mail no suelta ninguna fuente y pide %d casillas", len(correo))
 	}

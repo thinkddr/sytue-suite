@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"image"
@@ -34,7 +35,9 @@ import (
 func slidesModelOf(title string, s *State) slidesModel {
 	if raw := s.ContentString("doc:slides"); raw != "" {
 		var m slidesModel
-		if json.Unmarshal([]byte(raw), &m) == nil && len(m.Slides) > 0 {
+		// Un campo de otro tipo del esperado se queda sin leer; no tira la presentación entera.
+		var tipo *json.UnmarshalTypeError
+		if err := json.Unmarshal([]byte(raw), &m); (err == nil || errors.As(err, &tipo)) && len(m.Slides) > 0 {
 			return m
 		}
 	}
@@ -119,9 +122,17 @@ type pptxBuild struct {
 	imgN   int
 	medN   int
 	subN   int // subtítulos (.vtt) escritos
+	chartN int // gráficos escritos
+	// partes son las partes que no son medios (los gráficos), con su tipo de contenido.
+	partes map[string]string
+	// alfa es el `a:alpha` del texto de la caja que se escribe; "" si es opaca.
+	alfa   string
 	w, h   int
 	total  int
 	poster string // ruta del póster de reserva, si ya se escribió
+	// model y th son la presentación y su tema, para el mapa de colores de cada diapositiva.
+	model slidesModel
+	th    slideTheme
 }
 
 // embedImage decodifica un dataURL, lo guarda en ppt/media y devuelve su rId.
@@ -146,8 +157,8 @@ func (pb *pptxBuild) embedImage(rels *relSet, src string) (string, bool) {
 func buildPptx(title string, s *State) ([]byte, error) {
 	model := slidesModelOf(title, s)
 	w, h := model.slideEMU()
-	pb := &pptxBuild{media: map[string][]byte{}, types: map[string]string{}, w: w, h: h, total: len(model.Slides)}
 	th := model.theme()
+	pb := &pptxBuild{media: map[string][]byte{}, types: map[string]string{}, w: w, h: h, total: len(model.Slides), model: model, th: th}
 
 	files := map[string][]byte{
 		"_rels/.rels":          []byte(relsRootPresentation),
@@ -235,6 +246,9 @@ func buildPptx(title string, s *State) ([]byte, error) {
 	files["ppt/_rels/presentation.xml.rels"] = []byte(presRels.xml())
 
 	maps.Copy(files, pb.media)
+	for _, name := range sortedKeys(pb.partes) {
+		ctOverrides.WriteString(`<Override PartName="/` + name + `" ContentType="` + pb.partes[name] + `"/>`)
+	}
 
 	var defaults strings.Builder
 	for _, ext := range sortedKeys(pb.types) {
@@ -270,14 +284,20 @@ func (pb *pptxBuild) shapesXML(boxes []slideBox, rels *relSet, fields bool) (str
 		switch box.Kind {
 		case "image":
 			if embed, ok := pb.embedImage(rels, box.Src); ok {
-				x = pptxPic(id, box, embed, pb)
+				x = pptxPic(id, box, embed, pb, rels)
 			}
 		case "media":
 			x = pb.mediaPic(id, box, rels)
 		case "shape":
 			x = pb.shape(id, box, rels, fields)
+		case "chart":
+			x = pb.grafico(id, box, rels)
 		default: // text
-			x = pb.textBox(id, box, rels, fields)
+			if t := tablaDeCaja(box); t != nil {
+				x = pb.tabla(id, box, t, rels)
+			} else {
+				x = pb.textBox(id, box, rels, fields)
+			}
 		}
 		if x != "" {
 			sp.WriteString(x)
@@ -300,10 +320,22 @@ func (pb *pptxBuild) slideXML(sl slideT, rels *relSet) string {
 	if sl.HideMaster {
 		show = ` showMasterSp="0"`
 	}
-	return xmlHeader + `<p:sld ` + pptxNS + show + `><p:cSld>` + pptxBg(sl.Bg) + `<p:spTree>` + pptxGrpHeader +
+	return xmlHeader + `<p:sld ` + pptxNS + show + `><p:cSld>` + pb.fondoDML(sl, rels) + `<p:spTree>` + pptxGrpHeader +
 		sp + pb.connectorsXML(sl, spids, next) +
-		`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>` +
-		pptxTransition(sl.Transition) + pptxTiming(sl.Boxes, spids) + `</p:sld>`
+		`</p:spTree></p:cSld>` + pb.clrMapOvr(sl) +
+		pptxTransition(sl) + pptxTiming(sl.Boxes, spids) + `</p:sld>`
+}
+
+// clrMapOvr es el mapa de colores de la diapositiva: el del patrón o, si su fondo propio
+// invierte la tinta (TintaSobreFondoPropio), el contrario. El texto y los conectores van
+// en tx1, así que salen con el otro color del esquema, como en el editor.
+func (pb *pptxBuild) clrMapOvr(sl slideT) string {
+	if !pb.model.tintaInvertida(sl) {
+		return `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`
+	}
+	inverso := slideTheme{Bg: pb.th.Ink, Ink: pb.th.Bg}
+	return `<p:clrMapOvr><a:overrideClrMapping ` + pptxClrMap(inverso) + ` accent1="accent1" accent2="accent2" accent3="accent3" ` +
+		`accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:clrMapOvr>`
 }
 
 // pptxBg es el fondo propio de una diapositiva; "" si usa el del tema.
@@ -318,32 +350,64 @@ func pptxBg(bg string) string {
 // pptxTransition es la transición de entrada. El morph va en la extensión de
 // PowerPoint 2019 con un fundido de reserva, que es lo que ve quien no la entiende
 // (LibreOffice y PowerPoint antiguos). La duración es la del editor redondeada a la
-// velocidad «rápida» del formato.
-func pptxTransition(t string) string {
-	switch t {
-	case "fade":
-		return `<p:transition spd="fast"><p:fade/></p:transition>`
-	case "slide":
-		return `<p:transition spd="fast"><p:push dir="l"/></p:transition>`
-	case "morph":
+// velocidad «rápida» del formato; una propia va en la extensión de PowerPoint 2010
+// (`p14:dur`), con la velocidad más parecida para los demás. Los segundos ensayados son su
+// `advTm`, y una diapositiva sin transición también los lleva.
+func pptxTransition(sl slideT) string {
+	spd := ` spd="fast"`
+	dur := transicionMS(sl)
+	switch {
+	case dur > 1000:
+		spd = ` spd="slow"`
+	case dur > 500:
+		spd = ` spd="med"`
+	}
+	avance := ""
+	if s := avanceSeg(sl.Advance); s > 0 {
+		avance = ` advTm="` + strconv.Itoa(int(math.Round(s*1000))) + `"`
+	}
+	llana := func(hijo string) string {
+		return `<p:transition` + spd + avance + `>` + hijo + `</p:transition>`
+	}
+	elegir := func(ns, pide, hijo, reserva string) string {
 		return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">` +
-			`<mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159">` +
-			`<p:transition spd="fast"><p159:morph option="byObject"/></p:transition></mc:Choice>` +
-			`<mc:Fallback><p:transition spd="fast"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>`
+			`<mc:Choice ` + ns + ` Requires="` + pide + `">` + hijo + `</mc:Choice>` +
+			`<mc:Fallback>` + reserva + `</mc:Fallback></mc:AlternateContent>`
+	}
+	const nsP14 = `xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"`
+	durP14 := ""
+	if dur > 0 {
+		durP14 = ` p14:dur="` + strconv.Itoa(dur) + `"`
+	}
+	efecto := map[string]string{"fade": `<p:fade/>`, "slide": `<p:push dir="l"/>`}[sl.Transition]
+	switch {
+	case sl.Transition == "morph":
+		ns := `xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main"`
+		if dur > 0 {
+			ns += ` ` + nsP14
+		}
+		return elegir(ns, "p159", `<p:transition`+spd+durP14+avance+`><p159:morph option="byObject"/></p:transition>`, llana(`<p:fade/>`))
+	case efecto != "" && dur > 0:
+		return elegir(nsP14, "p14", `<p:transition`+spd+durP14+avance+`>`+efecto+`</p:transition>`, llana(efecto))
+	case efecto != "":
+		return llana(efecto)
+	case avance != "":
+		return `<p:transition` + avance + `/>`
 	}
 	return ""
 }
 
 func pptxXfrm(box slideBox, pb *pptxBuild) string {
-	return `<a:xfrm` + atributoGiroDML(box.Rot) + `><a:off x="` + strconv.Itoa(emu(box.X, pb.w)) + `" y="` + strconv.Itoa(emu(box.Y, pb.h)) +
+	return `<a:xfrm` + atributoGiroDML(box.Rot) + atributosVolteoDML(box) + `><a:off x="` + strconv.Itoa(emu(box.X, pb.w)) + `" y="` + strconv.Itoa(emu(box.Y, pb.h)) +
 		`"/><a:ext cx="` + strconv.Itoa(emu(box.W, pb.w)) + `" cy="` + strconv.Itoa(emu(box.H, pb.h)) + `"/></a:xfrm>`
 }
 
 func (pb *pptxBuild) textBox(id int, box slideBox, rels *relSet, fields bool) string {
-	sid := strconv.Itoa(id)
-	return `<p:sp><p:nvSpPr><p:cNvPr id="` + sid + `" name="TextBox ` + sid + `"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
-		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
-		`<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>` +
+	pb.alfa = alfaDML(opacidadCaja(box))
+	defer func() { pb.alfa = "" }()
+	return `<p:sp><p:nvSpPr>` + cNvPr(id, "TextBox", "", box, rels) + `<p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` + sombraDML(box) + `</p:spPr>` +
+		`<p:txBody><a:bodyPr wrap="square"` + atributosTextoDML(box) + ` rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>` +
 		pb.paragraphs(box.HTML, rels, fields) + `</p:txBody></p:sp>`
 }
 
@@ -362,22 +426,29 @@ const (
 )
 
 func (pb *pptxBuild) shape(id int, box slideBox, rels *relSet, fields bool) string {
-	sid := strconv.Itoa(id)
 	prst := pptxShapePresets[box.Shape]
 	if prst == "" {
 		prst = "rect"
 	}
+	o := opacidadCaja(box)
+	pb.alfa = alfaDML(o)
+	defer func() { pb.alfa = "" }()
 	fill := `<a:noFill/>`
 	if c := shapeColor(box.Fill, shapeFillDefault); c != "" {
-		fill = `<a:solidFill><a:srgbClr val="` + c + `"/></a:solidFill>`
+		fill = `<a:solidFill>` + colorHexDML(c, o) + `</a:solidFill>`
 	}
-	ln := `<a:ln w="19050"><a:noFill/></a:ln>`
+	ln := `<a:ln w="` + anchoLinea(box.StrokeWidth) + `"><a:noFill/></a:ln>`
 	if c := shapeColor(box.Stroke, shapeStrokeDefault); c != "" {
-		ln = `<a:ln w="19050"><a:solidFill><a:srgbClr val="` + c + `"/></a:solidFill></a:ln>`
+		ln = `<a:ln w="` + anchoLinea(box.StrokeWidth) + `"><a:solidFill>` + colorHexDML(c, o) + `</a:solidFill>` + rayaDML(box.Dash) + `</a:ln>`
 	}
-	return `<p:sp><p:nvSpPr><p:cNvPr id="` + sid + `" name="Shape ` + sid + `"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
-		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom>` + fill + ln + `</p:spPr>` +
-		`<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/>` + pb.paragraphs(box.HTML, rels, fields) + `</p:txBody></p:sp>`
+	// Al voltear una forma de arriba abajo PowerPoint pone su texto del revés; el editor, no.
+	giroTexto := ""
+	if box.FlipV {
+		giroTexto = ` rot="10800000"`
+	}
+	return `<p:sp><p:nvSpPr>` + cNvPr(id, "Shape", "", box, rels) + `<p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom>` + fill + ln + sombraDML(box) + `</p:spPr>` +
+		`<p:txBody><a:bodyPr` + giroTexto + ` rtlCol="0" anchor="ctr"/><a:lstStyle/>` + pb.paragraphs(box.HTML, rels, fields) + `</p:txBody></p:sp>`
 }
 
 // shapeColor es el color de relleno/trazo de una forma: vacío = el de por defecto del
@@ -389,17 +460,16 @@ func shapeColor(v, def string) string {
 	return normalizeColor(v)
 }
 
-func pptxPic(id int, box slideBox, embed string, pb *pptxBuild) string {
-	sid := strconv.Itoa(id)
+func pptxPic(id int, box slideBox, embed string, pb *pptxBuild, rels *relSet) string {
 	// El texto alternativo va en `descr`, que es lo que PowerPoint enseña y lee como tal.
 	descr := ""
 	if alt := altDiapo(box.Alt); alt != "" {
 		descr = ` descr="` + xmlEscape(alt) + `"`
 	}
-	return `<p:pic><p:nvPicPr><p:cNvPr id="` + sid + `" name="Picture ` + sid + `"` + descr + `/>` +
+	return `<p:pic><p:nvPicPr>` + cNvPr(id, "Picture", descr, box, rels) +
 		`<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
-		`<p:blipFill><a:blip r:embed="` + embed + `"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
-		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
+		`<p:blipFill>` + blipDML(embed, opacidadCaja(box)) + recorteDML(box) + `<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` + sombraDML(box) + `</p:spPr></p:pic>`
 }
 
 // mediaPic es un vídeo o un audio: un <p:pic> con su fichero (incrustado si es un
@@ -443,8 +513,8 @@ func (pb *pptxBuild) mediaPic(id int, box slideBox, rels *relSet) string {
 	sid := strconv.Itoa(id)
 	return `<p:pic><p:nvPicPr><p:cNvPr id="` + sid + `" name="Media ` + sid + `"><a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr>` +
 		`<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:` + file + ` r:link="` + link + `"/>` + ext + `</p:nvPr></p:nvPicPr>` +
-		`<p:blipFill><a:blip r:embed="` + poster + `"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
-		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
+		`<p:blipFill>` + blipDML(poster, opacidadCaja(box)) + `<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+		`<p:spPr>` + pptxXfrm(box, pb) + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` + sombraDML(box) + `</p:spPr></p:pic>`
 }
 
 // posterPNG es el póster de reserva de un medio sin el suyo: 16:9 liso en pizarra.
@@ -462,10 +532,11 @@ func posterPNG() []byte {
 // paragraphs mapea el HTML de una caja a párrafos DrawingML. Vacío => <a:p/>. Con
 // `fields` (cajas del patrón), {n} y {total} salen como campos.
 func (pb *pptxBuild) paragraphs(htmlStr string, rels *relSet, fields bool) string {
-	blocks := bloquesDeCaja(htmlStr)
-	if len(blocks) == 0 {
-		return `<a:p/>`
-	}
+	return pb.parrafos(bloquesDeCaja(htmlStr), rels, fields)
+}
+
+// parrafos son los párrafos DrawingML de unos bloques ya leídos.
+func (pb *pptxBuild) parrafos(blocks []xblock, rels *relSet, fields bool) string {
 	var b strings.Builder
 	for _, blk := range blocks {
 		if blk.para == nil {
@@ -498,6 +569,9 @@ func pptxParaPr(p xpara) string {
 		attrs = ` algn="r"`
 	case "justify":
 		attrs = ` algn="just"`
+	}
+	if p.list == "" && p.sangria > 0 {
+		attrs += ` marL="` + emuPx(p.sangria) + `"`
 	}
 	switch p.list {
 	case "bullet":
@@ -554,14 +628,7 @@ func (pb *pptxBuild) run(r xrun, sz int, heading bool, rels *relSet, fields bool
 	if r.strike {
 		rpr.WriteString(` strike="sngStrike"`)
 	}
-	rpr.WriteString(`>`)
-	tinta := r.color
-	if r.link != "" && tinta == "" {
-		tinta = "0563C1"
-	}
-	if tinta != "" {
-		rpr.WriteString(`<a:solidFill><a:srgbClr val="` + tinta + `"/></a:solidFill>`)
-	}
+	rpr.WriteString(map[string]string{"sup": ` baseline="30000"`, "sub": ` baseline="-25000"`}[r.vert] + `>` + pb.tintaDML(r))
 	if r.link != "" && rels != nil {
 		rpr.WriteString(`<a:hlinkClick r:id="` + rels.add(relHyperlink, r.link, "External") + `"/>`)
 	}
@@ -586,6 +653,24 @@ func (pb *pptxBuild) run(r xrun, sz int, heading bool, rels *relSet, fields bool
 		b.WriteString(`<a:r>` + rpr.String() + `<a:t>` + xmlEscape(r.text[last:]) + `</a:t></a:r>`)
 	}
 	return b.String()
+}
+
+// tintaDML es el color de un tramo; en una caja con opacidad lo lleva siempre, que es donde va
+// su transparencia.
+func (pb *pptxBuild) tintaDML(r xrun) string {
+	tinta := r.color
+	if r.link != "" && tinta == "" {
+		tinta = "0563C1"
+	}
+	switch {
+	case tinta != "" && pb.alfa != "":
+		return `<a:solidFill><a:srgbClr val="` + tinta + `">` + pb.alfa + `</a:srgbClr></a:solidFill>`
+	case tinta != "":
+		return `<a:solidFill><a:srgbClr val="` + tinta + `"/></a:solidFill>`
+	case pb.alfa != "":
+		return `<a:solidFill><a:schemeClr val="tx1">` + pb.alfa + `</a:schemeClr></a:solidFill>`
+	}
+	return ""
 }
 
 // aDiapositiva pasa un tamaño del editor (centésimas de px del escenario de 960) a centésimas
@@ -694,6 +779,7 @@ type pptxPh struct {
 	idx        int
 	x, y, w, h float64
 	text       string // la muestra del marcador, ya como párrafos; "" = vacío
+	cuerpo     string // los atributos de su `a:bodyPr`: alineación vertical y márgenes
 }
 
 var pptxLayouts = []pptxLayout{
@@ -722,7 +808,7 @@ func (pb *pptxBuild) layoutXML(l pptxLayout, rels *relSet) string {
 		sp.WriteString(`<p:sp><p:nvSpPr><p:cNvPr id="` + sid + `" name="Placeholder ` + sid + `"/>` +
 			`<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph` + attr + `/></p:nvPr></p:nvSpPr>` +
 			`<p:spPr>` + pptxXfrm(slideBox{X: ph.x, Y: ph.y, W: ph.w, H: ph.h}, pb) + `</p:spPr>` +
-			`<p:txBody><a:bodyPr/><a:lstStyle/>` + cmp.Or(ph.text, `<a:p><a:endParaRPr lang="es-ES"/></a:p>`) + `</p:txBody></p:sp>`)
+			`<p:txBody><a:bodyPr` + ph.cuerpo + `/><a:lstStyle/>` + cmp.Or(ph.text, `<a:p><a:endParaRPr lang="es-ES"/></a:p>`) + `</p:txBody></p:sp>`)
 	}
 	show := ""
 	if l.ocultaPatron {
@@ -851,10 +937,14 @@ func slidesHTML(b *strings.Builder, title string, s *State) {
 	b.WriteString(`<style>body{margin:0;padding:16px;background:#e3dcd5;font-family:system-ui,sans-serif}` +
 		`.lamina{position:relative;aspect-ratio:16/9;max-width:1100px;margin:0 auto 16px;background:#fff;` +
 		`box-shadow:0 1px 3px rgba(0,0,0,.2);overflow:hidden;container-type:inline-size;font-size:2.4cqw}` +
-		`.caja{position:absolute;box-sizing:border-box;overflow:hidden}.caja img{width:100%;height:100%;object-fit:contain}` +
+		`.caja{position:absolute;box-sizing:border-box;overflow:hidden}.caja img{width:100%;height:100%;object-fit:contain;object-view-box:inherit}` +
 		`.caja p,.caja h1,.caja h2,.caja h3,.caja ul{margin:0 0 .3em}</style>` + "\n")
 	for i, sl := range slidesModelOf(title, s).Slides {
-		b.WriteString(`<section class="lamina" aria-label="` + strconv.Itoa(i+1) + `">`)
+		fondo := ""
+		if src := fondoImagen(sl); src != "" {
+			fondo = ` style="background:url(` + src + `) center/cover"`
+		}
+		b.WriteString(`<section class="lamina" aria-label="` + strconv.Itoa(i+1) + `"` + fondo + `>`)
 		for _, box := range sl.Boxes {
 			st := fmt.Sprintf("left:%.3f%%;top:%.3f%%;width:%.3f%%;height:%.3f%%", box.X, box.Y, box.W, box.H)
 			if c := normalizeColor(box.Fill); c != "" {
@@ -865,6 +955,12 @@ func slidesHTML(b *strings.Builder, title string, s *State) {
 			}
 			if box.Shape == "ellipse" {
 				st += ";border-radius:50%"
+			}
+			if o := opacidadCaja(box); o < 1 {
+				st += ";opacity:" + numeroXML(o)
+			}
+			if c, ok := recorteCaja(box); ok && box.Kind == "image" {
+				st += fmt.Sprintf(";object-view-box:inset(%.3f%% %.3f%% %.3f%% %.3f%%)", c.T*100, c.R*100, c.B*100, c.L*100)
 			}
 			b.WriteString(`<div class="caja" style="` + st + `">`)
 			if box.Kind == "image" && box.Src != "" {

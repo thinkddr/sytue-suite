@@ -110,6 +110,9 @@ type nivelCensura struct {
 	// quitar y quitarSh guardan lo que calcula quitables, que puede pedirse una
 	// vez por cada copia que comparte estos recursos.
 	quitar, quitarSh map[pdfName]bool
+	// marcasLimpias son los nombres de /Properties que envuelven algo censurado
+	// y se escriben sin su texto (pdfredactmarcas.go).
+	marcasLimpias map[pdfName]bool
 }
 
 // compartir suma a este nivel lo que la copia de un formulario sin recursos
@@ -129,6 +132,9 @@ func (n *nivelCensura) compartir(hijo *nivelCensura) {
 	}
 	for _, st := range hijo.heredados {
 		n.heredar(st)
+	}
+	for k := range hijo.marcasLimpias {
+		n.limpiarMarca(k)
 	}
 }
 
@@ -305,6 +311,11 @@ func (c *censor) quitarDo(nombre pdfName) (string, bool, error) {
 // le faltan. Si viaja sin reescribir, sus usos se miran antes de quitar un
 // original del nivel que lo dibuja (heredar).
 func (c *censor) formularioXObject(nombre pdfName, st *pdfStream) (string, bool, error) {
+	if c.enCurso[st] {
+		// PDFium sí lo pinta, cada vez más pequeño: dejarlo sería censurar un
+		// nombre y que siga escrito veinte veces en la misma zona.
+		return c.quitarDo(nombre)
+	}
 	compuesta, bbox, conCaja := c.cajaDeFormulario(st)
 	recursos, propios := c.doc.resolver(st.Dict["Resources"]).(pdfDict)
 	// Sin /BBox no se sabe hasta dónde llega lo que dibuja (el motor no lo
@@ -330,6 +341,11 @@ func (c *censor) formularioXObject(nombre pdfName, st *pdfStream) (string, bool,
 		recursos = c.recursos
 	}
 	nivel := nuevoNivelCensura(recursos)
+	if c.enCurso == nil {
+		c.enCurso = map[*pdfStream]bool{}
+	}
+	c.enCurso[st] = true
+	defer delete(c.enCurso, st)
 	dentro := c.hijo(nivel, compuesta)
 	if conCaja {
 		dentro.recorte = dentro.recorte.interseccion(caja)
@@ -485,16 +501,7 @@ func imagenEnLineaComoFlujo(doc *PDFDoc, trozo []byte) (*pdfStream, error) {
 	// «ID\r\n» con un JPEG detrás deja un blanco delante del SOI: la norma dice UN
 	// blanco, pero un CRLF es un fin de línea y así lo escriben algunos
 	// generadores. Lo quita jpegDesdeSOI, como en cualquier otro JPEG.
-	if _, ok := dict["Filter"]; !ok {
-		if f, ok := dict["F"]; ok {
-			dict["Filter"] = f
-		}
-	}
-	if _, ok := dict["DecodeParms"]; !ok {
-		if p, ok := dict["DP"]; ok {
-			dict["DecodeParms"] = p
-		}
-	}
+	completarClavesEnLinea(dict)
 	// Los datos ya salieron en claro del flujo de contenido: descifrarlos otra vez
 	// los destrozaría.
 	return &pdfStream{Dict: dict, Raw: datos, sinCifrar: true}, nil
@@ -712,7 +719,9 @@ func (c *censor) imagenCensurada(st *pdfStream, ctm matrizPDF, nombre pdfName) (
 
 	_, conMascara := c.doc.resolver(st.Dict["Mask"]).(*pdfStream)
 	_, conSuave := c.doc.resolver(st.Dict["SMask"]).(*pdfStream)
-	conAlfa := conMascara || conSuave
+	// Un JPEG 2000 con /SMaskInData trae la opacidad en sus propios canales.
+	enDatos, _ := comoEntero(c.doc.resolver(st.Dict["SMaskInData"]))
+	conAlfa := conMascara || conSuave || enDatos != 0
 
 	rgba, gris, esJPEG, err := c.decodificarImagen(l, st, nombre)
 	if err != nil {
@@ -851,7 +860,7 @@ func (c *censor) decodificarImagen(l *lienzo, st *pdfStream, nombre pdfName) (*i
 	if esJPEG {
 		st, datos = jpegDesdeSOI(st, datos)
 		// El tamaño REAL de un JPEG va dentro y puede no coincidir con el declarado.
-		cfg, _, err := image.DecodeConfig(bytes.NewReader(datos))
+		cfg, err := configJPEG(datos)
 		if err != nil {
 			return nil, false, false, c.imagenIlegible(nombre, "no se puede decodificar")
 		}
@@ -859,7 +868,18 @@ func (c *censor) decodificarImagen(l *lienzo, st *pdfStream, nombre pdfName) (*i
 			return nil, false, false, c.imagenDemasiado(nombre, cfg.Width, cfg.Height)
 		}
 	}
-	href, ok := l.datosImagen(st, c.recursos)
+	// El espacio de color se mira en lo decodificado: un JPEG 2000 lo puede
+	// llevar dentro del JP2 y no en el diccionario, y sin esto salía en gris.
+	dictColor := st.Dict
+	var href string
+	var ok bool
+	if terminal == "JPXDecode" {
+		if href, dictColor, ok, err = c.jpxACensurar(l, st, datos, nombre); err != nil {
+			return nil, false, false, err
+		}
+	} else {
+		href, ok = l.datosImagen(st, c.recursos)
+	}
 	if !ok {
 		return nil, false, false, c.imagenIlegible(nombre, "no se puede decodificar (formato no "+
 			"soportado) y el texto podría estar en sus píxeles")
@@ -870,10 +890,19 @@ func (c *censor) decodificarImagen(l *lienzo, st *pdfStream, nombre pdfName) (*i
 	}
 	gris := false
 	if !esJPEG {
-		ec := l.espacioDeImagen(st.Dict, c.recursos)
+		ec := l.espacioDeImagen(dictColor, c.recursos)
 		gris = ec.clase != "Indexed" && ec.componentes() == 1
 	}
+	if u, esU := img.(*imagenDeUnBit); esU {
+		img = u.expandida()
+	}
 	rgba, ok := img.(*image.NRGBA)
+	if m, esColor := img.(*image.YCbCr); esColor {
+		// Como se pinta: con la croma suavizada. Opaca, RGBA y NRGBA son los
+		// mismos bytes.
+		t := trozoRGBA(m, m.Rect)
+		rgba, ok = &image.NRGBA{Pix: t.Pix, Stride: t.Stride, Rect: t.Rect}, true
+	}
 	if !ok {
 		b := img.Bounds()
 		rgba = image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
@@ -883,6 +912,24 @@ func (c *censor) decodificarImagen(l *lienzo, st *pdfStream, nombre pdfName) (*i
 		return nil, false, false, c.imagenDemasiado(nombre, w, h)
 	}
 	return rgba, gris, esJPEG, nil
+}
+
+// jpxACensurar decodifica un JPEG 2000 a su resolución completa y devuelve la
+// imagen y el diccionario de lo decodificado, con su espacio de color.
+func (c *censor) jpxACensurar(l *lienzo, st *pdfStream, datos []byte, nombre pdfName) (string, pdfDict, bool, error) {
+	// Una imagen enorme se decodifica a menor resolución para pintarla;
+	// censurada así perdería detalle también fuera de la zona.
+	if cab, err := LeerCabecerasJPX(datos); err == nil {
+		if red, err := cab.reduccionNecesaria(maxJPXPixeles); err != nil || red > 0 {
+			return "", nil, false, c.imagenDemasiado(nombre, cab.ancho, cab.alto)
+		}
+	}
+	crudo, muestras, ok := l.jpxComoCrudo(st, datos, c.recursos)
+	if !ok {
+		return "", nil, false, nil
+	}
+	href, ok := l.muestrasComoPNG(crudo, muestras, c.recursos)
+	return href, crudo.Dict, ok, nil
 }
 
 // jpegDesdeSOI quita lo que haya delante del marcador SOI (FF D8) de un JPEG:
@@ -1012,8 +1059,18 @@ func muestrasFlate(img *image.NRGBA, gris bool) []byte {
 }
 
 func comprimirFlate(datos []byte) []byte {
+	return comprimirFlateA(datos, zlib.BestSpeed)
+}
+
+// comprimirFlateAlMaximo es comprimirFlate cuando lo que importa es el tamaño
+// y no el tiempo: comprimir, archivar.
+func comprimirFlateAlMaximo(datos []byte) []byte {
+	return comprimirFlateA(datos, zlib.BestCompression)
+}
+
+func comprimirFlateA(datos []byte, nivel int) []byte {
 	var buf bytes.Buffer
-	zw, _ := zlib.NewWriterLevel(&buf, zlib.BestSpeed)
+	zw, _ := zlib.NewWriterLevel(&buf, nivel)
 	_, _ = zw.Write(datos)
 	_ = zw.Close()
 	return buf.Bytes()
@@ -1029,7 +1086,8 @@ func (e *PDFEnsamblador) recursosCensurados(doc *PDFDoc, n *nivelCensura) (recur
 	if err != nil {
 		return nil, false, err
 	}
-	if len(n.nuevos) == 0 && len(quitar) == 0 && len(quitarSh) == 0 {
+	limpias := n.marcasConTextoQuitado()
+	if len(n.nuevos) == 0 && len(quitar) == 0 && len(quitarSh) == 0 && len(limpias) == 0 {
 		return nil, false, nil
 	}
 	out := pdfDict{}
@@ -1038,6 +1096,8 @@ func (e *PDFEnsamblador) recursosCensurados(doc *PDFDoc, n *nivelCensura) (recur
 		case k == "XObject":
 		case k == "Shading" && len(quitarSh) > 0:
 			out[k] = e.copiarSinNombres(doc, n.recursos[k], quitarSh)
+		case k == "Properties" && len(limpias) > 0:
+			out[k] = e.propiedadesSinTexto(doc, n.recursos[k], limpias)
 		default:
 			out[k] = e.copiarValor(doc, n.recursos[k])
 		}

@@ -107,6 +107,19 @@ function escribir(texto: string): void {
   });
 }
 
+test('lo que se monta en otra isla de la página también sale en ⌘K', () => {
+  const m = montar(null);
+  const isla = document.body.appendChild(document.createElement('div'));
+  act(() => render(<Capa />, isla));
+  pulsarK();
+  expect(opciones()).toEqual(['FacturasVentas', 'ClientesCRM']);
+  // Con la paleta abierta, lo que se va deja de ofrecerse.
+  act(() => render(null, isla));
+  expect(opciones()).toEqual([]);
+  isla.remove();
+  m.quitar();
+});
+
 test('⌘K abre la paleta de la suite, con la capa de la app y el foco en su campo', () => {
   const m = montar(<Capa />);
   expect(dialogo()).toBeNull();
@@ -298,4 +311,29 @@ test('si la búsqueda literal no encuentra nada, la paleta la entiende con IA co
   expect(opciones()).toEqual([]);
   act(() => render(null, host));
   host.remove();
+});
+
+// Visto en ROJO: con la fila de la cuenta tratada como un comando, elegirla cerraba la
+// paleta sin que se supiera si se había copiado.
+test('una cuenta da su resultado el primero, y elegirlo lo copia sin cerrar', async () => {
+  const copiado: string[] = [];
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: (s: string) => (copiado.push(s), Promise.resolve()) },
+  });
+  const m = montar(<Capa />);
+  pulsarK();
+  escribir('12500*1,21');
+  expect(opciones()).toEqual(['= 15.125Copiar']);
+  await act(async () => {
+    document.querySelector<HTMLElement>('[role="option"]')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  expect(copiado).toEqual(['15125']);
+  expect(opciones()).toEqual(['= 15.125Copiado']);
+  // Una fecha es una búsqueda.
+  escribir('2026-12-22');
+  expect(opciones()).toEqual([]);
+  pulsarK();
+  m.quitar();
 });

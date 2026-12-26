@@ -120,6 +120,7 @@ func TestCrearUnaGaleria(t *testing.T) {
 	if !strings.Contains(textos(w), "primera imagen adjunta") {
 		t.Error("el diálogo no dice qué sale de portada")
 	}
+	pulsar(t, w, "Añadir orden")
 	elegir(t, w, "Campo por el que ordenar", "Nombre")
 	pulsar(t, w, "Crear vista")
 	if !f.vio(`POST /tables/t1/views {"config":{"sort":[{"field":"nom","dir":"asc"}]},"kind":"gallery","name":"Caras"}`) {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -325,6 +326,75 @@ func TestEscribirCelda(t *testing.T) {
 	}
 }
 
+// Quien lo pide no escribe sobre lo que no había visto: ni la celda, ni la versión, ni la
+// traza se mueven, y se le contesta lo que hay para que elija.
+func TestEscribirCeldaSoloSiIgual(t *testing.T) {
+	e := nuevo(t)
+	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"uno"`, e.num.ID, `1`))
+	e.conceder(bea, domain.RolEditor)
+	escribe := func(a domain.Actor, campo, valor, visto, op string) ResultadoCelda {
+		t.Helper()
+		out, err := e.s.EscribirCelda(e.ctx, a, r.ID, Celda{
+			FieldID: campo, Value: json.RawMessage(valor), Expected: json.RawMessage(visto), SoloSiIgual: true, OpID: op,
+		})
+		e.ok(err)
+		return out
+	}
+	trazas := func() (n int) {
+		t.Helper()
+		e.ok(e.s.en(e.ctx, ana, func(tx pgx.Tx) error {
+			return tx.QueryRow(e.ctx, `SELECT count(*) FROM base_audit WHERE record_id = $1`, r.ID).Scan(&n)
+		}))
+		return n
+	}
+
+	// Otra celda del mismo registro no estorba, aunque el registro ya sea otra versión.
+	if out := escribe(bea, e.num.ID, `2`, `1`, ""); out.Conflict || out.Rejected || string(out.Record.Data[e.num.ID]) != `2` {
+		t.Fatalf("celda distinta: %+v", out)
+	}
+	if out := escribe(bea, e.txt.ID, `"de bea"`, `"uno"`, ""); out.Conflict || out.Rejected {
+		t.Fatalf("quien veía lo que hay: %+v", out)
+	}
+	antes, habia := escribe(bea, e.txt.ID, `"de bea"`, `"de bea"`, "").Record, trazas()
+	op := uuid.NewString()
+	out := escribe(ana, e.txt.ID, `"de ana"`, `"uno"`, op)
+	if !out.Conflict || !out.Rejected || out.Replayed || string(out.Record.Data[e.txt.ID]) != `"de bea"` || out.Record.Rev != antes.Rev || trazas() != habia {
+		t.Fatalf("la celda que ya es otra se ha escrito: %+v (%d trazas de %d)", out, trazas(), habia)
+	}
+	// Repetir la rechazada no cuenta como hecha; y escribir lo que ya hay no choca.
+	if out := escribe(ana, e.txt.ID, `"de ana"`, `"uno"`, op); !out.Rejected || out.Replayed {
+		t.Errorf("la repetición de una rechazada: %+v", out)
+	}
+	if out := escribe(ana, e.txt.ID, `"de bea"`, `"uno"`, ""); out.Conflict || out.Rejected {
+		t.Errorf("escribir lo que ya hay: %+v", out)
+	}
+	// Con lo que se le ha enseñado delante, quedarse con lo suyo lo escribe.
+	if out := escribe(ana, e.txt.ID, `"de ana"`, `"de bea"`, uuid.NewString()); out.Rejected || string(out.Record.Data[e.txt.ID]) != `"de ana"` {
+		t.Errorf("elegir lo mío: %+v", out)
+	}
+	// A la vez: de dos que veían lo mismo, una escribe y a la otra se le dice.
+	var rechazadas atomic.Int32
+	var wg sync.WaitGroup
+	for _, a := range []domain.Actor{ana, bea} {
+		wg.Go(func() {
+			out, err := e.s.EscribirCelda(e.ctx, a, r.ID, Celda{FieldID: e.txt.ID, Value: jsonDe("a la vez " + a.Sub), Expected: json.RawMessage(`"de ana"`), SoloSiIgual: true})
+			if err != nil {
+				t.Errorf("a la vez: %v", err)
+			}
+			if out.Rejected {
+				rechazadas.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := rechazadas.Load(); n != 1 {
+		t.Errorf("a la vez se rechazaron %d de 2", n)
+	}
+	// Sin decir qué se veía no hay con qué comparar.
+	_, err := e.s.EscribirCelda(e.ctx, ana, r.ID, Celda{FieldID: e.txt.ID, Value: json.RawMessage(`"x"`), SoloSiIgual: true})
+	esperar(t, err, domain.ErrInvalido, "sin el valor que se veía")
+}
+
 func TestEscribirCeldaDeEnlace(t *testing.T) {
 	e := nuevo(t)
 	pedidos, _ := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
@@ -344,6 +414,12 @@ func TestEscribirCeldaDeEnlace(t *testing.T) {
 	e.ok(err)
 	if !out.Conflict || !slices.Equal(out.Record.Links[cli.ID], []string{c2.ID}) {
 		t.Errorf("enlace con conflicto: %+v", out)
+	}
+	// Si lo pide, no lo pisa: el enlace que hay se queda y se le contesta.
+	out, err = e.s.EscribirCelda(e.ctx, ana, p.ID, Celda{FieldID: cli.ID, Links: []string{c1.ID}, Expected: json.RawMessage(`[]`), SoloSiIgual: true})
+	e.ok(err)
+	if !out.Rejected || !out.Conflict || !slices.Equal(out.Record.Links[cli.ID], []string{c2.ID}) {
+		t.Errorf("enlace que ya es otro: %+v", out)
 	}
 	// Un enlace a un registro de OTRA tabla, o que no existe, no entra.
 	_, err = e.s.EscribirCelda(e.ctx, ana, p.ID, Celda{FieldID: cli.ID, Links: []string{p.ID}})

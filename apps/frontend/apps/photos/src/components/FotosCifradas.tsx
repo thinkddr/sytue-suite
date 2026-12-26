@@ -10,29 +10,32 @@
  *   reconstruye las entradas que falten y descifra las miniaturas en memoria.
  * - Las fotos cifradas entran en la línea de tiempo por fecha (`MiniaturaCifrada`),
  *   en favoritas, en la búsqueda (en el navegador) y en sus álbumes cifrados; se
- *   abren descifradas en memoria (`VisorCifrado`) y se editan guardando una versión
- *   nueva cifrada (`EditorCifrado`). Todo se escribe SOLO en la bóveda.
+ *   abren descifradas en memoria (`VisorCifrado.tsx`) y se editan guardando una versión
+ *   nueva cifrada. Solas o varias a la vez, todo se escribe SOLO en la bóveda
+ *   (`useAccionesCifradas`).
  * - Lo que necesita al servidor (Sytue AI, parecidas, cerca, recuerdos) no las
  *   incluye, y se dice (`gallery.encrypted.note`), no se calla.
  */
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import {
   Button,
+  DURACION_DESHACER,
   EmptyState,
   Icon,
-  IconButton,
-  Modal,
   Spinner,
   cx,
+  enTandas,
+  useConfirm,
+  useLongPress,
   usePrompt,
   useToast,
   withBase,
 } from '@sytue/ui';
 import { rutaDeLogin } from '@sytue/auth/client';
-import { formatDateTime, translate, type Locale } from '@sytue/i18n';
+import { translate, type Locale } from '@sytue/i18n';
 import { bridgeHandoffKey } from '@sytue/offline/vault';
-import { avisoDeFallo } from '@sytue/shell/vault';
+import { FranjaDelDiarioDeDrive, avisoDeFallo, textosDelDiario } from '@sytue/shell/vault';
 import {
   abrirDriveCifrado,
   AperturaDriveCifrado,
@@ -50,10 +53,12 @@ import {
   type FotoDeGaleria,
   type IndiceCifrado,
 } from '../client/galeriaCifrada.js';
-import { aplicarColorCPU, aplicarGeometria } from '../editor/motor.js';
-import { recetaVacia, type Paso, type Receta } from '../editor/receta.js';
+import { TOPE_DESCARGA } from '../lib/descargaEnLote.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { useT } from '../i18n/index.js';
+import { apuntado, apuntar } from '../lib/personal.js';
+import { MarcaDeSeleccion } from './MarcaDeSeleccion.js';
+import { descargarBlob } from './Visor.js';
 
 const DEPS_DRIVE_CIFRADO = {
   enBoveda: (actor: string, tenant: string | undefined, signal: AbortSignal) =>
@@ -63,8 +68,6 @@ const DEPS_DRIVE_CIFRADO = {
 
 /** Cuántas entradas que faltan se reconstruyen por apertura (cada una descifra el original). */
 const RECONSTRUIR_POR_VEZ = 30;
-/** Lado del lienzo de la vista previa del editor; guardar usa la foto entera. */
-const LADO_PREVIA = 1600;
 
 /**
  * El Drive de la bóveda de la persona para la galería: si está en la bóveda (sin
@@ -133,6 +136,8 @@ function conEntrada(foto: FotoDeGaleria, entrada: EntradaFoto): FotoDeGaleria {
   };
 }
 
+const claveDeMiniatura = (f: FotoDeGaleria): string => `${f.id}:${f.entrada.miniatura}`;
+
 /**
  * Las miniaturas que se piden, descifradas de una en una y sin repetir. Vive fuera
  * de los hooks para no mutar refs; una por galería abierta.
@@ -147,9 +152,17 @@ class ColaMiniaturas {
     private readonly alCambiar: (urls: Record<string, string>) => void,
   ) {}
 
+  /** Olvida las de fotos que ya no están en el índice; si alguna vuelve, se pide otra vez. */
+  conservar(fotos: readonly FotoDeGaleria[]): void {
+    const vivas = new Set(fotos.map(claveDeMiniatura));
+    for (const clave of this.pedidas) if (!vivas.has(clave)) this.pedidas.delete(clave);
+    this.miniaturas.conservar(vivas);
+    this.alCambiar(this.miniaturas.todas());
+  }
+
   pedir(fotos: readonly FotoDeGaleria[]): void {
     for (const f of fotos) {
-      const clave = `${f.id}:${f.entrada.miniatura}`;
+      const clave = claveDeMiniatura(f);
       if (this.pedidas.has(clave)) continue;
       this.pedidas.add(clave);
       this.cola.push(f);
@@ -170,7 +183,7 @@ class ColaMiniaturas {
             ? await this.galeria.original(f)
             : null;
         if (blob) {
-          this.miniaturas.poner(`${f.id}:${f.entrada.miniatura}`, blob);
+          this.miniaturas.poner(claveDeMiniatura(f), blob);
           this.alCambiar(this.miniaturas.todas());
         }
       } catch {
@@ -196,6 +209,10 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const miniaturas = useMemo(() => new MiniaturasCifradas(drive?.signal), [drive]);
   useEffect(() => () => miniaturas.soltar(), [miniaturas]);
+  const cola = useMemo(
+    () => (galeria ? new ColaMiniaturas(galeria, miniaturas, setUrls) : null),
+    [galeria, miniaturas],
+  );
 
   useEffect(() => {
     if (!galeria) {
@@ -214,6 +231,7 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
       }
       if (!vivo) return;
       setIndice(leido);
+      cola?.conservar(leido.fotos);
       // Lo que falta o es de otro contenido se rehace desde el original: nunca se
       // pierde nada, solo se completa el índice.
       const pendientes = leido.fotos
@@ -237,12 +255,8 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
     return () => {
       vivo = false;
     };
-  }, [galeria, cifrado.version]);
+  }, [galeria, cola, cifrado.version]);
 
-  const cola = useMemo(
-    () => (galeria ? new ColaMiniaturas(galeria, miniaturas, setUrls) : null),
-    [galeria, miniaturas],
-  );
   const pedir = useCallback((fotos: readonly FotoDeGaleria[]) => cola?.pedir(fotos), [cola]);
 
   return {
@@ -251,7 +265,7 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
     indice,
     fallo,
     /** La URL en memoria de la miniatura de una foto, si ya se descifró. */
-    url: (f: FotoDeGaleria) => urls[`${f.id}:${f.entrada.miniatura}`],
+    url: (f: FotoDeGaleria) => urls[claveDeMiniatura(f)],
     pedir,
     cambiar: useCallback((foto: FotoDeGaleria, entrada: EntradaFoto) => {
       setIndice((i) =>
@@ -260,8 +274,28 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
           : i,
       );
     }, []),
-    anyadirAlbum: useCallback((album: AlbumCifrado) => {
-      setIndice((i) => (i ? { ...i, albumes: [...i.albumes, album] } : i));
+    /** Pone un álbum en la lista, o lo cambia si ya estaba. */
+    ponerAlbum: useCallback((album: AlbumCifrado) => {
+      setIndice((i) =>
+        i ? { ...i, albumes: [...i.albumes.filter((a) => a.id !== album.id), album] } : i,
+      );
+    }, []),
+    quitarAlbum: useCallback((id: string) => {
+      setIndice((i) => (i ? { ...i, albumes: i.albumes.filter((a) => a.id !== id) } : i));
+    }, []),
+    /** Las que han ido a la papelera dejan de verse ya, sin releer el índice. */
+    quitar: useCallback((ids: ReadonlySet<string>) => {
+      setIndice((i) => (i ? { ...i, fotos: i.fotos.filter((f) => !ids.has(f.id)) } : i));
+    }, []),
+    /** Las que han vuelto de la papelera, a su sitio por fecha. */
+    reponer: useCallback((fotos: readonly FotoDeGaleria[]) => {
+      setIndice((i) => {
+        if (!i) return i;
+        const estan = new Set(i.fotos.map((f) => f.id));
+        const todas = [...i.fotos, ...fotos.filter((f) => !estan.has(f.id))];
+        todas.sort((a, b) => Date.parse(b.entrada.tomada) - Date.parse(a.entrada.tomada));
+        return { ...i, fotos: todas };
+      });
     }, []),
   };
 }
@@ -328,14 +362,20 @@ export function MotivoDeDriveCifrado({
  */
 export function FotosCifradas({
   locale,
+  persona,
   cifrado,
   viva,
 }: {
   locale: Locale;
+  /** De quién es el «Entendido» de la nota. */
+  persona: string;
   cifrado: DriveCifradoVivo;
   viva: GaleriaCifradaViva;
 }): JSX.Element | null {
   const t = useT(locale);
+  // Leída una vez, «Entendido» la quita de aquí para siempre en este dispositivo: sigue en
+  // la ficha de cada foto cifrada.
+  const [conNota, setConNota] = useState(() => apuntado('nota-cifradas', persona) !== '1');
   const { enBoveda, estado, abrir } = cifrado;
   if (!enBoveda && estado.fase === 'cerrado') return null;
   return (
@@ -347,7 +387,23 @@ export function FotosCifradas({
         <Icon name="lock" size={16} />
         <h2 class="text-sm font-semibold">{t('gallery.encrypted.title')}</h2>
       </header>
-      <p class="text-text-muted mt-1 text-xs">{t('gallery.encrypted.note')}</p>
+      {conNota ? (
+        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p class="text-text-muted min-w-0 flex-1 basis-64 text-xs">
+            {t('gallery.encrypted.note')}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              apuntar('nota-cifradas', persona, '1');
+              setConNota(false);
+            }}
+          >
+            {t('gallery.encrypted.hideNote')}
+          </Button>
+        </div>
+      ) : null}
       {/* `cerrado` con el Drive en la bóveda es el instante antes de que se abra solo
           (`useDriveCifrado`): ya se está abriendo, no hay nada que pulsar. */}
       {estado.fase === 'abriendo' ||
@@ -371,6 +427,15 @@ export function FotosCifradas({
       {viva.indice && viva.indice.fotos.length === 0 ? (
         <EmptyState compact class="mt-2" title={t('gallery.encrypted.empty')} />
       ) : null}
+      {/* Abrir el Drive de la bóveda reanuda su diario en este dispositivo: lo que dejó
+          sin subir (de aquí, de Drive o de la ofimática) se dice como en Drive, con
+          «Reintentar» y «Ocultar». Antes se reanudaba en silencio. */}
+      <FranjaDelDiarioDeDrive
+        diario={estado.fase === 'abierto' ? estado.drive.diario : null}
+        textos={textosDelDiario(locale)}
+        alReanudar={cifrado.tocar}
+        class="mt-2"
+      />
     </section>
   );
 }
@@ -380,36 +445,53 @@ export function MiniaturaCifrada({
   foto,
   url,
   locale,
-  seleccionando = false,
+  seleccionada,
+  onToggle,
+  onMantener,
   onOpen,
   onFavorite,
 }: {
   foto: FotoDeGaleria;
   url: string | undefined;
   locale: Locale;
-  seleccionando?: boolean;
+  /** En modo selección, marca y desmarca en vez de abrir (ver `Miniatura`). */
+  seleccionada?: boolean;
+  onToggle?: (mayus: boolean) => void;
+  onMantener?: (() => void) | undefined;
   onOpen: () => void;
   onFavorite?: (() => void) | undefined;
 }): JSX.Element {
   const t = useT(locale);
   const nombre = foto.entrada.nombre || foto.nombre;
   const favorita = foto.entrada.favorita;
+  const seleccionando = onToggle !== undefined;
+  const mantener = useLongPress<undefined>(seleccionando ? undefined : onMantener);
   return (
     <li
       style={estiloDeTesela({ width: foto.entrada.ancho, height: foto.entrada.alto })}
-      class="group bg-bg-subtle relative rounded-sm"
+      class={cx('group bg-bg-subtle relative rounded-sm', seleccionada && 'ring-primary ring-2')}
       data-cifrada=""
     >
       <button
         type="button"
-        data-foto-tesela=""
-        class="sytue-focus-ring-inset block h-full w-full scroll-mt-24 overflow-hidden rounded-sm disabled:cursor-not-allowed disabled:opacity-60"
-        // En el modo selección no se marcan: las acciones en lote son del servidor.
-        disabled={seleccionando}
-        title={seleccionando ? t('gallery.encrypted.notSelectable') : nombre}
-        aria-label={t('gallery.encrypted.open', { name: nombre })}
-        aria-haspopup="dialog"
-        onClick={onOpen}
+        data-foto-tesela={foto.id}
+        class="sytue-focus-ring-inset block h-full w-full scroll-mt-24 overflow-hidden rounded-sm"
+        title={nombre}
+        aria-label={
+          seleccionando
+            ? t('gallery.selectTile', { name: nombre })
+            : t('gallery.encrypted.open', { name: nombre })
+        }
+        {...(seleccionando
+          ? { 'aria-pressed': seleccionada === true }
+          : { 'aria-haspopup': 'dialog' as const })}
+        onClick={(e) => (onToggle ? onToggle(e.shiftKey) : onOpen())}
+        onMouseDown={(e) => {
+          if (seleccionando && e.shiftKey) e.preventDefault();
+        }}
+        onPointerDown={(e) => mantener.iniciar(e, undefined)}
+        onClickCapture={mantener.onClickCapture}
+        onContextMenuCapture={mantener.onContextMenuCapture}
       >
         {url ? (
           <img
@@ -417,7 +499,7 @@ export function MiniaturaCifrada({
             alt={nombre}
             loading="lazy"
             decoding="async"
-            class="h-full w-full object-cover"
+            class={cx('h-full w-full object-cover', seleccionada && 'opacity-70')}
           />
         ) : (
           <span class="text-text-muted absolute inset-0 flex items-center justify-center">
@@ -425,6 +507,7 @@ export function MiniaturaCifrada({
           </span>
         )}
       </button>
+      {seleccionando ? <MarcaDeSeleccion puesta={seleccionada === true} /> : null}
       <span
         class="pointer-events-none absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white"
         title={t('gallery.encrypted.badge')}
@@ -455,412 +538,177 @@ export function MiniaturaCifrada({
 }
 
 /**
- * Marca o desmarca favorita una foto cifrada, solo en la bóveda, y avisa si falla.
- * Lo comparten la línea de tiempo, el visor y los álbumes cifrados.
+ * Lo que se hace con las fotos cifradas, una o varias, solo en la bóveda. Lo comparten la
+ * línea de tiempo, el visor y los álbumes cifrados. Lo que cambia varias dice cuáles no
+ * salieron, para dejarlas marcadas: cada cambio relee la entrada y pone un valor, así que
+ * repetirlo no hace nada dos veces. Quien lo usa pinta `dialogo`.
  */
 export function useAccionesCifradas(viva: GaleriaCifradaViva, locale: Locale) {
   const t = useT(locale);
   const toast = useToast();
+  const { confirmar, dialogo: dialogoConfirmar } = useConfirm();
+  const { preguntar, dialogo: dialogoPreguntar } = usePrompt();
   // Favorita y álbumes escriben en la bóveda, y una fusión de la organización no lo
   // deja hasta que acabe: eso se dice como la puerta, sin rojo (`avisoDeFallo`).
-  const fallo = useCallback(
-    (error: unknown) =>
-      toast.notify(
-        avisoDeFallo(error, locale, {
-          tone: 'danger',
-          title: t('gallery.encrypted.actionFailed'),
-        }),
-      ),
-    [toast, t, locale],
-  );
-  return {
-    favorita: async (foto: FotoDeGaleria, valor: boolean) => {
-      if (!viva.galeria) return;
-      try {
-        viva.cambiar(foto, await viva.galeria.marcarFavorita(foto, valor));
-      } catch (error) {
-        fallo(error);
-      }
-    },
-    album: async (foto: FotoDeGaleria, album: string, dentro: boolean) => {
-      if (!viva.galeria) return;
-      try {
-        viva.cambiar(foto, await viva.galeria.ponerEnAlbum(foto, album, dentro));
-      } catch (error) {
-        fallo(error);
-      }
-    },
-    crearAlbum: async (titulo: string): Promise<AlbumCifrado | null> => {
-      if (!viva.galeria) return null;
-      try {
-        const album = await viva.galeria.crearAlbum(titulo);
-        viva.anyadirAlbum(album);
-        return album;
-      } catch (error) {
-        fallo(error);
-        return null;
-      }
-    },
+  const fallo = (error: unknown) =>
+    toast.notify(
+      avisoDeFallo(error, locale, {
+        tone: 'danger',
+        title: t('gallery.encrypted.actionFailed'),
+      }),
+    );
+  /** Cambia la entrada de cada foto, unas pocas a la vez, y devuelve las que no salieron. */
+  const enLote = async (
+    fotos: readonly FotoDeGaleria[],
+    hacer: (g: GaleriaCifrada, f: FotoDeGaleria) => Promise<EntradaFoto>,
+  ): Promise<string[]> => {
+    const g = viva.galeria;
+    if (!g) return fotos.map((f) => f.id);
+    const { fallidos, errores } = await enTandas(fotos, async (f) =>
+      viva.cambiar(f, await hacer(g, f)),
+    );
+    if (errores.length > 0) fallo(errores[0]);
+    return fallidos.map((f) => f.id);
   };
-}
-
-/** El visor de una foto cifrada: descifrada en memoria, con favorita, álbumes y edición. */
-export function VisorCifrado({
-  locale,
-  viva,
-  fotos,
-  inicial,
-  alCerrar,
-}: {
-  locale: Locale;
-  viva: GaleriaCifradaViva;
-  /** Las fotos por las que se pasa con anterior/siguiente. */
-  fotos: readonly FotoDeGaleria[];
-  inicial: string;
-  alCerrar: () => void;
-}): JSX.Element | null {
-  const t = useT(locale);
-  const toast = useToast();
-  const acciones = useAccionesCifradas(viva, locale);
-  const { preguntar, dialogo } = usePrompt();
-  const [id, setId] = useState(inicial);
-  const [original, setOriginal] = useState<{ id: string; blob: Blob; url: string } | null>(null);
-  const [editando, setEditando] = useState(false);
-  const posicion = fotos.findIndex((f) => f.id === id);
-  // La foto viva del índice (favorita y álbumes al día), no la que se abrió.
-  const foto = viva.indice?.fotos.find((f) => f.id === id) ?? fotos[posicion];
-
-  useEffect(() => {
-    if (!foto || !viva.galeria || foto.bytes > MAXIMO_A_LA_VISTA) return;
-    let vivo = true;
-    let url = '';
-    viva.galeria.original(foto).then(
-      (blob) => {
-        if (!vivo) return;
-        url = URL.createObjectURL(blob);
-        setOriginal({ id: foto.id, blob, url });
-      },
-      () => {},
-    );
-    return () => {
-      vivo = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-    // Por id y versión del contenido: favorita o álbumes no vuelven a descifrar.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [foto?.id, foto?.entrada.suma, viva.galeria]);
-
-  if (!foto) return null;
-  const nombre = foto.entrada.nombre || foto.nombre;
-  const vista = original?.id === foto.id ? original.url : viva.url(foto);
-  const ir = (paso: number) => {
-    const otra = fotos[posicion + paso];
-    if (otra) setId(otra.id);
-  };
-  const albumes = viva.indice?.albumes ?? [];
-
-  if (editando && original?.id === foto.id && viva.galeria) {
-    const galeria = viva.galeria;
-    return (
-      <EditorCifrado
-        locale={locale}
-        nombre={nombre}
-        original={original.blob}
-        alCancelar={() => setEditando(false)}
-        alGuardar={async (editada) => {
-          try {
-            viva.cambiar(foto, await galeria.guardarEdicion(foto, editada));
-            setOriginal(null);
-            setEditando(false);
-            toast.notify({ tone: 'success', title: t('gallery.encrypted.saved') });
-          } catch (error) {
-            // El editor sigue abierto con la edición: con una fusión en curso se
-            // guarda cuando acabe, y se dice como la puerta.
-            toast.notify(
-              avisoDeFallo(error, locale, { tone: 'danger', title: t('editor.saveFailed') }),
-            );
-          }
-        }}
-      />
-    );
-  }
-
-  return (
-    <Modal open onClose={alCerrar} title={nombre} size="xl">
-      <div class="flex flex-col gap-3">
-        <div class="relative flex min-h-48 items-center justify-center">
-          {vista ? (
-            <img src={vista} alt={nombre} class="mx-auto max-h-[65dvh] object-contain" />
-          ) : (
-            <p class="text-text-muted flex items-center gap-2 text-sm" role="status">
-              <Icon name="lock" size={16} />
-              {t('gallery.encrypted.opening')}
-            </p>
-          )}
-        </div>
-        <p class="text-text-muted text-xs">
-          {formatDateTime(locale, new Date(foto.entrada.tomada))}
-          {foto.entrada.exif ? '' : ` · ${t('gallery.noExifDate')}`}
-        </p>
-        <div class="flex flex-wrap items-center gap-2">
-          <IconButton label={t('viewer.prev')} disabled={posicion <= 0} onClick={() => ir(-1)}>
-            <Icon name="chevronLeft" />
-          </IconButton>
-          <IconButton
-            label={t('viewer.next')}
-            disabled={posicion < 0 || posicion >= fotos.length - 1}
-            onClick={() => ir(1)}
-          >
-            <Icon name="chevronRight" />
-          </IconButton>
-          <Button
-            variant="ghost"
-            size="sm"
-            leadingIcon={
-              <Icon name="corazon" {...(foto.entrada.favorita ? { fill: 'currentColor' } : {})} />
-            }
-            aria-pressed={foto.entrada.favorita}
-            onClick={() => void acciones.favorita(foto, !foto.entrada.favorita)}
-          >
-            {t(foto.entrada.favorita ? 'gallery.unfavorite' : 'gallery.favorite')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            leadingIcon={<Icon name="pen" />}
-            disabled={original?.id !== foto.id}
-            onClick={() => setEditando(true)}
-          >
-            {t('viewer.edit')}
-          </Button>
-          {vista && original?.id === foto.id ? (
-            <a
-              class="text-primary-text inline-flex items-center gap-1 text-sm"
-              href={original.url}
-              download={nombre}
-            >
-              <Icon name="download" size={16} />
-              {t('viewer.download')}
-            </a>
-          ) : null}
-        </div>
-        <fieldset class="flex flex-wrap items-center gap-2">
-          <legend class="mb-1 text-xs font-semibold">{t('gallery.encrypted.albums')}</legend>
-          {albumes.map((a) => {
-            const dentro = foto.entrada.albumes.includes(a.id);
-            return (
-              <Button
-                key={a.id}
-                size="xs"
-                variant={dentro ? 'secondary' : 'ghost'}
-                aria-pressed={dentro}
-                leadingIcon={<Icon name={dentro ? 'check' : 'album'} size={14} />}
-                onClick={() => void acciones.album(foto, a.id, !dentro)}
-              >
-                {a.titulo}
-              </Button>
-            );
-          })}
-          <Button
-            size="xs"
-            variant="ghost"
-            leadingIcon={<Icon name="plus" size={14} />}
-            onClick={() =>
-              void preguntar({
-                titulo: t('gallery.encrypted.newAlbum'),
-                mensaje: t('albums.title'),
-                confirmLabel: t('gallery.newAlbumCreate'),
-              }).then(async (titulo) => {
-                if (!titulo?.trim()) return;
-                const album = await acciones.crearAlbum(titulo);
-                if (album) await acciones.album(foto, album.id, true);
-              })
-            }
-          >
-            {t('gallery.encrypted.newAlbum')}
-          </Button>
-        </fieldset>
-        <p class="text-text-muted flex items-start gap-1 text-xs">
-          <Icon name="lock" size={12} />
-          {t('gallery.encrypted.note')}
-        </p>
-      </div>
-      {dialogo}
-    </Modal>
-  );
-}
-
-/** El valor vigente de un deslizador: el último paso de su tipo, o 0. */
-function valorDe(r: Receta, tipo: Paso['tipo']): number {
-  for (let i = r.pasos.length - 1; i >= 0; i--)
-    if (r.pasos[i]!.tipo === tipo) return r.pasos[i]!.params?.valor ?? 0;
-  return 0;
-}
-
-const DESLIZADORES = [
-  ['exposicion', 'editor.exposure', -5, 5],
-  ['contraste', 'editor.contrast', -1, 1],
-  ['saturacion', 'editor.saturation', -1, 1],
-  ['temperatura', 'editor.temperature', -1, 1],
-] as const;
-
-/** Pinta la receta sobre una imagen: geometría y luego color, con el motor del editor. */
-export function pintarReceta(bm: ImageBitmap, receta: Receta, lado = Infinity): HTMLCanvasElement {
-  const escala = Math.min(1, lado / Math.max(bm.width, bm.height));
-  const fuente = aplicarGeometria(
-    bm,
-    Math.max(1, Math.round(bm.width * escala)),
-    Math.max(1, Math.round(bm.height * escala)),
-    receta,
-  );
-  const ctx = fuente.getContext('2d')!;
-  const img = ctx.getImageData(0, 0, fuente.width, fuente.height);
-  aplicarColorCPU(img, receta);
-  ctx.putImageData(img, 0, 0);
-  return fuente;
-}
-
-/**
- * El editor de una foto cifrada: giro, espejo y los cuatro ajustes del editor, todo
- * en el navegador. Guardar pinta la foto entera y la sube como versión nueva del
- * mismo fichero (el original sigue en el historial de versiones de Drive).
- */
-export function EditorCifrado({
-  locale,
-  nombre,
-  original,
-  alGuardar,
-  alCancelar,
-}: {
-  locale: Locale;
-  nombre: string;
-  original: Blob;
-  alGuardar: (editada: Blob) => Promise<void>;
-  alCancelar: () => void;
-}): JSX.Element {
-  const t = useT(locale);
-  const [receta, setReceta] = useState<Receta>(recetaVacia());
-  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const contenedor = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let vivo = true;
-    let bm: ImageBitmap | null = null;
-    void createImageBitmap(original, { imageOrientation: 'from-image' }).then(
-      (b) => {
-        bm = b;
-        if (vivo) setBitmap(b);
-        else b.close();
-      },
-      () => {},
-    );
-    return () => {
-      vivo = false;
-      bm?.close();
-    };
-  }, [original]);
-
-  useEffect(() => {
-    const caja = contenedor.current;
-    if (!bitmap || !caja) return;
-    const lienzo = pintarReceta(bitmap, receta, LADO_PREVIA);
-    lienzo.className = 'mx-auto max-h-[55dvh] max-w-full';
-    lienzo.setAttribute('role', 'img');
-    lienzo.setAttribute('aria-label', nombre);
-    caja.replaceChildren(lienzo);
-  }, [bitmap, receta, nombre]);
-
-  const anyadir = (p: Paso) => setReceta((r) => ({ ...r, pasos: [...r.pasos, p] }));
-  const poner = (tipo: Paso['tipo'], valor: number) =>
-    setReceta((r) => {
-      const pasos = r.pasos.filter((p) => p.tipo !== tipo);
-      if (valor !== 0) pasos.push({ tipo, params: { valor } });
-      return { ...r, pasos };
-    });
-
-  const guardar = async () => {
-    if (!bitmap) return;
-    setGuardando(true);
+  /** Hace una cosa con el álbum y dice si salió. */
+  const conAlbum = async <R,>(hacer: (g: GaleriaCifrada) => Promise<R>): Promise<R | null> => {
+    if (!viva.galeria) return null;
     try {
-      const lienzo = pintarReceta(bitmap, receta);
-      const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.92));
-      if (blob) await alGuardar(blob);
-    } finally {
-      setGuardando(false);
+      return await hacer(viva.galeria);
+    } catch (error) {
+      fallo(error);
+      return null;
     }
   };
-
-  return (
-    <Modal
-      open
-      onClose={alCancelar}
-      title={nombre}
-      size="xl"
-      footer={
-        <>
-          <Button variant="secondary" onClick={alCancelar}>
-            {t('viewer.close')}
-          </Button>
-          <Button
-            variant="primary"
-            leadingIcon={<Icon name="save" />}
-            disabled={!bitmap || guardando || receta.pasos.length === 0}
-            onClick={() => void guardar()}
-          >
-            {t('gallery.encrypted.saveVersion')}
-          </Button>
-        </>
+  const devolver = async (fotos: readonly FotoDeGaleria[]) => {
+    const g = viva.galeria;
+    if (!g) return;
+    const { hechos, fallidos } = await enTandas(fotos, (f) => g.devolver(f));
+    viva.reponer(hechos);
+    if (fallidos.length > 0)
+      toast.notify({
+        tone: 'danger',
+        title: t('gallery.restoreFailed', { count: fallidos.length }),
+      });
+    else toast.notify({ tone: 'success', title: t('gallery.restored', { count: hechos.length }) });
+  };
+  return {
+    favorita: (fotos: readonly FotoDeGaleria[], valor: boolean) =>
+      enLote(fotos, (g, f) => g.marcarFavorita(f, valor)),
+    album: (fotos: readonly FotoDeGaleria[], album: string, dentro: boolean) =>
+      enLote(fotos, (g, f) => g.ponerEnAlbum(f, album, dentro)),
+    /** Pregunta el nombre y crea el álbum. `container`: ver `Modal`. */
+    crearAlbum: async (container?: Element | null): Promise<AlbumCifrado | null> => {
+      const titulo = await preguntar({
+        titulo: t('gallery.encrypted.newAlbum'),
+        mensaje: t('albums.title'),
+        confirmLabel: t('gallery.newAlbumCreate'),
+        container,
+      });
+      if (!titulo?.trim()) return null;
+      const album = await conAlbum((g) => g.crearAlbum(titulo));
+      if (album) viva.ponerAlbum(album);
+      return album;
+    },
+    renombrarAlbum: async (album: AlbumCifrado): Promise<void> => {
+      const titulo = await preguntar({
+        titulo: t('album.rename'),
+        mensaje: t('album.renamePrompt'),
+        valor: album.titulo,
+      });
+      if (!titulo?.trim() || titulo.trim() === album.titulo) return;
+      const nuevo = await conAlbum((g) => g.renombrarAlbum(album.id, titulo));
+      if (!nuevo) return;
+      viva.ponerAlbum(nuevo);
+      toast.notify({ tone: 'success', title: t('album.renamed') });
+    },
+    /** Borra el álbum, nunca sus fotos: se dice al preguntar, y se puede deshacer. */
+    borrarAlbum: async (album: AlbumCifrado): Promise<boolean> => {
+      const si = await confirmar({
+        mensaje: t('albums.deleteConfirm'),
+        confirmLabel: t('albums.delete'),
+        tone: 'danger',
+      });
+      if (!si) return false;
+      const hecho = await conAlbum((g) => g.borrarAlbum(album.id).then(() => true));
+      if (!hecho) return false;
+      viva.quitarAlbum(album.id);
+      toast.notify({
+        tone: 'success',
+        title: t('gallery.encrypted.albumDeleted', { title: album.titulo }),
+        duration: DURACION_DESHACER,
+        action: {
+          label: t('gallery.undo'),
+          onClick: () =>
+            void conAlbum((g) => g.escribirAlbum(album)).then((a) => {
+              if (a) viva.ponerAlbum(a);
+            }),
+        },
+      });
+      return true;
+    },
+    /**
+     * A la papelera de DRIVE, de donde se recuperan. Pregunta siempre, y además se deshace:
+     * una foto cifrada solo se puede volver a ver desde un dispositivo con la bóveda
+     * abierta. Devuelve las que no se pudieron, o `null` si se dijo que no.
+     */
+    tirar: async (
+      fotos: readonly FotoDeGaleria[],
+      container?: Element | null,
+    ): Promise<string[] | null> => {
+      const g = viva.galeria;
+      if (!g || fotos.length === 0) return null;
+      const si = await confirmar({
+        mensaje: t('gallery.encrypted.trashConfirm', { count: fotos.length }),
+        confirmLabel: t('viewer.delete'),
+        tone: 'danger',
+        container,
+      });
+      if (!si) return null;
+      const { hechos, fallidos, errores } = await enTandas(fotos, (f) => g.tirar(f));
+      if (hechos.length > 0) {
+        viva.quitar(new Set(hechos.map((f) => f.id)));
+        toast.notify({
+          tone: 'success',
+          title: t('gallery.encrypted.trashed', { count: hechos.length }),
+          duration: DURACION_DESHACER,
+          action: { label: t('gallery.undo'), onClick: () => void devolver(hechos) },
+        });
       }
-    >
-      <div class="flex flex-col gap-3">
-        <div ref={contenedor} class="flex min-h-48 items-center justify-center">
-          {bitmap ? null : <Spinner />}
-        </div>
-        <div class="flex flex-wrap gap-1">
-          <IconButton
-            label={t('editor.rotate')}
-            onClick={() => anyadir({ tipo: 'giro', params: { grados: 90 } })}
-          >
-            <Icon name="rotate" />
-          </IconButton>
-          <IconButton
-            label={t('editor.flipH')}
-            onClick={() => anyadir({ tipo: 'espejo', eje: 'h' })}
-          >
-            <Icon name="flipH" />
-          </IconButton>
-          <IconButton
-            label={t('editor.flipV')}
-            onClick={() => anyadir({ tipo: 'espejo', eje: 'v' })}
-          >
-            <Icon name="flipV" />
-          </IconButton>
-          <IconButton
-            label={t('editor.undo')}
-            disabled={receta.pasos.length === 0}
-            onClick={() => setReceta((r) => ({ ...r, pasos: r.pasos.slice(0, -1) }))}
-          >
-            <Icon name="undo" />
-          </IconButton>
-        </div>
-        <div class="grid gap-2 sm:grid-cols-2">
-          {DESLIZADORES.map(([tipo, clave, min, max]) => (
-            <label key={tipo} class="flex flex-col gap-1 text-xs">
-              {t(clave)}
-              <input
-                type="range"
-                min={min}
-                max={max}
-                step={(max - min) / 100}
-                value={valorDe(receta, tipo)}
-                onInput={(e) => poner(tipo, Number((e.target as HTMLInputElement).value))}
-              />
-            </label>
-          ))}
-        </div>
-        <p class="text-text-muted text-xs">{t('gallery.encrypted.editHint')}</p>
-      </div>
-    </Modal>
-  );
+      if (fallidos.length > 0)
+        toast.notify(
+          avisoDeFallo(errores[0], locale, {
+            tone: 'danger',
+            title: t('gallery.trashFailed', { count: fallidos.length }),
+          }),
+        );
+      return fallidos.map((f) => f.id);
+    },
+    /**
+     * Descifra y descarga cada una. De una en una: cada original entra entero en memoria.
+     * Devuelve las que no salieron y las que quedan fuera del tope de una vez.
+     */
+    descargar: async (fotos: readonly FotoDeGaleria[]): Promise<string[]> => {
+      const g = viva.galeria;
+      if (!g) return fotos.map((f) => f.id);
+      const { fallidos, errores } = await enTandas(
+        fotos.slice(0, TOPE_DESCARGA),
+        async (f) => descargarBlob(await g.original(f), f.nombre),
+        1,
+      );
+      if (errores.length > 0)
+        toast.notify({
+          tone: 'danger',
+          title: t('gallery.encrypted.downloadFailed', { count: fallidos.length }),
+        });
+      return [...fallidos, ...fotos.slice(TOPE_DESCARGA)].map((f) => f.id);
+    },
+    dialogo: (
+      <>
+        {dialogoConfirmar}
+        {dialogoPreguntar}
+      </>
+    ),
+  };
 }
+export type AccionesCifradas = ReturnType<typeof useAccionesCifradas>;

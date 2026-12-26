@@ -55,6 +55,39 @@ func TestLaPreguntaEsUsePrompt(t *testing.T) {
 	}
 }
 
+// Lo que se elige se escribe en el campo, y lo escrito, si está, es lo elegido.
+func TestEnLaPreguntaSePuedeElegir(t *testing.T) {
+	w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
+	w.Resize(fyne.NewSize(1280, 800))
+	var aceptado string
+	d := PreguntaCon("¿Adónde?", "#b", "Cancelar", "Guardar", "", OpcionesPregunta{
+		PermitirVacio: true, Elegir: EleccionPregunta{"Los que hay", []string{"#a", "#b"}},
+	}, func(s string) { aceptado = s })
+	d.Mostrar(w.Canvas())
+	campo := w.Canvas().Focused().(*Entrada)
+	s := d.Cuerpo.(*fyne.Container).Objects[1].(*fyne.Container).Objects[1].(*Selector)
+	if s.Rotulo != "Los que hay" || s.Elegida != 2 {
+		t.Errorf("«%s» nace con %d", s.Rotulo, s.Elegida)
+	}
+	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
+	if campo.Texto() != "#a" {
+		t.Errorf("al elegir se escribe %q", campo.Texto())
+	}
+	campo.PonerTexto("https://example.org")
+	if s.Elegida != 0 {
+		t.Errorf("con otra cosa escrita sigue elegido %d", s.Elegida)
+	}
+	campo.PonerTexto("#b")
+	if s.Elegida != 2 {
+		t.Errorf("al escribir uno queda elegido %d", s.Elegida)
+	}
+	campo.PonerTexto("")
+	campo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	if aceptado != "" || w.Canvas().Overlays().Top() != nil {
+		t.Error("vacío también vale")
+	}
+}
+
 // TestLaPreguntaValidaLoEscrito es `validar` de usePrompt.tsx: lo que Validar rechaza se
 // dice bajo el campo con la línea de error de FieldGroup, el campo va en rojo y aceptar
 // se apaga (también Intro); al escribir algo que vale, el aviso se va y se acepta. Con

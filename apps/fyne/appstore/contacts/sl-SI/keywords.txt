@@ -1,1 +1,1 @@
-CardDAV,CSV,vCard,Stiki
+CardDAV,CSV,vCard,Osebe,skupine,imeniki

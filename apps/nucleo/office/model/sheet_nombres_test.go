@@ -159,7 +159,10 @@ func TestLasDescargasCalculanConNombres(t *testing.T) {
 	if err := json.Unmarshal([]byte(libroConNombres), &m); err != nil {
 		t.Fatal(err)
 	}
-	g := sheetGrids(&m)
+	g, err := sheetGrids(&m)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Ventas 2026: D1 = SUM(Total) = 545 y D2 = D1 × 0,21 (la Tasa del libro).
 	if d1, d2 := g[0].rows[0][3], g[0].rows[1][3]; d1 != "545" || d2 != "114.45" {
 		t.Errorf("Ventas 2026: D1=%q D2=%q, quiero 545 y 114.45", d1, d2)

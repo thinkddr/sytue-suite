@@ -5,12 +5,10 @@ package certipdf
 
 import (
 	"image/color"
-	"math"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -28,6 +26,8 @@ import (
 // componente de la suite, y la paridad manda sobre la reutilización.
 type Accion struct {
 	ui.Pulsable
+	// Elige: es la opción de un grupo, y pulsarlo solo enseña lo suyo.
+	Elige bool
 
 	Texto   string
 	Escalon tema.Escalon
@@ -42,8 +42,8 @@ type Accion struct {
 	// el fondo llega por debajo del borde (`background-clip: border-box`), así que se
 	// mezcla con el fondo del PROPIO botón y no con lo que hay detrás.
 	BordeAlfa float32
-	// Subrayado es `underline`.
-	Subrayado bool
+	// Subrayado es `underline`, y Tachado, `line-through`.
+	Subrayado, Tachado bool
 	// Ancho fija el ancho (`w-full`, `flex-1`); 0 es el del rótulo.
 	Ancho float32
 	// Envuelto reparte el rótulo en líneas centradas a lo que deje Ancho, como un
@@ -60,12 +60,15 @@ type Accion struct {
 	IconoEd  iconos.Ed
 	TamIcono float32
 	Hueco    float32
+	// Despliega pone detrás el galón de lo que abre un menú.
+	Despliega bool
 	// Opacidad es la de `disabled:opacity-*` cuando está Inerte. 0 vale 0,4, la de
 	// este producto.
 	Opacidad float32
 	// Sobre es el token de lo que hay DEBAJO del botón: donde un fondo transparente o
-	// translúcido se aplana. Vacío es `surface`, el de los paneles; en un diálogo es
-	// `surface-raised`, que en oscuro es otro color (#1a2c35 frente a #14232a).
+	// translúcido se aplana. Vacío es `surface`; el panel lateral es `menu-surface`
+	// (botonPanel) y un diálogo `surface-raised` (sobreElDialogo), que en oscuro son otro
+	// color: (36,41,43) frente a (29,34,36).
 	Sobre string
 }
 
@@ -83,6 +86,12 @@ func NuevaAccion(texto string, alPulsar func()) *Accion {
 }
 
 func (a *Accion) conIcono() bool { return a.Icono != iconos.Ninguno || a.IconoEd != iconos.EdNinguno }
+
+// galonAccion y huecoGalon son el `chevronDown` de 12 y su `gap-0.5`.
+const (
+	galonAccion = 12
+	huecoGalon  = 2
+)
 
 func (a *Accion) sobre() string {
 	if a.Sobre == "" {
@@ -111,13 +120,15 @@ func lineasAccion(a *Accion) []string {
 }
 
 // MedidaAccion es la ÚNICA cuenta: rótulo (e icono) más relleno, más el borde si lo
-// lleva, que en CSS va por fuera del relleno.
+// lleva, que en CSS va por fuera del relleno. Con el dedo, ningún botón baja de 44 × 44,
+// como con el `data-suelo-tactil` de la web.
 func MedidaAccion(a *Accion) fyne.Size {
 	b := bordeAccion(a)
 	alto := float32(len(lineasAccion(a)))*a.Escalon.Linea + 2*a.PY + 2*b
 	if a.Alto > 0 {
 		alto = a.Alto
 	}
+	alto = ui.SueloTactil(alto)
 	if a.Ancho > 0 {
 		return fyne.NewSize(a.Ancho, alto)
 	}
@@ -128,7 +139,10 @@ func MedidaAccion(a *Accion) fyne.Size {
 			ancho += a.Hueco
 		}
 	}
-	return fyne.NewSize(ancho+2*a.PX+2*b, alto)
+	if a.Despliega {
+		ancho += huecoGalon + galonAccion
+	}
+	return fyne.NewSize(ui.SueloTactil(ancho+2*a.PX+2*b), alto)
 }
 
 // MinSize es [MedidaAccion].
@@ -142,11 +156,11 @@ func (a *Accion) CreateRenderer() fyne.WidgetRenderer {
 		aro:  ui.NuevoAro(a.Radio, ui.SinHueco, v).Abierto(),
 		caja: ui.NuevaCaja(color.NRGBA{}, color.NRGBA{A: 1}, a.Radio),
 	}
-	switch {
-	case a.IconoEd != iconos.EdNinguno:
+	if a.IconoEd != iconos.EdNinguno {
 		r.glifo = iconos.TrazoEd(a.IconoEd, a.TamIcono, a.Tinta, v)
-	case a.Icono != iconos.Ninguno:
-		r.glifo = iconos.Trazo(a.Icono, a.TamIcono, a.Tinta, v)
+	}
+	if a.Despliega {
+		r.galon = iconos.Trazo(iconos.ChevronAbajo, galonAccion, a.Tinta, v)
 	}
 	r.Refresh()
 	return r
@@ -157,6 +171,8 @@ type accionRenderer struct {
 	aro   *ui.Aro
 	caja  *ui.Caja
 	glifo *iconos.Dibujo
+	galon *iconos.Dibujo
+	icono iconos.Icono // el del glifo
 	// rotulos es una línea por renglón del rótulo; casi siempre, una.
 	rotulos []*canvas.Text
 }
@@ -168,6 +184,9 @@ func (r *accionRenderer) Objects() []fyne.CanvasObject {
 	objs := append([]fyne.CanvasObject{}, r.caja.Objetos()...)
 	if r.glifo != nil {
 		objs = append(objs, r.glifo.Objeto())
+	}
+	if r.galon != nil {
+		objs = append(objs, r.galon.Objeto())
 	}
 	for _, t := range r.rotulos {
 		objs = append(objs, t)
@@ -199,6 +218,9 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 			contenido += a.Hueco
 		}
 	}
+	if r.galon != nil {
+		contenido += huecoGalon + galonAccion
+	}
 	// Centrado, que es lo que hace un `<button>` con su texto cuando le dan más ancho.
 	x := (t.Width - contenido) / 2
 	if a.AlInicio {
@@ -206,7 +228,13 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 	}
 	if r.glifo != nil {
 		r.glifo.Colocar(x, (t.Height-a.TamIcono)/2, a.TamIcono)
-		x += a.TamIcono + a.Hueco
+		x += a.TamIcono
+		if a.Texto != "" {
+			x += a.Hueco
+		}
+	}
+	if r.galon != nil {
+		r.galon.Colocar(x+m.Width+huecoGalon, (t.Height-galonAccion)/2, galonAccion)
 	}
 	ui.ColocarTexto(r.rotulos[0], a.Escalon, x, (t.Height-a.Escalon.Linea)/2)
 }
@@ -241,8 +269,10 @@ func (r *accionRenderer) Refresh() {
 		if o == 0 {
 			o = 0.4
 		}
-		sup := tema.Color(a.sobre(), v)
-		fondo, tinta, borde = opaco(fondo, o, sup), opaco(tinta, o, sup), opaco(borde, o, sup)
+		// `disabled:opacity-*` sin opacidad de grupo: cada color, compuesto sobre lo que
+		// tiene el botón debajo (ui.AtenuarSobre).
+		s := a.sobre()
+		fondo, tinta, borde = ui.AtenuarSobre(fondo, o, s, v), ui.AtenuarSobre(tinta, o, s, v), ui.AtenuarSobre(borde, o, s, v)
 	}
 	switch {
 	case a.Borde == "":
@@ -270,138 +300,56 @@ func (r *accionRenderer) Refresh() {
 		}
 	}
 	for i, x := range r.rotulos {
-		x.Text, x.Color, x.TextStyle.Underline = lineas[i], tinta, a.Subrayado
+		x.Text, x.Color, x.TextStyle.Underline, x.TextStyle.Strikethrough = lineas[i], tinta, a.Subrayado, a.Tachado
 		x.Refresh()
 	}
-	if r.glifo != nil {
-		r.glifo.TenirCon(tinta)
-	}
+	r.pintarGlifo(tinta, v)
 	r.aro.Pintar(v)
 	r.aro.Ver(a.Enfocado())
 	r.Layout(a.Size())
 }
 
-// deslizable es `overflow-x-auto`: la fila se desliza de lado (con rueda, trackpad o
-// dedo) y mide de alto lo que su contenido, sin la barra ni la pista superpuesta de
-// `container.Scroll` (`ui.DesplazaLado`, `docs/CONVENTIONS.md` §13.2).
-func deslizable(o fyne.CanvasObject) fyne.CanvasObject {
-	d, _ := deslizableCon(o)
-	return d
+// pintarGlifo lo rehace si es otro.
+func (r *accionRenderer) pintarGlifo(tinta color.NRGBA, v tema.Variante) {
+	a := r.a
+	if a.Icono != r.icono {
+		r.icono, r.glifo = a.Icono, nil
+		if a.Icono != iconos.Ninguno {
+			r.glifo = iconos.Trazo(a.Icono, a.TamIcono, a.Tinta, v)
+		}
+	}
+	for _, g := range []*iconos.Dibujo{r.glifo, r.galon} {
+		if g != nil {
+			g.TenirCon(tinta)
+		}
+	}
 }
 
-// deslizableCon es [deslizable] y además su desplazador, para enmascararlo.
+// deslizableCon es `overflow-x-auto`: la fila se desliza de lado (con rueda, trackpad o
+// dedo) y mide de alto lo que su contenido, sin la barra ni la pista superpuesta de
+// `container.Scroll` (`ui.DesplazaLado`, `docs/CONVENTIONS.md` §13.2). Devuelve también
+// su desplazador, para el aviso de [conMascara].
 func deslizableCon(o fyne.CanvasObject) (fyne.CanvasObject, *ui.DesplazaLado) {
 	d := ui.NuevoDesplazaLado(o, 0, nil)
 	return d, d
 }
 
-// anchoMascara es el `calc(100% - 24px)` de `MASCARA_SCROLL_X`: lo que se difumina.
-const anchoMascara float32 = 24
-
-// conMascara es `MASCARA_SCROLL_X`: mientras en la tira `s` queda contenido a la
-// derecha, los últimos 24 px de `caja` —el elemento que la web enmascara, con su fondo
-// y su borde— se desvanecen hasta dejar ver lo de detrás, que es `fondo`. Una máscara de
-// alfa sobre un fondo liso es lo mismo que un degradado de ese fondo por encima, que es
-// lo que se pinta: Fyne no enmascara.
-//
-// Se apaga al llegar al final para no anunciar lo que ya no hay.
+// conMascara es `mascaraScrollX` con las flechas de `FlechasTira`: mientras en la tira
+// `s` quede contenido por un lado, ese lado de `caja` —el elemento que la web enmascara,
+// con su fondo y su borde— se funde en `fondo`, y con puntero lleva la flecha que la
+// corre. Es ui.ConFundidos, que es de todas las tiras que se deslizan; se apaga al
+// llegar al final para no anunciar lo que ya no hay.
 func conMascara(caja fyne.CanvasObject, s *ui.DesplazaLado, fondo string) fyne.CanvasObject {
-	d := nuevoFundidoMascara(fondo)
-	m := &mascara{s: s, degradado: d}
-	antes := s.AlDesplazar
-	s.AlDesplazar = func() {
-		if antes != nil {
-			antes()
-		}
-		m.poner()
-	}
-	return container.New(m, caja, d)
-}
-
-type mascara struct {
-	s         *ui.DesplazaLado
-	degradado *fundidoMascara
-}
-
-// fundidoMascara es el degradado de conMascara, de transparente al color de `token`. El
-// color se resuelve AL PINTARSE, como el de `ui.Liso`: resuelto al componer la tira, se
-// quedaba en la variante en que nació, y al cambiar de tema los últimos 24 px de la tira
-// de pestañas y de la banda se fundían en el papel del tema anterior.
-type fundidoMascara struct {
-	widget.BaseWidget
-	token string
-}
-
-func nuevoFundidoMascara(token string) *fundidoMascara {
-	f := &fundidoMascara{token: token}
-	f.ExtendBaseWidget(f)
-	return f
-}
-
-func (f *fundidoMascara) CreateRenderer() fyne.WidgetRenderer {
-	r := &fundidoMascaraRenderer{f: f, g: canvas.NewHorizontalGradient(color.Transparent, color.Transparent)}
-	r.Refresh()
-	return r
-}
-
-type fundidoMascaraRenderer struct {
-	f *fundidoMascara
-	g *canvas.LinearGradient
-}
-
-func (r *fundidoMascaraRenderer) MinSize() fyne.Size           { return fyne.Size{} }
-func (r *fundidoMascaraRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.g} }
-func (r *fundidoMascaraRenderer) Destroy()                     {}
-func (r *fundidoMascaraRenderer) Layout(t fyne.Size)           { r.g.Resize(t) }
-
-func (r *fundidoMascaraRenderer) Refresh() {
-	c := tema.Color(r.f.token, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	transparente := c
-	transparente.A = 0
-	r.g.StartColor, r.g.EndColor = transparente, c
-	r.g.Resize(r.f.Size())
-	r.g.Refresh()
-}
-
-// queda es `Math.ceil(scrollLeft + clientWidth) < scrollWidth`.
-func (m *mascara) queda() bool {
-	return float32(math.Ceil(float64(m.s.X()+m.s.Size().Width))) < m.s.AnchoContenido()
-}
-
-func (m *mascara) poner() {
-	if m.queda() == m.degradado.Visible() {
-		return
-	}
-	esconder(m.degradado, !m.queda())
-}
-
-func (m *mascara) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
-
-func (m *mascara) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(t)
-	objs[1].Move(fyne.NewPos(max(t.Width-anchoMascara, 0), 0))
-	objs[1].Resize(fyne.NewSize(min(anchoMascara, t.Width), t.Height))
-	esconder(objs[1], !m.queda())
+	return ui.ConFundidos(caja, s, fondo)
 }
 
 // contenidoDe es el tamaño mínimo de lo que va dentro de un desplazador.
 func contenidoDe(o fyne.CanvasObject) fyne.Size {
-	if d, ok := o.(*ui.DesplazaLado); ok {
+	if d, ok := ui.TiraDe(o); ok {
 		return d.Contenido.MinSize()
 	}
 	if s, ok := o.(*container.Scroll); ok {
 		return s.Content.MinSize()
 	}
 	return o.MinSize()
-}
-
-// opaco es `opacity-*` de grupo aplicado a un color: mezclado con la superficie, como
-// hace `ui` con sus controles inertes. Un color transparente se queda transparente.
-func opaco(c color.NRGBA, o float32, sobre color.NRGBA) color.NRGBA {
-	if c.A == 0 || o >= 1 {
-		return c
-	}
-	c.A = uint8(float32(c.A) * o)
-	return tokens.SobreSRGB(c, sobre)
 }

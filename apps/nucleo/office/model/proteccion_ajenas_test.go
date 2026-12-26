@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"testing"
-	"time"
 )
 
 // resumenAjenasT es «Ventas» (con los permisos de su protección, o sin proteger si
@@ -64,9 +63,9 @@ func TestFormulasBloqueadasSiguenALaHojaQueSeMueve(t *testing.T) {
 		{"insertar una fila en Ventas sin proteger", nil, ventasFilaT, resumenMovidoT},
 		{"insertar con el permiso de Ventas", mj{"insertRows": true}, ventasFilaT, resumenMovidoT},
 		{
-			"borrar la fila 4: la celda suelta pasa a #¡REF! y el rango encoge", nil,
+			"borrar la fila 4: la celda suelta pasa a #REF! y el rango encoge", nil,
 			mj{"B4": "20"},
-			mj{"A1": "=#¡REF!", "A2": "<b>=SUM(ventas!B4:B4)*A9</b>", "A3": "=#¡REF!", "A4": "=Hoja2!B4", "B1": "=Ventas!B4"},
+			mj{"A1": "=#REF!", "A2": "<b>=SUM(ventas!B4:B4)*A9</b>", "A3": "=#REF!", "A4": "=Hoja2!B4", "B1": "=Ventas!B4"},
 		},
 		{
 			"insertar dos columnas antes de la B", nil,
@@ -199,13 +198,8 @@ func TestProteccionAjenasNoSeSatura(t *testing.T) {
 			if tope := 2 * (muchas + 64); trabajo > tope {
 				t.Errorf("la búsqueda leyó o reescribió %d celdas; el presupuesto es %d", trabajo, tope)
 			}
-			t0 := time.Now()
-			err := s.escribir(despues, false, Proteccion{Quien: luis})
-			if !errors.Is(err, ErrProtegido) {
+			if err := s.medirEscribir(despues, Proteccion{Quien: luis}); !errors.Is(err, ErrProtegido) {
 				t.Fatalf("quiero ErrProtegido y es %v", err)
-			}
-			if dt := time.Since(t0); !conRace && dt > 2*time.Second {
-				t.Errorf("la escritura rechazada tardó %v", dt)
 			}
 		})
 	}

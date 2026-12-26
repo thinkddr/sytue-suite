@@ -162,6 +162,22 @@ async function elegir(texto: string): Promise<void> {
   await tick();
 }
 
+test('mantener el dedo en una celda abre su menú', async () => {
+  const h = montar(hoja({ A1: 'a', A2: 'b' }));
+  celda(h, 'A2').dispatchEvent(
+    new PointerEvent('pointerdown', {
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      bubbles: true,
+    }),
+  );
+  await new Promise((r) => setTimeout(r, 480));
+  await tick();
+  expect(menu()?.getAttribute('aria-label')).toBe('Opciones de la celda');
+  expect(cuadroNombres(h)).toBe('A2');
+});
+
 test('clic derecho en una celda: selecciona la celda, abre el menú de celdas y no el del navegador', async () => {
   const h = montar(hoja({ A1: 'a', A2: 'b' }));
   const ev = await clicDerecho(celda(h, 'A2'));

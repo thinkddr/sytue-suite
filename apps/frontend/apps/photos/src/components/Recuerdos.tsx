@@ -13,7 +13,13 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Icon, useAhora } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import { recuerdos, textoAlternativo, urlDeVariante, type Recuerdo } from '../client/photosApi.js';
+import {
+  recuerdos,
+  textoAlternativo,
+  urlDeFoto,
+  type Foto,
+  type Recuerdo,
+} from '../client/photosApi.js';
 import { proporcion } from '../lib/filas.js';
 import { useT } from '../i18n/index.js';
 
@@ -22,11 +28,17 @@ const claveDeHoy = () => `sytue-fotos-recuerdos-ocultos:${new Date().toISOString
 
 export function Recuerdos({
   locale,
+  alDia = (f) => f,
   onAbrir,
+  onGuardar,
 }: {
   locale: Locale;
-  /** Abrir una foto en el visor de la galería, para no montar otro. */
-  onAbrir?: ((id: string) => void) | undefined;
+  /** La foto con lo que se le ha hecho desde que llegó, o `null` si se ha tirado. */
+  alDia?: (f: Foto) => Foto | null;
+  /** Abrir el visor con las de ESE año, desde la posición `i`; `pase`, ya pasando solas. */
+  onAbrir: (fotos: Foto[], i: number, pase: boolean) => void;
+  /** Un álbum con las de ese año. */
+  onGuardar: (fotos: Foto[]) => void;
 }): JSX.Element | null {
   const t = useT(locale);
   const ahora = useAhora();
@@ -59,7 +71,11 @@ export function Recuerdos({
     }
   };
 
-  if (oculto || lista === null || lista.length === 0) return null;
+  const anyos = (lista ?? []).flatMap((r) => {
+    const items = r.items.flatMap((f) => alDia(f) ?? []);
+    return items.length > 0 ? [{ year: r.year, items }] : [];
+  });
+  if (oculto || anyos.length === 0) return null;
 
   const hoy = ahora.getFullYear();
   return (
@@ -71,28 +87,50 @@ export function Recuerdos({
           {t('memories.hide')}
         </Button>
       </header>
-      {lista.map((r) => (
+      {anyos.map((r) => (
         <div key={r.year} class="mb-3 last:mb-0">
-          <p class="text-text-muted mb-1 text-xs">
-            {hoy - r.year === 1
-              ? t('memories.oneYear')
-              : t('memories.years', { count: hoy - r.year })}
-          </p>
+          <div class="mb-1 flex flex-wrap items-center gap-x-2">
+            <p class="text-text-muted mr-auto text-xs">
+              {hoy - r.year === 1
+                ? t('memories.oneYear')
+                : t('memories.years', { count: hoy - r.year })}
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              leadingIcon={<Icon name="play" />}
+              title={t('memories.play')}
+              // Una sola foto no es una presentación.
+              disabled={r.items.length < 2}
+              onClick={() => onAbrir(r.items, 0, true)}
+            >
+              <span class="max-sm:sr-only">{t('memories.play')}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              leadingIcon={<Icon name="album" />}
+              title={t('similar.saveAlbum')}
+              onClick={() => onGuardar(r.items)}
+            >
+              <span class="max-sm:sr-only">{t('similar.saveAlbum')}</span>
+            </Button>
+          </div>
           {/* Tira horizontal: un recuerdo es para echar un vistazo, no para
               recorrer una cuadrícula. Cada foto con su proporción, como en la
               galería de debajo: mismo alto, el ancho que le toque.
               `data-scroll-x` declara que la tira se desplaza de lado a propósito. */}
           <ul data-scroll-x class="flex gap-2 overflow-x-auto pb-1">
-            {r.items.map((f) => (
+            {r.items.map((f, i) => (
               <li key={f.id} class="shrink-0">
                 <button
                   type="button"
                   class="sytue-focus-ring block rounded-sm"
-                  onClick={() => onAbrir?.(f.id)}
+                  onClick={() => onAbrir(r.items, i, false)}
                   aria-label={textoAlternativo(f)}
                 >
                   <img
-                    src={urlDeVariante(f.id, 'miniatura')}
+                    src={urlDeFoto(f, 'miniatura')}
                     alt={textoAlternativo(f)}
                     width={f.width}
                     height={f.height}

@@ -21,8 +21,8 @@ func TestUnaCeldaHostilNoTumbaNiCongelaElMotor(t *testing.T) {
 	for fila := range 3 {
 		_ = e.ValueAt("Hoja1", 0, fila)
 	}
-	if v := e.ValueAt("Hoja1", 0, 2); v != ErrRef {
-		t.Errorf("el rango gigante: %v, quiero #REF!", v)
+	if v := e.ValueAt("Hoja1", 0, 2); v != 0.0 {
+		t.Errorf("el rango gigante: %v, y más allá de lo usado todo está vacío", v)
 	}
 	if d := time.Since(inicio); d > 5*time.Second {
 		t.Fatalf("tres celdas hostiles han tardado %v", d)

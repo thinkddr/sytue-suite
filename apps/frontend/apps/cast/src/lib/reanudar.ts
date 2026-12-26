@@ -16,6 +16,7 @@
  * - Lo que lleva 90 días sin tocarse caduca, y se recuerdan como mucho 200 vídeos (los
  *   más recientes): el almacén es pequeño y compartido con el resto de la app.
  */
+import { almacenPorDefecto, guardarEn, leerDe, type Almacen } from './almacen.js';
 
 /** Por debajo de esto no se guarda (segundos). */
 export const MIN_S = 10;
@@ -28,7 +29,7 @@ export const CADUCIDAD_MS = 90 * 24 * 60 * 60 * 1000;
 /** Cuántos vídeos se recuerdan como mucho. */
 export const MAX_ENTRADAS = 200;
 
-const CLAVE = 'sytue.cast.reanudar';
+const CLAVE = 'reanudar';
 
 /** Dónde se quedó un vídeo: segundo, duración (s) y cuándo se guardó (ms de época). */
 export interface Punto {
@@ -68,6 +69,22 @@ export function anotar(
   return podar(nuevos, ahora);
 }
 
+/**
+ * Lo que se empezó y no se acabó, lo último visto primero: la fila «Seguir viendo».
+ * Se guarda solo el id y el segundo, así que la ficha de cada uno se pide aparte.
+ */
+export function empezados(puntos: Puntos, ahora: number): string[] {
+  return Object.entries(puntos)
+    .filter(([id]) => desde(puntos, id, ahora) !== null)
+    .sort(([, a], [, b]) => b.en - a.en)
+    .map(([id]) => id);
+}
+
+/** Los puntos sin ese vídeo (borrado, o al que ya no se tiene acceso). */
+export function olvidar(puntos: Puntos, id: string): Puntos {
+  return Object.fromEntries(Object.entries(puntos).filter(([x]) => x !== id));
+}
+
 /** Sin los caducados ni los que no caben (se quedan los más recientes). */
 export function podar(puntos: Puntos, ahora: number): Puntos {
   const vivos = Object.entries(puntos)
@@ -99,35 +116,13 @@ function valido(p: unknown): p is Punto {
 
 // ── El almacén ─────────────────────────────────────────────────────────────────────
 
-/** Lo mínimo de `Storage` que se usa: los tests ponen uno en memoria. */
-export type Almacen = Pick<Storage, 'getItem' | 'setItem'>;
-
-/**
- * `localStorage`, si se deja. En una ventana privada o con los datos del sitio
- * bloqueados, acceder a él lanza: entonces no se recuerda nada y el vídeo empieza de
- * cero, que es lo que pasaba antes.
- */
-function almacenPorDefecto(): Almacen | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-const clave = (persona: string): string => `${CLAVE}:${persona}`;
+export type { Almacen };
 
 /** Los puntos de esa persona; vacíos sin persona, sin almacén o con basura dentro. */
 export function leer(persona: string | null | undefined, almacen = almacenPorDefecto()): Puntos {
-  if (!persona || !almacen) return {};
-  try {
-    const crudo = almacen.getItem(clave(persona));
-    const datos: unknown = crudo ? JSON.parse(crudo) : null;
-    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return {};
-    return podar(datos as Record<string, Punto>, Date.now());
-  } catch {
-    return {};
-  }
+  const datos = leerDe(CLAVE, persona, almacen);
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return {};
+  return podar(datos as Record<string, Punto>, Date.now());
 }
 
 /** Guarda los puntos de esa persona. Si no se puede (cuota, bloqueo), no pasa nada. */
@@ -136,12 +131,8 @@ export function guardar(
   puntos: Puntos,
   almacen = almacenPorDefecto(),
 ): void {
-  if (!persona || !almacen) return;
-  try {
-    almacen.setItem(clave(persona), JSON.stringify(puntos));
-  } catch {
-    // Sin sitio o sin permiso: el recuerdo es una comodidad, no un dato.
-  }
+  // Sin sitio o sin permiso se pierde: el recuerdo es una comodidad, no un dato.
+  guardarEn(CLAVE, persona, puntos, almacen);
 }
 
 /** Anota la posición de un vídeo de esa persona y la guarda. */

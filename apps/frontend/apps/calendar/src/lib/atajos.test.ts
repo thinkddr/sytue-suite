@@ -21,7 +21,8 @@ describe('atajos de Calendar', () => {
     expect(accionDeTecla('/')).toBe('search');
     expect(accionDeTecla('g')).toBe('goto');
     expect(accionDeTecla('G')).toBe('goto');
-    expect(accionDeTecla('x')).toBeNull();
+    expect(accionDeTecla('x')).toBe('days');
+    expect(accionDeTecla('z')).toBeNull();
     expect(accionDeTecla('Enter')).toBeNull();
   });
 

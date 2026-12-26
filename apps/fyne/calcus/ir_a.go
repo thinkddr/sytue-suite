@@ -209,6 +209,14 @@ func (c *Lienzo) IrA(texto string) bool {
 		}
 		return false
 	}
+	if c.Libro.Oculta(d.Hoja) {
+		// Enseñarla sería cambiar el libro, y puede estar oculta adrede: se dice.
+		if c.AlAviso != nil {
+			c.AlAviso(ui.AvisoAdvertencia, c.t("sheet.goTo.error", nil),
+				c.t("sheet.goTo.oculta", i18n.Vars{"texto": strings.TrimSpace(texto)}))
+		}
+		return false
+	}
 	c.CambiarHoja(d.Hoja)
 	c.Rejilla.SeleccionarDestino(d.C1, d.R1, d.C2, d.R2)
 	c.Rejilla.recuperarFoco()

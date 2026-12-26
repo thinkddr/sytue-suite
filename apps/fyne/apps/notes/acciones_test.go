@@ -294,7 +294,7 @@ func TestLosAjustesConservanElCifrado(t *testing.T) {
 // VISTO EN ROJO (2026-12-05): con el menú de antes las dos listas fallan (orden distinto
 // y sin las tres rayas).
 func TestElMenuDeLaNotaEsElDeLaWeb(t *testing.T) {
-	p, _ := pantallaConServicio(t, nil, api.Note{ID: "a", NotebookID: "c1"})
+	p, _ := pantallaConServicio(t, nil, api.Note{ID: "a", NotebookID: "c1", Kind: "text"})
 	n, _ := p.nota("a")
 	claves := func(m *ui.Menu) []string {
 		var out []string
@@ -309,20 +309,23 @@ func TestElMenuDeLaNotaEsElDeLaWeb(t *testing.T) {
 	}
 	tr := p.tr.T
 	quiero := []string{
-		tr("note.pin", nil), tr("reminder.set", nil), tr("tags.apply", nil), "---",
+		tr("note.pin", nil), tr("reminder.set", nil), tr("note.toTodo", nil), tr("tags.apply", nil), "---",
 		tr("note.rename", nil), tr("note.duplicate", nil), tr("tree.newInside", nil), tr("note.moveTo", nil),
-		tr("note.setIcon", nil), "---",
+		tr("note.setIcon", nil), tr("note.protect", nil), tr("template.save", nil), "---",
 		tr("note.export", nil), tr("note.attach", nil), tr("note.info", nil),
 		// «Copiar enlace» sale con la dirección de la web (AppURL), que esta pantalla no tiene.
-		tr("note.copyText", nil), tr("note.versions", nil), tr("backlinks.title", nil), "---",
+		tr("note.copyText", nil), tr("note.copyMarkdown", nil), tr("note.versions", nil), tr("backlinks.title", nil), "---",
 		tr("note.delete", nil),
 	}
 	if got := claves(p.menuNota(n, false)); strings.Join(got, "|") != strings.Join(quiero, "|") {
 		t.Errorf("el menú es\n%v\ny en la web\n%v", got, quiero)
 	}
-	// El del árbol es el mismo con «Renombrar» en su clave y sin adjuntar (NoteTree.tsx).
-	quiero[4] = tr("tree.rename", nil)
-	quiero = slices.Delete(quiero, 11, 12)
+	// El del árbol es el mismo con «Renombrar» en su clave y sin convertir, sin proteger,
+	// sin plantilla, sin adjuntar y sin Markdown (NoteTree.tsx).
+	quiero[5] = tr("tree.rename", nil)
+	for _, sobra := range []string{"note.toTodo", "note.protect", "template.save", "note.attach", "note.copyMarkdown"} {
+		quiero = slices.DeleteFunc(quiero, func(s string) bool { return s == tr(sobra, nil) })
+	}
 	if got := claves(p.menuNota(n, true)); strings.Join(got, "|") != strings.Join(quiero, "|") {
 		t.Errorf("el menú del árbol es\n%v\ny en la web\n%v", got, quiero)
 	}

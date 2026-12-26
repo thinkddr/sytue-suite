@@ -30,6 +30,8 @@ const maxKeyBodyBytes = 16 << 10;
 // Una clave pública híbrida y dos firmas ML-DSA-65, en base64: unos 14 KB.
 const maxSigningKeyBodyBytes = 24 << 10;
 const maxRecordBodyBytes = (96 << 10) + 2048;
+/** El tope de `services/drive` (`MaxPQVaultEraseBytes`): una tanda entera de borrado. */
+const maxEraseBodyBytes = 8 << 20;
 const recordIdPath = /^records\/\$pqe_[A-Z2-7]{26,64}$/;
 const copyIdQuery = /^\?id=[A-Za-z0-9_-]{22,64}$/;
 
@@ -62,11 +64,15 @@ function sueltaLaFuente(body: Uint8Array): boolean {
  * - `DELETE copy?id=…`: cancelar la marca «copia en curso» que puso otro
  *   dispositivo (ADR 0086). La web no la pone: solo la ve (en `keys`) y la cancela.
  * - `GET/PUT signing-key`: la clave de firma de la bóveda, registrada en Sytue ID (ADR 0087).
+ * - `POST erase`: eliminar definitivamente. Solo con `borrar`: destruye datos, así que las
+ *   apps que nada más leen el Drive cifrado (Photos, adjuntos) no la dejan pasar.
  */
 export function rutaBovedaPq(options: {
   bff: Bff;
   env: EnvLike;
   product: MatrixStorageProduct;
+  /** Deja pasar `POST erase`. Solo donde la persona elimina definitivamente. */
+  borrar?: boolean;
   fetchImpl?: typeof fetch;
 }): APIRoute {
   const product = options.product;
@@ -90,21 +96,24 @@ export function rutaBovedaPq(options: {
       const isRecords = path === 'records';
       const isRecord = recordIdPath.test(path);
       const isCopy = path === 'copy';
-      if (!isKeys && !isRecords && !isRecord && !isCopy) return fail(404, 'pq_vault_not_found');
+      const isErase = path === 'erase' && options.borrar === true;
+      if (!isKeys && !isRecords && !isRecord && !isCopy && !isErase)
+        return fail(404, 'pq_vault_not_found');
+      if (isErase && method !== 'POST') return fail(405, 'method_not_allowed');
       if (isCopy && method !== 'DELETE') return fail(405, 'method_not_allowed');
       if (isCopy && !copyIdQuery.test(ctx.url.search)) return fail(400, 'pq_vault_invalid');
       if (isKeys && method !== 'GET' && method !== 'PUT') return fail(405, 'method_not_allowed');
       if (isRecords && method !== 'GET' && method !== 'POST')
         return fail(405, 'method_not_allowed');
       if (isRecord && method !== 'GET') return fail(405, 'method_not_allowed');
-      if ((isKeys || (isRecords && method === 'POST')) && ctx.url.search)
+      if ((isKeys || isErase || (isRecords && method === 'POST')) && ctx.url.search)
         return fail(400, 'pq_vault_invalid');
       const scope = privateStorageScope(ctx.request, session, product);
       if (scope instanceof Response) return scope;
       if (method === 'PUT' || method === 'POST') {
         const badBody = privateStorageBody(
           ctx.request,
-          isKeys ? maxKeyBodyBytes : maxRecordBodyBytes,
+          isKeys ? maxKeyBodyBytes : isErase ? maxEraseBodyBytes : maxRecordBodyBytes,
         );
         if (badBody) return badBody;
         // Vaciar el Drive soltando la fuente (D17) va atado a la sesión comprobada,

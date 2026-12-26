@@ -57,6 +57,7 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	view := photos.Vista{T: translate, Teca: thumbnails, TecaGrande: large, Ventana: anchoInicial, Variante: tema.De(application.Settings().ThemeVariant())}
 	presenter := photos.Nueva(client, view, window)
 	presenter.Drive = drive
+	presenter.Almacen = suite.PorPersona()
 	presenter.DriveDeSubida = almacen.driveDeSubida
 	presenter.GaleriaCifrada = almacen.galeriaCifrada
 	presenter.ClaveEnDispositivo = func() bool { return claveEnDispositivo(suite.Sesion) }

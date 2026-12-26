@@ -27,6 +27,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -135,6 +136,8 @@ type VistaAdjuntos struct {
 	AlDescargar func(Adjunto)
 	AlAbrir     func(Adjunto)
 	AlGuardar   func(Adjunto)
+	// Escuchar da el botón que toca un audio; nil, no hay con qué.
+	Escuchar func(Adjunto) fyne.CanvasObject
 
 	col   *fyne.Container
 	ancho float32
@@ -199,6 +202,9 @@ func (v *VistaAdjuntos) fichero(a Adjunto) fyne.CanvasObject {
 		}
 	})
 	acciones := []fyne.CanvasObject{}
+	if v.Escuchar != nil && seEscucha(a) {
+		acciones = append(acciones, v.Escuchar(a))
+	}
 	if a.SeAbre() {
 		abrir := ui.NuevoBotonIcono(iconos.FlechaArribaDerecha, t.T("attachment.open", i18n.Vars{"name": a.Nombre}), func() {
 			if v.AlAbrir != nil {
@@ -218,9 +224,8 @@ func (v *VistaAdjuntos) fichero(a Adjunto) fyne.CanvasObject {
 	caja := ui.NuevaCaja(tema.Color("surface", tm), tema.Color("border", tm), tema.RadioLG)
 	// `flex items-center gap-1` con el enlace en `flex-1`: con ui.Fila los botones iban
 	// arriba, más altos que la flecha de descargar del enlace.
-	fila := container.New(ui.Margen{Der: tema.Espacio(1.5)},
-		container.New(filaFlexible{hueco: tema.Espacio(1)}, append([]fyne.CanvasObject{enlace}, acciones...)...))
-	return container.New(enCaja{caja}, append(caja.Objetos(), fila)...)
+	fila := container.New(filaFlexible{hueco: tema.Espacio(1)}, append([]fyne.CanvasObject{enlace}, acciones...)...)
+	return ui.DentroDeCaja(caja, ui.Margen{Der: tema.Espacio(1.5)}, fila)
 }
 
 // anchoMax es un `max-w-*`: el hijo a su ancho pedido, como mucho ese.
@@ -512,11 +517,30 @@ func (sa *Sala) GuardarEnDrive(canal string, a Adjunto) {
 	}
 	t := sa.P.T
 	sa.guardandoAdjunto = a.ID
-	pedir(sa, func(ctx context.Context) (api.File, error) {
-		return sa.Ficheros.SaveChannelFileToMyDrive(ctx, canal, a.ID)
+	pedir(sa, func(ctx context.Context) (string, error) {
+		if sa.GuardarEnMiDrive == nil {
+			_, err := sa.Ficheros.SaveChannelFileToMyDrive(ctx, canal, a.ID)
+			return "", err
+		}
+		// Cifrado de extremo a extremo: el servicio no lo puede copiar. Se descifra aquí y
+		// se sube cifrado para la bóveda de Drive.
+		rc, err := sa.Ficheros.ChannelContent(ctx, canal, a.ID, false)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = rc.Close() }()
+		datos, err := io.ReadAll(rc)
+		if err != nil {
+			return "", err
+		}
+		return sa.GuardarEnMiDrive(ctx, a.Nombre, a.Tipo, datos)
 	},
-		func(_ api.File, err error) {
+		func(motivo string, err error) {
 			sa.guardandoAdjunto = ""
+			if motivo != "" {
+				sa.P.Avisar(ui.AvisoAdvertencia, t.T(motivo, nil))
+				return
+			}
 			if err != nil {
 				sa.P.Avisar(ui.AvisoPeligro, t.T("attachment.saveToDriveFailed", nil))
 				return
@@ -537,6 +561,9 @@ func (sa *Sala) adjuntosParaFila(m Mensaje, v *VistaAdjuntos) {
 	v.AlDescargar = func(a Adjunto) { sa.Descargar(canal, a) }
 	v.AlAbrir = func(a Adjunto) { sa.AbrirAdjunto(canal, a) }
 	v.AlGuardar = func(a Adjunto) { sa.GuardarEnDrive(canal, a) }
+	if sa.AudioDe != nil {
+		v.Escuchar = func(a Adjunto) fyne.CanvasObject { return sa.botonEscuchar(canal, a) }
+	}
 }
 
 // ---- Subir: lo pendiente de la caja ----
@@ -622,14 +649,35 @@ func (sa *Sala) AdjuntarSoltados(rutas []string) {
 func (sa *Sala) Soltado(_ fyne.Position, uris []fyne.URI) {
 	var rutas []string
 	for _, u := range uris {
-		if u == nil || u.Scheme() != "file" {
-			continue
-		}
-		if fi, err := os.Stat(u.Path()); err == nil && fi.Mode().IsRegular() {
+		if u != nil && u.Scheme() == "file" {
 			rutas = append(rutas, u.Path())
 		}
 	}
-	sa.AdjuntarSoltados(rutas)
+	sa.AdjuntarSoltados(soloFicheros(rutas))
+}
+
+func soloFicheros(rutas []string) []string {
+	return slices.DeleteFunc(rutas, func(r string) bool {
+		fi, err := os.Stat(r)
+		return err != nil || !fi.Mode().IsRegular()
+	})
+}
+
+// ficherosCopiados es [portapapeles.Ficheros]; las pruebas no leen el del sistema.
+var ficherosCopiados = portapapeles.Ficheros
+
+// pegarFicheros es pegar en la caja ficheros copiados en el gestor de ficheros: como
+// soltarlos. Un texto se pega como siempre.
+func (sa *Sala) pegarFicheros(texto string, pegar func()) bool {
+	if !portapapeles.CopiaFicheros || !sa.puedeSoltarAdjuntos() {
+		return false
+	}
+	canal := sa.abierto
+	return portapapeles.PegarEnCampo(ficherosCopiados, texto, func(rutas []string) {
+		if sa.abierto == canal {
+			sa.AdjuntarSoltados(soloFicheros(rutas))
+		}
+	}, pegar)
 }
 
 // Arrastrando es lo que avisa `soltar.AlArrastrar`: con ficheros encima de la ventana
@@ -738,6 +786,7 @@ func (sa *Sala) cancelarAdjuntos() {
 	if sa.P == nil || sa.P.Canal == nil || sa.P.Canal.Compositor == nil {
 		return
 	}
+	sa.descartarVoz()
 	c := sa.P.Canal.Compositor
 	for _, p := range c.Pendientes {
 		if p.cancelar != nil {
@@ -751,6 +800,22 @@ func (sa *Sala) cancelarAdjuntos() {
 }
 
 func (sa *Sala) subir(ambito ambitoSubida, ruta string) {
+	sa.subirDe(ambito, filepath.Base(ruta), mime.TypeByExtension(filepath.Ext(ruta)), func() (io.ReadCloser, int64, error) {
+		f, err := os.Open(ruta) //nolint:gosec // G304: la ruta la eligió la persona en el selector del sistema
+		if err != nil {
+			return nil, 0, err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			_ = f.Close()
+			return nil, 0, err
+		}
+		return f, info.Size(), nil
+	})
+}
+
+// subirDe sube lo que dé `abrir`: un fichero del equipo o un mensaje de voz.
+func (sa *Sala) subirDe(ambito ambitoSubida, nombre, tipo string, abrir func() (io.ReadCloser, int64, error)) {
 	if !sa.adjuntoVigente(ambito) {
 		return
 	}
@@ -758,7 +823,7 @@ func (sa *Sala) subir(ambito ambitoSubida, ruta string) {
 	sa.locales++
 	ctx, cancelar := context.WithCancel(sa.ctx)
 	var subido string // Sólo se lee y escribe en el hilo de la interfaz.
-	p := Pendiente{Local: "u-" + strconv.Itoa(sa.locales), Nombre: filepath.Base(ruta), cancelar: func() {
+	p := Pendiente{Local: "u-" + strconv.Itoa(sa.locales), Nombre: nombre, cancelar: func() {
 		cancelar()
 		olvidarSubida(ambito.archivos, canal, subido)
 	}}
@@ -768,24 +833,19 @@ func (sa *Sala) subir(ambito ambitoSubida, ruta string) {
 		if err := ctx.Err(); err != nil {
 			return api.File{}, err
 		}
-		f, err := os.Open(ruta) //nolint:gosec // G304: la ruta la eligió la persona en el selector del sistema
+		f, tamano, err := abrir()
 		if err != nil {
 			return api.File{}, err
 		}
 		defer func() { _ = f.Close() }()
-		info, err := f.Stat()
-		if err != nil {
-			return api.File{}, err
-		}
-		tipo := mime.TypeByExtension(filepath.Ext(ruta))
-		avance := ficheros.ConProgreso(f, info.Size(), func(x float64) {
+		avance := ficheros.ConProgreso(f, tamano, func(x float64) {
 			fyne.Do(func() {
 				if sa.adjuntoVigente(ambito) {
 					sa.avanzar(p.Local, x)
 				}
 			})
 		})
-		file, err := ambito.archivos.UploadToChannel(ctx, canal, p.Nombre, tipo, avance, info.Size())
+		file, err := ambito.archivos.UploadToChannel(ctx, canal, p.Nombre, tipo, avance, tamano)
 		if err == nil && ctx.Err() != nil {
 			olvidarSubida(ambito.archivos, canal, file.ID)
 			return api.File{}, ctx.Err()
@@ -948,7 +1008,7 @@ func (r *fichaPendienteRenderer) Layout(t fyne.Size) {
 
 // Visor es el `Lightbox`: la imagen original a pantalla completa sobre el velo, con el
 // nombre, «2 / 5», descargar y cerrar arriba, y las flechas si hay varias. Escape
-// cierra y las flechas del teclado pasan.
+// cierra, las flechas del teclado pasan y + - 0 amplían (visorimagen.go).
 //
 // ponytail: el original llega entero antes de pintarse (sin carga progresiva), y
 // mientras tanto se ve la miniatura si ya estaba.
@@ -960,20 +1020,30 @@ func (sa *Sala) AbrirVisor(canal string, imgs []Adjunto, i int) {
 	t := sa.P.T
 	var d *ui.Dialogo
 	var pintar func()
-	cuerpo := container.NewStack()
+	visor, encima := nuevaImagenAmpliable(), container.NewStack()
+	mandos, pintarMandos := mandosDelVisor(t, visor, len(imgs) > 1, func() { sa.GuardarEnDrive(canal, imgs[i]) })
+	visor.alCambiar = func() { pintarMandos(imgs[i].Nombre) }
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(2)}, container.NewStack(visor, encima), mandos)
+	// decir pone en el hueco de la imagen la rueda, o por qué no hay imagen.
+	decir := func(o fyne.CanvasObject) {
+		visor.img.Image, visor.zoom, visor.desplazada = nil, 1, fyne.Position{}
+		visor.img.Hide()
+		encima.Objects = []fyne.CanvasObject{container.NewCenter(o)}
+		encima.Refresh()
+	}
 	pintar = func() {
 		a := imgs[i]
 		d.Titulo = a.Nombre
 		if len(imgs) > 1 {
 			d.Titulo = a.Nombre + " · " + strconv.Itoa(i+1) + " / " + strconv.Itoa(len(imgs))
 		}
-		cuerpo.Objects = []fyne.CanvasObject{container.NewCenter(ui.NuevaRueda(24, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))}
-		cuerpo.Refresh()
+		decir(ui.NuevaRueda(24, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+		pintarMandos(a.Nombre)
 		d.Refresh()
-		sa.Lanzar(func() {
-			rc, err := sa.Ficheros.ChannelContent(sa.ctx, canal, a.ID, false)
+		pedir(sa, func(ctx context.Context) (image.Image, error) {
+			rc, err := sa.Ficheros.ChannelContent(ctx, canal, a.ID, false)
 			if err != nil {
-				return
+				return nil, err
 			}
 			defer func() { _ = rc.Close() }()
 			// Acotado al leer y al decodificar (FYC-02): la imagen la sube cualquier
@@ -981,23 +1051,24 @@ func (sa *Sala) AbrirVisor(canal string, imgs []Adjunto, i int) {
 			// declaraba 400 MP (1,6 GB) y tumbaba la app al ampliarla.
 			datos, err := io.ReadAll(io.LimitReader(rc, maxImagenVisor))
 			if err != nil {
-				return
+				return nil, err
 			}
-			img, err := externo.Decodificar(datos)
+			return externo.Decodificar(datos)
+		}, func(img image.Image, err error) {
+			if imgs[i].ID != a.ID {
+				return // ya se mira otra
+			}
 			if err != nil {
+				// La rueda se quedaba girando para siempre.
+				decir(ui.NuevoRotulo(t.T("error.loadFailed", nil), tema.TextoSM, ui.Normal, "text-muted"))
 				return
 			}
-			fyne.Do(func() {
-				if imgs[i].ID != a.ID {
-					return
-				}
-				im := canvas.NewImageFromImage(img)
-				im.FillMode = canvas.ImageFillContain
-				im.SetMinSize(fyne.NewSize(640, 440))
-				cuerpo.Objects = []fyne.CanvasObject{im}
-				cuerpo.Refresh()
-				d.Recolocar()
-			})
+			encima.Objects = nil
+			encima.Refresh()
+			visor.img.Image = img
+			visor.img.Show()
+			visor.colocar()
+			pintarMandos(a.Nombre)
 		})
 	}
 	mover := func(paso int) {
@@ -1006,15 +1077,10 @@ func (sa *Sala) AbrirVisor(canal string, imgs []Adjunto, i int) {
 			pintar()
 		}
 	}
-	anterior := ui.NuevoBoton(t.T("attachment.previousImage", nil), func() { mover(-1) }).Con(ui.Secundario, ui.TallaSM)
-	siguiente := ui.NuevoBoton(t.T("attachment.nextImage", nil), func() { mover(1) }).Con(ui.Secundario, ui.TallaSM)
+	visor.alPasar = mover
 	descargar := ui.NuevoBoton(t.T("action.download", nil), func() { sa.Descargar(canal, imgs[i]) }).Con(ui.Primario, ui.TallaSM)
-	pie := []fyne.CanvasObject{descargar}
-	if len(imgs) > 1 {
-		pie = []fyne.CanvasObject{anterior, siguiente, descargar}
-	}
-	d = ui.NuevoDialogo(imgs[i].Nombre, cuerpo).Con(ui.DialogoLG, container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, pie...))
-	d.RotuloCerrar = t.T("action.close", nil)
+	d = ui.NuevoDialogo(imgs[i].Nombre, cuerpo).Con(ui.DialogoLG, descargar)
+	d.RotuloCerrar, d.Foco = t.T("action.close", nil), visor
 	sa.pregunta = d
 	d.Mostrar(lienzo)
 	pintar()

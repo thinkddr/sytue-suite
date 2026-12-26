@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -28,7 +29,9 @@ const (
 	atajoNinguno accionAtajo = iota
 	// La galería (la línea de tiempo y Favoritas).
 	atajoSubir
+	atajoPegar
 	atajoBuscar
+	atajoMarcarTodo
 	atajoSalirDeSeleccion
 	// El visor.
 	atajoAnterior
@@ -40,10 +43,18 @@ const (
 	atajoTamanyoReal
 	atajoFavorita
 	atajoEditar
+	atajoVerEnGaleria
 	atajoPapelera
 	atajoCerrar
 	// Las dos.
 	atajoAyuda
+)
+
+// Las de Ctrl (⌘ en un Mac) no llegan como tecla sino como atajo de la ventana
+// (engancharAtajos): están en la tabla para que la hoja las cuente.
+var (
+	teclaPegar      = ui.AtajoDelSistema("Ctrl+V")
+	teclaMarcarTodo = ui.AtajoDelSistema("Ctrl+A")
 )
 
 // filaAtajo es una fila de la tabla. Las teclas son un `fyne.KeyName` («Left», «Home»)
@@ -61,8 +72,13 @@ var (
 	atajosGaleria = []filaAtajo{
 		// El atajo que pulsa el menú de la app de escritorio.
 		{[]string{"u"}, atajoSubir, "gallery.add"},
+		{[]string{teclaPegar}, atajoPegar, "gallery.paste"},
 		// «/» al buscador, como en la web (lib/atajos.ts).
 		{[]string{"/"}, atajoBuscar, "gallery.search"},
+		// Las de la selección: marcar todo entra en ella; las otras dos piden algo marcado.
+		{[]string{teclaMarcarTodo}, atajoMarcarTodo, "gallery.selectAll"},
+		{[]string{"f"}, atajoFavorita, "shortcuts.favorite"},
+		{[]string{string(fyne.KeyDelete), string(fyne.KeyBackspace)}, atajoPapelera, "viewer.delete"},
 		{[]string{string(fyne.KeyEscape)}, atajoSalirDeSeleccion, "gallery.cancelSelection"},
 		{[]string{"?"}, atajoAyuda, "shortcuts.help"},
 	}
@@ -78,6 +94,7 @@ var (
 		// El corazón y el editor, sin buscar su botón (lib/atajos.ts).
 		{[]string{"f"}, atajoFavorita, "shortcuts.favorite"},
 		{[]string{"e"}, atajoEditar, "viewer.edit"},
+		{[]string{"g"}, atajoVerEnGaleria, "viewer.showInGallery"},
 		{[]string{string(fyne.KeyDelete), string(fyne.KeyBackspace)}, atajoPapelera, "viewer.delete"},
 		{[]string{string(fyne.KeyEscape)}, atajoCerrar, "viewer.close"},
 		{[]string{"?"}, atajoAyuda, "shortcuts.help"},
@@ -120,6 +137,9 @@ func rotuloTecla(v Vista, tecla string) string {
 	if tecla == " " {
 		return v.Traduce("shortcuts.keySpace")
 	}
+	if utf8.RuneCountInString(tecla) > 1 {
+		return ui.AtajoDelSistema(tecla)
+	}
 	r, _ := utf8.DecodeRuneInString(tecla)
 	return string(unicode.ToUpper(r))
 }
@@ -144,8 +164,8 @@ func grupoAtajos(v Vista, titulo string, filas []filaAtajo) ui.GrupoDeAtajos {
 func gruposDeAtajos(v Vista, enVisor, saltos, papelera bool) []ui.GrupoDeAtajos {
 	visor := make([]filaAtajo, 0, len(atajosVisor))
 	for _, f := range atajosVisor {
-		// La F va con la papelera: las dos piden una foto del servicio (una cifrada no
-		// tiene corazón ni se tira desde aquí), como `favorita` en la web.
+		// La F va con la papelera: el corazón y tirarla son de quien tiene la foto, no de
+		// quien la ve en un álbum compartido, como `favorita` en la web.
 		if (!saltos && (f.accion == atajoPrimera || f.accion == atajoUltima)) ||
 			(!papelera && (f.accion == atajoPapelera || f.accion == atajoFavorita)) {
 			continue
@@ -156,7 +176,11 @@ func gruposDeAtajos(v Vista, enVisor, saltos, papelera bool) []ui.GrupoDeAtajos 
 	if enVisor {
 		return []ui.GrupoDeAtajos{delVisor}
 	}
-	return []ui.GrupoDeAtajos{grupoAtajos(v, "shortcuts.group.gallery", atajosGaleria), delVisor}
+	galeria := atajosGaleria
+	if !portapapeles.CopiaImagenes { // en el teléfono no se puede leer una imagen copiada
+		galeria = slices.DeleteFunc(slices.Clone(galeria), func(f filaAtajo) bool { return f.accion == atajoPegar })
+	}
+	return []ui.GrupoDeAtajos{grupoAtajos(v, "shortcuts.group.gallery", galeria), delVisor}
 }
 
 // verAtajos abre la hoja de «?» sobre lo que haya: la del visor si está abierto, y si no
@@ -168,8 +192,8 @@ func (a *App) verAtajos() {
 	enVisor, saltos, papelera := false, true, true
 	if e := a.vis; e != nil {
 		_, conPosicion := posicionVisor(e.i, len(e.lista()), e.origen == desdeGaleria && !a.g.fin)
-		_, delServidor := e.fotoDelServidor()
-		enVisor, saltos, papelera = true, conPosicion, e.origen == desdeGaleria && delServidor
+		f, hay := e.foto()
+		enVisor, saltos, papelera = true, conPosicion, hay && a.datosVisor(e, f).ConBorrar
 	}
 	ui.MostrarHojaAtajos(a.w.Canvas(), a.v.Traduce("shortcuts.title"), a.v.Traduce("ui.close"),
 		gruposDeAtajos(a.v, enVisor, saltos, papelera))

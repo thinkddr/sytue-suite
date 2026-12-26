@@ -114,7 +114,7 @@ func DetectFromRepo(l RepoLayout) Detected {
 			Framework: domain.FrameworkDocker, BuildStrategy: domain.BuildStrategyDockerfile,
 			Confident: true, Evidence: "Dockerfile",
 		}
-	case tienePrefijo("astro.config.") != "":
+	case tienePrefijo("astro.config.") != "" && !necesitaServidor(l):
 		return conNode(l, domain.FrameworkAstro, "dist", tienePrefijo("astro.config."))
 	case tiene("go.mod"):
 		return Detected{
@@ -127,6 +127,26 @@ func DetectFromRepo(l RepoLayout) Detected {
 		return Detected{
 			Framework: domain.FrameworkStatic, BuildStrategy: domain.BuildStrategyDockerfile,
 			OutputDir: ".", Confident: true, Evidence: "index.html",
+		}
+	}
+	// Otros lenguajes: buildpacks los construye. Con un Procfile se sabe además cómo se
+	// arranca; sin él hay que mirarlo, así que no se da por hecho.
+	for _, m := range []struct{ file, lang string }{
+		{"requirements.txt", "Python"},
+		{"pyproject.toml", "Python"},
+		{"Pipfile", "Python"},
+		{"composer.json", "PHP"},
+		{"index.php", "PHP"},
+		{"Gemfile", "Ruby"},
+		{"pom.xml", "Java"},
+		{"build.gradle", "Java"},
+		{"build.gradle.kts", "Java"},
+	} {
+		if tiene(m.file) {
+			return Detected{
+				Framework: domain.FrameworkDetect, BuildStrategy: domain.BuildStrategyBuildpacks,
+				Confident: tiene("Procfile"), Evidence: m.file + " → " + m.lang,
+			}
 		}
 	}
 	// Sin ninguna pista: buildpacks es lo que detecta lenguajes que aquí no se
@@ -142,7 +162,9 @@ func DetectFromRepo(l RepoLayout) Detected {
 // darle el directorio de salida de un Next con SSR produciría una build verde y
 // una web rota. Para estos se elige buildpacks, que arranca el `start` del
 // proyecto — es más lento de construir, y sirve.
-var ssrFrameworks = []string{"next", "nuxt", "@remix-run/dev", "@angular/ssr"}
+var ssrFrameworks = []string{
+	"next", "nuxt", "@remix-run/dev", "@angular/ssr", "@astrojs/node", "@sveltejs/adapter-node",
+}
 
 // outputPorDependencia mapea el generador de sitios estáticos a DÓNDE deja los
 // ficheros. Es la pregunta `output_dir` del formulario, respondida.
@@ -172,7 +194,7 @@ func detectNode(l RepoLayout) Detected {
 			// arranque son suyos, y conviene que el usuario lo vea.
 			return Detected{
 				Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyBuildpacks,
-				InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(pkg),
+				InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(l, pkg),
 				Evidence: "package.json → " + ssr,
 			}
 		}
@@ -185,13 +207,34 @@ func detectNode(l RepoLayout) Detected {
 			return conNode(l, domain.FrameworkNode, m.out, "package.json → "+m.dep)
 		}
 	}
+	// Sin generador de sitios y con un `start`: es un servidor (una API en Express, un
+	// bot), no una carpeta de ficheros. Servirlo como estático daba una web vacía.
+	if _, hay := pkg.Scripts["start"]; hay {
+		return Detected{
+			Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyBuildpacks,
+			InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(l, pkg),
+			Evidence: "package.json → scripts.start",
+		}
+	}
 	// package.json sin generador reconocido: se sabe que es Node y con qué
 	// instalar, pero no dónde deja los ficheros. Eso último se pregunta.
 	return Detected{
 		Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyDockerfile,
-		InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(pkg),
+		InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(l, pkg),
 		Evidence: "package.json",
 	}
+}
+
+// necesitaServidor dice si el proyecto declara un adaptador que lo saca como servidor.
+func necesitaServidor(l RepoLayout) bool {
+	var pkg packageJSON
+	_ = json.Unmarshal(l.PackageJSON, &pkg)
+	for _, ssr := range ssrFrameworks {
+		if pkg.Dependencies[ssr] != "" || pkg.DevDeps[ssr] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func conNode(l RepoLayout, fw domain.Framework, out, evidencia string) Detected {
@@ -201,7 +244,7 @@ func conNode(l RepoLayout, fw domain.Framework, out, evidencia string) Detected 
 	}
 	return Detected{
 		Framework: fw, BuildStrategy: domain.BuildStrategyDockerfile,
-		InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(pkg),
+		InstallCmd: installCmd(l, pkg), BuildCmd: buildCmd(l, pkg),
 		OutputDir: out, Confident: true, Evidence: evidencia,
 	}
 }
@@ -212,46 +255,53 @@ func conNode(l RepoLayout, fw domain.Framework, out, evidencia string) Detected 
 // las versiones fijadas y puede traer dependencias distintas a las que el autor
 // probó. `packageManager` (Corepack) se mira después, y solo si no hay lockfile.
 func installCmd(l RepoLayout, pkg packageJSON) string {
-	lock := map[string]string{
-		"bun.lock":          "bun install --frozen-lockfile",
-		"bun.lockb":         "bun install --frozen-lockfile",
-		"pnpm-lock.yaml":    "pnpm install --frozen-lockfile",
-		"yarn.lock":         "yarn install --frozen-lockfile",
-		"package-lock.json": "npm ci",
+	switch gestor, fijado := packageManager(l, pkg); {
+	case gestor == "npm" && fijado:
+		return "npm ci"
+	case fijado:
+		return gestor + " install --frozen-lockfile"
+	default:
+		return gestor + " install"
 	}
-	for _, f := range l.Files {
-		if cmd, hay := lock[strings.ToLower(f)]; hay {
-			return cmd
+}
+
+// packageManager es el gestor de paquetes del repositorio y si hay lockfile suyo. Lo usan
+// el comando de instalar y el de compilar: por separado, un repo con bun.lock se instalaba
+// con bun y se compilaba con npm.
+//
+// Sin lockfile ni declaración: npm es el que trae Node de serie, así que es el único que
+// se puede dar por disponible.
+func packageManager(l RepoLayout, pkg packageJSON) (gestor string, fijado bool) {
+	for _, m := range []struct{ file, gestor string }{
+		{"bun.lock", "bun"},
+		{"bun.lockb", "bun"},
+		{"pnpm-lock.yaml", "pnpm"},
+		{"yarn.lock", "yarn"},
+		{"package-lock.json", "npm"},
+		{"npm-shrinkwrap.json", "npm"},
+	} {
+		for _, f := range l.Files {
+			if strings.EqualFold(f, m.file) {
+				return m.gestor, true
+			}
 		}
 	}
-	switch {
-	case strings.HasPrefix(pkg.PackageMgr, "pnpm"):
-		return "pnpm install"
-	case strings.HasPrefix(pkg.PackageMgr, "yarn"):
-		return "yarn install"
-	case strings.HasPrefix(pkg.PackageMgr, "bun"):
-		return "bun install"
+	for _, g := range []string{"pnpm", "yarn", "bun"} {
+		if strings.HasPrefix(pkg.PackageMgr, g+"@") || pkg.PackageMgr == g {
+			return g, false
+		}
 	}
-	// Sin lockfile ni declaración: npm es el que trae Node de serie, así que es el
-	// único que se puede dar por disponible.
-	return "npm install"
+	return "npm", false
 }
 
 // buildCmd usa el script `build` del propio proyecto; si no lo tiene, no hay nada
 // que construir y decirlo con un comando inventado sería peor.
-func buildCmd(pkg packageJSON) string {
+func buildCmd(l RepoLayout, pkg packageJSON) string {
 	if _, hay := pkg.Scripts["build"]; !hay {
 		return ""
 	}
-	switch {
-	case strings.HasPrefix(pkg.PackageMgr, "pnpm"):
-		return "pnpm run build"
-	case strings.HasPrefix(pkg.PackageMgr, "yarn"):
-		return "yarn build"
-	case strings.HasPrefix(pkg.PackageMgr, "bun"):
-		return "bun run build"
-	}
-	return "npm run build"
+	gestor, _ := packageManager(l, pkg)
+	return gestor + " run build"
 }
 
 // ---------------------------------------------------------------------------

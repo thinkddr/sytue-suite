@@ -314,17 +314,27 @@ func (p *Pantalla) listaPendientes(v tema.Variante, pend []capturaPendiente) fyn
 		if c.Rechazada {
 			icono, tinta, rotulo = iconos.Aviso, "danger-text", "capture.rejected"
 		}
-		objs := []fyne.CanvasObject{
-			Icono(icono, 14, tinta, v),
-			lineaTok(textoPendiente(c), tema.TextoXS, ui.Normal, "text-muted", v),
-			lineaTok(t(rotulo, nil), tema.TextoXS, ui.Normal, tinta, v),
-		}
 		if c.Rechazada {
+			// Lo que se copia o se descarta, en hasta tres líneas y a todo el ancho; el motivo y los
+			// dos botones, debajo.
 			id := c.ClientID
+			copiar := botonDiario(t("editor.copy", nil), ui.TallaXS, false, func() { p.copiarNota(textoPendiente(c), "note.textCopied") })
+			copiar.Rotulo = t("editor.copy", nil) + ": " + textoPendiente(c)
 			b := botonDiario(t("capture.discard", nil), ui.TallaXS, false, func() { p.descartar(id) })
 			// Con varias rechazadas, «Descartar» a secas no dice cuál: el `aria-label` de la web.
 			b.Rotulo = t("capture.discard", nil) + ": " + textoPendiente(c)
-			objs = append(objs, b)
+			filas = append(filas, ui.Bloque{Margen: tema.Espacio(1), Obj: container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)},
+				container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1, arriba: true},
+					container.New(&celdaGlifo{lado: tema.TextoXS.Linea}, Icono(icono, GlifoAccion, tinta, v)),
+					container.New(ui.Columna{},
+						ui.NuevoParrafo(textoPendiente(c), tema.TextoXS, ui.Normal, "text-muted", v).Recortado(3),
+						container.New(&filaElastica{hueco: tema.Espacio(1), encoger: true}, lineaTok(t(rotulo, nil), tema.TextoXS, ui.Normal, tinta, v), copiar, b))))})
+			continue
+		}
+		objs := []fyne.CanvasObject{
+			Icono(icono, GlifoAccion, tinta, v),
+			ui.NuevoParrafo(textoPendiente(c), tema.TextoXS, ui.Normal, "text-muted", v).Recortado(1),
+			lineaTok(t(rotulo, nil), tema.TextoXS, ui.Normal, tinta, v),
 		}
 		// `min-h-6 gap-2`, y el texto es lo que cede.
 		fila := container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1}, objs...)

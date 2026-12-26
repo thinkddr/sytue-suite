@@ -125,6 +125,19 @@ func (b *Bienvenida) lineasAntiguedad() []string {
 	return out
 }
 
+// enlaceTramo es lo que hace pulsar la línea `i` de la antigüedad: enseñar sus facturas. La
+// primera es el total vencido, y un tramo a cero no tiene ninguna.
+func (b *Bienvenida) enlaceTramo(i int) (nombre string, al func()) {
+	if b.AlTramo == nil || b.Antiguedad == nil || i < 1 || i > len(b.Antiguedad.Tramos) {
+		return "", nil
+	}
+	tr := b.Antiguedad.Tramos[i-1]
+	if tr.Centimos == 0 {
+		return "", nil
+	}
+	return b.t("aging.show", i18n.Vars{"name": b.t(rotulosTramo[tr.Tramo])}), func() { b.AlTramo(tr.Tramo) }
+}
+
 // lineasBajoMinimo son los seis productos más apurados con su stock y su mínimo.
 func (b *Bienvenida) lineasBajoMinimo() []string {
 	out := make([]string, 0, min(len(b.BajoMinimo), 6))
@@ -141,7 +154,9 @@ func (b *Bienvenida) lineasBajoMinimo() []string {
 // tarjetaLineas es una tarjeta de la portada con su título y líneas de texto, a lo ancho
 // asignado: la `Card p-4` de la web. El fondo se estira a la altura de la fila cuando va
 // lado a lado con otra tarjeta (`align-items: stretch`).
-func tarjetaLineas(v tema.Variante, titulo string, lineas []string, ancho float32) (fyne.CanvasObject, float32) {
+//
+// `enlace` dice, si se da, qué línea se pulsa: su nombre accesible y lo que hace.
+func tarjetaLineas(v tema.Variante, titulo string, lineas []string, ancho float32, enlace func(i int) (nombre string, al func())) (fyne.CanvasObject, float32) {
 	dentro := max(ancho-2*tema.Borde-2*TarjetaPX, 0)
 	x0 := tema.Borde + TarjetaPX
 	l := &lienzo{}
@@ -150,14 +165,24 @@ func tarjetaLineas(v tema.Variante, titulo string, lineas []string, ancho float3
 	y := x0
 	l.texto(tt, x0, y)
 	y += tema.TextoXS.Linea + TituloParteMB
-	for _, s := range lineas {
+	for i, s := range lineas {
+		if enlace != nil {
+			if nombre, al := enlace(i); al != nil {
+				e := ui.NuevoEnlace(s, tema.TextoSM, ui.Normal, "primary-text", al)
+				e.Nombre = nombre
+				alto := ui.SueloTactil(tema.TextoSM.Linea)
+				l.poner(e, x0, y, min(e.MinSize().Width, dentro), alto)
+				y += alto + HuecoUno
+				continue
+			}
+		}
 		t := ui.Texto(s, tema.TextoSM, ui.Normal, tema.Color("text", v))
 		ui.Truncar(t, s, tema.TextoSM, ui.Normal, dentro)
 		l.texto(t, x0, y)
 		y += tema.TextoSM.Linea + HuecoUno
 	}
 	alto := y + TarjetaPX + tema.Borde
-	fondo, _ := fondoConCaja(v, tema.Color("surface-raised", v), tema.Color("border", v), tema.SombraSM)
+	fondo, _ := fondoTarjeta(v, bordeTarjeta(v))
 	cuerpo, _ := l.objeto(alto)
 	return container.New(&tarjetaEstirable{fondo: fondo, contenido: cuerpo, alto: alto}, fondo, cuerpo), alto
 }
@@ -192,11 +217,11 @@ func (b *Bienvenida) tarjetasCartera(v tema.Variante, ancho float32) []celdaReji
 	}
 	var out []celdaRejilla
 	if lsAntig != nil {
-		o, alto := tarjetaLineas(v, b.t("aging.title"), lsAntig, wAntig)
+		o, alto := tarjetaLineas(v, b.t("aging.title"), lsAntig, wAntig, b.enlaceTramo)
 		out = append(out, celdaRejilla{o, alto})
 	}
 	if len(lsBajo) > 0 {
-		o, alto := tarjetaLineas(v, b.t("stock.title"), lsBajo, wBajo)
+		o, alto := tarjetaLineas(v, b.t("stock.title"), lsBajo, wBajo, nil)
 		out = append(out, celdaRejilla{o, alto})
 	}
 	return out
@@ -299,7 +324,7 @@ func (f *Ficha) lineasEstadoCuenta() []string {
 		if ref == "" {
 			ref = SinValor
 		}
-		out = append(out, strings.Join([]string{ref, d.Fecha, estado, dinero(d.Total)}, " · "))
+		out = append(out, strings.Join([]string{ref, diaLegible(f.loc, diaDelLibro(d.Fecha)), estado, dinero(d.Total)}, " · "))
 	}
 	if e.Recortado {
 		out = append(out, f.t("account.truncated"))
@@ -441,7 +466,7 @@ func (f *Ficha) seccionEstadoCuenta(v tema.Variante) (fyne.CanvasObject, float32
 		if i > 0 {
 			p.add(canvas.NewRectangle(tema.Color("border", v)), tema.Borde, 0)
 		}
-		fila, h := filaDocumentoCuenta(v, ref, d.Fecha, estado, tono, dinero(d.Total), ancho)
+		fila, h := filaDocumentoCuenta(v, ref, diaLegible(f.loc, diaDelLibro(d.Fecha)), estado, tono, dinero(d.Total), ancho)
 		arriba := float32(0)
 		if i == 0 {
 			arriba = sep
@@ -600,7 +625,7 @@ func lineasMayor(tr *i18n.Translator, m api.ERPMayor) []string {
 			concepto = a.Ref
 		}
 		out = append(out, strings.Join([]string{
-			a.Fecha, concepto, importeAsiento(a.Debe, l), importeAsiento(a.Haber, l),
+			diaLegible(l, diaDelLibro(a.Fecha)), concepto, importeAsiento(a.Debe, l), importeAsiento(a.Haber, l),
 			i18n.FormatCurrency(l, a.Saldo),
 		}, " · "))
 	}
@@ -616,7 +641,8 @@ func (p *Pantalla) verMayor(cuenta string) {
 	if p.svc == nil || p.lienzo == nil || cuenta == "" {
 		return
 	}
-	desde, hasta := RangoDePeriodo(p.libro.Periodo, time.Now())
+	corte := p.libro.corte()
+	desde, hasta := RangoDeCorte(corte, time.Now())
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
@@ -633,9 +659,20 @@ func (p *Pantalla) verMayor(cuenta string) {
 			}
 			var d *ui.Dialogo
 			cerrar := ui.NuevoBoton(p.t("action.close"), func() { d.Cerrar() })
+			exportar := ui.NuevoBoton(p.t("list.exportCsv"), func() {
+				p.bajarCSV("mayor-"+cuenta, corte, CSVDelMayor([]string{
+					p.t("ledger.date"), p.t("ledger.reference"), p.t("ledger.concept"),
+					p.t("ledger.debit"), p.t("ledger.credit"), p.t("balance.balance"),
+				}, m))
+			}).Con(ui.Secundario, ui.TallaMD).ConIcono(iconos.Descargar, 14)
+			// Recortado no es el mayor de la cuenta: se acorta el período y sale entero.
+			exportar.Inerte = m.Recortado || len(m.Apuntes) == 0
+			if m.Recortado {
+				hijos = append(hijos, ui.NuevoParrafo(p.t("ledger.exportShorter"), tema.TextoSM, ui.Normal, "text-muted", v))
+			}
 			d = ui.NuevoDialogo(p.tr.T("ledger.accountTitle", i18n.Vars{"account": cuenta}),
 				container.New(ui.Columna{Hueco: HuecoUno}, hijos...)).Con(ui.DialogoLG,
-				container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cerrar))
+				container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, exportar, cerrar))
 			d.RotuloCerrar = p.t("ui.close")
 			d.Mostrar(p.lienzo)
 		})

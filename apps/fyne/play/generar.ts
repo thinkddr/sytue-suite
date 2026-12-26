@@ -10,10 +10,36 @@
  *
  * Y, con las MISMAS fichas, los textos de la App Store (`../appstore/<app>/<locale>/*.txt`):
  * un generador y no dos, para que las dos tiendas no puedan decir cosas distintas.
+ *
+ * Con `--comprobar` no escribe nada: dice qué ficheros no son ya lo que generaría y sale
+ * con 1. Lo usa `apps/frontend/apps/www/src/i18n/fichas-tiendas.test.ts`, porque cambiar
+ * un texto de www sin regenerar deja las fichas publicadas diciendo lo de antes (pasó al
+ * unificar el trato: las fichas seguían tuteando en alemán, estonio, húngaro y rumano).
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync as escribirEnDisco,
+} from "node:fs";
+import { dirname, join, relative } from "node:path";
+
+const COMPROBAR = process.argv.includes("--comprobar");
+const distintos: string[] = [];
+// Todo lo que este generador escribe pasa por aquí: en `--comprobar`, compara.
+const writeFileSync = (f: string, contenido: string) => {
+  if (!COMPROBAR) return escribirEnDisco(f, contenido);
+  if (!existsSync(f) || readFileSync(f, "utf8") !== contenido) distintos.push(f);
+};
+const quitar = (f: string) => {
+  if (!COMPROBAR) return rmSync(f, { force: true });
+  if (existsSync(f)) distintos.push(f);
+};
+const crearDirectorio = (d: string) => {
+  if (!COMPROBAR) mkdirSync(d, { recursive: true });
+};
 
 const AQUI = dirname(new URL(import.meta.url).pathname);
 const WWW = join(AQUI, "../../frontend/apps/www/src/i18n/messages");
@@ -73,6 +99,14 @@ const APPLE: Record<string, string> = {
 };
 const APPSTORE = join(AQUI, "../appstore");
 const NUCLEO = join(AQUI, "../../nucleo/i18n/locales");
+
+/** El nombre de cada servicio en el catálogo común (`LINKED_SERVICE_LABEL` de la web). */
+const SERVICIO: Record<string, string> = {
+  mail: "dataflow.item.mail",
+  calendar: "dataflow.item.events",
+  contacts: "dataflow.item.contacts",
+  notes: "dataflow.item.notes",
+};
 
 // Palabras clave de la App Store que no se traducen: los estándares y formatos que el
 // catálogo de www nombra en cada producto. Ninguna marca ajena (App Review 2.3.7).
@@ -276,7 +310,7 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
   );
   for (const [app, f] of Object.entries(FICHAS)) {
     const dir = join(AQUI, app, play);
-    mkdirSync(dir, { recursive: true });
+    crearDirectorio(dir);
     const corta = f.corta.map(t).find((v) => [...v].length <= 80);
     if (!corta)
       throw new Error(`${suite}/${app}: ninguna descripción corta cabe en 80`);
@@ -300,17 +334,20 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
     const apple = APPLE[suite];
     if (!apple) continue;
     const dirA = join(APPSTORE, app, apple);
-    mkdirSync(dirA, { recursive: true });
+    crearDirectorio(dirA);
     const breve = nucleo[`app.${f.producto}.description`]?.trim() ?? "";
-    // Subtítulo (≤ 30): lo que el Hub pone bajo el nombre de la app, o la corta de Play
-    // si cabe. Es opcional: en el idioma en que nada cabe no se escribe, antes que recortar.
-    const sub = [breve, corta].find((v) => v && [...v].length <= 30);
+    // Subtítulo (≤ 30): lo que el Hub pone bajo el nombre de la app, la corta de Play si
+    // cabe o el nombre del servicio («Calendario», «Contactos»), que «Sytue Calendar» no
+    // dice en su idioma. Es opcional: en el idioma en que nada cabe no se escribe, antes
+    // que recortar.
+    const servicio = nucleo[SERVICIO[app] ?? ""]?.trim();
+    const sub = [breve, corta, servicio].find((v) => v && [...v].length <= 30);
     const fsub = join(dirA, "subtitle.txt");
     const propios = TEXTOS_PROPIOS_APPLE.has(app);
     if (propios) {
       // A mano: ver «SYTUE ONE EN LAS TIENDAS DE APPLE», arriba.
     } else if (sub) writeFileSync(fsub, sub.replace(/\.$/, "") + "\n");
-    else rmSync(fsub, { force: true });
+    else quitar(fsub);
     // Palabras clave (≤ 100, con sus comas): las siglas del producto y las palabras de su
     // descripción breve en ESE idioma, sin repetir las del nombre (Apple ya indexa el nombre).
     const delNombre = nombreApple(app).toLowerCase().split(/\s+/);
@@ -675,4 +712,14 @@ for (const app of Object.keys(FICHAS)) {
       ),
     ].join("\n") + "\n",
   );
+}
+
+if (COMPROBAR && distintos.length > 0) {
+  const raiz = join(AQUI, "../../..");
+  console.error(
+    `Las fichas de las tiendas no son las que salen del catálogo de www (${distintos.length}):\n` +
+      distintos.map((f) => `  ${relative(raiz, f)}`).join("\n") +
+      "\nRegenerarlas con `bun apps/fyne/play/generar.ts` desde la raíz.",
+  );
+  process.exit(1);
 }

@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // Las dos posturas de un teléfono de 360 de ancho (el de la web a 360 px): de pie y
@@ -47,6 +48,11 @@ func desbordado(raiz fyne.CanvasObject, ancho float32) string {
 		switch x := o.(type) {
 		case *fyne.Container:
 			hijos = x.Objects
+		case *ui.Tarjeta:
+			// Su sombra se sale de la caja a propósito: un `box-shadow` no desborda la
+			// página en la web ni ocupa sitio. Lo que cuenta es la tarjeta, ya mirada
+			// arriba, y su cuerpo.
+			hijos = []fyne.CanvasObject{x.Cuerpo}
 		case fyne.Widget:
 			hijos = test.WidgetRenderer(x).Objects()
 		}

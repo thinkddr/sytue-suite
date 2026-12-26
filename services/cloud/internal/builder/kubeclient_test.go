@@ -136,11 +136,11 @@ func TestWaitSucceeded(t *testing.T) {
 		},
 	})
 	c := newKubeJobClientFor(cs, KubeJobConfig{PollInterval: 10 * time.Millisecond})
-	ok, _, err := c.Wait(context.Background(), "ns", "done", nil)
+	out, err := c.Wait(context.Background(), "ns", "done", nil)
 	if err != nil {
 		t.Fatalf("Wait: %v", err)
 	}
-	if !ok {
+	if !out.Succeeded {
 		t.Fatalf("el Job completado debe reportar éxito")
 	}
 }
@@ -155,11 +155,11 @@ func TestWaitFailed(t *testing.T) {
 		},
 	})
 	c := newKubeJobClientFor(cs, KubeJobConfig{PollInterval: 10 * time.Millisecond})
-	ok, _, err := c.Wait(context.Background(), "ns", "bad", nil)
+	out, err := c.Wait(context.Background(), "ns", "bad", nil)
 	if err != nil {
 		t.Fatalf("Wait: %v", err)
 	}
-	if ok {
+	if out.Succeeded {
 		t.Fatalf("el Job fallido no debe reportar éxito")
 	}
 }

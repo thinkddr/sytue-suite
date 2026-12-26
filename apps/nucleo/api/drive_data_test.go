@@ -136,3 +136,70 @@ func TestDrivePrivadoYUnidadCifrada(t *testing.T) {
 		}
 	}
 }
+
+// drivePurgable es un repositorio que sí borra del todo, como el Drive de Sytue Office.
+type drivePurgable struct {
+	privateDriveDataFixture
+	purgados *[]string
+}
+
+func (d drivePurgable) Purge(_ context.Context, _ DriveKind, id string) error {
+	*d.purgados = append(*d.purgados, id)
+	return nil
+}
+
+// drivePurgableSegun es el repositorio cifrado: borra según el cifrado que lleve debajo.
+type drivePurgableSegun struct {
+	drivePurgable
+	puede bool
+}
+
+func (d drivePurgableSegun) PuedePurgar() bool { return d.puede }
+
+func (d drivePurgableSegun) BatchPurge(_ context.Context, ficheros, carpetas []string) (DriveLote, error) {
+	*d.purgados = append(append(*d.purgados, ficheros...), carpetas...)
+	return DriveLote{Ficheros: len(ficheros), Carpetas: len(carpetas)}, nil
+}
+
+// TestPuedePurgarDiceLoQueHacePurge: la papelera ofrece borrar del todo donde `Purge`
+// borra (el servicio y un repositorio que lo cumple) y en ningún otro sitio.
+//
+// VISTO EN ROJO con `PuedePurgar` siempre a true: la bóveda lo ofrecía y `Purge` fallaba.
+func TestPuedePurgarDiceLoQueHacePurge(t *testing.T) {
+	servidor := NewDrive("https://drive.example", nil, nil)
+	if !servidor.PuedePurgar() {
+		t.Error("el Drive del servidor dice que no puede borrar del todo")
+	}
+	bovedaDatos := privateDriveDataFixture{scope: storage.Scope{Tenant: "org", Subject: "owner", Product: "drive"}}
+	boveda, err := servidor.WithPrivateData(bovedaDatos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if boveda.PuedePurgar() {
+		t.Error("datos privados sin Purge dicen que pueden borrar del todo")
+	}
+	var purgados []string
+	equipo, err := servidor.WithPrivateData(drivePurgable{bovedaDatos, &purgados})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equipo.PuedePurgar() {
+		t.Error("un repositorio con Purge dice que no puede borrar del todo")
+	}
+	if err := equipo.Purge(t.Context(), DriveFile, "f1"); err != nil || len(purgados) != 1 || purgados[0] != "f1" {
+		t.Fatalf("la purga no llegó al repositorio: %v, %v", purgados, err)
+	}
+	if servidor.PuedePurgarEnLote() || boveda.PuedePurgarEnLote() || equipo.PuedePurgarEnLote() {
+		t.Error("se ofrece borrar en lote donde solo se borra de uno en uno")
+	}
+	// Un repositorio que depende de con qué se abrió lo dice él.
+	for _, puede := range []bool{true, false} {
+		cifrado, err := servidor.WithPrivateData(drivePurgableSegun{drivePurgable{bovedaDatos, &purgados}, puede})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cifrado.PuedePurgar() != puede || cifrado.PuedePurgarEnLote() != puede {
+			t.Errorf("un repositorio que dice %v sale como %v y %v", puede, cifrado.PuedePurgar(), cifrado.PuedePurgarEnLote())
+		}
+	}
+}

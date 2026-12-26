@@ -228,3 +228,41 @@ func TestLaNuevaNotaDelWidgetSePreguntaYSeCrea(t *testing.T) {
 		t.Fatalf("la acción ha creado %d notas", n)
 	}
 }
+
+// TestUnTextoDeOtraAppSeGuardaEnUnaNota: «Nueva nota en Sytue Notepads», del menú Servicios
+// de macOS, con la app recién abierta: espera al cuaderno, pregunta y crea UNA nota con el
+// texto. Y ningún enlace puede traer ese texto. VISTO EN ROJO sin `aplicarTexto`, que lo
+// dejaba esperando para siempre.
+func TestUnTextoDeOtraAppSeGuardaEnUnaNota(t *testing.T) {
+	p, falso := pantallaConServicio(t, map[string]string{
+		"GET /notebooks":               `{"notebooks":[{"id":"c1","title":"Mudanza"}]}`,
+		"GET /notebooks/c1/notes/page": `{"notes":[]}`,
+		"POST /notebooks/c1/notes":     `{"id":"n9","notebook_id":"c1","kind":"text"}`,
+	})
+	p.cuadernos, p.activo, p.notas = nil, Cuaderno{}, nil
+	fyne.DoAndWait(func() { p.Anotar("pan < leche\nhuevos") })
+	p.cargarCuadernos()
+	esperar(t, func() bool {
+		var preguntada bool
+		fyne.DoAndWait(func() { preguntada = p.vinculoPendiente != nil })
+		return preguntada
+	})
+	const post = "POST /notebooks/c1/notes"
+	if slices.Contains(falso.rutas(), post) {
+		t.Fatal("la nota se creó sin preguntar")
+	}
+	fyne.DoAndWait(p.aceptarVinculo)
+	esperar(t, func() bool { return slices.Contains(falso.rutas(), post) })
+	if c := falso.ultima(t, post); c["kind"] != "text" || c["content"] != "<p>pan &lt; leche<br>huevos</p>" {
+		t.Errorf("la nota viaja con %v", c)
+	}
+	fyne.DoAndWait(func() { p.aplicarEntrante(); p.aceptarVinculo() })
+	if n := len(slices.DeleteFunc(falso.rutas(), func(r string) bool { return r != post })); n != 1 {
+		t.Errorf("se han creado %d notas", n)
+	}
+
+	u, _ := url.Parse("sytue-notes:/?action=create&text=hola&texto=hola")
+	if e, _ := LeerEntrante(u); e.texto != "" {
+		t.Errorf("un enlace trae el texto %q", e.texto)
+	}
+}

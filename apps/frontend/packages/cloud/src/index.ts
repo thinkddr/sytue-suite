@@ -19,7 +19,7 @@
  * `@sytue/api-clients`, que habla con el control-plane y lo usan las
  * herramientas, no las apps.
  *
- * Cero dependencias: solo `fetch`, que está en Node 18+, Bun y Deno.
+ * Cero dependencias: solo `fetch` y `crypto`, que están en Node 20+, Bun y Deno.
  */
 import { configFromEnv, type CloudConfig } from './config.js';
 import { Table, type Row, type TableOptions } from './table.js';
@@ -37,7 +37,7 @@ export class SytueCloud {
    *
    * ```js
    * await sytue.table('posts').where({ publicado: true }).newest().all();
-   * await sytue.table('usuarios', { key: 'email' }).find('ana@ejemplo.com');
+   * await sytue.table('usuarios', { key: 'email' }).find('ana@acme.example');
    * ```
    */
   table<T extends Row = Row>(name: string, options?: TableOptions): Table<T> {

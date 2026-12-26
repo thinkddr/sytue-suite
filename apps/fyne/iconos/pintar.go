@@ -49,7 +49,7 @@ import (
 //     (`r.SetStroke(fixed.Int26_6(svgp.LineWidth*64), …)`). Un `stroke-width="2"` en
 //     una rejilla de 24 pintada a 48 px salía de 2 px cuando el navegador da 4. Se
 //     corrige aquí multiplicando por la escala del viewBox, que es lo que dice la
-//     especificación.
+//     especificación. Las rayas de `stroke-dasharray`, igual.
 //
 // Lo que sí hace bien `oksvg`, comprobado icono a icono: `stroke-linecap`,
 // `stroke-linejoin`, `fill-opacity`, los grupos, los caminos con arcos y el viewBox a
@@ -186,7 +186,13 @@ func rasterizaCon(svg []byte, w, h int, impares []int) *image.NRGBA {
 	// El grosor del trazo, a mano: ver el punto 2 de la nota de arriba.
 	esc := float64(w) / icono.ViewBox.W
 	for i := range icono.SVGPaths {
-		icono.SVGPaths[i].LineWidth *= esc
+		p := &icono.SVGPaths[i]
+		p.LineWidth *= esc
+		p.DashOffset *= esc
+		p.Dash = slices.Clone(p.Dash) // la comparten los caminos de un mismo grupo
+		for j := range p.Dash {
+			p.Dash[j] *= esc
+		}
 	}
 	icono.SetTarget(0, 0, float64(w), float64(h))
 

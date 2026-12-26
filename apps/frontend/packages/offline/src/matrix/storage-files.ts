@@ -4,6 +4,7 @@ import { createSHA256, type IHasher } from './sha256.js';
 import { matrixAttachments } from './attachment-wasm.js';
 import { maxCipherBlockBytes } from '@sytue/config/matrix';
 import type { MatrixReference, MatrixStorageScope } from './types.js';
+import { missingRecord } from './storage-erasure.js';
 import { storageWork } from './storage-jobs.js';
 import {
   storageScope,
@@ -80,8 +81,10 @@ export class StorageFiles {
     revision: string,
     signal?: AbortSignal,
   ): Promise<PrivateFile> {
-    const record = await this.record(ref, object, revision, signal),
-      input = fields(parse(record));
+    return this.file(await this.record(ref, object, revision, signal));
+  }
+  private file(record: StorageRecord): PrivateFile {
+    const input = fields(parse(record));
     if (input.kind !== 'org.sytue.file.v1' || !hash(input.sha256)) return invalid();
     const file: PrivateFile = {
       kind: 'org.sytue.file.v1',
@@ -114,6 +117,54 @@ export class StorageFiles {
       async (signal) => {
         const file = await this.root(ref, object, revision, signal);
         return { request: file.request, sha256: file.sha256 };
+      },
+    );
+  }
+
+  /**
+   * Todo lo que ocupa un fichero cifrado, sin bajar su contenido: el manifiesto, sus
+   * páginas y los trozos. Es lo que hay que borrar para que deje de ocupar.
+   */
+  async parts(
+    ref: MatrixReference,
+    object: string,
+    revision: string,
+    signal?: AbortSignal,
+  ): Promise<{
+    manifests: { reference: MatrixReference; record: StorageRecord }[];
+    blobs: string[];
+  }> {
+    return storageWork(
+      this.records.run,
+      () => this.check(),
+      signal,
+      async (signal) => {
+        const root = await this.record(ref, object, revision, signal),
+          file = this.file(root),
+          manifests = [{ reference: storageReference(ref), record: root }],
+          blobs: string[] = [];
+        const visit = async (value: unknown, level: number, index: number): Promise<void> => {
+          const current = page(value, file, this.scope, level, index);
+          for (const [child, node] of current.nodes.entries()) {
+            if (level === 0) {
+              blobs.push((node.block ?? invalid()).blob.id);
+              continue;
+            }
+            const reference = node.event ?? invalid();
+            let record: StorageRecord;
+            try {
+              record = await this.record(reference, object, revision, signal);
+            } catch (error) {
+              // Una página que ya no está en el servidor no tiene nada que borrar.
+              if (!missingRecord(error)) throw error;
+              continue;
+            }
+            manifests.push({ reference, record });
+            await visit(parse(record), level - 1, index * fanout + child);
+          }
+        };
+        await visit(file.root, rootLevel(file.request.size_bytes), 0);
+        return { manifests, blobs };
       },
     );
   }

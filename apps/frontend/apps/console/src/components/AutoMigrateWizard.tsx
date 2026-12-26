@@ -27,6 +27,7 @@ import {
   Wizard,
 } from '@sytue/ui';
 import type { DataCategory, ReviewItem, WizardStep } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { ReviewSummary } from '@sytue/ui';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
 import type { MigrationDomain, MigrationJob, MigrationPlan } from '../lib/gateway.js';
@@ -140,6 +141,9 @@ export default function AutoMigrateWizard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [serviceKey, setServiceKey] = useState('');
+  // Con la sesión caída, guardar la clave de la cuenta de servicio no es «No se pudo
+  // guardar»: es volver a entrar, en otra pestaña para no perder la clave pegada.
+  const sesion = useSesionCaida();
 
   const ids = ['origin', 'connect', 'review'];
   const go = (id: string) => setStep(ids.indexOf(id));
@@ -240,7 +244,7 @@ export default function AutoMigrateWizard({
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         `/api/admin/apps/instances/${encodeURIComponent(chosen.instanceId)}/secrets`,
         {
           // PATCH y no PUT: añade la clave SIN borrar el token del consentimiento
@@ -250,6 +254,7 @@ export default function AutoMigrateWizard({
           body: JSON.stringify({ secrets: { service_account_key: serviceKey.trim() } }),
         },
       );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setServiceKey('');
       await refreshPlan(chosen.instanceId);
@@ -468,6 +473,7 @@ export default function AutoMigrateWizard({
           </InlineHelp>
         ) : null}
 
+        {sesion.aviso}
         {error ? (
           <InlineHelp tone="danger" title={t('wizard.auto.error.title')}>
             {error}

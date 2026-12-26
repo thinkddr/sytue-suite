@@ -141,7 +141,7 @@ func TestParseWebhookGitLabPushAndMR(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MR GitLab: %v", err)
 	}
-	if ev.PRNumber != 7 || ev.CommitSHA != "ababab" || ev.Ref != "feat" || ev.Action != "open" {
+	if ev.PRNumber != 7 || ev.CommitSHA != "ababab" || ev.Ref != "feat" || ev.Action != "opened" {
 		t.Fatalf("MR GitLab inesperado: %+v", ev)
 	}
 	if ev.CommitMessage != "Nuevo flujo de pago" {

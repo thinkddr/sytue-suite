@@ -77,7 +77,8 @@ func (e EstiloMigas) Alto() float32 {
 	alto := e.escalon().Linea + 2*migaPY
 	if e == MigasEnDialogo {
 		// Las del diálogo de «Mover» miden 44 con el dedo (`pointer-coarse:min-h-11`):
-		// eran el blanco más pequeño de la hoja (30). Las del cromo no cambian.
+		// eran el blanco más pequeño de la hoja (30). Las del cromo miden lo mismo pero
+		// sin que su línea crezca: ver Layout.
 		return sueloTactil(alto)
 	}
 	return alto
@@ -442,7 +443,9 @@ func (r *migasRenderer) Layout(t fyne.Size) {
 	}
 	anchos := m.anchosDeFila(fila, pedido, t.Width)
 	x := float32(0)
-	alto := m.Estilo.Alto()
+	// Con el dedo, 44 saliéndose lo mismo por arriba que por abajo (`pointer-coarse:py-…
+	// pointer-coarse:-my-…`): la línea sigue midiendo lo suyo.
+	alto := sueloTactil(m.Estilo.Alto())
 	for i, p := range fila {
 		if p.galon != nil {
 			x += huecoMig

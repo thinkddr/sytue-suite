@@ -30,6 +30,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -78,45 +79,57 @@ type Entrada struct {
 	Modificado time.Time
 }
 
-// entradas son los marcadores de una carpeta de Drive. Los nombres que Windows no admite
-// (`\ / : * ? " < > |` o terminados en punto o espacio) no se enseñan: un marcador con
-// ese nombre haría fallar la carpeta entera.
+// entradas son los marcadores de una carpeta de Drive. Un nombre que Windows no admite
+// (`\ / : * ? " < > |` o terminado en punto o espacio) sale con «_» en su lugar, y de los
+// que Windows no distingue (`Acta.txt` y `acta.TXT`, o una carpeta y un fichero que se
+// llaman igual) uno lleva número: en Drive siguen con el suyo, que aquí manda la
+// identidad. Los reservados y los que llevan un giro de escritura no se enseñan (FYS-08).
 func entradas(h api.Children) []Entrada {
 	out := make([]Entrada, 0, len(h.Folders)+len(h.Files))
 	for _, c := range h.Folders {
-		if nombreValido(c.Name) {
-			out = append(out, Entrada{Nombre: c.Name, Identidad: "c:" + c.ID, Carpeta: true, Modificado: c.UpdatedAt})
+		if n := nombres.EnWindows(c.Name); nombreValido(n) {
+			out = append(out, Entrada{Nombre: n, Identidad: "c:" + c.ID, Carpeta: true, Modificado: c.UpdatedAt})
 		}
 	}
 	for _, f := range h.Files {
-		if nombreValido(f.Name) {
-			out = append(out, Entrada{Nombre: f.Name, Identidad: IdentidadFichero(f), Tamano: f.SizeBytes, Modificado: f.UpdatedAt})
+		if n := nombres.EnWindows(f.Name); nombreValido(n) {
+			out = append(out, Entrada{Nombre: n, Identidad: IdentidadFichero(f), Tamano: f.SizeBytes, Modificado: f.UpdatedAt})
 		}
 	}
+	distinguir(out)
 	return out
 }
 
+// distinguir numera los que Windows vería con el mismo nombre. Se queda con él siempre el
+// mismo —el de menor identidad—, o cada repaso los cambiaría de nombre.
+func distinguir(es []Entrada) {
+	cogidos := make(map[string]string, len(es)) // nombre → identidad de quien se lo queda
+	for _, e := range es {
+		n := strings.ToLower(e.Nombre)
+		if id, ok := cogidos[n]; !ok || base(e.Identidad) < id {
+			cogidos[n] = base(e.Identidad)
+		}
+	}
+	orden := make([]int, 0)
+	for i, e := range es {
+		if cogidos[strings.ToLower(e.Nombre)] != base(e.Identidad) {
+			orden = append(orden, i)
+		}
+	}
+	slices.SortFunc(orden, func(a, b int) int { return strings.Compare(base(es[a].Identidad), base(es[b].Identidad)) })
+	for _, i := range orden {
+		e := &es[i]
+		e.Nombre = libre(e.Nombre, e.Carpeta, "", func(n string) bool { return cogidos[strings.ToLower(n)] != "" })
+		cogidos[strings.ToLower(e.Nombre)] = base(e.Identidad)
+	}
+}
+
+// nombreValido dice si ese nombre puede ir en la carpeta. Los dispositivos de Windows y los
+// que llevan un giro de escritura (U+202E) no se ponen en ella (FYS-08).
 func nombreValido(n string) bool {
 	return n != "" && n != "." && n != ".." && !strings.ContainsAny(n, `\/:*?"<>|`) &&
 		!strings.HasSuffix(n, ".") && !strings.HasSuffix(n, " ") && !strings.ContainsFunc(n, func(r rune) bool { return r < 32 }) &&
-		!reservadoEnWindows(n) && nombres.Limpio(n) == n
-}
-
-// reservadoEnWindows dice si el nombre es un dispositivo de Windows (`CON`, `NUL`,
-// `COM1.pdf`…): con extensión o sin ella, y sin distinguir mayúsculas, Windows no lo
-// trata como un fichero. Esos, y los que llevan un giro de escritura (U+202E), no se
-// ponen en la carpeta (FYS-08).
-func reservadoEnWindows(n string) bool {
-	base, _, _ := strings.Cut(strings.ToUpper(strings.TrimRight(n, ". ")), ".")
-	switch base {
-	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
-		return true
-	}
-	if len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) {
-		c := base[3]
-		return c >= '0' && c <= '9'
-	}
-	return false
+		!nombres.ReservadoEnWindows(n) && nombres.Limpio(n) == n
 }
 
 // carpetaDe es el id de Drive de una identidad de carpeta (`raiz` o `c:<id>`).

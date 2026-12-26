@@ -21,6 +21,7 @@ import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { respuestaSinSesion } from '@sytue/auth/server';
+import { catalogs } from '@sytue/i18n';
 import { en } from '../i18n/messages/en.js';
 import type { ClientEndpoints } from './ConnectDevices.js';
 
@@ -164,3 +165,46 @@ test('la vuelta del perfil de Apple abre sus instrucciones con el aviso', async 
   expect(destino.searchParams.get('reauth')).toBe('1');
   expect(destino.searchParams.get('returnTo')).toBe('/one/dispositivos?plataforma=iphone');
 });
+
+// Con el correo en la bóveda el servidor rechaza IMAP y SMTP: se dice, y no salen ni sus
+// servidores ni la contraseña de Outlook, que solo lleva el correo. El calendario y los
+// contactos siguen.
+test.each([
+  ['iphone', true, true],
+  ['thunderbird', true, true],
+  ['android', true, true],
+  ['outlook', false, true],
+  ['drive', false, false],
+] as const)(
+  'con el correo en la bóveda, %s no ofrece IMAP ni SMTP',
+  async (plataforma, dav, avisa) => {
+    const pintar = (sinClientesDeCorreo: boolean) =>
+      act(async () => {
+        render(null, document.body);
+        render(
+          <ConnectDevices
+            locale="en"
+            email="ana@sytue.test"
+            endpoints={ENDPOINTS}
+            plataforma={plataforma}
+            sinClientesDeCorreo={sinClientesDeCorreo}
+          />,
+          document.body,
+        );
+      });
+    const enPantalla = (): string =>
+      document.body.innerHTML + [...document.querySelectorAll('input')].map((i) => i.value).join();
+    const aviso = catalogs.en['vault.mailClientsUnavailable'];
+
+    await pintar(true);
+    expect(document.body.textContent!.includes(aviso)).toBe(avisa);
+    expect(enPantalla()).not.toContain(ENDPOINTS.imap.host);
+    expect(enPantalla()).not.toContain(ENDPOINTS.smtp.host);
+    expect(enPantalla().includes(ENDPOINTS.caldav_url)).toBe(dav);
+    if (plataforma === 'outlook') expect(boton(en['devices.oneClick.outlook'])).toBeUndefined();
+
+    await pintar(false);
+    expect(document.body.textContent).not.toContain(aviso);
+    expect(enPantalla().includes(ENDPOINTS.imap.host)).toBe(avisa);
+  },
+);

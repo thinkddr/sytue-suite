@@ -51,7 +51,19 @@ const PATHS = {
   lineHeight: 'M11 6h9 M11 12h9 M11 18h9 M5 5.5v13 M2.8 7.7 5 5.5l2.2 2.2 M2.8 16.3 5 18.5l2.2-2.2',
   // Autoformato Markdown: la almohadilla de un título con el destello de lo automático.
   markdown: 'M8 5 6.5 19 M13.5 5 12 19 M4.5 9.5h11 M4 14.5h11 M18.5 3.5v4 M16.5 5.5h4',
+  // Autocorrección: la letra con su visto bueno.
+  autocorrect: 'M3.5 16 7.5 5.5l4 10.5 M4.9 12.5h5.2 M12.5 17l2.7 2.7 5.3-6.2',
   /* --- Insertar --- */
+  bookmark: 'M7 4.5h10a1 1 0 0 1 1 1V20l-6-4.2L6 20V5.5a1 1 0 0 1 1-1Z',
+  // Convertir entre tabla y texto: dos filas de rejilla y dos renglones.
+  tableText:
+    'M4 4.5h16a1 1 0 0 1 1 1v6H3v-6a1 1 0 0 1 1-1Z M3 8h18 M12 4.5v7 M4 15.5h16 M4 19.5h10',
+  // Comprobador de accesibilidad: la figura de brazos abiertos.
+  accessibility:
+    'M12 3a1.8 1.8 0 1 1 0 3.6A1.8 1.8 0 0 1 12 3Z M4.5 9.5c5 1.3 10 1.3 15 0 M12 10.5v4 M8 20.5l4-6 4 6',
+  // Modo concentración: un renglón nítido entre cuatro esquinas.
+  focusMode:
+    'M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8 M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8 M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16 M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16 M7.5 12h9',
   table:
     'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM3 9.5h18M9.5 5.5V18.5M14.5 5.5V18.5',
   image:
@@ -343,6 +355,56 @@ const PATHS = {
   // Teclado: la caja con dos filas de teclas y la barra espaciadora (hoja de atajos).
   keyboard:
     'M4 6.5h16a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 16V8A1.5 1.5 0 0 1 4 6.5Z M6.5 10h.01 M10 10h.01 M14 10h.01 M17.5 10h.01 M8 14h8',
+  /* --- Hoja: pegar, estilos, series, vista y auditoría --- */
+  // Pegar: portapapeles con su pinza y una hoja encima.
+  paste:
+    'M8 5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 20h4 M8 3.5h6v3H8Z M14 5h2a1.5 1.5 0 0 1 1.5 1.5V9 M11.5 11h8v9.5h-8Z',
+  // Pegado especial: el portapapeles con un asterisco.
+  pasteSpecial:
+    'M8 5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 20h4 M8 3.5h6v3H8Z M14 5h2a1.5 1.5 0 0 1 1.5 1.5V9 M15.5 12v8 M12 14l7 4 M19 14l-7 4',
+  // Estilos de celda: tres celdas apiladas, la de arriba con su barra a la izquierda.
+  cellStyles: 'M4 5h16v4H4Z M4 10.5h16v4H4Z M4 16h16v4H4Z M7 5v4',
+  // Ordenar por varias columnas: dos claves y la flecha.
+  sortMulti: 'M4 5h7 M4 9h4 M4 15h7 M4 19h4 M17.5 5v14 M14.5 16l3 3 3-3',
+  // Rellenar serie: escalones que crecen.
+  series: 'M4 19h4v-4h4v-4h4V7h4 M4 9l4-4 M5 5h3v3',
+  // Estadísticas de una columna: la columna con tres barras de distinto largo.
+  colStats: 'M4 4h16v16H4Z M7.5 8.5h9 M7.5 12h5 M7.5 15.5h7',
+  // Mostrar fórmulas: la f con el signo igual.
+  showFormulas:
+    'M13 5.5c-2-1-3.5 0-3.8 2L7.5 18c-.3 1.6-1.5 2-3 1.5 M6.5 10.5h6 M15.5 12h5 M15.5 15.5h5',
+  // Fila y columna activas: una cruz de bandas sobre la hoja.
+  crosshair: 'M4 4h16v16H4Z M9.5 4v16 M14.5 4v16 M4 9.5h16 M4 14.5h16',
+  // Cuadrícula: la hoja con sus líneas.
+  gridlines: 'M4 4h16v16H4Z M12 4v16 M4 12h16',
+  // Encabezados: la banda de arriba y la de la izquierda.
+  headings: 'M4 4h16v16H4Z M4 8.5h16 M8.5 4v16',
+  // Rastrear precedentes: dos celdas que apuntan a una.
+  tracePrecedents: 'M3.5 4h6v5h-6Z M3.5 15h6v5h-6Z M10.5 7l5 4 M10.5 17l5-4 M15.5 9.5h5v5h-5Z',
+  // Rastrear dependientes: una celda que apunta a dos.
+  traceDependents: 'M3.5 9.5h5v5h-5Z M9.5 11l5-4 M9.5 13l5 4 M14.5 4h6v5h-6Z M14.5 15h6v5h-6Z',
+  // Quitar las marcas: una celda con su aspa.
+  traceClear: 'M3.5 7h9v10h-9Z M15.5 9l5 6 M20.5 9l-5 6',
+  /* --- Diapositivas: objetos y presentación --- */
+  // Todas las diapositivas: cuatro apaisadas.
+  slidesGrid: 'M4 5.5h7v5H4Z M13 5.5h7v5h-7Z M4 13.5h7v5H4Z M13 13.5h7v5h-7Z',
+  // Quitar la fila o la columna de la tabla.
+  rowDelete: 'M4 9.5h16v5H4Z M9.5 18.5l5 3 M14.5 18.5l-5 3 M4 5h16',
+  colDelete: 'M9.5 4h5v16h-5Z M18.5 9.5l3 5 M21.5 9.5l-3 5 M5 4v16',
+  // Voltear: la figura y su reflejo a los lados del eje.
+  flipH: 'M12 3.5v17 M9.5 7v10H3.5Z M14.5 7v10h6Z',
+  flipV: 'M3.5 12h17 M7 9.5h10V3.5Z M7 14.5h10v6Z',
+  // Igualar tamaño: dos cajas y las cotas que comparten.
+  sameSize: 'M4 9h6v11H4Z M14 9h6v11h-6Z M4 5.5h6 M14 5.5h6 M4 4v3 M10 4v3 M14 4v3 M20 4v3',
+  // Estilo del objeto: una caja con su sombra.
+  objectStyle: 'M4 4h12v12H4Z M19.5 8v11.5H8',
+  // Ensayar: un cronómetro.
+  timer: 'M12 20a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z M12 9.5V13l2.5 1.5 M10 3.5h4 M12 3.5V6',
+  // Presentar desde el principio: la pantalla y la vuelta a la primera.
+  presentStart: 'M4 5h16v10H4Z M12 15v4 M8.5 19h7 M9 7.5v5 M15 7.5 11 10l4 2.5Z',
+  // Reemplazar una imagen: la imagen y las dos flechas.
+  replaceImage:
+    'M4 4.5h11v9H4Z M4 11.5l3-3 2.5 2.5 2-2 3.5 3.5 M20 11v6.5h-7 M15.5 15 13 17.5l2.5 2.5 M20 11',
   /* --- Asistente de IA --- */
   // Destellos: una estrella de cuatro puntas grande + otra pequeña (lenguaje
   // universal de «IA/magia», sin caer en el logotipo de nadie: trazado propio).

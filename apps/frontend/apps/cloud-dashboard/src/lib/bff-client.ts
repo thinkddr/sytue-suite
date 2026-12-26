@@ -62,7 +62,12 @@ export function codigoDelBff(cuerpo: unknown): string {
   return codigoDeError(cuerpo) || 'backend_error';
 }
 
-import type { T } from '../i18n/index.js';
+import { errorMessage, type T } from '../i18n/index.js';
+
+/** El motivo de un fallo del BFF, en el idioma de quien mira; sin respuesta, que lo repita. */
+export function motivoDelFallo(t: T, err: unknown): string {
+  return err instanceof BffError ? errorMessage(t, err.status, err.code) : t('common.retry');
+}
 
 export interface ToastLike {
   notify: (opts: {

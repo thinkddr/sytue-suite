@@ -164,7 +164,7 @@ func (g *dialogoVacaciones) montar(ventana float32) {
 	titular := container.New(ui.Flujo{Hueco: tema.Espacio(2), Ancho: izq},
 		ui.NuevoRotulo(t.T("vacation.autoReply", nil), sm, ui.SemiNegrita, "text"), g.insignia)
 	izquierda := container.New(ui.Columna{Hueco: tema.Espacio(1)}, titular, g.detalle)
-	estado := enCajaDe(tema.Color("surface-raised", v), v, container.New(margen(tema.Espacio(3)),
+	estado := enCajaDe(tema.Color("surface-raised", v), v, container.New(ui.MargenXY(tema.Espacio(3), tema.Espacio(3)),
 		container.New(extremos{}, izquierda, g.conmutador)))
 
 	g.asunto = ui.NuevaEntrada(t.T("vacation.subjectPlaceholder", nil))
@@ -202,7 +202,7 @@ func (g *dialogoVacaciones) montar(ventana float32) {
 	g.previoCuerpo = container.New(ui.Columna{})
 	previo := container.New(ui.Columna{Hueco: tema.Espacio(2)},
 		ui.NuevoRotulo(t.T("vacation.previewTitle", nil), sm, ui.SemiNegrita, "text"),
-		enCajaDe(tema.Color("bg-subtle", v), v, container.New(margen(tema.Espacio(3)),
+		enCajaDe(tema.Color("bg-subtle", v), v, container.New(ui.MargenXY(tema.Espacio(3), tema.Espacio(3)),
 			container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, g.previoAsunto, g.previoCuerpo))))
 
 	if g.porCuenta != nil {
@@ -411,11 +411,8 @@ func (g *dialogoVacaciones) salvar() {
 	})
 }
 
-// margen es un `p-N` igual por los cuatro lados.
-func margen(n float32) ui.Margen { return ui.Margen{Izq: n, Arr: n, Der: n, Abj: n} }
-
 // enCajaDe es `rounded-md border` con ese fondo alrededor del contenido.
 func enCajaDe(fondo color.NRGBA, v tema.Variante, dentro fyne.CanvasObject) fyne.CanvasObject {
 	caja := ui.NuevaCaja(fondo, tema.Color("border", v), tema.RadioMD)
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), dentro)
 }

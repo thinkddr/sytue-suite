@@ -59,13 +59,16 @@ func TestEnGNOMEElAvisoVuelveALaAppYNoAlProceso(t *testing.T) {
 	if !hayGtk(app) {
 		t.Fatal("no se ve org.gtk.Notifications")
 	}
-	pulsado := make(chan struct{}, 1)
+	pulsado, hecho := make(chan struct{}, 1), make(chan string, 1)
 	const id = "eu.sytue.pruebas"
-	if err := avisarGtk(app, Aviso{
+	aviso1 := Aviso{
 		ID: id, Esquema: "sytue-pruebas", Titulo: "Correo nuevo", Cuerpo: "De Ada",
 		Destino:  Destino{Aviso: "a1", Origen: "mail", Ruta: "/mail/inbox"},
 		AlPulsar: func() { pulsado <- struct{}{} },
-	}); err != nil {
+		Acciones: []Accion{{ID: "archivar", Titulo: "Archivar"}, {ID: "responder", Titulo: "Responder", Texto: true}},
+		AlActuar: func(id, _ string) { hecho <- id },
+	}
+	if err := avisarGtk(app, aviso1); err != nil {
 		t.Fatal(err)
 	}
 	quien, aviso := g.puesto()
@@ -86,6 +89,24 @@ func TestEnGNOMEElAvisoVuelveALaAppYNoAlProceso(t *testing.T) {
 	case <-pulsado:
 	case <-time.After(2 * time.Second):
 		t.Fatal("pulsar el aviso en GNOME no ha llevado a ninguna parte")
+	}
+
+	// Y el botón: la misma acción con su enlace. El que pide escribir no sale, porque GNOME
+	// no tiene dónde.
+	if err := avisarGtk(app, aviso1); err != nil {
+		t.Fatal(err)
+	}
+	_, aviso = g.puesto()
+	botones, _ := aviso["buttons"].Value().([]map[string]dbus.Variant)
+	if len(botones) != 1 || botones[0]["label"].Value() != "Archivar" || botones[0]["action"].Value() != "app."+accionAviso {
+		t.Fatalf("los botones son %v", aviso["buttons"])
+	}
+	if err := shell.Object(id, rutaDeApp(id)).Call(appInterfaz+".ActivateAction", 0,
+		accionAviso, []dbus.Variant{botones[0]["target"]}, map[string]dbus.Variant{}).Err; err != nil {
+		t.Fatal(err)
+	}
+	if que, _ := espera(hecho); que != "archivar" {
+		t.Fatalf("el botón ha hecho %q", que)
 	}
 
 	casa := t.TempDir()

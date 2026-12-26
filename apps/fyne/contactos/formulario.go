@@ -155,8 +155,14 @@ type formulario struct {
 	lienzo fyne.Canvas
 	// contacto es el que se edita; nil es un alta.
 	contacto *api.Contact
-	d        *ui.Dialogo
-	cuerpo   *fyne.Container
+	// duplicado: es un alta con los datos de `contacto` («Duplicar»), no su edición.
+	duplicado bool
+	// existente es quien ya tiene uno de los correos o teléfonos escritos en un alta, y
+	// alAbrirExistente abre su ficha en vez de crear otra.
+	existente        *api.Contact
+	alAbrirExistente func(api.Contact)
+	d                *ui.Dialogo
+	cuerpo           *fyne.Container
 
 	nombre                             *ui.Entrada
 	correos, telefonos                 []*filaValor
@@ -291,6 +297,8 @@ func (f *formulario) nuevaFila(ops []tipoOpcion, tipo int, valor, marca string) 
 		if f.errCorreo >= 0 || f.errWeb >= 0 {
 			f.errCorreo, f.errWeb = -1, -1
 			f.rehacer()
+		} else if f.buscarExistente() != f.existente {
+			f.rehacer()
 		}
 	})
 	return x
@@ -322,13 +330,48 @@ func (f *formulario) rotulos(ops []tipoOpcion) []string {
 	return r
 }
 
+// esAlta dice si al guardar se crea un contacto.
+func (f *formulario) esAlta() bool { return f.contacto == nil || f.duplicado }
+
+// buscarExistente es el «ya existe», solo al crear. Al editar, dos fichas con el mismo
+// teléfono son cosa de «Revisar duplicados», que sabe juntarlas.
+func (f *formulario) buscarExistente() *api.Contact {
+	if !f.esAlta() {
+		return nil
+	}
+	valores := func(filas []*filaValor) []string {
+		out := make([]string, len(filas))
+		for i, x := range filas {
+			out[i] = x.valor.Texto()
+		}
+		return out
+	}
+	return yaGuardado(valores(f.correos), valores(f.telefonos), f.p.Libreta)
+}
+
+// avisoExistente es la caja `bg-subtle` con «Ya existe: Ana» y «Abrir su ficha».
+func (f *formulario) avisoExistente(v tema.Variante) fyne.CanvasObject {
+	c := *f.existente
+	texto := ui.NuevoParrafo(f.p.t("form.alreadyExists", i18n.Vars{"name": c.DisplayName()}), tema.TextoSM, ui.Normal, "text", v).
+		A(max(anchoCuerpo(f.lienzo.Size(), 560)-2*(RellenoDireccion+tema.Borde), 0))
+	texto.PartirPalabras = true
+	hijos := []fyne.CanvasObject{texto}
+	if f.alAbrirExistente != nil {
+		hijos = append(hijos, container.New(ui.Fila{},
+			ui.NuevoBoton(f.p.t("form.openExisting", nil), func() { f.alAbrirExistente(c) }).Con(ui.Fantasma, ui.TallaSM)))
+	}
+	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
+	m := RellenoDireccion + tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(m, m), container.New(ui.Columna{Hueco: tema.Espacio(1)}, hijos...))
+}
+
 // dialogo monta el diálogo entero en ese lienzo. El cuerpo es un contenedor que se
 // rehace cuando cambian las filas; los campos no, así que lo escrito y el foco se
 // conservan.
 func (f *formulario) dialogo(lienzo fyne.Canvas) *ui.Dialogo {
 	f.lienzo = lienzo
 	titulo := "form.newTitle"
-	if f.contacto != nil {
+	if !f.esAlta() {
 		titulo = "form.editTitle"
 	}
 	f.cuerpo = container.New(ui.Columna{Hueco: HuecoFormulario})
@@ -337,7 +380,7 @@ func (f *formulario) dialogo(lienzo fyne.Canvas) *ui.Dialogo {
 	// «Eliminar» a la izquierda en escritorio; en el teléfono, sola arriba y Cancelar |
 	// Guardar debajo (`ui.PieAcciones`, el pie de Modal.tsx).
 	pie := container.New(ui.PieAcciones{}, f.cancelar, f.guardarBoton)
-	if f.contacto != nil {
+	if !f.esAlta() {
 		f.borrar = ui.NuevoBoton(f.p.t("common.delete", nil), f.pulsarBorrar).Con(ui.Peligro, ui.TallaMD)
 		pie = container.New(ui.PieAcciones{Izquierda: 1}, f.borrar, f.cancelar, f.guardarBoton)
 	}
@@ -385,6 +428,9 @@ func (f *formulario) rehacer() {
 		f.cuerpo.Objects = append(f.cuerpo.Objects, f.asistente())
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if f.existente = f.buscarExistente(); f.existente != nil {
+		f.cuerpo.Objects = append(f.cuerpo.Objects, f.avisoExistente(v))
+	}
 	separador := func() fyne.CanvasObject {
 		linea := canvas.NewRectangle(tema.Color("border-subtle", v))
 		return container.New(&fileteAlto{}, linea)
@@ -693,7 +739,7 @@ func (f *formulario) listaValores(leyenda string, lista *[]*filaValor, principal
 			piezas = append(piezas, radio)
 		}
 		piezas = append(piezas, botonQuitar(f.p.t(r.quitar, vars), func() { f.quitarFila(lista, indice, principal) }))
-		hijos = append(hijos, container.New(&filaFlexible{Hueco: HuecoFieldset, Crece: 1, Base: BaseValor}, piezas...))
+		hijos = append(hijos, container.New(&filaFlexible{Hueco: HuecoFieldset, Crece: 1, Base: BaseValor, lienzo: f.lienzo}, piezas...))
 	}
 	if err != "" {
 		hijos = append(hijos, ui.LineaError(err))
@@ -743,8 +789,7 @@ func (f *formulario) listaDirecciones() fyne.CanvasObject {
 			container.New(filaEntre{}, x.tipo, quitar),
 			x.calle, dos(x.ciudad, x.region), dos(x.cp, x.pais))
 		caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-		hijos = append(hijos, container.New(&enCaja{caja: caja, margen: RellenoDireccion + tema.Borde},
-			append(caja.Objetos(), dentro)...))
+		hijos = append(hijos, ui.DentroDeCaja(caja, ui.MargenXY(RellenoDireccion+tema.Borde, RellenoDireccion+tema.Borde), dentro))
 	}
 	hijos = append(hijos, botonAnadir(f.p.t("form.addAddress", nil), func() {
 		f.direcciones = append(f.direcciones, f.nuevaDireccion(api.ContactAddress{Type: "home"}))
@@ -963,16 +1008,55 @@ var HuecoEntre = tema.Espacio(3)
 
 // filaFlexible es `flex flex-wrap items-center gap-*` con UN hijo que crece (`grow
 // basis-*`): los hijos se reparten en líneas sin pasarse del ancho —el de crecer cuenta
-// con su base— y el que crece se lleva lo que sobre en la suya. En el móvil (un diálogo
-// de 332) el aspa de un correo baja a la línea de abajo, como en la web.
+// con su base— y el que crece se lleva lo que sobre en la suya.
+//
+// Con el lienzo por debajo de `sm:` va apilada: el que crece, debajo y a todo el ancho
+// (`max-sm:order-last max-sm:basis-full`), y el último, el aspa, a la derecha de la
+// primera línea (`max-sm:ml-auto`). En la hoja del teléfono no cabían los tres y el aspa
+// caía sola a otra línea.
 //
 // Mide su alto CON el ancho que le dieron en el último reparto: como el párrafo, una
 // fila que envuelve no sabe lo que mide hasta que sabe lo que tiene.
 type filaFlexible struct {
-	Hueco float32
-	Crece int
-	Base  float32
-	ancho float32
+	Hueco  float32
+	Crece  int
+	Base   float32
+	ancho  float32
+	lienzo fyne.Canvas
+}
+
+func (f *filaFlexible) apilada() bool {
+	return f.lienzo != nil && !(&parResponsive{lienzo: f.lienzo}).enDos()
+}
+
+// altoControles es el de la primera línea apilada: todo menos el que crece.
+func (f *filaFlexible) altoControles(objs []fyne.CanvasObject) float32 {
+	var alto float32
+	for i, o := range objs {
+		if i != f.Crece {
+			alto = max(alto, o.MinSize().Height)
+		}
+	}
+	return alto
+}
+
+func (f *filaFlexible) colocarApilada(objs []fyne.CanvasObject, t fyne.Size) {
+	alto := f.altoControles(objs)
+	var x float32
+	for i, o := range objs {
+		m := o.MinSize()
+		if i == f.Crece {
+			o.Move(fyne.NewPos(0, alto+f.Hueco))
+			o.Resize(fyne.NewSize(t.Width, m.Height))
+			continue
+		}
+		if i == len(objs)-1 {
+			x = max(t.Width-m.Width, x)
+		}
+		o.Move(fyne.NewPos(x, (alto-m.Height)/2))
+		o.Resize(m)
+		x += m.Width + f.Hueco
+	}
 }
 
 func (f *filaFlexible) base(i int, o fyne.CanvasObject) float32 {
@@ -1013,6 +1097,9 @@ func (f *filaFlexible) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	for i, o := range objs {
 		ancho = max(ancho, f.base(i, o))
 	}
+	if f.apilada() {
+		return fyne.NewSize(ancho, f.altoControles(objs)+f.Hueco+objs[f.Crece].MinSize().Height)
+	}
 	for n, l := range f.lineas(objs, f.ancho) {
 		if n > 0 {
 			alto += f.Hueco
@@ -1024,6 +1111,10 @@ func (f *filaFlexible) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (f *filaFlexible) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	f.ancho = t.Width
+	if f.apilada() {
+		f.colocarApilada(objs, t)
+		return
+	}
 	var y float32
 	for _, l := range f.lineas(objs, t.Width) {
 		alto := f.altoLinea(objs, l)
@@ -1110,24 +1201,6 @@ func (p *parResponsive) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Resize(fyne.NewSize(t.Width, h))
 		y += h
 	}
-}
-
-// enCaja pone un hijo dentro de una caja con borde, con ese margen por dentro.
-type enCaja struct {
-	caja   *ui.Caja
-	margen float32
-}
-
-func (e *enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*e.margen, m.Height+2*e.margen)
-}
-
-func (e *enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	dentro := objs[len(objs)-1]
-	dentro.Move(fyne.NewPos(e.margen, e.margen))
-	dentro.Resize(fyne.NewSize(max(t.Width-2*e.margen, 0), max(t.Height-2*e.margen, 0)))
 }
 
 // fileteAlto dibuja una línea divisoria horizontal de 1 px entre grupos del formulario.

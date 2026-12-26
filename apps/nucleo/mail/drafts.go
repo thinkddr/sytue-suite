@@ -76,28 +76,28 @@ func (r *Repository) aliases(ctx context.Context, s storage.AtomicCatalogSnapsho
 }
 
 func (r *Repository) roleMailbox(ctx context.Context, s storage.AtomicCatalogSnapshot, role string) (string, error) {
-	values, err := r.list(ctx, s, "mailbox")
-	if err != nil {
-		return "", err
-	}
-	defer clearDocuments(values)
-	var id string
-	for _, raw := range values {
+	var ids []string
+	apartadas, err := r.recorrer(ctx, s, "mailbox", func(id string, raw []byte) error {
 		var box api.Mailbox
-		if json.Unmarshal(raw, &box) != nil {
-			return "", ErrRecord
+		if err := propio(raw, id, &box); err != nil {
+			return err
 		}
 		if box.Role == role {
-			if id != "" {
-				return "", ErrConflict
-			}
-			id = box.ID
+			ids = append(ids, id)
 		}
-	}
-	if id == "" {
+		return nil
+	})
+	switch {
+	case err != nil:
+		return "", err
+	case len(ids) > 1:
+		return "", ErrConflict
+	case len(ids) == 0 && apartadas > 0:
+		return "", ErrRecord // puede ser una de las que no se pueden leer
+	case len(ids) == 0:
 		return "", ErrNotReady
 	}
-	return id, nil
+	return ids[0], nil
 }
 
 // SaveDraft retains exact composed MIME through the same SDK/WAL path as ingress.
@@ -203,7 +203,7 @@ func (r *Repository) prepareDraft(ctx context.Context, s storage.AtomicCatalogSn
 	if work.retry {
 		return work, nil
 	}
-	parents, err := versionReferences(s, objectID("message", id))
+	parents, err := r.versionReferences(s, objectID("message", id))
 	if err != nil {
 		clear(work.envelope)
 		return draftWrite{}, err

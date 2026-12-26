@@ -13,10 +13,15 @@ export function downloadVcf(filename: string, vcards: string[]): void {
   // Cada vCard ya viene con sus saltos CRLF; el join produce un .vcf
   // multi-tarjeta válido (RFC 6350: tarjetas concatenadas).
   const body = vcards.map((v) => v.trim()).join('\r\n') + '\r\n';
-  const url = URL.createObjectURL(new Blob([body], { type: 'text/vcard;charset=utf-8' }));
+  descargar(filename.endsWith('.vcf') ? filename : `${filename}.vcf`, body, 'text/vcard');
+}
+
+/** Guarda un texto como fichero en el equipo. */
+export function descargar(nombre: string, texto: string, tipo: string): void {
+  const url = URL.createObjectURL(new Blob([texto], { type: `${tipo};charset=utf-8` }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename.endsWith('.vcf') ? filename : `${filename}.vcf`;
+  a.download = nombre;
   document.body.appendChild(a);
   a.click();
   a.remove();

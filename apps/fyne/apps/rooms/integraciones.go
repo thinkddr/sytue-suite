@@ -194,6 +194,7 @@ func NuevoCuerpoIntegraciones(t *i18n.Translator) *CuerpoIntegraciones {
 	c := &CuerpoIntegraciones{T: t, Cargando: true, Tipo: "bot", Dialecto: "sytue", campos: map[string]*ui.Entrada{}}
 	c.ExtendBaseWidget(c)
 	c.pestanas = ui.NuevasPestanas([]string{t.T("integrations.tab.apps", nil), t.T("integrations.tab.developers", nil)}, nil)
+	c.pestanas.Fondo = "surface" // el del diálogo
 	c.pestanas.AlCambiar = func(int) { c.Refresh() }
 	// Un juego de campos para los cuatro tipos, como el formulario único de la web.
 	for _, clave := range []string{"name", "url", "words", "desc"} {
@@ -340,8 +341,7 @@ func (c *CuerpoIntegraciones) fila(v tema.Variante, izq []fyne.CanvasObject, acc
 		linea = container.New(ui.Columna{Hueco: tema.Espacio(2)}, texto,
 			container.New(filaFlexible{hueco: tema.Espacio(3)}, layout.NewSpacer(), botones))
 	}
-	dentro := container.New(ui.Margen{Izq: tema.Espacio(3), Arr: tema.Espacio(2), Der: tema.Espacio(3), Abj: tema.Espacio(2)}, linea)
-	return container.New(enCaja{caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), linea)
 }
 
 // listaIntegraciones es `flex flex-col gap-1.5`, o el texto de vacío.
@@ -445,9 +445,7 @@ func (c *CuerpoIntegraciones) bloqueSecreto(v tema.Variante) fyne.CanvasObject {
 		}
 	}
 	caja := ui.NuevaCaja(tema.Color("warning-bg", v), tema.Color("warning", v), tema.RadioMD)
-	dentro := container.New(ui.Margen{Izq: tema.Espacio(3), Arr: tema.Espacio(3), Der: tema.Espacio(3), Abj: tema.Espacio(3)},
-		container.New(ui.Columna{Hueco: tema.Espacio(1)}, hijos...))
-	return container.New(enCaja{caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(3)), container.New(ui.Columna{Hueco: tema.Espacio(1)}, hijos...))
 }
 
 // ---- Pestañas ----

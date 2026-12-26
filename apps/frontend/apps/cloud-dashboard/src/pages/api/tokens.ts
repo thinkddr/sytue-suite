@@ -47,6 +47,12 @@ export const POST: APIRoute = async (ctx) => {
     const scope = typeof body.scope === 'string' ? body.scope.trim() : '';
     if (!name) return json({ error: 'missing_name' }, 400);
     if (!SCOPES.has(scope)) return json({ error: 'invalid_scope' }, 400);
+    // Una fecha ilegible o pasada se rechaza aquí: un token que nace caducado se copia,
+    // se pega en el CI y falla allí sin decir por qué.
+    if (body.expires_at !== undefined) {
+      const fin = typeof body.expires_at === 'string' ? Date.parse(body.expires_at) : NaN;
+      if (!(fin > Date.now())) return json({ error: 'invalid_expires_at' }, 400);
+    }
 
     const { token, plaintext } = await createApiToken(session, {
       name,

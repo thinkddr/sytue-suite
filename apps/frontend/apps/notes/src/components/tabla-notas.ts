@@ -20,6 +20,7 @@ import {
   TOPE_ROWSPAN,
   tramo,
 } from '@sytue/ui/browser/tabla';
+import { filaDeTotales, ordenDeFilas, type OperacionDeTabla } from '../client/tabla-datos.js';
 import type { ColorDeBloque } from './bloques.js';
 
 // Sin las colecciones de tabla (`rows`, `tBodies`, `cells`): consultas del DOM, que
@@ -287,4 +288,122 @@ export function separarCelda(celda: HTMLTableCellElement): void {
         : (celdasDe(fila).find((c) => (r.get(c)?.[1] ?? -1) > col) ?? null);
     for (let k = 0; k < n; k++) fila.insertBefore(nueva(), antes);
   }
+}
+
+/*
+ * LOS DATOS DE LA TABLA: ordenarla por la columna del cursor, una fila de totales y sus
+ * celdas como texto (para copiarla como CSV). El cálculo está en `client/tabla-datos.ts`,
+ * el mismo que en Fyne; aquí solo se lee y se mueve el DOM.
+ *
+ * La fila de totales no tiene marca propia en el HTML (el saneador no admite ninguna): se
+ * la reconoce por cómo se escribe, la última, con todas sus celdas en gris y números. Así
+ * al ordenar se queda abajo, y al volver a pedir un total se sustituye en vez de sumarse.
+ */
+const FONDO_DE_TOTAL = 'gris';
+
+/** El texto de una celda. El de una fecha es su día (AAAA-MM-DD), que es como se ordena. */
+function textoDeCelda(celda: HTMLTableCellElement): string {
+  const texto = (celda.textContent ?? '').replace(/[\u00a0\s]+/g, ' ').trim();
+  const fecha = celda.querySelector('time');
+  return fecha && fecha.textContent?.trim() === texto
+    ? (fecha.getAttribute('datetime') ?? texto)
+    : texto;
+}
+
+/** Si alguna celda está combinada: entonces no hay columnas que ordenar ni sumar. */
+export function tieneCombinadas(tabla: HTMLTableElement): boolean {
+  return filasDe(tabla).flatMap(celdasDe).some(esCombinada);
+}
+
+function esFilaDeTotales(fila: Element | undefined): boolean {
+  const celdas = fila ? celdasDe(fila) : [];
+  return (
+    celdas.length > 0 &&
+    celdas.every((c) => c.getAttribute('data-fondo') === FONDO_DE_TOTAL) &&
+    celdas.slice(1).every((c) => /^$|\d/.test(textoDeCelda(c)))
+  );
+}
+
+/** Las filas con datos (sin la cabecera ni los totales) y la de totales, si la hay. */
+function filasDeDatos(tabla: HTMLTableElement): {
+  datos: HTMLTableRowElement[];
+  total: HTMLTableRowElement | null;
+} {
+  const cabeza = cabezaDe(tabla);
+  const filas = filasDe(tabla).filter((f) => !cabeza?.contains(f));
+  const ultima = filas[filas.length - 1];
+  const conTotal = filas.length > 1 && esFilaDeTotales(ultima);
+  return {
+    datos: conTotal ? filas.slice(0, -1) : filas,
+    total: conTotal ? (ultima ?? null) : null,
+  };
+}
+
+/** Las celdas de una tabla como texto; lo que tapa una combinada va vacío. */
+export function textosDeTabla(tabla: HTMLTableElement): string[][] {
+  const r = rejillaDe(tabla);
+  const out = r.filas.map(() => Array.from({ length: r.ancho }, () => ''));
+  for (const e of r.celdas)
+    out[e.fila]![e.col] = (e.celda.textContent ?? '').replace(/[\u00a0\s]+/g, ' ').trim();
+  return out;
+}
+
+/** Ordena las filas por la columna de la celda. La cabecera y los totales no se mueven. */
+export function ordenarPorColumna(
+  celda: HTMLTableCellElement,
+  desc: boolean,
+  decimal: string,
+  comparar: (a: string, b: string) => number,
+): void {
+  const tabla = celda.closest('table');
+  if (!tabla || tieneCombinadas(tabla)) return;
+  const col = columnaDe(celda);
+  const { datos, total } = filasDeDatos(tabla);
+  const textos = datos.map((f) => {
+    const c = celdasDe(f)[col];
+    return c ? textoDeCelda(c) : '';
+  });
+  const cuerpo = cuerpoDe(tabla);
+  for (const i of ordenDeFilas(textos, desc, decimal, comparar)) cuerpo.append(datos[i]!);
+  if (total) cuerpo.append(total);
+}
+
+/** Pone (o sustituye) la fila de totales. Dice si había algo que sumar. */
+export function ponerTotales(
+  tabla: HTMLTableElement,
+  op: OperacionDeTabla,
+  rotulo: string,
+  decimal: string,
+): boolean {
+  if (tieneCombinadas(tabla)) return false;
+  const { datos, total } = filasDeDatos(tabla);
+  const textos = datos.map((f) => celdasDe(f).map(textoDeCelda));
+  const valores = filaDeTotales(textos, op, rotulo, decimal);
+  if (!valores) return false;
+  const conCabecera = tieneCabeceraDeColumna(tabla);
+  const doc = tabla.ownerDocument;
+  const modelo = datos[datos.length - 1];
+  const nueva = doc.createElement('tr');
+  valores.forEach((valor, k) => {
+    const c = doc.createElement(k === 0 && conCabecera ? 'th' : 'td');
+    if (k === 0 && conCabecera) c.setAttribute('scope', 'row');
+    c.setAttribute('data-fondo', FONDO_DE_TOTAL);
+    const lado = (modelo && celdasDe(modelo)[k]?.style.textAlign) || '';
+    if (lado) c.style.setProperty('text-align', lado);
+    if (valor) {
+      const b = doc.createElement('b');
+      b.textContent = valor;
+      c.append(b);
+    } else c.innerHTML = '<br>';
+    nueva.append(c);
+  });
+  total?.remove();
+  cuerpoDe(tabla).append(nueva);
+  return true;
+}
+
+/** Si algún total cabe en la tabla (alguna columna es de números). */
+export function tieneNumeros(tabla: HTMLTableElement, decimal: string): boolean {
+  const textos = filasDeDatos(tabla).datos.map((f) => celdasDe(f).map(textoDeCelda));
+  return !tieneCombinadas(tabla) && filaDeTotales(textos, 'suma', '', decimal) !== null;
 }

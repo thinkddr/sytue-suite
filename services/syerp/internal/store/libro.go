@@ -202,8 +202,11 @@ func (s *Store) Anular(ctx context.Context, asientoID, motivo string) error {
 	})
 }
 
-// Libro devuelve los asientos de un rango de fechas, con sus apuntes.
-func (s *Store) Libro(ctx context.Context, desde, hasta time.Time, limite int) ([]Asiento, error) {
+// Libro devuelve los asientos de un rango de fechas, con sus apuntes, lo último primero.
+// Con `tras` —el id del último asiento de la página anterior— sigue por donde iba: es lo
+// que deja bajarse el diario entero, también cuando UN día tiene más asientos que una
+// página (un punto de venta hace dos por venta).
+func (s *Store) Libro(ctx context.Context, desde, hasta time.Time, limite int, tras string) ([]Asiento, error) {
 	if limite <= 0 || limite > limiteMax {
 		limite = 50
 	}
@@ -223,8 +226,10 @@ func (s *Store) Libro(ctx context.Context, desde, hasta time.Time, limite int) (
 			 WHERE m.tenant = $1
 			   AND ($2::date IS NULL OR m.fecha >= $2::date)
 			   AND ($3::date IS NULL OR m.fecha <= $3::date)
+			   AND ($5::uuid IS NULL OR (m.fecha, m.id) < (
+			        SELECT u.fecha, u.id FROM moves u WHERE u.tenant = $1 AND u.id = $5::uuid))
 			 ORDER BY m.fecha DESC, m.id DESC
-			 LIMIT $4`, tenant, nuloSiCero(desde), nuloSiCero(hasta), limite)
+			 LIMIT $4`, tenant, nuloSiCero(desde), nuloSiCero(hasta), limite, nuloSiVacio(tras))
 		if err != nil {
 			return err
 		}

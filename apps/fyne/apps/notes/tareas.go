@@ -10,7 +10,10 @@ package notes
 // y los días que ya pasaron se marcan «Atrasadas», con «Hoy» para traerlas.
 
 import (
+	"cmp"
 	"image/color"
+	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -86,15 +89,30 @@ func (p *Pantalla) cargarTareas(estado string) {
 	})
 }
 
+// cabeceraTareas son «Nueva tarea» y el segmentado de los tres estados, a la derecha del
+// título. En un teléfono no caben con él: los estados bajan a su línea, como el `flex-wrap` de
+// la web.
+func (p *Pantalla) cabeceraTareas(v tema.Variante) (derecha, debajo fyne.CanvasObject) {
+	estados := make([]fyne.CanvasObject, 0, len(estadosTarea))
+	for _, e := range estadosTarea {
+		estados = append(estados, segmento(p.tr.T(e[1], nil), "", p.tareas.estado == e[0], v, func() { p.verTareas(e[0]) }))
+	}
+	segmentos := container.New(filaCentro{hueco: HuecoSegmento}, estados...)
+	if !p.hayRed() || p.svc == nil {
+		return segmentos, nil
+	}
+	nueva := ui.NuevoBoton(p.tr.T("tasks.add", nil), p.dialogoNuevaTarea).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Mas, GlifoAccion)
+	if p.anchoVentana() < ui.CorteSM {
+		return nueva, segmentos
+	}
+	return container.New(filaCentro{hueco: tema.Espacio(2)}, nueva, segmentos), nil
+}
+
 // vistaTareas es la página: el título, el segmentado de los tres estados y las tareas
 // agrupadas por el sitio donde viven (Tareas.tsx).
 func (p *Pantalla) vistaTareas(v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
-	estados := make([]fyne.CanvasObject, 0, len(estadosTarea))
-	for _, e := range estadosTarea {
-		estados = append(estados, segmento(t(e[1], nil), "", p.tareas.estado == e[0], v, func() { p.verTareas(e[0]) }))
-	}
-	derecha := container.New(filaCentro{hueco: HuecoSegmento}, estados...)
+	derecha, debajo := p.cabeceraTareas(v)
 	var cuerpo fyne.CanvasObject
 	switch p.tareas.fase {
 	case Cargando:
@@ -146,13 +164,13 @@ func (p *Pantalla) vistaTareas(v tema.Variante) fyne.CanvasObject {
 		cerrar()
 		if len(grupos) == 0 {
 			// Hay tareas y el filtro las oculta todas: se dice y se ofrece quitarlo.
-			e := ui.NuevoVacio(t("tasks.noMatches", nil), "")
-			e.Compacto = true
-			e.Accion = ui.NuevoBoton(t("filter.clear", nil), p.vaciarFiltroTareas).Con(ui.Secundario, ui.TallaSM)
-			grupos = append(grupos, e)
+			grupos = append(grupos, nadaConElFiltro(p.tr, "tasks.noMatches", p.vaciarFiltroTareas))
 		}
 		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(4)}, p.filaFiltroTareas(v),
 			container.New(ui.Columna{Hueco: tema.Espacio(6)}, grupos...))
+	}
+	if debajo != nil {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(4)}, container.New(ui.Fila{}, debajo), cuerpo)
 	}
 	return paginaDe(t("tasks.title", nil), derecha, cuerpo, v)
 }
@@ -162,27 +180,36 @@ func (p *Pantalla) vistaTareas(v tema.Variante) fyne.CanvasObject {
 func (p *Pantalla) campoFiltroTareas() *ui.Entrada {
 	f := &p.filtroTareas
 	if f.campo == nil {
-		rotulo := p.tr.T("tasks.filter", nil)
-		f.campo = ui.NuevaEntrada(rotulo).ConPropia(ui.CampoPropio{
-			MargenX: tema.Espacio(1), MargenY: (tema.Espacio(9) - 2*tema.Borde - tema.TextoBase.Linea) / 2,
-			Texto: tema.TextoBase, Plano: true,
-		})
-		f.campo.Rotulo = rotulo
-		f.campo.PonerTexto(f.texto)
-		f.campo.AlCambiar(func(s string) {
-			if s != f.texto {
-				f.texto = s
-				p.Repintar()
-			}
-		})
+		f.campo = campoDeFiltro(p.tr.T("tasks.filter", nil), &f.texto, p.Repintar)
 	}
 	return f.campo
 }
 
 // filaFiltroTareas es la lupa y el campo sobre su raya (`.notes-capture`).
 func (p *Pantalla) filaFiltroTareas(v tema.Variante) fyne.CanvasObject {
+	return filaDeFiltro(p.campoFiltroTareas(), v)
+}
+
+// campoDeFiltro es el campo del filtro de una página, que deja lo escrito en `texto`.
+func campoDeFiltro(rotulo string, texto *string, repintar func()) *ui.Entrada {
+	c := ui.NuevaEntrada(rotulo).ConPropia(ui.CampoPropio{
+		MargenX: tema.Espacio(1), MargenY: (tema.Espacio(9) - 2*tema.Borde - tema.TextoBase.Linea) / 2,
+		Texto: tema.TextoBase, Plano: true,
+	})
+	c.Rotulo = rotulo
+	c.PonerTexto(*texto)
+	c.AlCambiar(func(s string) {
+		if s != *texto {
+			*texto = s
+			repintar()
+		}
+	})
+	return c
+}
+
+func filaDeFiltro(campo *ui.Entrada, v tema.Variante) fyne.CanvasObject {
 	fila := container.New(&filaElastica{hueco: tema.Espacio(1), elastico: 1},
-		celdaFila(Icono(iconos.Buscar, 16, "text-subtle", v)), p.campoFiltroTareas())
+		celdaFila(Icono(iconos.Buscar, 16, "text-subtle", v)), campo)
 	return container.New(&subrayado{py: tema.Espacio(1)}, canvas.NewRectangle(tema.Color("border-subtle", v)), fila)
 }
 
@@ -262,7 +289,8 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 	n := DeNota(x.Note)
 	// Por valor, como en verTareas: las escrituras no heredan el contexto del repintado.
 	cambiar, posponer := p.cambiarTarea, p.posponer
-	casilla := ui.NuevaCasilla("", func(m bool) {
+	titulo := cmp.Or(n.Titulo, t("note.untitled", nil))
+	casilla := ui.NuevaCasilla(titulo, func(m bool) {
 		{
 			notaFuncion := cambiar
 			notaArgumento0 := x
@@ -270,18 +298,14 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 			p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
 		}
 	})
-	casilla.Marcada = x.Checked
-	titulo := n.Titulo
-	if titulo == "" {
-		titulo = t("note.untitled", nil)
-	}
+	casilla.SinEtiqueta, casilla.Marcada, casilla.Lado = true, x.Checked, LadoCasilla
 	tinta := "text"
 	if n.Terminada() {
 		tinta = "text-muted"
 	}
 	boton := NuevoBotonTitulo(titulo, tinta, t("tasks.openNotebook", nil), func() { p.abrirTarea(x) }).ConLetra(tema.TextoBase, ui.Normal)
 	boton.Tachada = n.Terminada()
-	piezas := []fyne.CanvasObject{celdaFila(casilla), boton}
+	piezas := []fyne.CanvasObject{celdaFila(casilla), container.New(tituloDeFila{}, boton)}
 	if n.Traslados > 0 && !n.Terminada() && p.anchoVentana() >= ui.CorteSM {
 		piezas = append(piezas, lineaTok(t("task.carried", i18n.Vars{"count": n.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v))
 	}
@@ -341,14 +365,11 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 
 // abrirTarea abre el cuaderno de la tarea con ella elegida.
 func (p *Pantalla) abrirTarea(x api.Tarea) {
-	for _, c := range p.cuadernos {
-		if c.ID == x.NotebookID {
-			p.abrirCuaderno(c)
-			p.lienzo.Seleccionada = x.ID
-			p.Repintar()
-			return
-		}
-	}
+	p.conCuaderno(x.NotebookID, func(c Cuaderno) {
+		p.abrirCuaderno(c)
+		p.lienzo.Seleccionada = x.ID
+		p.Repintar()
+	})
 }
 
 // cambiarTarea marca, cancela o reactiva desde la vista: la nota ENTERA, como en su
@@ -375,17 +396,88 @@ func (p *Pantalla) cambiarTarea(x api.Tarea, pa Parche) {
 			p.fallo("note.saveFailed", err)
 			return
 		}
+		estado, orden := p.tareas.estado, p.ordenDeTareas()
 		p.quitarTarea(x.ID)
 		p.Repintar()
+		clave := "tasks.reopened"
+		switch {
+		case pa.Marcada != nil && *pa.Marcada:
+			clave = "tasks.completed"
+		case pa.Cancelada != nil && *pa.Cancelada:
+			clave = "tasks.cancelledOne"
+		}
+		p.avisarConAccion(p.tr.T(clave, nil), "history.undo", func() {
+			p.iniciar(func() { p.deshacerTarea(x, actualizada, estado, orden) })
+		})
 		if actualizada.RepeatedInto != nil {
-			{
-				notaFuncion := p.cargarTareas
-				notaArgumento0 := p.tareas.estado
-				p.iniciar(func() { notaFuncion(notaArgumento0) })
-			}
+			p.iniciar(func() { p.cargarTareas(estado) })
 			p.iniciar(p.cargarRecordatorios)
 		}
 	})
+}
+
+// ordenDeTareas son los ids de la lista, en su orden: lo que hace falta para devolver una a su
+// sitio aunque mientras tanto se hayan ido otras.
+func (p *Pantalla) ordenDeTareas() []string {
+	ids := make([]string, len(p.tareas.lista))
+	for i, x := range p.tareas.lista {
+		ids[i] = x.ID
+	}
+	return ids
+}
+
+// deshacerTarea la deja como estaba antes de marcarla, cancelarla o reactivarla. `ahora` es como
+// la dejó ese cambio. Fuera del hilo.
+func (p *Pantalla) deshacerTarea(x api.Tarea, ahora api.Note, estado string, orden []string) {
+	in := ahora.Input()
+	in.Checked, in.Cancelled = new(x.Checked), new(x.CancelledAt != nil)
+	ctx, cancelar := p.ctx()
+	defer cancelar()
+	if x.ContentCipher != "" {
+		nb, err := p.svc.GetNotebook(ctx, x.NotebookID)
+		if err != nil {
+			p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
+			return
+		}
+		in.ExpectedCrypto = nb.Crypto
+	}
+	n, err := p.svc.UpdateNote(ctx, x.ID, x.NotebookID, in)
+	p.enHilo(func() {
+		if err != nil {
+			p.fallo("note.saveFailed", err)
+			return
+		}
+		x.Note = n
+		p.devolverTarea(x, estado, orden)
+		if ahora.RepeatedInto != nil {
+			// El servicio retira la siguiente de una que se repite.
+			p.iniciar(func() { p.cargarTareas(estado) })
+			p.iniciar(p.cargarRecordatorios)
+		}
+	})
+}
+
+// devolverTarea la pone otra vez en la lista, delante de la primera que tenía detrás. Si ya se
+// mira otra pestaña no es de ella, y si se ha salido de la vista no hay nada que pintar.
+func (p *Pantalla) devolverTarea(x api.Tarea, estado string, orden []string) {
+	if p.tareas.estado != estado {
+		return
+	}
+	lista := slices.DeleteFunc(slices.Clone(p.tareas.lista), func(y api.Tarea) bool { return y.ID == x.ID })
+	i := len(lista)
+	if k := slices.Index(orden, x.ID); k >= 0 {
+		for _, id := range orden[k+1:] {
+			if j := slices.IndexFunc(lista, func(y api.Tarea) bool { return y.ID == id }); j >= 0 {
+				i = j
+				break
+			}
+		}
+	}
+	p.tareas.lista = slices.Insert(lista, i, x)
+	if p.tareas.fase == Vacia {
+		p.tareas.fase = Exito
+	}
+	p.Repintar()
 }
 
 // moverTareaA deja la tarea en la lista con su nuevo sitio: el diario de `dia`.
@@ -396,6 +488,34 @@ func (p *Pantalla) moverTareaA(id, dia string, nb api.Notebook) {
 			p.tareas.lista[i] = x
 		}
 	}
+}
+
+// deshacerPosponer la devuelve a donde estaba: a su día o a su cuaderno, y en él a su sitio y a
+// su grupo. Lo que cuelga de ella vuelve con ella. Fuera del hilo.
+func (p *Pantalla) deshacerPosponer(x api.Tarea, estado string, orden []string) {
+	ctx, cancelar := p.ctx()
+	defer cancelar()
+	var err error
+	if d, sinDia := time.ParseInLocation(time.DateOnly, x.DailyDate, time.Local); sinDia == nil {
+		_, err = p.svc.PostponeTask(ctx, x.ID, x.DailyDate, i18n.FormatDateLong(p.loc, d))
+	} else {
+		err = p.svc.MoveNoteToNotebook(ctx, x.ID, x.NotebookID)
+	}
+	if err == nil {
+		err = p.svc.MoveNote(ctx, x.ID, posicionDe(x.Note))
+	}
+	p.enHilo(func() {
+		if err != nil {
+			p.fallo("task.postponeFailed", err)
+			return
+		}
+		p.devolverTarea(x, estado, orden)
+		if p.vista == VistaCuaderno && p.activo.ID == x.NotebookID {
+			c := p.activo
+			p.iniciar(func() { p.cargarNotas(c) })
+		}
+		p.iniciar(p.cargarCuadernos)
+	})
 }
 
 func (p *Pantalla) quitarTarea(id string) {
@@ -420,6 +540,20 @@ func (p *Pantalla) posponer(n api.Note, dia string) {
 	titulo := i18n.FormatDateLong(p.loc, d)
 	// «Hoy» de una tarea atrasada: sigue pendiente y a la vista, solo cambia de sitio.
 	aHoy := dia == time.Now().Format(time.DateOnly)
+	// De dónde sale, para poder devolverla: su día, o su cuaderno si no era de ninguno.
+	var antes api.Tarea
+	var estado string
+	var orden []string
+	p.enHiloEsperar(func() {
+		estado, orden = p.tareas.estado, p.ordenDeTareas()
+		antes = api.Tarea{Note: n}
+		if i := slices.Index(orden, n.ID); i >= 0 {
+			antes = p.tareas.lista[i]
+		} else if p.activo.ID == n.NotebookID {
+			antes.DailyDate, antes.Notebook = p.activo.Crudo.DailyDate, p.activo.Titulo
+		}
+	})
+	deshacer := func() { p.iniciar(func() { p.deshacerPosponer(antes, estado, orden) }) }
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	nb, err := p.svc.PostponeTask(ctx, n.ID, dia, titulo)
@@ -430,10 +564,10 @@ func (p *Pantalla) posponer(n api.Note, dia string) {
 		}
 		if aHoy {
 			p.moverTareaA(n.ID, dia, nb)
-			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.tr.T("task.movedToday", nil), ""))
+			p.avisarConAccion(p.tr.T("task.movedToday", nil), "history.undo", deshacer)
 		} else {
 			p.quitarTarea(n.ID)
-			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.tr.T("task.postponed", i18n.Vars{"date": titulo}), ""))
+			p.avisarConAccion(p.tr.T("task.postponed", i18n.Vars{"date": titulo}), "history.undo", deshacer)
 		}
 		// Lo que colgaba de ella se fue con ella: el cuaderno abierto se vuelve a leer.
 		if p.vista == VistaCuaderno && p.activo.ID == n.NotebookID {
@@ -448,7 +582,128 @@ func (p *Pantalla) posponer(n api.Note, dia string) {
 	})
 }
 
-// dialogoPosponer es `PosponerModal`: mañana con un clic, o el día que se teclee.
+// dialogoNuevaTarea es `NuevaTareaModal`: qué hay que hacer y dónde se apunta, en el diario de
+// un día (hoy, de entrada) o en un cuaderno donde se pueda escribir sin clave.
+func (p *Pantalla) dialogoNuevaTarea() {
+	v, t := p.variante(), p.tr.T
+	var destinos []Cuaderno
+	rotulos := []string{t("tasks.inDay", nil)}
+	for _, c := range enArbol(p.cuadernos) {
+		if !c.Cifrado && !c.Crudo.ReadOnly && c.Crudo.DailyDate == "" && !esProvisional(c.ID) {
+			destinos = append(destinos, c)
+			rotulos = append(rotulos, cmp.Or(c.Titulo, t("notebook.untitled", nil)))
+		}
+	}
+	titulo := ui.NuevaEntrada("")
+	titulo.Rotulo = t("note.newTodo", nil)
+	donde := ui.NuevoSelector(rotulos, nil)
+	donde.Ancho = 0
+	campo := ui.CampoFecha(ui.CampoMD)
+	campo.PonerTexto(ui.EscribirFecha(time.Now()))
+	grupoDia := grupoCampo(t("task.postponeDate", nil), campo, v)
+	var d *ui.Dialogo
+	var aceptar *ui.Boton
+	guardando := false
+	leer := func() (texto string, dia time.Time, vale bool) {
+		texto = strings.TrimSpace(titulo.Texto())
+		if donde.Elegida > 0 {
+			return texto, dia, texto != ""
+		}
+		dia, vacia, ok := ui.LeerFecha(campo.Texto(), time.Local)
+		return texto, dia, texto != "" && ok && !vacia
+	}
+	ver := func() {
+		_, _, vale := leer()
+		aceptar.Inerte = !vale || guardando
+		aceptar.Refresh()
+	}
+	crear := func() {
+		texto, dia, vale := leer()
+		if !vale || guardando {
+			return
+		}
+		var c Cuaderno
+		if donde.Elegida > 0 {
+			c = destinos[donde.Elegida-1]
+		}
+		guardando = true
+		ver()
+		p.iniciar(func() {
+			hecha := p.crearTarea(texto, c.Crudo, dia)
+			p.enHilo(func() {
+				guardando = false
+				if hecha {
+					d.Cerrar()
+					return
+				}
+				ver() // lo escrito se queda, para volver a intentarlo
+			})
+		})
+	}
+	aceptar = ui.NuevoBoton(t("capture.add", nil), crear)
+	cancelar := ui.NuevoBoton(t("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Secundario, ui.TallaMD)
+	titulo.AlCambiar(func(s string) {
+		if r := []rune(s); len(r) > MaxTituloTarea {
+			titulo.PonerTexto(string(r[:MaxTituloTarea]))
+		}
+		ver()
+	})
+	titulo.AlTeclear = func(k *fyne.KeyEvent) bool {
+		if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter {
+			return false
+		}
+		crear()
+		return true
+	}
+	campo.AlCambiar(func(string) { ver() })
+	donde.AlElegir = func(i int) {
+		if i == 0 {
+			grupoDia.Show()
+		} else {
+			grupoDia.Hide()
+		}
+		ver()
+		d.Refresh()
+	}
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(3)},
+		grupoCampo(t("note.newTodo", nil), titulo, v), grupoCampo(t("tasks.where", nil), donde, v), grupoDia)
+	d = ui.NuevoDialogo(t("tasks.add", nil), cuerpo).Con(ui.DialogoSM, container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, aceptar))
+	d.Foco = titulo
+	ver()
+	p.mostrar(d)
+}
+
+// crearTarea la apunta en `nb` o, sin él, en el diario de ese día, y vuelve a pedir las
+// pendientes. Dice si ha entrado. Fuera del hilo.
+func (p *Pantalla) crearTarea(titulo string, nb api.Notebook, dia time.Time) bool {
+	ctx, cancelar := p.ctx()
+	defer cancelar()
+	var err error
+	var creada api.Note
+	if nb.ID == "" {
+		nb, err = p.svc.DailyNotebook(ctx, dia.Format(time.DateOnly), i18n.FormatDateLong(p.loc, dia), false)
+	}
+	if err == nil {
+		creada, err = p.svc.CreateNote(ctx, nb.ID, api.NoteInput{Kind: "todo", Title: titulo}.ConClientID(nuevoClientID()))
+	}
+	p.enHilo(func() {
+		if err != nil {
+			p.fallo("note.saveFailed", err)
+			return
+		}
+		p.avisarConAccion(p.tr.T("tasks.added", i18n.Vars{"name": cmp.Or(nb.Title, p.tr.T("notebook.untitled", nil))}), "common.open", func() {
+			p.dia.vista = VistaDia // la tarea se ve en el día, no en su semana
+			p.abrirTarea(api.Tarea{Note: api.Note{ID: creada.ID, NotebookID: nb.ID}})
+		})
+		if p.vista == VistaTareas {
+			p.verTareas(api.TareaAbierta)
+		}
+		p.iniciar(p.cargarCuadernos)
+	})
+	return err == nil
+}
+
+// dialogoPosponer es `PosponerModal`: los días de siempre con un clic, o el que se teclee.
 func (p *Pantalla) dialogoPosponer(n api.Note) {
 	v, t := p.variante(), p.tr.T
 	manana := time.Now().AddDate(0, 0, 1)
@@ -472,8 +727,12 @@ func (p *Pantalla) dialogoPosponer(n api.Note) {
 	})
 	cancelar := ui.NuevoBoton(t("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Secundario, ui.TallaMD)
 	pie := container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, aceptar)
+	rapidas := make([]fyne.CanvasObject, 0, len(diasRapidos))
+	for _, r := range diasRapidos {
+		rapidas = append(rapidas, ui.NuevoBoton(t(r.clave, nil), func() { elegir(diaRapido(r.cual, time.Now())) }).Con(ui.Secundario, ui.TallaMD))
+	}
 	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(3)},
-		ui.NuevoBoton(t("task.tomorrow", nil), func() { elegir(manana) }).Con(ui.Secundario, ui.TallaMD),
+		filaDeBotones(rapidas...),
 		grupoCampo(t("task.postponeDate", nil), campo, v))
 	d = ui.NuevoDialogo(t("task.postpone", nil), cuerpo).Con(ui.DialogoSM, pie)
 	p.mostrar(d)

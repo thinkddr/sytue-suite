@@ -200,7 +200,7 @@ func TestLasMarcasCaenDondeDiceLaConversion(t *testing.T) {
 	// (visto con -race: harfbuzz.(*Buffer).Clear desde dos pruebas a la vez).
 	const zoom = 2.0
 	p := Pagina{Numero: 1, Ancho: 842, Alto: 595, Rotacion: 90, Caja: Rect{0, 0, 595, 842}}
-	marca := Marca{Rect: Rect{100, 200, 300, 500}, Clase: MarcaCensura}
+	marca := Marca{Rect: Rect{100, 200, 300, 500}, Clase: MarcaCampo}
 
 	h := NuevaHoja(p, zoom, HojaSinDibujar, "", []Marca{marca})
 	w := ventanaSinRelleno(h)

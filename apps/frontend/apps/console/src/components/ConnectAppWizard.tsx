@@ -31,6 +31,7 @@ import {
   useToast,
   EmptyState,
 } from '@sytue/ui';
+import { useSesionCaida, type SesionCaida } from '@sytue/shell';
 import type { DataCategory, IconName, ReviewItem, WizardStep } from '@sytue/ui';
 import { contiene, formatList, type Locale } from '@sytue/i18n';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
@@ -243,6 +244,9 @@ export default function ConnectAppWizard({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
+  // Con la sesión caída, probar o activar no es «No se pudo»: es volver a entrar, en otra
+  // pestaña para no perder la configuración y el secreto pegados (useSesionCaida).
+  const sesion = useSesionCaida();
   const [result, setResult] = useState<ActivateResult | null>(null);
   /** Borrador creado en el gateway + huella de los datos con los que se creó. */
   const [draft, setDraft] = useState<{ id: string; key: string } | null>(null);
@@ -280,13 +284,13 @@ export default function ConnectAppWizard({
   async function ensureInstance(current: CatalogApp): Promise<string> {
     if (draft && draft.key === dataKey) return draft.id;
     if (draft) void fetch(`/api/admin/apps/instances/${draft.id}`, { method: 'DELETE' });
-    const created = (await send('/api/admin/apps/instances', 'POST', {
+    const created = (await send(sesion.mandar, '/api/admin/apps/instances', 'POST', {
       template_key: current.key,
       name: name.trim(),
       config: Object.fromEntries(current.fields.map((f) => [f.key, (values[f.key] ?? '').trim()])),
     })) as { id: string };
     if (current.secret && secret.trim()) {
-      await send(`/api/admin/apps/instances/${created.id}/secrets`, 'PUT', {
+      await send(sesion.mandar, `/api/admin/apps/instances/${created.id}/secrets`, 'PUT', {
         secrets: { bearer: secret.trim() },
       });
     }
@@ -300,10 +304,12 @@ export default function ConnectAppWizard({
     setTest({ kind: 'running' });
     try {
       const id = await ensureInstance(app);
-      await send(`/api/admin/apps/instances/${id}/test`, 'POST', {});
+      await send(sesion.mandar, `/api/admin/apps/instances/${id}/test`, 'POST', {});
       setTest({ kind: 'ok' });
     } catch (e) {
-      setTest({ kind: 'fail', fix: testFix(errStatus(e), app, t) });
+      // Sin sesión no es que la app esté mal: lo dice el aviso, y la prueba no se hizo.
+      if (e instanceof SinSesion) setTest({ kind: 'idle' });
+      else setTest({ kind: 'fail', fix: testFix(errStatus(e), app, t) });
     } finally {
       setBusy(false);
     }
@@ -315,9 +321,14 @@ export default function ConnectAppWizard({
     try {
       const id = await ensureInstance(app);
       if (app.oauth) {
-        const start = (await send(`/api/admin/apps/instances/${id}/oauth-start`, 'POST', {
-          return_to: 'apps',
-        })) as { authorize_url?: string };
+        const start = (await send(
+          sesion.mandar,
+          `/api/admin/apps/instances/${id}/oauth-start`,
+          'POST',
+          {
+            return_to: 'apps',
+          },
+        )) as { authorize_url?: string };
         if (!start.authorize_url) throw new Error('missing_authorization_url');
         const url = new URL(start.authorize_url);
         if (url.protocol !== 'https:' || url.username || url.password)
@@ -325,7 +336,12 @@ export default function ConnectAppWizard({
         window.location.assign(url.href);
         return;
       }
-      const out = (await send(`/api/admin/apps/instances/${id}/activate`, 'POST', {})) as {
+      const out = (await send(
+        sesion.mandar,
+        `/api/admin/apps/instances/${id}/activate`,
+        'POST',
+        {},
+      )) as {
         launch_url?: string;
         oidc_client_id?: string;
         oidc_client_secret?: string;
@@ -348,6 +364,7 @@ export default function ConnectAppWizard({
       });
       setStep(STEP.done);
     } catch (e) {
+      if (e instanceof SinSesion) return;
       const status = errStatus(e);
       toast.notify({
         tone: 'danger',
@@ -676,6 +693,7 @@ export default function ConnectAppWizard({
           </Button>
           {test.kind === 'idle' ? <p class="sytue-meta">{t('wizard.app.test.skipHint')}</p> : null}
         </div>
+        {sesion.aviso}
       </div>
     ) : null,
   };
@@ -743,6 +761,7 @@ export default function ConnectAppWizard({
     content: app ? (
       <div class="flex flex-col gap-4">
         <ReviewSummary items={summary} />
+        {sesion.aviso}
         <InlineHelp tone="neutral">{t('wizard.app.review.note', { app: app.name })}</InlineHelp>
       </div>
     ) : null,
@@ -927,12 +946,21 @@ class HttpStatus extends Error {
   }
 }
 
-async function send(url: string, method: string, body: unknown): Promise<unknown> {
-  const res = await fetch(url, {
+/** La sesión caída (o vuelta con otra cuenta): lo dice el aviso de `useSesionCaida`. */
+class SinSesion extends Error {}
+
+async function send(
+  mandar: SesionCaida['mandar'],
+  url: string,
+  method: string,
+  body: unknown,
+): Promise<unknown> {
+  const res = await mandar(url, {
     method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  if (!res) throw new SinSesion();
   if (!res.ok) throw new HttpStatus(res.status);
   return res.json().catch(() => ({}));
 }

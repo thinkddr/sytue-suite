@@ -170,6 +170,7 @@ func NewRouter(d Deps) http.Handler {
 		api.With(httpx.MaxBodyBytes(4<<10)).Put("/pq-vault/{product}/copy", h.PutPQVaultCopy)
 		api.Delete("/pq-vault/{product}/copy", h.DeletePQVaultCopy)
 		api.With(httpx.MaxBodyBytes(service.MaxPQVaultRecordBytes+2048)).Post("/pq-vault/{product}/records", h.AppendPQVaultRecord)
+		api.With(httpx.MaxBodyBytes(service.MaxPQVaultEraseBytes)).Post("/pq-vault/{product}/erase", h.ErasePQVault)
 		api.Get("/pq-vault/{product}/records", h.ListPQVaultRecords)
 		api.Get("/pq-vault/{product}/records/{event_id}", h.GetPQVaultRecord)
 		api.Get("/folders/root", h.GetRoot)
@@ -305,6 +306,9 @@ func NewRouter(d Deps) http.Handler {
 		api.Get("/team-drives/{id}/files/{fileID}/content", h.DownloadTeamDriveFile)
 		api.Delete("/team-drives/{id}/folders/{folderID}", h.DeleteTeamDriveFolder)
 		api.Delete("/team-drives/{id}/files/{fileID}", h.DeleteTeamDriveFile)
+		api.Get("/team-drives/{id}/trash", h.ListTeamDriveTrash)
+		api.Post("/team-drives/{id}/files/{fileID}/restore", h.RestoreTeamDriveFile)
+		api.Post("/team-drives/{id}/folders/{folderID}/restore", h.RestoreTeamDriveFolder)
 
 		// Adjuntos de CANAL de Sytue Rooms: ficheros cuyo dueño es el canal, no «Mi
 		// unidad» (que es un espacio compartido del tenant). La RLS de la mig 0014 los
@@ -395,6 +399,8 @@ func NewRouter(d Deps) http.Handler {
 	// Rooms comprueba el recibo de un ACK del correo que vive en la bóveda (ADR 0087).
 	// Con el secreto que Drive y Rooms ya comparten; sin él no pasa nadie.
 	r.With(httpx.SoloDesdeDentro(d.Cfg.RoomsInternalSecret)).Post(RutaReciboBoveda, reciboBoveda(d.Service))
+	// Mail pregunta por la bóveda del correo antes de retirar su copia antigua (ADR 0097).
+	r.With(httpx.SoloDesdeDentro(d.Cfg.HubInternalSecret)).Post(RutaEstadoBoveda, estadoBoveda(d.Service))
 	// Docs tira, restaura o purga el fichero de un documento cuando la persona lo
 	// hace desde Docs (docs_internas.go). Misma frontera que la de Photos, con un
 	// secreto PROPIO de Docs y Drive: esta puerta borra.
@@ -404,8 +410,10 @@ func NewRouter(d Deps) http.Handler {
 	// carpeta (listado navegable con migas). POST = envío de contraseña; /* =
 	// subruta dentro de un enlace a carpeta.
 	r.Get("/public/{token}", h.PublicEntry)
+	r.Head("/public/{token}", h.PublicEntry)
 	r.Post("/public/{token}", h.PublicUnlock)
 	r.Get("/public/{token}/*", h.PublicPath)
+	r.Head("/public/{token}/*", h.PublicPath)
 
 	// WebDAV (RFC 4918) bajo /dav, autenticado con el mismo JWT o, para los clientes
 	// del sistema, con Basic y una contraseña de aplicación canjeada por él.

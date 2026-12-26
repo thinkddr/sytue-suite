@@ -18,6 +18,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -81,6 +82,9 @@ type App struct {
 	ElegirImagen func() (string, error)
 	// AbrirFichero abre un fichero local para subirlo.
 	AbrirFichero func(ruta string) (io.ReadCloser, int64, error)
+	// Grabaciones es donde se guarda lo grabado hasta que se sube; nil, solo mientras la app
+	// esté abierta (grabaciones.go).
+	Grabaciones *Grabaciones
 	// Guardar deja una descarga en la carpeta de descargas y dice dónde.
 	Guardar func(nombre string, r io.Reader) (string, error)
 	// WebDe compone la dirección de una página de la web de Cast (`/watch/<id>`).
@@ -130,6 +134,19 @@ type App struct {
 	// AvisoVer es el texto del reproductor cuando el vídeo aún no se puede ver; "" (o
 	// nil), el de siempre según el estado.
 	AvisoVer func(api.CastVideo) string
+	// HojaPropia: sin la barra de la suite, la hoja «?» solo lleva los atajos de Cast.
+	HojaPropia bool
+
+	// Almacen son las preferencias de este dispositivo para quien está dentro: los gustos
+	// del reproductor, «Ver después» y las notas. nil, no se recuerda nada y las listas no
+	// se ofrecen.
+	Almacen Almacen
+	// ElegirSubtitulos abre el selector para un .srt o .vtt; nil, no se ofrecen.
+	ElegirSubtitulos func() (string, error)
+	// Microfonos son los que hay, y AudioDe, la tarjeta con ese elegido («» el de por
+	// omisión). nil, no se elige micrófono ni se mide.
+	Microfonos func() []camara.Dispositivo
+	AudioDe    func(micro string) llamada.Dispositivo
 
 	lanzar func(func())
 	// enLaInterfaz es `fyne.Do`: lleva al hilo de la interfaz lo que llega de otras
@@ -157,8 +174,19 @@ type App struct {
 	gTitulo       *ui.Entrada
 	gDescripcion  *ui.AreaTexto
 	gPersona      *ui.Entrada
-	visor         *Visor
-	previa        *Previa
+	// medidor es el micrófono abierto en la antesala, y grabadora, su diálogo; microID, el
+	// elegido, y camaras y micros, los que hay (aparatos.go).
+	medidor         *medidor
+	microID         string
+	camaras, micros []camara.Dispositivo
+	grabadora       *grabadora
+	// cierreAceptado: ya se ha dicho que sí a cerrar con una grabación sin subir.
+	cierreAceptado bool
+	// gCapitulo es el título del capítulo que se añade, y gCapitulos los de los que hay.
+	gCapitulo  *ui.Entrada
+	gCapitulos []*ui.Entrada
+	visor      *Visor
+	previa     *Previa
 	// previaCam y previaPant son la cámara y la pantalla abiertas ANTES de emitir,
 	// para la vista previa; al empezar se sueltan y las abre la sala.
 	previaCam, previaPant camara.Fuente
@@ -168,6 +196,7 @@ type App struct {
 	// está abierta; pendiente, la que se cerró con «volver» y espera a que la página
 	// de su vídeo la recoja.
 	pip, pendiente *ventanaPiP
+	medios         mediosPuestos
 	esperaBusqueda *time.Timer
 	pararReloj     chan struct{}
 	// Seguir donde se dejó (reanudar.go): los puntos de quien está dentro (y de quién
@@ -190,6 +219,13 @@ type App struct {
 	// posters es de dónde se pide el póster de cada vídeo visto (id → /media/…).
 	posters sync.Map
 	movil   estadoMovil
+	// apagado es el temporizador; cine, si el vídeo va a lo ancho; seguido, el vídeo que
+	// se abre desde «Ver después» y por eso empieza solo (reproductor_mas.go, siguiente.go).
+	apagado apagado
+	cine    bool
+	seguido string
+	nota    *ui.AreaTexto
+	busca   *ui.Entrada // la de los comentarios
 
 	ini estadoInicio
 	exp estadoExplorar
@@ -216,6 +252,15 @@ type estadoInicio struct {
 	pedidos     bool
 	cursor      string
 	masCargando bool
+	// Lo de inicio_mios.go: las fichas de lo que recuerda este dispositivo, por id; si
+	// «Ver después» se enseña entero; cómo se ordena y filtra lo mío; los marcados (nil,
+	// no se está eligiendo) y cómo va lo que se hace con ellos.
+	fichas         map[string]api.CastVideo
+	despuesEntero  bool
+	filtro         FiltroMios
+	elegidos       map[string]bool
+	lote           bool
+	hechos, deLote int
 }
 
 type estadoExplorar struct {
@@ -279,9 +324,27 @@ type estadoVer struct {
 	calidad, enUso int
 	cambiando      bool
 	repetir        bool
-	ultimoAuto     time.Time
-	esperaAuto     *time.Timer
-	medida         *fuenteMedida
+	// tramo es el A–B; frases, los subtítulos abiertos y subtitulos, su fichero.
+	tramo      Tramo
+	frases     []Frase
+	subtitulos string
+	// solo: empieza a sonar sin pulsar nada; acabado: ya se hizo lo que toca al acabar;
+	// cuenta para la cuenta atrás del siguiente.
+	solo, acabado bool
+	cuenta        chan struct{}
+	// Las notas (notas_ver.go): el minuto de la que se escribe (nil, sin empezar) y cuál
+	// se está cambiando.
+	notaEn     *time.Duration
+	notaCambia string
+	// ordenCom es el orden de los comentarios; «», del más antiguo al más nuevo.
+	// paginasCom son las que se han traído solas para ordenar o buscar.
+	ordenCom   string
+	paginasCom int
+	// inserta son las opciones del código de inserción.
+	inserta    OpcionesInsercion
+	ultimoAuto time.Time
+	esperaAuto *time.Timer
+	medida     *fuenteMedida
 }
 
 type estadoSubir struct {
@@ -324,7 +387,10 @@ type estadoGestionar struct {
 	// cambiadoPintado: la última pantalla pintada tenía cambios sin guardar. Al teclear
 	// solo se repinta cuando eso cambia.
 	cambiadoPintado bool
-	cal             estadoCalidades
+	// capitulos son los de la descripción al pintar; capituloLargo, que el último no cupo.
+	capitulos     []Capitulo
+	capituloLargo bool
+	cal           estadoCalidades
 	// conv es la sección «Conversiones».
 	conv estadoConversiones
 }
@@ -379,30 +445,43 @@ func Nueva(cli *api.Cast, v Vista, w fyne.Window) *App {
 		gen := a.gen
 		a.esperaBusqueda = time.AfterFunc(250*time.Millisecond, func() { a.hilo(gen, a.pedirInicio) })
 	})
-	a.tituloSubida = ui.NuevaEntrada(v.Traduce("upload.titleField")).Con(ui.CampoSM)
-	a.tituloDirecto = ui.NuevaEntrada("").Con(ui.CampoSM)
+	a.tituloSubida = ui.NuevaEntrada(v.Traduce("upload.titleField")).Con(tallaCampo())
+	a.tituloDirecto = ui.NuevaEntrada("").Con(tallaCampo())
 	a.tituloDirecto.AlCambiar(alVaciarse(a.pintarSiEmitir))
 	a.descDirecto = ui.NuevaAreaTexto("")
-	a.descDirecto.Con(ui.CampoSM)
-	a.tituloAhora = ui.NuevaEntrada("").Con(ui.CampoSM)
-	a.tituloDrive = ui.NuevaEntrada("").Con(ui.CampoSM)
+	a.descDirecto.Con(tallaCampo())
+	a.tituloAhora = ui.NuevaEntrada("").Con(tallaCampo())
+	a.tituloDrive = ui.NuevaEntrada("").Con(tallaCampo())
 	a.tituloDrive.AlCambiar(alVaciarse(func() {
 		if a.ruta == RutaDesdeDrive {
 			a.pintar()
 		}
 	}))
 	a.tituloAhora.AlCambiar(alVaciarse(a.pintarSiEmitir))
-	a.comentario = ui.NuevaEntrada(v.Traduce("comments.placeholder")).Con(ui.CampoSM)
+	a.comentario = ui.NuevaEntrada(v.Traduce("comments.placeholder")).Con(tallaCampo())
 	a.comentario.AlTeclear = alIntro(a.comentar)
-	a.mensaje = ui.NuevaEntrada(v.Traduce("chat.placeholder")).Con(ui.CampoSM)
+	a.busca = ui.NuevoBuscador(v.Traduce("comments.search")).Con(tallaCampo())
+	a.busca.AlCambiar(func(string) { a.filtrarComentarios() })
+	a.nota = ui.NuevaAreaTexto(v.Traduce("notes.placeholder"))
+	a.nota.Filas = 2
+	a.nota.Con(tallaCampo())
+	a.nota.AlCambiar(a.notaEscrita)
+	a.mensaje = ui.NuevaEntrada(v.Traduce("chat.placeholder")).Con(tallaCampo())
 	a.mensaje.AlTeclear = alIntro(a.enviarChat)
 	a.chatLista = container.NewVScroll(container.NewStack())
-	a.gTitulo = ui.NuevaEntrada("").Con(ui.CampoSM)
+	a.gTitulo = ui.NuevaEntrada("").Con(tallaCampo())
 	a.gTitulo.AlCambiar(func(string) { a.pintarSiGestionar() })
 	a.gDescripcion = ui.NuevaAreaTexto("")
-	a.gDescripcion.Con(ui.CampoSM)
-	a.gDescripcion.AlCambiar(func(string) { a.pintarSiGestionar() })
-	a.gPersona = ui.NuevaEntrada(v.Traduce("manage.people.placeholder")).Con(ui.CampoSM)
+	a.gDescripcion.Con(tallaCampo())
+	a.gDescripcion.AlCambiar(a.descripcionTecleada)
+	a.gCapitulo = ui.NuevaEntrada(v.Traduce("chapters.new")).Con(tallaCampo())
+	a.gCapitulo.AlCambiar(alVaciarse(func() {
+		if a.ruta == RutaGestionar {
+			a.pintar()
+		}
+	}))
+	a.gCapitulo.AlTeclear = alIntro(a.anadirCapitulo)
+	a.gPersona = ui.NuevaEntrada(v.Traduce("manage.people.placeholder")).Con(tallaCampo())
 	a.gPersona.AlTeclear = alIntro(a.anadirPersona)
 	a.sub.visibilidad = api.CastOrg
 	a.sub.cancelar = map[int]context.CancelFunc{}
@@ -455,11 +534,16 @@ func (a *App) Ruta() Ruta { return a.ruta }
 func (a *App) Arrancar() {
 	if a.w != nil {
 		a.w.Canvas().SetOnTypedKey(a.tecla)
+		ui.RanuraDeRunas(a.w.Canvas(), a.runa)
 		a.w.SetOnDropped(a.soltado)
+		a.w.Canvas().AddShortcut(&fyne.ShortcutPaste{}, func(fyne.Shortcut) { a.pegarFicheros() })
 		// Después de la ranura de teclas: AlAtras la envuelve.
 		ui.AlAtras(a.w.Canvas(), a.atras)
 	}
 	a.pedirAbiertas()
+	if a.dentro() {
+		a.ofrecerGrabaciones()
+	}
 	if a.gen > 0 {
 		return // un enlace llegó antes y ya puso su pantalla
 	}
@@ -475,6 +559,7 @@ func (a *App) dentro() bool { return a.ConSesion != nil && a.ConSesion() }
 // nuevaPantalla invalida lo que seguía en vuelo o sondeando de la pantalla anterior.
 func (a *App) nuevaPantalla() {
 	a.gen++
+	a.soltarAntesala()
 	if a.pararSondeo != nil {
 		close(a.pararSondeo)
 		a.pararSondeo = nil
@@ -490,13 +575,19 @@ func (a *App) Ir(r Ruta) {
 	a.scroll.Offset = fyne.NewPos(0, 0)
 	switch r {
 	case RutaInicio:
+		a.ini.fichas, a.ini.despuesEntero = nil, false
+		if !a.ini.lote {
+			a.ini.elegidos = nil
+		}
 		a.pedirInicio()
+		a.pedirMiosDeAqui()
 		// Lo que se procesa o está en directo cambia solo: cada 20 s, como la web.
 		a.sondear(20*time.Second, a.hayVivoEnInicio, a.pedirInicio)
 	case RutaExplorar:
 		a.pedirExplorar(false)
 	case RutaEmitir:
 		a.pedirEmitir()
+		a.pedirAparatos(a.pintarSiEmitir)
 		a.sondear(15*time.Second, a.dentro, a.pedirDirectos)
 	case RutaSubir:
 		a.pedirCuota()
@@ -554,6 +645,9 @@ func (a *App) vistaDe(e estadoCarga, sinDatos, vacia bool, reintentar func()) Vi
 	v.AlEntrar = a.AlEntrar
 	v.AlReintentar = reintentar
 	v.Visto = a.visto
+	if a.recuerda() {
+		v.EnDespues, v.AlDespues = a.enDespues, a.alternarDespues
+	}
 	switch {
 	case e.fallo != nil && sinDatos:
 		v.Estado = estadoDeFallo(e.fallo)
@@ -579,6 +673,12 @@ func (a *App) sinSesion() Vista {
 // pintar rehace la pantalla de la ruta actual.
 func (a *App) pintar() {
 	a.v.Variante = varianteActual()
+	if a.visor != nil {
+		a.visor.ponerVariante(a.v.Variante)
+	}
+	if g := a.grabadora; g != nil && g.lo.visor != nil {
+		g.lo.visor.ponerVariante(a.v.Variante)
+	}
 	if a.v.Teca != nil {
 		a.v.Teca.Olvidar()
 	}
@@ -616,7 +716,11 @@ func (a *App) pintar() {
 		Revision:   func() uint64 { return ui.RevisionLista(a.gen) },
 		Actualizar: a.refrescarLista,
 	})
-	arm := ui.NuevoArmazon(container.New(&medirVentana{a: a}, refresco))
+	cuerpo := refresco
+	if barra := a.barraDeLote(); barra != nil {
+		cuerpo, conFab = container.New(bandaArriba{}, barra, refresco), false
+	}
+	arm := ui.NuevoArmazon(container.New(&medirVentana{a: a}, cuerpo))
 	arm.Menu = Lateral(a.v, activa, a.irSeccion)
 	// Sin título: la barra única dice el nombre de marca del producto, como la web.
 	a.raiz.Objects = []fyne.CanvasObject{arm}
@@ -742,6 +846,9 @@ func (a *App) masMios() {
 
 // hayVivoEnInicio: algo de Inicio cambia solo (se procesa, se emite): se sondea.
 func (a *App) hayVivoEnInicio() bool {
+	if a.ini.elegidos != nil {
+		return false // la lista no se mueve debajo de lo que se está marcando
+	}
 	for _, v := range a.ini.d.Mios {
 		switch v.Status {
 		case api.CastStatusUploading, api.CastStatusProcessing, api.CastStatusLive, api.CastStatusScheduled:
@@ -836,6 +943,7 @@ func (a *App) pantallaInicio() fyne.CanvasObject {
 	d.HayMas, d.CargandoMas, d.AlMas = a.ini.cursor != "", a.ini.masCargando, a.masMios
 	vacia := d.Texto == "" && len(d.Mios)+len(d.EnDirecto)+len(d.Compartidos)+len(d.Organizacion) == 0
 	v := a.vistaDe(a.ini.estadoCarga, !a.ini.pedidos, a.ini.pedidos && vacia, a.pedirInicio)
+	a.completarInicio(&d)
 	d.AlAbrir = a.abrir
 	d.AlSubir = a.irSubir
 	d.AlEmitir = func() { a.Ir(RutaEmitir) }
@@ -999,6 +1107,8 @@ func (a *App) tecla(e *fyne.KeyEvent) {
 		a.alternarSilencio()
 	case fyne.KeyP:
 		a.alternarPiP()
+	case fyne.KeyT:
+		a.alternarCine()
 	default:
 		if !a.irConTecla(e.Name) {
 			return
@@ -1036,6 +1146,7 @@ func (a *App) pantallaCompleta() {
 func (a *App) alternarSilencio() {
 	if r := a.deVer(); r != nil {
 		r.Silenciar(!r.Silenciado())
+		a.anotarGusto(func(g *Gustos) { g.Silencio = r.Silenciado() })
 	}
 	if a.visor != nil {
 		a.visor.Rehacer()
@@ -1052,10 +1163,36 @@ func (a *App) soltado(_ fyne.Position, us []fyne.URI) {
 	for _, u := range us {
 		rutas = append(rutas, u.Path())
 	}
+	a.subirRutas(rutas)
+}
+
+func (a *App) subirRutas(rutas []string) {
 	if a.ruta != RutaSubir {
 		a.Ir(RutaSubir)
 	}
 	a.anadir(rutas)
+}
+
+// ficherosCopiados es [portapapeles.Ficheros]; las pruebas no leen el del sistema.
+var ficherosCopiados = portapapeles.Ficheros
+
+// pegarFicheros es ⌘/Ctrl+V fuera de un campo: los vídeos copiados en el gestor de ficheros se
+// suben como si se soltaran. Lo que no lo es se deja estar: puede haberse copiado para otra app.
+func (a *App) pegarFicheros() {
+	if a.w.Canvas().Overlays().Top() != nil || !a.dentro() {
+		return
+	}
+	gen := a.gen
+	a.lanzar(func() {
+		c, fin := ctx()
+		defer fin()
+		videos := slices.DeleteFunc(ficherosCopiados(c), func(r string) bool { return !esVideo(r) })
+		a.hilo(gen, func() {
+			if len(videos) > 0 {
+				a.subirRutas(videos)
+			}
+		})
+	})
 }
 
 // esVideo mira la extensión: lo que el transcodificador sabe leer

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,8 +104,13 @@ func TestConElOCRDelSistemaElModeloNoSeUsa(t *testing.T) {
 // (una página con texto dibujada a PNG y vuelta a PDF), reconocido por el tesseract del
 // equipo a través del motor local, con la capa de texto escrita encima.
 func TestTesseractReconoceUnEscaneoYQuedaLaCapa(t *testing.T) {
-	if _, ok := api.BuscarTesseract(); !ok {
+	ruta, ok := api.BuscarTesseract()
+	if !ok {
 		t.Skip("tesseract no está instalado")
+	}
+	// El de Homebrew trae solo el inglés.
+	if idiomas, err := exec.CommandContext(t.Context(), ruta, "--list-langs").Output(); err != nil || !strings.Contains(string(idiomas), "spa") {
+		t.Skip("tesseract no tiene el español")
 	}
 	disco, err := archivos.Abrir(filepath.Join(t.TempDir(), "Drive"), archivos.Opciones{Instalacion: "prueba"})
 	if err != nil {

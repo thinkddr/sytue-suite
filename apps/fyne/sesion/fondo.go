@@ -383,6 +383,7 @@ func (s *Suite) iniciarRefrescoEnFondo() {
 // (tareas_fondo.go: la copia de seguridad de Photos). Si cualquiera de las dos se
 // aplaza, el siguiente se pide antes.
 func (s *Suite) refrescoDelSistema(ctx context.Context) (ok bool, reintento time.Duration) {
+	defer ajustes.TiempoDeFondo()()
 	widget := s.RefrescarWidgetEnFondo(ctx)
 	tarea := SinCambios
 	if ctx.Err() == nil {
@@ -407,6 +408,7 @@ func (s *Suite) refrescoDelSistema(ctx context.Context) (ok bool, reintento time
 // En un conjunto refresca a la vez el widget de cada producto del binario (el principal y
 // el de cada sección, secciones.go), cada uno en su snapshot y con el mismo plazo.
 func (s *Suite) RefrescarWidgetEnFondo(ctx context.Context) Resultado {
+	defer ajustes.TiempoDeFondo()() // los cerrojos que se quedaron sin tiempo vuelven a tomarse
 	ws := s.widgetsDelBinario()
 	if len(ws) == 0 || s.app == nil || !widgets.Disponible() {
 		return SinCambios

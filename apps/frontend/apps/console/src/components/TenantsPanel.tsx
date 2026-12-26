@@ -28,6 +28,7 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { TableColumn } from '@sytue/ui';
 import { contiene, formatNumber, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
@@ -82,6 +83,9 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
   const [addingTo, setAddingTo] = useState<Tenant | null>(null);
   const [memberRole, setMemberRole] = useState<SytueRole>('member');
   const [addingMember, setAddingMember] = useState(false);
+  // Con la sesión caída, crear, ajustar o añadir a alguien no es «No se pudo»: es volver
+  // a entrar, en otra pestaña para no perder lo escrito en el diálogo (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
   // El término del buscador ES el correo que se envía: quien no aparezca en el
   // directorio de la organización activa (está en una tercera) se añade
   // escribiendo su correo entero, y elegir un candidato solo lo rellena.
@@ -128,11 +132,12 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
     if (!slug.trim() || !name.trim() || creating) return;
     setCreating(true);
     try {
-      const res = await fetch('/api/admin/tenants', {
+      const res = await sesion.mandar('/api/admin/tenants', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ slug: slug.trim(), name: name.trim() }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const created = (await res.json()) as Tenant;
       setItems((prev) => [created, ...prev]);
@@ -191,11 +196,15 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
     if (!org || !email || addingMember) return;
     setAddingMember(true);
     try {
-      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(org.slug)}/members`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, role: memberRole }),
-      });
+      const res = await sesion.mandar(
+        `/api/admin/tenants/${encodeURIComponent(org.slug)}/members`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, role: memberRole }),
+        },
+      );
+      if (!res) return;
       const cuerpo = (await res.json().catch(() => ({}))) as { message?: string };
       if (!res.ok) {
         toast.notify({
@@ -250,11 +259,16 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
       toast.notify({ tone: 'danger', title: t('tenants.toast.settingsFailed'), description });
     };
     try {
-      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(target.slug)}`, {
+      const res = await sesion.mandar(`/api/admin/tenants/${encodeURIComponent(target.slug)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: editName.trim(), status: editStatus }),
       });
+      // Sin sesión no se ha guardado nada: se deshace lo optimista y lo dice el aviso.
+      if (!res) {
+        setItems(previous);
+        return;
+      }
       if (!res.ok) {
         const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
         fallo(
@@ -431,6 +445,7 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
 
       <Modal open={open} onClose={() => setOpen(false)} title={t('dashboard.tenants.newTenant')}>
         <form class="flex flex-col gap-4" onSubmit={(e) => void create(e)}>
+          {sesion.aviso}
           <FieldGroup label={t('tenants.form.name')} htmlFor="t-name" required>
             <Input
               id="t-name"
@@ -479,6 +494,7 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
       >
         {editing ? (
           <form class="flex flex-col gap-4" onSubmit={(e) => void saveEdit(e)}>
+            {sesion.aviso}
             <p class="text-text-muted text-sm">
               {t('tenants.form.slugImmutable', { slug: `org/${editing.slug}` })}
             </p>
@@ -525,6 +541,7 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
       >
         {addingTo ? (
           <form class="flex flex-col gap-4" onSubmit={(e) => void addPerson(e)}>
+            {sesion.aviso}
             <FieldGroup
               label={t('tenants.member.person')}
               htmlFor="m-person"

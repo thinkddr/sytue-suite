@@ -100,11 +100,18 @@ func ResolverEstructurada(tablas []TablaResoluble, q TableQuery, aqui Here) (*Re
 	}
 	c1, c2 := def.Rect.C1, def.Rect.C2
 	if q.HasColumn {
-		i := slices.IndexFunc(def.Columnas, func(n string) bool { return strings.EqualFold(n, q.Column) })
-		if i < 0 {
+		de := func(nombre string) int {
+			return slices.IndexFunc(def.Columnas, func(n string) bool { return strings.EqualFold(n, nombre) })
+		}
+		i := de(q.Column)
+		j := i
+		if q.ColumnTo != "" {
+			j = de(q.ColumnTo)
+		}
+		if i < 0 || j < 0 {
 			return nil, ErrRef
 		}
-		c1, c2 = def.Rect.C1+i, def.Rect.C1+i
+		c1, c2 = def.Rect.C1+min(i, j), def.Rect.C1+max(i, j)
 	}
 	cuerpo1, cuerpo2 := def.cuerpo()
 	var f1, f2 int
@@ -121,6 +128,10 @@ func ResolverEstructurada(tablas []TablaResoluble, q TableQuery, aqui Here) (*Re
 		f1, f2 = def.Rect.R2, def.Rect.R2
 	case AreaAll:
 		f1, f2 = def.Rect.R1, def.Rect.R2
+	case AreaHeadersData:
+		f1, f2 = def.Rect.R1, cuerpo2
+	case AreaDataTotals:
+		f1, f2 = cuerpo1, def.Rect.R2
 	default:
 		f1, f2 = cuerpo1, cuerpo2
 		if f2 < f1 {

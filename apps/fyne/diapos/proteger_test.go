@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 
@@ -102,6 +103,8 @@ func TestLoBloqueadoNoSeMueveYSeAvisaUnaVez(t *testing.T) {
 		antes := e.Serializar()
 		e.SeleccionarSolo("b3")
 		e.Empujar(1, 0, false)
+		// El segundo va seguido: en una máquina cargada tarda más que `esperaAviso`.
+		e.ultimoAviso = e.ultimoAviso.Add(time.Minute)
 		e.Empujar(1, 0, false)
 		if e.Serializar() != antes {
 			t.Errorf("la caja bloqueada se ha movido:\n%s", e.Serializar())

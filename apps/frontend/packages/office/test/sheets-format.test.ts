@@ -11,7 +11,7 @@
  */
 import { expect, test } from 'bun:test';
 import { ERR } from '@sytue/formula';
-import type { CellValue } from '@sytue/formula';
+import type { CellValue } from '@sytue/formula/motor';
 import {
   alineacionPintada,
   applyNumFmt,
@@ -19,6 +19,7 @@ import {
   condFill,
   condMatches,
   formatCellValue,
+  verCelda,
   parseRangeRef,
   sanitizeChartSpec,
   sanitizeCondRule,
@@ -28,12 +29,14 @@ import {
   sortCellCompare,
 } from '../src/editor/sheets/format';
 import {
+  chartView,
   extractChartData,
   extractXY,
   niceTicks,
   polarPoint,
   project,
 } from '../src/editor/sheets/Chart';
+import { cargarRegion } from '../src/editor/sheets/numfmt-mask';
 import type { CondRule } from '../src/editor/types';
 
 /** es-ES usa NBSP/espacio fino antes de € y %; se normaliza para comparar. */
@@ -46,10 +49,10 @@ test('applyNumFmt: presets es-ES sobre el valor crudo', () => {
   expect(applyNumFmt({ id: 'thousands' }, 1234.5)).toBe('1.234,50');
   expect(applyNumFmt({ id: 'number', decimals: 0 }, 1234.4)).toBe('1234');
   expect(plain(applyNumFmt({ id: 'percent', decimals: 1 }, 0.1234))).toBe('12,3 %');
-  expect(applyNumFmt({ id: 'general' }, 1234.5)).toBe('1234.5'); // General = el del motor
+  expect(applyNumFmt({ id: 'general' }, 1234.5)).toBe('1234,5'); // el del motor, con la coma de aquí
   // custom: delega en la máscara (numfmt-mask); sin máscara → General del motor.
   expect(applyNumFmt({ id: 'custom', mask: '#,##0.00;(#,##0.00)' }, -1234.5)).toBe('(1.234,50)');
-  expect(applyNumFmt({ id: 'custom' }, 1234.5)).toBe('1234.5');
+  expect(applyNumFmt({ id: 'custom' }, 1234.5)).toBe('1234,5');
 });
 
 test('applyNumFmt fecha: sistema 1900 del motor (serial 1, fantasma 60, ≥61)', () => {
@@ -60,11 +63,14 @@ test('applyNumFmt fecha: sistema 1900 del motor (serial 1, fantasma 60, ≥61)',
   expect(applyNumFmt({ id: 'date' }, -3)).toBe('-3'); // fuera del sistema → General
 });
 
-test('formatCellValue: los no-números pasan de largo (error/booleano/texto)', () => {
-  expect(formatCellValue(ERR.DIV0, { id: 'currency' })).toBe('#DIV/0!');
-  expect(formatCellValue(true, { id: 'number' })).toBe('TRUE');
-  expect(formatCellValue('hola', { id: 'currency' })).toBe('hola');
-  expect(formatCellValue(2)).toBe('2');
+test('verCelda: los no-números, sin formato; formatCellValue, como se guarda', async () => {
+  await cargarRegion();
+  expect(verCelda(ERR.DIV0, { id: 'currency' })).toBe('#DIV/0!');
+  expect(verCelda(true, { id: 'number' })).toBe('VERDADERO');
+  expect(verCelda('hola', { id: 'currency' })).toBe('hola');
+  expect(verCelda(1.5)).toBe('1,5');
+  expect(formatCellValue(1.5)).toBe('1.5');
+  expect(formatCellValue(true)).toBe('TRUE');
 });
 
 test('parseRangeRef: celda, rango, $, minúsculas, normalización y basura', () => {
@@ -191,6 +197,24 @@ test('sanitizeChartSpec: tipo/rango válidos, x/y clamp, id regenerado, basura f
   expect(sanitizeChartSpec(null)).toBeNull();
 });
 
+test('los rótulos de un gráfico se leen como sus celdas: una fecha, como fecha', () => {
+  const celdas: Record<string, CellValue> = { '0,0': 45366, '1,0': 1.5, '0,1': 45367, '1,1': 2 };
+  const get = (c: number, r: number): CellValue => celdas[`${c},${r}`] ?? '';
+  const ver = (c: number, r: number): string =>
+    verCelda(get(c, r), c === 0 ? { id: 'date' } : undefined);
+  const { scene } = chartView(
+    { id: 'g', type: 'bar', range: 'A1:B2', x: 0, y: 0 },
+    get,
+    'Otros',
+    undefined,
+    ver,
+  );
+  const textos = JSON.stringify(scene.marks);
+  expect(textos).toContain('15/3/2024');
+  expect(textos).not.toContain('45366');
+  expect(textos).toContain('1,5');
+});
+
 test('extractChartData: 1.ª columna rótulos, cabecera solo si es toda texto, no numérico = 0', () => {
   // A1:'Mes' B1:'Ventas' · A2:'Ene' B2:10 · A3:'Feb' B3:'x' (texto → 0)
   const grid: Record<string, CellValue> = {
@@ -270,13 +294,14 @@ test('shiftRefs: relativas se desplazan, $ancladas no, strings y hojas intactas'
   expect(shiftRefs('=(A1+B1)*C1', 0, 1)).toBe('=(A2+B2)*C2'); // paréntesis conservados
   expect(shiftRefs('=-A1%', 0, 1)).toBe('=-A2%'); // unario y porcentaje
   expect(shiftRefs('=SI(A1>2;"sí";B1&"x")', 2, 0)).toBe('=SI(C1>2;"sí";D1&"x")');
-  expect(shiftRefs('=A1', 0, -1)).toBe('#REF!'); // fuera de la rejilla → literal
+  expect(shiftRefs('=A1', 0, -1)).toBe('=#REF!'); // fuera de la rejilla: solo esa referencia, como Excel
+  expect(shiftRefs('=A1 + SUM( B2:B3 , $C$1 )', 0, -1)).toBe('=#REF! + SUM( B1:B2 , $C$1 )');
   expect(shiftRefs('=FOO(', 1, 1)).toBe('=FOO('); // no parsea → copia tal cual
 });
 
 test('shiftRefs: un argumento omitido se conserva, no se come el siguiente', () => {
   expect(shiftRefs('=GROUPBY(A1:A9;B1:B9;SUM;;0)', 1, 0)).toBe('=GROUPBY(B1:B9;C1:C9;SUM;;0)');
-  expect(shiftRefs('=IF(A1,,B1)', 0, 1)).toBe('=IF(A2;;B2)');
+  expect(shiftRefs('=IF(A1,,B1)', 0, 1)).toBe('=IF(A2,,B2)');
 });
 
 test('shiftRefs: refs de eje entero desplazan SOLO su eje (sin #REF! fantasma)', () => {

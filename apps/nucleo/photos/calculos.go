@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -83,38 +82,10 @@ func (r *Repository) vivas(parent context.Context, soloFavoritas bool) ([]fotoLo
 	return out, ctx.Err()
 }
 
-// limiteDeFecha convierte `desde` —`2019`, `2019-07` o `2019-07-14`— en el primer
-// instante del periodo siguiente, en UTC como la fecha guardada: la página empieza por
-// la foto más reciente de ese periodo (`cursorDeFecha` del servicio).
-func limiteDeFecha(desde string) (time.Time, error) {
-	desde = strings.TrimSpace(desde)
-	var (
-		t   time.Time
-		err error
-	)
-	switch len(desde) {
-	case 4:
-		t, err = time.Parse("2006", desde)
-		t = t.AddDate(1, 0, 0)
-	case 7:
-		t, err = time.Parse("2006-01", desde)
-		t = t.AddDate(0, 1, 0)
-	case 10:
-		t, err = time.Parse("2006-01-02", desde)
-		t = t.AddDate(0, 0, 1)
-	default:
-		return time.Time{}, fmt.Errorf("%w: fecha %q, se espera AAAA, AAAA-MM o AAAA-MM-DD", model.ErrInvalidInput, desde)
-	}
-	if err != nil {
-		return time.Time{}, fmt.Errorf("%w: fecha %q ilegible", model.ErrInvalidInput, desde)
-	}
-	return t, nil
-}
-
 // TimelineDesde es la primera página de la línea de tiempo empezando en una fecha. Las
 // siguientes se piden con Timeline y el cursor que devuelve, como siempre.
 func (r *Repository) TimelineDesde(ctx context.Context, desde string, limit int, favorites bool) ([]api.Photo, string, error) {
-	limite, err := limiteDeFecha(desde)
+	limite, err := model.LimiteDeFecha(desde)
 	if err != nil {
 		return nil, "", err
 	}

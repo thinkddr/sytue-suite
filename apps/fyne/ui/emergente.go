@@ -6,6 +6,8 @@ package ui
 // paridad-web: apps/frontend/packages/ui/src/components/Popover.tsx
 
 import (
+	"cmp"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -53,7 +55,12 @@ type Emergente struct {
 	// dentro del panel. Los emergentes con colocación propia conservan su contrato.
 	desplazable bool
 	// aSangre es el panel de borde a borde de MostrarEmergenteASangre: sin esquinas.
-	aSangre     bool
+	aSangre bool
+	// disparador es de quien cuelga un popover; sitio y mide, dónde estaba la última vez que se
+	// le vio.
+	disparador  fyne.CanvasObject
+	sitio       fyne.Position
+	mide        fyne.Size
 	recortado   bool
 	desplaza    *container.Scroll
 	fluido      *fyne.Container
@@ -108,7 +115,7 @@ func ColocarPopover(disparador fyne.Position, tamDisparador, panel, ventana fyne
 
 // MostrarPopover despliega `contenido` como Popover.tsx. Ver el tipo.
 func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
-	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true}
+	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador, mide: disparador.Size()}
 	e.ExtendBaseWidget(e)
 	c := lienzoDe(disparador)
 	if c == nil {
@@ -122,8 +129,11 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 		tam.Width = max(min(tam.Width, disponible.Width-2*MargenVentana), 0)
 		interior := max(tam.Width-2*(tema.Borde+e.relleno), 0)
 		tam.Height = min(AltoA(contenido, interior)+2*(tema.Borde+e.relleno), max(disponible.Height-2*MargenVentana, 0))
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(disparador)
-		return ColocarPopover(abs, disparador.Size(), tam, disponible), tam
+		// El origen es también lo que se contesta de uno que no está en la ventana.
+		if abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(e.disparador); !abs.IsZero() {
+			e.sitio, e.mide = abs, e.disparador.Size()
+		}
+		return ColocarPopover(e.sitio, e.mide, tam, disponible), tam
 	})
 	e.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
 	e.capa.alDescartar = e.Cerrar
@@ -141,6 +151,15 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 	}
 	e.capa.entrar(c, DuracionPop, -DesplazamientoPop, EscalaEntrada, ancla)
 	return e
+}
+
+// Colgar cambia el disparador de un popover abierto: la pantalla de debajo se ha rehecho, y el suyo
+// ya no está. El panel se mueve con él la próxima vez que se coloque.
+func (e *Emergente) Colgar(disparador fyne.CanvasObject) {
+	if f, es := disparador.(fyne.Focusable); es && any(e.previo) == any(e.disparador) {
+		e.previo = f // a él vuelve el foco
+	}
+	e.disparador = disparador
 }
 
 // MostrarEmergenteEn es la misma capa para un panel que se coloca a su manera: `coloca`
@@ -395,6 +414,11 @@ func (e *Emergente) fondo() string {
 //     `ui.Sombra` de `shadow-md`, la del panel de Dropdown.tsx que estas listas copian.
 //   - El clic de fuera, que cierra sin comerse el clic: el mismo velo que un menú.
 type Flotante struct {
+	// Fondo es el token del panel, para el faldón que en una hoja lo prolonga hasta el
+	// borde de la pantalla. Vacío, `menu-surface`, el de una lista. La hoja de los
+	// editores es `surface`, y en oscuro el faldón se veía como una banda aparte.
+	Fondo string
+
 	c        fyne.Canvas
 	panel    fyne.CanvasObject
 	capa     *capa
@@ -434,7 +458,7 @@ func (f *Flotante) MostrarEnHoja(coloca func(fyne.Size) (fyne.Position, fyne.Siz
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	f.capa = nuevaCapa(NuevoVelo(true, cerrar), f.panel, coloca)
-	f.capa.faldon = canvas.NewRectangle(tema.Color("menu-surface", v))
+	f.capa.faldon = canvas.NewRectangle(tema.Color(cmp.Or(f.Fondo, "menu-surface"), v))
 	f.capa.alDescartar = cerrar
 	f.previo = mostrar(f.c, f.capa)
 	f.capa.entrar(f.c, DuracionHoja, f.panel.Size().Height, 1, 1)

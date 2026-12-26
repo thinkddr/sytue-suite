@@ -3,9 +3,13 @@
 
 package rooms
 
-// atras cierra primero el hilo o panel derecho. En un teléfono vuelve después a los
+// atras acaba primero la selección de mensajes y luego cierra el hilo o panel derecho. En un teléfono vuelve después a los
 // canales; el borrador sigue asociado al canal y reaparece al elegirlo de nuevo.
 func (sa *Sala) atras() bool {
+	if sa.extras.Eligiendo {
+		sa.soltarSeleccion()
+		return true
+	}
 	if sa.P.Canal.Derecho != nil {
 		sa.cerrarDerecho()
 		return true

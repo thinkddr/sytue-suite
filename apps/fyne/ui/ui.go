@@ -83,6 +83,7 @@
 package ui
 
 import (
+	"image"
 	"image/color"
 	"math"
 
@@ -104,8 +105,8 @@ type Peso uint8
 //
 // ponytail: van en Peso y no en un eje aparte porque lo único que decide un peso es qué
 // fichero de letra se usa (Peso.Cara), y medir, repartir, truncar y pintar ya pasan por
-// ahí: con dos constantes más, `ui.Texto`, `ui.Parrafo` y `ui.Repartir` las admiten sin
-// tocarlos. Si un día hace falta negrita cursiva o mono en negrita, se parte en dos ejes.
+// ahí: con unas constantes más, `ui.Texto`, `ui.Parrafo` y `ui.Repartir` las admiten sin
+// tocarlos.
 const (
 	Normal Peso = iota
 	Medio
@@ -127,6 +128,8 @@ const (
 	docSemiNegrita
 	docNegrita
 	docCursiva
+	// NegritaCursiva es las dos cosas a la vez, con la letra de la interfaz.
+	NegritaCursiva
 )
 
 // Documento es este mismo peso con la letra del CONTENIDO de los documentos: lo que se
@@ -146,7 +149,7 @@ func (p Peso) Documento() Peso {
 		return docNegrita
 	case Cursiva:
 		return docCursiva
-	case Mono, docNormal, docMedio, docSemiNegrita, docNegrita, docCursiva:
+	case NegritaCursiva, Mono, docNormal, docMedio, docSemiNegrita, docNegrita, docCursiva:
 	}
 	return p
 }
@@ -168,6 +171,8 @@ func (p Peso) cara() fyne.Resource {
 		return tema.ExtraNegra
 	case Cursiva:
 		return tema.Cursiva
+	case NegritaCursiva:
+		return tema.NegraCursiva
 	case Mono:
 		return tema.Mono
 	case docNormal:
@@ -333,17 +338,26 @@ func desfaseTexto(tam, linea float32, cara fyne.Resource, estilo fyne.TextStyle)
 // Sin borde (`borde` con alfa 0) el rectángulo exterior no se pinta, así que una caja
 // sin borde cuesta lo mismo que antes.
 //
-// Un relleno TRANSLÚCIDO con borde puede usar ConTrazo para dejar ver lo que hay
-// detrás. El modo original de dos rectángulos necesita precomponerlo antes:
-// el rectángulo exterior opaco cubre también el interior de la caja.
+// Un relleno TRANSLÚCIDO o TRANSPARENTE con borde usa ConTrazo para dejar ver lo que hay
+// detrás: la caja hueca, el `border rounded-*` sin fondo de la web. El modo de dos
+// rectángulos necesita un relleno opaco, porque el rectángulo exterior cubre también el
+// interior de la caja.
 type Caja struct {
-	fuera, dentro  *canvas.Rectangle
+	fuera, dentro *canvas.Rectangle
+	// filete es el borde de una caja ConTrazo con relleno translúcido: cuatro franjas
+	// —arriba, abajo, izquierda y derecha— pintadas píxel a píxel del color `tinta`.
+	filete         []*canvas.Raster
+	tinta          color.NRGBA
+	oculta         bool
 	conBorde       bool
 	trazo          bool
 	grosor         float32
 	relleno, borde color.NRGBA
 	radio          float32
-	tamano         fyne.Size
+	// abajo es el radio de las dos esquinas de abajo cuando no es el de arriba (la hoja
+	// del teléfono las lleva rectas); cero, el mismo.
+	abajo  float32
+	tamano fyne.Size
 	// origen es donde la dejó MoverCaja; Redimensionar la vuelve a (0,0).
 	origen fyne.Position
 }
@@ -381,17 +395,66 @@ func (c *Caja) ConBorde(grosor float32) *Caja {
 	return c
 }
 
-// ConTrazo evita un fondo opaco debajo del relleno translúcido. El borde ocupa
-// el mismo píxel interior, con su eje a medio píxel: no amplía el layout ni los
-// radios exteriores. Los rellenos opacos conservan los dos rectángulos originales.
+// ConTrazo deja la caja HUECA cuando su relleno no es opaco: el borde no es el
+// rectángulo exterior, que taparía lo de detrás, sino un anillo de cuatro franjas
+// pintadas píxel a píxel, y por dentro solo el relleno translúcido (o nada). Es el
+// `border rounded-*` sin fondo de la web. Con relleno opaco sigue siendo la caja de dos
+// rectángulos, y Pintar pasa de un modo al otro sin cambiar los objetos.
+//
+// El anillo es una imagen y no el trazo de un `canvas.Rectangle`, por lo mismo que el aro
+// abierto (ver Aro): el pintor de software centra el trazo en el contorno y el de GL lo
+// pone por dentro, y a escala 1 un trazo de un píxel a medio píxel del canto se reparte
+// en dos columnas a media fuerza. Medido el 2026-12-13 con el `border` de una caja sin
+// fondo en claro: (238,239,239) en las dos columnas donde Chromium pinta una de
+// (212,216,218) sobre `bg`. Una imagen la pintan igual los dos, nítida a ×1 y a ×2.
 func (c *Caja) ConTrazo() *Caja {
 	if c.trazo {
 		return c
 	}
 	c.trazo = true
+	for i := range 4 {
+		f := canvas.NewRaster(func(w, h int) image.Image { return c.pintarFilete(i, w, h) })
+		f.ScaleMode = canvas.ImageScalePixels
+		f.Hide()
+		c.filete = append(c.filete, f)
+	}
 	c.Pintar(c.relleno, c.borde)
 	return c
 }
+
+// CambiarRadioAbajo da a las dos esquinas de abajo un radio distinto del de arriba: la
+// hoja del teléfono —el diálogo, el desplegable o la paleta que suben desde abajo— solo
+// redondea arriba, y pide aquí `esquinaRecta`. Cero las devuelve al radio de arriba. El
+// relleno lleva un borde menos, como arriba, y el anillo de una caja hueca las sigue.
+func (c *Caja) CambiarRadioAbajo(abajo float32) {
+	c.abajo = abajo
+	dentro := float32(0)
+	if abajo > 0 && c.conBorde {
+		dentro = max(abajo-c.grosor, esquinaRecta)
+	} else if abajo > 0 {
+		dentro = abajo
+	}
+	c.fuera.BottomLeftCornerRadius, c.fuera.BottomRightCornerRadius = abajo, abajo
+	c.dentro.BottomLeftCornerRadius, c.dentro.BottomRightCornerRadius = dentro, dentro
+	c.fuera.Refresh()
+	c.dentro.Refresh()
+	if c.trazo {
+		c.colocar(c.tamano)
+	}
+}
+
+// radioEn es el radio de la esquina que toca a una altura `y` de la caja: el de arriba en
+// la mitad de arriba y el de abajo en la otra, sin pasar de la mitad del lado menor.
+func (c *Caja) radioEn(y float32) float32 {
+	r := c.radio
+	if c.abajo > 0 && y >= c.tamano.Height/2 {
+		r = c.abajo
+	}
+	return min(r, min(c.tamano.Width, c.tamano.Height)/2)
+}
+
+// hueca dice si el borde lo pinta el anillo: ConTrazo con borde y relleno no opaco.
+func (c *Caja) hueca() bool { return c.trazo && c.conBorde && c.relleno.A != 0xff }
 
 // CambiarRadio adapta las esquinas sin reconstruir los objetos ni mover la caja.
 // El borde sigue dentro: su radio interior es uno menos que el exterior.
@@ -404,12 +467,12 @@ func (c *Caja) CambiarRadio(radio float32) {
 	c.dentro.CornerRadius = radio
 	if c.conBorde {
 		c.dentro.CornerRadius = max(radio-c.grosor, 0)
-		if c.trazo && c.relleno.A != 0xff {
-			c.fuera.CornerRadius = max(radio-c.grosor/2, 0)
-		}
 	}
 	c.fuera.Refresh()
 	c.dentro.Refresh()
+	if c.trazo {
+		c.colocar(c.tamano) // las franjas de arriba y de abajo llevan las esquinas
+	}
 }
 
 // Objetos son los rectángulos de la caja, en el orden en que se pintan. Va al principio
@@ -418,17 +481,43 @@ func (c *Caja) Objetos() []fyne.CanvasObject {
 	if !c.conBorde {
 		return []fyne.CanvasObject{c.dentro}
 	}
+	if c.trazo {
+		return []fyne.CanvasObject{c.fuera, c.filete[0], c.filete[1], c.filete[2], c.filete[3], c.dentro}
+	}
 	return []fyne.CanvasObject{c.fuera, c.dentro}
 }
 
 // Ver la muestra u oculta sin sacarla de los objetos del renderer: una caja que solo
 // aparece en un estado (el fondo bajo el puntero de un segmento) se crea una vez.
 func (c *Caja) Ver(visible bool) {
+	c.oculta = !visible
 	for _, o := range c.Objetos() {
 		if visible {
 			o.Show()
 		} else {
 			o.Hide()
+		}
+	}
+	c.verFilete()
+}
+
+// verFilete enseña el borde del modo en que esté la caja ConTrazo: el anillo si es hueca
+// (y ya tiene tamaño) o el rectángulo exterior si no.
+func (c *Caja) verFilete() {
+	if !c.trazo || c.oculta || !c.conBorde {
+		return
+	}
+	hueca := c.hueca()
+	if hueca {
+		c.fuera.Hide()
+	} else {
+		c.fuera.Show()
+	}
+	for _, f := range c.filete {
+		if hueca && f.Size().Width > 0 && f.Size().Height > 0 {
+			f.Show()
+		} else {
+			f.Hide()
 		}
 	}
 }
@@ -447,12 +536,16 @@ func (c *Caja) colocar(t fyne.Size) {
 	t = fyne.NewSize(max(t.Width, 0), max(t.Height, 0))
 	c.tamano = t
 	o := c.origen
-	if c.trazo && c.conBorde && c.relleno.A != 0xff {
-		c.fuera.Move(o.AddXY(c.grosor/2, c.grosor/2))
-		c.fuera.Resize(fyne.NewSize(max(t.Width-c.grosor, 0), max(t.Height-c.grosor, 0)))
-	} else {
-		c.fuera.Move(o)
-		c.fuera.Resize(t)
+	c.fuera.Move(o)
+	c.fuera.Resize(t)
+	if c.trazo {
+		for i, f := range c.filete {
+			p, tam := c.franja(i)
+			f.Move(o.Add(p))
+			f.Resize(tam)
+			f.Refresh()
+		}
+		c.verFilete()
 	}
 	if !c.conBorde {
 		c.dentro.Move(o)
@@ -480,18 +573,9 @@ func (c *Caja) Pintar(relleno, borde color.NRGBA) {
 	c.dentro.Refresh()
 	if c.conBorde {
 		filete := bordeSobre(borde, relleno)
-		if c.trazo && relleno.A != 0xff {
-			c.fuera.FillColor = color.Transparent
-			c.fuera.StrokeColor = filete
-			c.fuera.StrokeWidth = c.grosor
-			c.fuera.CornerRadius = max(c.radio-c.grosor/2, 0)
-		} else {
-			c.fuera.FillColor = filete
-			if c.trazo {
-				c.fuera.StrokeColor = color.Transparent
-				c.fuera.StrokeWidth = 0
-				c.fuera.CornerRadius = c.radio
-			}
+		c.fuera.FillColor, c.tinta = filete, color.NRGBA{}
+		if c.hueca() {
+			c.fuera.FillColor, c.tinta = color.Transparent, filete
 		}
 		if c.trazo {
 			c.colocar(c.tamano)
@@ -499,6 +583,136 @@ func (c *Caja) Pintar(relleno, borde color.NRGBA) {
 		c.fuera.Refresh()
 	}
 }
+
+// colorBorde es el color con el que se pinta el borde: el del anillo en una caja hueca y
+// el del rectángulo exterior en las demás.
+func (c *Caja) colorBorde() color.NRGBA {
+	if c.hueca() {
+		return c.tinta
+	}
+	borde, _ := color.NRGBAModel.Convert(c.fuera.FillColor).(color.NRGBA)
+	return borde
+}
+
+// tramoFilete es la unidad en la que se corta el anillo en franjas. Cuatro unidades son
+// un número entero de píxeles a cualquier escala de cuartos —1, 1,25, 1,5, 2…—, así que
+// una franja que empieza a un múltiplo del tramo desde el canto de la caja empieza justo
+// en el píxel donde acaba la anterior: el pintor redondea el origen de cada imagen y le
+// da `⌈lado·escala⌉` píxeles, y con cortes en cualquier sitio (el radio redondeado hacia
+// arriba y lo que sobrara del alto) dos franjas se pisaban una fila o se quedaban a una
+// columna. Medido el 2026-12-13 con una caja de 200×60,5 en (20; 20,5) a ×1: el punto
+// donde arranca cada esquina de abajo, pintado dos veces, salía (193,197,198) donde el
+// `border` sobre blanco es (221,223,224); y con 200,25 de ancho las esquinas de la
+// derecha acababan una columna más allá que el lado.
+const tramoFilete float32 = 4
+
+// franja es dónde cae cada franja del anillo dentro de la caja y lo que mide. La de
+// arriba y la de abajo llevan las esquinas enteras; las de los lados, el tramo recto
+// que queda entre ellas. Todos los cortes caen en múltiplos de tramoFilete, y lo que no
+// llega a un tramo se lo quedan la franja de abajo y la de la derecha, que son las que
+// acaban en el canto. Una caja demasiado estrecha para los dos lados es una franja sola.
+func (c *Caja) franja(i int) (fyne.Position, fyne.Size) {
+	w, h := c.tamano.Width, c.tamano.Height
+	sube := func(v float32) float32 { return float32(math.Ceil(float64(v/tramoFilete))) * tramoFilete }
+	baja := func(v float32) float32 { return float32(math.Floor(float64(v/tramoFilete))) * tramoFilete }
+	ancho := sube(c.grosor)
+	arriba := min(sube(max(c.radioEn(0), c.grosor)), h)
+	lado := max(baja(h-arriba-max(c.radioEn(h), c.grosor)), 0)
+	der := baja(w - c.grosor)
+	if der < ancho {
+		if i == 0 {
+			return fyne.NewPos(0, 0), fyne.NewSize(w, h)
+		}
+		return fyne.Position{}, fyne.Size{}
+	}
+	switch i {
+	case 0:
+		return fyne.NewPos(0, 0), fyne.NewSize(w, arriba)
+	case 1:
+		return fyne.NewPos(0, arriba+lado), fyne.NewSize(w, h-arriba-lado)
+	case 2:
+		return fyne.NewPos(0, arriba), fyne.NewSize(min(ancho, w), lado)
+	}
+	return fyne.NewPos(der, arriba), fyne.NewSize(max(w-der, 0), lado)
+}
+
+// pintarFilete pinta una franja del anillo a la resolución que pida el pintor: lo que
+// cae dentro del contorno de la caja y fuera del contorno de su relleno, que va un
+// borde más adentro con un radio un borde menor. Es el `border` del navegador.
+//
+// La cuenta va en píxeles de la CAJA entera y no de la franja: la franja empieza en un
+// píxel entero de la caja (ver tramoFilete) y la caja acaba donde acaban la franja de
+// abajo y la de la derecha. Así el canto cae siempre en el borde de un píxel, nítido a
+// ×1 y a ×2 aunque la caja mida 60,5, como lo pinta Chromium; con la proporción de cada
+// franja el canto de una caja fraccionaria se repartía en dos filas a media fuerza.
+func (c *Caja) pintarFilete(i, w, h int) image.Image {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	p, t := c.franja(i)
+	if w == 0 || h == 0 || t.Width <= 0 || t.Height <= 0 || c.tinta.A == 0 {
+		return img
+	}
+	e := escalaFranja(t, w, h)
+	ox, oy := math.Round(float64(p.X)*e), math.Round(float64(p.Y)*e)
+	// La franja que llega al canto lo dice: su último píxel es el último de la caja.
+	ancho, alto := math.Ceil(float64(c.tamano.Width)*e), math.Ceil(float64(c.tamano.Height)*e)
+	if p.X+t.Width >= c.tamano.Width {
+		ancho = ox + float64(w)
+	}
+	if p.Y+t.Height >= c.tamano.Height {
+		alto = oy + float64(h)
+	}
+	g := float64(c.grosor) * e
+	for py := range h {
+		y := oy + float64(py) + 0.5
+		r := float64(c.radioEn(float32(y/e))) * e
+		for px := range w {
+			x := ox + float64(px) + 0.5
+			a := cubierto(distanciaCaja(x, y, 0, 0, ancho, alto, r), 1) -
+				cubierto(distanciaCaja(x, y, g, g, ancho-g, alto-g, max(r-g, 0)), 1)
+			if a > 0 {
+				img.SetNRGBA(px, py, color.NRGBA{R: c.tinta.R, G: c.tinta.G, B: c.tinta.B, A: uint8(float64(c.tinta.A)*a + 0.5)})
+			}
+		}
+	}
+	return img
+}
+
+// escalaFranja es la escala a la que el pintor pide una franja de tamaño `t` en `w`×`h`
+// píxeles. Es un número de cuartos —las escalas de los sistemas— con el que los dos
+// lados dan esos píxeles, redondeados hacia arriba (el pintor de software) o al más
+// cercano (el de GL). Si ninguno encaja, la proporción del lado más largo.
+func escalaFranja(t fyne.Size, w, h int) float64 {
+	lado, px := t.Width, w
+	if t.Height > t.Width {
+		lado, px = t.Height, h
+	}
+	encaja := func(v float32, e float64, n int) bool {
+		d := float64(v * float32(e))
+		return int(math.Ceil(d)) == n || int(math.Round(d)) == n
+	}
+	q := math.Round(float64(px)/float64(lado)*4) / 4
+	for _, e := range []float64{q, q - 0.25, q + 0.25} {
+		if e > 0 && encaja(t.Width, e, w) && encaja(t.Height, e, h) {
+			return e
+		}
+	}
+	return float64(px) / float64(lado)
+}
+
+// distanciaCaja es la distancia, con signo, del punto (x, y) al contorno del rectángulo
+// de (x0, y0) a (x1, y1) con esquinas de radio `r`. Negativa, dentro.
+func distanciaCaja(x, y, x0, y0, x1, y1, r float64) float64 {
+	dx := math.Abs(x-(x0+x1)/2) - ((x1-x0)/2 - r)
+	dy := math.Abs(y-(y0+y1)/2) - ((y1-y0)/2 - r)
+	if dx > 0 && dy > 0 {
+		return math.Hypot(dx, dy) - r
+	}
+	return max(dx, dy) - r
+}
+
+// cubierto es cuánto de un píxel de `escala` píxeles por unidad cae dentro de un
+// contorno que está a `d` de su centro.
+func cubierto(d, escala float64) float64 { return min(max(0.5-d*escala, 0), 1) }
 
 // bordeSobre compone el borde de la hoja sobre el relleno OPACO de la propia caja, que es
 // lo que hace el navegador (`background-clip: border-box`: el `rgba` de tinta del borde
@@ -525,7 +739,11 @@ func bordeSobre(borde, relleno color.NRGBA) color.NRGBA {
 // `theme.Padding()` como hueco —que el ajuste de tamaño de letra del sistema mueve— y
 // reparte el sobrante entre los hijos. Aquí el hueco es el que se pide, en píxeles, y
 // nadie se estira: la web tampoco lo hace.
-type Fila struct{ Hueco float32 }
+type Fila struct {
+	Hueco float32
+	// AlPie es `items-end`: los que son más bajos que la fila, abajo.
+	AlPie bool
+}
 
 var _ fyne.Layout = Fila{}
 
@@ -547,14 +765,18 @@ func (f Fila) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 // Layout coloca los hijos de izquierda a derecha, en píxeles enteros.
-func (f Fila) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
+func (f Fila) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	var x float32
 	for _, o := range objs {
 		if !o.Visible() {
 			continue
 		}
 		m := o.MinSize()
-		o.Move(fyne.NewPos(x, 0))
+		var y float32
+		if f.AlPie {
+			y = size.Height - m.Height
+		}
+		o.Move(fyne.NewPos(x, y))
 		o.Resize(m)
 		x += m.Width + f.Hueco
 	}

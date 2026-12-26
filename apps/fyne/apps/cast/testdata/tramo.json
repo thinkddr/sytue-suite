@@ -1,0 +1,91 @@
+{
+  "_": "Repetir un tramo A–B: marcarTramo() y vueltaDeTramo() en apps/frontend/apps/cast/src/lib/tramo.ts, y Tramo.Marcar() y Tramo.Vuelta() en apps/fyne/apps/cast/tramo.go. null, sin marcar.",
+  "marcar": [
+    {
+      "a": null,
+      "b": null,
+      "s": 10,
+      "da": {
+        "a": 10,
+        "b": null
+      }
+    },
+    {
+      "a": 0,
+      "b": null,
+      "s": 5,
+      "da": {
+        "a": 0,
+        "b": 5
+      }
+    },
+    {
+      "a": 10,
+      "b": null,
+      "s": 25,
+      "da": {
+        "a": 10,
+        "b": 25
+      }
+    },
+    {
+      "a": 25,
+      "b": null,
+      "s": 10,
+      "da": {
+        "a": 10,
+        "b": 25
+      }
+    },
+    {
+      "a": 10,
+      "b": null,
+      "s": 10.4,
+      "da": {
+        "a": 10,
+        "b": null
+      }
+    },
+    {
+      "a": 10,
+      "b": 25,
+      "s": 12,
+      "da": {
+        "a": null,
+        "b": null
+      }
+    }
+  ],
+  "vuelta": [
+    {
+      "a": 10,
+      "b": 25,
+      "s": 24.9,
+      "da": null
+    },
+    {
+      "a": 10,
+      "b": 25,
+      "s": 25,
+      "da": 10
+    },
+    {
+      "a": 0,
+      "b": 5,
+      "s": 9,
+      "da": 0
+    },
+    {
+      "a": 10,
+      "b": 25,
+      "s": 3,
+      "da": null
+    },
+    {
+      "a": 10,
+      "b": null,
+      "s": 90,
+      "da": null
+    }
+  ]
+}

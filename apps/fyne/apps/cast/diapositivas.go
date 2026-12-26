@@ -53,7 +53,7 @@ func diapositivaEnCurso(v Vista, p api.CastPresentacion) fyne.CanvasObject {
 	}
 	fila := container.New(ui.FilaAuto{Derecha: len(hijos), Partir: true, Elastico: len(hijos)}, hijos...)
 	caja := ui.NuevaCaja(tema.Color("surface-sunken", v.Variante), tema.Color("border-subtle", v.Variante), tema.RadioMD)
-	return container.New(&recuadroFino{caja: caja, x: tema.Espacio(3), y: tema.Espacio(2)}, append(caja.Objetos(), fila)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), fila)
 }
 
 // capitulos es la sección «Diapositivas» de la grabación: cada marca con su hora, y
@@ -70,8 +70,8 @@ func capitulos(v Vista, marcas []api.CastMarca, alCapitulo func(ms int64)) fyne.
 		titulo := ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text")
 		titulo.Truncar = true
 		pildoraHora := ui.NuevaCaja(tema.Color("selected", v.Variante), transparente(), tema.RadioSM)
-		marcaHora := container.New(&recuadroFino{caja: pildoraHora, x: tema.Espacio(1.5), y: tema.Espacio(0.5)},
-			append(pildoraHora.Objetos(), ui.NuevoRotulo(hora, tema.TextoXS, ui.SemiNegrita, "primary-text"))...)
+		marcaHora := ui.DentroDeCaja(pildoraHora, ui.MargenXY(tema.Espacio(1.5), tema.Espacio(0.5)),
+			ui.NuevoRotulo(hora, tema.TextoXS, ui.SemiNegrita, "primary-text"))
 		contenido := container.New(capituloLayout{}, marcaHora, titulo)
 		ms := m.AtMS
 		f := ui.NuevaFilaPulsable(hora+" · "+texto, contenido, func() {
@@ -87,15 +87,14 @@ func capitulos(v Vista, marcas []api.CastMarca, alCapitulo func(ms int64)) fyne.
 	if alto > altoMaxCapitulos {
 		s := container.NewVScroll(lista)
 		s.Content = container.New(&alAnchoDe{s: s}, lista)
-		lista = container.New(&altoFijo{alto: altoMaxCapitulos}, s)
+		lista = container.New(ui.AltoFijo(altoMaxCapitulos), s)
 	}
 	cabecera := ui.NuevoParrafo(v.Traduce("watch.slides.title"), tema.TextoSM, ui.SemiNegrita, "text", v.Variante)
 	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border-subtle", v.Variante), tema.Forma("radius-card"))
-	return container.New(&recuadroFino{caja: caja, x: tema.Espacio(3), y: tema.Espacio(3)},
-		append(caja.Objetos(), ui.PilaBloques(
-			ui.Bloque{Obj: cabecera, Margen: tema.Espacio(2)},
-			ui.Bloque{Obj: lista},
-		))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(3)), ui.PilaBloques(
+		ui.Bloque{Obj: cabecera, Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: lista},
+	))
 }
 
 // capituloLayout: la hora en su columna de `w-12` y el título detrás con `gap-3`, que

@@ -180,3 +180,26 @@ func TestElSelectorSinAnchoMideSuOpcionMasLarga(t *testing.T) {
 		}
 	}
 }
+
+// Un selector con letra pequeña y sin ancho mide su opción más larga, y su lista, que va con la
+// letra de siempre, también: no la corta.
+func TestLaListaDeUnSelectorSinAnchoNoCortaNada(t *testing.T) {
+	s := NuevoSelector([]string{"Continua", "Discontinua"}, nil)
+	s.Propio = &SelectorPropio{Campo: CampoPropio{MargenX: 8, Texto: tema.TextoXS}, Alto: 24}
+	s.Resize(s.MinSize())
+	for _, hoja := range []bool{false, true} {
+		l := s.listaConModo(hoja)
+		l.Resize(l.MinSize())
+		o := l.hijos[1].(*opcion)
+		r := test.WidgetRenderer(o).(*opcionRenderer)
+		r.Layout(o.MinSize())
+		if r.texto.Text != "Discontinua" {
+			t.Errorf("hoja %v: dice %q", hoja, r.texto.Text)
+		}
+	}
+	s.Ancho = 60
+	s.Resize(s.MinSize())
+	if a := s.lista().MinSize().Width; a != 60 {
+		t.Errorf("con su ancho, la lista mide %v", a)
+	}
+}

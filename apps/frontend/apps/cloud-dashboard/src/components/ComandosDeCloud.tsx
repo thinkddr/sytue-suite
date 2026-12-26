@@ -12,7 +12,7 @@ import { useToast } from '@sytue/ui';
 import { useCapaDePaleta, usePaletaDeLaSuite, type ComandoDeApp } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import type { PaletteCommand } from '../lib/palette.js';
-import { postBff, notifyDemoIfNeeded } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded } from '../lib/bff-client.js';
 import { useT } from '../i18n/index.js';
 
 interface ComandosDeCloudProps {
@@ -82,11 +82,11 @@ export default function ComandosDeCloud({ locale, nav, project }: ComandosDeClou
         title: t('toast.deployQueued'),
         description: res.live ? t('palette.deployQueued.desc') : t('toast.demoNotDeployed'),
       });
-    } catch {
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('toast.deployFailed'),
-        description: t('common.retry'),
+        description: motivoDelFallo(t, err),
       });
     }
   }

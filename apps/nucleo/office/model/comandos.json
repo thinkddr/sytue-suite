@@ -1,7 +1,7 @@
 {
   "undo": {
     "labelKey": "action.undo",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.clipboard",
     "edits": true,
@@ -15,7 +15,7 @@
   },
   "redo": {
     "labelKey": "action.redo",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.clipboard",
     "edits": true,
@@ -61,6 +61,14 @@
         "value": "values"
       }
     ],
+    "telemetry": true
+  },
+  "pastespecial": {
+    "labelKey": "sheet.pasteSpecial",
+    "kinds": ["spreadsheet"],
+    "tab": "inicio",
+    "group": "group.clipboard",
+    "edits": true,
     "telemetry": true
   },
   "font": {
@@ -139,7 +147,7 @@
   },
   "superscript": {
     "labelKey": "format.superscript",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.font",
     "edits": true,
@@ -153,7 +161,7 @@
   },
   "subscript": {
     "labelKey": "format.subscript",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.font",
     "edits": true,
@@ -225,7 +233,7 @@
   },
   "formatPainter": {
     "labelKey": "format.painter",
-    "kinds": ["document"],
+    "kinds": ["document", "spreadsheet", "presentation"],
     "tab": "inicio",
     "group": "group.font",
     "edits": true,
@@ -233,6 +241,30 @@
   },
   "changeCase": {
     "labelKey": "format.changeCase",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.font",
+    "edits": true,
+    "telemetry": true
+  },
+  "smallCaps": {
+    "labelKey": "format.smallCaps",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.font",
+    "edits": true,
+    "telemetry": true
+  },
+  "allCaps": {
+    "labelKey": "format.allCaps",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.font",
+    "edits": true,
+    "telemetry": true
+  },
+  "letterSpacing": {
+    "labelKey": "format.letterSpacing",
     "kinds": ["document"],
     "tab": "inicio",
     "group": "group.font",
@@ -301,7 +333,7 @@
   },
   "alignJustify": {
     "labelKey": "align.justify",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.paragraph",
     "edits": true,
@@ -341,6 +373,22 @@
     ],
     "telemetry": true
   },
+  "listStyle": {
+    "labelKey": "list.style",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.paragraph",
+    "edits": true,
+    "telemetry": true
+  },
+  "listStart": {
+    "labelKey": "list.startAt",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.paragraph",
+    "edits": true,
+    "telemetry": true
+  },
   "listCheck": {
     "labelKey": "list.check",
     "kinds": ["document"],
@@ -357,7 +405,7 @@
   },
   "outdent": {
     "labelKey": "indent.decrease",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.paragraph",
     "edits": true,
@@ -371,7 +419,7 @@
   },
   "indent": {
     "labelKey": "indent.increase",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "inicio",
     "group": "group.paragraph",
     "edits": true,
@@ -385,6 +433,22 @@
   },
   "sortParagraphs": {
     "labelKey": "paragraph.sort",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.paragraph",
+    "edits": true,
+    "telemetry": true
+  },
+  "paragraphBorder": {
+    "labelKey": "paragraph.borders",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.paragraph",
+    "edits": true,
+    "telemetry": true
+  },
+  "paragraphShading": {
+    "labelKey": "paragraph.shading",
     "kinds": ["document"],
     "tab": "inicio",
     "group": "group.paragraph",
@@ -425,6 +489,14 @@
         "value": "h3"
       }
     ],
+    "telemetry": true
+  },
+  "paragraphStyle": {
+    "labelKey": "paragraph.style",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.styles",
+    "edits": true,
     "telemetry": true
   },
   "align": {
@@ -490,6 +562,14 @@
     "script": true,
     "telemetry": true
   },
+  "cellstyle": {
+    "labelKey": "sheet.cellStyles",
+    "kinds": ["spreadsheet"],
+    "tab": "inicio",
+    "group": "group.styles",
+    "edits": true,
+    "telemetry": true
+  },
   "merge": {
     "labelKey": "sheet.merge",
     "kinds": ["spreadsheet"],
@@ -542,6 +622,14 @@
     "group": "group.arrange",
     "edits": true,
     "script": true,
+    "telemetry": true
+  },
+  "objeto": {
+    "labelKey": "slides.object.format",
+    "kinds": ["presentation"],
+    "tab": "inicio",
+    "group": "group.arrange",
+    "edits": true,
     "telemetry": true
   },
   "tamano": {
@@ -604,7 +692,7 @@
   },
   "tableRowAbove": {
     "labelKey": "table.rowAbove",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -614,7 +702,7 @@
   },
   "tableRowBelow": {
     "labelKey": "table.rowBelow",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -624,7 +712,7 @@
   },
   "tableColLeft": {
     "labelKey": "table.colLeft",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -634,7 +722,7 @@
   },
   "tableColRight": {
     "labelKey": "table.colRight",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -644,7 +732,7 @@
   },
   "tableDelRow": {
     "labelKey": "table.deleteRows",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -654,7 +742,7 @@
   },
   "tableDelCol": {
     "labelKey": "table.deleteCols",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -664,7 +752,7 @@
   },
   "tableDelete": {
     "labelKey": "table.delete",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -672,9 +760,44 @@
     "selection": "table",
     "telemetry": true
   },
+  "tableSort": {
+    "labelKey": "table.sortBy",
+    "kinds": ["document", "presentation"],
+    "tab": "insertar",
+    "group": "group.tableTools",
+    "edits": true,
+    "selection": "table",
+    "telemetry": true
+  },
+  "tableHeader": {
+    "labelKey": "table.header",
+    "kinds": ["document", "presentation"],
+    "tab": "insertar",
+    "group": "group.tableTools",
+    "edits": true,
+    "selection": "table",
+    "telemetry": true
+  },
+  "tableToText": {
+    "labelKey": "table.toText",
+    "kinds": ["document", "presentation"],
+    "tab": "insertar",
+    "group": "group.tableTools",
+    "edits": true,
+    "selection": "table",
+    "telemetry": true
+  },
+  "textToTable": {
+    "labelKey": "table.fromText",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "settings.table",
+    "edits": true,
+    "telemetry": true
+  },
   "tableMergeCells": {
     "labelKey": "sheet.merge",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -684,7 +807,7 @@
   },
   "tableSplitCell": {
     "labelKey": "table.splitCell",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -694,7 +817,7 @@
   },
   "tableCellBg": {
     "labelKey": "table.cellColor",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -704,7 +827,7 @@
   },
   "tableCellValign": {
     "labelKey": "table.cellVAlign",
-    "kinds": ["document"],
+    "kinds": ["document", "presentation"],
     "tab": "insertar",
     "group": "group.tableTools",
     "edits": true,
@@ -854,6 +977,38 @@
     ],
     "telemetry": true
   },
+  "editLink": {
+    "labelKey": "link.edit",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.link",
+    "edits": true,
+    "telemetry": true
+  },
+  "removeLink": {
+    "labelKey": "link.remove",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.link",
+    "edits": true,
+    "telemetry": true
+  },
+  "insertBookmark": {
+    "labelKey": "bookmark.title",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.link",
+    "edits": true,
+    "telemetry": true
+  },
+  "removeBookmark": {
+    "labelKey": "bookmark.title",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.link",
+    "edits": true,
+    "telemetry": true
+  },
   "insertHr": {
     "labelKey": "insert.horizontalRule",
     "kinds": ["document", "presentation"],
@@ -915,6 +1070,14 @@
   },
   "pageNumber": {
     "labelKey": "insert.pageNumber",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.headerFooter",
+    "edits": true,
+    "telemetry": true
+  },
+  "pageNumberFormat": {
+    "labelKey": "pagenum.format",
     "kinds": ["document"],
     "tab": "insertar",
     "group": "group.headerFooter",
@@ -1008,6 +1171,14 @@
     "group": "group.sortFilter",
     "edits": true,
     "script": true,
+    "telemetry": true
+  },
+  "sortmulti": {
+    "labelKey": "sheet.sortMulti",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.sortFilter",
+    "edits": true,
     "telemetry": true
   },
   "autofilter": {
@@ -1130,6 +1301,22 @@
     "edits": true,
     "telemetry": true
   },
+  "series": {
+    "labelKey": "sheet.series",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.tools",
+    "edits": true,
+    "telemetry": true
+  },
+  "colstats": {
+    "labelKey": "sheet.colStats",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.tools",
+    "edits": false,
+    "telemetry": true
+  },
   "validadd": {
     "labelKey": "data.validation",
     "kinds": ["spreadsheet"],
@@ -1137,6 +1324,14 @@
     "group": "group.tools",
     "edits": true,
     "script": true,
+    "telemetry": true
+  },
+  "checkbox": {
+    "labelKey": "sheet.checkbox",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.tools",
+    "edits": true,
     "telemetry": true
   },
   "validdel": {
@@ -1200,6 +1395,22 @@
     "group": "group.cells",
     "edits": true,
     "script": true,
+    "telemetry": true
+  },
+  "hidesheet": {
+    "labelKey": "sheet.hide",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.cells",
+    "edits": true,
+    "telemetry": true
+  },
+  "showsheet": {
+    "labelKey": "sheet.show",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.cells",
+    "edits": true,
     "telemetry": true
   },
   "bloquehoja": {
@@ -1279,6 +1490,38 @@
     "tab": "formulas",
     "group": "group.functions",
     "edits": true,
+    "telemetry": true
+  },
+  "traceprec": {
+    "labelKey": "sheet.trace.precedents",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "sheet.audit",
+    "edits": false,
+    "telemetry": true
+  },
+  "tracedep": {
+    "labelKey": "sheet.trace.dependents",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "sheet.audit",
+    "edits": false,
+    "telemetry": true
+  },
+  "traceclear": {
+    "labelKey": "sheet.trace.clear",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "sheet.audit",
+    "edits": false,
+    "telemetry": true
+  },
+  "gotospecial": {
+    "labelKey": "sheet.goToSpecial",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "sheet.audit",
+    "edits": false,
     "telemetry": true
   },
   "goalseek": {
@@ -1429,6 +1672,14 @@
     "script": true,
     "telemetry": true
   },
+  "pageCustom": {
+    "labelKey": "layout.custom",
+    "kinds": ["document"],
+    "tab": "diseno",
+    "group": "layout.size",
+    "edits": true,
+    "telemetry": true
+  },
   "pageColor": {
     "labelKey": "layout.pageColor",
     "kinds": ["document"],
@@ -1481,6 +1732,22 @@
   },
   "updateToc": {
     "labelKey": "ref.tocUpdate",
+    "kinds": ["document"],
+    "tab": "referencias",
+    "group": "ref.toc",
+    "edits": true,
+    "telemetry": true
+  },
+  "insertCaptionIndex": {
+    "labelKey": "ref.figureIndex",
+    "kinds": ["document"],
+    "tab": "referencias",
+    "group": "group.captions",
+    "edits": true,
+    "telemetry": true
+  },
+  "moveSection": {
+    "labelKey": "rail.outline.title",
     "kinds": ["document"],
     "tab": "referencias",
     "group": "ref.toc",
@@ -1575,6 +1842,14 @@
     "edits": true,
     "telemetry": true
   },
+  "citationStyle": {
+    "labelKey": "bib.style",
+    "kinds": ["document"],
+    "tab": "referencias",
+    "group": "bib.group",
+    "edits": true,
+    "telemetry": true
+  },
   "mergeSource": {
     "labelKey": "group.mailMerge",
     "kinds": ["document"],
@@ -1657,6 +1932,22 @@
   },
   "markdownAutoformat": {
     "labelKey": "review.markdownAutoformat",
+    "kinds": ["document"],
+    "tab": "revisar",
+    "group": "group.review",
+    "edits": false,
+    "telemetry": true
+  },
+  "autocorrect": {
+    "labelKey": "autocorrect.title",
+    "kinds": ["document"],
+    "tab": "revisar",
+    "group": "group.review",
+    "edits": false,
+    "telemetry": true
+  },
+  "accessibilityCheck": {
+    "labelKey": "accessibility.title",
     "kinds": ["document"],
     "tab": "revisar",
     "group": "group.review",
@@ -1751,12 +2042,52 @@
     "edits": false,
     "telemetry": true
   },
+  "focusMode": {
+    "labelKey": "view.focusMode",
+    "kinds": ["document"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": false,
+    "telemetry": true
+  },
   "settingsPanel": {
     "labelKey": "view.settingsPanel",
     "kinds": ["document", "spreadsheet", "presentation"],
     "tab": "vista",
     "group": "group.show",
     "edits": false,
+    "telemetry": true
+  },
+  "showformulas": {
+    "labelKey": "sheet.showFormulas",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": false,
+    "telemetry": true
+  },
+  "crosshair": {
+    "labelKey": "sheet.crosshair",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": false,
+    "telemetry": true
+  },
+  "gridlines": {
+    "labelKey": "sheet.gridlines",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": true,
+    "telemetry": true
+  },
+  "headings": {
+    "labelKey": "sheet.headings",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": true,
     "telemetry": true
   },
   "shortcutsHelp": {

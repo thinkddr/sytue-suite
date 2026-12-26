@@ -5,6 +5,7 @@ package calendario
 
 import (
 	"image/color"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -82,6 +83,9 @@ type AccionesVistaRapida struct {
 	// Copiar deja los detalles en texto plano en el portapapeles (`popover.copyDetails`).
 	// Nil: sin el botón.
 	Copiar func()
+	// Compartir es el texto de los detalles, para el menú Compartir del sistema. Nil: el
+	// sistema no lo tiene, y sin el botón.
+	Compartir func() string
 	// Escribir abre el redactor de Mail con los invitados (`popover.emailGuests`). Nil:
 	// sin Mail o sin nadie a quien escribir, y sin el botón.
 	Escribir func()
@@ -91,6 +95,10 @@ type AccionesVistaRapida struct {
 	Notas      func(listo func([]api.Note, error))
 	AbrirNotas func(ruta string)
 	Crecer     func()
+	// DuplicarEn copia el evento a otro día y Color le pone otro («»: el del calendario),
+	// sin pasar por el formulario (accionesplegadas.go). Nil: sin el botón.
+	DuplicarEn func(dia time.Time)
+	Color      func(hex string)
 }
 
 // nuevaVistaRapida arma el panel de una ocurrencia. `respuesta` es `miRespuesta`: con
@@ -158,6 +166,7 @@ func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVi
 		if a.DescargarICS != nil {
 			botones = append(botones, botonICS(p.t("popover.downloadIcs", nil), a.DescargarICS))
 		}
+		botones = append(botones, p.botonCompartir(ui.TallaSM, a.Compartir)...)
 		hijos = append(hijos, seccionRapida(util, botones, true))
 	} else {
 		botones := []fyne.CanvasObject{ui.NuevoBoton(p.t("common.edit", nil), a.Editar).Con(ui.Primario, ui.TallaSM)}
@@ -167,13 +176,26 @@ func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVi
 		if a.DescargarICS != nil {
 			botones = append(botones, botonICS(p.t("popover.downloadIcs", nil), a.DescargarICS))
 		}
+		botones = append(botones, p.botonCompartir(ui.TallaSM, a.Compartir)...)
 		botones = append(botones, ui.NuevoBoton(p.t("common.delete", nil), a.Eliminar).Con(ui.Peligro, ui.TallaSM))
 		hijos = append(hijos, seccionRapida(util, botones, false))
+	}
+
+	if b := p.accionesPlegadas(o, util, ui.TallaSM, a.DuplicarEn, a.Color, a.Crecer); b != nil {
+		hijos = append(hijos, b)
 	}
 
 	// ponytail: el `aria-label` del diálogo («Detalles de …», `popover.details`) no se
 	// anuncia: la capa del emergente no es un objeto accesible con nombre.
 	return container.New(&anchoFijo{Ancho: util}, container.New(ui.Columna{}, hijos...))
+}
+
+// botonCompartir es «Compartir…», o nada donde el sistema no tiene ese menú.
+func (p *Pantalla) botonCompartir(talla ui.Talla, texto func() string) []fyne.CanvasObject {
+	if texto == nil {
+		return nil
+	}
+	return []fyne.CanvasObject{ui.BotonCompartir(p.t("shell.os.share", nil), talla, func() ([]string, string) { return nil, texto() })}
 }
 
 // cabeceraVistaRapida es la cabecera del panel: punto, título que parte en líneas,
@@ -222,7 +244,7 @@ func (p *Pantalla) detalleVistaRapida(o Ocurrencia, util float32, unirse func())
 		detalle = append(detalle, textoXS(p.t("popover.showsAsFree", nil), "text-muted", util-SangriaDetalle, 1))
 	}
 	if o.Event.Location != "" {
-		detalle = append(detalle, textoXS(o.Event.Location, "text-muted", util-SangriaDetalle, 1))
+		detalle = append(detalle, p.textoXSEnlazado(o.Event.Location, "text-muted", util-SangriaDetalle, 1))
 	}
 	if cal := p.nombreCalendarioDe(o); cal != "" {
 		detalle = append(detalle, lineaConGlifo(iconos.Calendario, 12, textoXS(cal, "text-muted", util-SangriaDetalle, 1), true))
@@ -232,7 +254,7 @@ func (p *Pantalla) detalleVistaRapida(o Ocurrencia, util float32, unirse func())
 	}
 	if o.Event.Description != "" {
 		// `sytue-meta line-clamp-3 break-words`.
-		detalle = append(detalle, textoXS(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
+		detalle = append(detalle, p.textoXSEnlazado(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
 	}
 	return detalle
 }

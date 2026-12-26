@@ -327,6 +327,22 @@ func MedidaPistaCampo(p *PistaCampo) fyne.Size {
 	return fyne.NewSize(Medir(p.Texto, ajustado, Normal).Width+icono, max(ajustado.Linea, GlifoPista))
 }
 
+// AltoPara es el alto a ese ancho: lo que pinta, porque el texto se reparte al ancho que
+// tenga aunque se haya declarado de una línea. Sin esto, una pista que no cabía en un
+// teléfono medía una línea, pintaba dos y la segunda caía sobre el campo de debajo
+// («Acceso» en el diálogo de compartir de Drive). Lo pregunta `AltoA`.
+func (p *PistaCampo) AltoPara(ancho float32) float32 {
+	if p.Ancho > 0 || ancho <= 0 {
+		return MedidaPistaCampo(p).Height
+	}
+	icono := float32(0)
+	if p.conIcono() {
+		icono = GlifoPista + HuecoPista
+	}
+	n := max(len(Repartir(p.Texto, ajustado, Normal, max(ancho-icono, 0))), 1)
+	return max(float32(n)*ajustado.Linea, GlifoPista)
+}
+
 // CreateRenderer compone la línea.
 func (p *PistaCampo) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -358,11 +374,7 @@ func (r *pistaCampoRenderer) Layout(t fyne.Size) {
 		x = GlifoPista + HuecoPista
 	}
 	r.p.rotulo.Move(fyne.NewPos(x, 0))
-	alto := ajustado.Linea
-	if r.p.Ancho > 0 {
-		alto = AltoParrafo(r.p.rotulo, max(t.Width-x, 0))
-	}
-	r.p.rotulo.Resize(fyne.NewSize(max(t.Width-x, 0), alto))
+	r.p.rotulo.Resize(fyne.NewSize(max(t.Width-x, 0), AltoParrafo(r.p.rotulo, max(t.Width-x, 0))))
 }
 
 func (r *pistaCampoRenderer) Refresh() {

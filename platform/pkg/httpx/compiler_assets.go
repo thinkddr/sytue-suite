@@ -50,8 +50,8 @@ func compilerModuleMaximum(name string) int {
 	case "office", "mail":
 		return 64 << 20
 	case "pdf":
-		// El motor de PDF del estudio de la bóveda (cmd/pdf-wasm): ~17 MiB hoy.
-		return 32 << 20
+		// El motor de PDF del estudio de la bóveda (cmd/pdf-wasm): ~31 MiB hoy.
+		return 48 << 20
 	default:
 		panic("unlisted compiler module")
 	}

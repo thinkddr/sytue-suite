@@ -1,5 +1,5 @@
 {
-  "_": "Vectores COMPARTIDOS de enlazarTexto (apps/frontend/apps/mail/src/lib/enlaces.ts) y htmltext.Enlaces: el mismo texto de correo enlaza lo mismo en la web y en Fyne. Cada caso es el texto y los tramos que salen; un tramo sin destino es texto.",
+  "_": "Vectores COMPARTIDOS de enlazarTexto (apps/frontend/packages/ui/src/lib/enlaces.ts) y htmltext.Enlaces: el mismo texto de correo enlaza lo mismo en la web y en Fyne. Cada caso es el texto y los tramos que salen; un tramo sin destino es texto.",
   "casos": [
     { "nombre": "sin enlaces", "texto": "Hola, ¿qué tal?", "tramos": [{ "texto": "Hola, ¿qué tal?" }] },
     { "nombre": "vacío", "texto": "", "tramos": [] },

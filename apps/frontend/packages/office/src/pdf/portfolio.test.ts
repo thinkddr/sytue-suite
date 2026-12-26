@@ -3,6 +3,7 @@ import type { Adjunto, ColumnaPortfolio, Portfolio } from './api';
 import {
   esInicial,
   esPdf,
+  ficherosDeCartera,
   idDeAdjunto,
   lineasDeColumnas,
   porCarpetas,
@@ -118,5 +119,19 @@ describe('dos adjuntos con el mismo nombre', () => {
     );
     expect(esInicial(primero, { vista: 'detalles', carpetas: [''] })).toBe(false);
     expect(esInicial(primero, null)).toBe(false);
+  });
+});
+
+describe('ficherosDeCartera', () => {
+  it('una línea sin «/» delante es la carpeta de las rutas que la siguen', () => {
+    expect(
+      ficherosDeCartera(
+        '/Documentos/anexo.pdf\n\n  Facturas/2025 \n/Drive/marzo.pdf\n/Drive/abril.pdf\nVacía\nFotos\n /Fotos/recibo.jpg',
+      ),
+    ).toEqual({
+      rutas: ['/Documentos/anexo.pdf', '/Drive/marzo.pdf', '/Drive/abril.pdf', '/Fotos/recibo.jpg'],
+      carpetas: ['', 'Facturas/2025', 'Facturas/2025', 'Fotos'],
+    });
+    expect(ficherosDeCartera('')).toEqual({ rutas: [], carpetas: [] });
   });
 });

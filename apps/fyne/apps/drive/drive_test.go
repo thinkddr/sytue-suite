@@ -52,6 +52,8 @@ func TestMain(m *testing.M) {
 	// Ninguna prueba recuerda vista ni orden para la siguiente: comparten la app y sus
 	// preferencias. Las que miran el recuerdo ponen su propio almacén.
 	prefs = func() Preferencias { return nil }
+	// Ni enseña ni comparte nada con el sistema, y las medidas salen iguales en todos.
+	puedeCompartir, hayVistaRapida = func() bool { return false }, func() bool { return false }
 	os.Exit(m.Run())
 }
 

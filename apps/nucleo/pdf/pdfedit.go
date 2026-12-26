@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -91,6 +92,13 @@ type FragmentoEditable struct {
 	// ellos: de ahí se aprenden las sílabas que la página ya dibuja
 	// (pdfeditsilabas.go). Solo dentro de una marca con /ActualText.
 	secuencia []pasoTJ
+	// huecoPalabra es el desplazamiento medio, en milésimas y con su signo como
+	// en el TJ, de los huecos de palabra que abre entre sus glifos: pdfTeX no
+	// escribe espacios, separa las palabras así (`[(Lorem)-447(ipsum)] TJ`). 0
+	// si no tiene ninguno. Texto los da como espacios, y al reescribirlo vuelven
+	// a ser huecos (escribirTramosConHuecos). huecosTJ es cuántos son.
+	huecoPalabra float64
+	huecosTJ     int
 }
 
 // anchoEnTexto es el hueco del fragmento en el espacio del texto, donde van las
@@ -127,27 +135,72 @@ func (f FragmentoEditable) operadorTJ(contenido string, extra float64) string {
 	return "[" + contenido + "] TJ"
 }
 
+// operadorConCola es operadorTexto con un desplazamiento DETRÁS, en milésimas:
+// el hueco que deja un texto más corto, para que lo que siga en la línea empiece
+// donde empezaba. Con enTJ, contenido es ya el interior de un TJ.
+func (f FragmentoEditable) operadorConCola(contenido string, enTJ bool, cola float64) string {
+	switch {
+	case cola != 0:
+		return f.operadorTJ(contenido+" "+numPDFDecimales(cola, 5), 0)
+	case enTJ:
+		return f.operadorTJ(contenido, 0)
+	}
+	return f.operadorTexto(contenido, 0)
+}
+
+// holguraDe es cuánto le sobra al texto nuevo (negativo: cuánto le falta) para
+// ocupar el hueco del viejo, en el espacio del texto. Se mide como se pinta: con
+// Tc detrás de cada glifo y Tw detrás de cada espacio de un byte. Sin contarlos,
+// una línea con «1 Tc» empujaba once puntos lo que venía detrás. Dice false si
+// el hueco no se puede medir.
+func holguraDe(f FragmentoEditable, glifos []glifo, anchoNuevo float64, st estadoG) (float64, bool) {
+	objetivo, medible := f.anchoEnTexto(st)
+	if !medible {
+		return 0, false
+	}
+	total := anchoNuevo
+	for _, g := range glifos {
+		total += st.espCar
+		if g.esEspacioSimple {
+			total += st.espPal
+		}
+	}
+	holgura := objetivo - total
+	if math.Abs(holgura) <= 1e-6*objetivo {
+		holgura = 0
+	}
+	return holgura, true
+}
+
+// escribirAjustado escribe un texto de letras sueltas en el hueco del viejo.
+// Si le falta sitio, se aprieta con Tc entre letras, que es lo único que no
+// empuja lo que venga detrás; `AnalizarEdicion` avisa antes de apretar mucho.
+// Si le sobra, las letras se quedan con su espaciado y el sobrante va al final
+// —al principio en un texto de derecha a izquierda, que empieza a leerse por la
+// derecha—: como al borrar, el hueco se queda. Antes también se repartía con Tc,
+// y «Hola mundo» cambiado por «Hi» salía con una letra en cada punta.
+func escribirAjustado(b *strings.Builder, f FragmentoEditable, operando string, glifos []glifo, anchoNuevo float64, st estadoG, aLaDerecha bool) {
+	holgura, ok := holguraDe(f, glifos, anchoNuevo, st)
+	n := len(glifos)
+	switch {
+	case !ok || holgura == 0 || st.tamano == 0:
+		b.WriteString(f.operadorTexto(operando, 0))
+	case holgura < 0 && n > 1:
+		// Se devuelve el espaciado que había, no cero: el texto que sigue lo usa.
+		b.WriteString(numPDFDecimales(st.espCar+holgura/float64(n), 5) + " Tc " + f.operadorTexto(operando, 0) +
+			" " + numPDF(st.espCar) + " Tc")
+	case holgura > 0 && aLaDerecha:
+		b.WriteString(f.operadorTexto(operando, -holgura*1000/st.tamano))
+	default:
+		b.WriteString(f.operadorConCola(operando, false, -holgura*1000/st.tamano))
+	}
+	b.WriteString("\n")
+}
+
 // ErrLetrasDesconocidas es reescribir un texto cuya fuente no dice qué letras
 // usa: antes salía «la fuente no tiene la letra «​»», con un carácter invisible
 // que nadie entendía (85 casos en el corpus).
 var ErrLetrasDesconocidas = errors.New("pdf: la fuente de ese texto no dice qué letras usa, así que no se puede reescribir")
-
-// ImagenEditable es una imagen colocada en una página.
-type ImagenEditable struct {
-	// ID es el nombre del recurso XObject dentro de la página («Im0»).
-	ID          string `json:"id"`
-	Pagina      int    `json:"pagina"`
-	Ancho       int    `json:"ancho"`
-	Alto        int    `json:"alto"`
-	EsMascara   bool   `json:"es_mascara"`
-	Formato     string `json:"formato"`
-	TamanoBytes int    `json:"tamano_bytes"`
-	// SinPintar dice que el render dejará ahí un recuadro gris. Se decide
-	// INTENTÁNDOLO, no por el nombre del filtro: un JPEG 2000 fuera del alcance
-	// del decodificador tampoco se pinta, y callarlo dejaría el hueco mudo otra
-	// vez —que es justo lo que este aviso vino a arreglar—.
-	SinPintar bool `json:"sin_pintar,omitempty"`
-}
 
 // CapaDocumento es un grupo de contenido opcional (OCG), que es como un PDF
 // guarda las capas de un plano o los idiomas de un manual.
@@ -156,13 +209,22 @@ type CapaDocumento struct {
 	ID      int    `json:"id"`
 	Nombre  string `json:"nombre"`
 	Visible bool   `json:"visible"`
+	// Nivel es lo hondo que cuelga de otras en el panel, y Grupo, el título que la abarca.
+	Nivel int    `json:"nivel,omitempty"`
+	Grupo string `json:"grupo,omitempty"`
+	// Bloqueada: quien la hizo no quiere que se encienda ni se apague.
+	Bloqueada bool `json:"bloqueada,omitempty"`
+	// Sube y Baja dicen si se puede mover en la lista (MoverCapaPDF).
+	Sube bool `json:"sube,omitempty"`
+	Baja bool `json:"baja,omitempty"`
 }
 
 // AnalisisEdicion es lo que se le enseña al usuario ANTES de dejarle editar.
 type AnalisisEdicion struct {
 	Fragmentos []FragmentoEditable `json:"fragmentos"`
-	Imagenes   []ImagenEditable    `json:"imagenes"`
-	Capas      []CapaDocumento     `json:"capas"`
+	// Imagenes es cuántas se ven en la página; cuáles, en ImagenesDeLaPagina.
+	Imagenes int             `json:"num_imagenes"`
+	Capas    []CapaDocumento `json:"capas"`
 	// Avisos son los límites que aplican a ESTE documento, en cristiano.
 	Avisos []string `json:"avisos"`
 }
@@ -183,10 +245,12 @@ func (d *PDFDoc) AnalizarEdicion(pagina int) (AnalisisEdicion, error) {
 		return out, err
 	}
 
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 	out.Fragmentos = l.fragmentosEditables(contenido, recursos, pagina)
-	out.Imagenes = l.imagenesDePagina(recursos, pagina)
+	out.Fragmentos = append(out.Fragmentos, l.fragmentosDeXObjects(contenido, recursos, pagina, maxFragmentosPorPagina-len(out.Fragmentos))...)
+	imagenes := d.objetosColocados(p, contenido, pagina, false)
+	out.Imagenes = len(imagenes)
 	out.Capas = d.CapasDelDocumento()
 
 	if len(out.Fragmentos) == 0 {
@@ -200,8 +264,8 @@ func (d *PDFDoc) AnalizarEdicion(pagina int) (AnalisisEdicion, error) {
 			break
 		}
 	}
-	for _, im := range out.Imagenes {
-		if im.SinPintar {
+	for _, im := range imagenes {
+		if !l.sePuedePintar(im.st) {
 			// El render deja un recuadro gris en su sitio —no finge que ahí no hay
 			// nada—, pero un gris sin explicación se lee como un defecto del
 			// documento. Decir qué formato es convierte «esto está roto» en «esto
@@ -227,8 +291,8 @@ diría que sí y dejaría el recuadro gris sin explicación.
 Solo se intenta con JPEG 2000: los demás formatos, o los pinta el navegador, o
 ya se decodifican enteros.
 */
-func (l *lienzo) sePuedePintar(st *pdfStream, formato string) bool {
-	if formato != "JPXDecode" {
+func (l *lienzo) sePuedePintar(st *pdfStream) bool {
+	if !slices.Contains(l.d.listaDeNombres(st.Dict["Filter"]), "JPXDecode") {
 		return true
 	}
 	datos, err := l.d.datosDeFlujo(st)
@@ -242,15 +306,22 @@ func (l *lienzo) sePuedePintar(st *pdfStream, formato string) bool {
 // fragmentosEditables recorre el flujo y anota cada operador de texto con su
 // posición, su anchura y qué fuente lo pinta.
 func (l *lienzo) fragmentosEditables(contenido []byte, recursos pdfDict, pagina int) []FragmentoEditable {
+	return fundirOperadores(l.operadoresDeTexto(contenido, recursos, pagina))
+}
+
+// operadoresDeTexto son los operadores de texto del flujo, cada uno con su
+// fragmento y lo que hace falta para juntarlo con los de al lado.
+func (l *lienzo) operadoresDeTexto(contenido []byte, recursos pdfDict, pagina int) []opTexto {
 	var ops []opTexto
-	e := &ejecucion{l: l, recursos: recursos, estado: estadoInicial(identidad), abiertosN: []int{0}}
-	e.pila = append(e.pila, e.estado)
+	e := l.nuevaEjecucion(recursos, estadoInicial(identidad))
 
 	lx := &pdfLexer{buf: contenido}
 	var operandos []pdfObj
 	indice, n := 0, 0
 	posicionado := true
-	for n < maxFragmentosPorPagina {
+	tramoMarcado := 0
+	// Los números desde idEnXObject son de los XObjects (pdfeditxobject.go).
+	for n < maxFragmentosPorPagina && indice < idEnXObject {
 		lx.saltarEspacios()
 		if lx.pos >= len(lx.buf) {
 			break
@@ -270,15 +341,23 @@ func (l *lienzo) fragmentosEditables(contenido []byte, recursos pdfDict, pagina 
 			lx.pos++
 			continue
 		}
+		if op == "BI" {
+			e.saltarImagenEnLinea(lx)
+			operandos = operandos[:0]
+			continue
+		}
 
 		esTexto := op == "Tj" || op == "TJ" || op == "'" || op == `"`
 		if esTexto {
-			antesDeMostrar := e.tm
+			antesDeMostrar := e.dondeEmpiezaAPintar(op)
 			e.aplicar(op, operandos)
 			f, ok := e.fragmentoDe(operandos, op, antesDeMostrar, indice, pagina)
 			ops = append(ops, opTexto{
 				f: f, hay: ok, posicionado: posicionado || op == "'" || op == `"`,
 				antes: antesDeMostrar, despues: e.tm, tamano: e.estado.tamano, subida: e.estado.subida, escalaH: e.estado.escalaH,
+				aprieta: e.estado.aprietaEnEm(),
+				ctm:     e.estado.ctm, relleno: e.estado.relleno, trazo: e.estado.trazo, modo: e.estado.modoRender,
+				tramoMarcado: tramoMarcado,
 			})
 			if ok {
 				n++
@@ -289,12 +368,14 @@ func (l *lienzo) fragmentosEditables(contenido []byte, recursos pdfDict, pagina 
 			switch op {
 			case "BT", "ET", "Tm", "Td", "TD", "T*":
 				posicionado = true
+			case "BDC", "BMC", "EMC":
+				tramoMarcado++
 			}
 			e.aplicar(op, operandos)
 		}
 		operandos = operandos[:0]
 	}
-	return fundirMarcas(ops)
+	return ops
 }
 
 // glifosDelOperador lee lo que pinta un operador de texto: sus glifos, la
@@ -333,6 +414,18 @@ func (e *ejecucion) glifosDelOperador(f *fuentePDF, operandos []pdfObj, op strin
 	return glifos, secuencia, prefijo
 }
 
+// dondeEmpiezaAPintar es la matriz de texto con que empieza a pintar el
+// operador op, antes de aplicarlo. `'` y `"` saltan antes de línea, así que lo
+// que pintan empieza en la siguiente: tomarla de antes del salto ponía cada
+// línea detrás de la anterior, con un hueco de un par de puntos, y cambiar una
+// palabra apretaba la línea entera hasta montar unas letras sobre otras.
+func (e *ejecucion) dondeEmpiezaAPintar(op string) matriz {
+	if op == "'" || op == `"` {
+		return matriz{1, 0, 0, 1, 0, -e.estado.interlineado}.por(e.tlm)
+	}
+	return e.tm
+}
+
 // fragmentoDe describe el trozo que acaba de pintarse.
 func (e *ejecucion) fragmentoDe(operandos []pdfObj, op string, tmAntes matriz, indice, pagina int) (FragmentoEditable, bool) {
 	f := e.estado.fuente
@@ -349,11 +442,12 @@ func (e *ejecucion) fragmentoDe(operandos []pdfObj, op string, tmAntes matriz, i
 	// lectura, que es como se escribe en el cuadro, y sustitucionDeTexto lo vuelve
 	// a poner en orden visual. Sin esto el cuadro enseñaba «םולש» por «שלום».
 	visual := ancho >= 0
-	var texto strings.Builder
-	for _, g := range glifos {
-		texto.WriteString(textoDeGlifo(g.texto, visual))
+	escrito, huecoPalabra, huecos := textoConHuecosDeTJ(f, glifos, secuencia, e.estado.aprietaEnEm(), visual)
+	if necesitaModelado(escrito) || necesitaSilabas(escrito) {
+		// El árabe y las escrituras índicas se reescriben letra a letra con sus
+		// formas y sus sílabas, que no saben de huecos: siguen como estaban.
+		escrito, huecoPalabra, huecos = textoConHuecosDeTJ(f, glifos, nil, 0, visual)
 	}
-	escrito := texto.String()
 	if visual {
 		escrito = ordenLogico(escrito)
 	}
@@ -375,12 +469,14 @@ func (e *ejecucion) fragmentoDe(operandos []pdfObj, op string, tmAntes matriz, i
 		escalaTm:           tmAntes[0],
 		originales:         originales,
 		prefijoTJ:          prefijo,
+		huecoPalabra:       huecoPalabra,
+		huecosTJ:           huecos,
 		fuente:             f,
 		X:                  tmAntes[4],
 		Y:                  tmAntes[5],
 		Tamano:             e.estado.tamano,
 		AnchoDisponible:    ancho,
-		FuenteIncrustada:   strings.HasPrefix(f.familia, `"sypdf`),
+		FuenteIncrustada:   f.incrustada(),
 		Subconjunto:        f.subconjunto,
 		LetrasDesconocidas: strings.Contains(escrito, "\u200b"),
 	}
@@ -395,38 +491,41 @@ func (e *ejecucion) fragmentoDe(operandos []pdfObj, op string, tmAntes matriz, i
 	return fr, strings.TrimSpace(escrito) != ""
 }
 
-// imagenesDePagina lista los XObjects de imagen que la página referencia.
-func (l *lienzo) imagenesDePagina(recursos pdfDict, pagina int) []ImagenEditable {
-	if recursos == nil {
-		return nil
+// aprietaEnEm es lo que un espaciado negativo entre letras (Tc) echa atrás a la siguiente: el
+// hueco que solo lo deshace no separa palabras.
+func (s *estadoG) aprietaEnEm() float64 {
+	if s.tamano == 0 {
+		return 0
 	}
-	cat, _ := l.d.resolver(recursos["XObject"]).(pdfDict)
-	if cat == nil {
-		return nil
-	}
-	var out []ImagenEditable
-	for _, nombre := range clavesOrdenadas(cat) {
-		st, ok := l.d.resolver(cat[nombre]).(*pdfStream)
-		if !ok {
+	return min(0, s.espCar) / math.Abs(s.tamano)
+}
+
+// textoConHuecosDeTJ junta el texto de los glifos de un operador poniendo un
+// espacio en cada hueco de palabra que su TJ abre entre dos de ellos, con el
+// umbral con que lo hace el texto de la página (emEspacioFragmento), y devuelve
+// el desplazamiento medio de esos huecos y cuántos son. Sin secuencia, solo
+// junta.
+func textoConHuecosDeTJ(f *fuentePDF, glifos []glifo, secuencia []pasoTJ, aprieta float64, visual bool) (string, float64, int) {
+	var texto strings.Builder
+	suma, n := 0.0, 0
+	for i, g := range glifos {
+		texto.WriteString(textoDeGlifo(g.texto, visual))
+		if !visual || f.vertical || i+1 >= len(glifos) || i >= len(secuencia) {
 			continue
 		}
-		if sub, _ := l.d.resolver(st.Dict["Subtype"]).(pdfName); sub != "Image" {
-			continue
+		tras := secuencia[i].tras
+		siguiente := glifos[i+1].texto
+		if -tras/1000+aprieta > emEspacioFragmento && !strings.HasSuffix(g.texto, " ") && !strings.HasPrefix(siguiente, " ") &&
+			!sinEspaciosEntrePalabras(g.texto) && !sinEspaciosEntrePalabras(siguiente) {
+			texto.WriteByte(' ')
+			suma += tras
+			n++
 		}
-		ancho, alto := l.tamanoImagen(st.Dict)
-		formato := "crudo"
-		for _, f := range l.d.listaDeNombres(st.Dict["Filter"]) {
-			if esFiltroDeImagen(f) {
-				formato = string(f)
-			}
-		}
-		out = append(out, ImagenEditable{
-			ID: string(nombre), Pagina: pagina, Ancho: ancho, Alto: alto,
-			EsMascara: esMascara(l, st.Dict), Formato: formato, TamanoBytes: len(st.Raw),
-			SinPintar: !l.sePuedePintar(st, formato),
-		})
 	}
-	return out
+	if n == 0 {
+		return texto.String(), 0, 0
+	}
+	return texto.String(), suma / float64(n), n
 }
 
 // --- Sustituir texto ---------------------------------------------------------
@@ -452,10 +551,13 @@ func EditarTextoPDF(doc *PDFDoc, cambios []CambioDeTexto) ([]byte, error) {
 	return salida, err
 }
 
-// paginaReescrita es el flujo nuevo de una página y las fuentes que añade.
+// paginaReescrita es el flujo nuevo de una página y las fuentes que añade, y
+// los XObjects suyos que se reescriben. contenido es nil si su texto no cambia.
 type paginaReescrita struct {
 	contenido []byte
 	usos      map[pdfName]destinoFuente
+	recursos  pdfDict
+	xobjetos  xobjetosDePagina
 }
 
 func editarTexto(doc *PDFDoc, cambios []CambioDeTexto) ([]byte, informeEdicion, error) {
@@ -502,7 +604,11 @@ func editarTexto(doc *PDFDoc, cambios []CambioDeTexto) ([]byte, informeEdicion, 
 			}
 			continue
 		}
-		if err := e.anadirPagina(doc, i, 0, opcionesPagina{contenido: r.contenido}); err != nil {
+		opts := opcionesPagina{contenido: r.contenido}
+		if len(r.xobjetos.reescritos) > 0 {
+			opts.recursos = e.recursosConXObjects(doc, r.recursos, r.xobjetos, ed, nums, r.usos)
+		}
+		if err := e.anadirPagina(doc, i, 0, opts); err != nil {
 			return nil, informeEdicion{}, err
 		}
 		ed.colgar(e, r.usos, nums)
@@ -521,15 +627,27 @@ func reescribirPagina(doc *PDFDoc, i int, nuevos map[int]string, ed *editorFuent
 	if err != nil {
 		return paginaReescrita{}, err
 	}
-	ctx := &contextoFuente{ed: ed, pagina: i}
-	reescrito, tocados, err := reescribirTexto(doc, contenido, p, nuevos, ctx)
-	if err != nil {
-		return paginaReescrita{}, fmt.Errorf("pdf: página %d: %w", i+1, err)
+	recursos, _ := doc.resolver(p.dict["Resources"]).(pdfDict)
+	r := paginaReescrita{recursos: recursos, usos: map[pdfName]destinoFuente{}}
+	propios, deXObjects := repartirPorXObject(nuevos)
+	if len(propios) > 0 {
+		ctx := &contextoFuente{ed: ed, pagina: i}
+		reescrito, tocados, err := reescribirTexto(doc, contenido, recursos, propios, ctx)
+		if err != nil {
+			return paginaReescrita{}, fmt.Errorf("pdf: página %d: %w", i+1, err)
+		}
+		if tocados == 0 {
+			return paginaReescrita{}, fmt.Errorf("pdf: en la página %d no se encontró el texto a cambiar", i+1)
+		}
+		r.contenido = reescrito
+		maps.Copy(r.usos, ctx.usos)
 	}
-	if tocados == 0 {
-		return paginaReescrita{}, fmt.Errorf("pdf: en la página %d no se encontró el texto a cambiar", i+1)
+	if len(deXObjects) > 0 {
+		if r.xobjetos, err = reescribirXObjects(doc, i, contenido, recursos, deXObjects, ed); err != nil {
+			return paginaReescrita{}, err
+		}
 	}
-	return paginaReescrita{contenido: reescrito, usos: ctx.usos}, nil
+	return r, nil
 }
 
 // seguidorDeFuente lleva el NOMBRE con que el flujo seleccionó la fuente vigente
@@ -544,6 +662,9 @@ type seguidorDeFuente struct {
 func (s *seguidorDeFuente) aplicar(doc *PDFDoc, recursos pdfDict, op string, operandos []pdfObj) {
 	switch op {
 	case "Tf":
+		// Sin nombre delante del cuerpo se pinta con la de reserva, que no
+		// tiene nombre que volver a poner (ejecucion.operador).
+		s.nombre = ""
 		if len(operandos) >= 2 {
 			s.nombre, _ = operandos[len(operandos)-2].(pdfName)
 		}
@@ -567,11 +688,9 @@ func (s *seguidorDeFuente) aplicar(doc *PDFDoc, recursos pdfDict, op string, ope
 
 // reescribirTexto copia el flujo cambiando las cadenas de los operadores
 // indicados. Devuelve cuántos se cambiaron de verdad.
-func reescribirTexto(doc *PDFDoc, contenido []byte, p PDFPagina, nuevos map[int]string, ctx *contextoFuente) ([]byte, int, error) {
-	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
-	recursos, _ := doc.resolver(p.dict["Resources"]).(pdfDict)
-	e := &ejecucion{l: l, recursos: recursos, estado: estadoInicial(identidad), abiertosN: []int{0}}
-	e.pila = append(e.pila, e.estado)
+func reescribirTexto(doc *PDFDoc, contenido []byte, recursos pdfDict, nuevos map[int]string, ctx *contextoFuente) ([]byte, int, error) {
+	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}}
+	e := l.nuevaEjecucion(recursos, estadoInicial(identidad))
 	ctx.recursos = recursos
 	for _, nuevo := range nuevos {
 		if necesitaModelado(nuevo) {
@@ -581,7 +700,7 @@ func reescribirTexto(doc *PDFDoc, contenido []byte, p PDFPagina, nuevos map[int]
 	}
 	// Los fragmentos como los ve AnalizarEdicion: con las marcas /ActualText
 	// juntas (pdfeditmarcas.go). Comparte las fuentes, como aprenderFormas.
-	previos := (&lienzo{d: doc, fuentes: l.fuentes, caraCSS: map[string]bool{}}).fragmentosEditables(contenido, recursos, 0)
+	previos := (&lienzo{d: doc, fuentes: l.fuentes}).fragmentosEditables(contenido, recursos, 0)
 	for _, nuevo := range nuevos {
 		if necesitaSilabas(nuevo) {
 			ctx.silabas = aprenderSilabas(previos)
@@ -614,6 +733,13 @@ func reescribirTexto(doc *PDFDoc, contenido []byte, p PDFPagina, nuevos map[int]
 		op := lx.operador()
 		if op == "" {
 			lx.pos++
+			continue
+		}
+		if op == "BI" {
+			// Sus bytes se copian tal cual con lo que va detrás; aquí solo se saltan,
+			// igual que en fragmentosEditables, para que los números coincidan.
+			e.saltarImagenEnLinea(lx)
+			operandos, inicios = operandos[:0], inicios[:0]
 			continue
 		}
 		if op == "Tj" || op == "TJ" || op == "'" || op == `"` {
@@ -673,7 +799,7 @@ func (r *reescritor) otroOperador(op string, operandos []pdfObj, inicios []int, 
 // operadorDeTexto pinta el operador y decide qué va en su lugar: él mismo, el
 // texto nuevo, o nada si acompañaba a una marca reescrita.
 func (r *reescritor) operadorDeTexto(op string, operandos []pdfObj, inicio, fin, indice int) error {
-	antesDeMostrar := r.e.tm
+	antesDeMostrar := r.e.dondeEmpiezaAPintar(op)
 	r.e.aplicar(op, operandos)
 	f, ok := r.e.fragmentoDe(operandos, op, antesDeMostrar, indice, 0)
 	if previo, hay := r.plan.porID[indice]; hay {
@@ -766,7 +892,7 @@ func sustitucionDeTexto(nuevo string, f FragmentoEditable, st estadoG, op string
 	if fuente == nil {
 		fuente = fuenteDeReserva()
 	}
-	if hecho, err := ctx.escribirSilabas(&b, logico, f, st, fuente); hecho || err != nil {
+	if hecho, err := ctx.escribirPorTramos(&b, nuevo, logico, f, st, fuente); hecho || err != nil {
 		return b.String(), err
 	}
 	var cadena pdfString
@@ -787,7 +913,7 @@ func sustitucionDeTexto(nuevo string, f FragmentoEditable, st estadoG, op string
 		if errTramos != nil {
 			return "", errTramos
 		}
-		escribirTramos(&b, ts, f, st, ctx.nombre)
+		escribirTramos(&b, ts, f, st, ctx.nombre, f.ordenVisual && mandaRTL(logico))
 		return b.String(), nil
 	}
 
@@ -802,128 +928,36 @@ func sustitucionDeTexto(nuevo string, f FragmentoEditable, st estadoG, op string
 		escribirUnida(&b, f, operando, false, glifos, anchoNuevo, st, f.ordenVisual && mandaRTL(logico))
 		return b.String(), nil
 	}
-	objetivo, medible := f.anchoEnTexto(st)
-	// El ajuste se reparte entre los caracteres: encoger un poco es invisible,
-	// encoger mucho se ve, y por eso `AnalizarEdicion` avisa antes.
-	ajustado := false
-	if n := len(glifos); n > 1 && medible && anchoNuevo > 0 {
-		ajuste := (objetivo - anchoNuevo) / float64(n)
-		b.WriteString(numPDFDecimales(st.espCar+ajuste, 5) + " Tc ")
-		ajustado = true
-	}
-	b.WriteString(f.operadorTexto(operando, 0))
-	if ajustado {
-		// Se devuelve el espaciado que había, no cero: el texto que sigue lo usa.
-		b.WriteString(" " + numPDF(st.espCar) + " Tc")
-	}
-	b.WriteString("\n")
+	escribirAjustado(&b, f, operando, glifos, anchoNuevo, st, f.ordenVisual && mandaRTL(logico))
 	return b.String(), nil
-}
-
-// --- Imágenes ----------------------------------------------------------------
-
-// SustituirImagenPDF cambia una imagen de una página por otra, o la quita si
-// `nueva` viene vacía.
-//
-// Se conserva el HUECO: la imagen nueva se estira al mismo rectángulo que
-// ocupaba la anterior, porque quien la coloca es el flujo de contenido y ese no
-// se toca. Es lo que hace que sustituir un logotipo no descuadre la cabecera.
-func SustituirImagenPDF(doc *PDFDoc, pagina int, id string, nueva []byte) ([]byte, error) {
-	p, err := doc.Pagina(pagina)
-	if err != nil {
-		return nil, err
-	}
-	recursos, _ := doc.resolver(p.dict["Resources"]).(pdfDict)
-	cat, _ := doc.resolver(recursos["XObject"]).(pdfDict)
-	if cat == nil {
-		return nil, fmt.Errorf("pdf: la página %d no tiene imágenes", pagina+1)
-	}
-	ref, hay := cat[pdfName(id)]
-	if !hay {
-		return nil, fmt.Errorf("pdf: en la página %d no hay ninguna imagen «%s»", pagina+1, id)
-	}
-	num := numDeRef(ref)
-	if num <= 0 {
-		return nil, fmt.Errorf("pdf: esa imagen no se puede sustituir")
-	}
-
-	e := NuevoEnsambladorPDF()
-	if len(nueva) == 0 {
-		// Quitar: se sustituye por una imagen de un píxel transparente. Borrar el
-		// objeto dejaría un `Do` apuntando a nada, que en algunos lectores es un
-		// error de sintaxis y en otros un rectángulo negro.
-		e.Parchear(doc, num, func(_ *PDFEnsamblador, dst pdfDict) {
-			dst["Width"], dst["Height"] = int64(1), int64(1)
-			dst["ColorSpace"] = pdfName("DeviceGray")
-			dst["BitsPerComponent"] = int64(8)
-			delete(dst, "Filter")
-			delete(dst, "DecodeParms")
-			delete(dst, "SMask")
-			delete(dst, "Decode")
-		})
-		e.reemplazos = map[int][]byte{num: {0xFF}}
-	} else {
-		cfg, formato, err := decodificarCabeceraImagen(nueva)
-		if err != nil {
-			return nil, fmt.Errorf("pdf: la imagen nueva no se puede leer")
-		}
-		datos, dict, err := imagenComoXObject(nueva, cfg, formato)
-		if err != nil {
-			return nil, err
-		}
-		e.Parchear(doc, num, func(_ *PDFEnsamblador, dst pdfDict) {
-			for _, k := range clavesOrdenadas(dst) {
-				delete(dst, k)
-			}
-			maps.Copy(dst, dict)
-		})
-		e.reemplazos = map[int][]byte{num: datos}
-	}
-
-	for i := 0; i < doc.NumPaginas(); i++ {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
-			return nil, err
-		}
-	}
-	e.ConservarFormulario(doc)
-	return e.Bytes()
 }
 
 // --- Capas (OCG) -------------------------------------------------------------
 
-// CapasDelDocumento lista los grupos de contenido opcional con su estado.
+// CapasDelDocumento lista los grupos de contenido opcional con su estado, en el orden del panel
+// de capas (/Order) y detrás las que no están en él.
 func (d *PDFDoc) CapasDelDocumento() []CapaDocumento {
-	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
-	if raiz == nil {
-		return nil
-	}
-	props, _ := d.resolver(raiz["OCProperties"]).(pdfDict)
+	props := d.capas()
 	if props == nil {
 		return nil
 	}
-	apagadas := map[int]bool{}
-	if def, ok := d.resolver(props["D"]).(pdfDict); ok {
-		if off, ok := d.resolver(def["OFF"]).(pdfArray); ok {
-			for _, o := range off {
-				if n := numDeRef(o); n > 0 {
-					apagadas[n] = true
-				}
-			}
-		}
-	}
-	todos, _ := d.resolver(props["OCGs"]).(pdfArray)
-	out := make([]CapaDocumento, 0, len(todos))
-	for _, o := range todos {
-		num := numDeRef(o)
-		g, ok := d.resolver(o).(pdfDict)
-		if !ok || num <= 0 {
+	// Lo mismo que se pinta: /BaseState, /ON, /OFF y /AS.
+	apagadas := d.ocgApagados()
+	def, _ := d.resolver(props["D"]).(pdfDict)
+	bloqueadas := arrayResuelto(d, def["Locked"])
+	todas := arrayResuelto(d, props["OCGs"])
+	out := make([]CapaDocumento, 0, len(todas))
+	for _, l := range d.ordenDeCapas(d.panelDeCapas(def)) {
+		g, ok := d.resolver(pdfRef{Num: l.num}).(pdfDict)
+		if !ok || !slices.ContainsFunc(todas, func(x pdfObj) bool { return numDeRef(x) == l.num }) {
 			continue
 		}
-		nombre := ""
-		if s, ok := d.resolver(g["Name"]).(pdfString); ok {
-			nombre = decodificarTextoPDF(s)
-		}
-		out = append(out, CapaDocumento{ID: num, Nombre: nombre, Visible: !apagadas[num]})
+		nombre, _ := d.resolver(g["Name"]).(pdfString)
+		out = append(out, CapaDocumento{
+			ID: l.num, Nombre: decodificarTextoPDF(nombre), Visible: !apagadas[l.num],
+			Nivel: l.nivel, Grupo: l.grupo, Sube: l.sube, Baja: l.baja,
+			Bloqueada: slices.ContainsFunc(bloqueadas, func(x pdfObj) bool { return numDeRef(x) == l.num }),
+		})
 	}
 	return out
 }
@@ -932,54 +966,64 @@ func (d *PDFDoc) CapasDelDocumento() []CapaDocumento {
 // quedan encendidos; el resto se apagan.
 //
 // Se cambia la configuración por DEFECTO del documento (/OCProperties /D /OFF),
-// que es lo que lee cualquier visor al abrirlo. El contenido de las capas
-// apagadas SIGUE dentro del fichero: apagar una capa no es censurar, y quien
-// necesite lo segundo tiene la redacción.
+// que es lo que lee cualquier visor al abrirlo, y nada más: el orden de la lista, los
+// grupos y las bloqueadas siguen. El contenido de las capas apagadas SIGUE dentro del
+// fichero: apagar una capa no es censurar, y quien necesite lo segundo tiene la redacción.
+//
+// Va anexado; una certificación no lo admite, y se pregunta.
 func CambiarCapasPDF(doc *PDFDoc, visibles []int) ([]byte, error) {
 	capas := doc.CapasDelDocumento()
 	if len(capas) == 0 {
 		return nil, fmt.Errorf("pdf: este documento no tiene capas")
 	}
-	encendidas := make(map[int]bool, len(visibles))
-	for _, v := range visibles {
-		encendidas[v] = true
+	encendidas := make([]bool, len(capas))
+	for i, c := range capas {
+		encendidas[i] = slices.Contains(visibles, c.ID)
 	}
+	sano, err := doc.paraAnexar()
+	if err != nil {
+		return nil, err
+	}
+	return sano.anexarOReescribir(func(d *PDFDoc) ([]byte, error) { return d.anexarCapas(encendidas) })
+}
 
-	e := NuevoEnsambladorPDF()
-	for i := 0; i < doc.NumPaginas(); i++ {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
+// anexarCapas enciende y apaga las capas por su puesto en CapasDelDocumento.
+func (d *PDFDoc) anexarCapas(encendidas []bool) ([]byte, error) {
+	if d.conservaFirmas() {
+		if err := admiteAnexo(d, anexoOtro); err != nil {
 			return nil, err
 		}
 	}
-	e.ConservarFormulario(doc)
-
-	raiz, _ := doc.resolver(doc.trailer["Root"]).(pdfDict)
-	props, _ := doc.resolver(raiz["OCProperties"]).(pdfDict)
-	copia := pdfDict{}
-	for _, k := range clavesOrdenadas(props) {
-		copia[k] = e.copiarValor(doc, props[k])
+	e, err := nuevoAnexo(d)
+	if err != nil {
+		return nil, err
+	}
+	capas := d.CapasDelDocumento()
+	if len(capas) != len(encendidas) {
+		return nil, fmt.Errorf("%w: no se encuentran las capas", ErrInvalidaFirmas)
 	}
 	apagadas := pdfArray{}
-	todos := pdfArray{}
-	for _, c := range capas {
-		ref := pdfRef{Num: e.copiarObjeto(doc, c.ID)}
-		todos = append(todos, ref)
-		if !encendidas[c.ID] {
-			apagadas = append(apagadas, ref)
+	for i, c := range capas {
+		if !encendidas[i] {
+			apagadas = append(apagadas, pdfRef{Num: c.ID})
 		}
 	}
-	copia["OCGs"] = todos
-	def := pdfDict{"Order": todos, "OFF": apagadas}
-	if d0, ok := doc.resolver(props["D"]).(pdfDict); ok {
-		if nombre, ok := d0["Name"]; ok {
-			def["Name"] = e.copiarValor(doc, nombre)
+	cambiados, err := d.cambiarConfiguracionDeCapas(func(def pdfDict) error {
+		def["OFF"] = apagadas
+		delete(def, "ON")
+		delete(def, "BaseState")
+		// Lo que decide al ver el documento se quita: volvería a esconder lo encendido.
+		if auto := arrayResuelto(d, def["AS"]); len(auto) > 0 {
+			def["AS"] = slices.DeleteFunc(auto, func(o pdfObj) bool {
+				uso, _ := d.resolver(o).(pdfDict)
+				cuando, _ := d.resolver(uso["Event"]).(pdfName)
+				return cuando == "View"
+			})
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	copia["D"] = def
-
-	if e.extrasCatalogo == nil {
-		e.extrasCatalogo = pdfDict{}
-	}
-	e.extrasCatalogo["OCProperties"] = copia
-	return e.Bytes()
+	return anexar(d, e, cambiados)
 }

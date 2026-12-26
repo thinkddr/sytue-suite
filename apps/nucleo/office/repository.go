@@ -735,6 +735,7 @@ func (r *Repository) ImportDocument(_ context.Context, nombre string, datos []by
 		Content:   res.Content,
 		Template:  res.Template,
 		Truncated: res.Truncated,
+		Lost:      res.Lost,
 	}
 	if len(res.Comments) > 0 {
 		out.Comments = make([]api.ImportadoComentario, len(res.Comments))

@@ -1,0 +1,58 @@
+[
+  {
+    "nombre": "atrás y adelante entre cuadernos",
+    "pasos": ["a", "b", "c", "<", "<", ">"],
+    "borrados": [],
+    "quiere": "b",
+    "atras": "a",
+    "adelante": "c"
+  },
+  {
+    "nombre": "abrir otro después de volver olvida lo de delante",
+    "pasos": ["a", "b", "<", "c"],
+    "borrados": [],
+    "quiere": "c",
+    "atras": "a",
+    "adelante": ""
+  },
+  {
+    "nombre": "en una lista, elegir una nota no es ir a otro sitio",
+    "pasos": ["a", "a/1.", "a/2.", "b"],
+    "borrados": [],
+    "quiere": "b",
+    "atras": "a/2",
+    "adelante": ""
+  },
+  {
+    "nombre": "en un árbol cada nota es un lugar, menos la primera",
+    "pasos": ["a", "a/1", "a/2", "a/2"],
+    "borrados": [],
+    "quiere": "a/2",
+    "atras": "a/1",
+    "adelante": ""
+  },
+  {
+    "nombre": "soltar la nota no es un paso",
+    "pasos": ["a", "a/1", "a", "b"],
+    "borrados": [],
+    "quiere": "b",
+    "atras": "a/1",
+    "adelante": ""
+  },
+  {
+    "nombre": "lo que ya no existe se salta",
+    "pasos": ["a", "b", "c"],
+    "borrados": ["b"],
+    "quiere": "c",
+    "atras": "a",
+    "adelante": ""
+  },
+  {
+    "nombre": "sin nada abierto no hay adónde ir",
+    "pasos": [],
+    "borrados": [],
+    "quiere": "",
+    "atras": "",
+    "adelante": ""
+  }
+]

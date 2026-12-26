@@ -1,0 +1,126 @@
+{
+  "_": "Ordenar y filtrar «Mis vídeos»: ordenarVideos() en apps/frontend/apps/cast/src/lib/mios.ts y OrdenarVideos() en apps/fyne/apps/cast/mios.go. `da` son los ids, en orden.",
+  "videos": [
+    {
+      "id": "a",
+      "title": "Vídeo 10",
+      "views": 3,
+      "duration_ms": 60000,
+      "status": "ready",
+      "visibility": "org",
+      "published_at": "2026-03-01T10:00:00Z",
+      "created_at": "2026-02-01T10:00:00Z"
+    },
+    {
+      "id": "b",
+      "title": "vídeo 2",
+      "views": 90,
+      "duration_ms": null,
+      "status": "processing",
+      "visibility": "org",
+      "published_at": null,
+      "created_at": "2026-04-01T10:00:00Z"
+    },
+    {
+      "id": "c",
+      "title": "Ábaco",
+      "views": 3,
+      "duration_ms": 3600000,
+      "status": "ready",
+      "visibility": "public",
+      "published_at": "2026-01-01T10:00:00Z",
+      "created_at": "2026-01-01T09:00:00Z"
+    },
+    {
+      "id": "d",
+      "title": "Zeta",
+      "views": 0,
+      "duration_ms": 5000,
+      "status": "failed",
+      "visibility": "people",
+      "published_at": null,
+      "created_at": "2026-02-15T10:00:00Z"
+    }
+  ],
+  "casos": [
+    {
+      "orden": "recientes",
+      "estado": "",
+      "visibilidad": "",
+      "da": [
+        "b",
+        "a",
+        "d",
+        "c"
+      ]
+    },
+    {
+      "orden": "antiguos",
+      "estado": "",
+      "visibilidad": "",
+      "da": [
+        "c",
+        "d",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "orden": "titulo",
+      "estado": "",
+      "visibilidad": "",
+      "da": [
+        "c",
+        "b",
+        "a",
+        "d"
+      ]
+    },
+    {
+      "orden": "vistas",
+      "estado": "",
+      "visibilidad": "",
+      "da": [
+        "b",
+        "a",
+        "c",
+        "d"
+      ]
+    },
+    {
+      "orden": "duracion",
+      "estado": "",
+      "visibilidad": "",
+      "da": [
+        "c",
+        "a",
+        "d",
+        "b"
+      ]
+    },
+    {
+      "orden": "recientes",
+      "estado": "ready",
+      "visibilidad": "",
+      "da": [
+        "a",
+        "c"
+      ]
+    },
+    {
+      "orden": "titulo",
+      "estado": "",
+      "visibilidad": "org",
+      "da": [
+        "b",
+        "a"
+      ]
+    },
+    {
+      "orden": "recientes",
+      "estado": "failed",
+      "visibilidad": "public",
+      "da": []
+    }
+  ]
+}

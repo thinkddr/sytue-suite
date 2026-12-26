@@ -14,7 +14,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { DocKind } from '@sytue/api-clients';
-import { LOCALE_NAMES, LOCALES, isLocale } from '@sytue/i18n';
+import { formatPercent, LOCALE_NAMES, LOCALES, isLocale } from '@sytue/i18n';
 import { Icon, IconButton, useUltimo } from '@sytue/ui';
 import { EditorIcon } from '../icons';
 import { MIN_ZOOM, MAX_ZOOM, clampZoom } from '../canvas/metrics';
@@ -29,6 +29,7 @@ import {
   textoDelDocumento,
   type CifrasTexto,
 } from '../recuento';
+import { fijarObjetivo, leerObjetivo } from '../recuerdos';
 import type { DocsKey } from '../../i18n';
 import type { EditorContext } from '../types';
 
@@ -83,6 +84,7 @@ function usePalabrasSeleccionadas(activo: boolean): number | null {
 interface Recuento {
   documento: RecuentoDocumento;
   seleccion: CifrasTexto | null;
+  texto: string;
 }
 
 export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
@@ -92,20 +94,36 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
   const seleccionadas = usePalabrasSeleccionadas(esDocumento);
   const [recuento, setRecuento] = useState<Recuento | null>(null);
 
+  // El objetivo es de quien escribe, no del documento: se guarda en este dispositivo.
+  const [objetivo, setObjetivo] = useState(0);
+  const documento = esDocumento ? ctx.doc.id : '';
+  useEffect(() => setObjetivo(documento ? leerObjetivo(documento) : 0), [documento]);
+  const hecho = objetivo ? Math.min(100, Math.floor((words / objetivo) * 100)) : 0;
+
   const abrirRecuento = (): void => {
     const texto = textoDeLaSeleccion();
+    const entero = textoDelDocumento(ctx.content);
     setRecuento({
       // Las palabras del documento son las de la barra (countWords), no un segundo
       // recuento: el diálogo no puede contradecir a la cifra que se acaba de pulsar.
       documento: {
-        ...cifrasDelTexto(textoDelDocumento(ctx.content)),
+        ...cifrasDelTexto(entero),
         palabras: words,
         paginas: pages,
       },
       seleccion: texto === null ? null : cifrasDelTexto(texto),
+      texto: entero,
     });
   };
   const abrirRef = useUltimo(abrirRecuento);
+
+  const pedido = ctx.ui.recuento === true;
+  const { setUi } = ctx;
+  useEffect(() => {
+    if (!pedido) return;
+    abrirRef.current();
+    setUi({ recuento: false });
+  }, [pedido, abrirRef, setUi]);
 
   /* Ctrl/⌘ Mayús C en la ventana, para que responda también con el foco en la cinta. */
   useEffect(() => {
@@ -167,6 +185,18 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
             class="hover:text-text sytue-focus-ring shrink-0 cursor-pointer rounded-sm whitespace-nowrap tabular-nums max-sm:hidden"
           >
             {rotuloPalabras}
+            {objetivo > 0 && (
+              <>
+                {' '}
+                <span class="bg-bg-subtle border-border relative inline-block h-1.5 w-12 overflow-hidden rounded-full border align-middle">
+                  <span
+                    class="bg-primary absolute inset-y-0 left-0"
+                    style={{ width: `${hecho}%` }}
+                  />
+                </span>{' '}
+                {formatPercent(ctx.locale, hecho / 100)}
+              </>
+            )}
           </button>
           {/* 24 px de alto, no `h-5`: eran 17,5 (1,25 rem cuando 1 rem eran 14 px), medido
               en producción; la barra mide 28 y cabe. Los nombres van en su propio idioma
@@ -255,6 +285,13 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
           locale={ctx.locale}
           documento={recuento.documento}
           seleccion={recuento.seleccion}
+          texto={recuento.texto}
+          idioma={idioma}
+          objetivo={objetivo}
+          alCambiarObjetivo={(n) => {
+            setObjetivo(n);
+            fijarObjetivo(ctx.doc.id, n);
+          }}
         />
       )}
     </div>

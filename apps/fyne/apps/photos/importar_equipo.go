@@ -26,7 +26,7 @@ func (a *App) Avisar(peligro bool, titulo, detalle string) {
 // fecha, solo si no se está haciendo otra cosa con la galería (como al acabar una ronda
 // de la copia: no se le quita a nadie lo que mira). Va en el hilo de la interfaz.
 func (a *App) RecargarGaleria() {
-	if a.ruta == RutaFotos && a.g.subida == nil && a.g.seleccion == nil && a.vis == nil && a.ed == nil && a.g.texto == "" {
+	if a.ruta == RutaFotos && a.sub == nil && a.g.seleccion == nil && a.vis == nil && a.ed == nil && a.g.texto == "" {
 		a.gen++
 		a.g = estadoGaleria{}
 		a.cargarMas()

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package storage
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // AppMigrationState separates an immutable historical source from collaborative
 // data and from the continuing ingress capability used by protocol applications.
@@ -12,6 +15,11 @@ type AppMigrationState struct {
 	Shared              bool  `json:"shared"`
 	MaxBodyBytes        int64 `json:"max_body_bytes,omitempty"`
 	PrivateIngressReady bool  `json:"private_ingress_ready,omitempty"`
+	// La retirada de la fuente ya importada (ADR 0097), hoy solo en Mail. Nunca van las
+	// dos: con SourceRetiresAt, vaciar la bóveda aún devuelve lo importado hasta esa
+	// fecha; con SourceRetiredAt, ya no. Cualquiera puede desaparecer.
+	SourceRetiresAt *time.Time `json:"source_retires_at,omitempty"`
+	SourceRetiredAt *time.Time `json:"source_retired_at,omitempty"`
 }
 
 func (s AppMigrationState) Validate(scope Scope) error {

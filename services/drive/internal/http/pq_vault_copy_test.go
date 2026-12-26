@@ -30,6 +30,12 @@ type bovedaConMarca struct {
 	copia   string
 	claim   service.PQVaultCopyClaim
 	retirar string
+	borrar  *service.PQVaultErase
+}
+
+func (b *bovedaConMarca) ErasePQVault(_ context.Context, _ string, req service.PQVaultErase) (service.PQVaultErased, error) {
+	b.borrar = &req
+	return service.PQVaultErased{Version: 8, Commits: []service.PQVaultRecord{}, Records: 2, Blobs: 1, SourceRetained: 3}, b.err
 }
 
 func (b *bovedaConMarca) PutPQVaultKey(ctx context.Context, _ string, _ recoverywrap.PQVaultWrapper, _ bool, reset *service.PQVaultExpect) (service.PQVaultState, error) {

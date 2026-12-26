@@ -10,7 +10,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	temafyne "fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -33,6 +32,8 @@ const (
 	GrupoEstaSemana
 	GrupoEsteMes
 	GrupoAnteriores
+	// GrupoFijadas no es una fecha: son las fijadas, que van delante de todos.
+	GrupoFijadas
 )
 
 // rotuloGrupoFecha es `ROTULO_GRUPO_FECHA` de MessageList.tsx.
@@ -42,6 +43,7 @@ var rotuloGrupoFecha = map[GrupoDeFecha]string{
 	GrupoEstaSemana: "list.group.thisWeek",
 	GrupoEsteMes:    "list.group.thisMonth",
 	GrupoAnteriores: "list.group.older",
+	GrupoFijadas:    "list.group.pinned",
 }
 
 // GrupoDeFechaDe es `grupoDeFecha` de utils.ts: clasifica una fecha en su tramo relativo
@@ -292,16 +294,4 @@ func (l *listaBandeja) ScrollTo(id widget.ListItemID) {
 	if l.alDesplazar != nil {
 		l.alDesplazar()
 	}
-}
-
-// temaSinRellenoLista anula `SizeNamePadding` en `listaBandeja` para que `widget.List`
-// no separe las filas con el relleno del tema (el equivalente de `ui.EnvolverLista` para
-// una lista extendida).
-type temaSinRellenoLista struct{ tema.Sytue }
-
-func (s temaSinRellenoLista) Size(n fyne.ThemeSizeName) float32 {
-	if n == temafyne.SizeNamePadding {
-		return 0
-	}
-	return s.Sytue.Size(n)
 }

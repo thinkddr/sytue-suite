@@ -32,15 +32,15 @@ const (
 	LadoCasillaCalendario float32 = 3.5 * 0.25 * tema.Rem
 	// HuecoFilaCalendario es el `gap-2.5` entre casilla y nombre.
 	HuecoFilaCalendario float32 = 2.5 * 0.25 * tema.Rem
-	// LadoKebab es el `h-6 w-6` del botón de opciones.
-	LadoKebab float32 = 6 * 0.25 * tema.Rem
+
 	// LadoTicCasilla es el tic de dentro, un píxel por dentro de la casilla.
 	LadoTicCasilla = LadoCasillaCalendario - 2
 )
 
-// AltoFilaCalendario es la medida declarada, y la única cuenta.
+// AltoFilaCalendario es la medida declarada, y la única cuenta. Con el dedo, los 44 de las
+// demás filas del menú.
 func AltoFilaCalendario() float32 {
-	return 2*espacio2 + max(LadoCasillaCalendario, tema.TextoBase.Linea)
+	return ui.SueloTactil(2*espacio2 + max(LadoCasillaCalendario, tema.TextoBase.Linea))
 }
 
 // FilaCalendario es una entrada de «Mis calendarios» o de «Compartidos conmigo».
@@ -207,9 +207,10 @@ func (r *filaCalRenderer) Layout(t fyne.Size) {
 		der = t.Width - espacio2
 	}
 	if r.kebab != nil {
-		der -= LadoKebab
-		r.kebab.Move(fyne.NewPos(der, centro-LadoKebab/2))
-		r.kebab.Resize(fyne.NewSize(LadoKebab, LadoKebab))
+		m := r.kebab.MinSize() // 24, y 44 con el dedo
+		der -= m.Width
+		r.kebab.Move(fyne.NewPos(der, centro-m.Height/2))
+		r.kebab.Resize(m)
 		der -= tema.Espacio(1)
 	}
 	if r.permiso != nil {

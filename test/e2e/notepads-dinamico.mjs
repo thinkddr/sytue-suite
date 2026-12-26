@@ -430,6 +430,13 @@ async function herramientasDelEditor(page, leerNotas) {
     await abrirFiltro();
     assert.equal(await segundo.count(), 1, 'el foco del filtro no cierra el editor');
     await filtro.press('Escape');
+    await filtro.waitFor({ state: 'hidden' });
+    assert.equal(
+      await segundo.count(),
+      1,
+      'el primer Escape cierra el filtro y deja el foco en la barra sin salir aún',
+    );
+    await page.keyboard.press('Escape');
     assert.equal(await segundo.count(), 0, 'Escape desde la barra sí termina la edición');
     await hasta(() =>
       leerNotas()

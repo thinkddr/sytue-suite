@@ -24,7 +24,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -321,7 +320,7 @@ func (h *registros) decidido(life context.Context, owner auth.IdentitySnapshot, 
 		h.mu.Lock()
 		h.destino, h.para = destinoRetenida, owner
 		h.mu.Unlock()
-		retenida := FuenteRetenidaConfig{Translate: h.translate, Modo: modo, Reintentar: h.decidir, Contexto: life, Atajos: h.atajos}
+		retenida := FuenteRetenidaConfig{Translate: h.translate, Modo: modo, Reintentar: h.decidir, Contexto: life, Atajos: h.atajos, Producto: scope.Product}
 		if h.devolver != nil {
 			retenida.Soltar = h.soltarFuente
 		}
@@ -454,12 +453,13 @@ func (h *registros) fallar() {
 	h.mu.Lock()
 	h.destino = destinoFallo
 	h.mu.Unlock()
-	vacio := ui.NuevoVacio(h.translate("error.connection"), "")
-	vacio.Tono = ui.VacioError // DS-06: es un fallo, no una lista vacía
+	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, h.translate("error.connection"), "").
+		Con(botonDesbloqueo(h.translate("action.retry"), ui.Primario, false, h.decidir))
+	aviso.Marca = marcaDe(h.product)
 	// Con los atajos debajo: este fallo tapa la vista entera, como la fuente retenida, y
 	// lo que no depende del servicio que no contesta tiene que seguir a mano.
-	vacio.Accion = conAtajos(ui.NuevoBoton(h.translate("action.retry"), h.decidir), h.atajos)
-	h.enseñar(vacio)
+	aviso.Acciones = append(aviso.Acciones, botonesAtajo(h.atajos, false)...)
+	h.enseñar(aviso)
 }
 
 // soltar desmonta la vista de la API y corta lo que quede en marcha de esa cuenta.
@@ -493,7 +493,10 @@ func (h *registros) cerrar() {
 }
 
 func (h *registros) enseñarCargando() {
-	h.enseñar(container.NewBorder(nil, widget.NewProgressBarInfinite(), nil, nil, ui.NuevoVacio(h.translate("state.loading"), "")))
+	// Aún no se sabe si hay algo que descifrar: no lo dice.
+	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoAbriendo, h.translate("state.loading"), "")
+	aviso.Marca = marcaDe(h.product)
+	h.enseñar(aviso)
 }
 
 func (h *registros) enseñar(object fyne.CanvasObject) {
@@ -509,6 +512,22 @@ type CuentaAPI struct {
 	scope   storage.Scope
 	session api.Session
 	current func() bool
+}
+
+// CuentaDeAhora es la cuenta con la sesión abierta, para quien usa de paso el Drive de la
+// bóveda (DriveOficina.Abierto) sin montar su vista sobre una cuenta: Rooms. Acaba con
+// `vida` o en cuanto la suite cambia de cuenta.
+func CuentaDeAhora(vida context.Context, suite *sesion.Suite) (*CuentaAPI, error) {
+	if suite.SinSesion() || !suite.Estado().Dentro() {
+		return nil, ErrPrivateResources
+	}
+	owner := suite.Sesion.SnapshotIdentity()
+	return &CuentaAPI{
+		life:    vida,
+		scope:   storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "drive"},
+		session: nuevaSesionDeCuenta(suite.Sesion, owner),
+		current: func() bool { return suite.Estado().Dentro() && suite.Sesion.SnapshotIdentity() == owner },
+	}, nil
 }
 
 func (c *CuentaAPI) Context() context.Context           { return c.life }

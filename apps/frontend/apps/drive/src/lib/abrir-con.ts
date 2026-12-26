@@ -22,9 +22,9 @@ export type AppQueAbre = 'pdf' | 'photos' | 'docs' | 'sheets' | 'slides' | 'edit
 
 /** Extensiones que abren directamente en la suite ofimática nativa (Docus, Calcus, Diapos). */
 // Las plantillas (.dotx .xltx .potx .ott .ots .otp) abren su producto como documento NUEVO.
-// Las de iWork (.pages .numbers .key) se convierten al abrir y el original no se toca.
+// Las de iWork (.pages .numbers .key) y los .xlsm se convierten al abrir y el original no se toca.
 const DOCS_EXTS = new Set(['odt', 'docx', 'ott', 'dotx', 'pages']);
-const SHEETS_EXTS = new Set(['ods', 'xlsx', 'ots', 'xltx', 'numbers']);
+const SHEETS_EXTS = new Set(['ods', 'xlsx', 'xlsm', 'ots', 'xltx', 'numbers']);
 const SLIDES_EXTS = new Set(['odp', 'pptx', 'otp', 'potx', 'key']);
 
 /**

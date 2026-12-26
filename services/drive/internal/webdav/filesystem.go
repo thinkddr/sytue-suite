@@ -66,7 +66,7 @@ func toOSError(err error) error {
 // Mkdir crea una carpeta (MKCOL).
 func (fs *FileSystem) Mkdir(ctx context.Context, name string, _ os.FileMode) error {
 	ctx = ctxWithActor(ctx)
-	return toOSError(fs.svc.MkdirPath(ctx, name))
+	return anotarFallo(ctx, fs.svc.MkdirPath(ctx, name))
 }
 
 // RemoveAll borra un recurso y su subárbol (DELETE).
@@ -81,7 +81,7 @@ func (fs *FileSystem) RemoveAll(ctx context.Context, name string) error {
 // Rename mueve/renombra un recurso (MOVE).
 func (fs *FileSystem) Rename(ctx context.Context, oldName, newName string) error {
 	ctx = ctxWithActor(ctx)
-	return toOSError(fs.svc.RenamePath(ctx, oldName, newName))
+	return anotarFallo(ctx, fs.svc.RenamePath(ctx, oldName, newName))
 }
 
 // Stat devuelve la información de un recurso (PROPFIND de profundidad 0).
@@ -161,7 +161,25 @@ type fileInfo struct {
 	modTime time.Time
 	isDir   bool
 	tipo    string
+	huella  string       // SHA-256 del contenido («» en una carpeta o si no se sabe)
+	escrito *domain.File // un PUT: lo que quedó guardado, que se sabe al cerrar
 }
+
+// ETag es la huella del contenido, la misma con la que lo sirve el resto de Drive. La
+// que calcula la biblioteca sale de la fecha, y en un PUT la fecha era la de antes de
+// guardar: el cliente recibía un ETag que ya no volvía a casar.
+func (fi fileInfo) ETag(context.Context) (string, error) {
+	huella := fi.huella
+	if fi.escrito != nil {
+		huella = fi.escrito.Checksum
+	}
+	if huella == "" {
+		return "", webdav.ErrNotImplemented
+	}
+	return `"` + huella + `"`, nil
+}
+
+var _ webdav.ETager = fileInfo{}
 
 // ContentType da a PROPFIND el tipo que Drive ya tiene guardado. Sin esto la
 // biblioteca ABRE cada fichero del listado para deducirlo, y con una extensión que
@@ -199,7 +217,7 @@ func fileInfoFromFolder(f domain.Folder) fileInfo {
 }
 
 func fileInfoFromFile(f domain.File) fileInfo {
-	return fileInfo{name: f.Name, size: f.SizeBytes, mode: 0o644, modTime: f.UpdatedAt, tipo: f.ContentType}
+	return fileInfo{name: f.Name, size: f.SizeBytes, mode: 0o644, modTime: f.UpdatedAt, tipo: f.ContentType, huella: f.Checksum}
 }
 
 // ---------------------------------------------------------------------------
@@ -362,6 +380,7 @@ type writeFile struct {
 	res  chan error     // lo que devolvió WritePath
 	n    int64          // bytes escritos, para Stat
 	done bool
+	file domain.File // lo guardado; vale tras Close
 }
 
 func newWriteFile(ctx context.Context, svc servicio, name string) *writeFile {
@@ -373,7 +392,8 @@ func (f *writeFile) subir() {
 	pr, pw := io.Pipe()
 	f.pw, f.res = pw, make(chan error, 1)
 	go func() {
-		_, err := f.svc.WritePath(f.ctx, f.name, contentTypeForName(f.name), pr)
+		var err error
+		f.file, err = f.svc.WritePath(f.ctx, f.name, contentTypeForName(f.name), pr)
 		// Si WritePath acaba sin leerlo todo (un error), lo que se siga escribiendo
 		// falla en vez de esperar a un lector que ya no está.
 		if err == nil {
@@ -413,7 +433,7 @@ func (f *writeFile) Seek(offset int64, whence int) (int64, error) {
 
 func (f *writeFile) Stat() (os.FileInfo, error) {
 	// Antes de cerrar, lo escrito hasta ahora (la biblioteca lo pide antes de Close).
-	return fileInfo{name: path.Base(f.name), size: f.n, mode: 0o644, modTime: time.Now()}, nil
+	return fileInfo{name: path.Base(f.name), size: f.n, mode: 0o644, modTime: time.Now(), escrito: &f.file}, nil
 }
 
 func (f *writeFile) Close() error {
@@ -425,7 +445,7 @@ func (f *writeFile) Close() error {
 		f.subir() // un fichero vacío también se crea
 	}
 	_ = f.pw.Close()
-	return toOSError(<-f.res)
+	return anotarFallo(f.ctx, <-f.res)
 }
 
 // contentTypeForName deriva un Content-Type de la extensión (best effort).

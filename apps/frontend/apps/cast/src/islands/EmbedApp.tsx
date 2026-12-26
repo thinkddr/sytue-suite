@@ -16,6 +16,7 @@ import { useT } from '../i18n/index.js';
 import { Player } from '../components/Player.js';
 import { LivePlayer } from '../components/LivePlayer.js';
 import { reproducir } from '../client/castApi.js';
+import { opcionesDeUrl } from '../lib/incrustar.js';
 import { rutaPublica, urlDeMedia } from '../lib/rutas.js';
 import type { Reproduccion, Video } from '../lib/tipos.js';
 
@@ -28,6 +29,11 @@ export function EmbedApp({ locale, video: v }: Props): JSX.Element {
   const t = useT(locale);
   const [play, setPlay] = useState<Reproduccion | null>(null);
   const [fallo, setFallo] = useState(false);
+  // Lo que pide el código de inserción (`?t=83&autoplay=1&loop=1`), ya validado. Uno de
+  // antes no trae nada y se comporta como siempre.
+  const [opciones] = useState(() =>
+    opcionesDeUrl(new URLSearchParams(typeof location === 'undefined' ? '' : location.search)),
+  );
   const reproducible = v?.status === 'ready' || v?.status === 'live';
 
   useEffect(() => {
@@ -75,6 +81,10 @@ export function EmbedApp({ locale, video: v }: Props): JSX.Element {
         poster={urlDeMedia(play.poster_url)}
         duracionMs={play.duration_ms}
         titulo={v.title}
+        inicio={opciones.inicio || null}
+        autoplay={opciones.autoplay}
+        mudo={opciones.autoplay}
+        bucle={opciones.bucle}
         class="aspect-auto! h-full rounded-none!"
       />
     );

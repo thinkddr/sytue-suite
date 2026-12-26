@@ -48,6 +48,9 @@ type TarjetaEleccion struct {
 	Densa bool
 	// Inerte es `disabled`: atenuada y sin responder.
 	Inerte bool
+	// Sobre es el token de lo que hay detrás de la tarjeta, contra lo que se compone el
+	// `opacity-60` de Inerte. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 	// Ancho es al que se reparten los textos y el que se declara, como `Parrafo.A`: el
 	// alto depende de él.
 	Ancho    float32
@@ -259,7 +262,7 @@ func (r *tarjetaEleccionRenderer) Destroy()                     {}
 func (r *tarjetaEleccionRenderer) tinta(token string, v tema.Variante) color.NRGBA {
 	c := tema.Color(token, v)
 	if r.c.Inerte {
-		return atenuarCon(c, 0.6)
+		return atenuarCon(c, 0.6, FondoDe(r.c.Sobre, v))
 	}
 	return c
 }

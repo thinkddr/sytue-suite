@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 //
-// Ejecuta un script de workspace (`build` o `typecheck`) primero en los paquetes
-// compartidos (respetando el orden topológico de `packages/*`) y después en las
-// aplicaciones (`apps/*`) con concurrencia acotada para evitar picos de RAM.
+// Ejecuta un script en todos los workspaces con concurrencia acotada, para evitar picos
+// de RAM.
+//
+// `build` y `typecheck` van primero por los paquetes compartidos (en el orden topológico
+// de `packages/*`) y después por las aplicaciones. `test` no necesita orden: los paquetes
+// ya están construidos. `bun run --filter '*' test` lo respetaba igualmente y la pasada
+// esperaba dos minutos a `offline` antes de empezar con ninguna app. `bun run --parallel`
+// tampoco sirve: lanza los treinta a la vez y descarta los argumentos (el `--timeout`).
 //
 // Uso:
 //   bun scripts/correr-workspaces.mjs build [-- --timings]
 //   bun scripts/correr-workspaces.mjs typecheck
+//   bun scripts/correr-workspaces.mjs test [args de bun test]
 
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { availableParallelism, totalmem } from 'node:os';
@@ -21,57 +27,79 @@ if (!script) {
 }
 const extraArgs = process.argv.slice(3);
 const feRoot = resolve(import.meta.dir, '..');
+const esTest = script === 'test';
 
 function defaultConcurrency() {
   const env = Number(process.env.SYTUE_FE_CONCURRENCY);
   if (Number.isInteger(env) && env >= 1) return env;
   const memGiB = totalmem() / 1024 ** 3;
-  const cpus = availableParallelism();
-  // En equipos de 8 GiB capamos a 2; en runners/estaciones con >=16 GiB subimos a 3.
-  const cap = memGiB >= 14 ? 3 : 2;
-  return Math.max(1, Math.min(cap, cpus));
+  // En equipos de 8 GiB, 2. Con 16 o más, 3 para compilar (cada Vite pasa del giga) y 6
+  // para tipos y pruebas, que ocupan mucho menos.
+  const cap = memGiB < 14 ? 2 : script === 'build' ? 3 : 6;
+  return Math.max(1, Math.min(cap, availableParallelism()));
 }
 
-function runInherited(args, cwd) {
-  const proc = Bun.spawnSync(args, { cwd, stdout: 'inherit', stderr: 'inherit' });
-  return proc.exitCode ?? 1;
+/** Los workspaces de un grupo (`packages` o `apps`) que tienen este script. */
+function conScript(grupo) {
+  const raiz = join(feRoot, grupo);
+  return readdirSync(raiz, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => {
+      const dir = join(raiz, d.name);
+      const pkgPath = join(dir, 'package.json');
+      if (!existsSync(pkgPath)) return null;
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+      if (!pkg.scripts?.[script]) return null;
+      return { name: pkg.name ?? d.name, dir };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// 1. Paquetes compartidos primero (en orden de dependencias de workspace).
-const pkgCode = runInherited(
-  [process.execPath, 'run', '--filter', './packages/*', script, ...extraArgs],
-  feRoot,
-);
-if (pkgCode !== 0) {
-  process.exit(pkgCode);
-}
+const ficherosDePrueba = ({ dir }) =>
+  [...new Bun.Glob('{src,test}/**/*.test.{ts,tsx,mjs}').scanSync({ cwd: dir })].length;
 
-// 2. Aplicaciones en paralelo acotado (todas dependen sólo de packages/* ya compilados).
-const appsDir = join(feRoot, 'apps');
-const appTargets = readdirSync(appsDir, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => {
-    const dir = join(appsDir, d.name);
-    const pkgPath = join(dir, 'package.json');
-    if (!existsSync(pkgPath)) return null;
-    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-    if (!pkg.scripts?.[script]) return null;
-    return { name: pkg.name ?? d.name, dir };
-  })
-  .filter(Boolean)
-  .sort((a, b) => a.name.localeCompare(b.name));
+let targets;
+if (esTest) {
+  // Primero las suites con más ficheros, para que ninguna larga empiece al final.
+  targets = [...conScript('packages'), ...conScript('apps')]
+    .map((t) => ({ ...t, peso: ficherosDePrueba(t) }))
+    .sort((a, b) => b.peso - a.peso);
+} else {
+  // Paquetes compartidos primero, en orden de dependencias.
+  const proc = Bun.spawnSync(
+    [process.execPath, 'run', '--filter', './packages/*', script, ...extraArgs],
+    { cwd: feRoot, stdout: 'inherit', stderr: 'inherit' },
+  );
+  if (proc.exitCode !== 0) process.exit(proc.exitCode ?? 1);
+  // Las aplicaciones dependen solo de packages/*, ya compilados.
+  targets = conScript('apps');
+}
 
 const concurrency = defaultConcurrency();
 console.log(
-  `▸ ${script}: ${appTargets.length} apps en paralelo acotado (concurrencia=${concurrency})`,
+  `▸ ${script}: ${targets.length} workspaces en paralelo acotado (concurrencia=${concurrency})`,
 );
+
+// Pico de memoria del contenedor (solo la de los procesos, sin caché de disco): es el dato
+// con el que se decide si el tope de arriba puede subir. Fuera de un cgroup v2 no sale.
+let picoMiB = 0;
+function medirMemoria() {
+  try {
+    const anon = /^anon (\d+)$/m.exec(readFileSync('/sys/fs/cgroup/memory.stat', 'utf8'));
+    picoMiB = Math.max(picoMiB, Math.round(Number(anon?.[1] ?? 0) / 1024 ** 2));
+  } catch {
+    clearInterval(medidor);
+  }
+}
+const medidor = setInterval(medirMemoria, 500);
 
 let nextIdx = 0;
 const failures = [];
 
 async function worker() {
-  while (nextIdx < appTargets.length) {
-    const target = appTargets[nextIdx++];
+  while (nextIdx < targets.length) {
+    const target = targets[nextIdx++];
     const start = performance.now();
     const proc = Bun.spawn([process.execPath, 'run', script, ...extraArgs], {
       cwd: target.dir,
@@ -85,7 +113,8 @@ async function worker() {
     ]);
     const secs = ((performance.now() - start) / 1000).toFixed(1);
     if (code === 0) {
-      console.log(`  ✓ ${target.name} ${script} (${secs}s)`);
+      const resumen = esTest ? ` · ${/^Ran .* files?\./m.exec(stderr)?.[0] ?? 'sin resumen'}` : '';
+      console.log(`  ✓ ${target.name} ${script} (${secs}s)${resumen}`);
     } else {
       console.error(`  ✗ ${target.name} ${script} (código ${code}, ${secs}s)`);
       if (stdout.trim()) process.stdout.write(stdout);
@@ -95,11 +124,14 @@ async function worker() {
   }
 }
 
-await Promise.all(Array.from({ length: Math.min(concurrency, appTargets.length) }, worker));
+await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, worker));
+
+clearInterval(medidor);
+if (picoMiB > 0) console.log(`  pico de memoria: ${picoMiB} MiB`);
 
 if (failures.length > 0) {
   console.error(
-    `✗ ${script} falló en ${failures.length} app(s): ${failures.map((f) => f.name).join(', ')}`,
+    `✗ ${script} falló en ${failures.length} workspace(s): ${failures.map((f) => f.name).join(', ')}`,
   );
   process.exit(1);
 }

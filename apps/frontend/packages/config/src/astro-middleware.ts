@@ -28,14 +28,21 @@
  * tipa con `MiddlewareHandler`, que sí sale del paquete `astro` normal, y así este
  * fichero se puede typechequear suelto.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { APIContext, MiddlewareHandler } from 'astro';
-import { negotiateLocale } from '@sytue/i18n';
+import { leerIdiomaDePeticion, negotiateLocale, type Locale } from '@sytue/i18n';
 import { applySecurityHeaders, SYTUE_SECURITY_HEADERS } from './astro-security.js';
 import { stripTrailingSlashes } from './path.js';
 import { origenesDeLaShell } from './tokens.js';
 
+/** El idioma de cada petición mientras se pinta: dos a la vez no se lo pisan. */
+const enCurso = new AsyncLocalStorage<Locale>();
+leerIdiomaDePeticion(() => enCurso.getStore());
+
 /**
- * Deja el idioma negociado en `Astro.locals.locale`.
+ * Deja el idioma negociado en `Astro.locals.locale` y pinta con él lo que hace
+ * `siguiente`: las piezas de `@sytue/ui` que nadie envuelve en un `I18nProvider` lo leen
+ * de ahí.
  *
  * Suelta y no solo dentro del middleware completo porque Sytue Admin y el Portal
  * tienen que decidir cosas ANTES de entregar la ruta (un 404 por host, una
@@ -43,11 +50,12 @@ import { origenesDeLaShell } from './tokens.js';
  * menos la negociación es justamente lo que evita que una superficie acabe
  * mirando la cabecera antes que la cookie.
  */
-export function negociarIdioma(context: APIContext): void {
+export function negociarIdioma<T>(context: APIContext, siguiente: () => T): T {
   context.locals.locale = negotiateLocale(
     context.request.headers.get('accept-language'),
     context.request.headers.get('cookie'),
   );
+  return enCurso.run(context.locals.locale, siguiente);
 }
 
 /**
@@ -69,8 +77,7 @@ export function middlewareDeIdioma(
   base?: () => Readonly<Record<string, string>>,
 ): MiddlewareHandler {
   return async (context, next) => {
-    negociarIdioma(context);
-    const response = await next();
+    const response = await negociarIdioma(context, next);
     applySecurityHeaders(response.headers, cabeceras?.(context) ?? {}, base?.() ?? {});
     return response;
   };

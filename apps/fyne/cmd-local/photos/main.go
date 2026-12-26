@@ -56,6 +56,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -93,7 +94,8 @@ func main() {
 	}
 	w := a.NewWindow(nombre)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Teclas(w)
 
 	// La primera vez con la fototeca del almacén de antes, se pasa a SQLite (§5.6, plan B)
 	// enseñando cómo va: con muchas fotos tarda (nucleo/local/fototeca/migrar.go).
@@ -143,6 +145,7 @@ func montar(a fyne.App, l *local.App, w fyne.Window, tr *i18n.Translator, repo *
 		Variante: tema.De(a.Settings().ThemeVariant()), SinServidor: true, Textos: textosDeVista(l),
 	}
 	p := photos.Nueva(cli, vista, w)
+	p.Almacen = l.Personal()
 	// Sin Drive: «Añadir fotos» importa directamente a la fototeca (CanImportPrivatePhotos).
 	// Sin directorio ni web: no se comparte con personas ni se abre nada fuera.
 	p.Elegir = func() ([]string, error) {
@@ -156,7 +159,7 @@ func montar(a fyne.App, l *local.App, w fyne.Window, tr *i18n.Translator, repo *
 		return conHEICConvertidas(rutas), nil
 	}
 	// Los vídeos elegidos o soltados se copian a la fototeca, con su póster (FO-09).
-	p.ImportarVideo = func(ctx context.Context, ruta string) error { return importarVideoElegido(ctx, repo, ruta) }
+	p.ImportarVideo = func(ctx context.Context, ruta string) (string, error) { return importarVideoElegido(ctx, repo, ruta) }
 	p.Guardar = func(nombre string, datos []byte) (string, error) {
 		if runtime.GOOS == "ios" || runtime.GOOS == "android" {
 			if err := guardarEnGaleria(p, nombre, datos); !errors.Is(err, carrete.ErrNoDisponible) {

@@ -64,6 +64,18 @@ function defectosPanel(m) {
   return errores;
 }
 
+/**
+ * Trae el control a la vista y deja pasar dos fotogramas: al llegar al final de una tira, su
+ * flecha se quita con el evento `scroll`, que sale en el siguiente. Medir antes la daba por
+ * encima del último botón; si se queda puesta de verdad, la medida la sigue viendo.
+ */
+async function traer(control) {
+  await control.scrollIntoViewIfNeeded();
+  await control.evaluate(
+    () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(() => sigue()))),
+  );
+}
+
 /** Caja visible = viewport ∩ TODOS los ancestros que recortan, no solo el body. */
 function medirControl(el) {
   const r = el.getBoundingClientRect();
@@ -303,7 +315,8 @@ try {
             if (!autocomprobacionCompositor && tactil && !hilo && ancho === 320) {
               const estilo = await page.addStyleTag({
                 content:
-                  '[data-demo-composer] [data-scroll-x] {overflow:visible!important;min-width:max-content!important}',
+                  // Y su envoltorio, que sostiene las flechas y es quien reparte sitio con Enviar.
+                  '[data-demo-composer] :is([data-scroll-x], :has(> [data-scroll-x])) {overflow:visible!important;min-width:max-content!important}',
               });
               if ((await enviar.evaluate(medirControl)).completo)
                 falla(ctx, 'el guardián no detecta el envío expulsado por una barra sin scroll');
@@ -313,16 +326,17 @@ try {
 
             const formato = acciones.getByRole('button', { name: 'Formatting', exact: true });
             await formato.click();
-            if ((await acciones.getByRole('button').count()) !== (hilo ? 3 : 5))
+            // «+», emoji, voz y «Aa»; en el canal, además, prioridad y «Enviar más tarde».
+            if ((await acciones.getByRole('button').count()) !== (hilo ? 4 : 6))
               falla(ctx, 'la barra de formato no se recoge');
             await formato.click();
             const botones = acciones.getByRole('button');
             const cuenta = await botones.count();
-            if (cuenta !== (hilo ? 10 : 12))
+            if (cuenta !== (hilo ? 11 : 13))
               falla(ctx, `faltan herramientas con el formato desplegado: ${cuenta}`);
             for (let i = 0; i < cuenta; i++) {
               const boton = botones.nth(i);
-              await boton.scrollIntoViewIfNeeded();
+              await traer(boton);
               const m = await boton.evaluate(medirControl);
               const envio = await enviar.evaluate(medirControl);
               const min = tactil ? 44 : 24;

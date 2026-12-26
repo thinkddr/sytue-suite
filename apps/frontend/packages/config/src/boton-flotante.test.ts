@@ -53,6 +53,15 @@ for (const { app, fichero, rotulo } of APPS) {
   });
 }
 
+// En Ajustes de Mail el «+» de «Redactar» no flota: no es la acción de la página y tapaba
+// su última fila (2026-12-20). La barra del teléfono ya se iba con `!enAjustes`. La
+// pareja nativa es `TestEnAjustesNoFlotaRedactar`.
+test('mail: en Ajustes no flota «Redactar»', () => {
+  expect(leer('apps/mail/src/components/MailApp.tsx')).toMatch(
+    /\{!enAjustes \? \(\s*<BotonFlotante\s+label=\{t\('nav\.compose'\)\}/,
+  );
+});
+
 /**
  * Los ficheros de un patrón. UN patrón por llamada: con llaves que abarcan varios tramos
  * de ruta (`{apps/*\/src/**,packages/…}`) `Bun.Glob` no encuentra NADA y el guardián

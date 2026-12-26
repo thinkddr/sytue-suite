@@ -61,7 +61,7 @@ func TestIntDesdeInt64RespetaLimitesDeInt(t *testing.T) {
 func TestCargarSeccionXrefRechazaOffsetsFueraDelFichero(t *testing.T) {
 	d := &PDFDoc{buf: []byte("%PDF-")}
 	for _, off := range []int64{-1, math.MaxInt64} {
-		if _, err := d.cargarSeccionXref(off); !errors.Is(err, ErrPDFCorrupto) {
+		if _, err := d.cargarSeccionXref(off, map[int]bool{}); !errors.Is(err, ErrPDFCorrupto) {
 			t.Errorf("offset %d: se esperaba ErrPDFCorrupto, recibido %v", off, err)
 		}
 	}
@@ -88,6 +88,86 @@ func TestImagenDentroDelLimiteNoDesbordaElProducto(t *testing.T) {
 	}
 	if imagenDentroDelLimite(math.MaxInt, 2) {
 		t.Error("se aceptó una dimensión cuyo producto desborda")
+	}
+	if imagenDentroDelLimite(1<<32, 1<<32) {
+		t.Error("se aceptó 2³² × 2³², cuyo producto da la vuelta a 0")
+	}
+}
+
+func TestAreaExcedeNoDesbordaElProducto(t *testing.T) {
+	casos := []struct {
+		ancho, alto int
+		excede      bool
+	}{
+		{100, 100, false},
+		{0, 1 << 40, false}, // un lado vacío no ocupa nada
+		{1 << 40, 0, false},
+		{-1, 5, true},
+		{5, -1, true},
+		{maxPixelesJBIG2 / 2, 2, false},
+		{maxPixelesJBIG2/2 + 1, 2, true},
+		{1<<32 - 1, 1<<32 - 1, true}, // dos campos de 32 bits de JBIG2: el producto sale negativo
+		{1 << 32, 1 << 32, true},     // /Width y /Height de 2³²: sale 0
+		{math.MaxInt, math.MaxInt, true},
+	}
+	for _, c := range casos {
+		if got := areaExcede(c.ancho, c.alto, maxPixelesJBIG2); got != c.excede {
+			t.Errorf("areaExcede(%d, %d) = %v, quería %v", c.ancho, c.alto, got, c.excede)
+		}
+	}
+}
+
+// Una región JBIG2 declara su ancho y su alto en dos campos de 32 bits. Con los
+// dos a 0xFFFFFFFF el producto desbordaba a negativo, pasaba el tope y
+// `make` caía con «len out of range»: lo encontró el fuzzing en una región de
+// refinamiento. Ahora la región se rechaza y la imagen da error, sin caer.
+func TestJBIG2RegionDe32BitsNoTiraLaApp(t *testing.T) {
+	enorme := []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+	info := append(append([]byte(nil), enorme...), make([]byte, 9)...) // ancho, alto, x, y y combinación
+	segmentos := map[string][]byte{
+		"genérica (38)":       segmentoJBIG2(1, 38, nil, append(append(info, 0), make([]byte, 16)...)),
+		"refinamiento (42)":   segmentoJBIG2(1, 42, nil, append(append(info, 1), make([]byte, 16)...)),
+		"texto (6)":           segmentoJBIG2(1, 6, nil, append(info, make([]byte, 24)...)),
+		"genérica intermedia": segmentoJBIG2(1, 36, nil, append(append(info, 0), make([]byte, 16)...)),
+	}
+	for nombre, datos := range segmentos {
+		if _, err := descomprimirJBIG2(datos, nil, 16, 8); err == nil {
+			t.Errorf("%s de 0xFFFFFFFF × 0xFFFFFFFF: sin error", nombre)
+		}
+	}
+}
+
+// Lo mismo con una imagen del PDF: /Width y /Height de 2³² dan un producto de 0
+// y pasaban el tope. El estarcido, la compresión y la búsqueda de escaneos para
+// el OCR reservaban entonces un lienzo de 2³² × 2³² y la app caía al abrir el
+// fichero. Ahora la imagen no se pinta ni se lista.
+func TestImagenDeLadosQueDesbordanNoTiraLaApp(t *testing.T) {
+	for _, extra := range []string{"/ColorSpace /DeviceRGB /BitsPerComponent 8", "/ImageMask true"} {
+		contenido := "q 100 0 0 100 0 0 cm /Im1 Do Q"
+		datos := pdfMinimo(t, `<< /Size 6 /Root 1 0 R >>`, []string{
+			`<< /Type /Catalog /Pages 2 0 R >>`,
+			`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`,
+			"<< /Length " + strconv.Itoa(len(contenido)) + " >>\nstream\n" + contenido + "\nendstream",
+			"<< /Type /XObject /Subtype /Image /Width 4294967296 /Height 4294967296 " + extra +
+				" /Length 3 >>\nstream\nabc\nendstream",
+		})
+		d, err := LeerPDF(datos)
+		if err != nil {
+			t.Fatalf("%s: LeerPDF: %v", extra, err)
+		}
+		if _, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 0.5}); err != nil {
+			t.Errorf("%s: RenderizarPaginaRGBA: %v", extra, err)
+		}
+		if _, err := d.RenderizarPaginaSVG(0, OpcionesRender{Escala: 0.5}); err != nil {
+			t.Errorf("%s: RenderizarPaginaSVG: %v", extra, err)
+		}
+		if ims, _ := d.ImagenesColocadas(0); len(ims) != 0 {
+			t.Errorf("%s: ImagenesColocadas = %d, quería 0", extra, len(ims))
+		}
+		if _, _, err := ComprimirPDF(d, CompresionFuerte); err != nil {
+			t.Errorf("%s: ComprimirPDF: %v", extra, err)
+		}
 	}
 }
 
@@ -132,6 +212,27 @@ func TestEnterosPDFSeAjustanAlRangoDeInt(t *testing.T) {
 				t.Errorf("numero(): valor=%v ok=%t; quería ok=%t", numero, ok, caso.ok)
 			}
 		})
+	}
+}
+
+// Las cifras se cuentan aquí y no en strconv: han de dar lo mismo, también en los bordes.
+func TestEnteroEscritoComoStrconv(t *testing.T) {
+	comprobar := func(s string) {
+		quiero, err := strconv.ParseInt(s, 10, 0)
+		v, cabe := enteroEscrito([]byte(s))
+		if cabe != (err == nil) || (cabe && v != quiero) {
+			t.Errorf("%s: %d %v; strconv dice %d %v", s, v, cabe, quiero, err)
+		}
+	}
+	for _, s := range []string{"0", "-0", "+0", "7", "+7", "-7", "007", "0000000000000000000000012", "100000", "1" + strings.Repeat("0", 30)} {
+		comprobar(s)
+	}
+	for _, borde := range []int64{math.MaxInt32, math.MaxInt64} {
+		for d := range uint64(12) {
+			n := strconv.FormatUint(uint64(borde)-5+d, 10)
+			comprobar(n)
+			comprobar("-" + n)
+		}
 	}
 }
 
@@ -230,6 +331,20 @@ func TestLeerAcotadoSeDetieneEnElPrimerByteDeExceso(t *testing.T) {
 				t.Errorf("leyó %d bytes; debía detenerse en %d", r.leidos, esperado)
 			}
 		})
+	}
+}
+
+// Con lo previsto, una sola reserva de ese tamaño, quepa justo, sobre o falte.
+func TestLeerAcotadoPrevisto(t *testing.T) {
+	const previsto = 100 << 10
+	for _, n := range []int{0, 1, previsto - 1, previsto, previsto + 1, 3 * previsto} {
+		out, err := leerAcotadoPrevisto(&contadorFlujoPDF{restantes: n}, previsto)
+		if err != nil || len(out) != n {
+			t.Fatalf("%d bytes: len=%d err=%v", n, len(out), err)
+		}
+		if n <= previsto && cap(out) != previsto {
+			t.Errorf("%d bytes con %d previstos: capacidad %d, se reservó de más", n, previsto, cap(out))
+		}
 	}
 }
 

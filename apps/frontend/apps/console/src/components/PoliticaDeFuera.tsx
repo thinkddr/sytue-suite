@@ -7,12 +7,22 @@
  * La comparten las peticiones de firma de CertiPDF (ADR 0059) y las conversaciones de
  * Rooms (mig 0083 de Rooms): la forma es la misma; cambian la ruta del BFF, los
  * textos y el código del error de un nombre que no es de organización.
+ *
+ * Con la sesión caída (D25) no dice «No se pudo guardar», que invitaba a un reintento
+ * que no podía salir bien: dice que hay que volver a entrar, con el botón de la suite
+ * (`VolverAEntrar`). Al guardar, en una pestaña nueva (`useSesionCaida`): la lista
+ * escrita se queda aquí y, con la sesión de vuelta, basta con guardar otra vez; si ha
+ * vuelto con otra organización, no se guarda, porque el POST sustituye la lista ENTERA
+ * de la organización de la sesión y pisaría la de la otra con esta. Al cargar no hay nada
+ * escrito y se vuelve en esta misma pestaña.
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { SettingsSection, ChoiceCard, InlineHelp, Button, Spinner, useToast } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { translate, type Locale } from '@sytue/i18n';
 import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+import { sesionCaida } from '@sytue/auth';
+import { useSesionCaida, VolverAEntrar } from '@sytue/shell';
 import { useT } from '../i18n/index.js';
 import { organizacionesDe } from '../lib/firmas-de-fuera.js';
 
@@ -53,11 +63,19 @@ export function PoliticaDeFuera({
   const [confianza, setConfianza] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
+  /** La sesión caída al cargar, sin nada escrito: se vuelve a entrar en esta pestaña. */
+  const [sinSesion, setSinSesion] = useState(false);
+  /** La de guardar, con la lista escrita: en una pestaña nueva. */
+  const sesion = useSesionCaida({ locale });
 
   useEffect(() => {
     void fetch(ruta, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: { mode: ModoPolitica; trusted: string[] }) => {
+      .then(async (r) => {
+        if (r.ok) return (await r.json()) as { mode: ModoPolitica; trusted: string[] };
+        if (await sesionCaida(r)) setSinSesion(true);
+        throw new Error(String(r.status));
+      })
+      .then((d) => {
         setModo(d.mode);
         setConfianza(d.trusted.join('\n'));
       })
@@ -68,16 +86,20 @@ export function PoliticaDeFuera({
   async function guardar(): Promise<void> {
     setGuardando(true);
     setError('');
-    const res = await fetch(ruta, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        mode: modo,
-        trusted: modo === 'confianza' ? organizacionesDe(confianza) : [],
-      }),
-    }).catch(() => null);
+    const res = await sesion
+      .mandar(ruta, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mode: modo,
+          trusted: modo === 'confianza' ? organizacionesDe(confianza) : [],
+        }),
+      })
+      .catch(() => undefined);
     setGuardando(false);
+    // `null`: lo dice el aviso de sesión (caída, o vuelta con otra organización).
+    if (res === null) return;
     if (res?.ok) {
       const d = (await res.json()) as { trusted: string[] };
       setConfianza(d.trusted.join('\n'));
@@ -102,6 +124,12 @@ export function PoliticaDeFuera({
         <div class="flex justify-center py-8" aria-busy="true">
           <Spinner size={22} />
         </div>
+      ) : sinSesion ? (
+        <VolverAEntrar
+          motivo={translate(locale, 'session.ended')}
+          reautenticar={false}
+          locale={locale}
+        />
       ) : fallo ? (
         <InlineHelp tone="danger" title={t('externalSignatures.loadFailed')}>
           {textos.cargaFallida}
@@ -132,6 +160,7 @@ export function PoliticaDeFuera({
             </label>
           ) : null}
           {children}
+          {sesion.aviso}
           {error ? (
             <p role="alert" class="text-danger-text text-sm">
               {error}

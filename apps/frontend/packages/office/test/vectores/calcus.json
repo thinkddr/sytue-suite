@@ -1050,6 +1050,105 @@
           "sale": {
             "error": "#REF!"
           }
+        },
+        {
+          "q": {
+            "table": "Ventas",
+            "column": "Ventas",
+            "area": "data",
+            "thisRow": false,
+            "columnTo": "Coste"
+          },
+          "aqui": {
+            "sheet": "Hoja1",
+            "col": 1,
+            "row": 2
+          },
+          "sale": {
+            "sheet": "Hoja1",
+            "c1": 1,
+            "r1": 1,
+            "c2": 2,
+            "r2": 4
+          }
+        },
+        {
+          "q": {
+            "table": "Ventas",
+            "column": "Coste",
+            "area": "data",
+            "thisRow": false,
+            "columnTo": "Ventas"
+          },
+          "aqui": {
+            "sheet": "Hoja1",
+            "col": 1,
+            "row": 2
+          },
+          "sale": {
+            "sheet": "Hoja1",
+            "c1": 1,
+            "r1": 1,
+            "c2": 2,
+            "r2": 4
+          }
+        },
+        {
+          "q": {
+            "table": "Ventas",
+            "column": "Ventas",
+            "area": "data",
+            "thisRow": false,
+            "columnTo": "NoExiste"
+          },
+          "aqui": {
+            "sheet": "Hoja1",
+            "col": 1,
+            "row": 2
+          },
+          "sale": {
+            "error": "#REF!"
+          }
+        },
+        {
+          "q": {
+            "table": "Ventas",
+            "column": "Ventas",
+            "area": "headersData",
+            "thisRow": false
+          },
+          "aqui": {
+            "sheet": "Hoja1",
+            "col": 1,
+            "row": 2
+          },
+          "sale": {
+            "sheet": "Hoja1",
+            "c1": 1,
+            "r1": 0,
+            "c2": 1,
+            "r2": 4
+          }
+        },
+        {
+          "q": {
+            "table": "Ventas",
+            "column": null,
+            "area": "dataTotals",
+            "thisRow": false
+          },
+          "aqui": {
+            "sheet": "Hoja1",
+            "col": 1,
+            "row": 2
+          },
+          "sale": {
+            "sheet": "Hoja1",
+            "c1": 0,
+            "r1": 1,
+            "c2": 2,
+            "r2": 4
+          }
         }
       ]
     },
@@ -1272,6 +1371,37 @@
         "sale": []
       },
       {
+        "texto": "=SUM(Ventas[[Ventas]:[Coste]])+Ventas[[#Headers],[#Data],[Coste]]",
+        "sale": [
+          {
+            "text": "Ventas[[Ventas]:[Coste]]",
+            "start": 5,
+            "end": 29,
+            "sheet": "Hoja1",
+            "rect": {
+              "c1": 1,
+              "r1": 1,
+              "c2": 2,
+              "r2": 4
+            },
+            "colorIndex": 0
+          },
+          {
+            "text": "Ventas[[#Headers],[#Data],[Coste]]",
+            "start": 31,
+            "end": 65,
+            "sheet": "Hoja1",
+            "rect": {
+              "c1": 2,
+              "r1": 0,
+              "c2": 2,
+              "r2": 4
+            },
+            "colorIndex": 1
+          }
+        ]
+      },
+      {
         "texto": "=[Libro.xlsx]Ventas!B4+Ventas!B4",
         "sale": [
           {
@@ -1335,6 +1465,178 @@
               "r2": 8
             },
             "colorIndex": 0
+          }
+        ]
+      },
+      {
+        "texto": "=SUM(Ene:Dic!B5)+ENE:DIC",
+        "sale": [
+          {
+            "text": "Ene:Dic!B5",
+            "start": 5,
+            "end": 15,
+            "sheet": "Ene:Dic",
+            "rect": {
+              "c1": 1,
+              "r1": 4,
+              "c2": 1,
+              "r2": 4
+            },
+            "colorIndex": 0
+          },
+          {
+            "text": "ENE:DIC",
+            "start": 17,
+            "end": 24,
+            "rect": {
+              "c1": 2940,
+              "r1": 0,
+              "c2": 3748,
+              "r2": 1048575
+            },
+            "colorIndex": 1
+          }
+        ]
+      },
+      {
+        "texto": "=SUM('Ene:Dic 2'!B5:C9)",
+        "sale": [
+          {
+            "text": "'Ene:Dic 2'!B5:C9",
+            "start": 5,
+            "end": 22,
+            "sheet": "Ene:Dic 2",
+            "rect": {
+              "c1": 1,
+              "r1": 4,
+              "c2": 2,
+              "r2": 8
+            },
+            "colorIndex": 0
+          }
+        ]
+      },
+      {
+        "texto": "=#REF!A1:B2+C3+Hoja2!#REF!+#N/A",
+        "sale": [
+          {
+            "text": "C3",
+            "start": 12,
+            "end": 14,
+            "rect": {
+              "c1": 2,
+              "r1": 2,
+              "c2": 2,
+              "r2": 2
+            },
+            "colorIndex": 0
+          }
+        ]
+      },
+      {
+        "texto": "=SUM(A1:B9 B2:C5,(A1,C1))+E1#+@A1:A9",
+        "sale": [
+          {
+            "text": "A1:B9",
+            "start": 5,
+            "end": 10,
+            "rect": {
+              "c1": 0,
+              "r1": 0,
+              "c2": 1,
+              "r2": 8
+            },
+            "colorIndex": 0
+          },
+          {
+            "text": "B2:C5",
+            "start": 11,
+            "end": 16,
+            "rect": {
+              "c1": 1,
+              "r1": 1,
+              "c2": 2,
+              "r2": 4
+            },
+            "colorIndex": 1
+          },
+          {
+            "text": "A1",
+            "start": 18,
+            "end": 20,
+            "rect": {
+              "c1": 0,
+              "r1": 0,
+              "c2": 0,
+              "r2": 0
+            },
+            "colorIndex": 2
+          },
+          {
+            "text": "C1",
+            "start": 21,
+            "end": 23,
+            "rect": {
+              "c1": 2,
+              "r1": 0,
+              "c2": 2,
+              "r2": 0
+            },
+            "colorIndex": 3
+          },
+          {
+            "text": "E1",
+            "start": 26,
+            "end": 28,
+            "rect": {
+              "c1": 4,
+              "r1": 0,
+              "c2": 4,
+              "r2": 0
+            },
+            "colorIndex": 4
+          },
+          {
+            "text": "A1:A9",
+            "start": 31,
+            "end": 36,
+            "rect": {
+              "c1": 0,
+              "r1": 0,
+              "c2": 0,
+              "r2": 8
+            },
+            "colorIndex": 5
+          }
+        ]
+      },
+      {
+        "texto": "=B2+España!A1*año2",
+        "sale": [
+          {
+            "text": "B2",
+            "start": 1,
+            "end": 3,
+            "rect": {
+              "c1": 1,
+              "r1": 1,
+              "c2": 1,
+              "r2": 1
+            },
+            "colorIndex": 0
+          },
+          {
+            "text": "España!A1",
+            "start": 4,
+            "end": 13,
+            "sheet": "España",
+            "rect": {
+              "c1": 0,
+              "r1": 0,
+              "c2": 0,
+              "r2": 0
+            },
+            "colorIndex": 1
           }
         ]
       }
@@ -7908,7 +8210,7 @@
             {
               "range": "C3:C6",
               "type": "formula",
-              "formula": "=C3<=SUMA(#¡REF!)",
+              "formula": "=C3<=SUMA(#REF!)",
               "strict": true
             }
           ],
@@ -8784,20 +9086,20 @@
         },
         "sale": {
           "cells": {
-            "A1": "=#¡REF!",
+            "A1": "=#REF!",
             "A2": "<b>=SUM(Ventas!A1:B8)</b>",
-            "A3": "=#¡REF!*B4",
+            "A3": "=#REF!*B4",
             "A4": "='Hoja 2'!C3+Hoja2!C3",
             "A5": "=Ventas!B4:B5",
             "A6": "Ventas!B4",
-            "A7": "=[Libro.xlsx]Ventas!B4+#¡REF!",
+            "A7": "=[Libro.xlsx]Ventas!B4+#REF!",
             "A8": "='[Libro.xlsx]Ventas'!B4"
           },
           "condFormats": [
             {
               "range": "A1:A3",
               "kind": "formula",
-              "formula": "=A1>#¡REF!",
+              "formula": "=A1>#REF!",
               "fill": "#FFEB9C"
             }
           ],
@@ -8871,20 +9173,20 @@
         },
         "sale": {
           "cells": {
-            "A1": "=#¡REF!",
+            "A1": "=#REF!",
             "A2": "<b>=SUM(Ventas!A1:B6)</b>",
-            "A3": "=#¡REF!*B4",
+            "A3": "=#REF!*B4",
             "A4": "='Hoja 2'!C3+Hoja2!C3",
-            "A5": "=#¡REF!",
+            "A5": "=#REF!",
             "A6": "Ventas!B4",
-            "A7": "=[Libro.xlsx]Ventas!B4+#¡REF!",
+            "A7": "=[Libro.xlsx]Ventas!B4+#REF!",
             "A8": "='[Libro.xlsx]Ventas'!B4"
           },
           "condFormats": [
             {
               "range": "A1:A3",
               "kind": "formula",
-              "formula": "=A1>#¡REF!",
+              "formula": "=A1>#REF!",
               "fill": "#FFEB9C"
             }
           ],
@@ -9262,8 +9564,8 @@
         },
         "sale": {
           "cells": {
-            "A1": "=#¡REF!",
-            "A2": "=#¡REF!"
+            "A1": "=#REF!",
+            "A2": "=#REF!"
           },
           "validations": [
             {
@@ -9305,8 +9607,8 @@
         },
         "sale": {
           "cells": {
-            "A1": "=#¡REF!",
-            "A2": "=#¡REF!"
+            "A1": "=#REF!",
+            "A2": "=#REF!"
           },
           "validations": [
             {
@@ -9813,8 +10115,8 @@
               "A2": "2",
               "A3": "5",
               "A8": "<b>=SUM(A1:A3)</b>",
-              "B1": "=#¡REF!*2",
-              "B2": "=#¡REF!+$A$3",
+              "B1": "=#REF!*2",
+              "B2": "=#REF!+$A$3",
               "C1": "libre",
               "D1": "=Ventas!B1"
             },
@@ -10111,6 +10413,623 @@
             "protect": {}
           }
         ]
+      }
+    ]
+  },
+  "renombrarHoja": {
+    "libro": {
+      "active": 0,
+      "names": [
+        {
+          "name": "Total",
+          "ref": "SUM(Ventas!$A$1:$A$9)+'Hoja 2'!A1"
+        },
+        {
+          "name": "Suyo",
+          "ref": "Ventas!$B$1",
+          "sheet": "Ventas"
+        }
+      ],
+      "sheets": [
+        {
+          "id": "v",
+          "name": "Ventas",
+          "cells": {
+            "A1": "1",
+            "B1": "=Ventas!A1+A1"
+          }
+        },
+        {
+          "name": "Resumen",
+          "cells": {
+            "A1": "=Ventas!B4",
+            "A2": "<b>=SUM(Ventas!A1:B9)</b>",
+            "A3": "=ventas!$B$4*B4",
+            "A4": "='Hoja 2'!C3+Hoja2!C3",
+            "A5": "=Ventas!B4:B6",
+            "A6": "Ventas!B4",
+            "A7": "=[Libro.xlsx]Ventas!B4+Ventas!B4",
+            "A8": "='[Libro.xlsx]Ventas'!B4"
+          },
+          "condFormats": [
+            {
+              "range": "A1:A3",
+              "kind": "formula",
+              "formula": "=A1>Ventas!$B$4",
+              "fill": "#FFEB9C"
+            }
+          ],
+          "validations": [
+            {
+              "range": "C1",
+              "type": "formula",
+              "formula": "=COUNTIF(Ventas!$A$1:$A$9,C1)>0"
+            },
+            {
+              "range": "C2",
+              "values": ["Sí", "No"]
+            }
+          ],
+          "pivots": [
+            {
+              "name": "TD1",
+              "source": "A1:C9",
+              "sourceSheet": "Ventas",
+              "anchor": "E1",
+              "range": "E1:F4",
+              "rows": [
+                {
+                  "field": 0
+                }
+              ],
+              "cols": [
+                {
+                  "field": 1
+                }
+              ],
+              "values": [
+                {
+                  "field": 2,
+                  "fn": "sum"
+                }
+              ]
+            },
+            {
+              "name": "TD2",
+              "source": "A1:A6",
+              "anchor": "E10",
+              "rows": [
+                {
+                  "field": 0
+                }
+              ],
+              "cols": [
+                {
+                  "field": 0
+                }
+              ],
+              "values": [
+                {
+                  "field": 0,
+                  "fn": "count"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Protegida",
+          "cells": {
+            "A1": "=Ventas!B4",
+            "A2": "=Ventas!B4"
+          },
+          "styles": {
+            "A2": {
+              "locked": false
+            }
+          },
+          "protect": {},
+          "validations": [
+            {
+              "range": "C1",
+              "type": "formula",
+              "formula": "=Ventas!$B$4>0"
+            }
+          ],
+          "pivots": [
+            {
+              "name": "TD1",
+              "source": "A2:B8",
+              "sourceSheet": "Ventas",
+              "anchor": "E1",
+              "rows": [
+                {
+                  "field": 0
+                }
+              ],
+              "cols": [],
+              "values": [
+                {
+                  "field": 1,
+                  "fn": "sum"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Mas",
+          "cells": {
+            "A1": "=SUM(Ventas:Mas!B5)+SUM('Mas:Ventas'!B5)",
+            "A2": "=&quot;Ventas!A1&quot;&amp;Ventas!Suyo",
+            "A3": "=Ventas+Ventas[Ventas]",
+            "A4": "<b>=VENTAS!A1&gt;2</b>"
+          }
+        }
+      ]
+    },
+    "casos": [
+      {
+        "nuevo": "Ingresos",
+        "sale": {
+          "active": 0,
+          "names": [
+            {
+              "name": "Total",
+              "ref": "SUM(Ingresos!$A$1:$A$9)+'Hoja 2'!A1"
+            },
+            {
+              "name": "Suyo",
+              "ref": "Ingresos!$B$1",
+              "sheet": "Ingresos"
+            }
+          ],
+          "sheets": [
+            {
+              "id": "v",
+              "name": "Ingresos",
+              "cells": {
+                "A1": "1",
+                "B1": "=Ingresos!A1+A1"
+              }
+            },
+            {
+              "name": "Resumen",
+              "cells": {
+                "A1": "=Ingresos!B4",
+                "A2": "<b>=SUM(Ingresos!A1:B9)</b>",
+                "A3": "=Ingresos!$B$4*B4",
+                "A4": "='Hoja 2'!C3+Hoja2!C3",
+                "A5": "=Ingresos!B4:B6",
+                "A6": "Ventas!B4",
+                "A7": "=[Libro.xlsx]Ventas!B4+Ingresos!B4",
+                "A8": "='[Libro.xlsx]Ventas'!B4"
+              },
+              "condFormats": [
+                {
+                  "range": "A1:A3",
+                  "kind": "formula",
+                  "formula": "=A1>Ingresos!$B$4",
+                  "fill": "#FFEB9C"
+                }
+              ],
+              "validations": [
+                {
+                  "range": "C1",
+                  "type": "formula",
+                  "formula": "=COUNTIF(Ingresos!$A$1:$A$9,C1)>0"
+                },
+                {
+                  "range": "C2",
+                  "values": ["Sí", "No"]
+                }
+              ],
+              "pivots": [
+                {
+                  "name": "TD1",
+                  "source": "A1:C9",
+                  "sourceSheet": "Ingresos",
+                  "anchor": "E1",
+                  "range": "E1:F4",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [
+                    {
+                      "field": 1
+                    }
+                  ],
+                  "values": [
+                    {
+                      "field": 2,
+                      "fn": "sum"
+                    }
+                  ]
+                },
+                {
+                  "name": "TD2",
+                  "source": "A1:A6",
+                  "anchor": "E10",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "values": [
+                    {
+                      "field": 0,
+                      "fn": "count"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Protegida",
+              "cells": {
+                "A1": "=Ingresos!B4",
+                "A2": "=Ingresos!B4"
+              },
+              "styles": {
+                "A2": {
+                  "locked": false
+                }
+              },
+              "protect": {},
+              "validations": [
+                {
+                  "range": "C1",
+                  "type": "formula",
+                  "formula": "=Ingresos!$B$4>0"
+                }
+              ],
+              "pivots": [
+                {
+                  "name": "TD1",
+                  "source": "A2:B8",
+                  "sourceSheet": "Ingresos",
+                  "anchor": "E1",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [],
+                  "values": [
+                    {
+                      "field": 1,
+                      "fn": "sum"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Mas",
+              "cells": {
+                "A1": "=SUM('Ingresos:Mas'!B5)+SUM('Mas:Ingresos'!B5)",
+                "A2": "=&quot;Ventas!A1&quot;&amp;Ingresos!Suyo",
+                "A3": "=Ventas+Ventas[Ventas]",
+                "A4": "<b>=Ingresos!A1&gt;2</b>"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "nuevo": "D'Oro 2024",
+        "sale": {
+          "active": 0,
+          "names": [
+            {
+              "name": "Total",
+              "ref": "SUM('D''Oro 2024'!$A$1:$A$9)+'Hoja 2'!A1"
+            },
+            {
+              "name": "Suyo",
+              "ref": "'D''Oro 2024'!$B$1",
+              "sheet": "D'Oro 2024"
+            }
+          ],
+          "sheets": [
+            {
+              "id": "v",
+              "name": "D'Oro 2024",
+              "cells": {
+                "A1": "1",
+                "B1": "='D''Oro 2024'!A1+A1"
+              }
+            },
+            {
+              "name": "Resumen",
+              "cells": {
+                "A1": "='D''Oro 2024'!B4",
+                "A2": "<b>=SUM('D''Oro 2024'!A1:B9)</b>",
+                "A3": "='D''Oro 2024'!$B$4*B4",
+                "A4": "='Hoja 2'!C3+Hoja2!C3",
+                "A5": "='D''Oro 2024'!B4:B6",
+                "A6": "Ventas!B4",
+                "A7": "=[Libro.xlsx]Ventas!B4+'D''Oro 2024'!B4",
+                "A8": "='[Libro.xlsx]Ventas'!B4"
+              },
+              "condFormats": [
+                {
+                  "range": "A1:A3",
+                  "kind": "formula",
+                  "formula": "=A1>'D''Oro 2024'!$B$4",
+                  "fill": "#FFEB9C"
+                }
+              ],
+              "validations": [
+                {
+                  "range": "C1",
+                  "type": "formula",
+                  "formula": "=COUNTIF('D''Oro 2024'!$A$1:$A$9,C1)>0"
+                },
+                {
+                  "range": "C2",
+                  "values": ["Sí", "No"]
+                }
+              ],
+              "pivots": [
+                {
+                  "name": "TD1",
+                  "source": "A1:C9",
+                  "sourceSheet": "D'Oro 2024",
+                  "anchor": "E1",
+                  "range": "E1:F4",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [
+                    {
+                      "field": 1
+                    }
+                  ],
+                  "values": [
+                    {
+                      "field": 2,
+                      "fn": "sum"
+                    }
+                  ]
+                },
+                {
+                  "name": "TD2",
+                  "source": "A1:A6",
+                  "anchor": "E10",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "values": [
+                    {
+                      "field": 0,
+                      "fn": "count"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Protegida",
+              "cells": {
+                "A1": "='D''Oro 2024'!B4",
+                "A2": "='D''Oro 2024'!B4"
+              },
+              "styles": {
+                "A2": {
+                  "locked": false
+                }
+              },
+              "protect": {},
+              "validations": [
+                {
+                  "range": "C1",
+                  "type": "formula",
+                  "formula": "='D''Oro 2024'!$B$4>0"
+                }
+              ],
+              "pivots": [
+                {
+                  "name": "TD1",
+                  "source": "A2:B8",
+                  "sourceSheet": "D'Oro 2024",
+                  "anchor": "E1",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [],
+                  "values": [
+                    {
+                      "field": 1,
+                      "fn": "sum"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Mas",
+              "cells": {
+                "A1": "=SUM('D''Oro 2024:Mas'!B5)+SUM('Mas:D''Oro 2024'!B5)",
+                "A2": "=&quot;Ventas!A1&quot;&amp;'D''Oro 2024'!Suyo",
+                "A3": "=Ventas+Ventas[Ventas]",
+                "A4": "<b>='D''Oro 2024'!A1&gt;2</b>"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "nuevo": "España",
+        "sale": {
+          "active": 0,
+          "names": [
+            {
+              "name": "Total",
+              "ref": "SUM('España'!$A$1:$A$9)+'Hoja 2'!A1"
+            },
+            {
+              "name": "Suyo",
+              "ref": "'España'!$B$1",
+              "sheet": "España"
+            }
+          ],
+          "sheets": [
+            {
+              "id": "v",
+              "name": "España",
+              "cells": {
+                "A1": "1",
+                "B1": "='España'!A1+A1"
+              }
+            },
+            {
+              "name": "Resumen",
+              "cells": {
+                "A1": "='España'!B4",
+                "A2": "<b>=SUM('España'!A1:B9)</b>",
+                "A3": "='España'!$B$4*B4",
+                "A4": "='Hoja 2'!C3+Hoja2!C3",
+                "A5": "='España'!B4:B6",
+                "A6": "Ventas!B4",
+                "A7": "=[Libro.xlsx]Ventas!B4+'España'!B4",
+                "A8": "='[Libro.xlsx]Ventas'!B4"
+              },
+              "condFormats": [
+                {
+                  "range": "A1:A3",
+                  "kind": "formula",
+                  "formula": "=A1>'España'!$B$4",
+                  "fill": "#FFEB9C"
+                }
+              ],
+              "validations": [
+                {
+                  "range": "C1",
+                  "type": "formula",
+                  "formula": "=COUNTIF('España'!$A$1:$A$9,C1)>0"
+                },
+                {
+                  "range": "C2",
+                  "values": ["Sí", "No"]
+                }
+              ],
+              "pivots": [
+                {
+                  "name": "TD1",
+                  "source": "A1:C9",
+                  "sourceSheet": "España",
+                  "anchor": "E1",
+                  "range": "E1:F4",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [
+                    {
+                      "field": 1
+                    }
+                  ],
+                  "values": [
+                    {
+                      "field": 2,
+                      "fn": "sum"
+                    }
+                  ]
+                },
+                {
+                  "name": "TD2",
+                  "source": "A1:A6",
+                  "anchor": "E10",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "values": [
+                    {
+                      "field": 0,
+                      "fn": "count"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Protegida",
+              "cells": {
+                "A1": "='España'!B4",
+                "A2": "='España'!B4"
+              },
+              "styles": {
+                "A2": {
+                  "locked": false
+                }
+              },
+              "protect": {},
+              "validations": [
+                {
+                  "range": "C1",
+                  "type": "formula",
+                  "formula": "='España'!$B$4>0"
+                }
+              ],
+              "pivots": [
+                {
+                  "name": "TD1",
+                  "source": "A2:B8",
+                  "sourceSheet": "España",
+                  "anchor": "E1",
+                  "rows": [
+                    {
+                      "field": 0
+                    }
+                  ],
+                  "cols": [],
+                  "values": [
+                    {
+                      "field": 1,
+                      "fn": "sum"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Mas",
+              "cells": {
+                "A1": "=SUM('España:Mas'!B5)+SUM('Mas:España'!B5)",
+                "A2": "=&quot;Ventas!A1&quot;&amp;'España'!Suyo",
+                "A3": "=Ventas+Ventas[Ventas]",
+                "A4": "<b>='España'!A1&gt;2</b>"
+              }
+            }
+          ]
+        }
       }
     ]
   },

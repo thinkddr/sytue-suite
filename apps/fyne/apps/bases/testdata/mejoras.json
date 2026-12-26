@@ -1,0 +1,752 @@
+{
+  "campos": [
+    {
+      "id": "nom",
+      "table_id": "t",
+      "name": "Nombre",
+      "kind": "text",
+      "position": 0
+    },
+    {
+      "id": "imp",
+      "table_id": "t",
+      "name": "Importe",
+      "kind": "number",
+      "position": 1
+    },
+    {
+      "id": "est",
+      "table_id": "t",
+      "name": "Estado",
+      "kind": "select",
+      "choices": ["Nuevo", "Hecho"],
+      "default": "Nuevo",
+      "position": 2
+    },
+    {
+      "id": "tag",
+      "table_id": "t",
+      "name": "Etiquetas",
+      "kind": "multiselect",
+      "choices": ["a", "b"],
+      "position": 3
+    },
+    {
+      "id": "cli",
+      "table_id": "t",
+      "name": "Cliente",
+      "kind": "link",
+      "link_table_id": "u",
+      "position": 4
+    },
+    {
+      "id": "pad",
+      "table_id": "t",
+      "name": "Depende de",
+      "kind": "link",
+      "link_table_id": "t",
+      "position": 5
+    },
+    {
+      "id": "tot",
+      "table_id": "t",
+      "name": "Total",
+      "kind": "formula",
+      "formula": "{imp} * 2",
+      "result": "number",
+      "position": 6
+    },
+    {
+      "id": "adj",
+      "table_id": "t",
+      "name": "Ficheros",
+      "kind": "attachment",
+      "position": 7
+    }
+  ],
+  "registros": [
+    {
+      "id": "r1",
+      "table_id": "t",
+      "rev": 1,
+      "data": {
+        "nom": "Pan",
+        "imp": 2.5,
+        "est": "Nuevo",
+        "tag": ["a", "b"],
+        "tot": 5
+      },
+      "links": {
+        "cli": ["c1"],
+        "pad": ["r2"]
+      }
+    },
+    {
+      "id": "r2",
+      "table_id": "t",
+      "rev": 1,
+      "data": {
+        "nom": "Sal",
+        "imp": 0.1,
+        "est": "Viejo",
+        "tag": ["a", "z"],
+        "tot": 0.2
+      },
+      "links": {}
+    },
+    {
+      "id": "r3",
+      "table_id": "t",
+      "rev": 1,
+      "data": {
+        "imp": 0.2,
+        "tot": 0.4
+      },
+      "links": {}
+    }
+  ],
+  "generales": [
+    {
+      "que": "sin nada",
+      "crudo": null,
+      "queda": {
+        "favoritas": [],
+        "orden": "fecha",
+        "pie": false
+      }
+    },
+    {
+      "que": "entero",
+      "crudo": "{\"favoritas\":[\"b1\",\"b2\"],\"orden\":\"nombre\",\"pie\":true}",
+      "queda": {
+        "favoritas": ["b1", "b2"],
+        "orden": "nombre",
+        "pie": true
+      }
+    },
+    {
+      "que": "lo que no se reconoce se ignora",
+      "crudo": "{\"favoritas\":[\"b1\",3],\"orden\":\"azar\",\"pie\":\"sí\"}",
+      "queda": {
+        "favoritas": ["b1"],
+        "orden": "fecha",
+        "pie": false
+      }
+    },
+    {
+      "que": "estropeado",
+      "crudo": "{no",
+      "queda": {
+        "favoritas": [],
+        "orden": "fecha",
+        "pie": false
+      }
+    }
+  ],
+  "bases": [
+    {
+      "que": "sin nada",
+      "crudo": null,
+      "queda": {
+        "tabla": "",
+        "vistas": {}
+      }
+    },
+    {
+      "que": "entero",
+      "crudo": "{\"tabla\":\"t1\",\"vistas\":{\"t1\":\"v1\"}}",
+      "queda": {
+        "tabla": "t1",
+        "vistas": {
+          "t1": "v1"
+        }
+      }
+    },
+    {
+      "que": "una vista vacía no se guarda",
+      "crudo": "{\"tabla\":1,\"vistas\":{\"t1\":\"\",\"t2\":\"v2\"}}",
+      "queda": {
+        "tabla": "",
+        "vistas": {
+          "t2": "v2"
+        }
+      }
+    }
+  ],
+  "tablas": [
+    {
+      "que": "sin nada",
+      "crudo": null,
+      "queda": {
+        "anchos": {},
+        "pie": {},
+        "color": "",
+        "suma": {},
+        "plegadas": {}
+      }
+    },
+    {
+      "que": "entero",
+      "crudo": "{\"anchos\":{\"a\":200},\"pie\":{\"a\":\"max\"},\"color\":\"e\",\"suma\":{\"v\":\"a\"},\"plegadas\":{\"v\":[\"Hecho\"]}}",
+      "queda": {
+        "anchos": {
+          "a": 200
+        },
+        "pie": {
+          "a": "max"
+        },
+        "color": "e",
+        "suma": {
+          "v": "a"
+        },
+        "plegadas": {
+          "v": ["Hecho"]
+        }
+      }
+    },
+    {
+      "que": "acotado y sin lo que no vale",
+      "crudo": "{\"anchos\":{\"a\":5,\"b\":9999,\"c\":\"x\",\"d\":-1},\"pie\":{\"a\":\"mediana\"},\"color\":7,\"suma\":{\"v\":\"\"},\"plegadas\":{\"v\":[],\"w\":[\"x\",1]}}",
+      "queda": {
+        "anchos": {
+          "a": 80,
+          "b": 640
+        },
+        "pie": {},
+        "color": "",
+        "suma": {},
+        "plegadas": {
+          "w": ["x"]
+        }
+      }
+    }
+  ],
+  "csv": [
+    {
+      "que": "comas y comillas",
+      "texto": "Nombre,Importe\n\"Pan, blanco\",2\n\"dice \"\"hola\"\"\",3\n",
+      "cabecera": ["Nombre", "Importe"],
+      "filas": [
+        ["Pan, blanco", "2"],
+        ["dice \"hola\"", "3"]
+      ]
+    },
+    {
+      "que": "punto y coma, BOM y CRLF",
+      "texto": "﻿Nombre;Importe\r\nPan;2,5\r\n",
+      "cabecera": ["Nombre", "Importe"],
+      "filas": [["Pan", "2,5"]]
+    },
+    {
+      "que": "tabuladores",
+      "texto": "a\tb\n1\t2",
+      "cabecera": ["a", "b"],
+      "filas": [["1", "2"]]
+    },
+    {
+      "que": "un salto dentro de comillas y una fila vacía",
+      "texto": "a,b\n\"uno\ndos\",x\n,\n",
+      "cabecera": ["a", "b"],
+      "filas": [["uno\ndos", "x"]]
+    },
+    {
+      "que": "comillas sin cerrar",
+      "texto": "a,b\n\"uno,x\n",
+      "cabecera": null,
+      "filas": null
+    },
+    {
+      "que": "vacío",
+      "texto": "  \n",
+      "cabecera": null,
+      "filas": null
+    },
+    {
+      "que": "solo cabecera",
+      "texto": "a,b\n",
+      "cabecera": ["a", "b"],
+      "filas": []
+    }
+  ],
+  "emparejar": [
+    {
+      "que": "sin mirar tildes ni mayúsculas",
+      "cabecera": ["IMPORTE", "nómbre", "Otra"],
+      "parejas": {
+        "nom": 1,
+        "imp": 0
+      }
+    },
+    {
+      "que": "ni enlaces, ni fórmulas, ni adjuntos",
+      "cabecera": ["Cliente", "Total", "Ficheros", "Estado"],
+      "parejas": {
+        "est": 3
+      }
+    },
+    {
+      "que": "una columna va a un solo campo",
+      "cabecera": ["Nombre", "Nombre"],
+      "parejas": {
+        "nom": 0
+      }
+    }
+  ],
+  "registros_csv": {
+    "parejas": {
+      "nom": 0,
+      "imp": 1,
+      "est": 2,
+      "tag": 3
+    },
+    "filas": [
+      ["Pan", "2,5", "Nuevo", "a, b"],
+      ["Sal", "mucho", "Otro", "a"],
+      ["", "", "", ""],
+      ["", "x"]
+    ],
+    "nuevos": [
+      {
+        "nom": "Pan",
+        "imp": 2.5,
+        "est": "Nuevo",
+        "tag": ["a", "b"]
+      },
+      {
+        "nom": "Sal",
+        "tag": ["a"]
+      }
+    ],
+    "saltados": 3
+  },
+  "ids": {
+    "nom": "N",
+    "imp": "I",
+    "est": "E",
+    "tag": "T",
+    "cli": "C",
+    "pad": "P",
+    "tot": "O",
+    "adj": "A",
+    "t": "T2"
+  },
+  "formulas": [
+    {
+      "de": "{imp} * 2",
+      "a": "{I} * 2"
+    },
+    {
+      "de": "{cli.otro} + {imp}",
+      "a": "{C.otro} + {I}"
+    },
+    {
+      "de": "{nom} & \"{imp}\"",
+      "a": "{N} & \"{imp}\""
+    },
+    {
+      "de": "{fuera} + 1",
+      "a": "{fuera} + 1"
+    }
+  ],
+  "config": {
+    "de": {
+      "filters": [
+        {
+          "field": "est",
+          "op": "eq",
+          "value": "est"
+        }
+      ],
+      "sort": [
+        {
+          "field": "imp",
+          "dir": "desc"
+        }
+      ],
+      "group_by": "est",
+      "fields": ["nom", "imp"],
+      "required": ["nom"]
+    },
+    "a": {
+      "filters": [
+        {
+          "field": "E",
+          "op": "eq",
+          "value": "est"
+        }
+      ],
+      "sort": [
+        {
+          "field": "I",
+          "dir": "desc"
+        }
+      ],
+      "group_by": "E",
+      "fields": ["N", "I"],
+      "required": ["N"]
+    }
+  },
+  "creacion": [
+    {
+      "que": "cada fórmula, tras las que cita",
+      "campos": [
+        {
+          "id": "f1",
+          "formula": "{f2} + {a}"
+        },
+        {
+          "id": "a"
+        },
+        {
+          "id": "f2",
+          "formula": "{f3}"
+        },
+        {
+          "id": "f3",
+          "formula": "{a} & \"{f1}\""
+        }
+      ],
+      "orden": ["a", "f3", "f2", "f1"]
+    },
+    {
+      "que": "un ciclo no la deja colgada",
+      "campos": [
+        {
+          "id": "f1",
+          "formula": "{f2}"
+        },
+        {
+          "id": "f2",
+          "formula": "{f1}"
+        },
+        {
+          "id": "a"
+        }
+      ],
+      "orden": ["a", "f1", "f2"]
+    }
+  ],
+  "copias": [
+    {
+      "registro": "r1",
+      "datos": {
+        "N": "Pan",
+        "I": 2.5,
+        "E": "Nuevo",
+        "T": ["a", "b"]
+      },
+      "enlaces": {
+        "C": ["c1"]
+      },
+      "propios": {
+        "P": ["r2"]
+      },
+      "retirados": 0
+    },
+    {
+      "registro": "r2",
+      "datos": {
+        "N": "Sal",
+        "I": 0.1,
+        "E": null,
+        "T": ["a"]
+      },
+      "enlaces": {},
+      "propios": {},
+      "retirados": 2
+    },
+    {
+      "registro": "r3",
+      "datos": {
+        "I": 0.2,
+        "E": null
+      },
+      "enlaces": {},
+      "propios": {},
+      "retirados": 0
+    }
+  ],
+  "barras": [
+    {
+      "reparto": "est",
+      "suma": "",
+      "barras": [
+        ["Nuevo", 1],
+        ["Hecho", 0],
+        ["Viejo", 1],
+        ["", 1]
+      ]
+    },
+    {
+      "reparto": "est",
+      "suma": "imp",
+      "barras": [
+        ["Nuevo", 2.5],
+        ["Hecho", 0],
+        ["Viejo", 0.1],
+        ["", 0.2]
+      ]
+    },
+    {
+      "reparto": "tag",
+      "suma": "",
+      "barras": [
+        ["a", 2],
+        ["b", 1],
+        ["z", 1],
+        ["", 1]
+      ]
+    },
+    {
+      "reparto": "tag",
+      "suma": "tot",
+      "barras": [
+        ["a", 5.2],
+        ["b", 5],
+        ["z", 0.2],
+        ["", 0.4]
+      ]
+    }
+  ],
+  "rangos": [
+    {
+      "que": "de una esquina a otra",
+      "a": [2, 1],
+      "b": [0, 0],
+      "desde": [0, 0],
+      "hasta": [2, 1],
+      "celdas": 6
+    },
+    {
+      "que": "una celda",
+      "a": [1, 1],
+      "b": [1, 1],
+      "desde": [1, 1],
+      "hasta": [1, 1],
+      "celdas": 1
+    }
+  ],
+  "relleno": [
+    {
+      "que": "la primera fila en las demás",
+      "desde": [0, 0],
+      "hasta": [2, 2],
+      "cambios": {
+        "r2": {
+          "nom": "Pan",
+          "imp": 2.5,
+          "est": "Nuevo"
+        },
+        "r3": {
+          "nom": "Pan",
+          "imp": 2.5,
+          "est": "Nuevo"
+        }
+      }
+    },
+    {
+      "que": "una sola fila copia la de encima",
+      "desde": [1, 1],
+      "hasta": [1, 1],
+      "cambios": {
+        "r2": {
+          "imp": 2.5
+        }
+      }
+    },
+    {
+      "que": "la primera fila no tiene de dónde",
+      "desde": [0, 0],
+      "hasta": [0, 1],
+      "cambios": {}
+    },
+    {
+      "que": "ni enlaces, ni fórmulas, ni adjuntos",
+      "desde": [0, 4],
+      "hasta": [2, 7],
+      "cambios": {}
+    }
+  ],
+  "vaciado": [
+    {
+      "que": "lo que tiene algo",
+      "desde": [1, 0],
+      "hasta": [2, 3],
+      "cambios": {
+        "r2": {
+          "nom": null,
+          "imp": null,
+          "est": null,
+          "tag": null
+        },
+        "r3": {
+          "imp": null
+        }
+      }
+    }
+  ],
+  "calculos": [
+    {
+      "kind": "number",
+      "hay": ["sum", "avg", "min", "max", "filled", "none"]
+    },
+    {
+      "kind": "currency",
+      "hay": ["sum", "avg", "min", "max", "filled", "none"]
+    },
+    {
+      "kind": "rating",
+      "hay": ["avg", "min", "max", "filled", "none"]
+    },
+    {
+      "kind": "text",
+      "hay": ["filled", "none"]
+    },
+    {
+      "kind": "checkbox",
+      "hay": ["filled", "none"]
+    }
+  ],
+  "orden_bases": {
+    "bases": [
+      {
+        "id": "1",
+        "name": "zeta",
+        "updated_at": "2026-01-03T00:00:00Z"
+      },
+      {
+        "id": "2",
+        "name": "Árbol",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      {
+        "id": "3",
+        "name": "beta",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    ],
+    "casos": [
+      {
+        "favoritas": [],
+        "orden": "fecha",
+        "quedan": ["1", "2", "3"]
+      },
+      {
+        "favoritas": [],
+        "orden": "nombre",
+        "quedan": ["2", "3", "1"]
+      },
+      {
+        "favoritas": ["3"],
+        "orden": "fecha",
+        "quedan": ["3", "1", "2"]
+      },
+      {
+        "favoritas": ["1", "3"],
+        "orden": "nombre",
+        "quedan": ["3", "1", "2"]
+      }
+    ]
+  },
+  "nombre": [
+    {
+      "que": "al primer campo donde encaja",
+      "campos": ["cli", "imp", "nom"],
+      "nombre": " Ana ",
+      "datos": {
+        "nom": "Ana"
+      }
+    },
+    {
+      "que": "un número, si es lo primero que hay",
+      "campos": ["imp", "nom"],
+      "nombre": "12",
+      "datos": {
+        "imp": 12
+      }
+    },
+    {
+      "que": "no hay dónde",
+      "campos": ["cli", "imp", "adj"],
+      "nombre": "Ana",
+      "datos": null
+    },
+    {
+      "que": "sin nombre",
+      "campos": ["nom"],
+      "nombre": "  ",
+      "datos": null
+    }
+  ],
+  "plantillas": {
+    "clientes": [
+      {
+        "tabla": "Clientes",
+        "campos": [
+          ["Nombre", "text"],
+          ["Correo", "email"],
+          ["Teléfono", "phone"],
+          ["Estado", "select"],
+          ["Notas", "text"]
+        ],
+        "vistas": []
+      },
+      {
+        "tabla": "Pedidos",
+        "campos": [
+          ["Referencia", "text"],
+          ["Cliente", "link"],
+          ["Fecha", "date"],
+          ["Importe", "currency"],
+          ["Estado", "select"]
+        ],
+        "vistas": ["kanban"]
+      }
+    ],
+    "inventario": [
+      {
+        "tabla": "Proveedores",
+        "campos": [
+          ["Nombre", "text"],
+          ["Correo", "email"],
+          ["Teléfono", "phone"]
+        ],
+        "vistas": []
+      },
+      {
+        "tabla": "Artículos",
+        "campos": [
+          ["Nombre", "text"],
+          ["Proveedor", "link"],
+          ["Existencias", "number"],
+          ["Mínimo", "number"],
+          ["Precio unitario", "currency"],
+          ["Valor", "formula"]
+        ],
+        "vistas": []
+      }
+    ],
+    "proyectos": [
+      {
+        "tabla": "Proyectos",
+        "campos": [
+          ["Nombre", "text"],
+          ["Estado", "select"],
+          ["Fecha límite", "date"]
+        ],
+        "vistas": []
+      },
+      {
+        "tabla": "Tareas",
+        "campos": [
+          ["Tarea", "text"],
+          ["Proyecto", "link"],
+          ["Estado", "select"],
+          ["Fecha límite", "date"],
+          ["Notas", "text"]
+        ],
+        "vistas": ["kanban"]
+      }
+    ]
+  }
+}

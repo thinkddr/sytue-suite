@@ -144,7 +144,12 @@ export function Stepper({
 }: StepperProps): JSX.Element {
   const l = { ...useDefaultLabels(), ...labels };
   return (
-    <ol class={cx('flex items-center gap-2', cls)} aria-label={l.progress}>
+    <ol
+      // Los 44 desde el primer paso: si no, la barra crecía al hacerse pulsable el
+      // anterior y empujaba el formulario.
+      class={cx('flex items-center gap-2 pointer-coarse:min-h-[max(44px,2.75rem)]', cls)}
+      aria-label={l.progress}
+    >
       {steps.map((s, i) => {
         const state = i < current ? 'done' : i === current ? 'current' : 'todo';
         const clickable = state === 'done' && Boolean(onStepClick);

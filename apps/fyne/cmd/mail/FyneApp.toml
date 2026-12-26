@@ -32,6 +32,9 @@ Website = "https://sytue.eu"
 # Sytue ID.
 [Development]
   esquema = "sytue-mail"
+  # Se ofrece como programa de correo: `mailto:` abre el redactor (secciones/mail). Solo
+  # candidata; por defecto la pone la persona, en Ajustes.
+  esquemas_extra = "mailto"
   widget_acciones = "open,compose"
   # El instalador de escritorio que la lleva (empaquetar.sh): «Sytue One» o «Sytue Drive».
   bundle = "one"
@@ -43,3 +46,8 @@ Website = "https://sytue.eu"
   # el FyneApp.toml del Hub y «SYTUE ONE EN LAS TIENDAS DE APPLE» en empaquetar.sh). En
   # Android, Developer ID, Linux y Windows sigue siendo su app.
   conjunto_apple = "contacts"
+  # El menú Servicios de macOS: escribir un correo con el texto seleccionado en cualquier app,
+  # y enviar ficheros desde el Finder (`servicios_apple` de empaquetar.sh).
+  servicios = "correo,adjuntar"
+  # «Enviar a» del Explorador de Windows: un correo nuevo con los ficheros elegidos.
+  enviar_a = "si"

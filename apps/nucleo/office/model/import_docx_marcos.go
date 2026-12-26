@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Marcos y cuadros de texto (framePr, §17.3.1.11; wp:anchor con wps:txbx, §20.4.2.3; VML w:pict con
@@ -621,10 +623,37 @@ func bloqueConContenido(b xblock) bool {
 }
 
 var (
-	rePgSz  = regexp.MustCompile(`<(?:\w+:)?pgSz\b[^>]*>`)
-	rePgMar = regexp.MustCompile(`<(?:\w+:)?pgMar\b[^>]*>`)
-	reAttrW = regexp.MustCompile(`(?:\w+:)?(w|h|left|right|top)="(-?\d+(?:\.\d+)?)"`)
+	rePgSz      = regexp.MustCompile(`<(?:\w+:)?pgSz\b[^>]*>`)
+	rePgMar     = regexp.MustCompile(`<(?:\w+:)?pgMar\b[^>]*>`)
+	reSectPr    = regexp.MustCompile(`<(?:\w+:)?sectPr\b`)
+	rePgNumType = regexp.MustCompile(`<(?:\w+:)?pgNumType\b[^>]*>`)
+	reAttrNum   = regexp.MustCompile(`(?:\w+:)?(fmt|start)="(\w+)"`)
+	reAttrW     = regexp.MustCompile(`(?:\w+:)?(w|h|left|right|top)="(-?\d+(?:\.\d+)?)"`)
 )
+
+// numeroDePagina es el formato y el comienzo del número de página de la última sección
+// (w:pgNumType). Lo que el editor no tiene («1-A», letras) son cifras.
+func numeroDePagina(doc []byte) numeracion.Pagina {
+	p := numeracion.PaginaCorriente
+	secciones := reSectPr.FindAllIndex(doc, -1)
+	if len(secciones) == 0 {
+		return p
+	}
+	tag := rePgNumType.Find(doc[secciones[len(secciones)-1][0]:])
+	for _, m := range reAttrNum.FindAllSubmatch(tag, -1) {
+		switch v := string(m[2]); string(m[1]) {
+		case "fmt":
+			if v == "lowerRoman" || v == "upperRoman" {
+				p.Formato = strings.TrimSuffix(v, "Roman") + "-roman"
+			}
+		case "start":
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 9999 {
+				p.Desde = n
+			}
+		}
+	}
+	return p
+}
 
 // seccionDe lee de document.xml, antes de recorrerlo, el tamaño de página y los márgenes de la
 // última sección (los de todo el documento salvo saltos de sección), en twips: un cuadro anclado a

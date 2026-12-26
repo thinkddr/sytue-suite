@@ -25,9 +25,10 @@ import (
 //   - Novedades: una tanda del flujo de cambios de una base para UNA persona. Cada tanda
 //     vuelve a resolver su ACL, así que un permiso retirado corta el flujo en la tanda
 //     siguiente, y cada cambio se filtra por la tabla que esa persona puede leer.
-//   - EscribirCelda: una operación de celda con identificador (idempotente) y «último
-//     escritor gana»: no falla porque otra persona haya tocado OTRA celda del registro, y
-//     si pisa un valor que quien escribe no había visto, lo dice.
+//   - EscribirCelda: una operación de celda con identificador (idempotente): no falla
+//     porque otra persona haya tocado OTRA celda del registro. En la misma, quien lo pide
+//     (SoloSiIgual) no escribe sobre un valor que no había visto: se le enseña para que
+//     elija. Sin pedirlo gana el último escritor, y se le dice que ha pisado algo.
 //   - Presencia: quién está y en qué celda, autorizada por el servicio en cada latido.
 
 // Novedades es una tanda del flujo.
@@ -246,24 +247,39 @@ type Celda struct {
 	// Expected es lo que quien escribe veía en la celda. Si ya no es eso, alguien la
 	// cambió entretanto: se escribe igual (último escritor gana) y se avisa. nil = no se compara.
 	Expected json.RawMessage
+	// SoloSiIgual: si la celda ya no es Expected no se escribe, y se contesta lo que hay.
+	// Lo piden las pantallas, que pueden preguntar; un cliente anterior sigue ganando.
+	SoloSiIgual bool
 	// OpID identifica la operación (UUID del cliente): repetirla no la aplica dos veces.
 	OpID string
+}
+
+// choca dice si lo que hay en la celda no es lo que quien escribe veía. Que ya esté lo que
+// venía a escribir no choca con nadie.
+func (c Celda) choca(antes, despues json.RawMessage) bool {
+	return c.Expected != nil && !mismoJSON(antes, c.Expected) && !mismoJSON(antes, despues)
 }
 
 // ResultadoCelda es lo que contesta una operación de celda.
 type ResultadoCelda struct {
 	Record domain.Registro `json:"record"`
-	// Conflict: se ha pisado un valor que quien escribe no había visto.
+	// Conflict: había un valor que quien escribe no había visto. Se ha pisado, salvo que
+	// Rejected diga que no se ha escrito nada (SoloSiIgual): Record es entonces lo que hay.
 	Conflict bool `json:"conflict"`
+	Rejected bool `json:"rejected,omitempty"`
 	// Replayed: esta operación ya se había aplicado; no se ha vuelto a escribir.
 	Replayed bool `json:"replayed"`
 }
 
 // EscribirCelda aplica una operación de celda (editor). No pide la versión del registro:
 // dos personas en celdas distintas del mismo registro no se estorban, y en la misma
-// celda gana quien escribe después, sabiendo que ha pisado algo.
+// celda gana quien escribe después, sabiendo que ha pisado algo; o, con SoloSiIgual, no se
+// escribe. Se comprueba con el registro bloqueado, en la transacción que escribe.
 func (s *Store) EscribirCelda(ctx context.Context, a domain.Actor, registro string, c Celda) (ResultadoCelda, error) {
 	var out ResultadoCelda
+	if c.SoloSiIgual && c.Expected == nil {
+		return out, fmt.Errorf("%w: falta el valor que se veía", domain.ErrInvalido)
+	}
 	err := s.en(ctx, a, func(tx pgx.Tx) error {
 		tabla, base, err := registroDe(ctx, tx, a, registro)
 		if err != nil {
@@ -284,6 +300,9 @@ func (s *Store) EscribirCelda(ctx context.Context, a domain.Actor, registro stri
 			if out.Conflict, err = aplicarCelda(ctx, tx, a, base, tabla, registro, actual, c); err != nil {
 				return err
 			}
+			out.Rejected = out.Conflict && c.SoloSiIgual
+		}
+		if !out.Replayed && !out.Rejected {
 			// Las fórmulas que dependen de la celda se recalculan como en cualquier otra escritura.
 			if _, err := trasEscribir(ctx, tx, a, base, tabla, []string{registro}); err != nil {
 				return err
@@ -315,7 +334,8 @@ func opYaAplicada(ctx context.Context, tx pgx.Tx, a domain.Actor, op, registro s
 }
 
 // aplicarCelda escribe la celda y su fila de traza (con el identificador de la
-// operación). Devuelve si había un valor distinto del que quien escribe esperaba.
+// operación). Devuelve si había un valor distinto del que quien escribe esperaba; con
+// SoloSiIgual, sin haber escrito nada.
 func aplicarCelda(ctx context.Context, tx pgx.Tx, a domain.Actor, base, tabla, registro string, actual []byte, c Celda) (bool, error) {
 	campos, err := camposDe(ctx, tx, a, tabla)
 	if err != nil {
@@ -329,16 +349,24 @@ func aplicarCelda(ctx context.Context, tx pgx.Tx, a domain.Actor, base, tabla, r
 	accion := "record.update"
 	if campos[i].Kind == domain.TipoRelacion {
 		accion = "record.link"
-		previos, err := guardarEnlaces(ctx, tx, a, campos, tabla, registro, map[string][]string{c.FieldID: c.Links})
+		previos, err := enlacesDeCampo(ctx, tx, a, c.FieldID, registro)
 		if err != nil {
 			return false, err
 		}
-		nuevos, _ := domain.ValidarEnlaces(c.Links)
-		slices.Sort(nuevos)
-		if slices.Equal(previos[c.FieldID], nuevos) {
+		nuevos, err := domain.ValidarEnlaces(c.Links)
+		if err != nil {
+			return false, err
+		}
+		if slices.Equal(previos, nuevos) {
 			return false, nil // nada que escribir
 		}
-		antes, despues = jsonDe(previos[c.FieldID]), jsonDe(nuevos)
+		antes, despues = jsonDe(previos), jsonDe(nuevos)
+		if c.SoloSiIgual && c.choca(antes, despues) {
+			return true, nil
+		}
+		if _, err := guardarEnlaces(ctx, tx, a, campos, tabla, registro, map[string][]string{c.FieldID: c.Links}); err != nil {
+			return false, err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE base_records SET rev = rev + 1, updated_by = $3, updated_at = now() WHERE id = $1 AND tenant = $2`, registro, a.Tenant, a.Sub); err != nil {
 			return false, err
 		}
@@ -351,10 +379,13 @@ func aplicarCelda(ctx context.Context, tx pgx.Tx, a domain.Actor, base, tabla, r
 		if len(cambios) == 0 {
 			return false, nil
 		}
+		antes, despues = cambios[0].antes, cambios[0].despues
+		if c.SoloSiIgual && c.choca(antes, despues) {
+			return true, nil
+		}
 		if err := domain.TamanoDatos(merged); err != nil {
 			return false, err
 		}
-		antes, despues = cambios[0].antes, cambios[0].despues
 		if _, err := tx.Exec(ctx, `UPDATE base_records SET data = $3::jsonb, rev = rev + 1, updated_by = $4, updated_at = now() WHERE id = $1 AND tenant = $2`,
 			registro, a.Tenant, jsonDe(merged), a.Sub); err != nil {
 			return false, err
@@ -367,7 +398,7 @@ func aplicarCelda(ctx context.Context, tx pgx.Tx, a domain.Actor, base, tabla, r
 	if err != nil {
 		return false, fmt.Errorf("auditoría: %w", err)
 	}
-	return c.Expected != nil && !mismoJSON(antes, c.Expected), nil
+	return c.choca(antes, despues), nil
 }
 
 // mismoJSON compara dos valores JSON por su contenido (vacío y `null` son lo mismo, y

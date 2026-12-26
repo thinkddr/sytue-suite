@@ -12,7 +12,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -52,7 +51,19 @@ func (d *DockMovil) AlternarHojaMas() {
 func (d *DockMovil) CerrarHoja() {
 	if d.flAbierto != nil {
 		d.flAbierto.Hide()
+		d.olvidarHoja(d.flAbierto)
 	}
+}
+
+// olvidarHoja deja el dock y la cabecera como sin hoja: `ui.Flotante` solo avisa cuando se
+// recoge solo —el velo, Escape—, y cerrada con su ✕ o al elegir algo el botón seguía
+// encendido y el toque siguiente no abría nada.
+func (d *DockMovil) olvidarHoja(fl *ui.Flotante) {
+	if d.flAbierto != fl {
+		return
+	}
+	d.flAbierto, d.hojaAbierta, d.alDia = nil, "", nil
+	d.notificarHoja()
 }
 
 func (d *DockMovil) notificarHoja() {
@@ -72,7 +83,7 @@ func (d *DockMovil) anclaCompartir() fyne.CanvasObject {
 // AbrirHojaFormato despliega la hoja inferior inspectora de formato con tres pestañas
 // (Texto · Párrafo/Alineación · Diseño/Celda/Diapositiva) sobre `ui.Flotante.MostrarEnHoja`.
 func (d *DockMovil) AbrirHojaFormato() {
-	d.abrirHoja("formato", func(cerrar func()) fyne.CanvasObject {
+	d.abrirHoja("formato", func(cerrar func()) *fyne.Container {
 		c := d.ctx
 		segunda := "group.paragraph"
 		tercera := "ribbon.tab.layout"
@@ -85,7 +96,7 @@ func (d *DockMovil) AbrirHojaFormato() {
 		case Documento:
 		}
 		pestana := 0
-		var cuerpo *container.Scroll
+		cuerpo := container.NewVScroll(nil)
 		var refrescar func()
 		construir := func() fyne.CanvasObject {
 			switch pestana {
@@ -102,20 +113,22 @@ func (d *DockMovil) AbrirHojaFormato() {
 				return d.pestanaContextoGenerica(cerrar)
 			}
 		}
-		refrescar = func() {
-			if cuerpo == nil {
-				return
+		refrescar = func() { ponerEnHoja(cuerpo, construir()) }
+		refrescar()
+		// La tercera pestaña es del producto y manda sus órdenes sin pasar por `refrescar`: sin
+		// esto, la moneda o el margen recién elegidos seguían marcando los de antes.
+		d.alDia = func() {
+			if pestana == 2 {
+				refrescar()
 			}
-			cuerpo.Content = construir()
-			cuerpo.Refresh()
 		}
-		cuerpo = container.NewVScroll(construir())
 		seg := ui.NuevoSegmentado(c.Traducir("mobile.format"), []string{
 			c.Traducir("mobile.text"),
 			c.Traducir(segunda),
 			c.Traducir(tercera),
 		}, func(i int) {
 			pestana = i
+			cuerpo.Offset = fyne.Position{} // cada pestaña se abre por arriba, no por donde iba la otra
 			refrescar()
 		})
 		seg.Talla = ui.SegmentoMD
@@ -126,7 +139,7 @@ func (d *DockMovil) AbrirHojaFormato() {
 
 // AbrirHojaInsertar despliega la hoja inferior táctil de inserción de objetos.
 func (d *DockMovil) AbrirHojaInsertar() {
-	d.abrirHoja("insertar", func(cerrar func()) fyne.CanvasObject {
+	d.abrirHoja("insertar", func(cerrar func()) *fyne.Container {
 		c := d.ctx
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		titulo := ui.NuevoParrafo(c.Traducir("ribbon.tab.insert"), tema.TextoBase, ui.SemiNegrita, "text", v)
@@ -137,32 +150,28 @@ func (d *DockMovil) AbrirHojaInsertar() {
 		if contenido == nil {
 			contenido = d.insertarGenerico(cerrar)
 		}
-		return d.envolverHoja(titulo, container.NewVScroll(contenido), cerrar)
+		cuerpo := container.NewVScroll(nil)
+		ponerEnHoja(cuerpo, contenido)
+		return d.envolverHoja(titulo, cuerpo, cerrar)
 	})
 }
 
 // AbrirHojaMas despliega la hoja «Más opciones» (estado, zoom, vista móvil / lectura,
 // presentación, paneles laterales, compartir, versiones, copia y exportación).
 func (d *DockMovil) AbrirHojaMas() {
-	d.abrirHoja("mas", func(cerrar func()) fyne.CanvasObject {
+	d.abrirHoja("mas", func(cerrar func()) *fyne.Container {
 		c := d.ctx
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		titulo := ui.NuevoParrafo(c.Traducir("mobile.more"), tema.TextoBase, ui.SemiNegrita, "text", v)
-		var cuerpo *container.Scroll
+		cuerpo := container.NewVScroll(nil)
 		var refrescar func()
-		refrescar = func() {
-			if cuerpo == nil {
-				return
-			}
-			cuerpo.Content = d.cuerpoMasMovil(cerrar, refrescar)
-			cuerpo.Refresh()
-		}
-		cuerpo = container.NewVScroll(d.cuerpoMasMovil(cerrar, refrescar))
+		refrescar = func() { ponerEnHoja(cuerpo, d.cuerpoMasMovil(cerrar, refrescar)) }
+		refrescar()
 		return d.envolverHoja(titulo, cuerpo, cerrar)
 	})
 }
 
-func (d *DockMovil) abrirHoja(clave string, construir func(cerrar func()) fyne.CanvasObject) {
+func (d *DockMovil) abrirHoja(clave string, construir func(cerrar func()) *fyne.Container) {
 	lienzo := fyne.CurrentApp().Driver().CanvasForObject(d)
 	if lienzo == nil && d.AnclaCompartir != nil {
 		lienzo = fyne.CurrentApp().Driver().CanvasForObject(d.AnclaCompartir)
@@ -173,35 +182,37 @@ func (d *DockMovil) abrirHoja(clave string, construir func(cerrar func()) fyne.C
 	if d.flAbierto != nil {
 		d.flAbierto.Hide()
 	}
-	d.hojaAbierta = clave
+	d.hojaAbierta, d.alDia = clave, nil
 	d.notificarHoja()
 	var fl *ui.Flotante
 	cerrar := func() {
 		if fl != nil {
 			fl.Hide()
+			d.olvidarHoja(fl)
 		}
 	}
 	panel := construir(cerrar)
 	fl = ui.NuevoFlotante(panel, lienzo)
+	fl.Fondo = "surface"
 	d.flAbierto = fl
-	fl.AlCerrar(func() {
-		if d.flAbierto == fl {
-			d.flAbierto = nil
-			d.hojaAbierta = ""
-			d.notificarHoja()
-		}
-	})
+	fl.AlCerrar(func() { d.olvidarHoja(fl) })
 	fl.MostrarEnHoja(func(tam fyne.Size) (fyne.Position, fyne.Size) {
 		alto := min(tam.Height*0.66, max(tam.Height*0.52, 340))
+		// Lo que pida el contenido si cabe, como en la web: media hoja en blanco tapaba el
+		// documento para nada. «Formato» no: bailaría al cambiar de pestaña.
+		if l, ok := panel.Layout.(*layoutHojaMovil); ok && clave != "formato" {
+			alto = min(alto, l.altoCon(tam.Width))
+		}
 		return fyne.NewPos(0, tam.Height-alto), fyne.NewSize(tam.Width, alto)
 	})
 }
 
 // envolverHoja arma el contenedor de hoja inferior con asa `36 × 4 dp`, cabecera y cierre.
-func (d *DockMovil) envolverHoja(cabecera, cuerpo fyne.CanvasObject, cerrar func()) fyne.CanvasObject {
+func (d *DockMovil) envolverHoja(cabecera fyne.CanvasObject, cuerpo *container.Scroll, cerrar func()) *fyne.Container {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo := canvas.NewRectangle(tema.Color("surface", v))
-	fondo.CornerRadius = tema.RadioXL
+	// `rounded-t-xl`: por abajo sigue el faldón, y redonda dejaba dos muescas del velo.
+	fondo.TopLeftCornerRadius, fondo.TopRightCornerRadius = tema.RadioXL, tema.RadioXL
 	filete := canvas.NewRectangle(tema.Color("border", v))
 	asa := canvas.NewRectangle(tema.Color("border-strong", v))
 	asa.CornerRadius = 2
@@ -218,26 +229,67 @@ func (d *DockMovil) envolverHoja(cabecera, cuerpo fyne.CanvasObject, cerrar func
 	}, fondo, filete, asa, cabecera, btnCerrar, cuerpo)
 }
 
-type layoutHojaMovil struct {
-	fondo, filete, asa       *canvas.Rectangle
-	cabecera, cerrar, cuerpo fyne.CanvasObject
+// margenHoja es el aire a los lados y al pie de la hoja.
+func margenHoja() float32 { return tema.Espacio(3) }
+
+// cuerpoHoja es lo que se desliza en una hoja, con el relleno por DENTRO, como el `px-4 pt-3
+// pb-2` de la web en su `overflow-y-auto`: por fuera, la barra caía encima de los botones y
+// lo que sigue se cortaba antes de llegar al borde. Su mínimo es el alto al ancho que tiene
+// el deslizador, que es quien lo pregunta: lo que envuelve no lo sabe sin él.
+type cuerpoHoja struct {
+	ui.Margen
+	s *container.Scroll
 }
 
-func (l *layoutHojaMovil) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(280, 260) }
+func (c cuerpoHoja) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, c.AltoCon(objs, c.s.Size().Width))
+}
+
+// ponerEnHoja pone `o` como contenido del deslizador de una hoja.
+func ponerEnHoja(s *container.Scroll, o fyne.CanvasObject) {
+	m := margenHoja()
+	s.Content = container.New(cuerpoHoja{ui.Margen{Izq: m, Arr: tema.Espacio(2), Der: m, Abj: m}, s}, o)
+	s.Refresh()
+}
+
+type layoutHojaMovil struct {
+	fondo, filete, asa *canvas.Rectangle
+	cabecera, cerrar   fyne.CanvasObject
+	cuerpo             *container.Scroll
+}
+
+func (l *layoutHojaMovil) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(280, 0) }
+
+// altoCabecera es el de la fila del título y el ✕, y yFilete dónde cae la línea de debajo.
+func (l *layoutHojaMovil) altoCabecera() float32 {
+	return max(l.cabecera.MinSize().Height, ladoBotonDockMovil())
+}
+
+func (l *layoutHojaMovil) yFilete() float32 {
+	return yCabeceraHoja() + l.altoCabecera() + tema.Espacio(2)
+}
+
+// altoCon es lo que pide la hoja entera a ese ancho.
+func (l *layoutHojaMovil) altoCon(ancho float32) float32 {
+	return l.yFilete() + tema.Borde + ui.AltoA(l.cuerpo.Content, ancho)
+}
+
+// altoAsaHoja es el grosor del asa de arriba, e yCabeceraHoja dónde empieza la cabecera.
+const altoAsaHoja float32 = 4
+
+func yCabeceraHoja() float32 { return tema.Espacio(2) + altoAsaHoja + tema.Espacio(2) }
 
 func (l *layoutHojaMovil) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	l.fondo.Move(fyne.NewPos(0, 0))
 	l.fondo.Resize(t)
 
 	// Asa superior centrada (36 × 4 dp)
-	asaW, asaH := float32(36), float32(4)
+	asaW := float32(36)
 	l.asa.Move(fyne.NewPos((t.Width-asaW)/2, tema.Espacio(2)))
-	l.asa.Resize(fyne.NewSize(asaW, asaH))
+	l.asa.Resize(fyne.NewSize(asaW, altoAsaHoja))
 
-	pad := tema.Espacio(3)
-	yCab := tema.Espacio(2) + asaH + tema.Espacio(2)
-	ladoCerrar := ladoBotonDockMovil()
-	cabH := max(l.cabecera.MinSize().Height, ladoCerrar)
+	pad, yCab := margenHoja(), yCabeceraHoja()
+	ladoCerrar, cabH := ladoBotonDockMovil(), l.altoCabecera()
 
 	l.cerrar.Move(fyne.NewPos(t.Width-pad-ladoCerrar, yCab+(cabH-ladoCerrar)/2))
 	l.cerrar.Resize(fyne.NewSize(ladoCerrar, ladoCerrar))
@@ -246,13 +298,13 @@ func (l *layoutHojaMovil) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	l.cabecera.Move(fyne.NewPos(pad, yCab+(cabH-l.cabecera.MinSize().Height)/2))
 	l.cabecera.Resize(fyne.NewSize(cabW, l.cabecera.MinSize().Height))
 
-	yFil := yCab + cabH + tema.Espacio(2)
+	yFil := l.yFilete()
 	l.filete.Move(fyne.NewPos(0, yFil))
 	l.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 
-	yCuerpo := yFil + tema.Borde + tema.Espacio(2)
-	l.cuerpo.Move(fyne.NewPos(pad, yCuerpo))
-	l.cuerpo.Resize(fyne.NewSize(max(t.Width-2*pad, 0), max(t.Height-yCuerpo-pad, 0)))
+	yCuerpo := yFil + tema.Borde
+	l.cuerpo.Move(fyne.NewPos(0, yCuerpo))
+	l.cuerpo.Resize(fyne.NewSize(t.Width, max(t.Height-yCuerpo, 0)))
 }
 
 // ---- Pestaña 1: Texto ----
@@ -309,7 +361,6 @@ func (d *DockMovil) filaFuenteYTamanoMovil(f Formato, aplicar func(Comando, stri
 	c := d.ctx
 	ro := c.SoloLectura
 	esHoja := c.Tipo == Hoja
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 
 	fuente := f.Fuente
 	if fuente == "" {
@@ -329,7 +380,7 @@ func (d *DockMovil) filaFuenteYTamanoMovil(f Formato, aplicar func(Comando, stri
 	selFuente.Inerte = ro
 
 	ptActual, pasoTam := tamanoTextoMovil(esHoja, f.Tamano, aplicar)
-	txtPt := ui.NuevoParrafo(fmt.Sprintf("%d pt", ptActual), tema.TextoSM, ui.SemiNegrita, "text", v)
+	txtPt := ui.NuevoRotulo(fmt.Sprintf("%d pt", ptActual), tema.TextoSM, ui.SemiNegrita, "text")
 	btnMenos := NuevoBotonCinta(iconos.EdMenos, c.Traducir("format.fontShrink"), func() { pasoTam(-1) })
 	btnMas := NuevoBotonCinta(iconos.EdMas, c.Traducir("format.fontGrow"), func() { pasoTam(+1) })
 	btnMenos.LadoMin, btnMas.LadoMin = LadoBotonMovil, LadoBotonMovil
@@ -399,7 +450,11 @@ func (d *DockMovil) filaEstilosMovil(f Formato, aplicar func(Comando, string)) f
 			estiloBtn(iconos.EdSubindice, "format.subscript", false, func() { aplicar(Subindice, "") }),
 		)
 	}
-	return RejillaMovil(len(estilosItems), estilosItems...)
+	fila := RejillaMovil(len(estilosItems), estilosItems...)
+	if suyas := d.fichasDeDocumento("texto", d.CerrarHoja); len(suyas) > 0 {
+		return container.New(ui.Columna{Hueco: tema.Espacio(2)}, append([]fyne.CanvasObject{fila}, suyas...)...)
+	}
+	return fila
 }
 
 func (d *DockMovil) rejillaColorTextoMovil(f Formato, lado float32, aplicar func(Comando, string)) fyne.CanvasObject {
@@ -466,6 +521,13 @@ func (d *DockMovil) pestanaParrafoMovil(refrescar func()) fyne.CanvasObject {
 		b.Inerte = ro
 		return b
 	}
+	alinear := func(i iconos.Ed, clave string, act bool, cmd Comando, val string) fyne.CanvasObject {
+		b := btn(i, clave, act, cmd, val)
+		if ficha, ok := b.(*BotonFichaMovil); ok {
+			ficha.SoloIcono = true
+		}
+		return b
+	}
 
 	if c.Tipo == Hoja {
 		valign := f.AlineacionVertical
@@ -473,18 +535,22 @@ func (d *DockMovil) pestanaParrafoMovil(refrescar func()) fyne.CanvasObject {
 			valign = "middle"
 		}
 		ajustar := NuevoBotonFichaMovil(iconos.EdNinguno, c.Traducir("sheet.wrapText"), f.AjustarTexto, func() {
-			c.Mandar(Comando("style"), fmt.Sprintf(`{"wrap":%t}`, !f.AjustarTexto))
+			parche := `{"wrap":true,"shrink":null}` // ajustar y reducir se excluyen
+			if f.AjustarTexto {
+				parche = `{"wrap":null}`
+			}
+			c.Mandar(Comando("style"), parche)
 			if refrescar != nil {
 				refrescar()
 			}
 		})
 		ajustar.Inerte = ro
-		return container.New(ui.Columna{Hueco: tema.Espacio(3)},
+		bloques := []fyne.CanvasObject{
 			SeccionHojaMovil(c.Traducir("group.alignment")),
 			RejillaMovil(3,
-				btn(iconos.EdAlinearIzq, "align.left", f.Alineacion == Izquierda, Comando("align"), "left"),
-				btn(iconos.EdAlinearCentro, "align.center", f.Alineacion == Centro, Comando("align"), "center"),
-				btn(iconos.EdAlinearDer, "align.right", f.Alineacion == Derecha, Comando("align"), "right"),
+				alinear(iconos.EdAlinearIzq, "align.left", f.Alineacion == Izquierda, Comando("align"), "left"),
+				alinear(iconos.EdAlinearCentro, "align.center", f.Alineacion == Centro, Comando("align"), "center"),
+				alinear(iconos.EdAlinearDer, "align.right", f.Alineacion == Derecha, Comando("align"), "right"),
 			),
 			SeccionHojaMovil(c.Traducir("sheet.valign")),
 			RejillaMovil(3,
@@ -493,19 +559,16 @@ func (d *DockMovil) pestanaParrafoMovil(refrescar func()) fyne.CanvasObject {
 				btn(iconos.EdNinguno, "sheet.valign.bottom", valign == "bottom", Comando("style"), `{"valign":"bottom"}`),
 			),
 			ajustar,
-			SeccionHojaMovil(c.Traducir("sheet.borders.heading")),
-			RejillaMovil(2,
-				btn(iconos.EdTabla, "sheet.borders.all", false, Comando("border"), "all"),
-				btn(iconos.EdTabla, "sheet.borders.outer", false, Comando("border"), "outer"),
-				btn(iconos.EdTabla, "sheet.borders.bottom", false, Comando("border"), "bottom"),
-				btn(iconos.EdCerrar, "sheet.borders.none", false, Comando("border"), "none"),
-			),
-			SeccionHojaMovil(c.Traducir("group.merge")),
+		}
+		if l, ok := c.Lienzo.(LienzoDeHoja); ok { // los bordes, el giro y la sangría
+			bloques = append(bloques, l.BloquesMovil(c, "alineacion", d.CerrarHoja, refrescar)...)
+		}
+		bloques = append(bloques, SeccionHojaMovil(c.Traducir("group.merge")),
 			RejillaMovil(2,
 				btn(iconos.EdCombinar, "sheet.merge.center", false, Comando("merge"), "center"),
 				btn(iconos.EdDividirCeldas, "sheet.unmerge", false, Comando("merge"), "unmerge"),
-			),
-		)
+			))
+		return container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloques...)
 	}
 
 	estilosLista := []fyne.CanvasObject{
@@ -515,17 +578,24 @@ func (d *DockMovil) pestanaParrafoMovil(refrescar func()) fyne.CanvasObject {
 		btn(iconos.EdNinguno, "style.h3", f.Titulo == "h3", Titulo, "h3"),
 	}
 	if esDoc {
-		estilosLista = append(estilosLista, btn(iconos.EdNinguno, "style.quote", f.Titulo == "blockquote", Titulo, "blockquote"))
+		estilosLista = append(estilosLista,
+			btn(iconos.EdNinguno, "style.h4", f.Titulo == "h4", Titulo, "h4"),
+			btn(iconos.EdNinguno, "style.h5", f.Titulo == "h5", Titulo, "h5"),
+			btn(iconos.EdNinguno, "style.h6", f.Titulo == "h6", Titulo, "h6"),
+			btn(iconos.EdNinguno, "slides.layout.title", f.Titulo == "title", EstiloParrafo, "title"),
+			btn(iconos.EdNinguno, "style.subtitle", f.Titulo == "subtitle", EstiloParrafo, "subtitle"),
+			btn(iconos.EdNinguno, "style.quote", f.Titulo == "blockquote", Titulo, "blockquote"),
+		)
 	}
 	estilos := RejillaMovil(3, estilosLista...)
 
 	alinLista := []fyne.CanvasObject{
-		btn(iconos.EdAlinearIzq, "align.left", f.Alineacion == Izquierda, AlinearIzq, ""),
-		btn(iconos.EdAlinearCentro, "align.center", f.Alineacion == Centro, AlinearCen, ""),
-		btn(iconos.EdAlinearDer, "align.right", f.Alineacion == Derecha, AlinearDer, ""),
+		alinear(iconos.EdAlinearIzq, "align.left", f.Alineacion == Izquierda, AlinearIzq, ""),
+		alinear(iconos.EdAlinearCentro, "align.center", f.Alineacion == Centro, AlinearCen, ""),
+		alinear(iconos.EdAlinearDer, "align.right", f.Alineacion == Derecha, AlinearDer, ""),
 	}
 	if esDoc {
-		alinLista = append(alinLista, btn(iconos.EdJustificar, "align.justify", f.Alineacion == Justificado, Justificar, ""))
+		alinLista = append(alinLista, alinear(iconos.EdJustificar, "align.justify", f.Alineacion == Justificado, Justificar, ""))
 	}
 	alineacion := RejillaMovil(len(alinLista), alinLista...)
 
@@ -539,6 +609,7 @@ func (d *DockMovil) pestanaParrafoMovil(refrescar func()) fyne.CanvasObject {
 			btn(iconos.EdMasSangria, "indent.increase", false, MasSangria, ""),
 		)
 	}
+	listasItems = append(listasItems, d.fichasDeDocumento("parrafo", d.CerrarHoja)...)
 	listas := RejillaMovil(2, listasItems...)
 
 	interl := RejillaMovil(4,
@@ -610,7 +681,7 @@ func (d *DockMovil) cuerpoMasMovil(cerrar, refrescar func()) fyne.CanvasObject {
 	bloques = append(bloques, paneles...)
 	bloques = append(bloques, herr...)
 	bloques = append(bloques, exp...)
-	return container.New(layout.NewVBoxLayout(), container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloques...))
+	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloques...)
 }
 
 func (d *DockMovil) bloqueResumenYZoomMovil(refrescar func()) (fyne.CanvasObject, int) {
@@ -678,15 +749,14 @@ func (d *DockMovil) bloquesVistaMasMovil(cerrar, refrescar func(), total int) []
 			b.Inerte = c.SoloLectura
 			vistaItems = append(vistaItems, b)
 		}
+		vistaItems = append(vistaItems, d.fichasDeDocumento("mas", cerrar)...)
 		return []fyne.CanvasObject{SeccionHojaMovil(c.Traducir("ribbon.tab.view")), RejillaMovil(2, vistaItems...)}
 	case Presentacion:
-		btnPres := NuevoBotonFichaMovil(iconos.EdPresentar, c.Traducir("slides.present"), false, func() {
-			cerrar()
-			if c.Presentar != nil {
-				c.Presentar()
-			}
-		})
-		btnPres.Inerte = c.Presentar == nil
+		presentar := func(i iconos.Ed, clave string, f func()) fyne.CanvasObject {
+			b := NuevoBotonFichaMovil(i, c.Traducir(clave), false, func() { cerrar(); f() })
+			b.Inerte = f == nil
+			return b
+		}
 		btnDel := NuevoBotonFichaMovil(iconos.EdPapelera, c.Traducir("slides.delete"), false, func() {
 			cerrar()
 			if c.EliminarDiapo != nil {
@@ -694,12 +764,29 @@ func (d *DockMovil) bloquesVistaMasMovil(cerrar, refrescar func(), total int) []
 			}
 		})
 		btnDel.Inerte = c.SoloLectura || total <= 1 || c.EliminarDiapo == nil
-		return []fyne.CanvasObject{SeccionHojaMovil(c.Traducir("group.slideshow")), RejillaMovil(2, btnPres, btnDel)}
+		return []fyne.CanvasObject{
+			SeccionHojaMovil(c.Traducir("group.slideshow")),
+			RejillaMovil(1, // enteras: en media fila las dos se quedaban en «Presentar desde e…»
+				presentar(iconos.EdPresentar, "slides.present.fromHere", c.Presentar),
+				presentar(iconos.EdPresentarInicio, "slides.present.fromStart", c.PresentarInicio)),
+			RejillaMovil(2, presentar(iconos.EdCronometro, "slides.rehearse", c.Ensayar), btnDel),
+		}
 	case Hoja:
+		if l, ok := c.Lienzo.(LienzoDeHoja); ok {
+			return l.BloquesMovil(c, "mas", cerrar, refrescar)
+		}
 		return nil
 	default:
 		return nil
 	}
+}
+
+// fichasDeDocumento son las que aporta el folio a esa pestaña; ninguna en los otros tipos.
+func (d *DockMovil) fichasDeDocumento(pestana string, cerrar func()) []fyne.CanvasObject {
+	if l, ok := d.ctx.Lienzo.(LienzoDeDocumento); ok && d.ctx.Tipo == Documento {
+		return l.FichasMovil(pestana, cerrar)
+	}
+	return nil
 }
 
 func (d *DockMovil) bloquesPanelesMasMovil(cerrar func()) []fyne.CanvasObject {
@@ -715,6 +802,10 @@ func (d *DockMovil) bloquesPanelesMasMovil(cerrar func()) []fyne.CanvasObject {
 		NuevoBotonFichaMovil(iconos.EdEsquema, c.Traducir("rail.outline.title"), c.Panel == PanelEsquema, abrirPanel(PanelEsquema)),
 		NuevoBotonFichaMovil(iconos.EdComentarios, c.Traducir("rail.comments.title"), c.Panel == PanelComentarios, abrirPanel(PanelComentarios)),
 		NuevoBotonFichaMovil(iconos.EdRevision, c.Traducir("rail.review.title"), c.Panel == PanelRevision, abrirPanel(PanelRevision)),
+	}
+	if c.Tipo == Documento {
+		paneles = append(paneles, NuevoBotonFichaMovil(iconos.EdAccesibilidad, c.Traducir("accessibility.title"),
+			c.Panel == PanelAccesibilidad, abrirPanel(PanelAccesibilidad)))
 	}
 	if c.IA {
 		paneles = append(paneles, NuevoBotonFichaMovil(iconos.EdIA, c.Traducir("rail.ai.title"), c.Panel == PanelIA, abrirPanel(PanelIA)))

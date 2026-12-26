@@ -21,27 +21,93 @@
  * `local` dice que no hay servidor que valga: lo que solo hace él (pedir firma,
  * reconocer texto, el asistente, abrir con la aplicación oficial) no se ofrece.
  */
+import type { ZonasEncontradas } from './censurarBusqueda';
+import type { CapaPuesta, ComoSeDibuja } from './visor';
 import { createContext } from 'preact';
 import { useContext, useMemo } from 'preact/hooks';
 import type { FileVersionPage } from '@sytue/api-clients';
 import {
   api,
+  ErrorPDF,
   versiones,
+  type AccionesDelDocumento,
   type AnalisisEdicion,
   type Coincidencia,
   type ComparacionVisual,
   type Contenido,
-  type DiferenciaPagina,
   type DiferenciaVisual,
+  type EspacioDelDocumento,
+  type FuenteDelDocumento,
+  type FormularioCalculado,
   type Fragmento,
   type InformeArchivo,
+  type Articulo,
+  type DestinosDelDocumento,
+  type MarcaDeCensura,
+  type DivisionPedida,
+  type DivisionPropuesta,
+  type MarcadoresPropuestos,
+  type CamposDeLoMarcado,
+  type OpcionesDeExportar,
+  type Recuento,
+  type TextoMarcado,
   type PropuestaCampo,
 } from './api';
+import type { InformeDeAccesibilidad } from './accesibilidad';
+import type { ComparacionLado } from './comparado';
+import type { InformeDeImprenta, OpcionesDeImprenta } from './imprenta';
+import type { OpcionesDeTintas, TintasDeLaPagina } from './tintas';
+import type { LoOptimizable } from './optimizar';
+import type { PaginaRefluida } from './columna';
+import type { ObjetoDePagina } from './objetosDePagina';
+import type { TextoDePagina } from './textosDePagina';
 import type { InformeVerificacion } from './verificacion';
+import type { Encargo, ResultadoDeEncargo } from './encadenar';
+import type { Turno } from './documentosDeTanda';
+import type { DatosDeFormularios, DocumentoOmitido, PeticionDeDatos } from './hojas';
+import { hacerPdf, type Copiado } from './portapapeles';
 import { r } from '../lib/rutas';
 
 /** Lo que contesta aplicar un cambio (el cuerpo de `/api/pdf-aplicar`). */
 export type ResultadoAplicar = Awaited<ReturnType<typeof api.aplicar>>;
+
+/** Otro documento: su ruta o, si la fuente es del dispositivo, un fichero del equipo. */
+export interface OtroPdf {
+  de: string | File;
+  /** Su contraseña, si la pide. */
+  clave?: string;
+}
+
+/** Con qué se compara: otro documento, o este como se firmó (la firma, contada desde uno). */
+export type ConQue = OtroPdf | { firma: number };
+
+/** Lo que hace falta de un documento para enseñar sus páginas. */
+export type HojasDe = Pick<Contenido, 'paginas' | 'rotulos'>;
+
+export interface CopiaComentada extends Pick<Encargo, 'sufijo' | 'firmados'> {
+  alReves: boolean;
+  /** Cómo se dice cada cosa, en JSON. */
+  rotulos: string;
+}
+
+/** El documento con el que se compara el abierto: para enseñarlo, y lo que cambia del uno al otro. */
+export interface Comparador {
+  /** Por lo que dicen. El abierto es el primero; si es con lo que se firmó, el segundo. */
+  comparar: () => Promise<{ otro: HojasDe; resultado: ComparacionLado }>;
+  render: (paginas: string, escala: number) => Promise<{ paginas: Record<string, string> }>;
+  /** Por los píxeles de esas parejas (`parejasDe`); `alReves`, con los dos cambiados de sitio. */
+  visual: (parejas: string, tolerancia: number, alReves: boolean) => Promise<ComparacionVisual>;
+  /** La de una sola pareja, con su imagen. */
+  visualDePagina: (
+    pareja: string,
+    tolerancia: number,
+    alReves: boolean,
+  ) => Promise<{ pagina: DiferenciaVisual }>;
+  /** Una copia del segundo —el abierto, `alReves` o con lo que se firmó— con cada cambio comentado. */
+  comentado: (o: CopiaComentada) => Promise<ResultadoDeEncargo>;
+  /** Ya no hace falta. */
+  soltar: () => void;
+}
 
 export interface FuentePdf {
   /** Sin servidor (la bóveda): lo que solo hace el servidor no se ofrece. */
@@ -57,32 +123,77 @@ export interface FuentePdf {
     paginas: string,
     escala: number,
     clave?: string,
+    como?: ComoSeDibuja,
   ) => Promise<{ paginas: Record<string, string> }>;
   texto: (clave?: string) => Promise<{ paginas: (Fragmento[] | null)[] }>;
+  /** Un PDF de lo copiado, sin guardarlo; `incompleto`: con algún carácter que no se escribe. */
+  hacerPdf: (copiado: Copiado) => Promise<{ pdf: Blob; incompleto: boolean }>;
   /** El cuerpo de `/api/pdf-aplicar` sin `path`: dónde queda lo decide la fuente. */
   aplicar: (cuerpo: Record<string, unknown>) => Promise<ResultadoAplicar>;
+  /** Pasa un documento de la misma fuente por varias operaciones, y lo deja en una copia. */
+  encadenar: (encargo: Encargo) => Promise<ResultadoDeEncargo>;
+  /** Los PDF de esas rutas; una carpeta, acabada en «/», son todos los suyos. */
+  pdfsDe: (rutas: string[]) => Promise<{ rutas: string[]; omitidos: DocumentoOmitido[] }>;
   verificar: (clave?: string) => Promise<InformeVerificacion>;
   analizarEdicion: (pagina: number, clave?: string) => Promise<AnalisisEdicion>;
+  /** Las imágenes de esas páginas («3-6»). */
+  imagenes: (paginas: string, clave?: string) => Promise<{ imagenes: ObjetoDePagina[] | null }>;
+  /** Las imágenes y las formas. */
+  objetos: (paginas: string, clave?: string) => Promise<{ objetos: ObjetoDePagina[] | null }>;
+  textos: (paginas: string, clave?: string) => Promise<{ textos: TextoDePagina[] | null }>;
+  /** Lo que dicen esas páginas («3,4,5»), para leerlo en una columna. */
+  refluido: (paginas: string, clave?: string) => Promise<{ paginas: PaginaRefluida[] | null }>;
+  /** Las palabras de esas páginas —vacío, de todas— y, si se da, las de un texto seleccionado. */
+  contar: (
+    paginas: string,
+    texto: string,
+    clave?: string,
+  ) => Promise<{ paginas: Recuento; seleccion?: Recuento }>;
+  /** Lo resaltado, subrayado y tachado, en una lista escrita con esas palabras. */
+  textoMarcado: (campos: CamposDeLoMarcado, clave?: string) => Promise<TextoMarcado>;
+  /** Las etiquetas del documento y lo que les falta. */
+  accesibilidad: (clave?: string) => Promise<InformeDeAccesibilidad>;
   comprobarArchivo: (clave?: string) => Promise<InformeArchivo>;
+  optimizable: (clave?: string) => Promise<LoOptimizable>;
+  comprobarImprenta: (campos: OpcionesDeImprenta, clave?: string) => Promise<InformeDeImprenta>;
+  /** Una página separada en planchas. */
+  tintas: (campos: OpcionesDeTintas, clave?: string) => Promise<TintasDeLaPagina>;
   buscarTexto: (
     busqueda: Record<string, unknown>,
     clave?: string,
   ) => Promise<{ coincidencias: Coincidencia[] | null }>;
+  buscarZonas: (busqueda: Record<string, unknown>, clave?: string) => Promise<ZonasEncontradas>;
+  /** Lo mismo en otro documento, de la misma fuente o del equipo. */
+  buscarEnOtro: (turno: Turno, busqueda: Record<string, unknown>) => Promise<ZonasEncontradas>;
+  capasPuestas: (clave?: string) => Promise<{ capas: CapaPuesta[] | null }>;
+  proponerIndice: (clave?: string) => Promise<MarcadoresPropuestos>;
+  /** En qué ficheros quedaría dividido por tamaño, o por sus páginas en blanco. */
+  proponerDivision: (division: DivisionPedida, clave?: string) => Promise<DivisionPropuesta>;
+  destinos: (clave?: string) => Promise<DestinosDelDocumento>;
+  acciones: (clave?: string) => Promise<AccionesDelDocumento>;
+  censuraPendiente: (clave?: string) => Promise<{ marcas: MarcaDeCensura[] }>;
+  articulos: (clave?: string) => Promise<{ articulos: Articulo[] }>;
+  espacio: (clave?: string) => Promise<EspacioDelDocumento>;
+  /** Las fuentes que usa, y cuáles no van dentro. */
+  fuentes: (clave?: string) => Promise<{ fuentes: FuenteDelDocumento[] }>;
+  /** Esas páginas (vacío, todas) en Word, Excel, PowerPoint, HTML o texto. No guarda nada. */
+  exportar: (paginas: string, opciones: OpcionesDeExportar, clave?: string) => Promise<Blob>;
   exportarDatos: (clave?: string) => Promise<Blob>;
+  exportarComentarios: (clave?: string) => Promise<Blob>;
+  /** Los datos de varios formularios a una hoja de cálculo, y al revés. No guarda nada. */
+  hojaDeDatos: (peticion: PeticionDeDatos, clave?: string) => Promise<DatosDeFormularios>;
   detectarCampos: (
     pagina: number,
     clave?: string,
   ) => Promise<{ propuestas: PropuestaCampo[] | null }>;
+  /** Los totales del formulario con lo escrito y aún sin guardar. */
+  calcular: (valores: Record<string, string>, clave?: string) => Promise<FormularioCalculado>;
   /** `cual`: de los que se llaman igual, cuál (`Adjunto.cual`). */
   adjunto: (nombre: string, clave?: string, cual?: number) => Promise<Blob>;
-  /** Comparar con OTRO documento de la misma fuente, por su ruta. */
-  comparar: (otra: string) => Promise<{ diferencias: DiferenciaPagina[] | null; iguales: boolean }>;
-  compararVisual: (otra: string, tolerancia: number) => Promise<ComparacionVisual>;
-  compararVisualPagina: (
-    otra: string,
-    pagina: number,
-    tolerancia: number,
-  ) => Promise<{ pagina: DiferenciaVisual }>;
+  /** `id`: `Multimedia.id`. */
+  multimedia: (id: string, clave?: string) => Promise<Blob>;
+  /** `clave`: la del documento abierto. */
+  compararCon: (que: ConQue, clave?: string) => Comparador;
   versiones: {
     listar: (cursor?: string) => Promise<FileVersionPage>;
     restaurar: (version: number) => Promise<unknown>;
@@ -102,26 +213,94 @@ export function fuenteDelServidor(path: string): FuentePdf {
     contenido: (clave) => api.contenido(path, clave),
     certificado: async (pkcs12, clavePkcs12) =>
       (await api.certificado(path, pkcs12, clavePkcs12)).clave,
-    render: (paginas, escala, clave) => api.render(path, paginas, escala, clave),
+    render: (paginas, escala, clave, como) => api.render(path, paginas, escala, clave, como),
     texto: (clave) => api.texto(path, clave),
+    hacerPdf,
     aplicar: (cuerpo) => api.aplicar({ path, ...cuerpo }),
+    encadenar: (encargo) => api.encadenar(encargo),
+    pdfsDe: (rutas) => api.pdfsDe(rutas),
     verificar: (clave) => api.verificar(path, clave),
     analizarEdicion: (pagina, clave) => api.analizarEdicion(path, pagina, clave),
+    imagenes: (paginas, clave) => api.imagenes(path, paginas, clave),
+    objetos: (paginas, clave) => api.objetos(path, paginas, clave),
+    textos: (paginas, clave) => api.textos(path, paginas, clave),
+    refluido: (paginas, clave) => api.refluido(path, paginas, clave),
+    contar: (paginas, texto, clave) => api.contar(path, paginas, texto, clave),
+    textoMarcado: (campos, clave) => api.textoMarcado(path, campos, clave),
+    accesibilidad: (clave) => api.accesibilidad(path, clave),
     comprobarArchivo: (clave) => api.comprobarArchivo(path, clave),
+    optimizable: (clave) => api.optimizable(path, clave),
+    comprobarImprenta: (campos, clave) => api.comprobarImprenta(path, campos, clave),
+    tintas: (campos, clave) => api.tintas(path, campos, clave),
     buscarTexto: (busqueda, clave) => api.buscarTexto(path, busqueda, clave),
+    buscarZonas: (busqueda, clave) => api.buscarZonas(path, busqueda, clave),
+    buscarEnOtro: ({ ruta, fichero }, busqueda) =>
+      api.buscarZonas(ruta, busqueda, undefined, fichero),
+    capasPuestas: (clave) => api.capasPuestas(path, clave),
+    proponerIndice: (clave) => api.proponerIndice(path, clave),
+    proponerDivision: (division, clave) => api.proponerDivision(path, division, clave),
+    destinos: (clave) => api.destinos(path, clave),
+    acciones: (clave) => api.acciones(path, clave),
+    censuraPendiente: (clave) => api.censuraPendiente(path, clave),
+    articulos: (clave) => api.articulos(path, clave),
+    espacio: (clave) => api.espacio(path, clave),
+    fuentes: (clave) => api.fuentes(path, clave),
+    exportar: (paginas, opciones, clave) => api.exportar(path, paginas, opciones, clave),
     exportarDatos: (clave) => api.exportarDatos(path, clave),
+    exportarComentarios: (clave) => api.exportarComentarios(path, clave),
+    hojaDeDatos: (peticion, clave) => api.hojaDeDatos(path, peticion, clave),
     detectarCampos: (pagina, clave) => api.detectarCampos(path, pagina, clave),
+    calcular: (valores, clave) => api.calcular(path, valores, clave),
     adjunto: (nombre, clave, cual) => api.adjunto(path, nombre, clave, cual),
-    comparar: (otra) => api.comparar(path, otra),
-    compararVisual: (otra, tolerancia) => api.compararVisual(path, otra, tolerancia),
-    compararVisualPagina: (otra, pagina, tolerancia) =>
-      api.compararVisualPagina(path, otra, pagina, tolerancia),
+    multimedia: (id, clave) => api.multimedia(path, id, clave),
+    compararCon: (que, clave) => compararEnElServidor(path, que, clave),
     versiones: {
       listar: (cursor) => versiones.listar(path, cursor),
       restaurar: (version) => versiones.restaurar(path, version),
       enlace: (version) => r(versiones.rutaDeVersion(path, version)),
     },
     descarga: () => ({ url: r(`/api/pdf-descargar?path=${encodeURIComponent(path)}`) }),
+  };
+}
+
+/** Lo que mide cada página de lo que se firmó viene con lo que cambia. */
+export const conSusHojas = (resultado: ComparacionLado) => ({
+  otro: { paginas: resultado.hojas_a ?? [] },
+  resultado,
+});
+
+function compararEnElServidor(path: string, que: ConQue, propia = ''): Comparador {
+  const firmado = 'firma' in que;
+  const de = firmado ? path : que.de;
+  if (typeof de !== 'string') throw new ErrorPDF('download_failed', 'download_failed', 404);
+  const suya = (!firmado && que.clave) || propia;
+  const dos = (alReves: boolean) => {
+    if (firmado) return { path, firma: que.firma, clave: propia };
+    if (alReves) return { path: de, path2: path, clave: suya, clave2: propia };
+    return { path, path2: de, clave: propia, clave2: suya };
+  };
+  return {
+    comparar: async () => {
+      if (firmado) return conSusHojas(await api.compararLado(dos(false)));
+      const [otro, resultado] = await Promise.all([
+        api.contenido(de, suya),
+        api.compararLado(dos(false)),
+      ]);
+      return { otro, resultado };
+    },
+    render: (paginas, escala) =>
+      api.render(de, paginas, escala, suya, firmado ? { firma: que.firma } : {}),
+    visual: (parejas, tolerancia, alReves) =>
+      api.compararVisual<ComparacionVisual>({ ...dos(alReves), parejas, tolerancia }),
+    visualDePagina: (parejas, tolerancia, alReves) =>
+      api.compararVisual<{ pagina: DiferenciaVisual }>({ ...dos(alReves), parejas, tolerancia }),
+    comentado: async ({ alReves, rotulos, ...copia }) => {
+      const { anotaciones } = await api.cambiosComoComentarios(dos(alReves), rotulos);
+      const pasos = [{ op: 'anotar', datos: anotaciones }];
+      const segundo = alReves ? { ruta: path, clave: propia } : { ruta: de, clave: suya };
+      return api.encadenar({ ...copia, ...segundo, pasos });
+    },
+    soltar: () => undefined,
   };
 }
 

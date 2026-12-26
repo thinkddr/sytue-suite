@@ -51,14 +51,14 @@ func TestLasSugerenciasSeAcotan(t *testing.T) {
 	for _, n := range []string{"Ana", "Anabel", "Juana", "Mariana", "Diana", "Susana", "Tatiana", "Luciana", "Adriana", "Silvana"} {
 		roster = append(roster, Miembro{ID: n, Nombre: n})
 	}
-	if got := SugerenciasPara(DisparaMencion, "an", roster, nil); len(got) != 8 || got[0].Tipo != SugierePersona {
+	if got := SugerenciasPara(DisparaMencion, "an", roster, nil, Propias{}); len(got) != 8 || got[0].Tipo != SugierePersona {
 		t.Errorf("«@an» da %d sugerencias, la primera %v", len(got), got)
 	}
-	if got := SugerenciasPara(DisparaMencion, "", roster, nil); len(got) != 10 || got[0].Nombre != "channel" || got[3].Tipo != SugierePersona {
+	if got := SugerenciasPara(DisparaMencion, "", roster, nil, Propias{}); len(got) != 10 || got[0].Nombre != "channel" || got[3].Tipo != SugierePersona {
 		t.Errorf("«@» da %+v", got)
 	}
 	remotos := []api.RoomsCommand{{Name: "desplegar"}}
-	got := SugerenciasPara(DisparaComando, "d", nil, remotos)
+	got := SugerenciasPara(DisparaComando, "d", nil, remotos, Propias{})
 	nombres := make([]string, 0, len(got))
 	for _, s := range got {
 		nombres = append(nombres, s.Nombre)
@@ -66,7 +66,7 @@ func TestLasSugerenciasSeAcotan(t *testing.T) {
 	if !slices.Equal(nombres, []string{"dnd", "msg", "desplegar"}) {
 		t.Errorf("«/d» da %v", nombres)
 	}
-	if got := SugerenciasPara(DisparaEmoji, "smi", nil, nil); len(got) == 0 || got[0].Glifo != "😄" {
+	if got := SugerenciasPara(DisparaEmoji, "smi", nil, nil, Propias{}); len(got) == 0 || got[0].Glifo != "😄" {
 		t.Errorf("«:smi» da %+v", got)
 	}
 }
@@ -236,7 +236,7 @@ func TestLaBarraDeFormatoYSusAtajos(t *testing.T) {
 // «/me saluda» de Ana se pinta «* Ana saluda», todo en cursiva y el nombre en la tinta
 // del texto.
 func TestElEmoteLlevaElAutor(t *testing.T) {
-	m := maquetadorDe("/me saluda", "Ana", nil, 600)
+	m := maquetadorDe("/me saluda", "Ana", nil, nil, 600)
 	textos := make([]string, 0, len(m.piezas))
 	for _, p := range m.piezas {
 		textos = append(textos, p.texto)

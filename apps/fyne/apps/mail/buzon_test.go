@@ -73,6 +73,7 @@ type servicioFalso struct {
 	delegados      []api.MailGrant
 	errAcceso      error
 	errReglas      error
+	ilegibles      int
 
 	llamadas []string
 	marcados []string
@@ -86,6 +87,8 @@ func (s *servicioFalso) Mailboxes(context.Context) ([]api.Mailbox, error) {
 	s.apuntar("Mailboxes")
 	return s.carpetas, nil
 }
+
+func (s *servicioFalso) Ilegibles(context.Context) (int, error) { return s.ilegibles, nil }
 
 func (s *servicioFalso) Messages(_ context.Context, carpeta, cursor string, _ int) ([]api.MailMessage, string, error) {
 	s.apuntar("Messages", carpeta, cursor)
@@ -173,6 +176,17 @@ func (s *servicioFalso) ApplyLabel(_ context.Context, etiqueta string, ids []str
 func (s *servicioFalso) Delete(_ context.Context, id string) error {
 	s.apuntar("Delete", id)
 	return s.errTriaje
+}
+
+// DeleteMany apunta cada uno y cuenta un 404 como hecho, como api.Mail sin bóveda.
+func (s *servicioFalso) DeleteMany(ctx context.Context, ids []string) (int, error) {
+	for i, id := range ids {
+		var e *api.Error
+		if err := s.Delete(ctx, id); err != nil && (!errors.As(err, &e) || e.Status != http.StatusNotFound) {
+			return i, err
+		}
+	}
+	return len(ids), nil
 }
 
 func (s *servicioFalso) Unsubscribe(_ context.Context, id string) (api.MailBaja, error) {
@@ -522,6 +536,30 @@ func buzonDePrueba(t *testing.T, s Servicio) (*Buzon, *[]func()) {
 	return b, &pendientes
 }
 
+// Lo que no se puede leer no sale en ninguna lista, así que se dice; y una sola vez, que las
+// carpetas se vuelven a pedir a cada rato.
+//
+// VISTO EN ROJO (2026-12-24), sin avisarDeLoIlegible: «2 ilegibles: 0 avisos».
+func TestElBuzonDiceQueHayAlgoQueNoSePuedeLeer(t *testing.T) {
+	for ilegibles, quiero := range map[int]int{0: 0, 2: 1} {
+		s := servicioDeEjemplo()
+		s.ilegibles = ilegibles
+		b, _ := buzonDePrueba(t, s)
+		b.Arrancar(t.Context())
+		b.cargarCarpetas()
+		n := 0
+		for _, a := range b.P.Avisos.Avisos() {
+			if a.Titulo == b.P.T.T("list.unreadable", nil) {
+				n++
+			}
+			b.P.Avisos.Descartar(a)
+		}
+		if n != quiero {
+			t.Errorf("%d ilegibles: %d avisos", ilegibles, n)
+		}
+	}
+}
+
 // TestElBuzonArrancaEnRecibidos: carpetas ordenadas por rol, Recibidos elegida y su
 // primera página plegada en conversaciones.
 func TestElBuzonArrancaEnRecibidos(t *testing.T) {
@@ -859,12 +897,15 @@ func TestElCuerpoRespetaLosSaltos(t *testing.T) {
 // después de que la web lo corrigiera a 83, porque nadie lo comparaba.
 func TestElEsqueletoMideLaFila(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/apps/mail/src/components/MessageList.tsx")
-	m := regexp.MustCompile(`h-\[([0-9.]+)px\] items-center gap-3 border-b`).FindStringSubmatch(fuente)
+	m := regexp.MustCompile(`compacta \? 'h-\[([0-9.]+)px\]' : 'h-\[([0-9.]+)px\]'`).FindStringSubmatch(fuente)
 	if m == nil {
 		t.Fatal("MessageList.tsx ya no escribe el alto del esqueleto como h-[Npx]: hay que rehacer el espejo")
 	}
-	if m[1] != "83" || AltoEsqueleto != 83 {
-		t.Errorf("la web pinta el esqueleto a %spx y aquí a %v", m[1], AltoEsqueleto)
+	if m[2] != "83" || AltoEsqueleto != 83 {
+		t.Errorf("la web pinta el esqueleto a %spx y aquí a %v", m[2], AltoEsqueleto)
+	}
+	if m[1] != "51" || AltoFilaCompacta != 51 {
+		t.Errorf("la web pinta el esqueleto compacto a %spx y aquí a %v", m[1], AltoFilaCompacta)
 	}
 	if AltoEsqueleto != AltoFilaConversacion() {
 		t.Errorf("el esqueleto mide %v y la fila %v: el layout salta al llegar los datos", AltoEsqueleto, AltoFilaConversacion())
@@ -878,7 +919,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 		`<Skeleton height="12px" width="([0-9.]+)px" />\s*` +
 		`</div>\s*` +
 		`<Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />\s*` +
-		`<Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />`).FindStringSubmatch(fuente)
+		`\{compacta \? null : <Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />\}`).FindStringSubmatch(fuente)
 	if barras == nil {
 		t.Fatal("MessageList.tsx ya no pinta la meta en la línea del remitente del esqueleto: hay que rehacer el espejo")
 	}
@@ -891,7 +932,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 	}
 	l1p, meta, l2p, l3p := num(barras[1])/100, num(barras[2]), num(barras[3])/100, num(barras[4])/100
 
-	e := nuevoEsqueleto("Cargando conversaciones…")
+	e := nuevoEsqueleto("Cargando conversaciones…", false)
 	const ancho float32 = 600
 	e.Resize(fyne.NewSize(ancho, FilasEsqueleto*AltoEsqueleto))
 	if e.MinSize().Height != FilasEsqueleto*AltoEsqueleto {

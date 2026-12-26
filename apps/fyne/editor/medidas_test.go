@@ -221,8 +221,9 @@ func TestLasPestanasSeColocanDondeElDom(t *testing.T) {
 	}
 	r := c.CreateRenderer()
 	r.Layout(fyne.NewSize(1280, AltoCinta()))
-	// La pestaña va dentro de su fila deslizante, que empieza tras «Archivo».
-	if x := c.tira.Position().X + c.tiras[0].Position().X; x < 81.20313-1.4 || x > 81.20313+1.4 {
+	// La pestaña va dentro de su fila deslizante, que empieza tras «Archivo» (con su
+	// aviso de que sigue, ui.ConFundidos, que la lleva dentro desde su origen).
+	if x := c.avisoTira.Position().X + c.tira.Position().X + c.tiras[0].Position().X; x < 81.20313-1.4 || x > 81.20313+1.4 {
 		t.Errorf("la primera pestaña empieza en x=%v y en el DOM en 81,20313", x)
 	}
 	// Anchos leídos de Archivo-1280; px-3, text-sm y el peso de cada pestaña.

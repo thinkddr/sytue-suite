@@ -20,7 +20,7 @@ import (
 // Figtree, sin cabecera— no hay botón ni desplazador y el alto es 22 menos.
 func TestElBloqueDeCodigoLlevaCabeceraYCopiar(t *testing.T) {
 	codigo := "fmt.Println(\"una línea bastante larga que no cabe en el ancho del mensaje\")\nreturn"
-	m := maquetadorDe("antes\n```go\n"+codigo+"\n```", "", nil, 300)
+	m := maquetadorDe("antes\n```go\n"+codigo+"\n```", "", nil, nil, 300)
 	if len(m.codigos) != 1 || m.codigos[0].lenguaje != "go" || m.codigos[0].alto != AltoBloqueCodigo(codigo) {
 		t.Fatalf("el bloque se maqueta %+v", m.codigos)
 	}

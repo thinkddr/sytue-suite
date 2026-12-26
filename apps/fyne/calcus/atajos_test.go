@@ -181,11 +181,19 @@ func TestLaHojaDeAtajosEsLaDeLaWeb(t *testing.T) {
 	if !slices.Equal(titulos, []string{"Moverse", "Seleccionar", "Editar"}) {
 		t.Errorf("grupos %v", titulos)
 	}
-	if filas != 31 {
-		t.Errorf("la hoja tiene %d filas y la de la web 31", filas)
+	if filas != 32 {
+		t.Errorf("la hoja tiene %d filas y la de la web 32", filas)
 	}
-	for _, k := range []string{"Mayús+Espacio", "Ctrl+Mayús+V", "Ctrl+D", "Ctrl+;", "Supr", "Mayús+Tab", "Mayús+F10", "Alt+=", "Ctrl+Mayús+5"} {
-		if !slices.Contains(teclas, k) {
+	tr := func(k string) string { return c.t(k, nil) }
+	for combinacion, enLinux := range map[string]string{
+		"Shift+{space}": "Mayús+Espacio", "Ctrl+Shift+V": "Ctrl+Mayús+V", "Ctrl+D": "Ctrl+D", "Ctrl+;": "Ctrl+;",
+		"{delete}": "Supr", "Shift+{tab}": "Mayús+Tab", "Shift+F10": "Mayús+F10", "Alt+=": "Alt+=", "Control+Shift+5": "Ctrl+Mayús+5",
+	} {
+		if got := teclaDeHojaPara("linux", combinacion, tr); got != enLinux {
+			t.Errorf("%s se escribe %q; quiero %q", combinacion, got, enLinux)
+		}
+		// En la hoja sale como la escribe el sistema en el que corre: «⌘D» en un Mac.
+		if k := teclaDeHoja(combinacion, tr); !slices.Contains(teclas, k) {
 			t.Errorf("falta la tecla %q en %v", k, teclas)
 		}
 	}

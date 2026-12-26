@@ -23,7 +23,20 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 )
+
+// MotivoDrive es la clave del texto que dice por qué no abrió el Drive de la bóveda, con
+// las dos frases de la web para lo que la persona puede arreglar; "" si no se sabe.
+func MotivoDrive(err error) string {
+	switch {
+	case errors.Is(err, guardardrive.ErrBovedaSinClave):
+		return "drive.vaultSignIn"
+	case errors.Is(err, guardardrive.ErrBovedaPendiente):
+		return "drive.vaultPending"
+	}
+	return cifrado.MotivoDriveDePaso(err)
+}
 
 // Cifrado adds Rooms peers and calls to the shared native verification panel.
 type Cifrado struct {

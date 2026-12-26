@@ -68,28 +68,6 @@ func prec15(x float64) float64 {
 	return n
 }
 
-// jsToFixed es `x.toFixed(d)` para 0 ≤ d ≤ 100: redondea la mitad HACIA ARRIBA en
-// magnitud sobre la expansión decimal exacta, donde strconv redondea al par. Solo
-// difieren en un empate exacto (0.5, 2.5, 0.125…), y solo entonces se paga la exacta.
-func jsToFixed(x float64, d int) string {
-	if math.IsNaN(x) {
-		return "NaN"
-	}
-	if math.Abs(x) >= 1e21 {
-		return jsNumero(x)
-	}
-	abs := math.Abs(x)
-	s := strconv.FormatFloat(abs, 'f', d, 64)
-	// Un empate real es x·10^d = k+½, exacto en float64: el producto lo delata siempre.
-	if y := abs * math.Pow(10, float64(d)); y-math.Floor(y) == 0.5 {
-		s = mitadArriba(new(big.Float).SetPrec(2200).SetFloat64(abs).Text('f', 1080), d)
-	}
-	if x < 0 {
-		return "-" + s // también «-0.00» para -0.001; solo el -0 sale sin signo
-	}
-	return s
-}
-
 var (
 	reJSDecimal = regexp.MustCompile(`^[+-]?(Infinity|\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)$`)
 	reJSEntero  = regexp.MustCompile(`^0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)$`)
@@ -199,27 +177,3 @@ func esEntero(x float64) bool { return !math.IsInf(x, 0) && x == math.Trunc(x) }
 
 // esFinito es Number.isFinite.
 func esFinito(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
-
-// mitadArriba recorta una expansión decimal exacta a d cifras redondeando la mitad
-// hacia arriba.
-func mitadArriba(exacto string, d int) string {
-	entero, frac, _ := strings.Cut(exacto, ".")
-	frac += strings.Repeat("0", d+1)
-	digitos := []byte(entero + frac[:d])
-	if frac[d] >= '5' {
-		i := len(digitos) - 1
-		for ; i >= 0 && digitos[i] == '9'; i-- {
-			digitos[i] = '0'
-		}
-		if i < 0 {
-			digitos = append([]byte{'1'}, digitos...)
-		} else {
-			digitos[i]++
-		}
-	}
-	corte := len(digitos) - d
-	if d == 0 {
-		return string(digitos)
-	}
-	return string(digitos[:corte]) + "." + string(digitos[corte:])
-}

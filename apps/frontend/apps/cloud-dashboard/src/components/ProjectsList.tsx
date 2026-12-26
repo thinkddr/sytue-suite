@@ -23,34 +23,11 @@ import type { Project } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
-import { FRAMEWORK_NAME } from '../lib/nuevo-proyecto.js';
+import { frameworkLabel } from '../lib/nuevo-proyecto.js';
+import { nombreDeServicio } from '../lib/servicios.js';
 import DemoBanner from './DemoBanner.js';
 import { contiene } from '@sytue/i18n';
 import { ordenarProyectos, type OrdenProyectos } from '../lib/proyectos.js';
-
-/** Nombres propios de framework; solo «estático» es una palabra que se traduce. */
-function frameworkLabel(t: T, fw: string): string {
-  return fw === 'static' ? t('framework.static') : (FRAMEWORK_NAME[fw] ?? fw);
-}
-
-function serviceLabel(t: T, kind: string): string {
-  switch (kind) {
-    case 'postgres':
-      return t('service.postgres');
-    case 'storage':
-      return t('service.storage');
-    case 'cache':
-      return t('service.cache');
-    case 'functions':
-      return t('service.functions');
-    case 'cron':
-      return t('service.cron');
-    case 'auth':
-      return t('service.auth');
-    default:
-      return kind;
-  }
-}
 
 /** Onboarding guiado (U1): qué ocurre al conectar un repositorio, en lenguaje llano. */
 function onboardingSteps(t: T): Array<{ title: string; detail: string }> {
@@ -251,7 +228,7 @@ function ProjectsInner({ projects: initial, live: initialLive, locale, error }: 
                       <Badge tone="neutral">{p.region}</Badge>
                       {p.services.map((s) => (
                         <Badge key={s} tone="accent">
-                          {serviceLabel(t, s)}
+                          {nombreDeServicio(t, s)}
                         </Badge>
                       ))}
                     </div>

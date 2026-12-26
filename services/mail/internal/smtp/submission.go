@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/mail/internal/delivery"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
+	"git.sytue.eu/sytue/one/services/mail/internal/store"
 )
 
 // submissionBackend es el backend del MSA (587/465): clientes AUTENTICADOS
@@ -74,15 +75,52 @@ func (s *submissionSession) Auth(mech string) (sasl.Server, error) {
 			}
 			return gosmtp.ErrAuthFailed
 		}
+		if err := s.puedeEnviar(id.Subject, id.Tenant); err != nil {
+			return err // la contraseña vale: no cuenta como fallo de autenticación
+		}
 		s.authenticated = true
 		s.subject, s.tenant, s.address, s.locale = id.Subject, id.Tenant, strings.ToLower(id.Address), id.Locale
 		return nil
 	}), nil
 }
 
+// errEnLaBoveda es permanente: con el correo cifrado de extremo a extremo, enviar por SMTP
+// guardaría la copia sin cifrar en el buzón antiguo, que además ya no se escribe.
+func errEnLaBoveda() error {
+	return &gosmtp.SMTPError{
+		Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1},
+		Message: "This mailbox is end-to-end encrypted and cannot send over SMTP. Send from Sytue Mail.",
+	}
+}
+
+// puedeEnviar se niega si el correo de la persona ya está en su bóveda, o a medio pasar.
+// Si no se puede saber, un fallo temporal.
+func (s *submissionSession) puedeEnviar(subject, tenant string) error {
+	if s.d.Buzones == nil {
+		return nil // los guardianes de la base no dejan escribir igual
+	}
+	ctx := context.Background()
+	if t, err := tenancy.New(tenant); err == nil {
+		ctx = tenancy.Into(ctx, t)
+	}
+	estado, err := s.d.Buzones.PrivateStorageState(ctx, subject)
+	if err != nil {
+		s.d.Logger.Warn("submission: no se pudo leer el estado del buzón", "error", err)
+		return &gosmtp.SMTPError{Code: 454, EnhancedCode: gosmtp.EnhancedCode{4, 7, 0}, Message: "Mailbox temporarily unavailable, try again later"}
+	}
+	if estado.Mode != "legacy" {
+		return errEnLaBoveda()
+	}
+	return nil
+}
+
 func (s *submissionSession) Mail(from string, _ *gosmtp.MailOptions) error {
 	if !s.authenticated {
 		return &gosmtp.SMTPError{Code: 530, EnhancedCode: gosmtp.EnhancedCode{5, 7, 0}, Message: "Authentication required"}
+	}
+	// Otra vez, por si pasó a la bóveda con la sesión abierta.
+	if err := s.puedeEnviar(s.subject, s.tenant); err != nil {
+		return err
 	}
 	addr, err := domain.ParseAddress(from)
 	if err != nil {
@@ -132,6 +170,10 @@ func (s *submissionSession) Data(r io.Reader) error {
 		case errors.Is(err, domain.ErrFromNoAutorizado):
 			// Permanente: reintentar el mismo mensaje no cambia de quién dice ser.
 			return &gosmtp.SMTPError{Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1}, Message: "From header must be exactly one address of the authenticated account"}
+		case errors.Is(store.PrivateStorageError(err), store.ErrPrivateStorageFrozen):
+			// Pasó a la bóveda entre MAIL y DATA: antes era un 451, y el cliente lo
+			// reintentaba para siempre.
+			return errEnLaBoveda()
 		default:
 			s.d.Logger.Error("submission: encolar fallido", "error", err)
 			return &gosmtp.SMTPError{Code: 451, Message: "Could not queue message"}

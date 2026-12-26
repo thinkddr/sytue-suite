@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -132,13 +133,17 @@ const (
 	separacionLista float32 = 1 * 0.25 * tema.Rem
 )
 
-// AltoSugerencia es una fila: una línea si solo hay correo y dos con nombre.
+// AltoSugerencia es una fila: una línea si solo hay correo y dos con nombre; con el dedo,
+// al menos 44.
 func AltoSugerencia(s Sugerencia) float32 {
-	lineas := float32(1)
+	return ui.SueloTactil(2*margenYSugeren + altoTextoSugerencia(s))
+}
+
+func altoTextoSugerencia(s Sugerencia) float32 {
 	if s.Nombre != "" {
-		lineas = 2
+		return 2 * tema.TextoSM.Linea
 	}
-	return 2*margenYSugeren + lineas*tema.TextoSM.Linea
+	return tema.TextoSM.Linea
 }
 
 // PonerSugerencias enseña la lista, o la quita si viene vacía. Lo que llegue con el
@@ -186,7 +191,7 @@ func (c *CampoDirecciones) mostrarSugerencias() {
 	}
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioLG)
 	lista := container.NewVScroll(container.New(ui.Margen{Arr: margenYLista, Abj: margenYLista}, container.New(ui.Columna{}, filas...)))
-	panel := container.New(&enCaja{caja: caja}, append(caja.Objetos(), lista)...)
+	panel := ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista)
 	sombra := ui.NuevaSombra(tema.SombraMD, tema.RadioLG)
 	c.panel = container.New(&conSombra{s: sombra, v: v, alto: min(alto, maxAltoLista) + 2*tema.Borde}, sombra.Objeto(), panel)
 	c.AlSugerir(c.panel)
@@ -289,6 +294,8 @@ type filaSugerencia struct {
 var (
 	_ desktop.Mouseable = (*filaSugerencia)(nil)
 	_ desktop.Hoverable = (*filaSugerencia)(nil)
+	_ fyne.Tappable     = (*filaSugerencia)(nil)
+	_ mobile.Touchable  = (*filaSugerencia)(nil)
 )
 
 func nuevaFilaSugerencia(c *CampoDirecciones, i int, s Sugerencia, v tema.Variante) *filaSugerencia {
@@ -301,13 +308,27 @@ func nuevaFilaSugerencia(c *CampoDirecciones, i int, s Sugerencia, v tema.Varian
 // ANTES de que el campo pierda el foco y cierre lo escrito como ficha suelta. El foco
 // vuelve al campo en cuanto el clic termina.
 func (f *filaSugerencia) MouseDown(*desktop.MouseEvent) {
-	c := f.c
-	c.elegir(f.s)
-	fyne.Do(func() {
-		if l := fyne.CurrentApp().Driver().CanvasForObject(c); l != nil {
-			l.Focus(c.editor)
-		}
-	})
+	f.c.elegir(f.s)
+	fyne.Do(f.c.recuperarFoco)
+}
+
+// TouchDown y Tapped son lo mismo con el dedo, donde no hay MouseDown. Fyne le quita el
+// foco al campo en cuanto se toca fuera de él, y con el foco se iba la lista: la pulsación
+// no elegía nada y dejaba «gra» como ficha. Se elige al levantar, para poder deslizarla.
+func (f *filaSugerencia) TouchDown(*mobile.TouchEvent) {
+	f.c.tocandoLista = true
+	f.c.senalar(f.i)
+}
+func (f *filaSugerencia) TouchUp(*mobile.TouchEvent) { f.c.tocandoLista = false }
+func (f *filaSugerencia) TouchCancel(*mobile.TouchEvent) {
+	f.c.tocandoLista = false
+	f.c.senalar(-1)
+}
+
+func (f *filaSugerencia) Tapped(*fyne.PointEvent) {
+	if f.c.SugerenciasAbiertas() { // con el ratón ya la eligió MouseDown
+		f.c.elegir(f.s)
+	}
 }
 
 func (f *filaSugerencia) MouseUp(*desktop.MouseEvent)    {}
@@ -350,11 +371,12 @@ func (r *filaSugerenciaRenderer) Destroy() {}
 func (r *filaSugerenciaRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	cabe := max(t.Width-2*margenXSugeren, 0)
+	y := (t.Height - altoTextoSugerencia(r.f.s)) / 2 // `justify-center`
 	ui.Truncar(r.arriba, r.textoArriba, tema.TextoSM, ui.Normal, cabe)
-	ui.ColocarTexto(r.arriba, tema.TextoSM, margenXSugeren, margenYSugeren)
+	ui.ColocarTexto(r.arriba, tema.TextoSM, margenXSugeren, y)
 	if r.abajo != nil {
 		ui.Truncar(r.abajo, r.f.s.Correo, tema.TextoSM, ui.Normal, cabe)
-		ui.ColocarTexto(r.abajo, tema.TextoSM, margenXSugeren, margenYSugeren+tema.TextoSM.Linea)
+		ui.ColocarTexto(r.abajo, tema.TextoSM, margenXSugeren, y+tema.TextoSM.Linea)
 	}
 }
 

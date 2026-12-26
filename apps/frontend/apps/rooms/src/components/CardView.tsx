@@ -66,7 +66,7 @@ function Poll({ card, messageId, onVote, cifrado, t }: Omit<Props, 'locale'>): J
                 disabled={!onVote}
                 aria-pressed={mine}
                 onClick={() => onVote?.(messageId, value, !mine)}
-                class={`sytue-focus-ring border-border hover:bg-bg-subtle relative w-full overflow-hidden rounded-md border px-2.5 py-1.5 text-left transition-colors duration-150 disabled:opacity-70 ${
+                class={`sytue-focus-ring border-border hover:bg-bg-subtle relative w-full overflow-hidden rounded-md border px-2.5 py-1.5 text-left transition-colors duration-150 disabled:opacity-70 pointer-coarse:min-h-[max(44px,2.75rem)] ${
                   mine ? 'border-border-strong' : ''
                 }`}
               >
@@ -115,7 +115,7 @@ function Task({ card, messageId, onVote, cifrado, locale, t }: Props): JSX.Eleme
         aria-checked={done}
         disabled={!onVote}
         onClick={() => onVote?.(messageId, 'done', !mine)}
-        class="sytue-focus-ring border-border hover:bg-bg-subtle rounded-control flex items-center gap-2 border px-2.5 py-1.5 transition-colors duration-150 disabled:opacity-70"
+        class="sytue-focus-ring border-border hover:bg-bg-subtle rounded-control flex items-center gap-2 border px-2.5 py-1.5 transition-colors duration-150 disabled:opacity-70 pointer-coarse:min-h-[max(44px,2.75rem)]"
       >
         <Icon
           name={done ? 'check' : 'square'}

@@ -43,6 +43,8 @@ export interface DirectoryUser {
   email: string;
   fullName: string;
   enabled: boolean;
+  /** Inhabilitada solo en esta organización, por su directorio (SCIM); fuera sigue activa. */
+  suspendedHere?: boolean;
   emailVerified: boolean;
   /** Roles de la suite (Sytue ID). */
   roles: SytueRole[];
@@ -405,8 +407,13 @@ export interface SamlSp {
   name: string;
   entityId: string;
   acsUrl: string;
+  /** Certificado público de la app; '' = ninguno. */
+  certPem: string;
   nameIdFormat: string;
+  /** Nombre con el que viaja cada dato; ausente = el nuestro. */
+  attrs: Partial<Record<'email' | 'name' | 'groups', string>>;
   idpInitiated: boolean;
+  relayState: string;
   enabled: boolean;
   /** false = le falta algún dato obligatorio y no puede federar todavía. */
   configured: boolean;

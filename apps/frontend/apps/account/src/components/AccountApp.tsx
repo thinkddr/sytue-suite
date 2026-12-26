@@ -14,6 +14,7 @@ import { AppShell, SettingsShell, type SettingsIndexEntry } from '@sytue/ui';
 import { esCuentaPersonal, type SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
+import { ajustesDe } from '../lib/ajustes.js';
 import { getAccessToken } from '@sytue/auth/client';
 import PerfilCard from './PerfilCard.js';
 import SesionesCard from './SesionesCard.js';
@@ -22,6 +23,8 @@ import SeguridadCard from './SeguridadCard.js';
 import RecuperacionCard from './RecuperacionCard.js';
 import AppPasswordsCard from './AppPasswordsCard.js';
 import PlanCard from './PlanCard.js';
+import AlmacenamientoCard from './AlmacenamientoCard.js';
+import OrganizacionesCard from './OrganizacionesCard.js';
 import BorrarCuentaCard from './BorrarCuentaCard.js';
 import RubricaCard from './RubricaCard.js';
 import RevisionSeguridad from './RevisionSeguridad.js';
@@ -33,9 +36,11 @@ import ActividadCard from './ActividadCard.js';
  * (`revisionDeCuenta` de `@sytue/shell`), los avisos de Sytue ID y Sytue Mail; no se
  * renombran. Los alias son anclas que ya circulan con otro nombre: `#app-passwords`
  * (Sytue Mail, web y escritorio) y `#claves` (Sytue ID tras dar de alta una llave).
+ *
+ * Cada una lleva los ajustes que tiene dentro, para el buscador del índice.
  */
 export function indiceDeCuenta(t: T, personal: boolean): SettingsIndexEntry[] {
-  return [
+  const secciones: SettingsIndexEntry[] = [
     { id: 'perfil', rotulo: t('profile.title') },
     { id: 'seguridad', rotulo: t('security.title'), alias: ['claves'] },
     { id: 'recuperacion', rotulo: t('recovery.title') },
@@ -44,9 +49,13 @@ export function indiceDeCuenta(t: T, personal: boolean): SettingsIndexEntry[] {
     { id: 'actividad', rotulo: t('activity.title') },
     { id: 'contrasenas-app', rotulo: t('app_passwords.title'), alias: ['app-passwords'] },
     { id: 'firma', rotulo: t('signature.title') },
-    ...(personal ? [{ id: 'plan', rotulo: t('plan.title') }] : []),
+    { id: 'organizaciones', rotulo: t('orgs.title') },
+    personal
+      ? { id: 'plan', rotulo: t('plan.title') }
+      : { id: 'almacenamiento', rotulo: t('storage.title') },
     { id: 'borrar', rotulo: t('delete.title') },
   ];
+  return secciones.map((s) => ({ ...s, ajustes: ajustesDe(t, s.id) }));
 }
 
 interface Props {
@@ -105,6 +114,11 @@ export function AccountApp({
           title={t('app.title')}
           description={t('app.lead')}
           indice={indice}
+          buscador={{
+            rotulo: t('search.label'),
+            vacio: t('search.empty'),
+            resultados: (count) => t('search.results', { count }),
+          }}
           seccionInicial={mfaRequired ? 'seguridad' : undefined}
         >
           <RevisionSeguridad t={t} />
@@ -116,12 +130,17 @@ export function AccountApp({
           {/* Detrás de sesiones y dispositivos: es lo que se mira cuando algo de
               ahí arriba no cuadra, y lleva de vuelta a ellos. */}
           <ActividadCard t={t} locale={locale} />
-          <AppPasswordsCard t={t} locale={locale} />
+          <AppPasswordsCard t={t} locale={locale} email={email} />
           <RubricaCard t={t} locale={locale} />
+          <OrganizacionesCard t={t} />
           {/* El plan, solo en cuentas personales: es lo único comercial que una
               persona sola tiene que poder ver y tocar. Una organización factura por
-              asientos desde Sytue Admin y aquí no pinta nada. */}
-          {personal ? <PlanCard t={t} locale={locale} /> : null}
+              asientos desde Sytue Admin: aquí se ve cuánto espacio queda y nada más. */}
+          {personal ? (
+            <PlanCard t={t} locale={locale} />
+          ) : (
+            <AlmacenamientoCard t={t} locale={locale} />
+          )}
           <BorrarCuentaCard t={t} idBaseUrl={idBaseUrl} />
         </SettingsShell>
       </AppShell>

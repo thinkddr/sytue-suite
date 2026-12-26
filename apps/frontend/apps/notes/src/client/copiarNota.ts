@@ -11,6 +11,7 @@
  * de una nota cifrada no sale nada que no estuviera ya en pantalla.
  */
 import { cargarHtml, htmlATexto } from './html.js';
+import { htmlAMarkdown } from './a-markdown.js';
 
 /** El texto que se copia: el título (si lo hay), una línea en blanco y el cuerpo. */
 export function unirTitulo(titulo: string, cuerpo: string): string {
@@ -25,4 +26,11 @@ export function unirTitulo(titulo: string, cuerpo: string): string {
 export async function textoParaCopiar(titulo: string, html: string): Promise<string> {
   await cargarHtml();
   return unirTitulo(titulo, htmlATexto(html));
+}
+
+/** La nota como Markdown: el título, en su encabezado, y el cuerpo (a-markdown.ts). */
+export async function markdownParaCopiar(titulo: string, html: string): Promise<string> {
+  await cargarHtml();
+  const nombre = titulo.trim();
+  return unirTitulo(nombre && `# ${nombre}`, htmlAMarkdown(html));
 }

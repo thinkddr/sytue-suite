@@ -133,6 +133,17 @@ func (f Flujo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(ancho, alto)
 }
 
+// AltoCon es el alto ya partido a ese ancho, que es lo que preguntan una pila o una
+// FilaAuto a lo que llevan dentro (AltoA): con el mínimo, el de una línea, lo que iba
+// detrás se montaba en la segunda. Sin ancho no hay reparto que contar.
+func (f Flujo) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	if ancho <= 0 {
+		return f.MinSize(objs).Height
+	}
+	_, _, h := f.Colocar(objs, ancho)
+	return h
+}
+
 // Layout coloca a los hijos con el reparto de Colocar. En cada línea van centrados en
 // vertical sobre su propio alto (`items-center`).
 func (f Flujo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -159,6 +170,5 @@ func AltoFlujo(c *fyne.Container, ancho float32) float32 {
 	if !es {
 		return c.MinSize().Height
 	}
-	_, _, h := f.Colocar(c.Objects, ancho)
-	return h
+	return f.AltoCon(c.Objects, ancho)
 }

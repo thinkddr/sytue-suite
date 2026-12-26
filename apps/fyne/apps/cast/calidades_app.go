@@ -4,7 +4,6 @@
 package cast
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -64,20 +63,18 @@ func tarjetaCalidades(v Vista, d TarjetaCalidades) fyne.CanvasObject {
 func (a *App) preparar(rutas []string) {
 	for _, ruta := range rutas {
 		a.sub.siguiente++
-		p := Preparado{Clave: a.sub.siguiente, Ruta: ruta, Nombre: filepath.Base(ruta)}
-		if fi, err := os.Stat(ruta); err == nil {
-			p.Tamano = fi.Size()
-		}
+		p := Preparado{Clave: a.sub.siguiente, Ruta: ruta, Nombre: filepath.Base(ruta), Tamano: a.pesa(ruta)}
 		a.sub.preparados = append(a.sub.preparados, p)
 		if a.cli == nil {
 			continue
 		}
-		gen, clave, tam := a.gen, p.Clave, p.Tamano
+		clave, tam := p.Clave, p.Tamano
 		a.lanzar(func() {
 			c, fin := ctx()
 			defer fin()
 			e, err := a.cli.Estimate(c, tam, 0, 0, 0)
-			a.hilo(gen, func() { a.estimado(clave, e, err) })
+			// También desde otra pantalla: sin su estimación no se podría empezar a subir.
+			a.enLaInterfaz(func() { a.estimado(clave, e, err) })
 		})
 	}
 }

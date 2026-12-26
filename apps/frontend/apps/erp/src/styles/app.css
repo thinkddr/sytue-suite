@@ -68,8 +68,10 @@
   margin-block-end: 1.5rem;
 }
 .erp-tpv-heading h1 {
+  margin-block-start: 0.25rem;
   font-size: clamp(1.7rem, 2.5vw, 2.4rem);
   font-weight: 600;
+  line-height: 1.25;
   letter-spacing: -0.025em;
 }
 .erp-tpv-layout {
@@ -261,6 +263,9 @@
 .erp-tpv-product-count {
   display: grid;
   place-items: center;
+  /* A la derecha también cuando salta de línea: el «+» de una tesela y el de la de al lado
+     caían en lados distintos según lo largo del precio. */
+  margin-inline-start: auto;
   width: 2.5rem;
   height: 2.5rem;
   border-radius: var(--radius-sm);
@@ -453,6 +458,12 @@
   .erp-tpv-receipt {
     max-width: 40rem;
     width: 100%;
+  }
+  /* Debajo del catálogo ya corre la página: con su tope, la cesta enseñaba dos líneas y
+     atrapaba el dedo. */
+  .erp-tpv-lines {
+    max-height: none;
+    overflow: visible;
   }
   .erp-tpv-mobile-ticket {
     position: fixed;

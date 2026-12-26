@@ -15,7 +15,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
-	"github.com/zalando/go-keyring"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -81,10 +80,10 @@ func telefonoBloqueado(t *testing.T, e *EscenaDePrueba) (desbloquear func()) {
 			t.Fatal(err)
 		}
 	}
-	keyring.MockInitWithError(errors.New("errSecInteractionNotAllowed"))
+	llavero.empezar(errors.New("errSecInteractionNotAllowed"))
 	e.Bloquear(true)
 	return func() {
-		keyring.MockInit()
+		llavero.empezar(nil)
 		e.Bloquear(false)
 	}
 }
@@ -283,7 +282,7 @@ func telefonoIlegible(t *testing.T, e *EscenaDePrueba, sinEpoca bool) (desbloque
 			t.Fatal(err)
 		}
 	}
-	keyring.MockInitWithError(errors.New("errSecInteractionNotAllowed"))
+	llavero.empezar(errors.New("errSecInteractionNotAllowed"))
 	antes := cargarAlmacen
 	cargarAlmacen = func(*auth.AlmacenSesion) (auth.Tokens, error) {
 		return auth.Tokens{}, errors.New("errSecInteractionNotAllowed")
@@ -300,7 +299,7 @@ func telefonoIlegible(t *testing.T, e *EscenaDePrueba, sinEpoca bool) (desbloque
 				t.Fatal(err)
 			}
 		}
-		keyring.MockInit()
+		llavero.empezar(nil)
 		e.Bloquear(false)
 	}
 }

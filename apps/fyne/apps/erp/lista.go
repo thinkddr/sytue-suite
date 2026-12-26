@@ -71,10 +71,6 @@ const (
 // `min-h-[24px]` que la web le puso en el PR #841: 24.
 var AltoPildora = max(tema.TextoXS.Linea+2*PildoraPY, ui.LadoIconoSM)
 
-// AltoBuscador es 28,25: `py-1.5` sobre la caja de `text-sm`, con el borde por dentro.
-// Medido.
-var AltoBuscador = CampoBuscadorLista.Alto()
-
 // AltoCabeceraLista es la cabecera en UNA fila: la pieza más alta (el grupo de vista,
 // 29,5), el `pb-3` y el filete. Era 39,75 en producción el 22-09, con los botones de
 // vista a 21 de alto antes del PR #841.
@@ -93,6 +89,10 @@ type Lista struct {
 	Modelo Modelo
 	// Pagina es lo que contestó el servicio.
 	Pagina Pagina
+	// Afuera es el desplazador de la página, que se lleva lo vertical de una tabla que se
+	// desplaza de lado; lado, esa tabla.
+	Afuera func() Desplazador
+	lado   *desplazaLado
 	// Fase es en cuál de los seis estados está.
 	Fase Fase
 	// Aviso es lo que dijo el servicio cuando falló. Se pinta en la banda roja de
@@ -104,6 +104,8 @@ type Lista struct {
 	Estado   string
 	Papelera bool
 	Orden    Orden
+	// Filtro acota por UN campo del modelo, por igualdad (`lib/vistas.ts`).
+	Filtro FiltroCampo
 
 	// SoloLectura es no tener escritura en el módulo: sin «Nuevo» ni acciones.
 	SoloLectura bool
@@ -114,6 +116,9 @@ type Lista struct {
 	// Total es el recuento del servidor (`/estadisticas`). Negativo: no se sabe, y
 	// entonces se cuenta lo que hay a la vista, como hace la web.
 	Total int
+	// Todos es ese recuento sin acotar por el estado, el de la píldora «Todos». Negativo:
+	// no se sabe.
+	Todos int
 	// SumaDinero es el acumulado del servidor, en céntimos. Cero: no se enseña.
 	SumaDinero int64
 	// PorEstado es el recuento por estado, para los números de las píldoras.
@@ -124,8 +129,14 @@ type Lista struct {
 	Ocupado float32
 	// Marcadas son las filas elegidas para las acciones en lote, por id.
 	Marcadas map[string]bool
-	// Tarjetas es la vista de tarjetas en lugar de la tabla (`vistaModo`).
-	Tarjetas bool
+	// Modo es la forma de la lista: tabla, tarjetas, tablero o calendario (`vistaModo`). Se
+	// lee con `modo()`, que cae en la tabla si el modelo no tiene esa.
+	Modo ModoLista
+	// Columnas son las que ha elegido ver quien mira; vacío, las del modelo.
+	Columnas []string
+	// Tablero y Calendario son las otras dos formas, con lo suyo ya pedido.
+	Tablero    *TableroEtapas
+	Calendario *CalendarioLista
 	// EnLote es el `ejecutandoLote`: una acción en lote en curso.
 	EnLote bool
 
@@ -155,8 +166,13 @@ type Lista struct {
 	// AlLote aplica «estado» (con su estado), «borrar» o —en la papelera— «restaurar» a
 	// las marcadas.
 	AlLote func(accion, estado string)
-	// AlVista cambia entre tabla y tarjetas.
-	AlVista func(tarjetas bool)
+	// AlModo cambia la forma de la lista.
+	AlModo func(ModoLista)
+	// AlFiltro abre «Filtrar por un campo» y AlQuitarFiltro quita el puesto; AlVistas y
+	// AlColumnas abren las suyas. Nil, no se ofrecen: sin dónde guardarlas no hay vistas.
+	AlFiltro, AlQuitarFiltro, AlVistas, AlColumnas func()
+	// AlRecordar abre el recordatorio de pago de las marcadas; nil, no se ofrece.
+	AlRecordar func()
 	// AlExportar baja el CSV: de la lista filtrada, o de `ids` si los hay.
 	AlExportar func(ids []string)
 
@@ -177,7 +193,7 @@ type Orden struct {
 
 // NuevaLista crea la pantalla en su estado inicial: cargando.
 func NuevaLista(tr *i18n.Translator) *Lista {
-	l := &Lista{tr: tr, loc: tr.Locale(), Total: -1, Marcadas: map[string]bool{}}
+	l := &Lista{tr: tr, loc: tr.Locale(), Total: -1, Todos: -1, Marcadas: map[string]bool{}}
 	l.buscador = ui.NuevaEntrada(l.t("list.searchPlaceholder")).ConPropia(CampoBuscadorLista)
 	// Con la lupa y Escape que vacía, como el buscador común de la suite (`ui.NuevoBuscador`);
 	// el campo es el suyo, más bajo, por la cabecera de la lista.
@@ -204,7 +220,11 @@ func (l *Lista) clave() string {
 	if l.Papelera {
 		papelera = "p"
 	}
-	return strings.Join([]string{l.Modelo.Clave, l.Busqueda, l.Estado, orden, papelera}, "|")
+	filtro := ""
+	if l.Filtro.Campo != "" {
+		filtro = l.Filtro.Campo + "=" + l.Filtro.Valor
+	}
+	return strings.Join([]string{l.Modelo.Clave, l.Busqueda, l.Estado, orden, papelera, filtro}, "|")
 }
 
 // claveDeModelo es el modelo de una clave de `Lista.clave`.
@@ -225,7 +245,18 @@ func (l *Lista) limpiarBuscador() {
 func (l *Lista) enfocarBuscador(c fyne.Canvas) { c.Focus(l.buscador) }
 
 // filtrada dice si hay algo que «Restablecer vista» pueda quitar.
-func (l *Lista) filtrada() bool { return l.Estado != "" || l.Busqueda != "" || l.Papelera }
+func (l *Lista) filtrada() bool {
+	return l.Estado != "" || l.Busqueda != "" || l.Papelera || l.Filtro.Campo != ""
+}
+
+// acota es QUÉ filas son las de esta lista y en qué orden: lo mismo se le pide para la
+// lista, para su recuento y para su CSV, y así los tres hablan de las mismas.
+func (l *Lista) acota() api.ERPFiltro {
+	return api.ERPFiltro{
+		Q: l.Busqueda, Estado: l.Estado, Orden: l.Orden.Campo, Asc: l.Orden.Asc,
+		Campo: l.Filtro.Campo, Valor: l.Filtro.Valor,
+	}
+}
 
 // importe es el de la insignia azul de la cabecera: el acumulado del servidor si lo
 // dio, y si no la suma de lo que hay a la vista en la primera columna de dinero de la
@@ -326,8 +357,8 @@ func (l *Lista) Objeto(v tema.Variante) fyne.CanvasObject {
 	ancho := l.anchoUtil()
 	p := &pagina{}
 	hijos := []fyne.CanvasObject{canvas.NewRectangle(color.NRGBA{})}
-	if a := l.bandaAviso(v); a != nil {
-		p.banda = a
+	if a, alto := l.bandaAviso(v); a != nil {
+		p.banda, p.altoBanda = a, alto
 		hijos = append(hijos, a)
 	}
 	cab, altoCab := l.cabecera(v, ancho)
@@ -383,25 +414,20 @@ func (c *conAsistente) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // Va SOBRE el cuerpo y no en su lugar: es lo que hace la web, y es correcto —con la
 // lista ya pintada, un fallo al refrescar no debería borrar lo que sigue siendo cierto
 // hasta hace un momento—. Con nil, no hay nada que avisar.
-func (l *Lista) bandaAviso(v tema.Variante) fyne.CanvasObject {
+func (l *Lista) bandaAviso(v tema.Variante) (fyne.CanvasObject, float32) {
 	texto := l.Aviso
 	if texto == "" {
 		if l.Fase == Prohibida {
 			// Sin banda: el estado vacío de debajo ya lo dice, y la banda repetía el
 			// respaldo en inglés del servicio (web, PR #840).
-			return nil
+			return nil, 0
 		}
 		texto = textoDeFase(l.Fase, l.tr)
 	}
 	if texto == "" {
-		return nil
+		return nil, 0
 	}
-	b := &banda{
-		caja:     ui.NuevaCaja(tema.Color("danger-bg", v), color.NRGBA{}, tema.RadioMD),
-		texto:    ui.Texto(texto, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)),
-		completo: texto,
-	}
-	return container.New(b, append(b.caja.Objetos(), b.texto)...)
+	return bandaRoja(v, texto, l.anchoMain()-2*MargenLista)
 }
 
 // FaseDeLista es la fase de una lista con el 403 de la web (`esSinPermiso`): solo el
@@ -456,15 +482,9 @@ func (l *Lista) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, flo
 		hijos = append(hijos, c.izq[len(c.izq)-1].obj)
 	}
 
-	c.der = append(c.der, pieza{l.buscador, AnchoBuscador, AltoBuscador, false})
+	c.der = append(c.der, pieza{l.buscador, AnchoBuscador, CampoBuscadorLista.Alto(), false})
 	hijos = append(hijos, l.buscador)
-	if l.haySM() {
-		g := NuevoGrupoVista(l.t("list.viewOptions"), l.t("list.viewTable"), l.t("list.viewCards"), l.Tarjetas,
-			func(tarjetas bool) {
-				if l.AlVista != nil {
-					l.AlVista(tarjetas)
-				}
-			})
+	if g := l.grupoVista(); g != nil {
 		c.der = append(c.der, piezaDe(g, g.MinSize()))
 		hijos = append(hijos, g)
 	}
@@ -553,22 +573,22 @@ const (
 // Tirar lo ya tirado no hacía nada, y el «Deshacer» de su aviso sacaba de la papelera
 // lo que ya estaba en ella (lib/papelera.ts `aplicarLote`).
 func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
-	n := 0
+	var ids []string
 	for _, r := range l.registros() {
 		if l.Marcadas[r.ID] {
-			n++
+			ids = append(ids, r.ID)
 		}
 	}
-	if n == 0 {
+	if len(ids) == 0 {
 		return nil, 0
 	}
 	b := &barraLote{
 		caja:   ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), radioTarjeta()),
-		sombra: ui.NuevaSombra(tema.SombraSM, radioTarjeta()), v: v,
+		sombra: ui.NuevaSombraUtilidad(tema.SombraSM, radioTarjeta()), v: v, // `shadow-sm`, la utilidad
 	}
 	hijos := []fyne.CanvasObject{b.sombra.Objeto()}
 	hijos = append(hijos, b.caja.Objetos()...)
-	cuenta := l.t("list.selectedCount", i18n.Vars{"n": strconv.Itoa(n)})
+	cuenta := l.t("list.selectedCount", i18n.Vars{"n": strconv.Itoa(len(ids))})
 	b.izq = append(b.izq, piezaDe(ui.NuevaInsignia(cuenta, ui.InsigniaInfo), ui.MedidaInsignia(cuenta)))
 	quitar := ui.NuevoBoton(l.t("list.deselect"), l.AlDesmarcar).Con(ui.Fantasma, ui.TallaXS)
 	b.izq = append(b.izq, piezaDe(quitar, quitar.MinSize()))
@@ -590,7 +610,7 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 		// El `<select>` escrito a mano de la web: `bg-surface rounded px-2 py-1 text-xs`
 		// y SIN `border` (la clase `border-border` solo pone el color), con la flecha del
 		// navegador. Medido: 90×22.
-		sel.Propio = selectorPropio(CampoLote, AltoSelectLote)
+		sel.Propio = selectorPropio(CampoLote, ui.SueloTactil(AltoSelectLote))
 		sel.Ancho = AnchoSelectLote(opciones)
 		if l.EnLote {
 			sel.Inerte(true)
@@ -598,17 +618,18 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 		b.der = append(b.der, piezaDe(sel, sel.MinSize()))
 		b.juntos = 2 // rótulo y selector van en su propio `gap-1`
 	}
-	var ids []string
-	for _, r := range l.registros() {
-		if l.Marcadas[r.ID] {
-			ids = append(ids, r.ID)
-		}
-	}
 	exportar := ui.NuevoBoton(l.t("list.exportCsv"), l.exportar(ids)).Con(ui.Secundario, ui.TallaXS)
 	exportar.ConIcono(iconos.Descargar, 12)
 	exportar.MargenIcono = 1 * 0.25 * tema.Rem
 	exportar.Inerte = l.AlExportar == nil
 	b.der = append(b.der, piezaDe(exportar, exportar.MinSize()))
+	if l.AlRecordar != nil && !l.Papelera && !l.SoloLectura && l.reclamables() > 0 {
+		rec := ui.NuevoBoton(l.t("remind.batch"), l.AlRecordar).Con(ui.Secundario, ui.TallaXS)
+		rec.ConIcono(iconos.Campana, 12)
+		rec.MargenIcono = 1 * 0.25 * tema.Rem
+		rec.Inerte = l.EnLote
+		b.der = append(b.der, piezaDe(rec, rec.MinSize()))
+	}
 	accion, rotulo, estilo := "borrar", "list.batchDelete", ui.Fantasma
 	if l.Papelera {
 		accion, rotulo, estilo = "restaurar", "action.restore", ui.Secundario
@@ -620,6 +641,9 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 	}).Con(estilo, ui.TallaXS)
 	borrar.Inerte = l.EnLote
 	b.der = append(b.der, piezaDe(borrar, borrar.MinSize()))
+	if ui.EsTactil() && l.esMovil() {
+		return b.enTira()
+	}
 	for _, p := range append(slices.Clone(b.izq), b.der...) {
 		hijos = append(hijos, p.obj)
 	}
@@ -634,8 +658,12 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 // cuando no cabe (`flex-wrap`), que en móvil es lo normal.
 func (l *Lista) filtros(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
 	f := &filaFiltros{}
-	var hijos []fyne.CanvasObject
-	if len(l.Modelo.Estados) > 0 {
+	piezaPildora := func(p *Pildora) pieza {
+		p.Baja = l.esMovil()
+		return piezaDe(p, MedidaPildora(p))
+	}
+	// El tablero ya enseña todas las etapas, cada una en su columna.
+	if len(l.Modelo.Estados) > 0 && l.modo() != ModoTablero {
 		rot := l.t("list.filterByStatus") + ":"
 		f.piezas = append(f.piezas, pieza{
 			ui.Texto(rot, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
@@ -643,8 +671,8 @@ func (l *Lista) filtros(v tema.Variante, ancho float32) (fyne.CanvasObject, floa
 		})
 
 		todos := l.t("list.all")
-		if l.Total >= 0 {
-			todos = conCuenta(todos, l.Total)
+		if l.Todos >= 0 {
+			todos = conCuenta(todos, l.Todos)
 		}
 		f.piezas = append(f.piezas, piezaPildora(NuevaPildora(todos, l.Estado == "", func() { l.estado("") })))
 		for _, e := range l.Modelo.Estados {
@@ -663,19 +691,17 @@ func (l *Lista) filtros(v tema.Variante, ancho float32) (fyne.CanvasObject, floa
 			l.AlPapelera(!l.Papelera)
 		}
 	})))
+	f.der = l.acotar(ancho)
+	hijos := make([]fyne.CanvasObject, 0, len(f.piezas)+len(f.der))
 	for _, p := range f.piezas {
 		hijos = append(hijos, p.obj)
 	}
-	// «Restablecer vista», pegado a la derecha y solo con algo que quitar.
-	if l.filtrada() && l.AlLimpiar != nil {
-		f.limpiar = ui.NuevoBoton(l.t("action.resetView"), l.AlLimpiar).Con(ui.Fantasma, ui.TallaXS)
-		hijos = append(hijos, f.limpiar)
+	for _, p := range f.der {
+		hijos = append(hijos, p.obj)
 	}
 	f.colocar(ancho)
 	return container.New(f, hijos...), f.alto
 }
-
-func piezaPildora(p *Pildora) pieza { return piezaDe(p, MedidaPildora(p)) }
 
 func (l *Lista) estado(e string) {
 	if l.AlEstado != nil {
@@ -699,6 +725,10 @@ func conCuenta(rotulo string, n int) string { return rotulo + " (" + contar(n) +
 func (l *Lista) cuerpo(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
 	rs := l.registros()
 	switch {
+	case l.modo() == ModoTablero && l.Tablero != nil && l.Fase != Prohibida:
+		return l.Tablero.Objeto(l, v, ancho)
+	case l.modo() == ModoCalendario && l.Calendario != nil && l.Fase != Prohibida:
+		return l.Calendario.Objeto(l, v, ancho)
 	case l.Fase == Cargando && len(rs) == 0:
 		return l.esqueletoLista(v, ancho)
 	case l.Fase == Prohibida:
@@ -711,7 +741,7 @@ func (l *Lista) cuerpo(v tema.Variante, ancho float32) (fyne.CanvasObject, float
 		return l.estadoVacio(x, ancho)
 	case len(rs) == 0:
 		return l.estadoVacio(l.vacio(v), ancho)
-	case l.Tarjetas:
+	case l.modo() == ModoTarjetas:
 		return l.tarjetas(v)
 	case l.esMovil():
 		return l.filasMovil(v, ancho)
@@ -729,8 +759,8 @@ type vacioLista struct {
 // vacioDeLista es `vacioDeLista`: la papelera tiene el SUYO —vacía decía «Crea el
 // primero con Nuevo», y en la papelera no se crea nada—; con un filtro puesto, la
 // acción es quitarlo (que también saca de la papelera).
-func vacioDeLista(papelera bool, estado, busqueda string) vacioLista {
-	filtrada := estado != "" || busqueda != ""
+func vacioDeLista(papelera bool, estado, busqueda, campo string) vacioLista {
+	filtrada := estado != "" || busqueda != "" || campo != ""
 	switch {
 	case papelera && filtrada:
 		return vacioLista{titulo: "list.trashEmpty", papelera: true, limpiar: true}
@@ -746,7 +776,7 @@ func vacioDeLista(papelera bool, estado, busqueda string) vacioLista {
 // está vacía» con la papelera. Con un filtro puesto (o en la papelera), la acción es
 // quitarlo; sin filtro, «Nuevo» si se puede escribir.
 func (l *Lista) vacio(v tema.Variante) *ui.Vacio {
-	d := vacioDeLista(l.Papelera, l.Estado, l.Busqueda)
+	d := vacioDeLista(l.Papelera, l.Estado, l.Busqueda, l.Filtro.Campo)
 	x := ui.NuevoVacio(l.t(d.titulo), "")
 	if d.pista != "" {
 		x.Descripcion = l.t(d.pista, i18n.Vars{"action": l.t("action.new")})
@@ -769,7 +799,8 @@ func (l *Lista) vacio(v tema.Variante) *ui.Vacio {
 
 // pie es «N a la vista» y, si el servicio dejó cursor, «Ver más».
 func (l *Lista) pie(v tema.Variante) (fyne.CanvasObject, float32) {
-	if len(l.registros()) == 0 {
+	// El tablero y el calendario dicen lo suyo: esto cuenta las filas de la tabla.
+	if len(l.registros()) == 0 || l.modo() == ModoTablero || l.modo() == ModoCalendario {
 		return nil, 0
 	}
 	visible := l.t("list.showing", i18n.Vars{"n": contar(len(l.registros()))})

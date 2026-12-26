@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.example</groupId><artifactId>abuelo</artifactId><version>1</version></parent>
+  <groupId>org.example</groupId><artifactId>parent</artifactId><version>3</version>
+  <packaging>pom</packaging>
+  <properties>
+    <lib.b.version>2.5</lib.b.version>
+    <lib.c.version>1.4</lib.c.version>
+    <!-- un comentario -->
+  </properties>
+  <dependencyManagement><dependencies><dependency><groupId>org.example</groupId><artifactId>lib-c</artifactId><version>${lib.c.version}</version></dependency></dependencies></dependencyManagement>
+</project>

@@ -24,7 +24,7 @@ import (
 // un enlace, un fichero vacío y uno grande.
 func datosDeEjemplo(t *testing.T) string {
 	t.Helper()
-	datos := filepath.Join(t.TempDir(), "Sytue Office")
+	datos := filepath.Join(temporal(t), "Sytue Office")
 	escribir := func(rel, contenido string) {
 		t.Helper()
 		r := filepath.Join(datos, filepath.FromSlash(rel))
@@ -95,11 +95,22 @@ func arbol(t *testing.T, raiz string) map[string]string {
 	return out
 }
 
+// temporal es t.TempDir() con los enlaces resueltos: en macOS /var apunta a /private/var, y
+// las rutas que se comparan son las de verdad.
+func temporal(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 // Se lleva todo, igual; lo apunta solo al final; la vieja no se toca hasta que se pide.
 func TestMoverSeLlevaTodoYLoComprueba(t *testing.T) {
 	origen := datosDeEjemplo(t)
 	antes := arbol(t, origen)
-	destino := filepath.Join(t.TempDir(), "nueva", "Sytue Office")
+	destino := filepath.Join(temporal(t), "nueva", "Sytue Office")
 	var apuntada string
 	var fases []Fase
 	inf, err := Mover(t.Context(), Opciones{

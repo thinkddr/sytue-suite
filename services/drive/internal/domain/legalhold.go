@@ -19,6 +19,10 @@ import (
 // purga/borrado-físico. Al liberar el hold, el fichero vuelve a ser purgable.
 var ErrLegalHold = errors.New("drive: fichero bajo retención legal (legal hold)")
 
+// ErrRetencionDesconocida: no se pudo preguntar a Mail si una retención legal alcanza al
+// correo que se quiere borrar de la bóveda. No se borra nada.
+var ErrRetencionDesconocida = errors.New("drive: no se sabe si el correo está bajo retención legal")
+
 // LegalHold es una orden de preservación de ficheros para litigios (paridad M365
 // Purview / Google Vault). Mientras está activa (ReleasedAt == nil), los ficheros
 // del sujeto —y TODAS sus versiones— NUNCA se purgan de verdad: el borrado normal

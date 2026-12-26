@@ -116,6 +116,7 @@ export const en = {
   'gestion.lote.codigo.last_admin': "they are the organisation's last administrator",
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms did not confirm it; nothing changed, try again when Rooms is back',
+  'gestion.lote.codigo.platform_blocked': 'Sytue blocked this account; only Sytue can unblock it',
   'gestion.lote.codigo.error': 'unexpected error; try again',
   'gestion.lote.seleccionarVisibles': 'Select all visible ({count})',
   'gestion.lote.recortado':

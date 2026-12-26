@@ -23,3 +23,6 @@ func intentarCerrojo(f *os.File, compartido bool) (bool, error) {
 	}
 	return err == nil, err
 }
+
+// soltarCerrojo suelta el cerrojo de f sin cerrar el fichero.
+func soltarCerrojo(f *os.File) { _ = unix.Flock(int(f.Fd()), unix.LOCK_UN) }

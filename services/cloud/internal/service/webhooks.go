@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 	"git.sytue.eu/sytue/one/services/cloud/internal/store"
@@ -121,7 +122,10 @@ type ghPush struct {
 	Ref     string `json:"ref"`
 	After   string `json:"after"`
 	Deleted bool   `json:"deleted"`
-	Repo    struct {
+	// TotalCommits lo mandan Gitea y Forgejo, que recortan `commits` a los cinco
+	// primeros.
+	TotalCommits int `json:"total_commits"`
+	Repo         struct {
 		CloneURL string `json:"clone_url"`
 		HTMLURL  string `json:"html_url"`
 		SSHURL   string `json:"ssh_url"`
@@ -135,10 +139,9 @@ type ghPush struct {
 		Message string `json:"message"`
 	} `json:"head_commit"`
 	// Rutas tocadas por el push. GitHub y Gitea las mandan por commit; sirven para
-	// no recompilar un proyecto de un monorepo al que el push no le afecta. GitHub
-	// TRUNCA `commits` en pushes grandes, y por eso la decisión es fail-open (ver
-	// domain.GitEvent.TouchesDir): una lista corta nunca puede impedir un
-	// despliegue que sí tocaba.
+	// no recompilar un proyecto de un monorepo al que el push no le afecta. Los tres
+	// RECORTAN `commits` en pushes grandes; una lista recortada no vale para decidir
+	// (ver changedPaths).
 	Commits []struct {
 		Added    []string `json:"added"`
 		Modified []string `json:"modified"`
@@ -146,8 +149,16 @@ type ghPush struct {
 	} `json:"commits"`
 }
 
-// changedPaths junta las rutas de todos los commits del push.
+// ghMaxCommits es donde GitHub corta la lista de commits de un push.
+const ghMaxCommits = 2048
+
+// changedPaths junta las rutas de todos los commits del push, o nil —no se sabe, así que
+// se compila— si la lista viene recortada: con los cinco primeros commits de un push de
+// ocho, un cambio en el sexto se quedaba sin desplegar.
 func (p ghPush) changedPaths() []string {
+	if p.TotalCommits > len(p.Commits) || len(p.Commits) >= ghMaxCommits {
+		return nil
+	}
 	var out []string
 	for _, c := range p.Commits {
 		out = append(out, c.Added...)
@@ -226,9 +237,11 @@ type glPush struct {
 
 type glMR struct {
 	ObjectAttributes struct {
-		Action     string `json:"action"`
-		IID        int    `json:"iid"`
-		Title      string `json:"title"`
+		Action string `json:"action"`
+		IID    int    `json:"iid"`
+		Title  string `json:"title"`
+		// OldRev solo viene en un "update" que trae commits nuevos.
+		OldRev     string `json:"oldrev"`
 		LastCommit struct {
 			ID string `json:"id"`
 		} `json:"last_commit"`
@@ -337,7 +350,7 @@ func parseGitLab(eventType string, body []byte) (domain.GitEvent, error) {
 			CommitSHA:     p.ObjectAttributes.LastCommit.ID,
 			CommitMessage: p.ObjectAttributes.Title,
 			PRNumber:      p.ObjectAttributes.IID,
-			Action:        p.ObjectAttributes.Action,
+			Action:        glAction(p.ObjectAttributes.Action, p.ObjectAttributes.OldRev),
 			// Mismo criterio que en GitHub: sin los dos ids, es fork.
 			FromFork: p.ObjectAttributes.SourceProjectID == nil ||
 				p.ObjectAttributes.TargetProjectID == nil ||
@@ -348,6 +361,27 @@ func parseGitLab(eventType string, body []byte) (domain.GitEvent, error) {
 	}
 }
 
+// glAction traduce la acción de un merge request a las de GitHub, que son las que
+// entiende domain.GitEvent. Sin esto, cerrar o fusionar en GitLab —"close", "merge"—
+// no retiraba la vista previa: compilaba otra.
+func glAction(action, oldRev string) string {
+	switch action {
+	case "open":
+		return "opened"
+	case "reopen":
+		return "reopened"
+	case "close", "merge":
+		return "closed"
+	case "update":
+		if oldRev != "" {
+			return "synchronize"
+		}
+		return "edited"
+	default:
+		return action
+	}
+}
+
 // HandleGitEvent procesa un evento git normalizado: resuelve el proyecto por URL
 // de repo, deduplica por deliveryID, y dispara build+deploy (producción si el
 // push es a la rama de producción; preview si es un PR abierto/actualizado). Es
@@ -355,6 +389,16 @@ func parseGitLab(eventType string, body []byte) (domain.GitEvent, error) {
 //
 // Devuelve el deployment creado (si lo hubo) y si fue ignorado.
 func (s *Service) HandleGitEvent(ctx context.Context, rr store.ResolvedRepo, ev domain.GitEvent, deliveryID string, rawBody []byte) (*domain.Deployment, bool, error) {
+	// Una organización que ya no puede usar DevX no despliega tampoco por aquí: es la
+	// misma puerta que pasan la sesión y los tokens (CLOUD_ALLOWED_TENANTS).
+	if !s.cfg.TenantAllowed(rr.Tenant) {
+		return nil, true, nil
+	}
+	// El identificador de la entrega se guarda con el proyecto: es único por forja, y la
+	// misma entrega puede ser de dos proyectos del mismo repositorio.
+	if deliveryID != "" {
+		deliveryID = rr.Project.ID.String() + ":" + deliveryID
+	}
 	dup, err := s.store.RecordWebhook(ctx, rr.Tenant, rr.Project.ID,
 		string(ev.Provider), deliveryID, eventKind(ev), rawBody)
 	if err != nil {
@@ -363,7 +407,19 @@ func (s *Service) HandleGitEvent(ctx context.Context, rr store.ResolvedRepo, ev 
 	if dup {
 		return nil, true, nil // ya procesado (idempotencia)
 	}
+	dep, ignored, err := s.applyGitEvent(ctx, rr, ev)
+	if err != nil {
+		// Un fallo pasajero o la cola llena: si la entrega se quedara anotada, volver a
+		// enviarla no haría nada y ese empujón no se publicaría nunca.
+		if ferr := s.store.ForgetWebhook(ctx, rr.Tenant, string(ev.Provider), deliveryID); ferr != nil {
+			log.From(ctx).Warn("olvidar entrega de webhook", "error", ferr)
+		}
+	}
+	return dep, ignored, err
+}
 
+// applyGitEvent despliega o retira lo que pide un evento ya verificado y sin repetir.
+func (s *Service) applyGitEvent(ctx context.Context, rr store.ResolvedRepo, ev domain.GitEvent) (*domain.Deployment, bool, error) {
 	// Construimos el contexto con el tenant resuelto para operar bajo RLS.
 	tctx, err := s.withTenant(ctx, rr.Tenant)
 	if err != nil {
@@ -372,10 +428,15 @@ func (s *Service) HandleGitEvent(ctx context.Context, rr store.ResolvedRepo, ev 
 
 	switch {
 	case ev.IsPullRequest():
-		if ev.Action == "closed" || ev.Deleted {
+		if ev.ClosesPR() || ev.Deleted {
 			// El cierre del PR retira la preview (lo hace el controller al ver el
 			// deployment cancelado). Aquí cancelamos el preview activo del PR.
 			return s.retirePreview(tctx, rr.Project.ID, ev.PRNumber)
+		}
+		// Poner una etiqueta, asignar a alguien o corregir el título también avisa, y
+		// cada aviso compilaba otra vez el mismo commit.
+		if !ev.UpdatesPR() {
+			return nil, true, nil
 		}
 		// Un PR de fork NO genera vista previa, nunca (decisión del dueño,
 		// 2026-10-06). Abrir un PR contra un repositorio público no exige permiso
@@ -448,7 +509,8 @@ func (s *Service) retirePreview(ctx context.Context, projectID uuid.UUID, pr int
 	if err != nil {
 		return nil, false, err
 	}
-	if err := s.store.CancelDeployment(ctx, d.ID); err != nil {
+	// CancelDeployment para también su compilación: lo que ya no se va a ver no se paga.
+	if err := s.CancelDeployment(ctx, d.ID); err != nil {
 		return nil, false, err
 	}
 	return &d, false, nil

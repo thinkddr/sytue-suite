@@ -153,6 +153,49 @@ func TestElEmergenteSeRecoloca(t *testing.T) {
 	}
 }
 
+// Al rehacerse la pantalla de debajo, el popover sigue donde estaba hasta que se le dice cuál es
+// ahora su disparador; al cerrarse, el foco es del nuevo.
+func TestElPopoverCuelgaDeOtroDisparador(t *testing.T) {
+	uno, otro := NuevoBoton("Uno", nil), NuevoBoton("Otro", nil)
+	raiz := container.NewWithoutLayout(uno)
+	w := test.NewTempWindow(t, raiz)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(800, 600))
+	for i, b := range []*Boton{uno, otro} {
+		b.Resize(b.MinSize())
+		b.Move(fyne.NewPos(100+200*float32(i), 50))
+	}
+	w.Canvas().Focus(uno)
+	e := MostrarPopover(uno, container.New(Columna{}, NuevoBoton("Dentro", nil)))
+	antes := e.Position()
+	raiz.Objects = []fyne.CanvasObject{otro}
+	raiz.Refresh()
+	e.Recolocar()
+	if e.Position() != antes {
+		t.Errorf("sin su disparador va a %v, y estaba en %v", e.Position(), antes)
+	}
+	e.Colgar(otro)
+	e.Recolocar()
+	if quiero := antes.AddXY(200, 0); e.Position() != quiero {
+		t.Errorf("va a %v; quería %v", e.Position(), quiero)
+	}
+	e.Cerrar()
+	if w.Canvas().Focused() != fyne.Focusable(otro) {
+		t.Errorf("el foco vuelve a %v", w.Canvas().Focused())
+	}
+
+	// Si el foco era de otro control, vuelve a él.
+	uno.Move(fyne.NewPos(10, 10))
+	raiz.Add(uno)
+	w.Canvas().Focus(uno)
+	e = MostrarPopover(otro, container.New(Columna{}, NuevoBoton("Dentro", nil)))
+	e.Colgar(NuevoBoton("Tercero", nil))
+	e.Cerrar()
+	if w.Canvas().Focused() != fyne.Focusable(uno) {
+		t.Errorf("el foco vuelve a %v", w.Canvas().Focused())
+	}
+}
+
 // TestElEmergenteVaDondeDigaColocaYConSuFondo: la misma capa, en el sitio y con el
 // tamaño que diga `coloca` —que recibe lo que pide el panel— y en `menu-surface`, que
 // es el fondo de la vista rápida de un evento de Calendar.
@@ -272,5 +315,28 @@ func TestLaEntradaFundeElPanelEnteroYLoEscala(t *testing.T) {
 	f.acabar()
 	if !d.Visible() || d.Position() != pos || d.Size() != tam {
 		t.Error("al acabar el panel no vuelve, o no vuelve a su sitio")
+	}
+}
+
+// TestElFaldonDeUnaHojaLlevaElFondoDeSuPanel: el faldón prolonga la hoja bajo la zona
+// segura, así que es del color del panel: `menu-surface` en una lista y el que diga Fondo
+// en las demás (la hoja de los editores es `surface`).
+//
+// EN ROJO, deducido leyendo y sin ejecutar: antes era siempre `menu-surface` y en oscuro
+// quedaba una banda más clara bajo la hoja de los editores.
+func TestElFaldonDeUnaHojaLlevaElFondoDeSuPanel(t *testing.T) {
+	w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
+	w.Resize(fyne.NewSize(390, 844))
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	for fondo, quiero := range map[string]string{"": "menu-surface", "surface": "surface"} {
+		f := NuevoFlotante(fcanvas.NewRectangle(tema.Color("surface", v)), w.Canvas())
+		f.Fondo = fondo
+		f.MostrarEnHoja(func(tam fyne.Size) (fyne.Position, fyne.Size) {
+			return fyne.NewPos(0, tam.Height-200), fyne.NewSize(tam.Width, 200)
+		})
+		if got := f.capa.faldon.FillColor; got != tema.Color(quiero, v) {
+			t.Errorf("con Fondo %q el faldón es %v y va en %q", fondo, got, quiero)
+		}
+		f.Hide()
 	}
 }

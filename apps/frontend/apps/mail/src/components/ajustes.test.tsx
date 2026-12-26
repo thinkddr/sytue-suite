@@ -304,7 +304,7 @@ test('si el servidor no guarda la ventana, el selector vuelve a la de antes y av
 
 test('«Enviar» retiene el correo la ventana que tiene la cuenta, no una fija', async () => {
   undoSend = 30;
-  window.history.replaceState(null, '', '/mail/?action=compose&to=luis%40example.com&subject=Hola');
+  window.history.replaceState(null, '', '/mail/?action=compose&to=luis%40ejemplo.eu&subject=Hola');
   montar();
   await hasta(() => (pedidas['/api/undo-send'] ?? 0) > 0);
   const enviar = (): HTMLButtonElement | undefined =>
@@ -340,6 +340,14 @@ test('Lectura: el auto-avance y los gestos enseñan los de la cuenta y se guarda
     'read',
     'none',
   ]);
+  // Miden su opción más larga, con el `w-56` de suelo. Con el `w-56` fijo, «Abrir la
+  // siguiente (más antigua)» salía «Abrir la siguiente (más anti…» con 700 px libres a
+  // su izquierda (medido en Chromium: 224 fijo, 244 con `w-auto`).
+  for (const a of ['auto-advance', 'swipe-right', 'swipe-left']) {
+    const caja = sel(a)!.parentElement!;
+    expect(caja.classList.contains('w-auto')).toBe(true);
+    expect(caja.classList.contains('min-w-56')).toBe(true);
+  }
 
   elegir(sel('swipe-left')!, 'none');
   await hasta(() => escritas.some((e) => e.ruta === '/api/reading-prefs'));

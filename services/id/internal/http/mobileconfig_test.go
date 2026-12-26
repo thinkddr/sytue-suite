@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"encoding/xml"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,9 @@ import (
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 )
 
 func profileCfg() Config {
@@ -36,7 +39,7 @@ var profileUser = domain.User{ID: "u-1", Email: "ana@sytue.eu", Name: "Ana Ruiz"
 
 // El perfil debe ser un plist BIEN FORMADO con las tres cuentas y sin secretos.
 func TestBuildAppleProfile(t *testing.T) {
-	got, err := buildAppleProfile("es", profileCfg(), profileUser, "", "")
+	got, err := buildAppleProfile("es", profileCfg(), profileUser, "", "", false)
 	if err != nil {
 		t.Fatalf("buildAppleProfile: %v", err)
 	}
@@ -92,14 +95,14 @@ func TestBuildAppleProfile(t *testing.T) {
 	}
 
 	// 4) UUID estable por usuario+servicio (reinstalar reemplaza, no duplica).
-	again, err := buildAppleProfile("es", profileCfg(), profileUser, "", "")
+	again, err := buildAppleProfile("es", profileCfg(), profileUser, "", "", false)
 	if err != nil {
 		t.Fatalf("segunda generación: %v", err)
 	}
 	if string(again) != body {
 		t.Fatal("el perfil no es determinista para el mismo usuario")
 	}
-	otro, err := buildAppleProfile("es", profileCfg(), domain.User{ID: "u-2", Email: "bea@sytue.eu"}, "", "")
+	otro, err := buildAppleProfile("es", profileCfg(), domain.User{ID: "u-2", Email: "bea@sytue.eu"}, "", "", false)
 	if err != nil {
 		t.Fatalf("otro usuario: %v", err)
 	}
@@ -122,7 +125,7 @@ func TestBuildAppleProfileConfigErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := profileCfg()
 			tt.mutar(&cfg)
-			if _, err := buildAppleProfile("es", cfg, profileUser, "", ""); err == nil {
+			if _, err := buildAppleProfile("es", cfg, profileUser, "", "", false); err == nil {
 				t.Fatal("se esperaba error de configuración")
 			}
 		})
@@ -224,7 +227,7 @@ func unCertificadoPEM(t *testing.T) (string, []byte) {
 
 func TestPerfilLlevaLaAutoridadSMIME(t *testing.T) {
 	pemTexto, der := unCertificadoPEM(t)
-	got, err := buildAppleProfile("es", profileCfg(), profileUser, pemTexto, "")
+	got, err := buildAppleProfile("es", profileCfg(), profileUser, pemTexto, "", false)
 	if err != nil {
 		t.Fatalf("buildAppleProfile: %v", err)
 	}
@@ -252,9 +255,9 @@ func TestPerfilSinAutoridadSaleIgual(t *testing.T) {
 	// sus tres cuentas: configurar el correo no puede depender de que la firma
 	// esté montada.
 	for _, entrada := range []string{"", "no soy un pem", "-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\n"} {
-		got, err := buildAppleProfile("es", profileCfg(), profileUser, entrada, "")
+		got, err := buildAppleProfile("es", profileCfg(), profileUser, entrada, "", false)
 		if err != nil {
-			t.Fatalf("buildAppleProfile(%q): %v", entrada, err)
+			t.Fatalf("buildAppleProfile(%q, false): %v", entrada, err)
 		}
 		x := string(got)
 		if strings.Contains(x, "com.apple.security.root") {
@@ -281,7 +284,7 @@ func TestDerDelPEMSaltaLoQueNoEsCertificado(t *testing.T) {
 // TestElPerfilConClaveNoPideNada: con la contraseña de aplicación dentro, las tres
 // cuentas la llevan y el sistema no pide ninguna al instalar; sin ella, no va ninguna.
 func TestElPerfilConClaveNoPideNada(t *testing.T) {
-	con, err := buildAppleProfile("es", profileCfg(), profileUser, "", "abcd-efgh-ijkm-npqr-stuv")
+	con, err := buildAppleProfile("es", profileCfg(), profileUser, "", "abcd-efgh-ijkm-npqr-stuv", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +296,7 @@ func TestElPerfilConClaveNoPideNada(t *testing.T) {
 	if strings.Count(string(con), "abcd-efgh-ijkm-npqr-stuv") != 4 {
 		t.Errorf("la clave va %d veces, y son cuatro campos", strings.Count(string(con), "abcd-efgh-ijkm-npqr-stuv"))
 	}
-	sin, err := buildAppleProfile("es", profileCfg(), profileUser, "", "")
+	sin, err := buildAppleProfile("es", profileCfg(), profileUser, "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +304,65 @@ func TestElPerfilConClaveNoPideNada(t *testing.T) {
 		if strings.Contains(string(sin), "<key>"+campo+"</key>") {
 			t.Errorf("el perfil sin clave lleva %s", campo)
 		}
+	}
+}
+
+// Con el correo en la bóveda, Mail rechaza IMAP y SMTP: el perfil no instala una cuenta que
+// no va a entrar, lo dice, y el calendario y los contactos siguen con su contraseña.
+func TestElPerfilVaSinCorreoSiEstaEnLaBoveda(t *testing.T) {
+	const clave = "abcd-efgh-ijkm-npqr-stuv"
+	got, err := buildAppleProfile("es", profileCfg(), profileUser, "", clave, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(got)
+	for _, fuera := range []string{"com.apple.mail.managed", "imap.sytue.eu", "smtp.sytue.eu", i18n.T("es", "apple_profile.description_key")} {
+		if strings.Contains(x, fuera) {
+			t.Errorf("el perfil lleva %q", fuera)
+		}
+	}
+	for _, dentro := range []string{"com.apple.caldav.account", "com.apple.carddav.account", i18n.T("es", "apple_profile.description_no_mail")} {
+		if !strings.Contains(x, dentro) {
+			t.Errorf("al perfil le falta %q", dentro)
+		}
+	}
+	if n := strings.Count(x, clave); n != 2 {
+		t.Errorf("la clave va %d veces, y son el calendario y los contactos", n)
+	}
+}
+
+// Se le pregunta a Mail en nombre de la persona. Si no se puede saber, el perfil se queda
+// como siempre: configurar el correo no puede depender de esta consulta.
+func TestFuenteDeCorreoCerrada(t *testing.T) {
+	ambito := storage.Scope{Tenant: "acme", Subject: "u-1", Product: "mail"}
+	for _, c := range []struct {
+		nombre, cuerpo string
+		estado         int
+		quiero         bool
+	}{
+		{"sin bóveda", `{"mode":"legacy"}`, http.StatusOK, false},
+		{"congelada", `{"mode":"frozen"}`, http.StatusOK, true},
+		{"en la bóveda", `{"mode":"private"}`, http.StatusOK, true},
+		{"sin modo", `{}`, http.StatusOK, false},
+		{"no es JSON", `<html>`, http.StatusOK, false},
+		{"error", `{"mode":"private"}`, http.StatusServiceUnavailable, false},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/v1/private-storage/migration" || r.Header.Get("Authorization") != "Bearer suyo" ||
+					storage.ValidateRequestScope(r.Header, ambito) != nil {
+					t.Errorf("petición inesperada: %s %v", r.URL, r.Header)
+				}
+				w.WriteHeader(c.estado)
+				_, _ = io.WriteString(w, c.cuerpo)
+			}))
+			defer mail.Close()
+			if got := fuenteDeCorreoCerrada(t.Context(), mail.URL+"/", "suyo", ambito); got != c.quiero {
+				t.Fatalf("= %v, quiero %v", got, c.quiero)
+			}
+		})
+	}
+	if fuenteDeCorreoCerrada(t.Context(), "http://127.0.0.1:1", "suyo", ambito) {
+		t.Fatal("sin red se dio por cerrada")
 	}
 }

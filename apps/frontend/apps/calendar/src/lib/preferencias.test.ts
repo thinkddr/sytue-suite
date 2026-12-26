@@ -135,6 +135,11 @@ describe('ajustes de Calendar', () => {
       finesDeSemana: false,
       numeroSemana: true,
       rechazados: false,
+      formatoHora: '12' as const,
+      primerDia: 0 as const,
+      zonaExtra: 'Asia/Tokyo',
+      diasVista: 4,
+      calendario: 'c2',
     };
     guardarAjustes('ana', propios);
     expect(leerAjustes('ana')).toEqual(propios);

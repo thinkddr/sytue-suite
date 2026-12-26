@@ -412,4 +412,36 @@ export const nucleo = {
   'seo.site_noindex': 'Az egész webhely rejtve van a keresők elől (noindex).',
   'seo.share_image_missing':
     'A webhelynek nincs megosztási képe: az üzenetekben és közösségi oldalakon a hivatkozások kép nélkül jelennek meg.',
+  'releases.title': 'Közzétételek',
+  'releases.intro':
+    'Minden, amit eddig közzétettek. A visszatérés a webhelyet módosítja, nem a piszkozatot.',
+  'releases.load_error': 'A közzétételeket nem sikerült betölteni',
+  'releases.empty': 'Még semmi sincs közzétéve.',
+  'releases.number': '{numero}. közzététel',
+  'releases.live': 'Élő',
+  'releases.restore': 'Visszatérés ehhez',
+  'releases.restore_named': 'Visszatérés a(z) {numero}. közzétételhez',
+  'releases.confirm_title': 'Visszatér a(z) {numero}. közzétételhez?',
+  'releases.confirm': 'A(z) {direccion} címen a webhely ekkori állapota jelenik meg: {fecha}.',
+  'releases.confirm_extra':
+    'Ez az akkori jogi szövegekre és termékekre is vonatkozik. A szerkesztőben lévő piszkozat nem változik.',
+  'releases.done': 'A(z) {numero}. közzététel él.',
+  'releases.error': 'Nem sikerült visszatérni ehhez a közzétételhez. Próbálja újra.',
+  'settings.unpublish': 'Webhely levétele',
+  'settings.unpublish_desc': 'A webhely többé nem látható. Semmi sem törlődik.',
+  'settings.unpublish_confirm':
+    'A(z) {direccion} címen nem jelenik meg többé a webhely: a látogatók azt látják, hogy nem létezik. Az előnézetek sem működnek tovább. A piszkozat, a rendelések és a válaszok megmaradnak, és a webhelyet bármikor újra közzéteheti.',
+  'settings.unpublished': 'A webhely már nem látható. Bármikor újra közzéteheti.',
+  'settings.unpublish_error': 'A webhelyet nem sikerült levenni. Próbálja újra.',
+  'settings.unpublish_pending':
+    'A webhely talán még látható. Próbálja újra a levétel befejezéséhez.',
+  'analytics.period': 'Időszak',
+  'analytics.days': { one: '{count} nap', other: '{count} nap' },
+  'analytics.top_pages': 'Legnézettebb oldalak',
+  'analytics.sources': 'Honnan érkeznek a látogatások',
+  'analytics.sources_help':
+    'Webhelyek, amelyek hivatkozását valaki követte. A közvetlen látogatások nem szerepelnek.',
+  'analytics.no_data': 'Nincs semmi ebben az időszakban.',
+  'analytics.other': 'Egyéb',
+  'analytics.old_service': 'Egyelőre csak az utolsó 30 nap összesítése érhető el.',
 };

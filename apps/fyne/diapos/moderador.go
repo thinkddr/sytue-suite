@@ -348,8 +348,11 @@ func (r *moderadorRenderer) Objects() []fyne.CanvasObject {
 		objs = append(objs, r.marcoFin, r.fin)
 	}
 	objs = append(objs, r.rotNotas.Objetos()...)
-	objs = append(objs, r.menos, r.mas, r.desplaza)
-	return append(objs, r.anterior, r.siguien, r.pista, r.terminar)
+	objs = append(objs, r.menos, r.mas, r.desplaza, r.anterior, r.siguien, r.pista, r.terminar)
+	if c := r.m.p.cuadricula; c != nil {
+		objs = append(objs, c)
+	}
+	return objs
 }
 
 // Refresh repinta los textos que cambian con el reloj y, solo si la presentación se ha
@@ -388,6 +391,9 @@ func (r *moderadorRenderer) Refresh() {
 func (r *moderadorRenderer) Layout(t fyne.Size) {
 	p := r.m.p
 	ui.FondoHastaElBorde(r.m, r.fondo, t)
+	if p.cuadricula != nil {
+		p.cuadricula.Resize(t)
+	}
 	x0, ancho := margenModerador, t.Width-2*margenModerador
 
 	// `align-items: baseline`: cada pieza aporta lo que ocupa por encima y debajo de

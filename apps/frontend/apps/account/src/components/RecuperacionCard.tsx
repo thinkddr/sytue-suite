@@ -28,7 +28,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, EmptyState, FieldGroup, Icon, Input } from '@sytue/ui';
-import { revisionDeCuenta } from '@sytue/shell';
+import { revisionDeCuenta, VolverAEntrar } from '@sytue/shell';
 import type { AccountMessageKey, T } from '../i18n/index.js';
 import { leerPrimera } from '../lib/primeraLectura.js';
 import {
@@ -40,7 +40,7 @@ import {
   type FalloMovil,
   type FalloUsuario,
 } from '../lib/accesoCuenta.js';
-import { VolverAEntrar } from './VolverAEntrar.js';
+import { CampoContrasena } from './CampoContrasena.js';
 
 type Estado = 'quieto' | 'enviando' | 'enviado' | 'quitado' | 'error';
 
@@ -251,24 +251,18 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
         ) : null}
 
         {sinSesion ? (
-          <VolverAEntrar t={t} motivo={t('security.session_expired')} reautenticar={false} />
+          <VolverAEntrar motivo={t('security.session_expired')} reautenticar={false} />
         ) : null}
 
-        <FieldGroup
-          label={t('security.password.current')}
-          htmlFor="rec-password"
-          help={t('recovery.password.hint')}
-          required
-        >
-          <Input
-            id="rec-password"
-            type="password"
-            autocomplete="current-password"
-            value={password}
-            onInput={(e: Event) => setPassword((e.target as HTMLInputElement).value)}
-            required
-          />
-        </FieldGroup>
+        <CampoContrasena
+          t={t}
+          id="rec-password"
+          etiqueta={t('security.password.current')}
+          ayuda={t('recovery.password.hint')}
+          valor={password}
+          onValor={setPassword}
+          obligatorio
+        />
 
         {/* @usuario */}
         <form

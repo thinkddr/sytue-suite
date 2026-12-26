@@ -276,7 +276,7 @@ func (l *filaPestanas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	l.fondo.FillColor = tema.Color(token, v)
 	l.fondo.Refresh()
 	l.fondo.Move(fyne.Position{})
-	l.fondo.Resize(fyne.NewSize(t.Width, t.Height+areaSeguraAbajo(l.fondo)))
+	l.fondo.Resize(fyne.NewSize(t.Width, t.Height+ui.PieSeguro(l.fondo)))
 	l.filete.FillColor = ui.BordeSobre("sidebar-border", token, v)
 	l.filete.Refresh()
 	l.filete.Move(fyne.Position{})
@@ -287,19 +287,6 @@ func (l *filaPestanas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Move(fyne.NewPos(float32(i)*ancho, 0))
 		o.Resize(fyne.NewSize(ancho, t.Height))
 	}
-}
-
-// areaSeguraAbajo es lo que el sistema reserva bajo el contenido en un teléfono.
-func areaSeguraAbajo(o fyne.CanvasObject) float32 {
-	if !ui.EsTactil() {
-		return 0
-	}
-	c := fyne.CurrentApp().Driver().CanvasForObject(o)
-	if c == nil {
-		return 0
-	}
-	pos, tam := c.InteractiveArea()
-	return max(c.Size().Height-pos.Y-tam.Height, 0)
 }
 
 // ---- la hoja de secciones ----
@@ -462,6 +449,7 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 	lado := r.a.ladoMarca()
 	r.aro.Colocar(t)
 	var marca fyne.Position
+	rotuloY := float32(-1) // -1: debajo de la marca, con su aire
 	switch r.a.forma {
 	case enCarril:
 		r.caja.Redimensionar(t)
@@ -471,11 +459,15 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 		ui.MoverCaja(r.barra, fyne.NewPos(indicadorCarrilX, indicadorCarrilY),
 			fyne.NewSize(ancho, max(t.Height-2*indicadorCarrilY, 0)))
 	case enPestanas:
-		// La píldora de la activa, detrás de la marca (la de Material y la de iOS 26).
+		// La píldora de la activa, detrás de la marca (la de Material y la de iOS 26), y
+		// el rótulo justo debajo, centrados JUNTOS en la barra: con la píldora a 6 de
+		// arriba, la línea del rótulo llegaba al último píxel y la letra quedaba a 3 del
+		// borde de la pantalla.
 		pildora := fyne.NewSize(lado+2*tema.Espacio(3), lado+2*tema.Espacio(1))
-		arriba := tema.Espacio(1.5)
+		arriba := max((t.Height-pildora.Height-tema.TextoXS.Linea)/2, 0)
 		ui.MoverCaja(r.caja, fyne.NewPos((t.Width-pildora.Width)/2, arriba), pildora)
 		marca = fyne.NewPos((t.Width-lado)/2, arriba+tema.Espacio(1))
+		rotuloY = arriba + pildora.Height
 	default:
 		r.caja.Redimensionar(t)
 		marca = fyne.NewPos((t.Width-lado)/2, tema.Espacio(3))
@@ -489,7 +481,10 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 	escalon := tema.TextoXS
 	ui.Truncar(r.rotulo, r.a.destino.nombre, escalon, ui.Normal, max(t.Width-tema.Espacio(1), 0))
 	ancho := ui.Medir(r.rotulo.Text, escalon, ui.Normal).Width
-	ui.ColocarTexto(r.rotulo, escalon, (t.Width-ancho)/2, marca.Y+lado+tema.Espacio(1.5))
+	if rotuloY < 0 {
+		rotuloY = marca.Y + lado + tema.Espacio(1.5)
+	}
+	ui.ColocarTexto(r.rotulo, escalon, (t.Width-ancho)/2, rotuloY)
 }
 
 // Refresh pinta el estado: reposo, puntero encima o activa.

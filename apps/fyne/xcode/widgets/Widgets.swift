@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
+import AppIntents
 import Foundation
 import SwiftUI
 import WidgetKit
@@ -28,7 +29,7 @@ struct SytueWidgetConfiguration {
         section = ""
     }
 
-    // Una sección del conjunto, de `SytueWidgetSecciones` (generar.py): el paquete y el
+    // Una sección del conjunto, de `SytueWidgetSecciones` (tools/generar-xcode): el paquete y el
     // grupo son los del binario; el producto, el esquema, el nombre y las acciones, los de
     // la sección. Una que no esté en el Info.plist firmado no tiene rutas ni datos.
     init(section key: String, bundle source: Bundle = .main) {
@@ -80,11 +81,80 @@ struct SytueWidgetConfiguration {
 
     var productSymbol: String { SytueWidgetPalette.symbol(for: product) }
 
+    private var directory: URL? {
+        guard !group.isEmpty else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("sytue")
+    }
+
     func reading(at date: Date) -> SytueWidgetReading {
-        guard !group.isEmpty,
-              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return .hidden }
-        return SytueWidgetSnapshots.reading(directory: container.appendingPathComponent("sytue"), bundle: bundle,
+        guard let directory else { return .hidden }
+        return SytueWidgetSnapshots.reading(directory: directory, bundle: bundle,
                                             product: product, section: section, now: Int64(date.timeIntervalSince1970))
+    }
+
+    // La casilla pulsada (ADR 0096): se apunta en la cola que toma la app.
+    func complete(_ ref: String) {
+        guard let directory else { return }
+        SytueWidgetQueue.enqueue(directory: directory, bundle: bundle, product: product, section: section,
+                                 ref: ref, action: "complete", now: Int64(Date().timeIntervalSince1970))
+    }
+
+    // Las tareas ya pedidas, que salen hechas hasta que la app publique.
+    func pending(for snapshot: SytueWidgetSnapshot) -> Set<String> {
+        guard let directory else { return [] }
+        return Set(SytueWidgetQueue.queued(directory: directory, bundle: bundle, section: section,
+                                           generation: snapshot.generation).map(\.ref))
+    }
+
+    // El lienzo que la app pintó con Fyne para este snapshot y esta familia, si vale; y, de
+    // paso, cuánto mide de verdad, para que pinte el siguiente a su tamaño. Solo donde sus
+    // zonas se pueden pulsar (SytueCanvasView).
+    func canvas(for snapshot: SytueWidgetSnapshot, context: TimelineProviderContext, now: Date) -> SytueWidgetCanvas? {
+        guard #available(iOSApplicationExtension 17.0, macOSApplicationExtension 14.0, *), let directory else { return nil }
+        let family: String
+        switch context.family {
+        case .systemSmall: family = "small"
+        case .systemMedium: family = "medium"
+        case .systemLarge: family = "large"
+        case .systemExtraLarge: family = "extraLarge"
+        default: return nil // la pantalla de bloqueo, en nativo
+        }
+        // La extensión no sabe la densidad de la pantalla al pedir la línea de tiempo.
+        #if os(iOS)
+        let scale = 3.0
+        #else
+        let scale = 2.0
+        #endif
+        SytueWidgetCanvases.request(.init(family: family, width: context.displaySize.width.rounded(),
+                                          height: context.displaySize.height.rounded(), scale: scale),
+                                    directory: directory, bundle: bundle, section: section)
+        return SytueWidgetCanvases.load(directory: directory, bundle: bundle, section: section, snapshot: snapshot,
+                                        family: family, declared: Set(actions.keys), now: Int64(now.timeIntervalSince1970))
+    }
+}
+
+// Completar una tarea sin abrir la app (ADR 0096). Corre en la extensión, que no tiene ni
+// red ni sesión: APUNTA la petición y WidgetKit vuelve a pedir la línea de tiempo, que
+// pinta la tarea hecha. La hace la app la próxima vez que corra.
+@available(iOSApplicationExtension 17.0, macOSApplicationExtension 14.0, *)
+struct SytueCompleteIntent: AppIntent {
+    static let title: LocalizedStringResource = "widgets.complete"
+    static let isDiscoverable = false
+
+    @Parameter(title: "widgets.complete") var ref: String
+    @Parameter(title: "widgets.complete") var section: String
+
+    init() {}
+
+    init(ref: String, section: String) {
+        self.ref = ref
+        self.section = section
+    }
+
+    func perform() async throws -> some IntentResult {
+        // Los parámetros vuelven del sistema: enqueue los comprueba contra el snapshot.
+        (section.isEmpty ? SytueWidgetConfiguration() : SytueWidgetConfiguration(section: section)).complete(ref)
+        return .result()
     }
 }
 
@@ -374,10 +444,18 @@ struct SytueWidgetEntry: TimelineEntry {
     let snapshot: SytueWidgetSnapshot?
     // La lectura falló por la protección de datos: se pinta el marco con el marcador.
     var isProtected = false
+    // Lo ya pedido desde el widget (SytueWidgetQueue) y lo que la app pintó con Fyne.
+    var pending = Set<String>()
+    var canvas: SytueWidgetCanvas?
 
     // Las filas que siguen valiendo a la fecha de ESTA entrada (widgets.Vigentes).
     var items: [SytueWidgetItem] {
         SytueWidgetTimeline.currentItems(snapshot, at: date, calendar: .autoupdatingCurrent)
+            .map { pending.contains($0.refText) ? $0.markedDone() : $0 }
+    }
+
+    var relevance: TimelineEntryRelevance? {
+        snapshot.map { TimelineEntryRelevance(score: SytueWidgetTimeline.relevance($0, at: date, calendar: .autoupdatingCurrent)) }
     }
 
     // «Actualizado hace 20 min», calculado para la fecha de la entrada; nada si el dato es
@@ -421,8 +499,15 @@ struct SytueWidgetProvider: TimelineProvider {
         let reading = configuration.reading(at: date)
         switch SytueWidgetTimeline.plan(for: reading, now: date, calendar: .autoupdatingCurrent) {
         case .entries(let dates, let expiry):
-            let entries = dates.map { SytueWidgetEntry(date: $0, snapshot: reading.snapshot) }
-                + [SytueWidgetEntry(date: expiry, snapshot: nil)]
+            let snapshot = reading.snapshot
+            let pending = snapshot.map(configuration.pending) ?? []
+            let canvas = snapshot.flatMap { configuration.canvas(for: $0, context: context, now: date) }
+            // El lienzo deja de valer a los 15 min del dato o a medianoche, que ya son fechas
+            // de la línea de tiempo: desde ahí, en nativo.
+            let entries = dates.map { entryDate in
+                SytueWidgetEntry(date: entryDate, snapshot: snapshot, pending: pending,
+                                 canvas: canvas.flatMap { entryDate < $0.validUntil ? $0 : nil })
+            } + [SytueWidgetEntry(date: expiry, snapshot: nil)]
             completion(Timeline(entries: entries, policy: .after(SytueWidgetTimeline.rereadDate(now: date, expiry: expiry))))
         case .protected(let retry):
             // No es «no hay datos»: con el teléfono bloqueado el contenedor no se lee. Nada
@@ -1031,12 +1116,48 @@ private struct SytueRowLink<Content: View>: View {
     }
 }
 
+// La casilla de una tarea: un botón que la completa (iOS 17, macOS 14) o, antes o si no se
+// puede completar, el círculo sin más.
+private struct SytueCheckbox: View {
+    let item: SytueWidgetItem
+    let accent: Color
+    let section: String
+
+    // Go marca una nota hecha con «✓»; `done` es lo que se acaba de pedir desde aquí.
+    private var isDone: Bool { item.isDone || item.badgeText == "✓" }
+
+    private var symbol: some View {
+        Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(isDone ? Color.secondary : accent)
+            .sytueAccentable()
+    }
+
+    var body: some View {
+        if #available(iOSApplicationExtension 17.0, macOSApplicationExtension 14.0, *), item.isCompletable {
+            Button(intent: SytueCompleteIntent(ref: item.refText, section: section)) {
+                symbol
+                    .padding(6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(-6)
+            .accessibilityLabel(Text(LocalizedStringKey("widgets.complete")) + Text(verbatim: ": " + item.title))
+        } else {
+            symbol
+        }
+    }
+}
+
 private struct SytueProductItemRow: View {
     let product: String
     let item: SytueWidgetItem
     let brand: Color
     let referenceDate: Date
     var showSubtitle = true
+    var section = ""
+    // A dónde lleva la fila. La casilla queda FUERA del enlace: pulsarla no abre la app.
+    var destination: URL?
 
     private var accent: Color {
         SytueWidgetPalette.color(hex: item.colorText, fallback: brand)
@@ -1085,11 +1206,15 @@ private struct SytueProductItemRow: View {
 
     @ViewBuilder private var leadingIndicator: some View {
         switch product {
-        case "notes", "erp":
-            Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(item.isDone ? Color.secondary : accent)
+        case "notes" where !["○", "✓"].contains(item.badgeText):
+            // Una nota que no es una tarea: sin círculo, que parecería una casilla.
+            Image(systemName: item.badgeText == "★" ? "pin.fill" : "note.text")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 14)
                 .sytueAccentable()
+        case "notes", "erp":
+            SytueCheckbox(item: item, accent: accent, section: section)
         case "mail", "contacts":
             ZStack(alignment: .topTrailing) {
                 Circle()
@@ -1202,7 +1327,7 @@ private struct SytueProductItemRow: View {
         } else if product == "cast" && SytueRowKind.isDuration(item.badgeText) {
             // K6: la duración como en un reproductor.
             SytuePill(text: Text(item.badgeText), foreground: .white, background: Color.black.opacity(0.75), monospaced: true)
-        } else if !item.badgeText.isEmpty && !(product == "contacts" && item.badgeText.count <= 2) {
+        } else if !item.badgeText.isEmpty && product != "notes" && !(product == "contacts" && item.badgeText.count <= 2) {
             Text(item.badgeText)
                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                 .foregroundStyle(urgentBadge ? Color.white : accent)
@@ -1221,9 +1346,8 @@ private struct SytueProductItemRow: View {
         }
     }
 
-    var body: some View {
+    private var details: some View {
         HStack(alignment: .center, spacing: 8) {
-            leadingIndicator
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
                     .font(.caption.weight(boldTitle ? .bold : .semibold))
@@ -1239,6 +1363,26 @@ private struct SytueProductItemRow: View {
             Spacer(minLength: 4)
             trailing
         }
+    }
+
+    @ViewBuilder private var content: some View {
+        if item.isCompletable {
+            HStack(alignment: .center, spacing: 8) {
+                leadingIndicator
+                SytueRowLink(destination: destination) { details.contentShape(Rectangle()) }
+            }
+        } else {
+            SytueRowLink(destination: destination) {
+                HStack(alignment: .center, spacing: 8) {
+                    leadingIndicator
+                    details
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        content
         .padding(.vertical, 2)
         // K2: el directo, sobre un fondo rojo suave.
         .modifier(SytueRowTint(color: isLive ? SytueWidgetPalette.live : nil, opacity: 0.12))
@@ -1300,7 +1444,8 @@ private struct SytueWidgetBackground: ViewModifier {
     }
 }
 
-// El icono de la cabecera: el de la app (Icon, en los recursos de la extensión). Una
+// El icono de la cabecera: el de la app (Icon, la copia de 128 px que tools/generar-xcode deja en
+// los recursos de la extensión: el de 1024² dejaba el widget en blanco). Una
 // sección de Sytue One no lleva el suyo: su símbolo, en blanco sobre su color.
 private struct SytueWidgetIcon: View {
     let configuration: SytueWidgetConfiguration
@@ -1315,12 +1460,103 @@ private struct SytueWidgetIcon: View {
                     .padding(3)
                     .foregroundStyle(Color.white)
             }
+        } else if #available(iOSApplicationExtension 18.0, macOSApplicationExtension 15.0, *) {
+            // Con la pantalla de inicio tintada, WidgetKit pinta las imágenes como una silueta
+            // del color de acento, y el icono es un cuadrado lleno: salía una mancha.
+            Image("Icon")
+                .resizable()
+                .widgetAccentedRenderingMode(.accentedDesaturated)
+                .scaledToFit()
         } else {
             Image("Icon")
                 .resizable()
                 .scaledToFit()
         }
     }
+}
+
+// La imagen que pintó la app con Fyne, a sangre (los márgenes los lleva dentro), y encima
+// sus zonas. Solo donde se ve como se pintó: a todo color, con el fondo del widget y con el
+// texto del tamaño de serie o menor. Con la pantalla tintada, en StandBy, en el escritorio
+// atenuado de macOS o con el texto grande, el nativo, que es quien sabe adaptarse.
+@available(iOSApplicationExtension 17.0, macOSApplicationExtension 14.0, *)
+private struct SytueCanvasView<Native: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetContentMargins) private var margins
+    let canvas: SytueWidgetCanvas
+    let items: [SytueWidgetItem]
+    let configuration: SytueWidgetConfiguration
+    let native: Native
+
+    private var picture: SytueWidgetCanvas.Picture { scheme == .dark ? canvas.dark : canvas.light }
+
+    private func image(_ png: Data) -> Image? {
+        #if os(iOS)
+        return UIImage(data: png).map { Image(uiImage: $0) }
+        #else
+        return NSImage(data: png).map { Image(nsImage: $0) }
+        #endif
+    }
+
+    var body: some View {
+        if mode == .fullColor, showsBackground, typeSize <= .large, let image = image(picture.png) {
+            GeometryReader { geo in
+                let sx = geo.size.width / picture.render.width
+                let sy = geo.size.height / picture.render.height
+                ZStack(alignment: .topLeading) {
+                    image
+                        .resizable()
+                        .accessibilityHidden(true)
+                    ForEach(Array((picture.render.zones ?? []).enumerated()), id: \.offset) { _, zone in
+                        area(zone)
+                            .frame(width: zone.w * sx, height: zone.h * sy)
+                            .offset(x: zone.x * sx, y: zone.y * sy)
+                    }
+                }
+            }
+            .privacySensitive()
+            .padding(EdgeInsets(top: -margins.top, leading: -margins.leading, bottom: -margins.bottom, trailing: -margins.trailing))
+        } else {
+            native
+        }
+    }
+
+    // Las rutas salen del snapshot y del Info.plist firmado, nunca del manifiesto.
+    @ViewBuilder private func area(_ zone: SytueWidgetCanvasZone) -> some View {
+        switch zone.kind {
+        case "action":
+            let ref = zone.ref ?? ""
+            if items.contains(where: { $0.refText == ref && $0.isDone }) {
+                // Ya pedida: marcada hasta que la app publique.
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(configuration.brandColor)
+                    .accessibilityLabel(Text(zone.labelText))
+            } else {
+                Button(intent: SytueCompleteIntent(ref: ref, section: configuration.section)) { hitArea }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(zone.labelText))
+            }
+        case "item":
+            link(items.first { $0.routeText == zone.route }.flatMap(configuration.route), zone)
+        case "route":
+            link(zone.route.flatMap { configuration.actions[$0] }, zone)
+        default:
+            link(configuration.actions["open"], zone)
+        }
+    }
+
+    @ViewBuilder private func link(_ destination: URL?, _ zone: SytueWidgetCanvasZone) -> some View {
+        if let destination {
+            Link(destination: destination) { hitArea }
+                .accessibilityLabel(Text(zone.labelText))
+        }
+    }
+
+    private var hitArea: some View { Color.clear.contentShape(Rectangle()) }
 }
 
 struct SytueWidgetView: View {
@@ -1759,9 +1995,7 @@ struct SytueWidgetView: View {
                         .privacySensitive()
                 }
                 ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
-                    SytueRowLink(destination: links ? configuration.route(for: item) : nil) {
-                        productRow(item, showSubtitle: showSubtitle)
-                    }
+                    productRow(item, showSubtitle: showSubtitle, destination: links ? configuration.route(for: item) : nil)
                 }
             }
         }
@@ -1770,13 +2004,16 @@ struct SytueWidgetView: View {
     // El dibujo de cada fila: la agenda de One, como un evento de Calendar (la hora del
     // teléfono, «Todo el día», «Ahora» y lo ya terminado apagado: H3, H5); el resto, el de
     // su producto.
-    @ViewBuilder private func productRow(_ item: SytueWidgetItem, showSubtitle: Bool) -> some View {
+    @ViewBuilder private func productRow(_ item: SytueWidgetItem, showSubtitle: Bool, destination: URL?) -> some View {
         if configuration.product == "one" && SytueRowKind.isAgenda(item) {
-            SytueCalendarEventRow(item: item, brand: configuration.brandColor, referenceDate: entry.date,
-                                  showSubtitle: showSubtitle)
+            SytueRowLink(destination: destination) {
+                SytueCalendarEventRow(item: item, brand: configuration.brandColor, referenceDate: entry.date,
+                                      showSubtitle: showSubtitle)
+            }
         } else {
             SytueProductItemRow(product: configuration.product, item: item, brand: configuration.brandColor,
-                                referenceDate: entry.date, showSubtitle: showSubtitle)
+                                referenceDate: entry.date, showSubtitle: showSubtitle,
+                                section: configuration.section, destination: destination)
         }
     }
 
@@ -2019,7 +2256,11 @@ struct SytueWidgetView: View {
                     .privacySensitive()
             } else if let counter = entry.snapshot?.counters.first {
                 Label {
-                    Text(counter.kind == "storage_percent" ? "\(counter.value)%" : "\(counter.value)")
+                    if counter.kind == "storage_percent" {
+                        Text(Double(counter.value) / 100, format: .percent.precision(.fractionLength(0)))
+                    } else {
+                        Text(counter.value, format: .number.notation(.compactName))
+                    }
                 } icon: {
                     Image(systemName: configuration.productSymbol)
                 }
@@ -2053,6 +2294,15 @@ struct SytueWidgetView: View {
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
                         }
                     }
+                } else if let counter = entry.snapshot?.counters.first, counter.kind == "storage_percent" {
+                    // La cuota es una proporción: un anillo, no un «87» suelto.
+                    Gauge(value: Double(counter.value), in: 0...100) {
+                        Image(systemName: configuration.productSymbol)
+                    } currentValueLabel: {
+                        Text(Double(counter.value) / 100, format: .percent.precision(.fractionLength(0)))
+                    }
+                    .gaugeStyle(.accessoryCircularCapacity)
+                    .privacySensitive()
                 } else if let counter = entry.snapshot?.counters.first {
                     VStack(spacing: 1) {
                         Image(systemName: configuration.productSymbol)
@@ -2130,6 +2380,14 @@ struct SytueWidgetView: View {
         .redacted(reason: entry.isProtected ? .placeholder : [])
     }
 
+    @ViewBuilder private var homeContent: some View {
+        if #available(iOSApplicationExtension 17.0, macOSApplicationExtension 14.0, *), let canvas = entry.canvas {
+            SytueCanvasView(canvas: canvas, items: entry.items, configuration: configuration, native: framedContent)
+        } else {
+            framedContent
+        }
+    }
+
     // A dónde lleva tocar el widget entero. En el pequeño y en la pantalla de bloqueo no
     // hay Link por fila: Calendar lleva al día del siguiente evento (lo que enseña es su
     // agenda), y el resto, si enseña una sola fila, a ese elemento; con más, a la app.
@@ -2151,12 +2409,12 @@ struct SytueWidgetView: View {
                 .modifier(SytueWidgetBackground(brand: configuration.brandColor))
                 .widgetURL(tapRoute)
         } else {
-            framedContent
+            homeContent
                 .modifier(SytueWidgetBackground(brand: configuration.brandColor))
                 .widgetURL(tapRoute)
         }
         #else
-        framedContent
+        homeContent
             .modifier(SytueWidgetBackground(brand: configuration.brandColor))
             .widgetURL(tapRoute)
         #endif
@@ -2315,7 +2573,7 @@ struct SytueUploadWidget: Widget {
 // una extensión: la de Sytue One lleva los widgets del Hub y los de cada sección
 // (Docus, Notes, Drive…), cada uno con su `kind` (`eu.sytue.one.widgets.<producto>`), su
 // nombre, sus acciones y su snapshot (`eu.sytue.one.<producto>.json`). Qué secciones y
-// qué acciones lo dicen los indicadores que pone generar.py en el target
+// qué acciones lo dicen los indicadores que pone tools/generar-xcode en el target
 // `<app>-widgets-conjunto` (SYTUE_WIDGET_SECCION_<PRODUCTO> y …_ACCION); los datos, el
 // `SytueWidgetSecciones` de su Info.plist. Un tipo por sección porque WidgetKit crea cada
 // widget con `init()`.

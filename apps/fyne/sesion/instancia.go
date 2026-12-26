@@ -67,15 +67,16 @@ func enchufe(id string) (string, error) {
 	return ruta, nil
 }
 
-// EsEnlaceDeLaSuite dice si un argumento de la línea de órdenes es una URL de la suite
-// —así es como Linux y Windows entregan una apertura por esquema— y no un fichero.
+// EsEnlaceDeLaSuite dice si un argumento de la línea de órdenes es una URL que atiende la
+// suite —así es como Linux y Windows entregan una apertura por esquema— y no un fichero:
+// las de `sytue…:` y `mailto:`, que el sistema solo le da a la app de correo.
 //
-// Se mira el esquema y que empiece por `sytue`, no solo que lo haya: en Windows una ruta
-// absoluta (`C:\Docs\acta.json`) TAMBIÉN se parsea con esquema, el `c:`, y confundirla
-// con un enlace es dejar de abrir el fichero que se pidió.
+// Se mira el esquema y cuál es, no solo que lo haya: en Windows una ruta absoluta
+// (`C:\Docs\acta.json`) TAMBIÉN se parsea con esquema, el `c:`, y confundirla con un enlace
+// es dejar de abrir el fichero que se pidió.
 func EsEnlaceDeLaSuite(arg string) bool {
 	u, err := url.Parse(arg)
-	return err == nil && strings.HasPrefix(u.Scheme, "sytue")
+	return err == nil && (strings.HasPrefix(u.Scheme, "sytue") || u.Scheme == "mailto")
 }
 
 // urlsDeArgs son las URL de la suite con las que se ha arrancado el programa, y los
@@ -165,10 +166,10 @@ func Abierta(id string) bool {
 	return true
 }
 
-// maxEnlace es lo más largo que se acepta por el enchufe. Una URL de apertura ronda los
-// cien bytes; ocho kilobytes dan margen de sobra y evitan que un cliente charlatán haga
-// crecer la memoria.
-const maxEnlace = 8 << 10
+// maxEnchufe es lo más que se acepta por el enchufe de una vez: una línea por enlace, y con
+// «Enviar con Sytue Mail» van tantas como ficheros se hayan elegido. Una línea de más de
+// 64 KiB (`bufio.MaxScanTokenSize`) no se lee: cortada, abriría otra cosa.
+const maxEnchufe = 1 << 20
 
 // escuchar abre el enchufe y entrega lo que llegue. Vuelve cuando ctx muere.
 func escuchar(ctx context.Context, id string, entregar func(*url.URL)) {
@@ -214,7 +215,7 @@ func escuchar(ctx context.Context, id string, entregar func(*url.URL)) {
 func recibirDelEnchufe(c net.Conn, entregar func(*url.URL)) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
-	lector := bufio.NewScanner(io.LimitReader(c, maxEnlace))
+	lector := bufio.NewScanner(io.LimitReader(c, maxEnchufe))
 	for lector.Scan() {
 		u, err := url.Parse(strings.TrimSpace(lector.Text()))
 		if err != nil || u.Scheme == "" {

@@ -32,6 +32,12 @@
  * cabe, queda apuntado solo como visto, para no abrirlo otra vez, y se pide al
  * servidor si hace falta.
  *
+ * LO ELIMINADO (`erase`). Al eliminar algo definitivamente, sus registros de contenido
+ * dejan de estar en el servidor, y aquí también se olvidan: en memoria, en el
+ * dispositivo y en las demás pestañas del mismo sitio. Queda su `seq`, sin nada dentro:
+ * el tramo sigue sin huecos y no hay que volver a leer la bóveda. Un registro de índice
+ * no se olvida nunca.
+ *
  * QUÉ NO HACE. No decide nada del dominio: sirve las mismas páginas que serviría el
  * servidor (mismo corte, mismo cursor, mismos registros saltados). Si lo guardado no
  * enlaza con lo que el servidor dice ahora, se tira y se lee todo otra vez. Un fallo
@@ -171,6 +177,8 @@ export class VaultRecordMirror {
   /** Lo nuevo por arriba que aún no está en el dispositivo, de más nuevo a más viejo. */
   private pendingTop: Entry[] = [];
   private pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Las demás pestañas con esta bóveda abierta, para olvidar a la vez lo eliminado. */
+  private tabs: BroadcastChannel | null = null;
 
   constructor(options: VaultRecordMirrorOptions) {
     this.vaultId = options.vaultId;
@@ -178,6 +186,76 @@ export class VaultRecordMirror {
     this.fetchPage = options.fetchPage;
     this.open = options.open;
     this.store = options.store ?? null;
+    if (typeof BroadcastChannel === 'undefined') return;
+    this.tabs = new BroadcastChannel('sytue-pq-vault-erased:' + this.vaultId);
+    this.tabs.onmessage = (event: MessageEvent<unknown>) => {
+      const ids = event.data;
+      if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) return;
+      // Quien elimina reescribe lo del dispositivo. Lo que esta pestaña apuntó de él ya no
+      // vale: si siguiera escribiendo, devolvería el índice de los trozos viejos.
+      this.store = null;
+      this.pendingTop = [];
+      this.cancelPending();
+      this.redact(new Set(ids as string[]));
+    };
+    // En pruebas y en el servidor, un canal abierto no debe retener el proceso.
+    (this.tabs as { unref?: () => void }).unref?.();
+  }
+
+  /** Deja de escuchar a las demás pestañas. */
+  close(): void {
+    this.tabs?.close();
+    this.tabs = null;
+  }
+
+  /**
+   * Si TODOS estos registros están en el historial ya recorrido y ninguno es de índice.
+   * Es la última comprobación antes de pedir que se borren: en la duda, no.
+   */
+  onlyContent(events: readonly string[]): Promise<boolean> {
+    return this.serial(() => {
+      const wanted = new Set(events);
+      let found = 0;
+      for (const entry of this.run) {
+        if (!wanted.has(entry.id)) continue;
+        if (entry.record?.role === 'index') return Promise.resolve(false);
+        found++;
+      }
+      return Promise.resolve(found === wanted.size);
+    });
+  }
+
+  /** Olvida registros eliminados del servidor, en memoria, en el dispositivo y en las demás pestañas. */
+  async erase(events: readonly string[]): Promise<void> {
+    if (events.length === 0) return;
+    this.tabs?.postMessage([...events]);
+    await this.serial(async () => {
+      await this.load();
+      this.redact(new Set(events));
+      await this.rewrite();
+    });
+  }
+
+  /**
+   * Todo lo del dispositivo fuera y otra vez dentro, sin lo eliminado: también se van así
+   * los trozos sueltos que dejara otra pestaña.
+   */
+  private async rewrite(): Promise<void> {
+    this.pendingTop = [];
+    this.cancelPending();
+    this.chunks = [];
+    await this.wipe();
+    if (this.run.length > 0) await this.persist(this.run, 'top');
+  }
+
+  private redact(gone: ReadonlySet<string>): void {
+    for (const id of gone) this.dropLoose(id);
+    for (const entry of this.run) {
+      if (!gone.has(entry.id) || !entry.record || entry.record.role === 'index') continue;
+      this.contentBytes -= entry.record.payload.length;
+      entry.record = null;
+      this.byId.delete(entry.id);
+    }
   }
 
   /** El registro, si ya se vio (en el historial o leído suelto). Una copia. */
@@ -379,9 +457,21 @@ export class VaultRecordMirror {
         const at = page.entries.findIndex((raw) => raw.seq <= top.seq);
         if (at >= 0) {
           const raw = page.entries[at]!;
-          if (raw.seq === top.seq && raw.event_id === top.id) {
+          const known = this.indexBelow(raw.seq + 1);
+          const gone = this.run.slice(0, known);
+          if (
+            this.run[known]?.seq === raw.seq &&
+            this.run[known].id === raw.event_id &&
+            gone.every((entry) => entry.record?.role !== 'index')
+          ) {
             news = page.entries.slice(0, at);
             linked = true;
+            // Lo último que se escribió puede haberse eliminado desde otro equipo: el
+            // servidor ya no lo da, pero el resto del historial es el mismo.
+            if (gone.some((entry) => entry.record)) {
+              this.redact(new Set(gone.map((entry) => entry.id)));
+              await this.rewrite();
+            }
           } else {
             // Lo guardado no es de este historial (otro servidor, una bóveda rehecha):
             // no vale nada de ello. Se sigue leyendo como si no hubiera espejo.
@@ -488,10 +578,12 @@ export class VaultRecordMirror {
     if (!store) return;
     try {
       for (;;) {
-        const ids = await store.listIDs(1000);
+        // El máximo que admite: con más trozos que el tope, `listIDs` falla y no se
+        // borraría ninguno.
+        const ids = await store.listIDs(10_000);
         if (ids.length === 0) break;
         for (const id of ids) await store.delete(id);
-        if (ids.length < 1000) break;
+        if (ids.length < 10_000) break;
       }
     } catch {
       // Sin poder limpiarlo no se puede fiar de lo que quede: se sigue sin almacén.

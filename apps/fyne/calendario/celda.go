@@ -63,6 +63,9 @@ func nuevaCelda(m *Mes, dia time.Time, visibles []Ocurrencia, ocultas int, reser
 	// Pulsarla crea un evento en ese día, que es lo que hace el `<button>` de la celda.
 	c.AlPulsar = func() {
 		if m.AlCrear != nil {
+			if m.AlAnclar != nil {
+				m.AlAnclar(c)
+			}
 			m.AlCrear(dia)
 		}
 	}
@@ -227,7 +230,7 @@ func (r *celdaRenderer) Layout(t fyne.Size) {
 	ancho := max(t.Width-2*x, 0)
 	y := CarrilBarras + r.c.reserva + espacio0p5
 	for _, p := range r.pildoras {
-		h := p.MinSize().Height
+		h := ui.AltoA(p, ancho) // en dos líneas, una si el título cabe en ella
 		p.Move(fyne.NewPos(x, y))
 		p.Resize(fyne.NewSize(ancho, h))
 		y += h + espacio0p5

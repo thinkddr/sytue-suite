@@ -53,6 +53,8 @@ export interface ButtonProps extends Omit<
   href?: string;
   target?: string;
   rel?: string;
+  /** Con `href`: el `download` del `<a>` (un instalador en Descargas). */
+  download?: boolean | string;
 }
 
 const base =

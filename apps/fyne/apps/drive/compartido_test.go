@@ -191,7 +191,7 @@ func TestCompartidoConmigoEnseñaTextoEImagenYDescargaLoDemas(t *testing.T) {
 	}
 
 	// Una raíz que ES el fichero: se pide sin subcamino.
-	c.AlAbrirRaiz(api.Compartido{ID: "r2", Name: "léeme.md", SizeBytes: 12, Permission: "view"})
+	c.AlAbrirRaiz(api.Compartido{ID: "r2", Name: "léeme.txt", SizeBytes: 12, Permission: "view"})
 	d = vistaAbierta(t, p, func(o fyne.CanvasObject) bool { return textoVistaDe(o) != "" })
 	if d == nil || textoVistaDe(d) != "fichero raíz" || !s.pedido("r2:") {
 		t.Fatal("abrir una raíz compartida de texto no enseña su vista previa")

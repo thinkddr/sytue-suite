@@ -17,7 +17,12 @@ package pdf
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
+	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 )
 
 // BusquedaReemplazo describe qué cambiar.
@@ -162,34 +167,109 @@ func paginasABuscar(d *PDFDoc, solo []int) ([]int, error) {
 	return solo, nil
 }
 
-// sustituir cambia TODAS las apariciones dentro de un fragmento.
+// sustituir cambia TODAS las apariciones dentro de un fragmento, con la regla
+// de buscar de la suite (buscar.Rangos: sin mayúsculas ni acentos, «reunion»
+// casa con «reunión») salvo que se pida distinguir mayúsculas, que compara tal
+// cual. Y en los dos casos, un espacio de la aguja casa con cualquier tramo de
+// blancos: en un PDF el hueco entre palabras es de posición, no de caracteres,
+// y «fin.  Sigue», con los dos espacios tras el punto de muchos documentos, no
+// salía al buscar «fin. Sigue» (PDFium junta los blancos al extraer el texto).
 //
-// Sin distinguir mayúsculas hay que recorrer a mano: `strings.ReplaceAll` sobre
-// el texto en minúsculas devolvería el fragmento entero en minúsculas y se
-// perdería el resto de la línea.
+// Las ligaduras («ﬁ», «ﬀ», «ﬃ»…) y las formas de presentación se buscan como
+// las letras que son, igual que al extraer el texto (sinFormasDePresentacion):
+// el fragmento trae el glifo que dibuja el PDF, y «oﬁcina» no salía al buscar
+// «oficina», que el visor sí encuentra. Lo que no se sustituye se queda como
+// estaba, con su ligadura; solo una que la coincidencia corta por la mitad
+// pasa a letras, para no perder la «f» de «deﬁne» al cambiar «ine».
+//
+// Se sustituye sobre las runas del original: buscar en el texto en minúsculas
+// y cortar el original por esas posiciones perdía letras cuando una cambia de
+// largo al pasar a minúscula («Ⱥ», el signo de Kelvin).
 func sustituir(texto, aguja, nuevo string, distinguir bool) (string, bool) {
-	if distinguir {
-		if !strings.Contains(texto, aguja) {
-			return texto, false
+	rs := []rune(texto)
+	// letras es el texto con cada forma de presentación hecha letras; grupo[i]
+	// es donde empiezan, en letras, las de la runa i del original.
+	letras := make([]rune, 0, len(rs))
+	grupo := make([]int, 0, len(rs)+1)
+	for _, r := range rs {
+		grupo = append(grupo, len(letras))
+		if esFormaDePresentacion(r) {
+			letras = append(letras, []rune(sinFormasDePresentacion(string(r)))...)
+			continue
 		}
-		return strings.ReplaceAll(texto, aguja, nuevo), true
+		letras = append(letras, r)
 	}
-	bajoTexto, bajoAguja := strings.ToLower(texto), strings.ToLower(aguja)
-	if !strings.Contains(bajoTexto, bajoAguja) {
+	grupo = append(grupo, len(letras))
+	// El texto con cada tramo de blancos hecho un espacio y, de cada runa suya,
+	// la de `letras` en que empieza.
+	plano := make([]rune, 0, len(letras))
+	origen := make([]int, 0, len(letras)+1)
+	for i, r := range letras {
+		if unicode.IsSpace(r) {
+			if n := len(plano); n > 0 && plano[n-1] == ' ' {
+				continue
+			}
+			r = ' '
+		}
+		plano = append(plano, r)
+		origen = append(origen, i)
+	}
+	origen = append(origen, len(letras))
+	aguja = strings.Join(strings.Fields(sinFormasDePresentacion(aguja)), " ")
+	var rangos [][2]int
+	if distinguir {
+		rangos = rangosExactos(plano, []rune(aguja))
+	} else {
+		rangos = buscar.Rangos(plano, aguja)
+	}
+	if len(rangos) == 0 {
 		return texto, false
 	}
 	var b strings.Builder
-	for i := 0; i < len(texto); {
-		j := strings.Index(bajoTexto[i:], bajoAguja)
-		if j < 0 {
-			b.WriteString(texto[i:])
-			break
+	// copiar escribe letras[desde:hasta] con las runas del original que caben
+	// enteras, y en letras las que el corte parte.
+	copiar := func(desde, hasta int) {
+		i := sort.Search(len(rs), func(i int) bool { return grupo[i+1] > desde })
+		for k := desde; k < hasta; {
+			if grupo[i] >= desde && grupo[i+1] <= hasta {
+				b.WriteRune(rs[i])
+				k = grupo[i+1]
+				i++
+				continue
+			}
+			b.WriteRune(letras[k])
+			k++
+			if k >= grupo[i+1] {
+				i++
+			}
 		}
-		b.WriteString(texto[i : i+j])
-		b.WriteString(nuevo)
-		i += j + len(aguja)
 	}
+	hecho := 0
+	for _, rg := range rangos {
+		copiar(hecho, origen[rg[0]])
+		b.WriteString(nuevo)
+		hecho = origen[rg[1]]
+	}
+	copiar(hecho, len(letras))
 	return b.String(), true
+}
+
+// rangosExactos son las apariciones de aguja en pajar, runa a runa y sin
+// solaparse, como rangos [inicio, fin).
+func rangosExactos(pajar, aguja []rune) [][2]int {
+	if len(aguja) == 0 {
+		return nil
+	}
+	var out [][2]int
+	for j := 0; j+len(aguja) <= len(pajar); {
+		if !slices.Equal(pajar[j:j+len(aguja)], aguja) {
+			j++
+			continue
+		}
+		out = append(out, [2]int{j, j + len(aguja)})
+		j += len(aguja)
+	}
+	return out
 }
 
 // cabeEnElHueco estima si el texto nuevo entra sin apretarse de forma visible.

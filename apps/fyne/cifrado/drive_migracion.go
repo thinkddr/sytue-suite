@@ -30,9 +30,10 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
@@ -271,29 +272,26 @@ type PasoBoveda struct {
 	ctx      context.Context
 	estado   EstadoPaso
 	raiz     *fyne.Container
-	mensaje  *widget.Label
-	progreso *widget.ProgressBarInfinite
-	entiendo *widget.Check
-	pasar    *widget.Button
-	cancelar *widget.Button
+	entiendo *ui.Eleccion
+	pasar    *ui.Boton
+	cancelar *ui.Boton
 }
 
 // NuevoPasoBoveda crea el paso para la vida de `ctx` (la de la cuenta).
 func NuevoPasoBoveda(ctx context.Context, translate func(string) string) *PasoBoveda {
 	p := &PasoBoveda{t: translate, ctx: ctx}
-	p.mensaje = widget.NewLabel("")
-	p.mensaje.Wrapping = fyne.TextWrapWord
-	p.progreso = widget.NewProgressBarInfinite()
-	p.pasar = widget.NewButton(translate("vault.moveAction"), p.Confirmar)
-	p.pasar.Importance = widget.HighImportance
-	p.entiendo = widget.NewCheck(translate("vault.moveUnderstood"), func(bool) { p.pintar() })
-	p.cancelar = widget.NewButton(translate("action.cancel"), func() {
+	p.pasar = botonDesbloqueo(translate("vault.moveAction"), ui.Primario, false, p.Confirmar)
+	p.entiendo = casillaDesbloqueo(translate("vault.moveUnderstood"), func(bool) {
+		p.pasar.Inerte = !p.entiendo.Marcada
+		p.pasar.Refresh()
+	})
+	p.cancelar = botonDesbloqueo(translate("action.cancel"), ui.Secundario, false, func() {
 		if p.Cancelar != nil && p.estado != PasoCopiando {
 			p.Cancelar()
 		}
 	})
 	// El título («vault.moveTitle») lo pone quien lo enseña (el diálogo).
-	p.raiz = container.NewVBox(p.mensaje, p.progreso, p.entiendo, container.NewHBox(p.cancelar, p.pasar))
+	p.raiz = container.New(ui.Columna{Hueco: tema.Espacio(4)})
 	p.pintar()
 	return p
 }
@@ -306,7 +304,7 @@ func (p *PasoBoveda) Estado() EstadoPaso { return p.estado }
 
 // Confirmar empieza la copia. Solo con la casilla marcada y sin otra en marcha.
 func (p *PasoBoveda) Confirmar() {
-	if !p.entiendo.Checked || p.estado == PasoCopiando || p.estado == PasoHecho || p.Migrar == nil {
+	if !p.entiendo.Marcada || p.estado == PasoCopiando || p.estado == PasoHecho || p.Migrar == nil {
 		return
 	}
 	p.estado = PasoCopiando
@@ -345,37 +343,30 @@ func (p *PasoBoveda) terminar(err error) {
 }
 
 func (p *PasoBoveda) pintar() {
-	mostrar := func(o fyne.CanvasObject, si bool) {
-		if si {
-			o.Show()
-		} else {
-			o.Hide()
-		}
-	}
+	emblema, texto := ui.DesbloqueoCerrado, "vault.moveBody"
 	switch p.estado {
 	case PasoCopiando:
-		p.mensaje.SetText(p.t("vault.moveCopying"))
+		emblema, texto = ui.DesbloqueoAbriendo, "vault.moveCopying"
 	case PasoHecho:
-		p.mensaje.SetText(p.t("vault.moveDone"))
+		emblema, texto = ui.DesbloqueoAbierto, "vault.moveDone"
 	case PasoFallo:
-		p.mensaje.SetText(p.t("vault.moveFailed"))
+		emblema, texto = ui.DesbloqueoFallo, "vault.moveFailed"
 	case PasoPendiente:
-		p.mensaje.SetText(p.t("vault.movePending"))
+		emblema, texto = ui.DesbloqueoEspera, "vault.movePending"
 	case PasoEntrar:
-		p.mensaje.SetText(p.t("matrix.signInBody"))
+		emblema, texto = ui.DesbloqueoLlave, "matrix.signInBody"
 	case PasoOcupado:
-		p.mensaje.SetText(p.t("vault.copyInProgress"))
-	default:
-		p.mensaje.SetText(p.t("vault.moveBody"))
+		emblema, texto = ui.DesbloqueoEspera, "vault.copyInProgress"
+	case PasoOferta:
 	}
-	ofrece := p.estado == PasoOferta || p.estado == PasoFallo || p.estado == PasoEntrar || p.estado == PasoOcupado
-	mostrar(p.progreso, p.estado == PasoCopiando)
-	mostrar(p.entiendo, ofrece)
-	mostrar(p.pasar, ofrece)
-	mostrar(p.cancelar, p.estado != PasoCopiando && p.estado != PasoHecho)
-	if ofrece && p.entiendo.Checked {
-		p.pasar.Enable()
-	} else {
-		p.pasar.Disable()
+	piezas := []fyne.CanvasObject{ui.CabeceraDesbloqueo(emblema, p.t(texto))}
+	if p.estado != PasoCopiando && p.estado != PasoHecho {
+		if p.estado != PasoPendiente {
+			p.pasar.Inerte = !p.entiendo.Marcada
+			piezas = append(piezas, p.entiendo, p.pasar)
+		}
+		piezas = append(piezas, p.cancelar)
 	}
+	p.raiz.Objects = piezas
+	p.raiz.Refresh()
 }

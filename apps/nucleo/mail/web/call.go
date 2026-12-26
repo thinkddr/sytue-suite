@@ -76,13 +76,13 @@ func invoke(ctx context.Context, r *privateMail.Repository, call Call, payload [
 		return nil, nil, webport.ErrRejected
 	}
 	switch call.Action {
-	case "mailboxes", "aliases", "aliases.refresh", "quota", "alias.create", "alias.delete", "mailbox.create", "mailbox.rename", "mailbox.delete":
+	case "mailboxes", "unreadable", "aliases", "aliases.refresh", "quota", "alias.create", "alias.delete", "mailbox.create", "mailbox.rename", "mailbox.delete":
 		return invokeRoutingAndMailboxes(ctx, r, call)
 	case "messages", "label.messages", "search", "thread", "mime.view", "mime.attachment", "raw", "mime.parse":
 		return invokeMessagesAndSearch(ctx, r, call)
-	case "messages.flag", "messages.move", "message.delete", "changes", "signature", "signature.set":
+	case "messages.flag", "messages.move", "message.delete", "messages.delete", "changes", "signature", "signature.set":
 		return invokeMessageMutations(ctx, r, call)
-	case "labels", "label.create", "label.update", "label.delete", "label.apply", "filters", "filter.create", "filter.update", "filter.delete", "vacation", "vacation.set":
+	case "labels", "label.create", "label.update", "label.delete", "label.apply", "filters", "filter.create", "filter.update", "filter.delete", "filter.apply", "vacation", "vacation.set":
 		return invokeLabelsFiltersVacation(ctx, r, call)
 	case "templates", "template.save", "template.delete":
 		return invokeTemplates(ctx, r, call)
@@ -102,6 +102,12 @@ func invokeRoutingAndMailboxes(ctx context.Context, r *privateMail.Repository, c
 			return nil, nil, err
 		}
 		value, err := r.Mailboxes(ctx)
+		return value, nil, err
+	case "unreadable":
+		if _, err := parameters[struct{}](call.Params); err != nil {
+			return nil, nil, err
+		}
+		value, err := r.Ilegibles(ctx)
 		return value, nil, err
 	case "aliases":
 		if _, err := parameters[struct{}](call.Params); err != nil {
@@ -269,6 +275,27 @@ func invokeRawOrParse(ctx context.Context, r *privateMail.Repository, call Call)
 	return json.RawMessage(raw), nil, nil
 }
 
+// maxEliminar son los mensajes de una llamada (privateMailApi.ts manda de más en varias).
+const maxEliminar = 20_000
+
+type eliminarMuchos interface {
+	DeleteMany(context.Context, []string) (int, error)
+}
+
+// eliminados contesta cuántos ya no están y cuántos siguen donde estaban. Solo es un error
+// si no se eliminó ninguno: con el resto a medias, la web dice las dos cuentas.
+func eliminados(ctx context.Context, r eliminarMuchos, ids []string) (any, []byte, error) {
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	hechos, err := r.DeleteMany(ctx, ids)
+	if err != nil && hechos == 0 {
+		return nil, nil, err
+	}
+	return struct {
+		Deleted int `json:"deleted"`
+		Failed  int `json:"failed"`
+	}{hechos, len(ids) - hechos}, nil, nil
+}
+
 func invokeMessageMutations(ctx context.Context, r *privateMail.Repository, call Call) (any, []byte, error) {
 	switch call.Action {
 	case "messages.flag":
@@ -298,6 +325,17 @@ func invokeMessageMutations(ctx context.Context, r *privateMail.Repository, call
 			return nil, nil, err
 		}
 		return struct{}{}, nil, r.Delete(ctx, input.ID)
+	case "messages.delete":
+		input, err := parameters[struct {
+			IDs []string `json:"ids"`
+		}](call.Params)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(input.IDs) > maxEliminar {
+			return nil, nil, privateMail.ErrRecord
+		}
+		return eliminados(ctx, r, input.IDs)
 	case "changes":
 		input, err := parameters[struct {
 			Since string `json:"since"`
@@ -407,6 +445,15 @@ func invokeFiltersAndVacation(ctx context.Context, r *privateMail.Repository, ca
 			return editFilter(value), nil, err
 		}
 		return struct{}{}, nil, r.UpdateFilter(ctx, input)
+	case "filter.apply":
+		input, err := parameters[struct {
+			ID string `json:"id"`
+		}](call.Params)
+		if err != nil {
+			return nil, nil, err
+		}
+		value, err := r.ApplyFilter(ctx, input.ID)
+		return value, nil, err
 	case "filter.delete":
 		input, err := parameters[struct {
 			ID string `json:"id"`
@@ -585,7 +632,10 @@ func invokeOutboundAndRetained(ctx context.Context, r *privateMail.Repository, c
 			return nil, nil, err
 		}
 		value, err := r.CommitOutbound(ctx, input.Attempt)
-		return value, nil, err
+		if err != nil {
+			return value, nil, err
+		}
+		return confirmado(value, input.Attempt.Operation), nil, nil
 	case "outbound.pending":
 		if _, err := parameters[struct{}](call.Params); err != nil {
 			return nil, nil, err
@@ -640,14 +690,11 @@ func invokeScheduledAndRetained(ctx context.Context, r *privateMail.Repository, 
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := r.CancelOutbound(ctx, input.ID); err != nil {
+		draft, err := r.CancelarProgramado(ctx, input.ID)
+		if err != nil {
 			return nil, nil, err
 		}
-		// Lo cancelado vuelve entero a Borradores: se dice cuál es para que «Deshacer»
-		// reabra ese borrador y no una copia sin adjuntos.
-		return struct {
-			Draft string `json:"draft"`
-		}{privateMail.OutboundMessageID(input.ID)}, nil, nil
+		return cancelado(draft), nil, nil
 	case "scheduled.reschedule":
 		input, err := parameters[struct {
 			ID   string    `json:"id"`
@@ -697,4 +744,29 @@ func invokeScheduledAndRetained(ctx context.Context, r *privateMail.Repository, 
 	default:
 		return nil, nil, webport.ErrRejected
 	}
+}
+
+// confirmado es lo que contesta `outbound.commit`: el estado del envío tal cual (la web
+// lee `Attempt`, `Receipt`, `ReleaseAt` y `Queued`) y, con el recibo cancelado mientras
+// tanto (desde «Programados» u otro dispositivo), `draft`: el borrador al que volvió el
+// mensaje entero, para que el redactor lo adopte como su borrador en vez de dejar dos
+// copias de lo mismo (EnvioCancelado en privateMailApi.ts).
+func confirmado(status api.MailOutgoingStatus, operation string) any {
+	if !status.Receipt.Canceled {
+		return status
+	}
+	return struct {
+		api.MailOutgoingStatus
+		Draft string `json:"draft"`
+	}{status, privateMail.OutboundMessageID(operation)}
+}
+
+// cancelado es lo que contesta `scheduled.cancel`: lo cancelado vuelve entero a
+// Borradores, y se dice cuál es para que «Deshacer» reabra ese borrador y no una copia
+// sin adjuntos, y para que el redactor lo adopte como suyo. Sin borrador si el envío no
+// llegó a guardarse (se quedó sin fuente en el diario): no hay nada que reabrir.
+func cancelado(draft string) any {
+	return struct {
+		Draft string `json:"draft,omitempty"`
+	}{draft}
 }

@@ -82,6 +82,7 @@ func readOdpEffect(e *xnode, gi, ei int, auto bool, ids map[string]int, boxes []
 	}
 	*order++
 	a.Order = *order
+	a.Dur, a.Delay = tiemposODP(e, a.Type)
 	switch node := e.attr("node-type"); {
 	case node == "with-previous" || (node == "" && ei > 0):
 		a.Trigger = "with"
@@ -197,6 +198,7 @@ func (d *odfDec) readODPConnector(se xml.StartElement) odpConn {
 	if c := normalizeColor(st.stroke); c != "" && st.strokeType != "none" && !strings.EqualFold(c, d.ink) {
 		k.c.Stroke = "#" + c
 	}
+	k.c.StrokeWidth, k.c.Dash = d.lineaODP(st)
 	_ = d.dec.Skip()
 	return k
 }

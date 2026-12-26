@@ -284,6 +284,15 @@ type MailFilter struct {
 	MarkFlagged bool   `json:"mark_flagged"`
 }
 
+// MailFilterApplied es lo que hizo «Aplicar a lo que ya tengo»: cuántos mensajes de la
+// Entrada casan, cuántos cambió y cuántos dejó porque la persona ya los había sacado a
+// mano de la carpeta de la regla.
+type MailFilterApplied struct {
+	Matched int `json:"matched"`
+	Changed int `json:"changed"`
+	Skipped int `json:"skipped"`
+}
+
 // cuerpoFiltro es lo que acepta el servicio: `move_to` null para no mover.
 func cuerpoFiltro(f MailFilter) map[string]any {
 	c := map[string]any{
@@ -320,6 +329,15 @@ func (m *Mail) CreateFilter(ctx context.Context, f MailFilter) (MailFilter, erro
 		return MailFilter{}, err
 	}
 	return JSON[MailFilter](ctx, m.c, r)
+}
+
+// ApplyFilter aplica una regla a lo que ya está en la Entrada. Solo con el buzón en la
+// bóveda, donde lo hace el dispositivo.
+func (m *Mail) ApplyFilter(ctx context.Context, id string) (MailFilterApplied, error) {
+	if m.data != nil {
+		return m.data.ApplyFilter(ctx, id)
+	}
+	return MailFilterApplied{}, ErrPrivateMailOperation
 }
 
 // UpdateFilter SUSTITUYE la regla entera: para activarla o desactivarla se manda con
@@ -659,6 +677,26 @@ func (m *Mail) Delete(ctx context.Context, id string) error {
 		return m.data.Delete(ctx, id)
 	}
 	return m.sinCuerpo(ctx, http.MethodDelete, "/messages/"+url.PathEscape(id), nil)
+}
+
+// mailDeleteMany es el correo de la bóveda, que elimina varios en una operación.
+type mailDeleteMany interface {
+	DeleteMany(context.Context, []string) (int, error)
+}
+
+// DeleteMany borra varios PARA SIEMPRE y dice cuántos ya no están. Con un error, los que
+// falten siguen donde estaban: fuera de la bóveda va de uno en uno y para en el primero.
+func (m *Mail) DeleteMany(ctx context.Context, ids []string) (int, error) {
+	if varios, ok := m.data.(mailDeleteMany); ok {
+		return varios.DeleteMany(ctx, ids)
+	}
+	for i, id := range ids {
+		var e *Error
+		if err := m.Delete(ctx, id); err != nil && (!errors.As(err, &e) || e.Status != http.StatusNotFound) {
+			return i, err
+		}
+	}
+	return len(ids), nil
 }
 
 // MailEnvio es lo que contesta `POST /send`. Con ventana de deshacer el correo queda

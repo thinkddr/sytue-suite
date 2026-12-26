@@ -27,6 +27,7 @@ import {
   SytueShell,
   abrirHojaDeAtajos,
   genteDeLaOrganizacion,
+  pideCrear,
   useAtajosDeApp,
   type NivelCompartido,
 } from '@sytue/shell';
@@ -34,8 +35,6 @@ import { useConnectivity } from '@sytue/offline/preact';
 import {
   AppShell,
   Button,
-  Checkbox,
-  Dropdown,
   EmptyState,
   Icon,
   IconButton,
@@ -47,16 +46,19 @@ import {
   SidebarItem,
   SidebarSection,
   SidebarAction,
-  Spinner,
   SIDEBAR_ACTION_CLASS,
   cx,
   useConfirm,
   useToast,
   esAtajoDeApp,
   enCampoDeTexto,
+  enTandas,
   haySuperposicionAbierta,
   useBarraUnica,
   useDedo,
+  useMobileBack,
+  copiarAlPortapapeles,
+  useUltimo,
   withBase,
   marcarAppLista,
 } from '@sytue/ui';
@@ -67,6 +69,7 @@ import type {
   Note,
   NoteInput,
   NoteKind,
+  NoteState,
   Notebook,
   NotebookInput,
   Reminder,
@@ -91,21 +94,34 @@ import {
   type OrigenSuite,
 } from '../client/notesApi.js';
 import { NoteCanvas, type ClaroPorNota } from './NoteCanvas.js';
-import { NotebookTree } from './NotebookTree.js';
+import type { NoteAttachment } from './NoteCard.js';
+import {
+  CuadernosFavoritos,
+  NotebookTree,
+  cuadernosFavoritos,
+  type AccionesDeCuaderno,
+} from './NotebookTree.js';
+import { ArchivosDelCuaderno } from './ArchivosDelCuaderno.js';
+import { ReemplazarEnCuaderno } from './ReemplazarEnCuaderno.js';
+import { UnaDeVarias } from './UnaDeVarias.js';
+import { useAutobloqueo } from './useAutobloqueo.js';
+import { useVariasNotas } from './useVariasNotas.js';
 import { NotebookSettings } from './NotebookSettings.js';
 import { MoverNotaModal } from './MoverNotaModal.js';
 import { RecordatorioModal } from './RecordatorioModal.js';
 import { ORDENES, esOrden, ordenarNotas, type Orden } from '../client/orden.js';
+import { PASO_CASCADA } from '../client/libre.js';
 import { BacklinksPanel } from './BacklinksPanel.js';
 import { NoteInfo } from './NoteInfo.js';
 import { VersionesNota, type ClaroDeVersion } from './VersionesNota.js';
 import { NotasSoloLectura } from './PublicNotebook.js';
-import { EsqueletoCuadernos } from './Esqueletos.js';
+import { EsqueletoCuaderno, EsqueletoCuadernos } from './Esqueletos.js';
 import { NoteTree } from './NoteTree.js';
 import { PanelCompartidas } from './Compartidas.js';
 import { PanelPapelera } from './Papelera.js';
+import { PanelBusqueda, type EstadoBusqueda } from './PanelBusqueda.js';
 import type { Captura } from '../client/captura.js';
-import { sincronizarEnlaces, type DestinoInterno } from '../client/enlaces.js';
+import { sincronizarEnlaces, urlDeNota, type DestinoInterno } from '../client/enlaces.js';
 import { Historial, type Accion } from '../client/historial.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 import { EncryptedBackupUnavailable } from '../client/onexGuard.js';
@@ -123,17 +139,64 @@ import {
 import { SuitePicker } from './SuitePicker.js';
 import { TagsModal } from './TagsModal.js';
 import { Glyph, type GlyphName } from './glyphs.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 import { IconPickerModal } from './IconPickerModal.js';
 import { NotebookDashboard } from './NotebookDashboard.js';
-import { PanelTareas, PosponerModal } from './Tareas.js';
+import { NuevaTareaModal, PanelTareas, PosponerModal, type DestinoDeTarea } from './Tareas.js';
+import { PanelRecordatorios } from './Recordatorios.js';
+import { SeleccionDeNotas } from './SeleccionDeNotas.js';
+import { TableroDeNotas } from './TableroDeNotas.js';
+import type { RichTextProps } from './RichText.js';
+import { adjuntosDe } from './adjuntos-texto.js';
+import {
+  CLAVE_PLANTILLA,
+  CLAVE_PROTEGIDA,
+  conMarca,
+  estaMarcada,
+  estaProtegida,
+} from '../client/marcas.js';
+import { enlazarMenciones } from '../client/menciones.js';
+import { SinCifrar, duplicarCuaderno } from '../client/duplicar.js';
+import { conEstado } from '../client/tablero.js';
+import { textoParaCopiar } from '../client/copiarNota.js';
+import { notasRecordadas, rotuloRecordatorio } from '../client/recordatorios.js';
+import { SIN_RECORRIDO, pasoDe, visitar, type Lugar } from '../client/recorrido.js';
+import {
+  MINUTOS_DE_BLOQUEO,
+  ORDEN_DEL_DIARIO,
+  TAMANOS_DE_TEXTO,
+  alternarFavorito,
+  anotarOrden,
+  anotarReciente,
+  anotarTablero,
+  conBusqueda,
+  guardarAutobloqueo,
+  guardarBusquedas,
+  guardarPlantillas,
+  guardarPlegados,
+  guardarTamano,
+  leerAutobloqueo,
+  leerBusquedas,
+  leerFavoritos,
+  leerOrdenes,
+  leerPlantillas,
+  leerPlegados,
+  leerRecientes,
+  leerTableros,
+  leerTamano,
+  plantillasAlDia,
+  type Reciente,
+} from '../client/recuerdos.js';
 import { atajosDeNotepads } from './atajos-app.js';
 import { DiasVista, EsteDia, type VistaDiario } from './DiasVista.js';
+import { FalloDePagina } from './EstadosPagina.js';
 import {
   atajoDiario,
   cuadernosDelArbol,
   desplazarDia,
   diaLocal,
   enfocarNotas,
+  repartirEnNota,
   resumenNota,
   type Enfoque,
 } from '../client/diario.js';
@@ -154,9 +217,9 @@ import {
   vaciar,
   type CapturaPendiente,
 } from '../client/cola.js';
-import { contenidoPlantilla } from '../client/plantillas.js';
+import { contenidoPlantilla, datosDePlantilla, rellenarPlantilla } from '../client/plantillas.js';
 import { intlTag } from '@sytue/i18n';
-import { ListaDeHits, PanelArchivo, PanelFijadas } from './Archivo.js';
+import { PanelArchivo, PanelFijadas } from './Archivo.js';
 import { enArbol as cuadernosEnArbol, raicesArchivadas } from '../client/archivo.js';
 import {
   colocarCuaderno,
@@ -217,6 +280,19 @@ function limpiar<T extends object>(patch: T): Partial<T> {
   return Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
+/** Dónde está una nota en su cuaderno: lo que hay que mandar para devolverla a su sitio. */
+const sitioDe = (n: Note): PosicionDeNota => ({
+  x: n.x,
+  y: n.y,
+  col: n.col,
+  position: n.position,
+  group_id: n.group_id ?? null,
+});
+
+/** El estado que una nota tiene de una etiqueta, o null. */
+const estadoDe = (n: Note, tagId: string): string | null =>
+  n.states?.find((s) => s.tag_id === tagId)?.state_id ?? null;
+
 /** Qué tipo de nota nace de cada destino que puede llegar por `?link=`. */
 const TIPO_POR_DESTINO: Record<string, NoteKind> = {
   calendar_event: 'event',
@@ -228,11 +304,10 @@ const TIPO_POR_DESTINO: Record<string, NoteKind> = {
   notebook: 'crossref',
 };
 
-type Vista = 'notebook' | 'search' | 'trash' | 'shared' | 'tasks' | 'pinned' | 'archive';
+type Vista =
+  'notebook' | 'search' | 'trash' | 'shared' | 'tasks' | 'pinned' | 'reminders' | 'archive';
 /** Las páginas que se piden al entrar y pueden no llegar. */
-type PaginaQueCarga = Extract<Vista, 'pinned' | 'trash' | 'tasks' | 'shared'>;
-/** Dónde está la búsqueda: la que se pinta depende de esto, no de si hay resultados. */
-type EstadoBusqueda = 'buscando' | 'listo' | 'fallo';
+type PaginaQueCarga = Extract<Vista, 'pinned' | 'trash' | 'tasks' | 'shared' | 'reminders'>;
 
 interface ParcheDeNota {
   /** Convertir una línea de texto en tarea o al revés (`convertirNota`, client/diario.ts). */
@@ -246,6 +321,8 @@ interface ParcheDeNota {
   collapsed?: boolean | undefined;
   data?: Record<string, unknown> | undefined;
 }
+/** Lo que pide «Buscar»: el máximo del servicio, para que sus filtros tengan de dónde. */
+const TODO_LO_QUE_CABE = 100;
 interface PosicionDeNota {
   x: number;
   y: number;
@@ -256,6 +333,8 @@ interface PosicionDeNota {
 /** `historial: false` cuando la llamada VIENE de deshacer o rehacer. */
 interface OpcionesDeAccion {
   historial?: boolean;
+  /** Guardado, lo dice con «Deshacer»; y cómo se deshace, si no es volver a lo de antes. */
+  aviso?: { titulo: string; deshacer: () => void | Promise<void> };
   /** Agrupa en una sola entrada de deshacer los guardados de una misma edición. */
   fusion?: string;
 }
@@ -305,7 +384,7 @@ function NotesView({
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
-  const { confirmar, dialogo } = useConfirm();
+  const { confirmar, dialogo: confirmacion } = useConfirm();
   const offline = useConnectivity() === 'offline';
 
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
@@ -321,6 +400,9 @@ function NotesView({
   const pegarEnCaptura = useRef<((texto: string) => boolean) | null>(null);
   const [cargandoNotas, setCargandoNotas] = useState(false);
   const [errorArbol, setErrorArbol] = useState(false);
+  // El cuaderno abierto cuyas notas no han llegado; `intentoNotas` sube para volver a pedirlas.
+  const [falloNotas, setFalloNotas] = useState<string | null>(null);
+  const [intentoNotas, setIntentoNotas] = useState(0);
   // Las notas del primer cuaderno ya llegaron (o no había ninguno que abrir).
   const notasLlegaron = useRef(false);
   const [seleccionada, setSeleccionada] = useState<string | null>(notaInicial ?? null);
@@ -476,6 +558,7 @@ function NotesView({
     mover: (id: string, pos: PosicionDeNota, opts?: OpcionesDeAccion) => void;
     moverACuaderno: (note: Note, destino: Notebook, opts?: OpcionesDeAccion) => void;
     borrar: (id: string, opts?: OpcionesDeAccion) => void;
+    ponerEstado: (id: string, tagId: string, stateId: string | null) => Promise<void>;
   } | null>(null);
   // Lo que trae un `.onex` (o un Markdown, un ZIP, un `.enex`) antes de decidir
   // si entra. Guarda el fichero crudo porque es lo que se importa: la vista es un
@@ -506,6 +589,28 @@ function NotesView({
     };
   }, []);
   const [notaACompartir, setNotaACompartir] = useState<Note | null>(null);
+  // «Nueva tarea» desde «Tareas».
+  const [nuevaTarea, setNuevaTarea] = useState(false);
+  // «Recordatorios»: las notas de los míos, para poder decir su título. null, cargando.
+  const [notasConAviso, setNotasConAviso] = useState<ReadonlyMap<string, Note> | null>(null);
+  // «Seleccionar notas»: las marcadas; null, no se está eligiendo.
+  const [marcadas, setMarcadas] = useState<ReadonlySet<string> | null>(null);
+  const [loteOcupado, setLoteOcupado] = useState(false);
+  const [moviendoLote, setMoviendoLote] = useState(false);
+  const [etiquetandoLote, setEtiquetandoLote] = useState(false);
+  // El tablero del cuaderno se deja un momento para leer una de sus notas.
+  const [fueraDelTablero, setFueraDelTablero] = useState(false);
+  // Los diálogos del «…» del cuaderno, y su «Modo concentración».
+  const [dialogo, setDialogo] = useState<DialogoDeCuaderno | null>(null);
+  const [concentrado, setConcentrado] = useState(false);
+  useEffect(() => {
+    setMarcadas(null);
+    setFueraDelTablero(false);
+    setDialogo(null);
+  }, [activo?.id, vista]);
+  // De qué cuaderno son las `notes` de ahora: al cambiar, durante un momento siguen siendo
+  // las del anterior.
+  const [cuadernoLeido, setCuadernoLeido] = useState<string | null>(null);
 
   const bloqueado = Boolean(activo?.encrypted && !clave);
 
@@ -513,6 +618,22 @@ function NotesView({
 
   // Persona y organización: ver claveAlmacen. `user.id` sigue siendo el `sub` para owner_sub.
   const almacen = claveAlmacen(user.id, user.tenant);
+  // Lo que recuerda este aparato (client/recuerdos.ts).
+  const [recientes, setRecientes] = useState<Reciente[]>(() => leerRecientes(almacen));
+  const [plantillas, setPlantillas] = useState<Reciente[]>(() => leerPlantillas(almacen));
+  const [tableros, setTableros] = useState(() => leerTableros(almacen));
+  const [favoritos, setFavoritos] = useState(() => leerFavoritos(almacen));
+  const [busquedas, setBusquedas] = useState(() => leerBusquedas(almacen));
+  const [plegados] = useState(() => leerPlegados(almacen));
+  const [ordenes, setOrdenes] = useState(() => leerOrdenes(almacen));
+  const [tamano, setTamano] = useState(() => leerTamano(almacen));
+  const [autobloqueo, setAutobloqueo] = useState(() => leerAutobloqueo(almacen));
+  const [recorrido, setRecorrido] = useState(SIN_RECORRIDO);
+  // La nota a la que se ha LLEGADO (un enlace, «Ir a», un recordatorio), no la que se toca
+  // de pasada: se lleva a la vista y cuenta como abierta aunque el cuaderno sea una lista.
+  const llegada = useRef<string | null>(null);
+  // Se vuelve a un cuaderno con «Atrás» o «Adelante»: a donde se dejó, aunque haya nota.
+  const volviendo = useRef(false);
   const [cola, setCola] = useState<CapturaPendiente[]>([]);
   const [errorCola, setErrorCola] = useState(false);
   const refrescarCola = useCallback(
@@ -532,7 +653,6 @@ function NotesView({
 
   const cargarArbol = useCallback(async () => {
     setCargandoArbol(true);
-    setErrorArbol(false);
     try {
       // Sin red, la última lista que llegó: es lo que permite leer sin conexión.
       const lista = await api.listNotebooks().then(
@@ -547,6 +667,8 @@ function NotesView({
         },
       );
       setNotebooks(lista);
+      // Aquí y no al empezar: mientras se reintenta, el carril sigue diciendo qué pasa.
+      setErrorArbol(false);
       setActivo((prev) => {
         if (prev) return lista.find((n) => n.id === prev.id) ?? prev;
         return lista.find((n) => n.id === notebookInicial) ?? cuadernosEnArbol(lista)[0] ?? null;
@@ -582,13 +704,14 @@ function NotesView({
     setClaro({});
     historial.current = new Historial();
     setEnfoque('all');
-    if (!activo) {
-      setNotes([]);
-      return;
-    }
+    // Y fuera las notas del anterior: si las de este no llegan, quedaban bajo su título.
+    setNotes([]);
+  }, [activo?.id, almacen]);
+  useEffect(() => {
+    setFalloNotas(null);
     // El día provisional (sin red, aún sin cuaderno) no tiene nada que leer.
-    if (activo.id.startsWith(PREFIJO_DIA)) {
-      setNotes([]);
+    if (!activo || activo.id.startsWith(PREFIJO_DIA)) {
+      setCargandoNotas(false);
       return;
     }
     let vivo = true;
@@ -598,14 +721,18 @@ function NotesView({
       .listNotes(id)
       .then((n) => {
         void guardarNotas(almacen, id, n).catch(() => undefined);
-        if (vivo) setNotes(n);
+        if (!vivo) return;
+        setNotes(n);
+        setCuadernoLeido(id);
       })
       .catch(async () => {
         // Sin red, lo que se leyó la última vez que se abrió este cuaderno.
         const guardadas = await leerNotas(almacen, id).catch(() => null);
         if (!vivo) return;
-        if (guardadas) setNotes(guardadas);
-        else toast.notify({ tone: 'danger', title: t('error.loadFailed') });
+        if (guardadas) {
+          setNotes(guardadas);
+          setCuadernoLeido(id);
+        } else setFalloNotas(id);
       })
       .finally(() => {
         if (!vivo) return;
@@ -615,9 +742,16 @@ function NotesView({
     return () => {
       vivo = false;
     };
-    // `toast` y `t` se recrean en cada render y volverían a disparar la carga.
+    // Solo el id: guardar los ajustes del cuaderno da otro objeto y volvería a pedirlas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activo?.id, almacen]);
+  }, [activo?.id, almacen, intentoNotas]);
+  // Lo que se captura mientras tanto demuestra que el servicio contesta: se piden las demás.
+  // Solo al pasar de ninguna a alguna: si vuelve a fallar, el error y su botón siguen ahí.
+  const hayNotas = notes.length > 0;
+  useEffect(() => {
+    if (hayNotas && falloNotas) setIntentoNotas((n) => n + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hayNotas]);
 
   // La vista descifrada solo vive en memoria. El original del servidor se
   // conserva intacto hasta que el CAS confirma su migración completa.
@@ -703,14 +837,20 @@ function NotesView({
   const creandoNota = useRef(false);
   const [notaAConfigurarIcono, setNotaAConfigurarIcono] = useState<Note | null>(null);
 
-  const crearNota = useCallback(
+  /**
+   * Crea una nota en el cuaderno abierto: la nota, `true` si ha quedado en la cola sin
+   * conexión, `false` si no se ha podido. Con `sinIr` no se pasa a ella: se crea desde el
+   * editor de otra, y elegirla lo cerraría con lo que se estaba escribiendo.
+   */
+  const nuevaNota = useCallback(
     async (
       kind: NoteKind = 'text',
       extras: Partial<NoteInput> = {},
       titulo = '',
       contenido = '',
       original?: ClaroPorNota[string],
-    ) => {
+      sinIr = false,
+    ): Promise<Note | boolean> => {
       if (!activo || creandoNota.current || activo.read_only || migrando) return false;
       creandoNota.current = true;
       const scope = cryptoScope;
@@ -740,8 +880,8 @@ function NotesView({
           col: notes.length % 3,
           // En el lienzo libre, lo nuevo aparece escalonado para que no se apile
           // todo en la esquina superior izquierda.
-          x: 24 + (notes.length % 6) * 28,
-          y: 24 + (notes.length % 6) * 28,
+          x: 24 + (notes.length % 6) * PASO_CASCADA,
+          y: 24 + (notes.length % 6) * PASO_CASCADA,
           ...extras,
         };
         const cifrado = await conCifrado(base, titulo, contenido, original);
@@ -757,9 +897,9 @@ function NotesView({
         });
         if (!current()) return false;
         if (!nueva) return await encolarla(cuerpo);
-        if (activeId.current !== activo.id) return true;
+        if (activeId.current !== activo.id) return nueva;
         setNotes((prev) => [...prev, nueva]);
-        setSeleccionada(nueva.id);
+        if (!sinIr) setSeleccionada(nueva.id);
         historial.current.registrar({
           etiqueta: t('history.create'),
           deshacer: async () => {
@@ -778,7 +918,7 @@ function NotesView({
             [nueva.id]: { ...original, title: titulo, content: contenido, data: base.data ?? {} },
           }));
         }
-        return true;
+        return nueva;
       } catch {
         if (!current()) return false;
         toast.notify({ tone: 'danger', title: t('note.saveFailed') });
@@ -802,6 +942,17 @@ function NotesView({
     ],
   );
 
+  const crearNota = useCallback(
+    async (
+      kind?: NoteKind,
+      extras?: Partial<NoteInput>,
+      titulo?: string,
+      contenido?: string,
+      original?: ClaroPorNota[string],
+    ): Promise<boolean> => Boolean(await nuevaNota(kind, extras, titulo, contenido, original)),
+    [nuevaNota],
+  );
+
   // Lo que se suelta o se pega sobre el cuaderno. La posición solo llega desde
   // el lienzo libre; en un cuaderno cifrado `crearNota` ya pide la clave.
   const capturar = useCallback(
@@ -813,6 +964,8 @@ function NotesView({
   );
 
   const edicionesRef = useRef(new Map<string, { notice?: string }>());
+  // `avisarConDeshacer`, que se declara más abajo y aquí ya hace falta.
+  const avisarRef = useRef<((titulo: string, paso: Accion) => void) | null>(null);
 
   // --- Conflictos: la misma nota guardada desde otro dispositivo (ConflictoNota) ---
   const versiones = useRef(new Versiones());
@@ -858,11 +1011,29 @@ function NotesView({
     },
     [cryptoScope, clave, toast],
   );
+  /** Si la nota está protegida; entonces lo dice, que es por lo que no pasa nada. */
+  const frenaProtegida = useCallback(
+    (id: string): boolean => {
+      if (!estaProtegida(claro[id]?.data ?? notes.find((n) => n.id === id)?.data)) return false;
+      toast.notify({ tone: 'warning', title: t('note.protectedHint') });
+      return true;
+    },
+    [notes, claro, toast, t],
+  );
+
   const editarNota = useCallback(
     async (id: string, patch: ParcheDeNota, opts: OpcionesDeAccion = {}) => {
       const note = notes.find((n) => n.id === id);
       if (!note || !activo || migrando || (activo.encrypted && !claro[id])) return;
       if (patch.content !== undefined && descartando.current.has(id)) return;
+      // Protegida: su título, su texto y su tipo no cambian por ninguna vía —la tarjeta, el
+      // árbol, deshacer— hasta quitarle la protección, que va en el propio `data`.
+      if (
+        (patch.title !== undefined || patch.content !== undefined || patch.kind !== undefined) &&
+        (patch.data === undefined || estaProtegida(patch.data)) &&
+        frenaProtegida(id)
+      )
+        return;
       const scope = cryptoScope;
       const previa = edicionesRef.current.get(id);
       if (previa?.notice) toast.dismiss(previa.notice);
@@ -1016,15 +1187,18 @@ function NotesView({
                 collapsed: note.collapsed,
                 data: enClaro?.data ?? note.data ?? {},
               };
-              historial.current.registrar(
+              const paso = historial.current.registrar(
                 {
                   etiqueta: t('history.edit'),
-                  deshacer: () => ultimas.current?.editar(id, previo, { historial: false }),
+                  deshacer:
+                    opts.aviso?.deshacer ??
+                    (() => ultimas.current?.editar(id, previo, { historial: false })),
                   rehacer: () => ultimas.current?.editar(id, patch, { historial: false }),
                 },
                 opts.fusion,
               );
               tocarHistorial();
+              if (opts.aviso) avisarRef.current?.(opts.aviso.titulo, paso);
             }
             if (intento.notice) toast.dismiss(intento.notice);
             edicionesRef.current.delete(id);
@@ -1084,6 +1258,7 @@ function NotesView({
       cryptoScope,
       clave,
       leerOtra,
+      frenaProtegida,
     ],
   );
 
@@ -1151,31 +1326,149 @@ function NotesView({
    */
   const restaurarVersion = useCallback(
     async (nota: Note, v: ClaroDeVersion) => {
+      if (frenaProtegida(nota.id)) return;
       await editarNota(nota.id, { title: v.title, content: v.content, data: v.data });
       setReinicios((r) => ({ ...r, [nota.id]: (r[nota.id] ?? 0) + 1 }));
       toast.notify({ tone: 'success', title: t('versions.restored') });
     },
-    [editarNota, toast, t],
+    [editarNota, frenaProtegida, toast, t],
+  );
+
+  // El «Deshacer» del aviso de eliminar o mover: deshace ESE paso, no el último,
+  // porque entre el aviso y la pulsación puede haber pasado otra cosa. Y en ESE
+  // historial: al cambiar de cuaderno se estrena otro, y el aviso, que sigue a la
+  // vista, tiene que seguir deshaciendo lo que anuncia (Fyne hace lo mismo).
+  // Quien registra el paso antes de que conteste el servidor pasa el historial
+  // en el que lo registró: al volver la respuesta puede que ya sea otro.
+  const avisarConDeshacer = useCallback(
+    (titulo: string, paso: Accion, h: Historial = historial.current) => {
+      toast.notify({
+        tone: 'success',
+        title: titulo,
+        action: {
+          label: t('history.undo'),
+          onClick: () => {
+            void h
+              .deshacerEsta(paso)
+              .then((hecho) => {
+                if (hecho)
+                  toast.notify({
+                    tone: 'success',
+                    title: t('history.undone', { action: paso.etiqueta }),
+                  });
+              })
+              .catch(() => toast.notify({ tone: 'danger', title: t('note.saveFailed') }))
+              .finally(tocarHistorial);
+          },
+        },
+      });
+    },
+    [toast, t],
+  );
+
+  avisarRef.current = avisarConDeshacer;
+
+  /**
+   * Lo mismo para lo que se hace fuera del cuaderno abierto —Tareas, Archivo, un
+   * recordatorio—: se deshace desde su aviso y no entra en el historial de ESTE cuaderno.
+   */
+  const avisarConVuelta = useCallback(
+    (titulo: string, vuelta: () => Promise<void>) => {
+      const suelto = new Historial();
+      const paso = suelto.registrar({
+        etiqueta: titulo,
+        deshacer: vuelta,
+        rehacer: () => undefined,
+      });
+      avisarConDeshacer(titulo, paso, suelto);
+    },
+    [avisarConDeshacer],
+  );
+
+  /**
+   * Hace algo con el cuaderno `id`. Si no está en la lista se vuelve a pedir una vez, que
+   * puede ser nuevo; y si sigue sin estar se dice: pulsar y que no pase nada no es respuesta.
+   */
+  const conCuaderno = useCallback(
+    (id: string, hacer: (nb: Notebook) => void) => {
+      const sabido = notebooks.find((n) => n.id === id);
+      if (sabido) {
+        hacer(sabido);
+        return;
+      }
+      void (async () => {
+        const lista = offline ? null : await cargarArbol();
+        const nb = lista?.find((n) => n.id === id);
+        if (nb) hacer(nb);
+        else
+          toast.notify({
+            tone: 'danger',
+            title: t(offline ? 'common.offline' : lista ? 'note.notebookGone' : 'error.loadFailed'),
+          });
+      })();
+    },
+    [notebooks, offline, cargarArbol, toast, t],
+  );
+
+  // Seguir un enlace a otra nota sin recargar: mismo cuaderno o cambio de
+  // cuaderno, y luego el título si venía uno.
+  const navegarA = useCallback(
+    (d: DestinoInterno) =>
+      conCuaderno(d.notebook, (nb) => {
+        if (nb.id !== activeId.current) setActivo(nb);
+        setVista('notebook');
+        // En la semana o el mes la nota es una línea: para llegar a ella hay que abrir el día.
+        setVistaDiario('day');
+        llegada.current = d.note;
+        setSeleccionada(d.note);
+        setAncla(d.h ?? null);
+      }),
+    [conCuaderno],
+  );
+  // La de ahora: el «Abrir» de un aviso se pulsa cuando la lista de cuadernos ya es otra.
+  const navegarRef = useUltimo(navegarA);
+  const abrirDesdeAviso = useCallback(
+    (cuaderno: string, nota: string) => ({
+      label: t('common.open'),
+      onClick: () => navegarRef.current({ notebook: cuaderno, note: nota }),
+    }),
+    [navegarRef, t],
   );
 
   const guardarRecordatorio = useCallback(
     async (nota: Note, input: api.ReminderInput | null) => {
       try {
+        const poner = async (r: api.ReminderInput) => {
+          const puesto = await api.setReminder(nota.id, r);
+          setRecordatorios((prev) => ({ ...prev, [nota.id]: puesto }));
+          return puesto;
+        };
         if (input) {
-          const r = await api.setReminder(nota.id, input);
-          setRecordatorios((prev) => ({ ...prev, [nota.id]: r }));
+          const r = await poner(input);
+          toast.notify({
+            tone: 'success',
+            title: t('reminder.saved', { when: rotuloRecordatorio(r, intlTag(locale)) }),
+          });
         } else {
+          const antes = recordatorios[nota.id];
           await api.deleteReminder(nota.id);
           setRecordatorios((prev) =>
             Object.fromEntries(Object.entries(prev).filter(([id]) => id !== nota.id)),
           );
+          const quitado = t('reminder.removed');
+          if (antes)
+            avisarConVuelta(quitado, async () => {
+              const { due_at, all_day, rrule = '', after_days = 0, tzid } = antes;
+              await poner({ due_at, all_day, rrule, after_days, tzid });
+            });
+          else toast.notify({ tone: 'success', title: quitado });
         }
         setNotaARecordar(null);
       } catch {
         toast.notify({ tone: 'danger', title: t('reminder.failed') });
       }
     },
-    [toast, t],
+    [toast, t, locale, recordatorios, avisarConVuelta],
   );
 
   const moverNota = useCallback(
@@ -1278,42 +1571,11 @@ function NotesView({
     [notes, activo, reordenandoNotas, offline, bloqueado, migrando, toast, t],
   );
 
-  // El «Deshacer» del aviso de eliminar o mover: deshace ESE paso, no el último,
-  // porque entre el aviso y la pulsación puede haber pasado otra cosa. Y en ESE
-  // historial: al cambiar de cuaderno se estrena otro, y el aviso, que sigue a la
-  // vista, tiene que seguir deshaciendo lo que anuncia (Fyne hace lo mismo).
-  // Quien registra el paso antes de que conteste el servidor pasa el historial
-  // en el que lo registró: al volver la respuesta puede que ya sea otro.
-  const avisarConDeshacer = useCallback(
-    (titulo: string, paso: Accion, h: Historial = historial.current) => {
-      toast.notify({
-        tone: 'success',
-        title: titulo,
-        action: {
-          label: t('history.undo'),
-          onClick: () => {
-            void h
-              .deshacerEsta(paso)
-              .then((hecho) => {
-                if (hecho)
-                  toast.notify({
-                    tone: 'success',
-                    title: t('history.undone', { action: paso.etiqueta }),
-                  });
-              })
-              .catch(() => toast.notify({ tone: 'danger', title: t('note.saveFailed') }))
-              .finally(tocarHistorial);
-          },
-        },
-      });
-    },
-    [toast, t],
-  );
-
   const borrarNota = useCallback(
     (id: string, opts: OpcionesDeAccion = {}) => {
       const antes = notes;
       const borrada = notes.find((n) => n.id === id);
+      if (frenaProtegida(id)) return;
       setNotes((prev) => prev.filter((n) => n.id !== id));
       const origen = activeId.current;
       let paso: Accion | null = null;
@@ -1344,7 +1606,7 @@ function NotesView({
           toast.notify({ tone: 'danger', title: t('note.saveFailed') });
         });
     },
-    [notes, toast, t, avisarConDeshacer],
+    [notes, frenaProtegida, toast, t, avisarConDeshacer],
   );
 
   // Mover a otro cuaderno: la nota (y sus agrupadas) desaparece de aquí en el
@@ -1418,10 +1680,16 @@ function NotesView({
   const duplicarNota = useCallback(
     (note: Note) => {
       const enClaro = claro[note.id];
+      // La copia se hace para cambiarla: no nace protegida, ni es otra plantilla.
+      const datos = conMarca(
+        conMarca(enClaro?.data ?? note.data, CLAVE_PROTEGIDA, false),
+        CLAVE_PLANTILLA,
+        false,
+      );
       void crearNota(
         note.kind,
         {
-          data: enClaro?.data ?? note.data ?? {},
+          data: datos,
           links: note.links ?? [],
           col: note.col,
           x: note.x + 20,
@@ -1434,6 +1702,70 @@ function NotesView({
     },
     [claro, crearNota],
   );
+
+  /**
+   * «Llevar a una nota nueva»: lo seleccionado, con sus imágenes, a una nota al lado de la
+   * suya; el editor deja en el sitio el enlace que se le devuelve.
+   */
+  const llevarANotaNueva =
+    (note: Note): NonNullable<RichTextProps['onNotaNueva']> =>
+    async ({ html }) => {
+      if (!activo) return null;
+      const { titulo, contenido } = repartirEnNota(html);
+      const suyos = adjuntosDe({ data: claro[note.id]?.data ?? note.data ?? null }).filter((a) =>
+        contenido.includes(`adjunto:${a.id}`),
+      );
+      const nueva = await nuevaNota(
+        'text',
+        {
+          ...(note.group_id ? { group_id: note.group_id } : {}),
+          ...(suyos.length > 0 ? { data: { attachments: suyos } } : {}),
+        },
+        titulo,
+        contenido,
+        undefined,
+        true,
+      );
+      if (typeof nueva === 'boolean') return null;
+      return {
+        url: urlDeNota(publicBase, activo.id, nueva.id),
+        label: titulo || t('note.untitled'),
+      };
+    };
+
+  /** «Duplicar cuaderno», con sus notas y al lado del original (client/duplicar.ts). */
+  const [duplicando, setDuplicando] = useState(false);
+  const duplicarElCuaderno = async (nb: Notebook) => {
+    if (duplicando) return;
+    setDuplicando(true);
+    toast.notify({ tone: 'info', title: t('notebook.duplicating', { name: nb.title }) });
+    try {
+      const mio = notebooks.some((x) => x.id === nb.parent_id && x.owner_sub === user.id);
+      const r = await duplicarCuaderno(
+        nb,
+        t('notebook.copyOf', { name: nb.title || t('notebook.untitled') }),
+        mio ? (nb.parent_id ?? null) : null,
+        api,
+      );
+      await cargarArbol();
+      setActivo(r.cuaderno);
+      setVista('notebook');
+      toast.notify(
+        r.fallidas > 0
+          ? { tone: 'warning', title: t('notebook.duplicatedPartly', { count: r.fallidas }) }
+          : { tone: 'success', title: t('notebook.duplicated') },
+      );
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title: t(
+          err instanceof SinCifrar ? 'notebook.duplicateLocked' : 'notebook.duplicateFailed',
+        ),
+      });
+    } finally {
+      setDuplicando(false);
+    }
+  };
 
   // La descarga NO pasa por fetch: se navega a la URL del BFF, que responde con
   // `Content-Disposition` y la cookie de sesión viaja sola por ser mismo origen.
@@ -1628,13 +1960,61 @@ function NotesView({
     window.history.replaceState(null, '', window.location.pathname);
   }, [vinculoInicial, vinculoConsumido, activo, bloqueado, rotuloInicial, crearNota]);
 
+  // «Nueva nota» desde el lanzador o la paleta de Sytue One. Aquí una nota nace escrita, sin
+  // formulario, así que se pregunta antes: el enlace lo puede haber escrito cualquiera, y
+  // crearla sin más dejaría una nota en un cuaderno que quizá ven otros. En nativo,
+  // `preguntarNueva` (apps/fyne/apps/notes/entrante.go).
+  useEffect(() => {
+    if (!activo || activo.read_only || !pideCrear()) return;
+    void confirmar({
+      titulo: t('note.new'),
+      mensaje: activo.title,
+      confirmLabel: t('capture.add'),
+    }).then((si) => {
+      if (si) void crearNota('text');
+    });
+  }, [activo, confirmar, crearNota, t]);
+
   // --- Etiquetas y sus atajos ---------------------------------------------
+
+  /** Pone el estado de una etiqueta en una nota; si no se puede, lo deja como estaba y lanza. */
+  const ponerEstado = useCallback(
+    async (noteId: string, tagId: string, stateId: string | null) => {
+      const tag = tags.find((x) => x.id === tagId);
+      const antes = notes.find((n) => n.id === noteId)?.states;
+      const pintar = (states: Note['states']) =>
+        setNotes((prev) => prev.map((n) => (n.id === noteId ? { ...n, states: states ?? [] } : n)));
+      // Se pinta ya, como el resto de cambios: soltar una tarjeta en otra columna del
+      // tablero y verla volver medio segundo parecería que no ha valido.
+      if (tag) pintar(conEstado(antes, tag, stateId));
+      try {
+        await api.setNoteState(noteId, tagId, stateId);
+        if (activo) {
+          const lista = await api.listNotes(activo.id);
+          if (activeId.current === activo.id) setNotes(lista);
+        }
+      } catch (err) {
+        if (tag) pintar(antes);
+        throw err;
+      }
+    },
+    [activo, notes, tags],
+  );
 
   const marcarEstado = useCallback(
     async (noteId: string, tagId: string, stateId: string | null) => {
+      const nota = notes.find((n) => n.id === noteId);
+      const previo = nota ? estadoDe(nota, tagId) : null;
+      const hist = historial.current;
       try {
-        await api.setNoteState(noteId, tagId, stateId);
-        if (activo) setNotes(await api.listNotes(activo.id));
+        await ponerEstado(noteId, tagId, stateId);
+        if (!nota || previo === stateId) return;
+        hist.registrar({
+          etiqueta: t('history.tag'),
+          deshacer: () => ultimas.current?.ponerEstado(noteId, tagId, previo),
+          rehacer: () => ultimas.current?.ponerEstado(noteId, tagId, stateId),
+        });
+        tocarHistorial();
       } catch (err) {
         toast.notify({
           tone: 'danger',
@@ -1645,7 +2025,7 @@ function NotesView({
         });
       }
     },
-    [activo, toast, t],
+    [notes, ponerEstado, toast, t],
   );
 
   // Un carácter con una nota seleccionada aplica el estado de ese atajo. Se
@@ -1755,21 +2135,23 @@ function NotesView({
 
   // --- Vista ---------------------------------------------------------------
 
-  // Orden de lectura del cuaderno (client/orden.ts). Se recuerda entre sesiones:
-  // quien prefiere ver lo último tocado lo prefiere siempre.
-  const [orden, setOrden] = useState<Orden>(() => {
+  // Orden de lectura (client/orden.ts), el de cada cuaderno; los días del diario comparten
+  // uno. Quien aún no lo ha elegido en este ve el que antes valía para todos, que ya solo
+  // se lee.
+  const [ordenDeAntes] = useState<Orden>(() => {
     const guardado =
       typeof localStorage === 'undefined' ? null : localStorage.getItem('sytue.notes.orden');
     return esOrden(guardado) ? guardado : 'manual';
   });
-  const cambiarOrden = useCallback((o: Orden) => {
-    setOrden(o);
-    try {
-      localStorage.setItem('sytue.notes.orden', o);
-    } catch {
-      // Sin almacenamiento (modo privado) el orden vale para esta sesión y ya.
-    }
-  }, []);
+  const claveDeOrden = activo?.daily_date ? ORDEN_DEL_DIARIO : activo?.id;
+  const ordenPropio = (claveDeOrden && ordenes[claveDeOrden]) || null;
+  const orden = esOrden(ordenPropio) ? ordenPropio : ordenDeAntes;
+  const cambiarOrden = useCallback(
+    (o: Orden) => {
+      if (claveDeOrden) setOrdenes(anotarOrden(almacen, claveDeOrden, o));
+    },
+    [almacen, claveDeOrden],
+  );
 
   const verCompartidas = useCallback(() => {
     setVista('shared');
@@ -1903,21 +2285,31 @@ function NotesView({
         }
       : undefined;
 
-  const buscar = useCallback(async (q: string, archivados = false) => {
-    setVista('search');
-    const esta = ++ultimaBusqueda.current;
-    setEstadoBusqueda('buscando');
-    try {
-      const hits = await api.search(q, archivados);
-      if (esta !== ultimaBusqueda.current) return;
-      setResultados(hits);
-      setEstadoBusqueda('listo');
-    } catch {
-      if (esta !== ultimaBusqueda.current) return;
-      setResultados([]);
-      setEstadoBusqueda('fallo');
-    }
-  }, []);
+  const buscar = useCallback(
+    async (q: string, archivados = false) => {
+      setVista('search');
+      const esta = ++ultimaBusqueda.current;
+      setEstadoBusqueda('buscando');
+      try {
+        const hits = await api.search(q, archivados, TODO_LO_QUE_CABE);
+        if (esta !== ultimaBusqueda.current) return;
+        // Solo lo que ha encontrado algo: repetir lo que no sale no sirve de nada.
+        if (hits.length > 0 && q.trim().length >= 2)
+          setBusquedas((prev) => {
+            const lista = conBusqueda(prev, q);
+            guardarBusquedas(almacen, lista);
+            return lista;
+          });
+        setResultados(hits);
+        setEstadoBusqueda('listo');
+      } catch {
+        if (esta !== ultimaBusqueda.current) return;
+        setResultados([]);
+        setEstadoBusqueda('fallo');
+      }
+    },
+    [almacen],
+  );
 
   // Los hashtags se piden al entrar en la búsqueda, no al arrancar: es donde se ven.
   useEffect(() => {
@@ -1981,6 +2373,21 @@ function NotesView({
       });
   }, []);
 
+  /** «Recordatorios»: los míos y las notas de las que son, que traen su título. */
+  const verRecordatorios = useCallback(() => {
+    setVista('reminders');
+    setNotasConAviso(null);
+    setFalloPagina(null);
+    void (async () => {
+      const rs = await api.listReminders();
+      setRecordatorios(Object.fromEntries(rs.map((r) => [r.note_id, r])));
+      setNotasConAviso(await notasRecordadas(rs, (id) => api.listNotes(id)));
+    })().catch(() => {
+      setNotasConAviso(new Map());
+      setFalloPagina('reminders');
+    });
+  }, []);
+
   /** «Papelera»: pedida cada vez que se entra, con sus filas en gris mientras llega. */
   const verPapelera = useCallback(() => {
     setVista('trash');
@@ -1995,39 +2402,104 @@ function NotesView({
       });
   }, []);
 
+  const estadoTareasRef = useUltimo(estadoTareas);
   /** Marcar, cancelar o reactivar desde «Tareas»: la nota entera, como en su cuaderno. */
+  /** Cambia las marcas de una nota de cualquier cuaderno, sin tocar su texto. */
+  const guardarMarcas = useCallback(
+    async (
+      n: Note,
+      p: { checked?: boolean; cancelled?: boolean; pinned?: boolean },
+    ): Promise<Note> => {
+      if (n.content_cipher && (n.links?.length ?? 0) > 0)
+        throw new Error('notes: encrypted links require v3');
+      const hecha = await api.updateNote(n.id, n.notebook_id, {
+        kind: n.kind,
+        title: n.title ?? '',
+        content: n.content ?? '',
+        data: n.content_cipher ? datosPublicos(n.data) : (n.data ?? {}),
+        ...(n.content_cipher
+          ? {
+              content_cipher: n.content_cipher,
+              cipher_version: 2 as const,
+              expected_crypto: (await api.getNotebook(n.notebook_id)).crypto!,
+            }
+          : {}),
+        checked: p.cancelled ? false : (p.checked ?? n.checked),
+        ...(p.cancelled === undefined ? {} : { cancelled: p.cancelled }),
+        pinned: p.pinned ?? n.pinned,
+        collapsed: n.collapsed,
+        links: n.links ?? [],
+        ...(n.visibility ? { visibility: n.visibility } : {}),
+      });
+      // Su cuaderno puede ser el abierto: al volver a él tiene que verse igual que aquí.
+      if (activeId.current === n.notebook_id)
+        setNotes((prev) => prev.map((y) => (y.id === n.id ? hecha : y)));
+      if (hecha.repeated_into) cargarRecordatorios();
+      return hecha;
+    },
+    [cargarRecordatorios],
+  );
+
+  /** Dejar de fijar desde «Fijadas». El resultado solo trae un resumen: la nota se lee antes. */
+  const desfijar = async (h: api.NoteHit) => {
+    const sitio = fijadas?.findIndex((x) => x.id === h.id) ?? -1;
+    const volver = () =>
+      setFijadas((ls) => (!ls || ls.some((x) => x.id === h.id) ? ls : ls.toSpliced(sitio, 0, h)));
+    const poner = async (pinned: boolean) => {
+      const n = (await api.listNotes(h.notebook_id)).find((x) => x.id === h.id);
+      if (!n) throw new Error('notes: la nota ya no está');
+      await guardarMarcas(n, { pinned });
+    };
+    setFijadas((ls) => ls && ls.filter((x) => x.id !== h.id));
+    try {
+      await poner(false);
+      avisarConVuelta(t('pinned.removed'), async () => {
+        await poner(true);
+        volver();
+      });
+    } catch {
+      volver();
+      toast.notify({ tone: 'danger', title: t('note.saveFailed') });
+    }
+  };
+
+  const releerEtiquetas = async () => {
+    // Guardada está: si la lista no vuelve a llegar, no es que no se haya guardado.
+    const lista = await api.listTags().catch(() => null);
+    if (lista) setTags(lista);
+  };
+  const copiarDeNota = async (texto: string, hecho: 'note.linkCopied' | 'note.textCopied') => {
+    const ok = await copiarAlPortapapeles(texto);
+    toast.notify(
+      ok ? { tone: 'success', title: t(hecho) } : { tone: 'danger', title: t('note.copyFailed') },
+    );
+  };
+
   const cambiarTarea = useCallback(
     async (x: api.Task, patch: { checked?: boolean; cancelled?: boolean }) => {
-      const checked = patch.cancelled ? false : (patch.checked ?? x.checked);
+      const guardar = guardarMarcas;
       try {
-        if (x.content_cipher && (x.links?.length ?? 0) > 0)
-          throw new Error('notes: encrypted links require v3');
-        const actualizada = await api.updateNote(x.id, x.notebook_id, {
-          kind: x.kind,
-          title: x.title ?? '',
-          content: x.content ?? '',
-          data: x.content_cipher ? datosPublicos(x.data) : (x.data ?? {}),
-          ...(x.content_cipher
-            ? {
-                content_cipher: x.content_cipher,
-                cipher_version: 2 as const,
-                expected_crypto: (await api.getNotebook(x.notebook_id)).crypto!,
-              }
-            : {}),
-          checked,
-          ...(patch.cancelled === undefined ? {} : { cancelled: patch.cancelled }),
-          pinned: x.pinned,
-          collapsed: x.collapsed,
-          links: x.links ?? [],
-          ...(x.visibility ? { visibility: x.visibility } : {}),
-        });
+        const actualizada = await guardar(x, patch);
         // Una repetición puede añadir otra pendiente o retirar su siguiente.
-        if (actualizada.repeated_into) {
-          setTareas(await api.listTasks(estadoTareas));
-          cargarRecordatorios();
-        } else {
-          setTareas((ls) => (ls ?? []).filter((n) => n.id !== x.id));
-        }
+        if (actualizada.repeated_into) setTareas(await api.listTasks(estadoTareas));
+        else setTareas((ls) => (ls ?? []).filter((n) => n.id !== x.id));
+        avisarConVuelta(
+          t(
+            patch.cancelled
+              ? 'tasks.cancelledOne'
+              : patch.checked
+                ? 'tasks.completed'
+                : 'tasks.reopened',
+          ),
+          async () => {
+            const { cancelled_at: _otra, ...resto } = { ...x, ...actualizada };
+            await guardar(resto, { checked: x.checked, cancelled: Boolean(x.cancelled_at) });
+            // La lista se pide otra vez: es la que sabe en qué sitio va, con varias deshechas.
+            const lista = await api.listTasks(estadoTareas).catch(() => null);
+            if (estadoTareasRef.current !== estadoTareas) return;
+            setTareas((ls) => lista ?? [x, ...(ls ?? []).filter((n) => n.id !== x.id)]);
+          },
+        );
       } catch (err) {
         toast.notify({
           tone: 'danger',
@@ -2038,13 +2510,22 @@ function NotesView({
         });
       }
     },
-    [toast, t, estadoTareas, cargarRecordatorios],
+    [toast, t, estadoTareas, estadoTareasRef, guardarMarcas, avisarConVuelta],
   );
 
   const posponer = async (nota: Note, date: string) => {
     setAPosponer(null);
     // «Hoy» de una tarea atrasada: sigue pendiente y a la vista, solo cambia de sitio.
     const aHoy = date === diaLocal();
+    const diaDe =
+      (nota as Partial<api.Task>).daily_date ??
+      notebooks.find((n) => n.id === nota.notebook_id)?.daily_date;
+    // Lo que colgaba de ella se va y vuelve con ella.
+    const releer = () => {
+      const id = activeId.current;
+      if (id) void api.listNotes(id).then((ns) => activeId.current === id && setNotes(ns));
+      void cargarArbol();
+    };
     try {
       const dia = await api.postponeTask(nota.id, date, tituloDia(date));
       setNotes((prev) => prev.filter((n) => n.id !== nota.id));
@@ -2059,16 +2540,53 @@ function NotesView({
               )
             : ls.filter((n) => n.id !== nota.id)),
       );
-      toast.notify({
-        tone: 'success',
-        title: aHoy ? t('task.movedToday') : t('task.postponed', { date: tituloDia(date) }),
-      });
-      // Lo que colgaba de ella se fue con ella.
-      if (activo)
-        void api.listNotes(activo.id).then((ns) => activeId.current === activo.id && setNotes(ns));
-      void cargarArbol();
+      avisarConVuelta(
+        aHoy ? t('task.movedToday') : t('task.postponed', { date: tituloDia(date) }),
+        async () => {
+          if (diaDe) await api.postponeTask(nota.id, diaDe, tituloDia(diaDe));
+          else await api.moveNoteToNotebook(nota.id, nota.notebook_id);
+          await api.moveNote(nota.id, sitioDe(nota));
+          releer();
+          const estado = estadoTareasRef.current;
+          const lista = await api.listTasks(estado).catch(() => null);
+          if (lista && estadoTareasRef.current === estado) setTareas((ls) => ls && lista);
+        },
+      );
+      releer();
     } catch {
       toast.notify({ tone: 'danger', title: t('task.postponeFailed') });
+    }
+  };
+
+  /** «Nueva tarea» desde «Tareas»: en un día del diario o en un cuaderno. */
+  const crearTarea = async (titulo: string, destino: DestinoDeTarea): Promise<boolean> => {
+    try {
+      const nb =
+        'dia' in destino
+          ? await api.dailyNotebook(destino.dia, tituloDia(destino.dia), false)
+          : notebooks.find((n) => n.id === destino.cuaderno);
+      if (!nb) return false;
+      const nueva = await api.createNote(
+        nb.id,
+        conClientId({ kind: 'todo', title: titulo }, crypto.randomUUID()),
+      );
+      setNotebooks((prev) => (prev.some((n) => n.id === nb.id) ? prev : [...prev, nb]));
+      if (activeId.current === nb.id) setNotes((prev) => [...prev, nueva]);
+      toast.notify({
+        tone: 'success',
+        title: t('tasks.added', { name: nb.title }),
+        action: abrirDesdeAviso(nb.id, nueva.id),
+      });
+      setEstadoTareas('open');
+      // La tarea ya está hecha: si la lista no vuelve a llegar, se queda la que había.
+      void api
+        .listTasks('open')
+        .then(setTareas)
+        .catch(() => undefined);
+      return true;
+    } catch {
+      toast.notify({ tone: 'danger', title: t('note.saveFailed') });
+      return false;
     }
   };
 
@@ -2081,13 +2599,7 @@ function NotesView({
     return nb && (colorDeUsuario(nb.color) ?? nb.color);
   };
 
-  const abrirTarea = (x: api.Task) => {
-    const nb = notebooks.find((n) => n.id === x.notebook_id);
-    if (!nb) return;
-    setVista('notebook');
-    setActivo(nb);
-    setSeleccionada(x.id);
-  };
+  const abrirTarea = (x: api.Task) => navegarA({ notebook: x.notebook_id, note: x.id });
 
   /**
    * Soltar una nota sobre un día: abre (o crea) ese diario sin ir a él y mueve allí la
@@ -2104,8 +2616,21 @@ function NotesView({
       if (enPantalla) {
         moverACuaderno(enPantalla, nb);
       } else {
+        // De otro día de los que se ven: hay que saber de cuál antes de moverla, para volver.
+        const abierto = activo.daily_date ?? diaLocal();
+        const dias = await api
+          .dailyRange(desplazarDia(abierto, -15), desplazarDia(abierto, 15), true)
+          .catch(() => []);
+        const estaba = dias.flatMap((d) => d.notes ?? []).find((n) => n.id === noteId);
         await api.moveNoteToNotebook(noteId, nb.id);
-        toast.notify({ tone: 'success', title: t('move.done', { name: nb.title }) });
+        const hecho = t('move.done', { name: nb.title });
+        if (estaba)
+          avisarConVuelta(hecho, async () => {
+            await api.moveNoteToNotebook(noteId, estaba.notebook_id);
+            await api.moveNote(noteId, sitioDe(estaba));
+            setVersionDiario((v) => v + 1);
+          });
+        else toast.notify({ tone: 'success', title: hecho });
       }
       setVersionDiario((v) => v + 1);
     } catch {
@@ -2138,7 +2663,19 @@ function NotesView({
       });
       setNotes((prev) => prev.map((n) => (n.id === note.id ? hecha : n)));
       setVersionDiario((v) => v + 1);
-      toast.notify({ tone: 'success', title: t('event.created') });
+      const { url } = link;
+      toast.notify({
+        tone: 'success',
+        title: t('event.created'),
+        ...(url
+          ? {
+              action: {
+                label: t('note.openIn', { app: 'Sytue Calendar' }),
+                onClick: () => window.open(url, '_blank', 'noopener'),
+              },
+            }
+          : {}),
+      });
     } catch {
       toast.notify({ tone: 'danger', title: t('event.failed') });
     }
@@ -2219,13 +2756,21 @@ function NotesView({
 
   /** Archiva o devuelve una rama; el árbol se relee porque cambia la rama entera. */
   const archivar = async (nb: Notebook, si: boolean) => {
+    const abierto = activo?.id === nb.id;
     try {
       await api.archiveNotebook(nb.id, si);
-      toast.notify({ tone: 'success', title: t(si ? 'archive.done' : 'archive.restored') });
+      avisarConVuelta(t(si ? 'archive.done' : 'archive.restored'), async () => {
+        await api.archiveNotebook(nb.id, !si);
+        const lista = await cargarArbol();
+        const devuelto = lista?.find((n) => n.id === nb.id);
+        if (!si || !abierto || !devuelto) return;
+        setActivo(devuelto);
+        setVista('notebook');
+      });
       const lista = await cargarArbol();
       // Después de releer, no antes: si el cuaderno llegó por enlace (?notebook=),
       // cargarArbol lo volvería a elegir al ver el activo vacío.
-      if (si && activo?.id === nb.id) setActivo(cuadernosEnArbol(lista ?? [])[0] ?? null);
+      if (si && abierto) setActivo(cuadernosEnArbol(lista ?? [])[0] ?? null);
     } catch {
       toast.notify({ tone: 'danger', title: t(si ? 'archive.failed' : 'archive.unarchiveFailed') });
     }
@@ -2347,6 +2892,42 @@ function NotesView({
     })();
   };
 
+  /** «Bloquear ahora», desde la barra, desde el árbol o por inactividad. */
+  const bloquear = () => {
+    migracionAbort.current?.abort();
+    claveRef.current = null;
+    historial.current = new Historial();
+    setClave(null);
+    setClaro({});
+    // Lo que tenía a la vista texto de sus notas se cierra con él.
+    setDialogo(null);
+    setConcentrado(false);
+    setNotaConInfo(null);
+    setNotaConVersiones(null);
+    setNotaConEnlaces(null);
+  };
+  const alternarFavorita = (nb: Notebook) => setFavoritos(alternarFavorito(almacen, nb.id));
+  /** Abrir un cuaderno, sin nota: se vuelve a donde se dejó, no a la última nota buscada. */
+  const irACuaderno = (nb: Notebook) => {
+    if (nb.id !== activo?.id) llegada.current = null;
+    setActivo(nb);
+    setVista('notebook');
+  };
+  /** Lo que ofrece el «…» de un cuaderno en el carril, en el árbol y en «Favoritos». */
+  const accionesDeCuaderno: AccionesDeCuaderno = {
+    onSettings: (nb) => setAjustes({ nb }),
+    onNewChild: (nb) => setAjustes({ nb: null, parentId: nb.id }),
+    ...(offline || duplicando
+      ? {}
+      : { onDuplicateNotebook: (nb: Notebook) => void duplicarElCuaderno(nb) }),
+    ...(offline || reordenandoCuadernos
+      ? {}
+      : { onMoveNotebook: setCuadernoAMover, puedeMoverCuaderno }),
+    favoritos,
+    onFavorito: alternarFavorita,
+  };
+  const cuadernosALaVista = cuadernosDelArbol(cuadernosEnArbol(notebooks), user.id);
+
   const sidebar = (
     <Sidebar
       footer={
@@ -2376,6 +2957,12 @@ function NotesView({
           onClick={() => verTareas('open')}
         />
         <SidebarItem
+          icon={<Icon name="bell" size={16} />}
+          label={t('reminders.title')}
+          active={vista === 'reminders'}
+          onClick={verRecordatorios}
+        />
+        <SidebarItem
           icon={<Glyph name="pin" size={16} />}
           label={t('focus.pinned')}
           active={vista === 'pinned'}
@@ -2391,6 +2978,18 @@ function NotesView({
           }}
         />
       </SidebarSection>
+
+      {cuadernosFavoritos(cuadernosALaVista, favoritos).length > 0 ? (
+        <SidebarSection title={t('sidebar.favourites')}>
+          <CuadernosFavoritos
+            t={t}
+            notebooks={cuadernosALaVista}
+            activo={vista === 'notebook' ? (activo?.id ?? null) : null}
+            onSelect={irACuaderno}
+            {...accionesDeCuaderno}
+          />
+        </SidebarSection>
+      ) : null}
 
       {/* «Nuevo cuaderno» e «importar» son ACCIONES del encabezado, no cuadernos:
           como items de la lista se leían como dos cuadernos más. Importar cuelga
@@ -2441,39 +3040,51 @@ function NotesView({
             tiene que ser <li>: un <ul> suelto dentro de otro es HTML inválido y
             los lectores de pantalla dejan de contar los elementos. */}
         <li>
-          {cargandoArbol ? (
-            <EsqueletoCuadernos />
-          ) : errorArbol ? (
-            <p class="text-sidebar-fg-muted px-2 text-base">{t('error.loadFailed')}</p>
+          {errorArbol ? (
+            <div class="grid justify-items-start gap-1 px-2 pb-2" role="status">
+              <p class="text-sidebar-fg-muted text-base">
+                {t(offline ? 'common.offline' : 'error.loadFailed')}
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={cargandoArbol}
+                onClick={() => void cargarArbol()}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
+          ) : null}
+          {/* El esqueleto, solo sin nada que enseñar: releer la lista con los cuadernos ya
+              puestos desmontaba el árbol, y con él lo plegado y el foco. */}
+          {notebooks.length === 0 && (cargandoArbol || errorArbol) ? (
+            errorArbol ? null : (
+              <EsqueletoCuadernos />
+            )
           ) : (
             <NotebookTree
               t={t}
-              notebooks={cuadernosDelArbol(cuadernosEnArbol(notebooks), user.id)}
+              notebooks={cuadernosALaVista}
               activo={activo?.id ?? null}
+              plegados={plegados}
+              onPlegados={(s) => guardarPlegados(almacen, s)}
               {...(activo && !cargandoNotas ? { notasDelActivo: notes.length } : {})}
               bloqueado={bloqueado}
               {...(activo?.layout === 'tree' ? { notasActivas: notasEnClaro } : {})}
               notaSeleccionada={seleccionada}
-              onSelect={(nb) => {
-                setActivo(nb);
-                setVista('notebook');
-              }}
-              onSettings={(nb) => setAjustes({ nb })}
-              onNewChild={(nb) => setAjustes({ nb: null, parentId: nb.id })}
+              onSelect={irACuaderno}
+              {...accionesDeCuaderno}
               onUnlock={(nb) => {
                 setActivo(nb);
                 setPidiendoClave(true);
               }}
+              onLock={bloquear}
               onSelectNota={setSeleccionada}
               {...(!offline && !bloqueado && !migrando && !activo?.encrypted && !activo?.read_only
                 ? { onMoveNoteToNotebook: moverNotaACuaderno }
                 : {})}
               {...(!offline && !reordenandoCuadernos
-                ? {
-                    onReorderNotebook: colocarUnCuaderno,
-                    onMoveNotebook: setCuadernoAMover,
-                    puedeMoverCuaderno,
-                  }
+                ? { onReorderNotebook: colocarUnCuaderno }
                 : {})}
             />
           )}
@@ -2516,7 +3127,13 @@ function NotesView({
   // La vista por defecto: árbol a la izquierda, nota a la derecha. El árbol va
   // en el panel secundario del AppShell —el mismo sitio que la lista de hilos
   // en Mail— y en móvil se alternan lista y detalle con el botón de volver.
-  ultimas.current = { editar: editarNota, mover: moverNota, borrar: borrarNota, moverACuaderno };
+  ultimas.current = {
+    editar: editarNota,
+    mover: moverNota,
+    borrar: borrarNota,
+    moverACuaderno,
+    ponerEstado,
+  };
 
   const deshacer = useCallback(async () => {
     try {
@@ -2563,7 +3180,19 @@ function NotesView({
     return () => document.removeEventListener('keydown', onKey);
   }, [deshacer, rehacer]);
 
-  const enArbol = vista === 'notebook' && activo?.layout === 'tree';
+  // Dos formas de mirar el cuaderno que no son la suya: eligiendo notas y como tablero.
+  const eligiendo = vista === 'notebook' && activo && !bloqueado ? marcadas : null;
+  const etiquetaTablero =
+    vista === 'notebook' && activo && !bloqueado && !eligiendo && !fueraDelTablero
+      ? tags.find((x) => x.id === tableros[activo.id])
+      : undefined;
+  const verTablero = (etiqueta: string | null) => {
+    if (!activo) return;
+    setTableros(anotarTablero(almacen, activo.id, etiqueta));
+    setFueraDelTablero(false);
+  };
+  const enArbol =
+    vista === 'notebook' && activo?.layout === 'tree' && !eligiendo && !etiquetaTablero;
 
   // La ficha de un enlace a otra nota: del cuaderno abierto, al instante; de otro,
   // con su lista de notas, que se pide una vez por cuaderno y se guarda aquí.
@@ -2606,37 +3235,434 @@ function NotesView({
         buscar: api.search,
         claro,
         previa,
-        ...(activo.encrypted ? {} : { personas: genteDeLaOrganizacion }),
+        cifrado: activo.encrypted,
+        ...(activo.encrypted ? {} : { personas: genteDeLaOrganizacion, hashtags: api.hashtags }),
       }
     : undefined;
 
-  // Seguir un enlace a otra nota sin recargar: mismo cuaderno o cambio de
-  // cuaderno, y luego el título si venía uno.
-  const navegarA = useCallback(
-    (d: DestinoInterno) => {
-      if (d.notebook !== activo?.id) {
-        const nb = notebooks.find((n) => n.id === d.notebook);
-        if (!nb) return;
-        setActivo(nb);
-        setVista('notebook');
-      }
-      setSeleccionada(d.note);
-      setAncla(d.h ?? null);
-    },
-    [activo, notebooks],
-  );
+  // Atrás y adelante (client/recorrido.ts), los recientes de «Ir a» y las plantillas
+  // propias se ponen al día con lo que se abre. Solo con las notas de ESTE cuaderno ya
+  // leídas: antes, `notes` son aún las del anterior.
+  useEffect(() => {
+    if (vista !== 'notebook' || !activo || cuadernoLeido !== activo.id) return;
+    const elegida = notes.find((n) => n.id === seleccionada && n.notebook_id === activo.id);
+    const arbol = activo.layout === 'tree';
+    setRecorrido((r) => visitar(r, { cuaderno: activo.id, nota: elegida?.id ?? null }, !arbol));
+    // De un cuaderno cifrado, solo el cuaderno: esto se guarda en claro.
+    const nota =
+      elegida && !activo.encrypted && (arbol || llegada.current === elegida.id) ? elegida : null;
+    const r: Reciente = nota
+      ? { cuaderno: activo.id, nota: nota.id, titulo: resumenNota(nota, 80) }
+      : { cuaderno: activo.id, titulo: activo.title };
+    setRecientes((prev) => {
+      const [primero] = prev;
+      const igual =
+        primero?.cuaderno === r.cuaderno && primero.nota === r.nota && primero.titulo === r.titulo;
+      return igual ? prev : anotarReciente(almacen, r);
+    });
+    if (activo.encrypted) return;
+    const suyas = notes
+      .filter((n) => estaMarcada(n.data, CLAVE_PLANTILLA))
+      .map((n) => ({ cuaderno: activo.id, nota: n.id, titulo: resumenNota(n, 80) }));
+    setPlantillas((prev) => {
+      const lista = plantillasAlDia(prev, activo.id, suyas);
+      if (JSON.stringify(lista) === JSON.stringify(prev)) return prev;
+      guardarPlantillas(almacen, lista);
+      return lista;
+    });
+  }, [vista, activo, cuadernoLeido, notes, seleccionada, almacen]);
 
-  // Abrir un resultado (búsqueda, fijadas) sin recargar la página: el cuaderno y la
-  // nota, como un enlace interno. Un cuaderno que no está en el árbol (archivado,
-  // compartido) sigue el enlace de verdad, que sabe abrirlo.
+  // La nota a la que se ha llegado se lleva a la vista en cuanto está pintada.
+  useEffect(() => {
+    if (ancla || !seleccionada || llegada.current !== seleccionada) return;
+    if (!notes.some((n) => n.id === seleccionada)) return;
+    const id = requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-note-id="${CSS.escape(seleccionada)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(id);
+    // Al llegar, no cada vez que cambian las notas: escribiendo movería la página.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seleccionada, cuadernoLeido, etiquetaTablero?.id]);
+
+  const existeLugar = (l: Lugar) =>
+    notebooks.some((n) => n.id === l.cuaderno) &&
+    (l.cuaderno !== activo?.id || l.nota === null || notes.some((n) => n.id === l.nota));
+  // Desde otra página (Tareas, la búsqueda), «atrás» es volver al cuaderno que se dejó.
+  const atras =
+    vista === 'notebook'
+      ? pasoDe(recorrido, -1, existeLugar)
+      : recorrido.lugares[recorrido.i]
+        ? recorrido
+        : null;
+  const adelante = pasoDe(recorrido, 1, existeLugar);
+  const irAlLugar = useUltimo((destino: typeof atras) => {
+    const l = destino?.lugares[destino.i];
+    const nb = l && notebooks.find((n) => n.id === l.cuaderno);
+    if (!destino || !l || !nb) return;
+    if (nb.id !== activo?.id || vista !== 'notebook') volviendo.current = true;
+    setRecorrido(destino);
+    setActivo(nb);
+    setVista('notebook');
+    llegada.current = l.nota;
+    setSeleccionada(l.nota);
+  });
+  const pasos = useUltimo({ atras, adelante });
+  useEffect(() => {
+    // Con Mayús: Alt+flechas a solas es el atrás del navegador y mover una nota.
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
+      const destino = e.key === 'ArrowLeft' ? pasos.current.atras : pasos.current.adelante;
+      if (!destino) return;
+      e.preventDefault();
+      e.stopPropagation();
+      irAlLugar.current(destino);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [irAlLugar, pasos]);
+  const nombreDeLugar = (r: typeof atras): string | null => {
+    const l = r?.lugares[r.i];
+    if (!l) return null;
+    const n = l.nota ? notasEnClaro.find((x) => x.id === l.nota) : undefined;
+    const visto = recientes.find((x) => x.cuaderno === l.cuaderno && x.nota === l.nota);
+    return (
+      (n && resumenNota(n, 40)) ||
+      visto?.titulo ||
+      notebooks.find((x) => x.id === l.cuaderno)?.title ||
+      t('notebook.untitled')
+    );
+  };
+
+  /** Las plantillas propias que se ofrecen: las sabidas y, en un cifrado abierto, las suyas. */
+  const plantillasPropias = useMemo<Reciente[]>(
+    () =>
+      activo?.encrypted
+        ? [
+            ...plantillas,
+            ...notasEnClaro
+              .filter((n) => estaMarcada(n.data, CLAVE_PLANTILLA))
+              .map((n) => ({ cuaderno: activo.id, nota: n.id, titulo: resumenNota(n, 80) })),
+          ]
+        : plantillas,
+    [plantillas, activo?.encrypted, activo?.id, notasEnClaro],
+  );
+  const usarPlantilla = async (p: Reciente): Promise<boolean> => {
+    let origen: Note | undefined;
+    try {
+      const suyas = p.cuaderno === activo?.id ? notasEnClaro : await api.listNotes(p.cuaderno);
+      origen = suyas.find((n) => n.id === p.nota);
+    } catch {
+      toast.notify({ tone: 'danger', title: t('error.loadFailed') });
+      return false;
+    }
+    if (!origen || !estaMarcada(origen.data, CLAVE_PLANTILLA)) {
+      // Se borró o dejó de serlo en otro sitio: se olvida, en vez de ofrecerla otra vez.
+      const lista = plantillas.filter((x) => x.nota !== p.nota);
+      guardarPlantillas(almacen, lista);
+      setPlantillas(lista);
+      toast.notify({ tone: 'warning', title: t('template.gone') });
+      return false;
+    }
+    const datos = conMarca(conMarca(origen.data, CLAVE_PLANTILLA, false), CLAVE_PROTEGIDA, false);
+    const deHoy = datosDePlantilla(intlTag(locale), activo?.title ?? '');
+    return crearNota(
+      'text',
+      { data: datos },
+      rellenarPlantilla(origen.title ?? '', deHoy, false),
+      rellenarPlantilla(origen.content ?? '', deHoy, true),
+    );
+  };
+
+  // --- El adjunto que se quita ----------------------------------------------
+  const datosDeAhora = useUltimo(
+    (id: string) => claro[id]?.data ?? notes.find((n) => n.id === id)?.data ?? {},
+  );
+  const quitarAdjunto = (note: Note, a: NoteAttachment) => {
+    const datos = datosDeAhora.current(note.id);
+    const lista = adjuntosDe({ data: datos });
+    const sitio = lista.findIndex((x) => x.id === a.id);
+    if (sitio < 0) return;
+    void editarNota(
+      note.id,
+      { data: { ...datos, attachments: lista.filter((x) => x.id !== a.id) } },
+      {
+        aviso: {
+          titulo: t('note.attachmentRemoved', { name: a.name }),
+          // Sobre los datos de AHORA: mientras tanto pueden haber llegado otros archivos.
+          deshacer: async () => {
+            const hoy = datosDeAhora.current(note.id);
+            const otros = adjuntosDe({ data: hoy }).filter((x) => x.id !== a.id);
+            await ultimas.current?.editar(
+              note.id,
+              { data: { ...hoy, attachments: otros.toSpliced(sitio, 0, a) } },
+              { historial: false },
+            );
+          },
+        },
+      },
+    );
+  };
+
+  // --- Bloquear el cuaderno cifrado -----------------------------------------
+
+  /**
+   * Cierra el editor abierto y espera a lo que quede por guardar. `false` si algo no llega
+   * (sin red, un conflicto) o si se ha vuelto a escribir mientras tanto.
+   */
+  const asentar = useCallback(async (): Promise<boolean> => {
+    const editor = () =>
+      document.querySelector<HTMLElement>('[data-note-id] [contenteditable="true"]');
+    // Un título a medio cambiar se guarda al soltarlo.
+    if (enCampoDeTexto(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    const id = editor()?.closest<HTMLElement>('[data-note-id]')?.dataset.noteId;
+    // La tarjeta guarda su borrador al desmontarse.
+    if (id) setReinicios((r) => ({ ...r, [id]: (r[id] ?? 0) + 1 }));
+    for (let i = 0; i < 100; i++) {
+      await new Promise((seguir) => setTimeout(seguir, i === 0 ? 0 : 100));
+      const enMarcha = [...edicionesRef.current.values()];
+      if (enMarcha.length > 0) {
+        if (enMarcha.every((e) => e.notice)) return false;
+        continue;
+      }
+      // Una nota vacía se vuelve a abrir sola en el árbol: ahí no hay nada que guardar.
+      const abierto = editor();
+      if (!abierto?.textContent?.trim() && !abierto?.querySelector('img, table, input'))
+        return true;
+    }
+    return false;
+  }, []);
+
+  const cifradoAbierto = Boolean(activo?.encrypted && clave);
+  // Lo escrito en la captura de un cifrado no se guarda en ningún sitio: bloquear lo perdería.
+  const borradorCifrado = useRef(false);
+  useEffect(() => {
+    borradorCifrado.current = false;
+  }, [activo?.id, bloqueado]);
+  useAutobloqueo(cifradoAbierto ? autobloqueo : 0, async () => {
+    const enMedio = () =>
+      migrando || importando || loteOcupado || conflicto !== null || borradorCifrado.current;
+    const llave = claveRef.current;
+    if (enMedio() || !(await asentar()) || enMedio()) return false;
+    if (claveRef.current !== llave) return true;
+    bloquear();
+    toast.notify({ tone: 'info', title: t('crypto.autoLocked') });
+    return true;
+  });
+
+  const puedeEscribir =
+    Boolean(activo) && !offline && !activo?.read_only && !bloqueado && !migrando;
+  /** «Crear la nota «…»» de «Ir a»: en el cuaderno abierto o, si no se puede, en el día de hoy. */
+  const [recienCreada, setRecienCreada] = useState<string | null>(null);
+  const abrirNueva = (nueva: Note) => {
+    // Un filtro puesto, o el tablero, la esconderían nada más crearla.
+    setFiltro('');
+    setFiltroEstado(null);
+    setEnfoque('all');
+    setFueraDelTablero(true);
+    setVista('notebook');
+    setVistaDiario('day');
+    llegada.current = nueva.id;
+    setSeleccionada(nueva.id);
+    // «Ir a» devuelve el foco al cerrarse; el editor abierto antes lo perdería, y se cerraría.
+    setTimeout(() => setRecienCreada(nueva.id), 60);
+  };
+  const crearDesdeIrA = async (titulo: string): Promise<boolean> => {
+    if (puedeEscribir && activo) {
+      const nueva = await nuevaNota('text', {}, titulo);
+      if (typeof nueva === 'boolean') return nueva;
+      abrirNueva(nueva);
+      return true;
+    }
+    try {
+      const hoy = diaLocal();
+      const nb = await api.dailyNotebook(hoy, tituloDia(hoy), false);
+      const nueva = await api.createNote(
+        nb.id,
+        conClientId({ kind: 'text', title: titulo }, crypto.randomUUID()),
+      );
+      setNotebooks((prev) => (prev.some((n) => n.id === nb.id) ? prev : [...prev, nb]));
+      setActivo(nb);
+      abrirNueva(nueva);
+      return true;
+    } catch {
+      toast.notify({ tone: 'danger', title: t('note.saveFailed') });
+      return false;
+    }
+  };
+  const varias = useVariasNotas({
+    t,
+    activo,
+    notes,
+    claro,
+    puedeEscribir,
+    publicBase,
+    conCifrado,
+    versiones,
+    leerOtra,
+    setNotes,
+    setClaro,
+    historial,
+    tocarHistorial,
+    avisarConDeshacer,
+    confirmar,
+    asentar,
+  });
+
+  // --- Varias notas a la vez (SeleccionDeNotas) -----------------------------
+  // Las marcadas que se ven: lo que cuenta la barra es a lo que afecta.
+  const elegidas = eligiendo ? notasVisibles.filter((n) => eligiendo.has(n.id)) : [];
+  /** Las que enseñan la selección y el tablero: las visibles, en su orden y en claro. */
+  const notasDeLista =
+    eligiendo || etiquetaTablero
+      ? ordenarNotas(
+          notasEnClaro.filter((n) => notasVisibles.some((v) => v.id === n.id)),
+          orden,
+          locale,
+        )
+      : [];
+  const juntarElegidas = async () => {
+    const lista = notasDeLista.flatMap((n) =>
+      eligiendo?.has(n.id) ? (notes.find((x) => x.id === n.id) ?? []) : [],
+    );
+    setLoteOcupado(true);
+    try {
+      if (await varias.juntar(lista)) setMarcadas(null);
+    } finally {
+      setLoteOcupado(false);
+    }
+  };
+  /** Hace algo con cada una, vuelve a leer el cuaderno y dice cuántas no han podido. */
+  const enLote = async (lista: readonly Note[], hacer: (n: Note) => Promise<unknown>) => {
+    if (!activo) return [];
+    const id = activo.id;
+    setLoteOcupado(true);
+    try {
+      const { hechos, fallidos } = await enTandas(lista, hacer);
+      const reales = await api.listNotes(id).catch(() => null);
+      if (reales && activeId.current === id) setNotes(reales);
+      if (fallidos.length > 0)
+        toast.notify({ tone: 'danger', title: t('select.failed', { count: fallidos.length }) });
+      return hechos;
+    } finally {
+      setLoteOcupado(false);
+    }
+  };
+  const moverElegidas = async (destino: Notebook) => {
+    const origen = activo;
+    if (!origen) return;
+    // Lo agrupado bajo una nota va con ella: moverlo aparte lo sacaría de su grupo.
+    const padres = new Map(notes.map((n) => [n.id, n.group_id]));
+    const vaConOtra = (n: Note) => {
+      for (let g = n.group_id; g; g = padres.get(g)) if (eligiendo?.has(g)) return true;
+      return false;
+    };
+    const hechas = await enLote(
+      elegidas.filter((n) => !vaConOtra(n)),
+      (n) => api.moveNoteToNotebook(n.id, destino.id),
+    );
+    void cargarArbol();
+    if (hechas.length === 0) return;
+    setMarcadas(null);
+    const mover = async (a: string, volver: boolean) => {
+      const { fallidos, errores } = await enTandas(hechas, async (n) => {
+        await api.moveNoteToNotebook(n.id, a);
+        if (volver) await api.moveNote(n.id, sitioDe(n));
+      });
+      const reales = await api.listNotes(origen.id);
+      if (activeId.current === origen.id) setNotes(reales);
+      void cargarArbol();
+      if (fallidos.length > 0) throw errores[0];
+    };
+    const paso = historial.current.registrar({
+      etiqueta: t('history.move'),
+      deshacer: () => mover(origen.id, true),
+      rehacer: () => mover(destino.id, false),
+    });
+    tocarHistorial();
+    avisarConDeshacer(t('select.moved', { count: hechas.length, name: destino.title }), paso);
+  };
+  const eliminarElegidas = async () => {
+    const origen = activo?.id;
+    const libres = elegidas.filter((n) => !estaProtegida(claro[n.id]?.data ?? n.data));
+    if (libres.length < elegidas.length)
+      toast.notify({
+        tone: 'warning',
+        title: t('select.protectedKept', { count: elegidas.length - libres.length }),
+      });
+    const hechas = await enLote(libres, (n) => api.deleteNote(n.id));
+    if (hechas.length === 0) return;
+    setMarcadas(null);
+    const repetir = async (hacer: (id: string) => Promise<unknown>) => {
+      const { fallidos, errores } = await enTandas(hechas, (n) => hacer(n.id));
+      if (origen && activeId.current === origen) setNotes(await api.listNotes(origen));
+      if (fallidos.length > 0) throw errores[0];
+    };
+    const paso = historial.current.registrar({
+      etiqueta: t('history.delete'),
+      deshacer: () => repetir(api.restoreNote),
+      rehacer: () => repetir(api.deleteNote),
+    });
+    tocarHistorial();
+    avisarConDeshacer(t('select.trashed', { count: hechas.length }), paso);
+  };
+  /** Pone un estado en las elegidas; deshacer devuelve a cada una el suyo de ESA etiqueta. */
+  const etiquetarElegidas = async (tagId: string, stateId: string | null) => {
+    const origen = activo?.id;
+    const antes = new Map(elegidas.map((n) => [n.id, estadoDe(n, tagId)]));
+    const hechas = await enLote(
+      elegidas.filter((n) => antes.get(n.id) !== stateId),
+      (n) => api.setNoteState(n.id, tagId, stateId),
+    );
+    if (hechas.length === 0) return;
+    const repetir = async (cual: (id: string) => string | null) => {
+      const { fallidos, errores } = await enTandas(hechas, (n) =>
+        api.setNoteState(n.id, tagId, cual(n.id)),
+      );
+      if (origen && activeId.current === origen) setNotes(await api.listNotes(origen));
+      if (fallidos.length > 0) throw errores[0];
+    };
+    const paso = historial.current.registrar({
+      etiqueta: t('history.tag'),
+      deshacer: () => repetir((id) => antes.get(id) ?? null),
+      rehacer: () => repetir(() => stateId),
+    });
+    tocarHistorial();
+    avisarConDeshacer(t('select.tagged', { count: hechas.length }), paso);
+  };
+  const fijarElegidas = async (pinned: boolean) => {
+    const lista = elegidas.filter((n) => n.pinned !== pinned);
+    setLoteOcupado(true);
+    try {
+      await enTandas(lista, (n) => editarNota(n.id, { pinned }, { historial: false }));
+    } finally {
+      setLoteOcupado(false);
+    }
+    const poner = (v: boolean) => async () => {
+      await enTandas(lista, async (n) =>
+        ultimas.current?.editar(n.id, { pinned: v }, { historial: false }),
+      );
+    };
+    historial.current.registrar({
+      etiqueta: t('history.edit'),
+      deshacer: poner(!pinned),
+      rehacer: poner(pinned),
+    });
+    tocarHistorial();
+  };
+
+  // Abrir un resultado (búsqueda, fijadas, recordatorios) sin recargar la página: el
+  // cuaderno y la nota, como un enlace interno. Siempre lo atiende: seguir el enlace
+  // recargaría la app para acabar en la misma lista de cuadernos.
   const abrirHit = useCallback(
-    (h: api.NoteHit): boolean => {
-      if (!notebooks.some((n) => n.id === h.notebook_id)) return false;
+    (h: { id: string; notebook_id: string }): boolean => {
       navegarA({ notebook: h.notebook_id, note: h.id });
-      setVista('notebook');
       return true;
     },
-    [notebooks, navegarA],
+    [navegarA],
   );
 
   useEffect(() => {
@@ -2648,6 +3674,8 @@ function NotesView({
     });
     return () => cancelAnimationFrame(id);
   }, [ancla, seleccionada, notes]);
+  // Un cuaderno del que no ha llegado nada: el error, no el vacío ni las del anterior.
+  const sinNotas = !cargandoNotas && falloNotas !== null && falloNotas === activo?.id;
   const notaSeleccionada = enArbol
     ? (notasVisibles.find((n) => n.id === seleccionada) ?? null)
     : null;
@@ -2660,7 +3688,123 @@ function NotesView({
     vista === 'notebook' &&
     !!activo &&
     !activo.encrypted &&
+    !eligiendo &&
+    !etiquetaTablero &&
     (Boolean(activo.daily_date) || activo.layout === 'list');
+
+  // --- Modo concentración ---------------------------------------------------
+  const puedeConcentrarse =
+    vista === 'notebook' &&
+    Boolean(activo) &&
+    !bloqueado &&
+    !eligiendo &&
+    !sinNotas &&
+    // En la semana y el mes no hay notas abiertas, y en un árbol hace falta una.
+    !(activo?.daily_date && vistaDiario !== 'day') &&
+    !(enArbol && !notaSeleccionada);
+  useEffect(() => {
+    if (concentrado && !puedeConcentrarse) setConcentrado(false);
+  }, [concentrado, puedeConcentrarse]);
+  useMobileBack(concentrado, () => setConcentrado(false), { nivel: 1 });
+  const alternarConcentracion = useUltimo((si = !concentrado): boolean => {
+    if (si === concentrado || (si && !puedeConcentrarse)) return false;
+    setConcentrado(si);
+    // Escribiendo, el cursor no se mueve. Si no, el foco estaba en un botón que se esconde.
+    requestAnimationFrame(() => {
+      if (enCampoDeTexto(document.activeElement)) return;
+      document.querySelector<HTMLElement>(si ? '[data-notes-salir]' : '[data-notes-mas]')?.focus();
+    });
+    return true;
+  });
+  useEffect(() => {
+    const alAtajo = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
+      if (e.key.toLowerCase() !== 'f' || haySuperposicionAbierta()) return;
+      if (alternarConcentracion.current()) e.preventDefault();
+    };
+    // Escape, el último: el editor, un menú o un diálogo tienen antes el suyo.
+    const alEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
+      if (alternarConcentracion.current(false)) e.preventDefault();
+    };
+    document.addEventListener('keydown', alAtajo, true);
+    document.addEventListener('keydown', alEscape);
+    return () => {
+      document.removeEventListener('keydown', alAtajo, true);
+      document.removeEventListener('keydown', alEscape);
+    };
+  }, [alternarConcentracion]);
+
+  // --- Dónde se dejó cada cuaderno ------------------------------------------
+  // En memoria y por esta sesión. Llegar a una nota concreta, o un filtro, mandan más.
+  const lienzoRef = useRef<HTMLDivElement>(null);
+  const posiciones = useRef(new Map<string, number>());
+  // El cuaderno cuya posición ya se ha repuesto: hasta entonces no se apunta la de ahora,
+  // que al cambiar de cuaderno es un cero de paso.
+  const repuesto = useRef<string | null>(null);
+  const hayFiltro = filtro.trim() !== '' || filtroEstado !== null || enfoque !== 'all';
+  const recordable =
+    vista === 'notebook' &&
+    activo &&
+    cuadernoLeido === activo.id &&
+    !cargandoNotas &&
+    !bloqueado &&
+    !eligiendo &&
+    !enArbol
+      ? activo.id
+      : null;
+  useLayoutEffect(() => {
+    repuesto.current = null;
+    const caja = lienzoRef.current;
+    if (!recordable || !caja) return;
+    const deVuelta = volviendo.current;
+    volviendo.current = false;
+    const aUnaNota =
+      !deVuelta && (ancla !== null || (seleccionada && llegada.current === seleccionada));
+    const sitio = aUnaNota || hayFiltro ? 0 : (posiciones.current.get(recordable) ?? 0);
+    let cuadro = 0;
+    let quedan = 30;
+    const ir = () => {
+      if (sitio > 0) caja.scrollTop = sitio;
+      // Lo cifrado se abre un momento después: hasta entonces no hay a dónde bajar.
+      if (caja.scrollTop < sitio - 1 && quedan-- > 0) cuadro = requestAnimationFrame(ir);
+      else repuesto.current = recordable;
+    };
+    ir();
+    return () => cancelAnimationFrame(cuadro);
+    // Solo al llegar al cuaderno, no cada vez que se filtra o se elige una nota.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordable]);
+  const anotarPosicion = (e: Event) => {
+    const id = repuesto.current;
+    if (!id || id !== recordable || hayFiltro || e.target !== e.currentTarget) return;
+    const mapa = posiciones.current;
+    mapa.delete(id);
+    mapa.set(id, (e.currentTarget as HTMLElement).scrollTop);
+    if (mapa.size > 20) mapa.delete([...mapa.keys()][0]!);
+  };
+
+  /** Una nota de «Archivos del cuaderno»: se quita lo que la escondería y se va a ella. */
+  const irANota = (id: string) => {
+    setDialogo(null);
+    if (!notasVisibles.some((n) => n.id === id)) {
+      setFiltro('');
+      setFiltroEstado(null);
+      setEnfoque('all');
+      cambiarOcultarTerminadas(false);
+    }
+    setFueraDelTablero(true);
+    setVistaDiario('day');
+    llegada.current = id;
+    setSeleccionada(id);
+    requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-note-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: 'nearest' }),
+    );
+  };
+
   const barraDe = (variante: 'barra' | 'dia') =>
     activo ? (
       <BarraDeCuaderno
@@ -2673,6 +3817,14 @@ function NotesView({
         offline={offline}
         onFiltro={setFiltro}
         onFiltroEstado={setFiltroEstado}
+        aLaVista={{ count: notasVisibles.length, total: enfocadas.length }}
+        onDialogo={setDialogo}
+        puedeReemplazar={puedeEscribir && notes.length > 0}
+        {...(puedeConcentrarse
+          ? { onConcentrarse: () => void alternarConcentracion.current(true) }
+          : {})}
+        favorito={favoritos.includes(activo.id)}
+        onFavorito={() => alternarFavorita(activo)}
         orden={orden}
         onOrden={cambiarOrden}
         onNueva={() => void crearNota('text')}
@@ -2701,21 +3853,29 @@ function NotesView({
         onDeshacer={() => void deshacer()}
         onRehacer={() => void rehacer()}
         onExportar={(formato, ver) => exportar(activo.id, formato, ver)}
+        atras={nombreDeLugar(atras)}
+        adelante={nombreDeLugar(adelante)}
+        onAtras={() => irAlLugar.current(atras)}
+        onAdelante={() => irAlLugar.current(adelante)}
+        onIrA={() => setIrA(true)}
+        {...(offline || bloqueado || migrando || activo.read_only || notes.length === 0
+          ? {}
+          : { onSeleccionar: () => setMarcadas(new Set()) })}
+        {...(bloqueado || etiquetaTablero || !tags[0]
+          ? {}
+          : { onTablero: () => verTablero(tableros[activo.id] ?? tags[0]!.id) })}
+        {...(offline || duplicando || activo.daily_date
+          ? {}
+          : { onDuplicar: () => void duplicarElCuaderno(activo) })}
         onDesbloquear={() => setPidiendoClave(true)}
-        onBloquear={() => {
-          migracionAbort.current?.abort();
-          claveRef.current = null;
-          historial.current = new Historial();
-          setClave(null);
-          setClaro({});
-        }}
+        onBloquear={bloquear}
         variante={variante}
       />
     ) : null;
 
   return (
     <>
-      {dialogo}
+      {confirmacion}
       {importacionIncierta ? (
         <div
           role="alert"
@@ -2762,7 +3922,8 @@ function NotesView({
       {/* La topbar global la pinta la Sytue Shell: el AppShell ocupa el resto. */}
       <AppShell
         topbar={null}
-        class="h-[calc(100dvh-var(--spacing-topbar))]!"
+        // Concentrarse es una clase y no otro árbol: el editor abierto no se vuelve a montar.
+        class={cx('h-[calc(100dvh-var(--spacing-topbar))]!', concentrado && 'notes-concentrado')}
         sidebar={sidebar}
         // El título lo escribe la página una sola vez: en un día, en un
         // cuaderno en lista y en Tareas, Fijadas, Buscar, Archivo y Papelera. Aquí solo
@@ -2777,6 +3938,7 @@ function NotesView({
                   locale={locale}
                   notes={notasVisibles}
                   cargando={cargandoNotas}
+                  onReintentar={sinNotas ? () => setIntentoNotas((n) => n + 1) : undefined}
                   claro={claro}
                   bloqueado={bloqueado}
                   soloLectura={offline || activo?.read_only === true || migrando}
@@ -2817,6 +3979,15 @@ function NotesView({
                   onTags={setNotaAEtiquetar}
                   onBacklinks={setNotaConEnlaces}
                   onInfo={setNotaConInfo}
+                  onCopiarEnlace={(n) =>
+                    void copiarDeNota(urlDeNota(publicBase, n.notebook_id, n.id), 'note.linkCopied')
+                  }
+                  onCopiarTexto={(n) =>
+                    void textoParaCopiar(
+                      claro[n.id]?.title ?? n.title ?? '',
+                      claro[n.id]?.content ?? n.content ?? '',
+                    ).then((texto) => copiarDeNota(texto, 'note.textCopied'))
+                  }
                   onVersions={setNotaConVersiones}
                   onDelete={borrarNota}
                   onIcon={setNotaAConfigurarIcono}
@@ -2830,7 +4001,10 @@ function NotesView({
             }
           : {})}
       >
-        <div class="flex h-full min-h-0 flex-col">
+        <div
+          class="flex h-full min-h-0 flex-col"
+          style={{ '--notes-texto': TAMANOS_DE_TEXTO[tamano] }}
+        >
           {offline ? (
             <p class="bg-warning-bg text-warning-text px-4 py-1.5 text-base" role="status">
               {t('common.offline')}
@@ -2853,11 +4027,25 @@ function NotesView({
 
           {vista === 'notebook' && activo ? (
             <>
-              {enDia ? null : barraDe('barra')}
-              <div class="min-h-0 flex-1 overflow-auto">
+              {concentrado ? (
+                <div data-notes-editor-tools class="flex shrink-0 justify-end px-3 py-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-notes-salir
+                    class="pointer-coarse:min-h-[max(44px,2.75rem)]"
+                    leadingIcon={<Icon name="close" size={16} />}
+                    onClick={() => void alternarConcentracion.current(false)}
+                  >
+                    {t('note.focusExit')}
+                  </Button>
+                </div>
+              ) : null}
+              {enDia || eligiendo ? null : barraDe('barra')}
+              <div ref={lienzoRef} class="min-h-0 flex-1 overflow-auto" onScroll={anotarPosicion}>
                 {/* En árbol el panel es UNA nota: ni captura ni filtros encima de ella
                     (las notas nuevas nacen en la lista de la izquierda). */}
-                {enArbol ? null : (
+                {enArbol || eligiendo || etiquetaTablero ? null : (
                   <NotebookDashboard
                     key={`${cryptoScope}:${bloqueado}`}
                     captureContainer={capturaHost}
@@ -2875,6 +4063,7 @@ function NotesView({
                       // Un borrador cifrado sólo vive en la captura abierta: cerrar la
                       // clave o cambiar su ámbito desmonta también ese texto en claro.
                       if (!activo.encrypted) captureDraftsRef.current.set(activo.id, text);
+                      else borradorCifrado.current = text.trim() !== '';
                     }}
                     disabled={activo.read_only === true || bloqueado || cargandoNotas || migrando}
                     openingDay={openingDay}
@@ -2896,6 +4085,8 @@ function NotesView({
                     onTemplate={(p) =>
                       crearNota('text', {}, t(`template.${p}`), contenidoPlantilla(p, t))
                     }
+                    plantillas={plantillasPropias}
+                    onPlantillaPropia={usarPlantilla}
                     vista={vistaDiario}
                     onVista={setVistaDiario}
                     {...(offline || activo.read_only || activo.encrypted
@@ -2904,7 +4095,50 @@ function NotesView({
                     version={versionDiario + notes.length}
                   />
                 )}
-                {activo.daily_date && vistaDiario !== 'day' ? (
+                {/* En árbol lo dice la columna de las notas, que en el teléfono es lo que
+                    se ve: dos veces el mismo error no. */}
+                {sinNotas && !enArbol ? (
+                  <FalloDePagina t={t} onReintentar={() => setIntentoNotas((n) => n + 1)} />
+                ) : null}
+                {eligiendo ? (
+                  <SeleccionDeNotas
+                    t={t}
+                    titulo={activo.title}
+                    notas={notasDeLista}
+                    marcadas={eligiendo}
+                    onMarcadas={setMarcadas}
+                    onCerrar={() => setMarcadas(null)}
+                    ocupado={loteOcupado}
+                    onMover={
+                      !activo.encrypted && notebooks.length > 1
+                        ? () => setMoviendoLote(true)
+                        : undefined
+                    }
+                    onEtiquetar={() => setEtiquetandoLote(true)}
+                    onJuntar={() => void juntarElegidas()}
+                    onFijar={(v) => void fijarElegidas(v)}
+                    onEliminar={() => void eliminarElegidas()}
+                  />
+                ) : etiquetaTablero && cargandoNotas ? (
+                  <EsqueletoCuaderno forma="tarjetas" />
+                ) : etiquetaTablero ? (
+                  <TableroDeNotas
+                    t={t}
+                    tag={etiquetaTablero}
+                    tags={tags}
+                    notas={notasDeLista}
+                    soloLectura={offline || activo.read_only === true || migrando}
+                    onEtiqueta={verTablero}
+                    onMover={(n, estado) => void marcarEstado(n.id, etiquetaTablero.id, estado)}
+                    onAbrir={(n) => {
+                      llegada.current = n.id;
+                      setSeleccionada(n.id);
+                      setFueraDelTablero(true);
+                    }}
+                    onCerrar={() => verTablero(null)}
+                  />
+                ) : sinNotas && notes.length === 0 ? null : activo.daily_date &&
+                  vistaDiario !== 'day' ? (
                   <DiasVista
                     t={t}
                     locale={locale}
@@ -2915,6 +4149,7 @@ function NotesView({
                       setVistaDiario('day');
                       void abrirDia(d);
                     }}
+                    onNota={(n) => navegarA({ notebook: n.notebook_id, note: n.id })}
                   />
                 ) : enArbol && !notaSeleccionada && !(cargandoNotas && seleccionada) ? (
                   // Abierta desde un enlace o una tarea, la nota elegida aún no ha
@@ -3010,8 +4245,19 @@ function NotesView({
                     {...(offline ? {} : { onReminder: setNotaARecordar })}
                     compartir={compartirNota}
                     onCreateFirst={() => void crearNota('text')}
+                    {...(puedeEscribir
+                      ? {
+                          onDividir: (n: Note) => void varias.dividir(n.id),
+                          onPasarCasillas: (n: Note) => void varias.pasarCasillas(n.id),
+                          onQuitarAdjunto: quitarAdjunto,
+                        }
+                      : {})}
+                    escribirEn={recienCreada}
+                    estadoFiltrado={filtroEstado}
+                    onFiltrarEstado={(s) => setFiltroEstado(filtroEstado === s ? null : s)}
                     {...(fuentesDeEnlace ? { enlaces: fuentesDeEnlace } : {})}
                     onNavigate={navegarA}
+                    onNotaNueva={llevarANotaNueva}
                     {...(activo.encrypted || offline || activo.read_only
                       ? {}
                       : { onCrearEvento: (n: Note) => void crearEventoDeNota(n) })}
@@ -3023,12 +4269,17 @@ function NotesView({
                       : {})}
                   />
                 )}
-                {activo.daily_date && vistaDiario === 'day' ? (
+                {activo.daily_date &&
+                vistaDiario === 'day' &&
+                !eligiendo &&
+                !etiquetaTablero &&
+                !concentrado ? (
                   <EsteDia
                     t={t}
                     locale={locale}
                     date={activo.daily_date}
                     onDay={(d) => void abrirDia(d)}
+                    onNota={(n) => navegarA({ notebook: n.notebook_id, note: n.id })}
                   />
                 ) : null}
               </div>
@@ -3049,6 +4300,11 @@ function NotesView({
               resultados={resultados}
               estado={estadoBusqueda}
               onBuscar={(q, archivados) => void buscar(q, archivados)}
+              recientes={busquedas}
+              onRecientes={(lista) => {
+                setBusquedas(lista);
+                guardarBusquedas(almacen, lista);
+              }}
               colorDe={colorDeCuaderno}
               onAbrir={abrirHit}
             />
@@ -3058,8 +4314,32 @@ function NotesView({
               hits={fijadas}
               fallo={falloPagina === 'pinned'}
               onReintentar={verFijadas}
+              puedeDesfijar={(h) =>
+                !offline && notebooks.find((n) => n.id === h.notebook_id)?.read_only !== true
+              }
+              onDesfijar={(h) => void desfijar(h)}
               colorDe={colorDeCuaderno}
               onAbrir={abrirHit}
+            />
+          ) : vista === 'reminders' ? (
+            <PanelRecordatorios
+              t={t}
+              recordatorios={notasConAviso && Object.values(recordatorios)}
+              notas={
+                // Lo que se puede leer aquí: las del cuaderno cifrado que esté abierto.
+                new Map([
+                  ...(notasConAviso ?? []),
+                  ...notasEnClaro
+                    .filter((n) => notasConAviso?.has(n.id))
+                    .map((n) => [n.id, n] as const),
+                ])
+              }
+              cuadernoDe={(id) => notebooks.find((n) => n.id === id)?.title ?? ''}
+              colorDe={colorDeCuaderno}
+              fallo={falloPagina === 'reminders'}
+              onReintentar={verRecordatorios}
+              onAbrir={abrirHit}
+              onCambiar={setNotaARecordar}
             />
           ) : vista === 'archive' ? (
             <PanelArchivo
@@ -3098,23 +4378,58 @@ function NotesView({
                   );
                 });
               }}
-              onRestore={(id) => {
-                void api.restoreNote(id).then(() => {
-                  setPapelera((p) => (p ?? []).filter((n) => n.id !== id));
-                  if (activo) void api.listNotes(activo.id).then(setNotes);
-                });
+              onRestore={(n) => {
+                void api
+                  .restoreNote(n.id)
+                  .then(() => {
+                    setPapelera((p) => (p ?? []).filter((x) => x.id !== n.id));
+                    toast.notify({
+                      tone: 'success',
+                      title: t('trash.restored', {
+                        name: n.notebook_title || t('notebook.untitled'),
+                      }),
+                      action: abrirDesdeAviso(n.notebook_id, n.id),
+                    });
+                    const id = activeId.current;
+                    if (id === n.notebook_id)
+                      void api
+                        .listNotes(id)
+                        .then((ns) => activeId.current === id && setNotes(ns))
+                        .catch(() => undefined);
+                  })
+                  .catch(() => toast.notify({ tone: 'danger', title: t('trash.restoreFailed') }));
               }}
-              onPurge={(id) => {
+              onLeer={async (n) => {
+                // Solo con su cuaderno abierto hay clave; y lo descifrado no sale de aquí.
+                if (!n.content_cipher) return n;
+                const llave = activeId.current === n.notebook_id ? claveRef.current : null;
+                if (!llave) return n;
+                const { claro: abierta } = await abrirContenidoNota(llave, n);
+                const { content_cipher: _cifrado, ...resto } = n;
+                return {
+                  ...resto,
+                  title: abierta.title,
+                  content: abierta.content,
+                  data: abierta.data ?? {},
+                };
+              }}
+              onPurge={({ id }) => {
                 void confirmar({
                   titulo: t('trash.purge'),
                   mensaje: t('trash.purgeConfirm'),
                   confirmLabel: t('trash.purge'),
                   tone: 'danger',
                 }).then((ok) => {
-                  if (ok)
-                    void api
-                      .purgeNote(id)
-                      .then(() => setPapelera((p) => (p ?? []).filter((n) => n.id !== id)));
+                  if (!ok) return;
+                  void api
+                    .purgeNote(id)
+                    .then(() => {
+                      setPapelera((p) => (p ?? []).filter((n) => n.id !== id));
+                      toast.notify({ tone: 'success', title: t('trash.emptied', { count: 1 }) });
+                    })
+                    .catch(() =>
+                      toast.notify({ tone: 'danger', title: t('trash.emptyFailed', { count: 1 }) }),
+                    );
                 });
               }}
             />
@@ -3130,6 +4445,7 @@ function NotesView({
               onAbrir={abrirTarea}
               onCambio={(x, patch) => void cambiarTarea(x, patch)}
               onPosponer={setAPosponer}
+              onNueva={offline ? undefined : () => setNuevaTarea(true)}
               onManana={(x) => void posponer(x, desplazarDia(diaLocal(), 1))}
               onHoy={(x) => void posponer(x, diaLocal())}
               colorDe={colorDeCuaderno}
@@ -3162,6 +4478,64 @@ function NotesView({
         </div>
       </AppShell>
 
+      {dialogo === 'archivos' && activo && !bloqueado ? (
+        <ArchivosDelCuaderno
+          t={t}
+          locale={locale}
+          notas={notasEnClaro}
+          onAbrir={irANota}
+          onClose={() => setDialogo(null)}
+        />
+      ) : null}
+      {dialogo === 'reemplazar' && activo && !bloqueado ? (
+        <ReemplazarEnCuaderno
+          t={t}
+          notas={notasEnClaro}
+          onReemplazar={async (...a) => {
+            setLoteOcupado(true);
+            try {
+              return await varias.reemplazar(...a);
+            } finally {
+              setLoteOcupado(false);
+            }
+          }}
+          onClose={() => setDialogo(null)}
+        />
+      ) : null}
+      {dialogo === 'tamano' ? (
+        <UnaDeVarias
+          t={t}
+          titulo={t('note.textSize')}
+          opciones={[
+            ['s', t('note.textSmall')],
+            ['m', t('note.textNormal')],
+            ['l', t('note.textLarge')],
+            ['xl', t('note.textLarger')],
+          ]}
+          valor={tamano}
+          onElegir={(v) => {
+            setTamano(v);
+            guardarTamano(almacen, v);
+          }}
+          onClose={() => setDialogo(null)}
+        />
+      ) : null}
+      {dialogo === 'autobloqueo' ? (
+        <UnaDeVarias
+          t={t}
+          titulo={t('crypto.autoLock')}
+          opciones={MINUTOS_DE_BLOQUEO.map((m) => [
+            m,
+            m === 0 ? t('crypto.autoLockNever') : t('crypto.autoLockAfter', { count: m }),
+          ])}
+          valor={autobloqueo}
+          onElegir={(v) => {
+            setAutobloqueo(v);
+            guardarAutobloqueo(almacen, v);
+          }}
+          onClose={() => setDialogo(null)}
+        />
+      ) : null}
       {compartirCon ? (
         <CompartirConPersonas
           endpoint={compartirCon.endpoint}
@@ -3204,6 +4578,12 @@ function NotesView({
                       await api.deleteNotebook(nb.id);
                       setAjustes(null);
                       setActivo(null);
+                      toast.notify({
+                        tone: 'success',
+                        title: t('notebook.deleted', {
+                          title: nb.title || t('notebook.untitled'),
+                        }),
+                      });
                       await cargarArbol();
                     } catch (err) {
                       toast.notify({
@@ -3266,10 +4646,23 @@ function NotesView({
         cuadernos={notebooks}
         notas={notasEnClaro}
         buscar={api.search}
+        recientes={recientes}
+        aqui={
+          vista === 'notebook'
+            ? { cuaderno: activo?.id ?? null, nota: enArbol ? seleccionada : null }
+            : { cuaderno: null, nota: null }
+        }
+        crearEn={
+          offline
+            ? null
+            : puedeEscribir && activo
+              ? activo.title || t('notebook.untitled')
+              : tituloDia(diaLocal())
+        }
+        onCrear={crearDesdeIrA}
         onClose={() => setIrA(false)}
         onPick={(o) => {
           if (o.tipo === 'nota') {
-            setVista('notebook');
             navegarA({ notebook: o.notebookId, note: o.id });
             return;
           }
@@ -3288,6 +4681,16 @@ function NotesView({
         onPick={(destino) => {
           if (notaAMover && destino) moverACuaderno(notaAMover, destino);
           setNotaAMover(null);
+        }}
+        t={t}
+      />
+      <MoverNotaModal
+        abierto={moviendoLote}
+        cuadernos={cuadernosEnArbol(notebooks).filter((nb) => nb.id !== activo?.id)}
+        onClose={() => setMoviendoLote(false)}
+        onPick={(destino) => {
+          setMoviendoLote(false);
+          if (destino) void moverElegidas(destino);
         }}
         t={t}
       />
@@ -3346,11 +4749,11 @@ function NotesView({
           onClose={() => setEditorEtiquetas(false)}
           onSave={async (input, id) => {
             await api.saveTag(input, id);
-            setTags(await api.listTags());
+            await releerEtiquetas();
           }}
           onDelete={async (id) => {
             await api.deleteTag(id);
-            setTags(await api.listTags());
+            await releerEtiquetas();
           }}
         />
       ) : null}
@@ -3358,10 +4761,36 @@ function NotesView({
       {notaAEtiquetar ? (
         <AplicarEtiquetas
           t={t}
-          note={notaAEtiquetar}
+          // La de ahora, no la de cuando se abrió: al poner un estado se ve puesto.
+          estados={(notes.find((n) => n.id === notaAEtiquetar.id) ?? notaAEtiquetar).states ?? []}
           tags={tags}
           onClose={() => setNotaAEtiquetar(null)}
           onSet={(tagId, stateId) => void marcarEstado(notaAEtiquetar.id, tagId, stateId)}
+        />
+      ) : null}
+
+      {etiquetandoLote ? (
+        <AplicarEtiquetas
+          t={t}
+          // Los que llevan TODAS: pulsar uno puesto lo quita de todas.
+          estados={(elegidas[0]?.states ?? []).filter((s) =>
+            elegidas.every((n) => n.states?.some((x) => x.state_id === s.state_id)),
+          )}
+          tags={tags}
+          ocupado={loteOcupado}
+          onClose={() => setEtiquetandoLote(false)}
+          onSet={(tagId, stateId) => void etiquetarElegidas(tagId, stateId)}
+        />
+      ) : null}
+
+      {nuevaTarea ? (
+        <NuevaTareaModal
+          t={t}
+          cuadernos={cuadernosEnArbol(notebooks).filter(
+            (nb) => !nb.encrypted && !nb.read_only && !nb.daily_date,
+          )}
+          onClose={() => setNuevaTarea(false)}
+          onCrear={crearTarea}
         />
       ) : null}
 
@@ -3376,7 +4805,28 @@ function NotesView({
       ) : null}
 
       {notaConEnlaces ? (
-        <BacklinksPanel t={t} note={notaConEnlaces} onClose={() => setNotaConEnlaces(null)} />
+        <BacklinksPanel
+          t={t}
+          note={notasEnClaro.find((n) => n.id === notaConEnlaces.id) ?? notaConEnlaces}
+          vecinas={notasEnClaro}
+          onEnlazar={
+            offline || activo?.read_only || migrando
+              ? undefined
+              : (de) =>
+                  void editarNota(de.id, {
+                    content: enlazarMenciones(
+                      de.content ?? '',
+                      notasEnClaro.find((n) => n.id === notaConEnlaces.id)?.title ?? '',
+                      urlDeNota(publicBase, notaConEnlaces.notebook_id, notaConEnlaces.id),
+                    ),
+                  })
+          }
+          onAbrir={(n) => {
+            setNotaConEnlaces(null);
+            navegarA({ notebook: n.notebook_id, note: n.id });
+          }}
+          onClose={() => setNotaConEnlaces(null)}
+        />
       ) : null}
 
       {notaConInfo ? (
@@ -3402,6 +4852,10 @@ function NotesView({
           locale={locale}
           note={notaConVersiones}
           clave={activo?.encrypted ? clave : null}
+          ahora={(() => {
+            const n = notasEnClaro.find((x) => x.id === notaConVersiones.id) ?? notaConVersiones;
+            return { title: n.title ?? '', content: n.content ?? '' };
+          })()}
           onRestaurar={(v) => restaurarVersion(notaConVersiones, v)}
           onClose={() => setNotaConVersiones(null)}
         />
@@ -3491,6 +4945,9 @@ function NotesView({
   );
 }
 
+/** Los diálogos que abre el «…» del cuaderno. */
+type DialogoDeCuaderno = 'archivos' | 'reemplazar' | 'tamano' | 'autobloqueo';
+
 /** Barra del cuaderno: crear, filtrar, ajustes y candado. */
 function BarraDeCuaderno({
   t,
@@ -3515,6 +4972,20 @@ function BarraDeCuaderno({
   onRehacer,
   onDesbloquear,
   onBloquear,
+  atras,
+  adelante,
+  onAtras,
+  onAdelante,
+  onIrA,
+  onSeleccionar,
+  onTablero,
+  onDuplicar,
+  aLaVista,
+  onDialogo,
+  puedeReemplazar,
+  onConcentrarse,
+  favorito,
+  onFavorito,
   variante = 'barra',
 }: {
   t: ReturnType<typeof useT>;
@@ -3542,6 +5013,24 @@ function BarraDeCuaderno({
   onExportar: (formato: FormatoExport, ver: boolean) => void;
   onDesbloquear: () => void;
   onBloquear: () => void;
+  /** Adónde llevan «Atrás» y «Adelante» (client/recorrido.ts); null si a ningún sitio. */
+  atras: string | null;
+  adelante: string | null;
+  onAtras: () => void;
+  onAdelante: () => void;
+  /** «Ir a»: con el dedo no hay Ctrl+P que la abra. */
+  onIrA: () => void;
+  onSeleccionar?: () => void;
+  onTablero?: () => void;
+  onDuplicar?: () => void;
+  /** Cuántas deja el filtro, y de cuántas. */
+  aLaVista: { count: number; total: number };
+  onDialogo: (d: DialogoDeCuaderno) => void;
+  puedeReemplazar: boolean;
+  /** «Modo concentración»; sin él (bloqueado, la semana) no se ofrece. */
+  onConcentrarse?: () => void;
+  favorito: boolean;
+  onFavorito: () => void;
   /**
    * `barra`: la tira sobre el cuaderno. `dia`: en un día y en un cuaderno en lista no
    * hay tira —el título lo escribe la página— y lo mismo cabe en tres botones al lado.
@@ -3560,6 +5049,9 @@ function BarraDeCuaderno({
   // El mismo botón lo cierra y limpia la consulta sin perder su propio foco.
   const [filtrando, setFiltrando] = useState(false);
   const filtroAbierto = filtrando || Boolean(filtro);
+  const estadoFiltrado = tags
+    .flatMap((tag) => tag.states)
+    .find((s) => filtroEstado !== null && s.id === filtroEstado);
   const controlFiltro = (
     <div
       role="group"
@@ -3568,10 +5060,10 @@ function BarraDeCuaderno({
         'inline-flex shrink-0 items-center gap-1',
         // Abierto, en el teléfono va en su propia línea, la última, a todo el ancho: con
         // los 176 px de escritorio el rótulo se leía «Filtrar las nota» (2026-12-20). Lo
-        // demás de la barra se queda en la suya, sin moverse.
+        // demás de la barra se queda en la suya, sin moverse. La cuenta, debajo del campo.
         filtroAbierto &&
           cx(
-            'max-sm:order-last max-sm:w-full sm:w-44',
+            'max-sm:order-last max-sm:w-full max-sm:flex-wrap',
             variante === 'dia' ? 'sm:max-w-[50vw]' : 'sm:max-w-full',
           ),
       )}
@@ -3597,11 +5089,46 @@ function BarraDeCuaderno({
           autoFocus={filtrando}
           aria-label={t('filter.placeholder')}
           placeholder={t('filter.placeholder')}
-          class="min-w-0 flex-1 pointer-coarse:min-h-[max(44px,2.75rem)]"
+          class="min-w-0 max-sm:flex-1 sm:w-36 pointer-coarse:min-h-[max(44px,2.75rem)]"
           onInput={(e) => onFiltro(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            // La lupa es el mismo botón que el aspa: sigue ahí cuando el campo se va.
+            e.currentTarget
+              .closest('[role="group"]')
+              ?.querySelector<HTMLElement>('button')
+              ?.focus();
+            onFiltro('');
+            setFiltrando(false);
+          }}
         />
       ) : null}
+      <span
+        role="status"
+        class={cx(
+          'sytue-meta whitespace-nowrap empty:sr-only',
+          filtroAbierto && 'max-sm:w-full max-sm:px-1',
+        )}
+      >
+        {filtro.trim() || filtroEstado ? t('filter.shown', aLaVista) : ''}
+      </span>
     </div>
+  );
+  const rotuloMas = estadoFiltrado
+    ? `${t('common.more')}. ${t('tags.filterBy')}: ${estadoFiltrado.name}`
+    : t('common.more');
+  const iconoMas = (
+    <span class="relative inline-flex">
+      <Icon name="ellipsis" size={16} />
+      {estadoFiltrado ? (
+        <span
+          aria-hidden="true"
+          class="bg-indicator absolute -top-1 -right-1 h-[8px] w-[8px] rounded-full"
+        />
+      ) : null}
+    </span>
   );
 
   // Los tres menús, con un icono por disparador: la barra dice qué cuaderno es y deja
@@ -3611,7 +5138,7 @@ function BarraDeCuaderno({
     ORDENES.map((o) => (
       <MenuItem
         key={o}
-        {...(orden === o ? { icon: <Icon name="check" size={14} /> } : {})}
+        {...(orden === o ? { icon: <Icon name="check" size={16} /> } : {})}
         onClick={() => {
           close?.();
           onOrden(o);
@@ -3631,7 +5158,7 @@ function BarraDeCuaderno({
           onClick={() => onFiltroEstado(s.id ?? null)}
           icon={
             filtroEstado === s.id ? (
-              <Icon name="check" size={14} />
+              <Icon name="check" size={16} />
             ) : (
               <span
                 aria-hidden="true"
@@ -3669,9 +5196,98 @@ function BarraDeCuaderno({
         </MenuItem>
       ) : null}
       {deshacer || rehacer ? <MenuSeparator /> : null}
+      {atras !== null ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onAtras();
+          }}
+        >
+          <span class="block max-w-64 truncate">{`${t('nav.back')}: ${atras}`}</span>
+        </MenuItem>
+      ) : null}
+      {adelante !== null ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onAdelante();
+          }}
+        >
+          <span class="block max-w-64 truncate">{`${t('nav.forward')}: ${adelante}`}</span>
+        </MenuItem>
+      ) : null}
+      <MenuItem
+        onClick={() => {
+          cerrar();
+          onIrA();
+        }}
+      >
+        {t('quickOpen.title')}
+      </MenuItem>
+      <MenuSeparator />
+      {onSeleccionar ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onSeleccionar();
+          }}
+        >
+          {t('select.start')}
+        </MenuItem>
+      ) : null}
+      {onTablero ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onTablero();
+          }}
+        >
+          {t('board.open')}
+        </MenuItem>
+      ) : null}
+      {puedeReemplazar ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onDialogo('reemplazar');
+          }}
+        >
+          {t('replaceAll.title')}
+        </MenuItem>
+      ) : null}
+      {bloqueado ? null : (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onDialogo('archivos');
+          }}
+        >
+          {t('notebook.files')}
+        </MenuItem>
+      )}
+      {onSeleccionar || onTablero || !bloqueado ? <MenuSeparator /> : null}
       {itemsOrden()}
       {tags.length > 0 ? <MenuSeparator /> : null}
       {tags.length > 0 ? itemsEtiquetas() : null}
+      <MenuSeparator />
+      <MenuItem
+        onClick={() => {
+          cerrar();
+          onDialogo('tamano');
+        }}
+      >
+        {t('note.textSize')}
+      </MenuItem>
+      {onConcentrarse ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onConcentrarse();
+          }}
+        >
+          {t('note.focusMode')}
+        </MenuItem>
+      ) : null}
       <MenuSeparator />
       {compartir ? (
         <MenuItem
@@ -3691,6 +5307,34 @@ function BarraDeCuaderno({
           }}
         >
           {t('notebook.moveTo')}
+        </MenuItem>
+      ) : null}
+      {onDuplicar ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onDuplicar();
+          }}
+        >
+          {t('notebook.duplicate')}
+        </MenuItem>
+      ) : null}
+      <MenuItem
+        onClick={() => {
+          cerrar();
+          onFavorito();
+        }}
+      >
+        {t(favorito ? 'notebook.unfavourite' : 'notebook.favourite')}
+      </MenuItem>
+      {notebook.encrypted ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onDialogo('autobloqueo');
+          }}
+        >
+          {t('crypto.autoLock')}
         </MenuItem>
       ) : null}
       <MenuItem
@@ -3722,7 +5366,7 @@ function BarraDeCuaderno({
      RGPD da derecho a recibir los propios datos, y un derecho que hay que buscar en un
      modal se ejerce menos. Por eso tiene su botón, también en un día. */
   const exportar = (
-    <Dropdown
+    <MenuDeAcciones
       label={t('export.label')}
       align="end"
       trigger={(props) => (
@@ -3741,25 +5385,25 @@ function BarraDeCuaderno({
           visor del navegador, que es un proceso aparte sin acceso a la página. El HTML
           lleva contenido del cuaderno y darle este origen sería darle el de la sesión. */}
       <MenuItem onClick={() => onExportar('pdf', true)}>{t('export.view')}</MenuItem>
-    </Dropdown>
+    </MenuDeAcciones>
   );
 
   if (variante === 'dia') {
     return (
       <div class="contents" data-notes-editor-tools>
-        {filtroAbierto || !notebook.daily_date ? controlFiltro : null}
+        {filtroAbierto || filtroEstado || !notebook.daily_date ? controlFiltro : null}
         {exportar}
-        <Dropdown
+        <MenuDeAcciones
           label={t('common.more')}
           align="end"
           trigger={(props) => (
-            <IconButton {...props} label={t('common.more')}>
-              <Icon name="ellipsis" size={16} />
+            <IconButton {...props} label={rotuloMas} data-notes-mas>
+              {iconoMas}
             </IconButton>
           )}
         >
           {itemsAcciones}
-        </Dropdown>
+        </MenuDeAcciones>
       </div>
     );
   }
@@ -3790,29 +5434,29 @@ function BarraDeCuaderno({
             variant="ghost"
             data-notes-editor-exit
             onClick={bloqueado ? onDesbloquear : onBloquear}
-            leadingIcon={<Icon name="lock" size={14} />}
+            leadingIcon={<Icon name="lock" size={16} />}
           >
             {bloqueado ? t('crypto.unlock') : t('crypto.lockNow')}
           </Button>
         ) : null}
         {controlFiltro}
         {exportar}
-        <Dropdown
+        <MenuDeAcciones
           label={t('common.more')}
           align="end"
           trigger={(props) => (
-            <IconButton {...props} label={t('common.more')} pressed={filtroEstado !== null}>
-              <Icon name="ellipsis" size={16} />
+            <IconButton {...props} label={rotuloMas} data-notes-mas>
+              {iconoMas}
             </IconButton>
           )}
         >
           {itemsAcciones}
-        </Dropdown>
+        </MenuDeAcciones>
         <Button
           size="sm"
           class="ms-2"
           disabled={bloqueado || offline || notebook.read_only}
-          leadingIcon={<Icon name="plus" size={15} />}
+          leadingIcon={<Icon name="plus" size={16} />}
           onClick={onNueva}
         >
           {t('note.new')}
@@ -3822,144 +5466,25 @@ function BarraDeCuaderno({
   );
 }
 
-/** Búsqueda en TODAS las notas indexables (la misma que federa el Hub). */
-function PanelBusqueda({
-  t,
-  inicial,
-  hashtags,
-  resultados,
-  estado,
-  onBuscar,
-  colorDe,
-  onAbrir,
-}: {
-  t: ReturnType<typeof useT>;
-  inicial: string;
-  hashtags: api.Hashtag[];
-  resultados: api.NoteHit[];
-  estado: EstadoBusqueda;
-  onBuscar: (q: string, archivados: boolean) => void;
-  colorDe: (notebookId: string) => string | undefined;
-  onAbrir: (h: api.NoteHit) => boolean;
-}): JSX.Element {
-  const [q, setQ] = useState(inicial);
-  const [archivados, setArchivados] = useState(false);
-  // La última búsqueda lanzada, con su casilla: lo que se buscó, no lo que hay
-  // escrito. Es lo que se resalta en los resultados y lo que repite «Reintentar»
-  // (`b.Buscada` en Fyne).
-  const [lanzada, setLanzada] = useState({ q: inicial, archivados: false });
-  const buscada = lanzada.q;
-  const lanzar = (consulta: string, conArchivados: boolean) => {
-    setLanzada({ q: consulta, archivados: conArchivados });
-    onBuscar(consulta, conArchivados);
-  };
-  return (
-    <div class="notes-col notes-page">
-      <div class="notes-page-head">
-        <h2 class="notes-page-title">{t('sidebar.search')}</h2>
-      </div>
-      {/* La misma línea que la captura del día: se escribe sobre una raya, sin caja. */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          lanzar(q, archivados);
-        }}
-        class="notes-capture"
-      >
-        <span class="notes-stream-glyph mt-0!">
-          <Icon name="search" size={16} />
-        </span>
-        <Input
-          type="search"
-          value={q}
-          autofocus
-          aria-label={t('search.placeholder')}
-          placeholder={t('search.placeholder')}
-          class="notes-capture-input"
-          onInput={(e) => setQ((e.target as HTMLInputElement).value)}
-        />
-        <Button type="submit" variant="ghost" size="sm">
-          {t('search.title')}
-        </Button>
-      </form>
-      <div class="mt-3 mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <Checkbox
-          label={t('archive.includeInSearch')}
-          checked={archivados}
-          onChange={(e) => {
-            const si = (e.target as HTMLInputElement).checked;
-            setArchivados(si);
-            lanzar(q, si);
-          }}
-        />
-        <p class="sytue-meta">{t('search.hint')}</p>
-      </div>
-      {/* Los hashtags de las notas, del más usado al menos: pulsar uno es buscarlo. */}
-      {hashtags.length > 0 && (
-        <div class="notes-seg mb-4" role="group" aria-label={t('search.hashtags')}>
-          {hashtags.map((h) => (
-            <button
-              key={h.tag}
-              type="button"
-              class="notes-seg-item"
-              aria-pressed={buscada === `#${h.tag}`}
-              onClick={() => {
-                setQ(`#${h.tag}`);
-                lanzar(`#${h.tag}`, archivados);
-              }}
-            >
-              #{h.tag}
-              <span class="notes-seg-count">{h.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {/* Lo que dice la búsqueda se anuncia: buscando, cuántos o el fallo. */}
-      <div role="status" aria-live="polite" class="mb-2">
-        {estado === 'buscando' ? (
-          <p class="text-text-muted flex items-center gap-2 text-base">
-            <Spinner size={16} />
-            {t('search.searching')}
-          </p>
-        ) : estado === 'fallo' ? null : resultados.length === 0 ? (
-          <EmptyState compact icon="search" title={t('search.empty')} />
-        ) : (
-          <p class="sytue-meta">{t('search.results', { count: resultados.length })}</p>
-        )}
-      </div>
-      {estado === 'fallo' ? (
-        <div role="alert" class="grid justify-items-start gap-2">
-          <p class="text-danger-text text-base">{t('search.failed')}</p>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => lanzar(lanzada.q, lanzada.archivados)}
-          >
-            {t('common.retry')}
-          </Button>
-        </div>
-      ) : estado === 'listo' && resultados.length > 0 ? (
-        <ListaDeHits hits={resultados} consulta={buscada} colorDe={colorDe} onAbrir={onAbrir} />
-      ) : null}
-    </div>
-  );
-}
-
-/** Aplica estados de etiqueta a UNA nota. Un estado por etiqueta, excluyentes. */
+/** Aplica estados de etiqueta a una nota, o a varias. Un estado por etiqueta, excluyentes. */
 function AplicarEtiquetas({
   t,
-  note,
+  estados,
   tags,
+  ocupado = false,
   onClose,
   onSet,
 }: {
   t: ReturnType<typeof useT>;
-  note: Note;
+  /** Los que ya lleva la nota (o todas las elegidas). */
+  estados: readonly NoteState[];
   tags: Tag[];
+  /** Se están poniendo en varias notas: hasta que acabe no se cambia otra cosa. */
+  ocupado?: boolean;
   onClose: () => void;
   onSet: (tagId: string, stateId: string | null) => void;
 }): JSX.Element {
-  const puesto = (tagId: string) => note.states?.find((s) => s.tag_id === tagId)?.state_id ?? null;
+  const puesto = (tagId: string) => estados.find((s) => s.tag_id === tagId)?.state_id ?? null;
   return (
     <Modal
       open
@@ -3987,6 +5512,7 @@ function AplicarEtiquetas({
                       key={s.id}
                       type="button"
                       aria-pressed={marcado}
+                      disabled={ocupado}
                       onClick={() => onSet(tag.id, marcado ? null : (s.id ?? null))}
                       style={
                         marcado

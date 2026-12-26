@@ -11,6 +11,7 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -66,6 +68,7 @@ func (a *App) pantallaSubir() fyne.CanvasObject {
 		AlCancelar:    a.cancelarEnvio,
 		AlQuitar:      a.quitarEnvio,
 		AlEditar:      a.AbrirGestionar,
+		AlGrabar:      a.botonDeGrabar(),
 	})
 }
 
@@ -112,11 +115,7 @@ func tituloDe(nombre string) string {
 func (a *App) anadir(rutas []string) {
 	var listos []string
 	for _, ruta := range rutas {
-		nombre := filepath.Base(ruta)
-		var tam int64
-		if fi, err := os.Stat(ruta); err == nil {
-			tam = fi.Size()
-		}
+		nombre, tam := filepath.Base(ruta), a.pesa(ruta)
 		if esVideo(nombre) && tam <= TopeVideo {
 			listos = append(listos, ruta)
 			continue
@@ -133,12 +132,8 @@ func (a *App) encolar(rutas []string, calidades []int) {
 	for _, ruta := range rutas {
 		a.sub.siguiente++
 		clave := a.sub.siguiente
-		nombre := filepath.Base(ruta)
-		var tam int64
-		if fi, err := os.Stat(ruta); err == nil {
-			tam = fi.Size()
-		}
-		campo := ui.NuevaEntrada(a.v.Traduce("upload.titleField")).Con(ui.CampoSM)
+		nombre, tam := filepath.Base(ruta), a.pesa(ruta)
+		campo := ui.NuevaEntrada(a.v.Traduce("upload.titleField")).Con(tallaCampo())
 		campo.PonerTexto(tituloDe(nombre))
 		campo.AlTeclear = alIntro(func() { a.guardarTitulo(clave) })
 		e := Envio{Clave: clave, Ruta: ruta, Nombre: nombre, Tamano: tam, Titulo: campo, visibilidad: a.sub.visibilidad, calidades: calidades}
@@ -213,10 +208,6 @@ func (a *App) actualizarEnvio(clave int, f func(e *Envio)) {
 //
 //nolint:contextcheck // lo que avisa a la interfaz repinta la pantalla, que no es del contexto de la subida
 func (a *App) enviar(c context.Context, clave int, ruta, titulo, vis string, calidades []int) {
-	abrir := a.AbrirFichero
-	if abrir == nil {
-		abrir = abrirLocal
-	}
 	cc, fin := context.WithTimeout(c, time.Minute)
 	vid, err := a.cli.Create(cc, api.CastNew{Title: titulo, Visibility: vis, Qualities: calidades})
 	fin()
@@ -226,12 +217,12 @@ func (a *App) enviar(c context.Context, clave int, ruta, titulo, vis string, cal
 	var f io.ReadCloser
 	var tam int64
 	if err == nil {
-		f, tam, err = abrir(ruta)
+		f, tam, err = a.abrirParaSubir(ruta)
 	}
 	if err == nil {
 		var enviado atomic.Int64
 		parar := make(chan struct{})
-		go a.progreso(clave, &enviado, parar)
+		go a.progreso(clave, &enviado, tam, parar)
 		// El tipo sale de la extensión con el mapa de la web (api.CastTipoOriginal): el
 		// del sistema no sabe de .mts o .vob, y lo que no se sabe va como
 		// application/octet-stream, que el servicio acepta y mira él.
@@ -252,9 +243,16 @@ func (a *App) enviar(c context.Context, clave int, ruta, titulo, vis string, cal
 	} else {
 		a.actualizarEnvio(clave, func(e *Envio) { e.Fase, e.Enviado = Procesando, tam })
 	}
-	a.soltarCopia(ruta)
+	repetir := err != nil && esGrabacion(ruta)
+	if !repetir {
+		a.soltarCopia(ruta)
+	}
 	a.enLaInterfaz(func() {
 		delete(a.sub.cancelar, clave)
+		if repetir && a.envio(clave) != nil {
+			a.preparar([]string{ruta}) // no hay otra copia: vuelve a «Antes de subir»
+			a.pintar()
+		}
 		if err == nil {
 			a.guardarTitulo(clave) // si cambió mientras subía
 			if a.ruta == RutaSubir {
@@ -284,8 +282,11 @@ func (a *App) motivoDeFallo(c context.Context, err error) string {
 	return a.v.Traduce("upload.error.red")
 }
 
-// progreso pone al día la barra cuatro veces por segundo mientras se sube.
-func (a *App) progreso(clave int, enviado *atomic.Int64, parar chan struct{}) {
+// progreso pone al día la barra, y la del icono de la app, cuatro veces por segundo mientras
+// se sube.
+func (a *App) progreso(clave int, enviado *atomic.Int64, tam int64, parar chan struct{}) {
+	icono := "cast-" + strconv.Itoa(clave)
+	defer ventana.Progreso(icono, -1)
 	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -294,6 +295,7 @@ func (a *App) progreso(clave int, enviado *atomic.Int64, parar chan struct{}) {
 			return
 		case <-t.C:
 			n := enviado.Load()
+			ventana.Progreso(icono, float64(n)/float64(max(tam, 1)))
 			a.actualizarEnvio(clave, func(e *Envio) { e.Enviado = n })
 		}
 	}
@@ -325,7 +327,11 @@ func (a *App) cancelarEnvio(clave int) {
 		return
 	}
 	if e := a.envio(clave); e != nil && e.Fase == Esperando {
-		a.soltarCopia(e.Ruta)
+		if esGrabacion(e.Ruta) {
+			a.preparar([]string{e.Ruta})
+		} else {
+			a.soltarCopia(e.Ruta)
+		}
 		e.Fase, e.Motivo = Fallida, a.v.Traduce("upload.error.cancelada")
 		a.pintar()
 	}
@@ -583,6 +589,7 @@ func (a *App) pantallaGestionar() fyne.CanvasObject {
 		Video: g.video, Titulo: a.gTitulo, Descripcion: a.gDescripcion, Persona: a.gPersona, Visor: visor,
 		Personas: g.personas, ErrorPersona: g.errorPersona, Guardando: g.guardando, Cambiado: a.detallesCambiados(),
 		PosterOcupado:   g.posterOcupado,
+		Capitulos:       a.datosCapitulos(),
 		Calidades:       a.tarjetaCalidades(),
 		Conversiones:    a.tarjetaConversiones(),
 		AlVisibilidad:   func(vis string) { a.cambiar(api.CastChanges{Visibility: &vis}) },
@@ -935,8 +942,10 @@ func (a *App) pantallaEmitir() fyne.CanvasObject {
 			AlCamara:      a.fuenteCamara(), AlPantalla: a.fuentePantalla(), AlMicro: a.alternarMicro,
 			AlEmpezar: a.empezarEmision, AlTerminar: a.confirmarAcabar,
 			AlCambiarCamara: a.cambioDeCamara(),
+			Aparatos:        a.aparatosDeEmitir(),
 		},
-		Titulo: a.tituloDirecto, Descripcion: a.descDirecto, Visibilidad: e.visibilidad, Fuente: e.fuente,
+		AlGrabar: a.botonDeGrabar(),
+		Titulo:   a.tituloDirecto, Descripcion: a.descDirecto, Visibilidad: e.visibilidad, Fuente: e.fuente,
 		Programando: e.programando,
 		Directos:    e.directos, SinConexion: e.sinConexion,
 		AlVerClave:       func() { a.emi.visible = !a.emi.visible; a.pintar() },
@@ -1148,6 +1157,9 @@ func (a *App) fuenteAbierta(gen int, pantalla bool, f camara.Fuente, err error) 
 		a.previaCam, ah.camara = f, true
 	}
 	a.mirarPrevia()
+	if a.medidor == nil {
+		a.medirParaEmitir()
+	}
 	a.pintar()
 }
 
@@ -1184,8 +1196,12 @@ func (a *App) mirarPrevia() {
 		a.previa.Imagen(nil, false)
 		return
 	}
+	a.pararPrevia = mirarFuente(a, a.previa, f, espejo)
+}
+
+// mirarFuente enseña la fuente en la vista previa hasta que se cierra lo que devuelve.
+func mirarFuente(a *App, previa *Previa, f camara.Fuente, espejo bool) chan struct{} {
 	parar := make(chan struct{})
-	a.pararPrevia = parar
 	go func() {
 		t := time.NewTicker(ritmoPrevia)
 		defer t.Stop()
@@ -1202,12 +1218,13 @@ func (a *App) mirarPrevia() {
 					select {
 					case <-parar:
 					default:
-						a.previa.Imagen(img, espejo)
+						previa.Imagen(img, espejo)
 					}
 				})
 			}
 		}
 	}()
+	return parar
 }
 
 // soltarPrevia cierra la cámara y la pantalla de la vista previa.
@@ -1250,6 +1267,7 @@ func (a *App) alternarMicro() {
 		}
 	}
 	ah.micro = !ah.micro
+	a.medirParaEmitir()
 	a.pintar()
 }
 
@@ -1309,6 +1327,7 @@ func (a *App) entrarAEmitir(vid api.CastVideo, pub api.CastLiveConn) {
 	ah.video = vid
 	quiereCam, quierePant, micro := ah.camara, ah.pantalla, ah.micro
 	a.soltarPrevia()
+	a.dejarDeMedir()
 	if a.Conectar == nil {
 		ah.fase = EmisionFallida
 		a.reabrirPrevia()
@@ -1317,7 +1336,7 @@ func (a *App) entrarAEmitir(vid api.CastVideo, pub api.CastLiveConn) {
 	}
 	gen := a.gen
 	sala := &salaCompartida{}
-	o := llamada.Opciones{Micro: micro, Audio: a.Audio, Camara: a.Camara, Pantalla: a.Pantalla}
+	o := llamada.Opciones{Micro: micro, Audio: a.audioElegido(), Camara: a.Camara, Pantalla: a.Pantalla}
 	o.AlFotograma = func() {
 		a.enLaInterfaz(func() {
 			if a.emi.ahora.fase != EmisionEnDirecto || a.previa == nil {
@@ -1422,6 +1441,8 @@ func (a *App) acabar() {
 
 // Cerrar lo suelta todo al cerrar la ventana: reproductor, salas y chat.
 func (a *App) Cerrar() {
+	a.dejarGrabaciones()
+	a.quitarApagado()
 	a.nuevaPantalla() // lo que esté en vuelo o sondeando ya no es de ninguna pantalla
 	if a.esperaBusqueda != nil {
 		a.esperaBusqueda.Stop()

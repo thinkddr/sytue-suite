@@ -707,9 +707,19 @@ func TestRedactarFormularioQueSeLlamaASiMismoTermina(t *testing.T) {
 	pdf := pdfDe200(t, "/Fm0 Do\n", `/XObject << /Fm0 5 0 R >>`, "", form)
 	doc, _ := LeerPDF(pdf)
 	inicio := time.Now()
-	_, err := RedactarPDF(doc, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 0, X2: 200, Y2: 200}})
-	if err == nil || !errors.Is(err, ErrRedaccionNoGarantizada) {
-		t.Fatalf("un formulario recursivo debe fallar con ErrRedaccionNoGarantizada: %v", err)
+	// Hasta el 2026-12-22 se negaba con ErrRedaccionNoGarantizada. Ahora la inclusión
+	// recursiva, que aquí no se pinta, se quita, y lo que queda está limpio.
+	out, err := RedactarPDF(doc, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 0, X2: 200, Y2: 200}})
+	if err != nil {
+		t.Fatalf("un formulario recursivo: %v", err)
+	}
+	limpio := reabrir(t, out)
+	for num := 1; num <= limpio.maxObjeto(); num++ {
+		if st, ok := limpio.resolver(pdfRef{Num: num}).(*pdfStream); ok && st.Dict["Subtype"] == pdfName("Form") {
+			if datos, _ := limpio.datosDeFlujo(st); bytes.Contains(datos, []byte("Do")) || bytes.Contains(datos, []byte("10.5")) {
+				t.Errorf("el formulario %d sigue dibujando %q", num, datos)
+			}
+		}
 	}
 	if time.Since(inicio) > 3*time.Second {
 		t.Errorf("la recursión tardó %v", time.Since(inicio))

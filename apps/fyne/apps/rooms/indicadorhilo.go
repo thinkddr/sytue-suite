@@ -138,8 +138,10 @@ func (r *lineaEnHiloRenderer) Layout(t fyne.Size) {
 	ui.ColocarTexto(l.punto, escalonMeta, x, 0)
 	x += ui.Medir("·", escalonMeta, ui.Normal).Width + HuecoLineaEnHilo
 	m := ui.MedidaEnlace(l.ver)
-	l.ver.Move(fyne.NewPos(x, 0))
-	l.ver.Resize(fyne.NewSize(min(m.Width, max(t.Width-x, 0)), alto))
+	// La diana crece sobre el nombre y el texto, que no se pulsan; la línea no.
+	diana := ui.SueloTactil(alto)
+	l.ver.Move(fyne.NewPos(x, (alto-diana)/2))
+	l.ver.Resize(fyne.NewSize(min(m.Width, max(t.Width-x, 0)), diana))
 }
 
 func (r *lineaEnHiloRenderer) Refresh() {

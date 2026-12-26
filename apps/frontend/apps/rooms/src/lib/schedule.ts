@@ -7,7 +7,7 @@
  * convierte a ISO/UTC para `ComposeOptions.sendAt`.
  *
  * Todo es PURO (`now` inyectable) para testear el cálculo sin reloj real, igual que
- * `expiryAt` en lib/status.ts.
+ * `expiryAt` de `@sytue/shell`.
  */
 import { formatDateTime, type Locale } from '@sytue/i18n';
 

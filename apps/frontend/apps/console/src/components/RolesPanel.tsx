@@ -25,12 +25,14 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { contiene, formatNumber, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import { permissionLabelKey, togglePerm } from '../lib/roles.js';
 import type { CustomRole, CustomRoleMember, DirectoryUser } from '../lib/types.js';
 import { useUserSearch } from '../lib/useUserSearch.js';
 import { PermissionChecklist } from './PermissionChecklist.js';
+import MatrizPermisos from './MatrizPermisos.js';
 import RoleWizard from './RoleWizard.js';
 import { useTGestion } from '../i18n/gestion/index.js';
 
@@ -83,6 +85,9 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
   const [busyUser, setBusyUser] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Con la sesión caída, guardar el rol o sus miembros no es «No se pudo»: es volver a
+  // entrar, en otra pestaña para no perder el nombre y los permisos elegidos.
+  const sesion = useSesionCaida({ locale });
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -157,11 +162,12 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
     if (!name) return;
     setSavingEdit(true);
     try {
-      const res = await fetch(`/api/admin/roles/${encodeURIComponent(selected.id)}`, {
+      const res = await sesion.mandar(`/api/admin/roles/${encodeURIComponent(selected.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, permissions: editPerms }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const role = (await res.json()) as CustomRole;
       setItems((prev) => prev.map((it) => (it.id === role.id ? { ...it, ...role } : it)));
@@ -187,11 +193,15 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
     if (!selected || busyUser) return;
     setBusyUser(u.id);
     try {
-      const res = await fetch(`/api/admin/roles/${encodeURIComponent(selected.id)}/members`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ user_id: u.id }),
-      });
+      const res = await sesion.mandar(
+        `/api/admin/roles/${encodeURIComponent(selected.id)}/members`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ user_id: u.id }),
+        },
+      );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setMembers((prev) => [...prev, { userId: u.id, email: u.email, name: u.fullName }]);
       bump(selected.id, 1);
@@ -211,10 +221,11 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
     if (!selected || busyUser) return;
     setBusyUser(m.userId);
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         `/api/admin/roles/${encodeURIComponent(selected.id)}/members/${encodeURIComponent(m.userId)}`,
         { method: 'DELETE' },
       );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setMembers((prev) => prev.filter((it) => it.userId !== m.userId));
       bump(selected.id, -1);
@@ -233,9 +244,10 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
     if (!selected || deleting) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/admin/roles/${encodeURIComponent(selected.id)}`, {
+      const res = await sesion.mandar(`/api/admin/roles/${encodeURIComponent(selected.id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.filter((it) => it.id !== selected.id));
       toast.notify({
@@ -405,6 +417,8 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
         )}
       </SettingsSection>
 
+      {items.length > 0 ? <MatrizPermisos roles={items} locale={locale} /> : null}
+
       {/* Detalle / edición del rol */}
       <Modal
         open={Boolean(selected)}
@@ -414,6 +428,7 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
       >
         {selected ? (
           <div class="flex flex-col gap-4">
+            {sesion.aviso}
             <div class="flex flex-col gap-3">
               <div>
                 <label class="text-text mb-1 block text-sm font-medium" for="edit-role-name">

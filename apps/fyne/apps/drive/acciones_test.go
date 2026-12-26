@@ -228,7 +228,9 @@ func TestTirarALaPapeleraSeDeshace(t *testing.T) {
 	for i := 0; i < 200 && len(s.lista()) < 2; i++ {
 		esperar()
 	}
-	if got := s.lista(); !slices.Equal(got, quiero) {
+	// Las lecturas no cuentan: tras devolverlo se pregunta con qué nombre ha quedado.
+	got := slices.DeleteFunc(s.lista(), func(x string) bool { return strings.HasPrefix(x, "GET ") })
+	if !slices.Equal(got, quiero) {
 		t.Errorf("al servicio ha llegado %q, y se esperaba %q", got, quiero)
 	}
 }

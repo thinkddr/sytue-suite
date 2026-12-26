@@ -44,6 +44,8 @@ const (
 	StorageReadObject     Method = "storage.object.read"
 	StoragePutObject      Method = "storage.object.put"
 	StorageHistory        Method = "storage.history"
+	StorageEraseVersion   Method = "storage.erase.version"
+	StorageEraseObjects   Method = "storage.erase.objects"
 	StorageFileInfo       Method = "storage.file.info"
 	StorageFileCommitment Method = "storage.file.commitment"
 	StorageFileDownload   Method = "storage.file.download"
@@ -83,6 +85,7 @@ var bounds = map[Method]Bounds{
 	JournalRead: {8192, (8 << 20) + 1}, JournalWrite: {(8 << 20) + 8192, 4096}, JournalDelete: {8192, 4096}, JournalKeys: {8192, 1 << 20}, JournalLock: {8192, 4096}, JournalUnlock: {8192, 4096},
 	StorageFrozen: {0, 256 << 10}, StoragePrepare: {8192, 64 << 10}, StorageBindings: {0, 64 << 10}, StorageRecoverable: {8192, 4096}, StorageTarget: {8192, 4096},
 	StorageReadRecord: {64 << 10, 1 << 20}, StoragePutRecord: {1 << 20, 64 << 10}, StorageReadObject: {64 << 10, 1 << 20}, StoragePutObject: {1 << 20, 1 << 20}, StorageHistory: {64 << 10, 8 << 20},
+	StorageEraseVersion: {8192, 4096}, StorageEraseObjects: {8 << 20, 4096},
 	StorageFileInfo: {64 << 10, 64 << 10}, StorageFileCommitment: {64 << 10, 64 << 10}, StorageFileDownload: {64 << 10, 64 << 10}, StorageFileRead: {64 << 10, ChunkBytes}, StorageFileClose: {8192, 4096},
 	StorageFileUpload: {64 << 10, 64 << 10}, StorageFileAck: {64 << 10, 4096}, StorageFileCopy: {64 << 10, 64 << 10},
 	IngressActionSign: {16 << 10, 16 << 10}, IngressSecretRead: {8192, 2049}, IngressSecretWrite: {8192, 4096},

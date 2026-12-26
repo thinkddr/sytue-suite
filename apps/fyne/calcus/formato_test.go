@@ -31,9 +31,9 @@ func TestLosPresetsSonLosDeLaWeb(t *testing.T) {
 		{FormatoNum{ID: "thousands"}, 1234.5, "1.234,50"},
 		{FormatoNum{ID: "number", Decimales: new(0)}, 1234.4, "1234"},
 		{FormatoNum{ID: "percent", Decimales: new(1)}, 0.1234, "12,3 %"},
-		{FormatoNum{ID: "general"}, 1234.5, "1234.5"},
+		{FormatoNum{ID: "general"}, 1234.5, "1234,5"},
 		{FormatoNum{ID: "custom", Mascara: "#,##0.00;(#,##0.00)"}, -1234.5, "(1.234,50)"},
-		{FormatoNum{ID: "custom"}, 1234.5, "1234.5"},
+		{FormatoNum{ID: "custom"}, 1234.5, "1234,5"},
 		{FormatoNum{ID: "date"}, 1, "1/1/1900"},
 		{FormatoNum{ID: "date"}, 60, "29/2/1900"},
 		{FormatoNum{ID: "date"}, 61, "1/3/1900"},
@@ -42,14 +42,15 @@ func TestLosPresetsSonLosDeLaWeb(t *testing.T) {
 		// El empate EXACTO: 0,125 a dos decimales es 0,13 en Intl y en toFixed; el
 		// redondeo al par de strconv daría 0,12.
 		{FormatoNum{ID: "number"}, 0.125, "0,13"},
-		// Y el que no es empate: 1,005 es 1,00499999… en binario.
-		{FormatoNum{ID: "number"}, 1.005, "1,00"},
-		// Los negativos llevan el guion, también el cero negativo, como Intl.
+		// Y lo que se escribió como un empate, también, aunque en binario 1,005 sea
+		// 1,00499999…: es lo que hace Excel.
+		{FormatoNum{ID: "number"}, 1.005, "1,01"},
+		// Los negativos llevan el guion; el cero negativo, no.
 		{FormatoNum{ID: "thousands"}, -1234567.891, "-1.234.567,89"},
-		{FormatoNum{ID: "number"}, math.Copysign(0, -1), "-0,00"},
-		// El porcentaje agrupa con el mínimo de es-ES: 1234 % junto, 12.345 % separado.
+		{FormatoNum{ID: "number"}, math.Copysign(0, -1), "0,00"},
+		// El porcentaje no agrupa los miles.
 		{FormatoNum{ID: "percent"}, 12.34, "1234 %"},
-		{FormatoNum{ID: "percent"}, 123.45, "12.345 %"},
+		{FormatoNum{ID: "percent"}, 123.45, "12345 %"},
 	} {
 		if got, _ := aplicarFormato(c.f, c.n); sinNBSP(got) != c.quiero {
 			t.Errorf("applyNumFmt(%+v, %v) = %q y la web da %q", c.f, c.n, got, c.quiero)
@@ -59,11 +60,11 @@ func TestLosPresetsSonLosDeLaWeb(t *testing.T) {
 	if got, _ := aplicarFormato(FormatoNum{ID: "currency"}, 1); !strings.Contains(got, "\u00a0€") {
 		t.Errorf("la moneda sale %q, sin el espacio duro de Intl", got)
 	}
-	// formatCellValue: lo que no es número pasa de largo.
+	// verCelda: lo que no es número pasa de largo.
 	cur := &FormatoNum{ID: "currency"}
-	for v, quiero := range map[formula.Value]string{formula.ErrDiv0: "#DIV/0!", true: "TRUE", "hola": "hola"} {
+	for v, quiero := range map[formula.Value]string{formula.ErrDiv0: "#DIV/0!", true: "VERDADERO", "hola": "hola"} {
 		if got, _ := textoConFormato(v, cur); got != quiero {
-			t.Errorf("formatCellValue(%v, currency) = %q y debería ser %q", v, got, quiero)
+			t.Errorf("verCelda(%v, currency) = %q y debería ser %q", v, got, quiero)
 		}
 	}
 }

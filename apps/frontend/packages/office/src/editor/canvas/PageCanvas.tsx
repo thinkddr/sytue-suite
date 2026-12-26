@@ -32,6 +32,11 @@ import {
   casillaDelClic,
   trasNuevoElemento,
 } from './casillas';
+import { autocorregir } from './autocorregir';
+import { moverHistoria, olvidarHistoria } from './historia';
+import { abrirEnlace, centrarCursor, REGLA_CONCENTRACION } from './vista';
+import { leerNumeroDePagina, numeroEscrito, valorDeNumero } from '../numeroPagina';
+import { leerAutocorreccion } from '../recuerdos';
 import { hydrateEmbeds, stripEmbedLive } from './embedDom';
 import { quitarTabulaciones, tabular } from './tabulaciones';
 import { MIN_ZOOM } from './metrics';
@@ -291,7 +296,10 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     if (!page) return;
     const text = pageFieldText(ctx.stats.page, ctx.stats.pages);
     page.querySelectorAll('[data-page-field]').forEach((el) => {
-      if (el.textContent !== text) el.textContent = text;
+      // Con formato o comienzo propios, solo el número: «iii de 12» no lo escribe nadie.
+      const n = leerNumeroDePagina(el.getAttribute('data-page-field'));
+      const suyo = valorDeNumero(n) ? numeroEscrito(ctx.stats.page, n) : text;
+      if (el.textContent !== suyo) el.textContent = suyo;
     });
   }, [ctx.stats.page, ctx.stats.pages, ctx.contentEpoch]);
 
@@ -312,6 +320,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // edición, ADR 0052, también de otra organización): se sanea antes de montarlo
     // para que un `<img onerror>`/`<svg onload>` no ejecute en esta sesión.
     page.innerHTML = saneaHtmlDeDocumento(html) || '<p><br></p>';
+    olvidarHistoria(page); // sus nodos ya no están
     if (on !== latest.track) latest.setUi({ track: on });
     // La página (tamaño, márgenes y papel) la guarda el documento: la de este, o la de siempre.
     latest.setPageSetup(leerPagina(page.querySelector('[data-sytue-page]')));
@@ -527,7 +536,13 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const page = pageRef.current;
     if (!page || !editable) return;
     const onBeforeInput = (event: InputEvent): void => {
-      if (autoformatoActivo()) autoformatear(page, event);
+      // «Deshacer» del menú del sistema o de un gesto del teléfono, sin tecla.
+      if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+        if (moverHistoria(page, event.inputType === 'historyRedo')) event.preventDefault();
+        return;
+      }
+      if (autoformatoActivo() && autoformatear(page, event)) return;
+      autocorregir(page, event, leerAutocorreccion());
     };
     const onDown = (event: MouseEvent): void => {
       olvidarAutoformato();
@@ -546,6 +561,42 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       page.removeEventListener('mousedown', onDown);
     };
   }, [editable]);
+
+  /* Abrir un enlace del documento: Ctrl/⌘+clic mientras se edita (el clic a secas coloca el
+   * cursor), clic a secas en solo lectura. Uno interno lleva a su sitio del folio. */
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    const onClick = (event: MouseEvent): void => {
+      const a = (event.target as Element | null)?.closest?.('a[href]');
+      if (!a || !page.contains(a) || (editable && !event.ctrlKey && !event.metaKey)) return;
+      event.preventDefault();
+      abrirEnlace(page, a.getAttribute('href') ?? '');
+    };
+    page.addEventListener('click', onClick);
+    return () => page.removeEventListener('click', onClick);
+  }, [editable]);
+
+  /* Modo concentración: se atenúa todo menos el bloque del cursor, que se queda a media
+   * altura. Va en una regla con el número del bloque y no en una clase: el HTML del folio ES
+   * el documento, y una clase se guardaría. */
+  const [bloqueVivo, setBloqueVivo] = useState(0);
+  const concentrado = ctx.ui.concentracion === true;
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page || !concentrado) return;
+    const seguir = (): void => {
+      const n = document.getSelection()?.focusNode;
+      if (!n || n === page || !page.contains(n)) return;
+      let el: Node = n;
+      while (el.parentNode && el.parentNode !== page) el = el.parentNode;
+      setBloqueVivo(Array.from(page.children).indexOf(el as Element) + 1);
+      if (scrollRef.current) centrarCursor(scrollRef.current);
+    };
+    seguir();
+    document.addEventListener('selectionchange', seguir);
+    return () => document.removeEventListener('selectionchange', seguir);
+  }, [concentrado]);
 
   /* Interacción de los campos en modo rellenar: casilla conmuta y desplegable
    * abre su menú (por clic o teclado). El campo de texto se edita nativo (isla
@@ -628,6 +679,19 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const onKeyDown = (event: KeyboardEvent): void => {
     // Ctrl+Z justo tras un autoformato: deja la marca escrita en vez del formato.
     if (deshacerAutoformato(event)) return;
+    // Ctrl+Z e Y de lo que se hizo a mano (canvas/historia.ts); si no le toca, el navegador.
+    const letra = event.key.toLowerCase();
+    if (
+      editable &&
+      pageRef.current &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      (letra === 'z' || (letra === 'y' && !event.shiftKey)) &&
+      moverHistoria(pageRef.current, letra === 'y' || event.shiftKey)
+    ) {
+      event.preventDefault();
+      return;
+    }
     // El autoformato, en la tecla: el espacio tras «#», el «*» que cierra una negrita…
     if (
       editable &&
@@ -635,16 +699,16 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.altKey &&
-      autoformatoActivo() &&
-      autoformatear(pageRef.current, {
+      !event.altKey
+    ) {
+      const pulsado = {
         inputType: 'insertText',
         data: event.key,
         isComposing: event.isComposing,
         preventDefault: () => event.preventDefault(),
-      })
-    ) {
-      return;
+      };
+      if (autoformatoActivo() && autoformatear(pageRef.current, pulsado)) return;
+      if (autocorregir(pageRef.current, pulsado, leerAutocorreccion())) return;
     }
     // Ctrl+Alt+Intro (el de Google Docs): marca o desmarca la casilla del cursor.
     const page = pageRef.current;
@@ -698,6 +762,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       style={{ background: 'var(--editor-canvas-bg)' }}
       onScroll={measure}
     >
+      {concentrado && bloqueVivo > 0 && <style>{REGLA_CONCENTRACION(bloqueVivo)}</style>}
       {/* Reserva el ancho VISUAL (escalado) para centrar el folio y alcanzarlo
           con scroll horizontal a cualquier zoom. En vista móvil (reflujo) el
           papel ocupa el 100 % del ancho del teléfono sin escalado ni paneo lateral. */}

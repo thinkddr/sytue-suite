@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/jpeg"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
@@ -71,6 +72,23 @@ func FotoDeFichero(datos []byte) (string, error) {
 		}
 	}
 	return "", errFotoGrande
+}
+
+// fotoParaCopiar es la foto de un contacto lista para subirla a otro («Duplicar»), tal
+// como está guardada; "" si no llega: el duplicado vale igual sin ella. Bloquea.
+func (a *App) fotoParaCopiar(scope cargaContacts, c api.Contact) string {
+	ctx, fin := context.WithTimeout(scope.ctx, a.Plazo)
+	defer fin()
+	datos, err := a.svc.PhotoForContact(ctx, c)
+	if err != nil || len(datos) == 0 {
+		return ""
+	}
+	if len(datos) > MaxFotoBytes {
+		// La de una tarjeta importada puede pasarse de lo que se admite al subirla.
+		foto, _ := FotoDeFichero(datos)
+		return foto
+	}
+	return "data:" + http.DetectContentType(datos) + ";base64," + base64.StdEncoding.EncodeToString(datos)
 }
 
 // fotoPredefinida es `presetAvatarDataUri` como data URI.

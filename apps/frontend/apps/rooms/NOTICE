@@ -1,8 +1,8 @@
 Sytue Rooms includes the following third-party software:
 
-matrix-js-sdk 44.0.0 — Copyright The Matrix.org Foundation C.I.C. and contributors.
+matrix-js-sdk 45.4.0 — Copyright The Matrix.org Foundation C.I.C. and contributors.
 https://github.com/matrix-org/matrix-js-sdk
-@matrix-org/matrix-sdk-crypto-wasm 18.9.0 — Copyright The Matrix.org Foundation C.I.C. and contributors.
+@matrix-org/matrix-sdk-crypto-wasm 19.3.1 — Copyright The Matrix.org Foundation C.I.C. and contributors.
 https://github.com/matrix-org/matrix-sdk-crypto-wasm
 
 livekit-client 2.22.3 — Copyright LiveKit, Inc. and contributors.

@@ -15,13 +15,24 @@ import {
 } from './private-drive-metadata.js';
 import {
   uploadDriveFile,
+  discardDriveUpload,
   resumeDriveUploads,
   driveUploadRequest,
+  driveUploadRetained,
   type DriveUploadHost,
 } from './private-drive-upload.js';
 import { migrateDriveSource, type DriveMigrationSource } from './private-drive-migration.js';
 import { createDriveFolder } from './private-drive-create.js';
 import { restoreDriveVersion } from './private-drive-restore.js';
+import { eraseDriveItems, type DriveEraseTarget } from './private-drive-erase.js';
+import { missingRecord, unreadableRecord } from './storage-erasure.js';
+import {
+  driveForked,
+  driveLoopExit,
+  driveShown,
+  joinDriveFork,
+  placeDriveNode,
+} from './private-drive-forks.js';
 import {
   driveFavoriteRow,
   prepareDriveFavorite,
@@ -41,9 +52,10 @@ import {
 } from './storage-file-codec.js';
 import {
   driveName,
+  freeDriveName,
   compareDriveTime,
   patchDriveJSON,
-  driveItemKind,
+  driveItem,
   driveBodyKind,
   driveMigrationKind,
   driveObject,
@@ -83,15 +95,163 @@ type HistoryEntry = {
     is_current: boolean;
   };
 };
-type Projection = { heads: Map<string, StorageObjectVersion[]>; nodes: Map<string, Node[]> };
-const empty = (): Projection => ({ heads: new Map(), nodes: new Map() });
+type Projection = {
+  heads: Map<string, StorageObjectVersion[]>;
+  nodes: Map<string, Node[]>;
+  /** Lo que dos equipos cambiaron a la vez, con todas sus cabezas; en `nodes` va una sola. */
+  forks: Node[][];
+  /** Carpetas que se contienen unas a otras: no cuelgan de «Mi unidad». */
+  loops: Node[][];
+  /** Los que otro equipo creó a la vez con el mismo nombre en la misma carpeta. */
+  twins: Node[];
+  /** Los que otro equipo metió en una carpeta mientras se eliminaba del todo. */
+  orphans: Node[];
+  /** Lo que esta versión no entiende: ni se enseña ni impide ver lo demás. */
+  strange: Set<string>;
+};
+const empty = (): Projection => ({
+  heads: new Map(),
+  nodes: new Map(),
+  forks: [],
+  loops: [],
+  twins: [],
+  orphans: [],
+  strange: new Set(),
+});
+/**
+ * Los que cuelgan de una carpeta eliminada del todo: con ella ya no salían en ningún sitio.
+ */
+function folderOrphans(nodes: Projection['nodes']): Node[] {
+  const gone = new Set<string>(),
+    inside: Node[] = [];
+  for (const [node] of nodes.values()) {
+    const { source_kind, source_id } = node!.item;
+    if (source_kind !== 'file' && source_kind !== 'folder') continue;
+    if (node!.version.commit.state !== 'deleted') inside.push(node!);
+    else if (source_kind === 'folder') gone.add(source_id);
+  }
+  return inside.filter((node) => gone.has(node.item.parent_id));
+}
+/** Las carpetas vivas que, subiendo de una a otra, vuelven a ellas mismas. */
+function folderLoops(nodes: Projection['nodes']): Node[][] {
+  const folders = new Map<string, Node>(),
+    done = new Set<string>(),
+    loops: Node[][] = [];
+  for (const [node] of nodes.values())
+    if (node?.item.source_kind === 'folder' && node.version.commit.state === 'live')
+      folders.set(node.item.source_id, node);
+  for (const start of folders.keys()) {
+    const path: string[] = [];
+    let at = start;
+    while (folders.has(at) && !done.has(at)) {
+      done.add(at);
+      path.push(at);
+      at = folders.get(at)!.item.parent_id;
+    }
+    const from = path.indexOf(at);
+    if (from >= 0) loops.push(path.slice(from).map((id) => folders.get(id)!));
+  }
+  return loops;
+}
+/**
+ * Los que comparten carpeta, tipo y nombre con otro porque dos equipos los crearon a la vez.
+ * Se queda con el nombre el que más versiones lleva o el más antiguo; los demás, un nombre
+ * libre: por la ruta no se podía abrir ninguno.
+ */
+function nameTwins(nodes: Projection['nodes']): Node[] {
+  const first = new Map<string, Node>(),
+    later: Node[] = [];
+  for (const [node] of nodes.values()) {
+    const item = node!.item;
+    if (
+      node!.version.commit.state !== 'live' ||
+      (item.source_kind !== 'file' && item.source_kind !== 'folder') ||
+      item.is_root
+    )
+      continue;
+    const key = JSON.stringify([item.source_kind, item.parent_id, item.name]),
+      other = first.get(key);
+    if (!other) {
+      first.set(key, node!);
+      continue;
+    }
+    const stays =
+      (item.version - other.item.version ||
+        compareDriveTime(other.item.updated_at, item.updated_at) ||
+        (item.source_id < other.item.source_id ? 1 : -1)) > 0;
+    if (stays) first.set(key, node!);
+    later.push(stays ? other : node!);
+  }
+  return later;
+}
 const notFound = (): never => {
   throw new PrivateDriveError('not_found');
 };
+const sameReference = (
+  a: StorageObjectVersion['reference'],
+  b: StorageObjectVersion['reference'],
+): boolean => a.room_id === b.room_id && a.event_id === b.event_id;
 const conflict = (): never => {
   throw new PrivateDriveError('conflict');
 };
+/**
+ * Una entrada por número. Si dos equipos subieron a la vez la misma «siguiente» versión, la
+ * más antigua se queda con el número y la otra toma uno de los que la unión dejó libres
+ * (`private-drive-forks.ts`). Sin sitio para una que no esté en otro número, es un conflicto.
+ */
+function numbered(
+  all: ReadonlyMap<number, HistoryEntry[]>,
+  current: number,
+  shown: string,
+): HistoryEntry[] {
+  const result: HistoryEntry[] = [],
+    extra: HistoryEntry[] = [];
+  for (const number of [...all.keys()].sort((a, b) => a - b)) {
+    const entries = all
+        .get(number)!
+        .sort(
+          (a, b) =>
+            compareDriveTime(a.view.created_at, b.view.created_at) ||
+            (a.node.version.reference.event_id < b.node.version.reference.event_id ? -1 : 1),
+        ),
+      kept =
+        (number === current && entries.find((entry) => entry.checksum === shown)) || entries[0]!;
+    result.push(kept);
+    extra.push(...entries.filter((entry) => entry !== kept));
+  }
+  let free = 1;
+  for (const entry of extra) {
+    while (free < current && all.has(free)) free++;
+    if (free >= current) {
+      if (result.some((other) => other.checksum === entry.checksum)) continue;
+      conflict();
+    }
+    result.push({ ...entry, view: { ...entry.view, version: free, is_current: false } });
+    free++;
+  }
+  return result;
+}
 const zero = (value: Uint8Array) => value.fill(0);
+/**
+ * La fila de algo cuyo contenido no se deja leer: lo que dice de él su versión del catálogo,
+ * que se validó entera. Sigue en su sitio y con su nombre, y es al abrirlo cuando falla.
+ */
+const catalogRow = (item: DriveSummary, owner: string): Record<string, unknown> => ({
+  id: item.source_id,
+  owner_sub: owner,
+  name: item.name,
+  updated_at: item.updated_at,
+  ...(item.deleted_at === null ? {} : { deleted_at: item.deleted_at }),
+  ...(item.source_kind === 'folder'
+    ? { is_root: item.is_root, ...(item.parent_id ? { parent_id: item.parent_id } : {}) }
+    : {
+        folder_id: item.parent_id,
+        size_bytes: item.size_bytes,
+        content_type: item.content_type,
+        checksum: item.checksum,
+        version: item.version,
+      }),
+});
 /** Go uses simple lowercasing; ECMAScript's contextual/full mappings differ. */
 const childKey = (item: DriveSummary) =>
   Array.from(item.name, (c) => (c === 'İ' ? 'i' : c.toLowerCase())).join('') +
@@ -108,7 +268,11 @@ export class PrivateDriveRepository {
   /** Cuántos recibos idénticos de la época dejó la última carga (más de uno: dos importaciones). */
   private receipts = 0;
   private tail: Promise<unknown> = Promise.resolve();
-  constructor(private readonly repository: StorageRepository) {
+  constructor(
+    private readonly repository: StorageRepository,
+    /** Lo que se acaba de poner en una carpeta que otro equipo quitó ha quedado en «Mi unidad». */
+    private readonly displaced?: () => void,
+  ) {
     if (repository.scope.product !== 'drive') invalid();
   }
   private check(ready = true): void {
@@ -174,6 +338,7 @@ export class PrivateDriveRepository {
                   },
                   duplicated: () =>
                     this.receipts > 1 ||
+                    this.projection.forks.length > 0 ||
                     [...this.projection.nodes.values()].some((nodes) => nodes.length > 1),
                   verifyBinary: async (item, pointer, signal) => {
                     await this.readBody(
@@ -200,7 +365,139 @@ export class PrivateDriveRepository {
     );
   }
   refresh(signal?: AbortSignal): Promise<void> {
-    return this.work((signal) => this.serialized(() => this.load(this.state!, signal)), signal);
+    return this.work(async (signal) => {
+      await this.serialized(() => this.load(this.state!, signal));
+      if (!this.tangled()) return;
+      // Unir es escribir: con su cola, y sin que no poder ahora impida leer.
+      try {
+        await this.repository.exclusive(
+          (signal) => this.serialized(() => this.untangle(signal)),
+          signal,
+        );
+      } catch {
+        signal.throwIfAborted();
+      }
+    }, signal);
+  }
+  private tangled(): boolean {
+    const { forks, loops, twins, orphans } = this.projection;
+    return forks.length + loops.length + twins.length + orphans.length > 0;
+  }
+  /**
+   * Une lo que dos equipos cambiaron a la vez y vuelve a cargar. Cada objeto por su cuenta:
+   * uno que ahora no se pueda unir se sigue viendo, y no impide escribir en los demás.
+   */
+  private async untangle(signal: AbortSignal): Promise<void> {
+    await this.load(this.state!, signal);
+    if (!this.tangled()) return;
+    const each = async <T>(items: readonly T[], join: (item: T) => Promise<void>) => {
+      for (const item of items)
+        try {
+          await join(item);
+        } catch {
+          signal.throwIfAborted();
+          this.check();
+        }
+      if (items.length) await this.load(this.state!, signal);
+    };
+    await each(this.projection.forks, (heads) => joinDriveFork(this.entryHost(), heads, signal));
+    await each(this.projection.orphans, (node) => this.toRoot(node, signal));
+    await each(this.projection.loops, (loop) => this.toRoot(driveLoopExit(loop), signal));
+    await each(this.projection.twins, async (twin) => {
+      const { source_kind, source_id, parent_id } = twin.item,
+        name = this.freeName(source_kind, source_id, parent_id, twin.item.name);
+      await placeDriveNode(this.entryHost(), twin, { name }, signal);
+    });
+  }
+  /** Saca a «Mi unidad», con un nombre libre, algo cuya carpeta no lleva a ella. */
+  private async toRoot(node: Node, signal: AbortSignal): Promise<void> {
+    const { source_kind, source_id, parent_id, name } = node.item,
+      parent = await this.liveOrRoot(parent_id);
+    await placeDriveNode(
+      this.entryHost(),
+      node,
+      { parent, name: this.freeName(source_kind, source_id, parent, name) },
+      signal,
+    );
+  }
+  private entryHost() {
+    return {
+      repository: this.repository,
+      read: async (version: StorageObjectVersion, signal: AbortSignal) =>
+        this.read({ item: await summary(version), version }, signal),
+      superseded: async (
+        item: DriveSummary,
+        base: StorageObjectVersion['reference'] | undefined,
+        revision: string,
+      ): Promise<boolean> => {
+        const heads =
+          this.projection.heads.get(await driveObject(item.source_kind, item.source_id)) ?? [];
+        if (heads.some((head) => head.revision_id === revision + '_index')) return false;
+        return base ? !heads.some((head) => sameReference(head.reference, base)) : heads.length > 0;
+      },
+    };
+  }
+  /**
+   * Una lectura contra lo ya cargado. Si falta un registro es que otro equipo o la misma
+   * persona en otra app eliminó algo definitivamente después de cargar: se carga otra vez,
+   * una, y se repite. Sin esto, un solo fichero eliminado dejaba sin abrir la carpeta entera.
+   * Lo que entonces sigue faltando no va a volver: `row` recibe esa segunda vuelta en `gone`.
+   */
+  private reading<T>(
+    action: (signal: AbortSignal, gone: (error: unknown) => boolean) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    return this.work(async (signal) => {
+      try {
+        return await action(signal, unreadableRecord);
+      } catch (error) {
+        if (!missingRecord(error)) throw error;
+        await this.serialized(() => this.load(this.state!, signal));
+        return action(signal, (error) => unreadableRecord(error) || missingRecord(error));
+      }
+    }, signal);
+  }
+  /** La fila de un fichero o una carpeta; la del catálogo si su contenido no se deja leer. */
+  private async row(
+    node: Node,
+    signal: AbortSignal,
+    gone: (error: unknown) => boolean,
+  ): Promise<Record<string, unknown>> {
+    try {
+      const read = await this.read(node, signal);
+      try {
+        return node.item.source_kind === 'file'
+          ? fileView(read.row, node.item.source_id)
+          : read.row;
+      } finally {
+        zero(read.raw);
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!gone(error)) throw error;
+      return catalogRow(node.item, this.repository.scope.subject);
+    }
+  }
+  /**
+   * Cuántas cosas hay en Drive que no se pueden enseñar en ningún sitio: lo que esta versión
+   * no entiende y lo que cuelga de una carpeta que no se entiende.
+   */
+  setAside(signal?: AbortSignal): Promise<number> {
+    return this.work(async () => {
+      const { nodes, strange } = this.projection;
+      let aside = [...strange].filter((object) => !nodes.has(object)).length;
+      for (const [node] of nodes.values()) {
+        const { source_kind, is_root, parent_id } = node!.item;
+        if (
+          (source_kind === 'file' || source_kind === 'folder') &&
+          !is_root &&
+          node!.version.commit.state !== 'deleted' &&
+          !nodes.has(await driveObject('folder', parent_id))
+        )
+          aside++;
+      }
+      return aside;
+    }, signal);
   }
   private async load(
     state: LegacyMigrationState,
@@ -263,17 +560,38 @@ export class PrivateDriveRepository {
     // carpetas distintas que dicen ser la raíz son un conflicto de verdad.
     const roots = new Set<string>();
     for (const version of catalog) {
-      const descriptor = json(storageJSONBytes(version.commit.metadata, 8 << 10));
-      if (descriptor.kind !== driveItemKind) continue;
-      const item = await summary(version),
-        list = next.nodes.get(version.object_id) ?? [];
+      let item: DriveSummary | null;
+      try {
+        item = await driveItem(version);
+      } catch (error) {
+        // Estropeada, o de una versión más nueva de la app: se aparta ella sola. Antes una
+        // bastaba para no abrir Drive. Apartar no es darla por buena.
+        if (!unreadableRecord(error)) throw error;
+        next.strange.add(version.object_id);
+        continue;
+      }
+      if (!item) continue;
+      const list = next.nodes.get(version.object_id) ?? [];
       list.push({ item, version });
       next.nodes.set(version.object_id, list);
       if (item.source_kind === 'folder' && item.is_root && version.commit.state === 'live')
         roots.add(version.object_id);
     }
+    // «Eliminado» manda: si otro equipo cambió algo que a la vez se eliminaba, queda una
+    // cabeza `deleted` junto a otra viva. No es un conflicto: su contenido ya no está.
+    for (const [object, nodes] of next.nodes) {
+      const gone = nodes.find((node) => node.version.commit.state === 'deleted');
+      if (gone && nodes.length > 1) next.nodes.set(object, [gone]);
+      else if (driveForked(nodes)) {
+        next.forks.push(nodes);
+        next.nodes.set(object, [driveShown(nodes)]);
+      }
+    }
     if (roots.size > 1) throw new PrivateDriveError('conflict', 'roots');
     if (roots.size !== 1) invalid();
+    next.loops = folderLoops(next.nodes);
+    next.twins = nameTwins(next.nodes);
+    next.orphans = folderOrphans(next.nodes);
     this.check(false);
     signal.throwIfAborted();
     this.projection = next;
@@ -493,6 +811,43 @@ export class PrivateDriveRepository {
   restore(kind: 'file' | 'folder', id: string, signal?: AbortSignal): Promise<void> {
     return this.mutate({ operation: 'restore', kind, id, value: '' }, signal);
   }
+  /**
+   * Elimina definitivamente elementos de la papelera, en una sola operación: su contenido
+   * se borra del servidor y no hay vuelta atrás (`private-drive-erase.ts`). Para vaciarla se
+   * pasan los elementos que la persona vio al confirmar. Devuelve cuántos se eliminaron y
+   * cuántos no; si no se eliminó ninguno, lanza el motivo.
+   */
+  purge(
+    targets: readonly DriveEraseTarget[],
+    signal?: AbortSignal,
+  ): Promise<{ erased: number; failed: number }> {
+    return this.work(
+      (signal) =>
+        this.repository.exclusive(
+          (signal) =>
+            this.serialized(() =>
+              eraseDriveItems(
+                {
+                  repository: this.repository,
+                  load: async (signal) => {
+                    await this.untangle(signal);
+                    // Lo que no se pudo unir sigue con todas sus cabezas: eso no se elimina.
+                    const nodes = new Map(this.projection.nodes);
+                    for (const heads of this.projection.forks)
+                      nodes.set(heads[0]!.version.object_id, heads);
+                    return nodes;
+                  },
+                  refuse: (reason) => new PrivateDriveError(reason),
+                },
+                targets,
+                signal,
+              ),
+            ),
+          signal,
+        ),
+      signal,
+    );
+  }
   private mutate(request: DriveMetadataRequest, signal?: AbortSignal): Promise<void> {
     if (!['file', 'folder'].includes(request.kind)) invalid();
     legacySourceCursor({ kind: request.kind, id: request.id });
@@ -501,15 +856,19 @@ export class PrivateDriveRepository {
       (signal) =>
         mutateDriveMetadata(
           {
-            repository: this.repository,
+            ...this.entryHost(),
             capture: (request, signal) => this.captureMetadata(request, signal),
-            read: async (version, signal) =>
-              this.read({ item: await summary(version), version }, signal),
           },
           request,
           signal,
         ),
       signal,
+      () => ({ kind: request.kind, id: request.id }),
+      request.operation === 'move'
+        ? { parent: request.value, moved: () => undefined }
+        : request.operation === 'restore'
+          ? { moved: () => undefined }
+          : undefined,
     );
   }
   createFolder(
@@ -523,9 +882,7 @@ export class PrivateDriveRepository {
       (signal) =>
         createDriveFolder(
           {
-            repository: this.repository,
-            read: async (version, signal) =>
-              this.read({ item: await summary(version), version }, signal),
+            ...this.entryHost(),
             validate: async (item, revision, signal) => {
               await this.live(
                 this.projection,
@@ -543,6 +900,8 @@ export class PrivateDriveRepository {
           signal,
         ),
       signal,
+      (row) => ({ kind: 'folder', id: text(row, 'id') }),
+      { parent, moved: (row) => row },
     );
   }
   upload(
@@ -551,6 +910,11 @@ export class PrivateDriveRepository {
     contentType: string,
     input: Blob,
     signal?: AbortSignal,
+    /**
+     * La versión que se estaba editando: si el fichero ya no es esa, `conflict` y no se
+     * escribe nada. Sin ella, el mismo nombre en la misma carpeta es una versión nueva.
+     */
+    expected?: { id: string; version: number; checksum: string },
   ): Promise<Record<string, unknown>> {
     const source = Blob.prototype.slice.call(input, 0, input.size),
       request = driveUploadRequest({
@@ -560,18 +924,85 @@ export class PrivateDriveRepository {
         size_bytes: source.size,
       });
     return this.write(
-      (signal) => uploadDriveFile(this.uploadHost(), request, source, signal),
+      (signal) => uploadDriveFile(this.uploadHost(expected), request, source, signal),
+      signal,
+      (row) => ({ kind: 'file', id: text(row, 'id') }),
+      { parent, moved: (row) => row },
+    );
+  }
+  /** Olvida una subida cancelada, o devuelve su fila si ya estaba publicada. */
+  discardUpload(
+    parent: string,
+    name: string,
+    contentType: string,
+    size: number,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown> | undefined> {
+    const request = driveUploadRequest({
+      folder: parent,
+      name,
+      content_type: contentType,
+      size_bytes: size,
+    });
+    return this.write(
+      (signal) =>
+        discardDriveUpload(
+          this.uploadHost(),
+          request,
+          async (item, revision) =>
+            (this.projection.heads.get(await driveObject('file', item.source_id)) ?? []).some(
+              (head) => head.revision_id === revision + '_index',
+            ),
+          signal,
+        ),
       signal,
     );
   }
   resumeUploads(signal?: AbortSignal) {
     return this.write((signal) => resumeDriveUploads(this.uploadHost(), signal), signal);
   }
-  private uploadHost(): DriveUploadHost {
+  /**
+   * Si el diario de este dispositivo sigue guardando la subida de `name` a `parent` con
+   * ese tipo y tamaño (`driveUploadRetained`). Fuera de la cola de escrituras: solo lee
+   * una clave del almacén local.
+   *
+   * `async` para que la comprobación del estado (`check`, con el repositorio cerrado o
+   * sin abrir) rechace la promesa en vez de lanzar antes de devolverla: quien la llama
+   * recoge el fallo con `.catch` y, en la duda, deja la subida esperando.
+   */
+  async uploadRetained(
+    parent: string,
+    name: string,
+    contentType: string,
+    size: number,
+  ): Promise<boolean> {
+    this.check();
+    const request = driveUploadRequest({
+      folder: parent,
+      name,
+      content_type: contentType,
+      size_bytes: size,
+    });
+    return await driveUploadRetained(this.uploadHost(), request);
+  }
+  private uploadHost(expected?: {
+    id: string;
+    version: number;
+    checksum: string;
+  }): DriveUploadHost {
     return {
-      repository: this.repository,
-      read: async (version, signal) => this.read({ item: await summary(version), version }, signal),
+      ...this.entryHost(),
       refresh: (signal) => this.load(this.state!, signal),
+      settled: (id) => this.settled({ kind: 'file', id }),
+      purged: (item, known) =>
+        this.purged(
+          known ? { kind: 'file', id: item.source_id } : { kind: 'folder', id: item.parent_id },
+        ),
+      room: async (request, id) => {
+        const folder = await this.liveOrRoot(request.folder);
+        if (folder !== request.folder) this.displaced?.();
+        return { ...request, folder, name: this.freeName('file', id, folder, request.name) };
+      },
       destination: async (request, signal) => {
         await this.live(
           this.projection,
@@ -589,8 +1020,17 @@ export class PrivateDriveRepository {
             )
               continue;
             if (nodes.length !== 1 || result) conflict();
+            if (
+              expected &&
+              (node.item.source_id !== expected.id ||
+                node.item.version !== expected.version ||
+                node.item.checksum !== expected.checksum)
+            )
+              conflict();
             result = node.version;
           }
+        // Lo que se editaba ya no está aquí con ese nombre: guardarlo sería crear otro.
+        if (expected && !result) conflict();
         return result;
       },
       validate: async (item, base, revision, signal) => {
@@ -612,21 +1052,117 @@ export class PrivateDriveRepository {
       },
     };
   }
-  private write<T>(action: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  /**
+   * «Eliminado» gana, también a lo que se estaba escribiendo: si mientras tanto otro equipo
+   * eliminó el elemento o la carpeta donde iba, lo escrito no se ve en ningún sitio. Se
+   * dice, en vez de dar por guardado algo que la persona no va a volver a encontrar.
+   */
+  private async settled(target: DriveEraseTarget): Promise<void> {
+    if (await this.purged(target)) notFound();
+  }
+  /** Si algo, o alguna carpeta de las que lo contienen, está eliminado del todo. */
+  private async purged({ kind, id }: DriveEraseTarget): Promise<boolean> {
+    const seen = new Set<string>();
+    for (let at: [DriveSourceKind, string] = [kind, id]; ;) {
+      const object = await driveObject(...at),
+        nodes = this.projection.nodes.get(object) ?? [];
+      if (nodes.some((node) => node.version.commit.state === 'deleted')) return true;
+      const parent = nodes[0]?.item.parent_id;
+      if (!parent || seen.has(object)) return false;
+      seen.add(object);
+      at = ['folder', parent];
+    }
+  }
+  private write<T>(
+    action: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+    written?: (value: T) => DriveEraseTarget,
+    /**
+     * Si lo escrito se acaba de poner en una carpeta: en cuál, y qué se devuelve si no quedó
+     * ahí. Al restaurar no se sabe en cuál: lo busca y lo dice quien restaura.
+     */
+    put?: { parent?: string; moved: (row: Record<string, unknown>) => T },
+  ): Promise<T> {
     return this.work(
       (signal) =>
         this.repository.exclusive(
           (signal) =>
             this.serialized(async () => {
-              await this.load(this.state!, signal);
+              await this.untangle(signal);
               const value = await action(signal);
-              await this.load(this.state!, signal);
-              return value;
+              await this.untangle(signal);
+              if (!written) return value;
+              const target = written(value);
+              await this.settled(target);
+              const row = put && (await this.landed(target, put.parent, signal));
+              return put && row ? put.moved(row) : value;
             }),
           signal,
         ),
       signal,
     );
+  }
+  /**
+   * Remata lo que se acaba de poner en una carpeta. Si entretanto otro equipo la tiró o la
+   * eliminó, sale a «Mi unidad»: ahí dentro no lo encontraría quien lo ha puesto. Devuelve
+   * cómo quedó si no está donde se puso. Ya está publicado: que ahora no se pueda mover no
+   * es un fallo de lo que se pidió.
+   */
+  private async landed(
+    { kind, id }: DriveEraseTarget,
+    parent: string | undefined,
+    signal: AbortSignal,
+  ): Promise<Record<string, unknown> | undefined> {
+    try {
+      let node = await this.node(this.projection, kind, id);
+      const { parent_id } = node.item;
+      if ((await this.liveOrRoot(parent_id)) !== parent_id) {
+        await this.toRoot(node, signal);
+        await this.load(this.state!, signal);
+        node = await this.node(this.projection, kind, id);
+      }
+      if (parent !== undefined && node.item.parent_id !== parent) {
+        const row = await this.row(node, signal, unreadableRecord),
+          home = await this.liveOrRoot(parent);
+        if (home !== parent && home === node.item.parent_id) this.displaced?.();
+        return row;
+      }
+    } catch {
+      signal.throwIfAborted();
+      this.check();
+    }
+    return undefined;
+  }
+  /** Esa carpeta, o «Mi unidad» si ella o alguna de las suyas ya no está. */
+  private async liveOrRoot(id: string): Promise<string> {
+    const projection = this.projection,
+      seen = new Set<string>();
+    for (let at = id; !seen.has(at);) {
+      seen.add(at);
+      const parent = (projection.nodes.get(await driveObject('folder', at)) ?? [])[0];
+      if (!parent || parent.version.commit.state !== 'live' || parent.item.deleted_at !== null)
+        break;
+      if (parent.item.is_root) return id;
+      at = parent.item.parent_id;
+    }
+    for (const nodes of projection.nodes.values())
+      for (const node of nodes)
+        if (node.item.is_root && node.version.commit.state === 'live') return node.item.source_id;
+    return invalid();
+  }
+  /** `name`, o el siguiente libre entre lo que `id` tiene al lado de su mismo tipo. */
+  private freeName(kind: DriveSourceKind, id: string, parent: string, name: string): string {
+    const taken = new Set<string>();
+    for (const nodes of this.projection.nodes.values())
+      for (const { item, version } of nodes)
+        if (
+          item.source_kind === kind &&
+          item.source_id !== id &&
+          item.parent_id === parent &&
+          version.commit.state === 'live'
+        )
+          taken.add(item.name);
+    return freeDriveName(name, taken);
   }
   private unique(item: DriveSummary, parent: string, name: string): void {
     for (const nodes of this.projection.nodes.values())
@@ -650,6 +1186,7 @@ export class PrivateDriveRepository {
       item = node.item;
     if (item.is_root) throw new PrivateDriveError('immutable_root');
     const now = new Date().toISOString();
+    let place: { parent_id: string; name: string } | undefined;
     switch (request.operation) {
       case 'rename':
         await this.live(projection, node, signal);
@@ -680,8 +1217,8 @@ export class PrivateDriveRepository {
         break;
       case 'restore':
         if (item.deleted_at === null) return null;
-        await this.live(projection, await this.node(projection, 'folder', item.parent_id), signal);
-        this.unique(item, item.parent_id, item.name);
+        place = { parent_id: await this.liveOrRoot(item.parent_id), name: item.name };
+        place.name = this.freeName(item.source_kind, item.source_id, place.parent_id, item.name);
         break;
     }
     const previous = await this.read(node, signal);
@@ -694,9 +1231,9 @@ export class PrivateDriveRepository {
         ...(request.operation === 'rename' ? { name: request.value } : {}),
         ...(request.operation === 'move' ? { parent_id: request.value } : {}),
         ...(request.operation === 'trash' ? { deleted_at: now } : {}),
-        ...(request.operation === 'restore' ? { deleted_at: null } : {}),
+        ...(place ? { ...place, deleted_at: null } : {}),
       };
-      raw = patchDriveJSON(previous.raw, metadataPatch(request, next));
+      raw = patchDriveJSON(previous.raw, metadataPatch(request, next, item));
       next.raw_sha256 = await digest(raw);
       await verifyProjection(next, next.deleted_at === null ? 'live' : 'trash', raw);
       return {
@@ -738,13 +1275,8 @@ export class PrivateDriveRepository {
         );
       if (candidates.length === 0) notFound();
       if (candidates.length !== 1) conflict();
-      const result = await this.read(candidates[0]!, signal);
-      try {
-        if (result.item.parent_id !== '') invalid();
-        return result.row;
-      } finally {
-        zero(result.raw);
-      }
+      if (candidates[0]!.item.parent_id !== '') invalid();
+      return this.row(candidates[0]!, signal, unreadableRecord);
     }, signal);
   }
   private resource(
@@ -752,13 +1284,14 @@ export class PrivateDriveRepository {
     id: string,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal, gone) => {
       const projection = this.projection,
         node = await this.node(projection, kind, id);
       await this.live(projection, node, signal);
+      if (kind === 'folder') return this.row(node, signal, gone);
       const result = await this.read(node, signal);
       try {
-        return kind === 'file' ? fileView(result.row, id) : result.row;
+        return fileView(result.row, id);
       } finally {
         zero(result.raw);
       }
@@ -779,7 +1312,7 @@ export class PrivateDriveRepository {
     files: Record<string, unknown>[];
     next_cursor: string;
   }> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal, gone) => {
       const projection = this.projection,
         parent = await this.node(projection, 'folder', id);
       await this.live(projection, parent, signal);
@@ -823,13 +1356,9 @@ export class PrivateDriveRepository {
             break;
           }
         }
-        const read = await this.read(node, signal);
-        try {
-          if (node.item.source_kind === 'folder') result.folders.push(read.row);
-          else result.files.push(fileView(read.row, node.item.source_id));
-        } finally {
-          zero(read.raw);
-        }
+        const row = await this.row(node, signal, gone);
+        if (node.item.source_kind === 'folder') result.folders.push(row);
+        else result.files.push(row);
       }
       return result;
     }, signal);
@@ -846,11 +1375,12 @@ export class PrivateDriveRepository {
     let id = node.item.parent_id;
     for (;;) {
       signal.throwIfAborted();
-      if (!id) invalid();
-      if (seen.has(id)) throw new PrivateDriveError('cycle');
+      // Se deshace al escribir o al refrescar (`driveLoopExit`); no impide ver lo demás.
+      if (!id || seen.has(id)) return null;
       seen.add(id);
       const parents = projection.nodes.get(await driveObject('folder', id));
-      if (!parents?.length) invalid();
+      // Su carpeta no se entiende (`strange`): no se sabe dónde está, y se dice aparte.
+      if (!parents?.length) return null;
       if (parents.length !== 1) conflict();
       const parent = parents[0]!;
       if (parent.version.commit.state !== 'live' || parent.item.deleted_at !== null) return null;
@@ -867,7 +1397,7 @@ export class PrivateDriveRepository {
     cursor = '',
     signal?: AbortSignal,
   ): Promise<{ items: { row: Record<string, unknown>; path: string }[]; next_cursor: string }> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal, gone) => {
       const projection = this.projection,
         scope = this.repository.scope;
       const account = await digest(
@@ -917,12 +1447,7 @@ export class PrivateDriveRepository {
         next_cursor: string;
       } = { items: [], next_cursor: '' };
       for (const { node, path } of nodes.slice(0, 50)) {
-        const read = await this.read(node, signal);
-        try {
-          result.items.push({ row: fileView(read.row, node.item.source_id), path });
-        } finally {
-          zero(read.raw);
-        }
+        result.items.push({ row: await this.row(node, signal, gone), path });
       }
       if (nodes.length > 50) {
         const last = nodes[49]!.node.item;
@@ -937,7 +1462,11 @@ export class PrivateDriveRepository {
       return result;
     }, signal);
   }
-  private async favoriteMarks(projection: Projection, signal: AbortSignal) {
+  private async favoriteMarks(
+    projection: Projection,
+    signal: AbortSignal,
+    gone = unreadableRecord,
+  ) {
     const marks = new Map<string, { node: Node; row: DriveFavoriteRow }>();
     for (const heads of projection.nodes.values())
       for (const node of heads) {
@@ -945,14 +1474,22 @@ export class PrivateDriveRepository {
         if (node.item.source_kind !== 'favorite') continue;
         if (heads.length !== 1) conflict();
         if (node.version.commit.state === 'deleted') continue;
-        const read = await this.read(node, signal);
         try {
-          const row = driveFavoriteRow(node.item, read.row, this.repository.scope.subject),
-            key = await driveObject(row.kind, row.id);
-          if (marks.has(key)) conflict();
-          marks.set(key, { node, row });
-        } finally {
-          zero(read.raw);
+          const read = await this.read(node, signal);
+          try {
+            const row = driveFavoriteRow(node.item, read.row, this.repository.scope.subject),
+              key = await driveObject(row.kind, row.id),
+              other = marks.get(key);
+            // Dos marcas de lo mismo: dice la verdad la última.
+            if (!other || compareDriveTime(node.item.updated_at, other.node.item.updated_at) > 0)
+              marks.set(key, { node, row });
+          } finally {
+            zero(read.raw);
+          }
+        } catch (error) {
+          signal.throwIfAborted();
+          // Una marca que no se deja leer no puede cerrar las demás.
+          if (!gone(error)) throw error;
         }
       }
     return marks;
@@ -961,9 +1498,9 @@ export class PrivateDriveRepository {
   favorites(
     signal?: AbortSignal,
   ): Promise<{ kind: 'file' | 'folder'; row: Record<string, unknown>; path: string }[]> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal, gone) => {
       const projection = this.projection,
-        marks = await this.favoriteMarks(projection, signal),
+        marks = await this.favoriteMarks(projection, signal, gone),
         selected: { node: Node; path: string; created: string }[] = [];
       for (const heads of projection.nodes.values())
         for (const node of heads) {
@@ -990,18 +1527,9 @@ export class PrivateDriveRepository {
       );
       const result: { kind: 'file' | 'folder'; row: Record<string, unknown>; path: string }[] = [];
       for (const { node, path } of selected) {
-        const read = await this.read(node, signal),
-          kind = node.item.source_kind;
-        try {
-          if (kind !== 'file' && kind !== 'folder') invalid();
-          result.push({
-            kind,
-            row: kind === 'file' ? fileView(read.row, node.item.source_id) : read.row,
-            path,
-          });
-        } finally {
-          zero(read.raw);
-        }
+        const kind = node.item.source_kind;
+        if (kind !== 'file' && kind !== 'folder') invalid();
+        result.push({ kind, row: await this.row(node, signal, gone), path });
       }
       return result;
     }, signal);
@@ -1018,9 +1546,7 @@ export class PrivateDriveRepository {
       (signal) =>
         setDriveFavorite(
           {
-            repository: this.repository,
-            read: async (version, signal) =>
-              this.read({ item: await summary(version), version }, signal),
+            ...this.entryHost(),
             capture: async (request, signal) => {
               if (request.on) await this.favoriteTarget(request.kind, request.id, signal);
               const marks = await this.favoriteMarks(this.projection, signal),
@@ -1071,11 +1597,11 @@ export class PrivateDriveRepository {
     if (node.item.is_root) throw new PrivateDriveError('immutable_root');
     await this.live(this.projection, node, signal);
   }
-  /** Only top-level recoverable deletions; private retention is not activated here. */
+  /** Only top-level recoverable deletions; nothing here expires on its own (see `purge`). */
   trash(
     signal?: AbortSignal,
   ): Promise<{ kind: 'file' | 'folder'; row: Record<string, unknown>; path: string }[]> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal, gone) => {
       const projection = this.projection,
         nodes: { node: Node; path: string }[] = [];
       for (const heads of projection.nodes.values())
@@ -1099,18 +1625,9 @@ export class PrivateDriveRepository {
       );
       const result: { kind: 'file' | 'folder'; row: Record<string, unknown>; path: string }[] = [];
       for (const { node, path } of nodes) {
-        const read = await this.read(node, signal),
-          kind = node.item.source_kind;
-        try {
-          if (kind !== 'file' && kind !== 'folder') invalid();
-          result.push({
-            kind,
-            row: kind === 'file' ? fileView(read.row, node.item.source_id) : read.row,
-            path,
-          });
-        } finally {
-          zero(read.raw);
-        }
+        const kind = node.item.source_kind;
+        if (kind !== 'file' && kind !== 'folder') invalid();
+        result.push({ kind, row: await this.row(node, signal, gone), path });
       }
       return result;
     }, signal);
@@ -1140,10 +1657,12 @@ export class PrivateDriveRepository {
       for (const node of heads) {
         if (node.item.source_kind !== 'version' || node.item.parent_id !== id) continue;
         if (heads.length !== 1) conflict();
+        if (node.version.commit.state === 'deleted') continue;
         if (node.version.commit.state !== 'live') invalid();
         indexes.push(node);
       }
-    const byNumber = new Map<number, HistoryEntry>();
+    const byNumber = new Map<number, HistoryEntry[]>();
+    let shown = '';
     for (const node of indexes) {
       const read = await this.read(node, signal);
       try {
@@ -1160,17 +1679,19 @@ export class PrivateDriveRepository {
         )
           invalid();
         const { checksum } = await this.bodyCommitment(binary, item, 'binary', signal),
-          prior = byNumber.get(item.version);
-        if (prior) {
-          if (
-            prior.checksum !== checksum ||
-            prior.node.item.size_bytes !== item.size_bytes ||
-            prior.node.item.content_type !== item.content_type
-          )
-            conflict();
-          if (compareDriveTime(item.updated_at, prior.node.item.updated_at) >= 0) continue;
-        }
-        byNumber.set(item.version, {
+          priors = byNumber.get(item.version) ?? [],
+          same = priors.findIndex(
+            (prior) =>
+              prior.checksum === checksum &&
+              prior.node.item.size_bytes === item.size_bytes &&
+              prior.node.item.content_type === item.content_type,
+          );
+        if (node.version === current.version) shown = checksum;
+        // Dos equipos que subieron a la vez «la siguiente» versión: valen las dos.
+        if (same < 0) byNumber.set(item.version, priors);
+        else if (compareDriveTime(item.updated_at, priors[same]!.node.item.updated_at) >= 0)
+          continue;
+        priors.splice(same < 0 ? priors.length : same, 1, {
           node,
           binary,
           checksum,
@@ -1187,7 +1708,9 @@ export class PrivateDriveRepository {
         zero(read.raw);
       }
     }
-    return [...byNumber.values()].sort((a, b) => b.view.version - a.view.version);
+    return numbered(byNumber, current.item.version, shown).sort(
+      (a, b) => b.view.version - a.view.version,
+    );
   }
   versions(id: string, cursor = '', signal?: AbortSignal) {
     legacySourceCursor({ kind: 'file', id });
@@ -1197,7 +1720,7 @@ export class PrivateDriveRepository {
       before = Number(cursor);
       if (!Number.isSafeInteger(before) || before < 1) invalid();
     }
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const all = (await this.fileVersions(this.projection, id, signal)).filter(
           (v) => !before || v.view.version < before,
         ),
@@ -1249,9 +1772,7 @@ export class PrivateDriveRepository {
       (signal) =>
         restoreDriveVersion(
           {
-            repository: this.repository,
-            read: async (version, signal) =>
-              this.read({ item: await summary(version), version }, signal),
+            ...this.entryHost(),
             capture: async (request, signal) => {
               const projection = this.projection,
                 candidates = await this.fileVersions(projection, request.id, signal),
@@ -1288,6 +1809,7 @@ export class PrivateDriveRepository {
           signal,
         ),
       signal,
+      () => ({ kind: 'file', id }),
     );
   }
   private async downloadSelected(

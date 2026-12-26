@@ -112,7 +112,14 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 			"ActivarTienda":    func() error { return s.ActivarTienda(ctx, yo, v.sitio) },
 			"DesactivarTienda": func() error { return s.DesactivarTienda(ctx, yo, v.sitio) },
 			"ListarProductos":  func() error { _, err := s.ListarProductos(ctx, yo, v.sitio); return err },
-			"ObtenerProducto":  func() error { _, err := s.ObtenerProducto(ctx, yo, v.sitio, v.producto); return err },
+			"PreciosMinimos30Dias": func() error {
+				m, err := s.PreciosMinimos30Dias(ctx, yo, v.sitio)
+				if len(m) > 0 {
+					t.Errorf("PreciosMinimos30Dias ajenos = %v", m)
+				}
+				return err
+			},
+			"ObtenerProducto": func() error { _, err := s.ObtenerProducto(ctx, yo, v.sitio, v.producto); return err },
 			"CrearProducto": func() error {
 				return s.CrearProducto(ctx, yo, &domain.Product{
 					SiteID: v.sitio, Name: map[string]string{"es": "Colado"}, VATRate: 21,
@@ -247,6 +254,33 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 		var n int
 		if err := super.QueryRow(ctx, `SELECT count(*) FROM withdrawals WHERE order_id = $1`, a.pedido).Scan(&n); err != nil || n != 1 {
 			t.Fatalf("desistimientos del pedido propio = %d (%v)", n, err)
+		}
+	})
+}
+
+// El precio más bajo que acompaña a una rebaja es el de los 30 días ANTERIORES a ella: ni el
+// rebajado ni uno que ya no estaba en vigor.
+func TestPrecioMinimoDeLos30DiasAnteriores(t *testing.T) {
+	dosRoles(t, func(t *testing.T, s *Store, super *pg.Pool) {
+		ctx := context.Background()
+		x := sembrarTienda(t, super, "minimos", "tienda-minimos")
+		var variante uuid.UUID
+		if err := super.QueryRow(ctx, `SELECT id FROM variants WHERE site_id = $1`, x.sitio).Scan(&variante); err != nil {
+			t.Fatal(err)
+		}
+		// Hace 90 días a 5 €, desde hace 60 a 12 €, 9 € durante la última semana y hoy a 7 €.
+		if _, err := super.Exec(ctx, `DELETE FROM price_history WHERE variant_id = $1`, variante); err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range []struct{ dias, centimos int }{{90, 500}, {60, 1200}, {7, 900}, {0, 700}} {
+			if _, err := super.Exec(ctx, `INSERT INTO price_history (variant_id, tenant, price_cents, since)
+				VALUES ($1, 'minimos', $2, now() - make_interval(days => $3))`, variante, h.centimos, h.dias); err != nil {
+				t.Fatal(err)
+			}
+		}
+		minimos, err := s.PreciosMinimos30Dias(ctx, "minimos", x.sitio)
+		if err != nil || minimos[variante] != 900 {
+			t.Fatalf("mínimo = %v, %v; quiero 900", minimos, err)
 		}
 	})
 }

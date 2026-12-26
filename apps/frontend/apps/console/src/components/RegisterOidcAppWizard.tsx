@@ -33,6 +33,7 @@ import {
   useToast,
 } from '@sytue/ui';
 import type { DataCategory, ReviewItem, WizardStep } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { NextStep } from './ConnectIdpWizard.js';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
 import type { OidcApp } from '../lib/types.js';
@@ -198,6 +199,9 @@ export default function RegisterOidcAppWizard({
   const [logoutUrls, setLogoutUrls] = useState('');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  // Con la sesión caída no es «No se pudo registrar»: es volver a entrar, en otra pestaña
+  // para no perder las URL escritas.
+  const sesion = useSesionCaida();
   const [created, setCreated] = useState<OidcApp | null>(null);
   const [google, setGoogle] = useState<Record<string, GoogleLevel>>({});
   const [directory, setDirectory] = useState<Record<string, boolean>>({});
@@ -236,7 +240,7 @@ export default function RegisterOidcAppWizard({
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/apps/oidc-clients', {
+      const res = await sesion.mandar('/api/admin/apps/oidc-clients', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -247,6 +251,7 @@ export default function RegisterOidcAppWizard({
           public: kind === 'browser',
         }),
       });
+      if (!res) return;
       if (!res.ok) throw new HttpStatus(res.status);
       const app = (await res.json()) as OidcApp;
       setCreated(app);
@@ -531,6 +536,7 @@ export default function RegisterOidcAppWizard({
       <div class="flex flex-col gap-4">
         <DataFlow partner={name.trim()} incoming={incoming} outgoing={outgoing} />
         <ReviewSummary items={summary} />
+        {sesion.aviso}
         {kind === 'server' ? (
           <InlineHelp tone="warning" title={t('wizard.oidc.review.secretTitle')}>
             {t('wizard.oidc.review.secretBody')}

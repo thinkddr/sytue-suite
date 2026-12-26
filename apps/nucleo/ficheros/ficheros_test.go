@@ -5,10 +5,13 @@ package ficheros
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestGuardar(t *testing.T) {
@@ -185,5 +188,43 @@ func TestLeerLocalSeguro(t *testing.T) {
 	}
 	if !bytes.Equal(leidoURI, contenido) {
 		t.Fatalf("contenido URI inesperado: %q", string(leidoURI))
+	}
+}
+
+func TestLeerLocalSeguroHastaNoCargaLoQuePasaDelTope(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "video.mov")
+	contenido := bytes.Repeat([]byte{7}, 64)
+	if err := os.WriteFile(f, contenido, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LeerLocalSeguroHasta(f, 63); !errors.Is(err, ErrDemasiadoGrande) {
+		t.Fatalf("pasa del tope y se leyó: %v", err)
+	}
+	leido, err := LeerLocalSeguroHasta("file://"+f, 64)
+	if err != nil || !bytes.Equal(leido, contenido) {
+		t.Fatalf("justo en el tope: %v", err)
+	}
+	if leido, err = LeerLocalSeguroHasta(f, 0); err != nil || len(leido) != 64 {
+		t.Fatalf("sin tope: %v", err)
+	}
+}
+
+// VISTO EN ROJO (2026-12-24): lo que se cortaba a mitad se quedaba en Descargas con el
+// nombre bueno, y el segundo con un nombre de 255 bytes no se podía guardar.
+func TestGuardarNoDejaMediosFicherosYCabeElNumero(t *testing.T) {
+	dir := t.TempDir()
+	corte := errors.New("se cortó")
+	if ruta, err := Guardar(dir, "a.pdf", io.MultiReader(strings.NewReader("medio"), iotest.ErrReader(corte))); !errors.Is(err, corte) || ruta != "" {
+		t.Errorf("cortado: %q, %v", ruta, err)
+	}
+	if hay, _ := os.ReadDir(dir); len(hay) != 0 {
+		t.Errorf("queda %v", hay)
+	}
+	largo := strings.Repeat("ñ", 125) + "a.pdf"
+	for _, quiero := range []string{largo, strings.Repeat("ñ", 123) + " (1).pdf"} {
+		ruta, err := Guardar(dir, largo, strings.NewReader("x"))
+		if err != nil || filepath.Base(ruta) != quiero {
+			t.Errorf("queda %q, %v; quiero %q", filepath.Base(ruta), err, quiero)
+		}
 	}
 }

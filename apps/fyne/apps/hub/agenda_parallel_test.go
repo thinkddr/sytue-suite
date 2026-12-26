@@ -16,16 +16,16 @@ type blockedAgenda struct {
 	release chan struct{}
 }
 
-func (a *blockedAgenda) Hoy(context.Context, time.Time, time.Time) (api.AgendaDeHoy, error) {
+func (a *blockedAgenda) Dias(context.Context, time.Time, time.Time, int) (api.AgendaDeHoy, error) {
 	a.started <- "calendar"
 	<-a.release
 	return api.AgendaDeHoy{}, nil
 }
 
-func (a *blockedAgenda) SinLeer(context.Context) (int, error) {
+func (a *blockedAgenda) SinLeer(context.Context) (int, []CorreoDeHoy, error) {
 	a.started <- "mail"
 	<-a.release
-	return 7, nil
+	return 7, nil, nil
 }
 
 func TestAgendaIndependentReadsOverlap(t *testing.T) {

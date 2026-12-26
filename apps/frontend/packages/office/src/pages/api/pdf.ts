@@ -44,11 +44,35 @@ const RUTAS: Record<string, string> = {
   verificar: '/pdf/verify',
   'analizar-edicion': '/pdf/edit',
   'comprobar-archivo': '/pdf/tools',
+  optimizable: '/pdf/tools',
+  'comprobar-imprenta': '/pdf/tools',
+  tintas: '/pdf/tools',
+  'texto-marcado': '/pdf/tools',
   'estado-ocr': '/pdf/ocr',
+  repasar: '/pdf/ocr',
   adjunto: '/pdf/attachment',
   'detectar-campos': '/pdf/form',
+  calcular: '/pdf/form',
   'exportar-datos': '/pdf/form',
+  'exportar-comentarios': '/pdf/form',
   'buscar-texto': '/pdf/edit',
+  'buscar-zonas': '/pdf/edit',
+  'capas-puestas': '/pdf/edit',
+  'censura-pendiente': '/pdf/edit',
+  'proponer-indice': '/pdf/edit',
+  'proponer-division': '/pdf/edit',
+  articulos: '/pdf/edit',
+  acciones: '/pdf/edit',
+  destinos: '/pdf/edit',
+  contar: '/pdf/edit',
+  espacio: '/pdf/edit',
+  fuentes: '/pdf/edit',
+  imagenes: '/pdf/edit',
+  objetos: '/pdf/edit',
+  refluido: '/pdf/edit',
+  textos: '/pdf/edit',
+  exportar: '/pdf/edit',
+  accesibilidad: '/pdf/edit',
   certificado: '/pdf/certificate',
 };
 
@@ -62,22 +86,53 @@ const RUTAS: Record<string, string> = {
  */
 const MAX_BYTES = 100 * 1024 * 1024;
 
+/** Para qué papel se comprueba, y lo que se le pide, o qué página se separa y cómo. */
+const CAMPOS_DE_IMPRENTA: Record<string, readonly string[]> = {
+  'comprobar-imprenta': ['condicion', 'ppp', 'ppplinea', 'sangre', 'margen', 'tinta'],
+  tintas: ['condicion', 'perfil', 'pagina', 'escala', 'anotaciones', 'sobreimpresion'],
+};
+
 interface Cuerpo {
+  campos?: unknown;
   /** Qué buscar y por qué cambiarlo (op `buscar-texto`). */
   busqueda?: unknown;
+  /** Cómo se divide: `DivisionPedida` del motor. */
+  division?: unknown;
   /** Nombre del fichero incrustado a extraer (op `adjunto`)… */
   nombre?: unknown;
   /** …y cuál de los que se llaman así (`Adjunto.cual`). */
   cual?: unknown;
+  /** En vez de los dos, el `id` de un vídeo o un sonido de una página. */
+  multimedia?: unknown;
+  /** Lo escrito en el formulario y sin guardar (op `calcular`). */
+  valores?: unknown;
   path?: unknown;
   path2?: unknown; // el segundo documento, solo para comparar
   op?: unknown;
   clave?: unknown; // contraseña de apertura, si el PDF la pide
-  paginas?: unknown; // «1-4» para el render por lotes
+  clave2?: unknown; // la del segundo, al comparar
+  texto?: unknown; // lo seleccionado, para contarlo
+  idioma?: unknown; // los del texto marcado, que sale en `txt`, `csv` o `md`
+  rotulos?: unknown;
+  lista?: unknown; // `comentarios`: todos en una hoja, en vez del texto marcado
+  paginas?: unknown; // «1-4» para el render por lotes y las imágenes
+  /** A qué formato y cómo (op `exportar`). */
+  exportar?: unknown;
   pagina?: unknown;
   escala?: unknown;
-  /** Comparar: `texto` (lo de siempre) o `visual` (por píxeles). */
+  /** Dibujar para el papel: `sin-comentarios` o `solo-pagina`. */
+  anotaciones?: unknown;
+  pintada?: unknown;
+  /** Dibujar los trazos a un píxel: `finas`. */
+  lineas?: unknown;
+  /** Comparar: `lado` (lo que dicen, con dónde), `visual` (por píxeles) o `texto` (por páginas). */
   modo?: unknown;
+  /** Comparar en modo visual: qué página va con cuál, «1-1 0-2 2-3». */
+  parejas?: unknown;
+  /** Comparar: `comentarios` da los cambios como anotaciones del segundo. */
+  salida?: unknown;
+  /** Comparar y dibujar lo que se firmó con esa firma, contada desde uno. */
+  firma?: unknown;
   /** Comparar en modo visual: diferencia de tono por canal (1-255) que se ignora. */
   tolerancia?: unknown;
   /**
@@ -86,6 +141,8 @@ interface Cuerpo {
    * pierde la selección y la lectura en voz alta, así que aquí no se usa.
    */
   formato?: unknown;
+  /** Al buscar en uno del equipo, sus bytes en base64: no se guarda. */
+  original?: unknown;
   /** Abrir con certificado: el `.p12`/`.pfx` en base64 y su contraseña. */
   pkcs12?: unknown;
   clavePkcs12?: unknown;
@@ -107,13 +164,17 @@ export const POST: APIRoute = async (ctx) => {
   if (!ruta) return json({ error: 'bad_op' }, 400);
 
   const formato = texto(cuerpo.formato);
-  if (formato !== '' && formato !== 'svg' && formato !== 'png') {
+  if (op !== 'texto-marcado' && formato !== '' && formato !== 'svg' && formato !== 'png') {
     return json({ error: 'bad_format' }, 400);
   }
 
   const rutas = [texto(cuerpo.path), texto(cuerpo.path2)].filter((p) => p !== '');
   if (rutas.length === 0) return json({ error: 'missing_path' }, 400);
-  if (op === 'comparar' && rutas.length !== 2) return json({ error: 'need_two_files' }, 400);
+  const firma = entero(cuerpo.firma);
+  // Con una firma, uno: se compara con lo que se firmó.
+  if (op === 'comparar' && rutas.length !== (firma === '' ? 2 : 1)) {
+    return json({ error: 'need_two_files' }, 400);
+  }
 
   const client = new DriveClient({
     baseUrl: driveBaseUrl(),
@@ -124,7 +185,10 @@ export const POST: APIRoute = async (ctx) => {
   for (const p of rutas) {
     let original: Blob;
     try {
-      original = await client.download(p);
+      original =
+        texto(cuerpo.original) !== ''
+          ? new Blob([base64ABytes(texto(cuerpo.original))])
+          : await client.download(p);
     } catch {
       return json({ error: 'download_failed' }, 404);
     }
@@ -133,7 +197,10 @@ export const POST: APIRoute = async (ctx) => {
     form.append('file', original, nombreDe(p));
   }
 
-  if (texto(cuerpo.clave) !== '') form.append('clave', texto(cuerpo.clave));
+  // Al comparar, una por fichero y en su orden, aunque alguno no la pida.
+  const claves = [texto(cuerpo.clave)];
+  if (cuerpo.clave2 !== undefined) claves.push(texto(cuerpo.clave2));
+  if (claves.some((c) => c !== '')) for (const c of claves) form.append('clave', c);
   if (op === 'render') {
     if (texto(cuerpo.paginas) !== '') form.append('paginas', texto(cuerpo.paginas));
     if (entero(cuerpo.pagina) !== '') form.append('pagina', entero(cuerpo.pagina));
@@ -141,14 +208,21 @@ export const POST: APIRoute = async (ctx) => {
       form.append('escala', String(cuerpo.escala));
     }
     if (formato !== '') form.append('formato', formato);
+    for (const campo of ['anotaciones', 'lineas'] as const)
+      if (texto(cuerpo[campo]) !== '') form.append(campo, texto(cuerpo[campo]));
+    if (cuerpo.pintada === '1') form.append('pintada', '1');
+    if (firma !== '') form.append('firma', firma);
   }
   if (op === 'comparar' && texto(cuerpo.modo) !== '') {
-    if (texto(cuerpo.modo) !== 'texto' && texto(cuerpo.modo) !== 'visual') {
+    if (!['texto', 'lado', 'visual'].includes(texto(cuerpo.modo))) {
       return json({ error: 'bad_mode' }, 400);
     }
     form.append('modo', texto(cuerpo.modo));
     // Los límites de verdad los pone el motor, que rechaza lo que se pase; aquí solo
     // se deja pasar lo que tiene forma de número.
+    if (firma !== '') form.append('firma', firma);
+    for (const campo of ['parejas', 'salida', 'rotulos'] as const)
+      if (texto(cuerpo[campo]) !== '') form.append(campo, texto(cuerpo[campo]));
     if (entero(cuerpo.pagina) !== '') form.append('pagina', entero(cuerpo.pagina));
     if (entero(cuerpo.tolerancia) !== '') form.append('tolerancia', entero(cuerpo.tolerancia));
     if (typeof cuerpo.escala === 'number' && cuerpo.escala > 0) {
@@ -157,19 +231,69 @@ export const POST: APIRoute = async (ctx) => {
   }
   if (op === 'campos') form.append('op', 'leer');
   if (op === 'exportar-datos') form.append('op', 'exportar-datos');
+  if (op === 'exportar-comentarios') {
+    // En FDF, que lleva también el dibujo de cada uno: en un XFDF solo viaja el de los sellos.
+    form.append('op', 'exportar-comentarios');
+    form.append('formato', 'fdf');
+  }
   if (op === 'buscar-texto') {
     form.append('op', 'buscar-reemplazar');
     form.append('busqueda', JSON.stringify(cuerpo.busqueda ?? {}));
+  }
+  if (op === 'proponer-division') {
+    form.append('op', op);
+    form.append('division', JSON.stringify(cuerpo.division ?? {}));
+  }
+  if (op === 'buscar-zonas') {
+    form.append('op', 'buscar-zonas');
+    form.append('busqueda', JSON.stringify(cuerpo.busqueda ?? {}));
+  }
+  if (
+    [
+      'capas-puestas',
+      'censura-pendiente',
+      'accesibilidad',
+      'proponer-indice',
+      'articulos',
+      'acciones',
+      'destinos',
+      'espacio',
+      'fuentes',
+    ].includes(op)
+  ) {
+    form.append('op', op);
+  }
+  if (['imagenes', 'objetos', 'refluido', 'textos', 'repasar', 'exportar'].includes(op)) {
+    form.append('op', op);
+    if (texto(cuerpo.paginas) !== '') form.append('paginas', texto(cuerpo.paginas));
+    if (op === 'exportar') form.append('exportar', JSON.stringify(cuerpo.exportar ?? {}));
+  }
+  if (op === 'contar' || op === 'texto-marcado') {
+    form.append('op', op);
+    for (const campo of ['paginas', 'texto', 'formato', 'idioma', 'rotulos', 'lista'] as const)
+      if (texto(cuerpo[campo]) !== '') form.append(campo, texto(cuerpo[campo]));
   }
   if (op === 'detectar-campos') {
     form.append('op', 'detectar');
     if (entero(cuerpo.pagina) !== '') form.append('pagina', entero(cuerpo.pagina));
   }
+  if (op === 'calcular') {
+    form.append('op', 'calcular');
+    form.append('valores', JSON.stringify(cuerpo.valores ?? {}));
+  }
   if (op === 'analizar-edicion') {
     form.append('op', 'analizar');
     if (entero(cuerpo.pagina) !== '') form.append('pagina', entero(cuerpo.pagina));
   }
-  if (op === 'comprobar-archivo') form.append('op', 'comprobar-archivo');
+  if (op === 'comprobar-archivo' || op === 'optimizable') form.append('op', op);
+  if (CAMPOS_DE_IMPRENTA[op]) {
+    form.append('op', op);
+    const campos = (cuerpo.campos ?? {}) as Record<string, unknown>;
+    for (const campo of CAMPOS_DE_IMPRENTA[op]) {
+      const v = campos[campo];
+      if (typeof v === 'string' || typeof v === 'number') form.append(campo, String(v));
+    }
+  }
   if (op === 'estado-ocr') form.append('op', 'estado');
   if (op === 'certificado') {
     const p12 = texto(cuerpo.pkcs12);
@@ -185,9 +309,12 @@ export const POST: APIRoute = async (ctx) => {
     form.append('clave_p12', typeof cuerpo.clavePkcs12 === 'string' ? cuerpo.clavePkcs12 : '');
   }
   if (op === 'adjunto') {
+    // Uno de la lista, por su nombre, o el de un recuadro de una página.
+    const multimedia = texto(cuerpo.multimedia);
     const nombre = texto(cuerpo.nombre);
-    if (nombre === '') return json({ error: 'missing_name' }, 400);
-    form.append('nombre', nombre);
+    if (nombre === '' && multimedia === '') return json({ error: 'missing_name' }, 400);
+    if (multimedia === '') form.append('nombre', nombre);
+    else form.append('multimedia', multimedia);
     // Cuál de los que se llaman igual. Lo que no sea un entero ≥ 0 no se reenvía
     // tal cual: el motor lo rechaza con su error.
     if (cuerpo.cual !== undefined) {
@@ -224,7 +351,7 @@ export const POST: APIRoute = async (ctx) => {
   }
   // El adjunto es BINARIO: `reenviar` lee la respuesta como texto y eso
   // destrozaría cualquier fichero que no sea UTF-8 —un ZIP, una imagen—.
-  if ((op === 'adjunto' || op === 'exportar-datos') && res.ok) {
+  if (['adjunto', 'exportar', 'exportar-datos', 'exportar-comentarios'].includes(op) && res.ok) {
     return new Response(await res.arrayBuffer(), {
       status: 200,
       headers: {

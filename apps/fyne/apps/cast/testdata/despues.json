@@ -1,0 +1,103 @@
+{
+  "_": "La cola de «Ver después»: alternar() y trasAcabar() en apps/frontend/apps/cast/src/lib/despues.ts, y AlternarDespues() y TrasAcabar() en apps/fyne/apps/cast/despues.go.",
+  "alternar": [
+    {
+      "cola": [],
+      "id": "a",
+      "da": [
+        "a"
+      ]
+    },
+    {
+      "cola": [
+        "a",
+        "b"
+      ],
+      "id": "c",
+      "da": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "cola": [
+        "a",
+        "b",
+        "c"
+      ],
+      "id": "b",
+      "da": [
+        "a",
+        "c"
+      ]
+    }
+  ],
+  "acabar": [
+    {
+      "cola": [
+        "a",
+        "b",
+        "c"
+      ],
+      "id": "a",
+      "queda": [
+        "b",
+        "c"
+      ],
+      "siguiente": "b"
+    },
+    {
+      "cola": [
+        "a",
+        "b",
+        "c"
+      ],
+      "id": "b",
+      "queda": [
+        "a",
+        "c"
+      ],
+      "siguiente": "c"
+    },
+    {
+      "cola": [
+        "a",
+        "b",
+        "c"
+      ],
+      "id": "c",
+      "queda": [
+        "a",
+        "b"
+      ],
+      "siguiente": "a"
+    },
+    {
+      "cola": [
+        "a",
+        "b"
+      ],
+      "id": "z",
+      "queda": [
+        "a",
+        "b"
+      ],
+      "siguiente": "a"
+    },
+    {
+      "cola": [
+        "a"
+      ],
+      "id": "a",
+      "queda": [],
+      "siguiente": null
+    },
+    {
+      "cola": [],
+      "id": "a",
+      "queda": [],
+      "siguiente": null
+    }
+  ]
+}

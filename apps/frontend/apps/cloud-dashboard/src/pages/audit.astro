@@ -10,6 +10,7 @@ import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
 import { loadAudit } from '../lib/cloud.js';
 
+import { caras } from '../lib/personas.js';
 import { useT } from '../i18n/index.js';
 
 export const prerender = false;
@@ -29,6 +30,10 @@ if (canonica) return Astro.redirect(canonica);
 // Primera página en el SSR (la pantalla llega con datos); las siguientes y los
 // filtros los pide la isla al BFF por cursor keyset.
 const { live, data: page, error } = await loadAudit(guard.session);
+const quien = await caras(
+  Astro,
+  page.events.map((e) => e.actorSub),
+);
 ---
 
 <DashboardLayout title={t('nav.audit')} section="audit" error={error}>
@@ -36,6 +41,7 @@ const { live, data: page, error } = await loadAudit(guard.session);
     client:load
     events={page.events}
     nextCursor={page.nextCursor}
+    caras={quien}
     live={live}
     error={error}
     locale={locale}

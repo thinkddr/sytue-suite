@@ -46,8 +46,8 @@ func (j *jobsFalsos) Submit(_ context.Context, spec JobSpec) (string, error) {
 	return spec.Name, nil
 }
 
-func (j *jobsFalsos) Wait(context.Context, string, string, func() bool) (bool, []byte, error) {
-	return j.sale, []byte("exportado\n__digest__=sha256:abc"), nil
+func (j *jobsFalsos) Wait(context.Context, string, string, func() bool) (JobOutcome, error) {
+	return JobOutcome{Succeeded: j.sale, Logs: []byte("exportado"), Digest: "sha256:abc"}, nil
 }
 
 func (j *jobsFalsos) Cleanup(_ context.Context, _, name string) error {

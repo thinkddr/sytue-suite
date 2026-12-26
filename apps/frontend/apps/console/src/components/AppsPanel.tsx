@@ -29,6 +29,7 @@ import {
   cx,
 } from '@sytue/ui';
 import { formatDateTime, formatList, formatNumber, type Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import AppMap from './AppMap.js';
 import AccesoConexion from './AccesoConexion.js';
 import ConnectAppWizard, { capabilityLine, conectablesDesdeAdmin } from './ConnectAppWizard.js';
@@ -136,15 +137,18 @@ function BuiltinIntegrations({ t }: { t: T }) {
       )
       .catch(() => setItems([]));
   }, []);
+  // Con la sesión caída, el interruptor no es «No se pudo»: es volver a entrar, aquí
+  // mismo, que no hay nada escrito.
+  const sesion = useSesionCaida({ enOtraPestana: false });
   async function toggle(provider: string, enabled: boolean) {
-    const res = await fetch(
-      `/api/admin/apps/integrations?provider=${encodeURIComponent(provider)}`,
-      {
+    const res = await sesion
+      .mandar(`/api/admin/apps/integrations?provider=${encodeURIComponent(provider)}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled }),
-      },
-    ).catch(() => null);
+      })
+      .catch(() => undefined);
+    if (res === null) return;
     if (!res?.ok) {
       toast.notify({ tone: 'danger', title: t('apps.builtin.failed') });
       return;
@@ -158,6 +162,7 @@ function BuiltinIntegrations({ t }: { t: T }) {
       title={t('apps.builtin.title')}
       description={t('apps.builtin.description')}
     >
+      {sesion.aviso}
       <Card>
         <CardBody>
           <ul class="flex flex-col gap-3">
@@ -198,6 +203,9 @@ function Inner({ locale, catalog, instances, live, productChoices }: AppsPanelPr
   // devuelve UNA vez —solo persiste su hash—, así que si esta pantalla no lo
   // enseña ahora, ya no lo enseña nadie.
   const [tokenDCR, setTokenDCR] = useState<DCRToken | null>(null);
+  // Con la sesión caída, probar, sincronizar, desactivar o borrar no es «No se pudo»: es
+  // volver a entrar. Aquí no hay nada escrito, así que en esta misma pestaña.
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [pidiendoToken, setPidiendoToken] = useState(false);
 
   useEffect(() => {
@@ -245,7 +253,8 @@ function Inner({ locale, catalog, instances, live, productChoices }: AppsPanelPr
     if (pidiendoToken) return;
     setPidiendoToken(true);
     try {
-      const res = await fetch('/api/admin/apps/dcr-token', { method: 'POST' });
+      const res = await sesion.mandar('/api/admin/apps/dcr-token', { method: 'POST' });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setTokenDCR((await res.json()) as DCRToken);
     } catch {
@@ -258,7 +267,12 @@ function Inner({ locale, catalog, instances, live, productChoices }: AppsPanelPr
   async function deleteInstance(inst: ConnectedInstance) {
     setBusyId(inst.id);
     try {
-      const res = await fetch(`/api/admin/apps/instances/${inst.id}`, { method: 'DELETE' });
+      const res = await sesion.mandar(`/api/admin/apps/instances/${inst.id}`, { method: 'DELETE' });
+      if (!res) {
+        // Se cierra la confirmación: el aviso de volver a entrar está en la página.
+        setConfirmDelete(null);
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.filter((x) => x.id !== inst.id));
       setConfirmDelete(null);
@@ -316,11 +330,12 @@ function Inner({ locale, catalog, instances, live, productChoices }: AppsPanelPr
   async function runAction(inst: ConnectedInstance, action: 'test' | 'sync' | 'deactivate') {
     setBusyId(inst.id);
     try {
-      const res = await fetch(`/api/admin/apps/instances/${inst.id}/${action}`, {
+      const res = await sesion.mandar(`/api/admin/apps/instances/${inst.id}/${action}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: '{}',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const payload: unknown = action === 'test' ? await res.json().catch(() => null) : null;
       if (action === 'deactivate') {
@@ -436,6 +451,7 @@ function Inner({ locale, catalog, instances, live, productChoices }: AppsPanelPr
         )
       }
     >
+      {sesion.aviso}
       {/* El mapa va PRIMERO: «quién sirve cada producto» es la decisión de más alto
           nivel de esta página. Debajo quedan las conexiones y el catálogo, que son el
           medio para poder tomarla. */}

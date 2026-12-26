@@ -16,6 +16,8 @@
  * entero «por si acaso».
  */
 
+import { LOCALE_NAMES, LOCALES, type Locale } from '@sytue/i18n';
+
 /** Tope de páginas que se leen de una vez. */
 export const MAX_PAGINAS = 12;
 
@@ -73,4 +75,96 @@ export function juntar(paginas: PaginaLeida[]): string {
  */
 export function esLegible(texto: string): boolean {
   return texto.replace(/\s+/g, '').length >= 40;
+}
+
+/** El idioma del reconocedor (ISO 639-2, los de Tesseract) de cada uno de la suite. */
+const IDIOMA_OCR: Record<Locale, string> = {
+  en: 'eng',
+  bg: 'bul',
+  cs: 'ces',
+  da: 'dan',
+  de: 'deu',
+  el: 'ell',
+  es: 'spa',
+  et: 'est',
+  fi: 'fin',
+  fr: 'fra',
+  ga: 'gle',
+  hr: 'hrv',
+  hu: 'hun',
+  is: 'isl',
+  it: 'ita',
+  lt: 'lit',
+  lv: 'lav',
+  mt: 'mlt',
+  nb: 'nor',
+  nl: 'nld',
+  pl: 'pol',
+  pt: 'por',
+  ro: 'ron',
+  sk: 'slk',
+  sl: 'slv',
+  sv: 'swe',
+};
+
+/** Los nombres, cada uno en su lengua, que es como se reconoce. */
+const NOMBRES_OCR: Record<string, string> = {
+  ...Object.fromEntries(LOCALES.map((l) => [IDIOMA_OCR[l], LOCALE_NAMES[l]])),
+  cat: 'Català',
+  eus: 'Euskara',
+  glg: 'Galego',
+};
+
+/** «spa+eng» → «Español + English». */
+export const nombreDeIdioma = (codigo: string): string =>
+  codigo
+    .split('+')
+    .map((c) => NOMBRES_OCR[c] ?? c)
+    .join(' + ');
+
+/**
+ * Las combinaciones que se ofrecen, primero la del idioma de quien lo usa. Cada idioma
+ * extra multiplica el trabajo y empeora el resultado, así que se proponen los sueltos y
+ * solo UN par con el inglés, que es la mezcla real de un documento de empresa (un
+ * contrato en español con cláusulas o nombres propios en inglés).
+ */
+export function opcionesDeIdioma(instalados: readonly string[], locale: Locale): string[] {
+  const suyo = IDIOMA_OCR[locale];
+  const utiles = instalados.filter((l) => l !== 'osd');
+  utiles.sort((a, b) => Number(b === suyo) - Number(a === suyo));
+  const pares = utiles
+    .filter((l) => l !== 'eng' && instalados.includes('eng'))
+    .map((l) => `${l}+eng`);
+  return suyo === 'eng' ? [...utiles, ...pares] : [...pares, ...utiles];
+}
+
+/**
+ * Las páginas que se piden: las escritas o, si no se escribió ninguna, las reconocidas
+ * aquí que se van a rehacer —con el idioma equivocado sale un texto plausible y mal, y
+ * la capa nueva sustituye a la anterior—. Vacío: que elija el motor (las sin texto).
+ */
+export const paginasAReconocer = (escritas: string, otraVez: readonly number[]): string =>
+  escritas.trim() || otraVez.map((i) => i + 1).join(',');
+
+/** Los que un documento puede decir que es el suyo (BCP 47): los de la suite y los cooficiales. */
+const DE_DOCUMENTO: Record<string, string> = {
+  ...LOCALE_NAMES,
+  ca: NOMBRES_OCR['cat']!,
+  eu: NOMBRES_OCR['eus']!,
+  gl: NOMBRES_OCR['glg']!,
+};
+
+/** Los que se ofrecen, por su nombre, y entre ellos el que ya dice («es-MX»), que se queda. */
+export function idiomasDeDocumento(suyo: string): { codigo: string; nombre: string }[] {
+  const todos = Object.entries(DE_DOCUMENTO)
+    .map(([codigo, nombre]) => ({ codigo, nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  if (suyo === '' || suyo in DE_DOCUMENTO) return todos;
+  let nombre = suyo;
+  try {
+    nombre = new Intl.DisplayNames([suyo], { type: 'language' }).of(suyo) ?? suyo;
+  } catch {
+    // Lo que declara no es un idioma: se enseña tal cual.
+  }
+  return [{ codigo: suyo, nombre }, ...todos];
 }

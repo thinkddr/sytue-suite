@@ -12,6 +12,8 @@
  * una hoja. Son las mismas funciones que exporta el índice, no una copia.
  */
 export {
+  ERROR_RE,
+  PALABRA_RE,
   parseFormula,
   ParseError,
   colToNum,
@@ -31,5 +33,34 @@ export {
   coerceBoolean,
   compareValues,
   formatNumber,
+  textoDeLiteral,
+  textoForzado,
+  valorLiteral,
 } from './values.js';
 export type { CellValue, ErrorCode } from './values.js';
+
+export {
+  claseDeMascara,
+  conMascara,
+  REGION_CANONICA,
+  splitSections,
+  textoConMascara,
+} from './mascara.js';
+export type { Enmascarado, Region } from './mascara.js';
+
+export {
+  entradaDeCelda,
+  formulaCanonica,
+  formulaLocal,
+  interpretarEntrada,
+  nombreIngles,
+  nombreLocal,
+  regionDe,
+  textoParaEditar,
+} from './entrada.js';
+export type { CeldaTecleada, Entrada, FormatoDeEntrada, RegionHoja } from './entrada.js';
+export { checkedDate } from './fechas.js';
+export { mascaraDe, verNumero, verValor } from './formatos.js';
+export type { FormatoDeCelda } from './formatos.js';
+export { cargarNombres, IDIOMAS_CON_NOMBRES, nombresDeLista } from './nombres.js';
+export type { NombresLocales } from './nombres.js';

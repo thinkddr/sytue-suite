@@ -29,8 +29,9 @@ import {
 import {
   decodeDriveEntryCheckpoints,
   publishDriveEntry,
+  retainedDriveIntent,
   saveDriveWriteIntent,
-  type DriveEntryHost,
+  type DriveIntentHost,
   type DriveWriteIntent,
 } from './private-drive-metadata.js';
 
@@ -50,7 +51,7 @@ export interface DriveFavoriteCapture {
   raw: Uint8Array<ArrayBuffer>;
   base?: StorageObjectVersion;
 }
-export interface DriveFavoriteHost extends DriveEntryHost {
+export interface DriveFavoriteHost extends DriveIntentHost {
   capture: (
     request: DriveFavoriteRequest,
     signal: AbortSignal,
@@ -279,7 +280,7 @@ export async function setDriveFavorite(
       encoder.encode(JSON.stringify({ scope: repository.scope, operation: 'favorite', request })),
     ),
     key = 'drive_favorite_' + input;
-  let stored = await journal.read(key);
+  let stored = await retainedDriveIntent(host, journal, key);
   if (stored === null) {
     const capture = await host.capture(request, signal);
     if (!capture) return;

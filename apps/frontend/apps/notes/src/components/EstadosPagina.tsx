@@ -7,7 +7,7 @@
  * menú y qué hacer para que aparezca algo, o el fallo con «Reintentar». Es
  * `estadoDeFase` de `archivo.go` en Fyne.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, JSX, Ref } from 'preact';
 import { Button, EmptyState, SkeletonRows, type IconName } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 
@@ -17,17 +17,25 @@ export const FILAS_CARGA_PAGINA = 5;
 /** La página con su título y, a la derecha, lo que lleve (los filtros de Tareas). */
 export function PaginaConTitulo({
   titulo,
+  tituloRef,
   derecha,
   children,
 }: {
   titulo: string;
+  /** Para llevar el foco al título cuando lo que lo tenía ya no está. */
+  tituloRef?: Ref<HTMLHeadingElement>;
   derecha?: ComponentChildren;
   children: ComponentChildren;
 }): JSX.Element {
   return (
     <div class="notes-col notes-page">
       <div class="notes-page-head">
-        <h2 class="notes-page-title">{titulo}</h2>
+        <h2
+          class="notes-page-title outline-none"
+          {...(tituloRef ? { ref: tituloRef, tabIndex: -1 } : {})}
+        >
+          {titulo}
+        </h2>
         {derecha}
       </div>
       {children}

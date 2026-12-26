@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // El ENCABEZADO y el PIE de «Insertar» (`EncabezadoPieGroup` de `ribbon/tabs/Insertar.tsx`),
@@ -138,8 +140,8 @@ func (d *Documento) AlternarPrimeraDistinta() bool {
 
 // InsertarCampoPagina es `insertPageField`: el `<span data-page-field>` en pos, con el
 // texto que la web le pone al insertarlo (`status.pageOf`, ya traducido).
-func (e *Edicion) InsertarCampoPagina(pos int, texto string) {
-	campo := elemento("span", html.Attribute{Key: "data-page-field"}, html.Attribute{Key: "style", Val: EstiloCampoPagina})
+func (e *Edicion) InsertarCampoPagina(pos int, texto string, formato FormatoPagina) {
+	campo := elemento("span", html.Attribute{Key: "data-page-field", Val: formato.Valor()}, html.Attribute{Key: "style", Val: EstiloCampoPagina})
 	campo.AppendChild(&html.Node{Type: html.TextNode, Data: texto})
 	pos = max(0, min(pos, len(e.runas)))
 	cadena := append(slices.Clip(e.hereda(pos)), campo)
@@ -147,6 +149,41 @@ func (e *Edicion) InsertarCampoPagina(pos int, texto string) {
 	e.cadenas = slices.Insert(e.cadenas, pos, cadena)
 	e.hayPendiente = false
 	e.reescribir()
+}
+
+// FormatoPagina es el formato y el comienzo del número de página: «iii», desde el 3. Va en el
+// VALOR del campo (`data-page-field="lower-roman 3"`); el corriente, vacío.
+type FormatoPagina = numeracion.Pagina
+
+// FormatosPagina son los tres, en el orden del menú.
+var FormatosPagina = []string{"decimal", "lower-roman", "upper-roman"}
+
+// LeerFormatoPagina lee el valor del campo; lo que no se entiende es la numeración corriente.
+func LeerFormatoPagina(valor string) FormatoPagina { return numeracion.LeerPagina(valor) }
+
+func (d *Documento) camposPagina() []*html.Node {
+	return slices.DeleteFunc(elementosDe(d.raiz, atom.Span), func(n *html.Node) bool { return !esCampoPagina(n) })
+}
+
+// FormatoDePagina es el de los campos que hay, y si hay alguno.
+func (d *Documento) FormatoDePagina() (FormatoPagina, bool) {
+	if cs := d.camposPagina(); len(cs) > 0 {
+		return LeerFormatoPagina(atributo(cs[0], "data-page-field")), true
+	}
+	return numeracion.PaginaCorriente, false
+}
+
+// PonerFormatoPagina se lo pone a todos los campos del documento. Dice si ha cambiado algo.
+func (d *Documento) PonerFormatoPagina(f FormatoPagina) bool {
+	hay := false
+	for _, c := range d.camposPagina() {
+		hay = hay || atributo(c, "data-page-field") != f.Valor()
+		ponerAtributo(c, "data-page-field", f.Valor())
+		if f.Valor() != "" {
+			ponerTexto(c, f.Escrito(1))
+		}
+	}
+	return hay
 }
 
 // Vacio dice si el bloque no tiene nada dentro, ni un `<br>`: el `:empty` de CSS.

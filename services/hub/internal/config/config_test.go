@@ -17,7 +17,7 @@ func clearHubEnv(t *testing.T) {
 		"OIDC_ISSUER", "OIDC_JWKS_URL", "OIDC_AUDIENCE",
 		"DRIVE_BASE_URL", "MAIL_BASE_URL", "CALENDAR_BASE_URL", "CONTACTS_BASE_URL", "ROOMS_BASE_URL", "CHAT_BASE_URL", "CAST_BASE_URL", "PAGES_BASE_URL", "BASES_BASE_URL",
 		"DRIVE_PUBLIC_URL", "MAIL_PUBLIC_URL", "CALENDAR_PUBLIC_URL", "CONTACTS_PUBLIC_URL", "ROOMS_PUBLIC_URL", "CHAT_PUBLIC_URL", "NOTES_PUBLIC_URL", "ERP_PUBLIC_URL", "PAGES_PUBLIC_URL", "BASES_PUBLIC_URL",
-		"SEARCH_TIMEOUT", "SEARCH_LIMIT", "UPSTREAM_TIMEOUT", "PRESENCE_TTL", "NOTIFY_RETENTION",
+		"SEARCH_TIMEOUT", "SEARCH_LIMIT", "UPSTREAM_TIMEOUT", "PRESENCE_TTL", "NOTIFY_RETENTION", "NOTIFY_MAIL_UNREAD_RETENTION",
 	} {
 		t.Setenv(k, "")
 	}
@@ -42,6 +42,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.PresenceTTL != 45*time.Second {
 		t.Errorf("PresenceTTL default = %v", cfg.PresenceTTL)
+	}
+	if cfg.NotifyRetention != 30*24*time.Hour || cfg.NotifyMailUnreadRetention != 90*24*time.Hour {
+		t.Errorf("retención de avisos = %v leídos y %v de correo sin leer, quiero 30 y 90 días", cfg.NotifyRetention, cfg.NotifyMailUnreadRetention)
 	}
 	if cfg.OIDCJWKSURL != cfg.OIDCIssuer+"/.well-known/jwks.json" {
 		t.Errorf("OIDCJWKSURL derivado = %q", cfg.OIDCJWKSURL)

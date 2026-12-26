@@ -7,7 +7,7 @@
  * RAND, RANDBETWEEN). Semántica OpenFormula / ECMA-376; código original
  * (clean-room). NO edites functions/index.ts: se fusiona automáticamente.
  */
-import type { Arg, FnTable } from '../registry.js';
+import { type Arg, esSuelto, type FnTable } from '../registry.js';
 import { coerceNumber, coerceText, ERR, isError, type FormulaError } from '../values.js';
 
 /** Coacciona el único argumento a número; #VALUE! si la aridad no es 1. */
@@ -39,12 +39,12 @@ function map1(args: Arg[], f: (x: number) => number): number | FormulaError {
  */
 function eachNumber(args: Arg[], cb: (n: number) => void): FormulaError | undefined {
   for (const a of args) {
-    const esRango = a.ref !== undefined;
+    const suelto = esSuelto(a);
     for (const fila of a.matrix()) {
       for (const v of fila) {
         if (isError(v)) return v;
         if (typeof v === 'number') cb(v);
-        else if (typeof v === 'boolean' && !esRango) cb(v ? 1 : 0);
+        else if (typeof v === 'boolean' && suelto) cb(v ? 1 : 0);
       }
     }
   }

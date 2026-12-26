@@ -266,7 +266,7 @@ type HuecoVideo struct {
 	Imagen image.Image
 
 	fondo   *canvas.Rectangle
-	texto   *canvas.Text
+	texto   *ui.Parrafo
 	previa  *canvas.Image
 	objetos []fyne.CanvasObject
 }
@@ -308,7 +308,8 @@ func (h *HuecoVideo) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	h.fondo = canvas.NewRectangle(tema.Color("neutral-900", v))
 	h.fondo.CornerRadius = tema.RadioLG
-	h.texto = ui.Texto(h.Rotulo, tema.TextoSM, ui.Normal, tema.Color("neutral-400", v))
+	h.texto = ui.NuevoParrafo(h.Rotulo, tema.TextoSM, ui.Normal, "neutral-400", v)
+	h.texto.Alineacion = fyne.TextAlignCenter
 	h.previa = canvas.NewImageFromImage(h.Imagen)
 	h.previa.FillMode = canvas.ImageFillCover
 	h.previa.CornerRadius = tema.RadioLG
@@ -329,17 +330,18 @@ func (r *huecoRenderer) Destroy()                     {}
 func (r *huecoRenderer) Layout(t fyne.Size) {
 	r.h.fondo.Resize(t)
 	r.h.previa.Resize(t)
-	ancho := ui.Medir(r.h.Rotulo, tema.TextoSM, ui.Normal).Width
-	ui.ColocarTexto(r.h.texto, tema.TextoSM, (t.Width-ancho)/2, (t.Height-tema.TextoSM.Linea)/2)
+	m := fyne.NewSize(max(t.Width-2*tema.Espacio(2), 0), 0)
+	m.Height = ui.AltoParrafo(r.h.texto, m.Width)
+	r.h.texto.Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
+	r.h.texto.Resize(m)
 }
 
 func (r *huecoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.h.fondo.FillColor = tema.Color("neutral-900", v)
 	r.h.fondo.Refresh()
-	r.h.texto.Text = r.h.Rotulo
-	r.h.texto.Color = tema.Color("neutral-400", v)
-	r.h.texto.Refresh()
+	r.h.texto.Texto = r.h.Rotulo
+	r.h.texto.Refresh() // sigue a su token
 	r.h.previa.Hidden = r.h.Imagen == nil
 	r.Layout(r.h.Size())
 }
@@ -413,6 +415,8 @@ type Antesala struct {
 
 	fondo   *canvas.Rectangle
 	cuerpo  *fyne.Container
+	bloque  *bloqueCentrado
+	desliza *container.Scroll
 	objetos []fyne.CanvasObject
 }
 
@@ -421,6 +425,7 @@ var _ fyne.Widget = (*Antesala)(nil)
 // NuevaAntesala crea la antesala con su traductor.
 func NuevaAntesala(t *i18n.Translator, titulo string) *Antesala {
 	a := &Antesala{T: t, Titulo: titulo, Micro: true, Camara: true}
+	a.bloque = &bloqueCentrado{tope: AnchoAntesala, canalon: CanalonAntesala, medio: true}
 	a.ExtendBaseWidget(a)
 	return a
 }
@@ -469,8 +474,9 @@ func (a *Antesala) CreateRenderer() fyne.WidgetRenderer {
 // cambian con el estado.
 func (a *Antesala) componer() {
 	t := a.T
-	titulo := ui.NuevoRotulo(a.Titulo, tema.TextoLG, ui.SemiNegrita, "neutral-0")
-	sub := ui.NuevoRotulo(t.T("meet.prejoin.subtitle", nil), tema.TextoSM, ui.Normal, "neutral-400")
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	titulo := ui.NuevoParrafo(a.Titulo, tema.TextoLG, ui.SemiNegrita, "neutral-0", v)
+	sub := ui.NuevoParrafo(t.T("meet.prejoin.subtitle", nil), tema.TextoSM, ui.Normal, "neutral-400", v)
 
 	claveMicro, claveCamara := "meet.prejoin.micOff", "meet.prejoin.camOff"
 	varMicro, varCamara := ui.Peligro, ui.Peligro
@@ -482,7 +488,7 @@ func (a *Antesala) componer() {
 	}
 	botonCamara := ui.NuevoBoton(t.T(claveCamara, nil), a.AlCambiarCamara).Con(varCamara, ui.TallaSM)
 	botonCamara.Inerte = a.SinCamara
-	interruptores := container.New(ui.Fila{Hueco: tema.Espacio(2)},
+	interruptores := container.New(&filaEnvuelta{hueco: tema.Espacio(2)},
 		ui.NuevoBoton(t.T(claveMicro, nil), a.AlCambiarMicro).Con(varMicro, ui.TallaSM),
 		botonCamara,
 	)
@@ -494,11 +500,11 @@ func (a *Antesala) componer() {
 	)
 	filas := []fyne.CanvasObject{titulo, sub}
 	if a.Aviso != "" {
-		aviso := []fyne.CanvasObject{ui.NuevoRotulo(a.Aviso, tema.TextoSM, ui.Normal, "neutral-0")}
+		aviso := []fyne.CanvasObject{ui.NuevoParrafo(a.Aviso, tema.TextoSM, ui.Normal, "neutral-0", v)}
 		if a.RotuloAccion != "" {
 			aviso = append(aviso, ui.NuevoBoton(a.RotuloAccion, a.AlAccion).Con(ui.Secundario, ui.TallaSM))
 		}
-		filas = append(filas, container.New(ui.Fila{Hueco: tema.Espacio(2)}, aviso...))
+		filas = append(filas, container.New(&filaEnvuelta{hueco: tema.Espacio(2)}, aviso...))
 	}
 	a.hueco = NuevoHuecoVideo(a.rotuloHueco())
 	a.hueco.Imagen = a.previa
@@ -515,7 +521,13 @@ func (a *Antesala) componer() {
 	rejilla := container.New(&rejillaAntesala{}, a.hueco, container.New(ui.Columna{Hueco: HuecoColumna}, derecha...))
 	filas = append(filas, rejilla, container.New(alFinal{}, pie))
 	a.cuerpo = container.New(ui.Columna{Hueco: HuecoColumna}, filas...)
-	a.objetos = []fyne.CanvasObject{a.fondo, a.cuerpo}
+	// Desplaza si no cabe: en un teléfono bajo, «Entrar» quedaba fuera de la pantalla.
+	contenido := container.New(a.bloque, a.cuerpo)
+	if a.desliza == nil {
+		a.desliza = container.NewVScroll(contenido)
+	}
+	a.desliza.Content = contenido
+	a.objetos = []fyne.CanvasObject{a.fondo, a.desliza}
 }
 
 // Medidas del medidor: `h-1.5 rounded-full bg-neutral-800` con la barra `bg-primary`.
@@ -565,11 +577,18 @@ func (r *rejillaAntesala) columnas(ancho float32) (float32, float32, bool) {
 }
 
 func (r *rejillaAntesala) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	hv, hd := MedidaHuecoVideo(AnchoAntesalaVideo).Height, objs[1].MinSize().Height
-	if _, _, lado := r.columnas(AnchoAntesala); lado {
-		return fyne.NewSize(0, max(hv, hd))
+	return fyne.NewSize(0, r.AltoCon(objs, AnchoAntesala))
+}
+
+// AltoCon es lo que ocupa a ese ancho: con el del escritorio, en un teléfono la medida
+// era la de dos columnas y lo de debajo se montaba.
+func (r *rejillaAntesala) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	izq, der, lado := r.columnas(ancho)
+	hv, hd := MedidaHuecoVideo(izq).Height, ui.AltoA(objs[1], der)
+	if lado {
+		return max(hv, hd)
 	}
-	return fyne.NewSize(0, hv+HuecoAntesala+hd)
+	return hv + HuecoAntesala + hd
 }
 
 func (r *rejillaAntesala) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -579,19 +598,18 @@ func (r *rejillaAntesala) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(fyne.NewSize(izq, hv))
 	if lado {
 		objs[1].Move(fyne.NewPos(izq+HuecoAntesala, 0))
-		objs[1].Resize(fyne.NewSize(der, objs[1].MinSize().Height))
+		objs[1].Resize(fyne.NewSize(der, ui.AltoA(objs[1], der)))
 		return
 	}
 	objs[1].Move(fyne.NewPos(0, hv+HuecoAntesala))
-	objs[1].Resize(fyne.NewSize(der, objs[1].MinSize().Height))
+	objs[1].Resize(fyne.NewSize(der, ui.AltoA(objs[1], der)))
 }
 
 type antesalaRenderer struct{ a *Antesala }
 
 // MinSize es el bloque centrado con su `p-4`.
 func (r *antesalaRenderer) MinSize() fyne.Size {
-	m := r.a.cuerpo.MinSize()
-	return fyne.NewSize(AnchoAntesala+2*CanalonAntesala, m.Height+2*CanalonAntesala)
+	return fyne.NewSize(AnchoAntesala+2*CanalonAntesala, ui.AltoA(r.a.cuerpo, AnchoAntesala)+2*CanalonAntesala)
 }
 
 func (r *antesalaRenderer) Objects() []fyne.CanvasObject { return r.a.objetos }
@@ -601,10 +619,9 @@ func (r *antesalaRenderer) Destroy()                     {}
 func (r *antesalaRenderer) Layout(t fyne.Size) {
 	a := r.a
 	a.fondo.Resize(t)
-	ancho := min(AnchoAntesala, max(t.Width-2*CanalonAntesala, 0))
-	alto := a.cuerpo.MinSize().Height
-	a.cuerpo.Move(fyne.NewPos((t.Width-ancho)/2, max((t.Height-alto)/2, CanalonAntesala)))
-	a.cuerpo.Resize(fyne.NewSize(ancho, alto))
+	a.bloque.ancho = t.Width
+	a.desliza.Resize(t)
+	a.desliza.Refresh() // el contenido se rehace con cada cambio de estado
 }
 
 // Refresh repinta el fondo y rehace la disposición.

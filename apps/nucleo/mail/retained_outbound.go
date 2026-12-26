@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -121,7 +122,14 @@ func (r *Repository) retainedOutboundOf(ctx context.Context, s storage.AtomicCat
 	if !metadatosRetenidosLegibles(row) {
 		return RetainedOutbound{Source: row, Operation: r.retainedOutboundOperation(row.ID)}, ErrRecord
 	}
-	raw, err := r.verifyArchive(ctx, s, row, item.Archive)
+	version, err := r.archiveVersion(s, row, item.Archive)
+	if err == nil && sinContenido(s, version.ObjectID)[version.Reference] {
+		err = errEliminado
+	}
+	if err != nil {
+		return RetainedOutbound{Source: row, Operation: r.retainedOutboundOperation(row.ID)}, err
+	}
+	raw, err := r.verifyArchiveVersion(ctx, version, row)
 	defer clear(raw)
 	if err != nil {
 		return RetainedOutbound{Source: row, Operation: r.retainedOutboundOperation(row.ID)}, err
@@ -266,6 +274,9 @@ type listaRetenidos struct {
 type archivoRetenido struct {
 	row     storage.StreamSourceRow
 	version storage.ObjectVersion
+	// eliminado: se fue del todo con su mensaje. Cuenta para comprobar que services/mail
+	// habla de esta misma captura (soloSinTerminar), y no se lee.
+	eliminado bool
 }
 
 // retenidosPendientes son los envíos retenidos que el servidor no había terminado,
@@ -308,7 +319,7 @@ func (r *Repository) retenidosPendientes(parent context.Context) (listaRetenidos
 	if err != nil || cacheada || lista.clave == "" {
 		return lista, err
 	}
-	archivos = r.soloSinTerminar(ctx, archivos)
+	archivos = slices.DeleteFunc(r.soloSinTerminar(ctx, archivos), func(archivo archivoRetenido) bool { return archivo.eliminado })
 	if lista.filas, err = r.leerRetenidos(ctx, archivos); err != nil {
 		return lista, err
 	}
@@ -353,6 +364,7 @@ func (r *Repository) retenidosPendientes(parent context.Context) (listaRetenidos
 func (r *Repository) archivosRetenidos(s storage.AtomicCatalogSnapshot, receipt ImportReceipt) ([]archivoRetenido, map[string]storage.StreamSourceRow, error) {
 	var archivos []archivoRetenido
 	mime := map[string]storage.StreamSourceRow{}
+	faltan := sinContenido(s, "")
 	for _, item := range receipt.Sources {
 		switch row := item.Source; row.Kind {
 		case "outbound":
@@ -363,7 +375,7 @@ func (r *Repository) archivosRetenidos(s storage.AtomicCatalogSnapshot, receipt 
 			if err != nil {
 				return nil, nil, err
 			}
-			archivos = append(archivos, archivoRetenido{row: row, version: version})
+			archivos = append(archivos, archivoRetenido{row: row, version: version, eliminado: faltan[item.Archive]})
 		case "mime_outbound":
 			mime[row.ID] = row
 		}

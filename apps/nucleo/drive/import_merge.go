@@ -50,7 +50,7 @@ func (r *Repository) duplicatedObjects() []string {
 	defer r.mu.Unlock()
 	var out []string
 	for object, versions := range r.heads {
-		if len(versions) > 1 && len(versions) <= 16 {
+		if len(versions) > 1 {
 			out = append(out, object)
 		}
 	}

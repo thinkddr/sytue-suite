@@ -46,7 +46,8 @@ func TestLosNueveTonosDeTarjetaSiguenLosTresTemas(t *testing.T) {
 		return color.NRGBA{R: r, G: g, B: b, A: a}
 	}
 	// `normal` y `solida` van por apariencia, en el orden claro, oscuro, traslúcido: el
-	// oscuro aclara el azul y el violeta sólidos y baja la menta, que es el primario.
+	// oscuro aclara el azul y el violeta sólidos y baja la menta, que es el primario; y
+	// aclara la pizarra, que a #202832 se fundía con su superficie (1,08:1).
 	// `normal` es el PASTEL del tono, que la tarjeta ya no pinta —sin `Solida` es la
 	// superficie blanca, como Card.tsx—; el token `card-<tono>` sigue en la hoja y lo
 	// usan el Hub y el ERP, así que su vector se sigue comprobando.
@@ -67,7 +68,7 @@ func TestLosNueveTonosDeTarjetaSiguenLosTresTemas(t *testing.T) {
 		{TarjetaCian, [3]color.NRGBA{hex(0xdff0f3), rgba(21, 122, 146, 56), rgba(21, 122, 146, 43)}, todas(0x157a92), 0xffffff},
 		{TarjetaCoral, [3]color.NRGBA{hex(0xf5e1dc), rgba(206, 105, 105, 51), rgba(206, 105, 105, 51)}, todas(0xce6969), 0x10141a},
 		{TarjetaLima, [3]color.NRGBA{hex(0xedf1d6), rgba(175, 201, 77, 36), rgba(175, 201, 77, 66)}, todas(0xafc94d), 0x10141a},
-		{TarjetaPizarra, [3]color.NRGBA{hex(0xe5e9ef), rgba(131, 162, 219, 33), rgba(32, 40, 50, 31)}, todas(0x202832), 0xffffff},
+		{TarjetaPizarra, [3]color.NRGBA{hex(0xe5e9ef), rgba(131, 162, 219, 33), rgba(32, 40, 50, 31)}, [3]uint32{0x202832, 0x617086, 0x202832}, 0xffffff},
 	}
 	apariencias := []struct {
 		nombre   string
@@ -153,6 +154,9 @@ func TestElTonoCeroYNeutralDeLaTarjeta(t *testing.T) {
 				fondo, tinta := caso.superficie, caso.tinta
 				if solida {
 					fondo = color.NRGBA{R: 32, G: 40, B: 50, A: 255}
+					if caso.variante == tema.Oscuro {
+						fondo = color.NRGBA{R: 0x61, G: 0x70, B: 0x86, A: 255} // la pizarra del oscuro
+					}
 					tinta = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 				}
 				if got := r.caja.dentro.FillColor; got != color.Color(fondo) {
@@ -214,11 +218,7 @@ func TestLosFiletesDeTarjetaSeComponenSobreSuTono(t *testing.T) {
 			r := test.WidgetRenderer(tarjeta).(*tarjetaRenderer)
 			borde, linea := hex(caso.borde), hex(caso.linea)
 			borde.A, linea.A = caso.alfaBorde, caso.alfaLinea
-			colorBorde := r.caja.fuera.FillColor
-			if r.caja.fuera.StrokeWidth > 0 {
-				colorBorde = r.caja.fuera.StrokeColor
-			}
-			if got := color.NRGBAModel.Convert(colorBorde).(color.NRGBA); !cercaDe(got, borde, 1) || got.A != borde.A {
+			if got := r.caja.colorBorde(); !cercaDe(got, borde, 1) || got.A != borde.A {
 				t.Errorf("borde = %v; source-over CSS sobre su recurso = %v", got, borde)
 			}
 			if got := color.NRGBAModel.Convert(r.linea.FillColor).(color.NRGBA); !cercaDe(got, linea, 1) || got.A != linea.A {
@@ -296,47 +296,85 @@ func TestLaTarjetaTapaLoQueTieneDetras(t *testing.T) {
 	}
 }
 
+// TestLaCajaConTrazoConservaElBordeInteriorYAdmiteCambiarRelleno: con relleno translúcido
+// la caja ConTrazo es hueca —el rectángulo de fuera no pinta y el borde lo llevan las
+// cuatro franjas del anillo, dentro de la caja—; con relleno opaco vuelve a los dos
+// rectángulos con la misma medida, y de vuelta, hueca otra vez, sin cambiar de objetos.
+// Lo que se ve lo vigila TestLaCajaHuecaPintaElBordeDeLaWebAUnoYADos; esto, la geometría.
+//
+// Hasta el 2026-12-13 el borde de la caja hueca era el trazo del rectángulo de fuera a
+// medio píxel del canto (en (0,5; 0,5), de 99×59 y radio 7,5), y esto lo comprobaba.
 func TestLaCajaConTrazoConservaElBordeInteriorYAdmiteCambiarRelleno(t *testing.T) {
 	tema.Elegir("claro")
 	t.Cleanup(func() { tema.Elegir("") })
 	relleno := color.NRGBA{R: 36, G: 87, B: 232, A: 41}
 	borde := color.NRGBA{R: 20, G: 30, B: 40, A: 255}
 	caja := NuevaCaja(relleno, borde, 8).ConTrazo()
+	objetos := caja.Objetos()
 	caja.Redimensionar(fyne.NewSize(100, 60))
-	if caja.fuera.FillColor != color.Transparent || caja.fuera.StrokeColor != color.Color(borde) || caja.fuera.StrokeWidth != 1 {
-		t.Errorf("contorno translúcido: fill=%v, stroke=%v, ancho=%v", caja.fuera.FillColor, caja.fuera.StrokeColor, caja.fuera.StrokeWidth)
+	// Las franjas: arriba y abajo con las esquinas (8 de alto), los lados entre ellas.
+	// Los cortes van en múltiplos de tramoFilete (4), así que los lados son de 4 de
+	// ancho —el borde y lo de dentro, que no pintan— y el de la derecha empieza en 96.
+	franjas := []struct{ pos, tam fyne.Size }{
+		{fyne.NewSize(0, 0), fyne.NewSize(100, 8)},
+		{fyne.NewSize(0, 52), fyne.NewSize(100, 8)},
+		{fyne.NewSize(0, 8), fyne.NewSize(4, 44)},
+		{fyne.NewSize(96, 8), fyne.NewSize(4, 44)},
 	}
-	if caja.fuera.Position() != fyne.NewPos(.5, .5) || caja.fuera.Size() != fyne.NewSize(99, 59) || caja.fuera.CornerRadius != 7.5 {
-		t.Errorf("el eje del contorno no conserva el borde dentro de 100×60 y radio exterior 8: pos=%v tamaño=%v radio=%v", caja.fuera.Position(), caja.fuera.Size(), caja.fuera.CornerRadius)
+	hueca := func(que string) {
+		t.Helper()
+		if caja.fuera.Visible() || caja.fuera.FillColor != color.Transparent || caja.fuera.StrokeWidth != 0 {
+			t.Errorf("%s: el rectángulo de fuera pinta (visible=%v, fill=%v, trazo=%v)", que, caja.fuera.Visible(), caja.fuera.FillColor, caja.fuera.StrokeWidth)
+		}
+		if got := caja.colorBorde(); got != borde {
+			t.Errorf("%s: el anillo es %v y el borde, %v", que, got, borde)
+		}
+		for i, f := range caja.filete {
+			p, tam := f.Position(), f.Size()
+			if !f.Visible() || p != fyne.NewPos(franjas[i].pos.Width, franjas[i].pos.Height) || tam != franjas[i].tam {
+				t.Errorf("%s: la franja %d está en %v, mide %v y visible=%v; va en %v y mide %v", que, i, p, tam, f.Visible(), franjas[i].pos, franjas[i].tam)
+			}
+		}
 	}
+	hueca("translúcida")
 	if caja.dentro.Position() != fyne.NewPos(1, 1) || caja.dentro.Size() != fyne.NewSize(98, 58) || caja.dentro.CornerRadius != 7 {
 		t.Errorf("el relleno no conserva su geometría: pos=%v tamaño=%v radio=%v", caja.dentro.Position(), caja.dentro.Size(), caja.dentro.CornerRadius)
 	}
 	caja.Pintar(color.NRGBA{R: 255, G: 255, B: 255, A: 255}, borde)
-	if caja.fuera.FillColor != color.Color(borde) || caja.fuera.StrokeWidth != 0 || caja.fuera.CornerRadius != 8 || caja.fuera.Position() != fyne.NewPos(0, 0) || caja.fuera.Size() != fyne.NewSize(100, 60) {
+	if caja.fuera.FillColor != color.Color(borde) || !caja.fuera.Visible() || caja.fuera.StrokeWidth != 0 || caja.fuera.CornerRadius != 8 || caja.fuera.Position() != fyne.NewPos(0, 0) || caja.fuera.Size() != fyne.NewSize(100, 60) {
 		t.Error("el relleno opaco no volvió a la caja de dos rectángulos con la misma medida")
 	}
-	caja.Pintar(relleno, borde)
-	if caja.fuera.FillColor != color.Transparent || caja.fuera.StrokeWidth != 1 || caja.fuera.Position() != fyne.NewPos(.5, .5) {
-		t.Error("al volver a rgba el borde dejó un fondo opaco debajo")
+	for i, f := range caja.filete {
+		if f.Visible() {
+			t.Errorf("con relleno opaco la franja %d sigue a la vista", i)
+		}
 	}
-	interior, exterior := caja.dentro, caja.fuera
+	caja.Pintar(relleno, borde)
+	hueca("al volver a rgba")
 	caja.CambiarRadio(16)
-	if caja.dentro != interior || caja.fuera != exterior || caja.dentro.CornerRadius != 15 || caja.fuera.CornerRadius != 15.5 || caja.fuera.Size() != fyne.NewSize(99, 59) {
-		t.Error("cambiar a radio 16 reconstruyó la caja, cambió sus medidas o perdió los radios interiores")
+	if caja.dentro.CornerRadius != 15 || caja.fuera.CornerRadius != 16 || caja.filete[0].Size() != fyne.NewSize(100, 16) || caja.filete[2].Size() != fyne.NewSize(4, 28) {
+		t.Errorf("a radio 16 los radios son %v/%v y las franjas miden %v y %v", caja.fuera.CornerRadius, caja.dentro.CornerRadius, caja.filete[0].Size(), caja.filete[2].Size())
 	}
 	caja.CambiarRadio(0)
-	if caja.dentro.CornerRadius != 0 || caja.fuera.CornerRadius != 0 {
+	// Sin esquinas, la franja de arriba es un tramo: el borde y tres de aire.
+	if caja.dentro.CornerRadius != 0 || caja.fuera.CornerRadius != 0 || caja.filete[0].Size() != fyne.NewSize(100, 4) {
 		t.Error("un panel pegado al borde no perdió las esquinas al pedir radio 0")
 	}
+	for i, o := range caja.Objetos() {
+		if o != objetos[i] {
+			t.Fatalf("Pintar o CambiarRadio cambiaron el objeto %d de la caja", i)
+		}
+	}
 	caja.Redimensionar(fyne.NewSize(0, 0))
-	if caja.fuera.Size() != fyne.NewSize(0, 0) || caja.dentro.Size() != fyne.NewSize(0, 0) {
-		t.Error("un trazo todavía sin layout dejó lados negativos")
+	for i, o := range caja.Objetos() {
+		if s := o.Size(); s.Width < 0 || s.Height < 0 || (s != fyne.NewSize(0, 0) && i > 0) {
+			t.Errorf("una caja todavía sin layout deja el objeto %d en %v", i, s)
+		}
 	}
 	pinta(t, 20, 20, caja.Objetos()...)
 	defecto := NuevaCaja(relleno, borde, 8)
 	defecto.Redimensionar(fyne.NewSize(100, 60))
-	if defecto.fuera.FillColor != color.Color(borde) || defecto.fuera.StrokeWidth != 0 || defecto.fuera.Size() != fyne.NewSize(100, 60) {
+	if defecto.fuera.FillColor != color.Color(borde) || defecto.fuera.StrokeWidth != 0 || defecto.fuera.Size() != fyne.NewSize(100, 60) || len(defecto.Objetos()) != 2 {
 		t.Error("ConTrazo cambió el comportamiento de las cajas que no lo piden")
 	}
 }

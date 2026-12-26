@@ -29,6 +29,9 @@
 //      cinta y barra de estado mide al menos 44 × 44 px (WCAG 2.5.5; el AA de 2.5.8 son 24).
 //   5. Lector de pantalla: la cinta es un `tablist` con `tabpanel`; toda región con rol
 //      tiene nombre; hay una región `aria-live` que anuncia guardado y errores.
+//   6. La cabecera llena (a 768, 1024 y 1280, táctil y en alemán): con un título largo, cuatro personas y
+//      el botón de llamar no se sale de la ventana. Con el documento de ejemplo no se nota:
+//      solo lo veía el barrido móvil, contra producción y una versión tarde.
 //
 // ponytail: script de verificación, no forma parte de la suite de specs de @playwright/test
 // (esa pide la pila dev entera con sesión). Un fallo es un fallo de la página, no del script.
@@ -233,6 +236,31 @@ async function simularEditor(page, kind) {
       return json(route, {});
     },
   );
+}
+
+/** Encima de `simularEditor`: título largo, cuatro personas y la llamada disponible. */
+async function llenarCabecera(page, kind) {
+  await page.route(/\/api\/(documents|presence|llamada)(\?|$)/, (route) => {
+    const que = new URL(route.request().url()).pathname.split("/").pop();
+    if (que === "presence")
+      return json(route, {
+        members: ["ana", "bruno", "carla", "david"].map((sub) => ({
+          sub,
+          conn: `c-${sub}`,
+        })),
+      });
+    if (que === "llamada")
+      return json(route, { available: true, active: false, participants: [] });
+    return json(route, {
+      document: {
+        id: "demo",
+        kind,
+        title: "Informe anual de cumplimiento y anexos del comité de dirección",
+        owner_sub: "demo-user",
+      },
+      role: "owner",
+    });
+  });
 }
 
 const SVG_PAGINA = (n) =>
@@ -1144,6 +1172,58 @@ await Promise.all(
         );
       else ok(id, "sin desbordamiento horizontal al 200 %");
       await pasarAxe(page, id, prod, "zoom 200 %");
+      await page.screenshot({ path: `${OUT}/${id}.png` });
+      await ctxB.close();
+    }
+
+    // 6. La cabecera llena.
+    if (prod.kind === "pdf" || prod.kind === "portada") return;
+    for (const [w, h] of [
+      [768, 1024],
+      [1024, 768],
+      [1280, 800],
+    ]) {
+      const id = `${prod.id}-cabecera-llena-${w}`;
+      const ctxB = await navegador.newContext({
+        viewport: { width: w, height: h },
+        hasTouch: true,
+        locale: "de",
+      });
+      const page = await ctxB.newPage();
+      await simularEditor(page, prod.kind);
+      await llenarCabecera(page, prod.kind);
+      try {
+        await page.goto(`${BASE}${prod.ruta}&lang=de`, { timeout: 120000 });
+        await esperarEditor(page, prod);
+        const cabecera = page.locator("header.sytue-editor-header");
+        await cabecera
+          .locator('[role="group"] > [role="img"]')
+          .nth(3)
+          .waitFor({ timeout: 30000 });
+        await cabecera
+          .getByRole("button", { name: "Aus dem Dokument anrufen" })
+          .waitFor({ timeout: 30000 });
+        const m = await cabecera.evaluate((e) => ({
+          pide: e.scrollWidth,
+          hay: e.clientWidth,
+          // Uno que encoge por debajo de su rótulo se monta sobre el de al lado, y la
+          // cabecera sigue midiendo lo mismo.
+          pisan: [...e.querySelectorAll("button")]
+            .filter((b) => b.scrollWidth > b.clientWidth + 1)
+            .map((b) => b.title || b.textContent),
+        }));
+        if (m.pide > m.hay)
+          falla("zoom", id, `la cabecera se sale: ${m.pide} > ${m.hay}`);
+        else if (m.pisan.length)
+          falla("zoom", id, `se salen de su botón: ${m.pisan.join(", ")}`);
+        else ok(id, "la cabecera llena cabe");
+      } catch (e) {
+        falla(
+          "zoom",
+          id,
+          `la cabecera llena no se pinta: ${String(e.message).slice(0, 120)}`,
+        );
+      }
       await page.screenshot({ path: `${OUT}/${id}.png` });
       await ctxB.close();
     }

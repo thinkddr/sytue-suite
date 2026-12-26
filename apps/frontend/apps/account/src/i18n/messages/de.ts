@@ -7,8 +7,8 @@ import type { en } from './en.js';
 
 export const de: AppCatalog<typeof en> = {
   'app.title': 'Mein Konto',
-  'app.description': 'Mein Konto — Profil, Sicherheit und Zugänge deines Sytue-Kontos.',
-  'app.lead': 'Dein Profil, wie du dich anmeldest und das Konto schützt und wo es geöffnet ist.',
+  'app.description': 'Mein Konto — Profil, Sicherheit und Zugänge Ihres Sytue-Kontos.',
+  'app.lead': 'Ihr Profil, wie Sie sich anmelden und das Konto schützen und wo es geöffnet ist.',
 
   // --- Revisión de seguridad ---
   'checkup.title': 'Sicherheitscheck',
@@ -53,11 +53,11 @@ export const de: AppCatalog<typeof en> = {
   'sessions.close_one': 'Diese Sitzung beenden',
   'sessions.close_named': 'Sitzung auf {device} beenden',
   'sessions.close_one_confirm':
-    '{device} wird abgemeldet und muss sich erneut anmelden, um dein Konto zu nutzen.',
+    '{device} wird abgemeldet und muss sich erneut anmelden, um Ihr Konto zu nutzen.',
   'sessions.close_others': 'Alle Sitzungen beenden',
   'sessions.close_others_note': 'Auch diese: Sie müssen sich erneut anmelden.',
   'sessions.close_all_confirm':
-    'Alle Sitzungen werden beendet, auch diese. Du musst dich auf jedem Gerät erneut anmelden.',
+    'Alle Sitzungen werden beendet, auch diese. Sie müssen sich auf jedem Gerät erneut anmelden.',
   'sessions.empty': 'Keine weiteren Sitzungen offen.',
   'sessions.failed': 'Sitzungen konnten nicht geladen werden.',
   'common.loading': 'Wird geladen…',
@@ -76,15 +76,15 @@ export const de: AppCatalog<typeof en> = {
   'devices.failed': 'Geräte konnten nicht geladen werden.',
   'signature.title': 'Gespeicherte Unterschrift',
   'signature.help':
-    'Die Unterschrift, die sich CertiPDF beim handschriftlichen Unterschreiben merken sollte. Sie wird verschlüsselt in deinem Konto gespeichert.',
+    'Die Unterschrift, die sich CertiPDF beim handschriftlichen Unterschreiben merken sollte. Sie wird verschlüsselt in Ihrem Konto gespeichert.',
   'signature.empty':
-    'Du hast keine gespeicherte Unterschrift. Wenn du in CertiPDF von Hand unterschreibst, aktiviere «Meine Unterschrift merken».',
-  'signature.failed': 'Deine gespeicherte Unterschrift konnte nicht geladen werden.',
-  'signature.preview': 'Deine gespeicherte Unterschrift',
+    'Sie haben keine gespeicherte Unterschrift. Wenn Sie in CertiPDF von Hand unterschreiben, aktivieren Sie «Meine Unterschrift merken».',
+  'signature.failed': 'Ihre gespeicherte Unterschrift konnte nicht geladen werden.',
+  'signature.preview': 'Ihre gespeicherte Unterschrift',
   'signature.saved_on': 'Gespeichert am {date}',
   'signature.delete': 'Gespeicherte Unterschrift löschen',
   'signature.delete_confirm':
-    'Deine gespeicherte Unterschrift wird gelöscht. Bereits unterschriebene Dokumente behalten sie; beim nächsten handschriftlichen Unterschreiben musst du sie neu zeichnen.',
+    'Ihre gespeicherte Unterschrift wird gelöscht. Bereits unterschriebene Dokumente behalten sie; beim nächsten handschriftlichen Unterschreiben müssen Sie sie neu zeichnen.',
 
   // --- Seguridad ---
   'security.title': 'Sicherheit',
@@ -134,7 +134,7 @@ export const de: AppCatalog<typeof en> = {
   'security.mfa.title': 'Bestätigung in zwei Schritten',
   'security.mfa.off': 'Nicht eingerichtet. Ihr Passwort allein öffnet das Konto.',
   'security.mfa.required':
-    'Für diese Aktion ist eine Bestätigung in zwei Schritten erforderlich. Richte sie unten ein und melde dich erneut an.',
+    'Für diese Aktion ist eine Bestätigung in zwei Schritten erforderlich. Richten Sie sie unten ein und melden Sie sich erneut an.',
   'security.mfa.on': 'Aktiv. Bei der Anmeldung wird ein Code abgefragt.',
   'security.mfa.on_passkeys':
     'Aktiv mit Ihren Passkeys. Sie können zusätzlich eine Authenticator-App einrichten.',
@@ -149,53 +149,52 @@ export const de: AppCatalog<typeof en> = {
   'security.mfa.code_or_password': 'Code aus der App',
   'security.mfa.new_codes': 'Neue Wiederherstellungscodes',
   'security.mfa.reautenticar':
-    'Die Bestätigung in zwei Schritten einschalten oder neue Wiederherstellungscodes erzeugen geht nur kurz nach der Anmeldung. Melde dich erneut an und versuche es noch einmal.',
+    'Die Bestätigung in zwei Schritten einschalten oder neue Wiederherstellungscodes erzeugen geht nur kurz nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.',
   'security.codes.title': 'Wiederherstellungscodes',
   'security.codes.once': 'Werden einmal angezeigt. Sicher aufbewahren: jeder gilt nur einmal.',
   'security.codes.saved': 'Ich habe sie gespeichert',
   'security.codes.regenerate_confirm':
-    'Deine aktuellen Wiederherstellungscodes werden sofort ungültig, auch ausgedruckte oder gespeicherte.',
+    'Ihre aktuellen Wiederherstellungscodes werden sofort ungültig, auch ausgedruckte oder gespeicherte.',
   'security.codes.replaced':
-    'Sie ersetzen deine bisherigen Wiederherstellungscodes: Die alten sind nicht mehr gültig, auch ausgedruckte oder gespeicherte.',
-  'security.mfa.step.need': 'Bevor du anfängst',
-  'security.mfa.step.need.heading': 'Was du brauchst',
+    'Diese Codes ersetzen Ihre bisherigen Wiederherstellungscodes: Die alten sind nicht mehr gültig, auch ausgedruckte oder gespeicherte.',
+  'security.mfa.step.need': 'Bevor Sie anfangen',
+  'security.mfa.step.need.heading': 'Was Sie brauchen',
   'security.mfa.step.need.desc':
-    'Eine Authentifizierungs-App auf deinem Handy. Sie zeigt alle 30 Sekunden einen neuen sechsstelligen Code.',
+    'Eine Authentifizierungs-App auf Ihrem Handy. Sie zeigt alle 30 Sekunden einen neuen sechsstelligen Code.',
   'security.mfa.step.need.apps_title': 'Jede Authentifizierungs-App funktioniert',
   'security.mfa.step.need.apps':
-    'Zum Beispiel: Aegis, FreeOTP, Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden. Wenn du noch keine hast, installiere eine, bevor du weitermachst.',
+    'Zum Beispiel: Aegis, FreeOTP, Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden. Wenn Sie noch keine haben, installieren Sie eine, bevor Sie weitermachen.',
   'security.mfa.step.need.next': 'Los geht’s',
   'security.mfa.step.scan': 'Scannen',
-  'security.mfa.step.scan.heading': 'Füge dein Konto zur App hinzu',
+  'security.mfa.step.scan.heading': 'Fügen Sie Ihr Konto zur App hinzu',
   'security.mfa.key_label': 'Einrichtungsschlüssel',
   'security.mfa.step.code': 'Code',
-  'security.mfa.step.code.heading': 'Gib den Code aus der App ein',
+  'security.mfa.step.code.heading': 'Geben Sie den Code aus der App ein',
   'security.mfa.step.code.desc':
     'So wird vor dem Aktivieren geprüft, dass App und Konto zusammenpassen.',
-  'security.mfa.code.hint': 'Sechs Ziffern. Ändert er sich beim Tippen, nimm den neuen.',
-  'security.mfa.step.codes.heading': 'Speichere deine Wiederherstellungscodes',
+  'security.mfa.code.hint': 'Sechs Ziffern. Ändert er sich beim Tippen, nehmen Sie den neuen.',
+  'security.mfa.step.codes.heading': 'Speichern Sie Ihre Wiederherstellungscodes',
   'security.codes.copy': 'Alle kopieren',
   'security.codes.copied': 'Codes kopiert.',
   'security.codes.copy_failed':
-    'Kopieren nicht möglich. Markiere die Codes und kopiere sie von Hand.',
+    'Kopieren nicht möglich. Markieren Sie die Codes und kopieren Sie sie von Hand.',
   'security.codes.download': '.txt herunterladen',
   'security.codes.file_title': 'Sytue-Wiederherstellungscodes',
   'security.codes.file_account': 'Konto: {account}',
   'security.codes.file_date': 'Erstellt: {date}',
   'security.codes.file_note':
-    'Jeder Code funktioniert nur einmal. Bewahre diese Datei sicher und getrennt von deinem Handy auf.',
+    'Jeder Code funktioniert nur einmal. Bewahren Sie diese Datei sicher und getrennt von Ihrem Handy auf.',
   'security.mfa.step.done': 'Fertig',
   'security.mfa.step.done.heading': 'Die Bestätigung in zwei Schritten ist aktiv',
   'security.mfa.step.done.desc':
-    'Bei der nächsten Anmeldung wirst du nach einem Code aus der App gefragt.',
-  'security.mfa.passkey_tip.title': 'Füge auch einen Passkey hinzu',
+    'Bei der nächsten Anmeldung werden Sie nach einem Code aus der App gefragt.',
+  'security.mfa.passkey_tip.title': 'Fügen Sie auch einen Passkey hinzu',
   'security.mfa.passkey_tip':
-    'Mit einem Passkey meldest du dich per Fingerabdruck, Gesicht oder Bildschirmsperre an, ohne Codes einzutippen.',
+    'Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Bildschirmsperre an, ohne Codes einzutippen.',
   'security.mfa.passkey_tip.action': 'Passkey hinzufügen',
   'security.mfa.close': 'Schließen',
   'security.mfa.disable_title': 'Bestätigung in zwei Schritten deaktivieren?',
-  'security.mfa.disable_warning':
-    'Dann reicht wieder dein Passwort allein, um das Konto zu öffnen.',
+  'security.mfa.disable_warning': 'Dann reicht wieder Ihr Passwort allein, um das Konto zu öffnen.',
   'common.cancel': 'Abbrechen',
 
   // --- Perfil: el resto de la ficha ---
@@ -211,7 +210,7 @@ export const de: AppCatalog<typeof en> = {
   'security.passkeys.title': 'Passkeys',
   'security.passkeys.remove': 'Entfernen',
   'security.passkeys.remove_named': '{name} entfernen',
-  'security.passkeys.remove_confirm': 'Du kannst dich nicht mehr mit {name} anmelden.',
+  'security.passkeys.remove_confirm': 'Sie können sich nicht mehr mit {name} anmelden.',
   'security.passkeys.unnamed': 'Schlüssel ohne Namen',
 
   // --- Contraseñas de aplicación ---
@@ -256,7 +255,7 @@ export const de: AppCatalog<typeof en> = {
   'security.passkeys.sin_prf':
     'Passkey hinzugefügt. Damit können Sie sich anmelden, aber er kann Ihre verschlüsselten Daten nicht öffnen: Dieser Authentifikator oder dieser Browser unterstützt das nicht. Fügen Sie einen weiteren hinzu; der Passkey dieses Geräts funktioniert meistens.',
   'security.passkeys.codes':
-    'Zu deinem ersten Passkey gehören Wiederherstellungscodes. Wenn du deine Passkeys verlierst, gib einen davon ein, wenn Sytue ID dich bittet zu bestätigen, dass du es bist. Deine verschlüsselten Daten entsperren sie nicht.',
+    'Zu Ihrem ersten Passkey gehören Wiederherstellungscodes. Wenn Sie Ihre Passkeys verlieren, geben Sie einen davon ein, wenn Sytue ID Sie bittet zu bestätigen, dass Sie es sind. Ihre verschlüsselten Daten entsperren sie nicht.',
   'security.passkeys.codes.continue': 'Weiter',
 
   // --- Plan y almacenamiento (cuentas personales) ---
@@ -266,7 +265,7 @@ export const de: AppCatalog<typeof en> = {
   'plan.pro': 'Pro-Tarif · 200 GB',
   'plan.enterprise': 'Enterprise-Tarif · 1 TB · Premium-Support',
   'plan.storage': 'Belegter Speicher',
-  'plan.externalNote': 'Der verbundene Speicher erweitert deine Sytue-Kapazität.',
+  'plan.externalNote': 'Der verbundene Speicher erweitert Ihre Sytue-Kapazität.',
   'plan.externalCapacity': 'Der verbundene Speicher fügt {capacity} hinzu.',
   'plan.externalUnknown': 'Der Anbieter gibt seine Speicherkapazität nicht an.',
   'plan.baseUsage': 'Sytue: {used} von {total}',
@@ -277,42 +276,44 @@ export const de: AppCatalog<typeof en> = {
   'plan.upgrade.soon':
     'Die kostenpflichtigen Tarife kommen bald; sie können noch nicht gebucht werden.',
   'plan.unavailable': 'Zahlungen sind auf dieser Installation noch nicht verfügbar.',
-  'plan.error': 'Der Tarif konnte nicht geladen werden. Versuche es gleich noch einmal.',
+  'plan.error': 'Der Tarif konnte nicht geladen werden. Versuchen Sie es gleich noch einmal.',
 
   // Acceso y recuperación (ADR 0041).
   'recovery.title': 'Anmeldung und Wiederherstellung',
   'recovery.hint':
-    'Du kannst dich mit deinem @Benutzernamen, deiner Sytue-Adresse, deiner Handynummer oder deiner E-Mail zur Wiederherstellung anmelden, immer mit demselben Passwort. An die E-Mail zur Wiederherstellung geht auch der Link zum Zurücksetzen.',
+    'Sie können sich mit Ihrem @Benutzernamen, Ihrer Sytue-Adresse, Ihrer Handynummer oder Ihrer E-Mail zur Wiederherstellung anmelden, immer mit demselben Passwort. An die E-Mail zur Wiederherstellung geht auch der Link zum Zurücksetzen.',
   'recovery.phone': 'Handynummer',
   'recovery.phone.hint': 'Bei der Kontoerstellung per SMS bestätigt.',
   'recovery.email': 'E-Mail zur Wiederherstellung',
   'recovery.new': 'Neue E-Mail zur Wiederherstellung',
   'recovery.send': 'Bestätigungslink senden',
-  'recovery.sent': 'Link gesendet. Öffne ihn in diesem Postfach, um die Adresse zu bestätigen.',
+  'recovery.sent':
+    'Link gesendet. Öffnen Sie ihn in diesem Postfach, um die Adresse zu bestätigen.',
   'recovery.remove': 'Entfernen',
   'recovery.removed': 'E-Mail zur Wiederherstellung entfernt.',
   'recovery.invalid':
     'Diese Adresse geht nicht: Sie muss gültig sein und außerhalb von Sytue liegen.',
   'recovery.wrong_password': 'Das Passwort stimmt nicht.',
-  'recovery.failed': 'Das konnte nicht gespeichert werden. Versuch es gleich noch einmal.',
+  'recovery.failed': 'Das konnte nicht gespeichert werden. Versuchen Sie es gleich noch einmal.',
   'recovery.password.hint':
-    'Für jede Änderung auf dieser Karte brauchst du dein aktuelles Passwort.',
+    'Für jede Änderung auf dieser Karte brauchen Sie Ihr aktuelles Passwort.',
   'recovery.username.new': 'Neuer Benutzername',
   'recovery.username.hint':
-    'Den bisherigen halten wir 30 Tage für dich frei, und du kannst ihn einmal alle 30 Tage ändern.',
+    'Den bisherigen halten wir 30 Tage für Sie frei, und Sie können ihn einmal alle 30 Tage ändern.',
   'recovery.username.change': 'Benutzernamen ändern',
   'recovery.username.changed': 'Benutzername geändert.',
   'recovery.username.invalid':
-    'Dieser Benutzername ist ungültig: Verwende 3 bis 64 Buchstaben, Ziffern, Punkte oder Bindestriche.',
+    'Dieser Benutzername ist ungültig: Verwenden Sie 3 bis 64 Buchstaben, Ziffern, Punkte oder Bindestriche.',
   'recovery.username.taken': 'Dieser Benutzername ist nicht verfügbar.',
-  'recovery.username.recent': 'Du hast deinen Benutzernamen vor weniger als 30 Tagen geändert.',
+  'recovery.username.recent': 'Sie haben Ihren Benutzernamen vor weniger als 30 Tagen geändert.',
   'recovery.username.is_address':
-    'Dein Benutzername ist deine Sytue-Adresse, und ihr Postfach ließ sich nicht umziehen – es hat sich nichts geändert.',
+    'Ihr Benutzername ist Ihre Sytue-Adresse, und ihr Postfach ließ sich nicht umziehen – es hat sich nichts geändert.',
   'recovery.username.address_hint':
-    'Dein Benutzername ist deine Sytue-Adresse: Wenn du ihn änderst, ändert sich deine Adresse. Mails an die alte erreichen dich weiterhin, und niemand sonst kann sie übernehmen. Du kannst ihn alle 30 Tage einmal ändern.',
+    'Ihr Benutzername ist Ihre Sytue-Adresse: Wenn Sie ihn ändern, ändert sich Ihre Adresse. Mails an die alte erreichen Sie weiterhin, und niemand sonst kann sie übernehmen. Sie können ihn alle 30 Tage einmal ändern.',
   'recovery.username.address_changed':
-    'Deine Adresse ist jetzt {address}. Mails an die alte erreichen dich weiterhin.',
-  'recovery.phone.none': 'Noch keine Handynummer: Füge eine hinzu, um dich auch damit anzumelden.',
+    'Ihre Adresse ist jetzt {address}. Mails an die alte erreichen Sie weiterhin.',
+  'recovery.phone.none':
+    'Noch keine Handynummer: Fügen Sie eine hinzu, um sich auch damit anzumelden.',
   'recovery.phone.new': 'Neue Handynummer',
   'recovery.phone.format': 'Mit Ländervorwahl, zum Beispiel +49 151 0000000.',
   'recovery.phone.send': 'Code senden',
@@ -320,14 +321,15 @@ export const de: AppCatalog<typeof en> = {
   'recovery.phone.code': 'Code',
   'recovery.phone.confirm': 'Bestätigen',
   'recovery.phone.changed': 'Handynummer gespeichert.',
-  'recovery.phone.invalid': 'Diese Nummer ist ungültig: Schreib sie mit Ländervorwahl.',
-  'recovery.phone.same': 'Das ist schon deine Handynummer.',
-  'recovery.phone.wait': 'Warte eine Minute, bevor du einen neuen Code anforderst.',
-  'recovery.phone.limit': 'Zu viele Codes angefordert. Versuch es später noch einmal.',
+  'recovery.phone.invalid': 'Diese Nummer ist ungültig: Schreiben Sie sie mit Ländervorwahl.',
+  'recovery.phone.same': 'Das ist schon Ihre Handynummer.',
+  'recovery.phone.wait': 'Warten Sie eine Minute, bevor Sie einen neuen Code anfordern.',
+  'recovery.phone.limit': 'Zu viele Codes angefordert. Versuchen Sie es später noch einmal.',
   'recovery.phone.code_wrong': 'Der Code stimmt nicht.',
-  'recovery.phone.code_expired': 'Der Code ist abgelaufen. Fordere einen neuen an.',
+  'recovery.phone.code_expired': 'Der Code ist abgelaufen. Fordern Sie einen neuen an.',
   'recovery.phone.has_account': 'Diese Handynummer gehört schon zu einem anderen Konto.',
-  'recovery.phone.unavailable': 'SMS sind gerade nicht verfügbar. Versuch es später noch einmal.',
+  'recovery.phone.unavailable':
+    'SMS sind gerade nicht verfügbar. Versuchen Sie es später noch einmal.',
   'delete.title': 'Mein Konto löschen',
   'delete.hint':
     'Ihre Anmeldedaten und alles, was nur Ihnen gehört, werden gelöscht; was Ihrer Organisation gehört, bleibt dort. 30 Tage lang lässt sich das Konto wiederherstellen.',
@@ -347,22 +349,22 @@ export const de: AppCatalog<typeof en> = {
   'security.codes.print': 'Drucken',
   'security.password.suggest': 'Starkes Passwort vorschlagen',
   'security.password.suggested':
-    'Speichere es vor dem Ändern in deinem Passwortmanager: Du brauchst es zum Anmelden.',
+    'Speichern Sie es vor dem Ändern in Ihrem Passwortmanager: Sie brauchen es zum Anmelden.',
   'activity.title': 'Letzte Aktivität',
   'activity.hint':
-    'Anmeldungen und Sicherheitsänderungen deines Kontos in den letzten {days} Tagen, neueste zuerst.',
+    'Anmeldungen und Sicherheitsänderungen Ihres Kontos in den letzten {days} Tagen, neueste zuerst.',
   'activity.empty': 'Nichts in den letzten {days} Tagen.',
   'activity.failed': 'Die letzte Aktivität konnte nicht geladen werden.',
   'activity.more': 'Alles anzeigen',
   'activity.not_you':
-    'Etwas kommt dir fremd vor? Ändere dein Passwort und schließe die offenen Sitzungen.',
+    'Kommt Ihnen etwas fremd vor? Ändern Sie Ihr Passwort und schließen Sie die offenen Sitzungen.',
   'activity.change_password': 'Passwort ändern',
   'activity.see_sessions': 'Offene Sitzungen ansehen',
   'activity.kind.signin': 'Anmeldung',
   'activity.kind.signin_locked': 'Anmeldung nach Fehlversuchen gesperrt',
   'activity.kind.password_changed': 'Passwort geändert',
-  'activity.kind.mfa_enabled': 'Zweistufige Verifizierung aktiviert',
-  'activity.kind.mfa_disabled': 'Zweistufige Verifizierung deaktiviert',
+  'activity.kind.mfa_enabled': 'Bestätigung in zwei Schritten aktiviert',
+  'activity.kind.mfa_disabled': 'Bestätigung in zwei Schritten deaktiviert',
   'activity.kind.recovery_codes': 'Neue Wiederherstellungscodes',
   'activity.kind.passkey_added': 'Passkey hinzugefügt',
   'activity.kind.passkey_removed': 'Passkey entfernt',
@@ -375,4 +377,147 @@ export const de: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Wiederherstellungsoptionen geändert',
   'activity.kind.username_changed': 'Benutzername geändert',
   'activity.kind.other': 'Kontoänderung',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'In Ordnung: {ok} von {total}',
+  'checkup.unknown': 'Konnte nicht geprüft werden: {what}',
+  'checkup.ok.recuperacion': 'Sie kommen auch mit vergessenem Passwort wieder hinein',
+  'checkup.ok.sesiones': 'Keine Sitzungen auf anderen Geräten',
+  'checkup.ok.contrasenas_app': 'Keine App-Passwörter, die seit 90 Tagen ungenutzt sind',
+  'checkup.ok.dispositivos':
+    'Keine vertrauenswürdigen Geräte, die seit 90 Tagen nicht gesehen wurden',
+
+  // --- Buscador del índice ---
+  'search.label': 'Einstellung suchen',
+  'search.empty': 'Keine passende Einstellung.',
+  'search.results': 'Gefundene Einstellungen: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Anzeigen: {field}',
+  'password.caps': 'Die Feststelltaste ist aktiviert.',
+  'password.unset':
+    'Dieses Konto hat kein Passwort: Sie melden sich mit einem Passkey oder über Ihre Organisation an.',
+  'password.unknown':
+    'Wir wissen nicht, ob das Passwort geändert wurde. Versuchen Sie erst, sich mit dem neuen anzumelden, bevor Sie es wiederholen.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Nicht gespeicherte Änderungen',
+  'profile.discard': 'Änderungen verwerfen',
+  'profile.email.hint_plain': 'Eine Änderung ist ein eigener Vorgang.',
+  'verify.pending':
+    'Diese Adresse ist noch nicht bestätigt: Öffnen Sie den Link in der E-Mail, die wir Ihnen senden.',
+  'verify.send': 'Link erneut senden',
+  'verify.sent': 'Link gesendet. Öffnen Sie ihn in diesem Postfach und laden Sie diese Seite neu.',
+  'verify.failed': 'Der Link konnte nicht gesendet werden. Versuchen Sie es später erneut.',
+  'verify.unknown':
+    'Wir wissen nicht, ob der Link gesendet wurde. Sehen Sie in Ihrem Posteingang nach, bevor Sie einen neuen anfordern.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Ihre Kontaktkarte',
+  'card.hint':
+    'Eine Datei mit Ihrem Namen, Ihrer Position und Ihrer E-Mail-Adresse, die Sie nach Belieben weitergeben können.',
+  'card.phone': 'Meine Mobilnummer aufnehmen: {phone}',
+  'card.download': '.vcf herunterladen',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Bildausschnitt wählen',
+  'crop.hint':
+    'Ziehen Sie das Foto oder verwenden Sie die Regler, die sich auch mit den Pfeiltasten bewegen lassen.',
+  'crop.zoom': 'Vergrößerung',
+  'crop.x': 'Horizontale Position',
+  'crop.y': 'Vertikale Position',
+  'crop.use': 'Foto verwenden',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Ihre Organisationen',
+  'orgs.hint': 'Beitritt und Austritt regelt die Verwaltung der jeweiligen Organisation.',
+  'orgs.in_use': 'In Verwendung',
+  'orgs.not_active': 'Nicht aktiv',
+  'orgs.personal': 'Persönliches Konto',
+  'orgs.switch': 'Wechseln',
+  'orgs.switch_named': 'Wechseln zu {org}',
+  'orgs.switch_failed': 'Die Organisation konnte nicht gewechselt werden. Versuchen Sie es erneut.',
+  'orgs.failed': 'Ihre Organisationen konnten nicht geladen werden.',
+  'orgs.empty': 'Dieses Konto gehört zu keiner Organisation.',
+  'orgs.role.owner': 'Eigentümer:in',
+  'orgs.role.admin': 'Administrator:in',
+  'orgs.role.member': 'Mitglied',
+  'orgs.role.billing': 'Abrechnung',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Speicher',
+  'storage.org_hint':
+    'Dieser Speicher gehört der gesamten Organisation und wird von ihr verwaltet.',
+  'storage.failed': 'Der belegte Speicher konnte nicht geladen werden.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Details',
+  'sessions.close_rest': 'Andere Sitzungen beenden',
+  'sessions.close_rest_confirm':
+    'Offene Sitzungen: {total}. Alle werden beendet, außer der, die Sie gerade verwenden.',
+  'sessions.close_rest_done': 'Erledigt: Die anderen Sitzungen sind beendet.',
+  'sessions.close_rest_failed':
+    'Sie wurden nicht beendet. Weiterhin offene andere Sitzungen: {count}',
+  'sessions.maybe_this': 'Vermutlich dieser Browser',
+  'sessions.how': 'Angemeldet mit',
+  'sessions.amr.org': 'Ihre Organisation',
+  'sessions.expires': 'Läuft ab',
+  'sessions.browser': 'Browser',
+  'devices.first_seen': 'Zuerst gesehen',
+  'devices.last_seen': 'Zuletzt gesehen',
+  'devices.forget_old': 'Seit 90 Tagen nicht gesehene vergessen',
+  'devices.forget_old_confirm':
+    'Geräte, die vergessen werden: {count}. Sie gelten nicht mehr als vertrauenswürdig und verlangen wieder die Bestätigung in zwei Schritten.',
+  'devices.forget_old_kept': 'Bleiben erhalten, weil sie diesem Browser ähneln: {device}',
+  'cleanup.working': 'In Arbeit: {done} von {total}',
+  'cleanup.done': 'Entfernt: {done}',
+  'cleanup.partial': 'Entfernt: {done}. Noch offen: {left}.',
+  'cleanup.wait': 'Zu viele Anfragen hintereinander: Sie können in {seconds} s fortfahren.',
+  'cleanup.unknown': 'Es kam keine Antwort, daher wissen wir nicht, ob es ausgeführt wurde.',
+  'cleanup.check': 'Erneut prüfen',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Seit 90 Tagen ungenutzte widerrufen',
+  'app_passwords.revoke_old_confirm':
+    'Passwörter, die widerrufen werden: {count}. Die Programme, die sie verwenden, können sich dann nicht mehr verbinden.',
+  'connect.title': 'Verbindungsdaten',
+  'connect.hint':
+    'Das verlangt das Programm zusätzlich zu diesem Passwort. Beide Mailserver verwenden SSL/TLS.',
+  'connect.failed': 'Die Verbindungsdaten konnten nicht geladen werden.',
+  'connect.user': 'Ihre Adresse (Benutzername)',
+  'connect.imap_host': 'Posteingangsserver (IMAP)',
+  'connect.imap_port': 'Eingangsport',
+  'connect.smtp_host': 'Postausgangsserver (SMTP)',
+  'connect.smtp_port': 'Ausgangsport',
+  'connect.caldav': 'Kalender (CalDAV)',
+  'connect.carddav': 'Kontakte (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Verbleibende Wiederherstellungscodes: {count}',
+  'security.codes.low': 'Fordern Sie neue an, bevor keine mehr übrig sind.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Nach Art filtern',
+  'activity.filter.all': 'Alles',
+  'activity.new_ip': 'IP-Adresse, die in dieser Liste vorher nicht vorkam',
+  'activity.export_hint': 'Zeilen: {count}, mit Datum, Ereignis und IP-Adresse.',
+  'activity.csv.date': 'Datum',
+  'activity.csv.event': 'Ereignis',
+  'activity.export': '.csv herunterladen',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Das war ich nicht',
+  'notme.sessions':
+    'Beginnen Sie hier: Wer sich Zugang verschafft hat, wird abgemeldet, und nur Sie bleiben angemeldet.',
+  'notme.devices':
+    'Markieren Sie, was Sie nicht kennen: Ein vertrauenswürdiges Gerät überspringt die Bestätigung in zwei Schritten.',
+  'notme.apps':
+    'Markieren Sie, was Sie nicht kennen: Diese Passwörter öffnen Ihre E-Mails ohne Bestätigung in zwei Schritten, und eine Änderung Ihres Passworts widerruft sie nicht.',
+  'notme.second':
+    'Prüfen Sie, ob die Bestätigung in zwei Schritten aktiviert ist und alles hier Aufgeführte Ihnen gehört.',
+  'notme.elsewhere':
+    'Entfernen oder ändern können Sie etwas im jeweiligen Abschnitt. Danach machen Sie bei diesem Schritt weiter.',
+  'notme.password':
+    'Heben Sie sich das für den Schluss auf: Eine Änderung beendet alle Sitzungen, auch diese.',
+  'notme.remove': 'Markierte entfernen',
 };

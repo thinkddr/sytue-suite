@@ -106,3 +106,98 @@ test('las apps no escriben más 401 sin sesión a mano de los que ya había', as
   }
   expect(porApp).toEqual(DEUDA_DE_LAS_APPS);
 });
+
+/*
+ * Y EL 401 VA CON SU CUERPO. Un `new Response(null, { status: 401 })` es la otra forma
+ * de no decirlo: el navegador recibe el estado y nada que leer, así que `sesionCaida`
+ * no lo reconoce y cada pantalla adivina. Quedaban cinco el 2026-12-14 —el proxy común
+ * de los servicios y `/auth/avatar` en este paquete, el avatar de «Mi cuenta» y el flujo
+ * de Bases— y pasaron a `respuestaSinSesion()`.
+ *
+ * Cuenta cualquier `new Response(…)` cuyo cuerpo sea `null`, `undefined` o una cadena
+ * vacía y cuyas opciones lleven `status: 401`, en una línea o en varias.
+ */
+const VACIO = new Set(['null', 'undefined', "''", '""', '``']);
+
+/** Las que se quedan en blanco a propósito, con el motivo. Ruta relativa a `apps/frontend/`. */
+const EN_BLANCO_A_PROPOSITO: Record<string, string> = {
+  'apps/notes/src/pages/api/doc-preview.ts':
+    'lo pinta un `<iframe sandbox>` dentro de la nota, que no lee códigos: el sobre saldría como texto JSON en mitad de la tarjeta',
+};
+
+/** El código sin las líneas de comentario, con los saltos en su sitio. */
+function sinComentarios(fuente: string): string {
+  return fuente
+    .split('\n')
+    .map((linea) => {
+      const t = linea.trimStart();
+      return t.startsWith('*') || t.startsWith('//') || t.startsWith('/*') ? '' : linea;
+    })
+    .join('\n');
+}
+
+/** ¿Construye en algún sitio una `Response` sin cuerpo con estado 401? */
+function hay401SinCuerpo(fuente: string): boolean {
+  const codigo = sinComentarios(fuente);
+  const inicio = /new\s+Response\s*\(/g;
+  for (let m = inicio.exec(codigo); m; m = inicio.exec(codigo)) {
+    // Los argumentos hasta el paréntesis que cierra, y el primero hasta la coma de su nivel.
+    let nivel = 0;
+    let coma = -1;
+    let i = m.index + m[0].length;
+    for (; i < codigo.length; i++) {
+      const c = codigo[i]!;
+      if ('([{'.includes(c)) nivel++;
+      else if (')]}'.includes(c)) {
+        if (nivel === 0) break;
+        nivel--;
+      } else if (c === ',' && nivel === 0 && coma < 0) coma = i;
+    }
+    if (coma < 0) continue;
+    const cuerpo = codigo.slice(m.index + m[0].length, coma).trim();
+    const opciones = codigo.slice(coma + 1, i);
+    if (VACIO.has(cuerpo) && /\bstatus\s*:\s*401\b/.test(opciones)) return true;
+  }
+  return false;
+}
+
+// VISTO EN ROJO (2026-12-14): antes de arreglarlos salían `apps/account/src/pages/api/avatar.ts`
+// y `apps/bases/src/pages/api/bases/[id]/events.ts`; devolviendo el proxy común a
+// `new Response(null, { status: 401 })` en tres líneas, sale `packages/auth/src/server/proxy.ts`.
+test('ningún 401 sale sin cuerpo, salvo los que se pintan en blanco a propósito', async () => {
+  const fuentes = [
+    ...(await leerFuentes({
+      glob: 'packages/*/src/**/*',
+      cwd: RAIZ,
+      minimo: 500,
+      filtro: seRevisa,
+    })),
+    ...(await leerFuentes({ glob: 'apps/*/src/**/*', cwd: RAIZ, minimo: 1500, filtro: seRevisa })),
+  ];
+  const sinCuerpo = fuentes.filter(([, texto]) => hay401SinCuerpo(texto)).map(([rel]) => rel);
+  expect(sinCuerpo.sort()).toEqual(Object.keys(EN_BLANCO_A_PROPOSITO).sort());
+});
+
+// VISTO EN ROJO (2026-12-14): quitando `''` de los cuerpos vacíos, la forma con comillas
+// simples sale «Expected: true Received: false» y la guarda deja de ver `doc-preview.ts`.
+// VISTO EN ROJO (2026-12-14), los que no cuentan, invirtiendo a mano una parte cada vez
+// («Expected: false Received: true»): aceptando cualquier estado sale el 204; sin el `\b`
+// final, el 4010; sin mirar el cuerpo, el que lleva JSON; y sin quitar los comentarios, el
+// comentado.
+test('la guarda del 401 sin cuerpo ve las formas en que se escribe', () => {
+  for (const escrito of [
+    'return new Response(null, { status: 401 });',
+    "return new Response('', { status: 401 });",
+    'return new Response(undefined, { headers: { a: "b" }, status: 401 });',
+    'return new Response(null, {\n  status: 401,\n  headers: { x: "y" },\n});',
+  ])
+    expect(hay401SinCuerpo(escrito)).toBe(true);
+  for (const escrito of [
+    'return respuestaSinSesion();',
+    'return new Response(null, { status: 204 });',
+    "return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });",
+    '// return new Response(null, { status: 401 });',
+    'return new Response(null, { status: 4010 });',
+  ])
+    expect(hay401SinCuerpo(escrito)).toBe(false);
+});

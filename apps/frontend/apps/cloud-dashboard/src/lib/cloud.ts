@@ -11,7 +11,6 @@
 import {
   CloudClient,
   HttpClient,
-  HttpError,
   bearer,
   type Deployment as SdkDeployment,
   type ManagedService as SdkService,
@@ -23,7 +22,6 @@ import {
   type DomainDnsInstructions,
   type CloudOrganization as SdkOrg,
   type UsageAggregate as SdkUsage,
-  type UsageRecord as SdkUsageRecord,
   type UptimeCheck as SdkUptimeCheck,
   type AlertPolicy as SdkAlertPolicy,
   type InstanceSize as SdkInstanceSize,
@@ -42,9 +40,11 @@ import { formatBytes } from '@sytue/ui';
 import { cloudBaseUrl } from './auth.js';
 import { appT, metricLabel } from '../i18n/index.js';
 import * as seed from './data.js';
-import { marcarProduccionActual } from './despliegues.js';
+import { marcarProduccionActual, TOPE_DESPLIEGUES } from './despliegues.js';
+import { codigoDelCuerpo, httpErrorInfo } from './errores-del-control-plane.js';
 import { formatNumber } from './format.js';
-import { METRICS, SUITE_SEAT_PRICE_EUR, SUITE_PRODUCTS } from './pricing.js';
+import { METRICS, metricUnit, SUITE_SEAT_PRICE_EUR, SUITE_PRODUCTS } from './pricing.js';
+import { FRAMEWORKS } from './types.js';
 import type {
   DbApiInfo,
   DbRows,
@@ -87,14 +87,15 @@ export interface Sourced<T> {
  *  - El backend RESPONDIÓ con error (403, 404, 500…): NO se inventan datos. Las
  *    listas quedan vacías y se adjunta el error para que la UI lo diga; devolver el
  *    ejemplo aquí es lo que convertía un «no tienes permiso» en cinco proyectos
- *    falsos con pinta de reales.
+ *    falsos con pinta de reales. Lo que no es una lista trae su propio `vacio` si el
+ *    ejemplo dice algo que no es verdad.
  *  - No hubo respuesta (fetch rechazado, sin control-plane): modo demostración con
  *    los datos de ejemplo, que es para lo que se diseñó.
  */
-function degrade<T>(err: unknown, demo: T): Sourced<T> {
+function degrade<T>(err: unknown, demo: T, vacio?: T): Sourced<T> {
   const info = httpErrorInfo(err);
   if (info === null) return { live: false, data: demo };
-  return { live: false, data: (Array.isArray(demo) ? [] : demo) as T, error: info };
+  return { live: false, data: vacio ?? ((Array.isArray(demo) ? [] : demo) as T), error: info };
 }
 
 function client(session: SytueSession): CloudClient {
@@ -109,36 +110,12 @@ function http(session: SytueSession): HttpClient {
   });
 }
 
-/**
- * Distingue en una MUTACION un error REAL del control-plane (respondio con un status
- * HTTP de error: quota_exceeded 402, conflict 409, forbidden 403, invalid_state...)
- * de un fallo de "no hay backend" (fetch rechazado / red). Solo el primero debe
- * llegar a la UI como error real; el segundo degrada a modo demostracion (live:false),
- * igual que las CARGAS. Devuelve {status, code} si es un HttpError; null en otro caso.
- * Lo consumen las rutas BFF (/api/*) para devolver el status y codigo reales.
- */
-export function httpErrorInfo(err: unknown): { status: number; code: string } | null {
-  if (!(err instanceof HttpError)) return null;
-  let code = err.statusText || 'backend_error';
-  try {
-    // Envelope canónico Go (platform/pkg/httpx): {"error": {"code","message"}}.
-    // Tolera también la forma plana {"error": "<code>"}.
-    const e = (JSON.parse(err.body ?? '') as { error?: unknown }).error;
-    if (typeof e === 'string' && e) {
-      code = e;
-    } else if (e && typeof e === 'object') {
-      const c = (e as { code?: unknown }).code;
-      if (typeof c === 'string' && c) code = c;
-    }
-  } catch {
-    // Cuerpo no-JSON: se conserva statusText como codigo legible.
-  }
-  return { status: err.status, code };
-}
+// La lectura del código de error vive en un módulo puro, que se prueba sin el BFF;
+// las rutas /api/* la siguen importando de aquí.
+export { httpErrorInfo };
 
 // ---- Mapeos SDK -> modelos de vista ----
 
-const FRAMEWORKS: Framework[] = ['astro', 'next', 'preact', 'static', 'node', 'sveltekit'];
 /**
  * Los tipos que el control-plane emite de verdad (`domain.ServiceKind`) más el
  * `cache` de los datos de demostración.
@@ -162,7 +139,7 @@ const SERVICE_KINDS: ServiceKind[] = [
 ];
 
 function normalizeFramework(value: unknown): Framework {
-  return FRAMEWORKS.includes(value as Framework) ? (value as Framework) : 'static';
+  return FRAMEWORKS.includes(value as Framework) ? (value as Framework) : 'auto';
 }
 
 function normalizeServiceKind(value: unknown): ServiceKind {
@@ -204,6 +181,22 @@ function projectRepo(p: SdkProject): string {
   return raw.replace(/^https?:\/\/(www\.)?[^/]+\//, '').replace(/\.git$/, '');
 }
 
+/**
+ * La dirección del repositorio sin el usuario y la contraseña que alguien metiera en ella
+ * (`https://token@forja/…`): va al HTML de la página, y ahí la lee cualquier miembro.
+ */
+function repoSinCredenciales(raw: string): string {
+  if (!/^https?:/i.test(raw)) return raw; // `git@forja:org/repo` no lleva ningún secreto
+  try {
+    const u = new URL(raw);
+    u.username = '';
+    u.password = '';
+    return u.toString();
+  } catch {
+    return '';
+  }
+}
+
 /** Resuelve el UUID del proyecto a partir del slug del tenant. */
 async function resolveProjectId(session: SytueSession, slug: string): Promise<string | undefined> {
   const projects = await client(session).listProjects();
@@ -223,6 +216,14 @@ export function mapProject(p: SdkProject, services: SdkService[]): Project {
     name: projectName(p),
     framework: normalizeFramework(p.framework),
     repo: projectRepo(p),
+    repoUrl: repoSinCredenciales(p.repo_url ?? legacyString(p, 'repoUrl') ?? ''),
+    build: {
+      framework: p.framework ?? '',
+      rootDir: p.root_dir ?? '',
+      installCommand: p.install_command ?? '',
+      buildCommand: p.build_command ?? '',
+      outputDir: p.output_dir ?? '',
+    },
     productionRef: p.production_ref || 'main',
     region: 'fr-par',
     tenant: p.organization?.replace(/^org\//, '') ?? '',
@@ -242,8 +243,11 @@ export function mapProject(p: SdkProject, services: SdkService[]): Project {
       appPort: p.app_port || 8080,
       healthPath: p.health_path || '/',
       releaseCommand: p.release_command ?? '',
+      autoscaleMaxCount: p.autoscale_max_count ?? 0,
+      autoscaleCpuTarget: p.autoscale_cpu_target ?? 0,
     },
     previewProtected: p.preview_protected === true,
+    githubConnected: p.github_connected === true,
     paused: p.paused === true,
     ...(p.http_rules ? { httpRules: p.http_rules } : {}),
   };
@@ -283,6 +287,7 @@ function mapDeployment(d: SdkDeployment, projectSlug: string): Deployment {
     branch: d.git_ref || (pr ? `pr-${pr}` : 'main'),
     ...(pr ? { pr } : {}),
     commitSha: sha ? sha.slice(0, 7) : '',
+    ...(sha ? { commit: sha } : {}),
     // Vacío es un valor legítimo, no un hueco que rellenar aquí: lo que NO nace
     // de un push (redeploy, rollback, plantilla, BYO) no tiene mensaje, y quien
     // pinta ya tiene el traductor para decirlo. Este mapeador construía
@@ -309,7 +314,8 @@ function mapDeployment(d: SdkDeployment, projectSlug: string): Deployment {
 const SERVICE_STATUS_TO_VIEW: Record<SdkService['status'], ManagedService['status']> = {
   provisioning: 'provisioning',
   ready: 'running',
-  error: 'paused',
+  failed: 'failed',
+  deleting: 'deleting',
 };
 
 function mapService(s: SdkService): ManagedService {
@@ -327,12 +333,18 @@ function mapService(s: SdkService): ManagedService {
   const url = s.config?.url;
   const schedule = s.config?.schedule;
   const image = s.config?.image;
+  const command = s.config?.command;
   const targetUrl = kind === 'cron' ? s.config?.url : undefined;
+  const backupSchedule = s.config?.backup_schedule;
   return {
     ...(s.id ? { id: s.id } : {}),
     kind,
     name: s.name || seedServiceName(kind),
-    status: SERVICE_STATUS_TO_VIEW[s.status] ?? 'provisioning',
+    status:
+      s.status === 'provisioning' && s.last_error
+        ? 'failed'
+        : (SERVICE_STATUS_TO_VIEW[s.status] ?? 'provisioning'),
+    ...(s.last_error ? { problem: s.last_error } : {}),
     ...(createdAt ? { createdAt } : {}),
     ...(appId ? { appId } : {}),
     ...(webUrl ? { webUrl } : {}),
@@ -342,7 +354,10 @@ function mapService(s: SdkService): ManagedService {
     ...(url && kind !== 'cron' ? { url } : {}),
     ...(targetUrl ? { targetUrl } : {}),
     ...(schedule ? { schedule } : {}),
+    ...(backupSchedule ? { backupSchedule } : {}),
+    ...(s.config?.public_rest === 'true' ? { publicRest: true } : {}),
     ...(image ? { image } : {}),
+    ...(command ? { command } : {}),
   };
 }
 
@@ -368,12 +383,13 @@ function mapEnvVar(e: SdkEnvVar): EnvVar {
   // el SDK arrastraba y que nunca llegó con datos vivos.
   const secret = e.is_secret ?? legacyBoolean(e, 'secret') ?? false;
   return {
+    id: e.id ?? '',
     key: e.key,
     preview: e.value ?? (secret ? '••••••••••••' : ''),
     secret,
     scopes: mapEnvScopes(e.scope),
     source: 'manual',
-    updatedAt: new Date().toISOString(),
+    updatedAt: e.updated_at ?? '',
   };
 }
 
@@ -387,9 +403,10 @@ function mapEnvVar(e: SdkEnvVar): EnvVar {
  * que romper la vista.
  */
 function usageTile(locale: Locale, m: seed.UsageSample): UsageMetric {
-  const unit = METRICS[m.metric]?.unit ?? m.unit;
+  const t = appT(locale);
+  const unit = metricUnit(t, m.metric, m.unit);
   return {
-    label: metricLabel(appT(locale), m.metric),
+    label: metricLabel(t, m.metric),
     value: `${formatNumber(locale, m.quantity)}${unit ? ` ${unit}` : ''}`,
     metric: m.metric,
     quantity: m.quantity,
@@ -457,6 +474,23 @@ export async function loadProjects(session: SytueSession): Promise<Sourced<Proje
   }
 }
 
+/** Nombre, slug e id de los proyectos, sin pedir los servicios de cada uno. */
+export interface ProjectRef {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+/** Los proyectos para un desplegable. Sin backend, vacía: un id inventado no vale. */
+export async function loadProjectRefs(session: SytueSession): Promise<ProjectRef[]> {
+  try {
+    const list = await client(session).listProjects();
+    return list.map((p) => ({ id: p.id, slug: slugFromSdk(p), name: projectName(p) }));
+  } catch {
+    return [];
+  }
+}
+
 /** Detalle de un proyecto por slug (+ servicios). Undefined si no existe en live ni seed. */
 export async function loadProject(
   session: SytueSession,
@@ -478,20 +512,28 @@ export async function loadProject(
   }
 }
 
-/** Despliegues de un proyecto (mas recientes primero). */
+/**
+ * Despliegues de un proyecto (mas recientes primero), por páginas: `cursor` es el
+ * `nextCursor` de la anterior, y vacío es la primera.
+ */
 export async function loadDeployments(
   session: SytueSession,
   slug: string,
-): Promise<Sourced<Deployment[]>> {
+  cursor = '',
+): Promise<Sourced<Deployment[]> & { nextCursor: string }> {
   try {
     const cloud = client(session);
     const sdkProjects = await cloud.listProjects();
     const match = sdkProjects.find((p) => slugFromSdk(p) === slug);
     if (!match) throw new Error('not_found_live');
-    const list = await cloud.listDeployments(match.id, { limit: 30 });
-    return { live: true, data: marcarProduccionActual(list.map((d) => mapDeployment(d, slug))) };
+    const page = await cloud.listDeploymentsPage(match.id, { limit: TOPE_DESPLIEGUES, cursor });
+    return {
+      live: true,
+      data: marcarProduccionActual(page.deployments.map((d) => mapDeployment(d, slug))),
+      nextCursor: page.nextCursor,
+    };
   } catch (e) {
-    return degrade(e, seed.deploymentsFor(slug));
+    return { ...degrade(e, seed.deploymentsFor(slug)), nextCursor: '' };
   }
 }
 
@@ -594,28 +636,19 @@ export async function triggerDeploy(
    * Rama/etiqueta y commit concretos. Sin ellos se despliega la rama de producción
    * del proyecto, que es el «volver a desplegar» de siempre. Con ellos es un
    * hotfix: publicar una rama sin tener que cambiar antes la de producción.
+   *
+   * `prNumber` repite la PREVIEW de esa solicitud. Sin él el destino es siempre
+   * producción, así que reintentar una preview sin decir su número la publicaría.
    */
-  ref?: { gitRef?: string; commitSha?: string },
+  ref?: { gitRef?: string; commitSha?: string; prNumber?: number },
 ): Promise<boolean> {
   try {
     const projectId = await resolveProjectId(session, slug);
     if (!projectId) throw new Error('not_found_live');
-    if (ref?.gitRef || ref?.commitSha) {
-      // Por el HttpClient crudo: el método del SDK solo sabe del commit, y el
-      // control-plane llama `target` a lo que el SDK manda como `env`.
-      await http(session).json({
-        method: 'POST',
-        path: `/projects/${encodeURIComponent(projectId)}/deployments`,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          target: 'production',
-          ...(ref.gitRef ? { git_ref: ref.gitRef } : {}),
-          ...(ref.commitSha ? { commit_sha: ref.commitSha } : {}),
-        }),
-      });
-      return true;
-    }
-    await client(session).createDeployment(projectId, { env: 'production' });
+    await client(session).createDeployment(projectId, {
+      target: ref?.prNumber ? 'preview' : 'production',
+      ...ref,
+    });
     return true;
   } catch (err) {
     if (httpErrorInfo(err)) throw err; // error real del control-plane: propágalo a la UI
@@ -884,7 +917,12 @@ export async function loadOrg(session: SytueSession): Promise<Sourced<Organizati
     const org = await client(session).getOrg();
     return { live: true, data: mapOrg(org) };
   } catch (e) {
-    return degrade(e, { name: 'sytue', slug: 'sytue', plan: 'pro', region: 'fr-par' });
+    const tenant = session.user.tenant ?? '';
+    return degrade(
+      e,
+      { name: 'sytue', slug: 'sytue', plan: 'pro', region: 'fr-par' },
+      { name: tenant, slug: tenant, plan: 'free', region: 'fr-par' },
+    );
   }
 }
 
@@ -922,30 +960,17 @@ export interface ServiceBackup {
 }
 
 /**
- * Resuelve el servicio Postgres gestionado de un proyecto (id + nombre) para las
- * acciones de backup/restore, que van por service id. El restore SOLO aplica a
- * kind=postgres. undefined si no hay backend vivo o el proyecto no tiene Postgres.
+ * El servicio de un tipo del que el proyecto tiene como mucho uno, o `undefined` si aún no
+ * lo tiene, que no es un fallo. Si por la API se crearon dos, el que está en marcha.
  */
-export async function loadPostgresService(
+export async function loadService(
   session: SytueSession,
   slug: string,
-): Promise<{ id: string; name: string; backupSchedule: string } | undefined> {
-  try {
-    const projectId = await resolveProjectId(session, slug);
-    if (!projectId) return undefined;
-    const pg = (await client(session).listServices(projectId)).find((s) => s.kind === 'postgres');
-    return pg
-      ? {
-          id: pg.id,
-          name: pg.name || 'Sytue Postgres',
-          // Vacío = el defecto del producto (3:00); la pantalla lo enseña
-          // resuelto para que nadie tenga que adivinar qué significa el hueco.
-          backupSchedule: pg.config?.backup_schedule ?? '',
-        }
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  kind: 'postgres' | 'storage',
+): Promise<Sourced<ManagedService | undefined>> {
+  const { data, ...origen } = await loadServices(session, slug);
+  const suyos = data.filter((s) => s.kind === kind);
+  return { ...origen, data: suyos.find((s) => s.status === 'running') ?? suyos[0] };
 }
 
 /**
@@ -1010,38 +1035,36 @@ export async function loadEnv(session: SytueSession, slug: string): Promise<Sour
 }
 
 /**
- * Crea o actualiza una variable/secreto (PUT upsert en el control-plane).
- * Devuelve false si no hay backend vivo: la mutacion queda en demostracion,
- * misma degradacion que las cargas de este fichero.
+ * Crea o actualiza una variable (PUT upsert en el control-plane) y la devuelve; null si no
+ * hay backend vivo: la mutacion queda en demostracion, como las cargas de este fichero.
+ *
+ * Una variable es su clave Y su ámbito. Al editar (`id`) y cambiar de ámbito se guarda otra,
+ * así que la de antes se quita: si no, la que se acaba de acotar a producción seguiría
+ * llegando a las previews.
  */
 export async function saveEnv(
   session: SytueSession,
   slug: string,
-  input: { key: string; value: string; secret: boolean; scope?: SdkEnvScope },
-): Promise<boolean> {
+  input: { id?: string; key: string; value: string; secret: boolean; scope?: SdkEnvScope },
+): Promise<EnvVar | null> {
   try {
     const cloud = client(session);
     const sdkProjects = await cloud.listProjects();
     const match = sdkProjects.find((p) => slugFromSdk(p) === slug);
     if (!match) throw new Error('not_found_live');
-    await cloud.setEnv(match.id, input);
-    return true;
+    const guardada = await cloud.setEnv(match.id, input);
+    if (input.id && guardada.id !== input.id) await cloud.deleteEnv(input.id);
+    return mapEnvVar(guardada);
   } catch (err) {
     if (httpErrorInfo(err)) throw err; // error real del control-plane: propágalo a la UI
-    return false; // sin backend vivo (fetch rechazado/red): degrada a demostración
+    return null; // sin backend vivo (fetch rechazado/red): degrada a demostración
   }
 }
 
 /** Elimina una variable/secreto del proyecto. false = sin backend vivo (demo). */
-export async function deleteEnv(
-  session: SytueSession,
-  slug: string,
-  key: string,
-): Promise<boolean> {
+export async function deleteEnv(session: SytueSession, id: string): Promise<boolean> {
   try {
-    const projectId = await resolveProjectId(session, slug);
-    if (!projectId) throw new Error('not_found_live');
-    await client(session).deleteEnv(projectId, key);
+    await client(session).deleteEnv(id);
     return true;
   } catch (err) {
     if (httpErrorInfo(err)) throw err; // error real del control-plane: propágalo a la UI
@@ -1067,6 +1090,8 @@ export async function loadDomains(session: SytueSession, slug: string): Promise<
 /** Registros DNS que hay que crear en la zona del cliente, más el id del dominio. */
 export interface AddedDomain {
   id?: string;
+  /** El nombre tal como lo ha guardado el control-plane. */
+  host?: string;
   cname?: string;
   txtRecord?: string;
   txtValue?: string;
@@ -1089,7 +1114,11 @@ export async function addDomain(
     const projectId = await resolveProjectId(session, slug);
     if (!projectId) throw new Error('not_found_live');
     const res = await client(session).addDomain(projectId, hostname);
-    return { live: true, domain: mapDns(res.domain?.id, res.dns) };
+    const host = res.domain?.hostname;
+    return {
+      live: true,
+      domain: { ...(host ? { host } : {}), ...mapDns(res.domain?.id, res.dns) },
+    };
   } catch (err) {
     if (httpErrorInfo(err)) throw err; // error real del control-plane: propágalo a la UI
     return { live: false, domain: {} }; // sin backend vivo: degrada a demostración
@@ -1383,6 +1412,53 @@ export async function unprotectPreviews(session: SytueSession, slug: string): Pr
   }
 }
 
+/** Empieza a conectar el repositorio con GitHub: a dónde mandar a la persona. */
+export async function startGitHub(
+  session: SytueSession,
+  slug: string,
+): Promise<string | undefined> {
+  try {
+    const projectId = await resolveProjectId(session, slug);
+    if (!projectId) throw new Error('not_found_live');
+    const res = await http(session).postJson<{ authorize_url?: string }>(
+      `/projects/${encodeURIComponent(projectId)}/github:install`,
+      {},
+    );
+    return res.authorize_url;
+  } catch (err) {
+    if (httpErrorInfo(err)) throw err;
+    return undefined;
+  }
+}
+
+/** Cómo acaba una vuelta de GitHub; `install` = falta instalar la aplicación allí. */
+export type VueltaDeGitHub =
+  'connected' | 'install' | 'pending' | 'denied' | 'unreachable' | 'failed';
+
+/** Lleva al control-plane lo que GitHub le dio al navegador. Sin él, lanza. */
+export function finishGitHub(
+  session: SytueSession,
+  vuelta: { state: string; code: string; setup_action: string },
+): Promise<{ status: VueltaDeGitHub; project: string; install_url?: string }> {
+  return http(session).postJson('/github/callback', vuelta);
+}
+
+/** Deja de leer el repositorio con GitHub. false = sin backend vivo. */
+export async function disconnectGitHub(session: SytueSession, slug: string): Promise<boolean> {
+  try {
+    const projectId = await resolveProjectId(session, slug);
+    if (!projectId) throw new Error('not_found_live');
+    await http(session).request({
+      method: 'DELETE',
+      path: `/projects/${encodeURIComponent(projectId)}/github`,
+    });
+    return true;
+  } catch (err) {
+    if (httpErrorInfo(err)) throw err;
+    return false;
+  }
+}
+
 /** Uso de la organización frente a los límites de su plan. */
 export interface QuotaReport {
   plan: string;
@@ -1484,6 +1560,8 @@ export async function loadProjectMetrics(
 export interface PushDeployInfo {
   webhookUrl?: string;
   webhookSecret?: string;
+  /** Esta instalación puede conectar repositorios de GitHub. */
+  githubAvailable?: boolean;
 }
 
 /**
@@ -1511,6 +1589,7 @@ export async function loadPushDeploy(
       data: {
         ...(p.webhook_url ? { webhookUrl: p.webhook_url } : {}),
         ...(p.webhook_secret ? { webhookSecret: p.webhook_secret } : {}),
+        ...(p.github_available ? { githubAvailable: true } : {}),
       },
     };
   } catch (e) {
@@ -1783,23 +1862,9 @@ const DEMO_SIZES: SdkInstanceSize[] = [
 export async function updateProjectRuntime(
   session: SytueSession,
   slug: string,
-  patch: {
-    instance_size?: string;
-    instance_count?: number;
-    app_port?: number;
-    health_path?: string;
-    // Repositorio y rama: la fuente del código. Se editan por el MISMO camino
-    // que la escala —`PATCH /projects/{id}`— porque son el mismo recurso; un
-    // verbo aparte solo duplicaría la validación y la auditoría.
-    repo_url?: string;
-    production_ref?: string;
-    release_command?: string;
-    paused?: boolean;
-    http_rules?: {
-      redirects?: Array<{ from: string; to: string; status?: number }>;
-      headers?: Record<string, string>;
-    };
-  },
+  // La forma es la del SDK y no una copia: escala, fuente del código, compilación y
+  // nombre son el mismo recurso y se editan por el mismo `PATCH /projects/{id}`.
+  patch: Parameters<CloudClient['updateProject']>[1],
 ): Promise<boolean> {
   try {
     const projectId = await resolveProjectId(session, slug);
@@ -1899,6 +1964,15 @@ export async function startScaffold(
 ): Promise<string | undefined> {
   const res = await http(session).postJson<{ authorize_url?: string }>('/projects:scaffold', body);
   return res.authorize_url;
+}
+
+/** Termina el alta con lo que Sytue Git le dio al navegador. Devuelve el proyecto creado. */
+export async function finishScaffold(
+  session: SytueSession,
+  vuelta: { state: string; code: string },
+): Promise<string> {
+  const res = await http(session).postJson<{ project: string }>('/forge/callback', vuelta);
+  return res.project;
 }
 
 /**
@@ -2033,6 +2107,21 @@ export async function createAlertPolicy(
   }
 }
 
+/** Pausa, reanuda o edita una alerta. Solo viaja lo que cambia. */
+export async function updateAlertPolicy(
+  session: SytueSession,
+  id: string,
+  patch: { event?: AlertEvent; channel_url?: string; enabled?: boolean },
+): Promise<{ live: boolean; policy: AlertPolicy | null }> {
+  try {
+    const updated = await client(session).updateAlertPolicy(id, patch);
+    return { live: true, policy: mapAlertPolicy(updated) };
+  } catch (err) {
+    if (httpErrorInfo(err)) throw err; // error real del control-plane: propágalo a la UI
+    return { live: false, policy: null }; // sin backend vivo: degrada a demostración
+  }
+}
+
 /** Elimina una política de alerta por ID. false = modo demostración. */
 export async function deleteAlertPolicy(session: SytueSession, id: string): Promise<boolean> {
   try {
@@ -2047,9 +2136,14 @@ export async function deleteAlertPolicy(session: SytueSession, id: string): Prom
 export interface StorageView {
   bucket: string;
   endpoint: string;
-  accessKey: string;
   region: string;
+  /**
+   * Lo que hay EN ESTE NIVEL. El control-plane lista con separador, así que una
+   * carpeta llega como una clave acabada en `/` y sin tamaño.
+   */
   objects: Array<{ key: string; size: string; modified: string }>;
+  /** Hay más objetos de los que devuelve el control-plane de una vez (1000). */
+  truncated?: boolean;
 }
 
 /** Storage gestionado del proyecto. */
@@ -2057,19 +2151,21 @@ export async function loadStorage(
   session: SytueSession,
   locale: Locale,
   slug: string,
+  /** Carpeta que se abre, acabada en `/`. Vacía = la raíz del bucket. */
+  prefix = '',
 ): Promise<Sourced<StorageView>> {
   try {
     const projectId = await resolveProjectId(session, slug);
     if (!projectId) throw new Error('not_found_live');
-    const res = await client(session).listStorageObjects(projectId);
+    const res = await client(session).listStorageObjects(projectId, prefix || undefined);
     return {
       live: true,
       data: {
         bucket: res.storage.bucket,
         endpoint: res.storage.endpoint,
-        accessKey: res.storage.access_key,
         region: res.storage.region,
-        objects: res.objects.map((o) => ({
+        truncated: res.truncated ?? false,
+        objects: (res.objects ?? []).map((o) => ({
           key: o.key,
           size: formatBytes(locale, o.size),
           // La fecha va POR LOCALE: clavada en es-ES, quien navega en alemán veía
@@ -2078,17 +2174,17 @@ export async function loadStorage(
         })),
       },
     };
-  } catch {
-    return {
-      live: false,
-      data: {
+  } catch (e) {
+    return degrade(
+      e,
+      {
         bucket: `${slug}-assets`,
         endpoint: 'https://s3.fr-par.sytue.eu',
-        accessKey: 'SCW••••',
         region: 'fr-par',
         objects: [],
       },
-    };
+      { bucket: '', endpoint: '', region: 'fr-par', objects: [] },
+    );
   }
 }
 
@@ -2182,7 +2278,10 @@ export async function loadDbTables(
     const list = await http(session).json<DbTable[]>({
       path: `/projects/${encodeURIComponent(slug)}/db/tables`,
     });
-    return { live: true, data: Array.isArray(list) && list.length > 0 ? list : seed.dbTables };
+    // Una base recién creada no tiene tablas, y eso es un dato, no una avería:
+    // enseñar aquí las de demostración con `live: true` era atribuirle a quien
+    // pregunta unas tablas que no existen.
+    return { live: true, data: Array.isArray(list) ? list : [] };
   } catch (e) {
     return degrade(e, seed.dbTables);
   }
@@ -2204,7 +2303,7 @@ export async function loadDbRows(
     if (!rows || !Array.isArray(rows.columns)) throw new Error('bad_shape');
     return { live: true, data: rows };
   } catch (e) {
-    return degrade(e, seed.tableRows(schema, name));
+    return degrade(e, seed.tableRows(schema, name), { columns: [], rows: [], totalRows: 0 });
   }
 }
 
@@ -2220,7 +2319,10 @@ export async function loadDbApiInfo(
     if (!info || typeof info.restUrl !== 'string') throw new Error('bad_shape');
     return { live: true, data: info };
   } catch (e) {
-    return degrade(e, seed.dbApiInfo);
+    return degrade(e, seed.dbApiInfo, {
+      restUrl: '',
+      connectionString: '',
+    });
   }
 }
 
@@ -2234,18 +2336,49 @@ export async function runSql(
   slug: string,
   sql: string,
   locale: Locale,
-): Promise<SqlResult> {
+): Promise<SqlResult & { live: boolean }> {
+  let res: SqlResult;
   try {
-    const res = await http(session).json<SqlResult>({
+    res = await http(session).json<SqlResult>({
       method: 'POST',
       path: `/projects/${encodeURIComponent(slug)}/db/query`,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sql }),
     });
-    if (!res || !Array.isArray(res.columns)) throw new Error('bad_shape');
-    return res;
-  } catch {
-    return seed.runDemoSql(sql, appT(locale));
+  } catch (err) {
+    // Un 403 o un 500 se cuentan tal cual. Antes caían al resultado de demostración,
+    // así que quien no tenía permiso leía —y ahora podría descargar— filas inventadas.
+    if (httpErrorInfo(err)) throw err;
+    return { ...seed.runDemoSql(sql, appT(locale)), live: false };
+  }
+  // Sin filas, Go manda `null` donde el panel espera una lista.
+  return { ...res, columns: res.columns ?? [], rows: res.rows ?? [], live: true };
+}
+
+/**
+ * Plan de ejecución de una consulta, SIN ejecutarla: el control-plane decide qué se
+ * puede explicar (una sola sentencia, sin ANALYZE, en una transacción de solo lectura
+ * que se deshace).
+ *
+ * `undefined` = sin backend. No hay plan de demostración: un plan inventado llevaría a
+ * crear índices que no hacen falta.
+ */
+export async function explainSql(
+  session: SytueSession,
+  slug: string,
+  sql: string,
+): Promise<SqlResult | undefined> {
+  try {
+    const res = await http(session).json<SqlResult>({
+      method: 'POST',
+      path: `/projects/${encodeURIComponent(slug)}/db/explain`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sql }),
+    });
+    return { ...res, columns: res.columns ?? [], rows: res.rows ?? [] };
+  } catch (err) {
+    if (httpErrorInfo(err)) throw err;
+    return undefined;
   }
 }
 
@@ -2297,12 +2430,12 @@ export interface ProjectUsage {
 }
 
 /**
- * Consumo del periodo repartido POR PROYECTO (control-plane GET /usage/detail).
+ * Consumo del periodo repartido POR PROYECTO (control-plane `GET /usage?group_by=project`).
  *
  * El agregado por métrica dice cuánto se ha gastado; este dice quién lo gasta, que es
- * la pregunta que se hace de verdad cuando la factura sube. Los registros llegan sin
- * agregar y se suman aquí: el control-plane no agrupa por proyecto y hacerlo en el
- * cliente evita una ruta nueva para lo mismo.
+ * la pregunta que se hace de verdad cuando la factura sube. Lo reparte el control-plane, con
+ * todo lo medido: sumarlo aquí a partir de los registros paraba en mil, y con una medición
+ * cada cuarto de hora eso son tres días y medio de un proyecto.
  *
  * El consumo SIN proyecto (el de la propia organización) no se descarta: se agrupa
  * aparte. Esconderlo haría que las partes no sumaran el total y quien compare con la
@@ -2316,21 +2449,11 @@ export async function loadUsageByProject(
   try {
     // Misma ventana que loadUsage: si las partes cubrieran un mes rodante y el
     // total el mes natural, el reparto por proyecto no sumaría el total.
-    const records: SdkUsageRecord[] = await client(session).getUsageDetail({
-      from: monthStartISO(),
-    });
-    type Suma = Map<string, { total: number; unit: string }>;
-    const porProyecto = new Map<string, Suma>();
-    for (const r of records) {
-      const key = r.project_id ?? '';
-      const metricas: Suma =
-        porProyecto.get(key) ?? new Map<string, { total: number; unit: string }>();
-      const previo = metricas.get(r.metric);
-      metricas.set(r.metric, {
-        total: (previo?.total ?? 0) + (Number(r.quantity) || 0),
-        unit: r.unit || (previo?.unit ?? ''),
-      });
-      porProyecto.set(key, metricas);
+    const usage = await client(session).getUsage({ from: monthStartISO(), groupBy: 'project' });
+    const porProyecto = new Map<string, typeof usage>();
+    for (const u of usage) {
+      const key = u.project_id ?? '';
+      porProyecto.set(key, [...(porProyecto.get(key) ?? []), u]);
     }
     const nombre = new Map(projects.flatMap((p) => (p.id ? [[p.id, p] as const] : [])));
     const out: ProjectUsage[] = [...porProyecto].map(([id, metricas]) => {
@@ -2341,7 +2464,7 @@ export async function loadUsageByProject(
         // omitir la línea, que descuadraría el total.
         name: p?.name ?? (id === '' ? sinProyecto : id),
         slug: p?.slug ?? '',
-        metrics: [...metricas].map(([metric, v]) => ({ metric, total: v.total, unit: v.unit })),
+        metrics: metricas.map(({ metric, total, unit }) => ({ metric, total, unit })),
       };
     });
     return { live: true, data: out };
@@ -2415,6 +2538,8 @@ export interface InvoiceLine {
 }
 
 export interface Invoice extends InvoiceSummary {
+  /** Suma del consumo que excede lo incluido. El total le añade la cuota del plan. */
+  subtotalEur?: number;
   lines: InvoiceLine[];
 }
 
@@ -2454,16 +2579,21 @@ const FALLBACK_PRICING: BillingPricing = {
 /** Cuenta de facturación del tenant. Sin backend vivo: cuenta en cero (no inventa gasto). */
 export async function loadBillingAccount(session: SytueSession): Promise<Sourced<BillingAccount>> {
   try {
-    const r = await http(session).json<{
+    interface Cuenta {
       plan?: string;
       spend_limit_eur?: number | null;
-      current_spend_eur?: number;
-    }>({ path: '/billing/account' });
+    }
+    const r = await http(session).json<
+      Cuenta & { account?: Cuenta | null; current_spend_eur?: number }
+    >({ path: '/billing/account' });
+    // El plan y el tope vienen DENTRO de `account`. Se leían en plano, así que todo el
+    // mundo salía en el plan gratuito y sin tope de gasto, con el tope puesto.
+    const cuenta = r.account ?? r;
     return {
       live: true,
       data: {
-        plan: r.plan ?? 'free',
-        spendLimitEur: typeof r.spend_limit_eur === 'number' ? r.spend_limit_eur : null,
+        plan: cuenta.plan ?? 'free',
+        spendLimitEur: typeof cuenta.spend_limit_eur === 'number' ? cuenta.spend_limit_eur : null,
         currentSpendEur: r.current_spend_eur ?? 0,
       },
     };
@@ -2546,6 +2676,7 @@ export async function loadInvoice(session: SytueSession, id: string): Promise<In
       period_from: string;
       period_to: string;
       status: string;
+      subtotal_eur?: number;
       total_eur: number;
       lines?: Array<{
         metric: string;
@@ -2556,6 +2687,7 @@ export async function loadInvoice(session: SytueSession, id: string): Promise<In
     }>({ path: `/billing/invoices/${encodeURIComponent(id)}` });
     return {
       ...mapInvoiceSummary(r),
+      ...(typeof r.subtotal_eur === 'number' ? { subtotalEur: r.subtotal_eur } : {}),
       lines: (r.lines ?? []).map((l) => ({
         metric: l.metric,
         quantity: l.quantity,
@@ -2590,7 +2722,7 @@ function mapInvoiceSummary(r: {
  */
 export async function setSpendLimit(
   session: SytueSession,
-  spendLimitEur: number,
+  spendLimitEur: number | null,
 ): Promise<boolean> {
   try {
     await http(session).json<unknown>({
@@ -2737,21 +2869,6 @@ function apiUrl(path: string): string {
   return `${cloudBaseUrl().replace(/\/$/, '')}/api/v1${path}`;
 }
 
-/** Código de error del envelope canónico Go de un cuerpo ya leído como texto. */
-function codeFromBody(text: string, fallback: string): string {
-  try {
-    const e = (JSON.parse(text) as { error?: unknown }).error;
-    if (typeof e === 'string' && e) return e;
-    if (e && typeof e === 'object') {
-      const c = (e as { code?: unknown }).code;
-      if (typeof c === 'string' && c) return c;
-    }
-  } catch {
-    // Cuerpo no-JSON: se queda el fallback legible.
-  }
-  return fallback;
-}
-
 /** Fallo con causa REAL (status del control-plane) o «no hay backend» (503). */
 type StreamFailure = { ok: false; status: number; code: string };
 
@@ -2795,7 +2912,7 @@ export async function openRuntimeLogStream(
       return {
         ok: false,
         status: res.status,
-        code: codeFromBody(await res.text().catch(() => ''), res.statusText || 'backend_error'),
+        code: codigoDelCuerpo(await res.text().catch(() => ''), res.statusText || 'backend_error'),
       };
     }
     return { ok: true, body: res.body };
@@ -2850,13 +2967,16 @@ export async function streamEnvExport(
 export async function streamLogExport(
   session: SytueSession,
   slug: string,
-  q?: string,
+  filtro: { q?: string | undefined; since?: string; until?: string } = {},
 ): Promise<Response | undefined> {
   try {
     const projectId = await resolveProjectId(session, slug);
     if (!projectId) return undefined;
     const params = new URLSearchParams({ format: 'txt' });
-    if (q) params.set('q', q);
+    for (const k of ['q', 'since', 'until'] as const) {
+      const v = filtro[k];
+      if (v) params.set(k, v);
+    }
     const res = await fetch(
       apiUrl(`/projects/${encodeURIComponent(projectId)}/logs?${params.toString()}`),
       { headers: { authorization: `Bearer ${session.tokens.accessToken}` } },
@@ -3011,7 +3131,7 @@ async function probeExecFailure(url: string, token: string): Promise<StreamFailu
     return {
       ok: false,
       status: res.status,
-      code: codeFromBody(await res.text().catch(() => ''), res.statusText || 'backend_error'),
+      code: codigoDelCuerpo(await res.text().catch(() => ''), res.statusText || 'backend_error'),
     };
   } catch {
     return { ok: false, status: 503, code: 'no_backend' };

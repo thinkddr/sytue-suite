@@ -101,7 +101,7 @@ export const en = {
   'denied.title': 'You do not have permission',
   'demo.denied':
     'You do not have permission to view this data. Ask an administrator of your organisation for access.',
-  'demo.loadError': 'Could not load the data ({error}). Try again in a few seconds.',
+  'demo.loadError': 'Could not load the data. {error}',
   'demo.banner':
     'Demo mode — this data is sample data. Changes are not persisted until the control plane is connected.',
 
@@ -135,7 +135,9 @@ export const en = {
   'metric.compute_gb_hours.label': 'App compute',
   'metric.compute_gb_hours.hint': 'Your apps’ memory times the hours they are running.',
   'metric.storage_gb.label': 'Storage',
-  'metric.storage_gb.hint': 'Space taken up by your projects’ files.',
+  'metric.storage_gb.hint':
+    'Space taken up by your projects’ files. 10 GB kept all month is 10 GB·month.',
+  'metric.storage_gb.unit': 'GB·month',
   'pricing.included': 'Includes {parts}; usage beyond that is billed per unit.',
   'pricing.includedPart': '{quantity} {unit} of {label}',
 
@@ -159,7 +161,6 @@ export const en = {
   'service.managed.app': 'Open-source app',
   'service.status.running': 'running',
   'service.status.provisioning': 'provisioning',
-  'service.status.paused': 'paused',
 
   // ---- Lista de proyectos ----
   'projects.subtitle': 'Connect a repository and deploy in seconds. 100% EU sovereignty.',
@@ -231,9 +232,6 @@ export const en = {
   'projects.hook.ready': 'Your project is created',
   'projects.hook.ready.desc':
     'It will deploy on its own with every push once you tell your Git provider where to send them.',
-  'projects.hook.once': 'Copy the secret now: we cannot show it again',
-  'projects.hook.once.desc':
-    'It is what proves a push really comes from your repository. We store it encrypted and it is never displayed a second time. If you lose it, you can generate a new one from the project settings.',
   'projects.hook.url': 'Address to notify',
   'projects.hook.secret': 'Signing secret',
   'projects.hook.next': 'What to do now',
@@ -279,8 +277,6 @@ export const en = {
   'duration.minutesSeconds': '{minutes} min {seconds} s',
 
   // ---- Despliegues ----
-  'deployments.subtitle':
-    'Every push to {project} creates a preview; publish or roll back in one click.',
   'deployments.redeploy': 'Redeploy',
   'deployments.tab.all': 'All ({count})',
   'deployments.tab.production': 'Production ({count})',
@@ -369,7 +365,7 @@ export const en = {
 
   // ---- Variables y secretos ----
   'env.subtitle':
-    'They are injected into deployments; secrets are encrypted in Secret Manager and never touch the repository.',
+    'They are injected into deployments; secrets are encrypted and never touch the repository.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -429,9 +425,8 @@ export const en = {
   // ---- Sytue DB Studio ----
   'db.provision.title': 'This project has no database yet',
   'db.provision.desc':
-    'We create a managed Postgres 16 with automatic backups and a REST API. It stays in the EU and connects to your app on its own.',
+    'We create a managed Postgres 18 with automatic backups and a REST API. It stays in the EU and connects to your app on its own.',
   'db.provision.cta': 'Create the database',
-  'db.provision.started': 'Creating the database…',
   'db.provision.fail': 'Could not create the database',
   'db.backup.download': 'Download',
   'db.backup.download.aria': 'Download the backup {backup}',
@@ -448,13 +443,10 @@ export const en = {
   'db.backup.schedule.fail': 'The schedule could not be saved',
   'db.drop.title': 'Delete this database',
   'db.drop.desc': 'The volume goes with it: tables, rows and backups already taken.',
-  'db.drop.action': 'Delete database',
   'db.drop.fail': 'The database could not be deleted',
-  'db.drop.confirm.title': 'Delete the database?',
   'db.drop.confirm.body':
     'Everything inside is lost, and any app pointing at it stops working right away. Restoring a backup will not be possible either.',
-  'db.drop.confirm.action': 'Delete for good',
-  'db.subtitle': 'Managed Postgres 16 with an automatic REST API — data, SQL and credentials.',
+  'db.subtitle': 'Managed Postgres 18 with an automatic REST API — data, SQL and credentials.',
   'db.tab.tables': 'Tables',
   'db.tab.sql': 'SQL editor',
   'db.tab.api': 'API and credentials',
@@ -510,15 +502,11 @@ export const en = {
   'db.api.desc':
     'Every exposed table generates REST endpoints automatically. The credentials are injected into the project’s deployments with no extra setup.',
   'db.api.restUrl': 'REST endpoint URL',
-  'db.api.anonKey': 'anon key (public)',
-  'db.api.serviceKey': 'service key (server-side)',
   'db.api.reveal': 'Reveal',
   'db.api.reveal.fail': 'Could not get the connection string.',
   'db.api.reveal.forbidden': 'Only owners and admins can see the password.',
   'db.api.connectionString': 'Connection string',
   'db.api.examples': 'Usage examples',
-  'db.api.secretsNote':
-    'The real keys live in Environment variables (Scaleway Secret Manager). They are never stored in the repository.',
 
   // Restaurar desde un backup
   'db.restore.action': 'Restore',
@@ -544,7 +532,6 @@ export const en = {
   'storage.access': 'S3-compatible access',
   'storage.injected': 'injected into the project',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Access key',
   'storage.empty.title': 'Empty bucket',
   'storage.empty.desc':
     'No objects yet. Upload them with the S3-compatible API using the endpoint and access key above.',
@@ -554,14 +541,11 @@ export const en = {
   'storage.caption': 'Bucket objects',
   'storage.col.actions': 'Actions',
   'storage.justNow': 'just now',
-  'storage.upload.title': 'Upload a file',
   'storage.upload.prefix': 'Folder (optional)',
   'storage.upload.file': 'File',
   'storage.upload.limit':
     'Up to 25 MB per file from here. Bigger ones: use the S3 credentials above.',
   'storage.upload.done': '{key} uploaded',
-  'storage.upload.fail': 'The file could not be uploaded',
-  'storage.upload.tooLarge': 'That file is over 25 MB. Upload it with the S3 credentials above.',
   'storage.download': 'Download',
   'storage.download.aria': 'Download {key}',
   'storage.download.fail': 'The download link could not be created',
@@ -596,7 +580,6 @@ export const en = {
   'functions.field.image.hint': 'One of the images your project has already built.',
   'functions.field.command': 'Start command',
   'functions.field.command.hint': 'Optional: only if the image does not start it on its own.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Nothing built yet',
   'functions.noImages.desc':
     'A function runs code that has already been built. Deploy this project once and its image will show up here.',
@@ -633,7 +616,6 @@ export const en = {
   'tasks.job.created': 'Job {name} started',
   'tasks.job.created.desc': 'It runs once and then stops on its own.',
   'tasks.run.action': 'Run now',
-  'tasks.run.aria': 'Run {name} now',
   'tasks.run.done': '{name} started',
   'tasks.run.done.desc':
     'It runs with the same image and command as its scheduled run. Check “Logs” for the output.',
@@ -684,8 +666,6 @@ export const en = {
   'tasks.confirm.body': '{name} stops running from now on. Nothing already run is undone.',
 
   // ---- Copiar un valor ----
-  'copy.manage': 'Manage',
-  'copy.manageLabel': 'Manage {label} in Environment variables',
   'copy.copy': 'Copy',
 
   // ---- Facturación ----
@@ -1230,7 +1210,6 @@ export const en = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Where your app listens. We also pass it in the PORT variable, so if you honour it there is nothing to change.',
-  'runtime.port.use': 'Use the typical {framework} port ({port})',
   'runtime.healthPath': 'Health path',
   'runtime.healthPath.help':
     'Readiness and liveness probe it. It has to answer 2xx without authentication.',
@@ -1666,4 +1645,236 @@ export const en = {
   'projects.sort.recent': 'Newest first',
   'projects.sort.name': 'Name (A–Z)',
   'projects.sort.paused': 'Paused first ({count})',
+  'analytics.compare': 'Compared with the previous {days} days.',
+  'analytics.compare.none': 'No comparison: there are not {days} earlier days measured yet.',
+  'build.error.dir': 'A relative path, with no leading “/” and no “..”.',
+  'build.title': 'Build settings',
+  'db.explain': 'Explain',
+  'db.explain.invalid':
+    'Only one statement can be explained: SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES or WITH.',
+  'db.explain.note': 'This is the database’s estimate: the query was not run.',
+  'db.explain.title': 'Execution plan',
+  'db.explain.unavailable': 'The execution plan is not available right now.',
+  'db.saved.clear': 'Clear all',
+  'db.saved.clear.confirm': 'Yes, delete the history and saved queries',
+  'db.saved.empty': 'No queries yet.',
+  'db.saved.fail': 'It cannot be saved: it is too long, or there are already 50 saved.',
+  'db.saved.list': 'Saved',
+  'db.saved.name': 'Save the one in the editor as',
+  'db.saved.privacy':
+    'They are kept only in this browser and deleted when you sign out. A query may contain personal data; results are never saved.',
+  'db.saved.recent': 'Recently run',
+  'db.saved.secret': 'Not saved: it seems to contain a password or a connection string.',
+  'db.saved.title': 'My queries',
+  'db.sql.download.note': 'Download the rows shown:',
+  'db.types.copied': 'Types copied',
+  'db.types.desc':
+    'The current tables and columns, so your editor knows them. Copy them again when the schema changes.',
+  'db.types.title': 'TypeScript types',
+  'deployments.changes.in': 'Commits it brings that the other one did not have: {count}',
+  'deployments.changes.none': 'There are no different commits between the two.',
+  'deployments.changes.note':
+    'These are the commits that were sent to deploy, not every commit in the repository.',
+  'deployments.changes.out':
+    'An earlier version was restored. Commits that are no longer live: {count}',
+  'deployments.changes.repo': 'See the full comparison in the repository',
+  'deployments.changes.title': 'What changed in production',
+  'deployments.changes.with': 'Compare with',
+  'deployments.finished.error': '{sha} failed',
+  'deployments.finished.ok': '{sha} is ready',
+  'deployments.live': 'This list updates by itself while something is still building.',
+  'deployments.live.fail': 'The list could not be updated. It will be tried again.',
+  'deployments.notify.denied': 'The browser is blocking notifications from this page.',
+  'deployments.notify.on': 'Notify me when it finishes',
+  'deployments.notify.waiting':
+    'We will notify you when it finishes, as long as this tab stays visible.',
+  'deployments.retry.aria': 'Retry the deployment of {sha}',
+  'env.compare.add': 'Add {key}',
+  'env.compare.missing': 'Missing from this project: {count}',
+  'env.compare.none': 'None are missing.',
+  'env.compare.paste': 'A pasted .env.example',
+  'env.compare.paste.help': 'Only the names are read, and they never leave this browser.',
+  'env.compare.project': 'Compare with',
+  'env.compare.title': 'Which variables are missing',
+  'invoice.planFee': 'Plan fee',
+  'invoice.print': 'Print',
+  'invoice.print.note':
+    'Usage detail for the period. It carries no tax details and does not replace the invoice.',
+  'invoice.ref': 'Reference',
+  'invoice.status.issued': 'Issued',
+  'logs.older': 'Load earlier lines',
+  'logs.range.invalid': 'The end must be later than the start.',
+  'monitoring.alerts.edit.note':
+    'This affects the whole organisation. If you enter a new email address, we will send it a link to confirm.',
+  'name.help': 'This only changes the name people see. The address stays {slug}.',
+  'name.title': 'Project name',
+  'rules.paste': 'Paste a _redirects file',
+  'rules.paste.add': 'Add to the form ({count})',
+  'rules.paste.bad.code': 'status code not supported (301, 302, 307 or 308)',
+  'rules.paste.bad.format': 'it is not in the form “source target code”',
+  'rules.paste.bad.limit': 'there are already {max} rules, the maximum',
+  'rules.paste.bad.repeated': 'there is already a rule with that source',
+  'rules.paste.bad.wildcard':
+    'here “*” always keeps the rest of the path: the target must end in :splat',
+  'rules.paste.help':
+    'One rule per line. The ones you already have are not changed, and nothing applies until you save.',
+  'rules.paste.preview': 'These will be added',
+  'rules.paste.skipped': 'These lines are not added',
+  'rules.security': 'Security headers',
+  'rules.security.help':
+    'Adds HSTS, nosniff, X-Frame-Options and Referrer-Policy if they are missing. Review them and save.',
+  'runtime.autoscale': 'Autoscaling',
+  'runtime.autoscale.cost':
+    'Maximum cost at list price, with the ceiling ({count}) running all month: {cost}, excluding VAT.',
+  'runtime.autoscale.cpu': 'CPU target (%)',
+  'runtime.autoscale.cpu.help': 'Above this average usage, instances are added. Empty = {cpu}.',
+  'runtime.autoscale.error.cpu': 'Between {min} and {max}.',
+  'runtime.autoscale.error.max': 'It cannot be lower than the number of instances ({count}).',
+  'runtime.autoscale.max': 'Maximum instances',
+  'runtime.autoscale.max.help':
+    'How far it can grow by itself. Empty = automatic, five times the instances.',
+  'storage.folder.empty': 'This folder is empty',
+  'storage.open': 'Open {name}',
+  'storage.path': 'Folders',
+  'storage.replace.action': 'Replace',
+  'storage.replace.body':
+    'These already exist here and will be replaced: {names}. The bucket keeps no versions.',
+  'storage.search': 'Search in this folder',
+  'storage.search.empty': 'Nothing matches in this folder.',
+  'storage.upload.doneMany': 'Files uploaded: {count}',
+  'storage.upload.empty': 'It is empty, or it is a folder.',
+  'storage.upload.failed': 'Not uploaded',
+  'storage.upload.many': 'Upload files (choose them or drag them here)',
+  'storage.upload.progress': 'Uploading: {done} of {total}',
+  'tokens.expired': 'expired on {date}',
+  'tokens.expires': 'expires on {date}',
+  'tokens.expiry.never': 'does not expire',
+  'tokens.field.expiry': 'Expiry',
+  'tokens.field.project.help': 'With one chosen, the token cannot touch any other.',
+  'tokens.onlyProject': 'only {project}',
+  'usage.csv.unit': 'Unit',
+  'usage.forecast': 'Month-end forecast',
+  'usage.forecast.line': '{amount} {unit} expected · {included} included',
+  'usage.forecast.noLimit': 'No spending limit: set one in Billing',
+  'usage.forecast.note':
+    'Estimate excluding VAT, at this month’s pace (full days: {days} of {total}). It counts the plan fee and what the plan includes.',
+  'usage.forecast.over': 'It would exceed the {limit} limit',
+  'usage.forecast.soon': 'There is not enough data yet to forecast the month.',
+  'usage.forecast.within': 'Within the {limit} limit',
+  'service.status.failed': 'having problems',
+  'service.status.deleting': 'deleting',
+  'storage.truncated': 'There are more than {count}: type how the name starts to find the rest.',
+  'db.sql.truncated': 'There are more rows: only the first ones are shown.',
+  'db.sql.timedOut': 'The query took too long and was stopped.',
+  'error.invalid_state':
+    'That cannot be done in its current state. Reload the page to see what changed.',
+  'error.domain_taken': 'That domain is already in use by another project.',
+  'error.public_rest_taken':
+    'This project already publishes another database at the same address. Stop publishing that one first.',
+  'error.deploy_frozen': 'Production is frozen. Unfreeze it in “Deployments”.',
+  'env.scopeField.help.allSecret':
+    'A secret for everything only reaches production. For previews to have it, add another one with the same key just for them.',
+  'person.apiToken': 'API token',
+  'audit.action.deploy.create': 'Deployed',
+  'audit.action.deploy.rollback': 'Rolled back to an earlier version',
+  'audit.action.env.set': 'Saved a variable',
+  'audit.action.env.delete': 'Deleted a variable',
+  'audit.action.env.export': 'Downloaded every variable',
+  'audit.action.exec.open': 'Opened a terminal in the app',
+  'audit.action.db.query': 'Ran an SQL query',
+  'audit.action.db.credentials.reveal': 'Viewed the database password',
+  'audit.action.service.provision': 'Created a service',
+  'audit.action.service.delete': 'Deleted a service and its data',
+  'audit.action.storage.delete': 'Deleted a file',
+  'audit.action.project.update': 'Changed a project’s settings',
+  'audit.action.domain.add': 'Added a domain',
+  'audit.action.member.invite': 'Sent an invitation',
+  'audit.action.deploy.freeze': 'Froze production',
+  'storage.provision.title': 'This project has no storage yet',
+  'storage.provision.desc':
+    'We create an S3-compatible bucket for your app’s files. It stays in the EU and connects to the app on its own.',
+  'storage.provision.cta': 'Create the storage',
+  'storage.provision.fail': 'Could not create the storage',
+  'storage.drop.title': 'Delete this storage',
+  'storage.drop.desc': 'The bucket and every file in it are deleted.',
+  'storage.drop.fail': 'The storage could not be deleted',
+  'storage.drop.confirm.body':
+    'Every file is lost, and any app that uses them stops finding them right away.',
+  'service.preparing': 'It usually takes a couple of minutes. This page updates on its own.',
+  'db.noTables.title': 'No tables yet',
+  'db.noTables.desc': 'Create them in the SQL editor or with your app’s migrations.',
+  'members.tokensRevoked': 'The API tokens this person created stop working.',
+  'deployments.subtitle':
+    'Every push to the main branch goes live, and every PR gets its own preview.',
+  'audit.action.deploy.unfreeze': 'Unfroze production',
+  'audit.action.deploy.cancel': 'Canceled a deployment',
+  'audit.action.deploy.promote_preview': 'Promoted a preview to production',
+  'audit.action.deploy.blocked_frozen': 'Deployment held back: production is frozen',
+  'audit.action.app.restart': 'Restarted the app',
+  'audit.action.alert.create': 'Created an alert',
+  'audit.action.alert.update': 'Changed an alert',
+  'audit.action.alert.delete': 'Deleted an alert',
+  'audit.action.uptime.create': 'Created an uptime check',
+  'audit.action.uptime.update': 'Changed an uptime check',
+  'audit.action.uptime.delete': 'Deleted an uptime check',
+  'audit.action.domain.verify': 'Checked a domain',
+  'audit.action.db.explain': 'Analyzed a SQL query',
+  'audit.action.exec.close': 'Closed a terminal',
+  'audit.action.member.invitation.accept': 'Accepted an invitation',
+  'audit.action.member.invitation.revoke': 'Withdrew an invitation',
+  'audit.action.org.update': 'Changed the organization’s settings',
+  'audit.action.project.clone': 'Duplicated a project',
+  'audit.action.project.create_from_template': 'Created a project from a template',
+  'audit.action.project.preview_protection.enable': 'Put previews behind a password',
+  'audit.action.project.preview_protection.disable': 'Removed the password from previews',
+  'audit.action.project.webhook_secret.rotate': 'Rotated the webhook signing secret',
+  'audit.action.service.backup': 'Took a backup',
+  'audit.action.service.backup.download': 'Downloaded a backup',
+  'audit.action.service.run': 'Ran a task by hand',
+  'audit.action.service.update': 'Changed a service',
+  'audit.action.storage.presign': 'Requested a link to a file',
+  'spend.belowPlan':
+    'It must be at least your plan’s fee ({base}): below that nothing could be deployed.',
+  'projects.hook.once': 'Copy the signing secret',
+  'projects.hook.once.desc':
+    'It proves that a push really comes from your repository. We store it encrypted, and organization admins can also find it in the project settings.',
+  'db.api.signNote':
+    'Unsigned, this API only returns what you publish with GRANT SELECT … TO web_anon. Your app has nothing to do: @sytue/cloud signs every request with the key the app receives on deploy (PGRST_JWT).',
+  'db.api.internalNote': 'This address only answers your deployments, not the internet.',
+  'source.github.title': 'GitHub connection',
+  'source.github.desc':
+    'Connect it to clone a private repository and to post the preview link on every pull request. GitHub asks which repositories Sytue DevX can reach; their code is only read.',
+  'source.github.on':
+    'Connected: the code is read through the GitHub app and every pull request gets its preview link.',
+  'source.github.connect': 'Connect GitHub',
+  'source.github.disconnect': 'Disconnect',
+  'source.github.off': 'GitHub disconnected',
+  'source.github.off.desc':
+    'If the repository is private, the next deployments will not be able to clone it.',
+  'source.github.fail': 'The GitHub connection could not be changed',
+  'source.github.pending':
+    'Request sent. Once it is approved in that GitHub organisation, press “Connect GitHub” again.',
+  'source.github.denied': 'Nothing was connected: you did not give permission on GitHub.',
+  'source.github.unreachable':
+    'Not connected: your GitHub account or the Sytue DevX app cannot reach this repository.',
+  'source.github.failed':
+    'Not connected: GitHub did not answer or the authorisation expired. Try again.',
+  'source.github.again':
+    'If you have just given access to a repository on GitHub, press “Connect GitHub” again in its project settings.',
+  'tplw.back.denied': 'Nothing was created: you did not give permission on Sytue Git.',
+  'tplw.back.failed':
+    'The project could not be created. Check whether the repository is already in your Sytue Git account: if it is, start again with that code.',
+  'db.public.open': 'Publish to the internet',
+  'db.public.close': 'Stop publishing',
+  'db.public.on': 'This API answers anyone on the internet',
+  'db.public.warn':
+    'The address will answer anyone who knows it, without going through your organisation’s sign-in.',
+  'db.public.read': 'Tables anyone can read: {tables}',
+  'db.public.write': 'Tables anyone can change: {tables}',
+  'db.public.closed': 'No table is open to unsigned requests.',
+  'db.public.more':
+    'This also covers the views you have opened to web_anon and the functions in the public schema, which Postgres lets anyone call unless you revoke it.',
+  'db.public.key':
+    'The PGRST_JWT key can read and change everything: never put it in a web page or in an app people download.',
+  'db.public.fail': 'The access could not be changed',
 };

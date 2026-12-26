@@ -98,5 +98,9 @@
   "=ODDLYIELD(45306,46595,45200,0.0785,98,100,2,1)": {
     "quien": "libreoffice",
     "motivo": "Con la base 1 (real/real) Calcus mide cada periodo en días reales sobre el periodo de cupón, como Excel (DCi/NLi de ECMA-376); LibreOffice usa YEARFRAC por la frecuencia, y las dos cuentas difieren en la 7.ª cifra (precio, 1,4e-7 relativo) o la 5.ª (rendimiento). Con las bases 0, 2, 3 y 4 coinciden a 1e-9."
+  },
+  "=AND(TRUE,1,A1:A3>0)": {
+    "quien": "libreoffice",
+    "motivo": "Fuera de una fórmula de matriz, LibreOffice da #VALUE! al comparar un rango entero; Excel evalúa la fórmula como matriz, y Calcus hace como Excel."
   }
 }

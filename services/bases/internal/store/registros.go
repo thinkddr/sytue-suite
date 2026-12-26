@@ -344,21 +344,7 @@ func guardarEnlaces(ctx context.Context, tx pgx.Tx, a domain.Actor, campos []dom
 				return nil, fmt.Errorf("%w: enlace a un registro que no existe", domain.ErrInvalido)
 			}
 		}
-		rows, err := tx.Query(ctx, `SELECT to_record::text FROM base_links WHERE tenant = $1 AND field_id = $2 AND from_record = $3 ORDER BY to_record LIMIT $4`,
-			a.Tenant, campoID, registro, domain.MaxEnlaces)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			antes[campoID] = append(antes[campoID], id)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+		if antes[campoID], err = enlacesDeCampo(ctx, tx, a, campoID, registro); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM base_links WHERE tenant = $1 AND field_id = $2 AND from_record = $3`, a.Tenant, campoID, registro); err != nil {
@@ -374,6 +360,17 @@ func guardarEnlaces(ctx context.Context, tx pgx.Tx, a domain.Actor, campos []dom
 		}
 	}
 	return antes, nil
+}
+
+// enlacesDeCampo son los registros a los que enlaza un campo de un registro, por su id;
+// nil si no enlaza a ninguno.
+func enlacesDeCampo(ctx context.Context, tx pgx.Tx, a domain.Actor, campo, registro string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT to_record::text FROM base_links WHERE tenant = $1 AND field_id = $2 AND from_record = $3 ORDER BY to_record LIMIT $4`,
+		a.Tenant, campo, registro, domain.MaxEnlaces)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.AppendRows([]string(nil), rows, pgx.RowTo[string])
 }
 
 // ActualizarRegistro cambia campos de un registro (editor). `rev` es la versión que

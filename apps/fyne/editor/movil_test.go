@@ -4,12 +4,16 @@
 package editor
 
 import (
+	"image/color"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -170,5 +174,47 @@ func TestCabeceraEscritorioMuestraAccesosRapidosYConmutaInspector(t *testing.T) 
 	test.Tap(m.cabecera.comentarios)
 	if ctx.Panel != PanelComentarios || m.panel == nil {
 		t.Fatal("pulsar el acceso rápido de Comentarios debe abrir el panel de comentarios")
+	}
+}
+
+// TestLaFichaElegidaSeLee: `selected` lleva transparencia y debajo está la caja entera del
+// borde, así que la ficha elegida salía del color primario con el rótulo encima, ilegible.
+func TestLaFichaElegidaSeLee(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, variante := range []string{"claro", "oscuro"} {
+		tema.Elegir(variante)
+		b := NuevoBotonFichaMovil(iconos.EdNinguno, "Normal", true, func() {})
+		cajas := 0
+		for _, o := range test.TempWidgetRenderer(t, b).(*fichaMovilRenderer).caja.Objetos() {
+			if r, ok := o.(*canvas.Rectangle); ok && r.FillColor != nil {
+				cajas++
+				if c := color.NRGBAModel.Convert(r.FillColor).(color.NRGBA); c.A != 0xff {
+					t.Errorf("en %s la ficha elegida se pinta con %v: deja ver el borde de debajo", variante, c)
+				}
+			}
+		}
+		if cajas == 0 {
+			t.Fatal("la ficha no pinta ninguna caja")
+		}
+	}
+}
+
+// TestLaAlineacionCabeEnElTelefono: cuatro fichas con rótulo no caben a 390 y se cortaban en
+// «Alin…» dos veces; con el icono solo caben, y el lector de pantalla sigue diciendo cuál es.
+func TestLaAlineacionCabeEnElTelefono(t *testing.T) {
+	defer ui.TactilDePrueba(true)()
+	b := NuevoBotonFichaMovil(iconos.EdAlinearIzq, "Alinear a la izquierda", false, func() {})
+	b.SoloIcono = true
+	r := test.TempWidgetRenderer(t, b).(*fichaMovilRenderer)
+	b.Resize(fyne.NewSize(85, 44))
+	r.Layout(b.Size())
+	if m := b.MinSize(); 4*m.Width+3*tema.Espacio(2) > 390-2*tema.Espacio(4) {
+		t.Errorf("cuatro fichas de %g no caben a 390", m.Width)
+	}
+	if r.texto.Visible() {
+		t.Error("el rótulo se sigue pintando y se corta")
+	}
+	if b.AccessibilityLabel() != "Alinear a la izquierda" {
+		t.Errorf("al lector de pantalla le llega %q", b.AccessibilityLabel())
 	}
 }

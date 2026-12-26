@@ -51,8 +51,9 @@ func TestMezclarLineaPorFecha(t *testing.T) {
 		{"con la línea terminada entran todas", servidor, OpcionesLinea{Fin: true}, "c:nueva s1 s2 c:empate c:media s3 c:vieja"},
 		{"sin nada del servidor todavía, ninguna", nil, OpcionesLinea{}, ""},
 		{"sin fotos en el servidor y terminado, todas", nil, OpcionesLinea{Fin: true}, "c:nueva c:empate c:media c:vieja"},
-		{"con un año elegido, nada posterior", servidor[1:], OpcionesLinea{Anyo: 2025}, "s2 c:empate c:media s3"},
-		{"con una búsqueda, las cifradas delante", servidor, OpcionesLinea{Busqueda: true, Anyo: 2025}, "c:empate c:media c:vieja s1 s2 s3"},
+		{"con un año elegido, nada posterior", servidor[1:], OpcionesLinea{Desde: "2025"}, "s2 c:empate c:media s3"},
+		{"con un mes elegido, nada posterior", servidor[2:], OpcionesLinea{Desde: "2024-08", Fin: true}, "s3 c:vieja"},
+		{"con una búsqueda, las cifradas delante", servidor, OpcionesLinea{Busqueda: true, Desde: "2025"}, "c:empate c:media c:vieja s1 s2 s3"},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

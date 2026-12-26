@@ -115,10 +115,15 @@ func (p *Presentacion) morfear(desde int) {
 	l := p.lienzo
 	k := l.escala(l.Size())
 	w, h := AnchoEscenario*k/100, p.M.AltoEscenario()*k/100
+	dur, entrada := duracionMorph, DuracionTransicion
+	if ms, ok := TransicionMSDe(p.M.Diapos[p.Diapo]); ok {
+		dur = time.Duration(ms) * time.Millisecond
+		entrada = dur
+	}
 	for _, par := range pares {
 		id := par.Hasta.ID
 		dx, dy, sx, sy := DeltaMorph(par)
-		a := fyne.NewAnimation(duracionMorph, func(t float32) {
+		a := fyne.NewAnimation(dur, func(t float32) {
 			e := curvaMorph(t)
 			if t >= 1 {
 				e = 1
@@ -133,7 +138,7 @@ func (p *Presentacion) morfear(desde int) {
 	}
 	for _, c := range entran {
 		id := c.ID
-		a := fyne.NewAnimation(DuracionTransicion, func(e float32) { l.Efecto(id, e, fyne.Delta{}, 1) })
+		a := fyne.NewAnimation(entrada, func(e float32) { l.Efecto(id, e, fyne.Delta{}, 1) })
 		a.Curve = salidaCSS
 		p.efectos = append(p.efectos, a)
 		a.Start()

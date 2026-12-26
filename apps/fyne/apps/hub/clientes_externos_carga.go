@@ -20,6 +20,7 @@ type controlClientesExternos struct {
 	v            *Vista
 	pantalla     *ClientesExternos
 	coordenadas  func(context.Context) (api.Coordenadas, error)
+	sinCorreo    func(context.Context) bool
 	crear        func(context.Context, Plataforma) (string, error)
 	abrir        func(Plataforma) error
 	montar       func(context.Context, string) error
@@ -79,7 +80,7 @@ func (c *controlClientesExternos) limpiar() {
 	c.pantalla.Cliente = Cliente{}
 	c.pantalla.Montando, c.pantalla.FalloMontaje = false, false
 	c.pantalla.Correo, c.pantalla.Plataforma = "", ""
-	c.pantalla.Coordenadas = api.Coordenadas{}
+	c.pantalla.Coordenadas, c.pantalla.SinClientesDeCorreo = api.Coordenadas{}, false
 	c.pantalla.Estado = Cargando
 	c.pantalla.Ir(0)
 }
@@ -139,6 +140,12 @@ func (c *controlClientesExternos) cargar(padre context.Context) {
 	revision, identidad := c.revision, c.mostrada
 	ctx, cancelar := context.WithTimeout(vida, 15*time.Second)
 	c.cancelar = cancelar
+	sinCorreo := make(chan bool, 1)
+	go func() {
+		ctx, cancelar := context.WithTimeout(ctx, plazoSinCorreo)
+		defer cancelar()
+		sinCorreo <- c.sinCorreo != nil && c.sinCorreo(ctx)
+	}()
 	go func() {
 		defer cancelar()
 		cuenta, err := v.cuenta.Reclamos(ctx)
@@ -155,11 +162,12 @@ func (c *controlClientesExternos) cargar(padre context.Context) {
 		if err == nil {
 			err = ctx.Err()
 		}
-		v.enUI(func() { c.recibirCarga(revision, cuenta.Email, datos, err) })
+		cortado := err == nil && <-sinCorreo
+		v.enUI(func() { c.recibirCarga(revision, cuenta.Email, datos, cortado, err) })
 	}()
 }
 
-func (c *controlClientesExternos) recibirCarga(revision uint64, correo string, datos api.Coordenadas, err error) {
+func (c *controlClientesExternos) recibirCarga(revision uint64, correo string, datos api.Coordenadas, sinCorreo bool, err error) {
 	if c.revision != revision || c.v.destino != AClientesExternos {
 		return
 	}
@@ -170,6 +178,7 @@ func (c *controlClientesExternos) recibirCarga(revision uint64, correo string, d
 	c.pantalla.Estado = EstadoDe(err)
 	if err == nil {
 		c.pantalla.Coordenadas, c.pantalla.Correo, c.pantalla.Apex = datos, correo, datos.Domain
+		c.pantalla.SinClientesDeCorreo = sinCorreo
 	}
 }
 
@@ -348,6 +357,17 @@ func (c *controlClientesExternos) montarDrive(direccion string) {
 // ConCoordenadasClientesExternos lee las direcciones del despliegue mediante el SDK.
 func (v *Vista) ConCoordenadasClientesExternos(f func(context.Context) (api.Coordenadas, error)) *Vista {
 	v.controlClientes.coordenadas = f
+	return v
+}
+
+// plazoSinCorreo acota la pregunta de si el correo está en la bóveda: sin respuesta, la
+// pantalla se queda como estaba, y el servidor rechaza IMAP y SMTP igual.
+const plazoSinCorreo = 3 * time.Second
+
+// ConCorreoEnBoveda pregunta, al abrir la pantalla, si los clientes de correo están cortados
+// para esta persona. Si no se sabe, `false`.
+func (v *Vista) ConCorreoEnBoveda(f func(context.Context) bool) *Vista {
+	v.controlClientes.sinCorreo = f
 	return v
 }
 

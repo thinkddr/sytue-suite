@@ -325,15 +325,16 @@ func (a *Almacen) apuntesDe(ctx context.Context, asiento string) ([]Apunte, erro
 const columnasAsiento = `id, diario, ref, fecha, concepto, moneda, estado, origen`
 
 // Libro devuelve los asientos entre dos fechas (cero = sin acotar), lo último primero,
-// con sus apuntes.
-func (a *Almacen) Libro(ctx context.Context, desde, hasta time.Time, limite int) ([]Asiento, error) {
+// con sus apuntes. `tras` es el id del último asiento de la página anterior: sigue por ahí.
+func (a *Almacen) Libro(ctx context.Context, desde, hasta time.Time, limite int, tras string) ([]Asiento, error) {
 	if limite <= 0 || limite > 200 {
 		limite = 50
 	}
 	filas, err := a.db.QueryContext(ctx, `SELECT `+columnasAsiento+` FROM asiento
 		WHERE (? = '' OR fecha >= ?) AND (? = '' OR fecha <= ?)
+		  AND (? = '' OR (fecha, creado, id) < (SELECT u.fecha, u.creado, u.id FROM asiento u WHERE u.id = ?))
 		ORDER BY fecha DESC, creado DESC, id DESC LIMIT ?`,
-		fechaONada(desde), fechaONada(desde), fechaONada(hasta), fechaONada(hasta), limite)
+		fechaONada(desde), fechaONada(desde), fechaONada(hasta), fechaONada(hasta), tras, tras, limite)
 	if err != nil {
 		return nil, err
 	}

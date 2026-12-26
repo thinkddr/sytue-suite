@@ -234,6 +234,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		Barra: func(b *ui.BarraSuite) { b.ConSinSesionPropia() },
 		// Con interfaz: lanzada por iOS solo para el widget no se pide la portada.
 		Arrancar: private.Start,
+		// Lo último que se ha escrito se guarda antes de cerrar.
+		AntesDeCerrar: func() bool { return d.AntesDeCerrar(c.Cerrar) },
 		Cerrar: func() {
 			private.Close()
 			driveBoveda.Close()

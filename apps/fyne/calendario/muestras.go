@@ -40,13 +40,12 @@ var (
 	HuecoMuestras = tema.Espacio(2)
 )
 
-// celdaMuestra y huecoMuestras son la caja de cada tono y su separación. Con el dedo, el
-// blanco es de 44 con el círculo de 28 en su centro y sin hueco entre blancos: la web
-// hace lo mismo con `pointer-coarse:after:-inset-2 gap-4` (28 + 2×8 = 44 de paso), y
-// caben siete por fila en la hoja de 390.
+// celdaMuestra y huecoMuestras son la caja de cada tono y su separación. Con el dedo los
+// círculos no se separan: cada blanco crece hasta la mitad del hueco y toca al de al lado
+// (la web: `pointer-coarse:after:-inset-1`), 36 de paso.
 func celdaMuestra() float32 {
 	if ui.EsTactil() {
-		return ui.SueloTactilBarra
+		return LadoMuestra + HuecoMuestras
 	}
 	return LadoMuestra
 }
@@ -239,7 +238,7 @@ func (r *muestraRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *muestraRenderer) Destroy()                     {}
 
 func (r *muestraRenderer) Layout(celda fyne.Size) {
-	// El círculo es de 28 en el centro de su celda (44 con el dedo).
+	// El círculo es de 28 en el centro de su celda (36 con el dedo).
 	o := fyne.NewPos((celda.Width-LadoMuestra)/2, (celda.Height-LadoMuestra)/2)
 	t := fyne.NewSize(LadoMuestra, LadoMuestra)
 	circulo := func(c *canvas.Circle, fuera float32) {

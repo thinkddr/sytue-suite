@@ -34,6 +34,8 @@ interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
   locale: Locale;
   open: boolean;
+  /** Se abre para crear una: el foco va al nombre y no a la lista. */
+  paraCrear?: boolean;
   onClose: () => void;
   /** Aviso al padre de que las etiquetas cambiaron (para refrescar el sidebar). */
   onChanged: () => void;
@@ -70,7 +72,13 @@ function ColorPicker({
   );
 }
 
-export function LabelsModal({ locale, open, onClose, onChanged }: Props): JSX.Element | null {
+export function LabelsModal({
+  locale,
+  open,
+  paraCrear = false,
+  onClose,
+  onChanged,
+}: Props): JSX.Element | null {
   const t = useT(locale);
   const { listLabels, createLabel, updateLabel, deleteLabel } = usePrivateMailApi();
   const toast = useToast();
@@ -96,6 +104,14 @@ export function LabelsModal({ locale, open, onClose, onChanged }: Props): JSX.El
       active = false;
     };
   }, [open, reload, listLabels]);
+
+  // Con el dedo no se enfoca, que subiría el teclado (como hace `Modal`): se trae a la vista.
+  useEffect(() => {
+    if (!open || !paraCrear) return;
+    const campo = document.getElementById('lbl-name');
+    if (window.matchMedia?.('(pointer: coarse)').matches) campo?.scrollIntoView?.();
+    else campo?.focus();
+  }, [open, paraCrear]);
 
   // Validación en vivo: el fallo típico es repetir un nombre que ya existe (el
   // servidor lo rechaza y el usuario no sabe por qué).

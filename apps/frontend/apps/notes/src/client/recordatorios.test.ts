@@ -3,7 +3,10 @@
 import { expect, test } from 'bun:test';
 import {
   REPETICIONES,
+  diaRapido,
+  enTresHoras,
   entradaRecordatorio,
+  esTarde,
   instanteDe,
   repeticionDe,
   valorLocal,
@@ -49,4 +52,31 @@ test('un recordatorio pasado se pinta como pasado, uno futuro no', () => {
   const ahora = Date.parse('2026-10-03T10:00:00Z');
   expect(yaPaso({ due_at: '2026-10-03T09:59:00Z' }, ahora)).toBe(true);
   expect(yaPaso({ due_at: '2026-10-03T10:01:00Z' }, ahora)).toBe(false);
+});
+
+test('los botones de día: el lunes que viene nunca es hoy', () => {
+  const dia = (d: string) => new Date(`${d}T18:00:00`);
+  // 2026-10-04 es domingo; 2026-10-05, lunes.
+  expect(diaRapido('lunes', dia('2026-10-04'))).toBe('2026-10-05');
+  expect(diaRapido('lunes', dia('2026-10-05'))).toBe('2026-10-12');
+  expect(diaRapido('lunes', dia('2026-10-07'))).toBe('2026-10-12');
+  expect(diaRapido('manana', dia('2026-12-31'))).toBe('2027-01-01');
+  expect(diaRapido('semana', dia('2026-10-28'))).toBe('2026-11-04');
+});
+
+test('«En 3 horas» se redondea a los cinco minutos siguientes, no a los de antes', () => {
+  const de = (h: string) =>
+    valorLocal(enTresHoras(new Date(`2026-10-03T${h}`)).toISOString(), false);
+  expect(de('10:00:00')).toBe('2026-10-03T13:00');
+  expect(de('10:01:00')).toBe('2026-10-03T13:05');
+  expect(de('22:58:30')).toBe('2026-10-04T02:00');
+});
+
+test('un momento que ya pasó no vale, salvo hoy todo el día o si se repite', () => {
+  const ahora = new Date('2026-10-03T18:00:00');
+  expect(esTarde('2026-10-03T17:59', false, 'none', ahora)).toBe(true);
+  expect(esTarde('2026-10-03T18:05', false, 'none', ahora)).toBe(false);
+  expect(esTarde('2026-10-03', true, 'none', ahora)).toBe(false);
+  expect(esTarde('2026-10-02', true, 'none', ahora)).toBe(true);
+  expect(esTarde('2026-10-02T09:00', false, 'weekly', ahora)).toBe(false);
 });

@@ -22,6 +22,7 @@ import (
 
 	gosmtp "github.com/emersion/go-smtp"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/services/mail/internal/config"
 	"git.sytue.eu/sytue/one/services/mail/internal/delivery"
 	"git.sytue.eu/sytue/one/services/mail/internal/idauth"
@@ -51,13 +52,21 @@ type Encolador interface {
 	Submit(ctx context.Context, msg delivery.SubmitMessage) error
 }
 
+// EstadoDeBuzon lee en qué está el almacenamiento privado del correo de una persona.
+type EstadoDeBuzon interface {
+	PrivateStorageState(ctx context.Context, owner string) (storage.LegacyMigrationState, error)
+}
+
 // Deps son las dependencias de los backends SMTP.
 type Deps struct {
-	Cfg       config.Config
-	Logger    *slog.Logger
-	Inbound   *delivery.Inbound // entrega de correo entrante (MX)
-	Outbound  Encolador         // encolado de correo saliente (submission)
-	Verifier  TokenVerifier
+	Cfg      config.Config
+	Logger   *slog.Logger
+	Inbound  *delivery.Inbound // entrega de correo entrante (MX)
+	Outbound Encolador         // encolado de correo saliente (submission)
+	Verifier TokenVerifier
+	// Buzones dice si el correo de alguien ya está en su bóveda (*store.Store): entonces no
+	// se envía por aquí, que guardaría la copia sin cifrar en su buzón antiguo.
+	Buzones   EstadoDeBuzon
 	TLSConfig *tls.Config // STARTTLS / TLS implícito (nil en dev: Traefik termina)
 }
 

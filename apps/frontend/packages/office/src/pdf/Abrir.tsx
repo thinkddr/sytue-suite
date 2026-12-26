@@ -13,8 +13,16 @@
  * de Wails, un `<input type="file">` abre el diálogo de ficheros del SISTEMA, así
  * que el menú «Archivo → Abrir…» solo tiene que pulsar este botón.
  */
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { enCampoDeTexto, haySuperposicionAbierta } from '@sytue/ui';
 import { docsT } from '../i18n';
+import {
+  enElPortapapeles,
+  enLoPegado,
+  falloDeLoCopiado,
+  guardarLoCopiado,
+  type Copiado,
+} from './portapapeles';
 // Alias: en este fichero `r` ya nombra la respuesta de cada fetch.
 import { r as ruta } from '../lib/rutas';
 import type { Locale } from '@sytue/i18n';
@@ -26,6 +34,15 @@ export function AbrirPdf({ locale, embebido = false }: { locale: Locale; embebid
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState('');
   const [encima, setEncima] = useState(false);
+  // El que ya está hecho, pero con caracteres que no se han podido escribir.
+  const [incompleto, setIncompleto] = useState('');
+
+  const alVisor = (path: string): string => ruta(`/pdf?path=${encodeURIComponent(path)}`);
+  const empezar = (): void => {
+    setSubiendo(true);
+    setError('');
+    setIncompleto('');
+  };
 
   /**
    * Escanear: varias fotos → un PDF de varias páginas.
@@ -35,24 +52,10 @@ export function AbrirPdf({ locale, embebido = false }: { locale: Locale; embebid
    */
   const escanear = (fotos: File[]): void => {
     if (subiendo || fotos.length === 0) return;
-    setSubiendo(true);
-    setError('');
-    void Promise.all(fotos.map(comoDataURL))
-      .then((imagenes) =>
-        fetch('/api/pdf-escanear', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ imagenes, nombre: t('pdf.open.scanName') }),
-        }),
-      )
-      .then(async (r) => {
-        if (!r.ok) {
-          const c = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(c.error ?? 'fallo');
-        }
-        const { path } = (await r.json()) as { path: string };
-        window.location.href = ruta(`/pdf?path=${encodeURIComponent(path)}`);
+    empezar();
+    void guardarLoCopiado({ imagenes: fotos }, t('pdf.open.scanName'))
+      .then(({ path }) => {
+        window.location.href = alVisor(path);
       })
       .catch(() => {
         setError(t('pdf.open.scanFailed'));
@@ -62,8 +65,7 @@ export function AbrirPdf({ locale, embebido = false }: { locale: Locale; embebid
 
   const abrir = (f: File): void => {
     if (subiendo) return;
-    setSubiendo(true);
-    setError('');
+    empezar();
     // Cuerpo CRUDO y nombre en `?name=`: así no dispara el checkOrigin (CSRF) de
     // Astro, que es el mismo patrón del resto de subidas de la suite.
     void fetch(`/api/pdf-abrir?name=${encodeURIComponent(f.name)}`, {
@@ -80,13 +82,49 @@ export function AbrirPdf({ locale, embebido = false }: { locale: Locale; embebid
         const { path } = (await r.json()) as { path: string };
         // Se navega en vez de montar el visor aquí: la ruta ES el estado de esta
         // pantalla, y así recargar o compartir el enlace lleva al mismo sitio.
-        window.location.href = ruta(`/pdf?path=${encodeURIComponent(path)}`);
+        window.location.href = alVisor(path);
       })
       .catch((e: Error) => {
         setError(t(e.message === 'not_a_pdf' ? 'pdf.open.notPdf' : 'pdf.open.failed'));
         setSubiendo(false);
       });
   };
+
+  /** Lo copiado: un PDF se abre; de un texto o de unas imágenes se hace uno. */
+  const pegar = (leer: () => Promise<Copiado>): void => {
+    if (subiendo) return;
+    empezar();
+    void leer()
+      .then(async (copiado) => {
+        if (copiado.pdf) return abrir(copiado.pdf);
+        const { path, incompleto } = await guardarLoCopiado(copiado, t('pdf.open.clipboardName'));
+        if (!incompleto) {
+          window.location.href = alVisor(path);
+          return;
+        }
+        setIncompleto(alVisor(path));
+        setSubiendo(false);
+      })
+      .catch((e: Error) => {
+        setError(t(falloDeLoCopiado(e)));
+        setSubiendo(false);
+      });
+  };
+
+  // Ctrl+V en la portada, si no se está escribiendo en otra parte.
+  const alPegar = useRef(pegar);
+  alPegar.current = pegar;
+  useEffect(() => {
+    const oir = (e: ClipboardEvent): void => {
+      if (!e.clipboardData || enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
+      // Lo pegado hay que leerlo ya: después del evento se vacía.
+      const copiado = enLoPegado(e.clipboardData);
+      e.preventDefault();
+      alPegar.current(() => Promise.resolve(copiado));
+    };
+    document.addEventListener('paste', oir);
+    return () => document.removeEventListener('paste', oir);
+  }, []);
 
   const caja = (
     <div
@@ -161,7 +199,26 @@ export function AbrirPdf({ locale, embebido = false }: { locale: Locale; embebid
           escanear(fotos);
         }}
       />
+      <button
+        type="button"
+        disabled={subiendo}
+        onClick={() => pegar(enElPortapapeles)}
+        class="border-border text-text hover:bg-bg-subtle sytue-focus-ring rounded-control border px-4 py-2 text-sm font-medium disabled:opacity-40"
+      >
+        {t('pdf.open.clipboard')}
+      </button>
 
+      {incompleto !== '' && (
+        <p class="text-text text-xs" role="status">
+          {t('pdf.open.clipboardLetters')}{' '}
+          <a
+            class="sytue-focus-ring rounded underline pointer-coarse:inline-block pointer-coarse:py-3"
+            href={incompleto}
+          >
+            {t('pdf.versions.open')}
+          </a>
+        </p>
+      )}
       {error !== '' && (
         <p class="text-danger-text text-xs" role="alert">
           {error}
@@ -173,15 +230,4 @@ export function AbrirPdf({ locale, embebido = false }: { locale: Locale; embebid
     </div>
   );
   return embebido ? caja : <div class="flex h-full items-center justify-center p-6">{caja}</div>;
-}
-
-/** Un fichero como `data:…;base64,…`, que es como viaja al BFF. */
-function comoDataURL(f: File): Promise<string> {
-  return new Promise((resolver, rechazar) => {
-    const lector = new FileReader();
-    lector.onload = () =>
-      typeof lector.result === 'string' ? resolver(lector.result) : rechazar(new Error('ilegible'));
-    lector.onerror = () => rechazar(new Error('ilegible'));
-    lector.readAsDataURL(f);
-  });
 }

@@ -78,6 +78,7 @@ type fakeStore struct {
 	gcErr       error
 	gcCalls     int
 	gcLastCut   time.Time
+	pages       []store.FilePage // las de cada petición, en orden; vacío, `page`
 	page        store.FilePage
 	pageErr     error
 	share       domain.Share
@@ -200,6 +201,10 @@ func (f *fakeStore) RenameFolder(context.Context, uuid.UUID, string) (domain.Fol
 	return f.folder, f.folderErr
 }
 
+func (f *fakeStore) MoveFolderAs(ctx context.Context, id, padre uuid.UUID, _ string) (domain.Folder, error) {
+	return f.MoveFolder(ctx, id, padre)
+}
+
 func (f *fakeStore) MoveFolder(context.Context, uuid.UUID, uuid.UUID) (domain.Folder, error) {
 	return f.folder, f.folderErr
 }
@@ -269,6 +274,10 @@ func (f *fakeStore) SetFileLabel(_ context.Context, _ uuid.UUID, label domain.La
 	return out, nil
 }
 
+func (f *fakeStore) MoveFileAs(ctx context.Context, id, carpeta uuid.UUID, _ string) (domain.File, error) {
+	return f.MoveFile(ctx, id, carpeta)
+}
+
 func (f *fakeStore) MoveFile(context.Context, uuid.UUID, uuid.UUID) (domain.File, error) {
 	return f.file, f.fileErr
 }
@@ -336,6 +345,11 @@ func (f *fakeStore) ClaimAndPurgeExpiredTrash(_ context.Context, cutoff time.Tim
 
 func (f *fakeStore) ListFilesPage(_ context.Context, _ uuid.UUID, after store.FileCursor, _ int) (store.FilePage, error) {
 	f.lastAfter = after
+	if len(f.pages) > 0 {
+		page := f.pages[0]
+		f.pages = f.pages[1:]
+		return page, f.pageErr
+	}
 	return f.page, f.pageErr
 }
 
@@ -457,6 +471,7 @@ var _ dataStore = (*fakeStore)(nil)
 
 // fakeBlobs implementa blobStore capturando la última operación.
 type fakeBlobs struct {
+	putMeta     map[string]string
 	putBody     []byte
 	putErr      error
 	getBody     string
@@ -480,7 +495,8 @@ type fakeBlobs struct {
 	existeEn []string
 }
 
-func (b *fakeBlobs) Put(_ context.Context, _ tenancy.Tenant, _ string, r io.Reader, _ int64, _ objectstore.PutOptions) error {
+func (b *fakeBlobs) Put(_ context.Context, _ tenancy.Tenant, _ string, r io.Reader, _ int64, o objectstore.PutOptions) error {
+	b.putMeta = o.Metadata
 	if b.putErr != nil {
 		return b.putErr
 	}
@@ -777,6 +793,21 @@ func TestUploadFileExceedsQuota(t *testing.T) {
 	// El blob se compensa (borrado).
 	if len(blobs.delKeys) != 1 {
 		t.Fatalf("blob no compensado, delKeys=%v", blobs.delKeys)
+	}
+}
+
+// El nombre no viaja a S3: no lo lee nadie, allí quedaba en claro, y uno con un carácter
+// que no cabe en una cabecera («a\x7f.txt», que Drive admite) hacía fallar la subida.
+func TestSubirNoMandaElNombreAS3(t *testing.T) {
+	blobs := &fakeBlobs{}
+	s := newSvc(&fakeStore{}, blobs, nil)
+	if _, err := s.UploadFile(tenantCtx(t), uuid.New(), "nómina\x7f.pdf", "application/pdf", "ana", strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	for clave, valor := range blobs.putMeta {
+		if strings.Contains(valor, "nómina") {
+			t.Fatalf("el nombre va en los metadatos: %s=%q", clave, valor)
+		}
 	}
 }
 
@@ -1296,7 +1327,9 @@ func TestStreamZipStreamsTreeAndSanitizes(t *testing.T) {
 	entries := []ZipEntry{
 		{StorageKey: "k1", Path: "Docs/sub/a.txt", Size: 4},   // estructura preservada
 		{StorageKey: "k2", Path: "../../etc/passwd", Size: 4}, // traversal → saneado
-		{StorageKey: "k3", Path: "b.txt", Size: 4},
+		{StorageKey: "k3", Path: "b.txt", Size: 4, Modified: time.Date(2026, 3, 4, 5, 6, 8, 0, time.UTC)},
+		{Path: "Docs/vacía/"},
+		{Path: "docs/VACÍA/"}, // la misma, con otras mayúsculas: una sola
 	}
 	var buf bytes.Buffer
 	if err := s.StreamZip(tenantCtx(t), &buf, entries); err != nil {
@@ -1307,7 +1340,15 @@ func TestStreamZipStreamsTreeAndSanitizes(t *testing.T) {
 		t.Fatalf("zip inválido: %v", err)
 	}
 	got := map[string]string{}
+	carpetas := 0
 	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			carpetas++
+			continue
+		}
+		if f.Name == "b.txt" && !f.Modified.Equal(entries[2].Modified) {
+			t.Errorf("fecha de b.txt = %v", f.Modified)
+		}
 		// Anti path traversal: ninguna entrada absoluta ni con "..".
 		if strings.HasPrefix(f.Name, "/") || strings.Contains(f.Name, "..") {
 			t.Fatalf("ruta insegura en el zip: %q", f.Name)
@@ -1319,6 +1360,9 @@ func TestStreamZipStreamsTreeAndSanitizes(t *testing.T) {
 		b, _ := io.ReadAll(rc)
 		_ = rc.Close()
 		got[f.Name] = string(b)
+	}
+	if carpetas != 1 {
+		t.Errorf("carpetas vacías en el zip = %d, quiero 1", carpetas)
 	}
 	if len(got) != 3 {
 		t.Fatalf("entradas del zip = %v, quiero 3", got)
@@ -1332,8 +1376,12 @@ func TestStreamZipBlobError(t *testing.T) {
 	blobs := &fakeBlobs{getErr: errBoom}
 	s := newSvc(&fakeStore{}, blobs, nil)
 	var buf bytes.Buffer
-	if err := s.StreamZip(tenantCtx(t), &buf, []ZipEntry{{StorageKey: "k", Path: "a.txt"}}); err == nil {
+	if err := s.StreamZip(tenantCtx(t), &buf, []ZipEntry{{Path: "vacía/"}, {StorageKey: "k", Path: "a.txt"}}); err == nil {
 		t.Fatal("un blob ilegible debe devolver error")
+	}
+	// Y lo escrito no puede abrirse: un ZIP válido sin «a.txt» pasaría por entero.
+	if _, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len())); err == nil {
+		t.Fatal("el ZIP cortado se abre como si estuviera completo")
 	}
 }
 
@@ -1384,6 +1432,16 @@ func TestSanitizeZipPath(t *testing.T) {
 		"a//b":             "a/b",
 		`C:\temp\file`:     "C_/temp/file",
 		"a/\x00\x01/c":     "a/__/c", // control neutralizado
+		// Lo que Windows no admite: su explorador se salta la entrada al descomprimir.
+		`¿Qué? <1>|"*.txt`: "¿Qué_ _1____.txt",
+		"fin./punto.":      "fin_/punto_",
+		"CON.txt":          "CON_.txt",
+		"docs/nul":         "docs/nul_",
+		"com1.tar.gz":      "com1_.tar.gz",
+		"console.txt":      "console.txt",
+		"com10":            "com10",
+		"vacía/":           "vacía/", // una carpeta vacía
+		"/":                "",
 	}
 	for in, want := range cases {
 		if got := sanitizeZipPath(in); got != want {
@@ -1653,5 +1711,28 @@ func TestOpenVersionContentNeedsAccessToTheFile(t *testing.T) {
 	s := newSvc(fs, &fakeBlobs{}, nil)
 	if _, _, err := s.OpenVersionContent(tenantCtx(t), fid, 3); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("err = %v, quiero ErrNotFound: sin acceso al fichero no hay blob", err)
+	}
+}
+
+// VISTO EN ROJO (2026-12-24): salían 500, y lo demás ni se veía ni se podía bajar.
+func TestUnaCarpetaCompartidaSeListaEntera(t *testing.T) {
+	folderID := uuid.New()
+	hoja := func(n int, sigue bool) store.FilePage {
+		p := store.FilePage{Files: make([]domain.File, n)}
+		if sigue {
+			p.Next = &store.FileCursor{NameLower: "x"}
+		}
+		return p
+	}
+	fs := &fakeStore{folder: domain.Folder{ID: folderID}, pages: []store.FilePage{hoja(500, true), hoja(500, true), hoja(7, false)}}
+	node, err := newSvc(fs, &fakeBlobs{}, &capturePub{}).PublicBrowse(tenantCtx(t), domain.Share{FolderID: &folderID}, "acme", "")
+	if err != nil || len(node.Files) != 1007 || node.More {
+		t.Fatalf("salen %d (más: %v), %v", len(node.Files), node.More, err)
+	}
+	// Con una carpeta sin fin se para, y lo dice.
+	fs = &fakeStore{folder: domain.Folder{ID: folderID}, page: hoja(500, true)}
+	node, err = newSvc(fs, &fakeBlobs{}, &capturePub{}).PublicBrowse(tenantCtx(t), domain.Share{FolderID: &folderID}, "acme", "")
+	if err != nil || len(node.Files) != publicListLimit || !node.More {
+		t.Fatalf("sin fin salen %d (más: %v), %v", len(node.Files), node.More, err)
 	}
 }

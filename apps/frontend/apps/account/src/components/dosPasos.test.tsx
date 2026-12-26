@@ -26,10 +26,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from '
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { useT as traductor } from '../i18n/index.js';
+import { catalogs } from '@sytue/i18n';
 import { en } from '../i18n/messages/en.js';
 import { es } from '../i18n/messages/es.js';
 import { olvidarLecturas } from '../lib/primeraLectura.js';
 import { nombreFicheroCodigos, textoCodigos } from '../lib/codigosRecuperacion.js';
+
+// El botón de volver a entrar es el de la shell (`VolverAEntrar`), con el texto del
+// catálogo común: buscarlo por el de Mi cuenta solo casaba porque en inglés coinciden.
+const comun = catalogs.en;
 
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register({ url: 'https://id.sytue.test/account/' });
@@ -333,7 +338,7 @@ describe('activar la verificación en dos pasos', () => {
       [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent ?? '');
     await esperar(() => alertas().some((a) => a.includes(en['security.session_expired'])));
     expect(alertas().some((a) => a.includes(en['security.failed']))).toBe(false);
-    expect(!!boton(en['security.password.signin_again'])).toBe(true);
+    expect(!!boton(comun['session.signInAgain'])).toBe(true);
   });
 
   // Confirmar contesta 409 cuando ya no hay alta en curso (se activó o se empezó otra en
@@ -507,7 +512,7 @@ describe('activar con la sesión vieja', () => {
   async function volverAEntrar(): Promise<void> {
     const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
     try {
-      await pulsar(en['security.password.signin_again']);
+      await pulsar(comun['session.signInAgain']);
       expect(ir).toHaveBeenCalledTimes(1);
       const destino = new URL(String(ir.mock.calls[0]![0]), window.location.origin);
       expect(destino.pathname.endsWith('/auth/login')).toBe(true);

@@ -254,18 +254,10 @@ func crudoCasilla(cel *analisis.CasillaDinamica) string {
 	if cel == nil {
 		return ""
 	}
-	switch v := cel.V.(type) {
-	case float64:
-		return formula.FormatNumber(v)
-	case bool:
-		if v {
-			return "TRUE"
-		}
-		return "FALSE"
-	case string:
-		return v
+	if v, ok := cel.V.(string); ok {
+		return formula.TextoForzado(v)
 	}
-	return ""
+	return formula.Display(cel.V)
 }
 
 // borrarCelda vacía una celda de la hoja activa: su contenido y su formato de número.

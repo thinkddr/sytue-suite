@@ -138,7 +138,10 @@ def m_pintar(f):
 # Donde los tres lectores fallan, que dos coincidan no prueba nada: se excluye
 # a mano, con el motivo, tras revisar la lista que imprime el informe.
 SIN_DESEMPATE = {
-    "pdfjs/test/pdfs/XiaoBiaoSong.pdf": "chino en GBK con una fuente simple WinAnsi: los tres lectores dan basura",
+    "pdfjs/test/pdfs/XiaoBiaoSong.pdf": (
+        "chino en GBK con una fuente simple WinAnsi: Poppler y pypdf dan basura y CertiPDF lo lee"
+        " en GBK como PDFium, así que pypdf no puede desempatar"
+    ),
 }
 
 

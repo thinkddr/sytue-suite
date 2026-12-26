@@ -23,7 +23,7 @@ function toastFalso(): { toast: ReturnType<typeof useToast>; avisos: Aviso[] } {
 }
 
 async function hasta(cond: () => boolean): Promise<void> {
-  for (let i = 0; i < 50 && !cond(); i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 50 && !cond(); i++) await new Promise((r) => setTimeout(r, 1));
 }
 
 // VISTO EN ROJO: sin `action` en el aviso no hay «Deshacer»; con `accion: 'borrar'`

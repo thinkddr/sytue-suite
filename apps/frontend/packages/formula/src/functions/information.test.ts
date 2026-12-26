@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { funcs } from './information.js';
 import { Engine } from '../engine.js';
-import { ERR, type CellValue } from '../values.js';
+import { ERR, type CellValue, VACIA } from '../values.js';
 import type { Arg, FnCtx } from '../registry.js';
 
 // Ninguna función de información usa el ctx (TYPE mira arg.ref, no el ctx).
@@ -21,6 +21,9 @@ const ctx: FnCtx = {
 function arg(v: CellValue): Arg {
   return { value: () => v, matrix: () => [[v]], ref: undefined };
 }
+
+/** Una celda sin nada escrito. */
+const VACIO: Arg = { ...arg(''), valor: () => VACIA };
 
 /** Arg de rango: matriz de celdas y `ref` definido (para el trato «matriz» de TYPE). */
 function rangeArg(m: CellValue[][]): Arg {
@@ -61,12 +64,13 @@ test('ISNUMBER / ISTEXT / ISNONTEXT / ISLOGICAL', () => {
   expect(call('ISTEXT', [arg('hola')])).toBe(true);
   expect(call('ISTEXT', [arg(42)])).toBe(false);
   expect(call('ISTEXT', [arg(true)])).toBe(false);
-  expect(call('ISTEXT', [arg('')])).toBe(false); // blanco no es texto
+  expect(call('ISTEXT', [arg('')])).toBe(true); // el "" que da una fórmula es texto
+  expect(call('ISTEXT', [VACIO])).toBe(false); // una celda vacía, no
   expect(call('ISTEXT', [arg(ERR.NA)])).toBe(false); // error no es texto (no propaga)
 
   expect(call('ISNONTEXT', [arg(42)])).toBe(true);
   expect(call('ISNONTEXT', [arg('hola')])).toBe(false);
-  expect(call('ISNONTEXT', [arg('')])).toBe(true); // blanco es no-texto (regla de Excel)
+  expect(call('ISNONTEXT', [VACIO])).toBe(true); // blanco es no-texto (regla de Excel)
   expect(call('ISNONTEXT', [arg(ERR.NA)])).toBe(true);
 
   expect(call('ISLOGICAL', [arg(true)])).toBe(true);
@@ -75,8 +79,9 @@ test('ISNUMBER / ISTEXT / ISNONTEXT / ISLOGICAL', () => {
   expect(call('ISLOGICAL', [arg('TRUE')])).toBe(false); // texto, no lógico
 });
 
-test('ISBLANK: solo el valor en blanco es TRUE', () => {
-  expect(call('ISBLANK', [arg('')])).toBe(true);
+test('ISBLANK: solo la celda sin nada es TRUE', () => {
+  expect(call('ISBLANK', [VACIO])).toBe(true);
+  expect(call('ISBLANK', [arg('')])).toBe(false);
   expect(call('ISBLANK', [arg(0)])).toBe(false);
   expect(call('ISBLANK', [arg('x')])).toBe(false);
   expect(call('ISBLANK', [arg(false)])).toBe(false);
@@ -171,7 +176,8 @@ test('TYPE: 1 número, 2 texto, 4 lógico, 16 error, 64 matriz', () => {
   expect(call('TYPE', [arg('hola')])).toBe(2);
   expect(call('TYPE', [arg(true)])).toBe(4);
   expect(call('TYPE', [arg(ERR.DIV0)])).toBe(16); // clasifica el error, no lo propaga
-  expect(call('TYPE', [arg('')])).toBe(1); // blanco cuenta como número
+  expect(call('TYPE', [VACIO])).toBe(1); // blanco cuenta como número
+  expect(call('TYPE', [arg('')])).toBe(2);
   expect(call('TYPE', [rangeArg([[5]])])).toBe(1); // rango 1×1 → su valor escalar
   expect(
     call('TYPE', [

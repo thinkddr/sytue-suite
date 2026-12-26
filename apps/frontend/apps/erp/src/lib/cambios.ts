@@ -9,13 +9,12 @@
  * piezas separadas para poder probarlas sin montar el ERP entero:
  *
  * - `hayCambios` decide si lo que hay en el formulario difiere de con lo que nació.
- * - `useAvisoAlSalir` pide al navegador su aviso nativo al recargar o cerrar la
- *   pestaña, SOLO mientras haya cambios: un `beforeunload` permanente hace que el
- *   navegador pregunte también cuando no hay nada que perder.
+ * - `useAvisoAlSalir`, de `@sytue/ui`, pide al navegador su aviso nativo al recargar o
+ *   cerrar la pestaña, solo mientras haya cambios.
  * - `useGuardaDeFicha` es la puerta por la que pasa cualquier salida de la ficha.
  */
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useRef, useState } from 'preact/hooks';
 import { useConfirm } from '@sytue/ui';
 
 /**
@@ -31,21 +30,6 @@ export function hayCambios(
     if ((iniciales[clave] ?? '') !== (actuales[clave] ?? '')) return true;
   }
   return false;
-}
-
-/** El aviso del navegador al salir de la página, mientras `activo`. */
-export function useAvisoAlSalir(activo: boolean): void {
-  useEffect(() => {
-    if (!activo || typeof window === 'undefined') return;
-    const alSalir = (ev: BeforeUnloadEvent): void => {
-      ev.preventDefault();
-      // Los navegadores que aún no atienden `preventDefault` piden un valor de
-      // retorno; el texto lo ignoran todos y enseñan el suyo.
-      ev.returnValue = '';
-    };
-    window.addEventListener('beforeunload', alSalir);
-    return () => window.removeEventListener('beforeunload', alSalir);
-  }, [activo]);
 }
 
 export interface TextosDescarte {

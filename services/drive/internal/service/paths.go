@@ -101,6 +101,13 @@ func (s *Service) MkdirPath(ctx context.Context, p string) error {
 	if err != nil {
 		return err
 	}
+	// Por ruta, un fichero y una carpeta no pueden llamarse igual (la unicidad es por
+	// tabla): uno de los dos dejaría de alcanzarse.
+	if _, fichero, err := s.store.ResolveUnder(ctx, parentID, []string{name}); err != nil {
+		return err
+	} else if fichero != nil {
+		return domain.ErrConflict
+	}
 	owner := store.OwnerFrom(ctx)
 	_, err = s.CreateFolder(ctx, parentID, name, owner, false)
 	return err
@@ -111,6 +118,13 @@ func (s *Service) WritePath(ctx context.Context, p, contentType string, body io.
 	parentID, name, err := s.resolveParent(ctx, p)
 	if err != nil {
 		return domain.File{}, err
+	}
+	// Como en MkdirPath: un fichero con el nombre de una carpeta la dejaba sin alcanzar,
+	// con todo lo de dentro.
+	if carpeta, _, err := s.store.ResolveUnder(ctx, parentID, []string{name}); err != nil {
+		return domain.File{}, err
+	} else if carpeta != nil {
+		return domain.File{}, domain.ErrConflict
 	}
 	return s.UploadFile(ctx, parentID, name, contentType, store.OwnerFrom(ctx), body)
 }
@@ -141,49 +155,14 @@ func (s *Service) RenamePath(ctx context.Context, oldPath, newPath string) error
 		return err
 	}
 	if node.IsDir() {
-		return s.moverYRenombrarCarpeta(ctx, *node.Folder, newParentID, newName)
-	}
-	return s.moverYRenombrarFichero(ctx, *node.File, newParentID, newName)
-}
-
-func (s *Service) moverYRenombrarCarpeta(ctx context.Context, folder domain.Folder, newParentID uuid.UUID, newName string) error {
-	if folder.ParentID == nil || *folder.ParentID != newParentID {
-		if _, err := s.MoveFolder(ctx, folder.ID, newParentID); err != nil {
-			if !errors.Is(err, domain.ErrConflict) || strings.EqualFold(folder.Name, newName) {
-				return err
-			}
-			if _, err := s.RenameFolder(ctx, folder.ID, newName); err != nil {
-				return err
-			}
-			_, err = s.MoveFolder(ctx, folder.ID, newParentID)
-			return err
+		if node.Folder.IsRoot {
+			return domain.ErrRootImmutable
 		}
-	}
-	if folder.Name != newName {
-		_, err := s.RenameFolder(ctx, folder.ID, newName)
+		_, err = s.store.MoveFolderAs(ctx, node.Folder.ID, newParentID, newName)
 		return err
 	}
-	return nil
-}
-
-func (s *Service) moverYRenombrarFichero(ctx context.Context, file domain.File, newParentID uuid.UUID, newName string) error {
-	if file.FolderID != newParentID {
-		if _, err := s.MoveFile(ctx, file.ID, newParentID); err != nil {
-			if !errors.Is(err, domain.ErrConflict) || strings.EqualFold(file.Name, newName) {
-				return err
-			}
-			if _, err := s.RenameFile(ctx, file.ID, newName); err != nil {
-				return err
-			}
-			_, err = s.MoveFile(ctx, file.ID, newParentID)
-			return err
-		}
-	}
-	if file.Name != newName {
-		_, err := s.RenameFile(ctx, file.ID, newName)
-		return err
-	}
-	return nil
+	_, err = s.store.MoveFileAs(ctx, node.File.ID, newParentID, newName)
+	return err
 }
 
 // OpenContentByFile abre el blob de un fichero ya resuelto.

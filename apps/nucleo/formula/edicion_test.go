@@ -64,10 +64,14 @@ func TestLoQueHayBajoElCursor(t *testing.T) {
 		{"=1+2", 4, false, "", 0, 0},
 		{"=(A1+B1)", 5, false, "", 0, 0},
 	} {
-		h, ok := ArgHintAt(c.texto, c.cursor)
+		h, ok := ArgHintAt(c.texto, c.cursor, false)
 		if ok != c.ok || (ok && (h.Nombre != c.nombre || h.Arg != c.arg || h.Apertura != c.abierto)) {
 			t.Errorf("argHintAt(%q, %d) = %+v %v", c.texto, c.cursor, h, ok)
 		}
+	}
+	// Con coma decimal, «1,5» es un número y no dos argumentos.
+	if h, _ := ArgHintAt("=SUMA(1,5;2", 11, true); h.Arg != 1 {
+		t.Errorf("argHintAt con coma decimal: %+v", h)
 	}
 	for texto, quiero := range map[string]bool{
 		"=|": true, "=A1+|": true, "=SUM(|": true, "=SUM(A1;|": true,

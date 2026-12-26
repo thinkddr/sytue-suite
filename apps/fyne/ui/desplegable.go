@@ -165,6 +165,17 @@ func MedidaMenu(m *Menu, ventana fyne.Size) fyne.Size {
 // rellenoHojaMenu es el `p-2` del menú como hoja del teléfono (`HOJA_MENU` de Dropdown.tsx).
 var rellenoHojaMenu = tema.Espacio(2)
 
+// anchoEnHoja es lo que la hoja le deja a su contenido si `disparador` está en un teléfono;
+// cero, si el menú va a colgar de él. Es para lo que se construye antes de abrir y lleva
+// un ancho puesto a mano.
+func anchoEnHoja(disparador fyne.CanvasObject) float32 {
+	c := lienzoDe(disparador)
+	if c == nil || !enHoja(c.Size()) {
+		return 0
+	}
+	return max(c.Size().Width-2*(tema.Borde+rellenoHojaMenu), 0)
+}
+
 // FraccionAltoHojaMenu es su `max-h-[80dvh]`.
 const FraccionAltoHojaMenu float32 = 0.8
 
@@ -530,10 +541,11 @@ func (r *menuRenderer) Layout(t fyne.Size) {
 	if hoja {
 		abajo = esquinaRecta
 	}
-	for _, o := range append(r.caja.Objetos(), r.marco) {
-		if rect, es := o.(*canvas.Rectangle); es {
-			rect.BottomLeftCornerRadius, rect.BottomRightCornerRadius = abajo, abajo
-		}
+	r.marco.BottomLeftCornerRadius, r.marco.BottomRightCornerRadius = abajo, abajo
+	if hoja {
+		r.caja.CambiarRadioAbajo(abajo)
+	} else {
+		r.caja.CambiarRadioAbajo(0) // las de arriba, y el relleno un borde por dentro
 	}
 	if hoja {
 		// Sin filetes a los lados ni abajo: la caja y el borde, 1 px más anchos por cada
@@ -626,6 +638,9 @@ type ElementoMenu struct {
 	// Marcada pone un tic al final, que es el `{presence === state ? <Icon check/>}`
 	// de la web: el estado activo de una lista de opciones dentro de un menú.
 	Marcada bool
+	// Parcial, con Marcada, pone una raya en vez del tic: lo llevan algunos de los elegidos
+	// y no todos (`aria-checked="mixed"`).
+	Parcial bool
 	// Actual es `aria-current` con `bg-menu-selected`: la opción vigente marcada por el
 	// FONDO y no por un tic (la presencia elegida del menú de estado de Sytue Rooms).
 	Actual bool
@@ -633,8 +648,14 @@ type ElementoMenu struct {
 	// glifos propios de una app (el triaje de Sytue Mail) o el punto de color de una
 	// etiqueta, que en la web van como hijos del `MenuItem` y no en `icon`. Como en
 	// `Boton`, NO se tiñe: lo pinta quien lo construye, que es quien sabe su color.
-	// Ocupa `TamIcono` y su hueco, igual que un icono.
+	// Ocupa `TamIcono` y su hueco, igual que un icono. Inerte sí se apaga con el resto:
+	// el `disabled:opacity-50` es del ítem entero.
 	Glifo *iconos.Dibujo
+	// apagado es el Glifo que apagarGlifo tiene al 50 %, y tintaGlifo la que traía. Van
+	// aquí y no en el renderer porque el menú que se vuelve a abrir hace otro renderer con
+	// el MISMO dibujo, y lo apagaría dos veces.
+	apagado    *iconos.Dibujo
+	tintaGlifo color.NRGBA
 	// TintaTic es el token del tic de Marcada. Vacío: el del rótulo, que es el de la
 	// presencia; las etiquetas de Mail lo piden en `primary-text`.
 	TintaTic string
@@ -752,7 +773,26 @@ func (e *ElementoMenu) colores(v tema.Variante) (fondo, texto, icono color.NRGBA
 	case e.Actual:
 		fondo = tema.Color("menu-selected", v)
 	}
-	return atenuar(fondo, e.Inerte), atenuar(texto, e.Inerte), atenuar(icono, e.Inerte)
+	// El `disabled:opacity-50` de MenuItem se compone sobre el PANEL del menú, que es lo
+	// que tiene detrás: `menu-surface`, y no `surface`. En oscuro son tres niveles y medio
+	// (#24292b frente a #1d2224); medido en Chromium, el rótulo apagado sale (133,138,140)
+	// y sobre `surface` salía (129,134,136). Ver TestElMenuApagadoSeComponeSobreSuPanel.
+	detras := tema.Color("menu-surface", v)
+	return atenuar(fondo, e.Inerte, detras), atenuar(texto, e.Inerte, detras), atenuar(icono, e.Inerte, detras)
+}
+
+// apagarGlifo pone al 50 % el glifo propio de un ítem inerte y le devuelve su tinta al
+// dejar de serlo. Sin esto el rótulo se apagaba y el dibujo seguía a plena tinta, que es
+// decir a la vez que la acción está y que no está.
+func (e *ElementoMenu) apagarGlifo(v tema.Variante) {
+	switch {
+	case e.Inerte && e.apagado != e.Glifo:
+		e.apagado, e.tintaGlifo = e.Glifo, e.Glifo.Tinta()
+		e.Glifo.TenirCon(atenuar(e.tintaGlifo, true, tema.Color("menu-surface", v)))
+	case !e.Inerte && e.apagado != nil:
+		e.apagado.TenirCon(e.tintaGlifo)
+		e.apagado = nil
+	}
 }
 
 // CreateRenderer construye la acción: caja sin borde, glifo y rótulo.
@@ -776,6 +816,7 @@ func (e *ElementoMenu) CreateRenderer() fyne.WidgetRenderer {
 	switch {
 	case e.Glifo != nil:
 		r.ico, r.propio = e.Glifo, true
+		e.apagarGlifo(v)
 		r.objetos = append(r.objetos, r.ico.Objeto())
 	case e.Icono != iconos.Ninguno:
 		r.ico = iconos.TrazoConTinta(e.Icono, e.tamIcono(), icono)
@@ -787,7 +828,11 @@ func (e *ElementoMenu) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, r.punto)
 	}
 	if e.Marcada {
-		r.tic = iconos.TrazoConTinta(iconos.Tic, e.tamTic(), r.tintaTic(texto))
+		marca := iconos.Tic
+		if e.Parcial {
+			marca = iconos.Menos
+		}
+		r.tic = iconos.TrazoConTinta(marca, e.tamTic(), r.tintaTic(texto))
 		r.objetos = append(r.objetos, r.tic.Objeto())
 	}
 	r.objetos = append(r.objetos, r.rotulo)
@@ -946,7 +991,10 @@ func (r *elementoRenderer) Refresh() {
 	r.rotulo.Text = r.e.Texto
 	r.rotulo.Color = texto
 	r.rotulo.Refresh()
-	if r.ico != nil && !r.propio {
+	switch {
+	case r.propio:
+		r.e.apagarGlifo(v)
+	case r.ico != nil:
 		r.ico.TenirCon(icono)
 	}
 	if r.punto != nil {
@@ -965,7 +1013,8 @@ func (r *elementoRenderer) tintaTic(texto color.NRGBA) color.NRGBA {
 	if r.e.TintaTic == "" {
 		return texto
 	}
-	return atenuar(tema.Color(r.e.TintaTic, tema.De(fyne.CurrentApp().Settings().ThemeVariant())), r.e.Inerte)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	return atenuar(tema.Color(r.e.TintaTic, v), r.e.Inerte, tema.Color("menu-surface", v))
 }
 
 // SeparadorMenu es MenuSeparator.tsx: `-mx-1 my-1 h-px bg-border-subtle`. El `-mx-1` se

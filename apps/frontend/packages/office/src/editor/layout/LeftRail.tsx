@@ -10,6 +10,7 @@
  */
 import type { JSX } from 'preact';
 import { EditorIcon, type EditorIconName } from '../icons';
+import { AccesibilidadPanel } from '../panels/AccesibilidadPanel';
 import { ActividadPanel } from '../panels/ActividadPanel';
 import { AiPanel } from '../panels/AiPanel';
 import { CommentsPanel } from '../panels/CommentsPanel';
@@ -43,6 +44,13 @@ const PANELS: readonly PanelDef[] = [
     labelKey: 'rail.outline',
     titleKey: 'rail.outline.title',
     Body: OutlinePanel,
+  },
+  {
+    id: 'accesibilidad',
+    icon: 'accessibility',
+    labelKey: 'accessibility.title',
+    titleKey: 'accessibility.title',
+    Body: AccesibilidadPanel,
   },
   {
     id: 'comentarios',
@@ -94,7 +102,10 @@ export function LeftRail({ ctx }: { ctx: EditorContext }): JSX.Element {
   // él el panel solo puede enseñar un 503, y eso no es una función.
   // La actividad es del propietario: la API contesta 403 al resto, así que ni se ofrece.
   const panels = PANELS.filter(
-    (p) => (p.id !== 'ia' || ctx.aiEnabled) && (p.id !== 'actividad' || ctx.esPropietario),
+    (p) =>
+      (p.id !== 'ia' || ctx.aiEnabled) &&
+      (p.id !== 'actividad' || ctx.esPropietario) &&
+      (p.id !== 'accesibilidad' || ctx.kind === 'document'),
   );
   const activeDef = panels.find((panel) => panel.id === openPanel) ?? null;
 

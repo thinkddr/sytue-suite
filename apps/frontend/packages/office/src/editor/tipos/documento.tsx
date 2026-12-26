@@ -6,6 +6,7 @@
  * Lo baja `cargarEditorDe('document')` (ver `./index.ts`).
  */
 import { PageCanvas } from '../canvas/PageCanvas';
+import { HerramientaDeDocus } from '../mobile/HerramientasDeDocus';
 import { ColaboracionTab } from '../ribbon/tabs/Colaboracion';
 import { DisposicionTab } from '../ribbon/tabs/Disposicion';
 import { InicioTab } from '../ribbon/tabs/Inicio';
@@ -25,4 +26,5 @@ export const editor: EditorDeTipo = {
     vista: VistaTab,
   },
   atajos: () => [],
+  Herramientas: HerramientaDeDocus,
 };

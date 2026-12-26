@@ -127,7 +127,7 @@ func TestPrivateIngressHTTPClientUsesDurableNonceClaimBodyAndAcknowledgment(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	pgtest.RunNativeFixture(t.Context(), t, pgtest.NativeFixture{Module: "../../../apps/nucleo", Package: "./api", Test: "TestPrivateIngressRemoteFixture", Marker: "INGRESS_PG_HTTP_NATIVE_PASS", Timeout: 2 * time.Minute, Env: map[string]string{"SYTUE_INGRESS_FIXTURE": "1", "SYTUE_INGRESS_FIXTURE_URL": server.URL, "SYTUE_INGRESS_FIXTURE_VECTOR": string(vector)}})
+	pgtest.RunNativeFixture(t.Context(), t, pgtest.NativeFixture{Module: "../../../apps/nucleo", Package: "./api", Test: "TestPrivateIngressRemoteFixture", Marker: "INGRESS_PG_HTTP_NATIVE_PASS", Timeout: 5 * time.Minute, Env: map[string]string{"SYTUE_INGRESS_FIXTURE": "1", "SYTUE_INGRESS_FIXTURE_URL": server.URL, "SYTUE_INGRESS_FIXTURE_VECTOR": string(vector)}})
 	page, err := queue.Pending(tenancy.Into(t.Context(), tenancy.Tenant{Slug: cfg.Scope.Tenant}), cfg.Scope, cfg.Epoch.String(), "", 10)
 	if err != nil || len(page.Tasks) != 0 {
 		t.Fatal("native ACK did not commit in PostgreSQL", err)

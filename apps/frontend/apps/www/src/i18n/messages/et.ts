@@ -120,7 +120,7 @@ export const et: AppCatalog<typeof en> = {
   'product.rooms.blurb': 'Kanalid, sõnumid ja meeskonna videokõned ühes kohas.',
   'product.cast.blurb': 'Tellitav video ja otseülekanded: laadige üles, edastage ja jagage, ELis.',
   'product.pages.blurb':
-    'Veebisaidid ja e-poed sinu ettevõttele, kujundatud sinu soovide järgi ja avaldatud ELis.',
+    'Veebisaidid ja e-poed teie ettevõttele, kujundatud teie soovide järgi ja avaldatud ELis.',
   'product.bases.blurb': 'Ühised seostabelid klientidele, tellimustele või laole, ELis.',
   'product.cloud.blurb': 'Juurutus- ja hallatud andmete platvorm ELis.',
   'product.id.blurb': 'Üks identiteet (SSO + MFA) Sytue ID-ga.',
@@ -248,7 +248,8 @@ export const et: AppCatalog<typeof en> = {
     'Kirjendatud kanded on puutumatud: neid parandatakse uue kandega, ja just see eristab pearaamatut arvutustabelist.',
   'product.one.f1':
     'Käivitaja komplekti rakenduste ja kolmandate osapoolte rakendustega, mille teie organisatsioon ühendab.',
-  'product.one.f2': 'Kiirtoimingud: kirjuta e-kiri, uus dokument, laadi üles Drive’i, loo sündmus.',
+  'product.one.f2':
+    'Kiirtoimingud: e-kirja kirjutamine, uus dokument, Drive’i üleslaadimine, sündmuse loomine.',
   'product.one.f3':
     'Hiljutised kogu komplektis: viimased asjad Drive’ist, Docusest, Mailist või Roomsist.',
   'product.one.f4': 'Üleüldine otsing klahvidega ⌘K või Ctrl K, tulemustega kõigist rakendustest.',
@@ -337,7 +338,7 @@ export const et: AppCatalog<typeof en> = {
   'product.pdf.f10': 'Ettelugemine ja lõimitud kommentaarid.',
   'product.calendar.f1': 'Kuu-, nädala-, päeva- ja päevakavavaade, minikalendri ja nupuga „Täna“.',
   'product.calendar.f2':
-    'Igapäevane, iganädalane või igakuine kordus lõpuga; muuda ainult seda, seda ja järgmisi või kõiki.',
+    'Igapäevane, iganädalane või igakuine kordus lõpuga; saate muuta ainult seda, seda ja järgmisi või kõiki.',
   'product.calendar.f3': 'Meeldetuletused iga sündmuse kohta ja teavitused komplektis.',
   'product.calendar.f4': 'Kutsed koos vastusega (osalen, võib-olla, ei) ja jälgimisega.',
   'product.calendar.f5': '„Leia aeg“, mis sobib kõigile osalejatele.',
@@ -413,7 +414,7 @@ export const et: AppCatalog<typeof en> = {
   'product.rooms.f3':
     'Vormindamine „Aa“-riba ja otseteedega: paks kiri, kaldkiri, kood, tsitaadid, loendid ja lingid.',
   'product.rooms.f4': 'Manused, pildid, GIF-id ja kohandatud emotikonid; failid Drive’ist.',
-  'product.rooms.f5': 'Ajastatud saatmine, prioriteet, lugemiskinnitus ja „nägid“.',
+  'product.rooms.f5': 'Ajastatud saatmine, prioriteet, lugemiskinnitus ja „nähtud“.',
   'product.rooms.f6': 'Kaldkriipsukäsud ja kaardid: küsitlused ja määratavad ülesanded.',
   'product.rooms.f7':
     'Videokõned kanalis: kaamera, ekraan, tõstetud käsi, vestlus ja salvestamine.',
@@ -449,13 +450,13 @@ export const et: AppCatalog<typeof en> = {
   'product.cast.f11':
     '„Laadi Casti üles“ Sytue Drive’ist: video koopia läheb Casti ja fail jääb Drive’i.',
   'product.pages.tagline':
-    'Sinu ettevõtte veebisait ja e-pood, kujundatud visuaalses redaktoris ja avaldatud Euroopast lahkumata.',
+    'Teie ettevõtte veebisait ja e-pood, kujundatud visuaalses redaktoris ja avaldatud Euroopast lahkumata.',
   'product.pages.standard':
     'Staatiline ligipääsetav HTML ja CSS ilma kolmandate osapoolte küpsisteta; eksport Astrosse',
   'product.pages.p1':
     'Visuaalne redaktor raamidega, mis kohanduvad ise arvuti, tahvli ja telefoniga.',
   'product.pages.p2': 'Kümme valdkonnapõhist malli päris tekstide ja avaliku omandi fotodega.',
-  'product.pages.p3': 'E-pood kataloogi, ostukorvi ja maksega sinu ettevõtte kontole.',
+  'product.pages.p3': 'E-pood kataloogi, ostukorvi ja maksega teie ettevõtte kontole.',
   'product.pages.p4': 'Oma domeen automaatse sertifikaadiga või aadress sites.sytue.eu all.',
   'product.pages.f1':
     'Raamidel põhinev visuaalne redaktor automaatse paigutuse, korduvkasutatavate komponentide ja valmis jaotistega.',
@@ -464,13 +465,13 @@ export const et: AppCatalog<typeof en> = {
   'product.pages.f4':
     'Mitmekeelsed veebisaidid keelepõhiste aadresside, hreflangi ja Sytue AI abiga tõlkega.',
   'product.pages.f5':
-    'Pildid sinu arvutist, Sytue Drive’ist või Sytue Photosest, alternatiivtekstiga, mida küsitakse sisestamisel.',
+    'Pildid teie arvutist, Sytue Drive’ist või Sytue Photosest, alternatiivtekstiga, mida küsitakse sisestamisel.',
   'product.pages.f6':
     'E-pood variantide, laoseisu, tootepõhise käibemaksu ning maksega Mollie, Adyeni, Redsysi või Stripe’i kaudu.',
   'product.pages.f7':
     'Tellimused Sytue ERP-s väljastatud lihtsustatud arvega ning taganemine otse veebisaidilt.',
   'product.pages.f8':
-    'Nõusolekuga vormid, sõnumite postkast ja teavitused sinu organisatsiooni inimestele.',
+    'Nõusolekuga vormid, sõnumite postkast ja teavitused teie organisatsiooni inimestele.',
   'product.pages.f9':
     'Nimega versioonid, eelvaade salajase lingi taga ja naasmine mis tahes varasema avaldamise juurde.',
   'product.pages.f10':
@@ -480,13 +481,13 @@ export const et: AppCatalog<typeof en> = {
   'product.bases.standard': 'Avatud CSV ja JSON; skeemi ja seoseid tagab andmebaas ise',
   'product.bases.p1':
     'Kliendid, tellimused või ladu seotud tabelites, ilma andmebaaside tundmiseta.',
-  'product.bases.p2': 'Jaga oma organisatsiooniga sinu valitud rolliga.',
+  'product.bases.p2': 'Jagage oma organisatsiooniga teie valitud rolliga.',
   'product.bases.p3': 'Iga muudatus logitakse: kes selle tegi ja mis oli enne.',
-  'product.bases.p4': 'Sinu andmed jäävad ELi ja saad neid eksportida millal tahes.',
+  'product.bases.p4': 'Teie andmed jäävad ELi ja saate neid eksportida millal tahes.',
   'product.bases.f1':
     'Tabelid teksti-, arvu-, kuupäeva-, märkeruudu-, üksikvaliku- ja mitmikvalikuväljadega.',
   'product.bases.f2':
-    'Seosed tabelite vahel: seo tellimus kliendiga ja andmebaas ei lase seost katkestada.',
+    'Seosed tabelite vahel: siduge tellimus kliendiga ja andmebaas ei lase seost katkestada.',
   'product.bases.f3':
     'Klaviatuuriga muudetav ruudustik, loetav ekraanilugejaga ja kasutatav telefonis.',
   'product.bases.f4':
@@ -705,7 +706,7 @@ export const et: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'juurdepääsulogid ja ühenduseandmed, mis on vajalikud turvalisuse, kuritarvituste ennetamise ja teenuse toimimise jaoks.',
   'privacy.data.note':
-    'Me ei müü andmeid ega kasuta neid reklaamiks. Sytue hallatav taristu ja andmesalvestus asuvad Euroopa Liidus (Scaleway, piirkonnad fr-par ja nl-ams ning kohapealne taristu Madridis), krüpteerituna edastamisel (TLS 1.3) ja salvestamisel. Ühendused väliste teenustega saadavad sinu lubatud andmed nende pakkujale, lähtudes pakkuja asukohast ja tingimustest.',
+    'Me ei müü andmeid ega kasuta neid reklaamiks. Sytue hallatav taristu ja andmesalvestus asuvad Euroopa Liidus (Scaleway, piirkonnad fr-par ja nl-ams ning kohapealne taristu Madridis), krüpteerituna edastamisel (TLS 1.3) ja salvestamisel. Ühendused väliste teenustega saadavad teie lubatud andmed nende pakkujale, lähtudes pakkuja asukohast ja tingimustest.',
   'privacy.basis.title': 'Õiguslik alus',
   'privacy.basis.body':
     'Töötlemine põhineb GDPR-i artikli 6 õiguslikel alustel: teie organisatsiooniga sõlmitud teenuselepingu täitmine, meie õigustatud huvi turvalisuse ja kuritarvituste ennetamise vastu, juriidiliste kohustuste täitmine ning selgesõnalise taotluse korral teie nõusolek. Üksikasjad aluste ja töötlustoimingute kaupa lisatakse lõplikku teksti.',

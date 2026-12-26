@@ -183,7 +183,7 @@ func recordarFxDesplegada(v bool) {
 
 // textoMedida es `textoMedida`: «Suma: 6», «Recuento numérico: 3».
 func (c *Lienzo) textoMedida(m MedidaResumen, e Estadisticas) string {
-	num := formula.FormatNumber
+	num := func(n float64) string { return verCelda(n) }
 	switch m {
 	case MedidaPromedio:
 		return c.t("sheet.stats.average", i18n.Vars{"value": num(e.Media)})

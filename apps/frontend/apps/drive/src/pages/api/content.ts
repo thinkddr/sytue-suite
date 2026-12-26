@@ -27,7 +27,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-/** Nombre de fichero seguro para la cabecera Content-Disposition. */
+/** El último tramo de la ruta, por si el servicio no manda el nombre. */
 function basename(path: string): string {
   const parts = path.split('/').filter(Boolean);
   return parts[parts.length - 1] || 'descarga';
@@ -51,7 +51,7 @@ export const GET: APIRoute = async (ctx) => {
       range: ctx.request.headers.get('range'),
       ifRange: ctx.request.headers.get('if-range'),
     });
-    const name = basename(path).replace(/["\\]/g, '');
+    const name = basename(path);
     const { status, headers } = respuestaDeContenido(res, {
       name,
       inline: url.searchParams.get('disposition') === 'inline',

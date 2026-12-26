@@ -18,6 +18,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // # La copia de seguridad de la galería
@@ -36,7 +37,8 @@ import (
 //     también el `checksum` que Drive calcula al subir: lo que ya está en «/Fotos» —subido
 //     a mano, desde la web o desde otro dispositivo— no se vuelve a subir. Lo ya visto se
 //     recuerda en un registro en disco, por cuenta, para no leer la galería entera en
-//     cada ronda.
+//     cada ronda. Y si la app muere a media ronda, o la red a media subida, tampoco se
+//     repite nada: cada paso queda en disco según se da (copia_diario.go).
 //  2. **Nunca se pisa nada.** Drive SUSTITUÍA (nueva versión) un fichero subido con el
 //     nombre de otro, y en un teléfono «IMG_0001.HEIC» se repite. Ahora la subida pide
 //     conservar los dos (`on_conflict=keep_both`), y además cada foto sube con la fecha de
@@ -120,9 +122,9 @@ type Subido struct {
 // DestinoCopia es a donde va la copia: «/Fotos» de Drive y el índice de syphotos
 // ([destinoDrive]).
 type DestinoCopia interface {
-	// Contenido es lo que ya hay en el destino: las sumas SHA-256 (en hexadecimal) y los
-	// nombres.
-	Contenido(ctx context.Context) (sumas, nombres map[string]bool, err error)
+	// Contenido es lo que ya hay en el destino: las sumas SHA-256 (en hexadecimal), cada
+	// una con el ID de un fichero que la tiene, y los nombres.
+	Contenido(ctx context.Context) (sumas map[string]string, nombres map[string]bool, err error)
 	// Subir deja el fichero local `ruta` en Drive con `nombre`, sin sustituir ninguno.
 	Subir(ctx context.Context, ruta, nombre, tipo string) (Subido, error)
 	// Indexar lo apunta en la galería de Sytue. [ErrNoIndexable] si syphotos no sabe
@@ -146,6 +148,8 @@ var (
 	ErrCopiaSinRed = errors.New("photos: la copia de seguridad se ha parado por fallos seguidos")
 	// ErrCopiaEsperaWifi: la red es de pago y la copia no puede usarla (regla 5).
 	ErrCopiaEsperaWifi = errors.New("photos: la copia de seguridad espera a una red Wi-Fi")
+	// ErrCopiaEsperaEnergia: el equipo está en ahorro de energía, y la copia puede esperar.
+	ErrCopiaEsperaEnergia = errors.New("photos: la copia de seguridad espera a que acabe el ahorro de energía")
 	// ErrNoIndexable: syphotos no sabe medir ese fichero (contesta 400). Ya está en
 	// Drive, que es la copia; solo no sale en la galería.
 	ErrNoIndexable = errors.New("photos: la galería no sabe enseñar este fichero")
@@ -196,6 +200,8 @@ type Copia struct {
 	galeria GaleriaSistema
 	ruta    string
 	ahora   func() time.Time
+	// ahorro dice si el equipo está ahorrando energía; nil, no se mira.
+	ahorro func() bool
 
 	mu       sync.Mutex
 	f        *ficheroCopia
@@ -207,6 +213,9 @@ type Copia struct {
 func NuevaCopia(g GaleriaSistema, ruta string) *Copia {
 	return &Copia{galeria: g, ruta: ruta, ahora: time.Now}
 }
+
+// ahorroDeEnergia pregunta al sistema (`sistema.AhorroDeEnergia`).
+var ahorroDeEnergia = sistema.AhorroDeEnergia
 
 var (
 	copiasMu sync.Mutex
@@ -223,6 +232,7 @@ func CopiaDe(g GaleriaSistema, ruta string) *Copia {
 		return c
 	}
 	c := NuevaCopia(g, ruta)
+	c.ahorro = ahorroDeEnergia
 	copias[ruta] = c
 	return c
 }
@@ -250,6 +260,9 @@ type registroCopia struct {
 	// PorIndexar son ficheros ya subidos que la galería aún no ha apuntado, por su ID en
 	// Drive (regla 3).
 	PorIndexar map[string]string `json:"por_indexar,omitempty"`
+	// EnVuelo son las subidas que empezaron y no se sabe cómo acabaron, por el ID del
+	// elemento en el dispositivo: hay que mirar en el destino antes de repetirlas.
+	EnVuelo map[string]subidaEnVuelo `json:"en_vuelo,omitempty"`
 	// Leido es cuándo se leyó el destino por última vez.
 	Leido time.Time `json:"leido"`
 	// Ultima es cuándo terminó la última ronda completa.
@@ -263,6 +276,9 @@ type registroCopia struct {
 // ficheroCopia es el registro en disco: los ajustes del dispositivo y uno por cuenta, con
 // la cuenta reducida a una suma para no guardar quién es en claro.
 type ficheroCopia struct {
+	// Serie cambia con cada volcado; las líneas del diario valen para la suya. Cero, un
+	// registro anterior al diario.
+	Serie   uint64                    `json:"serie"`
 	Ajustes AjustesCopia              `json:"ajustes"`
 	Cuentas map[string]*registroCopia `json:"cuentas"`
 }
@@ -285,18 +301,29 @@ func (c *Copia) cargar() {
 			c.f = &ficheroCopia{}
 		}
 	}
-	if c.f.Cuentas == nil {
-		c.f.Cuentas = map[string]*registroCopia{}
+	if c.f.Serie == 0 {
+		c.f.olvidarLecturas()
+	}
+	if c.ruta != "" {
+		c.releerDiario()
 	}
 }
 
 // registro es el de una cuenta. Con `mu` cogido.
 func (c *Copia) registro(cuenta string) *registroCopia {
 	c.cargar()
-	r := c.f.Cuentas[claveCuenta(cuenta)]
+	return c.f.de(claveCuenta(cuenta))
+}
+
+// de es el registro de una cuenta por su clave ([claveCuenta]), listo para escribir en él.
+func (f *ficheroCopia) de(clave string) *registroCopia {
+	if f.Cuentas == nil {
+		f.Cuentas = map[string]*registroCopia{}
+	}
+	r := f.Cuentas[clave]
 	if r == nil {
 		r = &registroCopia{}
-		c.f.Cuentas[claveCuenta(cuenta)] = r
+		f.Cuentas[clave] = r
 	}
 	if r.Hechas == nil {
 		r.Hechas = map[string]string{}
@@ -310,15 +337,20 @@ func (c *Copia) registro(cuenta string) *registroCopia {
 	if r.PorIndexar == nil {
 		r.PorIndexar = map[string]string{}
 	}
+	if r.EnVuelo == nil {
+		r.EnVuelo = map[string]subidaEnVuelo{}
+	}
 	return r
 }
 
-// escribir vuelca el registro a disco. Con `mu` cogido.
+// escribir vuelca el registro entero a disco, y con eso el diario sobra. Con `mu` cogido.
 func (c *Copia) escribir() error {
 	if c.ruta == "" || c.f == nil {
 		return nil
 	}
-	datos, err := json.Marshal(c.f)
+	nuevo := *c.f
+	nuevo.Serie++
+	datos, err := json.Marshal(&nuevo)
 	if err != nil {
 		return err
 	}
@@ -330,7 +362,13 @@ func (c *Copia) escribir() error {
 	if err := os.WriteFile(tmp, datos, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, c.ruta)
+	if err := os.Rename(tmp, c.ruta); err != nil {
+		return err
+	}
+	c.f.Serie = nuevo.Serie
+	// Si no se deja borrar da igual: sus líneas son de la serie anterior.
+	_ = os.Remove(c.ruta + sufijoDiario)
+	return nil
 }
 
 // con ejecuta f con el registro de la cuenta y el cerrojo cogido.
@@ -395,13 +433,24 @@ func (c *Copia) EnMarcha() bool {
 	return c.enMarcha
 }
 
-// PuedeAhora dice si la red de ahora deja copiar: con Wi-Fi, o con datos si se permite.
-func (c *Copia) PuedeAhora() bool { return c.Ajustes().ConDatos || !c.galeria.RedMedida() }
+// espera dice por qué no se puede copiar ahora mismo: con datos móviles sin permitirlos, o
+// con el equipo ahorrando energía (en [CopiaDe]; importar de una carpeta lo pide la
+// persona y no espera). nil, se puede.
+func (c *Copia) espera() error {
+	switch {
+	case !c.Ajustes().ConDatos && c.galeria.RedMedida():
+		return ErrCopiaEsperaWifi
+	case c.ahorro != nil && c.ahorro():
+		return ErrCopiaEsperaEnergia
+	}
+	return nil
+}
 
 // Ronda sube lo que falte de la galería al destino, de lo más antiguo a lo más reciente,
 // y avisa del progreso tras cada elemento. BLOQUEA: corre en una goroutine. Sin permiso
 // para leer la galería, [carrete.ErrSinPermiso]; con otra ronda en marcha,
-// [ErrCopiaEnMarcha]; con datos móviles y sin permitirlos, [ErrCopiaEsperaWifi].
+// [ErrCopiaEnMarcha]; con datos móviles y sin permitirlos, [ErrCopiaEsperaWifi]; con el
+// equipo ahorrando energía, [ErrCopiaEsperaEnergia].
 func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar func(ProgresoCopia)) (ProgresoCopia, error) {
 	var p ProgresoCopia
 	c.mu.Lock()
@@ -439,8 +488,8 @@ func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar
 		if err := ctx.Err(); err != nil {
 			return p, err
 		}
-		if !c.PuedeAhora() {
-			return p, ErrCopiaEsperaWifi // se ha ido la Wi-Fi a media ronda
+		if err := c.espera(); err != nil {
+			return p, err // se ha ido la Wi-Fi a media ronda
 		}
 		subida, err := c.una(ctx, cuenta, e, d)
 		p.Hechas = i + 1
@@ -459,13 +508,6 @@ func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar
 				avisar(p)
 				return p, errors.Join(ErrCopiaSinRed, err)
 			}
-		}
-		// El registro va a disco cada pocas fotos: si la app se cierra a media ronda, la
-		// siguiente no vuelve a leer lo ya hecho.
-		if p.Hechas%10 == 0 {
-			c.mu.Lock()
-			_ = c.escribir()
-			c.mu.Unlock()
 		}
 		avisar(p)
 	}
@@ -515,31 +557,37 @@ func (c *Copia) puedeEmpezar() error {
 		return carrete.ErrNoDisponible
 	case !c.galeria.Permiso().Lee():
 		return carrete.ErrSinPermiso
-	case !c.PuedeAhora():
-		return ErrCopiaEsperaWifi
 	}
-	return nil
+	return c.espera()
 }
 
-// leerDestinoSiToca apunta lo que hay en el destino la primera vez y una vez al día
-// (RefrescoContenidoCopia).
+// leerDestinoSiToca apunta lo que hay en el destino la primera vez, una vez al día
+// (RefrescoContenidoCopia) y siempre que haya algo en vuelo: una subida que no se sabe cómo
+// acabó no se repite sin mirar antes si llegó.
 func (c *Copia) leerDestinoSiToca(ctx context.Context, cuenta string, d DestinoCopia) error {
-	var leido time.Time
-	c.con(cuenta, func(r *registroCopia) { leido = r.Leido })
-	if !leido.IsZero() && c.ahora().Sub(leido) <= RefrescoContenidoCopia {
+	toca := false
+	c.con(cuenta, func(r *registroCopia) {
+		toca = r.Leido.IsZero() || c.ahora().Sub(r.Leido) > RefrescoContenidoCopia || len(r.EnVuelo) > 0
+	})
+	if !toca {
 		return nil
 	}
-	sumas, nombres, err := d.Contenido(ctx)
+	leidas, nombres, err := d.Contenido(ctx)
 	if err != nil {
 		return err
 	}
+	sumas := make(map[string]string, len(leidas))
+	for s, fichero := range leidas {
+		sumas[strings.ToLower(s)] = fichero
+	}
 	return c.guardar(cuenta, func(r *registroCopia) {
 		for s := range sumas {
-			r.Sumas[strings.ToLower(s)] = true
+			r.Sumas[s] = true
 		}
 		for n := range nombres {
 			r.Nombres[n] = true
 		}
+		r.aterrizar(sumas, nombres)
 		r.Leido = c.ahora()
 	})
 }
@@ -557,9 +605,15 @@ func (c *Copia) reindexar(ctx context.Context, cuenta string, d DestinoCopia) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := d.Indexar(ctx, id); err == nil || errors.Is(err, ErrNoIndexable) {
-			c.con(cuenta, func(r *registroCopia) { delete(r.PorIndexar, id) })
-		}
+		c.indexar(ctx, cuenta, d, id)
+	}
+}
+
+// indexar apunta en la galería un fichero ya subido y lo quita de los que faltan, salvo
+// que haya que volver a intentarlo en la ronda siguiente.
+func (c *Copia) indexar(ctx context.Context, cuenta string, d DestinoCopia, fichero string) {
+	if err := d.Indexar(ctx, fichero); err == nil || errors.Is(err, ErrNoIndexable) {
+		c.anotar(cuenta, anotacion{Paso: pasoIndexada, Fichero: fichero})
 	}
 }
 
@@ -635,58 +689,52 @@ func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d De
 	if err != nil {
 		return false, err
 	}
-	suma := leida.Suma
-	if c.yaEsta(cuenta, e, suma) {
+	v := subidaEnVuelo{Suma: leida.Suma}
+	if c.yaEsta(cuenta, v.Suma) {
+		c.anotar(cuenta, anotacion{Paso: pasoHecha, Elemento: e.ID, subidaEnVuelo: v})
 		return false, nil
 	}
 	s := c.preparar(ctx, e, ruta, leida)
 	defer s.limpiar()
-	if s.suma != "" && c.yaEsta(cuenta, e, s.suma) {
+	v.Enviada, v.Indexar = s.suma, s.indexar
+	if v.Enviada != "" && c.yaEsta(cuenta, v.Enviada) {
 		// La foto convertida ya estaba: otro dispositivo con la misma fototeca la subió.
-		c.con(cuenta, func(r *registroCopia) { r.Hechas[e.ID] = suma })
+		c.anotar(cuenta, anotacion{Paso: pasoHecha, Elemento: e.ID, subidaEnVuelo: v})
 		return false, nil
 	}
-	var nombre string
-	c.con(cuenta, func(r *registroCopia) {
-		// Se reserva el nombre antes de subir: dos rondas no lo cogen a la vez.
-		nombre = nombreLibre(nombreCopia(e, s.tipo), r.Nombres)
-		r.Nombres[nombre] = true
-	})
+	// Se apunta que sale, con su nombre ya reservado, ANTES de que salga nada.
+	c.mu.Lock()
+	v.Nombre = nombreLibre(nombreCopia(e, s.tipo), c.registro(cuenta).Nombres)
+	c.apuntar(cuenta, anotacion{Paso: pasoEmpieza, Elemento: e.ID, subidaEnVuelo: v})
+	c.mu.Unlock()
 	var subido Subido
 	if dl, ok := d.(DestinoLeido); ok {
-		subido, err = dl.SubirLeido(ctx, s.ruta, nombre, s.tipo, s.leida)
+		subido, err = dl.SubirLeido(ctx, s.ruta, v.Nombre, s.tipo, s.leida)
 	} else {
-		subido, err = d.Subir(ctx, s.ruta, nombre, s.tipo)
+		subido, err = d.Subir(ctx, s.ruta, v.Nombre, s.tipo)
 	}
 	if err != nil {
-		return false, err
+		if rechazada(err) {
+			c.anotar(cuenta, anotacion{Paso: pasoRechazada, Elemento: e.ID, subidaEnVuelo: v})
+		}
+		return false, err // si no lo ha rechazado, puede que esté: sigue en vuelo
 	}
-	c.con(cuenta, func(r *registroCopia) {
-		r.Hechas[e.ID] = suma
-		r.Sumas[suma] = true
-		if s.suma != "" {
-			r.Sumas[s.suma] = true
-		}
-		if subido.Nombre != "" {
-			r.Nombres[subido.Nombre] = true
-		}
-	})
-	if s.indexar {
-		if err := d.Indexar(ctx, subido.ID); err != nil && !errors.Is(err, ErrNoIndexable) {
-			// Ya es copia; la galería lo apuntará en la ronda siguiente (regla 3).
-			c.con(cuenta, func(r *registroCopia) { r.PorIndexar[subido.ID] = suma })
-		}
+	// Ya es copia. Y si la app muere ahora, la galería la apunta en la ronda siguiente.
+	v.Nombre = subido.Nombre
+	hecha := anotacion{Paso: pasoHecha, Elemento: e.ID, subidaEnVuelo: v}
+	if v.Indexar {
+		hecha.Fichero = subido.ID
+	}
+	c.anotar(cuenta, hecha)
+	if v.Indexar {
+		c.indexar(ctx, cuenta, d, subido.ID)
 	}
 	return true, nil
 }
 
-// yaEsta dice si un contenido ya está en el destino, y si lo está lo da por hecho.
-func (c *Copia) yaEsta(cuenta string, e carrete.Elemento, suma string) (ya bool) {
-	c.con(cuenta, func(r *registroCopia) {
-		if ya = r.Sumas[suma]; ya {
-			r.Hechas[e.ID] = suma
-		}
-	})
+// yaEsta dice si un contenido ya está en el destino.
+func (c *Copia) yaEsta(cuenta, suma string) (ya bool) {
+	c.con(cuenta, func(r *registroCopia) { ya = r.Sumas[suma] })
 	return ya
 }
 

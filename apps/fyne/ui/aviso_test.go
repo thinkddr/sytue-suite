@@ -552,3 +552,26 @@ func TestLaPilaDeAvisosNoRetieneSuVentana(t *testing.T) {
 		t.Error("la ventana cerrada sigue viva: algo la retiene")
 	}
 }
+
+// TestLaPilaVaciaNoTapaLaRutaDelToque: el driver móvil da como ruta la del último objeto a
+// la vista que cubre el punto, y la pila ocupa la ventana. Vacía, no se ve; con un aviso, sí.
+//
+// ROJO DEDUCIDO con la pila siempre a la vista: en el teléfono ningún botón de las apps con
+// avisos se marcaba al pulsarlo.
+func TestLaPilaVaciaNoTapaLaRutaDelToque(t *testing.T) {
+	p := pilaQueSeVacia(t)
+	w := test.NewTempWindow(t, container.NewStack(canvas.NewRectangle(magenta), p))
+	w.Resize(fyne.NewSize(390, 700))
+	if p.Visible() {
+		t.Error("la pila sin avisos está a la vista y tapa la ventana entera")
+	}
+	a := NuevoAviso(AvisoExito, "Guardado", "")
+	p.Notificar(a)
+	if !p.Visible() || !a.Visible() || a.Size().Width == 0 {
+		t.Errorf("con un aviso: pila a la vista %v, aviso %v de %v", p.Visible(), a.Visible(), a.Size())
+	}
+	p.Descartar(a)
+	if p.Visible() {
+		t.Error("al irse el último aviso, la pila sigue a la vista")
+	}
+}

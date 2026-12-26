@@ -64,13 +64,14 @@ func TestFilterLogLines(t *testing.T) {
 
 	t.Run("tope de líneas", func(t *testing.T) {
 		out := filterLogLines(strings.NewReader(sampleLog), "", "", 2)
-		if lineCount(out) != 2 {
-			t.Errorf("limit=2 debe devolver 2 líneas; got %q", out)
+		// Las últimas y en su orden: el error de una compilación está al final.
+		if out != "WARN[0003] retrying\nINFO[0004] build complete\n" {
+			t.Errorf("limit=2 debe devolver las 2 últimas líneas; got %q", out)
 		}
 		// El tope cuenta líneas CASADAS, no leídas: INFO está en la 1ª y 5ª línea.
-		capped := filterLogLines(strings.NewReader(sampleLog), "", "info", 1)
-		if lineCount(capped) != 1 || !strings.Contains(capped, "starting build") {
-			t.Errorf("limit=1 con filtro debe devolver la 1ª casada; got %q", capped)
+		capped := filterLogLines(strings.NewReader(sampleLog+"DEBUG fin\n"), "", "info", 1)
+		if capped != "INFO[0004] build complete\n" {
+			t.Errorf("limit=1 con filtro debe devolver la última casada; got %q", capped)
 		}
 	})
 }

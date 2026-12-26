@@ -20,9 +20,11 @@ import {
   EmptyState,
   Icon,
   Input,
+  Modal,
   SectionHeader,
   Select,
   VirtualList,
+  copiarAlPortapapeles,
   withBase,
 } from '@sytue/ui';
 import type { BadgeTone } from '@sytue/ui';
@@ -31,6 +33,7 @@ import { useT, type ConsoleMessageKey, type T } from '../i18n/index.js';
 import type { AuditSource, SiemRecord, SourceStatus } from '../lib/audit-siem.js';
 import { useTGestion } from '../i18n/gestion/index.js';
 import { rangoRapido } from '../lib/gestion.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
 
 // La CLAVE de cada fuente se declara aquí: lib/audit-siem.ts es módulo SOLO servidor,
 // así que solo se importan sus TIPOS (import type se borra en el build del cliente).
@@ -69,10 +72,25 @@ function detailText(detail: Record<string, unknown>): string {
 }
 
 /** Fila normalizada (la pinta y mide VirtualList). Misma retícula que la cabecera. */
-function AuditRow({ record: r, locale, t }: { record: SiemRecord; locale: Locale; t: T }) {
+function AuditRow({
+  record: r,
+  locale,
+  t,
+  onAbrir,
+}: {
+  record: SiemRecord;
+  locale: Locale;
+  t: T;
+  onAbrir: () => void;
+}) {
   const detail = detailText(r.detail);
   return (
-    <div class="border-border hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2.5 transition-colors">
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      class="border-border hover:bg-bg-subtle sytue-focus-ring flex w-full items-center gap-3 border-b px-3 py-2.5 text-left transition-colors"
+      onClick={onAbrir}
+    >
       <span class="text-text-muted w-36 shrink-0 text-sm whitespace-nowrap tabular-nums">
         {formatDateTime(locale, r.ts)}
       </span>
@@ -97,7 +115,89 @@ function AuditRow({ record: r, locale, t }: { record: SiemRecord; locale: Locale
       <span class="text-text-muted hidden w-44 shrink-0 truncate xl:block" title={r.target}>
         {r.target || '—'}
       </span>
-    </div>
+    </button>
+  );
+}
+
+/** Un valor del detalle en una línea: los objetos, como JSON. */
+const valorDetalle = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
+
+/**
+ * Un evento entero. En la fila el detalle es un JSON cortado y el objetivo ni siquiera se
+ * ve en un teléfono; aquí va cada dato con su nombre, y de él se salta a lo demás que hizo
+ * esa persona o a las demás veces que pasó lo mismo.
+ */
+function DetalleEvento({
+  evento: r,
+  locale,
+  t,
+  onFiltrar,
+  onCerrar,
+}: {
+  evento: SiemRecord;
+  locale: Locale;
+  t: T;
+  onFiltrar: (campo: 'actor' | 'action', valor: string) => void;
+  onCerrar: () => void;
+}) {
+  const th = useTHerramientas(locale);
+  const [copia, setCopia] = useState<'' | 'si' | 'no'>('');
+  const datos: [string, string][] = [
+    [t('audit.col.date'), formatDateTime(locale, r.ts, { timeStyle: 'long' })],
+    [t('audit.col.service'), t(SOURCE_LABEL_KEY[r.service])],
+    [t('audit.col.action'), r.action],
+    [t('audit.col.actor'), r.actor || '—'],
+    [t('audit.col.target'), r.target || '—'],
+    // Las claves del detalle las pone cada servicio: se enseñan como vienen.
+    ...Object.entries(r.detail ?? {}).map(([k, v]): [string, string] => [k, valorDetalle(v)]),
+  ];
+  return (
+    <Modal
+      open
+      onClose={onCerrar}
+      title={th('herr.evento.titulo')}
+      size="md"
+      footer={
+        <Button
+          variant="secondary"
+          onClick={() => {
+            void copiarAlPortapapeles(JSON.stringify(r, null, 2)).then((ok) =>
+              setCopia(ok ? 'si' : 'no'),
+            );
+          }}
+        >
+          {th('herr.evento.copiar')}
+        </Button>
+      }
+    >
+      <div class="flex flex-col gap-4">
+        <dl class="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {datos.map(([k, v], i) => (
+            <div key={`${k}/${i}`} class="contents">
+              <dt class="text-text-muted break-words">{k}</dt>
+              <dd class="text-text break-all">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div class="flex flex-wrap gap-2">
+          {r.actor ? (
+            <Button size="sm" variant="secondary" onClick={() => onFiltrar('actor', r.actor)}>
+              {th('herr.evento.masDePersona')}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="secondary" onClick={() => onFiltrar('action', r.action)}>
+            {th('herr.evento.masDeAccion')}
+          </Button>
+        </div>
+        <p class="text-text-muted text-sm" role="status">
+          {copia === 'si'
+            ? t('common.copied')
+            : copia === 'no'
+              ? th('herr.evento.noCopiado')
+              : null}
+        </p>
+      </div>
+    </Modal>
   );
 }
 
@@ -142,6 +242,7 @@ export default function UnifiedAuditPanel({
   const [until, setUntil] = useState('');
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [abierto, setAbierto] = useState<SiemRecord | null>(null);
 
   const filterParams = useMemo(() => {
     const p = new URLSearchParams();
@@ -203,6 +304,17 @@ export default function UnifiedAuditPanel({
     p.set('since', r.since);
     p.set('until', r.until);
     void apply(p);
+  }
+
+  /** «Ver más de esto»: solo ese filtro, porque los que hubiera esconderían lo que se busca. */
+  function verMas(campo: 'actor' | 'action', valor: string) {
+    setAbierto(null);
+    setService('');
+    setSince('');
+    setUntil('');
+    setActor(campo === 'actor' ? valor : '');
+    setAction(campo === 'action' ? valor : '');
+    void apply(new URLSearchParams({ [campo]: valor }));
   }
 
   function clear() {
@@ -396,10 +508,21 @@ export default function UnifiedAuditPanel({
             getItemKey={getKey}
             aria-label={t('audit.listLabel')}
             class="min-h-0 text-base"
-            renderItem={(r) => <AuditRow record={r} locale={locale} t={t} />}
+            renderItem={(r) => (
+              <AuditRow record={r} locale={locale} t={t} onAbrir={() => setAbierto(r)} />
+            )}
           />
         )}
       </div>
+      {abierto ? (
+        <DetalleEvento
+          evento={abierto}
+          locale={locale}
+          t={t}
+          onFiltrar={verMas}
+          onCerrar={() => setAbierto(null)}
+        />
+      ) : null}
     </div>
   );
 }

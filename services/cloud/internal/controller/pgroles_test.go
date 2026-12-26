@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
@@ -62,6 +63,98 @@ func seedLegacyPostgres(t *testing.T, p *KubeProvisioner, cs *fake.Clientset, ns
 	return labels
 }
 
+// repararHastaElFinal hace lo que pasa en el clúster: el ciclo que lanza el Job de
+// roles, el Job terminando y el ciclo siguiente, que es el que cierra la migración.
+func repararHastaElFinal(t *testing.T, p *KubeProvisioner, cs *fake.Clientset, ns, name string) {
+	t.Helper()
+	if err := p.RepairPostgresRoles(t.Context()); err != nil {
+		t.Fatalf("RepairPostgresRoles (lanza el Job): %v", err)
+	}
+	acabarJobDeRoles(t, cs, ns, name, batchv1.JobComplete)
+	if err := p.RepairPostgresRoles(t.Context()); err != nil {
+		t.Fatalf("RepairPostgresRoles (cierra): %v", err)
+	}
+}
+
+func acabarJobDeRoles(t *testing.T, cs *fake.Clientset, ns, name string, como batchv1.JobConditionType) {
+	t.Helper()
+	api := cs.BatchV1().Jobs(ns)
+	job, err := api.Get(t.Context(), name+"-pgroles-"+pgRolesVersion, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("Job de roles: %v", err)
+	}
+	job.Status.Conditions = []batchv1.JobCondition{{Type: como, Status: corev1.ConditionTrue}}
+	if _, err := api.UpdateStatus(t.Context(), job, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Mientras el Job no acaba, la base no tiene los roles: no se da por migrada. La que
+// publicaba con el rol dueño se cierra ya; la que solo cambia de versión no se corta.
+func TestRepairPostgresRolesEsperaAlJob(t *testing.T) {
+	const ns, name = "tenant-acme", "svc-abc1234567"
+	for _, tc := range []struct {
+		version   string
+		reiniciar bool
+	}{{"", true}, {"v1", false}} {
+		t.Run("version "+tc.version, func(t *testing.T) {
+			cs := fake.NewSimpleClientset()
+			p := newKubeProvisionerFor(cs, testCfg(), nil, nil)
+			seedLegacyPostgres(t, p, cs, ns, name)
+			secreto := func() *corev1.Secret {
+				sec, err := cs.CoreV1().Secrets(ns).Get(t.Context(), name+"-creds", metav1.GetOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return sec
+			}
+			if tc.version != "" {
+				sec := secreto()
+				sec.Annotations = map[string]string{pgRolesAnnotation: tc.version}
+				if _, err := cs.CoreV1().Secrets(ns).Update(t.Context(), sec, metav1.UpdateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reiniciado := func() bool {
+				dep, err := cs.AppsV1().Deployments(ns).Get(t.Context(), name+"-postgrest", metav1.GetOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return dep.Spec.Template.Annotations[pgRolesAnnotation] == pgRolesVersion
+			}
+			if err := p.RepairPostgresRoles(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got := secreto().Annotations[pgRolesAnnotation]; got != tc.version {
+				t.Errorf("marcada %q con el Job a medias", got)
+			}
+			if reiniciado() != tc.reiniciar {
+				t.Errorf("PostgREST reiniciado=%v con el Job a medias", !tc.reiniciar)
+			}
+
+			// Agotado: se dice, y el ciclo siguiente lanza otro.
+			acabarJobDeRoles(t, cs, ns, name, batchv1.JobFailed)
+			if err := p.RepairPostgresRoles(t.Context()); err == nil {
+				t.Error("un Job de roles agotado se dio por bueno")
+			}
+			repararHastaElFinal(t, p, cs, ns, name)
+			if got := secreto().Annotations[pgRolesAnnotation]; got != pgRolesVersion || !reiniciado() {
+				t.Errorf("sin migrar tras acabar el Job: marca %q, reiniciado %v", got, reiniciado())
+			}
+		})
+	}
+}
+
+// Kubernetes reduce «$$» a «$» y sustituye «$(NOMBRE)» en el command de un pod: el
+// script tiene que llegar al Job tal como está escrito.
+func TestElScriptDeRolesLlegaEnteroAlJob(t *testing.T) {
+	for _, malo := range []string{"$$", "$("} {
+		if strings.Contains(postgrestRolesSQL, malo) {
+			t.Errorf("el script lleva %q, que Kubernetes cambia en el command del Job", malo)
+		}
+	}
+}
+
 // (a)+(c)+(d): una instancia heredada se repara entera —Secret parcheado, Job de
 // roles creado con SQL idempotente y sin la contraseña en el texto, y PostgREST
 // reaplicado con web_anon MÁS la anotación que fuerza el rollout— sin tocar ni la
@@ -73,9 +166,7 @@ func TestRepairPostgresRolesMigraInstanciaHeredada(t *testing.T) {
 	const ns, name = "tenant-acme", "svc-abc1234567"
 	seedLegacyPostgres(t, p, cs, ns, name)
 
-	if err := p.RepairPostgresRoles(ctx); err != nil {
-		t.Fatalf("RepairPostgresRoles: %v", err)
-	}
+	repararHastaElFinal(t, p, cs, ns, name)
 
 	// Secret: DSN de authenticator con contraseña propia; (d) el resto intacto.
 	sec, err := cs.CoreV1().Secrets(ns).Get(ctx, name+"-creds", metav1.GetOptions{})
@@ -104,7 +195,7 @@ func TestRepairPostgresRolesMigraInstanciaHeredada(t *testing.T) {
 	}
 
 	// Job de roles: SQL idempotente, contraseña interpolada por psql (nunca en el texto).
-	job, err := cs.BatchV1().Jobs(ns).Get(ctx, name+"-pgroles", metav1.GetOptions{})
+	job, err := cs.BatchV1().Jobs(ns).Get(ctx, name+"-pgroles-"+pgRolesVersion, metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("Job de roles no creado: %v", err)
 	}
@@ -124,7 +215,7 @@ func TestRepairPostgresRolesMigraInstanciaHeredada(t *testing.T) {
 	if strings.Contains(sql, pwd) || strings.Contains(sql, legacyOwnerPwd) {
 		t.Error("ninguna contraseña puede concatenarse en el texto del SQL")
 	}
-	if strings.Contains(sql, "GRANT SELECT") {
+	if anonLee(sql) {
 		t.Errorf("web_anon no debe recibir SELECT: lo concede el cliente:\n%s", sql)
 	}
 	if job.Spec.Template.Spec.RestartPolicy != corev1.RestartPolicyOnFailure ||
@@ -165,14 +256,12 @@ func TestRepairPostgresRolesEsIdempotente(t *testing.T) {
 	const ns, name = "tenant-acme", "svc-abc1234567"
 	seedLegacyPostgres(t, p, cs, ns, name)
 
-	if err := p.RepairPostgresRoles(ctx); err != nil {
-		t.Fatalf("RepairPostgresRoles (1ª): %v", err)
-	}
+	repararHastaElFinal(t, p, cs, ns, name)
 	sec, err := cs.CoreV1().Secrets(ns).Get(ctx, name+"-creds", metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("Secret migrado: %v", err)
 	}
-	job, err := cs.BatchV1().Jobs(ns).Get(ctx, name+"-pgroles", metav1.GetOptions{})
+	job, err := cs.BatchV1().Jobs(ns).Get(ctx, name+"-pgroles-"+pgRolesVersion, metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("Job de roles: %v", err)
 	}
@@ -194,7 +283,7 @@ func TestRepairPostgresRolesEsIdempotente(t *testing.T) {
 		!bytes.Equal(sec2.Data[restDSNKey], sec.Data[restDSNKey]) {
 		t.Error("la 2ª pasada rotó credenciales de una instancia ya migrada")
 	}
-	job2, err := cs.BatchV1().Jobs(ns).Get(ctx, name+"-pgroles", metav1.GetOptions{})
+	job2, err := cs.BatchV1().Jobs(ns).Get(ctx, name+"-pgroles-"+pgRolesVersion, metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("Job tras 2ª pasada: %v", err)
 	}
@@ -231,7 +320,7 @@ func TestRepairPostgresRolesIgnoraInstanciasNuevasYSecretosAjenos(t *testing.T) 
 			t.Errorf("no debe tocarse nada: %s %s", a.GetVerb(), a.GetResource().Resource)
 		}
 	}
-	if _, err := cs.BatchV1().Jobs("tenant-acme").Get(ctx, "sytue-platform-s3-pgroles", metav1.GetOptions{}); err == nil {
+	if _, err := cs.BatchV1().Jobs("tenant-acme").Get(ctx, "sytue-platform-s3-pgroles-"+pgRolesVersion, metav1.GetOptions{}); err == nil {
 		t.Error("el Secret de plataforma no es una instancia de Postgres")
 	}
 }

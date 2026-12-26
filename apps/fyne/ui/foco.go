@@ -180,7 +180,7 @@ func (a *Aro) pintarFranja(i, w, h int) image.Image {
 		for px := range w {
 			x := float64(p.X) + (float64(px)+0.5)/ex
 			// La cobertura de un píxel: cuánto de él cae dentro del contorno agrandado `s`.
-			dentro := func(s float32) float64 { return min(max(0.5-a.distancia(x, y, float64(s))*ex, 0), 1) }
+			dentro := func(s float32) float64 { return cubierto(a.distancia(x, y, float64(s)), ex) }
 			medio := dentro(a.sep)
 			anillo, hueco := dentro(a.Margen())-medio, 0.0
 			if a.sep > 0 {
@@ -208,11 +208,7 @@ func (a *Aro) distancia(x, y, s float64) float64 {
 		r = a.arriba
 	}
 	rr := float64(RadioExtendido(min(r, min(a.caja.Width, a.caja.Height)/2), float32(s)))
-	dx, dy := math.Abs(x-w/2)-(w/2+s-rr), math.Abs(y-h/2)-(h/2+s-rr)
-	if dx > 0 && dy > 0 {
-		return math.Hypot(dx, dy) - rr
-	}
-	return max(dx, dy) - rr
+	return distanciaCaja(x, y, -s, -s, w+s, h+s, rr)
 }
 
 // Antes monta la lista de `Objects()` de un renderer con el aro DELANTE de todo lo

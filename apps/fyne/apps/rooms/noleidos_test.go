@@ -172,7 +172,9 @@ func TestSaltarANoLeidos(t *testing.T) {
 		t.Errorf("tras repintar: botón %v, vista en %v", visible(), sc.Offset.Y)
 	}
 
-	sa.cargarMensajes("c1", 10)
+	// Treinta, como al abrir: con diez el separador ya se ve en la vista y el salto se
+	// da por usado (salto_a_la_vista_test.go).
+	sa.cargarMensajes("c1", 30)
 	if !visible() {
 		t.Error("con otro separador el botón no vuelve")
 	}

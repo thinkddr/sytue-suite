@@ -13,6 +13,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 import { useT } from '../i18n/index.js';
 import { ConnectDevices, plataformaDe } from '../components/ConnectDevices';
 import type { ClientEndpoints } from '../components/ConnectDevices';
+import { clientesDeCorreoCortados } from '@sytue/auth/server';
 import { bff, toBffContext, idBaseUrl } from '../lib/auth';
 import { canonicaConOrg, returnToCanonico } from '@sytue/config';
 
@@ -34,13 +35,23 @@ if (!session) {
 const canonica = canonicaConOrg(Astro.url, bff.basePath, session.user.tenant);
 if (canonica) return Astro.redirect(canonica);
 
-let endpoints: ClientEndpoints | null = null;
-try {
-  const res = await fetch(`${idBaseUrl()}/.well-known/sytue-clients.json`);
-  if (res.ok) endpoints = (await res.json()) as ClientEndpoints;
-} catch {
-  endpoints = null;
+async function leerEndpoints(): Promise<ClientEndpoints | null> {
+  try {
+    const res = await fetch(`${idBaseUrl()}/.well-known/sytue-clients.json`);
+    return res.ok ? ((await res.json()) as ClientEndpoints) : null;
+  } catch {
+    return null;
+  }
 }
+// Con el correo en la bóveda, IMAP y SMTP no entran: se dice en vez de dar sus servidores.
+const [endpoints, sinClientesDeCorreo] = await Promise.all([
+  leerEndpoints(),
+  clientesDeCorreoCortados({
+    env: import.meta.env,
+    accessToken: session.tokens.accessToken,
+    user: session.user,
+  }),
+]);
 const t = useT(Astro.locals.locale);
 // La vuelta de «Volver a entrar» y la del perfil de Apple (D21): abrir el asistente
 // en las instrucciones de la plataforma, y el aviso si el perfil lo pidió.
@@ -54,6 +65,7 @@ const volverAEntrar = Astro.url.searchParams.get('volver_a_entrar') === '1';
     locale={Astro.locals.locale}
     email={session.user.email ?? ''}
     endpoints={endpoints}
+    sinClientesDeCorreo={sinClientesDeCorreo}
     plataforma={plataforma}
     volverAEntrar={volverAEntrar}
   />

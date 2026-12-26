@@ -18,6 +18,8 @@ import {
   executeEditingCommand,
 } from '@sytue/ui/browser/editing';
 import { recordStep } from '../macros';
+import { conDeshacer, hayHistoria, moverHistoria, olvidarHistoria } from './historia';
+import { estiloDeParrafo, ordenDeDocumento } from './ordenes';
 import {
   acceptTrackedChanges,
   deletionHtml,
@@ -63,6 +65,7 @@ if (typeof document !== 'undefined') {
 export function setEditorRoot(el: HTMLElement | null): void {
   if (el === root) return;
   root = el;
+  olvidarHistoria(el); // ni sus nodos
   savedRange = null; // un Range del root anterior ya no vale
   if (el) {
     // Estilos como CSS inline y párrafo <p> por defecto (§3, obligatorio).
@@ -83,14 +86,31 @@ export function getEditorRoot(): HTMLElement | null {
   return root;
 }
 
+/** El deshacer de un lienzo con historial propio (Diapos): el de la presentación entera. */
+export interface DeshacerPropio {
+  /** ¿Es suyo ahora mismo? Escribiendo en una caja manda el del texto. */
+  suyo: () => boolean;
+  puede: (adelante: boolean) => boolean;
+  mover: (adelante: boolean) => void;
+}
+let deshacerPropio: DeshacerPropio | null = null;
+
+/** Lo registra el lienzo al montarse, y con null al irse. */
+export function setDeshacerPropio(d: DeshacerPropio | null): void {
+  deshacerPropio = d;
+}
+
 /** Reemplaza (o quita, con html vacío) una capa del folio —la página, la marca de agua, el
  *  borde— y emite `input` para el autosave. La capa va como PRIMER hijo (fuera del flujo,
  *  no molesta al caret). La usan la cinta (Disposición) y la barra de estado (el idioma). */
 export function ponerCapaDelFolio(selector: string, html: string): void {
-  if (!root) return;
-  root.querySelector(selector)?.remove();
-  if (html) root.insertAdjacentHTML('afterbegin', html);
-  dispatchInput();
+  const rootEl = root;
+  if (!rootEl) return;
+  conDeshacer(rootEl, () => {
+    rootEl.querySelector(selector)?.remove();
+    if (html) rootEl.insertAdjacentHTML('afterbegin', html);
+    dispatchInput();
+  });
 }
 
 /* ---------- utilidades internas ---------- */
@@ -101,18 +121,25 @@ function cmd(name: string, value?: string): boolean {
 }
 
 /** Los caminos manuales (Range) no emiten `input` nativo: se emite a mano. */
-function dispatchInput(): void {
+export function dispatchInput(): void {
   root?.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 /** Range vivo de la selección si cae dentro del root; null en caso contrario. */
-function selectionRange(): Range | null {
+export function selectionRange(): Range | null {
   const rootEl = root;
   if (!rootEl) return null;
   const sel = document.getSelection();
   if (!sel || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);
   return rootEl.contains(range.commonAncestorContainer) ? range : null;
+}
+
+/** El rango vivo o, si un panel se llevó el foco, el último del folio. Solo para mirar. */
+export function rangoVivo(): Range | null {
+  const vivo = selectionRange();
+  if (vivo) return vivo;
+  return savedRange && root?.contains(savedRange.commonAncestorContainer) ? savedRange : null;
 }
 
 /** Devuelve el foco (y el último Range) al lienzo si un control se lo llevó. */
@@ -133,7 +160,7 @@ function restoreSelection(): void {
 }
 
 /** closest() acotado al root: los ancestros fuera del lienzo no cuentan. */
-function closestInRoot(node: Node | null | undefined, selector: string): HTMLElement | null {
+export function closestInRoot(node: Node | null | undefined, selector: string): HTMLElement | null {
   const rootEl = root;
   if (!rootEl || !node) return null;
   const el = node instanceof Element ? node : node.parentElement;
@@ -142,7 +169,7 @@ function closestInRoot(node: Node | null | undefined, selector: string): HTMLEle
 }
 
 /** Coloca el caret (colapsado) al principio de un elemento tras mutar tablas. */
-function placeCaretIn(el: Element | null | undefined): void {
+export function placeCaretIn(el: Element | null | undefined): void {
   if (!el) return;
   const range = document.createRange();
   range.selectNodeContents(el);
@@ -163,7 +190,7 @@ const HTML_ESCAPES: Record<string, string> = {
   "'": '&#39;',
 };
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch);
 }
 
@@ -287,13 +314,13 @@ export function captionLabel(kind: CaptionKind, n: number): string {
 }
 
 /** Bloques que admiten interlineado (§3.1: lineHeight por bloque). */
-const BLOCK_SELECTOR = 'p,h1,h2,h3,blockquote,li,td,th';
+const BLOCK_SELECTOR = 'p,h1,h2,h3,h4,h5,h6,blockquote,li,td,th';
 
 /** Bloques alcanzados por la selección actual (uno solo si está colapsada). */
-function blocksInSelection(): HTMLElement[] {
+export function blocksInSelection(): HTMLElement[] {
   const rootEl = root;
   if (!rootEl) return [];
-  const range = selectionRange();
+  const range = rangoVivo();
   if (!range) return [];
   if (!range.collapsed) {
     const hit = Array.from(rootEl.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)).filter((el) =>
@@ -369,31 +396,8 @@ function tableHtml(spec: string): string | null {
   return `<table><tbody>${row.repeat(rows)}</tbody></table><p><br></p>`;
 }
 
-/** Regenera el índice: ids estables `h-<n>` y un único <nav data-toc> (§3.1). */
-function insertToc(): void {
-  const rootEl = root;
-  if (!rootEl) return;
-  rootEl.querySelector('nav[data-toc]')?.remove();
-  let n = 0;
-  const items = Array.from(rootEl.querySelectorAll<HTMLElement>('h1,h2,h3')).map((head) => {
-    if (!head.id) {
-      // Contador con salto de ids ya ocupados: regenerar el índice no rompe anclas previas.
-      do {
-        n += 1;
-      } while (rootEl.querySelector(`[id="h-${n}"]`) !== null);
-      head.id = `h-${n}`;
-    }
-    const level = head.tagName === 'H1' ? '1' : head.tagName === 'H2' ? '2' : '3';
-    return `<li data-level="${level}"><a href="#${escapeHtml(head.id)}">${escapeHtml(
-      head.textContent ?? '',
-    )}</a></li>`;
-  });
-  cmd(
-    'insertHTML',
-    `<nav data-toc><p><b>${editorT()('ref.toc')}</b></p><ol>${items.join('')}</ol></nav>`,
-  );
-  dispatchInput(); // la retirada del nav previo y los ids nuevos no emiten input solos
-}
+/** Los títulos del documento, del 1 al 6: los del índice, el esquema y las secciones. */
+export const TITULOS = 'h1,h2,h3,h4,h5,h6';
 
 type TableCommand =
   | 'tableRowAbove'
@@ -497,7 +501,7 @@ interface CellPos extends GridRect {
 }
 
 /** Mapa celda→posición de rejilla, honrando colSpan/rowSpan (para fusión/división). */
-function tableGrid(table: HTMLTableElement): Map<HTMLTableCellElement, CellPos> {
+export function tableGrid(table: HTMLTableElement): Map<HTMLTableCellElement, CellPos> {
   const occ: boolean[][] = [];
   const positions = new Map<HTMLTableCellElement, CellPos>();
   const rows = Array.from(table.rows);
@@ -638,8 +642,6 @@ const PLAIN_COMMANDS: Partial<Record<EditorCommand, string>> = {
   indent: 'indent',
   outdent: 'outdent',
   insertHr: 'insertHorizontalRule',
-  undo: 'undo',
-  redo: 'redo',
 };
 
 /** Comandos 1:1 con execCommand que exigen valor (fuente, talla, color, imagen). */
@@ -657,6 +659,10 @@ const VALUE_COMMANDS: Partial<Record<EditorCommand, string>> = {
  * root; los de execCommand ya emiten input nativo.
  */
 export function exec(command: EditorCommand, value?: string): void {
+  if ((command === 'undo' || command === 'redo') && deshacerPropio?.suyo()) {
+    deshacerPropio.mover(command === 'redo');
+    return;
+  }
   if (!root) return;
   recordStep('document', command, value); // no-op salvo grabación de macro activa
   ejecutar(command, value);
@@ -667,6 +673,12 @@ export function exec(command: EditorCommand, value?: string): void {
 function ejecutar(command: EditorCommand, value?: string): void {
   if (!root) return;
   restoreSelection();
+
+  if (command === 'undo' || command === 'redo') {
+    // Lo hecho a mano (canvas/historia.ts) y lo del navegador se turnan.
+    if (!moverHistoria(root, command === 'redo')) cmd(command);
+    return;
+  }
 
   // Modo de markup del comando (ver SEMANTIC_INLINE): se deja puesto a propósito.
   const plain = PLAIN_COMMANDS[command];
@@ -688,15 +700,13 @@ function ejecutar(command: EditorCommand, value?: string): void {
       if (!cmd('hiliteColor', colour)) cmd('backColor', colour); // fallback (§3.1)
       break;
     }
-    case 'lineHeight': {
-      if (!value) break;
-      const blocks = blocksInSelection();
-      for (const block of blocks) block.style.lineHeight = value;
-      if (blocks.length > 0) dispatchInput();
-      break;
-    }
     case 'heading': {
-      const tag = value && /^(h[1-3]|blockquote)$/i.test(value) ? value.toUpperCase() : 'P';
+      // Quitar «Título» o «Subtítulo» es también quitar su letra, y eso no lo hace formatBlock.
+      if (blocksInSelection().some(estiloDeParrafo)) {
+        conDeshacer(root, () => ordenDeDocumento(command, value));
+        break;
+      }
+      const tag = value && /^(h[1-6]|blockquote)$/i.test(value) ? value.toUpperCase() : 'P';
       cmd('formatBlock', `<${tag}>`);
       break;
     }
@@ -707,8 +717,7 @@ function ejecutar(command: EditorCommand, value?: string): void {
     }
     case 'insertLink': {
       if (!value) break;
-      // Frontera de confianza: sin esquemas peligrosos (javascript:); lo demás se normaliza a https.
-      const url = /^(https?:|mailto:|#)/i.test(value) ? value : `https://${value}`;
+      const url = normalizarEnlace(value);
       const sel = document.getSelection();
       if (sel && !sel.isCollapsed && selectionRange()) {
         cmd('createLink', url);
@@ -718,9 +727,35 @@ function ejecutar(command: EditorCommand, value?: string): void {
       }
       break;
     }
-    case 'insertToc':
-      insertToc();
+    case 'fontGrow':
+    case 'fontShrink': {
+      // Sin talla única bajo el cursor (una selección con dos) se parte de la normal.
+      const actual = editingCommandValue('fontSize');
+      const siguiente = pasoDeTalla(actual, command === 'fontGrow' ? 1 : -1);
+      if (siguiente !== actual) cmd('fontSize', siguiente);
       break;
+    }
+    case 'changeCase':
+      if (esModoMayusculas(value)) cambiarMayusculas(value);
+      break;
+    case 'listCheck':
+      listaDeCasillas();
+      break;
+    default: // los que tocan el DOM a mano: un paso de deshacer cada uno
+      conDeshacer(root, () => aMano(command, value));
+  }
+}
+
+/** Los comandos hechos con Range y no con execCommand. */
+function aMano(command: EditorCommand, value?: string): void {
+  switch (command) {
+    case 'lineHeight': {
+      if (!value) break;
+      const blocks = blocksInSelection();
+      for (const block of blocks) block.style.lineHeight = value;
+      if (blocks.length > 0) dispatchInput();
+      break;
+    }
     case 'tableRowAbove':
     case 'tableRowBelow':
     case 'tableColLeft':
@@ -742,26 +777,30 @@ function ejecutar(command: EditorCommand, value?: string): void {
     case 'tableCellValign':
       setCellProp('vertical-align', value ?? '');
       break;
-    case 'changeCase':
-      if (esModoMayusculas(value)) cambiarMayusculas(value);
-      break;
-    case 'fontGrow':
-    case 'fontShrink': {
-      // Sin talla única bajo el cursor (una selección con dos) se parte de la normal.
-      const actual = editingCommandValue('fontSize');
-      const siguiente = pasoDeTalla(actual, command === 'fontGrow' ? 1 : -1);
-      if (siguiente !== actual) cmd('fontSize', siguiente);
-      break;
-    }
     case 'sortParagraphs':
       ordenarParrafos(value === 'desc');
       break;
-    case 'listCheck':
-      listaDeCasillas();
-      break;
     default:
-      break; // el resto de EditorCommand lo cubren los mapas de arriba
+      ordenDeDocumento(command, value); // canvas/ordenes.ts
   }
+}
+
+/**
+ * El destino de un enlace del documento: http(s), `mailto:` o un ancla del propio documento.
+ * Frontera de confianza: cualquier otra cosa se toma por una dirección web y se normaliza a
+ * https, así que `javascript:` no llega nunca a un `href`.
+ */
+export function normalizarEnlace(value: string): string {
+  const v = value.trim();
+  return /^(https?:|mailto:|#)/i.test(v) ? v : `https://${v}`;
+}
+
+/** Inserta un enlace con su propio texto en el cursor (o en lugar de lo elegido). */
+export function insertarEnlace(destino: string, texto: string): void {
+  if (!root || !destino.trim()) return;
+  restoreSelection();
+  const url = normalizarEnlace(destino);
+  cmd('insertHTML', `<a href="${escapeHtml(url)}">${escapeHtml(texto.trim() || url)}</a>`);
 }
 
 /* ---------- Lista de casillas (Inicio › Párrafo) ---------- */
@@ -794,7 +833,7 @@ function listaDeCasillas(): void {
 /* ---------- Cambiar mayúsculas y minúsculas (Inicio › Fuente) ---------- */
 
 /** Los bloques que abren párrafo para el cambio de mayúsculas: frase y palabra nuevas. */
-const PARRAFO_SELECTOR = `${BLOCK_SELECTOR},h4,h5,h6,div`;
+const PARRAFO_SELECTOR = `${BLOCK_SELECTOR},div`;
 
 /** Un trozo de la selección: [desde, hasta) del texto de un nodo. */
 interface TramoDeTexto {
@@ -1056,7 +1095,7 @@ export function insertText(text: string, replace: boolean): boolean {
 /* ---------- Columnas de texto por sección (Disposición, §6.3) ---------- */
 
 /** Ancestro de `node` que es hijo directo del folio (la unidad de «sección»). */
-function topChild(rootEl: HTMLElement, node: Node | null): HTMLElement | null {
+export function topChild(rootEl: HTMLElement, node: Node | null): HTMLElement | null {
   let el: Element | null = node instanceof Element ? node : (node?.parentElement ?? null);
   while (el && el.parentElement && el.parentElement !== rootEl) el = el.parentElement;
   return el && el.parentElement === rootEl ? (el as HTMLElement) : null;
@@ -1075,6 +1114,10 @@ export function setColumns(n: number): void {
   const rootEl = root;
   if (!rootEl) return;
   restoreSelection();
+  conDeshacer(rootEl, () => ponerColumnas(rootEl, n));
+}
+
+function ponerColumnas(rootEl: HTMLElement, n: number): void {
   const range = selectionRange() ?? savedRange;
   if (!range) return;
   const cols = Math.min(3, Math.max(1, Math.floor(n)));
@@ -1139,6 +1182,12 @@ function qce(name: string): boolean {
  * EMPTY_FORMAT si no hay selección dentro del root (§3.3).
  */
 export function getFormatState(): FormatState {
+  const f = formatoDelTexto();
+  if (!deshacerPropio?.suyo()) return f;
+  return { ...f, canUndo: deshacerPropio.puede(false), canRedo: deshacerPropio.puede(true) };
+}
+
+function formatoDelTexto(): FormatState {
   const rootEl = root;
   if (!rootEl) return EMPTY_FORMAT;
   // La imagen se selecciona por clic (no como selección de texto): su estado va
@@ -1149,6 +1198,7 @@ export function getFormatState(): FormatState {
     return { ...EMPTY_FORMAT, imageSelected };
   }
   const block = qcv('formatBlock').toLowerCase();
+  const bloque = closestInRoot(sel.anchorNode, 'p');
   const casillas = elementoDeCasilla(rootEl, sel.anchorNode) !== null;
   const align: FormatState['align'] = qcs('justifyCenter')
     ? 'center'
@@ -1168,12 +1218,14 @@ export function getFormatState(): FormatState {
     bullet: qcs('insertUnorderedList') && !casillas,
     number: qcs('insertOrderedList'),
     checklist: casillas,
-    heading:
-      block === 'h1' || block === 'h2' || block === 'h3' || block === 'blockquote' ? block : 'p',
+    heading: /^(h[1-6]|blockquote)$/.test(block)
+      ? (block as FormatState['heading'])
+      : (bloque && estiloDeParrafo(bloque)) || 'p',
+    link: closestInRoot(sel.anchorNode, 'a[href]')?.getAttribute('href') ?? '',
     inTable: closestInRoot(sel.anchorNode, 'table') !== null,
     imageSelected,
-    canUndo: qce('undo'),
-    canRedo: qce('redo'),
+    canUndo: qce('undo') || hayHistoria(rootEl),
+    canRedo: qce('redo') || hayHistoria(rootEl, true),
   };
 }
 
@@ -1245,9 +1297,8 @@ export function removeCommentMark(markId: string): void {
 // especificación PURA, cubierta por test/trackchanges.test.ts); teclear→<ins> y
 // borrar→<del> se apoyan en insertion/deletionHtml (también probados). ponytail:
 // la coreografía de Range/Selection (mover el caret, StaticRange→Range) es
-// irreduciblemente DOM y la suite de bun no monta un DOM (happy-dom solo es
-// dev-dep de packages/ui, no resoluble desde aquí); un e2e de navegador queda como
-// follow-up — cablea un DOM de test si aparece regresión.
+// irreduciblemente DOM y happy-dom no implementa execCommand ni la selección con ese
+// detalle; un e2e de navegador queda como follow-up.
 //
 // ponytail: MVP de teclear + borrar + pegar TEXTO. Siguen como follow-up (sin
 // romper nada, solo sin rastrear): Intro/partir párrafos, formato mientras se

@@ -15,6 +15,7 @@
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
+import { cuerpoEnFlujo } from '../../lib/respuesta-contenido';
 
 export const prerender = false;
 
@@ -36,14 +37,17 @@ export const PUT: APIRoute = async (ctx) => {
 
   const qs = new URLSearchParams({ name });
   if (subpath) qs.set('subpath', subpath);
-  const data = await ctx.request.arrayBuffer();
   const res = await driveFetch(ctx, `/api/v1/shared/${encodeURIComponent(id)}/files?${qs}`, {
     method: 'POST',
     headers: { 'content-type': contentType },
-    body: data,
+    ...cuerpoEnFlujo(ctx.request),
   });
   if (!res) return respuestaSinSesion();
-  if (!res.ok) return json({ error: 'upload_failed' }, res.status >= 500 ? 502 : res.status);
+  // El 507 (sin sitio) se dice tal cual: la pantalla lo distingue de un fallo.
+  if (!res.ok) {
+    const status = res.status >= 500 && res.status !== 507 ? 502 : res.status;
+    return json({ error: 'upload_failed' }, status);
+  }
   const resource = (await res.json()) as unknown;
   return json({ resource }, 201);
 };

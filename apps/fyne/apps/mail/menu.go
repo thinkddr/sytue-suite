@@ -34,6 +34,13 @@ type Menu struct {
 
 	Carpetas  []Carpeta
 	Etiquetas []Etiqueta
+	// EstadoEtiquetas es Error si no se pudieron leer y no hay ninguna de antes que enseñar,
+	// y Listo cuando se sabe cuáles hay, aunque no haya ninguna.
+	EstadoEtiquetas Estado
+	// Busquedas son las guardadas en este dispositivo, con su nombre.
+	Busquedas []BusquedaConNombre
+	// Programados son los envíos que esperan su hora; 0 si no hay o no se sabe.
+	Programados int
 	// Compartidos son los buzones ajenos con acceso; sin ninguno, no hay sección.
 	Compartidos  []Compartido
 	CompartidoID string
@@ -102,6 +109,13 @@ type Menu struct {
 	AlRedactar           func()
 	AlGestionarCarpetas  func()
 	AlGestionarEtiquetas func()
+	// AlIrA abre «Ir a…», AlCrearEtiqueta el diálogo de etiquetas con el cursor en el nombre,
+	// y los dos «Reintentar» vuelven a pedir lo que no se pudo leer.
+	AlIrA, AlCrearEtiqueta, AlReintentarEtiquetas, AlReintentarCuota func()
+	// AlVerLoQueOcupa es el medidor convertido en botón: «Qué ocupa más».
+	AlVerLoQueOcupa func()
+	// Las búsquedas guardadas: repetirla, cambiarle el nombre y quitarla.
+	AlBuscarGuardada, AlRenombrarBusqueda, AlQuitarBusqueda func(consulta string)
 	// AlAjustes abre la página de ajustes; AlAbrir, «Programados» (por su clave).
 	AlAjustes            func()
 	AlAbrir              func(string)
@@ -171,6 +185,9 @@ func (m *Menu) secciones(v tema.Variante) []fyne.CanvasObject {
 		secciones = append(secciones, b)
 	}
 	secciones = append(secciones, m.seccionExternas(v), m.seccionCarpetas(v), m.seccionEtiquetas(v))
+	if len(m.Busquedas) > 0 {
+		secciones = append(secciones, m.seccionBusquedas(v))
+	}
 	if len(m.Compartidos) > 0 {
 		secciones = append(secciones, m.seccionCompartidos(v))
 	}
@@ -185,12 +202,16 @@ func (m *Menu) secciones(v tema.Variante) []fyne.CanvasObject {
 func (m *Menu) seccionCarpetas(v tema.Variante) *ui.SeccionLateral {
 	t := m.T
 	s := ui.NuevaSeccionLateral(t.T("nav.folders", nil))
+	if m.AlIrA != nil && m.EstadoCarpetas == Listo {
+		s.Acciones = append(s.Acciones, ui.NuevaAccionLateralCon(t.T("goTo.title", nil),
+			iconos.Trazo(iconos.Buscar, iconos.TallaSM, "sidebar-fg-muted", v), m.AlIrA))
+	}
 	if !m.SinConexion && m.EstadoCarpetas != Error {
-		s.Acciones = []fyne.CanvasObject{ui.NuevaAccionLateralCon(
+		s.Acciones = append(s.Acciones, ui.NuevaAccionLateralCon(
 			t.T("nav.manageFolders", nil),
 			iconos.Trazo(iconos.Ajustes, iconos.TallaSM, "sidebar-fg-muted", v),
 			m.AlGestionarCarpetas,
-		)}
+		))
 	}
 	switch m.EstadoCarpetas {
 	case Cargando:
@@ -235,7 +256,12 @@ func (m *Menu) filaCarpeta(c Carpeta, v tema.Variante) *ui.FilaLateral {
 	f.Activa = token == "sidebar-active-fg"
 	// «Pospuestos» sin contador, como en la web: lo apartado hasta su fecha no
 	// reclama atención en el lateral.
-	if c.SinLeer > 0 && c.Rol != "snoozed" {
+	switch {
+	case c.Rol == "drafts" && c.Total > 0:
+		// Un borrador no está «sin leer»: cuenta lo que queda por enviar.
+		f.Contador = numero(c.Total)
+		f.RotuloContador = m.T.T("folders.messageCount", i18n.Vars{"count": c.Total})
+	case c.Rol != "drafts" && c.SinLeer > 0 && c.Rol != "snoozed":
 		f.Contador = numero(c.SinLeer)
 	}
 	if f.Activa && m.AlRefrescar != nil {
@@ -268,6 +294,39 @@ func (m *Menu) seccionEtiquetas(v tema.Variante) *ui.SeccionLateral {
 		if e.SinLeer > 0 {
 			f.Contador = numero(e.SinLeer)
 		}
+		s.Filas = append(s.Filas, f)
+	}
+	switch {
+	case len(m.Etiquetas) > 0:
+	case m.EstadoEtiquetas == Error:
+		reintentar := ui.NuevoBoton(t.T("common.retry", nil), m.AlReintentarEtiquetas).Con(ui.Secundario, ui.TallaSM)
+		reintentar.TokenAro = "sidebar-focus"
+		s.Filas = []fyne.CanvasObject{ui.NuevoRotulo(t.T("labels.loadError", nil), tema.TextoSM, ui.Normal, "sidebar-fg"), reintentar}
+	case m.EstadoEtiquetas == Listo && !m.SinConexion && m.AlCrearEtiqueta != nil:
+		s.Filas = []fyne.CanvasObject{ui.NuevaFilaLateral(t.T("labels.emptyAction", nil),
+			iconos.Trazo(iconos.Mas, ui.GlifoMenu, "sidebar-fg", v).Objeto(), m.AlCrearEtiqueta)}
+	}
+	return s
+}
+
+// seccionBusquedas son las búsquedas guardadas, cada una con su menú.
+func (m *Menu) seccionBusquedas(v tema.Variante) *ui.SeccionLateral {
+	t := m.T
+	s := ui.NuevaSeccionLateral(t.T("list.savedSearches", nil))
+	for _, q := range m.Busquedas {
+		f := ui.NuevaFilaLateral(q.Nombre, iconos.Trazo(iconos.Buscar, ui.GlifoMenu, "sidebar-fg", v).Objeto(),
+			func() { m.AlBuscarGuardada(q.Consulta) })
+		var opciones *ui.AccionLateral
+		rotulo := t.T("savedSearch.actions", i18n.Vars{"name": q.Nombre})
+		opciones = ui.NuevaAccionLateralCon(rotulo, iconos.Trazo(iconos.Puntos, iconos.TallaSM, "sidebar-fg-muted", v), func() {
+			menu := ui.NuevoMenu(
+				ui.NuevoElementoMenu(t.T("savedSearch.rename", nil), iconos.Lapiz, func() { m.AlRenombrarBusqueda(q.Consulta) }),
+				ui.NuevoElementoMenu(t.T("list.removeSearch", i18n.Vars{"query": q.Nombre}), iconos.Cerrar, func() { m.AlQuitarBusqueda(q.Consulta) }),
+			)
+			menu.Rotulo = rotulo
+			menu.Mostrar(opciones)
+		})
+		f.Accion = opciones
 		s.Filas = append(s.Filas, f)
 	}
 	return s
@@ -567,6 +626,10 @@ func (m *Menu) seccionEnvios(v tema.Variante) *ui.SeccionLateral {
 		Glifo(RelojD, ui.GlifoMenu, "sidebar-fg", v).Objeto(),
 		func() { m.AlAbrir("scheduled") },
 	)
+	if m.Programados > 0 {
+		f.Contador = numero(m.Programados)
+		f.RotuloContador = f.Contador
+	}
 	return ui.NuevaSeccionLateral(t.T("nav.sending", nil), f)
 }
 
@@ -616,8 +679,13 @@ func (m *Menu) medidor() fyne.CanvasObject {
 		if m.EstadoCuota == Error {
 			clave = "storage.unavailable"
 		}
-		return container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)},
+		texto := container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)},
 			ui.NuevoRotulo(m.T.T(clave, nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted"))
+		if m.EstadoCuota == Error && m.AlReintentarCuota != nil {
+			return container.New(ui.Columna{}, texto,
+				ui.NuevaFilaLateral(m.T.T("common.retry", nil), nil, m.AlReintentarCuota))
+		}
+		return texto
 	case Vacio, SinConexion, SinPermiso:
 		return nil
 	case Listo:
@@ -626,7 +694,10 @@ func (m *Menu) medidor() fyne.CanvasObject {
 	med.Cuanto = m.CuotaUso
 	med.Nota = m.CuotaNota
 	med.SobreCromo = true
-	return med
+	if m.AlVerLoQueOcupa == nil {
+		return med
+	}
+	return nuevoMedidorPulsable(med, m.T.T("storage.title", nil)+". "+m.CuotaUso+". "+m.T.T("largest.title", nil), m.AlVerLoQueOcupa)
 }
 
 // Umbrales de `StorageMeter.tsx`: ámbar de aviso y rojo de lleno.

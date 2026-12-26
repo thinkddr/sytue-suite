@@ -16,6 +16,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { docsT } from '../i18n';
 import { rangosQueFaltan, type Contenido, type Permisos } from './api';
+import { conIdsDe } from './CopiaDePagina';
 import { PdfApp } from './PdfApp';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
@@ -65,12 +66,16 @@ function contenido(total: number, permisos: Permisos = TODO): Contenido {
       ConXMP: false,
       ConAdjuntos: false,
       ConJS: false,
+      ParaLaWeb: false,
+      Idioma: '',
     },
   };
 }
 
-/** Los rangos que se han pedido al motor, en orden. */
+/** Los rangos que se han pedido al motor, en orden; con la escala, si no es la de siempre. */
 let pedidos: string[] = [];
+/** Las páginas que el motor da pintadas. */
+let pintadas = new Set<number>();
 /** Cuántas hojas había en el contenedor de papel cada vez que se llamó a `print`. */
 let alImprimir: number[] = [];
 let doc: Contenido;
@@ -87,18 +92,26 @@ function json(cuerpo: unknown): Response {
 
 beforeEach(() => {
   pedidos = [];
+  pintadas = new Set();
   alImprimir = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (String(url).includes('pdf-firmas')) return json({ received: [], sent: [] });
-    const c = JSON.parse(String(init?.body ?? '{}')) as { op: string; paginas?: string };
+    const c = JSON.parse(String(init?.body ?? '{}')) as {
+      op: string;
+      paginas?: string;
+      escala?: number;
+      anotaciones?: string;
+    };
     if (c.op === 'contenido') return json(doc);
     if (c.op === 'render') {
-      pedidos.push(c.paginas!);
-      const [a, b] = c.paginas!.split('-').map(Number) as [number, number];
+      const escala = c.escala ?? 1;
+      const ver = c.anotaciones ? ` ${c.anotaciones}` : '';
+      pedidos.push((escala === 1 ? c.paginas! : `${c.paginas} a ${escala}`) + ver);
+      const [a, b = a] = c.paginas!.split('-').map(Number) as [number, number?];
       const paginas: Record<string, string> = {};
       for (let n = a; n <= b; n++)
         paginas[n] =
-          `<svg data-n="${n}"><clipPath id="sypdf-h-p${n}-rec1"/><g clip-path="url(#sypdf-h-p${n}-rec1)"/></svg>`;
+          `<svg data-n="${n}"><clipPath id="sypdf-h-p${n}-rec1"/><g clip-path="url(#sypdf-h-p${n}-rec1)"/>${pintadas.has(n) ? `<image data-mapa="${2 * escala}"/>` : ''}</svg>`;
       return json({ paginas, total: doc.total });
     }
     return json({});
@@ -179,6 +192,79 @@ test('«Imprimir» pide las páginas que faltan y monta las veinte antes de llam
   window.dispatchEvent(new Event('afterprint'));
   await tick();
   expect(document.querySelector('[data-impresion]')).toBeNull();
+});
+
+test('ninguna copia de una página usa los identificadores de otra', async () => {
+  const host = await abrir(contenido(3));
+  // En el móvil el panel no se ve: la hoja, que va detrás, se quedaba sin degradados ni recortes.
+  const sinRepetir = (cuantas: number) => {
+    const ids = [...document.querySelectorAll('clipPath')].map((e) => e.id);
+    expect([ids.length, new Set(ids).size]).toEqual([cuantas, cuantas]);
+    for (const e of document.querySelectorAll('[clip-path]'))
+      expect(e.getAttribute('clip-path')).toBe(`url(#${e.previousElementSibling!.id})`);
+  };
+  sinRepetir(6);
+  // Y la miniatura no mete el texto de la página en el nombre de su botón.
+  expect(host.querySelector('button clipPath')!.closest('[aria-hidden="true"]') === null).toBe(
+    false,
+  );
+  await irAOrganizar(host);
+  boton(host, t('pdf.menu.pages'))!.click();
+  await tick(20);
+  sinRepetir(9);
+  document
+    .querySelector('[role="dialog"]')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await tick(20);
+  const vista = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+    (x) => x.textContent?.trim() === t('ribbon.tab.view'),
+  )!;
+  vista.click();
+  await tick();
+  host.querySelector<HTMLButtonElement>(`[aria-label="${t('slides.present')}"]`)!.click();
+  await tick(20);
+  sinRepetir(7);
+  const enseñada = document.querySelector('[data-diapositiva] clipPath')!;
+  expect(enseñada.closest('[aria-hidden]') === null).toBe(true);
+});
+
+test('de una copia solo cambian los identificadores: el grosor mínimo sigue siendo el del papel', () => {
+  const estilo =
+    '<style>@font-face{font-family:"sypdf-h-p1-"}.sypdf-h-p1-f1{stroke-width:var(--sypdf-px,.5px)}</style>';
+  expect(
+    conIdsDe('papel', `<svg id="sypdf-h-p1-g1">${estilo}<use href="#sypdf-h-p1-g1"/></svg>`),
+  ).toBe(`<svg id="sypdf-papel-h-p1-g1">${estilo}<use href="#sypdf-papel-h-p1-g1"/></svg>`);
+});
+
+test('una página pintada va al papel con más detalle que a la pantalla', async () => {
+  pintadas = new Set([2]);
+  await abrir(contenido(6));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }));
+  await hastaImprimir();
+  expect(pedidos.at(-1)).toBe('2 a 2');
+  const hoja = document.querySelector('[data-hoja-impresa="2"]')!;
+  expect(hoja.querySelector('[data-mapa]')?.getAttribute('data-mapa')).toBe('4');
+  expect((hoja as HTMLElement).style.getPropertyValue('--sypdf-px')).toBe('0.24px');
+});
+
+test('sin los comentarios, tampoco los lleva la que se vuelve a pedir con más detalle', async () => {
+  pintadas = new Set([2]);
+  const host = await abrir(contenido(2));
+  pedidos = [];
+  await irAOrganizar(host);
+  boton(host, t('pdf.print.some'))!.click();
+  await tick();
+  const dialogo = document.querySelector('[role="dialog"]')!;
+  const paginas = dialogo.querySelector('input')!;
+  paginas.value = '2';
+  paginas.dispatchEvent(new Event('input', { bubbles: true }));
+  const que = dialogo.querySelector<HTMLSelectElement>('select:has(option[value="solo-pagina"])')!;
+  que.value = 'solo-pagina';
+  que.dispatchEvent(new Event('change', { bubbles: true }));
+  await tick();
+  paginas.form!.requestSubmit();
+  await hastaImprimir();
+  expect(pedidos).toEqual(['2-2 solo-pagina', '2 a 2 solo-pagina']);
 });
 
 test('Ctrl+P imprime el documento entero, no la página del navegador', async () => {

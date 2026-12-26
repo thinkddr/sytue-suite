@@ -9,7 +9,9 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -21,6 +23,9 @@ var (
 	_ resource.ResourceWithConfigure   = &envVarResource{}
 	_ resource.ResourceWithImportState = &envVarResource{}
 )
+
+// defaultScope is the one the API gives a variable that does not say.
+const defaultScope = "all"
 
 func NewEnvVarResource() resource.Resource { return &envVarResource{} }
 
@@ -52,8 +57,15 @@ func (r *envVarResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"project_id": schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "Owning project UUID."},
 			"key":        schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "Variable name (immutable; change = replace)."},
 			"value":      schema.StringAttribute{Required: true, Sensitive: true, Description: "Value. Not reconciled on read for secrets (API masks them)."},
-			"is_secret":  schema.BoolAttribute{Optional: true, Computed: true, Description: "Store as an encrypted secret (value masked in API reads)."},
-			"scope":      schema.StringAttribute{Optional: true, Computed: true, Description: "all | production | preview."},
+			"is_secret":  schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Store as an encrypted secret (value masked in API reads)."},
+			"scope": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString(defaultScope),
+				// The API keeps one value per key AND scope: updating in place left the old one behind.
+				PlanModifiers: replace,
+				Description:   "all | production | preview (change = replace). A project can have the same key once per scope.",
+			},
 		},
 	}
 }
@@ -97,14 +109,20 @@ func (r *envVarResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// No single GET for env vars: list the project's set and match by key.
+	// No single GET for env vars: list the project's set and match by key and scope. By key
+	// alone, a variable with a value per scope read whichever came first, and deleting it
+	// deleted the other.
 	list, err := r.c.ListEnv(ctx, m.ProjectID.ValueString())
+	if isNotFound(err) { // the project is gone, and its variables with it
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read env var failed", err.Error())
 		return
 	}
 	for _, e := range list {
-		if e.Key != m.Key.ValueString() {
+		if e.Key != m.Key.ValueString() || e.Scope != m.Scope.ValueString() {
 			continue
 		}
 		m.ID = types.StringValue(e.ID)
@@ -151,10 +169,15 @@ func (r *envVarResource) Delete(ctx context.Context, req resource.DeleteRequest,
 // list is keyed by project; Read resolves the id from the key.
 func (r *envVarResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	pid, key, ok := strings.Cut(req.ID, "/")
-	if !ok || pid == "" || key == "" {
-		resp.Diagnostics.AddError("Invalid import ID", `expected "<project_id>/<key>"`)
+	key, scope, scoped := strings.Cut(key, "/")
+	if !scoped {
+		scope = defaultScope
+	}
+	if !ok || pid == "" || key == "" || scope == "" {
+		resp.Diagnostics.AddError("Invalid import ID", `expected "<project_id>/<key>" or "<project_id>/<key>/<scope>"`)
 		return
 	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, importPath("scope"), scope)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, importPath("project_id"), pid)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, importPath("key"), key)...)
 }

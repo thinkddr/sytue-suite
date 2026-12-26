@@ -9,7 +9,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Contact } from '@sytue/api-clients';
 import { accionDeAtajo } from '../components/hojaDeAtajos.js';
-import { apellidoDe, textoBuscable } from './busqueda.js';
+import { apellidoDe, fichaBuscable } from './busqueda.js';
+import { casa, leerConsulta } from './consulta.js';
 import { proximosCumpleanos } from './cumpleanos.js';
 import { claveDeOrden, ordenar } from './orden.js';
 import {
@@ -41,15 +42,17 @@ function contacto(uid: string, nombre: string, lineas: string[] = [], correo?: s
 
 describe('búsqueda', () => {
   test('apodo, cargo, ciudad y nota cuentan', () => {
-    const t = textoBuscable(
+    const f = fichaBuscable(
       contacto('a', 'Ana Ruiz', [
         'NICKNAME:Pili',
         'TITLE:Abogada',
         'ADR;TYPE=home:;;Calle Mayor 1;Zaragoza;;50001;España',
         'NOTE:Conocida en el congreso',
-      ]).vcard,
+      ]),
+      [],
     );
-    for (const palabra of ['Pili', 'Abogada', 'Zaragoza', 'congreso']) expect(t).toContain(palabra);
+    for (const palabra of ['Pili', 'Abogada', 'Zaragoza', 'congreso'])
+      expect(casa(f, leerConsulta(palabra))).toBe(true);
   });
 });
 

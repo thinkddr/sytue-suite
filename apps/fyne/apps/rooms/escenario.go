@@ -54,6 +54,11 @@ func Protagonista(e Escena) string {
 	return ""
 }
 
+// SePuedeFijar es `sePuedeFijar` de escenario.ts: fijar es elegir a quién ver en
+// grande, y con una sola tesela —tú, sin nadie más— no hay a quién. En el teléfono
+// «Fijar» sale siempre y asomaba bajo el aviso de la sala vacía.
+func SePuedeFijar(teselas int) bool { return teselas > 1 }
+
 // OrdenarPorProtagonista deja al protagonista el primero sin tocar el orden del resto.
 func OrdenarPorProtagonista(ts []*TeselaLlamada, id string) []*TeselaLlamada {
 	if id == "" {

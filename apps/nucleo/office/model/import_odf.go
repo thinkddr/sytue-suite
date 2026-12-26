@@ -49,6 +49,7 @@ type odfStyleInfo struct {
 	quote  bool   // hereda del estilo de cita de LibreOffice
 	fill   string // relleno #RRGGBB (familia graphic)
 	stroke string // trazo #RRGGBB (familia graphic)
+	margen string // margen izquierdo del párrafo, como lo dice el estilo
 }
 
 // parseODFStyles lee <office:automatic-styles> a un mapa nombre->formato.
@@ -65,10 +66,12 @@ func parseODFStyles(content []byte) map[string]odfStyleInfo {
 				Underline   string `xml:"text-underline-style,attr"`
 				LineThrough string `xml:"text-line-through-style,attr"`
 				Color       string `xml:"color,attr"`
+				Position    string `xml:"text-position,attr"`
 			} `xml:"text-properties"`
 			ParaProps struct {
 				TextAlign    string `xml:"text-align,attr"`
 				BorderBottom string `xml:"border-bottom,attr"`
+				MarginLeft   string `xml:"margin-left,attr"`
 			} `xml:"paragraph-properties"`
 			GraphicProps struct {
 				Fill        string `xml:"fill-color,attr"`
@@ -87,7 +90,14 @@ func parseODFStyles(content []byte) map[string]odfStyleInfo {
 		info.run.u = s.TextProps.Underline != "" && s.TextProps.Underline != "none"
 		info.run.strike = s.TextProps.LineThrough != "" && s.TextProps.LineThrough != "none"
 		info.run.color = normalizeColor(s.TextProps.Color)
+		switch pos := s.TextProps.Position; {
+		case strings.HasPrefix(pos, "super"):
+			info.run.vert = "sup"
+		case strings.HasPrefix(pos, "sub"):
+			info.run.vert = "sub"
+		}
 		info.align = odfAlignToInternal(s.ParaProps.TextAlign)
+		info.margen = s.ParaProps.MarginLeft
 		info.hr = strings.Contains(s.ParaProps.BorderBottom, "solid")
 		info.quote = s.Parent == odfQuoteStyle
 		info.fill = normalizeColor(s.GraphicProps.Fill)
@@ -240,6 +250,9 @@ func (d *odfDec) readODFPara(t xml.StartElement, list string, depth int) xblock 
 		return xblock{hr: true}
 	}
 	p := xpara{align: info.align, runs: runs}
+	if m := d.pxODP(info.margen); m > 0 { // solo en una presentación (d.paginaW)
+		p.css = "margin-left:" + numeroXML(redondeo(m, 1)) + "px"
+	}
 	if info.quote || attrLocal(t, "style-name") == odfQuoteStyle {
 		p.style = "Quote"
 	}
@@ -601,6 +614,9 @@ func applyODFStyle(f xrun, info odfStyleInfo) xrun {
 	}
 	if info.run.color != "" {
 		f.color = info.run.color
+	}
+	if info.run.vert != "" {
+		f.vert = info.run.vert
 	}
 	return f
 }

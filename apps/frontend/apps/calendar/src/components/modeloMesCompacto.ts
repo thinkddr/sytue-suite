@@ -5,7 +5,8 @@
  * EL MES COMPACTO DEL TELÉFONO, como datos. La pareja en Fyne es
  * `apps/fyne/calendario/mescompacto.go`, con los mismos vectores de test (V1–V14).
  *
- * - La semana empieza en lunes (`startOfWeek`) y su número es el ISO 8601 de ese lunes.
+ * - La semana empieza en el día de los ajustes (`startOfWeek`) y su número es el ISO 8601
+ *   de su jueves (`semanaDe`).
  * - Solo las filas que tocan el mes (4, 5 o 6); los días de otro mes son HUECO
  *   (`fecha: null`). Plegado, la semana del cursor va COMPLETA: los días del mes vecino
  *   llevan fecha, puntos y se pueden elegir (`otroMes`).
@@ -22,8 +23,8 @@ import {
   addDays,
   eventInstant,
   isSameDay,
-  isoWeek,
   parseTzid,
+  semanaDe,
   startOfDay,
   startOfWeek,
   weekGrid,
@@ -46,7 +47,7 @@ export interface DiaCompacto {
 }
 
 export interface SemanaCompacta {
-  /** Número de semana ISO 8601 de su lunes. */
+  /** Número de semana ISO 8601 (`semanaDe`). */
   numero: number;
   dias: DiaCompacto[];
 }
@@ -124,7 +125,7 @@ const HUECO: DiaCompacto = {
   eventos: 0,
 };
 
-/** Los días (lun→dom) de las semanas que tocan el mes de `cursor`: 28, 35 o 42. */
+/** Los días de las semanas que tocan el mes de `cursor`: 28, 35 o 42. */
 export function diasDelMes(cursor: Date): Date[] {
   const inicio = startOfWeek(new Date(cursor.getFullYear(), cursor.getMonth(), 1));
   const fin = startOfWeek(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0));
@@ -144,7 +145,7 @@ export function semanasCompactas(
   const semanas: SemanaCompacta[] = [];
   for (let w = 0; w < dias.length / 7; w++) {
     semanas.push({
-      numero: isoWeek(dias[w * 7]!),
+      numero: semanaDe(dias.slice(w * 7, w * 7 + 7)),
       dias: Array.from({ length: 7 }, (_, c) => {
         const i = w * 7 + c;
         const fecha = dias[i]!;
@@ -157,6 +158,13 @@ export function semanasCompactas(
   return semanas;
 }
 
+/** Los colores de los puntos de cada día: el mini-mes del lateral. */
+export function puntosPorDia(dias: Date[], events: GridEvent[], accent: string): string[][] {
+  return porDia(dias, events).map((c) =>
+    c.slice(0, MAX_PUNTOS).map((r) => r.event.color ?? accent),
+  );
+}
+
 /** Plegado: la semana del cursor completa, con los días del mes vecino elegibles. */
 export function semanaPlegada(
   cursor: Date,
@@ -167,7 +175,7 @@ export function semanaPlegada(
   const dias = weekGrid(cursor);
   const cubos = porDia(dias, events);
   return {
-    numero: isoWeek(dias[0]!),
+    numero: semanaDe(dias),
     dias: dias.map((fecha, i) =>
       dia(fecha, hoy, cursor, cubos[i]!, accent, fecha.getMonth() !== cursor.getMonth()),
     ),

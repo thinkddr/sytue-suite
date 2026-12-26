@@ -4,6 +4,7 @@
 package rooms
 
 import (
+	"cmp"
 	"context"
 	"image/color"
 	"net/url"
@@ -60,25 +61,39 @@ func (sa *Sala) GuardarEnNotes(m Mensaje) {
 // ---- «Reenviar» ----
 
 // AbrirReenviar es `ForwardMessageModal`: el original arriba, la caja para filtrar y la
-// lista de canales y directos; elegir uno publica la cita y cierra.
-func (sa *Sala) AbrirReenviar(m Mensaje) {
+// lista de canales y directos; elegir uno publica la cita y cierra. Con varios, salen de
+// uno en uno y en su orden.
+func (sa *Sala) AbrirReenviar(ms ...Mensaje) {
 	lienzo := fyne.CurrentApp().Driver().CanvasForObject(sa.P.Objeto())
-	if lienzo == nil {
+	if lienzo == nil || len(ms) == 0 {
 		return
 	}
 	t := sa.P.T
-	r := NuevoReenviar(t, m, sa.P.Lateral.Canales)
+	r := NuevoReenviar(t, ms[0], sa.P.Lateral.Canales)
+	r.Cuantos = len(ms)
 	d := ui.NuevoDialogo(t.T("forward.title", nil), r).Con(ui.DialogoSM, nil)
 	d.RotuloCerrar, d.Foco = t.T("action.close", nil), r.Caja()
-	cuerpo := CuerpoReenviado(m.Cuerpo, m.Autor.Nombre, sa.enlaceA(m))
+	cuerpos := make([]string, 0, len(ms))
+	for _, m := range ms {
+		// El enlace es al canal del mensaje, que en un hilo de «Hilos» no es el abierto.
+		cuerpos = append(cuerpos, CuerpoReenviado(m.Cuerpo, m.Autor.Nombre, sa.enlaceEn(cmp.Or(m.CanalID, sa.abierto), m)))
+	}
 	r.AlElegir = func(c Canal) {
 		r.Enviando = c.ID
 		r.Refresh()
-		pedir(sa, func(ctx context.Context) (api.RoomsMessage, error) { return sa.S.Post(ctx, c.ID, cuerpo) },
-			func(_ api.RoomsMessage, err error) {
+		pedir(sa, func(ctx context.Context) (int, error) {
+			for i, cuerpo := range cuerpos {
+				if _, err := sa.S.Post(ctx, c.ID, cuerpo); err != nil {
+					return i, err
+				}
+			}
+			return len(cuerpos), nil
+		},
+			func(salieron int, err error) {
 				r.Enviando = ""
 				r.Refresh()
 				if err != nil {
+					cuerpos = cuerpos[salieron:] // al reintentar no se repiten los que ya salieron
 					sa.P.Avisar(ui.AvisoPeligro, t.T("forward.failed", nil))
 					return
 				}
@@ -88,6 +103,7 @@ func (sa *Sala) AbrirReenviar(m Mensaje) {
 				}
 				sa.P.Avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, t.T("forward.done", nil), destino))
 				d.Cerrar()
+				sa.soltarSeleccion()
 				if c.ID == sa.abierto {
 					sa.recargarMensajes()
 				}
@@ -102,8 +118,10 @@ func (sa *Sala) AbrirReenviar(m Mensaje) {
 type Reenviar struct {
 	widget.BaseWidget
 
-	T        *i18n.Translator
-	Mensaje  Mensaje
+	T       *i18n.Translator
+	Mensaje Mensaje
+	// Cuantos son los que se reenvían: con más de uno se dice bajo la vista previa.
+	Cuantos  int
 	Canales  []Canal
 	AlElegir func(Canal)
 	// Enviando es el canal al que se está reenviando: su fila lleva la rueda y las demás
@@ -161,10 +179,12 @@ func (r *Reenviar) CreateRenderer() fyne.WidgetRenderer {
 	autor := ui.NuevoRotulo(m.Autor.Nombre, tema.TextoXS, ui.SemiNegrita, "text-muted")
 	texto := ui.NuevoParrafo(previa, tema.TextoSM, ui.Normal, "text", v)
 	texto.Lineas = 2
+	previo := container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, autor, texto)
+	if r.Cuantos > 1 {
+		previo.Add(ui.NuevoRotulo(r.T.T("select.count", i18n.Vars{"count": r.Cuantos}), tema.TextoXS, ui.Normal, "text-subtle"))
+	}
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	vista := container.New(enCaja{caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: tema.Espacio(3), Arr: tema.Espacio(2), Der: tema.Espacio(3), Abj: tema.Espacio(2)},
-			container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, autor, texto)))...)
+	vista := ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), previo)
 	r.col = container.New(ui.Columna{Hueco: tema.Espacio(0.5)})
 	lista := container.NewVScroll(r.col)
 	r.pintar()
@@ -361,7 +381,7 @@ func ListaLectores(t *i18n.Translator, l i18n.Locale, ls []api.RoomsReader, tota
 	filas := make([]fyne.CanvasObject, 0, 2*len(ls))
 	for i, r := range ls {
 		if i > 0 {
-			pelo := canvas.NewRectangle(tokenConAlfa("border", 0.6, v))
+			pelo := canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color("panel-surface", v), v))
 			pelo.SetMinSize(fyne.NewSize(0, tema.Borde))
 			filas = append(filas, pelo)
 		}
@@ -373,8 +393,7 @@ func ListaLectores(t *i18n.Translator, l i18n.Locale, ls []api.RoomsReader, tota
 	// `border rounded-md` sin fondo: el relleno transparente necesita ConTrazo, o el
 	// rectángulo del borde se ve macizo debajo de las filas.
 	caja := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
-	lista := container.New(enCaja{caja}, append(caja.Objetos(), container.New(ui.Margen{Arr: tema.Borde, Abj: tema.Borde},
-		container.New(ui.Columna{}, filas...)))...)
+	lista := ui.DentroDeCaja(caja, ui.Margen{Arr: tema.Borde, Abj: tema.Borde}, container.New(ui.Columna{}, filas...))
 	cuenta := ui.NuevoRotulo(t.T("message.seenByCount", i18n.Vars{"count": len(ls), "total": total}), escalonMeta, ui.Normal, "text-subtle")
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, cuenta, lista)
 }

@@ -410,4 +410,37 @@ export const nucleo = {
   'seo.site_noindex': 'Hele webstedet er skjult for søgemaskiner (noindex).',
   'seo.share_image_missing':
     'Webstedet har intet delingsbillede: links i beskeder og sociale netværk vises uden billede.',
+  'releases.title': 'Udgivelser',
+  'releases.intro':
+    'Alt, hvad der er udgivet indtil nu. At gå tilbage ændrer webstedet, ikke kladden.',
+  'releases.load_error': 'Udgivelserne kunne ikke indlæses',
+  'releases.empty': 'Der er ikke udgivet noget endnu.',
+  'releases.number': 'Udgivelse {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Gå tilbage til denne',
+  'releases.restore_named': 'Gå tilbage til udgivelse {numero}',
+  'releases.confirm_title': 'Gå tilbage til udgivelse {numero}?',
+  'releases.confirm': '{direccion} viser webstedet, som det blev udgivet {fecha}.',
+  'releases.confirm_extra':
+    'Det omfatter de juridiske tekster og produkter fra dengang. Kladden i editoren ændres ikke.',
+  'releases.done': 'Udgivelse {numero} er online.',
+  'releases.error': 'Det lykkedes ikke at gå tilbage til den udgivelse. Prøv igen.',
+  'settings.unpublish': 'Tag webstedet ned',
+  'settings.unpublish_desc': 'Webstedet er ikke længere synligt. Intet slettes.',
+  'settings.unpublish_confirm':
+    '{direccion} viser ikke længere webstedet: besøgende ser, at det ikke findes. Forhåndsvisninger holder også op med at virke. Kladden, ordrerne og svarene bevares, og du kan udgive det igen når som helst.',
+  'settings.unpublished':
+    'Webstedet er ikke længere synligt. Du kan udgive det igen når som helst.',
+  'settings.unpublish_error': 'Webstedet kunne ikke tages ned. Prøv igen.',
+  'settings.unpublish_pending':
+    'Webstedet er måske stadig synligt. Prøv igen for at gøre det færdigt.',
+  'analytics.period': 'Periode',
+  'analytics.days': { one: '{count} dag', other: '{count} dage' },
+  'analytics.top_pages': 'Mest viste sider',
+  'analytics.sources': 'Hvor besøgene kommer fra',
+  'analytics.sources_help':
+    'Websteder med et link, som nogen har fulgt. Direkte besøg er ikke med.',
+  'analytics.no_data': 'Intet i denne periode.',
+  'analytics.other': 'Andre',
+  'analytics.old_service': 'Indtil videre findes kun tallene for de seneste 30 dage.',
 };

@@ -35,7 +35,9 @@ const (
 	nsSytue   = "urn:sytue:calcus"
 
 	uriSparklines = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"
-	uriSytue      = "{7A1F9C2E-5B3D-4E8A-9C0F-5359545545A1}"
+	// uriValidaciones es la extensión de las validaciones que citan otra hoja (solo se lee).
+	uriValidaciones = "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}"
+	uriSytue        = "{7A1F9C2E-5B3D-4E8A-9C0F-5359545545A1}"
 
 	relTabla   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
 	relDibujo  = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
@@ -535,6 +537,7 @@ func serieXlsx(g sheetChart, forma string, k int, s serieRef, cats *rango, hoja 
 	default:
 		b.WriteString(rellenoSerie(g.color(k), false))
 	}
+	b.WriteString(tendenciaXlsx(g, forma, k)) // tras el marcador y antes de los datos (CT_LineSer…)
 	if forma == "scatter" {
 		if cats != nil {
 			b.WriteString(`<c:xVal><c:numRef><c:f>` + xmlEscape(cats.absoluto(hoja)) + `</c:f></c:numRef></c:xVal>`)
@@ -551,6 +554,22 @@ func serieXlsx(g sheetChart, forma string, k int, s serieRef, cats *rango, hoja 
 	}
 	b.WriteString(`</c:ser>`)
 	return b.String()
+}
+
+// tendenciaXlsx es la línea de tendencia de una serie, discontinua y de su color, como la del
+// editor. El circular, el radar y lo apilado no la admiten.
+func tendenciaXlsx(g sheetChart, forma string, k int) string {
+	tipo := tendenciasXlsx[g.Trend]
+	if tipo == "" || g.Stacked || forma == "pie" || forma == "donut" || forma == "radar" {
+		return ""
+	}
+	periodo := ""
+	if g.Trend == "avg" {
+		periodo = `<c:period val="` + strconv.Itoa(min(max(g.TrendPeriod, minPeriodo), maxPeriodo)) + `"/>`
+	}
+	return `<c:trendline><c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="` + strings.ToUpper(strings.TrimPrefix(g.color(k), "#")) +
+		`"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr><c:trendlineType val="` + tipo + `"/>` + periodo +
+		`<c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>`
 }
 
 // etiquetasXlsx son las etiquetas de datos del grupo: el valor, o el porcentaje en el

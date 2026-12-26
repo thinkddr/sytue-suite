@@ -7,13 +7,12 @@
  * (.sytue.eu). Importar unicamente desde endpoints/paginas SSR.
  */
 import {
+  cookiesSeguras,
   createBff,
   resolveOidcConfig,
   resolveSessionSecret,
   serverEnv,
-  type BffContext,
 } from '@sytue/auth/server';
-import type { APIContext, AstroGlobal } from 'astro';
 
 // El env EFECTIVO del servidor (import.meta.env de build + process.env de runtime):
 // en el SSR compilado import.meta.env está congelado, process.env es la fuente viva.
@@ -25,12 +24,13 @@ export const bff = createBff({
   // El prefijo bajo el que Astro sirve esta app. Sin él, el guard redirige
   // al login de la RAÍZ del host, que en producción es el 404 de Traefik.
   basePath: import.meta.env.BASE_URL,
-  secureCookies: env.SYTUE_SECURE_COOKIES !== 'false',
+  // `SYTUE_SECURE_COOKIES`, la de siempre aquí, por la pieza común (D25): el compose la
+  // pone a `false`. Lo fija `cookie-segura.test.ts` en cada despliegue.
+  secureCookies: cookiesSeguras(env, 'SYTUE_SECURE_COOKIES'),
 });
 
-export function toBffContext(ctx: APIContext | AstroGlobal): BffContext {
-  return { request: ctx.request, cookies: ctx.cookies, url: new URL(ctx.request.url) };
-}
+/** La de `@sytue/auth/server`, con la URL tal como llegó, como la copia que había aquí (D25). */
+export { toBffContextConLaUrlRecibida as toBffContext } from '@sytue/auth/server';
 
 /**
  * Sytue Hub PARA EL NAVEGADOR. Su único llamante es `AppLayout.astro`, que la

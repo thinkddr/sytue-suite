@@ -56,7 +56,7 @@ func (p *PanelLateral) paginas() fyne.CanvasObject {
 				texto = p.t("pdf.page.noText", nil)
 			}
 		}
-		f := nuevaFilaMiniatura(pag, texto, anchoUtil(), func() image.Image {
+		f := nuevaFilaMiniatura(pag, p.c.NombreDePagina(n), texto, anchoUtil(), func() image.Image {
 			if p.Imagen == nil {
 				return nil
 			}
@@ -104,9 +104,9 @@ type filaMiniatura struct {
 	extract *ui.Parrafo
 }
 
-func nuevaFilaMiniatura(pag Pagina, texto string, ancho float32, imagen func() image.Image) *filaMiniatura {
+func nuevaFilaMiniatura(pag Pagina, nombre, texto string, ancho float32, imagen func() image.Image) *filaMiniatura {
 	f := &filaMiniatura{pagina: pag, texto: texto, ancho: ancho, imagen: imagen}
-	f.Nombre = numeroDePagina(pag.Numero)
+	f.Nombre = nombre
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -141,7 +141,7 @@ func (f *filaMiniatura) CreateRenderer() fyne.WidgetRenderer {
 		aro:    ui.NuevoAro(tema.RadioMD, ui.SinHueco, v).Abierto(),
 		fondo:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{A: 1}, tema.RadioMD+tema.Borde),
 		papel:  ui.NuevaCaja(ColorPapel, tema.Color("border", v), 0),
-		numero: nuevoTabular(numeroDePagina(f.pagina.Numero), tema.TextoXS, ui.Medio, tema.Color("text", v)),
+		numero: nuevoTabular(f.Nombre, tema.TextoXS, ui.Medio, tema.Color("text", v)),
 	}
 	r.dibujo = canvas.NewRaster(r.generar)
 	r.dibujo.ScaleMode = canvas.ImageScalePixels

@@ -8,22 +8,53 @@
  * a mano: los nombres los da CLDR en los cinco idiomas y siempre con la
  * ortografía correcta («mié.» / «Mi.» / «mer.»).
  *
- * ponytail: la semana empieza en LUNES en las cinco lenguas (Europa
- * continental). Es lo correcto para es/fr/de/it y para en-GB; solo en EE. UU.
- * sería domingo, y cambiarlo toca la rejilla entera (monthGrid, weekGrid,
- * multiDayLayout y el índice `(getDay() + 6) % 7` de las cabeceras). Upgrade:
- * `Intl.Locale.prototype.getWeekInfo().firstDay` cuando entre una región que lo
- * necesite, tocando SOLO `startOfWeek` y ese índice.
+ * El primer día de la semana y el formato de 12 o 24 horas son ajustes de quien mira
+ * (`ajustarFechas`). Las listas de días de aquí van siempre de lunes a domingo, que es
+ * el orden de los BYDAY y de los índices; lo que se pinta como cabecera de una rejilla
+ * pasa por `enOrdenDeSemana`.
  */
 
 import { intlTag, type Locale } from '@sytue/i18n';
 import type { Recurrence } from '../lib/ical.js';
-import { instantFromZonedWallClock } from './tz.js';
+import { instantFromZonedWallClock, tzidDe, zoneOffsetMinutes } from '@sytue/api-clients/zonas';
+import {
+  AJUSTES_POR_DEFECTO,
+  type AjustesCalendario,
+  type FormatoHora,
+  type PrimerDia,
+} from '../lib/preferencias.js';
 
-export type ViewMode = 'month' | 'week' | 'day' | 'agenda';
+export type ViewMode = 'month' | 'week' | 'days' | 'day' | 'agenda';
 
 /** Nº de días que abarca la vista agenda/lista desde el cursor. */
 export const AGENDA_DAYS = 30;
+
+// Lo que la persona eligió en Ajustes y cambia TODAS las fechas y horas pintadas. Vive en
+// el módulo y no en un parámetro porque `timeLabel` y `startOfWeek` se llaman desde
+// cuarenta sitios de doce ficheros, y olvidarlo en uno mezclaría «15:00» con «3:00 p. m.»
+// en la misma pantalla. Lo pone CalendarApp al pintar, antes que sus hijos.
+let formatoHora: FormatoHora = AJUSTES_POR_DEFECTO.formatoHora;
+let primerDia: PrimerDia = AJUSTES_POR_DEFECTO.primerDia;
+let diasVista = AJUSTES_POR_DEFECTO.diasVista;
+
+export function ajustarFechas(
+  a: Pick<AjustesCalendario, 'formatoHora' | 'primerDia' | 'diasVista'>,
+): void {
+  formatoHora = a.formatoHora;
+  primerDia = a.primerDia;
+  diasVista = a.diasVista;
+}
+
+/** Los días de la vista de «varios días» puesta en Ajustes. */
+export function diasDeVista(): number {
+  return diasVista;
+}
+
+/** Una lista de siete, de lunes a domingo, en el orden en que se pinta la semana. */
+export function enOrdenDeSemana<X>(deLunes: readonly X[]): X[] {
+  const n = (primerDia + 6) % 7;
+  return [...deLunes.slice(n), ...deLunes.slice(0, n)];
+}
 
 // Caché de formateadores por (idioma, forma): construir un Intl.DateTimeFormat
 // no es gratis y la rejilla del mes pide 42 celdas en cada repintado.
@@ -86,10 +117,10 @@ export function startOfDay(d: Date): Date {
   return x;
 }
 
-/** Lunes de la semana de la fecha dada. */
+/** Primer día de la semana de la fecha dada: el lunes, o el elegido en Ajustes. */
 export function startOfWeek(d: Date): Date {
   const x = startOfDay(d);
-  const day = (x.getDay() + 6) % 7; // 0 = lunes
+  const day = (x.getDay() - primerDia + 7) % 7;
   x.setDate(x.getDate() - day);
   return x;
 }
@@ -162,10 +193,16 @@ export function monthGrid(d: Date): Date[] {
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
 
-/** Los 7 dias (lun-dom) de la semana de la fecha. */
+/** Los 7 dias de la semana de la fecha, desde el primero. */
 export function weekGrid(d: Date): Date[] {
   const start = startOfWeek(d);
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+/** Los días de la vista de varios días: desde la fecha, no desde el lunes. */
+export function daysGrid(d: Date): Date[] {
+  const start = startOfDay(d);
+  return Array.from({ length: diasVista }, (_, i) => addDays(start, i));
 }
 
 /**
@@ -181,11 +218,15 @@ export function titleFor(mode: ViewMode, d: Date, locale: Locale): string {
   if (mode === 'month') return capitalize(monthYearLabel(locale, d));
   if (mode === 'day') return capitalize(fullDateLabel(locale, d));
   if (mode === 'agenda') return dayMonthLabel(locale, d);
-  const days = weekGrid(d);
+  return periodLabel(locale, mode === 'days' ? daysGrid(d) : weekGrid(d));
+}
+
+/** «6–12 de julio de 2026»: del primer día al último, como lo une cada idioma. */
+export function periodLabel(locale: Locale, days: readonly Date[]): string {
   return capitalize(
     fmt(locale, 'weekRange', { day: 'numeric', month: 'long', year: 'numeric' }).formatRange(
       days[0]!,
-      days[6]!,
+      days.at(-1)!,
     ),
   );
 }
@@ -259,6 +300,15 @@ export function isoWeek(d: Date): number {
   return Math.floor(dias / 7) + 1;
 }
 
+/**
+ * El número de la semana que enseñan `days`: el de su jueves, que es el que decide la ISO.
+ * Con la semana en lunes es el de su primer día; si empieza en domingo o en sábado, ese
+ * primer día es todavía de la semana ISO anterior y diría una menos.
+ */
+export function semanaDe(days: readonly Date[]): number {
+  return isoWeek(days.find((d) => d.getDay() === 4) ?? days[0]!);
+}
+
 /** «3 de julio» — para nombres accesibles y títulos cortos. */
 export function dayMonthLabel(locale: Locale, d: Date): string {
   return fmt(locale, 'dayMonth', { day: 'numeric', month: 'long' }).format(d);
@@ -275,9 +325,39 @@ export function monthShortLabel(locale: Locale, d: Date): string {
   return fmt(locale, 'monthShort', { month: 'short' }).format(d);
 }
 
-/** La hora, en la convención del idioma (24 h en Europa, 12 h en inglés). */
+/**
+ * La hora, en la convención del idioma o en la que la persona eligió en Ajustes. Con 12
+ * horas, «03:07 p. m.» y no «15:07», también a medianoche (12, no 0).
+ */
 export function timeLabel(locale: Locale, d: Date): string {
-  return fmt(locale, 'time', { hour: '2-digit', minute: '2-digit' }).format(d);
+  const opciones: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+  if (formatoHora !== 'auto') opciones.hourCycle = formatoHora === '12' ? 'h12' : 'h23';
+  return fmt(locale, `time-${formatoHora}`, opciones).format(d);
+}
+
+/** La hora del eje de la rejilla («15:00», «3 PM»): en punto, y sin minutos con 12 h. */
+export function hourLabel(locale: Locale, h: number): string {
+  if (formatoHora !== '12') return `${String(h).padStart(2, '0')}:00`;
+  return partible(
+    fmt(locale, 'hour-12', { hour: 'numeric', hourCycle: 'h12' }).format(new Date(2026, 0, 5, h)),
+  );
+}
+
+/** «12:30 p. m.» no cabe en el eje: el primer espacio deja de ser fijo y ahí se parte. */
+const partible = (s: string): string => s.replace(/[\u00A0\u202F]/, ' ');
+
+/** La hora del eje en OTRA zona: lleva minutos si allí no cae en punto («18:30»). */
+export function zoneHourLabel(locale: Locale, at: Date, zona: string): string {
+  const doce = formatoHora === '12';
+  const enPunto = (zoneOffsetMinutes(at, zona) + at.getTimezoneOffset()) % 60 === 0;
+  return partible(
+    fmt(locale, `zona-${zona}-${formatoHora}-${enPunto}`, {
+      timeZone: zona,
+      hour: doce ? 'numeric' : '2-digit',
+      ...(doce && enPunto ? {} : { minute: '2-digit' }),
+      hourCycle: doce ? 'h12' : 'h23',
+    }).format(at),
+  );
 }
 
 /** Parsea DTSTART/DTEND iCalendar (DATE o DATE-TIME, UTC o local) a Date. */
@@ -299,14 +379,9 @@ export function parseIcalDate(value: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-/**
- * TZID del VEVENT (parámetro TZID del DTSTART), o null si el DTSTART es UTC
- * (…Z), flotante o de día completo. El SDK CalDAV descarta los parámetros al
- * exponer `ev.start`, pero el iCal crudo (`ev.ical`) conserva DTSTART;TZID=…
- */
+/** TZID del DTSTART del iCal crudo (`ev.ical`); null si no lleva zona. */
 export function parseTzid(ical: string): string | null {
-  const m = ical.match(/^DTSTART;[^:\r\n]*\bTZID=([^:;\r\n]+)/im);
-  return m?.[1]?.trim() || null;
+  return tzidDe(ical, 'DTSTART');
 }
 
 /**

@@ -26,7 +26,8 @@ export const GET: APIRoute = async (ctx) => {
   const rawLimit = Number(url.searchParams.get('limit'));
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 50;
 
-  const { live, data } = await loadDbRows(session, project, schema, table, limit);
+  const { live, data, error } = await loadDbRows(session, project, schema, table, limit);
+  if (error) return json({ error: error.code }, error.status);
   return json({ live, rows: data });
 };
 

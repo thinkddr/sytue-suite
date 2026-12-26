@@ -16,7 +16,7 @@ import {
 } from '@sytue/config/matrix';
 import { PrivateDriveError, type PrivateDriveRepository } from '@sytue/offline/matrix';
 import { PqVaultError, type PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
-import { collectPrivateDriveFile } from '@sytue/offline/vault/drive';
+import { collectPrivateDriveFile, type SubidaPendiente } from '@sytue/offline/vault/drive';
 import {
   privateDriveWriteFixture,
   room,
@@ -33,6 +33,8 @@ import {
   guardarEnDriveCifrado,
   motivoDriveCifrado,
   type DriveCifradoAbierto,
+  type GuardadoEnElDiario,
+  type LoQueDejoElDiario,
 } from './driveCifrado';
 
 const original = globalThis.fetch;
@@ -322,6 +324,159 @@ test('un fichero anclado sin ida y vuelta (.pdf) no se reescribe, y se suelta la
   }
 });
 
+// Abrir el Drive de la bóveda reanuda el diario de Drive del dispositivo, y la ofimática
+// no decía nada de lo que dejaba sin subir. `guardarDocumentoEnBoveda` lo cuenta
+// (`alDiario`) cuando acaba esa reanudación y cierra después, también si el guardado
+// falla: antes, un guardado que fallaba sin escribir cerraba con la reanudación a medias.
+// VISTO EN ROJO (2026-12-14), sobre el guardado anterior: «- []» y «+ ["cerrar"]» en
+// `orden` mientras la reanudación seguía en marcha.
+//
+// Y el resultado del guardado no espera a esa reanudación: un guardado que falla antes de
+// escribir (aquí, un .pdf sin ida y vuelta) no va en su cola, y esperarla dejaba el editor
+// sin decir nada mientras subía lo que Drive dejó en el diario, que puede ser mucho.
+// VISTO EN ROJO (2026-12-14), esperando la reanudación antes de devolver: «Expected
+// constructor: [class FormatoSinVuelta extends Error] Received value: "esperando"».
+test('el guardado se dice al momento, y lo que la reanudación de abrir deja en el diario se cuenta al acabar', async () => {
+  const f = await privateDriveWriteFixture(),
+    repositorio = f.open();
+  try {
+    await repositorio.initialize(f.state);
+    const raiz = texto(await repositorio.root(), 'id');
+    const pdf = await repositorio.upload(raiz, 'Plano.pdf', 'application/pdf', new Blob(['%PDF']));
+    let acabar!: () => void;
+    const reanudado = new Promise<void>((r) => {
+      acabar = r;
+    });
+    const diario = {
+      pendientes: [] as readonly SubidaPendiente[],
+      uploadFailed: false,
+      events: new EventTarget(),
+      resume: () => Promise.resolve(),
+    };
+    const orden: string[] = [];
+    const contado: LoQueDejoElDiario[] = [];
+    // Un .pdf anclado no tiene ida y vuelta: el guardado falla antes de escribir nada.
+    const guardado = guardarDocumentoEnBoveda({
+      ancla: `vault:${texto(pdf, 'id')}`,
+      esDueno: true,
+      titulo: 'Plano',
+      kind: 'document',
+      abrir: () =>
+        Promise.resolve({
+          repositorio,
+          signal: new AbortController().signal,
+          diario,
+          reanudado,
+          cerrar: () => {
+            orden.push('cerrar');
+            return Promise.resolve();
+          },
+        }),
+      exportar: exportador('X').exportar,
+      anclar: () => Promise.resolve(true),
+      alDiario: (d) => {
+        orden.push('diario');
+        contado.push(d);
+      },
+    }).catch((x: unknown) => x);
+    // El guardado ya ha dicho su resultado, con la reanudación aún en marcha.
+    const primero = await Promise.race([
+      guardado,
+      new Promise((r) => setTimeout(() => r('esperando'), 200)),
+    ]);
+    expect(primero).toBeInstanceOf(FormatoSinVuelta);
+    // Mientras la reanudación sigue, ni se cuenta ni se cierra.
+    expect(orden).toEqual([]);
+    // Acaba dejando una subida que espera a la fusión: se cuenta, y luego se cierra.
+    diario.pendientes = [{ nombre: 'acta.txt', tamano: 16, fusion: true }];
+    acabar();
+    for (let i = 0; i < 50 && orden.length < 2; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(orden).toEqual(['diario', 'cerrar']);
+    expect(contado).toEqual([
+      { pendientes: [{ nombre: 'acta.txt', tamano: 16, fusion: true }], uploadFailed: false },
+    ]);
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+});
+
+// «Guardar en Drive» durante una fusión: la bóveda no deja publicar, pero el documento ya
+// está cifrado en el diario de Drive del dispositivo, y lo publica la siguiente
+// reanudación (la de Drive, Photos, CertiPDF o la de abrir para el próximo guardado). El
+// editor pedía «Inténtalo cuando termine», y el siguiente guardado de un documento sin
+// anclar, ya publicado el primero, salía como «Acta (2).odt» y anclaba el documento a esa
+// copia. Ahora el guardado que quedó en el diario se dice (`GuardadoEnElDiario`, con su
+// destino), y el siguiente va a ESE fichero como versión nueva: una subida en un solo
+// sitio, como en Drive y en Photos.
+// VISTO EN ROJO (2026-12-14), sobre el guardado anterior: «Expected: "diario" Received:
+// "fusion"»; y, pasándole el destino a mano, en la carpeta quedaba «+ "Acta (2).odt"».
+test('un guardado que quedó en el diario por la fusión se dice, y el siguiente va al mismo fichero', async () => {
+  const f = await privateDriveWriteFixture(),
+    repositorio = f.open();
+  try {
+    await repositorio.initialize(f.state);
+    // La carpeta ya estaba: crearla durante la fusión chocaría antes de llegar al diario.
+    await repositorio.createFolder(texto(await repositorio.root(), 'id'), CARPETA_DOCUMENTOS);
+    const abrir = (): Promise<DriveCifradoAbierto> =>
+      Promise.resolve({
+        repositorio,
+        signal: new AbortController().signal,
+        cerrar: () => Promise.resolve(),
+      });
+    // La fusión cierra la bóveda: cada publicación de registros contesta su 503.
+    let fusion = true;
+    f.hooks.recordAck = () =>
+      fusion ? Promise.reject(new PqVaultError('merging')) : Promise.resolve();
+    const anclas: [string, string][] = [];
+    const anclar = (nueva: string, antes: string) => {
+      anclas.push([nueva, antes]);
+      return Promise.resolve(true);
+    };
+    const fallo = await guardarDocumentoEnBoveda({
+      ancla: '',
+      esDueno: true,
+      titulo: 'Acta',
+      kind: 'document',
+      abrir,
+      exportar: exportador('ACTA UNO').exportar,
+      anclar,
+    }).catch((x: unknown) => x);
+    expect(motivoDriveCifrado(fallo)).toBe('diario');
+    const { destino, nuevo } = fallo as GuardadoEnElDiario;
+    expect(destino.nombre).toBe('Acta.odt');
+    expect(nuevo).toBe(true);
+    expect(anclas).toEqual([]);
+
+    // Acaba la fusión y una reanudación lo publica.
+    fusion = false;
+    expect((await repositorio.resumeUploads()).completed).toHaveLength(1);
+
+    // El siguiente guardado va a ESE fichero, como versión nueva, y el dueño ancla el
+    // documento a él: ni «Acta (2).odt» ni el ancla en una copia.
+    const r = await guardarDocumentoEnBoveda({
+      ancla: '',
+      esDueno: true,
+      titulo: 'Acta',
+      kind: 'document',
+      abrir,
+      exportar: exportador('ACTA DOS').exportar,
+      anclar,
+      pendiente: destino,
+    });
+    const ficheros = await hijosDe(repositorio, CARPETA_DOCUMENTOS);
+    expect(ficheros.map((x) => texto(x, 'name'))).toEqual(['Acta.odt']);
+    expect(ficheros[0]!.version).toBe(2);
+    expect(r).toMatchObject({ nombre: 'Acta.odt', nuevo: true });
+    expect(leerAncla(r.ancla)!.id).toBe(texto(ficheros[0]!, 'id'));
+    expect(anclas).toEqual([[r.ancla, '']]);
+    expect(await leer(repositorio, leerAncla(r.ancla)!.id)).toBe('ACTA DOS (odf)');
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+});
+
 test('si el servicio no deja anclar, lo guardado se queda y el documento sigue como estaba', async () => {
   const f = await privateDriveWriteFixture(),
     repositorio = f.open();
@@ -425,6 +580,11 @@ test('abre solo la bóveda de Drive que ya existe, con su recibo, sin importar n
     // Lo que se subió es texto cifrado, por la puerta de bloques de la bóveda.
     for (const cifrado of b.f.blobs.values())
       expect(new TextDecoder().decode(cifrado)).not.toContain('ACTA');
+    // Y abrir reanudó el diario de Drive del dispositivo: lo que dejó sin subir se lee
+    // aquí (nada, en esta bóveda). VISTO EN ROJO (2026-12-14), sin `diario` en lo que
+    // devuelve `abrirDriveCifrado`: «Expected: [] Received: undefined».
+    await drive.reanudado;
+    expect(drive.diario?.pendientes).toEqual([]);
     await drive.cerrar();
     expect(b.cerrada()).toBe(true);
   } finally {

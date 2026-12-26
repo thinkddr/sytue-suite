@@ -446,7 +446,7 @@ func (s *Store) PedirCopiaRGPD(ctx context.Context, orgID, id, actorID string, n
 		}
 		var direccion string
 		err = q.QueryRow(ctx, `SELECT u.email FROM users u
-			JOIN memberships m ON m.user_id = u.id AND m.org_id = $2
+			JOIN memberships m ON m.user_id = u.id AND m.org_id = $2 AND m.suspended_at IS NULL
 			WHERE u.id = $1 AND u.status = 'active'`, sol.SubjectUserID, orgID).Scan(&direccion)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrCopiaNoAdmitida

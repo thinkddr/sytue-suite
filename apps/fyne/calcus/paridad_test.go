@@ -24,9 +24,10 @@ import (
 var pendientesDeParidad = map[string]string{
 	"aiPanel": "web: el registro lo da para la hoja, pero el panel Asistente de la hoja se abre desde el carril y no desde la cinta",
 	"aifill":  "web: id heredado del relleno con IA; el control es `fillcells` (Fórmulas en nativo, Datos en la web)",
-	"copy":    "web: copiar y pegar se hacen con Ctrl+C y Ctrl+V sobre la rejilla; la cinta de la hoja no tiene grupo Portapapeles",
-	"paste":   "web: ídem copy",
 	"merge":   "web: el botón es «Combinar y centrar» y «Combinar celdas» vive en el menú «▾» de al lado, que la medida no abre",
+
+	"hidesheet": "web: ocultar y mostrar hojas viven en el menú «Ocultar y mostrar» de Datos y en el de la pestaña, que la medida no abre",
+	"showsheet": "web: ídem hidesheet",
 
 	"scenadd":    "web: los cuatro verbos del administrador de escenarios viven dentro de su diálogo (`data.scenarios`), no en la cinta",
 	"scendel":    "web: ídem scenadd",

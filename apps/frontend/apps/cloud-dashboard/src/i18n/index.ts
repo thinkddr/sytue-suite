@@ -111,6 +111,14 @@ export function errorMessage(t: T, status: number, code: string): string {
       return t('error.not_found');
     case 'conflict':
       return t('error.conflict');
+    case 'invalid_state':
+      return t('error.invalid_state');
+    case 'domain_taken':
+      return t('error.domain_taken');
+    case 'deploy_frozen':
+      return t('error.deploy_frozen');
+    case 'public_rest_taken':
+      return t('error.public_rest_taken');
     case 'quota_exceeded':
       return t('error.quota_exceeded');
     case 'spend_limit_exceeded':
@@ -133,7 +141,9 @@ export function errorMessage(t: T, status: number, code: string): string {
     case 'unexpected':
       return t('error.internal');
     default:
-      return t('error.unknown', { status, code });
+      // Los códigos propios del BFF (`invalid_hostname`, `missing_params`…): lo que se ha
+      // mandado no vale, y eso se entiende; el código entre paréntesis, no.
+      return status === 400 ? t('error.unprocessable') : t('error.unknown', { status, code });
   }
 }
 

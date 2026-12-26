@@ -40,6 +40,10 @@ func escaparHTML(s string) string { return formula.EscaparHTML(s) }
 // entidades que escribe un `contenteditable`.
 func textoPlano(html string) string { return formula.TextoCelda(html) }
 
+// textoLiteral es `textoLiteral`: lo que se lee en una celda que no es una fórmula, sin el
+// apóstrofo que la fuerza a ser texto («'007» se lee «007»).
+func textoLiteral(html string) string { return formula.TextoDeLiteral(textoPlano(html)) }
+
 // esFormula es `isFormula`: el texto crudo empieza por «=».
 func esFormula(html string) bool { return strings.HasPrefix(textoPlano(html), "=") }
 

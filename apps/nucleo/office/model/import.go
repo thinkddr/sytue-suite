@@ -6,7 +6,6 @@ package model
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -23,6 +22,8 @@ import (
 	"unicode/utf16"
 
 	xhtml "golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Importador clean-room: el REVERSO del exportador (export.go). Abre ficheros
@@ -64,6 +65,10 @@ type ImportResult struct {
 	// delante (recortarLibro). Como una plantilla, abrirlo crea un documento aparte que NO se
 	// ancla al fichero: guardar no puede sobrescribir el original con la copia recortada.
 	Truncated bool `json:"truncated,omitempty"`
+	// Lost es lo que traía el fichero y el modelo no guarda (macros, imágenes, impresión:
+	// sheet_vista.go). También se abre como copia aparte, sin anclar: guardar encima del
+	// original lo borraría.
+	Lost []string `json:"lost,omitempty"`
 }
 
 // Import detecta el formato por extensión (con respaldo por firma/magic),
@@ -103,24 +108,31 @@ func importar(filename string, data []byte, comments bool, locale string) (*Impo
 		err = ErrDemasiadoGrande
 	}
 	var hashes map[string]ClaveWire
+	recortado := false
 	if err == nil {
 		if kind == KindSpreadsheet {
 			content, hashes = extraerClavesImportadas(content)
 		}
 		// Lo convertido se siembra con una sola operación: tiene que caber (ver
 		// import_presupuesto.go).
-		content, err = caberEnElDocumento(content)
+		if f == fmtPDF {
+			content, recortado, err = caberElPDF(content, locale)
+		} else {
+			content, err = caberEnElDocumento(content)
+		}
 	}
-	recortado := false
 	if errors.Is(err, ErrDemasiadoGrande) {
-		switch f { //nolint:exhaustive // solo los formatos de paquete que se recortan como copia aparte
-		case fmtXlsx, fmtOds:
+		switch f { //nolint:exhaustive // solo los formatos que se recortan como copia aparte
+		case fmtXlsx, fmtOds, fmtCSV:
 			// Un libro que no cabe se abre recortado, como copia aparte (recortarLibro).
 			kind, imported = KindSpreadsheet, nil
 			content, hashes, recortado, err = recortarLibro(f, data, locale)
 		case fmtDocx:
 			kind, imported = KindDocument, nil
 			content, recortado, err = recortarDocx(content, locale)
+		case fmtPDF:
+			kind = KindDocument
+			content, recortado, err = recortarPDF(content, locale)
 		case fmtPptx:
 			kind, imported = KindPresentation, nil
 			content, recortado, err = recortarPptx(content, locale)
@@ -132,6 +144,7 @@ func importar(filename string, data []byte, comments bool, locale string) (*Impo
 	return &ImportResult{
 		Kind: kind, Title: title, Content: content, Comments: imported,
 		Template: esPlantillaDeOficina(filename, data), Hashes: hashes, Truncated: recortado,
+		Lost: perdidasDelLibro(kind, content),
 	}, nil
 }
 
@@ -182,6 +195,13 @@ func convert(f srcFormat, data []byte, comments bool, locale string, p *presupue
 		}
 		return k, c, cm, err
 	}
+	if f == fmtCSV {
+		l, err := abrirCSV(data, locale)
+		if err != nil {
+			return "", "", nil, err
+		}
+		return KindSpreadsheet, marshalSheetModel(l.modelo(p)), nil, nil
+	}
 	k, c, err := convertPlano(f, data, p)
 	return k, c, nil, err
 }
@@ -193,12 +213,10 @@ func convertPlano(f srcFormat, data []byte, p *presupuesto) (Kind, string, error
 		return importXlsx(data, p)
 	case fmtOds:
 		return importOds(data, p)
-	case fmtCSV:
-		return KindSpreadsheet, importCSV(data), nil
 	case fmtPptx:
 		return importPptx(data, p)
 	case fmtPDF:
-		return importPDF(data)
+		return importPDF(data, p)
 	case fmtOdp:
 		return importOdp(data, p)
 	case fmtMarkdown:
@@ -258,7 +276,7 @@ func extFormat(filename string) srcFormat {
 	switch strings.ToLower(path.Ext(filename)) {
 	case ".docx":
 		return fmtDocx
-	case ".xlsx":
+	case ".xlsx", ".xlsm": // sin sus macros, y se dice (sheet_vista.go)
 		return fmtXlsx
 	case ".pptx":
 		return fmtPptx
@@ -444,49 +462,12 @@ func findNode(n *xhtml.Node, name string) *xhtml.Node {
 
 // --- CSV -> doc:sheet ---
 
-// importCSV parsea un CSV/TSV a un SheetModel de una hoja. El separador se
-// autodetecta (coma/punto y coma/tabulador) sobre la primera línea con datos.
-func importCSV(data []byte) string {
-	text := strings.TrimPrefix(string(data), "\uFEFF") // BOM UTF-8
-	r := csv.NewReader(strings.NewReader(text))
-	r.Comma = detectDelimiter(text)
-	r.FieldsPerRecord = -1 // filas de ancho variable
-	r.LazyQuotes = true
-	rows, err := r.ReadAll()
-	if err != nil || len(rows) == 0 {
-		return marshalSheetModel(&sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}})
-	}
-	cells := map[string]string{}
-	for ri, row := range rows {
-		for ci, val := range row {
-			if val == "" {
-				continue
-			}
-			cells[A1Ref(ri+1, ci+1)] = html.EscapeString(val)
-		}
-	}
-	return marshalSheetModel(&sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: cells}}})
-}
-
-// detectDelimiter elige el separador más frecuente en la primera línea con
-// contenido entre coma, punto y coma y tabulador (coma por defecto).
-func detectDelimiter(text string) rune {
-	line := text
-	if before, _, ok := strings.Cut(text, "\n"); ok {
-		line = before
-	}
-	best, bestN := ',', -1
-	for _, d := range []rune{',', ';', '\t'} {
-		if n := strings.Count(line, string(d)); n > bestN {
-			best, bestN = d, n
-		}
-	}
-	return best
-}
-
 // marshalSheetModel serializa un SheetModel al valor del registro doc:sheet.
 func marshalSheetModel(m *sheetModel) string {
 	b, err := json.Marshal(m)
+	if err == nil && m.marcarForma(b) {
+		b, err = json.Marshal(m)
+	}
 	if err != nil {
 		return `{"active":0,"sheets":[{"name":"Hoja1","cells":{}}]}`
 	}
@@ -598,8 +579,15 @@ func footnotesSection(notes []string) string {
 // importadores (docx, odt, html, markdown, pptx, odp).
 type listStack struct {
 	b    *strings.Builder
-	open []string // tipo de lista abierta por nivel ("bullet"/"number")
-	inLI bool     // hay un <li> sin cerrar en el nivel más profundo
+	open []listaAbierta // las listas abiertas, por nivel
+	inLI bool           // hay un <li> sin cerrar en el nivel más profundo
+}
+
+// listaAbierta es una lista a medio escribir: su tipo ("bullet"/"number"), su numeración y el
+// número de su último elemento, contado como el navegador.
+type listaAbierta struct {
+	tipo, numeracion string
+	n                int
 }
 
 // item emite un <li> en el nivel del párrafo, abriendo o cerrando las sublistas
@@ -611,24 +599,34 @@ func (s *listStack) item(p xpara) {
 	for len(s.open) > lvl+1 {
 		s.pop()
 	}
-	if len(s.open) == lvl+1 && s.open[lvl] != p.list {
-		s.pop() // cambio viñeta <-> número en el mismo nivel: lista nueva
+	if len(s.open) == lvl+1 && (s.open[lvl].tipo != p.list || s.open[lvl].numeracion != p.numeracion) {
+		s.pop() // cambio viñeta <-> número, o de numeración, en el mismo nivel: lista nueva
 	}
 	if len(s.open) == lvl {
-		s.push(p.list, p.vineta)
+		s.push(p)
 	}
 	if s.inLI {
 		s.b.WriteString("</li>")
 		s.inLI = false
 	}
-	s.b.WriteString("<li" + estiloBloque(p) + ">")
+	valor := ""
+	if l := &s.open[lvl]; p.list == "number" {
+		l.n++
+		if p.numero > 0 && p.numero != l.n { // no es el que contaría el navegador: lo dice
+			l.n = p.numero
+			valor = ` value="` + strconv.Itoa(l.n) + `"`
+		}
+	}
+	s.b.WriteString("<li" + anclaBloque(p) + valor + estiloBloque(p) + ">")
 	s.b.WriteString(runsToHTML(p.runs))
 	s.inLI = true
 }
 
-func (s *listStack) push(kind, vineta string) {
-	switch {
-	case kind == "number":
+func (s *listStack) push(p xpara) {
+	switch vineta := p.vineta; {
+	case p.list == "number" && p.numeracion != "":
+		s.b.WriteString(`<ol style="list-style-type: ` + numeracion.CSS(p.numeracion) + `;">`)
+	case p.list == "number":
 		s.b.WriteString("<ol>")
 	case vineta != "":
 		// La viñeta propia de una lista importada, como cadena de CSS (sin comillas ni barras:
@@ -637,7 +635,7 @@ func (s *listStack) push(kind, vineta string) {
 	default:
 		s.b.WriteString("<ul>")
 	}
-	s.open = append(s.open, kind)
+	s.open = append(s.open, listaAbierta{tipo: p.list, numeracion: p.numeracion})
 	s.inLI = false
 }
 
@@ -645,7 +643,7 @@ func (s *listStack) pop() {
 	if s.inLI {
 		s.b.WriteString("</li>")
 	}
-	if s.open[len(s.open)-1] == "number" {
+	if s.open[len(s.open)-1].tipo == "number" {
 		s.b.WriteString("</ol>")
 	} else {
 		s.b.WriteString("</ul>")
@@ -663,6 +661,11 @@ func (s *listStack) closeAll() {
 // paraToHTML emite un párrafo/título/cita con su alineación.
 func paraToHTML(p xpara) string {
 	tag := "p"
+	for _, f := range firmas {
+		if f.estilo == p.style {
+			p.css = strings.TrimSuffix(f.css+";"+p.css, ";")
+		}
+	}
 	if lvl := headingLevel(p.style); lvl >= 1 && lvl <= 6 {
 		tag = "h" + string(rune('0'+lvl))
 	} else if p.style == "Quote" {
@@ -672,7 +675,7 @@ func paraToHTML(p xpara) string {
 	if inner == "" && p.css != "" {
 		inner = "<br>" // la línea vacía de un fichero ocupa su alto, como en el editor
 	}
-	return "<" + tag + estiloBloque(p) + ">" + inner + "</" + tag + ">"
+	return "<" + tag + anclaBloque(p) + estiloBloque(p) + ">" + inner + "</" + tag + ">"
 }
 
 // escaparAtributo escapa el valor de un atributo como lo serializa el navegador (innerHTML): la
@@ -680,6 +683,14 @@ func paraToHTML(p xpara) string {
 // reescribía cada estilo al montar el documento, y el registro y la secuencia de caracteres de
 // doc:html divergían en el primer guardado sin que nadie hubiera tocado nada.
 var escaparAtributo = strings.NewReplacer("&", "&amp;", "\u00a0", "&nbsp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;")
+
+// anclaBloque es el id de un bloque con marcador.
+func anclaBloque(p xpara) string {
+	if p.id == "" {
+		return ""
+	}
+	return ` id="` + escaparAtributo.Replace(p.id) + `"`
+}
 
 // estiloBloque es el atributo style de un bloque: su alineación y el CSS que calculó el
 // importador. Lo escapa: el CSS no lleva comillas, pero el valor de una fuente viene de fuera.
@@ -717,7 +728,11 @@ func runsToHTML(runs []xrun) string {
 			continue
 		}
 		if r.field != "" {
-			b.WriteString(`<span data-page-field style="white-space:nowrap">` + html.EscapeString(r.text) + "</span>")
+			valor := ""
+			if r.pagina != "" {
+				valor = `="` + html.EscapeString(r.pagina) + `"`
+			}
+			b.WriteString(`<span data-page-field` + valor + ` style="white-space:nowrap">` + html.EscapeString(r.text) + "</span>")
 			continue
 		}
 		if r.brk {
@@ -780,6 +795,15 @@ func agruparCampos(runs []xrun) []xrun {
 		r := runs[i]
 		if r.field == "" {
 			out = append(out, r)
+			continue
+		}
+		if r.pagina != "" {
+			// Con su formato, el campo del editor es solo el número: ni la palabra de delante va
+			// dentro ni tiene sitio para el total, que no se trae.
+			out = append(out, r)
+			if i+2 < len(runs) && plano(runs[i+1]) && runs[i+2].field == "NUMPAGES" {
+				i += 2
+			}
 			continue
 		}
 		g := xrun{field: "PAGE", text: "1"}
@@ -896,7 +920,7 @@ func tableToHTML(t *xtable) string {
 // celdaHTML es el contenido de una celda: el texto suelto si es un párrafo sin formato propio
 // (lo que escribe el editor), y si no, sus párrafos como bloques, cada uno con su estilo.
 func celdaHTML(paras []xpara) string {
-	if len(paras) == 1 && paras[0].css == "" && paras[0].style == "" && paras[0].list == "" && paras[0].align == "" {
+	if len(paras) == 1 && paras[0].css == "" && paras[0].id == "" && paras[0].style == "" && paras[0].list == "" && paras[0].align == "" {
 		return runsToHTML(paras[0].runs)
 	}
 	blocks := make([]xblock, len(paras))

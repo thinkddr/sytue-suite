@@ -4,12 +4,11 @@
 package service
 
 import (
-	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 
-	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 )
@@ -34,48 +33,21 @@ func TestDeploymentURL(t *testing.T) {
 	}
 }
 
-// TestCancelarDespliegueParaSuCompilacion: los minutos de compilación se facturan, así
-// que cancelar un despliegue atascado tenía que dejar de costar dinero. Antes solo
-// marcaba el despliegue y el trabajo de compilación seguía corriendo en el clúster.
-func TestCancelarDespliegueParaSuCompilacion(t *testing.T) {
-	buildID := uuid.New()
-	st := &fakeStore{dep: domain.Deployment{ID: uuid.New(), BuildID: &buildID}}
-	s := &Service{store: st}
-
-	if err := s.CancelDeployment(tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"}), st.dep.ID); err != nil {
+// TestCancelarDejaRastro: quién paró un despliegue se ve en la auditoría, y uno que no se
+// pudo cancelar no se apunta. Que pare también su compilación lo prueba el almacén, que
+// es quien hace las dos cosas a la vez.
+func TestCancelarDejaRastro(t *testing.T) {
+	st := &fakeStore{}
+	s := newTestService(st, nil)
+	id := uuid.New()
+	if err := s.CancelDeployment(tenantCtx(t), id); err != nil {
 		t.Fatalf("cancelar: %v", err)
 	}
-	if st.canceledBuild == nil || *st.canceledBuild != buildID {
-		t.Fatalf("no se paró la compilación: %v", st.canceledBuild)
+	if len(st.audited) != 1 || st.audited[0].Action != "deploy.cancel" || st.audited[0].Resource != id.String() {
+		t.Errorf("auditoría = %+v", st.audited)
 	}
-}
-
-// TestCancelarDespliegueSinCompilacionViva: un despliegue promocionado (rollback) no
-// tiene compilación propia. No hay nada que parar y tampoco un error que dar.
-func TestCancelarDespliegueSinCompilacionViva(t *testing.T) {
-	st := &fakeStore{dep: domain.Deployment{ID: uuid.New()}}
-	s := &Service{store: st}
-
-	if err := s.CancelDeployment(tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"}), st.dep.ID); err != nil {
-		t.Fatalf("cancelar: %v", err)
-	}
-	if st.canceledBuild != nil {
-		t.Fatalf("se canceló una compilación que no existía: %v", st.canceledBuild)
-	}
-}
-
-// TestCancelarDespliegueAunqueLaCompilacionYaAcabase: el caso normal —la compilación ya
-// terminó— llega como ErrInvalidState y NO puede hacer que la interfaz diga que no se
-// pudo cancelar, porque el despliegue sí se canceló.
-func TestCancelarDespliegueAunqueLaCompilacionYaAcabase(t *testing.T) {
-	buildID := uuid.New()
-	st := &fakeStore{
-		dep:            domain.Deployment{ID: uuid.New(), BuildID: &buildID},
-		cancelBuildErr: domain.ErrInvalidState,
-	}
-	s := &Service{store: st}
-
-	if err := s.CancelDeployment(tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"}), st.dep.ID); err != nil {
-		t.Fatalf("cancelar: %v", err)
+	st.cancelErr = domain.ErrInvalidState
+	if err := s.CancelDeployment(tenantCtx(t), id); !errors.Is(err, domain.ErrInvalidState) || len(st.audited) != 1 {
+		t.Errorf("uno ya terminado: %v, %d apuntes", err, len(st.audited))
 	}
 }

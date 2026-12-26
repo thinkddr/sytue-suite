@@ -226,17 +226,28 @@ type filaCalidad struct{}
 
 func (filaCalidad) columna() float32 { return ui.LadoEleccion + ui.HuecoEleccion + tema.Espacio(14) }
 
-func (f filaCalidad) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(f.columna()+objs[1].MinSize().Width, max(objs[0].MinSize().Height, tema.TextoSM.Linea)+tema.Espacio(3))
+// py es el `py-1.5`. Con el dedo la casilla ya mide 44: sumárselo dejaba las tres calidades
+// a 60 una de otra.
+func (filaCalidad) py() float32 {
+	if ui.EsTactil() {
+		return 0
+	}
+	return tema.Espacio(1.5)
 }
 
-// AltoCon es el de la línea con su `py-1.5`.
+func (f filaCalidad) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(f.columna()+objs[1].MinSize().Width, max(objs[0].MinSize().Height, tema.TextoSM.Linea)+2*f.py())
+}
+
+// AltoCon es el de la línea con su relleno. El texto arranca a la altura del rótulo de la
+// casilla, así que con dos renglones acaba por debajo de ella.
 func (f filaCalidad) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return max(objs[0].MinSize().Height, ui.AltoA(objs[1], ancho-f.columna()-tema.Espacio(3))) + tema.Espacio(3)
+	m := objs[0].MinSize()
+	return max(m.Height, (m.Height-tema.TextoSM.Linea)/2+ui.AltoA(objs[1], ancho-f.columna()-tema.Espacio(3))) + 2*f.py()
 }
 
 func (f filaCalidad) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	y := tema.Espacio(1.5)
+	y := f.py()
 	m := objs[0].MinSize()
 	objs[0].Move(fyne.NewPos(tema.Espacio(2), y))
 	objs[0].Resize(fyne.NewSize(f.columna()-tema.Espacio(2), m.Height))

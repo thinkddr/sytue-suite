@@ -118,11 +118,11 @@ func (p *Pantalla) dialogoImportar(volcado []byte, nombre string, vp api.VistaPr
 	p.mostrar(d)
 }
 
-// notasSoloLectura es `NotasSoloLectura`: cada nota en su caja (`rounded-lg border p-4`),
-// el título y el cuerpo; una cifrada se DICE con el candado, no se omite.
+// notasSoloLectura es `NotasSoloLectura`: cada nota en su caja (`bg-surface border-border
+// rounded-lg border p-4 shadow-sm`), el título y el cuerpo; una cifrada se DICE con el
+// candado, no se omite.
 //
-// ponytail: sin la `shadow-sm` de cada caja (la sombra la lleva `ui.Tarjeta`, que no es
-// esta pieza) y sin volver anclajes los enlaces entre notas de la misma copia.
+// ponytail: sin volver anclajes los enlaces entre notas de la misma copia.
 func (p *Pantalla) notasSoloLectura(notas []Nota, v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
 	if len(notas) == 0 {
@@ -138,7 +138,7 @@ func (p *Pantalla) notasSoloLectura(notas []Nota, v tema.Variante) fyne.CanvasOb
 		switch {
 		case n.Cifrada:
 			piezas = append(piezas, container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
-				Icono(iconos.Candado, 14, "text-subtle", v),
+				Icono(iconos.Candado, GlifoAccion, "text-subtle", v),
 				lineaTok(t("crypto.locked", nil), tema.TextoBase, ui.Normal, "text-subtle", v)))
 		case n.Tipo == "text" || n.Tipo == "todo":
 			piezas = append(piezas, NuevaProsa(n.Doc))
@@ -148,9 +148,12 @@ func (p *Pantalla) notasSoloLectura(notas []Nota, v tema.Variante) fyne.CanvasOb
 			}
 		}
 		caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG)
+		// La `shadow-sm` de cada caja es la UTILIDAD: en oscuro sigue siendo la tinta del
+		// claro (ver ui.NuevaSombraUtilidad y TestLasNotasDeLecturaLlevanLaSombraDeLaWeb).
+		sombra := ui.NuevaSombraUtilidad(tema.SombraSM, tema.RadioLG)
 		g := RellenoNotaLectura + tema.Borde
-		cajas = append(cajas, container.New(&enCaja{caja: caja}, append(caja.Objetos(),
-			container.New(ui.Margen{Izq: g, Der: g, Arr: g, Abj: g}, container.New(ui.Columna{}, piezas...)))...))
+		en := &ui.EnCaja{Caja: caja, Margen: ui.MargenXY(g, g), Sombra: sombra, V: v}
+		cajas = append(cajas, en.Contenedor(container.New(ui.Columna{}, piezas...)))
 	}
 	return container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cajas...)
 }

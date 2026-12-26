@@ -101,7 +101,8 @@ func (tree privateTree) archivePlan(ctx context.Context, files, folders []string
 		if err := ctx.Err(); err != nil {
 			return nil, 0, err
 		}
-		if node.item.SourceKind != "file" || node.item.DeletedAt != nil || node.index.Commit.State != "live" {
+		folder := node.item.SourceKind == "folder"
+		if folder && node.item.IsRoot || node.item.DeletedAt != nil || node.index.Commit.State != "live" {
 			continue
 		}
 		full, visible, err := tree.parentPath(ctx, node)
@@ -111,27 +112,14 @@ func (tree privateTree) archivePlan(ctx context.Context, files, folders []string
 		if !visible {
 			continue
 		}
-		name := ""
-		for _, folder := range paths {
-			if strings.HasPrefix(full, folder+"/") {
-				name = strings.TrimPrefix(full, path.Dir(folder)+"/")
-				break
-			}
-		}
-		if name == "" && selected[node.item.SourceID] {
-			name = node.item.Name
+		name, err := archiveName(node, full, paths, selected)
+		if err != nil {
+			return nil, 0, err
 		}
 		if name == "" {
 			continue
 		}
-		name = storage.DriveZipPath(name)
-		if name == "" || len(name) > 65500 {
-			return nil, 0, ErrSource
-		}
 		entries = append(entries, archiveEntry{node: node, name: name})
-		if len(entries) > storage.MaxDriveZipFiles {
-			return nil, 0, ErrSelectionTooLarge
-		}
 		total += node.item.SizeBytes
 	}
 	slices.SortFunc(entries, func(a, b archiveEntry) int {
@@ -140,10 +128,58 @@ func (tree privateTree) archivePlan(ctx context.Context, files, folders []string
 		}
 		return strings.Compare(a.node.item.SourceID, b.node.item.SourceID)
 	})
+	entries = onlyEmptyFolders(entries)
+	if len(entries) > storage.MaxDriveZipFiles {
+		return nil, 0, ErrSelectionTooLarge
+	}
 	if err := uniqueArchiveNames(entries); err != nil {
 		return nil, 0, err
 	}
 	return entries, total, nil
+}
+
+// archiveName is the path of a node inside the archive: from the selected folder that
+// holds it (paths), or its own name when it was selected itself. Empty: it does not go in.
+// Folders end in a slash.
+func archiveName(node resource, full string, paths []string, selected map[string]bool) (string, error) {
+	folder := node.item.SourceKind == "folder"
+	if folder {
+		full += "/"
+	}
+	name := ""
+	for _, chosen := range paths {
+		if strings.HasPrefix(full, chosen+"/") {
+			name = strings.TrimPrefix(full, path.Dir(chosen)+"/")
+			break
+		}
+	}
+	if name == "" && !folder && selected[node.item.SourceID] {
+		name = node.item.Name
+	}
+	if name == "" {
+		return "", nil
+	}
+	name = storage.DriveZipPath(name)
+	if folder && name != "" {
+		name += "/"
+	}
+	if name == "" || len(name) > 65500 {
+		return "", ErrSource
+	}
+	return name, nil
+}
+
+// onlyEmptyFolders drops, from entries sorted by name, the folders whose content is
+// there: only an empty one needs its own entry to exist after extracting.
+func onlyEmptyFolders(entries []archiveEntry) []archiveEntry {
+	kept := entries[:0]
+	for i, entry := range entries {
+		if strings.HasSuffix(entry.name, "/") && i+1 < len(entries) && strings.HasPrefix(entries[i+1].name, entry.name) {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	return kept
 }
 
 func uniqueArchiveNames(entries []archiveEntry) error {
@@ -166,6 +202,15 @@ func (r *Repository) writeArchive(ctx context.Context, out io.Writer, entries []
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if entry.name == "" { // an empty folder already there in another case
+			continue
+		}
+		if strings.HasSuffix(entry.name, "/") {
+			if _, err := writer.CreateHeader(&zip.FileHeader{Name: entry.name, Modified: entry.node.item.UpdatedAt}); err != nil {
+				return err
+			}
+			continue
 		}
 		item, data, raw, err := r.readEntry(ctx, entry.node.index)
 		clear(raw)

@@ -217,10 +217,19 @@ func (p *Pantalla) abrirConflicto(c *conflictoAbierto) {
 	p.conflicto = c
 	t, v := p.tr.T, p.variante()
 	otra := p.deNota(c.otra) // abierta, si el cuaderno está cifrado y se tiene la clave
-	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(3)},
-		ui.NuevoParrafo(t("conflict.body", nil), tema.TextoSM, ui.Normal, "text-muted", v),
-		versionEnCaja(t("conflict.mine", nil), c.mia.Title, c.mia.Content, t("conflict.empty", nil), v),
-		versionEnCaja(t("conflict.theirs", nil), otra.Titulo, otra.Contenido, t("conflict.empty", nil), v))
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(3)})
+	var ver *ui.Conmutador
+	pintar := func() {
+		cuerpo.Objects = []fyne.CanvasObject{ui.NuevoParrafo(t("conflict.body", nil), tema.TextoSM, ui.Normal, "text-muted", v), ver}
+		if ver.Encendido {
+			cuerpo.Add(p.cambiosDelConflicto(c.mia, p.deNota(c.otra), v))
+		} else {
+			cuerpo.Add(versionEnCaja(t("conflict.mine", nil), c.mia.Title, c.mia.Content, t("conflict.empty", nil), v))
+			cuerpo.Add(versionEnCaja(t("conflict.theirs", nil), otra.Titulo, otra.Contenido, t("conflict.empty", nil), v))
+		}
+	}
+	ver = interruptorCambios(p.tr, func(bool) { pintar(); cuerpo.Refresh(); c.dialog.Refresh() })
+	pintar()
 	var botones []*ui.Boton
 	ocupado := func(si bool) {
 		for _, b := range botones {
@@ -277,8 +286,24 @@ func versionEnCaja(rotulo, titulo, html, vacia string, v tema.Variante) fyne.Can
 	dentro := container.New(ui.Columna{Hueco: tema.Espacio(1)},
 		ui.NuevoParrafo(rotulo, tema.TextoXS, ui.SemiNegrita, "text-subtle", v),
 		ui.NuevoParrafo(extractoConflicto(titulo, html, vacia), tema.TextoSM, ui.Normal, "text", v))
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: g, Der: g, Arr: g, Abj: g}, dentro))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(g, g), dentro)
+}
+
+// cambiosDelConflicto es la otra comparada con la de aquí, con cuál es cuál delante.
+func (p *Pantalla) cambiosDelConflicto(mia api.Note, otra Nota, v tema.Variante) fyne.CanvasObject {
+	t := p.tr.T
+	d := cambiosEntre(textoComparado{otra.Titulo, otra.Contenido}, textoComparado{mia.Title, mia.Content})
+	piezas := []fyne.CanvasObject{cajaCambios(p.tr, d, v)}
+	if len(d) > 0 {
+		piezas = []fyne.CanvasObject{
+			ui.NuevoParrafo("− "+t("conflict.theirs", nil), tema.TextoXS, ui.SemiNegrita, "danger-text", v),
+			ui.NuevoParrafo("+ "+t("conflict.mine", nil), tema.TextoXS, ui.SemiNegrita, "success-text", v),
+			piezas[0],
+		}
+	}
+	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
+	g := tema.Espacio(3) + tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(g, g), container.New(ui.Columna{Hueco: tema.Espacio(1)}, piezas...))
 }
 
 // cerrarConflicto retira el diálogo. En el hilo de la interfaz.

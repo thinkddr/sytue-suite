@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,6 +65,15 @@ func Arrancar(t *testing.T, app string, principal func()) {
 		"SYTUE_IDIOMA": "es", "SYTUE_OFFICE_DATOS": "",
 	} {
 		t.Setenv(clave, valor)
+	}
+	// macOS no mira XDG: los ajustes van a ~/Library de esta casa.
+	for destino, carpeta := range map[*string]func() (string, error){&config: os.UserConfigDir, &cache: os.UserCacheDir} {
+		if *destino, err = carpeta(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(*destino, casa+string(filepath.Separator)) {
+			t.Fatalf("%s: la prueba escribiría fuera de su casa: %s", app, *destino)
+		}
 	}
 	for _, d := range []string{filepath.Join(casa, "run"), filepath.Join(casa, "tmp")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {

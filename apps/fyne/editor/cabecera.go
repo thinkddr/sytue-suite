@@ -75,7 +75,7 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 	c := &Cabecera{ctx: ctx}
 	c.ExtendBaseWidget(c)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	c.volver = NuevoBotonCinta(iconos.EdChevronIzq, ctx.Traducir("ui.backToList"), alVolver)
+	c.volver = ui.EsAtras(NuevoBotonCinta(iconos.EdChevronIzq, ctx.Traducir("ui.backToList"), alVolver))
 	c.marca = iconos.Marca(ctx.Tipo.Producto(), LadoMarcaCabecera, v)
 	c.filete = canvas.NewRectangle(tema.Color("border", v))
 	c.titulo = ui.NuevaEntrada(ctx.Traducir("header.title.label")).ConPropia(ui.CampoPropio{
@@ -83,9 +83,13 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 		// el margen 5 deja el texto en px-1.5=6; 18+2*4+2 da h-7=28.
 		MargenX: tema.Espacio(1.5) - tema.Borde, MargenY: 4,
 		Texto: tema.TextoSM, Peso: ui.SemiNegrita, Radio: tema.RadioSM, Plano: true, FondoActivo: "bg-subtle",
+		Tactil: true, // el `data-suelo-tactil` del editor de la web
 	})
 	c.titulo.Radio = tema.RadioSM
 	c.titulo.Ancho = AnchoTitulo
+	// `text-ellipsis`: sin el foco, un título que no cabe acaba en «…» (en el teléfono
+	// se cortaba a tijera y parecía entero).
+	c.titulo.Elipsis = true
 	c.titulo.AlCambiar(func(s string) {
 		if s == ctx.Titulo {
 			return
@@ -203,7 +207,9 @@ func (c *Cabecera) Sincronizar() {
 	if c.titulo.Texto() != c.ctx.Titulo {
 		c.titulo.PonerTexto(c.ctx.Titulo)
 	}
-	c.titulo.Inerte(c.ctx.AlRenombrar == nil)
+	// Sin permiso para renombrar se lee entero y no se escribe (`readOnly`): apagado
+	// (`Inerte`) quedaba a 2,2:1 y parecía un documento sin título.
+	c.titulo.SoloLectura(c.ctx.AlRenombrar == nil)
 	// `loading={exporting !== null}` y `disabled={connection === 'offline'}`.
 	c.descargar.Cargando = c.ctx.Exportando != ""
 	// Se apagan sin red, como en la web. «Compartir» también sin gancho —un fichero

@@ -29,7 +29,11 @@ func (r *Repository) CopyFile(parent context.Context, id string) (api.File, erro
 	err = r.writeReady(ctx, func(ctx context.Context) error {
 		var err error
 		result, err = r.copyFile(ctx, id)
-		return err
+		if err != nil {
+			return r.settle(ctx, objectID("file", id), err)
+		}
+		result = r.landedFile(ctx, result, result.FolderID)
+		return nil
 	})
 	return result, err
 }
@@ -43,7 +47,7 @@ func (r *Repository) copyFile(ctx context.Context, id string) (api.File, error) 
 			clear(work.Creation.Raw)
 		}
 	}()
-	found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+	found, err := r.retained(key, &work)
 	if err != nil {
 		return api.File{}, err
 	}
@@ -62,6 +66,12 @@ func (r *Repository) copyFile(ctx context.Context, id string) (api.File, error) 
 	raw, err := r.commitCreation(ctx, key, &work)
 	defer clear(raw)
 	if err != nil {
+		return api.File{}, err
+	}
+	if err := r.confirmCopy(ctx, work); err != nil {
+		if errors.Is(err, ErrPurged) {
+			return api.File{}, errors.Join(err, r.cfg.Journal.Delete(r.owner(), migrationNamespace, key))
+		}
 		return api.File{}, err
 	}
 	file, err := fileView(raw, work.SourceID)

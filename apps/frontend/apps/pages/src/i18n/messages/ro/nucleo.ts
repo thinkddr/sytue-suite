@@ -409,7 +409,7 @@ export const nucleo = {
     'O verificare a schiței: titluri, descrieri și imagini de care depind motoarele de căutare și cititoarele de ecran. Sunt avertismente; nu împiedică publicarea.',
   'seo.open_editor': 'Deschide editorul',
   'seo.recheck': 'Verifică din nou',
-  'seo.error': 'Verificarea nu a putut fi încărcată. Încearcă din nou.',
+  'seo.error': 'Verificarea nu a putut fi încărcată. Încercați din nou.',
   'seo.all_good':
     'Totul e în regulă: fiecare pagină are titlu și descriere, iar imaginile au text alternativ.',
   'seo.summary': 'Avertismente: {count}',
@@ -424,9 +424,41 @@ export const nucleo = {
     'Pagina nu are descriere: motorul de căutare va afișa un fragment de text oarecare.',
   'seo.description_long': 'Descrierea are {count} caractere; se afișează în jur de 160.',
   'seo.image_alt_missing':
-    'Imagini fără text alternativ: {count}. Cititoarele de ecran și motoarele de căutare nu știu ce arată; marchează-le ca decorative dacă nu arată nimic.',
+    'Imagini fără text alternativ: {count}. Cititoarele de ecran și motoarele de căutare nu știu ce arată; marcați-le ca decorative dacă nu arată nimic.',
   'seo.page_noindex': 'Această pagină este ascunsă de motoarele de căutare (noindex).',
   'seo.site_noindex': 'Întregul site este ascuns de motoarele de căutare (noindex).',
   'seo.share_image_missing':
     'Site-ul nu are imagine de partajare: linkurile din mesaje și rețele sociale vor apărea fără imagine.',
+  'releases.title': 'Publicări',
+  'releases.intro': 'Tot ce s-a publicat până acum. Revenirea la una schimbă site-ul, nu ciorna.',
+  'releases.load_error': 'Publicările nu au putut fi încărcate',
+  'releases.empty': 'Încă nu s-a publicat nimic.',
+  'releases.number': 'Publicarea {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Reveniți la aceasta',
+  'releases.restore_named': 'Reveniți la publicarea {numero}',
+  'releases.confirm_title': 'Reveniți la publicarea {numero}?',
+  'releases.confirm': 'La {direccion} se va vedea site-ul așa cum a fost publicat pe {fecha}.',
+  'releases.confirm_extra':
+    'Sunt incluse textele juridice și produsele de atunci. Ciorna din editor nu se schimbă.',
+  'releases.done': 'Publicarea {numero} este online.',
+  'releases.error': 'Nu s-a putut reveni la acea publicare. Încercați din nou.',
+  'settings.unpublish': 'Retrageți site-ul',
+  'settings.unpublish_desc': 'Site-ul nu mai este vizibil. Nu se șterge nimic.',
+  'settings.unpublish_confirm':
+    '{direccion} nu va mai afișa site-ul: se va vedea că nu există. Nici previzualizările nu vor mai funcționa. Ciorna, comenzile și răspunsurile se păstrează, iar site-ul poate fi publicat din nou oricând.',
+  'settings.unpublished': 'Site-ul nu mai este vizibil. Îl puteți publica din nou oricând.',
+  'settings.unpublish_error': 'Site-ul nu a putut fi retras. Încercați din nou.',
+  'settings.unpublish_pending':
+    'Este posibil ca site-ul să fie încă vizibil. Încercați din nou pentru a finaliza retragerea.',
+  'analytics.period': 'Perioadă',
+  'analytics.days': { one: '{count} zi', few: '{count} zile', other: '{count} de zile' },
+  'analytics.top_pages': 'Cele mai văzute pagini',
+  'analytics.sources': 'De unde vin vizitele',
+  'analytics.sources_help':
+    'Site-uri cu un link pe care l-a urmat cineva. Vizitele directe nu apar.',
+  'analytics.no_data': 'Nimic în această perioadă.',
+  'analytics.other': 'Altele',
+  'analytics.old_service':
+    'Deocamdată sunt disponibile doar totalurile pentru ultimele 30 de zile.',
 };

@@ -165,6 +165,17 @@ export async function summary(version: StorageObjectVersion): Promise<DriveSumma
     return invalid();
   return result;
 }
+/** Lo que ya se leyó de cada versión: `catalog()` entrega la misma, congelada, cada vez. */
+const items = new WeakMap<StorageObjectVersion, DriveSummary | null>();
+/** La ficha de un fichero o una carpeta; `null`, si la versión es de otra cosa. */
+export async function driveItem(version: StorageObjectVersion): Promise<DriveSummary | null> {
+  const known = items.get(version);
+  if (known !== undefined) return known;
+  const { kind } = json(storageJSONBytes(version.commit.metadata, 8 << 10));
+  const item = kind === driveItemKind ? Object.freeze(await summary(version)) : null;
+  if (Object.isFrozen(version)) items.set(version, item);
+  return item;
+}
 export async function bodyPointer(
   value: unknown,
   item: DriveSummary,
@@ -332,6 +343,19 @@ export function fileView(row: Record<string, unknown>, id: string): Record<strin
   return { ...row, ...(label ? { label: { ...label } } : {}) };
 }
 
+/** Una fila con cada número tal como está escrito: vale para comparar y para copiar campos. */
+export function driveRow(raw: Uint8Array<ArrayBuffer>): Record<string, unknown> {
+  return fields(
+    parseLossless(
+      new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw),
+      undefined,
+      { onDuplicateKey: ({ newValue }) => newValue },
+    ),
+  );
+}
+export const sameDriveValue = (a: unknown, b: unknown): boolean =>
+  stringifyLossless(a ?? null) === stringifyLossless(b ?? null);
+
 /** Match Go's last-key semantics and retain every numeric lexeme, including unknown extensions. */
 export function patchDriveJSON(
   raw: Uint8Array<ArrayBuffer>,
@@ -339,13 +363,7 @@ export function patchDriveJSON(
 ): Uint8Array<ArrayBuffer> {
   let result: Uint8Array<ArrayBuffer> | undefined;
   try {
-    const value = fields(
-      parseLossless(
-        new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw),
-        undefined,
-        { onDuplicateKey: ({ newValue }) => newValue },
-      ),
-    );
+    const value = driveRow(raw);
     for (const [key, next] of Object.entries(patch))
       Object.defineProperty(value, key, {
         value: next,
@@ -376,4 +394,47 @@ export function driveName(value: string): string {
   )
     return invalid();
   return name;
+}
+
+const nameBytes = (value: string) => new TextEncoder().encode(value).length;
+/** «acta.final.pdf» → «acta.final» y «.pdf»; una «extensión» larguísima no lo es. */
+function nameParts(name: string): [base: string, ext: string] {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 && nameBytes(name.slice(dot)) <= 32
+    ? [name.slice(0, dot), name.slice(dot)]
+    : [name, ''];
+}
+/** `base` + `tail` en 255 bytes: se acorta `base` por detrás, sin partir una letra. */
+function shortName(base: string, tail: string): string {
+  const letters = Array.from(new Intl.Segmenter().segment(base), (part) => part.segment);
+  let size = nameBytes(base) + nameBytes(tail);
+  while (size > 255 && letters.length) size -= nameBytes(letters.pop()!);
+  return letters.join('').trimEnd() + tail;
+}
+/**
+ * `name`, o «name (2).ext» y siguientes si ya está cogido (como `storage.FreeDriveName` en
+ * Go). Un nombre que ya llena los 255 bytes se acorta por detrás, sin partir una letra.
+ */
+export function freeDriveName(name: string, taken: { has: (name: string) => boolean }): string {
+  if (!taken.has(name)) return name;
+  const [base, ext] = nameParts(name);
+  for (let n = 2; ; n++) {
+    const candidate = shortName(base, ` (${n})${ext}`);
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+/**
+ * El nombre con que se guarda un fichero o una carpeta del disco, que admite más cosas que
+ * Drive (como `storage.FitDriveName` en Go): la tilde de una sola pieza (un Mac la da en
+ * dos, y el mismo fichero salía repetido), los controles y las barras son «_», y lo que no
+ * cabe en 255 bytes se acorta antes de la extensión.
+ */
+export function fitDriveName(name: string): string {
+  const clean = name
+    .normalize('NFC')
+    // eslint-disable-next-line no-control-regex -- los controles son justo lo que se cambia
+    .replace(/[\u0000-\u001f/\\]/g, '_')
+    .replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+  if (!clean || clean === '.' || clean === '..') return '_';
+  return nameBytes(clean) > 255 ? shortName(...nameParts(clean)) : clean;
 }

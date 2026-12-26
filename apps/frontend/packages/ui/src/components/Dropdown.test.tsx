@@ -117,6 +117,44 @@ test('teclado de menú: actual al abrir, Inicio/Fin, escribir para saltar, Tab c
   host.remove();
 });
 
+/**
+ * VISTO EN ROJO (2026-12-24): en Drive el menú se quedaba abierto debajo del diálogo que
+ * abría la acción, y en el teléfono volvía a salir, tapando la lista, al cerrarlo.
+ */
+test('cierraAlElegir: la acción corre, el menú se recoge y el foco queda en el disparador', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const hechas: string[] = [];
+  const accion = (cual: string) => () =>
+    hechas.push(`${cual}, foco en «${document.activeElement?.textContent}»`);
+  render(
+    <Dropdown cierraAlElegir trigger={(aria) => <button {...aria}>Más</button>}>
+      <MenuItem disabled onClick={accion('apagada')}>
+        Apagada
+      </MenuItem>
+      <MenuItem role="menuitemcheckbox" aria-checked={false} onClick={accion('casilla')}>
+        Casilla
+      </MenuItem>
+      <MenuItem onClick={accion('mover')}>Mover</MenuItem>
+    </Dropdown>,
+    host,
+  );
+  host.querySelector('button')!.click();
+  await tick();
+  const items = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  items[0]!.click();
+  items[1]!.click();
+  await tick();
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  hechas.length = 0;
+  items[2]!.click();
+  await tick();
+  expect(hechas).toEqual(['mover, foco en «Más»']);
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(host.querySelector('button'));
+  render(null, host);
+  host.remove();
+});
+
 test('Escape cierra y devuelve el foco al disparador', async () => {
   const host = document.body.appendChild(document.createElement('div'));
   await abrirIdiomas(host);

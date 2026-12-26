@@ -18,9 +18,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:tes
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { useT as traductor } from '../i18n/index.js';
+import { catalogs } from '@sytue/i18n';
 import { en } from '../i18n/messages/en.js';
 import { olvidarLecturas } from '../lib/primeraLectura.js';
 import { falloDeCorreo, falloDeMovil, falloDeUsuario } from '../lib/accesoCuenta.js';
+
+// El botón de volver a entrar es el de la shell (`VolverAEntrar`), con el texto del
+// catálogo común: buscarlo por el de Mi cuenta solo casaba porque en inglés coinciden.
+const comun = catalogs.en;
 
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register({ url: 'https://id.sytue.test/account/' });
@@ -257,7 +262,7 @@ describe('la sesión caída', () => {
       await enviar(seccion);
       await esperar(() => texto().includes(en['security.session_expired']));
       expect(texto()).not.toContain(en['recovery.wrong_password']);
-      expect(texto()).toContain(en['security.password.signin_again']);
+      expect(texto()).toContain(comun['session.signInAgain']);
     },
   );
 

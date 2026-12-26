@@ -174,7 +174,7 @@ func (h *mailStorage) pedirLibreta() {
 func (h *mailStorage) render() {
 	objeto := h.application.Objeto()
 	if h.libretaPedida && h.libretas.abierta.Load() == nil {
-		objeto = container.NewBorder(h.contactos.Objeto(), nil, nil, nil, objeto)
+		objeto = container.New(ui.Pila{Elastico: 1}, h.contactos.Objeto(), objeto)
 	}
 	h.slot.Objects = []fyne.CanvasObject{objeto}
 	h.slot.Refresh()

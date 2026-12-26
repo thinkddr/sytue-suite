@@ -1,32 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-// SALIDA RASTERIZADA de una página, que es UNA MÁS y no sustituye a nada.
+// SALIDA RASTERIZADA de una página, que es una más y no sustituye al SVG.
 //
-// El render de la casa dibuja SVG con `<text>` (ADR-0033) y eso NO cambia: es lo
-// que hace que en la web el texto se seleccione, se busque y lo lea un lector de
-// pantalla, y es la salida por defecto de `op: render`. Este fichero añade la
-// segunda salida, `formato=png`, para el cliente que NO tiene un motor de SVG con
-// texto detrás: en Fyne todo el SVG pasa por `oksvg`, que no implementa `<text>`,
-// así que el escritorio enseñaba el papel y las rayas de una factura SIN UNA SOLA
-// CIFRA. Una imagen no se selecciona, pero se ve; y para un visor nativo eso es la
-// diferencia entre existir y no existir.
+// La web enseña un SVG con texto que se selecciona, se busca y lo lee un lector de pantalla
+// (ADR-0033), y es la salida por defecto de `op: render`. La segunda, `formato=png`, es para
+// quien no tiene un motor de SVG con texto: en Fyne todo el SVG pasa por `oksvg`, que no
+// implementa `<text>`, y el escritorio enseñaba las rayas de una factura sin una sola cifra.
 //
-// POR QUÉ AHORA SÍ SE PUEDE, si el ADR lo descartó. El ADR descartó escribir un
-// motor de gráficos Y uno de fuentes —decenas de miles de líneas— cuando la
-// alternativa (el navegador) ya estaba ahí. Lo que hay aquí no es eso: el
-// intérprete del flujo de contenido, los espacios de color, las fuentes, las
-// imágenes, los patrones y las mallas YA ESTÁN ESCRITOS y se reutilizan tal cual.
-// Esto solo cambia el destino de los mismos operadores: donde `pintar` escribía un
-// `<path>`, aquí se rellena un mapa de bits con `golang.org/x/image/vector`, que
-// ya es dependencia del módulo. Los contornos de los glifos los da
-// `x/image/font/sfnt` sobre la MISMA tipografía incrustada que el SVG reemite.
+// El intérprete del contenido, los colores, las fuentes, las imágenes y los patrones son los
+// mismos: aquí solo cambia el destino de cada operador, un mapa de bits rellenado con
+// `golang.org/x/image/vector`.
 //
-// LO QUE ESTA SALIDA NO HACE, y la de SVG sí (dicho aquí para que no se descubra
-// tarde): regla par-impar (`f*` se rellena como no-cero), modos de fusión, mallas
-// de sombreado y mosaicos. Cada uno degrada a algo visible —el color medio del
-// sombreado, el relleno normal— nunca a un hueco mudo. Quien necesite fidelidad
-// completa pide SVG, que sigue siendo lo que la web usa.
+// Y es la que manda en cómo se ve: se contrasta con PDFium, el SVG se hace con los contornos
+// que salen de aquí (pdfsvgletra.go) y lo que SVG no sabe pintar igual va como imagen
+// (pdfsvg.go).
 package pdf
 
 import (
@@ -37,14 +25,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"unicode"
 
 	"golang.org/x/image/draw"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/gobolditalic"
-	"golang.org/x/image/font/gofont/goitalic"
-	"golang.org/x/image/font/gofont/gomono"
-	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/f64"
 	"golang.org/x/image/math/fixed"
@@ -92,40 +76,161 @@ type rasterizador struct {
 	escala float64
 	pagina image.Rectangle
 
+	// estiroX y estiroY llevan la página a los píxeles enteros del mapa de bits
+	// (`estirarAlMapa`).
+	estiroX, estiroY float64
+
 	// tmp es el búfer de la máscara de trabajo, REUTILIZADO: cada relleno escribe
 	// su caja entera con `draw.Src`, así que no hace falta limpiarlo, y una página
 	// con miles de caminos no reserva miles de máscaras.
 	tmp []uint8
 	z   vector.Rasterizer
+	// rel es el subcamino relativo a la caja que `mascara` le pasa a `z`,
+	// reutilizado por lo mismo que tmp.
+	rel []punto
 	buf sfnt.Buffer
+
+	// niveles son las capas abiertas (una operación con modo de fusión o un grupo
+	// de transparencia, `pdfraster_mezcla.go`); libres, las ya reservadas que
+	// se reutilizan, y reservadas, cuántas hay en total. formasLibres son las
+	// formas de grupo (`nivelCapa.forma`) que se reutilizan, a cero.
+	niveles      []nivelCapa
+	libres       []*image.RGBA
+	reservadas   int
+	sinSitio     bool // alguna no ha cabido
+	formasLibres []*image.Alpha
+
+	// reducidas guarda las imágenes ya promediadas por bloques para pintarlas
+	// pequeñas (`pdfraster_reducir.go`).
+	reducidas map[claveReducida]*image.RGBA
+	// giradas son las filas que convirtió la última imagen girada bajo un
+	// recorte, para la celda siguiente de un mosaico (`filasGiradas`).
+	giradas filasGiradas
+
+	// cajasGlifo guarda la caja de cada glifo ya leído, para no aplanar los que
+	// caen fuera del recorte (`pdfraster_glifofuera.go`).
+	cajasGlifo map[claveCajaGlifo]cajaGlifo
+
+	// enGlifoType3 cuenta los glifos Type 3 que se están pintando: dentro de
+	// uno, una imagen no se estira a los píxeles que toca (alPixelEntero).
+	enGlifoType3 int
+
+	// capta, si no es nil, apunta el contorno de los glifos en vez de pintarlos
+	// (`pdfsvgletra.go`).
+	capta *[]segmentoT1
+	// deSistema dice si alguno de los apuntados es de una fuente del sistema.
+	deSistema bool
+
+	// tintas es la tanda de planchas que se pinta, o nil (`pdftintas.go`).
+	tintas *pasadaDeTintas
 }
 
 func nuevoRasterizador(anchoPt, altoPt, escala float64) (*rasterizador, error) {
-	w := int(math.Ceil(anchoPt * escala))
-	h := int(math.Ceil(altoPt * escala))
+	return rasterizadorDeTrozo(anchoPt, altoPt, escala, image.Rectangle{})
+}
+
+// pixelesDe son los que hacen falta para esos puntos: 792 a 300 por pulgada son 3300, aunque
+// multiplicando salga una billonésima más.
+func pixelesDe(puntos, escala float64) int { return int(math.Ceil(puntos*escala - 1e-6)) }
+
+// rasterizadorDeTrozo es el de esos píxeles de la página; de todos, si el trozo está vacío.
+func rasterizadorDeTrozo(anchoPt, altoPt, escala float64, trozo image.Rectangle) (*rasterizador, error) {
+	w, h := pixelesDe(anchoPt, escala), pixelesDe(altoPt, escala)
 	if w <= 0 || h <= 0 {
 		return nil, errors.New("la página no tiene tamaño")
 	}
-	if w*h > maxPixelesRaster {
+	// La página se pinta sobre TRANSPARENTE y el papel blanco se pone al final
+	// (`sobrePapel`), como Acrobat y Poppler: un modo de fusión se funde con lo
+	// pintado debajo, no con el papel. Con «Diferencia» se ve: sobre el papel,
+	// una figura sale con su color y no invertida (`transparency_group.pdf`).
+	entera := image.Rect(0, 0, w, h)
+	if trozo = trozo.Intersect(entera); trozo.Empty() {
+		trozo = entera
+	}
+	if trozo.Dx()*trozo.Dy() > maxPixelesRaster {
 		return nil, errPaginaDemasiadoGrande
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	// El papel es BLANCO, como el fondo que el SVG declara: un PDF no trae fondo y
-	// un PNG transparente se vería negro sobre cualquier visor de tema oscuro.
-	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	dst := image.NewRGBA(trozo)
 	return &rasterizador{
-		dst:    dst,
-		escala: escala,
-		pagina: dst.Bounds(),
+		dst:     dst,
+		escala:  escala,
+		pagina:  dst.Bounds(),
+		estiroX: float64(w) / (anchoPt * escala),
+		estiroY: float64(h) / (altoPt * escala),
 	}, nil
+}
+
+// estirarAlMapa estira la matriz de la página para que llene el mapa de bits, que
+// tiene los píxeles enteros de ⌈ancho × escala⌉ y no los 322,5 de una página de
+// 215 pt a ×1,5. Es lo que hacen PDFium y Foxit, que pintan la página en el tamaño
+// del mapa que se les pide: sin esto, lo que llega al borde de la página (un fondo
+// a sangre, una imagen escaneada) deja en la última columna y la última fila una
+// raya a medias con el papel, y todo lo demás cae hasta medio píxel más a la
+// izquierda y arriba que en ellos. El grosor de las líneas y los tamaños siguen con
+// la escala pedida: el estiro no llega a un píxel en toda la página.
+func (r *rasterizador) estirarAlMapa(m matriz) matriz {
+	return matriz{
+		m[0] * r.estiroX, m[1] * r.estiroY,
+		m[2] * r.estiroX, m[3] * r.estiroY,
+		m[4] * r.estiroX, m[5] * r.estiroY,
+	}
+}
+
+// sobrePapel compone la página sobre el papel BLANCO, como el fondo que el SVG
+// declara: un PDF no trae fondo y un PNG transparente se vería negro sobre
+// cualquier visor de tema oscuro. La página está premultiplicada, así que es
+// sumar lo que falta hasta el opaco.
+func (r *rasterizador) sobrePapel() {
+	p := r.dst.Pix
+	for i := 0; i+3 < len(p); i += 4 {
+		falta := 255 - p[i+3]
+		if falta == 0 {
+			continue
+		}
+		// Acotado: un canal mayor que su alfa no es premultiplicado válido, pero
+		// desbordar el byte lo volvería negro.
+		p[i] = sumarSaturado(p[i], falta)
+		p[i+1] = sumarSaturado(p[i+1], falta)
+		p[i+2] = sumarSaturado(p[i+2], falta)
+		p[i+3] = 255
+	}
+}
+
+func sumarSaturado(a, b byte) byte {
+	if a > 255-b {
+		return 255
+	}
+	return a + b
 }
 
 // punto lleva un punto del espacio de usuario a píxeles.
 func (r *rasterizador) punto(m matriz, x, y float64) punto {
 	return punto{
-		x: float32((m[0]*x + m[2]*y + m[4]) * r.escala),
-		y: float32((m[1]*x + m[3]*y + m[5]) * r.escala),
+		x: acotarCoordenada((m[0]*x + m[2]*y + m[4]) * r.escala),
+		y: acotarCoordenada((m[1]*x + m[3]*y + m[5]) * r.escala),
 	}
+}
+
+// limiteCoordenada es hasta dónde llega un punto ya en píxeles: 16,7 millones,
+// cientos de veces más que la página más grande a la mayor ampliación.
+const limiteCoordenada = 1 << 24
+
+// acotarCoordenada deja la coordenada dentro de ±limiteCoordenada. Más allá no
+// cabe en un float32 ni en un int, y la caja de lo que había que pintar daba
+// la vuelta y cubría la página entera: un rectángulo trasladado a −3,4·10³⁸
+// (`TWG test suite A019-pdfa2-pass-b.pdf` de veraPDF), que no se ve, la
+// llenaba de rojo. Un vértice tan lejano solo puede torcer la parte visible
+// de una arista que llegue hasta él, y eso no lo dibuja nadie a propósito.
+func acotarCoordenada(v float64) float32 {
+	switch {
+	case v > limiteCoordenada:
+		return limiteCoordenada
+	case v < -limiteCoordenada:
+		return -limiteCoordenada
+	case math.IsNaN(v):
+		return 0
+	}
+	return float32(v)
 }
 
 // factor es cuánto agranda la matriz una longitud, que es lo que convierte un
@@ -193,7 +298,7 @@ const maxTramosCurva = 48
 
 func aplanarCubica(p0, p1, p2, p3 punto) []punto {
 	largo := distancia(p0, p1) + distancia(p1, p2) + distancia(p2, p3)
-	n := min(max(int(largo/3), 1), maxTramosCurva)
+	n := min(max(int(largo/3), tramosParaTolerancia(p0, p1, p2, p3), 1), maxTramosCurva)
 	out := make([]punto, 0, n)
 	for i := 1; i <= n; i++ {
 		t := float32(i) / float32(n)
@@ -204,6 +309,30 @@ func aplanarCubica(p0, p1, p2, p3 punto) []punto {
 		})
 	}
 	return out
+}
+
+// toleranciaCurva es lo más que un tramo se aparta de la curva, en píxeles. Con
+// solo el largo, una curva corta salía de un tramo: la «o» de un texto de 10 pt a
+// 15 px/em era un rombo de 12 puntos, y su trazo izquierdo se borraba en dos filas
+// (issue-982-example.pdf de pdfplumber). Frente a PDFium, en dos muestras al azar
+// del corpus (40 y 70 páginas), lo que difiere en la tinta baja de 14,6 a 12,4
+// niveles y de 11,5 a 10,4 con 0,1 px; con 0,25 px se queda en 12,5 y 10,5, y con
+// 0,05 ya no mejora. El tiempo de pintar no cambia.
+const toleranciaCurva = 0.1
+
+// tramosParaTolerancia es la fórmula de Wang: con n tramos iguales en t, la
+// poligonal no se aparta de la cúbica más de ¾·M/n², con M la mayor de sus dos
+// segundas diferencias.
+func tramosParaTolerancia(p0, p1, p2, p3 punto) int {
+	m := math.Max(
+		math.Hypot(float64(p0.x-2*p1.x+p2.x), float64(p0.y-2*p1.y+p2.y)),
+		math.Hypot(float64(p1.x-2*p2.x+p3.x), float64(p1.y-2*p2.y+p3.y)),
+	)
+	n := math.Ceil(math.Sqrt(0.75 * m / toleranciaCurva))
+	if math.IsNaN(n) || n > maxTramosCurva {
+		return maxTramosCurva
+	}
+	return int(n)
 }
 
 func distancia(a, b punto) float32 {
@@ -246,16 +375,39 @@ func (r *rasterizador) caja(subs [][]punto, rc *recorteRaster) image.Rectangle {
 // entonces, el hueco que falta se ve, y el SVG —que es lo que usa la web— está
 // bien.
 func (r *rasterizador) mascara(subs [][]punto, caja image.Rectangle) *image.Alpha {
+	n := caja.Dx() * caja.Dy()
+	if cap(r.tmp) < n {
+		r.tmp = make([]uint8, n)
+	}
+	if cubreLaCaja(subs, caja) {
+		pix := r.tmp[:n]
+		for i := range pix {
+			pix[i] = 0xff
+		}
+		return &image.Alpha{Pix: pix, Stride: caja.Dx(), Rect: caja}
+	}
 	r.z.Reset(caja.Dx(), caja.Dy())
 	r.z.DrawOp = draw.Src // Reset lo deja en Over, y aquí se ESCRIBE la cobertura
 	ox, oy := float32(caja.Min.X), float32(caja.Min.Y)
+	ancho, alto := float32(caja.Dx()), float32(caja.Dy())
 	for _, s := range subs {
 		if len(s) < 2 {
 			continue
 		}
-		r.z.MoveTo(s[0].x-ox, s[0].y-oy)
-		for _, p := range s[1:] {
-			r.z.LineTo(p.x-ox, p.y-oy)
+		rel := r.rel[:0]
+		for _, p := range s {
+			rel = append(rel, punto{p.x - ox, p.y - oy})
+		}
+		r.rel = rel
+		if !enVentana(rel, ancho, alto) {
+			rel = recortarAVentana(rel, ancho, alto)
+			if len(rel) < 2 {
+				continue
+			}
+		}
+		r.z.MoveTo(rel[0].x, rel[0].y)
+		for _, p := range rel[1:] {
+			r.z.LineTo(p.x, p.y)
 		}
 		r.z.ClosePath()
 	}
@@ -264,10 +416,6 @@ func (r *rasterizador) mascara(subs [][]punto, caja image.Rectangle) *image.Alph
 	// toma un camino rápido que copia fila tras fila SIN mirar el stride, y con
 	// una subimagen las filas salían cizalladas —medido: una banda lateral de
 	// portada se pintaba en su primer quinto y rayada—.
-	n := caja.Dx() * caja.Dy()
-	if cap(r.tmp) < n {
-		r.tmp = make([]uint8, n)
-	}
 	m := &image.Alpha{Pix: r.tmp[:n], Stride: caja.Dx(), Rect: caja}
 	r.z.Draw(m, caja, image.Opaque, image.Point{})
 	return m
@@ -301,6 +449,7 @@ func (r *rasterizador) mascaraParImpar(subs [][]punto, caja image.Rectangle) *im
 		return &image.Alpha{Pix: pix, Stride: w, Rect: caja}
 	}
 	fila := make([]uint16, w)
+	dif := make([]int32, w+1)
 	xs := make([]float32, 0, 32)
 	activas := make([]aristaParImpar, 0, len(aristas))
 	ox := float32(caja.Min.X)
@@ -315,16 +464,27 @@ func (r *rasterizador) mascaraParImpar(subs [][]punto, caja image.Rectangle) *im
 		if len(activas) == 0 {
 			continue
 		}
-		clear(fila)
-		for sub := range 8 {
+		lo, hi := w, 0
+		for sub := 0; sub < 8; sub++ {
 			ys := yMin + (float32(sub)+0.5)*0.125
 			xs = interseccionesParImpar(activas, ys, xs[:0])
-			acumularTramosParImpar(fila, xs, ox, w)
+			l, h := acumularTramosParImpar(fila, dif, xs, ox, w)
+			lo, hi = min(lo, l), max(hi, h)
 		}
+		if lo >= hi {
+			continue
+		}
+		// Fuera de [lo, hi) la fila no tiene nada y pix ya está a cero.
 		off := (y - caja.Min.Y) * w
-		for ix, acc := range fila {
-			pix[off+ix] = uint8(min((acc+4)>>3, 255)) //nolint:gosec // G115: acotado a 255
+		salida, cobertura, pasos := pix[off+lo:off+hi], fila[lo:hi], dif[lo:hi]
+		var lleno int32
+		for ix, acc := range cobertura {
+			lleno += pasos[ix]
+			acc += uint16(lleno)                     //nolint:gosec // G115: de 0 a 8·255
+			salida[ix] = uint8(min((acc+4)>>3, 255)) //nolint:gosec // G115: acotado a 255
 		}
+		clear(cobertura)
+		clear(dif[lo : hi+1])
 	}
 	return &image.Alpha{Pix: pix, Stride: w, Rect: caja}
 }
@@ -365,8 +525,16 @@ func interseccionesParImpar(aristas []aristaParImpar, ys float32, xs []float32) 
 	return xs
 }
 
-func acumularTramosParImpar(fila []uint16, xs []float32, ox float32, w int) {
+// acumularTramosParImpar suma a la fila la cobertura de una sublínea: los
+// tramos entre cada par de cortes xs, con lo que cubren de su primer y último
+// píxel en fila, y los píxeles enteros de en medio en dif, como +255 donde
+// empiezan y −255 donde acaban; quien llama los suma de izquierda a derecha al
+// final de la fila. Píxel a píxel, un recorte de la página entera eran ocho
+// recorridos de su ancho por fila. Devuelve el tramo [lo, hi) de la fila que ha
+// tocado (en dif, hasta hi incluido); si no ha tocado nada, lo >= hi.
+func acumularTramosParImpar(fila []uint16, dif []int32, xs []float32, ox float32, w int) (lo, hi int) {
 	wf := float32(w)
+	lo, hi = w, 0
 	for k := 0; k+1 < len(xs); k += 2 {
 		xL := max(xs[k]-ox, 0)
 		xR := min(xs[k+1]-ox, wf)
@@ -374,6 +542,7 @@ func acumularTramosParImpar(fila []uint16, xs []float32, ox float32, w int) {
 			continue
 		}
 		i0, i1 := int(xL), int(xR)
+		lo, hi = min(lo, max(i0, 0)), max(hi, min(i1+1, w))
 		if i0 == i1 {
 			if i0 >= 0 && i0 < w {
 				fila[i0] += uint16((xR-xL)*255 + 0.5)
@@ -383,13 +552,15 @@ func acumularTramosParImpar(fila []uint16, xs []float32, ox float32, w int) {
 		if i0 >= 0 && i0 < w {
 			fila[i0] += uint16((float32(i0+1)-xL)*255 + 0.5)
 		}
-		for ix := max(i0+1, 0); ix < min(i1, w); ix++ {
-			fila[ix] += 255
+		if a, b := max(i0+1, 0), min(i1, w); a < b {
+			dif[a] += 255
+			dif[b] -= 255
 		}
 		if i1 >= 0 && i1 < w && xR > float32(i1) {
 			fila[i1] += uint16((xR-float32(i1))*255 + 0.5)
 		}
 	}
+	return lo, hi
 }
 
 // rellenar pinta los subcaminos con un color liso y regla no-cero.
@@ -409,44 +580,138 @@ func (r *rasterizador) rellenarRegla(subs [][]punto, c color.NRGBA, rc *recorteR
 	if rc != nil && rc.mask != nil {
 		multiplicarMascara(m, rc.mask)
 	}
-	draw.DrawMask(r.dst, caja, image.NewUniform(c), image.Point{}, m, caja.Min, draw.Over)
+	r.ensuciar(caja)
+	sobreConMascara(r.dst, caja, c, m, caja.Min)
 }
 
-// ensancharFranjaFina ajusta al píxel entero las reglas rectangulares alineadas
-// con los ejes cuyo espesor cae por debajo de 1 px (como los fondos de franjas
-// `-0.12 re f*` o filetes de tabla), igual que hace el ajuste de trazos finos
-// de un visor de PDF. No se aplica a contornos de glifos.
-func ensancharFranjaFina(subs [][]punto) [][]punto {
-	if len(subs) != 1 {
+// rectanguloAlPixel encaja en píxeles enteros el relleno de un rectángulo
+// alineado con los ejes, como PDFium: lo pinta sin suavizar, con max(1, ⌈w⌉)
+// píxeles de ancho, y lo mismo de alto, centrados en él. Medido en caja negra con
+// 432 rectángulos de tamaños y posiciones al azar, también bajo un `cm` de escala
+// no entera, la regla acierta sus 1728 bordes; vale igual con transparencia, para
+// un camino de `m`, tres `l` y `h`, y con un giro de 90°, y no para los trazos ni
+// con otros giros. Un filete de 1,5 px sale de 2 nítidos y no de uno y medio con
+// el borde gris, y uno de 0,4 px, de uno entero: es el ajuste de trazos finos de
+// un visor de PDF, que deja las tablas con todas sus líneas (los fondos de franjas
+// `-0.12 re f*`). No se aplica a contornos de glifos.
+//
+// Un rectángulo de alto o de ancho cero no cubre área, pero Acrobat, Foxit y
+// PDFium pintan cada píxel que toca, y hay tablas enteras dibujadas así (`848
+// 1085 10159 0 re f` en issue4260 de pdf.js; Poppler no las pinta): sale de un
+// píxel de grueso, y a lo largo como es.
+func rectanguloAlPixel(subs [][]punto) [][]punto {
+	minX, minY, maxX, maxY, ok := cajaRecta(subs)
+	if !ok {
 		return subs
-	}
-	s := subs[0]
-	if len(s) != 4 && len(s) != 5 {
-		return subs
-	}
-	for i := range 4 {
-		a, b := s[i], s[(i+1)%4]
-		if math.Abs(float64(a.x-b.x)) > 0.02 && math.Abs(float64(a.y-b.y)) > 0.02 {
-			return subs
-		}
-	}
-	minX, maxX := s[0].x, s[0].x
-	minY, maxY := s[0].y, s[0].y
-	for _, p := range s {
-		minX, maxX = min(minX, p.x), max(maxX, p.x)
-		minY, maxY = min(minY, p.y), max(maxY, p.y)
 	}
 	dx, dy := maxX-minX, maxY-minY
 	switch {
-	case dy > 0 && dy < 1.0 && dx >= 2.0:
+	case dx > 1e-3 && dy > 1e-3:
+		x0, x1 := encajarAlPixel(minX, maxX)
+		y0, y1 := encajarAlPixel(minY, maxY)
+		return [][]punto{{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}, {x0, y0}}}
+	case dy <= 1e-3 && dx >= 2.0:
 		py := float32(math.Floor(float64(minY+maxY) * 0.5))
 		return [][]punto{{{minX, py}, {maxX, py}, {maxX, py + 1}, {minX, py + 1}, {minX, py}}}
-	case dx > 0 && dx < 1.0 && dy >= 2.0:
+	case dx <= 1e-3 && dy >= 2.0:
 		px := float32(math.Floor(float64(minX+maxX) * 0.5))
 		return [][]punto{{{px, minY}, {px + 1, minY}, {px + 1, maxY}, {px, maxY}, {px, minY}}}
 	default:
 		return subs
 	}
+}
+
+// rectanguloHaciaFuera es el rectángulo que se rellena con un patrón (de mosaico o
+// de sombreado): PDFium lo trata como un recorte y lo lleva hacia fuera a píxeles
+// enteros, como rectanguloDe, en vez de encajarlo como un relleno liso. Medido:
+// de 208,35 a 283,35 px, el liso va de la fila 208 a la 282 y el del patrón, a la
+// 283.
+func rectanguloHaciaFuera(subs [][]punto) [][]punto {
+	minX, minY, maxX, maxY, ok := cajaRecta(subs)
+	if !ok || maxX-minX <= 1e-3 || maxY-minY <= 1e-3 {
+		return rectanguloAlPixel(subs)
+	}
+	c, _ := rectanguloDe(subs)
+	x0, y0, x1, y1 := float32(c.Min.X), float32(c.Min.Y), float32(c.Max.X), float32(c.Max.Y)
+	return [][]punto{{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}, {x0, y0}}}
+}
+
+// encajarAlPixel es el tramo [a, b] en píxeles enteros: max(1, ⌈b − a⌉) de largo,
+// centrado en el tramo. El medio píxel va hacia abajo, como en PDFium: de 40,5 a
+// 100,5, del 40 al 100. El techo no perdona nada, como en PDFium: un ancho de
+// 7,00005 px (4.6667 a escala 1,5) es de 8. Uno de 30 exactos no pasa a 31 porque
+// r.punto calcula en float64 y redondea a float32, que se come el ruido.
+func encajarAlPixel(a, b float32) (float32, float32) {
+	a64, b64 := float64(a), float64(b)
+	n := max(1, math.Ceil(b64-a64))
+	ini := math.Ceil((a64+b64)/2 - n/2 - 0.5)
+	return float32(ini), float32(ini + n)
+}
+
+// cajaRecta reconoce un camino que es un rectángulo alineado con los ejes (el de
+// `re`, o cuatro `l` que lo cierran) y devuelve sus esquinas.
+func cajaRecta(subs [][]punto) (minX, minY, maxX, maxY float32, ok bool) {
+	if len(subs) != 1 {
+		return 0, 0, 0, 0, false
+	}
+	s := subs[0]
+	// Cuatro `l` que vuelven al principio y una `h` dejan el primer punto dos
+	// veces al final, el de la última `l` y el de la `h`. PDFium lo pinta como un
+	// `re` (medido: los mismos bytes, de recorte y de relleno), y como máscara
+	// costaba la página entera por cada recorte: `tiger-as-form-xobject.pdf` de
+	// PDFBox pone uno así, del tamaño de la página, antes de cada uno de sus 320
+	// trazos.
+	if len(s) == 6 && mismoPunto(s[5], s[0]) {
+		s = s[:5]
+	}
+	if len(s) != 4 && len(s) != 5 {
+		return 0, 0, 0, 0, false
+	}
+	if len(s) == 5 && !mismoPunto(s[4], s[0]) {
+		return 0, 0, 0, 0, false // un quinto vértice: no es un rectángulo
+	}
+	for i := range 4 {
+		a, b := s[i], s[(i+1)%4]
+		if math.Abs(float64(a.x-b.x)) > 0.02 && math.Abs(float64(a.y-b.y)) > 0.02 {
+			return 0, 0, 0, 0, false
+		}
+	}
+	minX, maxX = s[0].x, s[0].x
+	minY, maxY = s[0].y, s[0].y
+	for _, p := range s {
+		minX, maxX = min(minX, p.x), max(maxX, p.x)
+		minY, maxY = min(minY, p.y), max(maxY, p.y)
+	}
+	return minX, minY, maxX, maxY, true
+}
+
+// cubreLaCaja dice si es un rectángulo que la tapa entera: no hay bordes que suavizar.
+func cubreLaCaja(subs [][]punto, caja image.Rectangle) bool {
+	_, _, _, _, ok := cajaRecta(subs)
+	if !ok {
+		return false
+	}
+	x0, y0, x1, y1 := float32(caja.Min.X), float32(caja.Min.Y), float32(caja.Max.X), float32(caja.Max.Y)
+	var izda, dcha, arriba, abajo bool
+	for _, p := range subs[0] {
+		switch {
+		case p.x <= x0:
+			izda = true
+		case p.x >= x1:
+			dcha = true
+		default:
+			return false
+		}
+		switch {
+		case p.y <= y0:
+			arriba = true
+		case p.y >= y1:
+			abajo = true
+		default:
+			return false
+		}
+	}
+	return izda && dcha && arriba && abajo
 }
 
 // multiplicarMascara interseca dos coberturas. Es cómo se acumula un recorte
@@ -470,12 +735,18 @@ func (r *rasterizador) nuevoRecorte(subs [][]punto, previo *recorteRaster, parIm
 	if caja.Empty() {
 		return &recorteRaster{rect: image.Rectangle{}}
 	}
-	if previo == nil || previo.mask == nil {
-		if rect, ok := rectanguloDe(subs); ok {
-			// El caso corriente: `re W n`. Un rectángulo alineado no necesita
-			// máscara, y una página de texto trae cientos.
-			return &recorteRaster{rect: rect.Intersect(caja)}
+	if rect, ok := rectanguloDe(subs); ok {
+		// El caso corriente: `re W n`. Un rectángulo alineado no necesita
+		// máscara, y una página de texto trae cientos. Dentro de otro recorte
+		// que sí la tiene, la recorta en píxeles enteros, sin suavizar el borde:
+		// la /BBox de una celda en 112,5 deja entera la columna 112, como PDFium.
+		zona := rect.Intersect(caja)
+		if previo == nil || previo.mask == nil {
+			return &recorteRaster{rect: zona}
 		}
+		m := image.NewAlpha(zona)
+		copiarAlfa(m, previo.mask)
+		return &recorteRaster{rect: zona, mask: m}
 	}
 	m := image.NewAlpha(caja)
 	copiarAlfa(m, r.mascaraRegla(subs, caja, parImpar))
@@ -494,33 +765,27 @@ func copiarAlfa(dst, src *image.Alpha) {
 	}
 }
 
+// mismoPunto dice si a y b son el mismo vértice, con dos centésimas de píxel
+// de holgura.
+func mismoPunto(a, b punto) bool {
+	return math.Abs(float64(a.x-b.x)) <= 0.02 && math.Abs(float64(a.y-b.y)) <= 0.02
+}
+
 // rectanguloDe reconoce un camino que es UN rectángulo alineado con los ejes,
-// que es lo que produce `re` sin rotación. Devuelve su caja en píxeles enteros.
+// que es lo que produce `re` sin rotación. Devuelve su caja en píxeles enteros,
+// hacia fuera: el píxel que el recorte toca entra entero, como en PDFium
+// (medido con 144 recortes al azar, acierta los 288 bordes). Redondeando cada
+// borde, un recorte perdía hasta un píxel por lado. Como en encajarAlPixel, sin
+// perdonar nada: un borde en 15,99996 empieza en el 15 (y acierta 98 de 100 con
+// los bordes a cinco centésimas de milésima de un entero).
 func rectanguloDe(subs [][]punto) (image.Rectangle, bool) {
-	if len(subs) != 1 {
+	minX, minY, maxX, maxY, ok := cajaRecta(subs)
+	if !ok {
 		return image.Rectangle{}, false
 	}
-	s := subs[0]
-	// Cuatro esquinas, con o sin el punto de cierre repetido.
-	if len(s) != 4 && len(s) != 5 {
-		return image.Rectangle{}, false
-	}
-	for i := range 4 {
-		a, b := s[i], s[(i+1)%4]
-		if math.Abs(float64(a.x-b.x)) > 0.01 && math.Abs(float64(a.y-b.y)) > 0.01 {
-			return image.Rectangle{}, false // una diagonal: no es un rectángulo
-		}
-	}
-	minX, minY := float64(s[0].x), float64(s[0].y)
-	maxX, maxY := minX, minY
-	for _, p := range s {
-		minX, maxX = math.Min(minX, float64(p.x)), math.Max(maxX, float64(p.x))
-		minY, maxY = math.Min(minY, float64(p.y)), math.Max(maxY, float64(p.y))
-	}
-	return image.Rect(
-		int(math.Round(minX)), int(math.Round(minY)),
-		int(math.Round(maxX)), int(math.Round(maxY)),
-	), true
+	abajo := func(v float32) int { return int(math.Floor(float64(v))) }
+	arriba := func(v float32) int { return int(math.Ceil(float64(v))) }
+	return image.Rect(abajo(minX), abajo(minY), arriba(maxX), arriba(maxY)), true
 }
 
 // recorteDeCaja interseca el recorte con una /BBox ya transformada. Es lo que
@@ -542,12 +807,76 @@ func (r *rasterizador) recorteDeCaja(v [4]float64, m matriz, previo *recorteRast
 // giro, que es lo que hace que los solapes de dos tramos consecutivos no se
 // resten entre sí con la regla no-cero.
 func (r *rasterizador) trazar(subs [][]punto, e *ejecucion) {
+	r.pintarTrazo(e, r.poligonosDeTrazo(subs, e))
+}
+
+func (r *rasterizador) pintarTrazo(e *ejecucion, polis [][]punto) {
+	r.pintarConPatron(e, polis, false, e.estado.patTrazo, e.estado.trazo, e.estado.alfaTrazo)
+}
+
+// rellenarYTrazar pinta un camino que se rellena y se traza a la vez (`B`, `B*`,
+// `b`, `b*` y el texto en modo 2 o 6). Con transparencia, la norma los compone
+// como un grupo de extracción (§11.7.4.4): el trazo no deja ver el relleno de
+// debajo, sino lo que había antes. PDFium lo hace así y Poppler no: un triángulo
+// rojo al 50 % con un borde azul al 50 % sale con el borde (128, 128, 255) y no
+// (127, 64, 191), como medía la página de `perf_structure_graphics_states.pdf`.
+// Con el trazo opaco da lo mismo, y con su alfa a cero PDFium no lo pinta ni
+// quita relleno.
+func (r *rasterizador) rellenarYTrazar(e *ejecucion, subs [][]punto, rellenar func()) {
+	polis := r.poligonosDeTrazo(subs, e)
+	trazar := func() { r.pintarTrazo(e, polis) }
+	if libres, delTrazo := e.dejaVer(false), e.dejaVer(true); libres != delTrazo {
+		dentro, fuera := rellenar, trazar
+		rellenar = func() { r.sobreimprimiendo(libres, dentro) }
+		trazar = func() { r.sobreimprimiendo(delTrazo, fuera) }
+	}
+	if a := e.estado.alfaTrazo; a > 0 && a < 1 && len(polis) > 0 {
+		previo := e.estado.recorte
+		e.estado.recorte = r.recorteSinTrazo(subs, polis, previo)
+		rellenar()
+		e.estado.recorte = previo
+	} else {
+		rellenar()
+	}
+	trazar()
+}
+
+// recorteSinTrazo es el recorte vigente menos lo que cubre el trazo, en la caja
+// del relleno.
+func (r *rasterizador) recorteSinTrazo(subs, polis [][]punto, previo *recorteRaster) *recorteRaster {
+	caja := r.caja(subs, previo)
+	if caja.Empty() {
+		return previo
+	}
+	m := image.NewAlpha(caja)
+	for i, a := range r.mascara(polis, caja).Pix {
+		m.Pix[i] = 255 - a
+	}
+	if previo != nil && previo.mask != nil {
+		multiplicarMascara(m, previo.mask)
+	}
+	return &recorteRaster{rect: caja, mask: m}
+}
+
+// poligonosDeTrazo son los polígonos que cubre el trazo del camino con el grosor,
+// los remates, las uniones y los guiones del estado.
+func (r *rasterizador) poligonosDeTrazo(subs [][]punto, e *ejecucion) [][]punto {
 	factor := r.factor(e.estado.ctm)
 	w := float32(e.estado.grosor * factor)
 	if e.estado.grosor <= 0 || w < 1 {
 		// Grosor 0 en PDF es «lo más fino que el dispositivo sepa pintar» (§8.4.3.2),
 		// y por debajo de un píxel una tabla se queda sin bordes.
 		w = 1
+	}
+	// Con una CTM que estira distinto en cada eje, el contorno se calcula donde
+	// la pluma es redonda y después se deforma con ella (§8.5.3.1): las puntas
+	// de una línea gruesa ya no son perpendiculares a la línea en pantalla
+	// (issue6769.pdf de pdf.js, «0.3 0 0 0.1 cm» y una línea de 50).
+	ida, vuelta, deformada := plumaDeTrazo(e.estado.ctm)
+	if deformada && w > 1 {
+		subs = transformarPuntos(subs, ida)
+	} else {
+		deformada = false
 	}
 	if g := guionesEnPixeles(e.estado.guiones, factor); len(g) > 0 {
 		subs = trocearConGuiones(subs, g, float32(e.estado.faseGuion*factor))
@@ -556,7 +885,50 @@ func (r *rasterizador) trazar(subs [][]punto, e *ejecucion) {
 	for _, s := range subs {
 		polis = append(polis, poligonosDeTramo(s, w, e.estado.tapa, e.estado.union, e.estado.limite)...)
 	}
-	r.pintarConPatron(e, polis, false, e.estado.patTrazo, e.estado.trazo, e.estado.alfaTrazo)
+	if deformada {
+		polis = transformarPuntos(polis, vuelta)
+	}
+	return polis
+}
+
+// plumaDeTrazo separa de la CTM la deformación que no es un giro: su parte
+// lineal dividida por la raíz del determinante, que conserva el área. En ese
+// espacio un píxel sigue midiendo lo mismo en promedio, así que el grosor, los
+// guiones y los lados de un círculo salen como siempre. Devuelve cómo ir y
+// volver (filas a b / c d), y si hace falta: con un giro, un espejo o una
+// escala igual en los dos ejes la pluma ya es redonda en pantalla.
+func plumaDeTrazo(ctm matriz) (ida, vuelta [4]float32, deformada bool) {
+	a, b, c, d := ctm[0], ctm[2], ctm[1], ctm[3] // x' = a·x + b·y, y' = c·x + d·y
+	det := a*d - b*c
+	if det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
+		return ida, vuelta, false
+	}
+	s := math.Sqrt(math.Abs(det))
+	a, b, c, d = a/s, b/s, c/s, d/s
+	const tol = 1e-3
+	if math.Abs(a*a+c*c-1) < tol && math.Abs(b*b+d*d-1) < tol && math.Abs(a*b+c*d) < tol {
+		return ida, vuelta, false
+	}
+	signo := 1.0
+	if det < 0 {
+		signo = -1
+	}
+	vuelta = [4]float32{float32(a), float32(b), float32(c), float32(d)}
+	ida = [4]float32{float32(d * signo), float32(-b * signo), float32(-c * signo), float32(a * signo)}
+	return ida, vuelta, true
+}
+
+// transformarPuntos aplica una transformación lineal a cada punto, en copia.
+func transformarPuntos(subs [][]punto, m [4]float32) [][]punto {
+	out := make([][]punto, len(subs))
+	for i, s := range subs {
+		t := make([]punto, len(s))
+		for j, p := range s {
+			t[j] = punto{m[0]*p.x + m[1]*p.y, m[2]*p.x + m[3]*p.y}
+		}
+		out[i] = t
+	}
+	return out
 }
 
 // poligonosDeTramo convierte UNA polilínea en los polígonos que la dibujan: un
@@ -568,6 +940,14 @@ func poligonosDeTramo(s []punto, w float32, tapa, union int, limite float64) [][
 	}
 	if tramoDegenerado(s) {
 		return rematePuntoDegenerado(s[0], hw, tapa)
+	}
+	// Un punto repetido no tiene rumbo, y se quedaba sin su esquina: la del principio, cuando el
+	// contorno ya había vuelto a él antes de cerrarse.
+	for i := 1; i < len(s); i++ {
+		if s[i] == s[i-1] {
+			s = slices.Compact(slices.Clone(s))
+			break
+		}
 	}
 	var out [][]punto
 	cerrado := len(s) > 2 && s[0] == s[len(s)-1]
@@ -616,13 +996,13 @@ func uniones(s []punto, hw float32, union int, limite float64, cerrado bool) [][
 }
 
 func unionEn(p, v, q punto, hw float32, union int, limite float64) [][]punto {
-	if union == 1 {
-		return [][]punto{circulo(v, hw)}
-	}
 	d1x, d1y := unitario(v.x-p.x, v.y-p.y)
 	d2x, d2y := unitario(q.x-v.x, q.y-v.y)
 	cruz := d1x*d2y - d1y*d2x
 	if math.Abs(float64(cruz)) < 1e-6 {
+		if union == 1 && d1x*d2x+d1y*d2y < 0 {
+			return [][]punto{circulo(v, hw)} // media vuelta
+		}
 		return nil // recto: no hay esquina que rellenar
 	}
 	lado := float32(1)
@@ -633,6 +1013,9 @@ func unionEn(p, v, q punto, hw float32, union int, limite float64) [][]punto {
 	n2x, n2y := -d2y*hw*lado, d2x*hw*lado
 	a := punto{v.x + n1x, v.y + n1y}
 	b := punto{v.x + n2x, v.y + n2y}
+	if union == 1 {
+		return [][]punto{orientar(append([]punto{v}, arcoEntre(v, a, b, hw)...))}
+	}
 	if union == 0 {
 		sx, sy := n1x+n2x, n1y+n2y
 		if l2 := sx*sx + sy*sy; l2 > 1e-9 {
@@ -645,6 +1028,22 @@ func unionEn(p, v, q punto, hw float32, union int, limite float64) [][]punto {
 		}
 	}
 	return [][]punto{orientar([]punto{v, a, b})} // bisel
+}
+
+// arcoEntre es el arco que une a con b alrededor de v por el lado corto. Una unión redonda solo rellena la
+// cuña: con el disco entero, en una curva, cada quiebro tapaba el hueco de al lado de una raya
+// discontinua sin remates.
+func arcoEntre(v, a, b punto, radio float32) []punto {
+	ini := math.Atan2(float64(a.y-v.y), float64(a.x-v.x))
+	giro := math.Remainder(math.Atan2(float64(b.y-v.y), float64(b.x-v.x))-ini, 2*math.Pi)
+	n := max(int(math.Ceil(math.Abs(giro)/(2*math.Pi)*float64(min(max(int(radio*2), 8), 32)))), 1)
+	out := make([]punto, 0, n+1)
+	out = append(out, a)
+	for i := 1; i < n; i++ {
+		t := ini + giro*float64(i)/float64(n)
+		out = append(out, punto{v.x + radio*float32(math.Cos(t)), v.y + radio*float32(math.Sin(t))})
+	}
+	return append(out, b)
 }
 
 func unitario(x, y float32) (float32, float32) {
@@ -837,16 +1236,24 @@ func (e *ejecucion) pintarRaster(hab, relleno, trazo, parImpar bool, pend int) {
 	r := e.l.r
 	subs := r.aplanar(e.cam, e.estado.ctm)
 	if len(subs) == 0 {
+		if pend != 0 {
+			// Un trazado sin área —un «m» suelto, «m h»— recorta todo hasta el Q,
+			// como en PDFium y Poppler. «W n» sin trazado no llega aquí (hab).
+			e.estado.recorte = &recorteRaster{rect: image.Rectangle{}}
+		}
 		return
 	}
-	if relleno {
-		subsRelleno := subs
-		if !trazo {
-			subsRelleno = ensancharFranjaFina(subs)
-		}
-		r.pintarConPatron(e, subsRelleno, parImpar, e.estado.patRelleno, e.estado.relleno, e.estado.alfaRelleno)
+	rellenar := func() {
+		r.pintarConPatron(e, subs, parImpar, e.estado.patRelleno, e.estado.relleno, e.estado.alfaRelleno)
 	}
-	if trazo {
+	switch {
+	case relleno && trazo:
+		r.rellenarYTrazar(e, subs, rellenar)
+	case relleno && e.estado.patRelleno != nil:
+		r.pintarConPatron(e, rectanguloHaciaFuera(subs), parImpar, e.estado.patRelleno, e.estado.relleno, e.estado.alfaRelleno)
+	case relleno:
+		r.pintarConPatron(e, rectanguloAlPixel(subs), parImpar, e.estado.patRelleno, e.estado.relleno, e.estado.alfaRelleno)
+	case trazo:
 		r.trazar(subs, e)
 	}
 	if pend != 0 {
@@ -899,34 +1306,86 @@ func (r *rasterizador) rellenarConMosaico(
 	if caja.Empty() {
 		return
 	}
-	inv, ok := pat.mp.inversa()
-	if !ok {
-		return
-	}
-	contenido, err := e.l.d.datosDeFlujo(pat.st)
-	if err != nil {
-		return
-	}
 	mCopia := image.NewAlpha(caja)
 	copiarAlfa(mCopia, r.mascaraRegla(subs, caja, parImpar))
 	if e.estado.recorte != nil && e.estado.recorte.mask != nil {
 		multiplicarMascara(mCopia, e.estado.recorte.mask)
 	}
+	r.mosaicoEnMascara(e, mCopia, zonaExacta(subs, caja), pat, alfa)
+}
+
+// mosaicoEnMascara pinta el mosaico donde dice la máscara, ya recortada: la de
+// un trazado o la de una imagen de estarcido (dibujarEstarcido).
+//
+// zona es lo que se rellena en píxeles sin redondear (x0, y0, x1, y1): decide qué
+// celdas entran cuando se estampan.
+func (r *rasterizador) mosaicoEnMascara(
+	e *ejecucion, mCopia *image.Alpha, zona [4]float64, pat *patronPDF, alfa float64,
+) {
+	if pat == nil || pat.st == nil || alfa <= 0 || e.l.prof > maxProfundidadXObject {
+		return
+	}
+	caja := mCopia.Rect
+	contenido, err := e.l.d.datosParaPintar(pat.st)
+	if err != nil {
+		return
+	}
 	if alfa < 1 {
 		escalarMascara(mCopia, uint8(acotar01(alfa)*255))
 	}
-
+	recursos, _ := e.l.d.resolver(pat.st.Dict["Resources"]).(pdfDict)
+	ruta := r.mosaicoEstampado(e, contenido, recursos, pat, caja, zona, mCopia)
+	switch ruta {
+	case mosaicoPintado:
+		return
+	case mosaicoOtro:
+		pat = r.mosaicoEnPixelesEnteros(pat)
+	case mosaicoDirecto:
+	}
+	inv, ok := pat.mp.inversa()
+	if !ok {
+		return
+	}
 	kxMin, kxMax, kyMin, kyMax := rangoCeldasMosaico(caja, r.escala, inv, pat.bbox, pat.ancho, pat.alto)
 	nx, ny := kxMax-kxMin+1, kyMax-kyMin+1
 	if nx <= 0 || ny <= 0 {
 		return
 	}
-	recursos, _ := e.l.d.resolver(pat.st.Dict["Resources"]).(pdfDict)
-	if nx <= 16 && ny <= 16 && nx*ny <= 256 {
+	// Celda a celda si son pocas; las de la ruta directa, aunque sean más, porque
+	// muestrear una celda solo se acerca a lo que PDFium pinta exacto.
+	if nx <= 16 && ny <= 16 && nx*ny <= 256 || ruta == mosaicoDirecto && nx*ny <= maxCeldasDirectas {
 		r.reproducirCeldasMosaico(e, contenido, recursos, pat, &recorteRaster{rect: caja, mask: mCopia}, kxMin, kxMax, kyMin, kyMax)
 		return
 	}
 	r.muestrearCeldaMosaico(e, contenido, recursos, pat, caja, mCopia, inv)
+}
+
+// estarcidoConMosaico pinta una imagen de estarcido con un patrón de mosaico:
+// la máscara se pinta en una capa, de ella sale el alfa y ese alfa es lo que se
+// rellena. Antes salía en negro, y en issue13561_reduced.pdf el diagrama, que
+// era una imagen dentro del patrón, quedaba como manchas negras.
+func (r *rasterizador) estarcidoConMosaico(e *ejecucion, img image.Image, m matriz, suavizar bool) {
+	if !r.puedeAbrirCapa() {
+		return
+	}
+	r.abrirCapa(false)
+	r.imagen(img, m, e.estado.recorte, 1, suavizar)
+	n, zona := r.sacarCapa()
+	defer func() { r.libres = append(r.libres, n.capa) }()
+	if zona.Empty() {
+		return
+	}
+	mascara := image.NewAlpha(zona)
+	for y := zona.Min.Y; y < zona.Max.Y; y++ {
+		i := n.capa.PixOffset(zona.Min.X, y)
+		fila := n.capa.Pix[i : i+4*zona.Dx()]
+		for x := range zona.Dx() {
+			mascara.Pix[mascara.PixOffset(zona.Min.X+x, y)] = fila[4*x+3]
+		}
+		clear(fila)
+	}
+	zonaImagen := [4]float64{float64(zona.Min.X), float64(zona.Min.Y), float64(zona.Max.X), float64(zona.Max.Y)}
+	r.mosaicoEnMascara(e, mascara, zonaImagen, e.estado.patRelleno, e.estado.alfaRelleno)
 }
 
 func escalarMascara(m *image.Alpha, factor uint8) {
@@ -934,6 +1393,303 @@ func escalarMascara(m *image.Alpha, factor uint8) {
 	for i, a := range m.Pix {
 		m.Pix[i] = uint8((uint32(a)*f + 127) / 255) //nolint:gosec // G115: a·f/255 ≤ 255
 	}
+}
+
+// Topes de mosaicoEstampado: los píxeles del mapa de bits de una celda y los que
+// se estampan en total (las celdas por su área). Pasado alguno, el mosaico va por
+// la ruta de antes, que no reserva la celda a tamaño de dispositivo.
+const (
+	maxPixelesCeldaEstampada = 1 << 22
+	maxPixelesEstampados     = 1 << 26
+	// maxCeldasDirectas es cuántas celdas de mosaicoDirecto se pintan una a una.
+	maxCeldasDirectas = 4096
+)
+
+// Lo que hizo mosaicoEstampado con un mosaico.
+type rutaMosaico int
+
+const (
+	// mosaicoPintado: lo estampó.
+	mosaicoPintado rutaMosaico = iota
+	// mosaicoDirecto: su celda no cabe en lo que se rellena; se pinta celda a
+	// celda sobre la página, donde cae cada una, sin redondear su sitio.
+	mosaicoDirecto
+	// mosaicoOtro: girado, sesgado o fuera de los topes.
+	mosaicoOtro
+)
+
+// mosaicoEstampado pinta un mosaico derecho (sin giro ni sesgo) como PDFium: la
+// celda se pinta UNA vez en su propio mapa de bits, a la resolución de la página y
+// de ⌈ancho⌉ × ⌈alto⌉ píxeles de su /BBox, y ese mapa se estampa en píxeles
+// enteros. Con la /BBox igual al paso, cada ⌈paso⌉ píxeles desde el más cercano
+// al origen; con otra, cada celda en el píxel más cercano a donde cae. Medido en
+// caja negra con 22 mosaicos de cajas iguales, mayores, menores, desplazadas,
+// negativas o iguales en un solo eje: sale igual, píxel a píxel. Dentro de la
+// celda, sus rectángulos se encajan al píxel como en la página, así que una raya
+// de 5,35 px de alto, que llena una celda que se estampa cada 6, no deja hueco.
+//
+// Si el mapa de bits de la celda es más ancho o más alto que la caja en píxeles
+// enteros de lo que se rellena, PDFium no lo hace así: pinta cada celda sobre la
+// página, y su sitio no se redondea (el cuadrado de la celda en 112,5 empieza en
+// el 112 y no en el 113). Medido con cajas de 75 a 150 px sobre un relleno de 75:
+// 75 y 76 sobre 76 se estampan, 76 y 77 sobre 75 no. Entonces devuelve
+// mosaicoDirecto, y mosaicoOtro si el patrón está girado o sesgado, o si la celda
+// o lo estampado pasan de los topes: en los dos casos lo pinta
+// reproducirCeldasMosaico o muestrearCeldaMosaico.
+func (r *rasterizador) mosaicoEstampado(
+	e *ejecucion, contenido []byte, recursos pdfDict, pat *patronPDF,
+	caja image.Rectangle, zona [4]float64, mCopia *image.Alpha,
+) rutaMosaico {
+	m, s, b := pat.mp, r.escala, pat.bbox
+	ex, ey, ok := ejesDeMosaico(pat, s)
+	if !ok {
+		return mosaicoOtro
+	}
+	w, h := ex.lado, ey.lado
+	if w > int(math.Ceil(zona[2])-math.Floor(zona[0])) || h > int(math.Ceil(zona[3])-math.Floor(zona[1])) {
+		return mosaicoDirecto
+	}
+	xs, okX := ex.celdas(caja.Min.X, caja.Max.X, zona[0], zona[2])
+	ys, okY := ey.celdas(caja.Min.Y, caja.Max.Y, zona[1], zona[3])
+	if !okX || !okY || float64(len(xs))*float64(len(ys))*float64(w*h) > maxPixelesEstampados {
+		return mosaicoOtro
+	}
+	if len(xs) == 0 || len(ys) == 0 {
+		return mosaicoPintado
+	}
+
+	// La celda 0: su /BBox llena su mapa de bits, con la esquina en el (0, 0).
+	celda := image.NewRGBA(image.Rect(0, 0, w, h))
+	rCelda := &rasterizador{dst: celda, escala: s, pagina: celda.Bounds(), estiroX: 1, estiroY: 1, tintas: e.l.tintas}
+	sub := &lienzo{
+		d:              e.l.d,
+		opts:           e.l.opts,
+		fuentes:        e.l.fuentes,
+		ocgApagados:    e.l.ocgApagados,
+		prof:           e.l.prof + 1,
+		recursosPagina: e.l.recursosPagina,
+		formularios:    e.l.cuentaDeFormularios(),
+		r:              rCelda,
+		tintas:         e.l.tintas,
+		soloRaster:     true,
+	}
+	fx, fy := ex.estiro(), ey.estiro()
+	ctm := m.por(matriz{fx, 0, 0, fy, -ex.minimo() / s * fx, -ey.minimo() / s * fy})
+	est := e.l.estadoNuevo(ctm)
+	est.recorte = rCelda.recorteDeCaja(b, ctm, nil)
+	ignorar := pat.paintType == 2
+	if ignorar {
+		est.relleno, est.trazo = pat.colorBase, pat.colorBase
+	}
+	sub.ejecutarModo(contenido, recursos, est, ignorar)
+
+	r.ensuciar(caja)
+	for _, py := range ys {
+		for _, px := range xs {
+			r.estamparCelda(celda, image.Pt(px, py), caja, mCopia)
+		}
+	}
+	return mosaicoPintado
+}
+
+// ejeMosaico es un eje de un mosaico derecho, en píxeles: la escala a y el
+// origen o del patrón, los bordes b0 y b1 de su /BBox, su paso (XStep o YStep,
+// sin escalar), el lado del mapa de bits de la celda y si la /BBox es
+// [0 0 XStep YStep].
+type ejeMosaico struct {
+	a, o, b0, b1, paso float64
+	lado               int
+	justa              bool
+}
+
+// ejesDeMosaico devuelve los ejes de un mosaico derecho a la escala s, o false
+// si está girado o sesgado, si es degenerado o si su celda pasa del tope.
+func ejesDeMosaico(pat *patronPDF, s float64) (ejeMosaico, ejeMosaico, bool) {
+	m, b := pat.mp, pat.bbox
+	if math.Abs(m[1]) > 1e-12 || math.Abs(m[2]) > 1e-12 || m[0] == 0 || m[3] == 0 ||
+		pat.ancho <= 0 || pat.alto <= 0 || b[2] <= b[0] || b[3] <= b[1] {
+		return ejeMosaico{}, ejeMosaico{}, false
+	}
+	const tol = 1e-6
+	justa := math.Abs(b[0]) < tol && math.Abs(b[1]) < tol &&
+		math.Abs(b[2]-pat.ancho) < tol*max(1, pat.ancho) && math.Abs(b[3]-pat.alto) < tol*max(1, pat.alto)
+	ex := nuevoEjeMosaico(m[0]*s, m[4]*s, b[0], b[2], pat.ancho, justa)
+	ey := nuevoEjeMosaico(m[3]*s, m[5]*s, b[1], b[3], pat.alto, justa)
+	ok := ex.lado*ey.lado <= maxPixelesCeldaEstampada &&
+		math.Abs(ex.a*ex.paso) >= 1e-9 && math.Abs(ey.a*ey.paso) >= 1e-9
+	return ex, ey, ok
+}
+
+func nuevoEjeMosaico(a, o, b0, b1, paso float64, justa bool) ejeMosaico {
+	return ejeMosaico{a: a, o: o, b0: b0, b1: b1, paso: paso, justa: justa, lado: techoPixel(math.Abs(a) * (b1 - b0))}
+}
+
+// techoPixel es ⌈v⌉ en float32, al menos 1 y como mucho 2³⁰: el lado de un mapa
+// de bits (los topes de mosaicoEstampado descartan los grandes).
+func techoPixel(v float64) int {
+	c := math.Ceil(float64(float32(v)))
+	if !(c <= 1<<30) { // también NaN
+		return 1 << 30
+	}
+	return max(1, int(c))
+}
+
+// minimo es el borde exacto de la celda 0 más cercano al píxel 0.
+func (q ejeMosaico) minimo() float64 { return min(q.a*q.b0, q.a*q.b1) + q.o }
+
+// estiro es lo que crece la /BBox para llenar los píxeles enteros de su mapa.
+func (q ejeMosaico) estiro() float64 { return float64(q.lado) / (math.Abs(q.a) * (q.b1 - q.b0)) }
+
+// avance son los píxeles que separan dos celdas estampadas con la /BBox igual al
+// paso: ⌈paso⌉, con el signo del eje.
+func (q ejeMosaico) avance() int {
+	return int(math.Copysign(float64(techoPixel(math.Abs(q.a*q.paso))), q.a))
+}
+
+// posicion es el píxel donde empieza la celda k.
+func (q ejeMosaico) posicion(k int) int {
+	if q.justa {
+		p := redondear32(float32(q.o)) + k*q.avance()
+		if q.a < 0 {
+			p -= q.lado
+		}
+		return p
+	}
+	borde := q.b0
+	if q.a < 0 {
+		borde = q.b1
+	}
+	return redondear32(enFloat32(q.a, q.o, k, q.paso, borde))
+}
+
+// celdas devuelve dónde empiezan las celdas que tocan [desde, hasta), o false si
+// son demasiadas. Con la /BBox igual al paso cuenta la celda estampada, que avanza
+// ⌈paso⌉ y se aleja de la exacta; con otra, la exacta (de zDesde a zHasta): una
+// celda que acaba en 209,54 no entra en un relleno que empieza en 210 aunque,
+// estampada en 205 con 6 de alto, llegara a él; una que acaba en 75, en uno que
+// empieza en 75, sí.
+func (q ejeMosaico) celdas(desde, hasta int, zDesde, zHasta float64) ([]int, bool) {
+	var k0, k1 float64
+	if q.justa {
+		d, p0 := float64(q.avance()), float64(q.posicion(0))
+		k0, k1 = (float64(desde-q.lado)-p0)/d, (float64(hasta)-p0)/d
+	} else {
+		d, c := q.a*q.paso, q.minimo()
+		k0, k1 = (float64(desde-q.lado-2)-c)/d, (float64(hasta+2)-c)/d
+	}
+	desdeK, hastaK := math.Floor(min(k0, k1))-1, math.Ceil(max(k0, k1))+1
+	if (hastaK-desdeK+1)*float64(q.lado) > maxPixelesEstampados {
+		return nil, false
+	}
+	var pos []int
+	for k := int(desdeK); k <= int(hastaK); k++ {
+		p := q.posicion(k)
+		toca := p < hasta && p+q.lado > desde
+		if !q.justa {
+			u, v := q.a*(float64(k)*q.paso+q.b0)+q.o, q.a*(float64(k)*q.paso+q.b1)+q.o
+			toca = max(u, v) >= zDesde && min(u, v) <= zHasta
+		}
+		if toca {
+			pos = append(pos, p)
+		}
+	}
+	return pos, true
+}
+
+// enFloat32 es a·(k·paso + borde) + o calculado en float32, operación a
+// operación, como sitúa PDFium la esquina de una celda de mosaico. Cada producto
+// se convierte a float32 a propósito: así Go no lo funde en una FMA, que
+// redondearía una sola vez. Medido: la celda que en float64 cae en 40,5 cae en
+// 40,499996 y va al píxel 40, y la de 81,4999995 cae en 81,50001 y va al 82.
+func enFloat32(a, o float64, k int, paso, borde float64) float32 {
+	u := float32(float32(k)*float32(paso)) + float32(borde)
+	return float32(float32(a)*u) + float32(o)
+}
+
+// redondear32 redondea al entero más cercano, con las mitades hacia fuera del
+// cero, como math.Round.
+func redondear32(v float32) int { return int(math.Round(float64(v))) }
+
+// zonaExacta es la caja de los subcaminos sin redondear, dentro de caja.
+func zonaExacta(subs [][]punto, caja image.Rectangle) [4]float64 {
+	z := [4]float64{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
+	for _, s := range subs {
+		for _, p := range s {
+			z[0], z[1] = min(z[0], float64(p.x)), min(z[1], float64(p.y))
+			z[2], z[3] = max(z[2], float64(p.x)), max(z[3], float64(p.y))
+		}
+	}
+	z[0], z[1] = max(z[0], float64(caja.Min.X)), max(z[1], float64(caja.Min.Y))
+	z[2], z[3] = min(z[2], float64(caja.Max.X)), min(z[3], float64(caja.Max.Y))
+	return z
+}
+
+// estamparCelda compone el mapa de bits de una celda con su esquina en p, solo
+// donde la figura que se rellena lo cubre (mCopia) y dentro de caja.
+func (r *rasterizador) estamparCelda(celda *image.RGBA, p image.Point, caja image.Rectangle, mCopia *image.Alpha) {
+	zona := celda.Bounds().Add(p).Intersect(caja)
+	for y := zona.Min.Y; y < zona.Max.Y; y++ {
+		mRow := mCopia.PixOffset(zona.Min.X, y)
+		dRow := r.dst.PixOffset(zona.Min.X, y)
+		cRow := celda.PixOffset(zona.Min.X-p.X, y-p.Y)
+		for ix := 0; ix < zona.Dx(); ix++ {
+			cob := uint32(mCopia.Pix[mRow+ix])
+			c := cRow + 4*ix
+			if cob == 0 || celda.Pix[c+3] == 0 {
+				continue
+			}
+			sa := (uint32(celda.Pix[c+3])*cob + 127) / 255
+			if sa == 0 {
+				continue
+			}
+			sr := (uint32(celda.Pix[c])*cob + 127) / 255
+			sg := (uint32(celda.Pix[c+1])*cob + 127) / 255
+			sb := (uint32(celda.Pix[c+2])*cob + 127) / 255
+			invA := 255 - sa
+			o := dRow + 4*ix
+			r.dst.Pix[o] = uint8(min(sr+(uint32(r.dst.Pix[o])*invA+127)/255, 255))     //nolint:gosec // G115: acotado a 255
+			r.dst.Pix[o+1] = uint8(min(sg+(uint32(r.dst.Pix[o+1])*invA+127)/255, 255)) //nolint:gosec // G115: acotado a 255
+			r.dst.Pix[o+2] = uint8(min(sb+(uint32(r.dst.Pix[o+2])*invA+127)/255, 255)) //nolint:gosec // G115: acotado a 255
+			r.dst.Pix[o+3] = uint8(min(sa+(uint32(r.dst.Pix[o+3])*invA+127)/255, 255)) //nolint:gosec // G115: acotado a 255
+		}
+	}
+}
+
+// mosaicoEnPixelesEnteros encaja en la rejilla de píxeles el mosaico cuya celda
+// es justo su paso (`/BBox [0 0 XStep YStep]`, lo corriente), como PDFium: pinta
+// la celda en un mapa de bits de ancho y alto enteros, redondeados hacia arriba,
+// y lo repite desde el píxel más cercano al origen. A 10,7 píxeles por celda,
+// la décima empieza en el píxel 110 y no en el 107, y en un fondo rayado de
+// media página la diferencia ya es de una raya entera (pattern_text_*.pdf de
+// pdf.js). Con una /BBox mayor, menor o desplazada, PDFium coloca cada celda en
+// su sitio, y aquí también. Solo en PNG, y solo con el patrón alineado con los
+// ejes de la página: a otra escala, un SVG no tiene píxeles que respetar.
+func (r *rasterizador) mosaicoEnPixelesEnteros(pat *patronPDF) *patronPDF {
+	const tol = 1e-6
+	b := pat.bbox
+	if math.Abs(b[0]) > tol || math.Abs(b[1]) > tol ||
+		math.Abs(b[2]-pat.ancho) > tol*max(1, pat.ancho) || math.Abs(b[3]-pat.alto) > tol*max(1, pat.alto) {
+		return pat
+	}
+	d := matriz{
+		pat.mp[0] * r.escala, pat.mp[1] * r.escala, pat.mp[2] * r.escala,
+		pat.mp[3] * r.escala, pat.mp[4] * r.escala, pat.mp[5] * r.escala,
+	}
+	recto := math.Abs(d[1]) < tol && math.Abs(d[2]) < tol
+	girado := math.Abs(d[0]) < tol && math.Abs(d[3]) < tol
+	sx, sy := math.Hypot(d[0], d[1]), math.Hypot(d[2], d[3])
+	if !recto && !girado || sx < tol || sy < tol {
+		return pat
+	}
+	// Por float32 antes del techo, como alPixelEntero: un paso de 12 px exactos
+	// calculado con ruido en float64 no pasa a 13.
+	entero := func(v float64) float64 { return max(1, math.Ceil(float64(float32(v)))) }
+	ajustado := *pat
+	ajustado.ancho = entero(pat.ancho*sx) / sx
+	ajustado.alto = entero(pat.alto*sy) / sy
+	ajustado.mp[4] += (math.Round(d[4]) - d[4]) / r.escala
+	ajustado.mp[5] += (math.Round(d[5]) - d[5]) / r.escala
+	return &ajustado
 }
 
 func rangoCeldasMosaico(
@@ -973,7 +1729,7 @@ func (r *rasterizador) reproducirCeldasMosaico(
 			if recCelda.area(r.pagina).Empty() {
 				continue
 			}
-			est := estadoInicial(ctmCelda)
+			est := e.l.estadoNuevo(ctmCelda)
 			est.recorte = recCelda
 			if ignorar {
 				est.relleno, est.trazo = pat.colorBase, pat.colorBase
@@ -995,16 +1751,18 @@ func (r *rasterizador) muestrearCeldaMosaico(
 	hC := min(max(int(math.Ceil(pat.alto*max(sy*2, 4))), 4), 512)
 
 	dstCelda := image.NewRGBA(image.Rect(0, 0, wC, hC))
-	rCelda := &rasterizador{dst: dstCelda, escala: 1, pagina: dstCelda.Bounds()}
+	rCelda := &rasterizador{dst: dstCelda, escala: 1, pagina: dstCelda.Bounds(), tintas: e.l.tintas}
 	sub := &lienzo{
-		d:           e.l.d,
-		opts:        e.l.opts,
-		fuentes:     e.l.fuentes,
-		caraCSS:     e.l.caraCSS,
-		ocgApagados: e.l.ocgApagados,
-		prof:        e.l.prof + 1,
-		r:           rCelda,
-		soloRaster:  true,
+		d:              e.l.d,
+		opts:           e.l.opts,
+		fuentes:        e.l.fuentes,
+		ocgApagados:    e.l.ocgApagados,
+		prof:           e.l.prof + 1,
+		recursosPagina: e.l.recursosPagina,
+		formularios:    e.l.cuentaDeFormularios(),
+		r:              rCelda,
+		tintas:         e.l.tintas,
+		soloRaster:     true,
 	}
 	escX, escY := float64(wC)/pat.ancho, float64(hC)/pat.alto
 	mCelda := matriz{escX, 0, 0, escY, -pat.bbox[0] * escX, -pat.bbox[1] * escY}
@@ -1014,7 +1772,7 @@ func (r *rasterizador) muestrearCeldaMosaico(
 	for jy := -oy; jy <= 0; jy++ {
 		for jx := -ox; jx <= 0; jx++ {
 			ctmJ := matriz{1, 0, 0, 1, float64(jx) * pat.ancho, float64(jy) * pat.alto}.por(mCelda)
-			est := estadoInicial(ctmJ)
+			est := e.l.estadoNuevo(ctmJ)
 			est.recorte = rCelda.recorteDeCaja(pat.bbox, ctmJ, nil)
 			if ignorar {
 				est.relleno, est.trazo = pat.colorBase, pat.colorBase
@@ -1030,6 +1788,7 @@ func (r *rasterizador) aplicarMuestrasCelda(
 	caja image.Rectangle, mCopia *image.Alpha, inv matriz,
 ) {
 	bx0, by0, dx, dy := pat.bbox[0], pat.bbox[1], pat.ancho, pat.alto
+	r.ensuciar(caja)
 	for y := caja.Min.Y; y < caja.Max.Y; y++ {
 		py := (float64(y) + 0.5) / r.escala
 		mRow := mCopia.PixOffset(caja.Min.X, y)
@@ -1075,8 +1834,9 @@ func (r *rasterizador) rellenarArea(rc *recorteRaster, c color.NRGBA) {
 	if area.Empty() || c.A == 0 {
 		return
 	}
+	r.ensuciar(area)
 	if rc != nil && rc.mask != nil {
-		draw.DrawMask(r.dst, area, image.NewUniform(c), image.Point{}, rc.mask, area.Min, draw.Over)
+		sobreConMascara(r.dst, area, c, rc.mask, area.Min)
 		return
 	}
 	draw.Draw(r.dst, area, image.NewUniform(c), image.Point{}, draw.Over)
@@ -1120,32 +1880,94 @@ func (e *ejecucion) dibujarTexto(f *fuentePDF, glifos []glifo) {
 	}
 	trm := matriz{e.estado.escalaH, 0, 0, 1, 0, e.estado.subida}.por(e.tm).por(e.estado.ctm)
 	relleno := colorRaster(e.estado.relleno, e.estado.alfaRelleno)
+	trm, s := f.estrecharGlifos(cara, upem, &r.buf, trm)
+	saltarFuera := e.textoSoloRelleno()
+	area := e.estado.recorte.area(r.pagina)
 	desplazamiento := 0.0
-	for _, g := range glifos {
-		dx, dy := desplazamiento, 0.0
-		if f.vertical {
-			dx = -g.vx / 1000 * e.estado.tamano
-			dy = desplazamiento - g.vy/1000*e.estado.tamano
-		}
-		if f.reserva && esZapfDingbatsNombre(f.nombreBase) {
-			e.pintarGlifoReservaExtendida(f, g, trm, dx, dy, relleno)
-		} else if gid, ok := f.indiceDeGlifo(cara, &r.buf, g); ok {
-			if subs := r.contorno(cara, gid, upem, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
-				e.pintarGlifo(subs, relleno)
-			}
-		} else if f.reserva {
-			e.pintarGlifoReservaExtendida(f, g, trm, dx, dy, relleno)
-		}
-		paso := g.ancho
-		if f.vertical {
-			paso = g.alto
-		}
-		a := paso/1000*e.estado.tamano + e.estado.espCar
-		if g.esEspacioSimple {
-			a += e.estado.espPal
-		}
-		desplazamiento += a
+	sitio := glifoEnSuSitio{cara: cara, upem: upem, trm: trm, estrecho: s, relleno: relleno, extendida: f.reservaExtendida()}
+	if saltarFuera {
+		sitio.area = &area
 	}
+	for _, g := range glifos {
+		sitio.dx, sitio.dy = desplazamiento/s, 0
+		if f.vertical {
+			sitio.dx = -g.vx / 1000 * e.estado.tamano
+			sitio.dy = desplazamiento - g.vy/1000*e.estado.tamano
+		}
+		e.dibujarGlifo(f, g, sitio)
+		desplazamiento += e.avanceDeGlifo(f, g)
+	}
+}
+
+// reservaExtendida dice si la letra entera va por la de reserva extendida: una ZapfDingbats,
+// una Symbol o una CJK sin incrustar.
+func (f *fuentePDF) reservaExtendida() bool {
+	return f.reserva && (esZapfDingbatsNombre(f.nombreBase) || esSymbolNombre(f.nombreBase) || f.cjkSinIncrustar())
+}
+
+// glifoEnSuSitio es con qué y dónde se dibuja un glifo: la cara, la matriz del texto ya
+// estrechada y el desplazamiento.
+type glifoEnSuSitio struct {
+	cara     *sfnt.Font
+	upem     float64
+	trm      matriz
+	estrecho float64
+	dx, dy   float64
+	relleno  color.NRGBA
+	// area, si no es nil, es lo que se pinta: un glifo que cae fuera no se lee.
+	area *image.Rectangle
+	// extendida: la letra entera va por la de reserva extendida.
+	extendida bool
+}
+
+// dibujarGlifo pinta un glifo, o apunta su contorno para la letra del SVG (`capta`).
+func (e *ejecucion) dibujarGlifo(f *fuentePDF, g glifo, s glifoEnSuSitio) {
+	r := e.l.r
+	if s.extendida {
+		// Un código que Symbol o ZapfDingbats no definen no pinta nada: salía lo que diga ahí
+		// WinAnsi, una «ž» o unas comillas.
+		if f.dosBytes || !f.sinLetra(byte(g.codigo&0xFF)) {
+			e.pintarGlifoReservaExtendida(f, g, s.trm, s.dx, s.dy, s.relleno)
+		}
+	} else if gid, ok := f.indiceDeGlifoRecordado(s.cara, &r.buf, g); ok {
+		tg, dxg := conEstrechoDeGlifo(s.trm, s.dx, f.estrecharGlifo(s.cara, s.upem, &r.buf, gid, g.ancho, s.estrecho))
+		dxg += f.desplazamientoGlifo(gid) * e.estado.tamano / s.upem
+		var subs [][]punto
+		var err error
+		if s.area == nil || !r.glifoFueraDe(*s.area, r.cajaDeGlifo(s.cara, gid, s.upem), tg, dxg, s.dy, e.estado.tamano, s.upem) {
+			subs, err = r.contornoOError(s.cara, gid, s.upem, tg, dxg, s.dy, e.estado.tamano)
+		}
+		switch {
+		case len(subs) > 0:
+			e.pintarGlifo(subs, s.relleno)
+		case err != nil && !f.reserva:
+			e.pintarGlifoIlegible(f, g, s.trm, s.dx, s.dy, s.relleno)
+		}
+	} else if f.reserva && !f.sinGlifoDeReserva(g.codigo) {
+		e.pintarGlifoReservaExtendida(f, g, s.trm, s.dx, s.dy, s.relleno)
+	}
+}
+
+// avanceDeGlifo es lo que el glifo adelanta la posición en el espacio de texto
+// (§9.4.4): su anchura, o su altura en vertical, al tamaño, más Tc, y Tw en el
+// espacio de un byte.
+func (e *ejecucion) avanceDeGlifo(f *fuentePDF, g glifo) float64 {
+	paso := g.ancho
+	if f.vertical {
+		paso = g.alto
+	}
+	a := paso/1000*e.estado.tamano + e.estado.espCar
+	if g.esEspacioSimple {
+		a += e.estado.espPal
+	}
+	return a
+}
+
+// textoSoloRelleno dice si el texto solo se rellena, y sin patrón: entonces no
+// deja más rastro que lo que pinta dentro del área de recorte, y el glifo que
+// cae fuera se puede saltar sin leerlo (`glifoFueraDe`).
+func (e *ejecucion) textoSoloRelleno() bool {
+	return (e.estado.modoRender == 0 || e.estado.modoRender == 4) && e.estado.patRelleno == nil
 }
 
 // pintarGlifo aplica el modo de render del texto (§9.3.6) al contorno ya
@@ -1153,6 +1975,10 @@ func (e *ejecucion) dibujarTexto(f *fuentePDF, glifos []glifo) {
 // y se aplica al cerrar `ET`.
 func (e *ejecucion) pintarGlifo(subs [][]punto, relleno color.NRGBA) {
 	r := e.l.r
+	if r.capta != nil {
+		r.captarPoligonos(subs)
+		return
+	}
 	rellenar := func() {
 		if e.estado.patRelleno != nil {
 			r.pintarConPatron(e, subs, false, e.estado.patRelleno, e.estado.relleno, e.estado.alfaRelleno)
@@ -1164,8 +1990,7 @@ func (e *ejecucion) pintarGlifo(subs [][]punto, relleno color.NRGBA) {
 	case 1, 5:
 		r.trazar(subs, e)
 	case 2, 6:
-		rellenar()
-		r.trazar(subs, e)
+		r.rellenarYTrazar(e, subs, rellenar)
 	default:
 		rellenar()
 	}
@@ -1178,7 +2003,10 @@ func (e *ejecucion) reiniciarRecorteTexto() {
 }
 
 // acumularRecorteTexto añade los contornos de los glifos mostrados con `Tr` 4-7
-// para intersectarlos con el recorte vigente al ejecutar `ET` (§9.3.6).
+// para intersectarlos con el recorte vigente al ejecutar `ET` (§9.3.6). El
+// recorte es la unión de los glifos, como en PDFium: cada uno va orientado en
+// el mismo sentido (orientarParaUnir) y en SVG en su propio trazado del
+// clipPath, que SVG une.
 func (e *ejecucion) acumularRecorteTexto(f *fuentePDF, glifos []glifo) {
 	cara, upem := f.caraSfnt()
 	if cara == nil || upem <= 0 {
@@ -1191,32 +2019,59 @@ func (e *ejecucion) acumularRecorteTexto(f *fuentePDF, glifos []glifo) {
 	if e.l.r != nil {
 		buf = &e.l.r.buf
 	}
+	trm, s := f.estrecharGlifos(cara, upem, buf, trm)
 	desplazamiento := 0.0
 	for _, g := range glifos {
-		dx, dy := desplazamiento, 0.0
+		dx, dy := desplazamiento/s, 0.0
 		if f.vertical {
 			dx = -g.vx / 1000 * e.estado.tamano
 			dy = desplazamiento - g.vy/1000*e.estado.tamano
 		}
 		caraGlifo, upemGlifo, gid, ok := resolverContornoRecorte(f, cara, upem, buf, g)
 		if ok {
+			tg, dxg := trm, dx
+			if caraGlifo == cara {
+				tg, dxg = conEstrechoDeGlifo(trm, dx, f.estrecharGlifo(cara, upem, buf, gid, g.ancho, s))
+				dxg += f.desplazamientoGlifo(gid) * e.estado.tamano / upem
+			}
 			if e.l.r != nil {
-				e.clipTextoPts = append(e.clipTextoPts, e.l.r.contorno(caraGlifo, gid, upemGlifo, trm, dx, dy, e.estado.tamano)...)
+				e.clipTextoPts = append(e.clipTextoPts,
+					orientarParaUnir(e.l.r.contorno(caraGlifo, gid, upemGlifo, tg, dxg, dy, e.estado.tamano))...)
 			}
 			if !e.l.soloRaster {
-				escribirContornoSVG(&e.clipTextoSVG, caraGlifo, buf, gid, upemGlifo, trm, dx, dy, e.estado.tamano)
+				var d strings.Builder
+				escribirContornoSVG(&d, caraGlifo, buf, gid, upemGlifo, tg, dxg, dy, e.estado.tamano)
+				if d.Len() > 0 {
+					e.clipTextoSVG.WriteString(`<path d="` + d.String() + `"/>`)
+				}
 			}
 		}
-		paso := g.ancho
-		if f.vertical {
-			paso = g.alto
-		}
-		a := paso/1000*e.estado.tamano + e.estado.espCar
-		if g.esEspacioSimple {
-			a += e.estado.espPal
-		}
-		desplazamiento += a
+		desplazamiento += e.avanceDeGlifo(f, g)
 	}
+}
+
+// orientarParaUnir da la vuelta a los contornos de un glifo si su área con
+// signo es negativa, para que todos los glifos de un recorte de texto giren en
+// el mismo sentido y el devanado distinto de cero dé su unión. Una TrueType
+// dibuja el contorno exterior en un sentido y una CFF en el otro: juntos, donde
+// se solapaban una «B» de Times (Liberation Serif) y un «8» de Helvetica (TeX
+// Gyre Heros) los devanados se anulaban y el recorte quedaba hueco
+// (OverlappingGlyphClipping.pdf de pdf-differences). Un texto reflejado cambia
+// de sentido igual, por eso se mira ya en la página.
+func orientarParaUnir(subs [][]punto) [][]punto {
+	area := 0.0
+	for _, sub := range subs {
+		for i := range sub {
+			a, b := sub[i], sub[(i+1)%len(sub)]
+			area += float64(a.x)*float64(b.y) - float64(b.x)*float64(a.y)
+		}
+	}
+	if area < 0 {
+		for _, sub := range subs {
+			slices.Reverse(sub)
+		}
+	}
+	return subs
 }
 
 func resolverContornoRecorte(
@@ -1225,7 +2080,7 @@ func resolverContornoRecorte(
 	if gid, ok := f.indiceDeGlifo(cara, buf, g); ok {
 		return cara, upem, gid, true
 	}
-	if !f.reserva {
+	if !f.reserva || f.sinGlifoDeReserva(g.codigo) {
 		return nil, 0, 0, false
 	}
 	uni := primeraRuna(g.texto)
@@ -1303,7 +2158,7 @@ func (e *ejecucion) aplicarRecorteTexto() {
 		if dClip == "" {
 			e.l.defsEscribir(`<clipPath id="` + id + `"/>`)
 		} else {
-			e.l.defsEscribir(`<clipPath id="` + id + `"><path d="` + dClip + `"/></clipPath>`)
+			e.l.defsEscribir(`<clipPath id="` + id + `">` + dClip + `</clipPath>`)
 		}
 		e.abrirGrupo(`<g clip-path="url(#` + id + `)">`)
 	}
@@ -1315,13 +2170,54 @@ func (e *ejecucion) aplicarRecorteTexto() {
 func (r *rasterizador) contorno(
 	cara *sfnt.Font, gid sfnt.GlyphIndex, upem float64, trm matriz, dx, dy, tamano float64,
 ) [][]punto {
+	subs, _ := r.contornoOError(cara, gid, upem, trm, dx, dy, tamano)
+	return subs
+}
+
+// contornoOError es contorno con el error de leer el glifo: un glifo vacío (el
+// espacio) no lo da, uno con los datos rotos sí.
+func (r *rasterizador) contornoOError(
+	cara *sfnt.Font, gid sfnt.GlyphIndex, upem float64, trm matriz, dx, dy, tamano float64,
+) ([][]punto, error) {
 	segs, err := cara.LoadGlyph(&r.buf, gid, fixed.Int26_6(int32(upem)<<6), nil)
 	if err != nil || len(segs) == 0 {
-		return nil
+		return nil, err
 	}
 	k := tamano / upem / 64
-	local := func(x, y fixed.Int26_6) (float64, float64) {
+	return r.contornoDeSegmentos(segs, trm, func(x, y fixed.Int26_6) (float64, float64) {
 		return dx + float64(x)*k, dy - float64(y)*k
+	}), nil
+}
+
+// pintarGlifoIlegible pinta con la letra de reserva un glifo cuyos datos no se
+// pueden leer en la tipografía incrustada, en vez de dejar su hueco. En la
+// TrueType de bug1050040.pdf (pdf.js) falta un byte dentro de `glyf` y la «g»
+// no se lee: salía «Bu 1050040». PDFium pinta la letra.
+func (e *ejecucion) pintarGlifoIlegible(f *fuentePDF, g glifo, trm matriz, dx, dy float64, relleno color.NRGBA) {
+	uni := primeraRuna(g.texto)
+	if uni <= ' ' {
+		return
+	}
+	r := e.l.r
+	reserva := f.caraDeReserva()
+	if gid, err := reserva.GlyphIndex(&r.buf, uni); err == nil && gid != 0 {
+		upem := float64(reserva.UnitsPerEm())
+		if subs := r.contorno(reserva, gid, upem, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+			e.pintarGlifo(subs, relleno)
+			return
+		}
+	}
+	e.pintarGlifoReservaExtendida(f, g, trm, dx, dy, relleno)
+}
+
+// contornoDeSegmentos aplana los segmentos de un glifo; local lleva cada punto
+// del glifo (con la y hacia abajo, como los da sfnt) al espacio de texto.
+func (r *rasterizador) contornoDeSegmentos(
+	segs []sfnt.Segment, trm matriz, local func(x, y fixed.Int26_6) (float64, float64),
+) [][]punto {
+	if r.capta != nil {
+		r.captarSegmentos(segs, trm, local)
+		return [][]punto{nil} // hay contorno, y ya está apuntado
 	}
 	var subs [][]punto
 	var act []punto
@@ -1416,7 +2312,11 @@ func (f *fuentePDF) cargarCaraSfnt() {
 	// se dibuja con la de reserva y CADA GLIFO EN SU SITIO: el avance lo
 	// manda el PDF, así que la línea no se descuadra aunque la letra sea
 	// otra. Es la misma degradación que el SVG hace con `familiaSustituta`.
-	f.cara, f.reserva = caraDeReserva(f.negrita, f.italica, f.familia), true
+	// Antes, la fuente del sistema que el PDF nombra, si la hay.
+	if f.usarCaraSistema() {
+		return
+	}
+	f.cara, f.reserva = f.caraDeReserva(), true
 }
 
 func (f *fuentePDF) repararProgramaParaSfnt(programa []byte) []byte {
@@ -1427,8 +2327,7 @@ func (f *fuentePDF) repararProgramaParaSfnt(programa []byte) []byte {
 		}
 		return saneada
 	}
-	if p, inv, ok := f.reescribirCmapCompuesta(saneada, 0); ok {
-		f.inversoCompuesto = inv
+	if p, ok := f.reescribirCmapCompuesta(saneada, 0); ok {
 		return p
 	}
 	return saneada
@@ -1436,6 +2335,9 @@ func (f *fuentePDF) repararProgramaParaSfnt(programa []byte) []byte {
 
 // indiceDeGlifo resuelve qué contorno dibujar para un código del PDF.
 func (f *fuentePDF) indiceDeGlifo(cara *sfnt.Font, buf *sfnt.Buffer, g glifo) (sfnt.GlyphIndex, bool) {
+	if f.delSistema {
+		return f.indiceDeGlifoSistema(cara, buf, g)
+	}
 	if !f.reserva {
 		if f.dosBytes {
 			return f.indiceGlifoCompuesto(cara, g.codigo)
@@ -1454,7 +2356,16 @@ func (f *fuentePDF) indiceDeGlifo(cara *sfnt.Font, buf *sfnt.Buffer, g glifo) (s
 		orden = [3]rune{0xF000 + codigo, codigo}
 	}
 	if f.reserva {
+		// Lo que se dibuja lo dice la codificación, no /ToUnicode, que solo
+		// sirve para sacar el texto: issue4934.pdf lleva «AaBbCc» en WinAnsi y
+		// una /ToUnicode que lo da todo en minúsculas.
 		orden = [3]rune{uni}
+		if f.sinGlifoDeReserva(g.codigo) {
+			return 0, false
+		}
+		if r := f.runaDeCodificacion(byte(codigo)); r != 0 && !f.dosBytes {
+			orden = [3]rune{r, uni}
+		}
 	}
 	for _, r := range orden {
 		if r == 0 {
@@ -1465,6 +2376,35 @@ func (f *fuentePDF) indiceDeGlifo(cara *sfnt.Font, buf *sfnt.Buffer, g glifo) (s
 		}
 	}
 	return 0, false
+}
+
+// glifoResuelto es lo que indiceDeGlifo dio para un código de una fuente
+// simple, con la cara y el texto con que se preguntó.
+type glifoResuelto struct {
+	cara  *sfnt.Font
+	texto string
+	gid   sfnt.GlyphIndex
+	ok    bool
+}
+
+// indiceDeGlifoRecordado es indiceDeGlifo, que en una fuente simple depende
+// solo del código, de su texto y de la cara: la respuesta se guarda por código
+// y se da mientras se pregunte con la misma cara y el mismo texto. Un párrafo
+// repite pocas letras muchas veces, y con una fuente sin incrustar cada una
+// era buscar su carácter en la codificación y en la tabla `cmap` de la cara.
+func (f *fuentePDF) indiceDeGlifoRecordado(cara *sfnt.Font, buf *sfnt.Buffer, g glifo) (sfnt.GlyphIndex, bool) {
+	if f.dosBytes || g.codigo > 0xFF {
+		return f.indiceDeGlifo(cara, buf, g)
+	}
+	if f.resueltos == nil {
+		f.resueltos = new([256]glifoResuelto)
+	}
+	r := &f.resueltos[g.codigo]
+	if r.cara != cara || r.texto != g.texto {
+		gid, ok := f.indiceDeGlifo(cara, buf, g)
+		*r = glifoResuelto{cara: cara, texto: g.texto, gid: gid, ok: ok}
+	}
+	return r.gid, r.ok
 }
 
 func (f *fuentePDF) indiceGlifoCompuesto(cara *sfnt.Font, codigo uint32) (sfnt.GlyphIndex, bool) {
@@ -1536,42 +2476,192 @@ func primeraRuna(s string) rune {
 	return 0
 }
 
-// Las cuatro caras de reserva se parsean una vez por proceso: son las Go Fonts,
-// que ya vienen con `x/image` y no añaden dependencia ninguna.
-var (
-	unaVezReserva sync.Once
-	reservaNormal *sfnt.Font
-	reservaBold   *sfnt.Font
-	reservaItal   *sfnt.Font
-	reservaBoldIt *sfnt.Font
-	reservaMono   *sfnt.Font
-)
-
-func caraDeReserva(negrita, italica bool, familia string) *sfnt.Font {
-	unaVezReserva.Do(func() {
-		reservaNormal, _ = sfnt.Parse(goregular.TTF)
-		reservaBold, _ = sfnt.Parse(gobold.TTF)
-		reservaItal, _ = sfnt.Parse(goitalic.TTF)
-		reservaBoldIt, _ = sfnt.Parse(gobolditalic.TTF)
-		reservaMono, _ = sfnt.Parse(gomono.TTF)
-	})
+// caraDeReserva es la letra con la que se pinta una fuente que no se puede usar
+// (no incrustada, o con un programa ilegible). Son TeX Gyre Heros, Liberation
+// Serif y TeX Gyre Cursor (`pdffuente`), con las métricas de Helvetica, de Times y
+// de Courier: lo que ponen Poppler con fontconfig y Foxit con las suyas. Antes eran
+// las Go Fonts, de otro dibujo y otra anchura: un PDF en Times-Roman sin
+// incrustar salía entero en palo seco, y uno en Courier con la Go Mono, de remate
+// grueso, donde PDFium, Foxit y Acrobat ponen una Courier de trazo fino. El palo
+// seco fue la Liberation Sans hasta 2026-12-21, que es una Arial: la «1» de 535
+// puntos de zineTest.pdf (pdfcpu) salía con pie, y PDFium pinta Helvetica, Arial y
+// las demás sin incrustar con su Helvetica, sin pie y de mayúsculas más altas. La
+// que se llama Liberation Sans sigue saliendo con ella, que es la que se pide: la
+// nombran los formularios de LibreOffice y lo que el lector redibuja con letras
+// que WinAnsi no tiene (letraParaRedibujar).
+func (f *fuentePDF) caraDeReserva() *sfnt.Font {
 	switch {
-	case strings.Contains(familia, "mono"):
-		return reservaMono
-	case negrita && italica:
-		return reservaBoldIt
-	case negrita:
-		return reservaBold
-	case italica:
-		return reservaItal
+	case f.familia == familiaCSSMono:
+		return pdffuente.Mono(f.negrita, f.italica)
+	case f.familia == familiaCSSSerif:
+		return pdffuente.Serif(f.negrita, f.italica).SFNT()
+	case esLiberationSans(f.nombreBase):
+		return pdffuente.Pila(f.negrita, f.italica)[1].SFNT()
 	}
-	return reservaNormal
+	return pdffuente.Sans(f.negrita, f.italica)
 }
 
-// pintarGlifoReservaExtendida cubre en la salida PNG los caracteres que Go Font
-// no trae (griego de Symbol, cirílico, operadores matemáticos y ZapfDingbats),
-// apoyándose primero en Liberation Sans (`pdffuente.Pila`) y después en trazos
-// geométricos para los símbolos de Dingbats.
+// esLiberationSans dice si el nombre es el de la Liberation Sans, en cualquier
+// estilo y con o sin etiqueta de subconjunto.
+func esLiberationSans(nombreBase string) bool {
+	if esSubconjunto(nombreBase) {
+		nombreBase = nombreBase[7:]
+	}
+	return strings.HasPrefix(claveNombreFuente(nombreBase), "liberationsans")
+}
+
+// Topes del estrechamiento de una cara de reserva (escalaReserva). Por encima
+// de umbralEstrechar la diferencia no se ve; por debajo de minimoEstrechar las
+// anchuras del PDF no son las de ninguna letra y estrechar más ya no ayuda.
+const (
+	umbralEstrechar = 0.95
+	minimoEstrechar = 0.5
+)
+
+// estrecharGlifos da la matriz con la que dibujar cada glifo y la escala
+// horizontal que aplica: el desplazamiento del glifo se divide por ella para
+// que el estrechamiento no mueva su origen, solo su dibujo.
+func (f *fuentePDF) estrecharGlifos(cara *sfnt.Font, upem float64, buf *sfnt.Buffer, trm matriz) (matriz, float64) {
+	s := f.escalaReserva(cara, upem, buf)
+	if s == 1 {
+		return trm, 1
+	}
+	return matriz{s, 0, 0, 1, 0, 0}.por(trm), s
+}
+
+// escalaReserva es cuánto se estrecha la letra de reserva para que quepa en las
+// anchuras del PDF. Una Arial Narrow sin incrustar se pintaba con la Liberation
+// Sans, que es la Arial ancha: cada glifo en su sitio, pero montado sobre el
+// siguiente (bug1671312_ArialNarrow.pdf de pdf.js). PDFium y Acrobat pintan
+// letras estrechas. Se compara, letra a letra, la anchura del PDF con el avance
+// de la cara, y la mediana dice cuánto: una sola anchura rara no la mueve.
+// Solo se estrecha, nunca se ensancha: una letra más estrecha que su hueco no
+// tapa a nadie.
+func (f *fuentePDF) escalaReserva(cara *sfnt.Font, upem float64, buf *sfnt.Buffer) float64 {
+	if f.estrecharLista {
+		return f.estrechar
+	}
+	f.estrecharLista, f.estrechar = true, 1
+	if !f.estrechable() {
+		return 1
+	}
+	f.ajustarGlifos = !f.delSistema && !esEstandarOAlias(f.nombreBase)
+	var razones []float64
+	for c, w := range f.anchos {
+		if c > 0xFF || w <= 0 {
+			continue
+		}
+		r := f.runaDeCodificacion(byte(c))
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			continue
+		}
+		gid, err := cara.GlyphIndex(buf, r)
+		if err != nil || gid == 0 {
+			continue
+		}
+		avance, err := cara.GlyphAdvance(buf, gid, fixed.Int26_6(int32(upem)<<6), font.HintingNone)
+		if err != nil || avance <= 0 {
+			continue
+		}
+		razones = append(razones, w/1000/(float64(avance)/64/upem))
+	}
+	if len(razones) < 5 {
+		return 1
+	}
+	slices.Sort(razones)
+	if m := razones[len(razones)/2]; m < umbralEstrechar {
+		f.estrechar = max(m, minimoEstrechar)
+	}
+	return f.estrechar
+}
+
+// estrechable dice si la cara de reserva se puede estrechar a las anchuras del
+// PDF: no en CID, ni en vertical, ni en una simbólica o la ZapfDingbats, cuyos
+// dibujos no son los de las letras que la reserva pone en su lugar.
+func (f *fuentePDF) estrechable() bool {
+	return f.reserva && !f.dosBytes && !f.vertical && !f.simbolica && !esZapfDingbatsNombre(f.nombreBase) && !esSymbolNombre(f.nombreBase)
+}
+
+// minimoEstrecharGlifo es lo más que se estrecha una letra suelta: lo que
+// PDFium, con su sustituta multiple master, deja a una «W» de Helvetica. Y
+// maximoEnsancharGlifo, lo más que se ensancha una que no llena su hueco: en
+// PDFium la «n», la «e», la «A» y el guion paran entre 1,4 y 1,6 veces su
+// anchura, la «t» sigue hasta 2,3 y la «i», la «l» y la «j» no crecen, porque
+// el multiple master no estira el asta, solo las panzas y los travesaños. Por
+// eso no se ensancha una letra de menos de anchoMinimoEnsanchar.
+const (
+	minimoEstrecharGlifo = 0.4
+	maximoEnsancharGlifo = 1.6
+	anchoMinimoEnsanchar = 250
+)
+
+// estrecharGlifo es cuánto más se estrecha una letra de la cara de reserva que,
+// ya estrechada la fuente entera con s (escalaReserva), sigue sin caber en su
+// anchura del PDF. La mediana no ve una fuente de pocas letras, ni la letra que
+// en el original es más estrecha que el resto: en pattern_text_non_embedded_font.pdf
+// de pdf.js la «W» mide 400 y la de reserva 944, y cada una se montaba sobre la
+// siguiente. Es lo que hacen Acrobat, Foxit y PDFium con su sustituta multiple
+// master y pdf.js con la que pone: la letra se ajusta a su hueco. Y en el otro
+// sentido, la que no lo llena se ensancha, con su tope: con una LucidaSans-Demi
+// sin incrustar (issue9291.pdf), cuyo guion mide 639, el de la Liberation Sans
+// se quedaba pegado a la letra de delante. Solo cuando la fuente no es una de las estándar ni la
+// del sistema con su nombre, que es cuando PDFium usa esa sustituta: con
+// «Helvetica,Bold» pinta su Helvetica tal cual, y en bug1671312_reduced.pdf,
+// cuyos /Widths retocados en Acrobat dan 326 a la «s», la «s» es la de siempre.
+func (f *fuentePDF) estrecharGlifo(cara *sfnt.Font, upem float64, buf *sfnt.Buffer, gid sfnt.GlyphIndex, ancho, s float64) float64 {
+	if !f.ajustarGlifos || ancho <= 0 || s <= 0 {
+		return 1
+	}
+	avance, err := cara.GlyphAdvance(buf, gid, fixed.Int26_6(int32(upem)<<6), font.HintingNone)
+	if err != nil || avance <= 0 {
+		return 1
+	}
+	natural := float64(avance) / 64 / upem * 1000 * s
+	switch {
+	case ancho < natural*umbralEstrechar:
+		return min(1, max(ancho/natural, minimoEstrecharGlifo/s))
+	case ancho > natural/umbralEstrechar && natural >= anchoMinimoEnsanchar:
+		return min(ancho/natural, maximoEnsancharGlifo)
+	}
+	return 1
+}
+
+// desplazamientoGlifo es lo que se mueve en horizontal el contorno del glifo
+// gid, en unidades de la tipografía, para que quede donde lo pone `hmtx` de la
+// TrueType incrustada (desplazamientosLSB); 0 si se pinta con la de reserva,
+// que no es la de esa tabla.
+func (f *fuentePDF) desplazamientoGlifo(gid sfnt.GlyphIndex) float64 {
+	if f.reserva || f.desplLSB == nil {
+		return 0
+	}
+	return float64(f.desplLSB[uint16(gid)])
+}
+
+// conEstrechoDeGlifo devuelve la matriz y el desplazamiento con los que dibujar
+// un glifo que estrecharGlifo estrecha sg: como en estrecharGlifos, el
+// desplazamiento se divide para que el origen no se mueva.
+func conEstrechoDeGlifo(trm matriz, dx, sg float64) (matriz, float64) {
+	if sg == 1 {
+		return trm, dx
+	}
+	return matriz{sg, 0, 0, 1, 0, 0}.por(trm), dx / sg
+}
+
+// sinGlifoDeReserva dice si la sustituta de una fuente sin incrustar no debe
+// pintar nada en el código: su codificación no le da carácter (sinLetra). El
+// 0x95 de una Helvetica sin /Encoding es la estándar, que no lo define, y ni
+// PDFium ni Poppler pintan ahí la viñeta de WinAnsi ni lo que diga /ToUnicode.
+// Las simbólicas y las del sistema se quedan como estaban: una Wingdings sin
+// /Encoding se lee por código, no por la estándar.
+func (f *fuentePDF) sinGlifoDeReserva(codigo uint32) bool {
+	return f.reserva && !f.delSistema && !f.dosBytes && !f.simbolica && f.sinLetra(byte(codigo&0xFF))
+}
+
+// pintarGlifoReservaExtendida cubre en la salida PNG los caracteres que la letra
+// de reserva no trae (griego de Symbol, cirílico, operadores matemáticos y ZapfDingbats),
+// apoyándose primero en Liberation Sans (`pdffuente.Pila`), después en las letras
+// CJK del sistema (pdffuentescjk.go) y por último en trazos geométricos para los
+// símbolos de Dingbats.
 func (e *ejecucion) pintarGlifoReservaExtendida(
 	f *fuentePDF, g glifo, trm matriz, dx, dy float64, relleno color.NRGBA,
 ) {
@@ -1580,11 +2670,20 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 		return
 	}
 	r := e.l.r
-	if esZapfDingbatsNombre(f.nombreBase) {
-		if subs := r.contornoDingbatReserva(uni, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+	if codigo, ok := f.codigoDeSymbol(g); ok && esSymbolNombre(f.nombreBase) {
+		if subs := r.contornoSymbol(codigo, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
 			e.pintarGlifo(subs, relleno)
 			return
 		}
+	}
+	if esZapfDingbatsNombre(f.nombreBase) {
+		if subs := r.contornoDingbat(uni, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+			e.pintarGlifo(subs, relleno)
+			return
+		}
+	}
+	if f.cjkSinIncrustar() && e.pintarGlifoCJK(f, f.coleccion, uni, g.ancho, trm, dx, dy, relleno) {
+		return
 	}
 	pila := pdffuente.Pila(f.negrita, f.italica)
 	for _, p := range slices.Backward(pila) {
@@ -1599,14 +2698,112 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 			}
 		}
 	}
+	if esRunaCJK(uni) && e.pintarGlifoCJK(f, coleccionParaCJK(f, uni), uni, 0, trm, dx, dy, relleno) {
+		return
+	}
 	if subs := r.contornoDingbatReserva(uni, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
 		e.pintarGlifo(subs, relleno)
+		return
 	}
+	if cara, gid := caraSistemaConRuna(uni); cara != nil {
+		r.deSistema = true
+		if subs := r.contorno(cara, gid, float64(cara.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+			e.pintarGlifo(subs, relleno)
+		}
+	}
+}
+
+// cjkSinIncrustar dice si es una compuesta de una colección de Adobe
+// (japonesa, china o coreana) sin programa ni letra del sistema de su nombre.
+// PDFium la pinta entera con la letra CJK del sistema, también el ASCII y
+// los signos de ancho completo: «（一）» y «……» de XiaoBiaoSong.pdf salían
+// con la Liberation, estrechos, y «11Ab» encogido a medio cuadratín.
+func (f *fuentePDF) cjkSinIncrustar() bool {
+	return f.reserva && !f.delSistema && f.dosBytes && f.coleccion != ""
+}
+
+// pintarGlifoCJK pinta el carácter con la primera letra CJK del sistema de la
+// colección que lo tenga, con su forma vertical si la fuente escribe en
+// vertical, y dice si lo ha pintado. Con `ancho` (la anchura del PDF), el
+// carácter horizontal que es más estrecho que ella va en medio de su hueco,
+// como en PDFium: la «U» de medio cuadratín que STSong-Light pone en un CID
+// de uno entero (perf_text_cjk_nonembedded.pdf) o el «Hello Tika» de
+// PDFBOX-6249-cns1-nonembedded-latin.pdf, con /DW 1000, salían pegados a la
+// izquierda de su hueco.
+func (e *ejecucion) pintarGlifoCJK(
+	f *fuentePDF, coleccion string, uni rune, ancho float64, trm matriz, dx, dy float64, relleno color.NRGBA,
+) bool {
+	r := e.l.r
+	for _, letra := range carasCJK(coleccion) {
+		caraExt := letra.cara
+		gid, err := caraExt.GlyphIndex(&r.buf, uni)
+		if err != nil || gid == 0 {
+			continue
+		}
+		if v, ok := letra.verticales[gid]; ok && f.vertical && int(v) < caraExt.NumGlyphs() {
+			gid = v
+		}
+		r.deSistema = true
+		upem := float64(caraExt.UnitsPerEm())
+		if subs := r.contorno(caraExt, gid, upem, trm, dx+e.centradoCJK(caraExt, gid, upem, ancho, f.vertical), dy, e.estado.tamano); len(subs) > 0 {
+			e.pintarGlifo(subs, relleno)
+			return true
+		}
+	}
+	return false
+}
+
+// centradoCJK es cuánto se corre un glifo horizontal más estrecho que su
+// anchura del PDF para quedar en medio de su hueco.
+func (e *ejecucion) centradoCJK(cara *sfnt.Font, gid sfnt.GlyphIndex, upem, ancho float64, vertical bool) float64 {
+	if vertical || ancho <= 0 {
+		return 0
+	}
+	avance, err := cara.GlyphAdvance(&e.l.r.buf, gid, fixed.Int26_6(int32(upem)<<6), font.HintingNone)
+	if err != nil || avance <= 0 {
+		return 0
+	}
+	if natural := float64(avance) / 64 / upem * 1000; natural < ancho {
+		return (ancho - natural) / 2 / 1000 * e.estado.tamano
+	}
+	return 0
 }
 
 func esZapfDingbatsNombre(nombre string) bool {
 	n := strings.ToLower(nombre)
 	return strings.Contains(n, "zapf") || strings.Contains(n, "dingbat")
+}
+
+// contornoDingbat es un símbolo de ZapfDingbats sin incrustar: dibujado a mano
+// si se parece más a PDFium, si no el de DejaVu en su caja, y si no lo tiene
+// ninguno, una forma genérica.
+func (r *rasterizador) contornoDingbat(uni rune, trm matriz, dx, dy, tamano float64) [][]punto {
+	if subs := r.contornoDingbatAjustado(uni, trm, dx, dy, tamano); len(subs) > 0 {
+		return subs
+	}
+	if subs := r.contornoDingbatDejaVu(uni, trm, dx, dy, tamano); len(subs) > 0 {
+		return subs
+	}
+	return r.contornoDingbatReserva(uni, trm, dx, dy, tamano)
+}
+
+// contornoDingbatAjustado son los símbolos dibujados a mano sobre el pintado de
+// PDFium, que se le parecen más que los de DejaVu: los palos de la baraja y el
+// ✔ de las casillas de Acrobat. Medido con los 201 códigos a 500 pt, los palos
+// coinciden con PDFium en 0,93 a 0,96 de los píxeles y con DejaVu en 0,58 a
+// 0,86; ✔, en 0,72 y 0,63. El resto de lo dibujado a mano (✓, ✗, ✘, ■, ▲, las
+// flechas, las estrellas y los discos genéricos) pierde frente a DejaVu, a
+// veces por mucho (◗ de 0 a 0,99, ✘ de 0,42 a 0,94), o gana por dibujar otro
+// símbolo: una estrella de cinco puntas donde va el asterisco de ocho brazos ✳.
+func (r *rasterizador) contornoDingbatAjustado(uni rune, trm matriz, dx, dy, tamano float64) [][]punto {
+	switch uni {
+	case '✔', '♠', '♥', '♦', '♣':
+		forma, _ := dingbatFijo(uni, func(u, v float64) punto {
+			return r.punto(trm, dx+u*tamano, dy+v*tamano)
+		})
+		return forma
+	}
+	return nil
 }
 
 func (r *rasterizador) contornoDingbatReserva(uni rune, trm matriz, dx, dy, tamano float64) [][]punto {
@@ -1630,12 +2827,30 @@ func (r *rasterizador) contornoDingbatReserva(uni rune, trm matriz, dx, dy, tama
 
 func dingbatFijo(uni rune, pt func(u, v float64) punto) ([][]punto, bool) {
 	switch uni {
-	case '✓', '✔':
+	case '✓':
 		return [][]punto{{pt(0.08, 0.35), pt(0.28, 0.12), pt(0.76, 0.68), pt(0.68, 0.75), pt(0.28, 0.28), pt(0.15, 0.43)}}, true
-	case '✗', '✘', 0x2715, 0x2716:
+	case '✔':
+		// El de las casillas de Acrobat, `/ZaDb (4) Tj`, que nadie incrusta: el
+		// gancho de la izquierda grueso y redondeado, y el trazo largo más ancho
+		// abajo que en la punta, dentro de la caja de a20 en el AFM de
+		// ZapfDingbats (35 −14 811 705).
+		return [][]punto{{
+			pt(0.27, -0.014), pt(0.33, 0), pt(0.40, 0.06), pt(0.80, 0.585), pt(0.811, 0.62),
+			pt(0.811, 0.685), pt(0.795, 0.705), pt(0.765, 0.70), pt(0.735, 0.68), pt(0.31, 0.215),
+			pt(0.28, 0.21), pt(0.265, 0.24), pt(0.24, 0.37), pt(0.22, 0.40), pt(0.185, 0.415),
+			pt(0.14, 0.41), pt(0.09, 0.385), pt(0.045, 0.33), pt(0.035, 0.28), pt(0.045, 0.10),
+			pt(0.08, 0.045), pt(0.14, 0.01), pt(0.20, -0.01),
+		}}, true
+	case '✗', 0x2715:
 		return [][]punto{
 			{pt(0.12, 0.16), pt(0.20, 0.10), pt(0.72, 0.66), pt(0.64, 0.72)},
 			{pt(0.64, 0.10), pt(0.72, 0.16), pt(0.20, 0.72), pt(0.12, 0.66)},
+		}, true
+	case '✘', 0x2716:
+		// El aspa gruesa de las casillas «Cross» (`(8) Tj`), con trazos del doble.
+		return [][]punto{
+			{pt(0.08, 0.10), pt(0.20, 0.0), pt(0.74, 0.62), pt(0.62, 0.72)},
+			{pt(0.62, 0.0), pt(0.74, 0.10), pt(0.20, 0.72), pt(0.08, 0.62)},
 		}, true
 	case '■', 0x274F, 0x2750, 0x2751, 0x2752:
 		return [][]punto{{pt(0.10, 0.08), pt(0.70, 0.08), pt(0.70, 0.68), pt(0.10, 0.68)}}, true
@@ -1643,25 +2858,12 @@ func dingbatFijo(uni rune, pt func(u, v float64) punto) ([][]punto, bool) {
 		return [][]punto{{pt(0.08, 0.08), pt(0.72, 0.08), pt(0.40, 0.70)}}, true
 	case '▼':
 		return [][]punto{{pt(0.08, 0.70), pt(0.72, 0.70), pt(0.40, 0.08)}}, true
-	case '◆', '❖', '♦':
+	case '◆', '❖':
 		return [][]punto{{pt(0.40, 0.06), pt(0.72, 0.38), pt(0.40, 0.70), pt(0.08, 0.38)}}, true
-	case '♠':
-		return [][]punto{
-			{pt(0.40, 0.74), pt(0.10, 0.38), pt(0.16, 0.22), pt(0.34, 0.24), pt(0.40, 0.34), pt(0.46, 0.24), pt(0.64, 0.22), pt(0.70, 0.38)},
-			{pt(0.35, 0.28), pt(0.45, 0.28), pt(0.52, 0.06), pt(0.28, 0.06)},
-		}, true
-	case '♥', 0x2764, 0x2765:
-		return [][]punto{{
-			pt(0.40, 0.06), pt(0.10, 0.42), pt(0.10, 0.58), pt(0.24, 0.70),
-			pt(0.40, 0.56), pt(0.56, 0.70), pt(0.70, 0.58), pt(0.70, 0.42),
-		}}, true
-	case '♣':
-		return [][]punto{
-			discoCentroDingbat(pt, 0.40, 0.54, 0.16),
-			discoCentroDingbat(pt, 0.24, 0.34, 0.16),
-			discoCentroDingbat(pt, 0.56, 0.34, 0.16),
-			{pt(0.35, 0.30), pt(0.45, 0.30), pt(0.52, 0.06), pt(0.28, 0.06)},
-		}, true
+	case '♠', '♥', '♦', '♣':
+		return paloDingbat(uni, pt), true
+	case 0x2764, 0x2765:
+		return paloDingbat('♥', pt), true
 	case '→', '➔', 0x2799, 0x279C, 0x279D, 0x279E, 0x279F, 0x27A0, 0x27A1:
 		return [][]punto{{
 			pt(0.06, 0.32), pt(0.48, 0.32), pt(0.48, 0.16), pt(0.76, 0.38),
@@ -1688,10 +2890,146 @@ func dingbatFijo(uni rune, pt func(u, v float64) punto) ([][]punto, bool) {
 	}
 }
 
+// Los palos de la baraja de ZapfDingbats (a109 a a112), con curvas y en la caja
+// (u0, v0, u1, v1, en em) que ocupan en la de PDFium, medida sobre su pintado de
+// issue15716.pdf de pdf.js: el diamante es alto y estrecho, no un rombo ancho, y
+// el corazón y la pica tienen lóbulos redondos.
+var cajasPalos = map[rune][4]float64{
+	'♠': {0.055, 0.004, 0.565, 0.743},
+	'♥': {0.036, 0, 0.661, 0.708},
+	'♦': {0.060, -0.010, 0.529, 0.740},
+	'♣': {0.087, 0.004, 0.692, 0.701},
+}
+
+// Contornos de los palos en la caja unidad: el primer par es el punto de partida
+// y cada trío siguiente, una cúbica; los tramos con los controles en sus extremos
+// son rectas. Están ajustados píxel a píxel a la referencia de PDFium. Las piezas
+// del trébol se solapan y giran todas en el mismo sentido, que con la regla del
+// número de vueltas no deja huecos donde se cruzan.
+var contornosPalos = map[rune][][2]float64{
+	'♥': {
+		{0.5, 0},
+		{0.49, 0.17},
+		{0.087, 0.504},
+		{0, 0.735},
+		{-0.001, 0.888},
+		{0.092, 0.979},
+		{0.269, 1},
+		{0.386, 0.944},
+		{0.453, 0.918},
+		{0.5, 0.774},
+		{0.547, 0.918},
+		{0.614, 0.944},
+		{0.731, 1},
+		{0.908, 0.979},
+		{1.001, 0.888},
+		{1, 0.735},
+		{0.913, 0.504},
+		{0.51, 0.17},
+		{0.5, 0},
+	},
+	'♠': {
+		{0.5, 1},
+		{0.44, 0.9},
+		{0.341, 0.604},
+		{0, 0.52},
+		{-0.009, 0.256},
+		{0.174, 0.263},
+		{0.27, 0.268},
+		{0.331, 0.258},
+		{0.5, 0.417},
+		{0.454, 0.444},
+		{0.473, 0.173},
+		{0.359, 0.099},
+		{0.321, 0},
+		{0.321, 0},
+		{0.679, 0},
+		{0.679, 0},
+		{0.641, 0.099},
+		{0.527, 0.173},
+		{0.546, 0.444},
+		{0.5, 0.417},
+		{0.669, 0.258},
+		{0.73, 0.268},
+		{0.826, 0.263},
+		{1.009, 0.256},
+		{1, 0.52},
+		{0.659, 0.604},
+		{0.56, 0.9},
+		{0.5, 1},
+	},
+	'♦': {
+		{0.5, 1},
+		{0.408, 0.765},
+		{0.217, 0.588},
+		{0, 0.5},
+		{0.214, 0.414},
+		{0.409, 0.233},
+		{0.5, 0},
+		{0.591, 0.233},
+		{0.786, 0.414},
+		{1, 0.5},
+		{0.783, 0.588},
+		{0.592, 0.765},
+		{0.5, 1},
+	},
+	// El tallo del trébol; las tres hojas son discos unidos por una barra.
+	'♣': {
+		{0.5, 0.866},
+		{0.5, 0.866},
+		{0.481, 0.866},
+		{0.481, 0.866},
+		{0.482, 0.276},
+		{0.44, 0.131},
+		{0.335, 0},
+		{0.335, 0},
+		{0.5, 0},
+		{0.5, 0},
+		{0.5, 0},
+		{0.665, 0},
+		{0.665, 0},
+		{0.56, 0.131},
+		{0.518, 0.276},
+		{0.519, 0.866},
+		{0.519, 0.866},
+		{0.5, 0.866},
+		{0.5, 0.866},
+	},
+}
+
+// Las hojas del trébol: centro (u, v) y radio, en anchos de la caja; la barra
+// que las une va de la hoja izquierda a la derecha entre dos alturas.
+var (
+	hojasTrebol = [3][3]float64{{0.5, 0.8, 0.216}, {0.228, 0.473, 0.218}, {0.772, 0.473, 0.218}}
+	barraTrebol = [2]float64{0.451, 0.495}
+)
+
+func paloDingbat(uni rune, pt func(u, v float64) punto) [][]punto {
+	c := cajasPalos[uni]
+	ancho, alto := c[2]-c[0], c[3]-c[1]
+	en := func(p [2]float64) punto { return pt(c[0]+p[0]*ancho, c[1]+p[1]*alto) }
+	ctl := contornosPalos[uni]
+	contorno := []punto{en(ctl[0])}
+	for i := 1; i+2 < len(ctl); i += 3 {
+		contorno = append(contorno, aplanarCubica(contorno[len(contorno)-1], en(ctl[i]), en(ctl[i+1]), en(ctl[i+2]))...)
+	}
+	subs := [][]punto{contorno}
+	if uni == '♣' {
+		for _, h := range hojasTrebol {
+			subs = append(subs, discoCentroDingbat(pt, c[0]+h[0]*ancho, c[1]+h[1]*alto, h[2]*ancho))
+		}
+		izq, der := hojasTrebol[1][0], hojasTrebol[2][0]
+		b0, b1 := barraTrebol[0], barraTrebol[1]
+		subs = append(subs, []punto{en([2]float64{izq, b0}), en([2]float64{der, b0}), en([2]float64{der, b1}), en([2]float64{izq, b1})})
+	}
+	return subs
+}
+
 func discoCentroDingbat(pt func(u, v float64) punto, cx, cy, rad float64) []punto {
-	poly := make([]punto, 0, 12)
-	for i := range 12 {
-		a := float64(i) * math.Pi / 6
+	const lados = 32
+	poly := make([]punto, 0, lados)
+	for i := range lados {
+		a := float64(i) * 2 * math.Pi / lados
 		poly = append(poly, pt(cx+rad*math.Cos(a), cy+rad*math.Sin(a)))
 	}
 	return poly
@@ -1731,16 +3069,33 @@ func estrellaDingbat(pt func(u, v float64) punto) []punto {
 
 // imagen coloca un mapa de bits en el cuadrado unidad transformado por `m`, que
 // es donde la especificación pone las imágenes de PDF.
-func (r *rasterizador) imagen(img image.Image, m matriz, rc *recorteRaster, alfa float64) {
+// ampliacionNitida es a partir de cuánto se deja de suavizar una imagen que se
+// amplía: más de ×3 en cualquiera de los dos ejes, como Poppler (medido con su
+// binario: a ×3 suaviza, a ×3,5 ya no). Un código QR o de barras guardado a un
+// píxel por módulo tiene que verse con sus bordes, no como un degradado, y lo
+// mismo un logotipo diminuto. Con /Interpolate true se suaviza siempre.
+const ampliacionNitida = 3
+
+func (r *rasterizador) imagen(img image.Image, m matriz, rc *recorteRaster, alfa float64, suavizar bool) {
 	b := img.Bounds()
 	if b.Empty() {
 		return
 	}
 	esc := r.escala
+	if r.enGlifoType3 == 0 {
+		m = alPixelEntero(m, esc)
+	}
+	m = alMenosUnPixel(m, esc)
 	a0 := m[0] / float64(b.Dx()) * esc
 	a1 := m[2] / float64(b.Dy()) * esc
 	a3 := m[1] / float64(b.Dx()) * esc
 	a4 := m[3] / float64(b.Dy()) * esc
+	if red := r.reducidaParaPintar(img, math.Hypot(a0, a3), math.Hypot(a1, a4)); red != img {
+		img = red
+		b = img.Bounds()
+		a0, a1 = m[0]/float64(b.Dx())*esc, m[2]/float64(b.Dy())*esc
+		a3, a4 = m[1]/float64(b.Dx())*esc, m[3]/float64(b.Dy())*esc
+	}
 	aff := f64.Aff3{
 		a0, a1, m[4]*esc - a0*float64(b.Min.X) - a1*float64(b.Min.Y),
 		a3, a4, m[5]*esc - a3*float64(b.Min.X) - a4*float64(b.Min.Y),
@@ -1757,6 +3112,7 @@ func (r *rasterizador) imagen(img image.Image, m matriz, rc *recorteRaster, alfa
 		}
 		destino = sub
 	}
+	r.ensuciar(destino.Bounds())
 	opciones := &draw.Options{}
 	if rc != nil && rc.mask != nil {
 		opciones.DstMask = rc.mask
@@ -1764,10 +3120,112 @@ func (r *rasterizador) imagen(img image.Image, m matriz, rc *recorteRaster, alfa
 	if alfa < 1 {
 		opciones.SrcMask = image.NewUniform(color.Alpha{A: uint8(acotar01(alfa) * 255)})
 	}
-	// CatmullRom y no BiLinear: un escaneo de 300 ppp reducido a pantalla con
-	// interpolación lineal muestrea de menos y saca muaré en las tramas del papel,
-	// que es exactamente lo que un visor de documentos no puede hacer.
+	if !suavizar && max(math.Hypot(a0, a3), math.Hypot(a1, a4)) > ampliacionNitida {
+		img, b = paraXImage(img, aff, destino.Bounds())
+		draw.NearestNeighbor.Transform(destino, aff, img, b, draw.Over, opciones)
+		return
+	}
+	// Al ampliar en los dos ejes no hay muaré que evitar, y CatmullRom se pasa de
+	// los colores de la imagen junto a cada cambio y en los bordes: los 2 × 2
+	// píxeles con /Interpolate de xnview-colorspace.pdf (de las pruebas de
+	// LibreOffice), estirados a toda la página, salían con 220 donde la imagen
+	// dice 195. PDFium amplía en bilineal, plano hasta el centro de los píxeles del
+	// borde, y BiLinear hace lo mismo.
+	if min(math.Hypot(a0, a3), math.Hypot(a1, a4)) > 1 {
+		img, b = paraXImage(img, aff, destino.Bounds())
+		draw.BiLinear.Transform(destino, aff, img, b, draw.Over, opciones)
+		return
+	}
+	// Al reducir, CatmullRom y no BiLinear: un escaneo de 300 ppp reducido a
+	// pantalla con interpolación lineal muestrea de menos y saca muaré en las
+	// tramas del papel, que es exactamente lo que un visor de documentos no puede
+	// hacer. Recta, en dos pasadas: los mismos bytes, cuatro veces más deprisa.
+	if d, ok := destino.(*image.RGBA); ok && (catmullRomAlineado(d, aff, img, b, opciones) ||
+		catmullRomGirado(d, aff, img, b, opciones, &r.giradas)) {
+		return
+	}
+	img, b = paraXImage(img, aff, destino.Bounds())
 	draw.CatmullRom.Transform(destino, aff, img, b, draw.Over, opciones)
+}
+
+// alMenosUnPixel ensancha una imagen que en la página queda más fina que un
+// píxel, sin moverla de su centro. Muestreada en el centro de cada píxel, una
+// imagen de medio píxel de alto no toca ninguno y desaparece; Acrobat y Poppler
+// la pintan con uno, que es como se ve una raya hecha con una máscara de 1 × 1
+// estirada (issue4436r.pdf de pdf.js) o un filete exportado como imagen.
+func alMenosUnPixel(m matriz, esc float64) matriz {
+	for range 2 {
+		det := math.Abs(m[0]*m[3]-m[1]*m[2]) * esc * esc
+		ancho, alto := math.Hypot(m[0], m[1])*esc, math.Hypot(m[2], m[3])*esc
+		if det == 0 || ancho == 0 || alto == 0 || math.IsNaN(det) {
+			return m
+		}
+		// El grosor a lo alto es el área entre el ancho, y al revés.
+		switch {
+		case det/ancho < 1:
+			f := ancho / det
+			m[4] -= m[2] * (f - 1) / 2
+			m[5] -= m[3] * (f - 1) / 2
+			m[2], m[3] = m[2]*f, m[3]*f
+		case det/alto < 1:
+			f := alto / det
+			m[4] -= m[0] * (f - 1) / 2
+			m[5] -= m[1] * (f - 1) / 2
+			m[0], m[1] = m[0]*f, m[1]*f
+		default:
+			return m
+		}
+	}
+	return m
+}
+
+// alPixelEntero estira una imagen derecha (o girada un cuarto de vuelta) hasta
+// los píxeles que toca: el borde que cae a media columna la pinta entera. Es lo
+// que hacen PDFium y Poppler (medido con sus binarios: la imagen de 10,2 a 20,5
+// pinta de la columna 10 a la 20, once), y muestreando en el centro de cada
+// píxel salían diez, con un hueco de un píxel al lado de lo que la rodea. Una
+// imagen torcida se deja como está, y también la que dibuja un glifo Type 3:
+// PDFium coloca esas como glifos, y estiradas las letras de mapa de bits de
+// perf_text_type3_bitmap.pdf se pegaban unas a otras.
+//
+// Los bordes pasan por float32 antes del techo, como los puntos de un camino
+// (r.punto) y como en PDFium: una imagen a toda página con `206.6600037 0 0
+// 172.0200043 0 0 cm` en una página de 206,66 pt llega a 310,0000056 px, y sin
+// eso tenía 311 columnas en un mapa de 310 (JBIG2Image.pdf de PDFBox).
+func alPixelEntero(m matriz, esc float64) matriz {
+	const casi = 1e-9
+	const holgura = 1e-6
+	// exterior estira el tramo [o, o+l) a los píxeles que toca y devuelve el
+	// nuevo origen y largo, en puntos y con el signo de l.
+	exterior := func(o, l float64) (float64, float64) {
+		a, z := float64(float32(o*esc)), float64(float32((o+l)*esc))
+		if a > z {
+			a, z = z, a
+		}
+		a, z = math.Floor(a+holgura), math.Ceil(z-holgura)
+		if z <= a {
+			z = a + 1
+		}
+		if l < 0 {
+			return z / esc, (a - z) / esc
+		}
+		return a / esc, (z - a) / esc
+	}
+	n := m
+	switch {
+	case math.Abs(m[1]) < casi && math.Abs(m[2]) < casi && m[0] != 0 && m[3] != 0:
+		n[4], n[0] = exterior(m[4], m[0])
+		n[5], n[3] = exterior(m[5], m[3])
+	case math.Abs(m[0]) < casi && math.Abs(m[3]) < casi && m[1] != 0 && m[2] != 0:
+		n[4], n[2] = exterior(m[4], m[2])
+		n[5], n[1] = exterior(m[5], m[1])
+	}
+	for _, v := range n {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return m
+		}
+	}
+	return n
 }
 
 // --- Color ----------------------------------------------------------------------
@@ -1780,5 +3238,10 @@ func colorRaster(css string, alfa float64) color.NRGBA {
 		return color.NRGBA{}
 	}
 	r, g, b := desdeCSS(css)
+	return nrgbaConAlfa(r, g, b, alfa)
+}
+
+// nrgbaConAlfa es el color de esos bytes con la opacidad alfa.
+func nrgbaConAlfa(r, g, b byte, alfa float64) color.NRGBA {
 	return color.NRGBA{R: r, G: g, B: b, A: uint8(acotar01(alfa) * 255)}
 }

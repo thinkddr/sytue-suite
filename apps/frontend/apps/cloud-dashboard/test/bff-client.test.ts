@@ -14,6 +14,7 @@
  * la web. Ejecutar: `bun test`.
  */
 import { afterEach, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { SIN_SESION } from '@sytue/auth';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { appT, errorMessage } from '../src/i18n/index.js';
@@ -71,4 +72,20 @@ test('errorMessage: el 401 sin sesión del BFF dice que la sesión ha caducado',
   // Un 401 sin código (el de un proxy) también; el código desconocido con otro estado, no.
   expect(errorMessage(t, 401, '')).toBe(t('error.unauthorized'));
   expect(errorMessage(t, 500, 'raro')).toBe(t('error.unknown', { status: 500, code: 'raro' }));
+  // Un 400 con un código del BFF: se dice en claro, no con el código entre paréntesis.
+  expect(errorMessage(t, 400, 'invalid_hostname')).toBe(t('error.unprocessable'));
+});
+
+test('errorMessage: cada código que puede mandar el control-plane tiene su frase', () => {
+  const t = appT('es');
+  const contrato = readFileSync(
+    new URL('../../../../../services/cloud/openapi.yaml', import.meta.url),
+    'utf8',
+  );
+  const codigos = /\n {4}Error:\n[\s\S]*?\n {14}enum:\n((?: {16}- \w+\n)+)/.exec(contrato)![1]!;
+  const sinFrase = [...codigos.matchAll(/- (\w+)/g)]
+    .map(([, c]) => c!)
+    .filter((c) => errorMessage(t, 409, c) === t('error.unknown', { status: 409, code: c }));
+  // Un método que no existe es cosa del panel, no de quien lo usa.
+  expect(sinFrase).toEqual(['method_not_allowed']);
 });

@@ -52,6 +52,8 @@ export interface EventInput {
 export interface Event extends EventInput {
   id: string;
   uid: string;
+  /** La videollamada (CONFERENCE), sin validar: el evento lo ha podido escribir otra persona. */
+  conferenceUrl?: string;
   etag?: string;
   createdAt: string;
   updatedAt: string;
@@ -78,6 +80,7 @@ interface EventoCrudo {
   dtend?: string;
   all_day?: boolean;
   rrule?: string;
+  conference_url?: string;
   attendees?: { email?: string }[];
   etag?: string;
   created_at?: string;
@@ -110,6 +113,7 @@ function eventoAEvento(e: EventoCrudo): Event {
     ...(e.location ? { location: e.location } : {}),
     ...(e.description ? { description: e.description } : {}),
     ...(e.rrule ? { rrule: e.rrule } : {}),
+    ...(e.conference_url ? { conferenceUrl: e.conference_url } : {}),
     ...(e.attendees?.length
       ? { attendees: e.attendees.map((a) => a.email ?? '').filter(Boolean) }
       : {}),

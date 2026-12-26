@@ -1,1 +1,1 @@
-CardDAV,CSV,vCard,Névjegyek
+CardDAV,CSV,vCard,Személyek,csoportok,címjegyzékek

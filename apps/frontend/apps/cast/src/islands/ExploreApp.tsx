@@ -133,7 +133,14 @@ export function ExploreApp({
               {videos.length ? (
                 <div class={REJILLA}>
                   {videos.map((v) => (
-                    <VideoCard key={v.id} t={t} locale={locale} video={v} visto={visto(v.id)} />
+                    <VideoCard
+                      key={v.id}
+                      t={t}
+                      locale={locale}
+                      video={v}
+                      visto={visto(v.id)}
+                      persona={user?.id ?? null}
+                    />
                   ))}
                 </div>
               ) : q ? (

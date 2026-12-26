@@ -183,7 +183,7 @@ function rewriteRefs(
 
 /** Las definiciones siguen a sus celdas al insertar o borrar filas o columnas en
  *  `sheet` (`first` = hoja base de los nombres del libro). Mismas reglas que las
- *  fórmulas: lo borrado entero pasa a #¡REF!. */
+ *  fórmulas: lo borrado entero pasa a #REF!. */
 export function moverNombres(
   names: readonly DefinedName[] | undefined,
   sheet: string,
@@ -196,6 +196,33 @@ export function moverNombres(
   });
 }
 
+/**
+ * La fórmula (o la definición de un nombre) tras renombrar una hoja: cada `Ventas!B4`,
+ * `'Ventas'!Total` y tramo `Ene:Ventas!B5` que la cita. La del mismo nombre de OTRO libro
+ * (`[Libro.xlsx]Ventas!B4`) no es ella.
+ */
+export function renombrarHojaEnFormula(texto: string, viejo: string, nuevo: string): string {
+  const toks = tokenizeFx(texto);
+  const es = (h: string): boolean => h.toLowerCase() === viejo.toLowerCase();
+  let out = texto;
+  for (let k = toks.length - 1; k > 0; k--) {
+    const h = toks[k - 1]!;
+    if (toks[k]!.t !== 'bang' || (h.t !== 'word' && h.t !== 'qsheet')) continue;
+    let start = h.start;
+    let hojas = [h.t === 'qsheet' ? h.v.slice(1, -1).replace(/''/g, "'") : h.v];
+    if (h.t === 'qsheet' && !es(hojas[0]!)) hojas = hojas[0]!.split(':');
+    const desde = toks[k - 3];
+    if (h.t === 'word' && toks[k - 2]?.t === 'colon' && desde?.t === 'word') {
+      start = desde.start;
+      hojas.unshift(desde.v);
+    }
+    if (texto[start - 1] === ']' || !hojas.some(es)) continue;
+    const prefijo = sheetPrefix(hojas.map((x) => (es(x) ? nuevo : x)).join(':'));
+    out = out.slice(0, start) + prefijo.slice(0, -1) + out.slice(h.end);
+  }
+  return out;
+}
+
 /** Renombrar una hoja: su prefijo en las definiciones y el ámbito de sus nombres. */
 export function renombrarHojaEnNombres(
   names: readonly DefinedName[] | undefined,
@@ -203,10 +230,7 @@ export function renombrarHojaEnNombres(
   nuevo: string,
 ): DefinedName[] | undefined {
   return names?.map((n) => {
-    // `base` imposible: solo se tocan las refs que nombran la hoja explícitamente.
-    const ref = rewriteRefs(n.ref, viejo, '\u0000', (t) => {
-      return sheetPrefix(nuevo) + t.slice(t.lastIndexOf('!') + 1);
-    });
+    const ref = renombrarHojaEnFormula(`=${n.ref}`, viejo, nuevo).slice(1);
     if (ref === n.ref && n.sheet !== viejo) return n;
     const m: DefinedName = { ...n, ref };
     if (n.sheet === viejo) m.sheet = nuevo;
@@ -215,7 +239,7 @@ export function renombrarHojaEnNombres(
 }
 
 /** Borrar una hoja se lleva sus nombres de hoja (como Excel). Los del libro que la
- *  citaban se quedan, y dan #¡REF! al usarse. */
+ *  citaban se quedan, y dan #REF! al usarse. */
 export function quitarHojaDeNombres(
   names: readonly DefinedName[] | undefined,
   sheet: string,
@@ -233,6 +257,36 @@ export function withNames(
   if (names && names.length > 0) next.names = [...names];
   else delete next.names;
   return next;
+}
+
+/**
+ * El libro con la hoja `i` renombrada, y con ella todo lo que la cita por su nombre: las
+ * fórmulas de las celdas, del formato condicional y de las validaciones, las tablas
+ * dinámicas que leen de ella y los nombres definidos. Sin esto, cambiar el nombre de
+ * «Ventas» dejaba cada `=Ventas!B4` del libro apuntando a una hoja que no existe.
+ */
+export function renombrarHoja(model: SheetModel, i: number, nuevo: string): SheetModel {
+  const viejo = model.sheets[i]!.name;
+  const ren = (f: string): string => renombrarHojaEnFormula(f, viejo, nuevo);
+  const reglas = <T extends { formula?: string }>(rs: T[]): T[] =>
+    rs.map((r) => (r.formula === undefined ? r : { ...r, formula: ren(r.formula) }));
+  const sheets = model.sheets.map((s, j) => {
+    const out = j === i ? { ...s, name: nuevo } : { ...s };
+    let cells: typeof s.cells | null = null;
+    for (const ref in s.cells) {
+      const html = reescribirCelda(s.cells[ref]!, ren);
+      if (html !== s.cells[ref]) (cells ??= { ...s.cells })[ref] = html;
+    }
+    if (cells) out.cells = cells;
+    if (s.condFormats) out.condFormats = reglas(s.condFormats);
+    if (s.validations) out.validations = reglas(s.validations);
+    if (s.pivots?.some((p) => p.sourceSheet === viejo))
+      out.pivots = s.pivots.map((p) =>
+        p.sourceSheet === viejo ? { ...p, sourceSheet: nuevo } : p,
+      );
+    return out;
+  });
+  return withNames({ ...model, sheets }, renombrarHojaEnNombres(model.names, viejo, nuevo));
 }
 
 /** Lo que pide el Administrador de nombres (valor JSON de `nameset`/`namedel`). */

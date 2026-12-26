@@ -26,6 +26,8 @@ import {
   sonarAviso,
   type PreferenciasSonido,
 } from '../lib/sonidoAviso.js';
+import { CLAVE_OCULTAR_AVISOS } from '../lib/mentions.js';
+import { leerLocal, ponerLocal } from '../lib/local.js';
 
 interface Props {
   open: boolean;
@@ -67,6 +69,7 @@ export function NotifySettingsModal({ open, onClose, onSaved, t }: Props): JSX.E
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [sonido, setSonido] = useState<PreferenciasSonido>(leerPreferenciasSonido);
+  const [ocultar, setOcultar] = useState(() => leerLocal(CLAVE_OCULTAR_AVISOS, false));
 
   // Carga las prefs al abrir (reinicia el estado en cada apertura).
   useEffect(() => {
@@ -76,6 +79,7 @@ export function NotifySettingsModal({ open, onClose, onSaved, t }: Props): JSX.E
     setError(false);
     setDraft('');
     setSonido(leerPreferenciasSonido());
+    setOcultar(leerLocal(CLAVE_OCULTAR_AVISOS, false));
     getNotifyPrefs()
       .then(({ prefs }) => {
         if (!live) return;
@@ -154,6 +158,7 @@ export function NotifySettingsModal({ open, onClose, onSaved, t }: Props): JSX.E
   function save(): void {
     if (busy) return;
     guardarPreferenciasSonido(sonido);
+    ponerLocal(CLAVE_OCULTAR_AVISOS, ocultar);
     setBusy(true);
     setError(false);
     // DND desactivado ⇒ start==end (deshabilitado). Activado ⇒ la franja elegida.
@@ -289,6 +294,17 @@ export function NotifySettingsModal({ open, onClose, onSaved, t }: Props): JSX.E
             onChange={() => cambiarSonido('resto')}
           />
         </fieldset>
+
+        {/* Lo que se lee en el aviso del sistema, que sale también con la pantalla
+            bloqueada o compartida. De este navegador, como el sonido. */}
+        <div class="flex items-start justify-between gap-3">
+          <p class="text-text-muted text-xs">{t('notify.hideContentHelp')}</p>
+          <Switch
+            label={t('notify.hideContent')}
+            checked={ocultar}
+            onChange={() => setOcultar((v) => !v)}
+          />
+        </div>
 
         {/* Notificaciones push (Ola 18): avisos con la app cerrada (Web Push). Solo si hay
             soporte del navegador y el servidor tiene VAPID configurado (vapidKey no vacía). */}

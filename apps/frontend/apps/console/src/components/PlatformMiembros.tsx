@@ -25,6 +25,7 @@ import {
   type useToast,
   EmptyState,
 } from '@sytue/ui';
+import { useSesionCaida, type SesionCaida } from '@sytue/shell';
 import type { ConsoleMessageKey as MessageKey, T } from '../i18n/index.js';
 import type { PlatformMember, PlatformOrg } from '../lib/platform.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
@@ -34,10 +35,21 @@ type Toast = ReturnType<typeof useToast>;
 
 /**
  * Al BFF de plataforma. Un 403 NO recarga, como en CrearOrganizacion: el motivo
- * escrito se conserva y el error se enseña.
+ * escrito se conserva y el error se enseña. Lo que se manda va con el `mandar` de
+ * `useSesionCaida`, que devuelve `null` con la sesión caída (lo dice su aviso).
  */
-function pedir(path: string, body?: unknown): Promise<Response> {
-  return fetch(
+function pedir(path: string): Promise<Response>;
+function pedir(
+  path: string,
+  body: unknown,
+  mandar: SesionCaida['mandar'],
+): Promise<Response | null>;
+function pedir(
+  path: string,
+  body?: unknown,
+  mandar: (i: string, init: RequestInit) => Promise<Response | null> = fetch,
+): Promise<Response | null> {
+  return mandar(
     `/api/platform${path}`,
     body === undefined
       ? {}
@@ -324,6 +336,9 @@ function AccionDialog({
   const [confirmacion, setConfirmacion] = useState('');
   const [motivo, setMotivo] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // Con la sesión caída, la acción no es «No se pudo»: es volver a entrar, en otra pestaña
+  // para no perder el motivo y la dirección escritos (useSesionCaida).
+  const sesion = useSesionCaida();
 
   const quien = 'm' in accion ? accion.m.email : '';
   const invalido =
@@ -376,8 +391,9 @@ function AccionDialog({
       default:
         ruta = `${base}/members/${accion.m.id}/${accion.tipo}`;
     }
-    const res = await pedir(ruta, cuerpo);
+    const res = await pedir(ruta, cuerpo, sesion.mandar);
     setEnviando(false);
+    if (!res) return;
     // Una acción sensible sin autenticación reciente: a confirmarla, y de vuelta aquí.
     if (await pedirReautenticacion(res)) return;
     if (!res.ok) {
@@ -425,6 +441,7 @@ function AccionDialog({
       confirmDisabled={invalido || enviando}
       busy={enviando}
     >
+      {sesion.aviso}
       {accion.tipo === 'assign' && <p class="sy-hint">{t('platform.members.assignHelp')}</p>}
       {accion.tipo === 'invite' && <p class="sy-hint">{t('platform.members.inviteHelp')}</p>}
       {accion.tipo === 'password' && <p class="sy-hint">{t('platform.members.passwordHint')}</p>}

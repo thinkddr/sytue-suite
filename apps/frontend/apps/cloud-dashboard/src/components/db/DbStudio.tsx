@@ -6,50 +6,48 @@
  */
 import { useState } from 'preact/hooks';
 import {
-  ToastProvider,
   Icon,
   SectionHeader,
   Card,
   CardBody,
   CardHeader,
   CardTitle,
-  EmptyState,
   Button,
   Input,
-  Modal,
-  InlineHelp,
   useToast,
+  EmptyState,
 } from '@sytue/ui';
+import Isla from '../Isla.js';
 import { Tabs } from '@sytue/ui';
 import TableBrowser from './TableBrowser.js';
 import SqlEditor from './SqlEditor.js';
 import ApiPanel from './ApiPanel.js';
 import RestorePanel from './RestorePanel.js';
 import DemoBanner from '../DemoBanner.js';
+import { AltaServicio, BajaServicio, EsperaServicio } from '../ServicioUnico.js';
 import type { Locale } from '@sytue/i18n';
 import { useT } from '../../i18n/index.js';
 import { postBff, notifyDemoIfNeeded } from '../../lib/bff-client.js';
-import type { DbApiInfo, DbRows, DbTable } from '../../lib/types.js';
+import type { Dueno } from '../../lib/consultas.js';
+import type { DbApiInfo, DbRows, DbTable, ManagedService } from '../../lib/types.js';
 
 interface DbStudioProps {
   /** Slug del proyecto (para las consultas al BFF de datos y SQL). */
   project: string;
-  tables: DbTable[];
+  /** Persona y proyecto, para guardar en este navegador sus consultas y no las de otro. */
+  dueno: Dueno;
+  /** Sus tablas; sin ellas, es que no se han podido pedir. */
+  tables?: DbTable[];
   rowsByTable: Record<string, DbRows>;
-  api: DbApiInfo;
+  /** Direcciones y credenciales; solo con la base en marcha. */
+  api?: DbApiInfo;
   live: boolean;
-  /** ID del servicio Postgres gestionado (para restaurar backups). '' en demo. */
-  serviceId: string;
-  /** Nombre del servicio Postgres (confirmación del restore destructivo). */
-  serviceName: string;
-  /** Programación de la copia diaria; vacío = el defecto (3:00). */
-  backupSchedule: string;
   /**
-   * Si el proyecto TIENE una base de datos aprovisionada. Cuando no la tiene esta
-   * pantalla no puede enseñar tablas de nadie: ofrece crearla, que es lo que hace
-   * honesto que «Base de datos» esté en el menú.
+   * La base de datos del proyecto. Cuando no la tiene esta pantalla no puede enseñar
+   * tablas de nadie: ofrece crearla, que es lo que hace honesto que «Base de datos» esté
+   * en el menú.
    */
-  provisioned: boolean;
+  service?: ManagedService;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
   /** Error REAL del control-plane, si lo hubo: manda sobre `live` (Sourced.error). */
@@ -58,20 +56,19 @@ interface DbStudioProps {
 
 export default function DbStudio({
   project,
+  dueno,
   tables,
   rowsByTable,
   api,
   live,
-  serviceId,
-  serviceName,
-  backupSchedule,
-  provisioned,
+  service,
   locale,
   error,
 }: DbStudioProps) {
   const t = useT(locale);
+  const serviceId = service?.id ?? '';
   return (
-    <ToastProvider>
+    <Isla locale={locale}>
       <DemoBanner live={live} locale={locale} error={error} />
       <SectionHeader
         level={1}
@@ -79,20 +76,20 @@ export default function DbStudio({
         title="Sytue DB Studio"
         subtitle={t('db.subtitle')}
         actions={
-          provisioned ? (
-            <RestorePanel serviceId={serviceId} serviceName={serviceName} locale={locale} />
+          service && api ? (
+            <RestorePanel serviceId={serviceId} serviceName={service.name} locale={locale} />
           ) : null
         }
       />
       <div class="cloud-content">
-        {provisioned ? (
+        {service && api ? (
           <Tabs
             items={[
               {
                 id: 'tables',
                 label: t('db.tab.tables'),
                 icon: <Icon name="table" size={16} />,
-                content: (
+                content: tables?.length ? (
                   <TableBrowser
                     project={project}
                     tables={tables}
@@ -100,218 +97,53 @@ export default function DbStudio({
                     t={t}
                     locale={locale}
                   />
+                ) : tables ? (
+                  <EmptyState
+                    icon="table"
+                    title={t('db.noTables.title')}
+                    headingLevel={2}
+                    description={t('db.noTables.desc')}
+                  />
+                ) : (
+                  <EmptyState
+                    tone="error"
+                    title={t('db.rowsFail.title')}
+                    headingLevel={2}
+                    description={t('db.rowsFail.desc')}
+                  />
                 ),
               },
               {
                 id: 'sql',
                 label: t('db.tab.sql'),
                 icon: <Icon name="code" size={16} />,
-                content: <SqlEditor project={project} t={t} />,
+                content: <SqlEditor project={project} dueno={dueno} t={t} />,
               },
               {
                 id: 'api',
                 label: t('db.tab.api'),
                 icon: <Icon name="lock" size={16} />,
-                content: <ApiPanel project={project} api={api} tables={tables} t={t} />,
+                content: (
+                  <ApiPanel project={project} api={api} service={service} tables={tables} t={t} />
+                ),
               },
             ]}
           />
-        ) : (
-          <ProvisionDb project={project} locale={locale} />
+        ) : service && service.status !== 'running' ? (
+          <EsperaServicio project={project} service={service} t={t} />
+        ) : error ? null : (
+          <AltaServicio project={project} kind="postgres" t={t} />
         )}
-        {provisioned && serviceId ? (
-          <BackupSchedule serviceId={serviceId} schedule={backupSchedule} locale={locale} />
+        {api && serviceId ? (
+          <BackupSchedule
+            serviceId={serviceId}
+            schedule={service?.backupSchedule ?? ''}
+            locale={locale}
+          />
         ) : null}
-        {provisioned && serviceId ? (
-          <DropDb serviceId={serviceId} serviceName={serviceName} locale={locale} />
-        ) : null}
+        {service ? <BajaServicio service={service} kind="postgres" t={t} /> : null}
       </div>
-    </ToastProvider>
-  );
-}
-
-/**
- * Baja de la base de datos del proyecto.
- *
- * Se podía crear desde aquí y no retirar: una base creada por error se quedaba
- * ocupando cuota del plan y facturando su volumen. Escribir el nombre no es
- * fricción decorativa —el volumen se va con ella y no hay deshacer—, y es la
- * misma confirmación de dos fases que ya pide el restore.
- */
-function DropDb({
-  serviceId,
-  serviceName,
-  locale,
-}: {
-  serviceId: string;
-  serviceName: string;
-  locale: Locale;
-}) {
-  const t = useT(locale);
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
-  const confirmed = typed.trim() === serviceName;
-
-  async function drop() {
-    if (!confirmed) return;
-    setBusy(true);
-    try {
-      const res = await postBff<{ ok: boolean; live: boolean }>('/api/services/delete', {
-        service: serviceId,
-      });
-      notifyDemoIfNeeded(t, toast, res.live);
-      if (res.live) {
-        // Ya no hay base: recargar deja la pantalla en el estado real (ofrecer
-        // crearla) en vez de enseñar tablas de algo que se está retirando.
-        window.location.reload();
-        return;
-      }
-      setOpen(false);
-      setTyped('');
-    } catch {
-      toast.notify({ tone: 'danger', title: t('db.drop.fail') });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      {/* `border-danger` y no el token `danger-border`, que no existe en
-          theme.css, así que la clase no llegaba a generarse y la zona de
-          peligro se quedaba con el pelo gris de cualquier otra tarjeta. */}
-      <Card class="border-danger mt-6">
-        <CardHeader>
-          <CardTitle as="h2">
-            <span class="flex items-center gap-2">
-              <Icon name="warning" size={18} />
-              {t('danger.title')}
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardBody class="flex flex-wrap items-center justify-between gap-4">
-          <div class="min-w-0">
-            <p class="text-text font-medium">{t('db.drop.title')}</p>
-            <p class="text-text-muted mt-1 text-sm">{t('db.drop.desc')}</p>
-          </div>
-          <Button variant="danger" class="shrink-0" onClick={() => setOpen(true)}>
-            {t('db.drop.action')}
-          </Button>
-        </CardBody>
-      </Card>
-
-      <Modal
-        open={open}
-        onClose={() => {
-          setOpen(false);
-          setTyped('');
-        }}
-        title={t('db.drop.confirm.title')}
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setOpen(false);
-                setTyped('');
-              }}
-              disabled={busy}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              loading={busy}
-              disabled={!confirmed || busy}
-              onClick={() => void drop()}
-            >
-              {t('db.drop.confirm.action')}
-            </Button>
-          </>
-        }
-      >
-        <InlineHelp tone="danger" title={t('danger.confirm.warning')}>
-          {t('db.drop.confirm.body')}
-        </InlineHelp>
-        <label for="drop-db-confirm" class="text-text mt-4 mb-1 block text-sm font-semibold">
-          {t('danger.confirm.label', { slug: serviceName })}
-        </label>
-        <Input
-          id="drop-db-confirm"
-          value={typed}
-          class="font-mono"
-          autocomplete="off"
-          placeholder={serviceName}
-          onInput={(e) => setTyped(e.currentTarget.value)}
-        />
-      </Modal>
-    </>
-  );
-}
-
-/**
- * Alta de la base de datos del proyecto.
- *
- * El SDK ya sabía aprovisionar servicios gestionados y no lo llamaba nadie: el
- * menú del proyecto ofrecía «Base de datos» y, sin ninguna, esta pantalla enseñaba
- * las tablas del ejemplo como si fueran del usuario. Ahora o hay base de datos, o
- * se crea desde aquí.
- */
-function ProvisionDb({ project, locale }: { project: string; locale: Locale }) {
-  const t = useT(locale);
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-
-  async function provision() {
-    setBusy(true);
-    try {
-      const res = await postBff<{ ok: boolean; live: boolean }>('/api/services/create', {
-        project,
-        kind: 'postgres',
-      });
-      notifyDemoIfNeeded(t, toast, res.live);
-      if (res.live) {
-        // El aprovisionamiento lo hace el control-plane en segundo plano: se
-        // recarga para que la pantalla lea el estado REAL del servicio en vez de
-        // pintar una base de datos que quizá aún no está lista.
-        window.location.reload();
-        return;
-      }
-      toast.notify({ tone: 'info', title: t('db.provision.started') });
-    } catch {
-      toast.notify({
-        tone: 'danger',
-        title: t('db.provision.fail'),
-        description: t('common.retry'),
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <CardBody class="p-0">
-        <EmptyState
-          icon="database"
-          title={t('db.provision.title')}
-          description={t('db.provision.desc')}
-          action={
-            <Button
-              variant="primary"
-              loading={busy}
-              leadingIcon={<Icon name="plus" size={16} />}
-              onClick={() => void provision()}
-            >
-              {t('db.provision.cta')}
-            </Button>
-          }
-        />
-      </CardBody>
-    </Card>
+    </Isla>
   );
 }
 

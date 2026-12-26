@@ -60,6 +60,12 @@ func componenteGlifo(c string) (string, bool) {
 	if r, ok := runaZapfDingbats(c); ok {
 		return string(r), true
 	}
+	if s, ok := textoDeNombreSymbol(c); ok {
+		return s, true
+	}
+	if s, ok := textoDeListaAdobe(c); ok {
+		return s, true
+	}
 	if s, ok := componenteGlifoHex(c); ok {
 		return s, true
 	}
@@ -266,6 +272,9 @@ func aplicarZapfDingbats(tabla map[byte]string) {
 	tramo(0x6F, 0x72, 0x274F)
 	tabla[0x73], tabla[0x74], tabla[0x75], tabla[0x76], tabla[0x77] = "▲", "▼", "◆", "❖", "◗"
 	tramo(0x78, 0x7E, 0x2758)
+	// Los paréntesis de adorno (a85 a a96, a205 y a206): el AFM de ZapfDingbats
+	// los pone en 0x80..0x8D, de ❨ a ❵ seguidos, y PDFium los pinta ahí.
+	tramo(0x80, 0x8D, 0x2768)
 	tramo(0xA1, 0xA7, 0x2761)
 	tabla[0xA8], tabla[0xA9], tabla[0xAA], tabla[0xAB] = "♣", "♦", "♥", "♠"
 	tramo(0xAC, 0xB5, 0x2460)
@@ -323,7 +332,7 @@ func (l *lienzo) codificacionPropia(desc pdfDict, tabla map[byte]string) bool {
 	}
 	if st, ok := l.d.resolver(desc["FontFile"]).(*pdfStream); ok {
 		b, err := l.d.datosDeFlujo(st)
-		if err != nil || len(b) > maxFuenteIncrustada {
+		if err != nil || len(b) > l.topeFuente() {
 			return false
 		}
 		len1, _ := numeroPDF(l.d.resolver(st.Dict["Length1"]))
@@ -341,7 +350,7 @@ func (l *lienzo) codificacionPropia(desc pdfDict, tabla map[byte]string) bool {
 			return false
 		}
 		b, err := l.d.datosDeFlujo(st)
-		if err != nil || len(b) > maxFuenteIncrustada {
+		if err != nil || len(b) > l.topeFuente() {
 			return false
 		}
 		info, err := leerCFF(b)

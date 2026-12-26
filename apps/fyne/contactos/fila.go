@@ -71,6 +71,8 @@ type FilaContacto struct {
 	// MarcaAlTocar hace que tocar la fila alterne la selección en vez de abrir la ficha
 	// (modo selección en `< 768 px`).
 	MarcaAlTocar bool
+	// EnHoja es la lista del teléfono, que en Marco lleva otros márgenes (margenFila).
+	EnHoja bool
 	// RotuloCasilla es el `aria-label` de la casilla («Seleccionar a …»).
 	RotuloCasilla string
 	// RotuloEstrella es el de la estrella («Destacar a …» o «Quitar a … de destacados»).
@@ -114,6 +116,23 @@ func NuevaFilaContacto() *FilaContacto {
 	return f
 }
 
+// margenFila es el `px-3` de la fila, y en el teléfono con Marco su
+// `marco:max-md:px-4`: el avatar, la letra y el recuento empiezan donde el título.
+func margenFila(hoja bool) float32 {
+	if hoja && tema.EsMarco() {
+		return tema.Espacio(4)
+	}
+	return ui.MargenFila
+}
+
+// aireFila es lo que `marco:max-md:py-3` añade arriba y abajo al `py-2` de la fila.
+func aireFila(hoja bool) float32 {
+	if hoja && tema.EsMarco() {
+		return tema.Espacio(3) - ui.RellenoYFila()
+	}
+	return 0
+}
+
 // MedidaFilaContacto es el alto de la fila: `py-2` más lo más alto de sus hijos, con
 // el suelo táctil de 44 (`pointer-coarse:min-h-[max(44px,2.75rem)]`) cuando toca el dedo.
 // Con ratón: 56 con subtítulo, 48 sin él.
@@ -137,16 +156,23 @@ const (
 	RellenoAbajoCabecera  = 1 * 0.25 * tema.Rem
 )
 
-// xCasilla y xBoton son donde empiezan la casilla y el botón: tras el `border-l-2`
-// y el `px-3`, y tras la casilla y el `gap-3`.
-func xCasilla() float32 { return ui.InicioFila() }
-func xBoton() float32   { return xCasilla() + ui.LadoEleccion + ui.HuecoFila }
+// inicioCasilla e inicioContenido son donde empiezan la casilla y el botón: tras el
+// `border-l-2` y el margen, y tras la casilla y el `gap-3`.
+func (f *FilaContacto) inicioCasilla() float32 { return ui.BarraFila() + margenFila(f.EnHoja) }
 
 func (f *FilaContacto) inicioContenido() float32 {
 	if f.OcultarCasilla {
-		return xCasilla()
+		return f.inicioCasilla()
 	}
-	return xBoton()
+	return f.inicioCasilla() + ui.LadoEleccion + ui.HuecoFila
+}
+
+// huecoAvatar es el `gap-2.5` entre el avatar y el nombre, y el `marco:max-md:gap-3`.
+func (f *FilaContacto) huecoAvatar() float32 {
+	if f.EnHoja && tema.EsMarco() {
+		return ui.HuecoFila
+	}
+	return HuecoBotonFila
 }
 
 func (f *FilaContacto) activar() {
@@ -176,14 +202,16 @@ func (f *FilaContacto) Tapped(e *fyne.PointEvent) {
 		return
 	}
 	if !f.OcultarCasilla {
-		if x := e.Position.X; x >= xCasilla()-ToqueCasilla && x <= xCasilla()+ui.LadoEleccion+ToqueCasilla {
+		// Con el dedo, 44 de ancho: el `pointer-coarse:p-3.5` de su `<label>`.
+		toque := (ui.SueloTactil(ui.LadoEleccion+2*ToqueCasilla) - ui.LadoEleccion) / 2
+		if x := e.Position.X - f.inicioCasilla(); x >= -toque && x <= ui.LadoEleccion+toque {
 			if f.AlMarcar != nil {
 				f.AlMarcar()
 			}
 			return
 		}
 	}
-	if z := f.zonaEstrella(); z > 0 && e.Position.X >= f.Size().Width-ui.MargenFila-z {
+	if z := f.zonaEstrella(); z > 0 && e.Position.X >= f.Size().Width-margenFila(f.EnHoja)-z {
 		f.AlDestacar()
 		return
 	}
@@ -335,9 +363,9 @@ type filaContactoRenderer struct {
 
 func (r *filaContactoRenderer) MinSize() fyne.Size {
 	if r.f.Cabecera != "" {
-		return fyne.NewSize(xCasilla(), AltoCabeceraLista)
+		return fyne.NewSize(r.f.inicioCasilla(), AltoCabeceraLista)
 	}
-	return fyne.NewSize(r.f.inicioContenido(), MedidaFilaContacto(r.f.Subtitulo != ""))
+	return fyne.NewSize(r.f.inicioContenido(), MedidaFilaContacto(r.f.Subtitulo != "")+2*aireFila(r.f.EnHoja))
 }
 
 func (r *filaContactoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -348,8 +376,10 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	r.base.Resize(t)
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, t.Height)
 	if f.Cabecera != "" {
-		// Banda A–Z centrada en vertical con filete inferior sutil (28 px).
-		ui.ColocarTexto(r.cabecera, tema.TextoXS, xCasilla(), (t.Height-tema.TextoXS.Linea)/2)
+		// Banda A–Z centrada en vertical con filete inferior sutil (28 px). Con «Agrupar por
+		// organización» es un nombre de empresa, que se trunca.
+		ui.Truncar(r.cabecera, f.Cabecera, tema.TextoXS, ui.SemiNegrita, max(t.Width-f.inicioCasilla()-margenFila(f.EnHoja), 0))
+		ui.ColocarTexto(r.cabecera, tema.TextoXS, f.inicioCasilla(), (t.Height-tema.TextoXS.Linea)/2)
 		r.fileteCab.Move(fyne.NewPos(0, max(t.Height-tema.Borde, 0)))
 		r.fileteCab.Resize(fyne.NewSize(t.Width, tema.Borde))
 		r.aro.Ver(false)
@@ -359,7 +389,7 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 
 	if !f.OcultarCasilla {
 		m := ui.MedidaEleccion("")
-		r.casilla.Move(fyne.NewPos(xCasilla(), centro(m.Height)))
+		r.casilla.Move(fyne.NewPos(f.inicioCasilla(), centro(m.Height)))
 		r.casilla.Resize(fyne.NewSize(ui.LadoEleccion, m.Height))
 	}
 
@@ -368,9 +398,9 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	av := ui.MedidaAvatar(ui.AvatarSM)
 	r.avatar.Move(fyne.NewPos(x, centro(av.Height)))
 	r.avatar.Resize(av)
-	x += av.Width + HuecoBotonFila
+	x += av.Width + f.huecoAvatar()
 
-	derecha := t.Width - ui.MargenFila
+	derecha := t.Width - margenFila(f.EnHoja)
 	if z := f.zonaEstrella(); z > 0 {
 		// El botón ocupa su sitio esté o no a la vista (`opacity-0`): el nombre no
 		// salta de ancho al pasar el puntero. Va tras el `gap-3` de la fila.

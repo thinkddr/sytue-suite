@@ -23,12 +23,17 @@ const ARCHIVED_GO_DIRECT = new Set([
 // Excepción única y documentada de invocación a `node` en workflows (CONVENTIONS.md §3.1).
 const ALLOWED_WORKFLOW_NODE_FILES = new Set(['.github/workflows/dependencias.yml']);
 
+// `-z`: sin comillas ni escapes en rutas con espacios o acentos. El búfer por
+// defecto de execFileSync es 1 MiB y la lista de ficheros ya lo pasa (ENOBUFS
+// en el security del 21-12-2026 con 1 049 265 bytes): se deja margen amplio.
+export const LS_FILES_MAX_BUFFER = 256 * 1024 * 1024;
+
 export function listTrackedFiles(root) {
-  const out = execFileSync('git', ['-C', root, 'ls-files'], { encoding: 'utf8' });
-  return out
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const out = execFileSync('git', ['-C', root, 'ls-files', '-z'], {
+    encoding: 'utf8',
+    maxBuffer: LS_FILES_MAX_BUFFER,
+  });
+  return out.split('\0').filter(Boolean);
 }
 
 export function countGoMod(content) {

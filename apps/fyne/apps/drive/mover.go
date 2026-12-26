@@ -75,7 +75,9 @@ type selectorCarpeta struct {
 
 	cuerpo    *fyne.Container
 	confirmar *ui.Boton
-	d         *ui.Dialogo
+	// nueva crea una carpeta en la que se está mirando.
+	nueva *ui.Boton
+	d     *ui.Dialogo
 }
 
 // destino es el id de la carpeta elegida; vacío mientras no se sepa la raíz.
@@ -169,12 +171,37 @@ func (p *Pantalla) abrirSelector(s *selectorCarpeta, titulo string) {
 		}
 	}).Con(ui.Fantasma, ui.TallaMD)
 	s.confirmar = ui.NuevoBoton(p.tr.T("move.here", nil), s.mover).Con(ui.Primario, ui.TallaMD)
-	pie := container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, s.confirmar)
+	s.nueva = ui.NuevoBoton(p.tr.T("files.newFolder.title", nil), s.pedirCarpeta).Con(ui.Secundario, ui.TallaMD)
+	// Lejos de «Mover aquí», que es lo que cierra.
+	pie := container.New(ui.PieAcciones{Izquierda: 1}, s.nueva, cancelar, s.confirmar)
 	s.d = ui.NuevoDialogo(titulo, s.cuerpo).Con(ui.DialogoMD, pie)
 	s.d.RotuloCerrar = p.tr.T("ui.close", nil)
 	s.pintar()
 	s.d.Mostrar(p.win.Canvas())
 	go s.cargar()
+}
+
+// pedirCarpeta crea una carpeta en el destino y entra en ella, sin salir del diálogo: lo
+// que no tiene aún dónde ir no obliga a cancelar y volver a marcar.
+func (s *selectorCarpeta) pedirCarpeta() {
+	p, padre := s.p, s.destino()
+	if s.moviendo || s.enUnidades || s.carpetas == nil || padre == "" {
+		return
+	}
+	d := p.dialogoCampo(p.tr.T("files.newFolder.title", nil), p.tr.T("files.newFolder.label", nil), p.tr.T("files.create", nil),
+		ui.NuevaEntrada(p.tr.T("files.newFolder.placeholder", nil)), func(nombre string) bool {
+			id, ok := p.crearCarpetaEn(padre, nombre)
+			if ok {
+				enHilo(func() {
+					if s.d.Abierto() && s.destino() == padre {
+						s.ir(0, &Elemento{ID: id, Nombre: nombre, Carpeta: true, Tamano: -1})
+					}
+				})
+				go p.recargarVista()
+			}
+			return ok
+		})
+	d.Mostrar(p.win.Canvas())
 }
 
 // ir cambia de destino: nivel -1 es la raíz; si no, la carpeta i de la ruta, o una hija
@@ -308,10 +335,15 @@ func (s *selectorCarpeta) mover() {
 		return
 	}
 	if s.lote != nil {
-		s.moverLote(destino)
+		// Con su franja, que se ve debajo: el diálogo ya no hace falta.
+		s.d.Cerrar()
+		p.moverVarios(s.lote, destino, func(n int) string {
+			return p.tr.T("files.batch.moveDone", i18n.Vars{"count": n})
+		})
 		return
 	}
-	go func() {
+	c := cambio{el: el, carpetaDe: p.padreDe(el), carpetaA: destino}
+	p.enSegundoPlano(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
 		err := p.svc.Move(ctx, claseDe(el), el.ID, destino)
@@ -331,41 +363,9 @@ func (s *selectorCarpeta) mover() {
 			p.avisar(ui.AvisoPeligro, p.tr.T(clave, i18n.Vars{"name": el.Nombre}), "")
 			return
 		}
-		p.avisar(ui.AvisoExito, p.tr.T("move.done", i18n.Vars{"name": el.Nombre}), "")
+		p.avisarCon(ui.AvisoExito, p.tr.T("move.done", i18n.Vars{"name": el.Nombre}), "", p.alDeshacer(c))
 		p.recargarVista()
-	}()
-}
-
-// moverLote mueve la selección en UNA operación del servicio.
-func (s *selectorCarpeta) moverLote(destino string) {
-	p := s.p
-	ficheros, carpetas := partir(s.lote)
-	n := len(s.lote)
-	go func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		_, err := p.svc.BatchMove(ctx, ficheros, carpetas, destino)
-		enHilo(func() {
-			s.moviendo = false
-			s.confirmar.Cargando = false
-			s.confirmar.Refresh()
-			if err == nil {
-				s.d.Cerrar()
-				clear(p.explor.Seleccion)
-				p.ancla = -1
-			}
-		})
-		if err != nil {
-			clave := "files.batch.moveFailed"
-			if codigo(err) == http.StatusConflict {
-				clave = "files.batch.moveConflict"
-			}
-			p.avisar(ui.AvisoPeligro, p.tr.T(clave, nil), "")
-			return
-		}
-		p.avisar(ui.AvisoExito, p.tr.T("files.batch.moveDone", i18n.Vars{"count": n}), "")
-		p.recargarVista()
-	}()
+	})
 }
 
 // noHaceNada es mover a la carpeta donde ya está (o, en lote, a la que se mira). En la
@@ -433,10 +433,12 @@ func (s *selectorCarpeta) pintar() {
 	pie := ui.Texto(linea, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v))
 
 	caja := s.caja(v)
-	s.cuerpo.Objects = []fyne.CanvasObject{container.New(&columnaMover{migas: migas, caja: caja, pie: pie}, migas, caja, pie)}
+	s.cuerpo.Objects = []fyne.CanvasObject{container.New(&columnaMover{migas: migas, caja: caja, pie: pie, completo: linea}, migas, caja, pie)}
 	s.cuerpo.Refresh()
 	s.confirmar.Inerte = s.noHaceNada() || s.carpetas == nil
 	s.confirmar.Refresh()
+	s.nueva.Inerte = s.enUnidades || s.carpetas == nil
+	s.nueva.Refresh()
 }
 
 // caja es la lista con borde, o lo que haya en su lugar: la rueda, el fallo o «no hay
@@ -467,7 +469,7 @@ func (s *selectorCarpeta) caja(v tema.Variante) fyne.CanvasObject {
 		}
 		dentro = container.NewVScroll(container.New(ui.Columna{}, filas...))
 	}
-	return dentroDeCaja(marcoLista(v, tema.RadioMD), tema.Borde, container.New(&altoFijo{alto: AltoCajaMover - 2*tema.Borde}, dentro))
+	return ui.DentroDeCaja(marcoLista(v, tema.RadioMD), ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.AltoFijo(AltoCajaMover-2*tema.Borde), dentro))
 }
 
 // columnaMover apila la ruta, la caja y la línea de destino con sus `mb-2`/`mt-2`.
@@ -475,6 +477,9 @@ type columnaMover struct {
 	migas *ui.Migas
 	caja  fyne.CanvasObject
 	pie   *canvas.Text
+	// completo es la línea de destino entera: Layout recorta desde ella y no desde lo
+	// que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completo string
 }
 
 var _ fyne.Layout = (*columnaMover)(nil)
@@ -484,13 +489,15 @@ func (c *columnaMover) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 func (c *columnaMover) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.migas.Move(fyne.NewPos(0, 0))
-	c.migas.Resize(fyne.NewSize(min(c.migas.MinSize().Width, t.Width), ui.MigasEnDialogo.Alto()))
+	// `-ml-2`: el rótulo, y no su `px-2`, empieza en el margen de la caja y del título.
+	sangra := tema.Espacio(2)
+	c.migas.Move(fyne.NewPos(-sangra, 0))
+	c.migas.Resize(fyne.NewSize(min(c.migas.MinSize().Width, t.Width+sangra), ui.MigasEnDialogo.Alto()))
 	y := ui.MigasEnDialogo.Alto() + SeparaMover
 	c.caja.Move(fyne.NewPos(0, y))
 	c.caja.Resize(fyne.NewSize(t.Width, AltoCajaMover))
 	y += AltoCajaMover + SeparaMover
-	ui.Truncar(c.pie, c.pie.Text, tema.TextoSM, ui.Normal, t.Width)
+	ui.Truncar(c.pie, c.completo, tema.TextoSM, ui.Normal, t.Width)
 	ui.ColocarTexto(c.pie, tema.TextoSM, 0, y)
 }
 
@@ -524,7 +531,7 @@ func (f *filaMover) CreateRenderer() fyne.WidgetRenderer {
 		glifo:  iconos.Trazo(iconos.DriveCarpeta, LadoGlifoCarpetaMover, "primary-text", v),
 		nombre: ui.Texto(f.nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		galon:  iconos.Trazo(iconos.ChevronDerecha, LadoGalonMover, "text-subtle", v),
-		linea:  canvas.NewRectangle(conAlfaBorde(v)),
+		linea:  canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 	}
 	r.objetos = []fyne.CanvasObject{r.velo, r.glifo.Objeto(), r.nombre, r.galon.Objeto(), r.linea}
 	r.Refresh()
@@ -567,7 +574,7 @@ func (r *filaMoverRenderer) Refresh() {
 	if r.f.Encima() || r.f.Enfocado() {
 		r.velo.FillColor = tema.Color("bg-subtle", v)
 	}
-	r.linea.FillColor = conAlfaBorde(v)
+	r.linea.FillColor = ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)
 	r.glifo.Tenir("primary-text", v)
 	r.galon.Tenir("text-subtle", v)
 	r.nombre.Color = tema.Color("text", v)
@@ -576,25 +583,15 @@ func (r *filaMoverRenderer) Refresh() {
 	}
 }
 
-// moverArrastrando es soltar lo arrastrado sobre una carpeta: una operación de lote con
-// lo que de verdad cambia de sitio, y el aviso con cuántos se movieron.
+// moverArrastrando es soltar lo arrastrado sobre una carpeta: se mueve lo que de verdad
+// cambia de sitio, y el aviso dice cuántos y cómo deshacerlo. Se llama en la rutina de la
+// interfaz.
 func (p *Pantalla) moverArrastrando(origenes []Elemento, destino Elemento) {
 	mover := Movibles(origenes, destino)
-	if len(mover) == 0 || !p.ocupar() {
+	if len(mover) == 0 || p.explor.Ocupado {
 		return
 	}
-	defer p.soltar()
-	ficheros, carpetas := partir(mover)
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	lote, err := p.svc.BatchMove(ctx, ficheros, carpetas, destino.ID)
-	if err != nil {
-		// Se dice CUÁNTOS iban: «ha fallado» a secas deja sin saber si hay que repetir la
-		// operación entera o solo lo que quedaba.
-		p.avisar(ui.AvisoPeligro, p.tr.T("files.move.failed", i18n.Vars{"count": lote.Total()}), "")
-	} else {
-		p.avisar(ui.AvisoExito, p.tr.T("files.move.done", i18n.Vars{"count": lote.Total()}), "")
-	}
-	enHilo(func() { clear(p.explor.Seleccion); p.ancla = -1 })
-	p.recargarVista()
+	p.moverVarios(mover, destino.ID, func(n int) string {
+		return p.tr.T("files.move.done", i18n.Vars{"count": n})
+	})
 }

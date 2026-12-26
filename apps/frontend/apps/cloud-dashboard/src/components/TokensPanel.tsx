@@ -24,13 +24,16 @@ import {
   Modal,
   SectionHeader,
   ToastProvider,
+  useAhora,
   useToast,
   useConfirm,
+  FieldGroup,
   Radio,
+  Select,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { formatDate } from '@sytue/i18n';
-import type { ApiToken } from '../lib/cloud.js';
+import type { ApiToken, ProjectRef } from '../lib/cloud.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { postBff } from '../lib/bff-client.js';
@@ -52,8 +55,13 @@ const scopeTone = {
   hook: 'warning',
 } as const;
 
+/** Días de vida que se ofrecen; 0 = no caduca. */
+const CADUCIDADES = [30, 90, 365, 0] as const;
+
 interface Props {
   tokens: ApiToken[];
+  /** Los proyectos a los que se puede atar un token (y de los que sale su nombre). */
+  projects: ProjectRef[];
   live: boolean;
   error?: { status: number; code: string } | undefined;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
@@ -68,16 +76,21 @@ export default function TokensPanel(props: Props) {
   );
 }
 
-function Panel({ tokens: initial, live, error, locale }: Props) {
+function Panel({ tokens: initial, projects, live, error, locale }: Props) {
   const t = useT(locale);
   const toast = useToast();
   // Confirmación del sistema de diseño; ver MembersPanel.
   const { confirmar, dialogo: dialogoConfirmar } = useConfirm();
   const SCOPES = scopes(t);
   const [tokens, setTokens] = useState<ApiToken[]>(initial);
+  const ahora = useAhora();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [scope, setScope] = useState<ApiToken['scope']>('read');
+  // Con fecha por defecto: el token que se escapa suele ser el que nadie recordaba.
+  const [dias, setDias] = useState<number>(90);
+  /** UUID del proyecto al que se ata; '' = toda la organización. */
+  const [proyecto, setProyecto] = useState('');
   const [busy, setBusy] = useState(false);
   /** Secreto recién creado: se enseña una vez y se descarta al cerrar. */
   const [fresh, setFresh] = useState<{ token: ApiToken; plaintext: string } | null>(null);
@@ -93,7 +106,12 @@ function Panel({ tokens: initial, live, error, locale }: Props) {
         live: boolean;
         token: ApiToken;
         plaintext: string;
-      }>('/api/tokens', { name: clean, scope });
+      }>('/api/tokens', {
+        name: clean,
+        scope,
+        ...(proyecto ? { project_id: proyecto } : {}),
+        ...(dias > 0 ? { expires_at: new Date(Date.now() + dias * 86_400_000).toISOString() } : {}),
+      });
       setTokens((prev) => [res.token, ...prev]);
       setFresh({ token: res.token, plaintext: res.plaintext });
       setName('');
@@ -107,6 +125,21 @@ function Panel({ tokens: initial, live, error, locale }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Hasta dónde llega: el nombre del proyecto, si se sabe cuál es. */
+  function alcance(tok: ApiToken): string {
+    if (!tok.projectId) return t('tokens.scopedOrg');
+    const p = projects.find((x) => x.id === tok.projectId);
+    return p ? t('tokens.onlyProject', { project: p.name }) : t('tokens.scopedProject');
+  }
+
+  function caducidad(tok: ApiToken): string {
+    if (!tok.expiresAt) return t('tokens.expiry.never');
+    const pasada = Date.parse(tok.expiresAt) <= ahora.getTime();
+    return t(pasada ? 'tokens.expired' : 'tokens.expires', {
+      date: formatDate(locale, tok.expiresAt),
+    });
   }
 
   // El parámetro se llama `tok`, no `t`: `t` es la función de traducción y
@@ -159,14 +192,16 @@ function Panel({ tokens: initial, live, error, locale }: Props) {
                   <li key={tok.id} class="flex items-center justify-between gap-3 px-4 py-3">
                     <div class="min-w-0">
                       <p class="text-text truncate text-sm font-medium">{tok.name}</p>
-                      {/* Dos hechos independientes separados por «·», no una frase
-                          partida: cada mitad se traduce entera por su cuenta. */}
+                      {/* Hechos independientes separados por «·», no una frase
+                          partida: cada uno se traduce entero por su cuenta. */}
                       <p class="sytue-meta">
                         {tok.lastUsedAt
                           ? t('tokens.lastUsed', { date: formatDate(locale, tok.lastUsedAt) })
                           : t('tokens.neverUsed')}
                         {' · '}
-                        {tok.projectId ? t('tokens.scopedProject') : t('tokens.scopedOrg')}
+                        {alcance(tok)}
+                        {' · '}
+                        {caducidad(tok)}
                       </p>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
@@ -185,7 +220,7 @@ function Panel({ tokens: initial, live, error, locale }: Props) {
         )}
       </div>
 
-      {/* Alta: nombre + alcance, nada más. El resto son valores por defecto sensatos. */}
+      {/* Alta: nombre, permiso, hasta dónde llega y cuánto dura. */}
       <Modal
         open={open}
         onClose={() => setOpen(false)}
@@ -239,6 +274,39 @@ function Panel({ tokens: initial, live, error, locale }: Props) {
               </label>
             ))}
           </fieldset>
+          {projects.length > 0 ? (
+            <FieldGroup
+              label={t('usage.col.project')}
+              htmlFor="token-project"
+              help={t('tokens.field.project.help')}
+            >
+              <Select
+                id="token-project"
+                value={proyecto}
+                onChange={(e) => setProyecto(e.currentTarget.value)}
+              >
+                <option value="">{t('tokens.scopedOrg')}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </FieldGroup>
+          ) : null}
+          <FieldGroup label={t('tokens.field.expiry')} htmlFor="token-expiry">
+            <Select
+              id="token-expiry"
+              value={String(dias)}
+              onChange={(e) => setDias(Number(e.currentTarget.value))}
+            >
+              {CADUCIDADES.map((n) => (
+                <option key={n} value={String(n)}>
+                  {n === 0 ? t('tokens.expiry.never') : t('billing.quota.days', { count: n })}
+                </option>
+              ))}
+            </Select>
+          </FieldGroup>
         </form>
       </Modal>
 

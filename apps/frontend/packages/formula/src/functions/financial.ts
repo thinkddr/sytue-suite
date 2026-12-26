@@ -804,25 +804,27 @@ export const funcs: FnTable = {
     const noSwitch = a[6] !== 0;
     if (cost < 0 || salvage < 0 || life <= 0 || factor <= 0) return ERR.NUM;
     if (start < 0 || end < start || end > life) return ERR.NUM;
-    let dep: number;
+    const si = Math.floor(start);
+    const ei = Math.ceil(end);
+    let dep = 0;
     if (noSwitch) {
-      // Decreciente pura: se suman los periodos del tramo, recortando los extremos
-      // si start o end son fraccionarios.
-      dep = 0;
-      const si = Math.floor(start);
-      const ei = Math.ceil(end);
+      // Decreciente pura: la suma de los periodos del tramo; de los de los extremos, la
+      // parte que cae dentro.
       for (let p = si + 1; p <= ei; p++) {
-        let d = ddbPeriodo(cost, salvage, life, p, factor);
-        if (p - 1 < start) d *= Math.min(1, p - start);
-        else if (p > end) d *= end + 1 - p;
-        dep += d;
+        const parte = Math.min(p, end) - Math.max(p - 1, start);
+        dep += ddbPeriodo(cost, salvage, life, p, factor) * parte;
       }
-    } else {
-      // Con cambio a lineal: primero se deprecia hasta `start`, y el tramo se
-      // calcula sobre lo que queda y con la VIDA RESTANTE.
-      const si = Math.floor(start);
-      const restante = cost - vdbInter(cost, salvage, life, life, si, factor);
-      dep = vdbInter(restante, salvage, life, life - si, end - si, factor);
+    } else if (ei > si) {
+      // Con cambio a lineal: se deprecia hasta `desde`, y el tramo se calcula sobre lo que
+      // queda y con la VIDA RESTANTE. De los periodos enteros se descuenta la parte del
+      // primero y del último que queda fuera.
+      const tramo = (desde: number, hasta: number): number => {
+        const restante = cost - vdbInter(cost, salvage, life, life, desde, factor);
+        return vdbInter(restante, salvage, life, life - desde, hasta - desde, factor);
+      };
+      dep = tramo(si, ei);
+      if (start > si) dep -= (start - si) * tramo(si, si + 1);
+      if (end < ei) dep -= (ei - end) * tramo(ei - 1, ei);
     }
     return Number.isFinite(dep) ? dep : ERR.NUM;
   },

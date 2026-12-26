@@ -66,7 +66,7 @@ type Deps struct {
 func New(d Deps) *Server {
 	be := &backend{
 		store: d.Store, blobs: d.Blobs, auth: d.Auth, hostname: d.Hostname, logger: d.Logger,
-		maxAuthFailPerMin: d.MaxAuthFailuresPerMinPerIP, hub: d.Hub, traza: d.Traza,
+		maxAuthFailPerMin: d.MaxAuthFailuresPerMinPerIP, hub: d.Hub, traza: d.Traza, buzones: d.Store,
 	}
 	srv := imapserver.New(&imapserver.Options{
 		NewSession:   be.newSession,

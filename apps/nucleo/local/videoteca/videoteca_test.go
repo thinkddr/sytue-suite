@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -35,6 +36,20 @@ func opciones(t *testing.T) Opciones {
 	}
 }
 
+// abrir abre la videoteca de o y la cierra al acabar el test. Los t.Cleanup corren al
+// revés de como se registran, así que Cerrar va ANTES que el RemoveAll de la t.TempDir de
+// opciones: si no, una rutina de fondo que aún escribe un póster o el índice lo deja con
+// «directory not empty».
+func abrir(t *testing.T, o Opciones) *Videoteca {
+	t.Helper()
+	v, err := Abrir(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(v.Cerrar)
+	return v
+}
+
 func escribir(t *testing.T, ruta, contenido string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(ruta), 0o700); err != nil {
@@ -50,10 +65,7 @@ func TestRecogeLaCarpetaYApunta(t *testing.T) {
 	escribir(t, filepath.Join(o.Carpeta, "mi_viaje.webm"), "webm")
 	escribir(t, filepath.Join(o.Carpeta, "notas.txt"), "no es vídeo")
 	escribir(t, filepath.Join(o.Carpeta, ".oculto", "x.mp4"), "oculto")
-	v, err := Abrir(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	v := abrir(t, o)
 	l := v.Lista()
 	if len(l) != 1 || l[0].Titulo != "mi viaje" || !l[0].Copiado {
 		t.Fatalf("recogida: %+v", l)
@@ -73,18 +85,14 @@ func TestRecogeLaCarpetaYApunta(t *testing.T) {
 		t.Error("apuntar dos veces da dos vídeos")
 	}
 	// Se reabre igual desde el índice.
-	v2, err := Abrir(o)
-	if err != nil || len(v2.Lista()) != 2 {
-		t.Fatalf("reabrir: %v %d", err, len(v2.Lista()))
+	if v2 := abrir(t, o); len(v2.Lista()) != 2 {
+		t.Fatalf("reabrir: %d", len(v2.Lista()))
 	}
 }
 
 func TestImportarCopiaYBorrarSoloBorraCopias(t *testing.T) {
 	o := opciones(t)
-	v, err := Abrir(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	v := abrir(t, o)
 	fuera := filepath.Join(t.TempDir(), "clip.webm")
 	escribir(t, fuera, "contenido")
 	e, err := v.Importar(context.Background(), fuera)
@@ -124,7 +132,7 @@ func TestPublicarYPortada(t *testing.T) {
 	o := opciones(t)
 	escribir(t, filepath.Join(o.Carpeta, "a.webm"), "a")
 	escribir(t, filepath.Join(o.Carpeta, "b.webm"), "b")
-	v, _ := Abrir(o)
+	v := abrir(t, o)
 	ctx := context.Background()
 	l := v.Lista()
 	si := true
@@ -167,7 +175,7 @@ func TestNativoSeVeYSinFFmpegFalla(t *testing.T) {
 	o := opciones(t)
 	escribir(t, filepath.Join(o.Carpeta, "bien.webm"), "webm de verdad no, pero se lee")
 	escribir(t, filepath.Join(o.Carpeta, "otro.mp4"), "mp4")
-	v, _ := Abrir(o)
+	v := abrir(t, o)
 	ctx := context.Background()
 	var webm, mp4 Entrada
 	for _, e := range v.Lista() {
@@ -217,7 +225,7 @@ func TestNativoSeVeYSinFFmpegFalla(t *testing.T) {
 func TestPosterPropio(t *testing.T) {
 	o := opciones(t)
 	escribir(t, filepath.Join(o.Carpeta, "a.webm"), "a")
-	v, _ := Abrir(o)
+	v := abrir(t, o)
 	id := v.Lista()[0].ID
 	if _, err := v.PonerPoster(id, []byte("gif"), "gif"); err == nil {
 		t.Error("GIF no vale de póster")
@@ -257,10 +265,7 @@ func TestIntegracionConvierteAlAbrir(t *testing.T) {
 	o.Sondear = nil
 	cambios := make(chan string, 64)
 	o.AlCambiar = func(id string) { cambios <- id }
-	v, err := Abrir(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	v := abrir(t, o)
 	e, err := v.Apuntar(context.Background(), clip)
 	if err != nil {
 		t.Fatal(err)
@@ -312,4 +317,65 @@ func TestIntegracionConvierteAlAbrir(t *testing.T) {
 	if _, err := c.Quota(context.Background()); !errors.Is(err, api.ErrPrivateCastOperation) {
 		t.Errorf("lo del servidor sigue cerrado y sin red: %v", err)
 	}
+}
+
+// Cerrar para el trabajo de fondo y espera a que acabe: al volver, la videoteca ya no
+// escribe en sus carpetas, y lo que se pide después no se pone en marcha. Sin eso, la
+// rutina que saca los pósters que faltan seguía escribiendo con el test ya terminado y
+// el RemoveAll de t.TempDir se encontraba un póster o el índice a medio escribir
+// («Datos/cast: directory not empty» en TestPosterSinFFmpegYColecciones, una de cada
+// cinco veces).
+// VISTO EN ROJO con un Cerrar que no espera a sus rutinas («Cerrar volvió con la rutina
+// de los pósters aún sacando el fotograma»), sin mirar ctx tras el fotograma («con la
+// videoteca cerrada no se pone el póster») y sin mirar cerrada antes de la cola.
+func TestCerrarEsperaAlTrabajoDeFondo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		o := opciones(t)
+		hayFFmpeg := false
+		o.Herramientas = func() (conversor.Herramientas, error) {
+			if hayFFmpeg {
+				return conversor.Herramientas{FFmpeg: "ffmpeg"}, nil
+			}
+			return conversor.Herramientas{}, conversor.ErrSinFFmpeg
+		}
+		// Un descodificador que no mira ctx: da el fotograma cuando se le suelta.
+		dentro, suelta := make(chan struct{}), make(chan struct{})
+		o.Fotograma = func(context.Context, string, time.Duration) ([]byte, error) {
+			close(dentro)
+			<-suelta
+			return []byte("jpeg"), nil
+		}
+		escribir(t, filepath.Join(o.Carpeta, "a.mp4"), "mp4")
+		v, err := Abrir(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-dentro // la rutina de los pósters que faltan está sacando el de a.mp4
+		cerrada := make(chan struct{})
+		go func() {
+			v.Cerrar()
+			close(cerrada)
+		}()
+		synctest.Wait() // todas paradas: el fotograma en suelta y Cerrar, si espera, en ella
+		select {
+		case <-cerrada:
+			close(suelta)
+			t.Fatal("Cerrar volvió con la rutina de los pósters aún sacando el fotograma")
+		default:
+		}
+		close(suelta)
+		<-cerrada
+		e := v.Lista()[0]
+		if e.Poster != "" {
+			t.Errorf("con la videoteca cerrada no se pone el póster: %+v", e)
+		}
+		if fs, _ := os.ReadDir(filepath.Join(o.Datos, "posters")); len(fs) != 0 {
+			t.Errorf("con la videoteca cerrada no se escribe ningún póster: %v", fs)
+		}
+		hayFFmpeg = true
+		if est := v.Visionado(e.ID); !errors.Is(est.Fallo, ErrCerrada) {
+			t.Errorf("cerrada, no se pone nada a convertir: %+v", est)
+		}
+		v.Cerrar() // dos veces no pasa nada
+	})
 }

@@ -219,9 +219,7 @@ func (a *panelAsistente) cajaEscaneo(ancho float32) fyne.CanvasObject {
 		lineas = append(lineas, ui.NuevoParrafo(a.t("pdf.ai.readDone"), tema.TextoXS, ui.Normal, "success-text", v).A(dentro))
 	}
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	cuerpo := container.New(ui.Margen{Izq: tema.Borde + p, Arr: tema.Borde + p, Der: tema.Borde + p, Abj: tema.Borde + p},
-		container.New(ui.Columna{Hueco: tema.Espacio(2)}, lineas...))
-	return container.New(conCaja{caja}, append(caja.Objetos(), cuerpo)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde+p, tema.Borde+p), container.New(ui.Columna{Hueco: tema.Espacio(2)}, lineas...))
 }
 
 // vistaRespuesta es `flex flex-col gap-1.5 text-xs`: un párrafo por bloque —los títulos
@@ -410,18 +408,6 @@ func transcribirCon(ctx context.Context, doc *Documento, asistir func(context.Co
 }
 
 // ---- piezas ----
-
-// conCaja coloca los objetos de una [ui.Caja] a todo el tamaño y el contenido encima.
-type conCaja struct{ caja *ui.Caja }
-
-func (c conCaja) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[len(objs)-1].MinSize() }
-
-func (c conCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	c.caja.Redimensionar(t)
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[len(objs)-1].Move(fyne.NewPos(0, 0))
-	objs[len(objs)-1].Resize(t)
-}
 
 // fijo declara un tamaño y deja a los hijos donde se colocaron al construir.
 type fijo struct{ tam fyne.Size }

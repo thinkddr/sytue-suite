@@ -11,6 +11,7 @@ import (
 
 	fynetest "fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -41,9 +42,9 @@ func TestPuertaBovedaCuentaSSOSinClaveOfreceAnadirPasskey(t *testing.T) {
 	}
 	b.puerta.Iniciar(t.Context())
 	v := b.puerta.vista
-	if got := b.esperar(); got != BovedaEntrar || !v.anadir.Visible() || v.entrar.Visible() || v.mensaje.Text != "vault.addPasskeyBody" {
+	if got := b.esperar(); got != BovedaEntrar || !v.ofrece(v.anadir) || v.ofrece(v.entrar) || v.pantalla.Descripcion != "vault.addPasskeyBody" {
 		t.Fatalf("sin clave y con la passkey como salida: %v, «Añadir» visible=%v, «Iniciar sesión» visible=%v, %q",
-			got, v.anadir.Visible(), v.entrar.Visible(), v.mensaje.Text)
+			got, v.ofrece(v.anadir), v.ofrece(v.entrar), v.pantalla.Descripcion)
 	}
 	select {
 	case <-b.ui:
@@ -77,8 +78,8 @@ func TestPuertaBovedaSinLaPasskeyComoSalidaSigueComoSiempre(t *testing.T) {
 		b.puerta.cfg.AnadirPasskey = func(context.Context) error { return nil }
 		b.puerta.Iniciar(t.Context())
 		v := b.puerta.vista
-		if got := b.esperar(); got != BovedaEntrar || v.anadir.Visible() || !v.entrar.Visible() || v.mensaje.Text != "matrix.signInBody" {
-			t.Fatalf("%+v: %v, «Añadir» visible=%v, «Iniciar sesión» visible=%v, %q", respuesta, got, v.anadir.Visible(), v.entrar.Visible(), v.mensaje.Text)
+		if got := b.esperar(); got != BovedaEntrar || v.ofrece(v.anadir) || !v.ofrece(v.entrar) || v.pantalla.Descripcion != "matrix.signInBody" {
+			t.Fatalf("%+v: %v, «Añadir» visible=%v, «Iniciar sesión» visible=%v, %q", respuesta, got, v.ofrece(v.anadir), v.ofrece(v.entrar), v.pantalla.Descripcion)
 		}
 	}
 	b := nuevoBancoBoveda(t)
@@ -121,9 +122,9 @@ func TestPuertaBovedaCuentaSSOConPasskeyConservaIniciarSesion(t *testing.T) {
 		t.Fatalf("sin clave y con una passkey con la que entrar, va sola a Sytue ID: %v", got)
 	}
 	v := b.puerta.vista
-	if got := b.esperar(); got != BovedaEntrar || entradas != 1 || !v.entrar.Visible() || !v.anadir.Visible() || v.mensaje.Text != "matrix.signInBody" {
+	if got := b.esperar(); got != BovedaEntrar || entradas != 1 || !v.ofrece(v.entrar) || !v.ofrece(v.anadir) || v.pantalla.Descripcion != "matrix.signInBody" {
 		t.Fatalf("vuelve sin clave: %v, %d entradas, «Iniciar sesión» visible=%v, «Añadir» visible=%v, %q",
-			got, entradas, v.entrar.Visible(), v.anadir.Visible(), v.mensaje.Text)
+			got, entradas, v.ofrece(v.entrar), v.ofrece(v.anadir), v.pantalla.Descripcion)
 	}
 }
 
@@ -160,13 +161,13 @@ func TestPuertaBovedaCancelarLaEsperaDelNavegador(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no llegó a esperar al navegador")
 	}
-	if !v.progreso.Visible() || !v.dejarDeEsperar.Visible() {
-		t.Fatalf("esperando al navegador: «Cancelar» visible=%v", v.dejarDeEsperar.Visible())
+	if v.pantalla.Estado != ui.DesbloqueoNavegador || !v.ofrece(v.dejarDeEsperar) {
+		t.Fatalf("esperando al navegador: «Cancelar» visible=%v", v.ofrece(v.dejarDeEsperar))
 	}
 	fynetest.Tap(v.dejarDeEsperar)
-	if got := b.esperar(); got != BovedaEntrar || !v.entrar.Visible() || v.dejarDeEsperar.Visible() || v.codigo.Visible() {
+	if got := b.esperar(); got != BovedaEntrar || !v.ofrece(v.entrar) || v.ofrece(v.dejarDeEsperar) || v.pantalla.Codigo != "" {
 		t.Fatalf("tras cancelar: %v, «Iniciar sesión» visible=%v, «Cancelar» visible=%v, código=%q",
-			got, v.entrar.Visible(), v.dejarDeEsperar.Visible(), v.codigo.Text)
+			got, v.ofrece(v.entrar), v.ofrece(v.dejarDeEsperar), v.pantalla.Codigo)
 	}
 	select {
 	case <-b.ui:
@@ -181,7 +182,7 @@ func TestPuertaBovedaCancelarLaEsperaDelNavegador(t *testing.T) {
 		t.Fatalf("tras cancelar otra vez: %v, %d entradas", got, entradas)
 	}
 	// Sin espera no hay nada que cancelar.
-	if v.dejarDeEsperar.Visible() {
+	if v.ofrece(v.dejarDeEsperar) {
 		t.Fatal("«Cancelar» sin espera al navegador")
 	}
 }

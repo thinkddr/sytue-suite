@@ -14,6 +14,7 @@ package pdf
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -327,6 +328,40 @@ func TestSalidaEsDeterminista(t *testing.T) {
 	}
 	if !bytes.Equal(a, b) {
 		t.Error("dos ensamblados de la misma entrada dieron bytes distintos")
+	}
+}
+
+// Un entero que no cabe no corre lo que va detrás en la lista, y se escribe como estaba.
+func TestUnEnteroEnormeNoDescolocaLaLista(t *testing.T) {
+	t.Parallel()
+	d := &PDFDoc{}
+	const caja = "[0 -100000000000000000000 999999999999999983222784 50]"
+	o, err := d.parsearObjeto(&pdfLexer{buf: []byte(caja)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(serializarObjetoPDF(o)); strings.ReplaceAll(got, "  ", " ") != "[0 -100000000000000000000 1000000000000000000000000 50]" {
+		t.Errorf("%s se lee como %s", caja, got)
+	}
+	lista, _ := o.(pdfArray)
+	if n, ok := comoEntero(lista[2]); ok || n != 0 {
+		t.Errorf("como entero vale %d, %v", n, ok)
+	}
+	// Ni uno sin fin deja en el fichero algo que no sea un número.
+	for _, cola := range []string{"", ".5"} {
+		o, err = d.parsearObjeto(&pdfLexer{buf: []byte("-" + strings.Repeat("9", 400) + cola)})
+		if v, ok := o.(float64); err != nil || !ok || v != -math.MaxFloat32 {
+			t.Errorf("400 cifras%s se leen como %v (%v)", cola, o, err)
+		}
+	}
+	// Un papel de ese tamaño no es un papel: se queda el de serie, como en PDFium.
+	p := d.construirPagina(pdfDict{"MediaBox": pdfArray{int64(0), int64(0), 612.0, 18446744073709552408.0}}, nil)
+	if p.Ancho != 612 || p.Alto != 792 {
+		t.Errorf("la página mide %g × %g", p.Ancho, p.Alto)
+	}
+	p = d.construirPagina(pdfDict{"MediaBox": pdfArray{int64(0), int64(0), 500.0, 600.0}}, nil)
+	if p.Ancho != 500 || p.Alto != 600 {
+		t.Errorf("la de 500 × 600 mide %g × %g", p.Ancho, p.Alto)
 	}
 }
 

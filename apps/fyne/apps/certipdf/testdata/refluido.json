@@ -1,0 +1,60 @@
+{
+  "letra": [
+    { "pide": 1.15, "es": 1.15 },
+    { "pide": 0.2, "es": 0.5 },
+    { "pide": 4.6, "es": 4 }
+  ],
+  "tamanos": [
+    { "tam": 0, "es": 1 },
+    { "tam": 0.4, "es": 0.75 },
+    { "tam": 1.33, "es": 1.33 },
+    { "tam": 4, "es": 2.2 }
+  ],
+  "apariciones": [
+    { "en": "uno dos uno", "que": "UNO", "cual": 0, "es": [0, 3] },
+    { "en": "uno dos uno", "que": "uno", "cual": 1, "es": [8, 11] },
+    { "en": "uno dos uno", "que": "uno", "cual": 5, "es": [8, 11] },
+    {
+      "en": "la electro-\nencefalografía",
+      "que": "electroencefalografía",
+      "cual": 0,
+      "es": [3, 26]
+    },
+    { "en": "dos  palabras", "que": "dos palabras", "cual": 0, "es": [0, 13] },
+    { "en": "nada", "que": "otra cosa", "cual": 0, "es": null },
+    { "en": "nada", "que": " - ", "cual": 0, "es": null }
+  ],
+  "escaneos": [
+    {
+      "que": "la hoja entera",
+      "tipos": ["Figure"],
+      "caja": [0, 0, 600, 800],
+      "es": true
+    },
+    {
+      "que": "casi toda",
+      "tipos": ["Figure"],
+      "caja": [30, 40, 570, 760],
+      "es": true
+    },
+    {
+      "que": "media hoja",
+      "tipos": ["Figure"],
+      "caja": [0, 400, 600, 800],
+      "es": false
+    },
+    {
+      "que": "con algo escrito",
+      "tipos": ["Figure", "P"],
+      "caja": [0, 0, 600, 800],
+      "es": false
+    },
+    {
+      "que": "un párrafo",
+      "tipos": ["P"],
+      "caja": [0, 0, 600, 800],
+      "es": false
+    },
+    { "que": "en blanco", "tipos": [], "caja": [0, 0, 0, 0], "es": false }
+  ]
+}

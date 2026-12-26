@@ -8,7 +8,7 @@ import TokensPanel from '../components/TokensPanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
-import { loadApiTokens } from '../lib/cloud.js';
+import { loadApiTokens, loadProjectRefs } from '../lib/cloud.js';
 
 import { useT } from '../i18n/index.js';
 
@@ -26,9 +26,19 @@ if (guard instanceof Response) return guard;
 const canonica = canonicaConOrg(Astro.url, getBff().basePath, guard.session.user.tenant);
 if (canonica) return Astro.redirect(canonica);
 
-const { live, data: tokens, error } = await loadApiTokens(guard.session);
+const [{ live, data: tokens, error }, projects] = await Promise.all([
+  loadApiTokens(guard.session),
+  loadProjectRefs(guard.session),
+]);
 ---
 
 <DashboardLayout title={t('nav.tokens')} section="tokens" error={error}>
-  <TokensPanel client:load tokens={tokens} live={live} error={error} locale={locale} />
+  <TokensPanel
+    client:load
+    tokens={tokens}
+    projects={projects}
+    live={live}
+    error={error}
+    locale={locale}
+  />
 </DashboardLayout>

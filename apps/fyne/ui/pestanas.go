@@ -6,6 +6,7 @@ package ui
 // paridad-web: apps/frontend/packages/ui/src/components/Tabs.tsx
 
 import (
+	"cmp"
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -224,6 +225,10 @@ func (r *pestanaRenderer) Refresh() {
 
 // Pestanas es Tabs.tsx entero: la tira con su línea y, debajo, el contenido de la
 // pestaña elegida con el `pt-4`.
+//
+// La tira se DESLIZA (`overflow-x-auto`): las que no caben se recortan y se alcanzan con el
+// dedo, la flecha o el teclado. Por eso no pide el ancho de todas: en Bases hay una por
+// tabla, y en un teléfono se pintaban fuera de la ventana.
 type Pestanas struct {
 	pulsable
 
@@ -237,8 +242,12 @@ type Pestanas struct {
 	Activa int
 	// AlCambiar avisa del cambio. La pestaña se activa igual sin él.
 	AlCambiar func(int)
+	// Fondo es el token de lo que hay detrás, en el que se funde la tira cuando no cabe.
+	// Vacío, la hoja (FondoHojaEn); en un diálogo, `surface`.
+	Fondo string
 
 	pestanas []*Pestana
+	tira     *TiraDeslizable
 }
 
 var _ fyne.Widget = (*Pestanas)(nil)
@@ -264,6 +273,9 @@ func (p *Pestanas) Elegir(i int) {
 		t.Activa = j == i
 		t.Refresh()
 	}
+	if p.tira != nil {
+		p.tira.Elegido = p.pestanas[i]
+	}
 	p.Refresh()
 	if p.AlCambiar != nil {
 		p.AlCambiar(i)
@@ -280,22 +292,15 @@ func (p *Pestanas) PestanaActiva() *Pestana {
 	return p.pestanas[p.Activa]
 }
 
-// MedidaPestanas es la tira más, si hay panel, su `pt-4` y el alto del contenido.
+// MedidaPestanas es la tira más, si hay panel, su `pt-4` y el alto del contenido. El ancho
+// es el del panel: la tira se lleva el que le den.
 func MedidaPestanas(p *Pestanas) fyne.Size {
-	ancho := float32(0)
-	for i, r := range p.Rotulos {
-		if i > 0 {
-			ancho += huecoTira
-		}
-		t := &Pestana{Rotulo: r}
-		ancho += MedidaPestana(t).Width
-	}
-	alto := altoTiraPestanas()
+	m := fyne.NewSize(0, altoTiraPestanas())
 	if panel := p.panel(); panel != nil {
-		alto += rellenoPane + panel.MinSize().Height
-		ancho = max(ancho, panel.MinSize().Width)
+		m.Height += rellenoPane + panel.MinSize().Height
+		m.Width = panel.MinSize().Width
 	}
-	return fyne.NewSize(ancho, alto)
+	return m
 }
 
 func (p *Pestanas) panel() fyne.CanvasObject {
@@ -310,6 +315,7 @@ func (p *Pestanas) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &pestanasRenderer{p: p, linea: canvas.NewRectangle(tema.Color("border", v))}
 	p.pestanas = nil
+	enTira := make([]fyne.CanvasObject, 0, len(p.Rotulos))
 	for i, rotulo := range p.Rotulos {
 		t := NuevaPestana(rotulo, nil)
 		t.Activa = i == p.Activa
@@ -330,6 +336,12 @@ func (p *Pestanas) CreateRenderer() fyne.WidgetRenderer {
 			}
 		}
 		p.pestanas = append(p.pestanas, t)
+		enTira = append(enTira, t)
+	}
+	p.tira = NuevaTiraDeslizable(0, huecoTira, enTira...)
+	p.tira.AnchoPropio, p.tira.Difuminar = true, cmp.Or(p.Fondo, FondoHojaEn(v))
+	if t := p.PestanaActiva(); t != nil {
+		p.tira.Elegido = t
 	}
 	r.rehacer()
 	return r
@@ -344,10 +356,7 @@ type pestanasRenderer struct {
 
 func (r *pestanasRenderer) rehacer() {
 	r.panel = r.p.panel()
-	r.objetos = []fyne.CanvasObject{r.linea}
-	for _, t := range r.p.pestanas {
-		r.objetos = append(r.objetos, t)
-	}
+	r.objetos = []fyne.CanvasObject{r.linea, r.p.tira}
 	if r.panel != nil {
 		r.objetos = append(r.objetos, r.panel)
 	}
@@ -357,16 +366,11 @@ func (r *pestanasRenderer) MinSize() fyne.Size           { return MedidaPestanas
 func (r *pestanasRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *pestanasRenderer) Destroy()                     {}
 
-// Layout pone las pestañas en fila con su `gap-1`, la línea debajo de todas y el panel
-// a partir del `pt-4`.
+// Layout pone la tira a todo el ancho, la línea debajo de ella y el panel a partir del
+// `pt-4`.
 func (r *pestanasRenderer) Layout(t fyne.Size) {
-	x := float32(0)
-	for _, p := range r.p.pestanas {
-		m := MedidaPestana(p)
-		p.Move(fyne.NewPos(x, 0))
-		p.Resize(m)
-		x += m.Width + huecoTira
-	}
+	r.p.tira.Resize(fyne.NewSize(t.Width, altoPestana()))
+	r.p.tira.Refresh() // sin cambiar de tamaño también hay que traer la elegida a la vista
 	r.linea.Move(fyne.NewPos(0, altoPestana()))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 	if r.panel != nil {

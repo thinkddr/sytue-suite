@@ -28,6 +28,7 @@ async function download(drive: PrivateDriveRepository, id: string) {
   }
   return out;
 }
+const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 const source = () =>
   new Blob([bytes('ARTIFICIAL PRIVATE DRIVE SOURCE ' + 'ñ 漢字 '.repeat(11000))]);
 test('new private uploads replace by name, retain old ciphertext and clean captures only after catalog verification', async () => {
@@ -141,7 +142,7 @@ test.each(['blob', 'body', 'content', 'index'])(
     await f.close();
   },
 );
-test('an explicit retry with changed source cannot use retained keys or publish another block', async () => {
+test('volver a subir el mismo fichero ya cambiado sube lo que se elige ahora, con claves nuevas', async () => {
   const f = await fixture(),
     drive = f.open();
   await drive.initialize(f.state);
@@ -156,25 +157,24 @@ test('an explicit retry with changed source cannot use retained keys or publish 
   await expect(
     drive.upload('root', 'Pending', 'text/plain', new Blob([bytes('first')])),
   ).rejects.toThrow();
-  const writes = f.writes.length,
-    sends = f.sends.length;
-  await expect(
-    drive.upload('root', 'Pending', 'text/plain', new Blob([bytes('other')])),
-  ).rejects.toThrow();
-  expect(f.writes).toHaveLength(writes);
-  expect(f.sends).toHaveLength(sends);
-  const resumed = await drive.resumeUploads();
-  expect(resumed.failed).toHaveLength(0);
-  expect(await download(drive, resumed.completed[0]!.id as string)).toEqual(bytes('first'));
+  const before = f.writes.map((write) => write.id);
+  const row = await drive.upload('root', 'Pending', 'text/plain', new Blob([bytes('other')]));
+  // Pesa lo mismo y no es lo mismo: ni una sola escritura repite el sitio de la anterior.
+  expect(f.writes.slice(before.length).some((write) => before.includes(write.id))).toBe(false);
+  expect(row.version).toBe(1);
+  expect(await download(drive, row.id as string)).toEqual(bytes('other'));
+  expect(await drive.resumeUploads()).toEqual({ completed: [], failed: [] });
   expect(await f.cache.listIDs()).toHaveLength(0);
   await drive.close();
   await f.close();
 });
-test('a trashed upload destination leaves a recoverable failure without publishing until it is restored', async () => {
+test('lo que esperaba para una carpeta que se mandó a la papelera acaba en «Mi unidad»', async () => {
   const f = await fixture();
   await f.addFolder('parent', 'root', 'Parent');
-  const drive = f.open();
+  let moved = 0;
+  const drive = f.open(undefined, undefined, undefined, () => moved++);
   await drive.initialize(f.state);
+  await drive.upload('root', 'Pending.txt', 'text/plain', new Blob([bytes('de antes')]));
   let lost = false;
   f.hooks.blobAck = () => {
     if (!lost) {
@@ -183,17 +183,14 @@ test('a trashed upload destination leaves a recoverable failure without publishi
     }
     return Promise.resolve();
   };
-  await expect(drive.upload('parent', 'Pending', 'text/plain', source())).rejects.toThrow();
+  await expect(drive.upload('parent', 'Pending.txt', 'text/plain', source())).rejects.toThrow();
   await drive.delete('folder', 'parent');
-  const sends = f.sends.length,
-    writes = f.writes.length;
-  const failed = await drive.resumeUploads();
-  expect(failed.completed).toHaveLength(0);
-  expect(failed.failed).toHaveLength(1);
-  expect(f.sends).toHaveLength(sends);
-  expect(f.writes).toHaveLength(writes);
-  await drive.restore('folder', 'parent');
-  expect((await drive.resumeUploads()).completed).toHaveLength(1);
+  const { completed, failed } = await drive.resumeUploads();
+  expect(failed).toEqual([]);
+  expect(moved).toBe(1);
+  expect(completed.map((row) => [row.folder_id, row.name])).toEqual([['root', 'Pending (2).txt']]);
+  expect(await download(drive, completed[0]!.id as string)).toEqual(await bytesOf(source()));
+  expect(await f.cache.listIDs()).toHaveLength(0);
   await drive.close();
   await f.close();
 });
@@ -263,7 +260,7 @@ test('an ambiguous source cleanup resumes an already confirmed catalog without r
   await drive.close();
   await f.close();
 });
-test('a concurrent metadata edit cannot be overwritten by resuming an older replacement', async () => {
+test('lo que esperaba para un fichero que se renombró llega al fichero, con su nombre nuevo', async () => {
   const f = await fixture(),
     drive = f.open();
   await drive.initialize(f.state);
@@ -271,14 +268,101 @@ test('a concurrent metadata edit cannot be overwritten by resuming an older repl
   await expect(drive.upload('root', 'Private file', 'text/plain', source())).rejects.toThrow();
   delete f.hooks.blobAck;
   await drive.rename('file', 'file', 'Renamed while pending');
-  const sends = f.sends.length,
-    writes = f.writes.length,
-    result = await drive.resumeUploads();
-  expect(result.failed).toHaveLength(1);
-  expect(result.completed).toHaveLength(0);
-  expect(f.sends).toHaveLength(sends);
-  expect(f.writes).toHaveLength(writes);
-  expect((await drive.file('file')).name).toBe('Renamed while pending');
+  const result = await drive.resumeUploads();
+  expect(result.failed).toEqual([]);
+  expect(result.completed).toHaveLength(1);
+  expect(await drive.file('file')).toMatchObject({ name: 'Renamed while pending', version: 2 });
+  expect((await drive.children('root')).files).toHaveLength(1);
+  expect(await download(drive, 'file')).toEqual(await bytesOf(source()));
   await drive.close();
+  await f.close();
+});
+test.each(['blob', 'index'])(
+  'una subida cancelada en %s no deja nada a medias ni se termina sola después',
+  async (stage) => {
+    const f = await fixture(),
+      drive = f.open(),
+      parar = new AbortController();
+    await drive.initialize(f.state);
+    const cancelar = () => {
+      if (parar.signal.aborted) return Promise.resolve();
+      parar.abort();
+      return Promise.reject(new Error('cancelado'));
+    };
+    f.hooks.blobAck = () => (stage === 'blob' ? cancelar() : Promise.resolve());
+    f.hooks.recordAck = (record) => {
+      if (stage !== 'index' || record.role !== 'index') return Promise.resolve();
+      const meta = json(storageJSONBytes(json(storageJSONBytes(record.payload)).metadata));
+      return meta.kind === driveItemKind ? cancelar() : Promise.resolve();
+    };
+    const input = source();
+    await expect(
+      drive.upload('root', 'Cancelado.bin', 'application/octet-stream', input, parar.signal),
+    ).rejects.toThrow();
+    expect(await f.cache.listIDs()).not.toHaveLength(0);
+    const fila = await drive.discardUpload(
+      'root',
+      'Cancelado.bin',
+      'application/octet-stream',
+      input.size,
+    );
+    const nombres = (await drive.children('root')).files.map((x) => x.name);
+    // Publicada la entrada, el fichero ya está subido entero: se dice, no se esconde.
+    expect(fila?.name as string | undefined).toBe(stage === 'index' ? 'Cancelado.bin' : undefined);
+    expect(nombres.includes('Cancelado.bin')).toBe(stage === 'index');
+    expect(await f.cache.listIDs()).toHaveLength(0);
+    expect((await drive.resumeUploads()).completed).toHaveLength(0);
+    if (stage === 'index')
+      expect(await download(drive, fila!.id as string)).toEqual(
+        new Uint8Array(await input.arrayBuffer()),
+      );
+    expect(await drive.discardUpload('root', 'Nada.bin', 'text/plain', 3)).toBeUndefined();
+    await drive.close();
+    await f.close();
+  },
+);
+test('guardar lo editado no pisa una versión que ya no es la que se abrió', async () => {
+  const f = await fixture(),
+    drive = f.open();
+  await drive.initialize(f.state);
+  const subir = (texto: string, expected?: { id: string; version: number; checksum: string }) =>
+      drive.upload('root', 'Notas.txt', 'text/plain', new Blob([texto]), undefined, expected),
+    abierta = (fila: Record<string, unknown>) => ({
+      id: fila.id as string,
+      version: fila.version as number,
+      checksum: fila.checksum as string,
+    });
+  const una = abierta(await subir('uno')),
+    dos = abierta(await subir('dos', una));
+  expect(dos).toMatchObject({ id: una.id, version: 2 });
+  await expect(subir('tarde', una)).rejects.toMatchObject({ reason: 'conflict' });
+  expect(await f.cache.listIDs()).toHaveLength(0);
+  expect(new TextDecoder().decode(await download(drive, una.id))).toBe('dos');
+  // Borrado o renombrado mientras se editaba: tampoco se crea otro con ese nombre.
+  await drive.rename('file', una.id, 'Otras.txt');
+  await expect(subir('tarde', dos)).rejects.toMatchObject({ reason: 'conflict' });
+  expect((await drive.children('root')).files.map((x) => x.name)).not.toContain('Notas.txt');
+  await drive.close();
+  await f.close();
+});
+// `uploadRetained` devuelve una promesa, y quien la llama recoge su fallo con `.catch`
+// (Photos: «en la duda, espera»). Con el repositorio ya cerrado, su comprobación lanzaba
+// ANTES de devolver la promesa, el `.catch` no la veía y la foto contaba como un fallo.
+// VISTO EN ROJO (2026-12-14), con el método sin `async`: «Expected: false Received: true»
+// en `lanzo`.
+test('uploadRetained rechaza su promesa con el repositorio cerrado: nunca lanza antes', async () => {
+  const f = await fixture(),
+    drive = f.open();
+  await drive.initialize(f.state);
+  await drive.close();
+  let lanzo = false;
+  let promesa: Promise<boolean> | undefined;
+  try {
+    promesa = drive.uploadRetained('root', 'acta.txt', 'text/plain', 16);
+  } catch {
+    lanzo = true;
+  }
+  expect(lanzo).toBe(false);
+  await expect(promesa!).rejects.toThrow();
   await f.close();
 });

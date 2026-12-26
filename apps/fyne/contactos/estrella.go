@@ -4,6 +4,8 @@
 package contactos
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -46,7 +48,7 @@ func (b *botonEstrella) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &estrellaRenderer{
 		b:    b,
-		caja: ui.NuevaCaja(tema.Color(ui.FondoHoja(), v), ui.BordeSobre("border", ui.FondoHoja(), v), tema.Forma("radius-control")),
+		caja: ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.Forma("radius-control")).ConTrazo(),
 		aro:  ui.NuevoAro(tema.Forma("radius-control"), ui.SinHueco, v),
 	}
 	r.Refresh()
@@ -98,7 +100,7 @@ func (r *estrellaRenderer) Refresh() {
 	default:
 		r.glifo.TenirCon(tema.Color("text-muted", v))
 	}
-	r.caja.Pintar(tema.Color(ui.FondoHoja(), v), ui.BordeSobre("border", ui.FondoHoja(), v))
+	r.caja.Pintar(color.NRGBA{}, tema.Color("border", v))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.b.Enfocado())
 	r.Layout(r.b.Size())

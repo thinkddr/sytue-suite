@@ -1,0 +1,67 @@
+{
+  "_": "Las opciones del código de inserción: urlConOpciones(), opcionesDeUrl() y codigoDeInsercion() en apps/frontend/apps/cast/src/lib/incrustar.ts, y CodigoInsercion() en apps/fyne/apps/cast/insercion.go. Sin opciones sale el código de siempre, letra por letra.",
+  "codigos": [
+    {
+      "titulo": "A & \"B\"",
+      "ancho": 0,
+      "alto": 0,
+      "w": 640,
+      "inicio": 0,
+      "autoplay": false,
+      "bucle": false,
+      "da": "<iframe src=\"https://x.eu/cast/embed/1\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen title=\"A &amp; &quot;B&quot;\"></iframe>"
+    },
+    {
+      "titulo": "T",
+      "ancho": 1080,
+      "alto": 1920,
+      "w": 480,
+      "inicio": 83.9,
+      "autoplay": true,
+      "bucle": true,
+      "da": "<iframe src=\"https://x.eu/cast/embed/1?t=83&amp;autoplay=1&amp;loop=1\" width=\"480\" height=\"853\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen title=\"T\"></iframe>"
+    },
+    {
+      "titulo": "T",
+      "ancho": 1920,
+      "alto": 1080,
+      "w": 1280,
+      "inicio": 0,
+      "autoplay": false,
+      "bucle": true,
+      "da": "<iframe src=\"https://x.eu/cast/embed/1?loop=1\" width=\"1280\" height=\"720\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen title=\"T\"></iframe>"
+    }
+  ],
+  "leer": [
+    {
+      "q": "",
+      "inicio": 0,
+      "autoplay": false,
+      "bucle": false
+    },
+    {
+      "q": "t=83&autoplay=1&loop=1",
+      "inicio": 83,
+      "autoplay": true,
+      "bucle": true
+    },
+    {
+      "q": "t=-5&autoplay=true&loop=yes",
+      "inicio": 0,
+      "autoplay": false,
+      "bucle": false
+    },
+    {
+      "q": "t=99999999999&autoplay=<script>",
+      "inicio": 0,
+      "autoplay": false,
+      "bucle": false
+    },
+    {
+      "q": "t=1m5s&loop=0",
+      "inicio": 65,
+      "autoplay": false,
+      "bucle": false
+    }
+  ]
+}

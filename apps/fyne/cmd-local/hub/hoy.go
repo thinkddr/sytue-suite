@@ -109,7 +109,7 @@ func (p *Portada) pintarHoy() {
 	filas := make([]fyne.CanvasObject, 0, len(hoy))
 	for _, f := range hoy {
 		e := f.Elemento
-		fila := hub.NuevaFilaReciente(cmpOr(e.Titulo, "—"), f.Resumen, func() { p.AbrirHoy(e) })
+		fila := hub.NuevaFilaReciente(tituloO(e.Titulo), f.Resumen, func() { p.AbrirHoy(e) })
 		if m, ok := iconos.ProductoDe(e.Producto); ok {
 			fila.Marca, fila.Origen, fila.Conocido = m, m.NombreCorto(), true
 		}

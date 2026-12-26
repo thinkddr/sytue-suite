@@ -21,13 +21,16 @@ import (
 
 // drivePrivadoFalso es el Drive privado (la bóveda): como el de verdad, subir con un
 // nombre que ya está SUSTITUYE ese fichero (una versión nueva), así que pisar uno aquí
-// es un fallo de la prueba. Lo demás de la fachada no se usa.
+// es un fallo de la prueba; salvo que sea lo mismo byte a byte, que no cambia nada
+// (`unchanged`, nucleo/drive). Lo demás de la fachada no se usa.
 type drivePrivadoFalso struct {
 	api.DriveData
 	mu      sync.Mutex
 	t       *testing.T
 	fotos   map[string]string // nombre → contenido, en «/Fotos»
 	carpeta bool
+	// alListar corre justo después de cada lectura de «/Fotos».
+	alListar func()
 }
 
 func (*drivePrivadoFalso) PrivateStorageScope() storage.Scope {
@@ -48,8 +51,11 @@ func (d *drivePrivadoFalso) Children(_ context.Context, carpeta, _ string) (api.
 			c.Folders = []api.Folder{{ID: "fotos-privada", Name: CarpetaFotos}}
 		}
 	case "fotos-privada":
-		for n := range d.fotos {
-			c.Files = append(c.Files, api.File{ID: "p-" + n, Name: n})
+		for n, contenido := range d.fotos {
+			c.Files = append(c.Files, api.File{ID: "p-" + n, Name: n, Checksum: suma(contenido)})
+		}
+		if d.alListar != nil {
+			d.alListar()
 		}
 	}
 	return c, nil
@@ -75,7 +81,7 @@ func (d *drivePrivadoFalso) Upload(_ context.Context, carpeta, nombre, _ string,
 	if carpeta != "fotos-privada" {
 		d.t.Errorf("subida a %q", carpeta)
 	}
-	if _, ya := d.fotos[nombre]; ya {
+	if antes, ya := d.fotos[nombre]; ya && antes != string(datos) {
 		d.t.Errorf("se ha sustituido %q en el Drive privado", nombre)
 	}
 	d.fotos[nombre] = string(datos)
@@ -100,7 +106,7 @@ func TestConElDriveEnLaBovedaSeSubeCifradoSinIndexar(t *testing.T) {
 	}
 	a.subir([]string{ruta, ruta})
 	quiero := a.v.T.T("gallery.uploadedEncrypted", i18n.Vars{"count": 2})
-	esperar(t, "no se dice que se guardaron cifradas", func() bool { return a.g.subida == nil && ultimoAviso(a).Titulo == quiero })
+	esperar(t, "no se dice que se guardaron cifradas", func() bool { return a.sub == nil && ultimoAviso(a).Titulo == quiero })
 	privado.mu.Lock()
 	defer privado.mu.Unlock()
 	if privado.fotos["IMG_0001.jpg"] != "la vieja" || privado.fotos["IMG_0001 (2).jpg"] != "la nueva" || privado.fotos["IMG_0001 (3).jpg"] != "la nueva" {
@@ -129,7 +135,7 @@ func TestConElDriveEnLaBovedaSinAbrirSeDiceQueHacer(t *testing.T) {
 	}
 	a.subir([]string{ruta})
 	quiero := a.v.Traduce("gallery.uploadVaultLocked")
-	esperar(t, "no se dice que hay que desbloquear el Drive", func() bool { return a.g.subida == nil && ultimoAviso(a).Titulo == quiero })
+	esperar(t, "no se dice que hay que desbloquear el Drive", func() bool { return a.sub == nil && ultimoAviso(a).Titulo == quiero })
 	servidor.mu.Lock()
 	defer servidor.mu.Unlock()
 	if len(servidor.subidos) != 0 {

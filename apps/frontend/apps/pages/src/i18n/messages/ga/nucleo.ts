@@ -439,4 +439,43 @@ export const nucleo = {
   'seo.site_noindex': 'Tá an suíomh ar fad i bhfolach ó innill chuardaigh (noindex).',
   'seo.share_image_missing':
     'Níl íomhá chomhroinnte ag an suíomh: taispeánfar naisc i dteachtaireachtaí agus ar líonraí sóisialta gan pictiúr.',
+  'releases.title': 'Foilseacháin',
+  'releases.intro':
+    'Gach ar foilsíodh go dtí seo. Má théann tú ar ais go ceann acu, athraíonn an suíomh, ní an dréacht.',
+  'releases.load_error': 'Níorbh fhéidir na foilseacháin a lódáil',
+  'releases.empty': 'Níor foilsíodh aon rud fós.',
+  'releases.number': 'Foilseachán {numero}',
+  'releases.live': 'Ar líne',
+  'releases.restore': 'Téigh ar ais go dtí é seo',
+  'releases.restore_named': 'Téigh ar ais go foilseachán {numero}',
+  'releases.confirm_title': 'Dul ar ais go foilseachán {numero}?',
+  'releases.confirm': 'Taispeánfaidh {direccion} an suíomh mar a foilsíodh é {fecha}.',
+  'releases.confirm_extra':
+    'Áirítear leis sin na téacsanna dlí agus na táirgí a bhí ann an uair sin. Ní athraíonn an dréacht san eagarthóir.',
+  'releases.done': 'Tá foilseachán {numero} ar líne.',
+  'releases.error': 'Níorbh fhéidir dul ar ais go dtí an foilseachán sin. Bain triail eile as.',
+  'settings.unpublish': 'Bain anuas an suíomh',
+  'settings.unpublish_desc': 'Ní bheidh an suíomh le feiceáil a thuilleadh. Ní scriostar aon rud.',
+  'settings.unpublish_confirm':
+    'Ní thaispeánfaidh {direccion} an suíomh a thuilleadh: feicfidh cuairteoirí nach bhfuil sé ann. Ní oibreoidh na réamhamhairc ach oiread. Coimeádtar an dréacht, na horduithe agus na freagraí, agus is féidir leat é a fhoilsiú arís am ar bith.',
+  'settings.unpublished':
+    'Níl an suíomh le feiceáil a thuilleadh. Is féidir leat é a fhoilsiú arís am ar bith.',
+  'settings.unpublish_error': 'Níorbh fhéidir an suíomh a bhaint anuas. Bain triail eile as.',
+  'settings.unpublish_pending':
+    'B’fhéidir go bhfuil an suíomh le feiceáil fós. Bain triail eile as chun an obair a chríochnú.',
+  'analytics.period': 'Tréimhse',
+  'analytics.days': {
+    one: '{count} lá',
+    two: '{count} lá',
+    few: '{count} lá',
+    many: '{count} lá',
+    other: '{count} lá',
+  },
+  'analytics.top_pages': 'Na leathanaigh is mó amharc',
+  'analytics.sources': 'Cá as a dtagann cuairteanna',
+  'analytics.sources_help':
+    'Suíomhanna a bhfuil nasc orthu a lean duine éigin. Níl cuairteanna díreacha san áireamh.',
+  'analytics.no_data': 'Níl aon rud sa tréimhse seo.',
+  'analytics.other': 'Eile',
+  'analytics.old_service': 'Faoi láthair níl ach iomláin na 30 lá deiridh ar fáil.',
 };

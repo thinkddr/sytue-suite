@@ -6,8 +6,14 @@ import { describe, expect, it } from 'bun:test';
 import { ErrorPDF, type Campo, type FormatoCampo } from './api';
 import {
   campoRechazado,
+  codigoNuevo,
   conOpcionDeLista,
   elegidasDeLista,
+  enComun,
+  formatoNuevo,
+  losQueNoEstaban,
+  loQueSeCrea,
+  propiedadesDe,
   reparoDeValor,
   restablecerCampos,
 } from './campos';
@@ -150,4 +156,77 @@ describe('el campo que el motor no admite al guardar', () => {
     expect(campoRechazado(new ErrorPDF('m', 'pdf_field_invalid', 422))).toBeNull();
     expect(campoRechazado(new Error('red'))).toBeNull();
   });
+});
+
+describe('formatos a la manera del idioma', () => {
+  it('los separadores y la fecha son los suyos', () => {
+    const de = (l: string) => [
+      formatoNuevo('numero', l).separadores,
+      formatoNuevo('fecha', l).patron,
+    ];
+    expect(de('es')).toEqual([2, 'dd/mm/yyyy']);
+    expect(de('en')).toEqual([0, 'mm/dd/yyyy']);
+    expect(de('fr')).toEqual([3, 'dd/mm/yyyy']); // sus millares van con un espacio
+    expect(de('sv')).toEqual([3, 'yyyy-mm-dd']);
+    // El «г.» del búlgaro no es de la fecha.
+    expect(de('bg')).toEqual([3, 'dd.mm.yyyy']);
+  });
+});
+
+it('cada tipo de la lista, como lo crea el motor', () => {
+  const de = (tipo: Parameters<typeof loQueSeCrea>[0]) => loQueSeCrea(tipo, 'x', [], 'es');
+  expect(de('firma')).toEqual({ tipo: 'firma' });
+  expect(de('imagen')).toEqual({ tipo: 'boton', imagen: true });
+  expect(de('fecha')).toEqual({ tipo: 'texto', formato: { clase: 'fecha', patron: 'dd/mm/yyyy' } });
+  expect(de('codigo')).toEqual({ tipo: 'texto', codigo: { clase: 'qr', nivel: 1, texto: 'x' } });
+});
+
+it('de varios campos, lo que tienen igual', () => {
+  const base: Campo = {
+    nombre: 'a',
+    tipo: 'texto',
+    pagina: 0,
+    rect: [0, 0, 9, 9],
+    obligatorio: true,
+    solo_lectura: false,
+    formato_puesto: { clase: 'hora', patron: 'HH:MM' },
+  };
+  const sitio = { pagina: 0, orden: 0, rect: base.rect, color: '#ff0000' };
+  const de = (c: Partial<Campo>) => propiedadesDe({ ...base, ...c }, sitio);
+  const x = enComun([de({}), de({ nombre: 'b' }), de({ solo_lectura: true })]);
+  expect(x.nuevo_nombre).toBeUndefined();
+  expect(x.solo_lectura).toBeUndefined();
+  expect(x).toMatchObject({ obligatorio: true, color: '#ff0000', formato: base.formato_puesto! });
+});
+
+it('los sitios que hay de más tras duplicar', () => {
+  const de = (nombre: string, ...x: number[]) =>
+    ({ nombre, sitios: x.map((x) => ({ pagina: 0, orden: 1, rect: [x, 0, x + 9, 9] })) }) as Campo;
+  const antes = [de('a', 1), de('talla', 10, 20)];
+  expect(losQueNoEstaban(antes, antes)).toEqual([]);
+  // La copia puede ir en medio, o justo encima de la suya.
+  expect(losQueNoEstaban(antes, [de('a', 1), de('talla', 10, 15, 20, 10), de('a_2', 1)])).toEqual([
+    { nombre: 'talla', sitio: 1 },
+    { nombre: 'talla', sitio: 3 },
+    { nombre: 'a_2', sitio: 0 },
+  ]);
+  // O en una página de antes.
+  const enLaOtra = { ...antes[0]!, sitios: [{ ...antes[0]!.sitios![0]!, pagina: 1 }] };
+  const enLasDos = { ...enLaOtra, sitios: [...antes[0]!.sitios!, ...enLaOtra.sitios] };
+  expect(losQueNoEstaban([enLaOtra], [enLasDos])).toEqual([{ nombre: 'a', sitio: 0 }]);
+});
+
+it('un código nuevo lleva un texto, o los datos de los campos que los tienen', () => {
+  const de = (nombre: string, mas: Partial<Campo> = {}) =>
+    ({ nombre, tipo: 'texto', ...mas }) as Campo;
+  const campos = [
+    de('nif'),
+    de('talla', { tipo: 'lista' }),
+    de('enviar', { tipo: 'boton' }),
+    de('firma', { tipo: 'firma' }),
+    de('otro', { codigo: { clase: 'qr' } }),
+    de(''),
+  ];
+  expect(codigoNuevo('', campos)).toEqual({ clase: 'qr', nivel: 1, campos: ['nif', 'talla'] });
+  expect(codigoNuevo('hola', campos)).toEqual({ clase: 'qr', nivel: 1, texto: 'hola' });
 });

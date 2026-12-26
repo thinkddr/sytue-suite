@@ -120,6 +120,7 @@ export const fr: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'dernier administrateur de l’organisation',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms ne l’a pas confirmé ; rien n’a changé, réessayez quand Rooms sera revenu',
+  'gestion.lote.codigo.platform_blocked': 'Sytue a bloqué ce compte ; seul Sytue peut le débloquer',
   'gestion.lote.codigo.error': 'erreur inattendue ; réessayez',
   'gestion.lote.seleccionarVisibles': 'Tout sélectionner à l’écran ({count})',
   'gestion.lote.recortado':

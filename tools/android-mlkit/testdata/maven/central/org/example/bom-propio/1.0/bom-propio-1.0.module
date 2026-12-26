@@ -1,0 +1,33 @@
+{
+  "formatVersion": "1.1",
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.usage": "java-runtime",
+        "org.gradle.category": "platform"
+      },
+      "dependencies": [
+        {
+          "group": "org.example",
+          "module": "bom-propio",
+          "version": {
+            "requires": "1.0"
+          },
+          "attributes": {
+            "org.gradle.category": "platform"
+          }
+        }
+      ],
+      "dependencyConstraints": [
+        {
+          "group": "org.example",
+          "module": "lib-d",
+          "version": {
+            "requires": "0.9"
+          }
+        }
+      ]
+    }
+  ]
+}

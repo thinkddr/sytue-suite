@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -26,7 +27,8 @@ import (
 // modelo apuntado con la MISMA consulta que sirve las listas.
 //
 // Medido en el arnés (2026-09-23): el control 349×31,75 (`px-3 py-2 text-sm`, relleno
-// `bg`), el «×» 14,08 de ancho con `px-1`; el panel a 4 px debajo (`mt-1`), `rounded-lg
+// `bg`), el quitar 24 de ancho (el icono de cerrar de 16 con `px-1`; era un «×» de letra,
+// 6 px de aspa que el suavizado dejaba en 2,5:1 sobre el campo oscuro); el panel a 4 px debajo (`mt-1`), `rounded-lg
 // border shadow-lg`, su buscador de 30,75 con filete debajo, la lista con `py-1` y cada
 // opción `px-3 py-2 text-sm` (29,75).
 
@@ -39,19 +41,26 @@ const (
 	OpcionRelacionPY float32 = 2 * 0.25 * tema.Rem
 	// ListaRelacionPY es el `py-1` de la lista.
 	ListaRelacionPY float32 = 1 * 0.25 * tema.Rem
-	// QuitarPX es el `px-1` del «×».
-	QuitarPX float32 = 1 * 0.25 * tema.Rem
+	// MaxListaRelacion es el `max-h-56` de la lista, con su `py-1` dentro. Solo manda con
+	// el dedo: ocho opciones de 44 se metían debajo del teclado del teléfono.
+	MaxListaRelacion float32 = 56 * 0.25 * tema.Rem
+	// QuitarPX es el `px-1` del quitar, y LadoQuitar su icono de cerrar (`size={16}`).
+	QuitarPX   float32 = 1 * 0.25 * tema.Rem
+	LadoQuitar float32 = 16
 	// MaxOpcionesRelacion es el `limite: 8` de la consulta.
 	MaxOpcionesRelacion = 8
 	// EsperaRelacion es lo que se espera a que se deje de teclear.
 	EsperaRelacion = 180 * time.Millisecond
 )
 
-// AltoOpcionRelacion es una opción: `py-2` sobre la caja de `text-sm`.
-var AltoOpcionRelacion = tema.TextoSM.Linea + 2*OpcionRelacionPY
+// AltoOpcionRelacion es una opción: `py-2` sobre la caja de `text-sm`; con el dedo, 44.
+func AltoOpcionRelacion() float32 { return ui.SueloTactil(tema.TextoSM.Linea + 2*OpcionRelacionPY) }
 
-// AltoBuscadorRelacion es el buscador del panel: `py-2` sobre `text-sm` y el filete.
-var AltoBuscadorRelacion = tema.TextoSM.Linea + 2*OpcionRelacionPY - tema.Borde
+// AltoBuscadorRelacion es el buscador del panel: `py-2` sobre `text-sm` y el filete; con
+// el dedo, 44.
+func AltoBuscadorRelacion() float32 {
+	return ui.SueloTactil(tema.TextoSM.Linea + 2*OpcionRelacionPY - tema.Borde)
+}
 
 // SelectorRelacion es el control de un campo de relación.
 type SelectorRelacion struct {
@@ -104,19 +113,19 @@ func (s *SelectorRelacion) MinSize() fyne.Size {
 	return fyne.NewSize(0, CampoFicha.Alto())
 }
 
-// Tapped quita con el «×» y, en el resto, abre o cierra el panel.
+// Tapped quita con el icono de cerrar y, en el resto, abre o cierra el panel.
 func (s *SelectorRelacion) Tapped(e *fyne.PointEvent) {
 	if s.Inerte {
 		return
 	}
-	if s.Valor != "" && e.Position.X >= s.Size().Width-tema.Borde-OpcionRelacionPX-anchoQuitar() {
+	if s.Valor != "" && e.Position.X >= s.Size().Width-ui.SueloTactil(tema.Borde+OpcionRelacionPX+anchoQuitar()) {
 		s.quitar()
 		return
 	}
 	s.Alternar()
 }
 
-func anchoQuitar() float32 { return ui.Medir("×", tema.TextoSM, ui.Normal).Width + 2*QuitarPX }
+func anchoQuitar() float32 { return LadoQuitar + 2*QuitarPX }
 
 func (s *SelectorRelacion) quitar() {
 	s.Valor, s.Etiqueta = "", ""
@@ -140,13 +149,13 @@ func (s *SelectorRelacion) Alternar() {
 		return
 	}
 	s.buscador = ui.NuevoEditorPlano(tema.TextoSM, nil)
-	s.buscador.PlaceHolder = s.tr.T("relation.search", nil)
+	s.buscador.PonerMarca(s.tr.T("relation.search", nil))
 	s.buscador.AlCambiar(s.buscarEsperando)
 	s.buscador.Tecla = s.teclear
 	s.panel = &panelRelacion{s: s}
 	s.panel.ExtendBaseWidget(s.panel)
 	// `ui.Flotante` y no `widget.NewPopUp`: la sombra del PopUp de Fyne es la de su tema,
-	// que la suite apaga, y cambia con el DPI. Esta es la `shadow-md` del panel.
+	// que la suite apaga, y cambia con el DPI. La sombra es la `shadow-lg` del panel.
 	s.abierto = ui.NuevoFlotante(s.panel, c)
 	s.abierto.AlCerrar(s.cerrar)
 	s.abierto.Resize(fyne.NewSize(s.Size().Width, s.panel.MinSize().Height))
@@ -247,7 +256,7 @@ func (s *SelectorRelacion) repintarPanel() {
 	s.abierto.Resize(fyne.NewSize(s.Size().Width, s.panel.MinSize().Height))
 }
 
-// CreateRenderer construye la caja del campo, el rótulo y el «×».
+// CreateRenderer construye la caja del campo, el rótulo y el icono de quitar.
 func (s *SelectorRelacion) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &relacionRenderer{
@@ -255,23 +264,24 @@ func (s *SelectorRelacion) CreateRenderer() fyne.WidgetRenderer {
 		aro:    ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),
 		caja:   ui.NuevaCaja(tema.Color("bg", v), tema.Color("border", v), tema.RadioMD),
 		rotulo: ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text", v)),
-		equis:  ui.Texto("×", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
+		aspa:   iconos.Trazo(iconos.Cerrar, LadoQuitar, "text-subtle", v),
 	}
 	r.Refresh()
 	return r
 }
 
 type relacionRenderer struct {
-	s             *SelectorRelacion
-	aro           *ui.Aro
-	caja          *ui.Caja
-	rotulo, equis *canvas.Text
+	s      *SelectorRelacion
+	aro    *ui.Aro
+	caja   *ui.Caja
+	rotulo *canvas.Text
+	aspa   *iconos.Dibujo
 }
 
 func (r *relacionRenderer) MinSize() fyne.Size { return r.s.MinSize() }
 func (r *relacionRenderer) Objects() []fyne.CanvasObject {
 	objs := append(r.aro.Objetos(), r.caja.Objetos()...)
-	return append(objs, r.rotulo, r.equis)
+	return append(objs, r.rotulo, r.aspa.Objeto())
 }
 func (r *relacionRenderer) Destroy() {}
 
@@ -280,9 +290,9 @@ func (r *relacionRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	x := tema.Borde + OpcionRelacionPX
 	der := t.Width - tema.Borde - OpcionRelacionPX
-	if !r.equis.Hidden {
+	if r.s.Valor != "" {
 		der -= anchoQuitar()
-		ui.ColocarTexto(r.equis, tema.TextoSM, der+QuitarPX, (t.Height-tema.TextoSM.Linea)/2)
+		r.aspa.Colocar(der+QuitarPX, (t.Height-LadoQuitar)/2, LadoQuitar)
 		der -= 2 * 0.25 * tema.Rem // el `gap-2`
 	}
 	texto, _ := r.s.rotulo()
@@ -298,7 +308,8 @@ func (r *relacionRenderer) Refresh() {
 	if elegido {
 		r.rotulo.Color = tema.Color("text", v)
 	}
-	r.equis.Hidden = r.s.Valor == ""
+	r.aspa.Ver(r.s.Valor != "")
+	r.aspa.Tenir("text-subtle", v)
 	r.caja.Pintar(tema.Color("bg", v), tema.Color("border", v))
 	r.aro.Ver(r.s.Enfocado())
 	r.aro.Pintar(v)
@@ -323,14 +334,18 @@ func (p *panelRelacion) altoLista() float32 {
 		}
 		return tema.TextoSM.Linea + 2*3*0.25*tema.Rem
 	}
-	return float32(len(s.opciones)) * AltoOpcionRelacion
+	alto := float32(len(s.opciones)) * AltoOpcionRelacion()
+	if ui.EsTactil() {
+		alto = min(alto, MaxListaRelacion-2*ListaRelacionPY)
+	}
+	return alto
 }
 
 // MinSize es el buscador, su filete y la lista con su `py-1`, dentro del borde. Medido
 // sin coincidencias: 76,5.
 func (p *panelRelacion) MinSize() fyne.Size {
 	p.ExtendBaseWidget(p)
-	return fyne.NewSize(0, 2*tema.Borde+AltoBuscadorRelacion+tema.Borde+2*ListaRelacionPY+p.altoLista())
+	return fyne.NewSize(0, 2*tema.Borde+AltoBuscadorRelacion()+tema.Borde+2*ListaRelacionPY+p.altoLista())
 }
 
 func (p *panelRelacion) CreateRenderer() fyne.WidgetRenderer {
@@ -344,7 +359,7 @@ type panelRelacionRenderer struct {
 	caja    *ui.Caja
 	sombra  *ui.Sombra
 	filete  *canvas.Rectangle
-	lista   *fyne.Container
+	lista   fyne.CanvasObject
 	objetos []fyne.CanvasObject
 }
 
@@ -352,8 +367,9 @@ func (r *panelRelacionRenderer) rehacer() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	s := r.p.s
 	r.caja = ui.NuevaCaja(tema.Color("menu-surface", v), tema.Color("border", v), radioTarjeta())
-	r.sombra = ui.NuevaSombra(tema.SombraLG, radioTarjeta())
-	r.filete = canvas.NewRectangle(tema.Color("border", v))
+	r.sombra = ui.NuevaSombraUtilidad(tema.SombraLG, radioTarjeta()) // la utilidad `shadow-lg`: en oscuro, la del claro
+	// El `border-b border-border` del buscador va sobre el panel, no sobre `surface`.
+	r.filete = canvas.NewRectangle(ui.BordeSobre("border", "menu-surface", v))
 	var filas []fyne.CanvasObject
 	switch {
 	case s.cargando && len(s.opciones) == 0:
@@ -375,7 +391,10 @@ func (r *panelRelacionRenderer) rehacer() {
 			filas = append(filas, f)
 		}
 	}
-	r.lista = container.New(&apilado{alto: AltoOpcionRelacion}, filas...)
+	r.lista = container.New(&apilado{alto: AltoOpcionRelacion()}, filas...)
+	if ui.EsTactil() && float32(len(s.opciones))*AltoOpcionRelacion() > r.p.altoLista() {
+		r.lista = container.NewVScroll(r.lista)
+	}
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
 	r.objetos = append(r.objetos, s.buscador.Objeto(), r.filete, r.lista)
 }
@@ -389,9 +408,11 @@ func (r *panelRelacionRenderer) Layout(t fyne.Size) {
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 	r.caja.Redimensionar(t)
 	dentro := t.Width - 2*tema.Borde
-	r.p.s.buscador.Colocar(fyne.NewPos(tema.Borde+OpcionRelacionPX, tema.Borde),
-		fyne.NewSize(dentro-2*OpcionRelacionPX, AltoBuscadorRelacion))
-	y := tema.Borde + AltoBuscadorRelacion
+	// El editor pinta su línea arriba de la caja que le den: se centra a mano en el `py-2`.
+	alto, fuente := AltoBuscadorRelacion(), r.p.s.buscador.AltoFuente()
+	r.p.s.buscador.Colocar(fyne.NewPos(tema.Borde+OpcionRelacionPX, tema.Borde+(alto-fuente)/2),
+		fyne.NewSize(dentro-2*OpcionRelacionPX, fuente))
+	y := tema.Borde + alto
 	r.filete.Move(fyne.NewPos(tema.Borde, y))
 	r.filete.Resize(fyne.NewSize(dentro, tema.Borde))
 	y += tema.Borde + ListaRelacionPY

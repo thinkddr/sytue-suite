@@ -6,6 +6,7 @@ package cloudhttp
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,13 +14,16 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	pcfg "git.sytue.eu/sytue/one/platform/pkg/config"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 	"git.sytue.eu/sytue/one/services/cloud/internal/runtime"
 )
@@ -53,17 +57,29 @@ func (h *Handlers) StreamDeploymentLogs(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	ctx := r.Context()
+	// El flujo no vive más que la sesión con la que se abrió (COM-08): al volver a conectar,
+	// la nueva dice qué puede ver la persona AHORA. En estos registros hay de todo.
+	claims, _ := authn.FromContext(r.Context())
+	ctx, cancel := authn.HastaQueCaduque(r.Context(), claims)
+	defer cancel()
 	pr, pw := io.Pipe()
+	defer pr.Close()
 	go func() {
 		defer pw.Close()
-		if err := h.svc.StreamDeploymentLogs(ctx, projectID, depID, pw); err != nil {
-			_, _ = fmt.Fprintf(pw, "error: %v\n", err)
+		if err := h.svc.StreamDeploymentLogs(ctx, projectID, depID, pw); err != nil && ctx.Err() == nil {
+			// El detalle es nuestro (nombres de pods, la dirección del clúster).
+			log.From(ctx).Warn("stream de logs", "deployment_id", depID, "error", err)
+			_, _ = io.WriteString(pw, "error: the logs of this deployment are not available right now\n")
 		}
 	}()
 
-	writeLogFrames(w, flusher, pr)
+	writeLogFrames(ctx, w, flusher, pr, logKeepAlive)
 }
+
+// logKeepAlive es cada cuánto se escribe algo en un registro callado: los proxies de en
+// medio cierran una conexión por la que no pasa nada, y una app que no escribe en un
+// minuto es lo normal.
+const logKeepAlive = 15 * time.Second
 
 // maxLogFrame acota lo que se emite en un solo evento SSE. Los logs los escribe
 // CÓDIGO DEL CLIENTE: sin tope, una app que escupiera megabytes sin un solo salto
@@ -81,20 +97,50 @@ const maxLogFrame = 8 * 1024
 // que siga la especificación —el `EventSource` de api-clients, sin ir más lejos—
 // las descarta enteras. Es decir: se perdía casi todo el log y nadie lo notaba,
 // porque el visor del dashboard traía su propio despiece a medida para compensarlo.
-func writeLogFrames(w io.Writer, flusher http.Flusher, r io.Reader) {
-	br := bufio.NewReaderSize(r, maxLogFrame)
-	for {
-		line, err := br.ReadSlice('\n')
-		// ErrBufferFull = línea más larga que el tope: se emite el trozo y se sigue.
-		if len(line) > 0 {
+//
+// Mientras no hay líneas manda un comentario cada `every`, que el cliente ignora.
+func writeLogFrames(ctx context.Context, w io.Writer, flusher http.Flusher, r io.Reader, every time.Duration) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	frames := make(chan string)
+	go func() {
+		defer close(frames)
+		br := bufio.NewReaderSize(r, maxLogFrame)
+		for {
+			line, err := br.ReadSlice('\n')
+			// ErrBufferFull = línea más larga que el tope: se emite el trozo y se sigue.
 			if frame := sseData(line); frame != "" {
-				_, _ = io.WriteString(w, frame)
-				flusher.Flush()
+				select {
+				case frames <- frame:
+				case <-ctx.Done():
+					return
+				}
+			}
+			if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+				return
 			}
 		}
-		if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+	}()
+	quiet := time.NewTicker(every)
+	defer quiet.Stop()
+	for {
+		var out string
+		select {
+		case <-ctx.Done():
+			return
+		case frame, ok := <-frames:
+			if !ok {
+				return
+			}
+			out = frame
+			quiet.Reset(every)
+		case <-quiet.C:
+			out = ": keep-alive\n\n"
+		}
+		if _, err := io.WriteString(w, out); err != nil {
 			return
 		}
+		flusher.Flush()
 	}
 }
 
@@ -172,6 +218,9 @@ func (h *Handlers) ExecDeployment(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
+	// Quien deja de ser administrador pierde también la terminal que tenía abierta. No se
+	// corta al caducar la sesión, como el registro: una terminal no se puede reanudar.
+	go h.watchExec(ctx, cancel, r)
 
 	stdinR, stdinW := io.Pipe()
 	stdoutR, stdoutW := io.Pipe()
@@ -194,16 +243,68 @@ func (h *Handlers) ExecDeployment(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	buf := make([]byte, 4096)
+	copyTerminal(stdoutR, func(b []byte) error { return conn.Write(ctx, websocket.MessageText, b) })
+}
+
+// execRoles son los que pueden abrir una terminal (y seguir en ella).
+var execRoles = []string{string(domain.RoleAdmin), string(domain.RoleOwner)}
+
+// execRecheck es cada cuánto se comprueba que quien tiene una terminal abierta puede.
+const execRecheck = time.Minute
+
+func (h *Handlers) watchExec(ctx context.Context, stop context.CancelFunc, r *http.Request) {
+	t := time.NewTicker(cmp.Or(h.execRecheck, execRecheck))
+	defer t.Stop()
 	for {
-		n, err := stdoutR.Read(buf)
-		if n > 0 {
-			_ = conn.Write(ctx, websocket.MessageText, buf[:n])
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if !h.humanHasRole(r, execRoles...) {
+				stop()
+				return
+			}
+		}
+	}
+}
+
+// copyTerminal pasa la salida de la terminal al navegador en mensajes de TEXTO, que solo
+// admiten UTF-8 completo: lo que se lee corta por bytes, y una «ñ» partida entre dos
+// lecturas llegaba rota —o cerraba la conexión, porque el navegador está obligado a
+// hacerlo ante un mensaje de texto inválido—. Lo que sobra espera a la lectura siguiente.
+func copyTerminal(r io.Reader, send func([]byte) error) {
+	buf := make([]byte, 4096)
+	n := 0
+	for {
+		k, err := r.Read(buf[n:])
+		n += k
+		whole := n
+		if err == nil {
+			whole = completeRunes(buf[:n])
+		}
+		if whole > 0 {
+			if send(bytes.ToValidUTF8(buf[:whole], []byte("\uFFFD"))) != nil {
+				return
+			}
+			n = copy(buf, buf[whole:n])
 		}
 		if err != nil {
+			return
+		}
+	}
+}
+
+// completeRunes es cuánto de b se puede enviar sin partir su última runa.
+func completeRunes(b []byte) int {
+	for i := len(b) - 1; i >= 0 && i >= len(b)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) {
+				return i
+			}
 			break
 		}
 	}
+	return len(b)
 }
 
 // noopExecSession satisfies interface when exec is disabled.

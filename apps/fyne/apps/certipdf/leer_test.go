@@ -80,7 +80,7 @@ func TestElFirmadoVuelveSolo(t *testing.T) {
 		if r != firmado {
 			t.Errorf("ha vuelto %q y el firmado es %q", r, firmado)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(plazoDeEspera):
 		t.Fatal("el firmado no ha vuelto")
 	}
 }
@@ -144,6 +144,35 @@ func TestLaSombraDelPapelEsLaDeShadowSm(t *testing.T) {
 	}
 	if abajo.R != 14 || abajo.G != 26 || abajo.B != 20 {
 		t.Errorf("la sombra es %v y el tinte de la hoja es rgb(14,26,20)", abajo)
+	}
+}
+
+// TestLaSombraDelPapelNoCambiaConElTema: el papel lleva `shadow-sm`, la UTILIDAD
+// (PdfApp.tsx :1703), y en oscuro Chromium 158 la sigue calculando `rgba(14, 26, 20,
+// 0.06) 0px 1px 2px, rgba(14, 26, 20, 0.08) 0px 1px 3px`; el token `var(--shadow-sm)`
+// pasa al negro al 40 y al 30 %. Pegado al borde de abajo de un papel de 100×100, en
+// (50; 100,5), a mano:
+//
+//	capa 1, σ = 1, un px abajo: (1 + erf(0,5/√2))/2 = (1 + 0,3829)/2 = 0,6915 → 15/255 · 0,6915 = 0,0407
+//	capa 2, σ = 1,5:            (1 + erf(0,5/(1,5·√2)))/2 = (1 + 0,2611)/2 = 0,6306 → 20/255 · 0,6306 = 0,0495
+//	juntas: 0,0407 + 0,0495 · (1 − 0,0407) = 0,0881 → ·255 = 22,47 → 22, con la tinta (14,26,20)
+//
+// Sobre el `bg-bg-subtle` del visor, (42,47,49) en oscuro: 42 − 0,0863·28 = 39,6 → 40;
+// 47 − 0,0863·21 = 45,2 → 45; 49 − 0,0863·29 = 46,5 → 46. Chromium, en la fila de
+// debajo: (38,44,45) —su desenfoque no es la gaussiana exacta—. Con el token salía el
+// negro con alfa 0,4144 → 106: (25,27,29), y Chromium (24,27,28). En claro las dos son
+// la misma: (217,220,220), Chromium (215,219,219).
+//
+// VISTO EN ROJO (2026-12-14, `go test -overlay`) con Colocar tomando las capas de
+// `tema.Sombra` en la variante de la app, como antes: sale (0,0,0,106).
+func TestLaSombraDelPapelNoCambiaConElTema(t *testing.T) {
+	tema.Elegir("oscuro")
+	t.Cleanup(func() { tema.Elegir("") })
+	s := nuevaSombraPapel()
+	s.Colocar(100, 100)
+	want := color.NRGBA{R: 14, G: 26, B: 20, A: 22}
+	if got := AlfaSombra(s.capas, 100, 100, 50, 100.5); got != want {
+		t.Errorf("en oscuro, bajo el papel, la sombra es %v y la utilidad `shadow-sm` es %v", got, want)
 	}
 }
 

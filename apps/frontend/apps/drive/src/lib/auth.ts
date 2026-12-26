@@ -7,15 +7,16 @@
  * (.sytue.eu). Importar unicamente desde endpoints/paginas SSR.
  */
 import {
+  cookiesSeguras,
   createBff,
   resolveOidcConfig,
   resolveSessionSecret,
   serverEnv,
   resolveIntegrationsUrl,
-  type BffContext,
+  toBffContextConLaUrlRecibida as toBffContext,
 } from '@sytue/auth/server';
 import { DriveClient, bearer } from '@sytue/api-clients';
-import type { APIContext, AstroGlobal } from 'astro';
+import type { APIContext } from 'astro';
 
 const env = serverEnv(import.meta.env);
 
@@ -25,12 +26,13 @@ export const bff = createBff({
   // El prefijo bajo el que Astro sirve esta app. Sin él, el guard redirige
   // al login de la RAÍZ del host, que en producción es el 404 de Traefik.
   basePath: import.meta.env.BASE_URL,
-  secureCookies: env.SYTUE_SECURE_COOKIES !== 'false',
+  // Drive lo dice con `SYTUE_SECURE_COOKIES`, y no puede cambiar de variable: cambiaría
+  // el nombre de la cookie en algún despliegue (lo fija `cookie-segura.test.ts`).
+  secureCookies: cookiesSeguras(env, 'SYTUE_SECURE_COOKIES'),
 });
 
-export function toBffContext(ctx: APIContext | AstroGlobal): BffContext {
-  return { request: ctx.request, cookies: ctx.cookies, url: new URL(ctx.request.url) };
-}
+/** La de `@sytue/auth/server`, con la URL tal como llegó, como la copia que había (D25). */
+export { toBffContext };
 
 /**
  * Resuelve la sesion de la cookie httpOnly y construye un DriveClient autenticado

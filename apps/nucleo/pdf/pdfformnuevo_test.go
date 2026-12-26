@@ -5,6 +5,9 @@ package pdf
 
 import (
 	"bytes"
+	"fmt"
+	"image/png"
+	"math"
 	"strings"
 	"testing"
 )
@@ -80,6 +83,39 @@ func TestCamposCreadosSeLeenYSeRellenan(t *testing.T) {
 	}
 	if !strings.Contains(svg, "Ana") {
 		t.Error("el valor no se ve en la página: un formulario relleno que no se lee no vale")
+	}
+}
+
+// El campo de firma nuevo trae su recuadro dibujado y el botón se escribe como
+// botón. VISTO EN ROJO (2026-12-21): el de firma iba sin /AP, invisible en
+// PDFium, y el botón salía como campo de texto que cualquiera podía rellenar.
+func TestFirmaYBotonCreadosSeVenComoTales(t *testing.T) {
+	salida, err := AnadirCamposPDF(docDePrueba(t, "contrato"), []CampoNuevo{
+		{Tipo: CampoFirma, Nombre: "firma", Pagina: 0, Rect: [4]float64{50, 500, 250, 560}},
+		{Tipo: CampoBoton, Nombre: "enviar", Etiqueta: "Enviar", Pagina: 0, Rect: [4]float64{50, 400, 150, 430}},
+	})
+	if err != nil {
+		t.Fatalf("AnadirCamposPDF: %v", err)
+	}
+	d, err := LeerPDF(salida)
+	if err != nil {
+		t.Fatalf("el PDF con campos no abre: %v", err)
+	}
+	// Firmar en él la sigue sustituyendo (pdffirmaencampo.go); hasta entonces,
+	// su recuadro.
+	if datos, err := d.datosDeFlujo(aparienciaDelWidget(t, d, "firma")); err != nil || !bytes.Contains(datos, []byte(" re")) {
+		t.Errorf("la apariencia del campo de firma no dibuja su recuadro: %q (%v)", datos, err)
+	}
+	boton, ok := campoPorNombre(d.CamposDelFormulario(), "enviar")
+	if !ok || boton.Tipo != CampoBoton {
+		t.Fatalf("el botón se lee como %+v", boton)
+	}
+	_, dict, _ := d.campoPorNombre("enviar")
+	if _, ok := dict["AP"]; !ok {
+		t.Error("el botón no trae su apariencia")
+	}
+	if texto, err := d.TextoPlano(0); err != nil || !strings.Contains(texto, "Enviar") {
+		t.Errorf("el rótulo del botón no se dibuja: %q (%v)", texto, err)
 	}
 }
 
@@ -256,5 +292,62 @@ func TestRellenarNoInventaRecuadroSinMK(t *testing.T) {
 	vacio := pdfDict{"MK": pdfDict{"BC": pdfArray{}, "BG": pdfArray{}}}
 	if m := marcoDeMK(vacio); m != nil {
 		t.Errorf("marcoDeMK con /MK vacío = %+v, quería nil", m)
+	}
+}
+
+// Una casilla recién creada se ve antes de que nadie la toque, marcada o no.
+// Sus dos estados iban como flujos dentro del /AP, que un PDF no admite: se
+// escribían como null, y la casilla no se veía en ningún lector.
+func TestCasillaCreadaSeVe(t *testing.T) {
+	t.Parallel()
+	salida, err := AnadirCamposPDF(reabrir(t, pdfConContenido(t, "", "")), []CampoNuevo{
+		{Tipo: CampoCasilla, Nombre: "si", Pagina: 0, Rect: [4]float64{10, 10, 40, 40}, Valor: "1"},
+		{Tipo: CampoCasilla, Nombre: "no", Pagina: 0, Rect: [4]float64{60, 10, 90, 40}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(rasterizar(t, salida, OpcionesRender{Escala: 1})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oscuros := func(x0, x1 int) int {
+		n := 0
+		for y := 64; y < 86; y++ {
+			for x := x0; x < x1; x++ {
+				if r, _, _, _ := img.At(x, y).RGBA(); r < 0x8000 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if n := oscuros(14, 36); n == 0 {
+		t.Error("la casilla marcada no lleva la marca")
+	}
+	if n := oscuros(64, 86); n != 0 {
+		t.Errorf("la casilla sin marcar tiene %d píxeles oscuros dentro", n)
+	}
+	if r, g, b, _ := img.At(60, 75).RGBA(); r>>8 > 0xc0 || g>>8 > 0xc0 || b>>8 > 0xc0 {
+		t.Errorf("el borde de la casilla sin marcar sale (%d, %d, %d)", r>>8, g>>8, b>>8)
+	}
+}
+
+// El texto de un botón va en medio, medido con las letras que tiene.
+func TestElRotuloDeUnBotonNuevoVaEnMedio(t *testing.T) {
+	out, err := AnadirCamposPDF(docDePrueba(t, "uno"), []CampoNuevo{{Tipo: "boton", Nombre: "b", Valor: "lilili", Rect: [4]float64{0, 0, 100, 25}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := reabrir(t, out)
+	_, dibujo := dibujoDe(t, doc, objetoDeCampo(t, doc, "b"))
+	var x, y float64
+	_, resto, _ := strings.Cut(dibujo, "1 0 0 1 ")
+	if _, err := fmt.Sscanf(resto, "%f %f Tm", &x, &y); err != nil {
+		t.Fatalf("%v en %s", err, dibujo)
+	}
+	// Seis letras de 222 milésimas a 18 puntos.
+	if quiero := (100 - 6*0.222*18) / 2; math.Abs(x-quiero) > 0.1 {
+		t.Errorf("empieza en %v, y no en %v", x, quiero)
 	}
 }

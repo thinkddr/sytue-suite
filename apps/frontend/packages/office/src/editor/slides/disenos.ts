@@ -13,6 +13,7 @@
  */
 import type { SlideBox, SlideConnector, SlideLayout } from '../types';
 import { sanitizeConnectors } from './connector';
+import { aspectoDeMarcador } from './estilo';
 
 export const MAX_LAYOUTS = 24;
 export const MAX_PLACEHOLDERS = 12;
@@ -78,6 +79,7 @@ export function sanitizeLayouts(raw: unknown): SlideLayout[] {
         w: clampPct(bo['w']),
         h: clampPct(bo['h']),
         html: typeof bo['html'] === 'string' ? bo['html'].slice(0, MAX_SAMPLE_CHARS) : '',
+        ...aspectoDeMarcador(bo),
       });
     }
     const layout: SlideLayout = { id, name, boxes };

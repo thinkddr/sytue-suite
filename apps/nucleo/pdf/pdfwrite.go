@@ -28,11 +28,14 @@ package pdf
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // objetoSalida es un objeto del documento en construcción SIN serializar. Se
@@ -58,6 +61,8 @@ type PDFEnsamblador struct {
 	cifrado *cifradorPDF
 	// paginas son los números de objeto de las páginas añadidas, en orden.
 	paginas []int
+	// deFichero es el marcador con el que entra cada documento al unirlos (CombinarPDFConNombres).
+	deFichero map[*PDFDoc]nodoDeIndice
 	// copiados evita duplicar un objeto compartido entre páginas (la fuente que
 	// usan las veinte páginas de un documento se copia UNA vez).
 	copiados map[origenObj]int
@@ -69,8 +74,23 @@ type PDFEnsamblador struct {
 	extrasCatalogo pdfDict
 	// parches modifican objetos concretos al copiarlos. Ver Parchear.
 	parches map[origenObj]parcheObjeto
-	// comprimir, si no es nil, pasa cada flujo copiado por el optimizador.
+	// sinSusFuentes: se ha pedido sacar alguna fuente del fichero (pdfoptimizarfuente.go).
+	sinSusFuentes bool
+	// ocultaCampos: un botón ha ocultado alguno, y un PDF/A no los admite (pdfform.go).
+	ocultaCampos bool
+	// sobran son claves que no se copian de ningún diccionario (pdfoptimizar.go).
+	sobran map[pdfName]bool
+	// proteccionDe es de quién hereda la protección, si no es de sus páginas.
+	proteccionDe *PDFDoc
+	// comprimir, si no es nil, pasa cada flujo copiado por el optimizador, y
+	// el resultado se escribe compacto (pdfcompactar.go).
 	comprimir *ajustesCompresion
+	// capas, si no es nil, cambia las capas del documento (pdfcapascambiar.go).
+	capas *cambioDeCapas
+	// otros son los diccionarios del origen que viajan cambiados, por el que había.
+	otros map[uintptr]pdfDict
+	// lineal lo escribe para verse antes en una web (pdflineal.go).
+	lineal bool
 	// reemplazos sustituye el CUERPO de un flujo del origen por otros bytes
 	// (número de objeto en el origen → datos nuevos). Lo usa la sustitución de
 	// imágenes: cambiar el diccionario con un parche y dejar el cuerpo viejo
@@ -83,6 +103,9 @@ type PDFEnsamblador struct {
 	// sinCatalogo impide conservar el catálogo de origen. Lo piden censurar y
 	// sanear, que existen para que NO viaje nada que no se haya pedido.
 	sinCatalogo bool
+	// sinMarcasDeCapa deja sin su marca las capas puestas (copiarMarcaDeCapa). Lo piden
+	// censurar y limpiar los metadatos.
+	sinMarcasDeCapa bool
 	// excluidos son objetos del origen que NO viajan aunque algo los enlace: un
 	// campo que censurar quita, y que su hermano conservado nombraría por /Kids.
 	// La referencia queda a null, y en un array desaparece.
@@ -96,9 +119,62 @@ type PDFEnsamblador struct {
 	// origenAnexo es el documento sobre el que se anexa (pdfanexo.go): lo que no
 	// está entre los objetos nuevos se lee de él.
 	origenAnexo *PDFDoc
+	// sinLetra es que algún campo se ha quedado sin su texto dibujado porque ninguna letra
+	// sabe escribirlo: el formulario tiene que pedir al lector que lo dibuje (aplicarApariencia).
+	sinLetra bool
+	// aplanarLoQueSePueda deja sin dibujar, en vez de negarse, el comentario que ninguna letra
+	// nuestra sabe escribir: lo pide quien lo cuenta de otra manera (pdfresumen.go).
+	aplanarLoQueSePueda bool
+	// ver son las anotaciones que se funden al aplanar; las demás se quitan.
+	ver QueSeImprime
 	// filtrosDeArchivo pasa a FlateDecode los flujos con un filtro que PDF/A no
 	// admite (filtrosParaArchivo, pdfarchivo.go).
 	filtrosDeArchivo bool
+	// letras, si no es nil, completa las fuentes que no van en el fichero (pdfincrustar.go).
+	letras *letrasQueFaltan
+	// archivo prepara la copia como PDF/A (pdfarchivar.go).
+	archivo *archivador
+	// grises, si no es nil, pasa a escala de grises lo que se copia (pdfgrises.go).
+	grises *aGrises
+	// tamano, si no es nil, lleva los destinos a donde queda lo que señalan (pdftamano.go).
+	tamano *cambioDeTamano
+	// guardar y restaurar son los flujos «q» y «Q» con los que anadirAlContenido
+	// envuelve lo que había en una página; uno de cada para todo el documento.
+	guardar, restaurar int
+	// enClaro: el resultado va sin protección aunque la tuviera el documento de
+	// sus páginas. Sin él, la HEREDA (pdfprotegido.go). Lo piden quitar la
+	// protección, archivar y la reescritura con que se firma.
+	enClaro bool
+	// parteArchivo es la parte de PDF/A que declara el resultado, si declara
+	// alguna: la 1 no admite flujos de objetos (pdfcompactar.go).
+	parteArchivo string
+	// propiedades son las que lleva una copia que no conserva el catálogo (PrepararArchivoPDF).
+	propiedades huellaDelDocumento
+	// version es la que dice la cabecera; vacía, la 1.7.
+	version string
+	// imagenes son las imágenes ya escritas, por la huella de su fichero: la
+	// firma escaneada que se pone en las cincuenta páginas de un contrato viaja
+	// una vez, y cada página la nombra.
+	imagenes map[[sha256.Size]byte]imagenEscrita
+	// reparto es la operación que cambia las páginas, y union, lo que hay que
+	// ajustar en lo copiado de cada documento que se une (pdfreparto.go).
+	reparto reparto
+	union   map[*PDFDoc]ajusteDeUnion
+	// base es el documento al que se le insertan páginas: el resultado sigue
+	// siendo él, aunque la primera página sea otra. repetidas es él mismo leído
+	// otra vez, para las páginas suyas que se duplican.
+	base, repetidas *PDFDoc
+	// sustituidas son las páginas de `base` que ocupan otras (pdfreemplazar.go): lo que
+	// lleva a ellas sigue valiendo.
+	sustituidas map[int]bool
+	// deArticulos son los objetos de los artículos de cada documento (pdfarticulos.go).
+	deArticulos map[*PDFDoc]map[int]bool
+}
+
+// imagenEscrita es el XObject de una imagen ya escrita y su tamaño en píxeles.
+type imagenEscrita struct {
+	num         int
+	ancho, alto float64
 }
 
 // parcheObjeto modifica un objeto ya copiado, justo antes de escribirlo. Recibe
@@ -131,12 +207,17 @@ func (e *PDFEnsamblador) reservar() int {
 // opcionesPagina ajusta cómo se copia una página. El valor cero es «cópiala tal
 // cual», que es lo que quiere todo el mundo menos la censura.
 type opcionesPagina struct {
+	// num es el número de objeto ya apartado para la página; 0, el que le toque.
+	num int
 	// contenido, si no es nil, SUSTITUYE el flujo de contenido de la página y el
 	// original no se copia. Ese «no se copia» es la mitad de la garantía de
 	// RedactarPDF: un objeto que se copia y luego se deja sin apuntar se escribe
 	// igual en el fichero, así que el texto censurado seguiría dentro y a un
 	// editor hexadecimal de distancia.
 	contenido []byte
+	// contents, si no es nil, sustituye la lista de flujos de /Contents (en objetos
+	// del documento ORIGEN): lo que no está en ella no se copia.
+	contents pdfArray
 	// annots, si no es nil, sustituye la lista de anotaciones (en objetos del
 	// documento ORIGEN, todavía sin copiar). Vacía deja la página sin ninguna.
 	annots pdfArray
@@ -152,13 +233,28 @@ func (e *PDFEnsamblador) AnadirPagina(doc *PDFDoc, indice, rotacionExtra int) er
 	return e.anadirPagina(doc, indice, rotacionExtra, opcionesPagina{})
 }
 
+// sustituye dice si esa entrada de la página la ponen las opciones, y la original NO se copia. La
+// miniatura es una foto de la página ANTERIOR al cambio.
+func (o opcionesPagina) sustituye(clave pdfName) bool {
+	switch clave {
+	case "Contents", "Thumb":
+		return o.contenido != nil
+	case "Resources":
+		return o.recursos != nil
+	}
+	return false
+}
+
 func (e *PDFEnsamblador) anadirPagina(doc *PDFDoc, indice, rotacionExtra int, opts opcionesPagina) error {
 	p, err := doc.Pagina(indice)
 	if err != nil {
 		return err
 	}
 
-	num := e.numeroDePagina(doc, p)
+	num := opts.num
+	if num == 0 {
+		num = e.numeroDePagina(doc, p)
+	}
 	e.paginas = append(e.paginas, num)
 
 	// El diccionario de la página se copia entrada por entrada, saltando lo que
@@ -166,16 +262,12 @@ func (e *PDFEnsamblador) anadirPagina(doc *PDFDoc, indice, rotacionExtra int, op
 	dst := pdfDict{}
 	for _, k := range clavesOrdenadas(p.dict) {
 		switch {
-		case claveQueNoViaja(k):
+		case claveQueNoViaja(k), e.sobran[k], e.archivo.sobra(doc, k, p.dict), opts.sustituye(k):
 			continue
-		case k == "Rotate":
-			continue // se recalcula abajo
-		case k == "Contents" && opts.contenido != nil:
-			continue // lo sustituye el de opts, y el original NO se copia
-		case k == "Thumb" && opts.contenido != nil:
-			continue // la miniatura es una foto de la página ANTERIOR al cambio
-		case k == "Resources" && opts.recursos != nil:
-			dst[k] = opts.recursos
+		case k == "Rotate", k == "B":
+			continue // se recalcula abajo, y /B la pone articulosQueQuedan
+		case k == "Contents" && opts.contents != nil:
+			dst[k] = e.copiarValor(doc, opts.contents)
 			continue
 		case k == "Annots" && opts.annots != nil:
 			if len(opts.annots) > 0 {
@@ -185,6 +277,8 @@ func (e *PDFEnsamblador) anadirPagina(doc *PDFDoc, indice, rotacionExtra int, op
 		}
 		dst[k] = e.copiarValor(doc, p.dict[k])
 	}
+	e.ajustarCopia(doc, p.dict, dst)
+	e.copiarMarcaDeIndice(doc, p.dict, dst)
 	dst["Type"] = pdfName("Page")
 	if opts.contenido != nil {
 		numFlujo := e.reservar()
@@ -192,22 +286,43 @@ func (e *PDFEnsamblador) anadirPagina(doc *PDFDoc, indice, rotacionExtra int, op
 		dst["Contents"] = pdfRef{Num: numFlujo}
 	}
 
+	if opts.recursos != nil {
+		dst["Resources"] = opts.recursos
+	}
+
 	// MediaBox explícito: en el origen podía venir heredado del nodo /Pages, y
 	// ese nodo no viaja. Sin esto la página saldría con el tamaño por defecto.
 	if _, hay := dst["MediaBox"]; !hay {
-		ancho, alto := p.Ancho, p.Alto
-		if p.Rotacion == 90 || p.Rotacion == 270 {
-			ancho, alto = alto, ancho // MediaBox va SIN rotar
-		}
-		dst["MediaBox"] = pdfArray{int64(0), int64(0), ancho, alto}
+		// La de origen, SIN rotar, y no lo que se ve: una /CropBox no es el papel.
+		dst["MediaBox"] = pdfArray{p.media[0], p.media[1], p.media[2], p.media[3]}
 	}
 	if r := ((p.Rotacion+rotacionExtra)%360 + 360) % 360; r != 0 {
 		dst["Rotate"] = int64(r)
 	}
 
-	e.pendientes = append(e.pendientes, paginaPendiente{num: num, dict: dst, origen: doc, p: p})
+	e.pendientes = append(e.pendientes, paginaPendiente{num: num, dict: dst, origen: doc, p: p, indice: indice})
 	e.cuerpos[num-1] = objetoSalida{valor: dst}
 	return nil
+}
+
+// anadirPaginaEnBlanco añade una página vacía que se ve del tamaño de `modelo`.
+func (e *PDFEnsamblador) anadirPaginaEnBlanco(doc *PDFDoc, modelo PDFPagina) {
+	num := e.reservar()
+	c := modelo.Caja
+	dict := pdfDict{
+		"Type":      pdfName("Page"),
+		"MediaBox":  pdfArray{c[0], c[1], c[2], c[3]},
+		"Resources": pdfDict{},
+	}
+	if modelo.Rotacion != 0 {
+		dict["Rotate"] = int64(modelo.Rotacion)
+	}
+	if u, hay := modelo.dict["UserUnit"]; hay {
+		dict["UserUnit"] = e.copiarValor(doc, u)
+	}
+	e.paginas = append(e.paginas, num)
+	e.pendientes = append(e.pendientes, paginaPendiente{num: num, dict: dict})
+	e.cuerpos[num-1] = objetoSalida{valor: dict}
 }
 
 // numeroDePagina da el número de objeto de la página en el documento nuevo.
@@ -242,6 +357,203 @@ type paginaPendiente struct {
 	dict   pdfDict
 	origen *PDFDoc
 	p      PDFPagina
+	// indice es el lugar de la página en su documento, desde 0.
+	indice int
+	// sustituye es la página del documento base que ocupa esta, desde 1; 0, ninguna.
+	sustituye int
+	// envuelta: su contenido ya va cerrado (cerrarContenido).
+	envuelta bool
+}
+
+// enBase es el lugar que tiene la página en el documento base, o tenía la que ocupa.
+func (pp *paginaPendiente) enBase(base *PDFDoc) (int, bool) {
+	if pp.sustituye > 0 {
+		return pp.sustituye - 1, true
+	}
+	return pp.indice, pp.origen == base
+}
+
+// anadirAlContenido pone el flujo `ref` detrás del contenido de la página, que
+// es dibujarlo encima, o delante si va `debajo`. El /Contents puede ser un flujo,
+// una matriz o una referencia a una matriz (§7.3.10, §7.7.3.3): en el último
+// caso se toman sus elementos, porque una matriz dentro de otra no es contenido
+// que lea nadie, y la página se quedaba sin su dibujo o en blanco.
+//
+// Lo que va primero queda entre «q» y «Q», como hacen qpdf y Acrobat al
+// superponer: un contenido que acaba con un recorte, un `cm` o un color sin
+// restaurar —es frecuente— recortaba o movía lo que se le añade detrás, y lo
+// añadido delante no debe cambiar cómo se dibuja la página.
+func (e *PDFEnsamblador) anadirAlContenido(pp *paginaPendiente, ref pdfRef, debajo bool) {
+	restaurar := pdfRef{Num: e.flujoDeEstado(&e.restaurar, "\nQ\n")}
+	if !debajo && !pp.envuelta && pp.origen != nil {
+		restaurar = e.cerrarContenido(pp, restaurar)
+	}
+	ya := e.flujosDe(pp)
+	contenido := make(pdfArray, 0, len(ya)+3)
+	contenido = append(contenido, pdfRef{Num: e.flujoDeEstado(&e.guardar, "q\n")})
+	if debajo {
+		contenido = append(contenido, ref, restaurar)
+		pp.dict["Contents"] = append(contenido, ya...)
+		return
+	}
+	contenido = append(contenido, ya...)
+	pp.dict["Contents"] = append(contenido, restaurar, ref)
+	pp.envuelta = true
+}
+
+// flujosDe son los de /Contents, de uno en uno.
+func (e *PDFEnsamblador) flujosDe(pp *paginaPendiente) pdfArray {
+	actual := pp.dict["Contents"]
+	if arr, ok := e.deSalida(actual).(pdfArray); ok {
+		return arr
+	}
+	if actual == nil {
+		return nil
+	}
+	return pdfArray{actual}
+}
+
+// prepararContenido pone esos operadores delante de lo que ya se dibuja, y mandan sobre todo
+// ello: un «cm» mueve la página entera.
+func (e *PDFEnsamblador) prepararContenido(pp *paginaPendiente, delante string) {
+	restaurar := e.cerrarContenido(pp, pdfRef{Num: e.flujoDeEstado(&e.restaurar, "\nQ\n")})
+	num := e.reservar()
+	e.cuerpos[num-1] = objetoSalida{valor: pdfDict{}, flujo: []byte("q\n" + delante), esFlujo: true}
+	pp.dict["Contents"] = append(append(pdfArray{pdfRef{Num: num}}, e.flujosDe(pp)...), restaurar)
+	pp.envuelta = true
+}
+
+// flujoDeEstado es el flujo con solo ese operador, uno para todo el documento.
+func (e *PDFEnsamblador) flujoDeEstado(num *int, operador string) int {
+	if *num == 0 {
+		*num = e.reservar()
+		e.cuerpos[*num-1] = objetoSalida{valor: pdfDict{}, flujo: []byte(operador), esFlujo: true}
+	}
+	return *num
+}
+
+// cerrarContenido prepara lo que ya había en la página para escribir detrás, y devuelve el
+// flujo que lo cierra. Con un q sin su Q, el Q del envoltorio cerraba ese y no el nuestro, y
+// la numeración salía donde la dejara el último «cm»; con una cadena o una imagen sin
+// cerrar, se la tragaba entera y no salía. Lo primero se arregla cerrando los que falten; lo
+// segundo, metiendo el contenido en un formulario, de donde no puede salir.
+func (e *PDFEnsamblador) cerrarContenido(pp *paginaPendiente, normal pdfRef) pdfRef {
+	contenido := e.contenidoCopiado(pp, pp.dict["Contents"])
+	abiertos, ok := pp.origen.contenidoSeCierra(contenido)
+	switch {
+	case !ok:
+		num := e.reservar()
+		m := pp.p.media
+		e.cuerpos[num-1] = objetoSalida{valor: pdfDict{
+			"Type": pdfName("XObject"), "Subtype": pdfName("Form"), "BBox": pdfArray{m[0], m[1], m[2], m[3]},
+			"Resources": e.copiaDeSalida(pp.dict["Resources"]), "Filter": pdfName("FlateDecode"),
+		}, flujo: comprimirFlate(contenido), esFlujo: true}
+		llamada := e.reservar()
+		e.cuerpos[llamada-1] = objetoSalida{valor: pdfDict{}, flujo: []byte("/" + nombreContenidoEnvuelto + " Do\n"), esFlujo: true}
+		pp.dict["Contents"] = pdfRef{Num: llamada}
+		pp.dict["Resources"] = pdfDict{"XObject": pdfDict{nombreContenidoEnvuelto: pdfRef{Num: num}}}
+	case abiertos > 0:
+		num := e.reservar()
+		e.cuerpos[num-1] = objetoSalida{valor: pdfDict{}, flujo: []byte("\n" + strings.Repeat("Q\n", abiertos+1)), esFlujo: true}
+		return pdfRef{Num: num}
+	}
+	return normal
+}
+
+// contenidoCopiado junta los flujos de contenido de una página ya copiada. El que no se
+// puede leer se salta, como al pintarla.
+func (e *PDFEnsamblador) contenidoCopiado(pp *paginaPendiente, v pdfObj) []byte {
+	lista, ok := e.deSalida(v).(pdfArray)
+	if !ok {
+		lista = pdfArray{v}
+	}
+	var b bytes.Buffer
+	for _, x := range lista {
+		r, _ := x.(pdfRef)
+		if r.Num < 1 || r.Num > len(e.cuerpos) || !e.cuerpos[r.Num-1].esFlujo {
+			continue
+		}
+		o := e.cuerpos[r.Num-1]
+		dict, _ := o.valor.(pdfDict)
+		st := &pdfStream{Raw: o.flujo, sinCifrar: true, Dict: pdfDict{
+			"Filter": e.directo(dict["Filter"], 4), "DecodeParms": e.directo(dict["DecodeParms"], 4),
+		}}
+		if datos, err := pp.origen.datosDeFlujo(st); err == nil {
+			b.Write(datos)
+			b.WriteByte('\n')
+		}
+	}
+	return b.Bytes()
+}
+
+// directo es el valor `v` del documento que se escribe sin referencias, hasta esa
+// profundidad.
+func (e *PDFEnsamblador) directo(v pdfObj, prof int) pdfObj {
+	v = e.deSalida(v)
+	if prof == 0 {
+		return nil
+	}
+	switch t := v.(type) {
+	case pdfArray:
+		out := make(pdfArray, len(t))
+		for i, x := range t {
+			out[i] = e.directo(x, prof-1)
+		}
+		return out
+	case pdfDict:
+		out := pdfDict{}
+		for k, x := range t {
+			out[k] = e.directo(x, prof-1)
+		}
+		return out
+	}
+	return v
+}
+
+// recursosCon devuelve el /Resources de la página con `anadidos` en sus
+// subdiccionarios (/Font, /XObject, /ExtGState…), sin perder lo que ya tenía.
+// Lo de la página ya está copiado y numerado en el DESTINO, así que una
+// referencia —a los recursos o a uno de sus subdiccionarios— se lee de lo
+// copiado (deSalida). Leerla en el documento de origen leía OTRO objeto con
+// ese número, y la página perdía sus fuentes o sus imágenes: aplanar dejaba sin
+// logotipos un impreso con /XObject indirecto. Aplanar, la capa de OCR,
+// superponer y editar texto tenían cada uno su copia de este código, y solo la
+// del OCR lo hacía bien.
+func (e *PDFEnsamblador) recursosCon(pp *paginaPendiente, anadidos map[pdfName]pdfDict) pdfDict {
+	rec := e.copiaDeSalida(pp.dict["Resources"])
+	for _, clave := range slices.Sorted(maps.Keys(anadidos)) {
+		sub := e.copiaDeSalida(rec[clave])
+		maps.Copy(sub, anadidos[clave])
+		rec[clave] = sub
+	}
+	return rec
+}
+
+// deSalida resuelve una referencia del documento que se escribe a lo que ya se
+// copió en ella; un flujo, o lo que no es una referencia, vuelve tal cual.
+func (e *PDFEnsamblador) deSalida(v pdfObj) pdfObj {
+	if r, ok := v.(pdfRef); ok && r.Num >= 1 && r.Num <= len(e.cuerpos) && !e.cuerpos[r.Num-1].esFlujo {
+		return e.cuerpos[r.Num-1].valor
+	}
+	return v
+}
+
+// arrayDeSalida es una copia de la matriz `v` del documento que se escribe,
+// directa o por referencia, para añadirle elementos; vacía si no es una matriz.
+func (e *PDFEnsamblador) arrayDeSalida(v pdfObj) pdfArray {
+	arr, _ := e.deSalida(v).(pdfArray)
+	return append(pdfArray{}, arr...)
+}
+
+// copiaDeSalida es una copia del diccionario `v` del documento que se escribe,
+// directo o por referencia, para añadirle entradas sin tocar el original; vacía
+// si no es un diccionario.
+func (e *PDFEnsamblador) copiaDeSalida(v pdfObj) pdfDict {
+	out := pdfDict{}
+	if d, ok := e.deSalida(v).(pdfDict); ok {
+		maps.Copy(out, d)
+	}
+	return out
 }
 
 // ultimaPendiente devuelve la última página añadida, para modificarla.
@@ -264,27 +576,39 @@ func (e *PDFEnsamblador) copiarValor(doc *PDFDoc, v pdfObj) pdfObj {
 		if e.excluidos[origenObj{doc: doc, num: t.Num}] {
 			return pdfNull{}
 		}
-		return pdfRef{Num: e.copiarObjeto(doc, t.Num), Gen: 0}
+		return pdfRef{Num: e.copiarObjeto(doc, e.capas.ref(t.Num)), Gen: 0}
 	case pdfArray:
 		out := make(pdfArray, 0, len(t))
 		for _, x := range t {
 			if r, ok := x.(pdfRef); ok && e.excluidos[origenObj{doc: doc, num: r.Num}] {
 				continue
 			}
-			out = append(out, e.copiarValor(doc, x))
+			copia := e.copiarValor(doc, x)
+			if !e.capas.repetida(numDeRef(x), out, numDeRef(copia)) {
+				out = append(out, copia)
+			}
+		}
+		e.archivo.recordar(t, out)
+		if e.tamano != nil {
+			e.tamano.destino(doc, t, out)
 		}
 		return out
 	case pdfDict:
+		if otra := e.letras.rehacer(e, doc, t); otra != nil {
+			return otra
+		}
+		t = e.queViaja(t)
 		out := pdfDict{}
 		// Por clave ordenada, no por el orden del mapa: este recorrido decide en
 		// qué ORDEN se reservan los números de objeto, así que iterar al azar da
 		// un fichero distinto en cada ejecución con la misma entrada.
 		for _, k := range clavesOrdenadas(t) {
-			if claveQueNoViajaEn(k, t) {
+			if claveQueNoViajaEn(k, t) || e.sobran[k] || e.archivo.sobra(doc, k, t) || e.capas.sobra(k, t) {
 				continue
 			}
 			out[k] = e.copiarValor(doc, t[k])
 		}
+		e.ajustarCopia(doc, t, out)
 		return out
 	case *pdfStream:
 		// Un stream inline dentro de otro objeto no es legal en PDF (siempre es
@@ -293,6 +617,14 @@ func (e *PDFEnsamblador) copiarValor(doc *PDFDoc, v pdfObj) pdfObj {
 		return e.copiarValor(doc, t.Dict)
 	}
 	return v
+}
+
+// queViaja es el diccionario que se copia en el sitio de ese: él mismo, o el que lo cambia.
+func (e *PDFEnsamblador) queViaja(t pdfDict) pdfDict {
+	if otro, hay := e.otros[identidadDe(t)]; hay {
+		return otro
+	}
+	return t
 }
 
 // copiarObjeto trae el objeto `num` de `doc` y devuelve su número en el destino.
@@ -307,7 +639,7 @@ func (e *PDFEnsamblador) copiarObjeto(doc *PDFDoc, num int) int {
 	e.copiados[llave] = destino
 
 	orig, err := doc.objeto(num)
-	if err != nil {
+	if err != nil || e.esDeArticulo(doc, num) {
 		e.cuerpos[destino-1] = objetoSalida{valor: pdfNull{}}
 		return destino
 	}
@@ -343,11 +675,14 @@ func (e *PDFEnsamblador) copiarObjeto(doc *PDFDoc, num int) int {
 func (e *PDFEnsamblador) copiarFlujo(doc *PDFDoc, st *pdfStream, llave origenObj, destino int) {
 	dict := pdfDict{}
 	for _, k := range clavesOrdenadas(st.Dict) {
-		if claveQueNoViajaEn(k, st.Dict) || k == "Length" {
+		if claveQueNoViajaEn(k, st.Dict) || k == "Length" || e.sobran[k] || e.archivo.sobra(doc, k, st.Dict) || e.capas.sobra(k, st.Dict) {
 			continue // /Length lo recalcula la serialización, que es quien cifra
 		}
 		dict[k] = e.copiarValor(doc, st.Dict[k])
 	}
+	e.copiarMarcaDeCapa(doc, st.Dict, dict)
+	e.ajustarCopia(doc, st.Dict, dict)
+	e.sinFiltroCrypt(doc, st, dict)
 	// El cuerpo viaja SIN descomprimir: recomprimir aquí no aporta nada y
 	// degradaría las imágenes con pérdida en cada guardado. Lo que sí hay que
 	// deshacer es el CIFRADO del origen: sus bytes están cifrados con la clave
@@ -368,14 +703,45 @@ func (e *PDFEnsamblador) copiarFlujo(doc *PDFDoc, st *pdfStream, llave origenObj
 	if parche, hay := e.parches[llave]; hay {
 		parche(e, dict)
 	}
-	if nuevos, hay := e.reemplazos[llave.num]; hay {
+	nuevos, hay := e.reemplazos[llave.num]
+	switch {
+	case hay:
 		datos = nuevos
-	} else if e.comprimir != nil {
-		datos = e.comprimir.tratarFlujo(doc, st, dict, datos)
-	} else if e.filtrosDeArchivo {
+	case e.grises != nil:
+		datos = e.grises.flujo(e, st, dict, datos)
+	case e.comprimir != nil:
+		datos = e.comprimir.tratarFlujo(e, doc, st, dict, datos)
+	case e.filtrosDeArchivo:
 		datos = e.filtrosParaArchivo(doc, st, dict, datos)
 	}
 	e.cuerpos[destino-1] = objetoSalida{valor: dict, flujo: datos, esFlujo: true}
+}
+
+// sinFiltroCrypt quita del flujo copiado su filtro /Crypt, que siempre va el
+// primero (§7.4.10), con sus parámetros. Dice con qué filtro del /Encrypt de SU
+// documento va cifrado, y el cuerpo se copia ya descifrado: en la copia lo cifra
+// lo que pida el /Encrypt de la copia, igual que a todos. Si se quedara, un
+// /Crypt /Identity («va en claro») en una copia protegida haría leer en claro un
+// flujo cifrado, y se perdía su contenido.
+func (e *PDFEnsamblador) sinFiltroCrypt(doc *PDFDoc, st *pdfStream, dict pdfDict) {
+	filtros := nombresDeFiltro(doc.resolver(st.Dict["Filter"]), doc.resolver)
+	if len(filtros) == 0 || filtros[0] != "Crypt" {
+		return
+	}
+	resto := make(pdfArray, 0, len(filtros)-1)
+	for _, f := range filtros[1:] {
+		resto = append(resto, f)
+	}
+	parms, _ := doc.resolver(st.Dict["DecodeParms"]).(pdfArray)
+	delete(dict, "Filter")
+	delete(dict, "DecodeParms")
+	if len(resto) == 0 {
+		return
+	}
+	dict["Filter"] = resto
+	if len(parms) == len(filtros) {
+		dict["DecodeParms"] = e.copiarValor(doc, parms[1:])
+	}
 }
 
 // Parchear registra una modificación sobre el objeto `num` de `doc`, que se
@@ -394,22 +760,31 @@ func (e *PDFEnsamblador) Parchear(doc *PDFDoc, num int, parche parcheObjeto) {
 // documento deja de SER un formulario: no se puede rellenar ni enviar, y no hay
 // ningún error que lo diga.
 func (e *PDFEnsamblador) ConservarFormulario(doc *PDFDoc) {
-	raiz, _ := doc.resolver(doc.trailer["Root"]).(pdfDict)
-	if raiz == nil {
-		return
-	}
-	forma, _ := doc.resolver(raiz["AcroForm"]).(pdfDict)
+	e.conservarFormulario(doc)
+}
+
+// conservarFormulario es ConservarFormulario sin las entradas de `quitar`.
+func (e *PDFEnsamblador) conservarFormulario(doc *PDFDoc, quitar ...pdfName) {
+	forma := doc.formulario()
 	if forma == nil {
 		return
 	}
 	copia := pdfDict{}
 	for _, k := range clavesOrdenadas(forma) {
+		if slices.Contains(quitar, k) {
+			continue
+		}
 		copia[k] = e.copiarValor(doc, forma[k])
 	}
+	e.ajustarCopia(doc, forma, copia)
+	e.ponerEnCatalogo("AcroForm", copia)
+}
+
+func (e *PDFEnsamblador) ponerEnCatalogo(clave pdfName, valor pdfObj) {
 	if e.extrasCatalogo == nil {
 		e.extrasCatalogo = pdfDict{}
 	}
-	e.extrasCatalogo["AcroForm"] = copia
+	e.extrasCatalogo[clave] = valor
 }
 
 // Bytes cierra el documento: añade el catálogo y el nodo de páginas, escribe la
@@ -437,19 +812,8 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 		"Count": int64(len(kids)),
 	}}
 	catalogo := pdfDict{"Type": pdfName("Catalog"), "Pages": pdfRef{Num: numPages}}
-	version20 := false // PDF/A-4 exige la cabecera de PDF 2.0
-	if origen := e.documentoEntero(); origen != nil && !e.sinCatalogo {
-		e.conservarCatalogo(origen, catalogo)
-		// El XMP no viaja (es historial), pero la declaración PDF/A del original
-		// sí: sin ella un documento de archivo deja de serlo al girar una página.
-		// Se escribe solo el identificador, sin fechas ni autores.
-		if dec, ok := origen.declaraPDFA(); ok {
-			if dec, motivo := e.incumplePDFA(origen, dec, catalogo); motivo == "" {
-				catalogo["Metadata"] = e.flujoXMP(xmpPDFA(dec, OpcionesArchivo{}))
-				version20 = dec.parte == "4"
-			}
-		}
-	}
+	quedan := e.propiedadesQueViajan()
+	version20 := e.catalogoDeOrigen(catalogo, quedan)
 	for k, v := range e.extrasCatalogo {
 		catalogo[k] = v
 		if _, quitar := v.(pdfNull); quitar {
@@ -463,7 +827,26 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 		return nil, e.fallo
 	}
 
+	version := cmp.Or(e.version, "1.7")
+	if version20 {
+		version = "2.0"
+	}
+	cabecera := "%PDF-" + version + "\n%\xe2\xe3\xcf\xd3\n"
 	trailer := pdfDict{"Root": pdfRef{Num: numCatalogo}}
+	// PDF/A-4 no admite /Info: sus propiedades van solo en el XMP.
+	if info := quedan.info(); len(info) > 0 && e.parteArchivo != "4" {
+		numInfo := e.reservar()
+		e.cuerpos[numInfo-1] = objetoSalida{valor: info}
+		trailer["Info"] = pdfRef{Num: numInfo}
+	}
+	e.heredarProteccion(catalogo)
+	enFlujos := e.comprimir != nil && e.cifrado == nil && e.parteArchivo != "1"
+	if enFlujos && !e.lineal {
+		return e.escribirCompacto(cabecera, trailer), nil
+	}
+	// Si el original llevaba código de integridad, la copia lleva el suyo
+	// (pdfmac.go): un /KDFSalt sin /AuthCode es un documento manipulado.
+	kek := e.cifrado.codigoDeIntegridad(trailer)
 	if e.cifrado != nil {
 		numEnc := e.reservar()
 		e.cuerpos[numEnc-1] = objetoSalida{valor: e.cifrado.diccionario()}
@@ -476,17 +859,26 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 		// /Encrypt y sin cifrar: es la semilla, no un secreto.
 		trailer["ID"] = pdfArray{pdfString(e.cifrado.id), pdfString(e.cifrado.id)}
 	}
+	escribir := e.escribirClasico
+	if e.lineal {
+		escribir = func(cabecera string, trailer pdfDict) []byte { return e.escribirLineal(cabecera, trailer, enFlujos) }
+	}
+	datos := escribir(cabecera, trailer)
+	if err := sellarMAC(datos, kek); err != nil {
+		return nil, err
+	}
+	return datos, nil
+}
+
+// escribirClasico escribe los objetos uno detrás de otro y, al final, su tabla (§7.5.4).
+func (e *PDFEnsamblador) escribirClasico(cabecera string, trailer pdfDict) []byte {
 	// /Size cuando ya están TODOS los objetos, el /Encrypt incluido: contado antes,
 	// un documento protegido declaraba uno menos de los que tiene, y un lector
 	// estricto (pyHanko) no lo abre.
 	trailer["Size"] = int64(len(e.cuerpos) + 1)
 
 	var buf bytes.Buffer
-	if version20 {
-		buf.WriteString("%PDF-2.0\n%\xe2\xe3\xcf\xd3\n")
-	} else {
-		buf.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
-	}
+	buf.WriteString(cabecera)
 	offsets := make([]int, len(e.cuerpos)+1)
 	for i, obj := range e.cuerpos {
 		offsets[i+1] = buf.Len()
@@ -494,12 +886,18 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 		buf.Write(e.serializar(i+1, obj))
 		buf.WriteString("\nendobj\n")
 	}
-	if e.cifrado == nil {
+	if e.cifrado == nil || e.cifrado.heredado != nil {
 		// /ID SIEMPRE (§14.4): PDF 2.0 y PDF/A lo exigen, y sin él un lector no
 		// distingue dos versiones del mismo fichero. Sale del contenido y no del
 		// azar para que la misma entrada dé siempre los mismos bytes.
 		huella := sha256.Sum256(buf.Bytes())
-		trailer["ID"] = pdfArray{pdfString(huella[:16]), pdfString(huella[:16])}
+		primero := huella[:16]
+		if e.cifrado != nil {
+			// La protección heredada conserva el PRIMERO, del que sale su clave
+			// en las revisiones 2 a 4; el segundo es el de esta versión (§14.4).
+			primero = e.cifrado.id
+		}
+		trailer["ID"] = pdfArray{pdfString(primero), pdfString(huella[:16])}
 	}
 	inicioXref := buf.Len()
 	buf.WriteString("xref\n0 " + strconv.Itoa(len(e.cuerpos)+1) + "\n")
@@ -510,7 +908,102 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 	// El tráiler NUNCA se cifra: hay que poder leerlo para llegar al /Encrypt.
 	buf.WriteString("trailer\n" + string(serializarObjetoPDF(trailer)) + "\n")
 	buf.WriteString("startxref\n" + strconv.Itoa(inicioXref) + "\n%%EOF")
-	return buf.Bytes(), nil
+	return buf.Bytes()
+}
+
+// propiedadesQueViajan son las del documento que se quedan (quedan), si el resultado sigue siendo
+// él. Al censurar no viaja ninguna: pueden decir justo lo que se tapa.
+func (e *PDFEnsamblador) propiedadesQueViajan() huellaDelDocumento {
+	if e.sinCatalogo || e.soloCatalogo != nil {
+		return e.propiedades
+	}
+	doc := e.documentoEntero()
+	if doc == nil && e.reparto.mismoDocumento() {
+		doc = e.origenPrincipal()
+	}
+	if doc == nil {
+		return huellaDelDocumento{}
+	}
+	return doc.quedan()
+}
+
+// catalogoDeOrigen pone en el catálogo nuevo lo que viaja del de origen: el
+// catálogo entero si el documento viaja entero, o lo que sus páginas necesitan si
+// son páginas de varios (combinarCatalogos). Dice si la cabecera tiene que ser
+// la de PDF 2.0, que PDF/A-4 exige.
+func (e *PDFEnsamblador) catalogoDeOrigen(catalogo pdfDict, quedan huellaDelDocumento) bool {
+	if e.sinCatalogo {
+		return false
+	}
+	origen := e.documentoEntero()
+	if origen == nil {
+		if e.soloCatalogo == nil {
+			e.combinarCatalogos(catalogo)
+		}
+		if e.reparto == repartoNinguno {
+			return false
+		}
+		e.catalogoDelReparto(catalogo)
+		if e.reparto.deVarios() && (e.reparto != repartoInsertar || len(e.union) > 1) {
+			return false // con páginas de otro, nadie ha comprobado que cumplan
+		}
+		origen = e.origenPrincipal()
+	} else {
+		e.conservarCatalogo(origen, catalogo)
+		if e.soloCatalogo == nil {
+			e.ponerArticulos(catalogo, origen)
+		}
+		// Reordenar: cada página se lleva su rótulo.
+		if r := e.rotulosDelReparto(); e.reparto == repartoExtraer && r != nil {
+			catalogo["PageLabels"] = r
+		}
+	}
+	// El XMP no viaja (es historial), pero la declaración PDF/A del original
+	// sí: sin ella un documento de archivo deja de serlo al girar una página.
+	// Se escriben solo el identificador y las propiedades que se quedan, sin fechas.
+	if dec, ok := origen.declaraPDFA(); ok {
+		if dec, motivo := e.incumplePDFA(origen, dec, catalogo); motivo == "" {
+			xmp, err := quedan.enXMP(xmpPDFA(dec, OpcionesArchivo{Titulo: quedan.Titulo}))
+			if err != nil {
+				e.fallo = err
+				return false
+			}
+			catalogo["Metadata"] = e.flujoXMP(xmp)
+			e.parteArchivo = dec.parte
+			return dec.parte == "4"
+		}
+	}
+	return false
+}
+
+// heredarProteccion: si el documento de la primera página iba protegido, el
+// resultado lleva su misma protección (pdfprotegido.go), salvo que se haya
+// pedido en claro o que ya lleve una propia (ProtegerPDF).
+func (e *PDFEnsamblador) heredarProteccion(catalogo pdfDict) {
+	origen := cmp.Or(e.proteccionDe, e.origenPrincipal())
+	if e.cifrado != nil || e.enClaro || origen == nil {
+		return
+	}
+	e.cifrado = origen.cifradorHeredado()
+	if e.cifrado == nil {
+		return
+	}
+	if r, ok := catalogo["Metadata"].(pdfRef); ok && e.cifrado.heredado.metadatosEnClaro(r.Num, r.Num) {
+		e.cifrado.sinCifrar[r.Num] = true
+	}
+}
+
+// origenPrincipal es el documento del que el resultado hereda la protección y la
+// declaración PDF/A: el que recibe las páginas que se insertan o, si no, el de la
+// primera página.
+func (e *PDFEnsamblador) origenPrincipal() *PDFDoc {
+	switch {
+	case e.base != nil:
+		return e.base
+	case len(e.pendientes) == 0:
+		return nil
+	}
+	return e.pendientes[0].origen
 }
 
 // documentoEntero devuelve el documento de origen si el nuevo tiene TODAS sus
@@ -521,15 +1014,17 @@ func (e *PDFEnsamblador) documentoEntero() *PDFDoc {
 		return nil
 	}
 	doc := e.pendientes[0].origen
-	if doc == nil || len(e.pendientes) != doc.NumPaginas() {
+	if doc == nil || len(e.pendientes) != doc.NumPaginas() || (e.base != nil && doc != e.base) {
 		return nil
 	}
-	vistas := make(map[int]bool, len(e.pendientes))
+	// Por su lugar y no por su número: puede haber una puesta dos veces, y una escrita dentro del
+	// árbol de páginas no lo tiene.
+	vistas := make([]bool, len(e.pendientes))
 	for _, pp := range e.pendientes {
-		if pp.origen != doc || pp.p.num == 0 || vistas[pp.p.num] {
+		if pp.origen != doc || vistas[pp.indice] {
 			return nil
 		}
-		vistas[pp.p.num] = true
+		vistas[pp.indice] = true
 	}
 	return doc
 }
@@ -560,10 +1055,11 @@ func (e *PDFEnsamblador) conservarCatalogo(doc *PDFDoc, catalogo pdfDict) {
 //   - /Perms (DocMDP), /DSS y /Legal hablan de FIRMAS, y reescribir el fichero
 //     invalida las que hubiera: conservar su certificación o sus datos de
 //     validación diría algo falso del documento nuevo;
-//   - /Version la fija la cabecera que escribe Bytes.
+//   - /Version la fija la cabecera que escribe Bytes;
+//   - /Threads, con las páginas que haya, la pone articulosQueQuedan.
 func catalogoQueNoViaja(k pdfName) bool {
 	switch k {
-	case "Type", "Pages", "Perms", "DSS", "Legal", "Version":
+	case "Type", "Pages", "Perms", "DSS", "Legal", "Version", "Threads":
 		return true
 	}
 	return claveQueNoViaja(k)
@@ -572,9 +1068,15 @@ func catalogoQueNoViaja(k pdfName) bool {
 // serializar escribe un objeto, cifrando sus cadenas y su flujo si toca. El
 // número de objeto llega aquí porque la clave de cifrado depende de él.
 func (e *PDFEnsamblador) serializar(num int, obj objetoSalida) []byte {
+	return serializarCon(e.cifrado, num, obj)
+}
+
+// serializarCon es serializar con el cifrador dado (nil: en claro). El anexo de
+// un documento protegido lo usa con el del documento.
+func serializarCon(cifrado *cifradorPDF, num int, obj objetoSalida) []byte {
 	var cif cifradorObjeto
-	if e.cifrado != nil && !e.cifrado.sinCifrar[num] {
-		cif = e.cifrado.paraObjeto(num)
+	if cifrado != nil && !cifrado.sinCifrar[num] {
+		cif = cifrado.paraObjeto(num)
 	}
 	if !obj.esFlujo {
 		var buf bytes.Buffer
@@ -582,13 +1084,13 @@ func (e *PDFEnsamblador) serializar(num int, obj objetoSalida) []byte {
 		return buf.Bytes()
 	}
 
-	datos := obj.flujo
-	if cif != nil {
-		datos = cif(datos, false)
-	}
 	dict, ok := obj.valor.(pdfDict)
 	if !ok {
 		dict = pdfDict{}
+	}
+	datos := obj.flujo
+	if cif != nil {
+		datos = cifrado.cifrarFlujo(num, dict, datos)
 	}
 	// /Length se escribe con la longitud FINAL: AES añade el vector de
 	// inicialización y el relleno, así que la del texto en claro no vale.
@@ -617,14 +1119,17 @@ func (e *PDFEnsamblador) serializar(num int, obj objetoSalida) []byte {
 //     ORIGINAL entero) y **/LastModified** son HISTORIAL. No hacen falta para
 //     dibujar nada y arrastran autor, fechas, aplicación de origen e
 //     identificadores que siguen a una copia de mano en mano.
+//   - **/CreatorInfo** es lo mismo para una capa (§8.11.4.4): la aplicación que
+//     la creó y sus datos privados. Ningún lector la usa para pintar.
 //
 // El historial se va SIEMPRE, no solo al «sanear»: en una suite que promete
 // privacidad, lo que hay que justificar es conservarlo, no quitarlo. El /Info del
 // tráiler, el XMP del catálogo y los /ID desaparecen por su cuenta, porque
 // `Bytes` escribe un catálogo y un tráiler nuevos en vez de copiar los de origen.
+// Del /Info solo se queda el título (propiedadesQueViajan).
 func claveQueNoViaja(k pdfName) bool {
 	switch k {
-	case "Parent", "Metadata", "PieceInfo", "LastModified":
+	case "Parent", "Metadata", "PieceInfo", "LastModified", "CreatorInfo":
 		return true
 	}
 	return false
@@ -717,8 +1222,15 @@ func escribirObjetoPDF(buf *bytes.Buffer, o pdfObj, cif cifradorObjeto) {
 			claves = append(claves, string(k))
 		}
 		sort.Strings(claves)
+		firma := cif != nil && esDiccionarioDeFirma(v)
 		for _, k := range claves {
 			buf.WriteString(" /" + escaparNombrePDF(k) + " ")
+			if firma && k == "Contents" {
+				// §7.6.2: el /Contents de una firma va en claro. Es el hueco que
+				// se rellena después, con la firma de los bytes ya cifrados.
+				escribirObjetoPDF(buf, v[pdfName(k)], nil)
+				continue
+			}
 			escribirObjetoPDF(buf, v[pdfName(k)], cif)
 		}
 		buf.WriteString(" >>")
@@ -774,31 +1286,53 @@ func escribirCadenaPDF(buf *bytes.Buffer, s pdfString) {
 // --- Operaciones de alto nivel (ola P4) --------------------------------------
 
 // CombinarPDF une varios documentos en uno, en el orden dado.
-func CombinarPDF(docs ...*PDFDoc) ([]byte, error) {
+func CombinarPDF(docs ...*PDFDoc) ([]byte, error) { return CombinarPDFConNombres(nil, docs...) }
+
+// CombinarPDFConNombres es CombinarPDF, y pone por cada documento un marcador con su nombre: lleva
+// a su primera página y tiene dentro los que ya traía. El que no tenga nombre entra como sin ellos.
+func CombinarPDFConNombres(nombres []string, docs ...*PDFDoc) ([]byte, error) {
 	if len(docs) == 0 {
 		return nil, fmt.Errorf("pdf: combinar necesita al menos un documento")
 	}
 	e := NuevoEnsambladorPDF()
-	for _, d := range docs {
+	e.prepararUnion(docs)
+	e.deFichero = map[*PDFDoc]nodoDeIndice{}
+	for k, d := range docs {
+		primera := len(e.paginas)
 		for i := 0; i < d.NumPaginas(); i++ {
 			if err := e.AnadirPagina(d, i, 0); err != nil {
 				return nil, err
 			}
+		}
+		if _, ya := e.deFichero[d]; !ya && k < len(nombres) && len(e.paginas) > primera {
+			e.deFichero[d] = nodoDeIndice{titulo: recortarMetadato(nombres[k]), pagina: e.paginas[primera]}
 		}
 	}
 	return e.Bytes()
 }
 
 // ExtraerPaginasPDF construye un PDF con las páginas indicadas (0-based) y en el
-// orden en que se den, que es lo que convierte esta única función en extraer,
-// reordenar, dividir y borrar: borrar es extraer las demás.
+// orden en que se den: vale para extraer, reordenar y dividir. Del documento se
+// lleva lo que habla de esas páginas (pdfreparto.go).
 func ExtraerPaginasPDF(doc *PDFDoc, indices []int) ([]byte, error) {
+	return repartirPaginas(doc, indices, repartoExtraer)
+}
+
+// repartirPaginas hace un documento con esas páginas de `doc`, en ese orden. `giros`, si se
+// dan, son los grados que se suman a cada una.
+func repartirPaginas(doc *PDFDoc, indices []int, op reparto, giros ...int) ([]byte, error) {
 	if len(indices) == 0 {
 		return nil, fmt.Errorf("pdf: no se ha indicado ninguna página")
 	}
 	e := NuevoEnsambladorPDF()
-	for _, i := range indices {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
+	e.reparto = op
+	e.excluirAnotacionesDeOtras(doc, indices)
+	for k, i := range indices {
+		giro := 0
+		if k < len(giros) {
+			giro = giros[k]
+		}
+		if err := e.AnadirPagina(doc, i, giro); err != nil {
 			return nil, err
 		}
 	}
@@ -832,5 +1366,5 @@ func BorrarPaginasPDF(doc *PDFDoc, borrar []int) ([]byte, error) {
 	if len(quedan) == 0 {
 		return nil, fmt.Errorf("pdf: no se pueden borrar todas las páginas del documento")
 	}
-	return ExtraerPaginasPDF(doc, quedan)
+	return repartirPaginas(doc, quedan, repartoBorrar)
 }

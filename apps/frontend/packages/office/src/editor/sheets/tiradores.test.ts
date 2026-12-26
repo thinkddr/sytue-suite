@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { celdaEnElementos, destinoTirador, puntoDeTirador } from './tiradores';
 
 const B2D5 = { c1: 1, r1: 1, c2: 3, r2: 4 };
@@ -78,5 +79,18 @@ describe('celdaEnElementos', () => {
     expect(celdaEnElementos([nodo(null)])).toBeNull();
     expect(celdaEnElementos([nodo({ c: '', r: 'x' })])).toBeNull();
     expect(celdaEnElementos([nodo({ c: '', r: '3' })])).toBeNull();
+  });
+});
+
+describe('la capa de los tiradores', () => {
+  it('van encima de las cabeceras y por debajo de los emergentes', () => {
+    // Con A1 elegida, el tirador de arriba tiene el centro en la esquina de las
+    // cabeceras: en `z-10`, con la fila de cabeceras en `z-20` y la esquina en `z-30`,
+    // solo asomaba una cuña. La pareja nativa es
+    // `TestTactilLosTiradoresVanSobreLasCabeceras` (apps/fyne/calcus).
+    const fuente = readFileSync(new URL('./SheetCanvas.tsx', import.meta.url), 'utf8');
+    const tramo = fuente.slice(fuente.indexOf('data-tirador={tirador}'));
+    const clase = /class="([^"]*)"/.exec(tramo)?.[1] ?? '';
+    expect(clase.split(' ')).toContain('z-40');
   });
 });

@@ -29,6 +29,7 @@ const (
 	PasoRecorte     = "recorte"     // x, y, ancho, alto en fracción del lienzo
 	PasoGiro        = "giro"        // grados: 90, 180, 270
 	PasoEspejo      = "espejo"      // eje: «h» o «v»
+	PasoEnderezar   = "enderezar"   // grados, -15..+15
 	PasoExposicion  = "exposicion"  // pasos de diafragma, −5..+5
 	PasoContraste   = "contraste"   // −1..+1
 	PasoSaturacion  = "saturacion"  // −1..+1
@@ -104,7 +105,7 @@ func (r Receta) Clonar() Receta {
 // EsDeGeometria dice si el paso mueve píxeles de sitio (recorte, giro, espejo) en vez
 // de cambiar su color.
 func (p PasoReceta) EsDeGeometria() bool {
-	return slices.Contains([]string{PasoRecorte, PasoGiro, PasoEspejo}, p.Tipo)
+	return slices.Contains([]string{PasoRecorte, PasoGiro, PasoEspejo, PasoEnderezar}, p.Tipo)
 }
 
 // LeerReceta trae la receta vigente de una foto.

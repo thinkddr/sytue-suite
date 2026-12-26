@@ -7,8 +7,6 @@ package ficheros
 
 import (
 	"context"
-	"os"
-	"strings"
 )
 
 func fotografiar(context.Context) (string, error) { return "", ErrNoDisponible }
@@ -18,7 +16,4 @@ func imprimirMovil(string) error { return ErrNoDisponible } //nolint:unused // s
 func abrirMovil(string) error    { return ErrNoDisponible } //nolint:unused // solo en los destinos de sistema_otros.go
 func revelarMovil(string) error  { return ErrNoDisponible } //nolint:unused // solo en los destinos de sistema_otros.go
 
-func leerLocalSeguro(ruta string) ([]byte, error) {
-	limpia := strings.TrimPrefix(ruta, "file://")
-	return os.ReadFile(limpia)
-}
+func leerLocalSeguro(ruta string, tope int64) ([]byte, error) { return leerHasta(ruta, tope) }

@@ -17,6 +17,11 @@ import (
 // PowerShell evalúa, y el título de un evento puede venir de un `.ics` ajeno. Aquí todo
 // va escapado como en guionToast y por `-EncodedCommand`.
 
+// posponerXML es el «Posponer» de Windows: lo hace el sistema entero, así que también vale
+// con la app cerrada, que es cuando un botón nuestro solo sabría abrirla. Sin texto lo pone
+// él, en el idioma de la persona, y pospone lo que tenga por costumbre.
+const posponerXML = `<actions><action activationType="system" arguments="snooze" content=""/></actions>`
+
 // guionToastProgramado programa el toast para `cuando`, con la etiqueta `etiqueta` (para
 // poder quitarlo después) y el enlace que abre al pulsarlo.
 func guionToastProgramado(appID, enlace, titulo, cuerpo, etiqueta string, cuando time.Time) string {
@@ -26,7 +31,7 @@ func guionToastProgramado(appID, enlace, titulo, cuerpo, etiqueta string, cuando
 	}
 	toast := `<toast` + lanzar + `>` +
 		`<visual><binding template="ToastGeneric"><text>` + textoXML(titulo) + `</text><text>` +
-		textoXML(cuerpo) + `</text></binding></visual></toast>`
+		textoXML(cuerpo) + `</text></binding></visual>` + posponerXML + `</toast>`
 	return "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n" +
 		"[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null\n" +
 		"$xml = New-Object Windows.Data.Xml.Dom.XmlDocument\n" +

@@ -423,4 +423,42 @@ export const nucleo = {
   'seo.site_noindex': 'Celotno spletno mesto je skrito pred iskalniki (noindex).',
   'seo.share_image_missing':
     'Spletno mesto nima slike za deljenje: povezave v sporočilih in družbenih omrežjih bodo prikazane brez slike.',
+  'releases.title': 'Objave',
+  'releases.intro':
+    'Vse, kar je bilo doslej objavljeno. Vrnitev na eno od njih spremeni spletno mesto, ne osnutka.',
+  'releases.load_error': 'Objav ni bilo mogoče naložiti',
+  'releases.empty': 'Nič še ni objavljeno.',
+  'releases.number': 'Objava {numero}',
+  'releases.live': 'V spletu',
+  'releases.restore': 'Vrni se na to',
+  'releases.restore_named': 'Vrni se na objavo {numero}',
+  'releases.confirm_title': 'Se želite vrniti na objavo {numero}?',
+  'releases.confirm':
+    'Na naslovu {direccion} bo prikazano spletno mesto, kot je bilo objavljeno {fecha}.',
+  'releases.confirm_extra':
+    'To vključuje takratna pravna besedila in izdelke. Osnutek v urejevalniku se ne spremeni.',
+  'releases.done': 'Objava {numero} je v spletu.',
+  'releases.error': 'Vrnitev na to objavo ni uspela. Poskusite znova.',
+  'settings.unpublish': 'Umakni spletno mesto',
+  'settings.unpublish_desc': 'Spletno mesto ne bo več vidno. Nič se ne izbriše.',
+  'settings.unpublish_confirm':
+    '{direccion} ne bo več prikazoval spletnega mesta: prikazano bo, da ne obstaja. Tudi predogledi ne bodo več delovali. Osnutek, naročila in odgovori se ohranijo, spletno mesto pa lahko kadar koli znova objavite.',
+  'settings.unpublished': 'Spletno mesto ni več vidno. Kadar koli ga lahko znova objavite.',
+  'settings.unpublish_error': 'Spletnega mesta ni bilo mogoče umakniti. Poskusite znova.',
+  'settings.unpublish_pending':
+    'Spletno mesto je morda še vidno. Poskusite znova, da dokončate umik.',
+  'analytics.period': 'Obdobje',
+  'analytics.days': {
+    one: '{count} dan',
+    two: '{count} dneva',
+    few: '{count} dnevi',
+    other: '{count} dni',
+  },
+  'analytics.top_pages': 'Najbolj gledane strani',
+  'analytics.sources': 'Od kod prihajajo obiski',
+  'analytics.sources_help':
+    'Spletna mesta s povezavo, ki ji je nekdo sledil. Neposredni obiski niso navedeni.',
+  'analytics.no_data': 'V tem obdobju ni ničesar.',
+  'analytics.other': 'Drugo',
+  'analytics.old_service': 'Za zdaj so na voljo samo vsote za zadnjih 30 dni.',
 };

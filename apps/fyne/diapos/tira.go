@@ -220,10 +220,13 @@ func (t *Miniatura) CreateRenderer() fyne.WidgetRenderer {
 		lienzo: l,
 		// La web pinta el anillo con `box-shadow: 0 0 0 2px`, que va POR FUERA. `Aro`
 		// es esa misma receta y ya la tiene medida.
-		aro:   ui.NuevoAroCon("primary", tema.RadioSM, 0, v),
-		velo:  canvas.NewRectangle(tokens.ConAlfa(tema.Color("surface", v), atenuadoOculta)),
-		placa: placa,
-		num:   num,
+		aro: ui.NuevoAroCon("primary", tema.RadioSM, 0, v),
+		// Y las que no son la activa, `0 0 0 1px var(--sytue-border)`: sin él, una
+		// diapositiva blanca sobre el carril blanco no se veía.
+		contorno: canvas.NewRectangle(tema.Color("border", v)),
+		velo:     canvas.NewRectangle(tokens.ConAlfa(tema.Color("surface", v), atenuadoOculta)),
+		placa:    placa,
+		num:      num,
 		// `line-through` del número de una oculta: una raya de 1 px a media altura.
 		tachon: canvas.NewRectangle(tema.Color("text-muted", v)),
 	}
@@ -231,7 +234,8 @@ func (t *Miniatura) CreateRenderer() fyne.WidgetRenderer {
 	// lienzo se ve el anillo de 2 px que sobresale; puesto delante, el rectángulo del
 	// anillo TAPA la miniatura entera, que es lo que pasó la primera vez. El velo va
 	// sobre el lienzo y bajo el número, que en la web no se atenúa.
-	r.objetos = append(r.aro.Objetos(), l, r.velo, placa, num, r.tachon)
+	r.contorno.CornerRadius = tema.RadioSM + 1 // el radio de una sombra crece con su extensión
+	r.objetos = append(append([]fyne.CanvasObject{r.contorno}, r.aro.Objetos()...), l, r.velo, placa, num, r.tachon)
 	if t.asa != nil {
 		r.objetos = append(r.objetos, t.asa)
 	}
@@ -240,14 +244,15 @@ func (t *Miniatura) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type miniaturaRenderer struct {
-	t       *Miniatura
-	lienzo  *Lienzo
-	aro     *ui.Aro
-	velo    *canvas.Rectangle
-	placa   *canvas.Rectangle
-	num     *canvas.Text
-	tachon  *canvas.Rectangle
-	objetos []fyne.CanvasObject
+	t        *Miniatura
+	lienzo   *Lienzo
+	aro      *ui.Aro
+	contorno *canvas.Rectangle // el borde de 1 px por fuera, detrás del lienzo
+	velo     *canvas.Rectangle
+	placa    *canvas.Rectangle
+	num      *canvas.Text
+	tachon   *canvas.Rectangle
+	objetos  []fyne.CanvasObject
 }
 
 func (r *miniaturaRenderer) MinSize() fyne.Size           { return MedidaMiniatura(r.t.M) }
@@ -257,7 +262,12 @@ func (r *miniaturaRenderer) Destroy()                     {}
 func (r *miniaturaRenderer) Layout(t fyne.Size) {
 	r.lienzo.Resize(t)
 	r.aro.Colocar(t)
-	r.aro.Ver(r.t.Activa || r.t.enfocada)
+	conAro := r.t.Activa || r.t.enfocada
+	r.aro.Ver(conAro)
+	// Detrás del lienzo, que es opaco: asoma 1 px por cada lado. Con el aro, sobra.
+	r.contorno.Move(fyne.NewPos(-1, -1))
+	r.contorno.Resize(fyne.NewSize(t.Width+2, t.Height+2))
+	r.contorno.Hidden = conAro
 
 	// `right-1 bottom-0.5`, con la caja de línea de `leading-4` (14 px) y `px-1`.
 	const alto float32 = 14
@@ -299,6 +309,8 @@ func (r *miniaturaRenderer) Refresh() {
 		r.lienzo.Refresh()
 	}
 	r.aro.Pintar(v)
+	r.contorno.FillColor = tema.Color("border", v)
+	r.contorno.Refresh()
 	r.placa.FillColor = tema.Color("bg-subtle", v)
 	r.num.Color = tema.Color("text-muted", v)
 	r.velo.FillColor = tokens.ConAlfa(tema.Color("surface", v), atenuadoOculta)
@@ -505,7 +517,8 @@ func (p pila) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (p pila) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if p.horizontal {
-		x, y := tema.Espacio(2), (t.Height-p.tam.Height)/2
+		// Arriba, tras el `py-2`: lo que sobre por debajo es el sitio de la pista.
+		x, y := tema.Espacio(2), tema.Espacio(2)
 		for _, o := range objs {
 			o.Resize(p.tam)
 			o.Move(fyne.NewPos(x, y))

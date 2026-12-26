@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"slices"
 )
 
 // degradadoRaster es un sombreado como imagen: cada píxel se lleva al espacio
@@ -30,8 +31,17 @@ type degradadoRaster struct {
 	ec        *espacioColor
 	fn        *funcionPDF
 	ext       [2]bool
-	tabla     [256]color.NRGBA
+	tabla     []color.NRGBA
 }
+
+// Muestras de la función de un degradado de tipo 2 o 3: una por píxel del eje,
+// entre estos topes. Con 256 fijas, una función de costura con 24 tramos sobre
+// un eje de 2.700 píxeles (issue10572.pdf de pdf.js) cambiaba de color hasta
+// diez píxeles fuera de su sitio, y las franjas salían desiguales.
+const (
+	muestrasDegradadoMin = 256
+	muestrasDegradadoMax = 8192
+)
 
 // degradadoDe prepara el sombreado `sh` con la matriz que lo lleva a la página.
 // `conFondo` activa `/Background`, que según §8.7.4.3 solo se aplica en un
@@ -58,10 +68,7 @@ func (l *lienzo) degradadoDe(sh pdfObj, m matriz, conFondo bool) *degradadoRaste
 	if fn == nil || ((tipo == 2 || tipo == 3) && len(fn.dominio) > 2) {
 		return nil
 	}
-	escala := 1.0
-	if l.r != nil {
-		escala = l.r.escala
-	}
+	escala := l.escalaDegradado()
 	g := &degradadoRaster{
 		inv: inv, invMatriz: identidad, escala: escala, alfa: 1,
 		tipo: tipo, c: coords, ec: ec, fn: fn,
@@ -86,11 +93,85 @@ func (l *lienzo) degradadoDe(sh pdfObj, m matriz, conFondo bool) *degradadoRaste
 		g.ext[0], _ = l.d.resolver(ext[0]).(bool)
 		g.ext[1], _ = l.d.resolver(ext[1]).(bool)
 	}
+	g.tabla = make([]color.NRGBA, muestrasDeDegradado(tipo, coords, m, escala))
+	ultima := float64(len(g.tabla) - 1)
 	for i := range g.tabla {
-		t := dom[0] + (dom[1]-dom[0])*float64(i)/255
-		g.tabla[i] = colorRaster(ec.css(fn.evaluar(t)), 1)
+		t := dom[0] + (dom[1]-dom[0])*float64(i)/ultima
+		r, v, b := ec.rgbComoCSS(fn.evaluar(t))
+		g.tabla[i] = nrgbaConAlfa(r, v, b, 1)
 	}
 	return g
+}
+
+// maxDegradadosGuardados acota los sombreados guardados de una página. Cada uno
+// es su tabla de colores, de 32 KiB como mucho (muestrasDegradadoMax).
+const maxDegradadosGuardados = 256
+
+// degradadoDeRecurso es degradadoDe para el operador `sh`, que nombra el
+// sombreado en los recursos. Un documento puede pintar el mismo miles de veces,
+// cada una con su recorte: bug1721218_reduced.pdf de pdf.js lo hace 3.024 veces
+// en una página, y cada vez se volvía a leer la función, a descomprimir su flujo
+// y a evaluarla en 256 puntos. La tabla de colores solo depende del sombreado y
+// de cuántas muestras pide la matriz, así que se guarda por objeto y vale
+// mientras la matriz pida las mismas. El de tipo 1 no tiene tabla (evalúa la
+// función en cada píxel) y no se guarda.
+func (l *lienzo) degradadoDeRecurso(crudo, sh pdfObj, m matriz) *degradadoRaster {
+	ref, guardable := crudo.(pdfRef)
+	if !guardable {
+		return l.degradadoDe(sh, m, false)
+	}
+	if g, ok := l.degradados[ref]; ok {
+		inv, ok := m.inversa()
+		if !ok {
+			return nil
+		}
+		escala := l.escalaDegradado()
+		if muestrasDeDegradado(g.tipo, g.c, m, escala) == len(g.tabla) {
+			h := *g
+			h.inv, h.escala = inv, escala
+			return &h
+		}
+	}
+	g := l.degradadoDe(sh, m, false)
+	if g == nil || g.tipo == 1 {
+		return g
+	}
+	if _, ok := l.degradados[ref]; !ok && len(l.degradados) >= maxDegradadosGuardados {
+		return g
+	}
+	if l.degradados == nil {
+		l.degradados = map[pdfRef]*degradadoRaster{}
+	}
+	// Los tipos 2 y 3 solo leen la tabla: sin el espacio ni la función, que
+	// pueden ser muchas muestras, lo guardado no pasa de la tabla.
+	h := *g
+	h.ec, h.fn = nil, nil
+	l.degradados[ref] = &h
+	return g
+}
+
+// escalaDegradado es la escala del mapa de bits en que se pinta, o 1 sin él.
+func (l *lienzo) escalaDegradado() float64 {
+	if l.r != nil {
+		return l.r.escala
+	}
+	return 1
+}
+
+// muestrasDeDegradado es cuántos píxeles ocupa, como mucho, el eje del
+// degradado en el dispositivo: el segmento entre los dos puntos de un axial, o
+// la distancia entre centros más el radio mayor de un radial.
+func muestrasDeDegradado(tipo int, c []float64, m matriz, escala float64) int {
+	largo := math.Hypot(c[2]-c[0], c[3]-c[1])
+	if tipo == 3 {
+		largo = math.Hypot(c[3]-c[0], c[4]-c[1]) + math.Max(math.Abs(c[2]), math.Abs(c[5]))
+	}
+	estira := math.Max(math.Hypot(m[0], m[1]), math.Hypot(m[2], m[3]))
+	n := largo * estira * escala
+	if !(n > muestrasDegradadoMin) { // también NaN
+		return muestrasDegradadoMin
+	}
+	return int(math.Min(math.Ceil(n)+1, muestrasDegradadoMax))
 }
 
 func dictDeSombreado(sh pdfObj) pdfDict {
@@ -148,6 +229,15 @@ func (g *degradadoRaster) At(x, y int) color.Color {
 	return g.colorEn((float64(x)+0.5)/g.escala, (float64(y)+0.5)/g.escala)
 }
 
+// RGBA64At es el mismo color que At sin pasar por la interfaz color.Color, que
+// reservaba memoria en cada píxel: un degradado de fondo en una página de
+// 1.240 × 1.754 eran dos millones de reservas. image/draw lo prefiere cuando
+// existe, y lo compone con la misma aritmética que el color de At.
+func (g *degradadoRaster) RGBA64At(x, y int) color.RGBA64 {
+	r, v, b, a := g.colorEn((float64(x)+0.5)/g.escala, (float64(y)+0.5)/g.escala).RGBA()
+	return color.RGBA64{R: uint16(r), G: uint16(v), B: uint16(b), A: uint16(a)} //nolint:gosec // G115: RGBA da 16 bits
+}
+
 func (g *degradadoRaster) colorEn(px, py float64) color.NRGBA {
 	u := g.inv[0]*px + g.inv[2]*py + g.inv[4]
 	v := g.inv[1]*px + g.inv[3]*py + g.inv[5]
@@ -162,13 +252,14 @@ func (g *degradadoRaster) colorEn(px, py float64) color.NRGBA {
 		if ux < xMin || ux > xMax || vy < yMin || vy > yMax {
 			return g.fondo
 		}
-		return colorRaster(g.ec.css(g.fn.evaluarVarias([]float64{ux, vy})), g.alfa)
+		r, v, b := g.ec.rgbComoCSS(g.fn.evaluarVarias([]float64{ux, vy}))
+		return nrgbaConAlfa(r, v, b, g.alfa)
 	}
 	s, ok := g.parametro(u, v)
 	if !ok {
 		return g.fondo
 	}
-	return g.tabla[int(s*255+0.5)]
+	return g.tabla[int(s*float64(len(g.tabla)-1)+0.5)]
 }
 
 // parametro es la posición s ∈ [0, 1] del punto en el eje, con /Extend; falso
@@ -230,7 +321,8 @@ func (g *degradadoRaster) conAlfa(alfa float64) *degradadoRaster {
 	k := math.Max(alfa, 0)
 	h.alfa = g.alfa * k
 	h.fondo.A = uint8(float64(h.fondo.A) * k) //nolint:gosec // G115: A·alfa ≤ 255
-	for i, c := range &h.tabla {
+	h.tabla = slices.Clone(g.tabla)
+	for i, c := range h.tabla {
 		h.tabla[i].A = uint8(float64(c.A) * k) //nolint:gosec // G115: A·alfa ≤ 255
 	}
 	return &h
@@ -242,6 +334,7 @@ func (r *rasterizador) pintarDegradado(g *degradadoRaster, caja image.Rectangle,
 	if caja.Empty() {
 		return
 	}
+	r.ensuciar(caja)
 	draw.DrawMask(r.dst, caja, g, caja.Min, m, caja.Min, draw.Over)
 }
 
@@ -252,6 +345,7 @@ func (r *rasterizador) dibujarMalla(tris []trianguloMalla, m matriz, alfa float6
 	if area.Empty() || alfa <= 0 {
 		return
 	}
+	r.ensuciar(area)
 	for _, t := range tris {
 		r.dibujarTrianguloMalla(t, m, alfa, area, rc)
 	}

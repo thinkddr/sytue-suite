@@ -6,6 +6,7 @@ package formula
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -174,7 +175,9 @@ func expandYear(y float64) float64 {
 var (
 	reFechaISO  = regexp.MustCompile(`^(\d{4})-(\d{1,2})-(\d{1,2})$`)
 	reFechaBar  = regexp.MustCompile(`^(\d{1,4})/(\d{1,2})/(\d{1,4})$`)
-	reHora      = regexp.MustCompile(`^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?` + jsS + `*([APap][Mm])?$`)
+	reHora      = regexp.MustCompile(`^(\d{1,4}):(\d{1,2})(?::(\d{1,2})(?:[.,](\d{1,3}))?)?` + jsS + `*([APap][Mm])?$`)
+	reConMes    = regexp.MustCompile(`(?i)^(?:(\d{1,2})(?:-|` + jsS + `)+([a-z]{3,9})\.?|([a-z]{3,9})\.?` + jsS + `+(\d{1,2}))(?:,` + jsS + `*|(?:-|` + jsS + `)+)(\d{4}|\d{2})$`)
+	reFechaHora = regexp.MustCompile(`^(.+?)(?:[Tt]|` + jsS + `+)(\d{1,2}:.*)$`)
 	reSieteBits = regexp.MustCompile(`^[01]{7}$`)
 )
 
@@ -183,10 +186,22 @@ func atof(s string) float64 {
 	return n
 }
 
-// parseDate acepta ISO «AAAA-M-D», «AAAA/M/D» y US «M/D/AAAA».
+var meses = strings.Fields("january february march april may june july august september october november december")
+
+// mesDe es el número de un mes en inglés, entero o en tres letras; 0 si no es uno.
+func mesDe(s string) float64 {
+	t := strings.ToLower(s)
+	return float64(slices.IndexFunc(meses, func(m string) bool { return m == t || m[:3] == t }) + 1)
+}
+
+// parseDate acepta ISO «AAAA-M-D», «AAAA/M/D», US «M/D/AAAA» y con el mes en inglés,
+// «5 Jan 2024» y «January 5, 2024», que es como los escribe una fórmula.
 func parseDate(s string) (float64, bool) {
 	if m := reFechaISO.FindStringSubmatch(s); m != nil {
 		return checkedDate(atof(m[1]), atof(m[2]), atof(m[3]))
+	}
+	if m := reConMes.FindStringSubmatch(s); m != nil {
+		return checkedDate(expandYear(atof(m[5])), mesDe(m[2]+m[3]), atof(m[1]+m[4]))
 	}
 	m := reFechaBar.FindStringSubmatch(s)
 	if m == nil {
@@ -203,63 +218,52 @@ func parseDate(s string) (float64, bool) {
 	return checkedDate(expandYear(c), mes, dia)
 }
 
-// parseTime es «H:M» o «H:M:S», con AM/PM opcional → fracción de día [0, 1).
+// parseTime es «H:M», «H:M:S» o «H:M:S,mmm», con AM/PM opcional → fracción de día, que pasa
+// de 1 si son más de 24 horas («36:30», una duración).
 func parseTime(s string) (float64, bool) {
 	m := reHora.FindStringSubmatch(jsTrim(s))
 	if m == nil {
 		return 0, false
 	}
 	h, mi, se := atof(m[1]), atof(m[2]), atof(m[3])
-	if mi > 59 || se > 59 {
+	if m[4] != "" {
+		se += atof("0." + m[4])
+	}
+	if mi > 59 || se >= 60 {
 		return 0, false
 	}
-	switch strings.ToUpper(m[4]) {
-	case "":
-		if h > 23 {
-			return 0, false
-		}
-	case "PM":
+	if ap := strings.ToUpper(m[5]); ap != "" {
 		if h < 1 || h > 12 {
 			return 0, false
 		}
-		if h != 12 {
+		if ap == "PM" && h != 12 {
 			h += 12
 		}
-	case "AM":
-		if h < 1 || h > 12 {
-			return 0, false
-		}
-		if h == 12 {
+		if ap == "AM" && h == 12 {
 			h = 0
 		}
 	}
 	return (h*3600 + mi*60 + se) / secsPorDia, true
 }
 
-// palabras es `s.split(/\s+/)` sobre un texto ya recortado.
-func palabras(s string) []string {
-	if p := strings.FieldsFunc(s, jsEspacio); len(p) > 0 {
-		return p
-	}
-	return []string{""}
-}
-
-// parseDateTimeText es fecha con hora opcional (o solo hora) → serial.
+// parseDateTimeText es fecha con hora opcional (o solo hora) → serial. Entre las dos vale un
+// espacio o la «T» de ISO.
 func parseDateTimeText(crudo string) (float64, bool) {
 	s := jsTrim(crudo)
 	if t, ok := parseTime(s); ok {
 		return t, true
 	}
-	p := palabras(s)
-	d, ok := parseDate(p[0])
-	if !ok || len(p) == 1 {
-		return d, ok
+	m := reFechaHora.FindStringSubmatch(s)
+	if m == nil {
+		return parseDate(s)
 	}
-	t, ok := parseTime(strings.Join(p[1:], " "))
-	return d + t, ok
+	d, ok := parseDate(m[1])
+	if !ok {
+		return 0, false
+	}
+	t, ok := parseTime(m[2])
+	return d + t, ok && t < 1
 }
-
-/* ---------- Coacción de argumentos ---------- */
 
 // toSerial coacciona a serial: número directo o texto de fecha/hora. Los errores se
 // PROPAGAN, no se enmascaran como #VALUE!.
@@ -441,6 +445,16 @@ func actualActual(aSer, bSer float64, a, b ymd) float64 {
 	dias := bSer - aSer
 	if a.y == b.y {
 		return dias / daysInYear(a.y)
+	}
+	if a.y+1 == b.y && (a.m > b.m || (a.m == b.m && a.d >= b.d)) {
+		bisiesto := isLeap(b.y) && bSer >= serialFromYMD(b.y, 2, 29)
+		if isLeap(a.y) {
+			bisiesto = aSer <= serialFromYMD(a.y, 2, 29)
+		}
+		if bisiesto {
+			return dias / 366
+		}
+		return dias / 365
 	}
 	total := 0.0
 	for y := a.y; y <= b.y; y++ {
@@ -798,8 +812,8 @@ var funcionesFecha = map[string]fn{
 		if err != "" {
 			return err
 		}
-		if d, ok := parseDate(palabras(jsTrim(t))[0]); ok {
-			return d
+		if d, ok := parseDateTimeText(t); ok {
+			return math.Floor(d) // una hora sola no tiene fecha: 0, como en Excel
 		}
 		return ErrValue
 	},
@@ -812,14 +826,8 @@ var funcionesFecha = map[string]fn{
 		if err != "" {
 			return err
 		}
-		s := jsTrim(t)
-		if f, ok := parseTime(s); ok {
-			return f
-		}
-		if p := palabras(s); len(p) >= 2 {
-			if f, ok := parseTime(strings.Join(p[1:], " ")); ok {
-				return f
-			}
+		if d, ok := parseDateTimeText(t); ok {
+			return d - math.Floor(d) // «25:00» es la 1:00
 		}
 		return ErrValue
 	},

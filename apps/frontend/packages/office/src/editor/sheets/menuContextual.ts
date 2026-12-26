@@ -126,6 +126,7 @@ export function opcionesContextuales(zona: ZonaMenu, e: EstadoCtx): GrupoCtx[] {
     { clave: 'cmd.copy', accion: { cmd: 'copy' }, vivo: true, motivo: null, atajo: 'Control+C' },
     cmd('cmd.paste', 'paste', undefined, 'Control+V'),
     cmd('cmd.pasteValues', 'paste', 'values', 'Control+Shift+V'),
+    cmd('sheet.pasteSpecial', 'pastespecial'),
   ];
   const filas = [
     cmd('table.rowAbove', 'insrow', 'above'),
@@ -140,7 +141,18 @@ export function opcionesContextuales(zona: ZonaMenu, e: EstadoCtx): GrupoCtx[] {
     ...motivoDe(e.rangoBloqueado),
     atajo: 'Delete',
   };
-  const ordenar = [cmd('data.sortAsc', 'sort', 'asc'), cmd('data.sortDesc', 'sort', 'desc')];
+  const ordenar = [
+    cmd('data.sortAsc', 'sort', 'asc'),
+    cmd('data.sortDesc', 'sort', 'desc'),
+    cmd('sheet.sortMulti', 'sortmulti'),
+  ];
+  // Mirar una columna no la cambia: se puede en solo lectura y en una hoja protegida.
+  const estadisticas: OpcionCtx = {
+    clave: 'sheet.colStats',
+    accion: { cmd: 'colstats' },
+    vivo: true,
+    motivo: null,
+  };
   const medida = (m: 'colwidth' | 'rowheight'): OpcionCtx => ({
     clave: m === 'colwidth' ? 'sheet.colWidth' : 'sheet.rowHeight',
     accion: { medida: m },
@@ -149,13 +161,15 @@ export function opcionesContextuales(zona: ZonaMenu, e: EstadoCtx): GrupoCtx[] {
 
   const grupos: GrupoCtx[] = [portapapeles];
   if (zona === 'columnas') {
-    grupos.push([...cols, borrarCols, borrar], ordenar, [medida('colwidth')]);
+    grupos.push([...cols, borrarCols, borrar], ordenar, [medida('colwidth'), estadisticas]);
   } else if (zona === 'filas') {
     // Sin ordenar: ordenar por una fila no es lo que nadie espera de ese menú, y Excel
     // tampoco lo ofrece en la cabecera de fila.
     grupos.push([...filas, borrarFilas, borrar], [medida('rowheight')]);
   } else {
-    grupos.push([...filas, ...cols, borrarFilas, borrarCols, borrar], ordenar);
+    grupos.push([...filas, ...cols, borrarFilas, borrarCols, borrar], ordenar, [
+      cmd('sheet.series', 'series'),
+    ]);
   }
   grupos.push([opcionCongelar(zona, e)]);
   return grupos;

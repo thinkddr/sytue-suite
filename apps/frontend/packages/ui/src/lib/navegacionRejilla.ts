@@ -111,8 +111,9 @@ export function vecinoEnRejilla(
   return mejor;
 }
 
-const conModificador = (e: KeyboardEvent): boolean =>
-  e.altKey || e.ctrlKey || e.metaKey || e.shiftKey;
+/** Mayús solo vale para quien la pide (`conMayus`): amplía la selección al moverse. */
+const conModificador = (e: KeyboardEvent, conMayus = false): boolean =>
+  e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !conMayus);
 
 /** Enfoca el elemento y lo trae a la vista lo justo, sin centrarlo. */
 export function enfocarALaVista(el: HTMLElement): void {
@@ -125,8 +126,12 @@ export function enfocarALaVista(el: HTMLElement): void {
  * mando que lleve dentro) y lleva a otro, lo enfoca y se queda la tecla. Con un modificador
  * no hace nada: Mayús + flecha, Ctrl + Inicio y compañía son de otros. Devuelve si se movió.
  */
-export function moverFocoEnRejilla(e: KeyboardEvent, elementos: readonly HTMLElement[]): boolean {
-  if (conModificador(e)) return false;
+export function moverFocoEnRejilla(
+  e: KeyboardEvent,
+  elementos: readonly HTMLElement[],
+  conMayus = false,
+): boolean {
+  if (conModificador(e, conMayus)) return false;
   const actual = elementos.indexOf(e.target as HTMLElement);
   if (actual < 0) return false;
   const cajas = elementos.map((el) => {
@@ -153,8 +158,9 @@ export function moverFocoEnListaVirtual(
   total: number,
   llevarA: (i: number) => void,
   buscar: (i: number) => HTMLElement | null,
+  conMayus = false,
 ): boolean {
-  if (conModificador(e) || e.target !== e.currentTarget) return false;
+  if (conModificador(e, conMayus) || e.target !== e.currentTarget) return false;
   const destino = vecinoEnLista(indice, total, e.key);
   if (destino === null) return false;
   e.preventDefault();

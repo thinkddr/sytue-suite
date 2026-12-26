@@ -101,6 +101,11 @@ export interface Avisos {
   leer: (id: string) => Promise<void>;
   /** Devuelve uno a «sin leer» (sin `markUnread` en la fuente, no hace nada). */
   desleer: (id: string) => Promise<void>;
+  /**
+   * Marca varios de una vez, leídos o sin leer. Devuelve los que el Hub NO guardó, que se
+   * quedan como estaban; los que ya estaban así no se piden, y repetir no hace daño.
+   */
+  marcarVarios: (ids: readonly string[], leidos: boolean) => Promise<string[]>;
   /** Todos, o con `origen` solo los de ese producto (el filtro de la bandeja). */
   leerTodos: (origen?: string) => Promise<void>;
   reintentar: () => void;
@@ -395,6 +400,7 @@ export function conectarAvisos(
       } finally {
         escribiendo = false;
         if (!cerrado) cargar();
+        avisarDeLeidos();
       }
     });
     escrituraAnterior = siguiente.catch(() => undefined);
@@ -439,6 +445,34 @@ export function conectarAvisos(
           });
         }
       });
+    },
+    async marcarVarios(ids, leidos) {
+      const fallidos: string[] = [];
+      const marcar = leidos ? hub.markRead.bind(hub) : hub.markUnread?.bind(hub);
+      if (!marcar) return [...ids];
+      await escribir(async () => {
+        const elegidos = new Set(ids);
+        const cambian = estado.items.filter((n) => elegidos.has(n.id) && n.read !== leidos);
+        const pasar = (cuales: ReadonlySet<string>, read: boolean) => {
+          const n = estado.items.filter((x) => cuales.has(x.id) && x.read !== read).length;
+          poner({
+            items: estado.items.map((x) => (cuales.has(x.id) ? { ...x, read } : x)),
+            sinLeer: Math.max(0, estado.sinLeer + (read ? -n : n)),
+          });
+        };
+        pasar(new Set(cambian.map((n) => n.id)), leidos);
+        // De seis en seis: el Hub marca de uno en uno, y cien peticiones a la vez son una
+        // ráfaga que él mismo puede rechazar.
+        for (let i = 0; i < cambian.length; i += 6) {
+          const tanda = cambian.slice(i, i + 6);
+          const res = await Promise.allSettled(tanda.map((n) => marcar(n.id)));
+          res.forEach((r, j) => {
+            if (r.status === 'rejected') fallidos.push(tanda[j]!.id);
+          });
+        }
+        if (fallidos.length > 0 && !cerrado) pasar(new Set(fallidos), !leidos);
+      });
+      return fallidos;
     },
     leerTodos(origen) {
       return escribir(async () => {
@@ -824,6 +858,17 @@ export function alLlegarAviso(fn: (n: Notification) => void): () => void {
   const oir = (e: Event) => fn((e as CustomEvent<Notification>).detail);
   window.addEventListener(EVENTO_AVISO, oir);
   return () => window.removeEventListener(EVENTO_AVISO, oir);
+}
+
+/**
+ * Se ha marcado algo como leído (o sin leer) desde la campana o desde la bandeja: quien
+ * enseñe una cuenta en esta página —las insignias del lanzador— la vuelve a pedir, en vez
+ * de sondear.
+ */
+export const EVENTO_LEIDOS = 'sytue:avisos-leidos';
+
+function avisarDeLeidos(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_LEIDOS));
 }
 
 /** ¿Es `n` el aviso de que se ha concedido editar `recurso`? (`<producto>.access.granted`) */

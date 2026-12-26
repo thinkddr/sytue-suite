@@ -12,7 +12,6 @@ import (
 
 	"fyne.io/fyne/v2"
 
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -132,8 +131,8 @@ func TestLaTablaCreceYSeGestionaDesdeLosComandos(t *testing.T) {
 	}
 	// Y ocultar las vacías tampoco se lleva la fila de totales, que en la hoja está vacía.
 	c.Mandar(CmdFiltrar, `{"col":0,"value":"","hidden":true}`)
-	if o := l.FilasOcultas(); len(o) < 5 || !o[2] || o[3] || !o[4] {
-		t.Errorf("las filas ocultas son %v: la de Febrero y las vacías sí, y la de totales nunca", o)
+	if o := l.FilasOcultas(); len(o) < 3 || !o[2] || len(o) > 3 && (o[3] || o[len(o)-1]) {
+		t.Errorf("las filas ocultas son %v: solo la de Febrero; ni la de totales ni lo que hay debajo de los datos", o)
 	}
 	c.Mandar(CmdTablaQuitar, "")
 	if len(l.Tablas()) != 0 || l.Autofiltro() != nil {
@@ -322,9 +321,9 @@ func TestLasTarjetasSePintan(t *testing.T) {
 		t.Error("la tarjeta del gráfico de columnas no pinta ninguna columna azul")
 	}
 	// La segmentación de la columna A enseña sus cuatro valores elegidos (seleccionados).
-	// `bg-selected` es un token con alfa: sobre la tarjeta (`surface`) queda aplanado.
-	s := tema.Color("selected", tema.Claro)
-	sel := tokens.Aplanar(color.NRGBA{R: s.R, G: s.G, B: s.B, A: 255}, float64(s.A)/255, tema.Color("surface", tema.Claro))
+	// `bg-selected` es el del papel, `primary-500` al 10 % sobre el blanco de la tarjeta:
+	// la cuenta y su píxel de Chromium, en TestLaSegmentacionEsPapelEnLosDosTemas.
+	sel := color.NRGBA{R: 232, G: 245, B: 246, A: 255}
 	if got := px(img, 700+20, 20+float32(altoCabeceraTarjeta)+8); !cerca(got, sel) {
 		t.Errorf("la primera fila de la segmentación pinta %v y elegida es %v", got, sel)
 	}

@@ -36,9 +36,9 @@ func nuevaBancoRetenida(t *testing.T, cfg FuenteRetenidaConfig) *bancoRetenida {
 	return b
 }
 
-func (b *bancoRetenida) vacio() *ui.Vacio {
+func (b *bancoRetenida) tarjeta() *ui.Desbloqueo {
 	b.t.Helper()
-	v, ok := b.f.raiz.Objects[0].(*ui.Vacio)
+	v, ok := b.f.raiz.Objects[0].(*ui.Desbloqueo)
 	if !ok {
 		b.t.Fatalf("la vista enseña %T", b.f.raiz.Objects[0])
 	}
@@ -48,15 +48,9 @@ func (b *bancoRetenida) vacio() *ui.Vacio {
 // partes son la casilla, el botón de soltar y, si lo hay, el aviso de fallo.
 func (b *bancoRetenida) partes() (*ui.Eleccion, *ui.Boton, *ui.Parrafo) {
 	b.t.Helper()
-	accion, ok := b.vacio().Accion.(*fyne.Container)
-	if !ok || len(accion.Objects) < 2 {
-		b.t.Fatalf("sin casilla y botón: %#v", b.vacio().Accion)
-	}
-	casilla := accion.Objects[0].(*ui.Eleccion)
-	boton := accion.Objects[1].(*fyne.Container).Objects[0].(*ui.Boton)
-	var fallo *ui.Parrafo
-	if len(accion.Objects) > 2 {
-		fallo = accion.Objects[2].(*ui.Parrafo)
+	casilla, boton, fallo := partesEn(b.tarjeta())
+	if casilla == nil || boton == nil {
+		b.t.Fatalf("sin casilla y botón: %#v", b.tarjeta())
 	}
 	return casilla, boton, fallo
 }
@@ -81,14 +75,14 @@ func TestFuenteRetenidaConstruyendoseNoOfreceSoltar(t *testing.T) {
 		Modo: FuenteConstruyendose, Reintentar: func() { reintentos++ },
 		Soltar: func(context.Context) error { t.Fatal("soltó una fuente que se está construyendo"); return nil },
 	})
-	v := b.vacio()
+	v := b.tarjeta()
 	if v.Descripcion != "vault.releaseBuilding" {
 		t.Fatalf("dice %q", v.Descripcion)
 	}
-	boton, ok := v.Accion.(*ui.Boton)
-	if !ok {
-		t.Fatalf("la acción es %T", v.Accion)
+	if len(v.Acciones) != 1 || len(v.Cuerpo) != 0 {
+		t.Fatalf("además de reintentar ofrece %v %v", v.Acciones, v.Cuerpo)
 	}
+	boton := v.Acciones[0].(*ui.Boton)
 	fynetest.Tap(boton)
 	if reintentos != 1 {
 		t.Fatal("«Reintentar» no vuelve a leer el modo")
@@ -101,10 +95,10 @@ func TestFuenteRetenidaConstruyendoseNoOfreceSoltar(t *testing.T) {
 // vault.releaseSignIn» con la casilla y el botón de soltar como acción.
 func TestFuenteRetenidaSinSoltarDiceDonde(t *testing.T) {
 	b := nuevaBancoRetenida(t, FuenteRetenidaConfig{Modo: "frozen"})
-	if v := b.vacio(); v.Descripcion != "vault.releaseElsewhere" {
+	if v := b.tarjeta(); v.Descripcion != "vault.releaseElsewhere" {
 		t.Fatalf("dice %q", v.Descripcion)
 	}
-	if _, soltar := b.vacio().Accion.(*fyne.Container); soltar {
+	if len(b.tarjeta().Cuerpo)+len(b.tarjeta().Acciones) != 0 {
 		t.Fatal("ofrece soltar aquí")
 	}
 }
@@ -116,11 +110,10 @@ func TestFuenteRetenidaSinSoltarDiceDonde(t *testing.T) {
 func TestFuenteRetenidaSinSoltarDejaVolverAMirar(t *testing.T) {
 	reintentos := 0
 	b := nuevaBancoRetenida(t, FuenteRetenidaConfig{Modo: "frozen", Reintentar: func() { reintentos++ }})
-	boton, ok := b.vacio().Accion.(*ui.Boton)
-	if !ok {
-		t.Fatalf("la acción es %T", b.vacio().Accion)
+	if len(b.tarjeta().Acciones) != 1 {
+		t.Fatalf("las acciones son %v", b.tarjeta().Acciones)
 	}
-	fynetest.Tap(boton)
+	fynetest.Tap(b.tarjeta().Acciones[0].(*ui.Boton))
 	if reintentos != 1 {
 		t.Fatal("«Reintentar» no vuelve a leer el modo")
 	}
@@ -142,7 +135,7 @@ func TestFuenteRetenidaSoltarPideConfirmarYAvisaDelFallo(t *testing.T) {
 		llamadas.Add(1)
 		return <-respuesta
 	}})
-	if v := b.vacio(); v.Descripcion != "vault.retiredBody vault.releaseSignIn" {
+	if v := b.tarjeta(); v.Descripcion != "vault.retiredBody vault.releaseSignIn" {
 		t.Fatalf("dice %q", v.Descripcion)
 	}
 	casilla, boton, fallo := b.partes()
@@ -224,8 +217,8 @@ func atajoEn(o fyne.CanvasObject, etiqueta string) *ui.Boton {
 		if v.Texto == etiqueta {
 			return v
 		}
-	case *ui.Vacio:
-		for _, accion := range []fyne.CanvasObject{v.Accion, v.AccionSecundaria} {
+	case *ui.Desbloqueo:
+		for _, accion := range v.Acciones {
 			if b := atajoEn(accion, etiqueta); b != nil {
 				return b
 			}
@@ -269,7 +262,7 @@ func TestFuenteRetenidaEnseñaLosAtajosSinSoltarNada(t *testing.T) {
 			cfg.Soltar = func(context.Context) error { soltadas.Add(1); return nil }
 		}
 		b := nuevaBancoRetenida(t, cfg)
-		atajo := atajoEn(b.vacio(), "Tus datos")
+		atajo := atajoEn(b.tarjeta(), "Tus datos")
 		if atajo == nil {
 			t.Fatalf("%s: no encuentra el atajo", c.nombre)
 		}
@@ -292,7 +285,7 @@ func TestFuenteRetenidaEnseñaLosAtajosSinSoltarNada(t *testing.T) {
 	if !b.f.ocupada {
 		t.Fatal("soltar no está en marcha")
 	}
-	atajo := atajoEn(b.vacio(), "Tus datos")
+	atajo := atajoEn(b.tarjeta(), "Tus datos")
 	if atajo == nil || atajo.Inerte {
 		t.Fatal("con «Soltar» en marcha el atajo no está o no responde")
 	}
@@ -335,10 +328,10 @@ func TestFuenteRetenidaConAtajosCabeEnUnTelefono(t *testing.T) {
 		w.SetPadded(false)
 		w.Resize(fyne.NewSize(ancho, 900))
 
-		casilla, _, fallo := partesEn(t, b.vacio().Accion)
+		casilla, _, fallo := partesEn(b.tarjeta())
 		piezas := map[string]fyne.CanvasObject{"la casilla": casilla, "el aviso de fallo": fallo}
 		for _, a := range atajos {
-			piezas["el atajo "+a.Etiqueta] = atajoEn(b.vacio(), a.Etiqueta)
+			piezas["el atajo "+a.Etiqueta] = atajoEn(b.tarjeta(), a.Etiqueta)
 		}
 		donde := map[string][2]float32{}
 		for nombre, o := range piezas {
@@ -360,19 +353,20 @@ func TestFuenteRetenidaConAtajosCabeEnUnTelefono(t *testing.T) {
 }
 
 // partesEn encuentra, con atajos o sin ellos, la casilla, el botón de soltar y el aviso
-// de fallo dentro de la acción del estado vacío.
-func partesEn(t *testing.T, o fyne.CanvasObject) (*ui.Eleccion, *ui.Boton, *ui.Parrafo) {
-	t.Helper()
-	c, ok := o.(*fyne.Container)
-	if !ok || len(c.Objects) == 0 {
-		t.Fatalf("sin casilla y botón: %#v", o)
-	}
-	if casilla, ok := c.Objects[0].(*ui.Eleccion); ok {
-		var fallo *ui.Parrafo
-		if len(c.Objects) > 2 {
-			fallo, _ = c.Objects[2].(*ui.Parrafo)
+// de fallo.
+func partesEn(d *ui.Desbloqueo) (casilla *ui.Eleccion, soltar *ui.Boton, fallo *ui.Parrafo) {
+	for _, o := range d.Cuerpo {
+		switch v := o.(type) {
+		case *ui.Eleccion:
+			casilla = v
+		case *ui.Parrafo:
+			fallo = v
 		}
-		return casilla, c.Objects[1].(*fyne.Container).Objects[0].(*ui.Boton), fallo
 	}
-	return partesEn(t, c.Objects[0])
+	for _, o := range d.Acciones {
+		if b, ok := o.(*ui.Boton); ok && b.Variante == ui.Peligro {
+			soltar = b
+		}
+	}
+	return casilla, soltar, fallo
 }

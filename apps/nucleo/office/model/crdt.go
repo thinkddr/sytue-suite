@@ -478,7 +478,7 @@ func mapDiffRegisters(target map[string]Register, anchors map[Dot]Dot) map[strin
 }
 
 func orderedRegisterKeys(a, b map[string]Register) []string {
-	keys := make(map[string]struct{}, len(a)+len(b))
+	keys := make(map[string]struct{}, max(len(a), len(b))) // casi todas son comunes
 	for key := range a {
 		keys[key] = struct{}{}
 	}

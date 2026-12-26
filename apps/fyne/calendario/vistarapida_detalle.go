@@ -18,28 +18,16 @@ import (
 // se repite y de qué calendario es (`repeticionDe` y `conGlifo` de EventPopover.tsx).
 
 // repeticionDe es `repeticionDe` de EventPopover: una regla de las que crea el formulario
-// se llama como su opción («Semanalmente», «Cada día laborable…»); cualquier otra —cada
-// dos semanas, el segundo lunes de cada mes— es «Se repite con una pauta
-// personalizada», porque decir «Semanalmente» de algo que va cada dos semanas sería
-// mentir. "": no se repite.
+// se llama por su nombre («Semanalmente», «Cada 2 semanas», «Mensualmente · 2.º martes del
+// mes»); cualquier otra es «Se repite con una pauta personalizada». "": no se repite.
 func (p *Pantalla) repeticionDe(o Ocurrencia) string {
 	if strings.TrimSpace(o.Event.RRule) == "" {
 		return ""
 	}
-	r, ok := LeerRRule(o.Event.RRule)
-	switch {
-	case !ok || r.Intervalo > 1:
-		return p.t("popover.repeatsCustom", nil)
-	case r.EsLaborable():
-		return p.t("event.repeatWeekdays", nil)
+	if r, ok := LeerRRule(o.Event.RRule); ok {
+		return p.etiquetaRegla(r)
 	}
-	clave := map[string]string{
-		"DAILY":   "event.repeatDaily",
-		"WEEKLY":  "event.repeatWeekly",
-		"MONTHLY": "event.repeatMonthly",
-		"YEARLY":  "event.repeatYearly",
-	}[r.Freq]
-	return p.t(clave, nil)
+	return p.t("popover.repeatsCustom", nil)
 }
 
 // nombreCalendarioDe es el nombre del calendario del evento, el `calendario` que

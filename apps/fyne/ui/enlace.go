@@ -93,6 +93,14 @@ func NuevoEnlace(texto string, e tema.Escalon, p Peso, token string, alPulsar fu
 	return x
 }
 
+// ConDiana lo lleva a 44 con el dedo, creciendo por la sangría: el rótulo no se mueve
+// dentro de su caja (`pointer-coarse:min-h-[max(44px,2.75rem)]`). Es para el enlace que va
+// suelto; el que va dentro de una fila crece con ColocarDiana, que no la ensancha.
+func (e *Enlace) ConDiana() *Enlace {
+	e.Sangria = max(e.Sangria, (SueloTactil(0)-e.Escalon.Linea)/2)
+	return e
+}
+
 // AccessibilityRole es `link`, que es lo que es un `<a>`; `button` si lo pide `Boton`.
 func (e *Enlace) AccessibilityRole() fyne.AccessibleRole {
 	if e.Boton {

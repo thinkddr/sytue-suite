@@ -70,6 +70,61 @@ export function nombreLibreDeHoja(
   return nombrar(n);
 }
 
+/** Las hojas que se ven, por su índice. */
+export const hojasVisibles = (model: SheetModel): number[] =>
+  model.sheets.flatMap((s, i) => (s.hidden ? [] : [i]));
+
+/** La hoja visible más cercana a `i` hacia un lado; -1 si no hay. */
+export function vecinaVisible(model: SheetModel, i: number, dir: 1 | -1): number {
+  for (let j = i + dir; j >= 0 && j < model.sheets.length; j += dir) {
+    if (!model.sheets[j]!.hidden) return j;
+  }
+  return -1;
+}
+
+/**
+ * El libro con una hoja a la vista delante: si la activa está oculta, la visible más
+ * cercana. Con todas ocultas (un fichero de otro programa, o a mano) se enseña la activa:
+ * sin ninguna no habría forma de llegar a los datos.
+ */
+export function conActivaVisible(model: SheetModel): SheetModel {
+  if (!model.sheets[model.active]?.hidden) return model;
+  const derecha = vecinaVisible(model, model.active, 1);
+  const active = derecha >= 0 ? derecha : vecinaVisible(model, model.active, -1);
+  return active < 0 ? conHojaVisible(model, model.active) : { ...model, active };
+}
+
+/**
+ * El libro con la hoja `i` oculta. La última a la vista no se oculta (un libro sin ninguna
+ * no se puede abrir en ningún sitio); si era la activa, pasa a serlo su vecina. Devuelve el
+ * MISMO modelo si no cambia nada.
+ */
+export function conHojaOculta(model: SheetModel, i: number): SheetModel {
+  const hoja = model.sheets[i];
+  if (!hoja || hoja.hidden || hojasVisibles(model).length < 2) return model;
+  const derecha = vecinaVisible(model, i, 1);
+  const vecina = derecha >= 0 ? derecha : vecinaVisible(model, i, -1);
+  return {
+    ...model,
+    active: model.active === i ? vecina : model.active,
+    sheets: model.sheets.map((s, j) => (j === i ? { ...s, hidden: true as const } : s)),
+  };
+}
+
+/** El libro con la hoja `i` otra vez a la vista, y activa: es a la que se iba. */
+export function conHojaVisible(model: SheetModel, i: number): SheetModel {
+  if (!model.sheets[i]?.hidden) return model;
+  return {
+    ...model,
+    active: i,
+    sheets: model.sheets.map((s, j) => {
+      if (j !== i) return s;
+      const { hidden: _fuera, ...resto } = s;
+      return resto;
+    }),
+  };
+}
+
 /** Qué opciones del menú de la pestaña `i` están vivas. */
 export interface OpcionesPestana {
   renombrar: boolean;
@@ -77,6 +132,8 @@ export interface OpcionesPestana {
   color: boolean;
   izquierda: boolean;
   derecha: boolean;
+  ocultar: boolean;
+  mostrar: boolean;
   eliminar: boolean;
 }
 
@@ -84,7 +141,8 @@ export interface OpcionesPestana {
  * Con el libro protegido TODO lo del menú es estructura —también el color, como en
  * Excel, donde «Proteger libro» apaga «Color de pestaña»—, así que sale inerte; y en
  * solo lectura, igual (como `Lienzo.OpcionesPestana` de Fyne). Mover depende además del
- * sitio, y eliminar de que quede otra hoja.
+ * sitio; ocultar y eliminar, de que quede otra hoja a la vista, y mostrar, de que haya
+ * alguna oculta.
  */
 export function opcionesDePestana(
   model: SheetModel,
@@ -92,13 +150,16 @@ export function opcionesDePestana(
   soloLectura = false,
 ): OpcionesPestana {
   const libre = !soloLectura && !model.protect && i >= 0 && i < model.sheets.length;
+  const quedaOtra = hojasVisibles(model).some((j) => j !== i);
   return {
     renombrar: libre,
     duplicar: libre,
     color: libre,
-    izquierda: libre && i > 0,
-    derecha: libre && i < model.sheets.length - 1,
-    eliminar: libre && model.sheets.length > 1,
+    izquierda: libre && vecinaVisible(model, i, -1) >= 0,
+    derecha: libre && vecinaVisible(model, i, 1) >= 0,
+    ocultar: libre && quedaOtra,
+    mostrar: libre && model.sheets.some((s) => s.hidden),
+    eliminar: libre && quedaOtra,
   };
 }
 

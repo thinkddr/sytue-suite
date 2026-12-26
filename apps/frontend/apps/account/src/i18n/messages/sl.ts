@@ -346,4 +346,141 @@ export const sl: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Možnosti obnovitve spremenjene',
   'activity.kind.username_changed': 'Uporabniško ime spremenjeno',
   'activity.kind.other': 'Sprememba računa',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'V redu: {ok} od {total}',
+  'checkup.unknown': 'Ni bilo mogoče preveriti: {what}',
+  'checkup.ok.recuperacion': 'Če pozabite geslo, lahko znova vstopite',
+  'checkup.ok.sesiones': 'Ni sej v drugih napravah',
+  'checkup.ok.contrasenas_app': 'Ni gesel za aplikacije, neuporabljenih 90 dni',
+  'checkup.ok.dispositivos': 'Ni zaupanja vrednih naprav, ki jih ni bilo 90 dni',
+
+  // --- Buscador del índice ---
+  'search.label': 'Poišči nastavitev',
+  'search.empty': 'Nobena nastavitev se ne ujema.',
+  'search.results': 'Najdene nastavitve: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Prikaži: {field}',
+  'password.caps': 'Tipka Caps Lock je vklopljena.',
+  'password.unset':
+    'Ta račun nima gesla: prijavite se z dostopnim ključem ali prek svoje organizacije.',
+  'password.unknown':
+    'Ne vemo, ali je bilo geslo spremenjeno. Preden poskusite znova, se poskusite prijaviti z novim.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Neshranjene spremembe',
+  'profile.discard': 'Zavrzi spremembe',
+  'profile.email.hint_plain': 'Sprememba je ločen postopek.',
+  'verify.pending': 'Ta naslov še ni preverjen: odprite povezavo v e-pošti, ki vam jo pošljemo.',
+  'verify.send': 'Znova pošlji povezavo',
+  'verify.sent': 'Povezava je poslana. Odprite jo v tem nabiralniku in znova naložite to stran.',
+  'verify.failed': 'Povezave ni bilo mogoče poslati. Poskusite pozneje.',
+  'verify.unknown':
+    'Ne vemo, ali je bila povezava poslana. Preden zahtevate novo, poglejte v svojo pošto.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Vaša vizitka',
+  'card.hint':
+    'Datoteka z vašim imenom, delovnim mestom in e-poštnim naslovom, ki jo lahko daste, komur želite.',
+  'card.phone': 'Vključi mojo mobilno številko: {phone}',
+  'card.download': 'Prenesi .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Izrežite fotografijo',
+  'crop.hint':
+    'Povlecite fotografijo ali uporabite drsnike, ki se premikajo tudi s puščičnimi tipkami.',
+  'crop.zoom': 'Povečava',
+  'crop.x': 'Vodoravni položaj',
+  'crop.y': 'Navpični položaj',
+  'crop.use': 'Uporabi fotografijo',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Vaše organizacije',
+  'orgs.hint': 'Vstop v organizacijo in izstop iz nje ureja njena uprava.',
+  'orgs.in_use': 'V uporabi',
+  'orgs.not_active': 'Neaktivna',
+  'orgs.personal': 'Osebni račun',
+  'orgs.switch': 'Preklopi',
+  'orgs.switch_named': 'Preklopi na {org}',
+  'orgs.switch_failed': 'Organizacije ni bilo mogoče zamenjati. Poskusite znova.',
+  'orgs.failed': 'Vaših organizacij ni bilo mogoče naložiti.',
+  'orgs.empty': 'Ta račun ne pripada nobeni organizaciji.',
+  'orgs.role.owner': 'Lastnik',
+  'orgs.role.admin': 'Skrbnik',
+  'orgs.role.member': 'Član',
+  'orgs.role.billing': 'Obračunavanje',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Shramba',
+  'storage.org_hint': 'Ta prostor je od celotne organizacije in ga upravlja njena uprava.',
+  'storage.failed': 'Zasedenega prostora ni bilo mogoče naložiti.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Podrobnosti',
+  'sessions.close_rest': 'Zapri druge seje',
+  'sessions.close_rest_confirm':
+    'Odprte seje: {total}. Zaprejo se vse razen tiste, ki jo zdaj uporabljate.',
+  'sessions.close_rest_done': 'Končano: druge seje so zaprte.',
+  'sessions.close_rest_failed': 'Niso bile zaprte. Druge seje, ki so še odprte: {count}',
+  'sessions.maybe_this': 'Videti je kot ta brskalnik',
+  'sessions.how': 'Prijava z',
+  'sessions.amr.org': 'Vaša organizacija',
+  'sessions.expires': 'Poteče',
+  'sessions.browser': 'Brskalnik',
+  'devices.first_seen': 'Prvič opažena',
+  'devices.last_seen': 'Nazadnje opažena',
+  'devices.forget_old': 'Pozabi tiste, ki jih ni bilo 90 dni',
+  'devices.forget_old_confirm':
+    'Naprave, ki bodo pozabljene: {count}. Ne bodo več zaupanja vredne in bodo znova zahtevale preverjanje v dveh korakih.',
+  'devices.forget_old_kept': 'Ostanejo, ker so podobne temu brskalniku: {device}',
+  'cleanup.working': 'V teku: {done} od {total}',
+  'cleanup.done': 'Odstranjeno: {done}',
+  'cleanup.partial': 'Odstranjeno: {done}. Preostalo: {left}.',
+  'cleanup.wait': 'Preveč zaporednih zahtev: nadaljujete lahko čez {seconds} s.',
+  'cleanup.unknown': 'Odgovora ni bilo, zato ne vemo, ali je bilo opravljeno.',
+  'cleanup.check': 'Preveri znova',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Prekliči tista, neuporabljena 90 dni',
+  'app_passwords.revoke_old_confirm':
+    'Gesla, ki bodo preklicana: {count}. Aplikacije, ki jih uporabljajo, se ne bodo več povezale.',
+  'connect.title': 'Podatki za povezavo',
+  'connect.hint':
+    'Kar aplikacija zahteva poleg tega gesla. Oba poštna strežnika uporabljata SSL/TLS.',
+  'connect.failed': 'Podatkov za povezavo ni bilo mogoče naložiti.',
+  'connect.user': 'Vaš naslov (uporabniško ime)',
+  'connect.imap_host': 'Strežnik za dohodno pošto (IMAP)',
+  'connect.imap_port': 'Vrata za dohodno pošto',
+  'connect.smtp_host': 'Strežnik za odhodno pošto (SMTP)',
+  'connect.smtp_port': 'Vrata za odhodno pošto',
+  'connect.caldav': 'Koledar (CalDAV)',
+  'connect.carddav': 'Stiki (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Preostale obnovitvene kode: {count}',
+  'security.codes.low': 'Zahtevajte nove, preden vam zmanjkajo.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtriraj po vrsti',
+  'activity.filter.all': 'Vse',
+  'activity.new_ip': 'Naslov IP, ki ga prej ni bilo na tem seznamu',
+  'activity.export_hint': 'Vrstice: {count}, z datumom, dogodkom in naslovom IP.',
+  'activity.csv.date': 'Datum',
+  'activity.csv.event': 'Dogodek',
+  'activity.export': 'Prenesi .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'To nisem jaz',
+  'notme.sessions': 'Začnite tukaj: odjavi vse, ki so vstopili, odprta ostane samo vaša seja.',
+  'notme.devices':
+    'Označite tiste, ki jih ne prepoznate: zaupanja vredna naprava preskoči preverjanje v dveh korakih.',
+  'notme.apps':
+    'Označite tista, ki jih ne prepoznate: odprejo vašo pošto brez preverjanja v dveh korakih, sprememba gesla pa jih ne prekliče.',
+  'notme.second':
+    'Preverite, ali je preverjanje v dveh korakih vklopljeno in ali je vse, kar je tukaj, vaše.',
+  'notme.elsewhere':
+    'Odstranjevanje in spreminjanje poteka v ustreznem razdelku. Ko se vrnete, nadaljujete pri tem koraku.',
+  'notme.password': 'To pustite za konec: sprememba zapre vse seje, tudi to.',
+  'notme.remove': 'Odstrani označene',
 };

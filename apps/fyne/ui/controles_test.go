@@ -504,6 +504,25 @@ func TestElSelectorSMEncogeElChevron(t *testing.T) {
 	casi(t, "y su `right-1`", medidasSelector[CampoSM].chevronX, 4)
 }
 
+// TestUnSelectorInerteNoSeCambiaConElTeclado: como un `<select disabled>`, ni para el tabulador
+// en él ni lo mueven las flechas.
+func TestUnSelectorInerteNoSeCambiaConElTeclado(t *testing.T) {
+	s := NuevoSelector([]string{"Uno", "Dos"}, func(int) { t.Error("ha elegido otra") })
+	s.Inerte(true)
+	w := test.NewWindow(s)
+	defer w.Close()
+	w.Canvas().FocusNext()
+	if w.Canvas().Focused() != nil {
+		t.Error("el tabulador para en él")
+	}
+	for _, k := range []fyne.KeyName{fyne.KeyDown, fyne.KeyEnd, fyne.KeyReturn} {
+		s.TypedKey(&fyne.KeyEvent{Name: k})
+		if s.Elegida != 0 || s.abierto != nil {
+			t.Errorf("con %s se cambia o se abre", k)
+		}
+	}
+}
+
 // TestElSelectorSeManejaConElTeclado: un `<select>` cambia de valor con las flechas sin
 // abrir la lista, y eso es lo que tiene quien no usa ratón.
 func TestElSelectorSeManejaConElTeclado(t *testing.T) {

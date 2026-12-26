@@ -5,6 +5,7 @@ package builder
 
 import (
 	"maps"
+	"slices"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -85,8 +86,12 @@ const (
 	// efímero de la GitHub App (credential helper por env, NUNCA en args/URL) o
 	// clone público. La rama SSH usa una clave de host fijada, nunca TOFU ni
 	// StrictHostKeyChecking=no. Todo lo escribible queda en /workspace.
+	//
+	// Lo primero es pedir solo ese commit. Si el servidor no lo entrega así —un commit
+	// escrito a medias («3f2a91c», que es como se copia de cualquier sitio), o una forja
+	// que no sirve commits sueltos—, se baja el historial y se busca en él.
 	gitCloneScript = `set -eu
-cd /workspace
+cd "${WORKSPACE:-/workspace}"
 git init -q
 if [ -f /secret/git/id_rsa ]; then
   export GIT_SSH_COMMAND="ssh -i /secret/git/id_rsa -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/secret/git/known_hosts -o IdentitiesOnly=yes"
@@ -95,11 +100,22 @@ else
   git remote add origin "$HTTPS_REPO"
   [ -z "${GIT_TOKEN:-}" ] || git config credential.helper '!f(){ echo username=x-access-token; echo "password=$GIT_TOKEN"; };f'
 fi
-git -c protocol.version=2 fetch --no-tags --depth 1 origin "$GIT_REF"
-git checkout -q --detach FETCH_HEAD
+if git -c protocol.version=2 fetch --no-tags --depth 1 origin "$GIT_REF"; then
+  git checkout -q --detach FETCH_HEAD
+else
+  echo "Buscando $GIT_REF en el historial del repositorio" >&2
+  git -c protocol.version=2 fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+  commit="$(git rev-parse --verify --quiet "$GIT_REF^{commit}")" || {
+    echo "No existe $GIT_REF en el repositorio" >&2
+    exit 1
+  }
+  git checkout -q --detach "$commit"
+fi
 # El helper solo referencia una variable efímera, pero tampoco debe quedar en el
 # contexto que ejecutará código de tenant.
-git config --unset-all credential.helper 2>/dev/null || true`
+git config --unset-all credential.helper 2>/dev/null || true
+# Qué commit ha salido: «desplegar main» no lo dice al pedirlo.
+git log -1 --format='%H %s' 2>/dev/null | head -c 1000 > "${TERMINATION_LOG:-/dev/termination-log}" || true`
 )
 
 // buildpacksJob traduce el JobSpec a un Job que corre el lifecycle de CNB. Espeja
@@ -164,6 +180,18 @@ func (c *KubeJobClient) buildpacksJob(spec JobSpec) *batchv1.Job {
 		{Name: "tmp", MountPath: "/tmp"},
 	}
 
+	// Las variables del proyecto, un fichero por variable en /platform/env, que es de donde
+	// las leen los buildpacks. Con subPath: montar el ConfigMap entero metería también los
+	// directorios `..data` de Kubernetes.
+	if len(spec.BuildEnv) > 0 {
+		volumes = append(volumes, corev1.Volume{Name: "build-env", ConfigMap: &corev1.ConfigMapVolumeSource{Name: buildEnvName(spec.Name)}})
+		for _, k := range slices.Sorted(maps.Keys(spec.BuildEnv)) {
+			buildMounts = append(buildMounts, corev1.VolumeMount{
+				Name: "build-env", MountPath: "/platform/env/" + k, SubPath: k, ReadOnly: true,
+			})
+		}
+	}
+
 	// Las fases del lifecycle. Sin la caché del tenant, como siempre: build no confiable
 	// en un initContainer y export con la credencial de plataforma. Con ella, cada fase en
 	// su contenedor y el push aparte (fasesConCache).
@@ -182,7 +210,7 @@ func (c *KubeJobClient) buildpacksJob(spec JobSpec) *batchv1.Job {
 	// initContainer de clonado: prepara el contexto git en /workspace. Reusa los
 	// Secrets de credenciales git (deploy-key SSH / token HTTPS) que Submit crea.
 	gitClone := corev1.Container{
-		Name:            "git-clone",
+		Name:            gitCloneStep,
 		Image:           spec.GitImage, // imagen mínima con git (CNB_GIT_IMAGE), pinneada
 		Command:         []string{"/bin/sh", "-c", gitCloneScript},
 		SecurityContext: restrictedContainerSecurityContext(),

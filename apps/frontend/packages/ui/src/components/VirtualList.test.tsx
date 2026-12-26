@@ -301,6 +301,25 @@ test('isSeparator: las cabeceras van con role="presentation" y no cuentan en pos
     expect(cabeceras.map((e) => e.textContent)).toEqual(['A', 'B']);
     expect(cabeceras.some((e) => e.hasAttribute('aria-posinset'))).toBe(false);
     expect(cabeceras.some((e) => e.hasAttribute('aria-setsize'))).toBe(false);
+
+    // En un árbol, cada fila es la que se pinta dentro: la de la lista no se cuenta.
+    render(
+      <VirtualList
+        items={items}
+        estimateSize={ROW_H}
+        role="tree"
+        itemRole="presentation"
+        renderItem={(texto) => <span role="treeitem">{texto}</span>}
+      />,
+      host,
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    const filas = [...host.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    expect(filas).toHaveLength(items.length);
+    for (const { parentElement: fila } of filas) {
+      expect(fila!.getAttribute('role')).toBe('presentation');
+      expect(fila!.hasAttribute('aria-posinset') || fila!.hasAttribute('aria-setsize')).toBe(false);
+    }
   } finally {
     render(null, host);
     host.remove();

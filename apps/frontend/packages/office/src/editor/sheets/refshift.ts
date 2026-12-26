@@ -19,9 +19,9 @@
  *   · Lo que está ANTES del punto de inserción no se mueve.
  *   · Lo que está en el punto o después se desplaza.
  *   · Al borrar, una celda que estaba DENTRO de lo borrado ya no existe: la
- *     fórmula pasa a `#¡REF!`. Mentir con un cero sería peor.
+ *     fórmula pasa a `#REF!`. Mentir con un cero sería peor.
  *   · Un RANGO al que se le borra un trozo se encoge; si se lo borran entero,
- *     `#¡REF!`.
+ *     `#REF!`.
  *   · Los `$` NO eximen. Marcan la referencia como absoluta al COPIAR, que es
  *     otra cosa: `$A$1` con una fila insertada encima pasa a `$A$2`, porque el
  *     dato se ha movido de verdad. Confundir las dos cosas es el error clásico.
@@ -73,8 +73,9 @@ export interface Desplazamiento {
 /** ¿Son la misma hoja? Como en Excel, sin distinguir mayúsculas: `ventas!B4` es «Ventas». */
 const mismaHoja = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** Lo que devuelve `#¡REF!` en el texto de una fórmula. */
-export const REF_ROTA = '#¡REF!';
+/** Lo que queda en la fórmula donde había una referencia que ya no existe. El código, y no
+ *  su traducción: es lo que guardan los ficheros y lo que entiende el motor. */
+export const REF_ROTA = '#REF!';
 
 /**
  * Nuevo índice de una posición, o null si deja de existir.
@@ -164,7 +165,7 @@ const pintar = (e: Extremo): string => `${e.colDolar}${e.col}${e.filaDolar}${e.f
 
 /**
  * Reescribe una referencia suelta (`A1`, `$B$4:C9`, `A:A`) tras el
- * desplazamiento. Devuelve `#¡REF!` si deja de existir.
+ * desplazamiento. Devuelve `#REF!` si deja de existir.
  */
 export function moverReferencia(ref: string, d: Desplazamiento): string {
   const bang = ref.lastIndexOf('!');
@@ -289,7 +290,7 @@ function compacto(r: string): string {
  * ser otra, la primera superviviente, y la fórmula tiene que ser la que le tocaba a
  * ella. Primero se «copia» la fórmula a esa celda (como el autorrelleno, donde los
  * `$` sí eximen) y luego se aplica el desplazamiento. Sin esto, borrar la primera
- * fila de una regla `=B2>5` sobre `B2:B10` la dejaría en `=#¡REF!>5`, apagada.
+ * fila de una regla `=B2>5` sobre `B2:B10` la dejaría en `=#REF!>5`, apagada.
  */
 function moverFormulaAnclada(formula: string, rango: string, d: Desplazamiento): string {
   const r = parseRangeRef(rango);
@@ -303,9 +304,7 @@ function moverFormulaAnclada(formula: string, rango: string, d: Desplazamiento):
       d.eje === 'columna' ? salto : 0,
       d.eje === 'fila' ? salto : 0,
     );
-    // Una copia hacia abajo o a la derecha no se sale nunca por arriba ni por la
-    // izquierda; si la fórmula no parsea, `shiftRefs` la devuelve tal cual.
-    if (copiada.startsWith('=')) return reescribirFormula(copiada, d);
+    return reescribirFormula(copiada, d);
   }
   return reescribirFormula(formula, d);
 }
@@ -645,7 +644,7 @@ export function desplazarHojas(hojas: SheetData[], i: number, d: Desplazamiento)
 /**
  * Una hoja que NO es la del desplazamiento: sus fórmulas que citan aquella
  * (`=Ventas!B4`, `SUMA('Hoja 2'!A1:A9)`) siguen a su dato con las mismas reglas —se
- * desplazan, se encogen o pasan a `#¡REF!`— y todo lo demás queda igual. Antes solo se
+ * desplazan, se encogen o pasan a `#REF!`— y todo lo demás queda igual. Antes solo se
  * reescribía la hoja activa, y «Resumen» se quedaba sumando la fila de al lado sin
  * avisar: el mismo error silencioso que motivó este fichero, una hoja más allá.
  *

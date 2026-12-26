@@ -1,0 +1,59 @@
+{
+  "cantidades": [
+    { "suma": [], "es": "0" },
+    { "suma": ["2.50", "0.5"], "es": "3" },
+    { "suma": ["0.1", "0.2"], "es": "0.3" },
+    { "suma": ["-3", "1.000001"], "es": "-1.999999" },
+    { "suma": ["7", "no"], "es": "7" }
+  ],
+  "revisiones": [
+    {
+      "nombre": "sin cambios y sin llevar existencias",
+      "lineas": [{ "producto": "p1", "nombre": "Café", "cantidad": 2, "precio": 125 }],
+      "productos": [{ "id": "p1", "etiqueta": "Café", "estado": "activa", "precio_con_iva": 125, "tipo_iva": "10" }],
+      "existencias": {},
+      "quedan": [{ "producto": "p1", "cantidad": 2 }],
+      "avisos": []
+    },
+    {
+      "nombre": "ha cambiado el precio y no hay bastantes",
+      "lineas": [{ "producto": "p1", "nombre": "Café", "cantidad": 3, "precio": 125 }],
+      "productos": [{ "id": "p1", "etiqueta": "Café", "estado": "activa", "precio_con_iva": 130, "tipo_iva": "10" }],
+      "existencias": { "p1": "2.5" },
+      "quedan": [{ "producto": "p1", "cantidad": 3 }],
+      "avisos": [
+        { "que": "precio", "nombre": "Café", "antes": 125, "ahora": 130 },
+        { "que": "existencias", "nombre": "Café", "hay": "2.5", "pide": 3 }
+      ]
+    },
+    {
+      "nombre": "hay justo lo que se pide",
+      "lineas": [{ "producto": "p1", "nombre": "Café", "cantidad": 3, "precio": 125 }],
+      "productos": [{ "id": "p1", "etiqueta": "Café", "estado": "activa", "precio_con_iva": 125, "tipo_iva": "10" }],
+      "existencias": { "p1": "3" },
+      "quedan": [{ "producto": "p1", "cantidad": 3 }],
+      "avisos": []
+    },
+    {
+      "nombre": "uno borrado, uno pausado y uno sin IVA de TPV: se quitan y se dice",
+      "lineas": [
+        { "producto": "p1", "nombre": "Café", "cantidad": 1, "precio": 125 },
+        { "producto": "p2", "nombre": "Té viejo", "cantidad": 1, "precio": 100 },
+        { "producto": "p3", "nombre": "Curso", "cantidad": 1, "precio": 100 },
+        { "producto": "p4", "nombre": "Pan", "cantidad": 1, "precio": 100 }
+      ],
+      "productos": [
+        { "id": "p2", "etiqueta": "Té", "estado": "pausada", "precio_con_iva": 100, "tipo_iva": "10" },
+        { "id": "p3", "etiqueta": "Curso", "estado": "activa", "precio_con_iva": 100, "tipo_iva": "0" },
+        { "id": "p4", "etiqueta": "Pan", "estado": "activa", "precio_con_iva": 100, "tipo_iva": "4" }
+      ],
+      "existencias": {},
+      "quedan": [{ "producto": "p4", "cantidad": 1 }],
+      "avisos": [
+        { "que": "quitado", "nombre": "Café" },
+        { "que": "quitado", "nombre": "Té" },
+        { "que": "quitado", "nombre": "Curso" }
+      ]
+    }
+  ]
+}

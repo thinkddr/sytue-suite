@@ -46,7 +46,7 @@ func nombresDeXlsx(defs []xlsxDefinedName, hojas []string) []definedName {
 		if d.Name == "" || ref == "" || strings.HasPrefix(d.Name, "_xlnm.") {
 			continue
 		}
-		n := definedName{Name: d.Name, Ref: ref, Comment: d.Comment}
+		n := definedName{Name: d.Name, Ref: formulaDeXlsx(ref), Comment: d.Comment}
 		if d.Local != nil {
 			if *d.Local < 0 || *d.Local >= len(hojas) {
 				continue // de una hoja que no está
@@ -76,7 +76,7 @@ func nombresXlsx(names []definedName, hojas []string, extra string) string {
 		if n.Comment != "" {
 			b.WriteString(` comment="` + xmlEscape(n.Comment) + `"`)
 		}
-		b.WriteString(`>` + xmlEscape(n.Ref) + `</definedName>`)
+		b.WriteString(`>` + xmlEscape(formulaXlsx(n.Ref, "")) + `</definedName>`)
 	}
 	if b.Len() == 0 {
 		return ""

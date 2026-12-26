@@ -33,7 +33,8 @@
 //   - El índice nunca es la única copia de nada: si falta una entrada, o no se lee, la
 //     foto sale igual con lo que dice Drive (nombre y fecha de subida) y se puede
 //     volver a indexar desde el original ([Galeria.Reconstruir]).
-//   - Nada se borra desde aquí: ni fotos, ni entradas, ni miniaturas.
+//   - Nada se borra para siempre desde aquí. Una foto o un álbum van a la papelera de
+//     Drive, de donde vuelven ([Galeria.Tirar], [Galeria.BorrarAlbum]).
 package galeriacifrada
 
 import (
@@ -245,6 +246,9 @@ type Galeria struct {
 
 	mu       sync.Mutex
 	carpetas map[string]string
+	// buscando va de una en una: dos escrituras a la vez en una galería sin estrenar
+	// crearían la misma carpeta dos veces, y lo escrito en la de id mayor no lo lee nadie.
+	buscando sync.Mutex
 }
 
 // Nueva crea la galería sobre `a`. `nuevoID` da ids de álbum (uuid); nil usa uno
@@ -309,10 +313,23 @@ func (g *Galeria) hija(ctx context.Context, padre, nombre string, crear bool) (s
 // carpeta resuelve (y recuerda) una de las carpetas de la galería: "fotos",
 // "galeria" o una de sus subcarpetas. Sin `crear`, "" si no está.
 func (g *Galeria) carpeta(ctx context.Context, cual string, crear bool) (string, error) {
+	if id := g.recordada(cual); id != "" {
+		return id, nil
+	}
+	g.buscando.Lock()
+	defer g.buscando.Unlock()
+	return g.buscar(ctx, cual, crear)
+}
+
+func (g *Galeria) recordada(cual string) string {
 	g.mu.Lock()
-	id := g.carpetas[cual]
-	g.mu.Unlock()
-	if id != "" {
+	defer g.mu.Unlock()
+	return g.carpetas[cual]
+}
+
+// buscar corre con `buscando` cogido.
+func (g *Galeria) buscar(ctx context.Context, cual string, crear bool) (string, error) {
+	if id := g.recordada(cual); id != "" {
 		return id, nil
 	}
 	var padre, nombre string
@@ -324,13 +341,13 @@ func (g *Galeria) carpeta(ctx context.Context, cual string, crear bool) (string,
 		}
 		padre, nombre = raiz.ID, CarpetaFotos
 	case "galeria":
-		p, err := g.carpeta(ctx, "fotos", crear)
+		p, err := g.buscar(ctx, "fotos", crear)
 		if err != nil || p == "" {
 			return "", err
 		}
 		padre, nombre = p, CarpetaGaleria
 	default:
-		p, err := g.carpeta(ctx, "galeria", crear)
+		p, err := g.buscar(ctx, "galeria", crear)
 		if err != nil || p == "" {
 			return "", err
 		}
@@ -661,21 +678,23 @@ func (g *Galeria) Actualizar(ctx context.Context, foto api.File, cambio func(*En
 func (g *Galeria) CrearAlbum(ctx context.Context, titulo string) (Album, error) {
 	ahora := g.ahora().UTC()
 	a := Album{V: Version, Tipo: TipoAlbum, ID: g.nuevo(), Titulo: strings.TrimSpace(titulo), Creado: ahora, Actualizado: ahora}
+	return a, g.escribirAlbum(ctx, a)
+}
+
+func (g *Galeria) escribirAlbum(ctx context.Context, a Album) error {
 	if err := a.Validar(); err != nil {
-		return Album{}, err
+		return err
 	}
 	carpeta, err := g.carpeta(ctx, CarpetaAlbumes, true)
 	if err != nil {
-		return Album{}, err
+		return err
 	}
 	datos, err := json.Marshal(a)
 	if err != nil {
-		return Album{}, err
+		return err
 	}
-	if _, err := g.a.Upload(ctx, carpeta, a.ID+".json", "application/json", bytes.NewReader(datos), int64(len(datos))); err != nil {
-		return Album{}, err
-	}
-	return a, nil
+	_, err = g.a.Upload(ctx, carpeta, a.ID+".json", "application/json", bytes.NewReader(datos), int64(len(datos)))
+	return err
 }
 
 // DelAlbum son las fotos del índice que están en el álbum `id`.

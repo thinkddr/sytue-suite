@@ -388,6 +388,46 @@ func TestExternalConversationProviderSourcesCannotEscapeInventory(t *testing.T) 
 	}
 }
 
+// Un guion de CI que pasa de apps/fyne/scripts/ a una orden Go de tools/ se sigue
+// escaneando: la descarga de AOSP del contexto de trabajo Android no sale del inventario.
+// Visto en rojo quitando el directorio de guionPasadoAGo: la fila de la línea base de
+// android.googlesource.com se queda sin uso («baseline obsoleto»).
+func TestLosGuionesPasadosAGoSeSiguenEscaneando(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"tools/android-contexto-trabajo/main.go", "tools/android-contexto-trabajo/descarga.go", "tools/android-binario/axml.go", "tools/android-sesion/main.go", "tools/android-mlkit/maven.go"} {
+		if !relevant(path) {
+			t.Errorf("orden de CI sin escanear: %s", path)
+		}
+	}
+	for _, path := range []string{"tools/android-contexto-trabajo/main_test.go", "tools/vex/main.go", "tools/eusupply/main.go", "tools/android-sesion/README.md", "tools/android-mlkit/maven_test.go"} {
+		if relevant(path) {
+			t.Errorf("%s no es una orden de CI pasada a Go", path)
+		}
+	}
+}
+
+// El árbol de ML Kit GenAI que baja tools/android-mlkit al empaquetar sigue en el
+// inventario con las dos filas de la línea base, ahora sobre el fichero Go que lleva
+// las direcciones de los repositorios Maven (antes, apps/fyne/scripts/android-mlkit.py).
+func TestLosRepositoriosMavenDeMLKitSeInventarian(t *testing.T) {
+	t.Parallel()
+	const ruta = "tools/android-mlkit/maven.go"
+	datos, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(ruta)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !relevant(ruta) {
+		t.Fatalf("%s sin escanear", ruta)
+	}
+	observado := map[string]observation{}
+	scanFile(ruta, string(datos), observado)
+	for _, host := range []string{"dl.google.com", "repo1.maven.org"} {
+		if _, ok := observado[host+"\t"+ruta]; !ok {
+			t.Errorf("%s no ve %s (visto: %v)", ruta, host, observado)
+		}
+	}
+}
+
 func TestAppleBundlePathIsNotAnExternalHost(t *testing.T) {
 	observed := map[string]observation{}
 	scanFile("apps/fyne/scripts/empaquetar-test.sh", `Rooms.app/Contents/MacOS/Rooms`, observed)
@@ -543,5 +583,25 @@ func TestLosNombresDeDocumentacionNoSonProveedores(t *testing.T) {
 	scanFile("apps/nucleo/local/chat/matrix.go", "https://example.org.lejos.eu/x", vistas)
 	if len(vistas) != 1 {
 		t.Fatalf("un host que solo EMPIEZA por un nombre de ejemplo sigue contando: %v", vistas)
+	}
+}
+
+// Los guiones de operación que pasaron de Python a Go siguen bajo el gate: antes
+// los veía por estar en deploy/ o scripts/, y en tools/ no los vería nadie.
+func TestLasHerramientasDeOperacionSeInventarian(t *testing.T) {
+	for _, prefix := range operatorTools {
+		if _, err := os.Stat(filepath.Join("..", "..", prefix)); err != nil {
+			t.Errorf("%s no existe: el gate apunta a un directorio vacío", prefix)
+		}
+	}
+	for _, path := range []string{"tools/cargar-geoip/main.go", "tools/migrate-settings/plataformas.go", "tools/vaciar-bucket/main.go"} {
+		if !relevant(path) {
+			t.Errorf("%s no se escanea", path)
+		}
+	}
+	for _, path := range []string{"tools/cargar-geoip/main_test.go", "tools/eusupply/main.go", "tools/vex/main.go"} {
+		if relevant(path) {
+			t.Errorf("%s no es una herramienta de operación", path)
+		}
 	}
 }

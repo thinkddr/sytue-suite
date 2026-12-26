@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
 // Importador .odp (OASIS ODF 1.3) -> doc:slides: el reverso de export_odp.go. Lee el
@@ -30,6 +32,9 @@ type odpState struct {
 	layoutIDs map[string]string
 	conns     []odpConn // conectores de la diapositiva en curso
 	timing    *xnode    // árbol de animaciones de la diapositiva en curso
+	// rellenos son las imágenes de relleno del fichero: su nombre → su parte.
+	rellenos map[string]string
+	enlace   string // el del `draw:a` en el que se está
 }
 
 func importOdp(data []byte, p *presupuesto) (Kind, string, error) {
@@ -162,6 +167,7 @@ func parseODPBody(model *slidesModel, content []byte, styles map[string]odfStyle
 	dec := p.decodificador(content)
 	d := &odfDec{dec: dec, styles: styles, listSty: parseODFListStyles(content), files: files, paginaW: ancho, paginaH: alto}
 	d.look, d.ink, d.layoutIDs = look, ink, layoutIDs
+	d.rellenos = imagenesDeRelleno(files["styles.xml"], content)
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -185,6 +191,7 @@ func (d *odfDec) readODPElements(stopTag string, sl *slideT, files map[string][]
 			id := attrLocal(t, "id")
 			add := func(b slideBox) {
 				b.ID = sl.ID + "b" + strconv.Itoa(len(sl.Boxes)+1)
+				b.Link = d.enlace
 				if id != "" {
 					d.ids[id] = len(sl.Boxes)
 				}
@@ -193,6 +200,10 @@ func (d *odfDec) readODPElements(stopTag string, sl *slideT, files map[string][]
 			switch t.Name.Local {
 			case "g":
 				d.leerGrupo(t, sl, files)
+			case "a": // el enlace de un objeto
+				d.enlace = htmltext.EnlaceWeb(attrLocal(t, "href"))
+				d.descend(func() { d.readODPElements("a", sl, files) })
+				d.enlace = ""
 			case "frame":
 				if b, ok := d.readODPFrame(t, files); ok {
 					add(b)
@@ -232,6 +243,7 @@ func (d *odfDec) readODPPage(se xml.StartElement, n int, files map[string][]byte
 		sl.Bg = "#" + bg
 	}
 	sl.Transition = odpTransition(st)
+	d.ponerPaginaODP(&sl, st)
 	sl.Layout = d.layoutIDs[attrLocal(se, "presentation-page-layout-name")]
 	d.ids, d.conns, d.timing = map[string]int{}, nil, nil
 	d.readODPElements("page", &sl, files)
@@ -366,6 +378,7 @@ func (d *odfDec) readODPFrame(se xml.StartElement, files map[string][]byte) (sli
 	var imgHref, chartHTML, oleHref, titulo, desc string
 	hayOle := false
 	img := ""
+	var grafico *slideChart
 fin:
 	for {
 		tok, err := d.dec.Token()
@@ -392,7 +405,10 @@ fin:
 				titulo = d.readTextOf("title")
 			case "desc":
 				desc = d.readTextOf("desc")
+			case "table":
+				chartHTML = d.tablaDeMarcoODP()
 			case "object":
+				grafico = graficoDeODF(attrLocal(t, "href"), files)
 				d.leerObjetoODP(t, files, &chartHTML, &hayOle, &oleHref)
 			case "object-ole":
 				hayOle, oleHref = true, attrLocal(t, "href")
@@ -411,6 +427,8 @@ fin:
 		// El texto alternativo: el `svg:title` del marco o, si no lo lleva, su `svg:desc`.
 		b.Alt = altDiapo(cmp.Or(strings.TrimSpace(titulo), desc))
 	}
+	b.ponerGrafico(grafico)
+	d.ponerAspectoODP(&b, d.look.resolver(attrLocal(se, "style-name")))
 	return b, ok
 }
 
@@ -665,6 +683,10 @@ func (d *odfDec) readODPShape(se xml.StartElement) slideBox {
 	if b.H <= 0 {
 		b.H = 20
 	}
+	if b.Kind == "shape" && visible(b.Stroke) {
+		b.StrokeWidth, b.Dash = d.lineaODP(st)
+	}
+	d.ponerAspectoODP(&b, st)
 	return b
 }
 

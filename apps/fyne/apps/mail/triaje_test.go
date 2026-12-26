@@ -211,6 +211,64 @@ func TestPurgarCuentaUn404ComoHecho(t *testing.T) {
 	}
 }
 
+// eliminaAMedias es el correo de la bóveda: elimina varios en una operación y puede quedarse
+// a medias o no poder por una retención legal.
+type eliminaAMedias struct {
+	*servicioFalso
+	hechos  int
+	err     error
+	pedidos [][]string
+}
+
+func (s *eliminaAMedias) DeleteMany(_ context.Context, ids []string) (int, error) {
+	s.pedidos = append(s.pedidos, ids)
+	if s.err != nil {
+		return s.hechos, s.err
+	}
+	return len(ids), nil
+}
+
+func (s *eliminaAMedias) Messages(ctx context.Context, carpeta, cursor string, limite int) ([]api.MailMessage, string, error) {
+	if carpeta != "tr" {
+		return s.servicioFalso.Messages(ctx, carpeta, cursor, limite)
+	}
+	if cursor == "" {
+		return []api.MailMessage{{ID: "t1", MailboxID: "tr"}, {ID: "t2", MailboxID: "tr"}}, "2", nil
+	}
+	return []api.MailMessage{{ID: "t3", MailboxID: "tr"}}, "", nil
+}
+
+// Vaciar pide todas las páginas y las elimina en UNA operación; y si no se puede, dice
+// cuántos cayeron o por qué no cayó ninguno.
+func TestVaciarEliminaTodoDeUnaVezYDiceLoQueNoSePudo(t *testing.T) {
+	s := &eliminaAMedias{servicioFalso: servicioConTodas()}
+	b := buzonConAvisos(t, s)
+	b.Arrancar(context.Background())
+	ultimo := func() *ui.Aviso {
+		t.Helper()
+		avisos := b.P.Avisos.Avisos()
+		if len(avisos) == 0 {
+			t.Fatal("no se avisa")
+		}
+		return avisos[len(avisos)-1]
+	}
+	papelera := Carpeta{ID: "tr", Rol: "trash"}
+	b.vaciar(papelera, nil, nil)
+	if len(s.pedidos) != 1 || !slices.Equal(s.pedidos[0], []string{"t1", "t2", "t3"}) || ultimo().Tono != ui.AvisoExito {
+		t.Fatalf("se pidió %v", s.pedidos)
+	}
+	s.err, s.hechos = errors.New("la bóveda cambió"), 2
+	b.vaciar(papelera, nil, nil)
+	if a := ultimo(); a.Tono != ui.AvisoPeligro || !strings.Contains(a.Descripcion, "2") {
+		t.Errorf("a medias no dice cuántos: %+v", a)
+	}
+	s.err, s.hechos = &api.Error{Status: http.StatusConflict, Body: `{"code":"legal_hold","message":"Los datos están en retención legal"}`}, 0
+	b.purgar(b.P.Bandeja.Conversaciones[:1], nil, nil)
+	if a := ultimo(); a.Tono != ui.AvisoPeligro || a.Descripcion != "Los datos están en retención legal" {
+		t.Errorf("no dice por qué: %+v", a)
+	}
+}
+
 // TestLaBajaSoloSeOfreceSiElServidorLaDa: el botón aparece con la respuesta del
 // servidor, y al darse de baja se va.
 func TestLaBajaSoloSeOfreceSiElServidorLaDa(t *testing.T) {

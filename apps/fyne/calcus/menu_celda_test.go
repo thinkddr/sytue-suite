@@ -76,10 +76,11 @@ func TestElClicDerechoEnUnaCeldaAbreSuMenu(t *testing.T) {
 		t.Errorf("el clic derecho no selecciona la celda pulsada: %+v", r.Seleccion())
 	}
 	want := []string{
-		"Cortar", "Copiar", "Pegar", "Pegar valores", "—",
+		"Cortar", "Copiar", "Pegar", "Pegar valores", "Pegado especial", "—",
 		"Insertar fila encima", "Insertar fila debajo", "Insertar columna a la izquierda", "Insertar columna a la derecha",
 		"Eliminar filas", "Eliminar columnas", "Borrar contenido", "—",
-		"Ordenar de menor a mayor", "Ordenar de mayor a menor", "—", "Congelar hasta aquí",
+		"Ordenar de menor a mayor", "Ordenar de mayor a menor", "Ordenar por varias columnas", "—",
+		"Rellenar serie", "—", "Congelar hasta aquí",
 	}
 	if got := textosDe(m); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("las opciones de la celda son\n%v\ny se esperaban\n%v", got, want)

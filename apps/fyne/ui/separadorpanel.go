@@ -5,6 +5,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -13,11 +14,18 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
-// separadorPanel es el separador vertical arrastrable entre el panel de lista
-// y el detalle (paridad con ResizablePanel.tsx).
-type separadorPanel struct {
+// Separador es la barra entre dos partes de la pantalla: se arrastra, se mueve con las flechas y
+// el doble clic la devuelve a su sitio (ResizablePanel.tsx y el `Separador` de VistaDividida.tsx).
+type Separador struct {
 	pulsable
-	a *Armazon
+	// Tumbado es el que va entre dos partes una encima de la otra.
+	Tumbado bool
+	// Donde es dónde está, Poner lo que lo mueve —acota él— y Paso, lo que lo mueve una flecha.
+	Donde func() float32
+	Poner func(float32)
+	Paso  float32
+	// AlSoltar llega cuando se deja, y Restablecer, con el doble clic.
+	AlSoltar, Restablecer func()
 
 	linea *canvas.Rectangle
 	fondo *canvas.Rectangle
@@ -26,86 +34,93 @@ type separadorPanel struct {
 }
 
 var (
-	_ fyne.Widget         = (*separadorPanel)(nil)
-	_ fyne.Draggable      = (*separadorPanel)(nil)
-	_ fyne.DoubleTappable = (*separadorPanel)(nil)
-	_ desktop.Cursorable  = (*separadorPanel)(nil)
-	_ desktop.Keyable     = (*separadorPanel)(nil)
+	_ fyne.Widget         = (*Separador)(nil)
+	_ fyne.Draggable      = (*Separador)(nil)
+	_ fyne.DoubleTappable = (*Separador)(nil)
+	_ desktop.Cursorable  = (*Separador)(nil)
 )
 
-func nuevoSeparadorPanel(a *Armazon) *separadorPanel {
-	s := &separadorPanel{a: a}
-	s.Nombre = "Separador de panel"
+// NuevoSeparador lo monta con su nombre accesible.
+func NuevoSeparador(nombre string, donde func() float32, poner func(float32)) *Separador {
+	s := &Separador{Donde: donde, Poner: poner, Paso: 24}
+	s.Nombre = nombre
 	s.ExtendBaseWidget(s)
 	return s
 }
 
-func (s *separadorPanel) Cursor() desktop.Cursor {
+func nuevoSeparadorPanel(a *Armazon) *Separador {
+	s := NuevoSeparador("Separador de panel", a.anchoPanelActual, a.fijarAnchoPanel)
+	s.AlSoltar, s.Restablecer = a.guardarAnchoPreferencia, a.restablecerAnchoPanel
+	return s
+}
+
+// Cursor es el de llevarlo de un lado a otro.
+func (s *Separador) Cursor() desktop.Cursor {
+	if s.Tumbado {
+		return desktop.VResizeCursor
+	}
 	return desktop.HResizeCursor
 }
 
-func (s *separadorPanel) Dragged(e *fyne.DragEvent) {
-	if s.a == nil || s.a.Panel == nil {
-		return
-	}
+// Dragged lo lleva con el puntero.
+func (s *Separador) Dragged(e *fyne.DragEvent) {
 	s.arrastrando = true
-	actual := s.a.anchoPanelActual() + e.Dragged.DX
-	s.a.fijarAnchoPanel(actual)
+	d := e.Dragged.DX
+	if s.Tumbado {
+		d = e.Dragged.DY
+	}
+	s.Poner(s.Donde() + d)
 	s.Refresh()
 }
 
-func (s *separadorPanel) DragEnd() {
+// DragEnd lo deja ahí.
+func (s *Separador) DragEnd() {
 	s.arrastrando = false
-	if s.a != nil {
-		s.a.guardarAnchoPreferencia()
+	s.soltado()
+}
+
+func (s *Separador) soltado() {
+	if s.AlSoltar != nil {
+		s.AlSoltar()
 	}
 	s.Refresh()
 }
 
-func (s *separadorPanel) DoubleTapped(*fyne.PointEvent) {
-	if s.a == nil {
-		return
+// DoubleTapped lo devuelve a su sitio.
+func (s *Separador) DoubleTapped(*fyne.PointEvent) {
+	if s.Restablecer != nil {
+		s.Restablecer()
 	}
-	s.a.restablecerAnchoPanel()
 	s.Refresh()
 }
 
-func (s *separadorPanel) TypedKey(e *fyne.KeyEvent) {
-	if s.a == nil {
-		s.pulsable.TypedKey(e)
-		return
+// TypedKey lo mueve con las flechas; Inicio y Fin, hasta el tope.
+func (s *Separador) TypedKey(e *fyne.KeyEvent) {
+	menos, mas := fyne.KeyLeft, fyne.KeyRight
+	if s.Tumbado {
+		menos, mas = fyne.KeyUp, fyne.KeyDown
 	}
-	paso := float32(24)
 	switch e.Name {
-	case fyne.KeyLeft:
-		s.a.fijarAnchoPanel(s.a.anchoPanelActual() - paso)
-		s.a.guardarAnchoPreferencia()
-		s.Refresh()
-	case fyne.KeyRight:
-		s.a.fijarAnchoPanel(s.a.anchoPanelActual() + paso)
-		s.a.guardarAnchoPreferencia()
-		s.Refresh()
+	case menos:
+		s.Poner(s.Donde() - s.Paso)
+	case mas:
+		s.Poner(s.Donde() + s.Paso)
 	case fyne.KeyHome:
-		s.a.fijarAnchoPanel(AnchoPanelMinimo)
-		s.a.guardarAnchoPreferencia()
-		s.Refresh()
+		s.Poner(0)
 	case fyne.KeyEnd:
-		s.a.fijarAnchoPanel(s.a.anchoMaximoPanel())
-		s.a.guardarAnchoPreferencia()
-		s.Refresh()
+		s.Poner(math.MaxFloat32)
 	default:
 		s.pulsable.TypedKey(e)
+		return
 	}
+	s.soltado()
 }
 
-func (s *separadorPanel) KeyDown(e *fyne.KeyEvent) {}
-func (s *separadorPanel) KeyUp(e *fyne.KeyEvent)   {}
-
-func (s *separadorPanel) CreateRenderer() fyne.WidgetRenderer {
+func (s *Separador) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	s.fondo = canvas.NewRectangle(color.Transparent)
 	s.linea = canvas.NewRectangle(tema.Color("border", v))
-	r := &separadorPanelRenderer{
+	r := &separadorRenderizador{
 		s:     s,
 		fondo: s.fondo,
 		linea: s.linea,
@@ -114,31 +129,39 @@ func (s *separadorPanel) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
-type separadorPanelRenderer struct {
-	s     *separadorPanel
+type separadorRenderizador struct {
+	s     *Separador
 	fondo *canvas.Rectangle
 	linea *canvas.Rectangle
 }
 
-func (r *separadorPanelRenderer) MinSize() fyne.Size {
+func (r *separadorRenderizador) MinSize() fyne.Size {
+	if r.s.Tumbado {
+		return fyne.NewSize(0, AnchoSeparadorPanel)
+	}
 	return fyne.NewSize(AnchoSeparadorPanel, 0)
 }
 
-func (r *separadorPanelRenderer) Objects() []fyne.CanvasObject {
+func (r *separadorRenderizador) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{r.fondo, r.linea}
 }
 
-func (r *separadorPanelRenderer) Destroy() {}
+func (r *separadorRenderizador) Destroy() {}
 
-func (r *separadorPanelRenderer) Layout(t fyne.Size) {
-	r.fondo.Resize(t)
-	anchoLinea := float32(1)
-	x := (t.Width - anchoLinea) / 2
-	r.linea.Move(fyne.NewPos(x, 0))
-	r.linea.Resize(fyne.NewSize(anchoLinea, t.Height))
+// Layout las pone en medio: con el dedo se coge desde más lejos de lo que se ve.
+func (r *separadorRenderizador) Layout(t fyne.Size) {
+	for o, grueso := range map[*canvas.Rectangle]float32{r.fondo: AnchoSeparadorPanel, r.linea: 1} {
+		if r.s.Tumbado {
+			o.Move(fyne.NewPos(0, (t.Height-grueso)/2))
+			o.Resize(fyne.NewSize(t.Width, grueso))
+			continue
+		}
+		o.Move(fyne.NewPos((t.Width-grueso)/2, 0))
+		o.Resize(fyne.NewSize(grueso, t.Height))
+	}
 }
 
-func (r *separadorPanelRenderer) Refresh() {
+func (r *separadorRenderizador) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	activo := r.s.Encima() || r.s.Enfocado() || r.s.arrastrando
 	if activo {

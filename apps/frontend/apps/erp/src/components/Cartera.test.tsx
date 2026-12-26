@@ -10,6 +10,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { AntiguedadCartera, BajoMinimo, EstadoCuentaContacto } from './Cartera.js';
 import { MayorCuenta } from './Libro.js';
+import { SIN_CORTE } from './periodo.js';
 import { useT as traducir } from '../i18n/index.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
@@ -159,7 +160,7 @@ test('el mayor de una cuenta enseña el saldo de entrada, cada apunte y el de sa
     recortado: false,
   };
   await pintar(
-    <MayorCuenta cuenta="430000" periodo="todo" locale="es" t={t} onCerrar={() => {}} />,
+    <MayorCuenta cuenta="430000" corte={SIN_CORTE} locale="es" t={t} onCerrar={() => {}} />,
   );
   expect(pedidas[0]).toBe('/api/mayor?cuenta=430000');
   expect(document.body.textContent).toContain(t('ledger.accountTitle', { account: '430000' }));

@@ -120,12 +120,47 @@ export function rutaDeLogin(returnTo: string, opciones: OpcionesLogin = {}): str
   return `${LOGIN_ENDPOINT}?${partes.join('&')}`;
 }
 
+/**
+ * La URL del login de ESTA app, con su prefijo: lo que navega `login`, para quien no
+ * navega en esta pestaña. La usa el «Entrar en una pestaña nueva» de `VolverAEntrar`
+ * (@sytue/shell), que es un enlace de verdad (`target="_blank"`) para no perder lo que
+ * hay escrito en la de aquí; armarla allí habría sido copiar `conBase`.
+ */
+export function urlDeLogin(
+  returnTo: string = window.location.pathname + window.location.search,
+  opciones: OpcionesLogin = {},
+): string {
+  return conBase(rutaDeLogin(returnTo, opciones));
+}
+
 /** Redirige al login (Authorization Code + PKCE via BFF). */
 export function login(
   returnTo: string = window.location.pathname + window.location.search,
   opciones: OpcionesLogin = {},
 ): void {
-  window.location.assign(conBase(rutaDeLogin(returnTo, opciones)));
+  window.location.assign(urlDeLogin(returnTo, opciones));
+}
+
+/**
+ * Pasa a trabajar en otra de las organizaciones de la persona y rehace el login SSO: el
+ * `tenant` va firmado dentro del token que tiene este navegador, así que sin ese viaje la
+ * app seguiría en la anterior. Con la sesión de Sytue ID viva es una redirección, no
+ * volver a escribir la contraseña. `false` si el servicio no lo ha dejado: entonces no se
+ * navega y quien llama lo dice.
+ */
+export async function cambiarDeOrganizacion(orgId: string): Promise<boolean> {
+  try {
+    const res = await fetch('/auth/organizations', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ org_id: orgId }),
+    });
+    if (!res.ok) return false;
+  } catch {
+    return false;
+  }
+  login(window.location.pathname);
+  return true;
 }
 
 /**

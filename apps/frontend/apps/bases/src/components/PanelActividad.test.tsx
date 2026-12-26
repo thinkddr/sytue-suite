@@ -45,7 +45,7 @@ function montar(v: VNode): void {
 async function esperar(cond: () => boolean): Promise<void> {
   for (let i = 0; i < 50 && !cond(); i++) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 1));
     });
   }
 }

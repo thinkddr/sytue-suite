@@ -24,8 +24,7 @@ import {
   SidebarItem,
   SidebarAction,
   Button,
-  FieldGroup,
-  Textarea,
+  ConfirmDialog,
   Modal,
   Icon,
   Spinner,
@@ -35,8 +34,10 @@ import {
   withBase,
   useUltimo,
   marcarAppLista,
+  tituloConNoLeidos,
   type ToastInput,
 } from '@sytue/ui';
+import { motivoDeRetencion } from '@sytue/offline/vault';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import {
   isICloudMail,
@@ -44,12 +45,13 @@ import {
   type ExternalMailFolder,
 } from '@sytue/api-clients';
 import type { SytueUser } from '@sytue/auth';
-import { translate, type Locale } from '@sytue/i18n';
-import { useT, type T } from '../i18n/index.js';
+import { formatList, translate, type Locale } from '@sytue/i18n';
+import { useT } from '../i18n/index.js';
 import {
   motivoDePosponer,
   listTrustedSenders,
   addTrustedSender,
+  rawDownloadUrl,
   removeTrustedSender,
   normalizarRemitente,
   DEFAULT_READING_PREFS,
@@ -67,11 +69,52 @@ import {
 } from '../client/mailApi.js';
 import type { PrivateMailClient } from '../client/privateMail.js';
 import { ajustesDeEnvioYLectura } from '../client/ajustesDelDispositivo.js';
+import { almacenDelNavegador } from '../client/almacenCorreo.js';
+import {
+  CLAVES,
+  TOPE_FIJADAS,
+  TOPE_IMPORTANTES,
+  TOPE_RECORDATORIOS,
+  TOPE_SEGUIMIENTOS,
+  alternarFijada,
+  alternarGuardada,
+  alternarImportante,
+  anotarBusqueda,
+  contestado,
+  dominiosDeFuera,
+  fechaDeAviso,
+  firmaPara,
+  nombrarBusqueda,
+  normalizarBusquedas,
+  normalizarCopiaParaMi,
+  normalizarDensidad,
+  normalizarDominios,
+  normalizarFijadas,
+  normalizarFirmas,
+  normalizarImportantes,
+  normalizarMarcarLeido,
+  normalizarNombresDeBusqueda,
+  normalizarRecordatorios,
+  normalizarRespuesta,
+  normalizarSeguimientos,
+  normalizarTamanoTexto,
+  ponerRecordatorio,
+  useEnElDispositivo,
+} from '../client/enElDispositivo.js';
+import {
+  comoMensajes,
+  fijadasQueFaltan,
+  recordatoriosPorVer,
+  sinRespuesta,
+  type AvisoDeRecordatorio,
+  type AvisoDeRespuesta,
+} from '../client/recordatorios.js';
 import {
   createPrivateMailApi,
   PrivateMailApiContext,
   useCorreoEnBoveda,
   usePrivateMailApi,
+  type PrivateMailApi,
 } from '../client/privateMailApi.js';
 import { PrivateMailGate } from './PrivateMailGate.js';
 import { EsqueletoCorreo } from './EsqueletoCorreo.js';
@@ -91,6 +134,9 @@ import {
   atajoDeSeleccion,
   atajoDeTriaje,
   pasoDelFiltroVacio,
+  TOPE_PAGINAS_FILTRO,
+  esDeImportante,
+  tieneMasDestinatarios,
   fusionarPrimeraPagina,
   masReciente,
   deshacerMovimiento,
@@ -104,9 +150,21 @@ import {
   type ReplyMode,
 } from './utils.js';
 import { MessageList, SEARCH_INPUT_ID, CONVERSATION_LIST_ID } from './MessageList.js';
-import { MessageReader, disparadorDeAtajo } from './MessageReader.js';
+import { MessageReader, disparadorDeAtajo, pedirBlob } from './MessageReader.js';
+import { disparadorDelLote } from './BatchActionBar.js';
+import { guardar } from './AccionesDelMensaje.js';
+import { IrA, type DestinoDeIrA } from './IrA.js';
+import type { EstadoDeEtiqueta } from './MenusDeDestino.js';
+import { LimpiarRemitente } from './LimpiarRemitente.js';
+import { LoQueOcupa } from './LoQueOcupa.js';
+import { BusquedasGuardadas } from './BusquedasGuardadas.js';
+import { TOPE_DESCARGA, nombreDelZipDeCorreos, zipDeCorreos } from '../lib/zipDeCorreos.js';
+import { fileToAttachment } from '../client/attachments.js';
 import { ComposeModal } from './ComposeModal.js';
-import { destinoDeIr, gruposDeAtajos } from './hojaDeAtajos.js';
+import { SignatureModal } from './SignatureModal.js';
+import { AvisosDeRespuesta } from './AvisosDeRespuesta.js';
+import type { Baja } from './DialogosDelLector.js';
+import { abreIrA, destinoDeIr, gruposDeAtajos } from './hojaDeAtajos.js';
 import { respuestasRetenidas } from './respondido.js';
 import { FiltersModal } from './FiltersModal.js';
 import { LabelsModal } from './LabelsModal.js';
@@ -117,7 +175,7 @@ import { TemplatesModal } from './TemplatesModal.js';
 import { SmimeIdentityModal } from './SmimeIdentityModal.js';
 import { ScheduledModal, porRevisar } from './ScheduledModal.js';
 import { FoldersModal } from './FoldersModal.js';
-import { MailSettings, type AjusteMail } from './MailSettings.js';
+import { MailSettings, type AjusteMail, type LecturaDelDispositivo } from './MailSettings.js';
 import { conversacionTrasQuitar } from './autoAvance.js';
 import { pasoDelCursor, vecinasDeLaAbierta } from './cursorConversaciones.js';
 import type { ConfianzaDeImagenes } from './confianzaImagenes.js';
@@ -127,6 +185,7 @@ import { Glyph } from './glyphs.js';
 import { BarraFlotanteMovil } from './BarraFlotanteMovil.js';
 import { filtrarPorCategoria, noLeidosPorCategoria, type CategoriaBandeja } from './categorias.js';
 import { bajarAncla } from '../lib/ancla.js';
+import { conCopiaParaMi } from '../lib/direcciones.js';
 import { bloquearRemitente, deshacerBloqueo, reglaDeBloqueo } from '../lib/bloqueoRemitente.js';
 import { ExternalMail } from './ExternalMail.js';
 import { enviarPorCuenta, valorExterno } from './remitentes.js';
@@ -138,6 +197,14 @@ import {
   useExternalAccounts,
 } from './ExternalAccountsSection.js';
 import { CUENTA_SYTUE, arbolDeBuzones, type FuenteDeBuzon } from './buzones.js';
+import {
+  aperturaRecordada,
+  esperaALasCuentas,
+  leerCarpetaRecordada,
+  recordarCarpeta,
+  type AperturaCorreo,
+  type CarpetaRecordada,
+} from './carpetaRecordada.js';
 import { externalMailClient } from '../client/externalMail.js';
 import { errorKey, type ExternalMailErrorKey } from './externalMailErrors.js';
 import { AvisoExterno } from './AvisoExterno.js';
@@ -158,6 +225,9 @@ import {
   type RolMezclado,
   type VistaExterna,
 } from './vistaExterna.js';
+
+/** «Tras 3 segundos»: lo que hay que tener abierta una conversación para darla por leída. */
+const ESPERA_PARA_LEIDO = 3000;
 
 interface Props {
   user: SytueUser;
@@ -211,6 +281,12 @@ interface PrimeraExterna {
   caidas: boolean;
   /** Abierta por la cuenta (sin carpeta): su Entrada, que hay que elegir. */
   entrada?: string;
+}
+
+/** El aviso de un borrado que no se hizo, con el porqué del servicio si lo da (la retención legal). */
+function avisoDeNegarse(error: unknown, title: string): ToastInput {
+  const description = motivoDeRetencion(error);
+  return { tone: 'danger', title, ...(description ? { description } : {}) };
 }
 
 /** Une dos páginas evitando duplicados por id (la paginación puede solaparse). */
@@ -300,6 +376,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     saveFilter,
     deleteFilter,
     purgeEmails,
+    emptyMailbox,
     fetchChanges,
     readDraft,
     sendEmail,
@@ -323,8 +400,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     muteThread,
     markMailboxRead,
     listSkippedSends,
+    countUnreadable,
     listRetainedOutbound,
+    listScheduled,
   } = usePrivateMailApi();
+  // Solo está con la bóveda: el servicio da el original por un enlace.
+  const { originalBytes } = usePrivateMailApi() as Partial<PrivateMailApi>;
   const offline = useConnectivity() === 'offline';
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
   const [selectedMailbox, setSelectedMailbox] = useState<Mailbox | null>(null);
@@ -334,6 +415,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [selectedLabel, setSelectedLabel] = useState<Label | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelsTry, setLabelsTry] = useState(0);
+  // Sin etiquetas y sin haberlas podido leer no es lo mismo, y el lateral lo dice.
+  const [labelsLeidas, setLabelsLeidas] = useState<'no' | 'si' | 'fallo'>('no');
   const [emails, setEmails] = useState<EmailSummary[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   // Multiselección: threadIds seleccionados (una conversación = N mensajes) + el
@@ -347,6 +430,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // Paginación keyset de la carpeta: cursor de la próxima página («» = no hay más).
   const [folderCursor, setFolderCursor] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
+  // La página siguiente no llegó: se dice y se repite a mano, no sola al volver a bajar.
+  const [masFallido, setMasFallido] = useState(false);
+  // Cambia para mandar la lista arriba (actualizar, o pulsar la carpeta en la que se está).
+  const [arribaVez, setArribaVez] = useState(0);
   // Contadores de reintento: incrementarlos relanza el efecto de carga.
   const [boxesTry, setBoxesTry] = useState(0);
   const [listTry, setListTry] = useState(0);
@@ -359,6 +446,87 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   }>({
     open: false,
   });
+  // El redactor a un lado para seguir leyendo: abierto, pero sin mandar en la pantalla.
+  // Por ref también: lo miran avisos que llegan tarde (guardar solo, deshacer un envío).
+  const [minimizado, setMinimizado] = useState(false);
+  const redactorRef = useRef({ abierto: false, minimizado: false });
+  redactorRef.current = { abierto: compose.open, minimizado };
+  const cerrarRedactor = useRef<(() => Promise<boolean>) | null>(null);
+  // Un redactor nuevo en el sitio de otro empieza de cero, y no con el estado del anterior.
+  const [vezRedactor, setVezRedactor] = useState(0);
+  /** Guarda lo que hubiera en el redactor y lo cierra; false si no se pudo (y se queda). */
+  async function dejarSitio(): Promise<boolean> {
+    if (!redactorRef.current.abierto) return true;
+    if (!((await cerrarRedactor.current?.()) ?? true)) return false;
+    setMinimizado(false);
+    setVezRedactor((n) => n + 1);
+    return true;
+  }
+  /** Abre el redactor. Si ya hay uno, lo escrito en él se queda en Borradores. */
+  function abrirRedactor(nuevo: typeof compose): void {
+    if (!redactorRef.current.abierto) setCompose(nuevo);
+    else void dejarSitio().then((sitio) => sitio && setCompose(nuevo));
+  }
+  // Lo que se elige en este dispositivo (`enElDispositivo.ts`).
+  const [densidad, setDensidad] = useEnElDispositivo(CLAVES.densidad, normalizarDensidad, user);
+  const [fijadas, setFijadas] = useEnElDispositivo(CLAVES.fijadas, normalizarFijadas, user);
+  const [busquedas, setBusquedas] = useEnElDispositivo(CLAVES.busquedas, normalizarBusquedas, user);
+  const [firmas, setFirmas] = useEnElDispositivo(CLAVES.firmas, normalizarFirmas, user);
+  const [dominiosVistos, setDominiosVistos] = useEnElDispositivo(
+    CLAVES.dominios,
+    normalizarDominios,
+    user,
+  );
+  const [seguimientos, setSeguimientos] = useEnElDispositivo(
+    CLAVES.seguimiento,
+    normalizarSeguimientos,
+    user,
+  );
+  const [marcarLeido, setMarcarLeido] = useEnElDispositivo(
+    CLAVES.marcarLeido,
+    normalizarMarcarLeido,
+    user,
+  );
+  const [tamanoTexto, setTamanoTexto] = useEnElDispositivo(
+    CLAVES.tamanoTexto,
+    normalizarTamanoTexto,
+    user,
+  );
+  const [respuesta, setRespuesta] = useEnElDispositivo(CLAVES.respuesta, normalizarRespuesta, user);
+  const [copiaParaMi, setCopiaParaMi] = useEnElDispositivo(
+    CLAVES.copiaParaMi,
+    normalizarCopiaParaMi,
+    user,
+  );
+  const [importantes, setImportantes] = useEnElDispositivo(
+    CLAVES.importantes,
+    normalizarImportantes,
+    user,
+  );
+  const [recordatorios, setRecordatorios] = useEnElDispositivo(
+    CLAVES.recordatorios,
+    normalizarRecordatorios,
+    user,
+  );
+  const [nombresDeBusqueda, setNombresDeBusqueda] = useEnElDispositivo(
+    CLAVES.nombresDeBusqueda,
+    normalizarNombresDeBusqueda,
+    user,
+  );
+  function cambiarDispositivo(cambio: Partial<LecturaDelDispositivo>): void {
+    if (cambio.marcarLeido) setMarcarLeido(cambio.marcarLeido);
+    if (cambio.tamanoTexto) setTamanoTexto(cambio.tamanoTexto);
+    if (cambio.respuesta) setRespuesta(cambio.respuesta);
+    if (cambio.copiaParaMi) setCopiaParaMi(cambio.copiaParaMi);
+    toastRef.current?.notify({ tone: 'success', title: t('settings.readingSaved') });
+  }
+  // Para lo que vuelve tarde (un «Deshacer»): lo guardado de ahora, no lo de cuando se pulsó.
+  const guardado = useUltimo({ seguimientos, recordatorios, busquedas, nombresDeBusqueda });
+  const [ocupaOpen, setOcupaOpen] = useState(false);
+  const [irAOpen, setIrAOpen] = useState(false);
+  // De quién se limpia Recibidos (null, el diálogo está cerrado).
+  const [limpiando, setLimpiando] = useState<string | null>(null);
+  const [buscarVez, setBuscarVez] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Hoja de atajos («?»): once teclas que nadie descubría solo. La hoja es la de la
   // suite (`@sytue/shell`), que las enseña junto a ⌘K; Mail solo las declara.
@@ -389,6 +557,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // entrada», «Todos los enviados», «Todos los borradores»), en el panel principal
   // (fase B, puntos 4 y 5): toma la vista como un buzón compartido.
   const [selectedExternal, setSelectedExternal] = useState<VistaExterna | null>(null);
+  // Mail se abre en la última carpeta elegida (`carpetaRecordada.ts`). Si es de una
+  // cuenta externa, o un buzón unificado, espera al resumen de las cuentas: abrir
+  // Recibidos y saltar luego pediría una lista para nada.
+  const [esperandoCarpeta, setEsperandoCarpeta] = useState(false);
   // Lo que dijo el proveedor al no poder leer la carpeta: «vuelve a iniciar sesión»
   // no es «inténtalo otra vez», y la lista sola solo sabe decir lo segundo.
   const [externalError, setExternalError] = useState<ExternalMailErrorKey | ''>('');
@@ -403,6 +575,14 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [vacationOpen, setVacationOpen] = useState(false);
   const [smimeIdentityOpen, setSmimeIdentityOpen] = useState(false);
   const [scheduledOpen, setScheduledOpen] = useState(false);
+  // El diálogo de etiquetas se abrió para crear una: el foco va al nombre.
+  const [creandoEtiqueta, setCreandoEtiqueta] = useState(false);
+  function crearEtiqueta(): void {
+    setCreandoEtiqueta(true);
+    setLabelsOpen(true);
+  }
+  const [programados, setProgramados] = useState<{ cuantos: number; hayMas: boolean } | null>(null);
+  const [programadosTry, setProgramadosTry] = useState(0);
   const [signatureOpen, setSignatureOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   // La página de ajustes ocupa la lista y el lector (design.md §8.4). Elegir una
@@ -473,6 +653,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [searchHasMore, setSearchHasMore] = useState(false);
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   const inSearch = query.trim().length > 0;
+  // «Solo en esta carpeta», para lo buscado desde ella. Se olvida al dejar de buscar.
+  const [soloCarpeta, setSoloCarpeta] = useState(false);
+  useEffect(() => {
+    if (!inSearch) setSoloCarpeta(false);
+  }, [inSearch]);
 
   // El árbol de buzones al estilo de Apple Mail, con el resumen de las cuentas
   // externas: «Buzones» arriba y cada cuenta con sus carpetas, también las que
@@ -634,6 +819,23 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por carga: `t` no la repite
   }, [enBoveda, listSkippedSends, listRetainedOutbound]);
 
+  // Con la bóveda, y una vez por carga, que hay algo que no se puede leer: no sale en
+  // ninguna lista, y callarlo sería decir que está todo.
+  useEffect(() => {
+    if (!enBoveda) return;
+    let active = true;
+    countUnreadable()
+      .then((n) => {
+        if (active && n > 0)
+          toastRef.current?.notify({ tone: 'warning', title: t('list.unreadable') });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por carga: `t` no la repite
+  }, [enBoveda, countUnreadable]);
+
   // Optimista, como la ventana de deshacer: si no se guarda (el servidor, o el
   // almacén del dispositivo con la bóveda), vuelve atrás con un aviso.
   function cambiarLectura(cambio: Partial<ReadingPrefs>): void {
@@ -729,9 +931,16 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   }
 
   // Conversaciones visibles: la lista plana (carpeta o resultados) plegada por hilo.
+  // Lo buscado «solo en Recibidos» se filtra aquí: con el buzón en la bóveda no se puede pedir
+  // la búsqueda de una carpeta.
+  const puedeAcotar = inSearch && viewKind === 'mailbox' && selectedMailbox !== null;
+  const ambito = puedeAcotar && soloCarpeta ? selectedMailbox.id : null;
   const todas = useMemo(
-    () => groupByThread(inSearch ? results : emails),
-    [inSearch, results, emails],
+    () =>
+      groupByThread(
+        !inSearch ? emails : ambito ? results.filter((e) => e.mailboxId === ambito) : results,
+      ),
+    [inSearch, results, emails, ambito],
   );
   const [esMovil, setEsMovil] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -761,26 +970,57 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const categoriaNoLeidos = useMemo(() => noLeidosPorCategoria(todas), [todas]);
   const aplicarCategoriaMovil =
-    esMovil && enBandejaEntrada && filtro !== 'destacadas' && filtro !== 'conAdjuntos';
+    esMovil && enBandejaEntrada && (filtro === 'todas' || filtro === 'noLeidas');
   const conversacionesDeCategoria = useMemo(
     () => (aplicarCategoriaMovil ? filtrarPorCategoria(todas, categoria, selectedThreadId) : todas),
     [aplicarCategoriaMovil, todas, categoria, selectedThreadId],
   );
-  const conversations = useMemo(
-    () => filtrarConversaciones(conversacionesDeCategoria, filtro, selectedThreadId),
-    [conversacionesDeCategoria, filtro, selectedThreadId],
+  // Las fijadas van delante, y solo en Recibidos: fijar es «que esto no se me baje».
+  const enRecibidos = !inSearch && viewKind === 'mailbox' && selectedMailbox?.role === 'inbox';
+  const conFijadas = useMemo(
+    () => (enRecibidos && fijadas.length > 0 ? new Set(fijadas) : null),
+    [enRecibidos, fijadas],
   );
+  const conversations = useMemo(() => {
+    const lista = filtrarConversaciones(
+      conversacionesDeCategoria,
+      filtro,
+      selectedThreadId,
+      importantes,
+    );
+    if (!conFijadas) return lista;
+    const fijada = (c: Conversation): boolean => conFijadas.has(c.threadId);
+    return [...lista.filter(fijada), ...lista.filter((c) => !fijada(c))];
+  }, [conversacionesDeCategoria, filtro, selectedThreadId, conFijadas, importantes]);
+  // Sin remitentes importantes el filtro no se ofrece: dejarlo puesto escondería la lista.
+  useEffect(() => {
+    if (importantes.length === 0) setFiltro((f) => (f === 'importantes' ? 'todas' : f));
+  }, [importantes.length]);
   const filterCounts = useMemo(() => {
     let noLeidas = 0;
     let destacadas = 0;
     let conAdjuntos = 0;
+    let deImportantes = 0;
     for (const c of todas) {
       if (c.unread) noLeidas += 1;
       if (c.flagged) destacadas += 1;
       if (c.hasAttachment) conAdjuntos += 1;
+      if (esDeImportante(c, importantes)) deImportantes += 1;
     }
-    return { noLeidas, destacadas, conAdjuntos };
-  }, [todas]);
+    return { noLeidas, destacadas, conAdjuntos, importantes: deImportantes };
+  }, [todas, importantes]);
+  // El «sin leer» de la cabecera es el del lateral, que cuenta la carpeta entera. Con un
+  // filtro, una categoría, una búsqueda o varios buzones mezclados, lo que se ve.
+  const noLeidosDeLaVista =
+    inSearch || filtro !== 'todas' || aplicarCategoriaMovil
+      ? null
+      : viewKind === 'mailbox'
+        ? (mailboxes.find((m) => m.id === selectedMailbox?.id)?.unreadEmails ?? null)
+        : viewKind === 'label'
+          ? (labels.find((l) => l.id === selectedLabel?.id)?.unreadEmails ?? null)
+          : viewKind === 'external'
+            ? (carpetaVista?.unread ?? null)
+            : null;
   const unreadBadgeCount = useMemo(() => {
     if (!inSearch && viewKind === 'mailbox' && selectedMailbox) {
       return Math.max(selectedMailbox.unreadEmails, filterCounts.noLeidas);
@@ -899,6 +1139,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   }
   // Elegir una carpeta de Sytue, desde «Carpetas» o desde un buzón de «Buzones».
   function selectMailbox(m: Mailbox): void {
+    if (viewKind === 'mailbox' && selectedMailbox?.id === m.id) setArribaVez((n) => n + 1);
+    recordar({ tipo: 'buzon', id: m.id, ...(m.role ? { rol: m.role } : {}) });
     setAjustesOpen(false);
     setSelectedMailbox(m);
     setSelectedLabel(null);
@@ -909,6 +1151,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // Una carpeta de una cuenta externa (sin carpeta: su Entrada), o un buzón unificado,
   // en el panel principal: la lista y el lector de siempre.
   function selectExternal(vista: VistaExterna): void {
+    recordar(vista);
     setAjustesOpen(false);
     setSelectedExternal(vista);
     setSelectedMailbox(null);
@@ -917,7 +1160,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     setQuery('');
   }
 
-  // Carga inicial de carpetas; selecciona Recibidos (role=inbox) por defecto.
+  // La carpeta elegida se recuerda en este dispositivo, para abrir Mail en ella.
+  function recordar(carpeta: CarpetaRecordada): void {
+    setEsperandoCarpeta(false);
+    recordarCarpeta(almacenDelNavegador(), user.id, user.tenant, carpeta);
+  }
+  // Abre lo recordado SIN volver a guardarlo: lo que cae en Recibidos porque no se
+  // pudo abrir no pisa lo guardado, que vale para la próxima vez.
+  function abrirApertura(a: AperturaCorreo | null, buzones: readonly Mailbox[]): void {
+    if (a && a.tipo !== 'buzon') {
+      setSelectedExternal(a);
+      setSelectedMailbox(null);
+      return;
+    }
+    setSelectedMailbox((a && buzones.find((m) => m.id === a.id)) ?? null);
+  }
+
+  // Carga inicial de carpetas; abre la última elegida (`carpetaRecordada.ts`), y si no
+  // hay ninguna, o ya no se puede abrir, Recibidos (role=inbox).
   useEffect(() => {
     let active = true;
     setLoadingBoxes(true);
@@ -927,26 +1187,78 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         if (!active) return;
         const sorted = sortMailboxes(locale, boxes);
         setMailboxes(sorted);
-        setSelectedMailbox(sorted.find((m) => m.role === 'inbox') ?? sorted[0] ?? null);
+        const guardada = leerCarpetaRecordada(almacenDelNavegador(), user.id, user.tenant);
+        if (esperaALasCuentas(guardada)) setEsperandoCarpeta(true);
+        else abrirApertura(aperturaRecordada(guardada, sorted, null), sorted);
       })
       .catch(() => active && setBoxesError(true))
       .finally(() => active && setLoadingBoxes(false));
     return () => {
       active = false;
     };
-  }, [boxesTry, locale, listMailboxes]);
+  }, [boxesTry, locale, listMailboxes, user.id, user.tenant]);
+
+  // La carpeta recordada de una cuenta externa, o un buzón unificado, en cuanto llega el
+  // resumen de las cuentas; si no contesta, Recibidos (y lo guardado sigue ahí). Lo que
+  // la persona haya elegido mientras tanto manda.
+  useEffect(() => {
+    if (!esperandoCarpeta || (!external.loaded && !external.error)) return;
+    setEsperandoCarpeta(false);
+    if (selectedMailbox || selectedExternal || selectedLabel || selectedShared) return;
+    const guardada = leerCarpetaRecordada(almacenDelNavegador(), user.id, user.tenant);
+    abrirApertura(
+      aperturaRecordada(guardada, mailboxes, external.loaded ? arbol : null),
+      mailboxes,
+    );
+    // Solo cuando llega el resumen (o falla) con la espera puesta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esperandoCarpeta, external.loaded, external.error]);
 
   // Etiquetas de la cuenta (con contadores para el sidebar). Se recargan al
   // reintentar y tras crear/editar/borrar o (re)etiquetar (labelsTry).
   useEffect(() => {
     let active = true;
     void listLabels()
-      .then(({ labels: list }) => active && setLabels(list))
-      .catch(() => undefined);
+      .then(({ labels: list }) => {
+        if (!active) return;
+        setLabels(list);
+        setLabelsLeidas('si');
+      })
+      .catch(() => active && setLabelsLeidas('fallo'));
     return () => {
       active = false;
     };
   }, [labelsTry, listLabels]);
+
+  // La lista que falló por no haber red se vuelve a pedir en cuanto la hay.
+  const falloSinRed = useRef(false);
+  useEffect(() => {
+    if (offline) {
+      falloSinRed.current ||= listError || searchError || boxesError;
+      return;
+    }
+    if (!falloSinRed.current) return;
+    falloSinRed.current = false;
+    if (boxesError) setBoxesTry((n) => n + 1);
+    if (searchError) setSearchTry((n) => n + 1);
+    if (listError) setListTry((n) => n + 1);
+  }, [offline, listError, searchError, boxesError]);
+
+  // Cuántos envíos esperan su hora, para el lateral. Si no se puede saber, sin número.
+  useEffect(() => {
+    if (offline) return;
+    let active = true;
+    void listScheduled()
+      .then(
+        ({ scheduled, nextCursor }) =>
+          active && setProgramados({ cuantos: scheduled.length, hayMas: nextCursor !== '' }),
+      )
+      .catch(() => active && setProgramados(null));
+    return () => {
+      active = false;
+    };
+  }, [programadosTry, listTry, offline, listScheduled]);
+  const contarProgramados = (): void => setProgramadosTry((n) => n + 1);
 
   // Alias de la cuenta para el selector «De» del redactor. Best-effort: si falla,
   // queda solo la primaria.
@@ -1049,6 +1361,182 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     };
     // Depende del tipo+id de la vista (primitivos); listTry fuerza el reintento.
   }, [viewKind, viewId, listTry, listEmails, listLabelEmails]);
+
+  // ---- Lo guardado en este dispositivo que necesita leer el buzón ----
+  // Al cargar Recibidos y no al quitar una fila: leer el hilo mientras se archiva lo
+  // devolvería a la lista antes de que el servicio lo hubiera movido.
+  const entradaId = mailboxes.find((m) => m.role === 'inbox')?.id ?? '';
+  useEffect(() => {
+    if (!enRecibidos || loadingList || listError || offline || fijadas.length === 0) return;
+    let vigente = true;
+    void fijadasQueFaltan(fijadas, emails, entradaId, listThreadEmails).then((r) => {
+      if (!vigente) return;
+      if (r.mensajes.length > 0)
+        setEmails((prev) => appendUnique(prev, r.mensajes).sort(masReciente));
+      if (r.sobran.length > 0) setFijadas(fijadas.filter((h) => !r.sobran.includes(h)));
+    });
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al terminar de cargar
+  }, [enRecibidos, loadingList, listTry, offline]);
+
+  const [avisosLeidos, setAvisosLeidos] = useState<AvisoDeRespuesta[]>([]);
+  useEffect(() => {
+    if (!enRecibidos || loadingList || offline || seguimientos.length === 0) return;
+    let vigente = true;
+    void sinRespuesta(seguimientos, direccionesPropias, Date.now(), listThreadEmails).then((r) => {
+      if (!vigente) return;
+      setAvisosLeidos(r.avisos);
+      if (r.sobran.length > 0)
+        setSeguimientos(seguimientos.filter((x) => !r.sobran.includes(x.hilo)));
+    });
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- al cargar, y al cambiar lo que se sigue
+  }, [enRecibidos, loadingList, listTry, offline, seguimientos]);
+  // Los que se han quitado o contestado con la lista delante ya no se enseñan.
+  const avisosDeRespuesta = avisosLeidos.filter(
+    (a) =>
+      seguimientos.some((x) => x.hilo === a.hilo && x.desde === a.desde) &&
+      !contestado(a, comoMensajes(emails.filter((e) => e.threadId === a.hilo)), direccionesPropias),
+  );
+
+  const [recordados, setRecordados] = useState<AvisoDeRecordatorio[]>([]);
+  useEffect(() => {
+    if (!enRecibidos || loadingList || offline || recordatorios.length === 0) return;
+    let vigente = true;
+    void recordatoriosPorVer(recordatorios, Date.now(), listThreadEmails).then((r) => {
+      if (!vigente) return;
+      setRecordados(r.avisos);
+      if (r.sobran.length > 0)
+        setRecordatorios(recordatorios.filter((x) => !r.sobran.includes(x.hilo)));
+    });
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- al cargar, y al cambiar los puestos
+  }, [enRecibidos, loadingList, listTry, offline, recordatorios]);
+  const recordatoriosALaVista = recordados.filter((a) =>
+    recordatorios.some((r) => r.hilo === a.hilo && r.cuando === a.cuando),
+  );
+
+  /** Algo hecho al momento que se puede deshacer desde su aviso. */
+  function avisarConDeshacer(title: string, onClick: () => void): void {
+    toastRef.current?.notify({
+      tone: 'success',
+      title,
+      action: { label: t('compose.undo'), onClick },
+    });
+  }
+
+  /** «Recordármelo»: `cuando` null lo quita. La conversación no se mueve de donde está. */
+  function recordarHilo(hilo: string, cuando: Date | null): void {
+    const antes = guardado.current.recordatorios;
+    const previo = antes.find((r) => r.hilo === hilo);
+    const nuevos = cuando
+      ? ponerRecordatorio(antes, { hilo, cuando: cuando.toISOString() })
+      : antes.filter((r) => r.hilo !== hilo);
+    if (!nuevos) {
+      toastRef.current?.notify({
+        tone: 'info',
+        title: t('remind.limit', { count: TOPE_RECORDATORIOS }),
+      });
+      return;
+    }
+    setRecordatorios(nuevos);
+    avisarConDeshacer(
+      cuando
+        ? t('remind.saved', { date: fullDate(locale, cuando.toISOString()) })
+        : t('remind.removed'),
+      () => {
+        const otros = guardado.current.recordatorios.filter((r) => r.hilo !== hilo);
+        setRecordatorios(previo ? [previo, ...otros] : otros);
+      },
+    );
+  }
+
+  /** Pone o quita a un remitente de los importantes de este dispositivo. */
+  function alternarRemitenteImportante(de: string): void {
+    const nuevos = alternarImportante(importantes, de);
+    if (nuevos) setImportantes(nuevos);
+    else
+      toastRef.current?.notify({
+        tone: 'info',
+        title: t('vip.limit', { count: TOPE_IMPORTANTES }),
+      });
+  }
+
+  /** Quita una búsqueda guardada; «Deshacer» la devuelve a su sitio, con su nombre. */
+  function quitarGuardada(consulta: string): void {
+    const { busquedas: antes, nombresDeBusqueda: nombres } = guardado.current;
+    const sin = alternarGuardada(antes, consulta);
+    setBusquedas(sin);
+    setNombresDeBusqueda(nombrarBusqueda(nombres, sin.guardadas, consulta, ''));
+    avisarConDeshacer(t('savedSearch.removed'), () => {
+      const ahora = guardado.current;
+      const guardadas = ahora.busquedas.guardadas.filter((q) => q !== consulta);
+      guardadas.splice(antes.guardadas.indexOf(consulta), 0, consulta);
+      setBusquedas({ ...ahora.busquedas, guardadas });
+      setNombresDeBusqueda(
+        nombrarBusqueda(ahora.nombresDeBusqueda, guardadas, consulta, nombres[consulta] ?? ''),
+      );
+    });
+  }
+  function guardarBusquedas(nuevas: typeof busquedas): void {
+    const guarda = nuevas.guardadas.length > busquedas.guardadas.length;
+    setBusquedas(nuevas);
+    if (guarda) toastRef.current?.notify({ tone: 'success', title: t('savedSearch.saved') });
+  }
+
+  function fijar(conv: Conversation): void {
+    const nuevas = alternarFijada(fijadas, conv.threadId);
+    if (nuevas) setFijadas(nuevas);
+    else
+      toastRef.current?.notify({
+        tone: 'info',
+        title: t('reader.pinLimit', { count: TOPE_FIJADAS }),
+      });
+  }
+
+  /** Deja de esperar respuesta en ese hilo; «Deshacer» lo devuelve con su fecha y su plazo. */
+  function dejarDeSeguir(hilo: string): void {
+    const previo = guardado.current.seguimientos.find((x) => x.hilo === hilo);
+    if (!previo) return;
+    const otros = () => guardado.current.seguimientos.filter((x) => x.hilo !== hilo);
+    setSeguimientos(otros());
+    avisarConDeshacer(t('followUp.removed'), () => setSeguimientos([previo, ...otros()]));
+  }
+
+  /** «Avisar si no responden»: `dias` null quita el aviso. No envía nada: solo avisa aquí. */
+  function seguir(email: EmailSummary, dias: number | null): void {
+    if (dias === null) {
+      dejarDeSeguir(email.threadId);
+      return;
+    }
+    const otros = seguimientos.filter((x) => x.hilo !== email.threadId);
+    if (otros.length >= TOPE_SEGUIMIENTOS) {
+      toastRef.current?.notify({
+        tone: 'info',
+        title: t('followUp.limit', { count: TOPE_SEGUIMIENTOS }),
+      });
+      return;
+    }
+    setSeguimientos([{ hilo: email.threadId, desde: email.receivedAt, dias }, ...otros]);
+    toastRef.current?.notify({
+      tone: 'success',
+      title: t('followUp.saved', { date: fullDate(locale, fechaDeAviso(email.receivedAt, dias)) }),
+    });
+  }
+
+  // Cuántos hay sin leer, en la pestaña: es lo que se mira sin venir a ella.
+  const sinLeer = mailboxes.find((m) => m.role === 'inbox')?.unreadEmails ?? 0;
+  const tituloBase = useRef<string | null>(null);
+  useEffect(() => {
+    tituloBase.current ??= document.title;
+    document.title = tituloConNoLeidos(tituloBase.current, sinLeer);
+  }, [sinLeer]);
 
   // ---- La vista externa: una carpeta de una cuenta, o un buzón unificado ----
 
@@ -1165,6 +1653,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         setMezcla(r.mezcla);
         setMezclaCaida(r.caidas);
         setLoadingList(false);
+        // `sytue:app-ready` también si la primera vista es externa (la recordada).
+        requestAnimationFrame(() => marcarAppLista());
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -1172,6 +1662,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         setListError(true);
         setExternalError(claveDeError(err));
         setLoadingList(false);
+        requestAnimationFrame(() => marcarAppLista());
       });
     return () => controller.abort();
     // Por la clave de la vista (primitiva); listTry fuerza el reintento.
@@ -1188,7 +1679,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     !loadingList &&
     !loadingMore &&
     !masExternos &&
-    !compose.open &&
+    (!compose.open || minimizado) &&
     // Tras un error, no: «Reintentar» es quien vuelve a pedir, y el sondeo dejaría la
     // lista debajo de un aviso viejo (Fyne no reprograma el refresco tras un fallo).
     !listError &&
@@ -1304,18 +1795,28 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     };
   }, [query, searchTry, searchEmails]);
 
+  // La búsqueda se recuerda cuando lleva un momento quieta y ha encontrado algo: así no
+  // se apuntan «fac», «factu» y «factura».
+  useEffect(() => {
+    if (searching || searchError || results.length === 0 || !query.trim()) return;
+    const espera = setTimeout(() => setBusquedas(anotarBusqueda(busquedas, query)), 2000);
+    return () => clearTimeout(espera);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al asentarse la búsqueda
+  }, [query, searching, searchError, results.length]);
+
   // Scroll infinito: carga la siguiente página de la carpeta (keyset) o de la
   // búsqueda (offset) y la anexa sin duplicar. No-op si ya se está cargando.
   function handleLoadMore(): void {
     if (inSearch) {
       if (searchLoadingMore || !searchHasMore) return;
+      setMasFallido(false);
       setSearchLoadingMore(true);
       searchEmails(query.trim(), { limit: PAGE_SIZE, position: results.length })
         .then(({ emails: more }) => {
           setResults((prev) => appendUnique(prev, more));
           setSearchHasMore(more.length === PAGE_SIZE);
         })
-        .catch(() => setSearchHasMore(false))
+        .catch(() => setMasFallido(true))
         .finally(() => setSearchLoadingMore(false));
       return;
     }
@@ -1324,21 +1825,28 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       const clave = viewId;
       if (selectedExternal.tipo === 'unificado') {
         if (!quedanEnMezcla(mezcla)) return;
+        setMasFallido(false);
         setLoadingMore(true);
         void masMezclados(selectedExternal.rol, mezcla)
           .then((r) => {
             if (clave !== viewIdRef.current) return;
+            // No contestó ninguna: se queda donde estaba, para poder repetirlo.
+            if (r.caida && r.salida.length === 0) {
+              setMasFallido(true);
+              return;
+            }
             setEmails((prev) => appendUnique(prev, r.salida));
             setMezcla(r.fuentes);
             setMasExternos(true);
             if (r.caida) setMezclaCaida(true);
           })
-          .catch(() => setMezcla([]))
+          .catch(() => setMasFallido(true))
           .finally(() => setLoadingMore(false));
         return;
       }
       if (!folderCursor) return;
       const { cuenta, carpeta } = selectedExternal;
+      setMasFallido(false);
       setLoadingMore(true);
       void paginaDeFuente({ cuenta, carpeta }, folderCursor)
         .then((r) => {
@@ -1347,12 +1855,13 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           setFolderCursor(r.cursor);
           setMasExternos(true);
         })
-        .catch(() => setFolderCursor(''))
+        .catch(() => setMasFallido(true))
         .finally(() => setLoadingMore(false));
       return;
     }
     if (viewKind === 'shared') {
       if (loadingMore || !folderCursor || !selectedShared || !sharedInboxId) return;
+      setMasFallido(false);
       setLoadingMore(true);
       listSharedEmails(selectedShared.accountId, sharedInboxId, {
         limit: PAGE_SIZE,
@@ -1362,11 +1871,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           setEmails((prev) => appendUnique(prev, more));
           setFolderCursor(nextCursor);
         })
-        .catch(() => setFolderCursor(''))
+        .catch(() => setMasFallido(true))
         .finally(() => setLoadingMore(false));
       return;
     }
     if (loadingMore || !folderCursor || !viewId) return;
+    setMasFallido(false);
     setLoadingMore(true);
     const loader =
       viewKind === 'label'
@@ -1374,10 +1884,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         : listEmails(viewId, { limit: PAGE_SIZE, cursor: folderCursor });
     loader
       .then(({ emails: more, nextCursor }) => {
-        setEmails((prev) => appendUnique(prev, more));
+        // Ordenada: una fijada antigua ya podía estar en la lista antes que esta página.
+        setEmails((prev) => appendUnique(prev, more).sort(masReciente));
         setFolderCursor(nextCursor);
       })
-      .catch(() => setFolderCursor(''))
+      .catch(() => setMasFallido(true))
       .finally(() => setLoadingMore(false));
   }
 
@@ -1393,17 +1904,29 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       : Boolean(folderCursor);
   const cargandoMas = inSearch ? searchLoadingMore : loadingMore;
   const [paginasFiltro, setPaginasFiltro] = useState(0);
-  useEffect(() => setPaginasFiltro(0), [filtro, viewKind, viewId, query, listTry, searchTry]);
-  const filtroSinNada = filtro !== 'todas' && conversations.length === 0 && hayMas;
+  useEffect(() => {
+    setPaginasFiltro(0);
+    setMasFallido(false);
+  }, [filtro, viewKind, viewId, query, listTry, searchTry, ambito]);
+  const filtroSinNada =
+    (filtro !== 'todas' || ambito !== null) && conversations.length === 0 && hayMas && !masFallido;
   const pasoFiltro = pasoDelFiltroVacio({ filtroSinNada, cargandoMas, paginas: paginasFiltro });
   useEffect(() => {
-    if (pasoFiltro === 'reiniciar') setPaginasFiltro(0);
+    // Acotada a una carpeta la cuenta no se reinicia: con tres filas el final de la lista está
+    // siempre a la vista, y sin tope se traería la búsqueda entera.
+    if (pasoFiltro === 'reiniciar' && !ambito) setPaginasFiltro(0);
     if (pasoFiltro !== 'pedir') return;
     setPaginasFiltro((n) => n + 1);
     handleLoadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handleLoadMore cambia en cada render
   }, [filtroSinNada, cargandoMas, paginasFiltro]);
   const filtroEnTope = pasoFiltro === 'tope';
+  /** La página siguiente al llegar al final de la lista, sin que nadie la pida. */
+  function pedirMasSolo(): void {
+    if (masFallido || (ambito && paginasFiltro >= TOPE_PAGINAS_FILTRO)) return;
+    if (ambito && !cargandoMas) setPaginasFiltro((n) => n + 1);
+    handleLoadMore();
+  }
 
   function handleSelectConversation(conv: Conversation): void {
     // En Borradores, seleccionar una fila reabre el compositor (no el lector) con
@@ -1411,7 +1934,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     // borradores», el de Sytue también; el de una cuenta se lee. Un resultado de
     // búsqueda siempre se lee.
     if (abreRedactor(selectedExternal, selectedMailbox?.role, conv.latest.id, inSearch)) {
-      openDraft(conv.latest);
+      void openDraft(conv.latest);
       return;
     }
     // Vista compartida/delegada: solo lectura. Abre el hilo SIN marcar leído (no se
@@ -1421,8 +1944,16 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       return;
     }
     setSelectedThreadId(conv.threadId);
-    // Marca el hilo entero como leído al abrirlo (Gmail): solo los no leídos, en
-    // una sola llamada en lote (no N).
+    // Qué estaba sin leer AL ABRIR: por ahí empieza el lector, y un momento después ya
+    // está todo marcado.
+    setSinLeerAlAbrir(new Set(conv.messages.filter((m) => !m.keywords.$seen).map((m) => m.id)));
+    if (marcarLeido === 'abrir') marcarHiloLeido(conv);
+    setPorLeer(marcarLeido === 'espera' ? conv : null);
+  }
+
+  // Marca el hilo entero como leído (Gmail): solo los no leídos, en una sola llamada en
+  // lote (no N).
+  function marcarHiloLeido(conv: Conversation): void {
     const unread = conv.messages.filter((m) => !m.keywords.$seen);
     if (unread.length > 0) {
       unread.forEach((m) => patchEmail(m.id, setKeyword('$seen', true)));
@@ -1440,6 +1971,25 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         .catch(() => undefined);
     }
   }
+
+  // «Tras 3 segundos»: el reloj es de ESTA conversación y de estar mirándola. Cerrarla,
+  // pasar a otra o dejar de ver la app lo para sin marcar nada.
+  const [porLeer, setPorLeer] = useState<Conversation | null>(null);
+  const [sinLeerAlAbrir, setSinLeerAlAbrir] = useState<ReadonlySet<string>>(() => new Set());
+  const marcarHiloRef = useRef(marcarHiloLeido);
+  marcarHiloRef.current = marcarHiloLeido;
+  useEffect(() => {
+    if (!porLeer || porLeer.threadId !== selectedThreadId) return;
+    const parar = (): void => {
+      if (document.hidden) setPorLeer(null);
+    };
+    const reloj = setTimeout(() => marcarHiloRef.current(porLeer), ESPERA_PARA_LEIDO);
+    document.addEventListener('visibilitychange', parar);
+    return () => {
+      clearTimeout(reloj);
+      document.removeEventListener('visibilitychange', parar);
+    };
+  }, [porLeer, selectedThreadId]);
 
   /** La acción de un mensaje externo en su proveedor, con la dirección que se espera. */
   function accionExterna(
@@ -1502,20 +2052,19 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   }
 
   // Reabre un borrador con su contenido completo (readDraft baja el .eml y extrae
-  // To/Cc/Asunto/cuerpo). Si fallara la descarga, cae al extracto del sobre para no
-  // dejar al usuario sin poder abrirlo.
-  function openDraft(email: EmailSummary): void {
+  // To/Cc/Asunto/cuerpo). Si no se puede leer NO se abre: con el extracto y el id del
+  // borrador, el autoguardado escribiría el extracto encima del bueno.
+  async function openDraft(email: EmailSummary): Promise<void> {
+    // Antes de leerlo: el que está minimizado puede ser este mismo borrador.
+    if (!(await dejarSitio())) return;
     void readDraft(email.id)
-      .then((d) => setCompose({ open: true, draftId: email.id, draft: comoBorrador(d) }))
-      .catch(() =>
-        setCompose({
-          open: true,
-          draftId: email.id,
-          draft: {
-            to: email.to.map((a) => a.email).join(', '),
-            subject: email.subject,
-            body: email.preview,
-          },
+      .then((d) => abrirRedactor({ open: true, draftId: email.id, draft: comoBorrador(d) }))
+      .catch((error: unknown) =>
+        avisarFallo(error, {
+          tone: 'danger',
+          title: t('compose.draftOpenFailed'),
+          description: t('compose.draftOpenFailedBody'),
+          action: { label: t('common.retry'), onClick: () => void openDraft(email) },
         }),
       );
   }
@@ -1541,11 +2090,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             const answers = reopen.answers ? { answers: reopen.answers } : {};
             void readDraft(draftId)
               .then((d) =>
-                setCompose({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
+                abrirRedactor({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
               )
-              .catch(() => setCompose({ open: true, draft: reopen }));
+              .catch(() => abrirRedactor({ open: true, draft: reopen }));
           } else {
-            setCompose({ open: true, draft: reopen });
+            abrirRedactor({ open: true, draft: reopen });
           }
           toastRef.current?.notify({ tone: 'success', title: t('undo.done') });
         } else {
@@ -1595,6 +2144,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // recarga la lista visible (sin tocar la selección de carpeta).
   function refreshList(): void {
     setListTry((n) => n + 1);
+  }
+  // Lo mismo desde el redactor. Minimizado se guarda solo mientras se lee otra cosa, y
+  // `refreshList` cerraría esa conversación.
+  function trasGuardarBorrador(): void {
+    if (redactorRef.current.minimizado) void recargarListaEnSitio().catch(() => undefined);
+    else refreshList();
   }
 
   // Recarga los contadores de carpeta (no-leídos del sidebar) tras mover correo
@@ -1775,6 +2330,25 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       .catch(() => undefined);
   }
 
+  /**
+   * Empieza un mensaje: nuevo, respuesta o reenvío. Aquí entra «Copia para mí», y solo
+   * aquí: un borrador, un envío deshecho o «usar como nuevo» ya traen sus destinatarios.
+   */
+  function empezarMensaje(draft: ComposeDraft, driveAttachments?: { name: string; url: string }[]) {
+    const externa = [...cuentasExternas.values()].find(
+      (c) => valorExterno(c.instance_id) === draft.from,
+    );
+    const propia = externa?.address ?? draft.from ?? primaryAddr;
+    const { to = '', cc = '', bcc = '' } = draft;
+    const con = conCopiaParaMi(to, cc, bcc, propia, copiaParaMi);
+    const puesta = con.cc !== cc || con.cco !== bcc;
+    abrirRedactor({
+      open: true,
+      draft: puesta ? { ...draft, cc: con.cc, bcc: con.cco, copiaPropia: propia } : draft,
+      ...(driveAttachments ? { driveAttachments } : {}),
+    });
+  }
+
   // Abre el redactor. En un buzón compartido/delegado con permiso de envío,
   // preselecciona esa dirección como «De» (enviar-como / en-nombre-de); el
   // servidor la verifica server-side.
@@ -1793,14 +2367,14 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         ? cuentasExternas.get(selectedExternal.cuenta)
         : undefined;
     if (cuenta?.capabilities.send) {
-      setCompose({ open: true, draft: { ...para, from: valorExterno(cuenta.instance_id) } });
+      empezarMensaje({ ...para, from: valorExterno(cuenta.instance_id) });
       return;
     }
     if (selectedShared && selectedShared.permission !== 'read') {
-      setCompose({ open: true, draft: { ...para, from: selectedShared.address } });
+      empezarMensaje({ ...para, from: selectedShared.address });
       return;
     }
-    setCompose(to ? { open: true, draft: para } : { open: true });
+    empezarMensaje(para);
   }
 
   // Llegada desde Drive: «Adjuntar a un correo» (intent attach-drive-to-mail).
@@ -1815,6 +2389,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // resuelve ninguno (ids inventados, ficheros borrados, sin permiso), NO se abre
   // el compositor vacío fingiendo que funcionó: se dice que no se pudo.
   const intentAtendido = useRef(false);
+  const empezarRef = useUltimo(empezarMensaje);
   useEffect(() => {
     if (intentAtendido.current) return;
     const p = new URLSearchParams(window.location.search);
@@ -1837,7 +2412,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     };
 
     if (ids.length === 0) {
-      setCompose({ open: true, draft });
+      empezarRef.current(draft);
       limpiar();
       return;
     }
@@ -1853,13 +2428,13 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           toastRef.current?.notify({ tone: 'danger', title: t('compose.driveIntentFailed') });
           return;
         }
-        setCompose({ open: true, draft, driveAttachments: adjuntos });
+        empezarRef.current(draft, adjuntos);
       })
       .catch(() =>
         toastRef.current?.notify({ tone: 'danger', title: t('compose.driveIntentFailed') }),
       )
       .finally(limpiar);
-  }, [t]);
+  }, [t, empezarRef]);
 
   function handleReply(
     email: EmailSummary,
@@ -1877,7 +2452,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const cuenta = origen ? cuentasExternas.get(origen.cuenta) : undefined;
     if (cuenta?.capabilities.send) {
       const draft = conPrefijo(buildReplyDraft(t, locale, email, mode, cuenta.address, bodyText));
-      setCompose({ open: true, draft: { ...draft, from: valorExterno(cuenta.instance_id) } });
+      empezarMensaje({ ...draft, from: valorExterno(cuenta.instance_id) });
       return;
     }
     const draft = conPrefijo(buildReplyDraft(t, locale, email, mode, user.email, bodyText));
@@ -1885,7 +2460,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     // El original de un buzón compartido es de otra cuenta: la marca en lote solo
     // toca las propias (filtro owner) y la flecha saldría aquí sin llegar al servidor.
     if (selectedShared) delete draft.answers;
-    setCompose({ open: true, draft });
+    empezarMensaje(draft);
   }
 
   async function handleQuickReply(
@@ -1904,7 +2479,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       cuenta?.capabilities.send ? cuenta.address : user.email,
       bodyText,
     );
-    const firma = signature.trim() ? `\n\n-- \n${signature.trim()}` : '';
+    const fromAddr =
+      selectedShared && selectedShared.permission !== 'read' ? selectedShared.address : undefined;
+    const suFirma = firmaPara(firmas, fromAddr ?? primaryAddr, signature).trim();
+    const firma = suFirma ? `\n\n-- \n${suFirma}` : '';
     const cuerpoTexto = `${replyText.trim()}${firma}${base.body ? `\n\n${base.body}` : ''}`;
     const to = parseAddresses(base.to ?? '');
     const cc = parseAddresses(base.cc ?? '');
@@ -1912,6 +2490,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       handleReply(email, mode, bodyText, replyText);
       return false;
     }
+    if (!cuenta && !(await aceptaFuera([...to, ...cc].map((a) => a.email)))) return false;
     try {
       if (cuenta?.capabilities.send) {
         const r = await enviarPorCuenta(externalApi, cuenta, {
@@ -1939,8 +2518,6 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         refreshList();
         return true;
       }
-      const fromAddr =
-        selectedShared && selectedShared.permission !== 'read' ? selectedShared.address : undefined;
       const undoSecs = undoSend ?? DEFAULT_UNDO_SEND;
       const res = await sendEmail({
         to,
@@ -1996,6 +2573,69 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     }
   }
 
+  // ---- Destinatarios de fuera ----
+  // Se enseñan los dominios de fuera de la organización a los que se escribe por primera
+  // vez desde este dispositivo, y se sigue solo si la persona lo confirma.
+  const [preguntaFuera, setPreguntaFuera] = useState<{
+    dominios: string[];
+    responder: (sigue: boolean) => void;
+  } | null>(null);
+  async function aceptaFuera(correos: string[]): Promise<boolean> {
+    const dominios = dominiosDeFuera(correos, fromOptions, dominiosVistos);
+    if (dominios.length === 0) return true;
+    const sigue = await new Promise<boolean>((responder) =>
+      setPreguntaFuera({ dominios, responder }),
+    );
+    setPreguntaFuera(null);
+    if (sigue) setDominiosVistos([...dominios, ...dominiosVistos]);
+    return sigue;
+  }
+
+  // «Reenviar como adjunto»: el mensaje entero, con sus cabeceras y sus adjuntos. Como
+  // `octet-stream`: una parte `message/rfc822` no puede ir en base64 (RFC 2046 §5.2.1).
+  function reenviarComoAdjunto(email: EmailSummary, eml: Uint8Array): void {
+    const asunto = email.subject || t('common.noSubject');
+    // Un nombre de fichero en cualquier sistema: sin barras, dos puntos ni controles.
+    const nombre = `${asunto.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim()}.eml`;
+    void fileToAttachment(new File([eml as BlobPart], nombre)).then((adjunto) => {
+      eml.fill(0); // es correo descifrado: lo que viaja ya está copiado
+      empezarMensaje({
+        subject: /^fwd?:/i.test(asunto) ? asunto : `Fwd: ${asunto}`,
+        attachments: [{ ...adjunto, type: 'application/octet-stream' }],
+      });
+    });
+  }
+
+  // «Usar como nuevo»: lo mismo que se envió, en un correo aparte. Sin `draftId`, que
+  // guardaría encima del original.
+  function usarComoNuevo(email: EmailSummary): void {
+    void readDraft(email.id)
+      .then((d) => abrirRedactor({ open: true, draft: comoBorrador(d) }))
+      .catch((error: unknown) =>
+        avisarFallo(error, { tone: 'danger', title: t('reader.previewFailed') }),
+      );
+  }
+
+  // Darse de baja de una lista escribiéndole, con el buzón en la bóveda. Solo se llega
+  // aquí desde el botón del diálogo que enseña a quién se escribe y desde qué dirección.
+  const bajas = {
+    desde: (email: EmailSummary): string => {
+      const suyas = new Set([...email.to, ...email.cc].map((a) => a.email.toLowerCase()));
+      return fromOptions.find((a) => suyas.has(a.toLowerCase())) ?? primaryAddr;
+    },
+    escribir: async (baja: Baja, desde: string): Promise<void> => {
+      const texto = baja.subject || 'unsubscribe';
+      await sendEmail({
+        to: [{ email: baja.mailto ?? '' }],
+        subject: texto,
+        textBody: texto,
+        draftMailboxId: draftsMailboxId ?? '',
+        ...(desde !== primaryAddr ? { from: desde } : {}),
+      });
+      refreshMailboxCounts();
+    },
+  };
+
   // ---- Multiselección ----
   function clearSelection(): void {
     setSelected(new Set());
@@ -2031,6 +2671,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const ids = conversations.map((c) => c.threadId);
     const allOn = ids.length > 0 && ids.every((id) => selected.has(id));
     setSelected(allOn ? new Set() : new Set(ids));
+    setAnchorIndex(null);
+  }
+  /** El menú de «Seleccionar…»: estas en lugar de las que hubiera. */
+  function seleccionarHilos(ids: readonly string[]): void {
+    setSelected(new Set(ids));
     setAnchorIndex(null);
   }
 
@@ -2080,6 +2725,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       case 'rules':
         setFiltersOpen(true);
         return;
+      case 'largest':
+        setOcupaOpen(true);
+        return;
       case 'smime-anchor':
         void descargarAncla();
         return;
@@ -2126,6 +2774,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     key: '$seen' | '$flagged',
     value: boolean,
     failTitle: string,
+    conDeshacer = false,
   ): void {
     const msgs = convs.flatMap((c) => c.messages).filter((m) => !sinAcciones(m.id));
     if (msgs.length === 0) return;
@@ -2141,9 +2790,34 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         // leídos. Pedir los buzones al destacar un correo sería una petición por
         // estrella que no cambia ni un número.
         if (key === '$seen') refrescarContadores(quien);
+        // Solo vuelve lo que cambió: lo que ya estaba leído no pasa a no leído.
+        const cambiados = originals.filter(([, was]) => was !== value).map(([id]) => id);
+        if (conDeshacer && cambiados.length > 0)
+          avisarConDeshacer(t('batch.done'), () =>
+            deshacerMarca(cambiados, key, !value, failTitle),
+          );
       })
       .catch((error: unknown) => {
         originals.forEach(([id, was]) => patchEmail(id, setKeyword(key, was)));
+        avisarFallo(error, { tone: 'danger', title: failTitle });
+      });
+  }
+
+  /** «Deshacer» de una marca puesta a varios. «z» no pasa por aquí: deshace lo movido. */
+  function deshacerMarca(
+    ids: string[],
+    key: '$seen' | '$flagged',
+    value: boolean,
+    failTitle: string,
+  ): void {
+    ids.forEach((id) => patchEmail(id, setKeyword(key, value)));
+    void marcarEnServidor(ids, key, value)
+      .then((quien) => {
+        if (key === '$seen') refrescarContadores(quien);
+        toastRef.current?.notify({ tone: 'success', title: t('triage.reverted') });
+      })
+      .catch((error: unknown) => {
+        ids.forEach((id) => patchEmail(id, setKeyword(key, !value)));
         avisarFallo(error, { tone: 'danger', title: failTitle });
       });
   }
@@ -2188,23 +2862,44 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // lote (id = ANY), no N (esto sustituye el antiguo Promise.allSettled por
   // conversación). Optimista + revert; refresca los no-leídos del sidebar al éxito.
   function batchMoveConvs(convs: Conversation[], dest: Mailbox): void {
-    const ids = convs.flatMap((c) => c.messages.map((m) => m.id));
+    moverIds(
+      convs.flatMap((c) => c.messages.map((m) => m.id)),
+      dest,
+      // El origen se calcula ANTES de mover: después, el mensaje ya dice el destino.
+      origenesDeMovimiento(
+        convs,
+        !inSearch && viewKind === 'mailbox' ? (selectedMailbox?.id ?? null) : null,
+        dest.id,
+      ),
+      new Set(convs.map((c) => c.threadId)),
+    );
+  }
+
+  /**
+   * Mueve mensajes sueltos, estén o no en la lista (también los de «Limpiar» y «Qué ocupa
+   * más»). `origenes` es a dónde vuelven con «Deshacer»; `volver` se llama si vuelven, porque
+   * se deshizo o porque falló.
+   */
+  function moverIds(
+    ids: string[],
+    dest: Mailbox,
+    origenes: Map<string, string[]>,
+    quitadas: ReadonlySet<string> = new Set(
+      conversations
+        .filter((c) => c.messages.every((m) => ids.includes(m.id)))
+        .map((c) => c.threadId),
+    ),
+    volver?: () => void,
+  ): void {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
-    const threadSet = new Set(convs.map((c) => c.threadId));
     const beforeEmails = emails;
     const beforeResults = results;
     const remove = (list: EmailSummary[]): EmailSummary[] => list.filter((e) => !idSet.has(e.id));
     setEmails(remove);
     setResults(remove);
-    avanzarTrasQuitar(threadSet);
+    avanzarTrasQuitar(quitadas);
     clearSelection();
-    // El origen se calcula ANTES de mover: después, el mensaje ya dice el destino.
-    const origenes = origenesDeMovimiento(
-      convs,
-      !inSearch && viewKind === 'mailbox' ? (selectedMailbox?.id ?? null) : null,
-      dest.id,
-    );
     const carpeta = mailboxLabel(t, dest.name, dest.role);
     void batchMove(ids, dest.id)
       .then(() => {
@@ -2216,10 +2911,17 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         toastRef.current?.notify({
           tone: 'success',
           title: t('triage.moved', { folder: carpeta }),
-          action: { label: t('compose.undo'), onClick: () => deshacerMovimientoDelAviso(origenes) },
+          action: {
+            label: t('compose.undo'),
+            onClick: () => {
+              deshacerMovimientoDelAviso(origenes);
+              volver?.();
+            },
+          },
         });
       })
       .catch((error: unknown) => {
+        volver?.();
         // Solo vuelven estos: en un buzón unificado los de una cuenta que
         // se movieron a la vez en su proveedor no deben reaparecer.
         setEmails((ahora) => devolverQuitados(beforeEmails, ahora, idSet));
@@ -2568,21 +3270,54 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         ...e,
         keywords: { ...e.keywords, [labelId]: on },
       });
+    const idSet = new Set(ids);
+    const cambiados = conv.messages
+      .filter((m) => Boolean(m.keywords[labelId]) !== add)
+      .map((m) => m.id);
     conv.messages.forEach((m) => patchEmail(m.id, setLabelKw(add)));
     if (!add && selectedLabel?.id === labelId) {
-      const idSet = new Set(ids);
       const remove = (list: EmailSummary[]): EmailSummary[] => list.filter((e) => !idSet.has(e.id));
       setEmails(remove);
       setResults(remove);
       if (selectedThreadId === conv.threadId) setSelectedThreadId(null);
     }
     void applyLabel(labelId, ids, add)
-      .then(() => setLabelsTry((n) => n + 1))
+      .then(() => {
+        setLabelsTry((n) => n + 1);
+        const label = labels.find((l) => l.id === labelId)?.name ?? '';
+        if (cambiados.length > 0)
+          avisarConDeshacer(t(add ? 'triage.labelAdded' : 'triage.labelRemoved', { label }), () =>
+            deshacerEtiqueta(labelId, cambiados, !add, () => {
+              // Desde la propia etiqueta la conversación se había ido: vuelve a su sitio.
+              setEmails((ahora) => devolverQuitados(beforeEmails, ahora, idSet));
+              setResults((ahora) => devolverQuitados(beforeResults, ahora, idSet));
+            }),
+          );
+      })
       .catch((error: unknown) => {
         setEmails(beforeEmails);
         setResults(beforeResults);
         avisarFallo(error, { tone: 'danger', title: t('error.label') });
       });
+  }
+
+  /** «Deshacer» de una etiqueta puesta o quitada, solo en los mensajes que cambiaron. */
+  function deshacerEtiqueta(
+    labelId: string,
+    ids: string[],
+    poner: boolean,
+    alVolver: () => void = () => undefined,
+  ): void {
+    void applyLabel(labelId, ids, poner)
+      .then(() => {
+        alVolver();
+        ids.forEach((id) =>
+          patchEmail(id, (e) => ({ ...e, keywords: { ...e.keywords, [labelId]: poner } })),
+        );
+        setLabelsTry((n) => n + 1);
+        toastRef.current?.notify({ tone: 'success', title: t('triage.reverted') });
+      })
+      .catch((error: unknown) => avisarFallo(error, { tone: 'danger', title: t('error.label') }));
   }
 
   // ---- El triaje de una vista externa ----
@@ -2773,25 +3508,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   async function vaciarCarpeta(): Promise<void> {
     if (!selectedMailbox || emptying) return;
     setEmptying(true);
-    let borrados = 0;
     try {
-      // Sin cursor: cada pasada pide la primera página, que ya no es la misma
-      // porque la anterior se borró. Se para al vaciarse o al no avanzar.
-      for (let vueltas = 0; vueltas < 200; vueltas++) {
-        const { emails: pagina } = await listEmails(selectedMailbox.id, { limit: 100 });
-        if (pagina.length === 0) break;
-        const { deleted } = await purgeEmails(pagina.map((e) => e.id));
-        borrados += deleted;
-        if (deleted === 0) throw new Error('purge: sin avance');
-      }
-      setEmails([]);
+      const { deleted, failed = 0 } = await emptyMailbox(selectedMailbox.id);
+      if (failed === 0) setEmails([]);
       setSelectedThreadId(null);
       setEmptyFolderOpen(false);
       setListTry((n) => n + 1);
-      toastRef.current?.notify({ tone: 'success', title: t('purge.emptied', { count: borrados }) });
+      toastRef.current?.notify(
+        failed === 0
+          ? { tone: 'success', title: t('purge.emptied', { count: deleted }) }
+          : {
+              tone: 'danger',
+              title: t('purge.emptyFailed'),
+              description: t('purge.done', { count: deleted }),
+            },
+      );
     } catch (error) {
       setListTry((n) => n + 1);
-      avisarFallo(error, { tone: 'danger', title: t('purge.emptyFailed') });
+      avisarFallo(error, avisoDeNegarse(error, t('purge.emptyFailed')));
     } finally {
       setEmptying(false);
     }
@@ -2814,52 +3548,165 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const remove = (list: EmailSummary[]): EmailSummary[] => list.filter((e) => !idSet.has(e.id));
     setPurging(true);
     void purgeEmails(ids)
-      .then(() => {
-        setEmails(remove);
-        setResults(remove);
-        avanzarTrasQuitar(new Set(convs.map((c) => c.threadId)));
+      .then(({ deleted, failed = 0 }) => {
+        // Si alguno no se pudo, no se sabe cuál: lo dice la lista al recargarse.
+        if (failed === 0) {
+          setEmails(remove);
+          setResults(remove);
+          avanzarTrasQuitar(new Set(convs.map((c) => c.threadId)));
+        }
         clearSelection();
         setPurgeTarget(null);
         refreshList();
         refreshMailboxCounts();
-        toastRef.current?.notify({
-          tone: 'success',
-          title: t('purge.done', { count: ids.length }),
-        });
+        toastRef.current?.notify(
+          failed === 0
+            ? { tone: 'success', title: t('purge.done', { count: ids.length }) }
+            : {
+                tone: 'danger',
+                title: t('purge.failed'),
+                description: t('purge.done', { count: deleted }),
+              },
+        );
       })
       .catch((error: unknown) => {
         setEmails(beforeEmails);
         setResults(beforeResults);
         setPurgeTarget(null);
-        avisarFallo(error, { tone: 'danger', title: t('purge.failed') });
+        avisarFallo(error, avisoDeNegarse(error, t('purge.failed')));
       })
       .finally(() => setPurging(false));
   }
 
   function onBatchSetSeen(value: boolean): void {
     if (readOnly) return; // buzón compartido/delegado en solo lectura
-    setKeywordOnConvs(selectedConvs, '$seen', value, t('error.seen'));
+    setKeywordOnConvs(selectedConvs, '$seen', value, t('error.seen'), true);
     clearSelection();
   }
-  // Etiquetar la selección: AÑADE la etiqueta a todos (caso común de la barra;
-  // quitar en masa es raro). Optimista sobre el keyword; refresca contadores.
-  function onBatchLabel(labelId: string): void {
-    if (readOnly) return; // etiquetas: solo en el buzón propio
-    // Las etiquetas son de Sytue: lo de una cuenta externa se queda como está.
-    const ids = selectedConvs
-      .flatMap((c) => c.messages.map((m) => m.id))
-      .filter((id) => !origenExterno(id));
-    if (ids.length === 0) return;
-    selectedConvs.forEach((c) =>
-      c.messages.forEach((m) =>
-        patchEmail(m.id, (e) => ({ ...e, keywords: { ...e.keywords, [labelId]: true } })),
-      ),
+  const todasDestacadas = selectedConvs.length > 0 && selectedConvs.every((c) => c.flagged);
+  function onBatchStar(): void {
+    if (readOnly) return;
+    setKeywordOnConvs(selectedConvs, '$flagged', !todasDestacadas, t('error.star'), true);
+    clearSelection();
+  }
+  // Las etiquetas son de Sytue: lo de una cuenta externa se queda como está.
+  const etiquetables = selectedConvs.flatMap((c) => c.messages).filter((m) => !origenExterno(m.id));
+  function estadoDeEtiquetaDelLote(labelId: string): EstadoDeEtiqueta {
+    const hilos = selectedConvs.filter((c) => !origenExterno(c.latest.id));
+    const cuantos = hilos.filter((c) => c.messages.some((m) => m.keywords[labelId])).length;
+    return cuantos === 0 ? false : cuantos === hilos.length ? true : 'mixed';
+  }
+  function onBatchLabel(labelId: string, poner: boolean): void {
+    if (readOnly || etiquetables.length === 0) return;
+    const ids = etiquetables.map((m) => m.id);
+    const cambiados = etiquetables
+      .filter((m) => Boolean(m.keywords[labelId]) !== poner)
+      .map((m) => m.id);
+    const marcar = (cuales: string[], valor: boolean): void =>
+      cuales.forEach((id) =>
+        patchEmail(id, (e) => ({ ...e, keywords: { ...e.keywords, [labelId]: valor } })),
+      );
+    marcar(ids, poner);
+    clearSelection();
+    void applyLabel(labelId, ids, poner)
+      .then(() => {
+        setLabelsTry((n) => n + 1);
+        if (cambiados.length > 0)
+          avisarConDeshacer(t('batch.done'), () => deshacerEtiqueta(labelId, cambiados, !poner));
+      })
+      .catch((error: unknown) => {
+        marcar(cambiados, !poner);
+        avisarFallo(error, { tone: 'danger', title: t('error.label') });
+      });
+  }
+
+  // «Mover la selección a…»: los destinos del lector. En una cuenta externa son los de ESA
+  // cuenta, así que las marcadas tienen que ser todas suyas; en un buzón unificado no hay
+  // destinos (`moveTargets`).
+  const cuentasDelLote = new Set(
+    selectedConvs.map((c) => origenExterno(c.latest.id)?.cuenta ?? ''),
+  );
+  const destinosDelLote =
+    selectedConvs.some((c) => sinAcciones(c.latest.id)) || cuentasDelLote.size !== 1
+      ? []
+      : moveTargets;
+  function onBatchMove(dest: Mailbox): void {
+    const [cuenta = ''] = cuentasDelLote;
+    if (!cuenta) {
+      batchMoveConvs(selectedConvs, dest);
+      return;
+    }
+    moverExternos(
+      selectedConvs,
+      () => cuentaVista?.carpetas.find((c) => c.id === dest.id),
+      mailboxLabel(t, dest.name, dest.role),
     );
-    clearSelection();
-    void applyLabel(labelId, ids, true)
-      .then(() => setLabelsTry((n) => n + 1))
-      .catch((error: unknown) => avisarFallo(error, { tone: 'danger', title: t('error.label') }));
   }
+
+  // «Descargar los seleccionados»: el original de cada mensaje, de toda la conversación y no
+  // solo de lo que hay en esta carpeta. Con la bóveda se descifra aquí.
+  const [descarga, setDescarga] = useState<{ hechos: number; total: number } | null>(null);
+  const descargaVigente = useRef(0);
+  useEffect(() => () => void (descargaVigente.current += 1), []);
+  function cancelarDescarga(): void {
+    descargaVigente.current += 1;
+    setDescarga(null);
+  }
+  async function descargarSeleccion(): Promise<void> {
+    if (descarga) return;
+    const vez = ++descargaVigente.current;
+    const sigue = (): boolean => descargaVigente.current === vez;
+    const convs = selectedConvs;
+    const nombre = nombreDelZipDeCorreos(new Date());
+    let cuantos = convs.reduce((n, c) => n + c.total, 0);
+    setDescarga({ hechos: 0, total: cuantos });
+    try {
+      const mensajes: EmailSummary[] = [];
+      for (const c of convs) {
+        if (cuantos > TOPE_DESCARGA) break;
+        const { emails: enteros } = c.threadId.startsWith('msg:')
+          ? { emails: [] }
+          : await listThreadEmails(c.threadId);
+        if (!sigue()) return;
+        mensajes.push(...(enteros.length > 0 ? enteros : c.messages));
+        cuantos = Math.max(cuantos, mensajes.length);
+      }
+      if (cuantos > TOPE_DESCARGA) {
+        toastRef.current?.notify({
+          tone: 'info',
+          title: t('batch.downloadTooMany', { count: TOPE_DESCARGA }),
+        });
+        return;
+      }
+      const zip = await zipDeCorreos(
+        mensajes,
+        t('common.noSubject'),
+        async (m) => {
+          if (!originalBytes) return pedirBlob(rawDownloadUrl(m.id, m.subject));
+          const bytes = await originalBytes(m.id);
+          const blob = new Blob([bytes], { type: 'message/rfc822' });
+          bytes.fill(0); // correo descifrado: ya está copiado
+          return blob;
+        },
+        (hechos) => {
+          if (sigue()) setDescarga({ hechos, total: mensajes.length });
+          return sigue();
+        },
+      );
+      if (zip) guardar(zip, nombre);
+    } catch {
+      if (sigue())
+        toastRef.current?.notify({
+          tone: 'danger',
+          title: t('reader.downloadFailed'),
+          description: t('reader.downloadFailedDescription', { name: nombre }),
+        });
+    } finally {
+      if (sigue()) setDescarga(null);
+    }
+  }
+  const descargable =
+    !readOnly && !offline && !selectedConvs.some((c) => origenExterno(c.latest.id));
 
   // ---- Refresco en vivo de la bandeja abierta (delta incremental) ----
   // Sondea /api/changes con backoff, pausa en pestaña oculta, y aplica SOLO lo
@@ -2984,8 +3831,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const atajoCursor = useRef(0);
   const atajosRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   const modalAbierto =
+    ocupaOpen ||
+    irAOpen ||
+    limpiando !== null ||
     externalMailOpen ||
-    compose.open ||
+    (compose.open && !minimizado) ||
+    preguntaFuera !== null ||
     filtersOpen ||
     labelsOpen ||
     aliasesOpen ||
@@ -3013,6 +3864,14 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     void getMessageBody(email.id)
       .then((b) => handleReply(email, mode, b.text))
       .catch(() => handleReply(email, mode));
+  }
+
+  // Volver a la lista deja el foco en la fila de lo que se cerró (o en la primera, si ya no
+  // está): al desmontarse el lector caía en el `body` y había que recorrer la página entera.
+  function cerrarLector(): void {
+    const i = indiceAbierta;
+    setSelectedThreadId(null);
+    requestAnimationFrame(() => traerFila(Math.max(i, 0), true));
   }
 
   // La conversación cuyo «Más antigua» pidió la página siguiente: cuando llega, se
@@ -3076,6 +3935,92 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar la página
   }, [conversations, cargandoMas]);
 
+  // Fijar, si el hilo tiene algo en Recibidos (o ya está fijado: soltarlo, siempre). Lo de
+  // una cuenta externa y lo de un buzón compartido no está en esa lista.
+  const propiaAbierta =
+    selectedConversation && conversacionPropia && !selectedConversation.threadId.startsWith('msg:')
+      ? selectedConversation
+      : null;
+  const fijable =
+    propiaAbierta !== null &&
+    (fijadas.includes(propiaAbierta.threadId) ||
+      idsDeLaEntrada(propiaAbierta, entradaId, enRecibidos).length > 0);
+  // «Avisar si no responden»: solo si lo último del hilo lo ha escrito uno mismo.
+  const loUltimo = threadMessages?.[0] ?? propiaAbierta?.latest;
+  const seguible =
+    propiaAbierta &&
+    loUltimo &&
+    direccionesPropias.some(
+      (a) => a.toLowerCase() === (loUltimo.from[0]?.email ?? '').toLowerCase(),
+    )
+      ? {
+          dias: seguimientos.find((x) => x.hilo === propiaAbierta.threadId)?.dias ?? null,
+          desde: loUltimo.receivedAt,
+          poner: (dias: number | null) => seguir(loUltimo, dias),
+        }
+      : null;
+
+  // «Responder a todos por defecto»: solo cambia algo si el mensaje va a más gente.
+  const respondeATodos =
+    respuesta === 'todos' &&
+    loUltimo !== undefined &&
+    tieneMasDestinatarios(loUltimo, direccionesPropias);
+  const recordatorioAbierto = propiaAbierta
+    ? {
+        cuando: recordatorios.find((r) => r.hilo === propiaAbierta.threadId)?.cuando ?? null,
+        poner: (cuando: Date | null) => recordarHilo(propiaAbierta.threadId, cuando),
+      }
+    : null;
+
+  // «Ir a…»: los destinos del lateral, en su orden.
+  function verEtiqueta(l: Label): void {
+    setAjustesOpen(false);
+    setSelectedLabel(l);
+    setSelectedMailbox(null);
+    setSelectedExternal(null);
+    leaveShared();
+    setQuery('');
+  }
+  function buscarGuardada(consulta: string): void {
+    setAjustesOpen(false);
+    setQuery(consulta);
+    setSelectedThreadId(null);
+  }
+  const destinosDeIrA: DestinoDeIrA[] = [
+    ...mailboxes.map((m): DestinoDeIrA => ({
+      id: `carpeta:${m.id}`,
+      rotulo: mailboxLabel(t, m.name, m.role),
+      icono: <Glyph name={mailboxGlyph(m.role)} size={16} />,
+      ir: () => selectMailbox(m),
+    })),
+    ...labels.map((l): DestinoDeIrA => ({
+      id: `etiqueta:${l.id}`,
+      rotulo: l.name,
+      icono: 'tag',
+      ir: () => verEtiqueta(l),
+    })),
+    ...busquedas.guardadas.map((q): DestinoDeIrA => ({
+      id: `busqueda:${q}`,
+      rotulo: nombresDeBusqueda[q] ?? q,
+      icono: 'search',
+      ...(nombresDeBusqueda[q] ? { pista: q } : {}),
+      ir: () => buscarGuardada(q),
+    })),
+  ];
+
+  // Limpiar lo de un remitente: en el buzón propio, que es donde hay Recibidos que limpiar.
+  const onLimpiar =
+    !readOnly && !offline && viewKind !== 'external' && viewKind !== 'shared' && entradaId
+      ? (direccion: string) => setLimpiando(direccion)
+      : null;
+  const limpiarHacia = (dest: Mailbox | null) =>
+    dest
+      ? (ids: string[]) => {
+          setLimpiando(null);
+          moverIds(ids, dest, new Map([[entradaId, ids]]));
+        }
+      : null;
+
   const vecinas = vecinasDeLaAbierta(conversations.length, indiceAbierta, hayMas);
 
   // Cuándo se pulsó la «g» de «ir a» (0, ninguna): la siguiente tecla decide la carpeta.
@@ -3092,6 +4037,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const ahora = Date.now();
     const pendiente = irPendiente.current;
     irPendiente.current = 0;
+    if (abreIrA(e.key, pendiente, ahora)) {
+      e.preventDefault();
+      setIrAOpen(true);
+      return;
+    }
     const rol = destinoDeIr(e.key, pendiente, ahora);
     if (rol) {
       const destino = mailboxes.find((m) => m.role === rol);
@@ -3143,14 +4093,21 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       case 'u':
         if (!conv) return;
         e.preventDefault();
-        setSelectedThreadId(null);
+        cerrarLector();
         return;
       case 'r':
       case 'a':
       case 'f':
         if (!conv) return;
         e.preventDefault();
-        replyToOpen(e.key === 'r' ? 'reply' : e.key === 'a' ? 'replyAll' : 'forward');
+        replyToOpen(
+          e.key === 'f' ? 'forward' : e.key === 'a' || respondeATodos ? 'replyAll' : 'reply',
+        );
+        return;
+      case 'F':
+        if (!conv) return;
+        e.preventDefault();
+        setBuscarVez((n) => n + 1);
         return;
       case 's':
         if (!conv) return;
@@ -3212,8 +4169,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       // disparador: el foco entra en el menú y las flechas lo recorren como con ratón.
       case 'l':
       case 'v': {
-        if (!conv || readOnly) return;
-        const selector = disparadorDeAtajo(e.key);
+        if (readOnly || (!conv && selected.size === 0)) return;
+        // Con algo marcado, los menús son los de la barra de lote.
+        const selector = selected.size > 0 ? disparadorDelLote(e.key) : disparadorDeAtajo(e.key);
         const disparador = selector ? document.querySelector<HTMLElement>(selector) : null;
         if (!disparador) return;
         e.preventDefault();
@@ -3248,7 +4206,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               cifrada de la cuenta como el SMTP, y el receptor (el núcleo en WASM) lo
               guarda en su carpeta con su fecha y sus marcas. Como en la app de Fyne. */}
           <ImportData domains={['mail', 'contacts']} onFinished={() => setListTry((n) => n + 1)} />
-          <StorageMeter locale={locale} refreshKey={listTry + cuotaTry} />
+          <StorageMeter
+            locale={locale}
+            refreshKey={listTry + cuotaTry}
+            {...(offline ? {} : { onAbrir: () => setOcupaOpen(true) })}
+          />
         </div>
       }
     >
@@ -3289,12 +4251,21 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       <SidebarSection
         title={t('nav.folders')}
         actions={
-          !offline && !boxesError ? (
-            <SidebarAction
-              label={t('nav.manageFolders')}
-              icon={<Icon name="settings" size={16} />}
-              onClick={() => setFoldersOpen(true)}
-            />
+          !boxesError ? (
+            <>
+              <SidebarAction
+                label={t('goTo.title')}
+                icon={<Icon name="search" size={16} />}
+                onClick={() => setIrAOpen(true)}
+              />
+              {!offline ? (
+                <SidebarAction
+                  label={t('nav.manageFolders')}
+                  icon={<Icon name="settings" size={16} />}
+                  onClick={() => setFoldersOpen(true)}
+                />
+              ) : null}
+            </>
           ) : undefined
         }
       >
@@ -3332,7 +4303,15 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               active={!enAjustes && selectedMailbox?.id === m.id}
               // «Pospuestos» sin contador: lo que hay ahí se apartó para no verlo
               // hasta su fecha, y un número en el lateral lo volvería a reclamar.
-              {...(m.unreadEmails && m.role !== 'snoozed' ? { count: m.unreadEmails } : {})}
+              // Borradores cuenta los que hay: ninguno está «sin leer».
+              {...(m.role === 'drafts'
+                ? {
+                    count: m.totalEmails ?? 0,
+                    countLabel: t('folders.messageCount', { count: m.totalEmails ?? 0 }),
+                  }
+                : m.unreadEmails && m.role !== 'snoozed'
+                  ? { count: m.unreadEmails }
+                  : {})}
               icon={<Glyph name={mailboxGlyph(m.role)} size={18} />}
               {...(!enAjustes && selectedMailbox?.id === m.id
                 ? {
@@ -3354,7 +4333,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
                           />
                         }
                         disabled={loadingList}
-                        onClick={() => setListTry((n) => n + 1)}
+                        onClick={() => {
+                          setArribaVez((n) => n + 1);
+                          setListTry((n) => n + 1);
+                        }}
                       />
                     ),
                   }
@@ -3376,6 +4358,26 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           ) : undefined
         }
       >
+        {labels.length === 0 && labelsLeidas === 'fallo' ? (
+          <div class="flex flex-col items-start gap-2 px-2.5 py-2" role="alert">
+            <p class="text-sidebar-fg text-sm">{t('labels.loadError')}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              class="sytue-focus-ring-chrome"
+              onClick={() => setLabelsTry((n) => n + 1)}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : null}
+        {labels.length === 0 && labelsLeidas === 'si' && !offline ? (
+          <SidebarItem
+            label={t('labels.emptyAction')}
+            icon={<Icon name="plus" size={18} />}
+            onClick={crearEtiqueta}
+          />
+        ) : null}
         {labels.map((l) => (
           <SidebarItem
             key={l.id}
@@ -3393,16 +4395,25 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               </span>
             }
             onClick={() => {
-              setAjustesOpen(false);
-              setSelectedLabel(l);
-              setSelectedMailbox(null);
-              setSelectedExternal(null);
-              leaveShared();
-              setQuery('');
+              if (selectedLabel?.id === l.id) setArribaVez((n) => n + 1);
+              verEtiqueta(l);
             }}
           />
         ))}
       </SidebarSection>
+      <BusquedasGuardadas
+        t={t}
+        guardadas={busquedas.guardadas}
+        nombres={nombresDeBusqueda}
+        activa={!enAjustes && inSearch ? query.trim() : null}
+        onBuscar={buscarGuardada}
+        onNombrar={(consulta, nombre) =>
+          setNombresDeBusqueda(
+            nombrarBusqueda(nombresDeBusqueda, busquedas.guardadas, consulta, nombre),
+          )
+        }
+        onQuitar={quitarGuardada}
+      />
       {sharedMailboxes.length > 0 ? (
         <SidebarSection title={t('nav.shared')}>
           {sharedMailboxes.map((sm) => (
@@ -3420,6 +4431,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         <SidebarSection title={t('nav.sending')}>
           <SidebarItem
             label={t('nav.scheduled')}
+            {...(programados
+              ? {
+                  count: programados.hayMas ? `${programados.cuantos}+` : programados.cuantos,
+                  countLabel: t('folders.messageCount', { count: programados.cuantos }),
+                }
+              : {})}
             icon={<Glyph name="clock" size={18} />}
             onClick={() => setScheduledOpen(true)}
           />
@@ -3461,24 +4478,40 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         // En <768px lista y lector no caben a la vez: la shell muestra uno u
         // otro, y sin conversación elegida se queda en la lista.
         detailOpen={Boolean(selectedConversation)}
-        onBack={() => setSelectedThreadId(null)}
+        onBack={cerrarLector}
         title={enAjustes ? t('settings.title') : viewName}
         mobileBarActions={
-          !enAjustes && !selectedConversation && !inSearch && onEmptyFolder ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              class="text-danger-text rounded-full"
-              aria-label={t('purge.emptyFolder')}
-              title={t('purge.emptyFolder')}
-              leadingIcon={<Glyph name="trash" size={18} />}
-              onClick={onEmptyFolder}
-            />
+          !enAjustes && !selectedConversation && !inSearch && (onMarkAllRead || onEmptyFolder) ? (
+            <>
+              {onMarkAllRead ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  class="rounded-full pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                  aria-label={t('list.markAllRead')}
+                  title={t('list.markAllRead')}
+                  leadingIcon={<Glyph name="read" size={18} />}
+                  onClick={onMarkAllRead}
+                />
+              ) : null}
+              {onEmptyFolder ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  class="text-danger-text rounded-full pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                  aria-label={t('purge.emptyFolder')}
+                  title={t('purge.emptyFolder')}
+                  leadingIcon={<Glyph name="trash" size={18} />}
+                  onClick={onEmptyFolder}
+                />
+              ) : null}
+            </>
           ) : undefined
         }
         secondaryPanelResize={{
-          label: viewName || 'Conversaciones',
+          label: viewName || t('list.fallbackName'),
           storageKey: 'sytue.mail.panel-width',
         }}
         // En ajustes no hay lista: la página se lleva todo el ancho, también en el
@@ -3541,14 +4574,33 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
                 clearSelection();
                 atajoCursor.current = 0; // otra lista visible: j empieza por arriba, como en Fyne
               }}
-              onMasFiltro={filtroEnTope ? () => setPaginasFiltro(0) : null}
-              loading={inSearch ? searching : loadingList}
+              onMasFiltro={
+                filtroEnTope
+                  ? () => setPaginasFiltro(0)
+                  : masFallido && hayMas
+                    ? handleLoadMore
+                    : null
+              }
+              loading={inSearch ? searching : loadingList || esperandoCarpeta}
               // Si las CARPETAS no cargan, la lista también lo dice: en un teléfono el menú
               // lateral es un cajón cerrado y su aviso no se ve; la lista mostraba «No hay
               // correos en Correo», que es falso (medido el 2026-09-09 a 390 px).
               error={inSearch ? searchError : listError || boxesError}
               selectedThreadId={selectedThreadId}
               mailboxName={viewName}
+              noLeidos={noLeidosDeLaVista}
+              vista={inSearch ? `buscar:${query.trim()}` : `${viewKind}:${viewId ?? ''}`}
+              arribaVez={arribaVez}
+              sinConexion={offline}
+              ambito={puedeAcotar ? { carpeta: viewName, solo: soloCarpeta } : null}
+              onAmbito={(solo) => {
+                setSoloCarpeta(solo);
+                clearSelection();
+                atajoCursor.current = 0;
+              }}
+              masFallido={masFallido}
+              onMasSolo={pedirMasSolo}
+              importantes={importantes}
               onEmptyFolder={onEmptyFolder}
               onMarkAllRead={onMarkAllRead}
               // Las etiquetas son de Sytue: una carpeta externa no las lleva.
@@ -3557,7 +4609,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               searchMode={inSearch}
               hasMore={hayMas}
               loadingMore={cargandoMas}
-              onLoadMore={handleLoadMore}
+              onLoadMore={() => {
+                if (ambito) setPaginasFiltro(0);
+                handleLoadMore();
+              }}
               onQueryChange={setQuery}
               onSelect={handleSelectConversation}
               onCompose={openCompose}
@@ -3583,7 +4638,15 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               selected={selected}
               onToggleSelect={toggleSelect}
               onToggleSelectAll={toggleSelectAll}
-              onClearSelection={clearSelection}
+              onSelectOnly={seleccionarHilos}
+              onClearSelection={descarga ? cancelarDescarga : clearSelection}
+              onBatchStar={onBatchStar}
+              batchDestacadas={todasDestacadas}
+              batchDestinos={destinosDelLote}
+              onBatchMove={onBatchMove}
+              batchEstadoDeEtiqueta={estadoDeEtiquetaDelLote}
+              onBatchDownload={descargable ? () => void descargarSeleccion() : null}
+              batchDescarga={descarga}
               onBatchArchive={onBatchArchive}
               onBatchTrash={onBatchTrash}
               onBatchSpam={onBatchSpam}
@@ -3592,6 +4655,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               onBatchUnread={() => onBatchSetSeen(false)}
               onBatchLabel={onBatchLabel}
               pospuestos={pospuestos}
+              fijadas={conFijadas}
+              densidad={densidad}
+              busquedas={busquedas}
+              onBusquedas={guardarBusquedas}
+              nombresDeBusqueda={nombresDeBusqueda}
+              avisos={
+                enRecibidos ? (
+                  <AvisosDeRespuesta
+                    t={t}
+                    locale={locale}
+                    avisos={avisosDeRespuesta}
+                    recordatorios={recordatoriosALaVista}
+                    onAbrir={setSelectedThreadId}
+                    onQuitar={dejarDeSeguir}
+                    onQuitarRecordatorio={(hilo) => recordarHilo(hilo, null)}
+                  />
+                ) : null
+              }
             />
           )
         }
@@ -3608,6 +4689,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             onLecturaChange={cambiarLectura}
             confiados={confiados}
             onDejarDeConfiar={dejarDeConfiar}
+            densidad={densidad}
+            onDensidadChange={setDensidad}
+            dispositivo={{ marcarLeido, tamanoTexto, respuesta, copiaParaMi }}
+            onDispositivoChange={cambiarDispositivo}
+            importantes={importantes}
+            onQuitarImportante={(de) => setImportantes(importantes.filter((i) => i !== de))}
             onOpen={abrirAjuste}
           />
         ) : (
@@ -3652,6 +4739,22 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             onMute={onMute}
             confianza={confianza}
             propias={direccionesPropias}
+            onReenviarAdjunto={reenviarComoAdjunto}
+            onUsarComoNuevo={usarComoNuevo}
+            fijada={Boolean(selectedThreadId && fijadas.includes(selectedThreadId))}
+            onFijar={fijable ? fijar : null}
+            seguimiento={seguible}
+            recordatorio={recordatorioAbierto}
+            importante={importantes.includes((loUltimo?.from[0]?.email ?? '').trim().toLowerCase())}
+            onImportante={alternarRemitenteImportante}
+            onLimpiar={onLimpiar}
+            {...(offline || readOnly ? {} : { onCrearEtiqueta: crearEtiqueta })}
+            aTodos={respuesta === 'todos'}
+            tamanoTexto={tamanoTexto}
+            onTamanoTexto={setTamanoTexto}
+            sinLeerAlAbrir={sinLeerAlAbrir}
+            buscarVez={buscarVez}
+            bajas={bajas}
             navegacion={{
               anterior: vecinas.anterior ? () => moverCursor(false, false) : null,
               siguiente: vecinas.siguiente ? () => moverCursor(true, false) : null,
@@ -3661,13 +4764,17 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         )}
       </AppShell>
       {/* En escritorio (≥768px) Redactar es el «+» flotante habitual; en móvil (<768px)
-          vive en la barra inferior flotante estilo modernized junto a «No leídos» y buscar. */}
-      <BotonFlotante
-        label={t('nav.compose')}
-        title={`${t('nav.compose')} (C)`}
-        onClick={openCompose}
-        class="max-md:hidden"
-      />
+          vive en la barra inferior flotante estilo modernized junto a «No leídos» y buscar.
+          En Ajustes ninguno de los dos: no es la acción de la página, y el «+» tapaba su
+          última fila (la «C» sigue redactando). */}
+      {!enAjustes ? (
+        <BotonFlotante
+          label={t('nav.compose')}
+          title={`${t('nav.compose')} (C)`}
+          onClick={openCompose}
+          class="max-md:hidden"
+        />
+      ) : null}
       {!enAjustes &&
       !selectedConversation &&
       !mobileSearchOpen &&
@@ -3688,6 +4795,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       ) : null}
 
       <ComposeModal
+        key={vezRedactor}
         locale={locale}
         open={compose.open}
         ownerId={user.id}
@@ -3700,8 +4808,15 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         externalAccounts={cuentasDelRedactor}
         undoSeconds={undoSend ?? DEFAULT_UNDO_SEND}
         templates={templates}
-        onClose={() => setCompose({ open: false })}
-        onSaved={refreshList}
+        firmas={firmas}
+        aceptaFuera={aceptaFuera}
+        onMinimizar={setMinimizado}
+        cerrarRef={cerrarRedactor}
+        onClose={() => {
+          setMinimizado(false);
+          setCompose({ open: false });
+        }}
+        onSaved={trasGuardarBorrador}
         onUndoSend={handleUndoSend}
         onAnswered={handleAnswered}
         onEnviarYArchivar={
@@ -3719,6 +4834,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         open={filtersOpen}
         mailboxes={mailboxes}
         initial={filtersInitial}
+        onAplicada={() => {
+          refreshList();
+          refreshMailboxCounts();
+        }}
         onClose={() => {
           setFiltersOpen(false);
           setFiltersInitial(undefined);
@@ -3761,7 +4880,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       <LabelsModal
         locale={locale}
         open={labelsOpen}
-        onClose={() => setLabelsOpen(false)}
+        paraCrear={creandoEtiqueta}
+        onClose={() => {
+          setLabelsOpen(false);
+          setCreandoEtiqueta(false);
+        }}
         onChanged={() => setLabelsTry((n) => n + 1)}
       />
 
@@ -3796,6 +4919,46 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         locale={locale}
         open={scheduledOpen}
         onClose={() => setScheduledOpen(false)}
+        onCambio={contarProgramados}
+        onIrABorradores={() => {
+          setScheduledOpen(false);
+          const borradores = mailboxes.find((m) => m.role === 'drafts');
+          if (borradores) selectMailbox(borradores);
+        }}
+      />
+
+      <IrA t={t} open={irAOpen} destinos={destinosDeIrA} onClose={() => setIrAOpen(false)} />
+      <LimpiarRemitente
+        t={t}
+        direccion={limpiando}
+        entradaId={entradaId}
+        onArchivar={limpiarHacia(archiveBox)}
+        onTirar={limpiarHacia(trashBox)}
+        onClose={() => setLimpiando(null)}
+      />
+      <LoQueOcupa
+        t={t}
+        locale={locale}
+        open={ocupaOpen}
+        carpetas={mailboxes}
+        onAbrir={(m) => {
+          setOcupaOpen(false);
+          setAjustesOpen(false);
+          setSelectedThreadId(m.threadId);
+        }}
+        onTirar={
+          trashBox
+            ? (m, volver) =>
+                moverIds(
+                  [m.id],
+                  trashBox,
+                  new Map(m.mailboxId ? [[m.mailboxId, [m.id]]] : []),
+                  undefined,
+                  volver,
+                )
+            : null
+        }
+        onClose={() => setOcupaOpen(false)}
       />
 
       <FoldersModal
@@ -3812,8 +4975,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         value={signature}
         saving={savingSignature}
         onSave={persistSignature}
+        firmas={firmas}
+        onFirmas={setFirmas}
+        direcciones={fromOptions}
         onClose={() => setSignatureOpen(false)}
       />
+      <ConfirmDialog
+        open={preguntaFuera !== null}
+        onClose={() => preguntaFuera?.responder(false)}
+        onConfirm={() => preguntaFuera?.responder(true)}
+        title={t('compose.externalTitle')}
+        confirmLabel={t('compose.noSubjectSend')}
+      >
+        <p class="text-text text-sm leading-relaxed [overflow-wrap:anywhere]">
+          {t('compose.externalBody', {
+            domains: formatList(locale, preguntaFuera?.dominios ?? []),
+          })}
+        </p>
+      </ConfirmDialog>
 
       {/* Confirmación del borrado definitivo. Se pregunta SIEMPRE, también con un
           solo mensaje: no hay papelera detrás de la papelera y el «deshacer» de la
@@ -3865,66 +5044,5 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         </p>
       </Modal>
     </SytueShell>
-  );
-}
-
-/**
- * Editor de la firma de la cuenta (texto plano; se inserta al redactar). Guarda
- * en el SERVIDOR, así que el botón espera confirmación: el modal lo cierra quien
- * llama, y solo cuando la firma está de verdad guardada.
- */
-function SignatureModal({
-  t,
-  open,
-  value,
-  saving,
-  onSave,
-  onClose,
-}: {
-  t: T;
-  open: boolean;
-  value: string;
-  saving: boolean;
-  onSave: (v: string) => void;
-  onClose: () => void;
-}): JSX.Element | null {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => {
-    if (open) setDraft(value);
-  }, [open, value]);
-  if (!open) return null;
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t('signature.title')}
-      size="md"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" loading={saving} onClick={() => onSave(draft)}>
-            {t('common.save')}
-          </Button>
-        </>
-      }
-    >
-      <FieldGroup label={t('signature.title')} htmlFor="signature-body" help={t('signature.help')}>
-        <Textarea
-          id="signature-body"
-          rows={6}
-          value={draft}
-          // El servicio rechaza firmas de más de 8 KiB. 2000 caracteres son de
-          // sobra para una firma corporativa y NO llegan a 8 KiB ni en el peor
-          // caso UTF-8 (4 bytes/carácter), así que el rechazo del servidor queda
-          // fuera del alcance de lo que se puede teclear aquí: el maxlength
-          // nativo del navegador lo impide antes.
-          maxLength={2000}
-          placeholder={t('signature.placeholder')}
-          onInput={(e) => setDraft(e.currentTarget.value)}
-        />
-      </FieldGroup>
-    </Modal>
   );
 }

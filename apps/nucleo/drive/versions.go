@@ -4,11 +4,14 @@
 package drive
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -25,8 +28,8 @@ type privateVersion struct {
 
 // Versions combines retained legacy revisions with the authenticated ancestors
 // of the current file. Metadata-only edits do not manufacture content versions.
-// Device clocks order neither branches nor winners; divergent same-number
-// content is an explicit conflict, even when a legacy checksum was absent.
+// Two devices that uploaded "the next" version at once keep both (numbered); divergent
+// same-number content with no number left for it is an explicit conflict.
 func (r *Repository) Versions(parent context.Context, id, cursor string) ([]api.DriveVersion, string, error) {
 	ctx, done, err := r.start(parent)
 	if err != nil {
@@ -75,30 +78,33 @@ func (r *Repository) fileVersions(ctx context.Context, id string) ([]privateVers
 	if err != nil {
 		return nil, err
 	}
-	byNumber := map[int]privateVersion{}
+	byNumber := map[int][]privateVersion{}
+	shown := ""
 	for _, index := range indexes {
 		candidate, err := r.privateVersion(ctx, index)
 		if err != nil {
 			return nil, err
 		}
+		if index.Reference == current.Reference {
+			shown = candidate.sum
+		}
 		n := candidate.view.Version
 		if n < 1 || n > item.Version {
 			return nil, ErrSource
 		}
-		if prior, exists := byNumber[n]; exists {
-			if prior.sum != candidate.sum || prior.item.SizeBytes != candidate.item.SizeBytes || prior.item.ContentType != candidate.item.ContentType {
-				return nil, ErrConflict
-			}
-			if !candidate.view.CreatedAt.Before(prior.view.CreatedAt) {
-				continue
-			}
-		}
 		candidate.view.IsCurrent = n == item.Version
-		byNumber[n] = candidate
+		same := slices.IndexFunc(byNumber[n], func(prior privateVersion) bool {
+			return prior.sum == candidate.sum && prior.item.SizeBytes == candidate.item.SizeBytes && prior.item.ContentType == candidate.item.ContentType
+		})
+		if same < 0 {
+			byNumber[n] = append(byNumber[n], candidate)
+		} else if candidate.view.CreatedAt.Before(byNumber[n][same].view.CreatedAt) {
+			byNumber[n][same] = candidate
+		}
 	}
-	result := make([]privateVersion, 0, len(byNumber))
-	for _, candidate := range byNumber {
-		result = append(result, candidate)
+	result, err := numbered(byNumber, item.Version, shown)
+	if err != nil {
+		return nil, err
 	}
 	slices.SortFunc(result, func(a, b privateVersion) int {
 		if a.view.Version > b.view.Version {
@@ -109,6 +115,47 @@ func (r *Repository) fileVersions(ctx context.Context, id string) ([]privateVers
 		}
 		return 0
 	})
+	return result, nil
+}
+
+// numbered deja una entrada por número. Si dos dispositivos subieron a la vez la misma
+// «siguiente» versión, la más antigua se queda con el número y la otra toma uno de los que
+// la unión dejó libres (forks.go). Sin sitio para una que no esté en otro número, es un
+// conflicto. Gemelo de `numbered` en private-drive.ts.
+func numbered(all map[int][]privateVersion, current int, shown string) ([]privateVersion, error) {
+	result, extra := []privateVersion{}, []privateVersion{}
+	for _, n := range slices.Sorted(maps.Keys(all)) {
+		entries := all[n]
+		slices.SortFunc(entries, func(a, b privateVersion) int {
+			return cmp.Or(a.view.CreatedAt.Compare(b.view.CreatedAt), strings.Compare(a.index.Reference.EventID, b.index.Reference.EventID))
+		})
+		kept := 0
+		if n == current {
+			kept = max(0, slices.IndexFunc(entries, func(entry privateVersion) bool { return entry.sum == shown }))
+		}
+		for i, entry := range entries {
+			if i == kept {
+				result = append(result, entry)
+			} else {
+				extra = append(extra, entry)
+			}
+		}
+	}
+	free := 1
+	for _, entry := range extra {
+		for free < current && len(all[free]) > 0 {
+			free++
+		}
+		if free >= current {
+			if slices.ContainsFunc(result, func(other privateVersion) bool { return other.sum == entry.sum }) {
+				continue
+			}
+			return nil, ErrConflict
+		}
+		entry.view.Version, entry.view.IsCurrent = free, false
+		result = append(result, entry)
+		free++
+	}
 	return result, nil
 }
 

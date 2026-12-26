@@ -1,10 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test } from 'bun:test';
-import { createClient, Direction } from 'matrix-js-sdk';
+import { ConnectionError, createClient, Direction, MatrixError } from 'matrix-js-sdk';
 import { DeviceVerificationStatus } from 'matrix-js-sdk/lib/crypto-api';
-import { privateDeviceFetch, matrixLifetimeFetch } from './private-policy.js';
+import { privateDeviceFetch, matrixLifetimeFetch, matrixScheduler } from './private-policy.js';
 import { SuiteMatrix, type MatrixRecoveryUI, type MatrixSessionAdapter } from './client.js';
-import { validateBootstrap, matrixStorePrefix, type MatrixBootstrap } from './types.js';
+import {
+  MatrixSecurityError,
+  validateBootstrap,
+  matrixStorePrefix,
+  type MatrixBootstrap,
+} from './types.js';
 
 const approved = new DeviceVerificationStatus({ localVerified: true, crossSigningVerified: false });
 const unapproved = new DeviceVerificationStatus({
@@ -425,4 +430,16 @@ test('withheld notices reach the owner’s unverified devices, never carrying a 
     );
   await expect(fetcher(withheld, put(notices(own, '*')))).rejects.toThrow('matrix_identity');
   expect(sent).toHaveLength(1);
+});
+
+/* matrix-js-sdk 45.3 pasó a reintentar los errores de conexión y envuelve en
+   ConnectionError lo que lanza fetchFn: un rechazo de la política privada se
+   reintentaba medio minuto bloqueando la cola de la sala. VISTO EN ROJO con el
+   planificador por defecto de 45.4.0 (2000 ms en vez de -1). */
+test('el planificador del cliente no reintenta un rechazo de la política, y sí un límite de tasa', () => {
+  const planificador = matrixScheduler();
+  const rechazo = new ConnectionError('fetch failed', new MatrixSecurityError('unverified'));
+  expect(planificador.retryAlgorithm(null, 1, rechazo as unknown as MatrixError)).toBe(-1);
+  const limite = new MatrixError({ errcode: 'M_LIMIT_EXCEEDED', retry_after_ms: 1234 }, 429);
+  expect(planificador.retryAlgorithm(null, 1, limite)).toBeGreaterThan(0);
 });

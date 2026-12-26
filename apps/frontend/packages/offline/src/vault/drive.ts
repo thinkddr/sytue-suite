@@ -23,6 +23,10 @@ import {
   type StorageFileSink,
   type StorageRepository,
 } from '../matrix/index.js';
+import {
+  fitDriveName as fitPrivateDriveName,
+  freeDriveName as freePrivateDriveName,
+} from '../matrix/private-drive-codec.js';
 import { fusionEnCurso } from './failure-code.js';
 import { PqVault, PqVaultError, type PqVaultOpenOptions } from './pq-vault.js';
 
@@ -70,7 +74,11 @@ interface Entry {
 
 export interface PrivateDriveVaultHost {
   prepare: (vault: PqVault, signal: AbortSignal) => Promise<void>;
-  activate: (vault: PqVault) => void;
+  /**
+   * Reanuda lo que hay en el diario. Devuelve esa reanudación (sin lanzar: lo que quede
+   * lo dice la sesión), o nada si ya estaba lanzada o la bóveda no está lista.
+   */
+  activate: (vault: PqVault) => Promise<void> | undefined;
   close: (vault: PqVault) => Promise<void>;
 }
 
@@ -135,7 +143,9 @@ export function createPrivateDriveGate(options: {
         storage.scope.product !== 'drive'
       )
         throw new MatrixSecurityError('identity');
-      const repository = new PrivateDriveRepository(storage);
+      const repository = new PrivateDriveRepository(storage, () =>
+        value.events.dispatchEvent(new Event('displaced')),
+      );
       const value: PrivateDriveSession = {
         client: vault,
         vault,
@@ -216,10 +226,10 @@ export function createPrivateDriveGate(options: {
     },
     activate: (vault) => {
       const entry = entries.get(vault);
-      if (!entry?.ready || entry.started) return;
+      if (!entry?.ready || entry.started) return undefined;
       entry.started = true;
       // Replays run after the verified presenter can mount; closing drains them.
-      void current(vault)
+      return current(vault)
         .resume()
         .catch(() => {});
     },
@@ -233,10 +243,13 @@ export function createPrivateDriveGate(options: {
   return { host, current };
 }
 
+/** Cada cuánto pasa lo descifrado a un `Blob`, que el navegador puede tener en el disco. */
+const blobPartBytes = 8 << 20;
 /**
- * Junta en memoria un fichero de Drive descifrado, con el tamaño que dice su fila:
- * los bytes solo salen tras el compromiso autenticado completo y se borran al
- * terminar, salga bien o mal. `run` hace la descarga con el sumidero que recibe.
+ * Junta un fichero de Drive descifrado, con el tamaño que dice su fila: solo sale tras el
+ * compromiso autenticado completo, y lo que quedó en memoria se borra al terminar, salga
+ * bien o mal. `run` hace la descarga con el sumidero que recibe. Va pasando a trozos de
+ * `Blob`: con todo en memoria, un vídeo grande no se podía descargar desde la web.
  */
 export async function collectPrivateDriveFile(options: {
   size: unknown;
@@ -244,16 +257,23 @@ export async function collectPrivateDriveFile(options: {
   type: string;
   run: (sink: StorageFileSink) => Promise<unknown>;
   check?: (() => void) | undefined;
+  progress?: ((bytes: number) => void) | undefined;
 }): Promise<Blob> {
   const { size, maximum } = options;
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > maximum)
     throw new MatrixSecurityError('unsupported');
   const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const parts: Blob[] = [];
   let bytes = 0,
+    held = 0,
     committed = false;
   const clear = () => {
     for (const chunk of chunks) chunk.fill(0);
-    chunks.length = 0;
+    chunks.length = held = 0;
+  };
+  const flush = () => {
+    if (chunks.length) parts.push(new Blob(chunks));
+    clear();
   };
   try {
     const sink: StorageFileSink = {
@@ -262,6 +282,9 @@ export async function collectPrivateDriveFile(options: {
         if (bytes + chunk.byteLength > size) throw new MatrixSecurityError('unsupported');
         bytes += chunk.byteLength;
         chunks.push(chunk.slice());
+        held += chunk.byteLength;
+        if (held >= blobPartBytes) flush();
+        options.progress?.(bytes);
         return Promise.resolve();
       },
       commit: () => {
@@ -271,13 +294,15 @@ export async function collectPrivateDriveFile(options: {
       },
       abort: () => {
         clear();
+        parts.length = 0;
         return Promise.resolve();
       },
     };
     await options.run(sink);
     options.check?.();
     if (!committed) throw new MatrixSecurityError('reference');
-    return new Blob(chunks, { type: options.type });
+    flush();
+    return new Blob(parts, { type: options.type });
   } finally {
     clear();
   }
@@ -306,10 +331,30 @@ export function consumerPrivateDriveFailure(error: unknown): ConsumerPrivateDriv
   return 'failed';
 }
 
+/**
+ * El diario de Drive de este dispositivo, visto desde una app que consume el Drive: lo
+ * que la última reanudación dejó sin subir y por qué (`pendientes`, `uploadFailed`),
+ * el evento `change` de cada reanudación y cómo volver a reanudarlo. Es la misma sesión
+ * de la puerta de Drive, así que los valores están siempre al día.
+ */
+export type DiarioDeDrive = Pick<
+  PrivateDriveSession,
+  'pendientes' | 'uploadFailed' | 'events' | 'resume'
+>;
+
 /** El Drive de la bóveda abierto por una app consumidora. `close` lo suelta todo. */
 export interface ConsumerPrivateDrive {
   readonly repository: PrivateDriveRepository;
   readonly signal: AbortSignal;
+  /**
+   * Abrir el Drive reanuda lo que otra app (o Drive) dejó en el diario del dispositivo.
+   * Antes lo hacía en silencio: Photos y la ofimática no decían nada de lo que seguía
+   * sin subir, y solo Drive lo enseñaba. Ahora la app lo lee aquí y lo dice con la
+   * misma franja que Drive (`FranjaDelDiario` de `@sytue/shell/vault`).
+   */
+  readonly diario: DiarioDeDrive;
+  /** Termina cuando acaba la reanudación que se lanzó al abrir, salga como salga. */
+  readonly reanudado: Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -366,9 +411,11 @@ export async function openConsumerPrivateDrive(
     if (options.signal) signals.push(options.signal);
     const signal = signals.length === 1 ? life.signal : AbortSignal.any(signals);
     await gate.host.prepare(vault, signal);
-    // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda.
-    gate.host.activate(vault);
-    return { repository: gate.current(vault).repository, signal, close };
+    // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda, y lo
+    // que no termine queda en `diario` para que la app lo diga.
+    const reanudado = gate.host.activate(vault) ?? Promise.resolve();
+    const sesion = gate.current(vault);
+    return { repository: sesion.repository, signal, diario: sesion, reanudado, close };
   } catch (error) {
     await close().catch(() => {});
     throw error;
@@ -465,6 +512,8 @@ export class SharedConsumerPrivateDrive {
         await this.evict(entry);
         entry = undefined;
       }
+      // Ya estaba abierta por una acción anterior: su reanudación del diario ya pasó.
+      const reutilizada = !!entry?.drive;
       if (!entry) {
         const created: SharedConsumerEntry = {
           key,
@@ -522,6 +571,12 @@ export class SharedConsumerPrivateDrive {
       return {
         repository: shared.repository,
         signal: AbortSignal.any(signals),
+        diario: shared.diario,
+        // Quien abre el Drive cuenta con que lo que quedó en el diario se reanude (y va
+        // delante de lo suyo en la cola de escrituras). Con la bóveda ya abierta no hay
+        // apertura que lo haga: sin esto, lo que chocó con una fusión no volvía a
+        // intentarse hasta recargar la página.
+        reanudado: reutilizada ? shared.diario.resume().catch(() => {}) : shared.reanudado,
         close: () => {
           lease.abort();
           return Promise.resolve();
@@ -577,16 +632,7 @@ export function closeSharedConsumerPrivateDrives(): Promise<void> {
   return sharedConsumerPrivateDrives.closeAll();
 }
 
-/** `name`, o «name (2).ext» y siguientes si ya está cogido (como `nombreLibre` en Go). */
-export function freePrivateDriveName(name: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(name)) return name;
-  const dot = name.lastIndexOf('.');
-  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-  for (let n = 2; ; n++) {
-    const candidate = `${base} (${n})${ext}`;
-    if (!taken.has(candidate)) return candidate;
-  }
-}
+export { fitPrivateDriveName, freePrivateDriveName };
 
 /** Lo que los ayudantes de carpetas usan del repositorio. */
 export type PrivateDriveFolders = Pick<
@@ -630,4 +676,40 @@ export async function privateDriveRootFolder(
   if (found) return field(found, 'id');
   if (!create) return null;
   return field(await repository.createFolder(root, name, signal), 'id');
+}
+
+/**
+ * La carpeta de los adjuntos que otra app guarda en el Drive de la bóveda (Mail, Rooms): la
+ * misma que con el Drive del servidor, fija y sin traducir, para que la misma persona no
+ * acabe con una carpeta por idioma.
+ */
+export const CARPETA_ADJUNTOS = 'Attachments';
+
+/**
+ * Guarda un adjunto en `CARPETA_ADJUNTOS` (creándola si falta), sin pisar nada: con el
+ * mismo nombre que otro, «factura (2).pdf». Devuelve el nombre con que quedó, que hay que
+ * decir: es el que la persona va a buscar.
+ */
+export async function guardarAdjuntoPrivado(
+  repository: PrivateDriveFolders & Pick<PrivateDriveRepository, 'upload'>,
+  datos: Blob,
+  nombre: string,
+  tipo: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const carpeta = await privateDriveRootFolder(repository, CARPETA_ADJUNTOS, true, signal);
+  if (!carpeta) throw new Error('attachments_folder');
+  const { folders, files } = await privateDriveFolderEntries(repository, carpeta, signal);
+  const libre = freePrivateDriveName(
+    nombre.trim() || 'adjunto',
+    new Set([...folders, ...files].map((f) => field(f, 'name'))),
+  );
+  const fila = await repository.upload(
+    carpeta,
+    libre,
+    tipo || datos.type || 'application/octet-stream',
+    datos,
+    signal,
+  );
+  return field(fila, 'name') || libre;
 }

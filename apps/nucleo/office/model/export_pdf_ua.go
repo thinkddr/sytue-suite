@@ -36,7 +36,9 @@ func ExportPDFAccesible(kind Kind, title, idioma string, s *State) ([]byte, Info
 		}
 		uaBloques(d, documentBlocksPDF(s), &inf)
 	case KindSpreadsheet:
-		uaHoja(d, title, s)
+		if err := uaHoja(d, title, s); err != nil {
+			return nil, inf, err
+		}
 	case KindPresentation:
 		uaDiapositivas(d, title, s, &inf)
 	default:
@@ -95,7 +97,13 @@ func uaPartes(p xpara, inf *InformePDF) []pdfdoc.Bloque {
 			rol, tam = "H"+n, tamEncabezado[lvl]
 		}
 	}
-	base := pdfdoc.Parrafo{Rol: rol, Tam: tam, Alinear: uaAlineacion(p.align), Cita: p.style == "Quote", Despues: 4}
+	switch p.style {
+	case "Title":
+		tam = 24
+	case "Subtitle":
+		tam = 14
+	}
+	base := pdfdoc.Parrafo{Marca: p.rotulo(), Rol: rol, Tam: tam, Alinear: uaAlineacion(p.align), Cita: p.style == "Quote", Despues: 4}
 	if rol == "" {
 		base.Despues = 6
 	}
@@ -126,7 +134,7 @@ func uaPartes(p xpara, inf *InformePDF) []pdfdoc.Bloque {
 			frs = append(frs, pdfdoc.Fragmento{Texto: "\n"})
 		case r.text != "":
 			frs = append(frs, pdfdoc.Fragmento{
-				Texto: r.text, Negrita: r.b || rol != "", Cursiva: r.i || p.style == "Quote", Subrayado: r.u, Tachado: r.strike,
+				Texto: r.text, Negrita: r.b || rol != "" || p.style == "Title", Cursiva: r.i || p.style == "Quote", Subrayado: r.u, Tachado: r.strike,
 				Color: r.color, Enlace: r.link, Idioma: r.lang,
 			})
 		}
@@ -189,7 +197,7 @@ func uaTabla(_ *pdfdoc.Doc, t *xtable, inf *InformePDF) pdfdoc.Tabla {
 				if p.list != "" { // ponytail: una lista dentro de una celda sale con su viñeta en el texto, sin L/LI
 					marca := "• "
 					if p.list == "number" {
-						marca = "- "
+						marca = cmpOr(p.rotulo(), "-") + " "
 					}
 					p.runs = append([]xrun{{text: strings.Repeat("  ", p.level) + marca}}, p.runs...)
 					p.list = ""
@@ -202,11 +210,15 @@ func uaTabla(_ *pdfdoc.Doc, t *xtable, inf *InformePDF) pdfdoc.Tabla {
 	return out
 }
 
-func uaHoja(d *pdfdoc.Doc, title string, s *State) {
+func uaHoja(d *pdfdoc.Doc, title string, s *State) error {
+	rejillas, err := sheetGrids(sheetModelOrEmpty(s))
+	if err != nil {
+		return err
+	}
 	if title != "" {
 		d.Parrafo(pdfdoc.Parrafo{Rol: "H1", Fragmentos: []pdfdoc.Fragmento{{Texto: title, Negrita: true}}, Tam: 20, Despues: 8})
 	}
-	for _, g := range sheetGrids(sheetModelOrEmpty(s)) {
+	for _, g := range rejillas {
 		d.Parrafo(pdfdoc.Parrafo{Rol: "H2", Fragmentos: []pdfdoc.Fragmento{{Texto: g.name, Negrita: true}}, Tam: 14, Despues: 4})
 		cols := 0
 		for _, row := range g.rows {
@@ -228,6 +240,7 @@ func uaHoja(d *pdfdoc.Doc, title string, s *State) {
 		}
 		d.Tabla(pdfdoc.Tabla{Filas: filas})
 	}
+	return nil
 }
 
 func uaDiapositivas(d *pdfdoc.Doc, title string, s *State, inf *InformePDF) {

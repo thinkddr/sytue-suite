@@ -514,3 +514,46 @@ func iguales(a, b image.Image) bool {
 	}
 	return true
 }
+
+// TestLibreNoAmontonaLasNotasQueCompartenPosicion: tres notas que nunca se colocaron
+// —(0, 0), como las que vienen de columnas; la tercera con una posición negativa, que se
+// acota a cero— se pintan en cascada, PasoCascada a la derecha y abajo, en el orden de
+// las notas. Lo guardado no cambia (ninguna escritura), y Alt+→ sobre la segunda parte
+// de donde se ve y no de lo guardado.
+//
+// VISTO EN ROJO (2026-12-21): sin posicionesLibres las tres caían en el mismo punto y
+// solo se veía la de arriba; Alt+→ mandaba la segunda a (24, 0), debajo de la primera.
+func TestLibreNoAmontonaLasNotasQueCompartenPosicion(t *testing.T) {
+	p, falso := pantallaConServicio(t, nil,
+		api.Note{ID: "a", NotebookID: "c1"},
+		api.Note{ID: "b", NotebookID: "c1", Position: 1},
+		api.Note{ID: "c", NotebookID: "c1", X: -10, Y: -5, Position: 2})
+	p.activo.Vista = Libre
+	w := test.NewWindow(p.Objeto())
+	defer w.Close()
+	p.win = w
+	w.Resize(fyne.NewSize(1280, 800))
+	p.Repintar()
+	donde := map[string]fyne.Position{}
+	recorrerInterno(w.Canvas().Content(), func(o fyne.CanvasObject) {
+		if tj, ok := o.(*Tarjeta); ok {
+			donde[tj.nota.ID] = tj.Position()
+		}
+	})
+	for i, id := range []string{"a", "b", "c"} {
+		quiere := float32(MargenLienzo + i*PasoCascada)
+		if got, ok := donde[id]; !ok || got.X != quiere || got.Y != quiere {
+			t.Errorf("la nota %s se pinta en %v (está: %v); debería ir en (%v, %v)", id, got, ok, quiere, quiere)
+		}
+	}
+	if r := falso.rutas(); len(r) != 0 {
+		t.Errorf("pintar en cascada no debe escribir nada: %v", r)
+	}
+	p.lienzo.Seleccionada = "b"
+	p.moverConTeclado(fyne.KeyRight)
+	esperarRuta(t, falso, "POST /notes/b/move")
+	c := falso.ultima(t, "POST /notes/b/move")
+	if c["x"] != float64(PasoCascada+PasoTeclado) || c["y"] != float64(PasoCascada) {
+		t.Errorf("Alt+→ sobre la nota en cascada manda %v", c)
+	}
+}

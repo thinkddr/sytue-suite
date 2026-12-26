@@ -10,10 +10,11 @@
  * que es parte de un hilo y lleva a él, para que no se lea como un mensaje suelto.
  */
 import type { JSX } from 'preact';
-import { Avatar, Icon } from '@sytue/ui';
+import { Avatar, Icon, cx } from '@sytue/ui';
 import { formatTimeAgo, type Locale } from '@sytue/i18n';
 import type { ChatMessage } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
+import { DIANA_DE_ENLACE, DIANA_DE_LA_TIRA } from '../lib/dianas.js';
 import { esDifundida } from '../lib/hilos.js';
 import { ThreadsGlyph } from './glyphs.js';
 
@@ -38,11 +39,14 @@ export function IndicadorHilo({
     <button
       type="button"
       onClick={() => onOpen?.(m)}
-      class="rounded-control text-primary-text hover:bg-selected sytue-focus-ring inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-medium transition-colors duration-150"
+      class={cx(
+        'rounded-control text-primary-text hover:bg-selected sytue-focus-ring inline-flex max-w-full items-center gap-1 px-1.5 py-0.5 text-xs font-medium transition-colors duration-150',
+        DIANA_DE_LA_TIRA,
+      )}
     >
       {gente.length > 0 ? (
         // Solapados como en Slack; el aro del color de la superficie los separa.
-        <span class="flex -space-x-1.5" aria-hidden="true" data-avatares-hilo="">
+        <span class="flex shrink-0 -space-x-1.5" aria-hidden="true" data-avatares-hilo="">
           {gente.map((p) => (
             <Avatar
               key={p.id}
@@ -56,9 +60,9 @@ export function IndicadorHilo({
       ) : (
         <Icon name="chevronRight" size={12} />
       )}
-      <span>{t('thread.replyCountInThread', { count })}</span>
+      <span class="shrink-0">{t('thread.replyCountInThread', { count })}</span>
       {m.lastReplyAt ? (
-        <span class="text-text-muted font-normal">
+        <span class="text-text-muted truncate font-normal">
           {t('thread.lastReply', { when: formatTimeAgo(locale, m.lastReplyAt, now) })}
         </span>
       ) : null}
@@ -86,7 +90,10 @@ export function RespondioEnHilo({
           <button
             type="button"
             onClick={() => onOpen(m)}
-            class="text-primary-text sytue-focus-ring rounded-sm font-medium underline-offset-2 hover:underline"
+            class={cx(
+              'text-primary-text sytue-focus-ring rounded-sm font-medium underline-offset-2 hover:underline',
+              DIANA_DE_ENLACE,
+            )}
           >
             {t('thread.viewThread')}
           </button>

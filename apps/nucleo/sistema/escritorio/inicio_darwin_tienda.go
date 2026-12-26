@@ -33,6 +33,8 @@ static char *sytuePonerArranque(int si) {
 }
 
 static int sytueAlEntrar;
+// Go no enlaza una variable `static` leída con `C.`: se pide con una función.
+static int sytueVinoDeAlEntrar(void) { return sytueAlEntrar; }
 
 // Al arrancarla por esto el sistema no pasa argumentos: lo dice el suceso de apertura, que
 // solo está mientras se atiende. Por eso se apunta antes de que exista la aplicación.
@@ -55,7 +57,7 @@ import "errors"
 
 func init() { C.sytueMirarApertura() }
 
-func arrancadaAlEntrar() bool { return C.sytueAlEntrar != 0 }
+func arrancadaAlEntrar() bool { return C.sytueVinoDeAlEntrar() != 0 }
 
 // Sin paquete (`go run`, pruebas) no se pregunta: apuntaría entre los ítems de inicio de quien
 // las corre lo que no es una app.

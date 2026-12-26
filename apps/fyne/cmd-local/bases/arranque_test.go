@@ -6,9 +6,10 @@
 package main
 
 import (
-	"errors"
 	"testing"
 	"time"
+
+	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/local/prueba"
 	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
@@ -64,7 +65,11 @@ func basesDeAntes(t *testing.T, dir, sujeto string) {
 // pasado las bases a la base SQLite: tablas: todavía no hay base SQLite de Bases en esta
 // carpeta».
 func TestAbreLasBasesDeAntes(t *testing.T) {
-	var dir string
+	var (
+		dir      string
+		w        fyne.Window
+		migrando fyne.CanvasObject
+	)
 	prueba.Arrancar(t, "bases", func() {
 		e, err := espacio.Abrir("")
 		if err != nil {
@@ -73,8 +78,22 @@ func TestAbreLasBasesDeAntes(t *testing.T) {
 		dir = e.Rutas.Producto("bases")
 		basesDeAntes(t, dir, e.ID)
 		main()
+		for _, v := range fyne.CurrentApp().Driver().AllWindows() {
+			if v.Content() != nil {
+				w, migrando = v, v.Content()
+			}
+		}
 	})
-	inf := esperarMigracion(t, dir)
+	esperarMontada(t, w, migrando)
+	x, err := tablas.AbrirLectura(t.Context(), dir, "lector")
+	if err != nil {
+		t.Fatal("la app no ha pasado las bases a la base SQLite:", err)
+	}
+	defer x.Close()
+	inf, ok, err := x.Migracion(t.Context())
+	if err != nil || !ok {
+		t.Fatalf("la base SQLite no tiene la marca de la migración: %v, %v", ok, err)
+	}
 	if inf.Origen != "registros" || inf.Filas["base"] != 1 || inf.Filas["record"] != 1 {
 		t.Fatalf("la marca de la migración: %+v", inf)
 	}
@@ -83,31 +102,19 @@ func TestAbreLasBasesDeAntes(t *testing.T) {
 	}
 }
 
-// esperarMigracion espera a que la app deje la marca de la migración en la base SQLite.
-// La migración corre detrás de la pantalla de «Poniendo al día tus bases»: con -race y
-// el CI cargado puede tardar más que prueba.Espera, así que se mira hasta un tope.
-// VISTO EN ROJO (2026-12-21, CI móvil con -race y -p=2): una sola mirada tras
-// prueba.Espera daba «todavía no hay base SQLite de Bases en esta carpeta».
-func esperarMigracion(t *testing.T, dir string) tablas.Informe {
+// esperarMontada espera a que la app cambie la pantalla de «Poniendo al día tus bases» por la
+// que toque. La migración corre detrás, y con -race y el CI cargado tarda más que
+// prueba.Espera. Se mira la pantalla y no la marca del disco: la marca llega antes de que la
+// app acabe de abrirse, y la prueba terminaba con ella a medias.
+// VISTO EN ROJO (2026-12-26, CI con -race): carrera entre api.New y el final de la prueba.
+func esperarMontada(t *testing.T, w fyne.Window, migrando fyne.CanvasObject) {
 	t.Helper()
-	var ultimo error
-	for fin := time.Now().Add(time.Minute); time.Now().Before(fin); time.Sleep(100 * time.Millisecond) {
-		x, err := tablas.AbrirLectura(t.Context(), dir, "lector")
-		if err != nil {
-			ultimo = err
-			continue
-		}
-		inf, ok, err := x.Migracion(t.Context())
-		x.Close()
-		switch {
-		case err != nil:
-			ultimo = err
-		case !ok:
-			ultimo = errors.New("la base SQLite aún no tiene la marca de la migración")
-		default:
-			return inf
+	for fin := time.Now().Add(time.Minute); time.Now().Before(fin); time.Sleep(50 * time.Millisecond) {
+		montada := false
+		fyne.DoAndWait(func() { montada = w.Content() != migrando })
+		if montada {
+			return
 		}
 	}
-	t.Fatal("la app no ha pasado las bases a la base SQLite:", ultimo)
-	return tablas.Informe{}
+	t.Fatal("la app sigue en la pantalla de la migración")
 }

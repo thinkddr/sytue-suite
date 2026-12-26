@@ -11,7 +11,7 @@ jobs:
       matrix:
         include:
           - {os: macos-26, app: cmd-local/notes, tags: "goolm,edicionlocal"}
-          - {os: macos-15, app: cmd-local/calcus, tags: "goolm,edicionlocal"}
+          - {os: macos-15, app: cmd-local/notes, tags: "goolm,edicionlocal"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -66,13 +66,12 @@ jobs:
             echo "--- log"; grep -E 'GLFW .*(zoom|SetSize|didResize)' app.log | tail -n 40
             echo "--- saved"; grep -rhoE '"ventana_[a-z]+":"[^}]*}"' "$HOME/Library/Preferences/fyne" 2>/dev/null || true
           }
-          for modo in "1024 768" "1920 1080"; do
+          for modo in "1344 756" "1600 900" "1920 1080"; do
             echo "########## $modo"
             "$RUNNER_TEMP/clic" modo $modo
             rm -rf "$HOME/Library/Preferences/fyne"
-            vez "first start, left maximized" 1
-            vez "reopened after maximized" 3
-            vez "reopened again" 2
+            vez "first start" 3
+            vez "reopened" 2
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()

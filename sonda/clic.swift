@@ -8,7 +8,9 @@ if args[1] == "modo" {   // modo W H: change the display mode of the runner
     let o = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
     let ms = CGDisplayCopyAllDisplayModes(d, o) as! [CGDisplayMode]
     print("modes", Set(ms.map { "\($0.width)x\($0.height)" }).sorted())
-    if let m = ms.first(where: { $0.width == Int(args[2])! && $0.height == Int(args[3])! }) { print("set", CGDisplaySetDisplayMode(d, m, nil).rawValue) }
+    if let m = ms.first(where: { $0.width == Int(args[2])! && $0.height == Int(args[3])! }) { var c: CGDisplayConfigRef?
+        CGBeginDisplayConfiguration(&c); CGConfigureDisplayWithDisplayMode(c, d, m, nil)
+        print("set", CGCompleteDisplayConfiguration(c, .forSession).rawValue) }
     sleep(2); print("now", NSScreen.main!.frame); exit(0)
 }
 let pid = pid_t(args[1])!

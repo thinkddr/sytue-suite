@@ -44,11 +44,6 @@ const (
 	anchoAsa = 120
 	// ladoMinimo: por debajo, lo guardado no es de una ventana de verdad.
 	ladoMinimo = 80
-	// casiEntera: la ventana que ocupa esta parte del ancho y del alto del monitor ya no se
-	// distingue de una maximizada.
-	casiEntera = 0.95
-	// restaurada es la parte del monitor que ocupa esa ventana al dejar de estarlo.
-	restaurada = 0.8
 )
 
 // colocar dice dónde se abre una ventana que se quedó en `guardada`, con los monitores de
@@ -65,26 +60,7 @@ func colocar(guardada Marco, monitores []Rect) (Marco, bool) {
 		m.Situada = false // sin saber dónde hay sitio, la pone el sistema
 		return m, true
 	}
-	mejor, tiene := suMonitor(m, monitores)
-	ancho, alto := mejor.unidades()
-	cabe := m.Ancho <= ancho && m.Alto <= alto
-	m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
-	if !m.Situada || (cabe && tiene > 0 && seCoge(guardada, monitores)) {
-		return m, true
-	}
-	if tiene == 0 {
-		return mejor.centrar(m), true
-	}
-	an, al, tit := mejor.pixeles(m.Ancho), mejor.pixeles(m.Alto), mejor.pixeles(altoTitulo)
-	m.X = min(max(m.X, mejor.X), mejor.X+mejor.Ancho-an)
-	m.Y = min(max(m.Y, mejor.Y+tit), mejor.Y+mejor.Alto-al)
-	return m, true
-}
-
-// suMonitor es el monitor que más ventana tiene, y cuánta; si ninguno tiene nada o no se
-// sabe dónde está la ventana, el principal y cero.
-func suMonitor(m Marco, monitores []Rect) (mejor Rect, tiene int) {
-	mejor = monitores[0]
+	mejor, tiene := monitores[0], 0
 	if m.Situada {
 		for _, r := range monitores {
 			if s := r.comun(m); s > tiene {
@@ -92,48 +68,21 @@ func suMonitor(m Marco, monitores []Rect) (mejor Rect, tiene int) {
 			}
 		}
 	}
-	return mejor, tiene
-}
-
-// conVuelta le da a la ventana un tamaño al que volver al dejar de estar maximizada. La que
-// ocupa casi todo el monitor se abre maximizada, que se ve igual, y restaurada mide menos.
-//
-// Sin esto, en un portátil donde 1280×800 no cabe, macOS recorta la ventana a la pantalla y
-// la da por maximizada: el doble clic en la barra de título la encogía 20 puntos, el
-// siguiente se los devolvía, y ese tamaño se quedaba guardado para siempre.
-func conVuelta(m Marco, monitores []Rect) Marco {
-	if len(monitores) == 0 {
-		return m
+	ancho, alto := mejor.unidades()
+	cabe := m.Ancho <= ancho && m.Alto <= alto
+	m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
+	if !m.Situada || (cabe && tiene > 0 && seCoge(guardada, monitores)) {
+		return m, true
 	}
-	r, _ := suMonitor(m, monitores)
-	ancho, alto := r.unidades()
-	if m.Ancho < ancho*casiEntera || m.Alto < alto*casiEntera {
-		return m
+	an, al, tit := mejor.pixeles(m.Ancho), mejor.pixeles(m.Alto), mejor.pixeles(altoTitulo)
+	if tiene > 0 {
+		m.X = min(max(m.X, mejor.X), mejor.X+mejor.Ancho-an)
+		m.Y = min(max(m.Y, mejor.Y+tit), mejor.Y+mejor.Alto-al)
+	} else {
+		m.X = mejor.X + (mejor.Ancho-an)/2
+		m.Y = mejor.Y + tit + (mejor.Alto-tit-al)/2
 	}
-	m.Ancho, m.Alto, m.Maximizada = ancho*restaurada, alto*restaurada, true
-	if m.Situada {
-		m = r.centrar(m)
-	}
-	return m
-}
-
-// deFabrica es cómo se abre una ventana de tamaño `t` que nadie ha movido: recortada al
-// monitor principal si no cabe.
-func deFabrica(t fyne.Size, monitores []Rect) Marco {
-	m := Marco{Ancho: t.Width, Alto: t.Height}
-	if len(monitores) > 0 {
-		ancho, alto := monitores[0].unidades()
-		m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
-	}
-	return conVuelta(m, monitores)
-}
-
-// centrar pone la ventana en medio del monitor, contando su título.
-func (r Rect) centrar(m Marco) Marco {
-	tit := r.pixeles(altoTitulo)
-	m.X = r.X + (r.Ancho-r.pixeles(m.Ancho))/2
-	m.Y = r.Y + tit + (r.Alto-tit-r.pixeles(m.Alto))/2
-	return m
+	return m, true
 }
 
 // unidades es la ventana más grande que cabe, con su título.
@@ -188,16 +137,15 @@ var recordadas = map[fyne.Window]*recordada{}
 // `porDefecto`. Va en el sitio de `w.Resize`, antes de enseñarla. Se guarda al perder el
 // foco y al cerrarla. En el móvil no hay ventana que mover y solo pone el tamaño.
 func Recordar(w fyne.Window, clave string, porDefecto fyne.Size) {
+	r := &recordada{clave: clave, ultima: Marco{Ancho: porDefecto.Width, Alto: porDefecto.Height}}
 	if a := fyne.CurrentApp(); a == nil || a.Driver().Device().IsMobile() {
 		w.Resize(porDefecto)
 		return
 	}
-	pantallas := monitores(w)
-	r := &recordada{clave: clave, ultima: deFabrica(porDefecto, pantallas)}
 	recordadas[w] = r
 	_ = json.Unmarshal([]byte(fyne.CurrentApp().Preferences().String(preferencia(clave))), &r.escrita)
-	if m, ok := colocar(r.escrita, pantallas); ok {
-		r.ultima, r.repuesta = conVuelta(m, pantallas), true
+	if m, ok := colocar(r.escrita, monitores(w)); ok {
+		r.ultima, r.repuesta = m, true
 	}
 	w.Resize(fyne.NewSize(r.ultima.Ancho, r.ultima.Alto))
 	if d, ok := w.(desktop.Window); ok && r.ultima.Situada {
@@ -215,8 +163,7 @@ func PorDefecto(w fyne.Window, t fyne.Size) {
 		return
 	}
 	if r != nil {
-		r.ultima = deFabrica(t, monitores(w))
-		t = fyne.NewSize(r.ultima.Ancho, r.ultima.Alto)
+		r.ultima.Ancho, r.ultima.Alto = t.Width, t.Height
 	}
 	w.Resize(t)
 }

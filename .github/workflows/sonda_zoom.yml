@@ -1,0 +1,66 @@
+name: Sonda zoom (temporal)
+on:
+  push:
+    branches: [claude/focused-bohr-r9tj13]
+permissions:
+  contents: read
+jobs:
+  sonda:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-26, app: cmd-local/notes, tags: "goolm,edicionlocal"}
+          - {os: macos-26, app: cmd-local/calcus, tags: "goolm,edicionlocal"}
+          - {os: macos-26, app: cmd/notes, tags: goolm}
+          - {os: macos-15, app: cmd/drive, tags: goolm}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Build against a GLFW that accepts the software renderer and logs resizes
+        working-directory: apps/fyne
+        env:
+          GOPRIVATE: github.com/thinkddr/*
+          APP: ${{ matrix.app }}
+          TAGS: ${{ matrix.tags }}
+        run: |
+          go mod download github.com/go-gl/glfw/v3.4/glfw
+          cp -R "$(go list -m -f '{{.Dir}}' github.com/go-gl/glfw/v3.4/glfw)" "$RUNNER_TEMP/glfw"
+          chmod -R u+w "$RUNNER_TEMP/glfw"
+          cd "$RUNNER_TEMP/glfw/glfw/src"
+          sed -i '' 's/ADD_ATTRIB(NSOpenGLPFAAccelerated);//' nsgl_context.m
+          python3 - <<'PY'
+          s = open('cocoa_window.m').read()
+          def tras(firma, log):
+              global s
+              i = s.index(firma); j = s.index('{', i) + 1
+              s = s[:j] + '\n    ' + log + '\n' + s[j:]
+          tras('void _glfwSetWindowSizeCocoa(', 'fprintf(stderr, "GLFW %.0f SetSize %dx%d (frame %.0fx%.0f)\\n", [NSDate timeIntervalSinceReferenceDate]*1000, width, height, [window->ns.object frame].size.width, [window->ns.object frame].size.height);')
+          tras('void _glfwSetWindowSizeLimitsCocoa(', 'fprintf(stderr, "GLFW %.0f Limits %dx%d..%dx%d\\n", [NSDate timeIntervalSinceReferenceDate]*1000, minwidth, minheight, maxwidth, maxheight);')
+          tras('- (void)windowDidResize:(NSNotification *)notification', 'fprintf(stderr, "GLFW %.0f didResize %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, [window->ns.object frame].size.width, [window->ns.object frame].size.height);')
+          open('cocoa_window.m', 'w').write(s)
+          PY
+          cd "$GITHUB_WORKSPACE/apps/fyne"
+          go mod edit -replace "github.com/go-gl/glfw/v3.4/glfw=$RUNNER_TEMP/glfw"
+          go build -tags "$TAGS" -o "$RUNNER_TEMP/app" "./$APP"
+          swiftc -O -o "$RUNNER_TEMP/clic" "$GITHUB_WORKSPACE/sonda/clic.swift"
+      - name: Sonda
+        run: |
+          mkdir -p shots
+          "$RUNNER_TEMP/app" 2>app.log &
+          pid=$!
+          "$RUNNER_TEMP/clic" "$pid" shots || echo "exit $?"
+          kill "$pid" || true
+          echo "##### app log"; tail -n 150 app.log
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}-${{ strategy.job-index }}
+          path: shots

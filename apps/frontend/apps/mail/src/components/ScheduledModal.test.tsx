@@ -32,6 +32,7 @@ const {
   RETAINED_REMOVED_DRAFT,
 } = await import('../client/mailApi.js');
 const { fullDate } = await import('./utils.js');
+const { es } = await import('../i18n/messages/es.js');
 type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provider>[0]['value']>;
 
 const hosts: HTMLElement[] = [];
@@ -63,7 +64,10 @@ async function asentar(): Promise<void> {
     });
 }
 
-async function abrir(api: Partial<PrivateMailApi>): Promise<HTMLElement> {
+async function abrir(
+  api: Partial<PrivateMailApi>,
+  props: { onCambio?: () => void; onIrABorradores?: () => void } = {},
+): Promise<HTMLElement> {
   const h = document.createElement('div');
   document.body.appendChild(h);
   hosts.push(h);
@@ -82,7 +86,7 @@ async function abrir(api: Partial<PrivateMailApi>): Promise<HTMLElement> {
     render(
       <ToastProvider>
         <PrivateMailApiContext.Provider value={completa}>
-          <ScheduledModal locale="es" open onClose={() => undefined} />
+          <ScheduledModal locale="es" open onClose={() => undefined} {...props} />
         </PrivateMailApiContext.Provider>
       </ToastProvider>,
       h,
@@ -588,4 +592,66 @@ test('cancelar o cambiar de hora durante una fusión no dice que ha salido', asy
   // La edición sigue abierta con la hora nueva, para guardarla cuando acabe.
   expect(document.querySelector<HTMLInputElement>('#sched-at-p1')?.value).toBe('2099-01-01T09:00');
   expect(listas).toBe(1);
+});
+
+async function pulsar(texto: string): Promise<void> {
+  const b = [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .filter((x) => (x.getAttribute('aria-label') ?? x.textContent?.trim()) === texto)
+    .at(-1);
+  if (!b) throw new Error(`no hay botón «${texto}»: ${document.body.textContent}`);
+  await act(async () => b.click());
+  await asentar();
+}
+
+test('«Enviar ahora» se confirma en la fila, y adelanta el mismo envío', async () => {
+  const cambios: [string, number][] = [];
+  let avisos = 0;
+  await abrir(
+    {
+      rescheduleScheduled: async (id: string, when: string) => {
+        cambios.push([id, Date.parse(when) - Date.now()]);
+        return { id, releaseAt: when };
+      },
+    },
+    { onCambio: () => avisos++ },
+  );
+  await pulsar(es['scheduled.sendNow']);
+  expect(cambios).toEqual([]);
+  // El foco cae en lo que no envía nada, y al decir que no, vuelve.
+  expect(document.activeElement?.textContent).toBe(es['common.no']);
+  await pulsar(es['common.no']);
+  expect(document.activeElement?.textContent).toBe(es['scheduled.sendNow']);
+  await pulsar(es['scheduled.sendNow']);
+  await pulsar(es['scheduled.sendNow']);
+  expect(cambios).toHaveLength(1);
+  expect(cambios[0]![0]).toBe('p1');
+  // Un momento por delante: el servicio no admite una hora que ya pasó.
+  expect(cambios[0]![1]).toBeGreaterThan(0);
+  expect(cambios[0]![1]).toBeLessThan(10_000);
+  expect(document.body.textContent).not.toContain('Sale mañana');
+  expect(avisos).toBe(1);
+});
+
+test('si adelantarlo falla, se dice y la lista se vuelve a leer', async () => {
+  let lecturas = 0;
+  await abrir({
+    listScheduled: async () => {
+      lecturas++;
+      return { scheduled: [programado], nextCursor: '' };
+    },
+    rescheduleScheduled: () => Promise.reject(new Error('ya salió')),
+  });
+  await pulsar(es['scheduled.sendNow']);
+  await pulsar(es['scheduled.sendNow']);
+  expect(document.body.textContent).toContain(es['scheduled.rescheduleGone']);
+  expect(lecturas).toBe(2);
+});
+
+test('al cancelar se dice dónde queda, y se puede ir allí', async () => {
+  let fui = 0;
+  await abrir({}, { onIrABorradores: () => fui++ });
+  await pulsar(es['common.cancel']);
+  expect(document.body.textContent).toContain(es['scheduled.canceled']);
+  await pulsar(es['shortcuts.goDrafts']);
+  expect(fui).toBe(1);
 });

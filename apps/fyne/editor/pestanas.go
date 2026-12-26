@@ -118,6 +118,14 @@ func cuerpoVista(c *Contexto) fyne.CanvasObject {
 		})
 		regla.Activo = c.Regla
 		mostrar = append(mostrar, regla)
+		if l, ok := c.Lienzo.(LienzoDeDocumento); ok {
+			concentrado := NuevoBotonCinta(iconos.EdConcentracion, c.Traducir("view.focusMode"), l.AlternarConcentracion)
+			concentrado.Activo = c.Concentracion
+			mostrar = append(mostrar, concentrado)
+		}
+	}
+	if l, ok := c.Lienzo.(LienzoDeHoja); ok {
+		mostrar = append(mostrar, l.BotonesDeVista(c)...)
 	}
 	ajustes := NuevoBotonCinta(iconos.EdPanelDerecho, c.Traducir("view.settingsPanel"), func() {
 		c.Ajustes = !c.Ajustes

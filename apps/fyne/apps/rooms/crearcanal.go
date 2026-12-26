@@ -156,9 +156,10 @@ func (c *CrearCanal) construir() {
 	}
 	c.nombre.Invalida = c.ErrorNombre != ""
 	c.publico.Marcada, c.privado.Marcada = !c.Privado, c.Privado
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	explicacion := func(clave string) fyne.CanvasObject {
-		return container.New(ui.Fila{}, sangria(SangriaRadio),
-			ui.NuevoRotulo(t.T(clave, nil), tema.TextoXS, ui.Normal, "text-muted"))
+		return container.New(ui.Margen{Izq: SangriaRadio},
+			ui.NuevoParrafo(t.T(clave, nil), tema.TextoXS, ui.Normal, "text-muted", v))
 	}
 	visibilidad := container.New(ui.Columna{Hueco: tema.Espacio(2)},
 		container.New(ui.Columna{Hueco: AireLeyenda},
@@ -176,7 +177,7 @@ func (c *CrearCanal) construir() {
 		ui.GrupoCampo(t.T("createChannel.people", nil), false, c.Personas, t.T("createChannel.peopleHelp", nil), ""),
 	)
 	if c.Fallo {
-		hijos = append(hijos, ui.NuevoRotulo(t.T("createChannel.failed", nil), tema.TextoSM, ui.Normal, "danger-text"))
+		hijos = append(hijos, ui.NuevoParrafo(t.T("createChannel.failed", nil), tema.TextoSM, ui.Normal, "danger-text", v))
 	}
 	c.caja = container.New(ui.Columna{Hueco: HuecoFormulario}, hijos...)
 	c.crear.Inerte = SlugCanal(c.nombre.Texto()) == ""
@@ -210,6 +211,14 @@ func (c *CrearCanal) campoCuenta() fyne.CanvasObject {
 	return ui.GrupoCampo(c.RotuloCuentas, false, c.selCuenta, "", "")
 }
 
+// AltoPara es lo que ocupa a ese ancho, con las explicaciones partidas en líneas.
+func (c *CrearCanal) AltoPara(ancho float32) float32 {
+	if c.caja == nil {
+		c.MinSize() // monta la columna
+	}
+	return ui.AltoA(c.caja, ancho)
+}
+
 // CreateRenderer monta la columna.
 func (c *CrearCanal) CreateRenderer() fyne.WidgetRenderer {
 	c.construir()
@@ -218,7 +227,7 @@ func (c *CrearCanal) CreateRenderer() fyne.WidgetRenderer {
 
 type crearCanalRenderer struct{ c *CrearCanal }
 
-func (r *crearCanalRenderer) MinSize() fyne.Size           { return r.c.caja.MinSize() }
+func (r *crearCanalRenderer) MinSize() fyne.Size           { return minimoA(r.c.caja, r.c.Size().Width) }
 func (r *crearCanalRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.c.caja} }
 func (r *crearCanalRenderer) Destroy()                     {}
 func (r *crearCanalRenderer) Layout(t fyne.Size)           { r.c.caja.Resize(t) }

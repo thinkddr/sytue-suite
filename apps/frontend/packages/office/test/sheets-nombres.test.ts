@@ -178,7 +178,7 @@ test('las definiciones siguen a sus celdas al insertar y borrar filas', () => {
     cantidad: -1,
     tope: 100,
   });
-  expect(del?.map((n) => n.ref)).toEqual(['Hoja1!$A$1:$A$4', 'Datos!$A$1', '#¡REF!*2', '$A$3']);
+  expect(del?.map((n) => n.ref)).toEqual(['Hoja1!$A$1:$A$4', 'Datos!$A$1', '#REF!*2', '$A$3']);
 });
 
 test('renombrar o borrar una hoja arrastra sus nombres', () => {

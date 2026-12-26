@@ -300,3 +300,32 @@ func TestLaAgendaNoSeQuedaCargandoParaSiempre(t *testing.T) {
 		t.Error("sin fuente conectada la agenda se queda cargando para siempre")
 	}
 }
+
+// TestElVacioDeActividadNoRepiteLaEntradilla: la web pinta `EmptyState icon="clock"` con
+// `activity.emptyTitle` y `activity.empty`. Fyne ponía de título el cuerpo y de cuerpo la
+// entradilla de la página, que ya está escrita justo encima: la misma frase dos veces y
+// sin el «Todavía no hay actividad» que dice qué pasa.
+//
+// Visto en ROJO el 2026-12-22: título «Nothing recent yet…» y cuerpo «What has happened
+// lately…», sin glifo.
+func TestElVacioDeActividadNoRepiteLaEntradilla(t *testing.T) {
+	tr := traductor(t)
+	a := NuevaActividad(tr, time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC))
+	a.Estado = SinNada
+	r := test.WidgetRenderer(a).(*actividadRenderer)
+	if r.aviso == nil {
+		t.Fatal("el vacío no pinta su aviso")
+	}
+	if got, want := r.aviso.Titulo, tr.T("activity.emptyTitle", nil); got != want {
+		t.Errorf("título %q; la web dice %q", got, want)
+	}
+	if got, want := r.aviso.Descripcion, tr.T("activity.empty", nil); got != want {
+		t.Errorf("cuerpo %q; la web dice %q", got, want)
+	}
+	if r.aviso.Descripcion == tr.T("activity.intro", nil) {
+		t.Error("el cuerpo repite la entradilla de la cabecera")
+	}
+	if r.aviso.Glifo == nil {
+		t.Error("falta el reloj de `icon=\"clock\"`")
+	}
+}

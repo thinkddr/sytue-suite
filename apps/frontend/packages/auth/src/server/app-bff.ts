@@ -34,9 +34,53 @@ export function sesionApi(bff: Bff): (ctx: APIContext) => Promise<ServerSession 
   };
 }
 
-/** Adapta el contexto de Astro al que espera el BFF. */
-export function toBffContext(ctx: APIContext): BffContext {
+/**
+ * Lo que el BFF lee del contexto de Astro. Vale tanto el de un endpoint (`APIContext`)
+ * como el `Astro` de una página: los dos traen la petición, las cookies y la URL. Antes
+ * cada app que guardaba sesión desde una página se escribía su `toBffContext` solo para
+ * admitir el segundo.
+ */
+export type ContextoDeAstro = Pick<APIContext, 'request' | 'cookies' | 'url'>;
+
+/** Adapta el contexto de Astro al que espera el BFF, con la URL de Astro (`ctx.url`). */
+export function toBffContext(ctx: ContextoDeAstro): BffContext {
   return { request: ctx.request, cookies: ctx.cookies, url: ctx.url };
+}
+
+/**
+ * `toBffContext` con la URL TAL COMO LLEGÓ (`new URL(ctx.request.url)`) en vez de la de
+ * Astro. No es lo mismo: `ctx.url` lleva la ruta decodificada y con las barras dobles
+ * juntadas, y de ahí sale el `returnTo` de vuelta tras el login (`requireSession`), así
+ * que con un `%2F` en la ruta se volvería a otra página. Drive, el portal, Docs y las
+ * rutas de datos de Cloud la construían así; con esta variante lo siguen haciendo sin
+ * copiar la función (D25). Las dos llevan la misma petición y las mismas cookies.
+ */
+export function toBffContextConLaUrlRecibida(ctx: ContextoDeAstro): BffContext {
+  return { request: ctx.request, cookies: ctx.cookies, url: new URL(ctx.request.url) };
+}
+
+/**
+ * De dónde saca cada app la bandera `Secure` de sus cookies.
+ *
+ * Son tres, medidas el 2026-12-14, y no se juntan en una: `crearBffDeApp` mira el modo
+ * del build (`modo`), el portal, Drive y Docs `SYTUE_SECURE_COOKIES` y la consola y Cloud
+ * `SYTUE_COOKIES_SECURE`. En producción (el chart no pone ninguna de las dos) salen
+ * todas `Secure`, pero el compose de desarrollo pone `SYTUE_SECURE_COOKIES=false` para
+ * todas y la consola y Cloud, que no la leen, siguen `Secure` allí. Unificarlas
+ * cambiaría la bandera en algún despliegue, y con ella el NOMBRE de la cookie (`__Host-`
+ * solo va con `Secure`): toda sesión abierta se perdería. Cada app dice la suya, y la
+ * prueba de cada una (`cookieSeguraPorDespliegue`, `@sytue/auth/pruebas`) fija qué sale
+ * en cada despliegue.
+ */
+export type OrigenCookieSegura = 'modo' | 'SYTUE_SECURE_COOKIES' | 'SYTUE_COOKIES_SECURE';
+
+/** Si las cookies del BFF llevan `Secure`, leído del entorno de la app como lo leía ella. */
+export function cookiesSeguras(env: EnvLike, origen: OrigenCookieSegura): boolean {
+  // `DEV === 'true'` con la cadena, como estaba: en el build de Vite `DEV` es un booleano
+  // y quien decide de verdad es `MODE`. Cambiarlo a `!!env.DEV` cambiaría la bandera de
+  // un `astro dev --mode` con otro nombre.
+  if (origen === 'modo') return !(env.DEV === 'true' || env.MODE === 'development');
+  return env[origen] !== 'false';
 }
 
 export interface BffDeApp {
@@ -58,7 +102,6 @@ export interface BffDeApp {
  */
 export function crearBffDeApp(buildEnv: EnvLike): BffDeApp {
   const env = serverEnv(buildEnv);
-  const isDev = env.DEV === 'true' || env.MODE === 'development';
 
   const bff = createBff({
     config: resolveOidcConfig(env),
@@ -68,7 +111,7 @@ export function crearBffDeApp(buildEnv: EnvLike): BffDeApp {
     // Se omite la clave en vez de pasar `undefined`: con `exactOptionalPropertyTypes`
     // no son lo mismo, y el valor por defecto de `createBff` ya es el correcto.
     ...(buildEnv.BASE_URL === undefined ? {} : { basePath: buildEnv.BASE_URL }),
-    secureCookies: !isDev,
+    secureCookies: cookiesSeguras(env, 'modo'),
   });
 
   return {

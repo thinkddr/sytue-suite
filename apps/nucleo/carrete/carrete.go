@@ -177,8 +177,8 @@ func Convertir(ctx context.Context, ruta string) (jpeg string, limpiar func(), e
 }
 
 // RedMedida dice si el dispositivo está usando ahora una red de pago: datos móviles, o
-// un punto de acceso de otro teléfono (iOS y macOS lo marcan «caro»). Donde el sistema
-// no lo dice (Windows y Linux), false: ahí no hay datos móviles que cuidar.
+// un punto de acceso de otro teléfono (iOS y macOS lo marcan «caro»; Windows y
+// NetworkManager, «de uso medido»). Donde el sistema no lo dice, false.
 func RedMedida() bool { return disponible() && redMedida() }
 
 // ordenar deja la lista de la más antigua a la más reciente, con el ID para desempatar:

@@ -10,7 +10,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 )
 
-// CategoriaBandeja son las categorías de la bandeja de entrada al estilo de Proton Mail
+// CategoriaBandeja son las categorías de la bandeja de entrada estilo modernized
 // (paridad con `apps/frontend/apps/mail/src/components/categorias.ts`).
 type CategoriaBandeja string
 

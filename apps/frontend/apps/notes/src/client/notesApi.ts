@@ -527,9 +527,10 @@ export function deleteReminder(noteId: string): Promise<void> {
   return pedir<void>(`/api/notes/${encodeURIComponent(noteId)}/reminder`, { method: 'DELETE' });
 }
 
-export async function search(q: string, archivados = false): Promise<NoteHit[]> {
+/** `limite`, hasta 100; sin él, las 30 que caben en un menú o en «Ir a». */
+export async function search(q: string, archivados = false, limite?: number): Promise<NoteHit[]> {
   const r = await pedir<{ notes: NoteHit[] }>(
-    `/api/search?q=${encodeURIComponent(q)}${archivados ? '&archived=1' : ''}`,
+    `/api/search?q=${encodeURIComponent(q)}${archivados ? '&archived=1' : ''}${limite ? `&limit=${limite}` : ''}`,
   );
   return r.notes ?? [];
 }

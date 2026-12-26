@@ -10,13 +10,17 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-var _ editor.ProveedorMovil = (*Folio)(nil)
+var (
+	_ editor.ProveedorMovil    = (*Folio)(nil)
+	_ editor.LienzoDeDocumento = (*Folio)(nil)
+)
 
 // BotonesDockMovil aporta los mandos rápidos de Docus para el dock inferior móvil
 // (paridad con `MobileFormatDock.tsx`: B/I/U/S | alineación | listas | sangría | limpiar).
@@ -90,34 +94,71 @@ func (f *Folio) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 			orient(false, iconos.EdVertical, "layout.orientation.portrait"),
 			orient(true, iconos.EdApaisada, "layout.orientation.landscape"),
 		),
+		editor.SeccionHojaMovil(c.Traducir("layout.size")),
+		editor.RejillaMovil(3, f.fichasDePapel(c)...),
+		f.fichaCuerpo(c, iconos.EdTamanoPagina, "layout.custom", cuerpoPapel, cerrar),
 	}
 
 	if f.Formato().EnTabla {
-		acc := func(ic iconos.Ed, clave string, cmd editor.Comando) fyne.CanvasObject {
-			b := editor.NuevoBotonFichaMovil(ic, c.Traducir(clave), false, func() {
-				c.Mandar(cmd, "")
-				cerrar()
-			})
-			b.Inerte = ro
-			return b
-		}
 		bloques = append(bloques,
 			editor.SeccionHojaMovil(c.Traducir("insert.table")),
-			editor.RejillaMovil(2,
-				acc(iconos.EdFilaAbajo, "table.rowBelow", editor.TablaFilaDebajo),
-				acc(iconos.EdColDer, "table.colRight", editor.TablaColDer),
-				acc(iconos.EdPapelera, "table.deleteRows", editor.TablaBorrarFila),
-				acc(iconos.EdPapelera, "table.delete", editor.TablaBorrar),
-			),
-		)
+			editor.RejillaMovil(2, f.FichasDeTabla(c, false, cerrar)...))
 	}
 
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloques...)
 }
 
+// FichasDeTabla son las herramientas de la tabla del cursor en el teléfono: las de más uso, en
+// Docus y en el texto de una caja de Diapos. `borrar` es como en [GrupoTabla].
+func (f *Folio) FichasDeTabla(c *editor.Contexto, borrar bool, cerrar func()) []fyne.CanvasObject {
+	acc := func(ic iconos.Ed, clave string, cmd editor.Comando) fyne.CanvasObject {
+		b := editor.NuevoBotonFichaMovil(ic, c.Traducir(clave), false, func() {
+			c.Mandar(cmd, "")
+			cerrar()
+		})
+		b.Inerte = c.SoloLectura
+		return b
+	}
+	fichas := []fyne.CanvasObject{
+		acc(iconos.EdFilaAbajo, "table.rowBelow", editor.TablaFilaDebajo),
+		acc(iconos.EdColDer, "table.colRight", editor.TablaColDer),
+	}
+	if borrar {
+		fichas = append(fichas,
+			acc(iconos.EdBorrarFila, "table.deleteRows", editor.TablaBorrarFila),
+			acc(iconos.EdBorrarColumna, "table.deleteCols", editor.TablaBorrarCol),
+			acc(iconos.EdCombinar, "sheet.merge", editor.TablaCombinar),
+			acc(iconos.EdDividirCeldas, "table.splitCell", editor.TablaDividir))
+	} else {
+		fichas = append(fichas, acc(iconos.EdPapelera, "table.deleteRows", editor.TablaBorrarFila))
+	}
+	return append(fichas,
+		acc(iconos.EdPapelera, "table.delete", editor.TablaBorrar),
+		acc(iconos.EdEncabezado, "table.header", editor.TablaCabecera),
+		f.fichaCuerpo(c, iconos.EdOrdenAsc, "table.sortBy", cuerpoOrdenarTabla, cerrar),
+		f.fichaCuerpo(c, iconos.EdTablaTexto, "table.toText", cuerpoConvertir(editor.TablaATexto), cerrar),
+	)
+}
+
+// fichasDePapel son los tamaños de la cinta.
+func (f *Folio) fichasDePapel(c *editor.Contexto) []fyne.CanvasObject {
+	ops := tamanosDePapel(c)
+	fichas := make([]fyne.CanvasObject, len(ops))
+	for i, o := range ops {
+		b := editor.NuevoBotonFichaMovil(iconos.EdNinguno, o.Rotulo, f.pagina.Tamano == o.Valor, func() {
+			p := f.Pagina()
+			p.Tamano, p.Ancho, p.Alto = o.Valor, 0, 0
+			f.GuardarPagina(p)
+		})
+		b.Inerte = c.SoloLectura
+		fichas[i] = b
+	}
+	return fichas
+}
+
 // PanelInsertarMovil es la cuadrícula táctil de inserción para Docus móvil (los ocho
 // elementos de `MobileInspectorSheet.tsx`: tabla, imagen, enlace, salto, línea, comentario,
-// índice y fecha).
+// índice y fecha) y las herramientas que en la cinta abren un desplegable.
 func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	ro := c.SoloLectura
 	ficha := func(ic iconos.Ed, clave string, fn func()) fyne.CanvasObject {
@@ -127,22 +168,6 @@ func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 		})
 		b.Inerte = ro
 		return b
-	}
-	pedirEnlace := func() {
-		cv := fyne.CurrentApp().Driver().CanvasForObject(f)
-		if cv == nil {
-			return
-		}
-		var dlg *ui.Dialogo
-		panel := editor.NuevoPanelEnlace(c, f.textoSeleccionado(), func(href, texto string) {
-			if dlg != nil {
-				dlg.Cerrar()
-			}
-			c.Mandar(editor.InsertarEnlace, href+"\n"+texto)
-		})
-		dlg = ui.NuevoDialogo(c.Traducir("insert.link"), panel)
-		dlg.RotuloCerrar = c.Traducir("ui.close")
-		dlg.Mostrar(cv)
 	}
 	elegirImg := func() {
 		ElegirImagen(func(src string) {
@@ -162,14 +187,82 @@ func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 		}
 		c.Mandar(editor.InsertarTexto, i18n.FormatDate(loc, time.Now()))
 	}
-	return editor.RejillaMovil(2,
+	enlace := "insert.link"
+	if f.Formato().Enlace {
+		enlace = "link.edit"
+	}
+	numero := f.fichaCuerpo(c, iconos.EdNumeroPagina, "pagenum.format", cuerpoNumeroPagina, cerrar)
+	numero.Rotulo = c.Traducir("insert.pageNumber") // el nombre entero no cabe en media fila
+	fichas := []fyne.CanvasObject{
 		ficha(iconos.EdTabla, "insert.table", func() { c.Mandar(editor.InsertarTabla, "3x3") }),
 		ficha(iconos.EdImagen, "insert.image", elegirImg),
-		ficha(iconos.EdEnlace, "insert.link", pedirEnlace),
+		f.fichaCuerpo(c, iconos.EdEnlace, enlace, cuerpoEnlace, cerrar),
 		ficha(iconos.EdSaltoPagina, "insert.pageBreak", func() { c.Mandar(editor.SaltoPagina, "") }),
 		ficha(iconos.EdSeparador, "insert.horizontalRule", func() { c.Mandar(editor.InsertarRegla, "") }),
 		ficha(iconos.EdComentarioNuevo, "insert.comment", func() { c.AbrirPanel(editor.PanelComentarios) }),
 		ficha(iconos.EdIndice, "ref.toc", func() { c.Mandar(editor.InsertarIndice, c.Traducir("ref.toc")) }),
 		ficha(iconos.EdHistorial, "insert.dateTime", fecha),
-	)
+		f.fichaCuerpo(c, iconos.EdMarcador, "bookmark.title", cuerpoMarcadores, cerrar),
+		f.fichaCuerpo(c, iconos.EdSimbolo, "insert.symbol", cuerpoSimbolos, cerrar),
+		numero,
+		ficha(iconos.EdIndice, "ref.figureIndex", func() { c.Mandar(editor.IndiceDeLeyendas, "figura") }),
+		ficha(iconos.EdTabla, "ref.tableIndex", func() { c.Mandar(editor.IndiceDeLeyendas, "tabla") }),
+	}
+	columna := []fyne.CanvasObject{editor.RejillaMovil(2, fichas...)}
+	if !f.Formato().EnTabla {
+		// A todo lo ancho: «Convertir texto en tabla» no cabe en media fila.
+		columna = append(columna, f.fichaCuerpo(c, iconos.EdTablaTexto, "table.fromText", cuerpoConvertir(editor.TextoATabla), cerrar))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, columna...)
+}
+
+// fichaCuerpo abre un formulario de la cinta: recoge la hoja y lo enseña en un diálogo.
+func (f *Folio) fichaCuerpo(c *editor.Contexto, i iconos.Ed, clave string, cuerpo fabricaCuerpo, cerrar func()) *editor.BotonFichaMovil {
+	b := editor.NuevoBotonFichaMovil(i, c.Traducir(clave), false, func() {
+		cerrar()
+		abrirCuerpo(c, f, clave, cuerpo)
+	})
+	b.Inerte = c.SoloLectura
+	return b
+}
+
+// FichasMovil es [editor.LienzoDeDocumento]: lo que en la cinta va en desplegables, repartido
+// por las pestañas de las hojas del teléfono.
+func (f *Folio) FichasMovil(pestana string, cerrar func()) []fyne.CanvasObject {
+	c := f.ctx
+	switch pestana {
+	case "texto":
+		return []fyne.CanvasObject{f.fichaCuerpo(c, iconos.EdMayusculas, "format.changeCase", cuerpoMayusculas, cerrar)}
+	case "parrafo":
+		bordes := f.fichaCuerpo(c, iconos.EdTabla, "paragraph.borders", cuerpoBordeParrafo, cerrar)
+		bordes.Rotulo = c.Traducir("sheet.borders.heading")
+		return []fyne.CanvasObject{f.fichaCuerpo(c, iconos.EdListaNumeros, "list.style", cuerpoLista, cerrar), bordes}
+	case "mas":
+		concentrado := editor.NuevoBotonFichaMovil(iconos.EdConcentracion, c.Traducir("view.focusMode"), c.Concentracion, func() {
+			cerrar()
+			f.AlternarConcentracion()
+		})
+		recuento := editor.NuevoBotonFichaMovil(iconos.EdFormatoNumero, c.Traducir("wordcount.title"), false, func() {
+			cerrar()
+			if c.AbrirRecuento != nil {
+				c.AbrirRecuento()
+			}
+		})
+		recuento.Inerte = c.AbrirRecuento == nil
+		corregir := f.fichaCuerpo(c, iconos.EdAutocorreccion, "autocorrect.title", cuerpoAutocorreccion, cerrar)
+		corregir.Inerte = false // es de quien escribe, no del documento
+		return []fyne.CanvasObject{concentrado, recuento, corregir, f.fichaCuerpo(c, iconos.EdCita, "bib.style", cuerpoEstiloCita, cerrar)}
+	}
+	return nil
+}
+
+// cuerpoEstiloCita son los estilos de cita, uno por fila.
+func cuerpoEstiloCita(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject {
+	_, actual := f.doc.Bibliografia()
+	fichas := make([]fyne.CanvasObject, len(rico.EstilosCita))
+	for i, e := range rico.EstilosCita {
+		fichas[i] = fichaElegible(rico.NombresEstiloCita[e], e == actual, func() { cerrar(); c.Mandar(editor.EstiloCita, e) })
+	}
+	o, _ := formulario(rejilla(1, fichas...))
+	return o
 }

@@ -324,7 +324,7 @@ func (g *selectorDrive) pintar() {
 			// la sesión de la suite, y al volver se sigue en la misma carpeta.
 			vacio.Accion = ui.NuevoBoton(t.T("drive.signInAgain", nil), g.reentrar).Con(ui.Primario, ui.TallaSM)
 		}
-		dentro = container.New(margen(tema.Espacio(4)), centrado(vacio))
+		dentro = container.New(ui.MargenXY(tema.Espacio(4), tema.Espacio(4)), centrado(vacio))
 	case len(g.carpetas)+len(g.ficheros) == 0:
 		dentro = centrado(ui.NuevoRotulo(t.T("drive.emptyFolder", nil), tema.TextoBase, ui.Normal, "text-muted"))
 	default:
@@ -403,9 +403,9 @@ func nuevaFilaDrive(glifo *iconos.Dibujo, nombre string, peso ui.Peso, cola fyne
 	return f
 }
 
-// MinSize: `py-2` y la caja de línea de `text-base`, más el filete de abajo.
+// MinSize: `py-2` y la caja de línea de `text-base` (44 con el dedo), más el filete de abajo.
 func (f *filaDrive) MinSize() fyne.Size {
-	return fyne.NewSize(0, 2*margenYFilaDrv+tema.TextoBase.Linea+tema.Borde)
+	return fyne.NewSize(0, ui.SueloTactil(2*margenYFilaDrv+tema.TextoBase.Linea)+tema.Borde)
 }
 
 func (f *filaDrive) CreateRenderer() fyne.WidgetRenderer {

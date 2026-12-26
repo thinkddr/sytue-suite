@@ -1,1 +1,1 @@
-CardDAV,CSV,vCard,Kontakte
+CardDAV,CSV,vCard,Personen,Gruppen,Adressbücher

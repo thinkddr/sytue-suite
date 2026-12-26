@@ -175,7 +175,7 @@ export function TusDatos({ locale }: { locale: Locale }): JSX.Element {
           <p class="text-text-muted text-sm leading-relaxed">{t('data.move.body')}</p>
           <a
             href={adminUrl('migrations')}
-            class="text-primary-text sytue-focus-ring self-start rounded text-sm font-semibold hover:underline"
+            class="text-primary-text sytue-focus-ring inline-flex items-center self-start rounded text-sm font-semibold hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             {t('data.move.action')}
           </a>

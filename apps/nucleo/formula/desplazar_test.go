@@ -22,7 +22,8 @@ func TestShiftRefsEsElDeLaWeb(t *testing.T) {
 		{"=(A1+B1)*C1", 0, 1, "=(A2+B2)*C2"},
 		{"=-A1%", 0, 1, "=-A2%"},
 		{`=SI(A1>2;"sí";B1&"x")`, 2, 0, `=SI(C1>2;"sí";D1&"x")`},
-		{"=A1", 0, -1, "#REF!"},
+		{"=A1", 0, -1, "=#REF!"},
+		{"=A1 + SUM( B2:B3 , $C$1 )", 0, -1, "=#REF! + SUM( B1:B2 , $C$1 )"},
 		{"=FOO(", 1, 1, "=FOO("},
 		{"=SUM(A:A)", 2, 0, "=SUM(C:C)"},
 		{"=SUM(A:A)", 0, 5, "=SUM(A:A)"},
@@ -34,11 +35,11 @@ func TestShiftRefsEsElDeLaWeb(t *testing.T) {
 		{"=[@Coste]", 1, 1, "=[@Coste]"},
 		{"=Ventas[#Totales]", 4, 4, "=Ventas[#Totales]"},
 		{"=A1+Ventas[[#Cabeceras],[Coste]]", 0, 1, "=A2+Ventas[[#Cabeceras],[Coste]]"},
-		// Lo que el serializador tiene que conservar para volver al MISMO árbol.
+		// Lo que no es una referencia queda como se escribió.
 		{"=2^3^2", 0, 0, "=2^3^2"},
 		{"=(2^3)^2", 0, 0, "=(2^3)^2"},
 		{"=A1-(B1-C1)", 0, 0, "=A1-(B1-C1)"},
-		{"=0.1+1E+21", 0, 0, "=0.1+1e+21"},
+		{"=0.1+1E+21", 0, 0, "=0.1+1E+21"},
 	} {
 		if got := ShiftRefs(c.formula, c.dc, c.dr); got != c.quiero {
 			t.Errorf("ShiftRefs(%q, %d, %d) = %q y la web da %q", c.formula, c.dc, c.dr, got, c.quiero)

@@ -82,10 +82,12 @@ func disenosValidos(in []slideLayout) []slideLayout {
 			if b.Kind != "" && b.Kind != "text" {
 				continue
 			}
-			nl.Boxes = append(nl.Boxes, slideBox{
+			ph := slideBox{
 				ID: b.ID, Kind: "text", HTML: b.HTML,
 				X: clampPct(b.X), Y: clampPct(b.Y), W: clampPct(b.W), H: clampPct(b.H),
-			})
+			}
+			aspectoDeMarcador(&ph, b)
+			nl.Boxes = append(nl.Boxes, ph)
 		}
 		out = append(out, nl)
 	}
@@ -124,7 +126,7 @@ func pptxLayoutOf(l slideLayout) pptxLayout {
 	haTitulo := false
 	idx := 0
 	for i, b := range l.Boxes {
-		ph := pptxPh{x: b.X, y: b.Y, w: b.W, h: b.H, text: plainParas(b.HTML)}
+		ph := pptxPh{x: b.X, y: b.Y, w: b.W, h: b.H, text: plainParas(b.HTML), cuerpo: atributosTextoDML(b)}
 		if i == 0 && esTitulo(b.HTML) {
 			ph.typ, haTitulo = "title", true
 		} else {

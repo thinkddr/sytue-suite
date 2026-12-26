@@ -144,7 +144,7 @@ export const el: AppCatalog<typeof en> = {
   'security.mfa.code_or_password': 'Κωδικός από την εφαρμογή',
   'security.mfa.new_codes': 'Νέοι κωδικοί ανάκτησης',
   'security.mfa.reautenticar':
-    'Η ενεργοποίηση της επαλήθευσης δύο βημάτων ή η δημιουργία νέων κωδικών ανάκτησης είναι δυνατή μόνο λίγο μετά τη σύνδεση. Συνδεθείτε ξανά και δοκιμάστε πάλι.',
+    'Η ενεργοποίηση της επαλήθευσης σε δύο βήματα ή η δημιουργία νέων κωδικών ανάκτησης είναι δυνατή μόνο λίγο μετά τη σύνδεση. Συνδεθείτε ξανά και δοκιμάστε πάλι.',
   'security.codes.title': 'Κωδικοί ανάκτησης',
   'security.codes.once':
     'Εμφανίζονται μία φορά. Φυλάξτε τους σε ασφαλές μέρος: καθένας λειτουργεί μόνο μία φορά.',
@@ -344,8 +344,8 @@ export const el: AppCatalog<typeof en> = {
   'activity.kind.signin': 'Σύνδεση',
   'activity.kind.signin_locked': 'Η σύνδεση αποκλείστηκε μετά από αποτυχημένες προσπάθειες',
   'activity.kind.password_changed': 'Ο κωδικός άλλαξε',
-  'activity.kind.mfa_enabled': 'Η επαλήθευση δύο βημάτων ενεργοποιήθηκε',
-  'activity.kind.mfa_disabled': 'Η επαλήθευση δύο βημάτων απενεργοποιήθηκε',
+  'activity.kind.mfa_enabled': 'Η επαλήθευση σε δύο βήματα ενεργοποιήθηκε',
+  'activity.kind.mfa_disabled': 'Η επαλήθευση σε δύο βήματα απενεργοποιήθηκε',
   'activity.kind.recovery_codes': 'Νέοι κωδικοί ανάκτησης',
   'activity.kind.passkey_added': 'Προστέθηκε κλειδί πρόσβασης',
   'activity.kind.passkey_removed': 'Αφαιρέθηκε κλειδί πρόσβασης',
@@ -358,4 +358,144 @@ export const el: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Άλλαξαν οι επιλογές ανάκτησης',
   'activity.kind.username_changed': 'Το όνομα χρήστη άλλαξε',
   'activity.kind.other': 'Αλλαγή λογαριασμού',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Σωστά: {ok} από {total}',
+  'checkup.unknown': 'Δεν ήταν δυνατός ο έλεγχος: {what}',
+  'checkup.ok.recuperacion': 'Μπορείτε να συνδεθείτε ξανά αν ξεχάσετε τον κωδικό',
+  'checkup.ok.sesiones': 'Καμία συνεδρία σε άλλες συσκευές',
+  'checkup.ok.contrasenas_app': 'Κανένας κωδικός εφαρμογής αχρησιμοποίητος 90 ημέρες',
+  'checkup.ok.dispositivos': 'Καμία αξιόπιστη συσκευή που δεν εμφανίστηκε 90 ημέρες',
+
+  // --- Buscador del índice ---
+  'search.label': 'Αναζήτηση ρύθμισης',
+  'search.empty': 'Δεν βρέθηκε ρύθμιση που να ταιριάζει.',
+  'search.results': 'Ρυθμίσεις που βρέθηκαν: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Εμφάνιση: {field}',
+  'password.caps': 'Το Caps Lock είναι ενεργό.',
+  'password.unset':
+    'Αυτός ο λογαριασμός δεν έχει κωδικό: συνδέεστε με κλειδί πρόσβασης ή μέσω του οργανισμού σας.',
+  'password.unknown':
+    'Δεν ξέρουμε αν ο κωδικός άλλαξε. Δοκιμάστε να συνδεθείτε με τον νέο πριν προσπαθήσετε ξανά.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Μη αποθηκευμένες αλλαγές',
+  'profile.discard': 'Απόρριψη αλλαγών',
+  'profile.email.hint_plain': 'Η αλλαγή της είναι ξεχωριστή διαδικασία.',
+  'verify.pending':
+    'Αυτή η διεύθυνση δεν έχει επαληθευτεί ακόμη: ανοίξτε τον σύνδεσμο στο μήνυμα που σας στέλνουμε.',
+  'verify.send': 'Αποστολή του συνδέσμου ξανά',
+  'verify.sent':
+    'Ο σύνδεσμος στάλθηκε. Ανοίξτε τον από εκείνο το γραμματοκιβώτιο και φορτώστε ξανά αυτή τη σελίδα.',
+  'verify.failed': 'Δεν ήταν δυνατή η αποστολή του συνδέσμου. Δοκιμάστε αργότερα.',
+  'verify.unknown':
+    'Δεν ξέρουμε αν ο σύνδεσμος στάλθηκε. Δείτε τα εισερχόμενά σας πριν ζητήσετε άλλον.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Η κάρτα επαφής σας',
+  'card.hint': 'Ένα αρχείο με το όνομα, τη θέση και το email σας, για να το δώσετε όπου θέλετε.',
+  'card.phone': 'Να συμπεριληφθεί το κινητό μου: {phone}',
+  'card.download': 'Λήψη .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Καδράρισμα φωτογραφίας',
+  'crop.hint':
+    'Σύρετε τη φωτογραφία ή χρησιμοποιήστε τα ρυθμιστικά, που μετακινούνται και με τα πλήκτρα βέλους.',
+  'crop.zoom': 'Μεγέθυνση',
+  'crop.x': 'Οριζόντια θέση',
+  'crop.y': 'Κατακόρυφη θέση',
+  'crop.use': 'Χρήση φωτογραφίας',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Οι οργανισμοί σας',
+  'orgs.hint': 'Την ένταξη και την αποχώρηση τη χειρίζεται η διοίκηση του οργανισμού.',
+  'orgs.in_use': 'Σε χρήση',
+  'orgs.not_active': 'Μη ενεργός',
+  'orgs.personal': 'Προσωπικός λογαριασμός',
+  'orgs.switch': 'Αλλαγή',
+  'orgs.switch_named': 'Αλλαγή σε {org}',
+  'orgs.switch_failed': 'Δεν ήταν δυνατή η αλλαγή οργανισμού. Δοκιμάστε ξανά.',
+  'orgs.failed': 'Δεν ήταν δυνατή η φόρτωση των οργανισμών σας.',
+  'orgs.empty': 'Αυτός ο λογαριασμός δεν ανήκει σε κανέναν οργανισμό.',
+  'orgs.role.owner': 'Κάτοχος',
+  'orgs.role.admin': 'Διαχειριστής',
+  'orgs.role.member': 'Μέλος',
+  'orgs.role.billing': 'Χρέωση',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Χώρος αποθήκευσης',
+  'storage.org_hint':
+    'Αυτός ο χώρος ανήκει σε όλο τον οργανισμό και τον διαχειρίζεται η διοίκησή του.',
+  'storage.failed': 'Δεν ήταν δυνατή η φόρτωση του χώρου που χρησιμοποιείται.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Λεπτομέρειες',
+  'sessions.close_rest': 'Κλείσιμο των άλλων συνεδριών',
+  'sessions.close_rest_confirm':
+    'Ανοιχτές συνεδρίες: {total}. Κλείνουν όλες εκτός από αυτήν που χρησιμοποιείτε τώρα.',
+  'sessions.close_rest_done': 'Έγινε: οι άλλες συνεδρίες έκλεισαν.',
+  'sessions.close_rest_failed': 'Δεν έκλεισαν. Άλλες συνεδρίες που παραμένουν ανοιχτές: {count}',
+  'sessions.maybe_this': 'Μοιάζει με αυτό το πρόγραμμα περιήγησης',
+  'sessions.how': 'Σύνδεση με',
+  'sessions.amr.org': 'Ο οργανισμός σας',
+  'sessions.expires': 'Λήγει',
+  'sessions.browser': 'Πρόγραμμα περιήγησης',
+  'devices.first_seen': 'Πρώτη εμφάνιση',
+  'devices.last_seen': 'Τελευταία εμφάνιση',
+  'devices.forget_old': 'Διαγραφή όσων δεν εμφανίστηκαν 90 ημέρες',
+  'devices.forget_old_confirm':
+    'Συσκευές που θα διαγραφούν: {count}. Παύουν να είναι αξιόπιστες και θα ζητούν ξανά την επαλήθευση σε δύο βήματα.',
+  'devices.forget_old_kept': 'Παραμένουν επειδή μοιάζουν με αυτό το πρόγραμμα περιήγησης: {device}',
+  'cleanup.working': 'Σε εξέλιξη: {done} από {total}',
+  'cleanup.done': 'Αφαιρέθηκαν: {done}',
+  'cleanup.partial': 'Αφαιρέθηκαν: {done}. Απομένουν: {left}.',
+  'cleanup.wait': 'Πάρα πολλά αιτήματα στη σειρά: μπορείτε να συνεχίσετε σε {seconds} δευτ.',
+  'cleanup.unknown': 'Δεν ήρθε απάντηση και δεν ξέρουμε αν έγινε.',
+  'cleanup.check': 'Νέος έλεγχος',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Ανάκληση όσων δεν χρησιμοποιήθηκαν 90 ημέρες',
+  'app_passwords.revoke_old_confirm':
+    'Κωδικοί που θα ανακληθούν: {count}. Οι εφαρμογές που τους χρησιμοποιούν θα σταματήσουν να συνδέονται.',
+  'connect.title': 'Στοιχεία σύνδεσης',
+  'connect.hint':
+    'Όσα ζητά η εφαρμογή μαζί με αυτόν τον κωδικό. Και οι δύο διακομιστές αλληλογραφίας χρησιμοποιούν SSL/TLS.',
+  'connect.failed': 'Δεν ήταν δυνατή η φόρτωση των στοιχείων σύνδεσης.',
+  'connect.user': 'Η διεύθυνσή σας (όνομα χρήστη)',
+  'connect.imap_host': 'Διακομιστής εισερχομένων (IMAP)',
+  'connect.imap_port': 'Θύρα εισερχομένων',
+  'connect.smtp_host': 'Διακομιστής εξερχομένων (SMTP)',
+  'connect.smtp_port': 'Θύρα εξερχομένων',
+  'connect.caldav': 'Ημερολόγιο (CalDAV)',
+  'connect.carddav': 'Επαφές (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Κωδικοί ανάκτησης που απομένουν: {count}',
+  'security.codes.low': 'Ζητήστε νέους πριν τελειώσουν.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Φίλτρο ανά τύπο',
+  'activity.filter.all': 'Όλα',
+  'activity.new_ip': 'Διεύθυνση IP που δεν έχει ξαναεμφανιστεί σε αυτή τη λίστα',
+  'activity.export_hint': 'Γραμμές: {count}, με την ημερομηνία, το συμβάν και τη διεύθυνση IP.',
+  'activity.csv.date': 'Ημερομηνία',
+  'activity.csv.event': 'Συμβάν',
+  'activity.export': 'Λήψη .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Δεν ήμουν εγώ',
+  'notme.sessions':
+    'Ξεκινήστε από εδώ: αποσυνδέεται κάθε άτομο που μπήκε και μένει ανοιχτή μόνο η δική σας συνεδρία.',
+  'notme.devices':
+    'Σημειώστε όσες δεν αναγνωρίζετε: μια αξιόπιστη συσκευή παρακάμπτει την επαλήθευση σε δύο βήματα.',
+  'notme.apps':
+    'Σημειώστε όσους δεν αναγνωρίζετε: ανοίγουν την αλληλογραφία σας χωρίς επαλήθευση σε δύο βήματα και η αλλαγή του κωδικού σας δεν τους ανακαλεί.',
+  'notme.second':
+    'Ελέγξτε ότι η επαλήθευση σε δύο βήματα είναι ενεργή και ότι όλα όσα εμφανίζονται εδώ είναι δικά σας.',
+  'notme.elsewhere':
+    'Η αφαίρεση ή η αλλαγή γίνεται στην αντίστοιχη ενότητα. Όταν επιστρέψετε, συνεχίζετε από αυτό το βήμα.',
+  'notme.password': 'Αφήστε τον για το τέλος: η αλλαγή του κλείνει όλες τις συνεδρίες, και αυτήν.',
+  'notme.remove': 'Αφαίρεση όσων σημειώθηκαν',
 };

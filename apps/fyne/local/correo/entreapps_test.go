@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	almacen "git.sytue.eu/sytue/one/apps/nucleo/local/correo"
 )
 
@@ -33,6 +35,18 @@ func TestEnlacesQueAbrenElRedactor(t *testing.T) {
 		if !ok || r.Para != quiero.Para || r.Asunto != quiero.Asunto || r.Cuerpo != quiero.Cuerpo {
 			t.Errorf("%s: %+v %v", enlace, r, ok)
 		}
+	}
+	// Y el de la acción rápida del icono, que solo abre el redactor vacío.
+	tr, err := i18n.New("es", i18n.Common())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := ventana.AccionesRapidas("mail", true, tr); len(a) != 1 {
+		t.Errorf("Mail ofrece %d acciones rápidas", len(a))
+	} else if u, _ := url.Parse(a[0].URL); u == nil {
+		t.Errorf("%q no es un enlace", a[0].URL)
+	} else if _, ok := LeerEnlace(u, almacen.ParaEnviar{}); !ok {
+		t.Errorf("Mail no entiende %q", a[0].URL)
 	}
 	for _, no := range []string{"sytueoffice-mail:/abrir?local=file:///x.eml", "https://ejemplo.eu", "sytue-mail:/?action=compose"} {
 		u, _ := url.Parse(no)

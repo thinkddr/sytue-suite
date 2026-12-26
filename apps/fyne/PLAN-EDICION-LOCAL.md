@@ -1209,8 +1209,8 @@ Guardianes que cuentan o listan `apps/fyne/cmd/*`. Ninguno ve un árbol hermano:
 | `platform/pkg/hubnotify/cambios_test.go` | los esquemas igualan los productos con datos |
 | `apps/frontend/…/openInApp.test.ts`, `apps.test.ts`, `downloads.test.ts` | tablas de la web iguales a `fyne/cmd` |
 | `scripts/empaquetar-test.sh` | listas exactas de 15 apps y de dos bundles |
-| `scripts/android-sesion.py` | 15 paquetes en `session-signers.json` |
-| `xcode/generar.py --comprobar` | el proyecto generado iguala el árbol |
+| `tools/android-sesion` (raíz del repositorio) | 15 paquetes en `session-signers.json` |
+| `go run ./tools/generar-xcode --comprobar` | el proyecto generado iguala el árbol |
 
 Lo que **sí** alcanza a `cmd-local` y hay que atender:
 
@@ -1236,7 +1236,7 @@ de edición, que por defecto deja todo **exactamente** como está.
 | Ejecutable | `sytue-<app>` | `sytue-local-<app>` |
 | Bundle de escritorio | `one`, `drive` | `local` |
 | Clave de instalador en Windows | `eu.sytue.bundle.<b>` | `eu.sytue.local.bundle.<b>` |
-| Piezas de sesión de Android (`android-sesion.py`) | sí | **no** |
+| Piezas de sesión de Android (`tools/android-sesion`) | sí | **no** |
 | Widgets, avisos remotos, File Provider, derechos de sesión | según la app | **no** |
 | Servicio en primer plano del Hub en Android | sí | **no** |
 

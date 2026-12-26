@@ -411,4 +411,36 @@ export const nucleo = {
   'seo.site_noindex': 'Koko sivusto on piilotettu hakukoneilta (noindex).',
   'seo.share_image_missing':
     'Sivustolla ei ole jakokuvaa: linkit viesteissä ja sosiaalisessa mediassa näkyvät ilman kuvaa.',
+  'releases.title': 'Julkaisut',
+  'releases.intro': 'Kaikki tähän mennessä julkaistu. Palaaminen muuttaa sivustoa, ei luonnosta.',
+  'releases.load_error': 'Julkaisuja ei voitu ladata',
+  'releases.empty': 'Mitään ei ole vielä julkaistu.',
+  'releases.number': 'Julkaisu {numero}',
+  'releases.live': 'Verkossa',
+  'releases.restore': 'Palaa tähän',
+  'releases.restore_named': 'Palaa julkaisuun {numero}',
+  'releases.confirm_title': 'Palataanko julkaisuun {numero}?',
+  'releases.confirm':
+    'Osoitteessa {direccion} näkyy sivusto sellaisena kuin se julkaistiin {fecha}.',
+  'releases.confirm_extra':
+    'Mukana ovat myös silloiset lakisääteiset tekstit ja tuotteet. Editorin luonnos ei muutu.',
+  'releases.done': 'Julkaisu {numero} on verkossa.',
+  'releases.error': 'Julkaisuun ei voitu palata. Yritä uudelleen.',
+  'settings.unpublish': 'Poista sivusto näkyvistä',
+  'settings.unpublish_desc': 'Sivusto ei enää näy. Mitään ei poisteta.',
+  'settings.unpublish_confirm':
+    '{direccion} ei enää näytä sivustoa: kävijät näkevät, ettei sitä ole. Myös esikatselut lakkaavat toimimasta. Luonnos, tilaukset ja vastaukset säilyvät, ja voit julkaista sivuston uudelleen milloin tahansa.',
+  'settings.unpublished': 'Sivusto ei enää näy. Voit julkaista sen uudelleen milloin tahansa.',
+  'settings.unpublish_error': 'Sivustoa ei voitu poistaa näkyvistä. Yritä uudelleen.',
+  'settings.unpublish_pending':
+    'Sivusto saattaa yhä näkyä. Yritä uudelleen, niin poisto viedään loppuun.',
+  'analytics.period': 'Ajanjakso',
+  'analytics.days': { one: '{count} päivä', other: '{count} päivää' },
+  'analytics.top_pages': 'Katsotuimmat sivut',
+  'analytics.sources': 'Mistä käynnit tulevat',
+  'analytics.sources_help':
+    'Sivustot, joiden linkkiä joku on seurannut. Suorat käynnit eivät näy tässä.',
+  'analytics.no_data': 'Ei mitään tältä ajanjaksolta.',
+  'analytics.other': 'Muut',
+  'analytics.old_service': 'Toistaiseksi saatavilla ovat vain viimeisten 30 päivän summat.',
 };

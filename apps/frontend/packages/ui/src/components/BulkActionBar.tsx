@@ -28,7 +28,8 @@ import { useEffect } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';
 import { esAtajoDeApp } from '../lib/atajos.js';
-import { FILA_UNICA_EN_MOVIL, MASCARA_SCROLL_X, useScrollRestante } from '../lib/scrollX.js';
+import { FILA_UNICA_EN_MOVIL, mascaraScrollX, useScrollRestante } from '../lib/scrollX.js';
+import { FlechasTira } from './FlechasTira.js';
 import { Button } from './Button.js';
 import { Icon } from './Icon.js';
 import { Toolbar } from './Toolbar.js';
@@ -63,7 +64,7 @@ export function BulkActionBar({
   // acciones de Mail o Drive, `flex-wrap` a secas apilaba tres filas sobre la
   // lista recién marcada. El hook depende de `count` porque la barra SOLO
   // existe con selección: sin él, su efecto correría con el ref vacío.
-  const { ref, queda } = useScrollRestante<HTMLDivElement>(count > 0);
+  const { ref, queda, antes } = useScrollRestante<HTMLDivElement>(count > 0);
 
   // Escape vacía la selección, como en cualquier explorador de archivos. Se
   // escucha en el documento y no en la barra porque el foco está en la LISTA, que
@@ -94,23 +95,34 @@ export function BulkActionBar({
         // En el teléfono, UNA fila con tres partes: el recuento y el aspa FIJOS en los
         // extremos y, entre ellos, solo las acciones deslizándose (ver abajo).
         'max-md:flex-nowrap',
+        // Estilos modernized, SOLO en Marco (Carril conserva la franja con filete, como
+        // `BarraDeLote` en Fyne): superficie elevada con contorno sutil, tarjeta en
+        // escritorio y píldora en el teléfono.
+        'marco:border-border-subtle marco:bg-surface-raised marco:mx-3 marco:border marco:shadow-[var(--shadow-sm)]',
+        'marco:md:my-2 marco:md:rounded-xl marco:max-md:my-1.5 marco:max-md:rounded-full marco:max-md:py-1.5',
         cls,
       )}
     >
       {/* Un único `aria-live` en la barra: el recuento se anuncia al cambiar sin
           robar el foco de la lista, que es donde se sigue marcando.
 
-          EN EL TELÉFONO SE VE SOLO EL NÚMERO, como en la barra contextual de Material o
-          la de Gmail. Con el recuento y el aspa fijos, «3 archivos seleccionados» deja
-          a 320 px menos sitio que un botón para las acciones (82 px para un «Descargar»
-          de 86, medido en la barra de Drive nativa). La frase sigue entera
-          para el lector (`sr-only`), y la región viva solo la contiene a ella: el número
-          visible va fuera, para que nadie oiga «3 seleccionados 3». */}
+          EN EL TELÉFONO SE VE SOLO EL NÚMERO (en Marco, en cápsula primaria). Con el
+          recuento y el aspa fijos, «3 archivos seleccionados» deja a 320 px menos sitio
+          que un botón para las acciones. La frase sigue entera para el lector (`sr-only`),
+          y la región viva solo la contiene a ella: el número visible va fuera, para que
+          nadie oiga «3 seleccionados 3». */}
       <span class="text-text mr-1 flex items-center text-sm font-medium tabular-nums max-md:shrink-0">
-        <span class="max-md:sr-only" role="status" aria-live="polite">
+        <span
+          class="marco:md:bg-selected marco:md:text-primary-text marco:md:rounded-sm marco:md:px-2 marco:md:py-0.5 marco:md:font-semibold max-md:sr-only"
+          role="status"
+          aria-live="polite"
+        >
           {countLabel}
         </span>
-        <span aria-hidden="true" class="text-base font-semibold md:hidden">
+        <span
+          aria-hidden="true"
+          class="marco:bg-primary marco:text-on-primary marco:max-md:inline-flex marco:h-7 marco:min-w-7 marco:items-center marco:justify-center marco:rounded-full marco:px-2 marco:text-[13px] marco:leading-none text-base font-semibold tabular-nums md:hidden"
+        >
           {count}
         </span>
       </span>
@@ -124,18 +136,26 @@ export function BulkActionBar({
           la izquierda (lo que sí pasaría con `justify-end`). Desde `md` el grupo es
           `contents` y la barra es la de siempre: cada acción, un elemento más del
           `flex-wrap`. */}
-      <div
-        ref={ref}
-        data-scroll-x
-        class={cx(
-          'md:contents',
-          'max-md:flex max-md:min-w-0 max-md:flex-1 max-md:items-center max-md:gap-1.5',
-          'max-md:[&>*:first-child]:ms-auto',
-          FILA_UNICA_EN_MOVIL,
-          queda && MASCARA_SCROLL_X,
-        )}
-      >
-        {children}
+      <div class="relative max-md:flex max-md:min-w-0 max-md:flex-1 md:contents">
+        <div
+          ref={ref}
+          data-scroll-x
+          class={cx(
+            'md:contents',
+            'max-md:flex max-md:min-w-0 max-md:flex-1 max-md:items-center max-md:gap-1.5',
+            'max-md:[&>*:first-child]:ms-auto',
+            FILA_UNICA_EN_MOVIL,
+            mascaraScrollX(antes, queda),
+          )}
+        >
+          {children}
+        </div>
+        <FlechasTira
+          tira={ref}
+          antes={antes}
+          queda={queda}
+          fondo="bg-bg-subtle marco:bg-surface-raised"
+        />
       </div>
       <Button
         size="sm"
@@ -145,7 +165,7 @@ export function BulkActionBar({
         title={t('ui.bulk.clear')}
         leadingIcon={<Icon name="close" size={16} />}
         onClick={onClear}
-        class="max-md:shrink-0"
+        class="marco:rounded-full max-md:shrink-0"
       />
     </Toolbar>
   );

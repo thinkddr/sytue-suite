@@ -16,8 +16,8 @@ import (
 // TestUnLibroGuardadoPorLaWebVaYVuelveEditable es la ida y vuelta con un libro TAL COMO LO
 // GUARDA LA WEB (`testdata/libro_web.json`, que `libroFyne.test.ts` de la web reconstruye
 // con sus propias funciones y vigila): hojas con `id`, una fila y una columna insertadas
-// —`rowIds`/`colIds` con sus bases—, formatos, estilos, combinadas, anchos, inmovilizado y
-// nombres. Fyne lo abre EDITABLE desde el servicio (no en solo lectura, que es lo que
+// —`rowIds`/`colIds` con sus bases—, formatos, estilos, combinadas, anchos, inmovilizado,
+// nombres, validaciones, formato condicional, gráficos y una hoja oculta. Fyne lo abre EDITABLE desde el servicio (no en solo lectura, que es lo que
 // pasaba con el `id` de hoja antes de PEND-CALC-11N), sin escribir nada sale idéntico, y
 // tras escribir una celda manda al servicio un parche con solo esa celda, con la hoja por
 // su `id`, y el libro es lo de antes más esa celda. Lo guardado se deja en
@@ -36,7 +36,7 @@ func TestUnLibroGuardadoPorLaWebVaYVuelveEditable(t *testing.T) {
 		t.Fatalf("el libro de la web se abre con estado %v y solo lectura %v/%v",
 			ab.ctx.Estado, ab.ctx.SoloLectura, ab.lz.Rejilla.SoloLectura)
 	}
-	if ids := ab.lz.Libro.IDsHojas(); len(ids) != 2 || ids[0] != "6f1c2a9e-0b7d-4c3e-9a51-2d8e4f7b1c60" {
+	if ids := ab.lz.Libro.IDsHojas(); len(ids) != 3 || ids[0] != "6f1c2a9e-0b7d-4c3e-9a51-2d8e4f7b1c60" {
 		t.Errorf("ids de las hojas: %v", ids)
 	}
 	if !igual(t, string(web), ab.lz.Serializar()) {

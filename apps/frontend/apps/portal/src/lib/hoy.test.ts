@@ -3,7 +3,6 @@ import {
   estadoDelEvento,
   eventosDeMas,
   haTerminado,
-  limitesDelDia,
   marcasDeLaAgenda,
   MAX_EVENTOS,
   ordenarEventos,
@@ -11,14 +10,6 @@ import {
   rutaDelEvento,
   type EventoDeHoy,
 } from './hoy.js';
-
-test('los límites del día van de medianoche local a la siguiente', () => {
-  const { from, to } = limitesDelDia(new Date(2026, 8, 9, 15, 30));
-  const a = new Date(from);
-  const b = new Date(to);
-  expect([a.getHours(), a.getMinutes(), a.getDate()]).toEqual([0, 0, 9]);
-  expect(b.getTime() - a.getTime()).toBe(24 * 3600 * 1000);
-});
 
 test('todo el día primero y luego por hora, sin tocar la lista original', () => {
   const lista = [

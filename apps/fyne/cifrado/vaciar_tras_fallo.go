@@ -4,14 +4,17 @@
 package cifrado
 
 import (
+	"context"
 	"errors"
+	"slices"
+	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // La salida «Vaciar» de una app cuya bóveda abrió pero lo que guarda no arrancó,
@@ -25,13 +28,11 @@ import (
 // pedirVaciado) y vive aquí para cualquier anfitrión: la usan Drive (Photos y PDF), el
 // correo y, por ConVaciarTrasFallo, la app Drive (secciones/drive).
 
-// conSalidaVaciar pone en el aviso de fallo el botón secundario «Vaciar», que
+// conSalidaVaciar pone en el aviso de fallo «Vaciar», aparte y bajo un filete, que
 // llama a `pedir` (la confirmación).
-func conSalidaVaciar(vacio *ui.Vacio, translate func(string) string, pedir func()) {
-	vaciar := ui.NuevoBoton(translate("vault.empty"), pedir)
-	vaciar.Variante = ui.Secundario
-	vacio.AccionSecundaria = vaciar
-	vacio.Refresh()
+func conSalidaVaciar(aviso *ui.Desbloqueo, translate func(string) string, pedir func()) {
+	aviso.Discreta = ui.NuevoBoton(translate("vault.empty"), pedir).Con(ui.Fantasma, ui.TallaSM)
+	aviso.Refresh()
 }
 
 // vaciarArreglaDrive dice si el fallo de un Drive cuya bóveda abrió es de lo guardado,
@@ -63,11 +64,11 @@ func vaciarArreglaDrive(err error) bool {
 // fallo es de lo guardado (vaciarArreglaDrive). Es la regla de las dos que lo ofrecen,
 // en un solo sitio: Photos y PDF (anfitrionDrive.fallarAbierta) y la app Drive
 // (ConVaciarTrasFallo).
-func conVaciarSiArregla(vacio *ui.Vacio, err error, translate func(string) string, pedir func()) {
+func conVaciarSiArregla(aviso *ui.Desbloqueo, err error, translate func(string) string, pedir func()) {
 	if !vaciarArreglaDrive(err) {
 		return
 	}
-	conSalidaVaciar(vacio, translate, pedir)
+	conSalidaVaciar(aviso, translate, pedir)
 }
 
 // SalidasTrasFallo son las salidas del aviso de un Drive cuya bóveda abrió y no cargó
@@ -87,17 +88,17 @@ type SalidasTrasFallo struct {
 
 // ConVaciarTrasFallo son estas salidas para un anfitrión de fuera del paquete: la app
 // Drive (secciones/drive), que monta su bóveda con sus propias piezas y sin ella se
-// quedaba en «Reintentar» con un Drive que no carga. Pone «Vaciar» en `vacio` solo si
-// `err` es de lo guardado (vaciarArreglaDrive); si no, `vacio` se queda con su
+// quedaba en «Reintentar» con un Drive que no carga. Pone «Vaciar» en `aviso` solo si
+// `err` es de lo guardado (vaciarArreglaDrive); si no, `aviso` se queda con su
 // «Reintentar», que con salidas.Reintentar abre una puerta nueva. Al pulsar «Vaciar»,
-// `enseñar` recibe la confirmación, cuyo «Atrás» vuelve a `vacio`.
-func ConVaciarTrasFallo(vacio *ui.Vacio, err error, translate func(string) string, enseñar func(fyne.CanvasObject), salidas SalidasTrasFallo) {
+// `enseñar` recibe la confirmación, cuyo «Atrás» vuelve a `aviso`.
+func ConVaciarTrasFallo(aviso *ui.Desbloqueo, err error, translate func(string) string, enseñar func(fyne.CanvasObject), salidas SalidasTrasFallo) {
 	if salidas.Reintentar != nil {
-		vacio.Accion = ui.NuevoBoton(translate("action.retry"), salidas.Reintentar)
-		vacio.Refresh()
+		aviso.Con(botonDesbloqueo(translate("action.retry"), ui.Primario, aviso.Franja, salidas.Reintentar))
+		aviso.Refresh()
 	}
-	conVaciarSiArregla(vacio, err, translate, func() {
-		enseñar(confirmacionVaciar(translate, "drive", salidas.Vaciar, func() { enseñar(vacio) }))
+	conVaciarSiArregla(aviso, err, translate, func() {
+		enseñar(confirmacionVaciar(translate, "drive", false, salidas.Vaciar, func() { enseñar(aviso) }))
 	})
 }
 
@@ -121,9 +122,15 @@ type clavesDeVaciar struct {
 // era de Matrix. Lo dice la casilla de soltar (`vault.releaseUnderstood`), la misma que
 // la de la fuente retenida, como en la web (PqVaultGate, `sueltaFuente`); la de vaciar
 // solo habla de la clave.
-func clavesVaciar(producto string) clavesDeVaciar {
+//
+// `sinCopia` es que el servidor de Mail ya retiró esa copia (correoSinCopia): vaciar no
+// devuelve ningún mensaje, y se dice que se pierden todos para siempre.
+func clavesVaciar(producto string, sinCopia bool) clavesDeVaciar {
 	switch producto {
 	case "mail":
+		if sinCopia {
+			return clavesDeVaciar{cuerpo: "vault.emptyMailLostBody", casilla: "vault.emptyMailLostUnderstood", fallo: "vault.failedMail"}
+		}
 		return clavesDeVaciar{cuerpo: "vault.emptyMailBody", casilla: "vault.emptyMailUnderstood", fallo: "vault.failedMail"}
 	case "drive":
 		return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed", soltar: "vault.releaseUnderstood"}
@@ -131,46 +138,46 @@ func clavesVaciar(producto string) clavesDeVaciar {
 	return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed"}
 }
 
+// plazoSinCopia acota lo que «Vaciar» espera al servidor de Mail.
+const plazoSinCopia = 10 * time.Second
+
+// correoSinCopia dice si el servidor de Mail ya no guarda la copia de cuando el correo pasó
+// a la bóveda (ADR 0097). Se pregunta al pulsar «Vaciar» y no al abrir, porque se retira
+// sola a los días. Ante cualquier duda, no la guarda: prometer que el correo vuelve cuando
+// no vuelve lo pierde. Es la regla de la web (`mailSourceRetired`).
+func correoSinCopia(ctx context.Context, correo *api.Mail, scope storage.Scope) bool {
+	ctx, cancel := context.WithTimeout(ctx, plazoSinCopia)
+	defer cancel()
+	estado, err := correo.PrivateStorageCapabilities(ctx, scope)
+	return err != nil || estado.SourceRetiredAt != nil
+}
+
 // confirmacionVaciar es la confirmación de vaciar, con sus casillas obligatorias:
 // `vaciar` solo se llama con todas marcadas; `volver` vuelve al aviso. Lo que dice, y
 // si pide también la casilla de soltar la fuente, depende del producto (clavesVaciar).
-func confirmacionVaciar(translate func(string) string, producto string, vaciar, volver func()) fyne.CanvasObject {
-	claves := clavesVaciar(producto)
+func confirmacionVaciar(translate func(string) string, producto string, sinCopia bool, vaciar, volver func()) *ui.Desbloqueo {
+	claves := clavesVaciar(producto, sinCopia)
 	var accion *ui.Boton
 	var casillas []*ui.Eleccion
 	marcadas := func() bool {
-		for _, c := range casillas {
-			if !c.Marcada {
-				return false
-			}
-		}
-		return true
+		return !slices.ContainsFunc(casillas, func(c *ui.Eleccion) bool { return !c.Marcada })
 	}
 	cambiar := func(bool) {
 		accion.Inerte = !marcadas()
 		accion.Refresh()
 	}
-	casillas = append(casillas, ui.NuevaCasilla(translate(claves.casilla), cambiar))
+	casillas = append(casillas, casillaDesbloqueo(translate(claves.casilla), cambiar))
 	if claves.soltar != "" {
-		casillas = append(casillas, ui.NuevaCasilla(translate(claves.soltar), cambiar))
+		casillas = append(casillas, casillaDesbloqueo(translate(claves.soltar), cambiar))
 	}
-	accion = ui.NuevoBoton(translate("vault.empty"), func() {
+	accion = botonDesbloqueo(translate("vault.empty"), ui.Peligro, false, func() {
 		if marcadas() {
 			vaciar()
 		}
 	})
-	accion.Variante = ui.Peligro
 	accion.Inerte = true
-	atras := ui.NuevoBoton(translate("action.back"), volver)
-	atras.Variante = ui.Secundario
-	cuerpo := widget.NewLabel(translate(claves.cuerpo))
-	cuerpo.Wrapping = fyne.TextWrapWord
-	objetos := []fyne.CanvasObject{
-		widget.NewLabelWithStyle(translate("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		cuerpo,
-	}
-	for _, c := range casillas {
-		objetos = append(objetos, c)
-	}
-	return container.NewVBox(append(objetos, container.NewHBox(accion, atras))...)
+	d := ui.NuevoDesbloqueo(ui.DesbloqueoBorrado, translate("vault.emptyTitle"), translate(claves.cuerpo)).
+		Con(accion, botonDesbloqueo(translate("action.back"), ui.Secundario, false, volver))
+	d.Marca, d.Cuerpo = marcaDe(producto), objetosDe(casillas...)
+	return d
 }

@@ -116,6 +116,8 @@ export const hu: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'a szervezet utolsó rendszergazdája',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'a Rooms nem erősítette meg; semmi sem változott, próbálja újra, amikor a Rooms újra elérhető',
+  'gestion.lote.codigo.platform_blocked':
+    'A Sytue letiltotta ezt a fiókot; csak a Sytue oldhatja fel a tiltást',
   'gestion.lote.codigo.error': 'váratlan hiba; próbálja újra',
   'gestion.lote.seleccionarVisibles': 'Összes látható kijelölése ({count})',
   'gestion.lote.recortado':

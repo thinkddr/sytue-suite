@@ -1,6 +1,8 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useT as useCommonT } from '@sytue/i18n/preact';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+import { useSesionCaida } from '@sytue/shell';
 import {
   Button,
   Badge,
@@ -56,6 +58,12 @@ const API = withBase(import.meta.env.BASE_URL, '/api/app-connections');
  * Consentimiento de cuenta y puente de canal por el Integration Gateway. Solo
  * Slack, Teams y Google Chat: WhatsApp tiene su propio asistente y Google Meet es
  * personal (Canales externos), no una conexión de la organización.
+ *
+ * Con la sesión caída no dice «No se pudo…»: dice que hay que volver a entrar
+ * (`useSesionCaida`), en una pestaña nueva. Volver a entrar en esta tiraba lo hecho: el
+ * proveedor, la cuenta recién autorizada y el canal elegidos, y lo escrito en el
+ * redactor del canal, cuyo borrador vive en memoria y llega a Matrix con retraso
+ * (`lib/drafts.ts`), no en el navegador. Con la sesión de vuelta, basta con repetir.
  */
 export function AppConnectionsWizard({
   initialProvider,
@@ -67,6 +75,9 @@ export function AppConnectionsWizard({
   t,
 }: Props): JSX.Element {
   const commonT = useCommonT();
+  const sesion = useSesionCaida();
+  // Estable (`useCallback`): se puede poner en las dependencias de los efectos.
+  const { mandar } = sesion;
   const [data, setData] = useState<Connections>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -75,7 +86,7 @@ export function AppConnectionsWizard({
   const [step, setStep] = useState(initialProvider ? 1 : 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<
-    'load' | 'unavailable' | 'provider' | 'denied' | 'action' | null
+    'load' | 'unavailable' | 'provider' | 'denied' | 'action' | 'session' | null
   >(null);
   const [channelId, setChannelId] = useState(
     channels.some((channel) => channel.id === activeChannelId) ? activeChannelId! : '',
@@ -84,6 +95,8 @@ export function AppConnectionsWizard({
   const [remoteId, setRemoteId] = useState('');
   const [loadingDestinations, setLoadingDestinations] = useState(false);
   const [destinationError, setDestinationError] = useState(false);
+  // Sin sesión no se sabe qué destinos hay: ni «Sin canales» ni «No se pudo».
+  const [destinationsWithoutSession, setDestinationsWithoutSession] = useState(false);
   const [retryDestinations, setRetryDestinations] = useState(0);
   const [confirmDisconnect, setConfirmDisconnect] = useState<Provider | null>(null);
   const [disconnected, setDisconnected] = useState(false);
@@ -124,8 +137,9 @@ export function AppConnectionsWizard({
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    void fetch(API, { credentials: 'include', signal: controller.signal })
+    void mandar(API, { credentials: 'include', signal: controller.signal })
       .then(async (response) => {
+        if (!response) throw new Error('session');
         if (!response.ok) throw new Error(response.status === 403 ? 'unavailable' : 'load');
         const connections = (await response.json()) as Connections;
         if (!connections.available) throw new Error('unavailable');
@@ -156,15 +170,14 @@ export function AppConnectionsWizard({
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
-        setError(
-          failure instanceof Error && failure.message === 'unavailable' ? 'unavailable' : 'load',
-        );
+        const motivo = failure instanceof Error ? failure.message : '';
+        setError(motivo === 'unavailable' || motivo === 'session' ? motivo : 'load');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [initialProvider, reload, returned]);
+  }, [initialProvider, reload, returned, mandar]);
 
   useEffect(() => {
     if (!instanceId || !choosingDestinations || !providerAvailable) {
@@ -176,13 +189,18 @@ export function AppConnectionsWizard({
     const controller = new AbortController();
     setLoadingDestinations(true);
     setDestinationError(false);
+    setDestinationsWithoutSession(false);
     setDestinations([]);
     setRemoteId('');
-    void fetch(`${API}?instance=${encodeURIComponent(instanceId)}`, {
+    void mandar(`${API}?instance=${encodeURIComponent(instanceId)}`, {
       credentials: 'include',
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (!response) {
+          setDestinationsWithoutSession(true);
+          return;
+        }
         if (!response.ok) throw new Error('destinations');
         const { items } = (await response.json()) as { items: Destination[] };
         setDestinations(items);
@@ -195,7 +213,7 @@ export function AppConnectionsWizard({
         if (!controller.signal.aborted) setLoadingDestinations(false);
       });
     return () => controller.abort();
-  }, [instanceId, choosingDestinations, retryDestinations, providerAvailable]);
+  }, [instanceId, choosingDestinations, retryDestinations, providerAvailable, mandar]);
 
   useEffect(() => () => pendingRef.current?.abort(), []);
 
@@ -211,7 +229,7 @@ export function AppConnectionsWizard({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(API, {
+      const response = await sesion.mandar(API, {
         method: 'POST',
         credentials: 'include',
         signal: controller.signal,
@@ -222,9 +240,13 @@ export function AppConnectionsWizard({
           ...(newAccount ? { new_account: true } : instanceId ? { instance_id: instanceId } : {}),
         }),
       });
+      // Sin sesión lo dice su aviso, y lo elegido se queda para repetir.
+      if (!response) return;
       if (!response.ok) {
-        const result = (await response.json()) as { error?: string };
-        if (result.error === 'oauth_provider_unavailable') {
+        // `codigoDeError`: el código puede venir como texto en la raíz (el de esta ruta)
+        // o en el sobre de httpx; leerlo a mano era mirar solo uno.
+        const result: unknown = await response.json().catch(() => null);
+        if (codigoDeError(result) === 'oauth_provider_unavailable') {
           setError('provider');
           return;
         }
@@ -248,7 +270,7 @@ export function AppConnectionsWizard({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(API, {
+      const response = await sesion.mandar(API, {
         method: 'POST',
         credentials: 'include',
         signal: controller.signal,
@@ -260,6 +282,8 @@ export function AppConnectionsWizard({
           remote_id: remoteId,
         }),
       });
+      // Sin sesión lo dice su aviso, y lo elegido se queda para repetir.
+      if (!response) return;
       if (!response.ok) throw new Error('connection');
       if (controller.signal.aborted) return;
       setStep(4);
@@ -279,13 +303,15 @@ export function AppConnectionsWizard({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(API, {
+      const response = await sesion.mandar(API, {
         method: 'POST',
         credentials: 'include',
         signal: controller.signal,
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'disconnect', instance_id: account.instance_id }),
       });
+      // Sin sesión lo dice su aviso, y lo elegido se queda para repetir.
+      if (!response) return;
       if (!response.ok) throw new Error('disconnect');
       if (controller.signal.aborted) return;
       setData((previous) => ({
@@ -316,6 +342,18 @@ export function AppConnectionsWizard({
       <div class="flex items-center justify-center gap-3 py-12" role="status">
         <Spinner size={22} />
         <span class="text-text-muted text-sm">{t('state.loading')}</span>
+      </div>
+    );
+  }
+  if (error === 'session' && !data.available) {
+    // Sin nada cargado no hay asistente que enseñar: el aviso, y volver a pedirlo
+    // cuando la sesión esté de vuelta.
+    return (
+      <div class="flex flex-col items-start gap-3">
+        {sesion.aviso}
+        <Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>
+          {t('action.retry')}
+        </Button>
       </div>
     );
   }
@@ -458,6 +496,16 @@ export function AppConnectionsWizard({
                 <Spinner size={18} />
                 <span class="text-text-muted text-sm">{t('state.loading')}</span>
               </div>
+            ) : destinationsWithoutSession ? (
+              // El aviso de la sesión, arriba, dice por qué; con la sesión de vuelta, se
+              // vuelven a pedir.
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setRetryDestinations((value) => value + 1)}
+              >
+                {t('action.retry')}
+              </Button>
             ) : destinationError ? (
               <InlineHelp
                 tone="danger"
@@ -585,7 +633,8 @@ export function AppConnectionsWizard({
           {t('appConnection.disconnected')}
         </p>
       ) : null}
-      {error ? (
+      {sesion.aviso}
+      {error && error !== 'session' ? (
         <p class="text-danger-text text-sm" role="alert">
           {t(
             error === 'denied'

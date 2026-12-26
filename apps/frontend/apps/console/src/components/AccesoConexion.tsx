@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { Badge, Button, Icon, Input, Modal, Select, useToast } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useTAcceso } from '../i18n/acceso/index.js';
 import { useUserSearch } from '../lib/useUserSearch.js';
@@ -41,6 +42,9 @@ export default function AccesoConexion({ locale, conexion, onClose }: Props) {
   const [grupos, setGrupos] = useState<AdminGroup[]>([]);
   const [grupo, setGrupo] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // Con la sesión caída, guardar no es «No se pudo»: es volver a entrar, en otra pestaña
+  // para no perder la lista de quién lee (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
   const base = `/api/admin/apps/instances/${encodeURIComponent(conexion.id)}/readers`;
 
   useEffect(() => {
@@ -72,12 +76,15 @@ export default function AccesoConexion({ locale, conexion, onClose }: Props) {
   async function guardar() {
     if (!lista) return;
     setGuardando(true);
-    const res = await fetch(base, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ readers: lista }),
-    }).catch(() => null);
+    const res = await sesion
+      .mandar(base, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ readers: lista }),
+      })
+      .catch(() => undefined);
     setGuardando(false);
+    if (res === null) return;
     if (!res?.ok) {
       toast.notify({ title: t('acceso.error'), tone: 'danger' });
       return;
@@ -104,6 +111,7 @@ export default function AccesoConexion({ locale, conexion, onClose }: Props) {
     >
       <div class="flex flex-col gap-5">
         <p class="text-text-muted text-sm leading-relaxed">{t('acceso.ayuda')}</p>
+        {sesion.aviso}
 
         {fallo ? (
           <p class="text-danger text-sm">{t('acceso.errorCarga')}</p>

@@ -1,0 +1,55 @@
+[
+  {
+    "nombre": "dos mensajes",
+    "asunto": "Reunión",
+    "mensajes": [
+      {
+        "cabeceras": [
+          "De: Ana <ana@acme.eu>",
+          "Para: luis@otra.eu"
+        ],
+        "texto": "¿El lunes?\n\n"
+      },
+      {
+        "cabeceras": [
+          "De: luis@otra.eu"
+        ],
+        "texto": "Vale.\nHasta el lunes."
+      }
+    ],
+    "sale": "Reunión\n\nDe: Ana <ana@acme.eu>\nPara: luis@otra.eu\n\n¿El lunes?\n\n----------------------------------------\n\nDe: luis@otra.eu\n\nVale.\nHasta el lunes."
+  },
+  {
+    "nombre": "uno solo, sin raya y sin salto al final",
+    "asunto": "Hola",
+    "mensajes": [
+      {
+        "cabeceras": [
+          "De: ana@acme.eu"
+        ],
+        "texto": "Hola\n"
+      }
+    ],
+    "sale": "Hola\n\nDe: ana@acme.eu\n\nHola"
+  },
+  {
+    "nombre": "un mensaje sin texto no deja líneas de más",
+    "asunto": "Foto",
+    "mensajes": [
+      {
+        "cabeceras": [
+          "De: ana@acme.eu",
+          "Adjuntos: foto.jpg"
+        ],
+        "texto": "  \n"
+      },
+      {
+        "cabeceras": [
+          "De: luis@otra.eu"
+        ],
+        "texto": "Gracias"
+      }
+    ],
+    "sale": "Foto\n\nDe: ana@acme.eu\nAdjuntos: foto.jpg\n\n----------------------------------------\n\nDe: luis@otra.eu\n\nGracias"
+  }
+]

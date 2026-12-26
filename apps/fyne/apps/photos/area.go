@@ -25,6 +25,8 @@ type AreaFicha struct {
 	Editor *ui.EditorPlano
 	// AlCambiar se llama con el texto en cada pulsación.
 	AlCambiar func(string)
+	// Rotulo es su nombre accesible; vacío, la marca de agua.
+	Rotulo string
 
 	escalon          tema.Escalon
 	filas            int
@@ -58,6 +60,17 @@ func NuevaAreaFicha(marcaDeAgua string, e tema.Escalon, filas int, mx, my, radio
 	})
 	return a
 }
+
+// AccessibilityLabel es el `aria-label` del área.
+func (a *AreaFicha) AccessibilityLabel() string {
+	if a.Rotulo != "" {
+		return a.Rotulo
+	}
+	return a.marca.Texto
+}
+
+// AccessibilityRole: Fyne no tiene un rol de campo de texto; el más cercano es texto.
+func (a *AreaFicha) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
 
 // Texto es lo escrito.
 func (a *AreaFicha) Texto() string { return a.Editor.Texto() }

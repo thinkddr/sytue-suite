@@ -13,6 +13,7 @@
     "./docs": "./src/docs/index.ts",
     "./mail": "./src/mail/index.ts",
     "./calendar": "./src/calendar/index.ts",
+    "./zonas": "./src/calendar/zonas.ts",
     "./contacts": "./src/contacts/index.ts",
     "./notes": "./src/notes/index.ts",
     "./chat": "./src/chat/index.ts",

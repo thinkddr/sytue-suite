@@ -376,7 +376,7 @@ export function Obligaciones({
                   </Button>
                   {o.guia ? (
                     <details class="mt-1">
-                      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium">
+                      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium pointer-coarse:py-[14px]">
                         {t('obligations.howTo')}
                       </summary>
                       <div class="text-text-muted mt-2 max-w-prose space-y-2 text-sm">
@@ -501,7 +501,7 @@ export function Obligaciones({
                       href={o.portal.url}
                       target="_blank"
                       rel="noopener"
-                      class="text-text-muted hover:text-text sytue-focus-ring rounded-control inline-flex h-6 items-center gap-1 px-2 text-xs font-medium"
+                      class="text-text-muted hover:text-text sytue-focus-ring rounded-control inline-flex h-6 items-center gap-1 px-2 text-xs font-medium pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       {t('obligations.portal')}
                       <Icon name="arrowUpRight" size={12} />
@@ -556,7 +556,7 @@ export function Obligaciones({
           >
             <button
               type="button"
-              class="sytue-focus-ring text-text-muted hover:text-text px-2 py-1"
+              class="sytue-focus-ring text-text-muted hover:text-text inline-flex items-center justify-center px-2 py-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               aria-label={String(anio - 1)}
               onClick={() => setAnio((a) => a - 1)}
             >
@@ -565,7 +565,7 @@ export function Obligaciones({
             <span class="text-text px-1 text-sm font-medium tabular-nums">{anio}</span>
             <button
               type="button"
-              class="sytue-focus-ring text-text-muted hover:text-text px-2 py-1"
+              class="sytue-focus-ring text-text-muted hover:text-text inline-flex items-center justify-center px-2 py-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               aria-label={String(anio + 1)}
               onClick={() => setAnio((a) => a + 1)}
             >
@@ -610,7 +610,7 @@ export function Obligaciones({
                 aria-pressed={ambito === clave}
                 onClick={() => setAmbito(clave)}
                 class={cx(
-                  'sytue-focus-ring rounded-control px-2.5 py-1 text-xs transition-colors',
+                  'sytue-focus-ring rounded-control px-2.5 py-1 text-xs transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',
                   ambito === clave
                     ? 'bg-selected text-text font-semibold'
                     : 'text-text-muted hover:text-text',
@@ -636,7 +636,7 @@ export function Obligaciones({
           {pintarMeses(mesesProximos)}
           {mesesVencidos.length > 0 ? (
             <details class="border-border rounded-card border">
-              <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium">
+              <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
                 {t('obligations.overdueSection', { count: nVencidas })}
               </summary>
               <div class="space-y-6 px-4 pb-4">{pintarMeses(mesesVencidos, 'vencidos')}</div>
@@ -644,7 +644,7 @@ export function Obligaciones({
           ) : null}
           {mesesArchivados.length > 0 ? (
             <details class="border-border rounded-card border">
-              <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium">
+              <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
                 {t('process.archivedList')}
               </summary>
               <div class="space-y-6 px-4 pb-4">{pintarMeses(mesesArchivados, 'archivados')}</div>
@@ -677,7 +677,7 @@ function DocumentosObligacion({
   if (!o.documentos?.length) return null;
   return (
     <details class="mt-1" onToggle={(e) => setAbierto(e.currentTarget.open)}>
-      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium">
+      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium pointer-coarse:py-[14px]">
         {t('obligations.documents')}
       </summary>
       {abierto ? (

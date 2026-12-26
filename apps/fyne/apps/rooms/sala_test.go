@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,10 +74,14 @@ type servicioFalso struct {
 	prefs    api.RoomsNotifyPrefs
 	votos    []api.RoomsCardVote
 
+	// apunta: hay cargas que preguntan por varios canales a la vez (`ui.EnTandas`).
+	apunta   sync.Mutex
 	llamadas []string
 }
 
 func (s *servicioFalso) apuntar(f string, args ...string) {
+	s.apunta.Lock()
+	defer s.apunta.Unlock()
 	s.llamadas = append(s.llamadas, f+"("+strings.Join(args, ",")+")")
 }
 
@@ -957,13 +962,13 @@ func TestElMenuDeUnMensajeEsElDeLaWeb(t *testing.T) {
 		return out
 	}
 	ajeno, mio := h.Mensajes[0], h.Mensajes[len(h.Mensajes)-1]
-	if got := strings.Join(rotulos(h.Menu(ajeno)), " | "); got != "Desfijar | Guardar | Seguir el hilo | Copiar el texto | Copiar enlace | "+
-		"Guardar en Sytue Notepads | Reenviar… | Marcar como no leído" {
+	if got := strings.Join(rotulos(h.Menu(ajeno)), " | "); got != "Desfijar | Guardar | Seguir el hilo | Citar | Recordármelo… | Copiar el texto | Copiar enlace | "+
+		"Guardar en Sytue Notepads | Reenviar… | Marcar como no leído | Seleccionar mensajes" {
 		t.Errorf("el menú de un mensaje ajeno (ya fijado) es %q", got)
 	}
 	// «Visto por» solo en los propios. El rótulo es el de la web tal cual: la clave es
 	// un plural y la web la pide sin `count` (ver el informe).
-	if got := strings.Join(rotulos(h.Menu(mio)), " | "); !strings.HasSuffix(got, "Marcar como no leído | "+sa.P.T.T("message.readersTitle", nil)+" | — | Editar | Borrar") {
+	if got := strings.Join(rotulos(h.Menu(mio)), " | "); !strings.HasSuffix(got, "Marcar como no leído | Seleccionar mensajes | "+sa.P.T.T("message.readersTitle", nil)+" | — | Editar | Borrar") {
 		t.Errorf("el menú de un mensaje propio es %q", got)
 	}
 	if sa.P.Canal.Cabecera.Fijados != 1 {
@@ -973,7 +978,7 @@ func TestElMenuDeUnMensajeEsElDeLaWeb(t *testing.T) {
 	if !s.pidio("Pin(mio,sí)") || sa.P.Canal.Cabecera.Fijados != 2 {
 		t.Errorf("fijar: %v, chincheta %d", s.llamadas, sa.P.Canal.Cabecera.Fijados)
 	}
-	test.Tap(h.Menu(mio)[4].(*ui.ElementoMenu))
+	test.Tap(h.Menu(mio)[6].(*ui.ElementoMenu))
 	// Con el prefijo `/rooms` de la app (`api.AppURL`): la web lo escribe sin él
 	// (`messageLink` usa `location.origin` a secas) y un enlace profundo sin prefijo da
 	// el 404 de Astro. Está dicho en el informe.
@@ -1681,53 +1686,59 @@ func TestLosAnterioresEntranArribaSinMoverLaVista(t *testing.T) {
 	}
 }
 
-// TestTuEstadoCambiaYCaduca es `StatusMenu`: elegir «Ausente» cambia el punto y se
-// publica; el estado personalizado con «30 minutos» se borra solo a los 30; y «Marcar
-// todo como leído» deja los contadores a cero.
-//
-// VISTO EN ROJO (2026-09-23, en el frontal): sin programar la caducidad, «el estado de
-// 30 minutos no se programa para borrarse». Deshecho.
-func TestTuEstadoCambiaYCaduca(t *testing.T) {
+// TestTuEstadoCambia es `StatusMenu`: elegir «Ausente» cambia el punto y publica solo la
+// presencia, sin tocar el mensaje; el estado personalizado sale con su plazo; si el Hub no
+// lo acepta se vuelve a lo de antes y se dice; y «Marcar todo como leído» deja los
+// contadores a cero. Guardarlo y quitarlo a su hora es de la sesión (mensaje_estado_test).
+func TestTuEstadoCambia(t *testing.T) {
 	ahora := time.Date(2026, 9, 23, 10, 0, 0, 0, time.Local) // miércoles
-	if got := CaducaEn(CaducaHoy, ahora); !got.Equal(time.Date(2026, 9, 24, 0, 0, 0, 0, time.Local)) {
-		t.Errorf("«hoy» caduca %v", got)
-	}
-	if got := CaducaEn(CaducaSemana, ahora); !got.Equal(time.Date(2026, 9, 28, 0, 0, 0, 0, time.Local)) {
-		t.Errorf("«esta semana» caduca %v y es la medianoche del lunes", got)
-	}
-	if !CaducaEn(NoCaduca, ahora).IsZero() {
-		t.Error("«no quitar» caduca")
-	}
-
 	s := servicioConDos()
-	sa, relojes := salaDePrueba(t, s)
+	sa, _ := salaDePrueba(t, s)
 	sa.Ahora = func() time.Time { return ahora }
 	var publicado []string
-	sa.AlPonerPresencia = func(_ context.Context, e api.EstadoPresencia, texto string) {
-		publicado = append(publicado, string(e)+"|"+texto)
+	var fallo error
+	sa.AlPonerPresencia = func(_ context.Context, e api.EstadoPresencia) error {
+		publicado = append(publicado, string(e))
+		return fallo
+	}
+	sa.AlPonerEstado = func(_ context.Context, e api.EstadoPresencia, texto string, caduca time.Time) error {
+		plazo := "siempre"
+		if !caduca.IsZero() {
+			plazo = caduca.Sub(ahora).String()
+		}
+		publicado = append(publicado, string(e)+"|"+texto+"|"+plazo)
+		return fallo
 	}
 	sa.Arrancar(context.Background())
 	l := sa.P.Lateral
+	ultimo := func() string { return publicado[len(publicado)-1] }
 
-	sa.CambiarPresencia(api.Ausente, "", false, time.Time{})
-	if l.Presencia != ui.Ausente || publicado[len(publicado)-1] != "away|" {
+	sa.Comando("away", "")
+	if l.Presencia != ui.Ausente || ultimo() != "away" {
 		t.Fatalf("ausente: %v, %v", l.Presencia, publicado)
 	}
 	sa.AbrirEstado(sa.P.Objeto())
 	b := sa.bloqueEstado
 	b.Caja().PonerTexto("En una reunión")
-	b.Plazo().Elegida = int(Caduca30m)
+	b.Plazo().Elegida = int(ui.Caduca30m)
 	b.Caja().TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	if l.EstadoPersonal != "En una reunión" || publicado[len(publicado)-1] != "away|En una reunión" {
+	if l.EstadoPersonal != "En una reunión" || ultimo() != "away|En una reunión|30m0s" {
 		t.Fatalf("estado: %q, %v", l.EstadoPersonal, publicado)
 	}
-	caduca := relojes[30*time.Minute]
-	if caduca == nil {
-		t.Fatal("el estado de 30 minutos no se programa para borrarse")
+	// Cambiar solo la presencia no toca el mensaje ni su plazo.
+	sa.Comando("dnd", "")
+	if ultimo() != "busy" || l.EstadoPersonal != "En una reunión" || l.EstadoCaduca.IsZero() {
+		t.Fatalf("no molestar: %v, %q", publicado, l.EstadoPersonal)
 	}
-	caduca()
-	if l.EstadoPersonal != "" || l.Presencia != ui.Ausente {
-		t.Errorf("a los 30 minutos: estado %q, presencia %v", l.EstadoPersonal, l.Presencia)
+	fallo = errors.New("sin red")
+	sa.Comando("status", "")
+	if l.EstadoPersonal != "En una reunión" || l.Presencia != ui.NoMolestar {
+		t.Errorf("con el fallo queda %q, %v", l.EstadoPersonal, l.Presencia)
+	}
+	fallo = nil
+	sa.Comando("status", "")
+	if l.EstadoPersonal != "" {
+		t.Errorf("no se quita: %q", l.EstadoPersonal)
 	}
 
 	sa.MarcarTodoLeido()
@@ -1813,7 +1824,7 @@ func TestElNombreDelCanalAbreSuMenu(t *testing.T) {
 		t.Errorf("el texto del nombre empieza en %v y el disparador lo corre a %v", quiero, got)
 	}
 	test.Tap(d)
-	if sa.menuCanal == nil || len(sa.menuCanal.Elementos) != 7 { // «Ajustes de notificación», — y «Salir del canal»
+	if sa.menuCanal == nil || len(sa.menuCanal.Elementos) != 8 { // «Ir a una fecha», «Ajustes de notificación», — y «Salir del canal»
 		t.Fatalf("el menú del canal: %+v", sa.menuCanal)
 	}
 	test.Tap(sa.menuCanal.Elementos[0].(*ui.ElementoMenu))
@@ -1957,7 +1968,7 @@ func TestSeguirUnMensaje(t *testing.T) {
 		test.WidgetRenderer(f)
 		return f
 	}
-	if f := fila(); !h.Mensajes[0].Siguiendo || f.altoTira() != AltoEnlaceHilo || f.siguiendo == nil || f.siguiendo.Text != "Siguiendo" {
+	if f := fila(); !h.Mensajes[0].Siguiendo || f.altoTira(600) != AltoEnlaceHilo || f.siguiendo == nil || f.siguiendo.Text != "Siguiendo" {
 		t.Fatalf("un hilo de «Hilos» no sale seguido: %+v", h.Mensajes[0])
 	}
 	elemento := func() *ui.ElementoMenu { return h.Menu(h.Mensajes[0])[2].(*ui.ElementoMenu) }
@@ -2045,12 +2056,12 @@ func TestElMenuDeLaFilaDelCanal(t *testing.T) {
 	sa.MenuFila(l.Canales[0], sa.P.Canal.Cabecera)
 	// «Copiar enlace» siempre; «Descargar la conversación» porque es la abierta y tiene
 	// mensajes; «Marcar como leído» no, porque no tiene nada pendiente.
-	if got := rotulos(); got != "Añadir a favoritos | Copiar enlace | Descargar la conversación | — | Todas las notificaciones ✓ | "+
+	if got := rotulos(); got != "Añadir a favoritos | Copiar enlace | Descargar la conversación | Ir a una fecha | — | Todas las notificaciones ✓ | "+
 		"Solo menciones y palabras clave | Silenciar el canal | — | Mover a «Clientes» | Mover a «Zeta» | — | Salir del canal | "+
 		"Archivar canal | Borrar canal" {
 		t.Fatalf("el menú de la fila es %q", got)
 	}
-	test.Tap(sa.menuFila.Elementos[6].(*ui.ElementoMenu))
+	test.Tap(sa.menuFila.Elementos[7].(*ui.ElementoMenu))
 	if c := l.Canales[0]; !s.pidio("SetNotifyLevel(c1,none)") || c.Nivel != AvisarNada || !c.Silenciado {
 		t.Errorf("silenciar: %v, nivel %v, silenciado %v", s.llamadas, c.Nivel, c.Silenciado)
 	}
@@ -2581,5 +2592,22 @@ func TestElVivoAvisaAlWidgetTambienAlReconectar(t *testing.T) {
 	sa.alLlegar(api.RoomsEvent{Type: "typing", ChannelID: "otro"})
 	if avisos != 1 {
 		t.Fatalf("«escribiendo» avisa al widget (%d avisos)", avisos)
+	}
+}
+
+// TestNuevoCanalPorEnlace: la orden de Sytue One (`?action=create`) abre el formulario y
+// no crea nada; con la app recién abierta espera a que arranque.
+func TestNuevoCanalPorEnlace(t *testing.T) {
+	sa, _ := salaDePrueba(t, servicioConDos())
+	sa.AbrirCrearCanalPorEnlace()
+	if sa.crearCanal != nil {
+		t.Fatal("se abre antes de arrancar")
+	}
+	sa.Arrancar(context.Background())
+	if sa.crearCanal == nil {
+		t.Fatal("al arrancar no se abre")
+	}
+	if n := len(sa.P.Lateral.Canales); n != 2 {
+		t.Errorf("hay %d canales: la orden ha creado algo", n)
 	}
 }

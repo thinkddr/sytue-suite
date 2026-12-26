@@ -370,6 +370,33 @@ func gifCatalogSource(path, ext string) bool {
 	return strings.HasPrefix(path, "services/rooms/internal/gifcatalog/") && ext == ".go" && !strings.HasSuffix(path, "_test.go")
 }
 
+// operatorTools son las herramientas de operación que antes eran guiones de
+// Python bajo deploy/ o scripts/, que este gate ya escaneaba: al pasar a Go en
+// tools/ salían de su vista sin que nada fallara, y con ellas los hosts a los
+// que llaman (DB-IP, el Object Storage, las API de GitHub y de la forja). No se
+// mira tools/ entero: el resto son herramientas de desarrollo que no hablan
+// con ningún proveedor en nombre de la plataforma.
+var operatorTools = []string{
+	"tools/cargar-geoip/",
+	"tools/cerrar-buckets-publicos/",
+	"tools/migrate-settings/",
+	"tools/recuperar-marca-publicacion/",
+	"tools/vaciar-bucket/",
+	"tools/internal/sigv4/",
+}
+
+func operatorTool(path string) bool {
+	if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		return false
+	}
+	for _, prefix := range operatorTools {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func supplyManifest(base string) bool {
 	switch base {
 	case "go.mod", "go.sum", "bun.lock", "package.json", "Makefile":
@@ -451,10 +478,35 @@ func deviceProviderSource(path string) bool {
 	return false
 }
 
+// guionPasadoAGo son las órdenes Go de tools/ que sustituyen a guiones de CI de
+// apps/fyne/scripts/, que este gate escanea por prefijo: lo que bajaba el guion
+// (las fuentes de AOSP de la comprobación del contexto de trabajo Android, el árbol
+// de ML Kit GenAI de los repositorios Maven) no deja de inventariarse por cambiar de
+// lenguaje. Por directorio y no todo tools/: el resto son herramientas de
+// desarrollo, no lo que corre el CI con red.
+func guionPasadoAGo(path string) bool {
+	for _, prefix := range []string{
+		"tools/android-binario/", "tools/android-sesion/", "tools/android-contexto-trabajo/", "tools/android-mlkit/",
+		// La API de App Store Connect, de appstore-publicar.py y apple_clave.py.
+		"tools/appstore-publicar/", "tools/apple-clave/", "tools/internal/appstore/",
+		// El llavero del job y la sonda de firma, de apple_llavero.py y apple_firma_sonda.py.
+		"tools/apple-llavero/", "tools/internal/llavero/", "tools/apple-firma-sonda/",
+		// El registro WidgetKit y los perfiles en esa misma API, de apple-widgets.py,
+		// apple-perfiles.py y apple-cms-existing-validate.py.
+		"tools/apple-widgets/", "tools/internal/capacidades/", "tools/apple-perfiles/", "tools/internal/perfiles/",
+		"tools/apple-cms-existing-validate/",
+	} {
+		if strings.HasPrefix(path, prefix) && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			return true
+		}
+	}
+	return false
+}
+
 func relevant(path string) bool {
 	base := filepath.Base(path)
 	ext := strings.ToLower(filepath.Ext(path))
-	if gifCatalogSource(path, ext) || runtimeProviderSource(path) || deviceProviderSource(path) {
+	if gifCatalogSource(path, ext) || runtimeProviderSource(path) || deviceProviderSource(path) || guionPasadoAGo(path) {
 		return true
 	}
 	// Lo que NO es nuestro no se escanea, y esto no es laxitud: es la diferencia
@@ -476,7 +528,7 @@ func relevant(path string) bool {
 	if strings.Contains(path, "/.vendor/") && strings.Contains(path, "/crds/") {
 		return false
 	}
-	if supplyManifest(base) {
+	if supplyManifest(base) || operatorTool(path) {
 		return true
 	}
 	// `codemagic.yaml` va por NOMBRE y no por prefijo de directorio: Codemagic lo

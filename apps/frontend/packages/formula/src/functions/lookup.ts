@@ -19,15 +19,25 @@
  * NO edites functions/index.ts: se fusiona automáticamente.
  */
 import type { Arg, FnTable } from '../registry.js';
-import type { CellValue, FormulaError } from '../values.js';
-import { coerceBoolean, coerceNumber, coerceText, compareValues, ERR, isError } from '../values.js';
+import { matrizDe, valorDe } from '../registry.js';
+import type { CellValue, Valor } from '../values.js';
+import {
+  coerceBoolean,
+  coerceNumber,
+  coerceText,
+  compareValues,
+  ERR,
+  isError,
+  Vacia,
+} from '../values.js';
 import { numToCol } from '../parser.js';
+import { celdaDeIndex, optInt, refDeIndex, refDeIndirect, refDeOffset } from '../refs.js';
 
 /* ---------- Utilidades de vector/búsqueda ---------- */
 
 /** Aplana una matriz a un vector 1D en orden de lectura (fila a fila). */
-function flatten(m: CellValue[][]): CellValue[] {
-  const out: CellValue[] = [];
+function flatten(m: Valor[][]): Valor[] {
+  const out: Valor[] = [];
   for (const row of m) for (const v of row) out.push(v);
   return out;
 }
@@ -66,7 +76,7 @@ function wildcardToRegex(pattern: string): RegExp {
  * Si `lookup` es texto que contiene comodines de hoja, devuelve su RegExp; si no
  * (número, booleano o texto sin «*»/«?»), undefined → usar igualdad normal.
  */
-function wildRegex(lookup: CellValue): RegExp | undefined {
+function wildRegex(lookup: Valor): RegExp | undefined {
   return typeof lookup === 'string' && /[*?]/.test(lookup) ? wildcardToRegex(lookup) : undefined;
 }
 
@@ -76,7 +86,7 @@ function wildRegex(lookup: CellValue): RegExp | undefined {
  * `lookup` es texto con comodines «*»/«?» (Excel: VLOOKUP/HLOOKUP FALSE, MATCH 0),
  * casa por patrón contra las celdas de texto.
  */
-function exactIndex(vec: CellValue[], lookup: CellValue): number {
+function exactIndex(vec: Valor[], lookup: Valor): number {
   const rx = wildRegex(lookup);
   for (let i = 0; i < vec.length; i++) {
     if (rx) {
@@ -84,10 +94,20 @@ function exactIndex(vec: CellValue[], lookup: CellValue): number {
       if (typeof v === 'string' && rx.test(v)) return i;
       continue;
     }
-    const c = compareValues(vec[i]!, lookup);
+    const c = noVacia(vec[i]!) ? compareValues(vec[i]!, lookup) : ERR.NA;
     if (!isError(c) && c === 0) return i;
   }
   return -1;
+}
+
+function noVacia(v: Valor): boolean {
+  return !(v instanceof Vacia);
+}
+
+/** ¿Se busca `v` entre valores del tipo de `x`? Una búsqueda aproximada se salta lo que no
+ *  lo es: el rótulo de una columna de números, las celdas vacías. */
+function comparable(v: Valor, x: Valor): boolean {
+  return typeof v === typeof x && noVacia(v) && !isError(v);
 }
 
 /**
@@ -95,9 +115,10 @@ function exactIndex(vec: CellValue[], lookup: CellValue): number {
  * valor ≤ lookup, asumiendo el vector ordenado ascendente; para en el primer
  * valor mayor. Las celdas de error se saltan. -1 si todos son mayores.
  */
-function approxAsc(vec: CellValue[], lookup: CellValue): number {
+function approxAsc(vec: Valor[], lookup: Valor): number {
   let cand = -1;
   for (let i = 0; i < vec.length; i++) {
+    if (!comparable(vec[i]!, lookup)) continue;
     const c = compareValues(vec[i]!, lookup);
     if (isError(c)) continue;
     if (c <= 0) cand = i;
@@ -110,9 +131,10 @@ function approxAsc(vec: CellValue[], lookup: CellValue): number {
  * Coincidencia APROXIMADA descendente (MATCH -1): el menor valor ≥ lookup,
  * asumiendo el vector ordenado descendente; para en el primer valor menor.
  */
-function approxDesc(vec: CellValue[], lookup: CellValue): number {
+function approxDesc(vec: Valor[], lookup: Valor): number {
   let cand = -1;
   for (let i = 0; i < vec.length; i++) {
+    if (!comparable(vec[i]!, lookup)) continue;
     const c = compareValues(vec[i]!, lookup);
     if (isError(c)) continue;
     if (c >= 0) cand = i;
@@ -139,7 +161,7 @@ function order(n: number, searchMode: number): number[] {
  * (modo -1: mayor valor < lookup) o «siguiente mayor» (modo 1: menor valor >
  * lookup). El sentido de recorrido rompe empates. -1 si no hay ninguno.
  */
-function xfind(vec: CellValue[], lookup: CellValue, matchMode: number, searchMode: number): number {
+function xfind(vec: Valor[], lookup: Valor, matchMode: number, searchMode: number): number {
   const ord = order(vec.length, searchMode);
   const rx = matchMode === 2 ? wildRegex(lookup) : undefined;
   for (const i of ord) {
@@ -148,12 +170,14 @@ function xfind(vec: CellValue[], lookup: CellValue, matchMode: number, searchMod
       if (typeof v === 'string' && rx.test(v)) return i;
       continue;
     }
+    if (noVacia(vec[i]!) !== noVacia(lookup)) continue; // vacía solo casa con vacía
     const c = compareValues(vec[i]!, lookup);
     if (!isError(c) && c === 0) return i;
   }
   if (matchMode === 0 || matchMode === 2) return -1;
   let best = -1;
   for (const i of ord) {
+    if (!comparable(vec[i]!, lookup)) continue;
     const c = compareValues(vec[i]!, lookup);
     if (isError(c)) continue;
     if (matchMode === -1 && c < 0) {
@@ -173,16 +197,21 @@ function xfind(vec: CellValue[], lookup: CellValue, matchMode: number, searchMod
   return best;
 }
 
-/** Lee un argumento opcional como entero (trunca). `def` si no está presente. */
-function optInt(args: Arg[], i: number, def: number): number | FormulaError {
-  if (i >= args.length) return def;
-  const n = coerceNumber(args[i]!.value());
-  return isError(n) ? n : Math.trunc(n);
-}
-
 /** Cita el nombre de hoja para ADDRESS si contiene algo distinto de palabra. */
 function quoteSheet(name: string): string {
   return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
+}
+
+/** El elemento (r, c) de una matriz, estirando la de una sola fila o columna. */
+function estirado<T>(m: T[][], r: number, c: number): T | undefined {
+  const fila = m[m.length === 1 ? 0 : r];
+  return fila?.[fila.length === 1 ? 0 : c];
+}
+
+/** El valor que buscan VLOOKUP, HLOOKUP, MATCH y LOOKUP: una celda vacía es un 0. */
+function buscado(args: Arg[]): CellValue {
+  const v = valorDe(args[0]!);
+  return v instanceof Vacia ? 0 : v;
 }
 
 /* ---------- Funciones ---------- */
@@ -192,9 +221,9 @@ export const funcs: FnTable = {
   // la celda de la columna `col` (1-based). Aprox = mayor ≤ valor (tabla asc).
   VLOOKUP(_ctx, args) {
     if (args.length < 3 || args.length > 4) return ERR.VALUE;
-    const lookup = args[0]!.value();
+    const lookup = buscado(args);
     if (isError(lookup)) return lookup;
-    const table = args[1]!.matrix();
+    const table = matrizDe(args[1]!);
     const cols = table[0]?.length ?? 0;
     const colIdx = optInt(args, 2, 1);
     if (isError(colIdx)) return colIdx;
@@ -216,9 +245,9 @@ export const funcs: FnTable = {
   // la 1ª fila y devuelve la celda de la fila `fila` (1-based).
   HLOOKUP(_ctx, args) {
     if (args.length < 3 || args.length > 4) return ERR.VALUE;
-    const lookup = args[0]!.value();
+    const lookup = buscado(args);
     if (isError(lookup)) return lookup;
-    const table = args[1]!.matrix();
+    const table = matrizDe(args[1]!);
     const rows = table.length;
     const rowIdx = optInt(args, 2, 1);
     if (isError(rowIdx)) return rowIdx;
@@ -242,10 +271,10 @@ export const funcs: FnTable = {
   // (puede ser una matriz al hacer «spill»).
   XLOOKUP(_ctx, args) {
     if (args.length < 3 || args.length > 6) return ERR.VALUE;
-    const lookup = args[0]!.value();
+    const lookup = valorDe(args[0]!);
     if (isError(lookup)) return lookup;
-    const la = args[1]!.matrix();
-    const ra = args[2]!.matrix();
+    const la = matrizDe(args[1]!);
+    const ra = matrizDe(args[2]!);
     const horizontal = la.length === 1 && (la[0]?.length ?? 0) > 1;
     const vec = flatten(la);
     const n = vec.length;
@@ -254,7 +283,7 @@ export const funcs: FnTable = {
     const searchMode = optInt(args, 5, 1);
     if (isError(searchMode)) return searchMode;
     const idx = xfind(vec, lookup, matchMode, searchMode);
-    if (idx < 0) return args.length >= 4 ? args[3]!.value() : ERR.NA; // perezoso
+    if (idx < 0) return args[3] && !args[3].omitido ? matrizDe(args[3]) : ERR.NA; // perezoso
     if (horizontal) {
       if ((ra[0]?.length ?? 0) !== n) return ERR.VALUE;
       return ra.map((row) => [row[idx] ?? '']); // columna idx → vector vertical
@@ -266,30 +295,16 @@ export const funcs: FnTable = {
   // INDEX(matriz, fila, [col]): celda en (fila, col) 1-based. fila/col = 0
   // devuelve la columna/fila entera. En una matriz de una sola fila/columna el
   // único índice recorre esa dimensión.
-  INDEX(_ctx, args) {
-    if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const m = args[0]!.matrix();
+  INDEX(ctx, args) {
+    const rr = refDeIndex(ctx, args);
+    if (rr) return 'code' in rr ? rr : ctx.resolve(rr);
+    const m = matrizDe(args[0]!);
     const R = m.length;
     const C = m[0]?.length ?? 0;
     if (R === 0 || C === 0) return ERR.REF;
-    const riV = coerceNumber(args[1]!.value());
-    if (isError(riV)) return riV;
-    let ri = Math.trunc(riV);
-    let ci: number;
-    if (args.length === 3) {
-      const ciV = coerceNumber(args[2]!.value());
-      if (isError(ciV)) return ciV;
-      ci = Math.trunc(ciV);
-    } else if (R === 1) {
-      ci = ri; // fila única: el índice es la columna
-      ri = 1;
-    } else if (C === 1) {
-      ci = 1; // columna única: el índice es la fila
-    } else {
-      ci = 0; // 2D con columna omitida → fila entera
-    }
-    if (ri < 0 || ci < 0) return ERR.VALUE;
-    if (ri > R || ci > C) return ERR.REF;
+    const x = celdaDeIndex(args, R, C);
+    if (!('ri' in x)) return x;
+    const { ri, ci } = x;
     if (ri === 0 && ci === 0) return m;
     if (ri === 0) return m.map((row) => [row[ci - 1] ?? '']); // columna entera
     if (ci === 0) return [m[ri - 1]!.slice()]; // fila entera
@@ -300,9 +315,9 @@ export const funcs: FnTable = {
   // valor (asc), -1 menor ≥ valor (desc). #N/A si no hay coincidencia.
   MATCH(_ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const lookup = args[0]!.value();
+    const lookup = buscado(args);
     if (isError(lookup)) return lookup;
-    const m = args[1]!.matrix();
+    const m = matrizDe(args[1]!);
     if (m.length > 1 && (m[0]?.length ?? 0) > 1) return ERR.NA; // debe ser 1D
     const vec = flatten(m);
     const type = optInt(args, 2, 1);
@@ -320,9 +335,9 @@ export const funcs: FnTable = {
   // semántica de coincidencia de XLOOKUP. #N/A si no hay ninguna.
   XMATCH(_ctx, args) {
     if (args.length < 2 || args.length > 4) return ERR.VALUE;
-    const lookup = args[0]!.value();
+    const lookup = valorDe(args[0]!);
     if (isError(lookup)) return lookup;
-    const m = args[1]!.matrix();
+    const m = matrizDe(args[1]!);
     if (m.length > 1 && (m[0]?.length ?? 0) > 1) return ERR.NA;
     const vec = flatten(m);
     const matchMode = optInt(args, 2, 0);
@@ -338,13 +353,13 @@ export const funcs: FnTable = {
   // ancha o alta) y devuelve la última. Siempre coincidencia aproximada asc.
   LOOKUP(_ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const lookup = args[0]!.value();
+    const lookup = buscado(args);
     if (isError(lookup)) return lookup;
-    const m2 = args[1]!.matrix();
+    const m2 = matrizDe(args[1]!);
     if (args.length === 3) {
       const idx = approxAsc(flatten(m2), lookup);
       if (idx < 0) return ERR.NA;
-      return flatten(args[2]!.matrix())[idx] ?? ERR.NA;
+      return flatten(matrizDe(args[2]!))[idx] ?? ERR.NA;
     }
     const R = m2.length;
     const C = m2[0]?.length ?? 0;
@@ -361,55 +376,45 @@ export const funcs: FnTable = {
     return m2[idx]![C - 1] ?? '';
   },
 
-  // CHOOSE(indice, v1, v2, …): devuelve el valor en la posición `indice`
-  // (1-based). Perezoso: sólo evalúa el elegido. Fuera de rango → #VALUE!.
-  // Devuelve la matriz del elegido para poder pasar un rango entero (p. ej.
-  // SUM(CHOOSE(1, A1:A4, B1:B4))); en contexto escalar el motor lo colapsa.
+  // CHOOSE(indice, v1, v2, …): devuelve el valor en la posición `indice` (1-based), o el
+  // rango entero si lo es (`SUM(CHOOSE(1, A1:A4, B1:B4))`). Perezoso: solo evalúa el
+  // elegido. Fuera de rango → #VALUE!. Con una matriz de índices pega lo que elige cada
+  // uno, columna a columna: `CHOOSE({1,2},B1:B9,A1:A9)` es la tabla con las columnas al
+  // revés que se le da a VLOOKUP para buscar hacia la izquierda.
   CHOOSE(_ctx, args) {
     if (args.length < 2) return ERR.VALUE;
-    const iV = coerceNumber(args[0]!.value());
-    if (isError(iV)) return iV;
-    const idx = Math.trunc(iV);
-    if (idx < 1 || idx > args.length - 1) return ERR.VALUE;
-    return args[idx]!.matrix();
+    const elegido = (v: Valor): Valor[][] => {
+      const n = coerceNumber(v);
+      if (isError(n)) return [[n]];
+      const i = Math.trunc(n);
+      return i < 1 || i > args.length - 1 ? [[ERR.VALUE]] : matrizDe(args[i]!);
+    };
+    const ix = matrizDe(args[0]!);
+    const partes = ix.map((fila) => fila.map(elegido));
+    if (ix.length === 1 && ix[0]!.length === 1) return partes[0]![0]!;
+    const todas = partes.flat();
+    const R = Math.max(ix.length, ...todas.map((m) => m.length));
+    const C = Math.max(ix[0]!.length, ...todas.map((m) => m[0]?.length ?? 0));
+    return Array.from({ length: R }, (_f, r) =>
+      Array.from({ length: C }, (_c, c) => {
+        const m = estirado(partes, r, c);
+        return m === undefined ? ERR.NA : (estirado(m, r, c) ?? ERR.NA);
+      }),
+    );
   },
 
   // OFFSET(ref, filas, cols, [alto], [ancho]): rango desplazado desde `ref`. El
   // 1er argumento debe ser una referencia. Alto/ancho por defecto = los de ref.
   OFFSET(ctx, args) {
-    if (args.length < 3 || args.length > 5) return ERR.VALUE;
-    const base = args[0]!.ref;
-    if (!base) return ERR.VALUE;
-    const dr = optInt(args, 1, 0);
-    if (isError(dr)) return dr;
-    const dc = optInt(args, 2, 0);
-    if (isError(dc)) return dc;
-    const h = optInt(args, 3, base.r2 - base.r1 + 1);
-    if (isError(h)) return h;
-    const w = optInt(args, 4, base.c2 - base.c1 + 1);
-    if (isError(w)) return w;
-    if (h < 1 || w < 1) return ERR.REF;
-    const r1 = base.r1 + dr;
-    const c1 = base.c1 + dc;
-    if (r1 < 0 || c1 < 0) return ERR.REF;
-    return ctx.resolve({ sheet: base.sheet, c1, r1, c2: c1 + w - 1, r2: r1 + h - 1 });
+    const rr = refDeOffset(ctx, args);
+    return 'code' in rr ? rr : ctx.resolve(rr);
   },
 
-  // INDIRECT(texto, [a1=TRUE]): interpreta `texto` como referencia y la lee.
-  // ponytail: sólo estilo A1; a1=FALSE (R1C1) → #REF!. Ojo: la dependencia es
-  // dinámica y el grafo estático no la rastrea (puede requerir recalc()).
+  // INDIRECT(texto, [a1=TRUE]): interpreta `texto` como referencia y la lee. La
+  // dependencia es dinámica: el motor la trata como volátil.
   INDIRECT(ctx, args) {
-    if (args.length < 1 || args.length > 2) return ERR.VALUE;
-    const t = coerceText(args[0]!.value());
-    if (isError(t)) return t;
-    if (args.length === 2) {
-      const a1 = coerceBoolean(args[1]!.value());
-      if (isError(a1)) return a1;
-      if (!a1) return ERR.REF;
-    }
-    const rr = ctx.parseRef(t.trim());
-    if (!rr) return ERR.REF;
-    return ctx.resolve(rr);
+    const rr = refDeIndirect(ctx, args);
+    return 'code' in rr ? rr : ctx.resolve(rr);
   },
 
   // ROW([ref]): sin argumento, la fila de la celda actual (1-based). Con una
@@ -460,13 +465,13 @@ export const funcs: FnTable = {
   // TRANSPOSE(matriz): intercambia filas y columnas. Conserva errores en su sitio.
   TRANSPOSE(_ctx, args) {
     if (args.length !== 1) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const R = m.length;
     const C = m[0]?.length ?? 0;
     if (R === 0 || C === 0) return ERR.VALUE;
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let c = 0; c < C; c++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let r = 0; r < R; r++) row.push(m[r]![c] ?? '');
       out.push(row);
     }

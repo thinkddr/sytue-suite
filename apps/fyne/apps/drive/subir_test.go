@@ -37,7 +37,7 @@ func TestSoltarUnaCarpetaSubeSuArbol(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entradas := EntradasDe([]string{proyecto})
+	entradas, _ := EntradasDe([]string{proyecto})
 	if len(entradas) != 2 {
 		t.Fatalf("entradas %+v", entradas)
 	}
@@ -72,9 +72,9 @@ func TestSoltarUnaCarpetaSubeSuArbol(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	n, err := SubirArbol(context.Background(), api.NewDrive(srv.URL, sesionDoble{}, nil), "raiz", entradas, NuevoProgreso(2))
-	if err != nil || n != 2 {
-		t.Fatalf("subidos %d, %v", n, err)
+	s := SubirArbol(context.Background(), api.NewDrive(srv.URL, sesionDoble{}, nil), "raiz", entradas, NuevoProgreso(2))
+	if s.Err != nil || s.Subidos != 2 {
+		t.Fatalf("subidos %+v", s)
 	}
 	if subidas["acta.txt"] != "id-Proyecto" || subidas["a.dwg"] != "id-planos" {
 		t.Errorf("los ficheros caen en %v", subidas)
@@ -111,9 +111,9 @@ func TestSubirUnFlujoDelMovil(t *testing.T) {
 		Fluido("foto.jpg", 5, cierre{strings.NewReader("hola "), &cerrados}),
 		Fluido("notas.txt", -1, cierre{io.MultiReader(strings.NewReader("mun"), strings.NewReader("do")), &cerrados}),
 	}
-	n, err := SubirArbol(context.Background(), api.NewDrive(srv.URL, sesionDoble{}, nil), "c1", entradas, NuevoProgreso(2))
-	if err != nil || n != 2 {
-		t.Fatalf("subidos %d, %v", n, err)
+	s := SubirArbol(context.Background(), api.NewDrive(srv.URL, sesionDoble{}, nil), "c1", entradas, NuevoProgreso(2))
+	if s.Err != nil || s.Subidos != 2 {
+		t.Fatalf("subidos %+v", s)
 	}
 	quiero := map[string]string{"foto.jpg": "5 image/jpeg hola ", "notas.txt": "-1 text/plain; charset=utf-8 mundo"}
 	for k, v := range quiero {
@@ -145,7 +145,8 @@ func TestSoltarUnaCarpetaNoSigueLosEnlaces(t *testing.T) {
 	if err := os.Symlink("../id_ed25519", filepath.Join(proyecto, "notas.txt")); err != nil {
 		t.Skip("este sistema no deja crear enlaces:", err)
 	}
-	for _, e := range EntradasDe([]string{proyecto}) {
+	entradas, _ := EntradasDe([]string{proyecto})
+	for _, e := range entradas {
 		if filepath.Base(e.Ruta) == "notas.txt" {
 			t.Fatal("el enlace simbólico entra en la subida")
 		}

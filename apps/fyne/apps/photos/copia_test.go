@@ -131,13 +131,13 @@ func suma(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (d *destinoDeMentira) Contenido(context.Context) (map[string]bool, map[string]bool, error) {
+func (d *destinoDeMentira) Contenido(context.Context) (map[string]string, map[string]bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.leidas++
-	sumas, nombres := map[string]bool{}, map[string]bool{}
+	sumas, nombres := map[string]string{}, map[string]bool{}
 	for n, c := range d.ficheros {
-		sumas[suma(c)], nombres[n] = true, true
+		sumas[suma(c)], nombres[n] = n, true
 	}
 	return sumas, nombres, nil
 }

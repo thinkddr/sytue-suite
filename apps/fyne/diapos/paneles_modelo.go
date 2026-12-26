@@ -222,6 +222,16 @@ func (m *Modelo) PonerDisparo(i int, id string, k int, disparo string) {
 	})
 }
 
+// PonerTiempoAnim es `setAnimTime`: cambia la duración o el retardo de la animación `k`.
+func (m *Modelo) PonerTiempoAnim(i int, id string, k int, f func(*Anim)) {
+	m.cambiarAnims(i, id, func(as []Anim) []Anim {
+		if k >= 0 && k < len(as) {
+			f(&as[k])
+		}
+		return as
+	})
+}
+
 // QuitarAnim es `removeAnimAt`, con el orden renumerado.
 func (m *Modelo) QuitarAnim(i int, id string, k int) {
 	if !m.valida(i) {

@@ -5,7 +5,7 @@ import GroupsPanel from '../components/GroupsPanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
-import { loadAdminGroups, loadUsers } from '../lib/admin.js';
+import { loadAdminGroups, loadUsers, personasParaElegir } from '../lib/admin.js';
 
 export const prerender = false;
 
@@ -20,7 +20,7 @@ const canonica = canonicaConOrg(Astro.url, getBff().basePath, guard.session.user
 if (canonica) return Astro.redirect(canonica);
 
 // Grupos gestionables + primera página del directorio para el picker de miembros.
-const [{ live, data: groups }, { data: usersPage }] = await Promise.all([
+const [{ live, data: groups }, usersPage] = await Promise.all([
   loadAdminGroups(guard.session),
   loadUsers(guard.session, undefined, { limit: 200 }),
 ]);
@@ -31,5 +31,11 @@ const t = useT(locale);
 ---
 
 <ConsoleLayout title={t('page.groups')} section="groups">
-  <GroupsPanel client:load locale={locale} groups={groups} users={usersPage.items} live={live} />
+  <GroupsPanel
+    client:load
+    locale={locale}
+    groups={groups}
+    users={personasParaElegir(usersPage)}
+    live={live}
+  />
 </ConsoleLayout>

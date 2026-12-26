@@ -23,8 +23,9 @@ import {
 import {
   decodeDriveEntryCheckpoints,
   publishDriveEntry,
+  retainedDriveIntent,
   saveDriveWriteIntent,
-  type DriveEntryHost,
+  type DriveIntentHost,
   type DriveMetadataRead,
   type DriveWriteIntent,
 } from './private-drive-metadata.js';
@@ -38,7 +39,7 @@ export interface DriveVersionSource {
   binary: DriveBodyPointer;
   checksum: string;
 }
-export interface DriveRestoreHost extends DriveEntryHost {
+export interface DriveRestoreHost extends DriveIntentHost {
   capture: (
     request: DriveRestoreRequest,
     signal: AbortSignal,
@@ -94,7 +95,8 @@ function checkSource(
 ) {
   const item = source.item;
   if (
-    item.version !== request.version ||
+    // El número que ve la persona puede no ser el suyo, si dos equipos subieron a la vez
+    // (`numbered`): cuál es lo dice la referencia guardada.
     item.version >= prior.version ||
     !(
       (item.source_kind === 'file' && item.source_id === request.id) ||
@@ -249,7 +251,7 @@ export async function restoreDriveVersion(
       ),
     ),
     key = 'drive_restore_version_' + input;
-  let stored = await journal.read(key);
+  let stored = await retainedDriveIntent(host, journal, key);
   if (stored === null) {
     const intent = await capture(host, request, input, signal);
     await host.validate(intent.item, intent.base, intent.revision, signal);

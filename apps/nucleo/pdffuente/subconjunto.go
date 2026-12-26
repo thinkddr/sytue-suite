@@ -232,7 +232,7 @@ func (f *Fuente) subconjunto(usados []uint16) ([]byte, error) {
 			tablas[t] = d
 		}
 	}
-	return ensamblar(tablas), nil
+	return Ensamblar(0x00010000, tablas), nil
 }
 
 func suma(d []byte) uint32 {
@@ -245,9 +245,9 @@ func suma(d []byte) uint32 {
 	return s
 }
 
-// ensamblar escribe el directorio y las tablas (ordenadas por etiqueta, alineadas a 4) y
-// fija head.checkSumAdjustment.
-func ensamblar(tablas map[string][]byte) []byte {
+// Ensamblar escribe el directorio y las tablas (ordenadas por etiqueta, alineadas a 4) y
+// fija head.checkSumAdjustment. Tiene que haber una `head`.
+func Ensamblar(version uint32, tablas map[string][]byte) []byte {
 	tags := make([]string, 0, len(tablas))
 	for t := range tablas {
 		tags = append(tags, t)
@@ -259,7 +259,7 @@ func ensamblar(tablas map[string][]byte) []byte {
 		sr, es = sr*2, es+1
 	}
 	dir := make([]byte, 12+16*n)
-	binary.BigEndian.PutUint32(dir, 0x00010000)
+	binary.BigEndian.PutUint32(dir, version)
 	ponerU16(dir, 4, n)
 	ponerU16(dir, 6, sr)
 	ponerU16(dir, 8, es)

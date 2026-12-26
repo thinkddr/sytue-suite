@@ -111,6 +111,15 @@ export const cajaDePunto = (p: PuntoDeMenu): Lados =>
     ? { top: p.y + 6, bottom: p.y - 6, left: p.x, right: p.x }
     : { top: p.y, bottom: p.y + p.alto, left: p.x, right: p.x + (p.ancho ?? 0) };
 
+/** Si el clic cae en un ítem que se puede elegir. Las casillas marcan varias: no cierran. */
+const itemElegido = (donde: EventTarget | null): boolean => {
+  const item =
+    donde instanceof Element
+      ? donde.closest<HTMLElement>('[role="menuitem"],[role="menuitemradio"]')
+      : null;
+  return !!item && !item.matches(':disabled,[aria-disabled="true"]');
+};
+
 export interface DropdownProps {
   /**
    * Disparador: recibe props para accesibilidad (aria-expanded, onClick). Opcional solo
@@ -125,10 +134,16 @@ export interface DropdownProps {
    * Contenido del menu. Como render-prop recibe `close` para cerrarse desde dentro
    * (mismo contrato que Popover): lo necesita el item que abre un modal o un dialogo
    * del sistema y debe dejar el menu recogido. Los hijos como nodo siguen igual: el
-   * menu solo se cierra con Esc o al hacer click fuera.
+   * menu solo se cierra con Esc o al hacer click fuera, salvo con `cierraAlElegir`.
    */
   children: ComponentChildren | ((close: () => void) => ComponentChildren);
   align?: 'start' | 'end';
+  /**
+   * Elegir un ítem recoge el menú y devuelve el foco al disparador, sin que cada ítem
+   * tenga que llamar a `close`. Sin esto, el que abre un diálogo deja el menú debajo, y en
+   * el teléfono la hoja vuelve a salir al cerrarlo.
+   */
+  cierraAlElegir?: boolean;
   /**
    * Lado del disparador donde se despliega el menu. 'bottom' (por defecto) es el caso
    * normal; 'top' lo necesita el cromo anclado al pie de la pantalla (p.ej. el menu
@@ -195,6 +210,7 @@ export function Dropdown({
   panelClass,
   abiertoEn,
   onCerrar,
+  cierraAlElegir = false,
 }: DropdownProps): JSX.Element {
   const controlado = abiertoEn !== undefined;
   const [abiertoPropio, setOpen] = useState(false);
@@ -462,16 +478,29 @@ export function Dropdown({
   }, [open, side, align, enHoja, controlado, puntoX, puntoY, puntoAncho, puntoAlto]);
 
   const panel = open ? (
+    // El foco y el teclado son de los ítems; los clics solo se miran de paso.
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
     <div
       ref={menuRef}
       role="menu"
       aria-label={label}
+      // El foco se devuelve ANTES de la acción, para que el diálogo que abra lo apunte y lo
+      // deje ahí al cerrarse; el menú se recoge DESPUÉS, con el ítem todavía en su sitio.
+      onClickCapture={(e) => {
+        if (cierraAlElegir && !controlado && itemElegido(e.target))
+          triggerRef.current
+            ?.querySelector<HTMLElement>('button,a,[tabindex]')
+            ?.focus({ preventScroll: true });
+      }}
+      onClick={(e) => {
+        if (cierraAlElegir && itemElegido(e.target)) cerrar();
+      }}
       class={cx(
         enHoja ? HOJA_MENU : null,
         // Elevación nivel 2 (dropdown/popover): shadow-md, como AppGrid.
         // El max-w es condición del clamp: sin él, apartar del borde izquierdo
         // un panel más ancho que la ventana lo sacaría por el derecho.
-        'sytue-pop-in border-border fixed max-w-[calc(100vw-16px)] min-w-[220px] rounded-lg border',
+        'sytue-pop-in border-border rounded-card fixed max-w-[calc(100vw-16px)] min-w-[220px] border',
         // La altura, por lo mismo: un menú más alto que su hueco se desplaza dentro,
         // en vez de salirse por abajo sin forma de alcanzarlo. Este es el tope hasta
         // que `colocar()` mide; el del hueco lo pone él (ver `encajarPanel`).
@@ -582,7 +611,7 @@ export function MenuItem({
   ...rest
 }: MenuItemProps): JSX.Element {
   const klass = cx(
-    'flex w-full items-center gap-2 rounded-md text-left transition-colors duration-150',
+    'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left transition-colors duration-150',
     size === 'sm' ? 'px-2.5 py-1.5 text-sm' : 'px-3 py-2 text-base',
     // Con el dedo, 44 de alto como un botón (medían 33 y 26).
     'pointer-coarse:min-h-[max(44px,2.75rem)]',

@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"github.com/emersion/go-ical"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
+	calical "git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
 )
 
 // Lo común de las API JSON de Google y de Microsoft Graph: el token de la cuenta en
@@ -248,15 +251,14 @@ func momentoDe(ev ical.Event, nombre string) (momento, error) {
 		return momento{Dia: true, T: t}, err
 	}
 	zona := p.Params.Get(ical.ParamTimezoneID)
-	loc := time.UTC
 	if zona != "" {
-		if l, err := time.LoadLocation(zona); err == nil {
-			loc = l
+		if l, err := event.CargarZona(zona); err == nil {
+			zona = l.String()
 		} else {
 			zona = ""
 		}
 	}
-	t, err := p.DateTime(loc)
+	t, err := calical.FechaDe(p)
 	return momento{T: t, Zona: zona}, err
 }
 

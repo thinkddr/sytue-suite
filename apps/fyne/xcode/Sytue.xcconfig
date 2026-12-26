@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 //
 // LO COMÚN DE LOS QUINCE TARGETS DE Sytue.xcodeproj (Xcode Cloud). Lo propio de cada app
-// —nombre, App ID, derechos— lo escribe generar.py en el proyecto a partir de su
+// —nombre, App ID, derechos— lo escribe tools/generar-xcode en el proyecto a partir de su
 // FyneApp.toml. Ver «Xcode Cloud» en docs/operations.md.
 
 // UN TARGET POR APP PARA iOS Y macOS: mismo App ID en las dos, así que Xcode Cloud ve
@@ -30,7 +30,8 @@ ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 
 // El ejecutable lo pone la fase «Compilar el Go» (empaquetar.sh xcode), que lee todo
 // apps/fyne: fuera del sandbox de guiones. Ni dSYM ni strip: no hay nada que enlace Xcode,
-// y el binario de Go ya sale sin DWARF.
+// y el binario de Go ya sale sin DWARF. Las extensiones en Swift sí llevan dSYM: lo pone
+// tools/generar-xcode (dsymSwift) en sus targets, que mandan sobre este valor.
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 ALWAYS_SEARCH_USER_PATHS = NO
 DEBUG_INFORMATION_FORMAT = dwarf
@@ -40,9 +41,9 @@ STRIP_INSTALLED_PRODUCT = NO
 // `group.eu.sytue.suite` que comparten con sus apps. NO: los hosts se firman y empaquetan
 // como antes de los widgets (sin extensión, sin el App Group y sin perfiles Developer ID).
 // YES solo después de los pasos del dueño en Developer Portal: «Activar los widgets de
-// Apple» en docs/operations.md. Lo leen empaquetar.sh (`widgets-apple`), generar.py,
-// widgetkit-apple.py y release-desktop.yml, y viaja con el tag: uno anterior sale apagado.
-// Cambiarlo pide regenerar el proyecto (`python3 generar.py`) en el mismo commit.
+// Apple» en docs/operations.md. Lo leen empaquetar.sh (`widgets-apple`), tools/generar-xcode,
+// tools/widgetkit-apple y release-desktop.yml, y viaja con el tag: uno anterior sale apagado.
+// Cambiarlo pide regenerar el proyecto (`go run ./tools/generar-xcode`) en el mismo commit.
 SYTUE_WIDGETS_APPLE = YES
 
 // EL REFRESCO DEL WIDGET CON LA APP CERRADA EN iOS (BGAppRefreshTask; enmienda del ADR
@@ -63,7 +64,7 @@ SYTUE_REFRESCO_APPLE = YES
 // v2.8.2-sytue.5, y porque `aps-environment` pide la capacidad Push en los quince App ID y
 // perfiles regenerados: encendido antes de esos pasos del dueño, la firma fallaría. YES lo pone el dueño siguiendo
 // docs/operations.md#despertar-widgets-ios, en el mismo commit que sube el `replace` y
-// regenera el proyecto (`python3 generar.py`: escribe los ios.entitlements); lo leen
+// regenera el proyecto (`go run ./tools/generar-xcode`: escribe los ios.entitlements); lo leen
 // empaquetar.sh (`plist_refresco`, `derechos_sesion`) y empaquetar-test.sh falla si está
 // encendido con el tag de antes.
 SYTUE_DESPERTAR_APPLE = YES

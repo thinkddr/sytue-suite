@@ -10,8 +10,10 @@ package pdf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"fmt"
+	"image/png"
 	"strings"
 	"testing"
 )
@@ -197,7 +199,7 @@ func TestRenderDeDocumentoCifrado(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderizarPaginaSVG: %v", err)
 	}
-	if !strings.Contains(svg, "Contrato confidencial") {
+	if !strings.Contains(seCopia(t, svg), "Contrato confidencial") {
 		t.Errorf("el render de un PDF cifrado salió vacío: %s", primerasLineas(svg))
 	}
 }
@@ -404,5 +406,61 @@ func TestAnotarYFirmarConSoloLosAdjuntosCifrados(t *testing.T) {
 	// Lo que SÍ exige reescribir sigue pidiendo la contraseña, y lo dice.
 	if _, err := RotarPaginasPDF(abrir(datos, ""), map[int]int{0: 90}); !errors.Is(err, ErrPDFClaveIncorrecta) {
 		t.Errorf("rotar sin la contraseña del adjunto: err = %v, quería ErrPDFClaveIncorrecta", err)
+	}
+}
+
+// Un flujo con su propio filtro /Crypt /Identity va en claro aunque el
+// documento esté cifrado (§7.4.10). Al proteger una copia, el cuerpo se cifra
+// como todos, y si el /Crypt viajaba con él el lector lo leía en claro: los dos
+// XObjects de crypt_filters.pdf (pdf.js) desaparecían de la copia protegida.
+func TestProtegerFlujosConFiltroCrypt(t *testing.T) {
+	t.Parallel()
+	var azul bytes.Buffer
+	z := zlib.NewWriter(&azul)
+	if _, err := z.Write([]byte("0 0 1 rg 0 0 50 100 re f")); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rojo := "1 0 0 rg 50 0 50 100 re f"
+	identidad := "<< /Type /CryptFilterDecodeParms /Name /Identity >>"
+	base := pdfConContenido(t, "/A Do /B Do",
+		"/Resources << /XObject << /A 5 0 R /B 6 0 R >> >>",
+		fmt.Sprintf("<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Filter [/Crypt /FlateDecode] "+
+			"/DecodeParms [%s null] /Length %d >>\nstream\n%s\nendstream", identidad, azul.Len(), azul.String()),
+		fmt.Sprintf("<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Filter /Crypt "+
+			"/DecodeParms %s /Length %d >>\nstream\n%s\nendstream", identidad, len(rojo), rojo))
+	d, err := LeerPDF(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protegido, err := ProtegerPDF(d, OpcionesProteccion{ContrasenaUsuario: "x", Permitir: PermisosTodos()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(protegido, []byte(rojo)) {
+		t.Error("el flujo sigue en claro dentro del PDF protegido")
+	}
+	abierto, err := LeerPDFConClave(protegido, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := abierto.RenderizarPaginaPNG(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		x       int
+		r, g, b uint32
+	}{{25, 0, 0, 0xff}, {75, 0xff, 0, 0}} {
+		r, g, b, _ := img.At(c.x, 50).RGBA()
+		if r>>8 != c.r || g>>8 != c.g || b>>8 != c.b {
+			t.Errorf("en x=%d sale (%d, %d, %d); quería (%d, %d, %d)", c.x, r>>8, g>>8, b>>8, c.r, c.g, c.b)
+		}
 	}
 }

@@ -8,7 +8,7 @@
 import { Shell } from '../components/Shell';
 import { serverEnv } from '@sytue/auth/server';
 import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
-import { bff, toBffContext, hubBaseUrl } from '../lib/auth';
+import { bff, toBffContext, hubBaseUrl, ofrecerAdmin } from '../lib/auth';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { APP_VIEWPORT, returnToCanonico, themeColors } from '@sytue/config';
 import '../styles/global.css';
@@ -111,7 +111,13 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
     <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text h-full antialiased">
-    <Shell client:load user={user} hubBaseUrl={hub} locale={lang}>
+    <Shell
+      client:load
+      user={user}
+      hubBaseUrl={hub}
+      locale={lang}
+      puedeAdmin={ofrecerAdmin(session)}
+    >
       <slot />
     </Shell>
   </body>

@@ -159,20 +159,27 @@ test('cancelar la edición con Esc devuelve el foco al «…» de la respuesta',
   );
 });
 
-test('borrar una respuesta propia pide confirmación con el diálogo de la casa', async () => {
+test('borrar una respuesta propia no pregunta: espera, lo dice y se puede deshacer', async () => {
   const borrados: string[] = [];
-  await pintar([respuesta('r1')], { onDelete: (id) => borrados.push(id) });
+  const deshechos: string[] = [];
+  const onDelete = (id: string): number => borrados.push(id);
+  const onUndoDelete = (id: string): number => deshechos.push(id);
+  await pintar([respuesta('r1')], { onDelete, onUndoDelete });
   const entradas = await abrirMenu(filaDe('texto de r1'));
   await pulsar(entradas.find((e) => e.textContent === 'action.delete'));
-  // Nada se borra hasta confirmar.
-  expect(borrados).toEqual([]);
-  expect(document.body.textContent).toContain('message.confirmDelete');
-  const dialogo = document.querySelector('[role="dialog"], [role="alertdialog"], dialog');
-  const confirmar = Array.from(dialogo?.querySelectorAll('button') ?? []).find(
-    (b) => b.textContent === 'action.delete',
-  );
-  await pulsar(confirmar);
   expect(borrados).toEqual(['r1']);
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+  // Mientras corre el plazo el texto no se ve, y su sitio ofrece deshacerlo.
+  render(null, host!);
+  host!.remove();
+  await pintar([respuesta('r1')], { onDelete, onUndoDelete, borrandose: new Set(['r1']) });
+  expect(host!.textContent).toContain('message.deleting');
+  expect(host!.textContent).not.toContain('texto de r1');
+  await pulsar(
+    Array.from(host!.querySelectorAll('button')).find((b) => b.textContent === 'message.undo'),
+  );
+  expect(deshechos).toEqual(['r1']);
 });
 
 test('el menú de una respuesta ajena no ofrece editar ni borrar, sí copiar el enlace', async () => {

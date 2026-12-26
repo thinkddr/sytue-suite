@@ -8,9 +8,12 @@
  */
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { privateDriveWriteFixture } from '../../../../packages/offline/src/matrix/private-drive-fixture.js';
+import {
+  privateDriveWriteFixture,
+  room,
+} from '../../../../packages/offline/src/matrix/private-drive-fixture.js';
 import { leerExif, fechaExif } from '../lib/exif.js';
-import { destinoCifrado } from './driveCifrado.js';
+import { CARPETA_FOTOS_CIFRADAS, destinoCifrado, type RepositorioFotos } from './driveCifrado.js';
 import {
   buscarCifradas,
   CARPETA_GALERIA,
@@ -172,6 +175,67 @@ test('subir indexa, y favoritas, álbumes y ediciones van solo a la bóveda', as
   }
 }, 15000);
 
+// Sobre el Drive de la bóveda DE VERDAD: tirar es su papelera, y restaurar desde Drive
+// (sin pasar por la galería) devuelve la foto con lo suyo.
+test('una foto va a la papelera de Drive y vuelve con su favorita, su fecha y su álbum', async () => {
+  const f = await privateDriveWriteFixture(),
+    repositorio = f.open();
+  try {
+    await repositorio.initialize(f.state);
+    const galeria = new GaleriaCifrada(repositorio, { procesar, nuevoId: () => 'album-1' });
+    const destino = destinoCifrado(
+      { repositorio, signal: new AbortController().signal },
+      (fila, fichero) => galeria.indexar(fila, fichero),
+    );
+    for (const n of ['una.jpg', 'dos.jpg'])
+      await destino.subir(new File([jpegConExif(), n], n, { type: 'image/jpeg' }));
+    const album = await galeria.crearAlbum('Verano');
+    for (const x of (await galeria.leer()).fotos) await galeria.ponerEnAlbum(x, album.id, true);
+    const una = (await galeria.leer()).fotos.find((x) => x.nombre === 'una.jpg')!;
+    await galeria.marcarFavorita(una, true);
+
+    await galeria.tirar(una);
+    // También la ve fuera otro dispositivo que lee la galería desde cero.
+    for (const g of [galeria, new GaleriaCifrada(repositorio, { procesar })])
+      expect((await g.leer()).fotos.map((x) => x.nombre)).toEqual(['dos.jpg']);
+
+    await repositorio.restore('file', una.id);
+    const vuelta = (await new GaleriaCifrada(repositorio, { procesar }).leer()).fotos.find(
+      (x) => x.id === una.id,
+    )!;
+    expect(vuelta.pendiente).toBe(false);
+    expect(vuelta.entrada.favorita).toBe(true);
+    expect(vuelta.entrada.albumes).toEqual([album.id]);
+    expect(vuelta.entrada.tomada).toBe('2026-07-14T18:32:05.000Z');
+    expect(await (await galeria.miniatura(vuelta)).text()).toContain('MINIATURA');
+    expect((await galeria.original(vuelta)).size).toBeGreaterThan(0);
+
+    // El álbum se renombra sin tocar a otro dispositivo que saca una foto a la vez…
+    const otro = new GaleriaCifrada(repositorio, { procesar });
+    await otro.ponerEnAlbum(vuelta, album.id, false);
+    const nuevo = await galeria.renombrarAlbum(album.id, ' Playa ');
+    expect(nuevo).toMatchObject({ v: 1, id: album.id, titulo: 'Playa', creado: album.creado });
+    let indice = await otro.leer();
+    expect(indice.albumes.map((a) => a.titulo)).toEqual(['Playa']);
+    expect(indice.fotos.filter((x) => x.entrada.albumes.includes(album.id))).toHaveLength(1);
+
+    // …y al borrarlo las fotos se quedan; deshacerlo las encuentra dentro.
+    await galeria.borrarAlbum(album.id);
+    await galeria.borrarAlbum(album.id);
+    indice = await otro.leer();
+    expect(indice.albumes).toEqual([]);
+    expect(indice.fotos).toHaveLength(2);
+    await expect(galeria.renombrarAlbum(album.id, 'Otro')).rejects.toThrow('galeria_album');
+    await galeria.escribirAlbum(nuevo);
+    indice = await otro.leer();
+    expect(indice.albumes.map((a) => a.titulo)).toEqual(['Playa']);
+    expect(indice.fotos.filter((x) => x.entrada.albumes.includes(album.id))).toHaveLength(1);
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+}, 20000);
+
 test('una foto sin entrada sale igual y se reconstruye desde el original', async () => {
   const f = await privateDriveWriteFixture(),
     repositorio = f.open();
@@ -244,3 +308,65 @@ test('busca por nombre y por fecha en el índice descifrado', () => {
   ]);
   expect(buscarCifradas(fotos, '').length).toBe(2);
 });
+
+/** Los ficheros que guarda la galería, con su carpeta. */
+async function deLaGaleria(drive: RepositorioFotos): Promise<string[]> {
+  const dentro = async (id: string, nombre: string) =>
+    texto((await drive.children(id)).folders.find((c) => c.name === nombre)!.id);
+  const base = await dentro(
+    await dentro(texto((await drive.root()).id), CARPETA_FOTOS_CIFRADAS),
+    CARPETA_GALERIA,
+  );
+  const nombres: string[] = [];
+  for (const carpeta of (await drive.children(base)).folders)
+    for (const f of (await drive.children(texto(carpeta.id))).files)
+      nombres.push(`${texto(carpeta.name)}/${texto(f.name)}`);
+  return nombres;
+}
+const texto = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+// Eliminar del todo se hace en Drive, quizá en otro dispositivo y con la galería abierta:
+// su contenido ya no está en el servidor, y la galería entera no puede fallar por eso.
+test('una foto eliminada definitivamente en Drive no impide abrir las demás', async () => {
+  const f = await privateDriveWriteFixture(),
+    repositorio = f.open(undefined, [room]),
+    drive = f.open(undefined, [room]);
+  try {
+    await repositorio.initialize(f.state);
+    const galeria = new GaleriaCifrada(repositorio, { procesar, nuevoId: () => 'album-1' });
+    const destino = destinoCifrado(
+      { repositorio, signal: new AbortController().signal },
+      (fila, fichero) => galeria.indexar(fila, fichero),
+    );
+    for (const n of ['una.jpg', 'dos.jpg'])
+      await destino.subir(new File([jpegConExif(), n], n, { type: 'image/jpeg' }));
+    const album = await galeria.crearAlbum('Verano');
+    const { fotos } = await galeria.leer();
+    for (const x of fotos) await galeria.ponerEnAlbum(x, album.id, true);
+    const una = fotos.find((x) => x.nombre === 'una.jpg')!;
+
+    await drive.initialize(f.state);
+    // Todo lo que la galería guardó de ella, con los nombres que le pone la galería.
+    const suyos = await deLaGaleria(drive);
+    await drive.delete('file', una.id);
+    await drive.purge([{ kind: 'file', id: una.id }]);
+    const quedan = await deLaGaleria(drive);
+    expect(suyos.filter((n) => !quedan.includes(n)).sort()).toEqual([
+      `indice/${una.id}.json`,
+      `miniaturas/${una.id}.jpg`,
+    ]);
+
+    // La galería que ya estaba abierta, y otra que lee desde cero.
+    for (const g of [galeria, new GaleriaCifrada(drive, { procesar })]) {
+      const indice = await g.leer();
+      expect(indice.fotos.map((x) => x.nombre)).toEqual(['dos.jpg']);
+      expect(indice.albumes.map((a) => a.titulo)).toEqual(['Verano']);
+      expect((await g.original(indice.fotos[0]!)).size).toBeGreaterThan(0);
+    }
+    await expect(galeria.original(una)).rejects.toMatchObject({ reason: 'not_found' });
+  } finally {
+    await drive.close();
+    await repositorio.close();
+    await f.close();
+  }
+}, 20000);

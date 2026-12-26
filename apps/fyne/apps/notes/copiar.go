@@ -27,6 +27,16 @@ func (p *Pantalla) enlaceANota(cuaderno, nota string) string {
 	return p.AppURL("/?notebook=" + url.QueryEscape(cuaderno) + "&note=" + url.QueryEscape(nota))
 }
 
+// MarkdownParaCopiar es el `markdownParaCopiar` de la web: el título de encabezado y el cuerpo
+// en Markdown, para pegarlo donde se entienda.
+func MarkdownParaCopiar(n Nota) string {
+	titulo, cuerpo := strings.TrimSpace(n.Titulo), htmlAMarkdown(n.Contenido)
+	if titulo == "" {
+		return cuerpo
+	}
+	return strings.TrimSpace("# " + titulo + "\n\n" + cuerpo)
+}
+
 // TextoParaCopiar es el `textoParaCopiar` de la web: el título, una línea en blanco y el
 // cuerpo en texto plano (los bloques como líneas, las viñetas con su «•»). Sale del
 // contenido ya descifrado en el dispositivo: de una nota cifrada no se copia nada que

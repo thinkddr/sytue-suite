@@ -209,3 +209,20 @@ test('mientras carga enseña la forma de la disposición, no una rueda', () => {
     host = null;
   }
 });
+
+// Las dos notas de la prueba están guardadas en el mismo punto (24, 24): antes se
+// pintaban una encima de otra y solo se veía la de arriba. Ahora la segunda baja en
+// cascada, sin que se escriba nada hasta que alguien la mueva (client/libre.ts).
+test('libre no amontona las notas que comparten posición', () => {
+  const moves: unknown[] = [];
+  mount('free', moves);
+  const cajas = [...host!.querySelectorAll<HTMLElement>('div.absolute')].map((el) => [
+    el.style.left,
+    el.style.top,
+  ]);
+  expect(cajas).toEqual([
+    ['24px', '24px'],
+    ['52px', '52px'],
+  ]);
+  expect(moves).toEqual([]);
+});

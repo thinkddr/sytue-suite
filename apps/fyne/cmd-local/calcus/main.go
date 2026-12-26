@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 )
@@ -120,7 +121,9 @@ func main() {
 	})
 
 	w.SetContent(l.Montar(w, iconos.Sheets, c.Objeto()))
-	w.Resize(fyne.NewSize(1280, 800))
+	local.GuardarAlCerrar(w, c.AntesDeCerrar)
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 	c.Arrancar()
 	w.ShowAndRun()
 }

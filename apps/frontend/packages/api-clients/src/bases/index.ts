@@ -284,8 +284,13 @@ export interface BasesPresence {
 /** Lo que contesta una operación de celda. */
 export interface BasesCellResult {
   record: BasesRecord;
-  /** Se ha pisado un valor que quien escribe no había visto (gana el último). */
+  /** Había un valor que quien escribe no había visto. */
   conflict: boolean;
+  /**
+   * No se ha escrito nada: `record` es lo que hay. Sin él, un `conflict` es de un servicio
+   * anterior, que escribe igual y se queda con lo último.
+   */
+  rejected?: boolean;
   /** La operación ya se había aplicado: no se ha vuelto a escribir. */
   replayed: boolean;
 }
@@ -512,8 +517,9 @@ export class BasesClient {
   }
   /**
    * Operación de celda: escribe UN campo sin pedir la versión del registro (dos personas
-   * en celdas distintas no se estorban; en la misma gana quien escribe después).
-   * `expected` es lo que se veía en la celda: si ya no era eso, `conflict` lo dice.
+   * en celdas distintas no se estorban).
+   * `expected` es lo que se veía en la celda: si ya no es eso, no se escribe y la
+   * respuesta lo dice (`rejected`). Sin `expected` se escribe siempre.
    * `opId` (UUID) hace la operación idempotente: repetirla no la aplica dos veces.
    */
   writeCell(
@@ -525,7 +531,10 @@ export class BasesClient {
     return this.http.json<BasesCellResult>({
       method: 'PUT',
       path: `/records/${recordId}/cells/${fieldId}`,
-      query: { v: BASES_REALTIME_VERSION },
+      query: {
+        v: BASES_REALTIME_VERSION,
+        on_conflict: celda.expected === undefined ? undefined : 'reject',
+      },
       body: JSON.stringify(celda),
       headers: { 'content-type': 'application/json', 'idempotency-key': opId },
     });

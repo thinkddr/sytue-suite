@@ -147,16 +147,16 @@ export const fr: AppCatalog<typeof en> = {
   'rooms.stat.teams': 'Équipes',
   'rooms.empty': 'Aucun canal ne correspond',
   'rooms.emptyBody':
-    'Change le filtre, ou active « Afficher les archivés » si tu cherches un canal mis de côté.',
+    'Changez le filtre, ou activez « Afficher les archivés » si vous cherchez un canal mis de côté.',
   'rooms.toast.archived': 'Canal archivé',
   'rooms.toast.restored': 'Canal restauré',
   'rooms.toast.failed': 'La modification n’a pas pu être appliquée',
-  'rooms.error.forbidden': 'Tu ne peux pas administrer Rooms',
+  'rooms.error.forbidden': 'Vous ne pouvez pas administrer Rooms',
   'rooms.error.forbiddenBody':
     'Cet écran est réservé aux comptes qui ont la propriété ou l’administration de l’organisation.',
   'rooms.error.unavailable': 'Rooms ne répond pas',
   'rooms.error.unavailableBody':
-    'Les canaux n’ont pas pu être lus. Le service redémarre peut-être ; réessaie dans un instant.',
+    'Les canaux n’ont pas pu être lus. Le service redémarre peut-être ; réessayez dans un instant.',
   'nav.erp': 'Autorisations ERP',
   'erp.people.title': 'Personnes',
   'erp.people.subtitle': 'Toute l’organisation, qu’elle ait déjà ouvert l’ERP ou non.',
@@ -164,7 +164,7 @@ export const fr: AppCatalog<typeof en> = {
   'erp.admin': 'Administre tout',
   'erp.adminBody':
     'Les comptes qui ont la propriété ou l’administration de l’organisation administrent tous les modules de l’ERP. Pour les limiter, changez leur rôle dans Personnes.',
-  'erp.pick': 'Choisis une personne',
+  'erp.pick': 'Choisissez une personne',
   'erp.levels.help':
     'Aucun accès : ne voit pas le module · Lecture : le voit sans rien modifier · Utilisation : crée et modifie · Administration : tout, y compris annuler des écritures.',
   'erp.modules.title': 'Accès par module',
@@ -181,12 +181,12 @@ export const fr: AppCatalog<typeof en> = {
     'Toute personne ayant accès aux Obligations reçoit un e-mail 10 jours avant chaque date.',
   'erp.toast.saved': 'Autorisations enregistrées',
   'erp.toast.failed': 'Les autorisations n’ont pas pu être enregistrées',
-  'erp.error.forbidden': 'Tu ne peux pas gérer les autorisations de l’ERP',
+  'erp.error.forbidden': 'Vous ne pouvez pas gérer les autorisations de l’ERP',
   'erp.error.forbiddenBody':
     'Cet écran est réservé aux comptes qui ont la propriété ou l’administration de l’organisation.',
   'erp.error.unavailable': 'Sytue ERP ne répond pas',
   'erp.error.unavailableBody':
-    'Les autorisations n’ont pas pu être lues. Le service redémarre peut-être ; réessaie dans un instant.',
+    'Les autorisations n’ont pas pu être lues. Le service redémarre peut-être ; réessayez dans un instant.',
   'nav.governance': 'Gouvernance',
   'nav.compliance': 'Conformité',
   'nav.privacy': 'Demandes RGPD',
@@ -3282,15 +3282,15 @@ export const fr: AppCatalog<typeof en> = {
     'La même pour tous. Une non-concordance est la cause la plus fréquente d’un consentement échoué, et le fournisseur ne signale que « redirect_uri_mismatch ».',
   // Cómo conseguir el par de credenciales de cada proveedor: cuatro pasos dentro
   // del propio diálogo, que es donde hacen falta.
-  'conn.guide.step1': 'Ouvre la console développeur de {provider} et crée une application OAuth.',
+  'conn.guide.step1': 'Ouvrez la console développeur de {provider} et créez une application OAuth.',
   'conn.guide.open': 'Ouvrir la console',
   'conn.guide.type': 'Type d’application',
-  'conn.guide.step2': 'Enregistre là-bas cette URL de retour, telle quelle :',
+  'conn.guide.step2': 'Enregistrez là-bas cette URL de retour, telle quelle :',
   'conn.guide.copy': 'Copier',
   'conn.guide.copied': 'Copiée',
-  'conn.guide.step3': 'Copie l’identifiant client et le secret qu’elle te donne.',
+  'conn.guide.step3': 'Copiez l’identifiant client et le secret qu’elle vous donne.',
   'conn.guide.step4':
-    'Colle-les ci-dessous et enregistre. Le secret est chiffré et ne sera plus affiché.',
+    'Collez-les ci-dessous et enregistrez. Le secret est chiffré et ne sera plus affiché.',
   'conn.guide.troubleshoot':
     '« invalid_client » signifie que l’identifiant client ne correspond pas à celui de là-bas ; « redirect_uri_mismatch », que l’URL ci-dessus ne correspond pas.',
   'nav.connections': 'Connexions',

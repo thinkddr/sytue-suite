@@ -24,7 +24,10 @@ export interface CloudConfig {
   language?: string;
   /** URL de la API de datos (PostgREST) del Sytue Postgres del proyecto. */
   restUrl?: string;
-  /** Token con el que esa API reconoce a la app. */
+  /**
+   * Con qué se firman las peticiones a esa API: la clave del proyecto (`PGRST_JWT`), o
+   * un JWT ya firmado si se tiene uno, que se manda tal cual. Ver `token.ts`.
+   */
   restToken?: string;
   /** Slug del proyecto y entorno; útiles para logs y para distinguir preview. */
   project?: string;

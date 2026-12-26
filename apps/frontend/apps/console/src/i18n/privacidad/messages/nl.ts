@@ -11,7 +11,7 @@ import type { en } from './en.js';
 export const nl: AppCatalog<typeof en> = {
   'privacidad.titulo': 'Privacyverzoeken',
   'privacidad.descripcion':
-    'Wat mensen uw organisatie vragen over hun persoonsgegevens (AVG, artikelen 15 tot en met 21). Registreer elk verzoek, antwoord binnen een maand en voer een wissing hier uit.',
+    'Wat mensen je organisatie vragen over hun persoonsgegevens (AVG, artikelen 15 tot en met 21). Registreer elk verzoek, antwoord binnen een maand en voer een wissing hier uit.',
   'privacidad.registrar': 'Verzoek registreren',
   'privacidad.filtro': 'Tonen',
   'privacidad.filtro.abiertas': 'Open',

@@ -4,6 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test';
 import {
+  contrasenaOlvidada,
+  dispositivoDormido,
   primerosPasos,
   revisionDeCuenta,
   type DatosPrimerosPasos,
@@ -113,6 +115,32 @@ describe('revisionDeCuenta', () => {
     ).toBeUndefined();
     // …pero con la verificación encendida las passkeys dan igual.
     expect(estados({ ...todoBien, passkeys: null }).dos_pasos).toEqual(['ok', 0]);
+  });
+});
+
+describe('lo olvidado, uno a uno', () => {
+  const ahora = new Date('2026-12-22T10:00:00Z');
+  const hace = (dias: number): string =>
+    new Date(ahora.getTime() - dias * 86_400_000).toISOString();
+
+  test('una contraseña de aplicación: por el último uso, o por el alta si no se ha usado', () => {
+    expect(contrasenaOlvidada({ created_at: hace(300), last_used_at: hace(89) }, ahora)).toBe(
+      false,
+    );
+    expect(contrasenaOlvidada({ created_at: hace(300), last_used_at: hace(91) }, ahora)).toBe(true);
+    expect(contrasenaOlvidada({ created_at: hace(91), last_used_at: null }, ahora)).toBe(true);
+    expect(contrasenaOlvidada({ created_at: hace(5), last_used_at: null }, ahora)).toBe(false);
+    // Sin fecha no se sabe: no se da por olvidada lo que se podría estar usando.
+    expect(contrasenaOlvidada({}, ahora)).toBe(false);
+  });
+
+  test('un dispositivo dormido: de confianza, sin verse en 90 días y que no sea este', () => {
+    const d = { trusted: true, last_seen: hace(91) };
+    expect(dispositivoDormido(d, ahora)).toBe(true);
+    expect(dispositivoDormido({ ...d, current: true }, ahora)).toBe(false);
+    expect(dispositivoDormido({ ...d, trusted: false }, ahora)).toBe(false);
+    expect(dispositivoDormido({ ...d, last_seen: hace(89) }, ahora)).toBe(false);
+    expect(dispositivoDormido({ trusted: true, last_seen: 'ayer' }, ahora)).toBe(false);
   });
 });
 

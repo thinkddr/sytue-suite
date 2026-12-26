@@ -2,7 +2,6 @@
 package mail
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,15 +41,16 @@ func withMailbox(envelope []byte, mailboxID string) ([]byte, error) {
 }
 
 // adoptEnvelope es el sobre que corresponde a metadata si ya se colocó en
-// stored: el de la cola tal cual si no es una importación; si lo es, el mismo con
-// la carpeta de stored. Siempre devuelve una copia que quien llama puede borrar.
+// stored: si es una importación, el de la cola con la carpeta de stored; si no, stored
+// mientras solo difiera en lo que decide quien recibe (adoptReceived). Siempre devuelve
+// una copia que quien llama puede borrar.
 func adoptEnvelope(metadata, stored []byte) ([]byte, error) {
 	var probe importProbe
 	if json.Unmarshal(metadata, &probe) != nil {
 		return nil, ErrRecord
 	}
 	if probe.Import == nil {
-		return bytes.Clone(metadata), nil
+		return adoptReceived(metadata, stored)
 	}
 	var placed importProbe
 	if json.Unmarshal(stored, &placed) != nil || placed.MailboxID == "" {
@@ -78,30 +78,28 @@ func (r *Repository) placeImport(ctx context.Context, snapshot storage.AtomicCat
 		placed, err := adoptEnvelope(metadata, decided)
 		return placed, snapshot, err
 	}
-	values, err := r.list(ctx, snapshot, "mailbox")
-	if err != nil {
-		return nil, snapshot, err
-	}
-	refs := make([]model.MailboxRef, 0, len(values))
-	for _, data := range values {
+	var refs []model.MailboxRef
+	if _, err := r.recorrer(ctx, snapshot, "mailbox", func(id string, data []byte) error {
 		var box api.Mailbox
-		if json.Unmarshal(data, &box) != nil {
-			clearDocuments(values)
-			return nil, snapshot, ErrRecord
+		if err := propio(data, id, &box); err != nil {
+			return err
 		}
 		refs = append(refs, model.MailboxRef{ID: box.ID, Name: box.Name, Role: box.Role, Nested: box.ParentID != nil})
+		return nil
+	}); err != nil {
+		return nil, snapshot, err
 	}
-	clearDocuments(values)
 	target, create := model.PlaceImport(refs, *probe.Import, validName)
 	if create != "" {
 		box := api.Mailbox{ID: uuid.NewString(), Name: create}
 		if err := r.createMailbox(ctx, snapshot, box); err != nil {
 			return nil, snapshot, err
 		}
-		if snapshot, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope); err != nil {
+		despues, err := r.cargar(ctx)
+		if err != nil {
 			return nil, snapshot, err
 		}
-		target = box.ID
+		snapshot, target = despues, box.ID
 	}
 	if target == "" {
 		// Sin Archivo ni Entrada en la bóveda: el buzón de sistema que eligió el

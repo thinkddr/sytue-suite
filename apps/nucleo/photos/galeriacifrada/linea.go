@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
 // # La línea de tiempo mezclada
@@ -25,8 +26,9 @@ import (
 type OpcionesLinea struct {
 	// Fin: la línea del servidor ya no tiene más páginas.
 	Fin bool
-	// Anyo: con un año elegido, solo lo de ese año y anteriores. 0, sin año.
-	Anyo int
+	// Desde: con una fecha elegida (`AAAA`, `AAAA-MM` o `AAAA-MM-DD`), solo lo de ese
+	// periodo y anterior. Vacía, sin fecha.
+	Desde string
 	// Busqueda: hay una búsqueda; las cifradas (ya filtradas) van delante.
 	Busqueda bool
 }
@@ -50,8 +52,8 @@ func MezclarLinea[S any](servidor []S, tomada func(S) time.Time, cifradas []Foto
 		s[i] = ElementoLinea[S]{Servidor: f, Tomada: tomada(f)}
 	}
 	var tope time.Time // cero: sin tope
-	if o.Anyo != 0 {
-		tope = time.Date(o.Anyo+1, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if t, err := model.LimiteDeFecha(o.Desde); err == nil {
+		tope = t
 	}
 	// desde: la fecha más antigua que ya ha llegado del servidor. Sin fin y sin
 	// ninguna foto del servidor todavía, no entra ninguna cifrada.

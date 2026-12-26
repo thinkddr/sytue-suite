@@ -26,7 +26,7 @@ func isNotFound(err error) bool { return errors.Is(err, client.ErrNotFound) }
 // importPath is a shorthand for path.Root used by ImportState handlers.
 func importPath(attr string) path.Path { return path.Root(attr) }
 
-const defaultEndpoint = "https://cloud-api.sytue.eu"
+const defaultEndpoint = "https://cloud.sytue.eu"
 
 type sytueProvider struct {
 	version string

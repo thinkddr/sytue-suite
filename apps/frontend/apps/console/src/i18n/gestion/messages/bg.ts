@@ -118,6 +118,8 @@ export const bg: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'последният администратор на организацията',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms не го потвърди; нищо не е променено, опитайте отново, когато Rooms се върне',
+  'gestion.lote.codigo.platform_blocked':
+    'Този акаунт е блокиран от Sytue; само Sytue може да го отблокира',
   'gestion.lote.codigo.error': 'неочаквана грешка; опитайте отново',
   'gestion.lote.seleccionarVisibles': 'Избор на всички видими ({count})',
   'gestion.lote.recortado':

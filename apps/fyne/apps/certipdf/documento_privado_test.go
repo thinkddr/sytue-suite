@@ -84,7 +84,8 @@ func TestPrivatePDFDocumentUsesLocalStudioForTextSelectionAndImages(t *testing.T
 		t.Fatal("native private text", err)
 	}
 	svg, err := doc.SVG(t.Context(), 1)
-	if err != nil || !strings.Contains(svg, "Private native") {
+	tramos := TramosDelSVG(svg)
+	if err != nil || len(tramos) < 2 || string(tramos[0].Runas)+string(tramos[1].Runas) != "Private native " {
 		t.Fatal("native private text selection SVG", err)
 	}
 	images, err := doc.Imagenes(t.Context(), 1, 1, 1)

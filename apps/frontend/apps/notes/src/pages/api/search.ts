@@ -14,8 +14,12 @@ const buscar: APIRoute = async (ctx) => {
   if (c instanceof Response) return c;
   const p = await consulta(ctx.request, ctx.url);
   try {
+    // `limit`: la página «Buscar» pide 100, el máximo del servicio, para poder filtrar.
+    const pedidas = Math.trunc(Number(p.get('limit')));
+    const limite = pedidas > 0 ? Math.min(pedidas, 100) : 30;
     // `archived=1`: el filtro «Incluir archivados»; sin él lo archivado no sale.
-    return json({ notes: await c.client.search(p.get('q') ?? '', 30, p.get('archived') === '1') });
+    const notes = await c.client.search(p.get('q') ?? '', limite, p.get('archived') === '1');
+    return json({ notes });
   } catch (err) {
     return fallo(err);
   }

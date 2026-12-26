@@ -13,6 +13,6 @@ Notizbücher für alles: Text, Dateien, Termine, ganze Dokumente.
 • Ein ganzes Notizbuch als HTML, PDF, Markdown und mehr exportieren; Kopien importieren.
 • Eine Notiz in einen Rooms-Kanal teilen; ablegen oder einfügen, um Notizen anzulegen.
 • Tabellen im Editor und Markdown-Kürzel beim Schreiben: «- », «# », «> » und «```».
-• Verschiebe eine Notiz in ein anderes Notizbuch, exportiere eine einzelne Notiz und sortiere das Notizbuch nach Wunsch.
+• Eine Notiz in ein anderes Notizbuch verschieben, eine einzelne Notiz exportieren und das Notizbuch nach Wunsch sortieren.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

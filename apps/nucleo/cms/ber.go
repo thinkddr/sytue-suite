@@ -158,6 +158,14 @@ func cabeceraDer(b []byte) (byte, int, int, error) {
 	return b[0], i + l, i, nil
 }
 
+// TLV codifica en DER un elemento de etiqueta de un byte, con el largo en su
+// forma más corta y de cualquier tamaño. Es para quien escribe DER a mano: las
+// etiquetas implícitas que encoding/asn1 no expresa bien con estructuras.
+func TLV(etiqueta byte, contenido []byte) []byte {
+	out := append([]byte{etiqueta}, largoDer(len(contenido))...)
+	return append(out, contenido...)
+}
+
 func largoDer(n int) []byte {
 	if n < 0x80 {
 		return []byte{byte(n & 0x7F)}

@@ -236,6 +236,10 @@ func (s *Slides) Content(ctx context.Context, id string) (SlidesContent, error) 
 // devuelve ErrSlidesConflict con lo que hay ahora y NO escribe. La web se entera de los
 // cambios ajenos por WebSocket; aquí no hay, y un LWW a ciegas pisaría el trabajo de otro.
 //
+// Lo que devuelve es el `base` del guardado siguiente, y su Modelo es lo que se mandó, no lo
+// que resultó en el servidor: lo ajeno no aparece hasta reabrir, y contarlo como visto haría
+// que el parche siguiente lo borrara.
+//
 // La escritura lleva `base_seq` (la seq que se cargó): si otro escribe entre esa lectura y
 // el POST, el servicio contesta 409 y el resultado es el mismo ErrSlidesConflict, sin ventana.
 func (s *Slides) Save(ctx context.Context, id string, base SlidesContent, actor string, contador uint64, modelo string) (SlidesContent, error) {
@@ -269,6 +273,10 @@ func (s *Slides) Save(ctx context.Context, id string, base SlidesContent, actor 
 	if ahora.Dot != base.Dot {
 		return ahora, ErrSlidesConflict
 	}
+	entero, err := conLoAjeno(base.Modelo, modelo, ahora.Modelo)
+	if err != nil {
+		return ahora, ErrSlidesConflict
+	}
 	dot := SlidesDot{Actor: actor, Counter: contador}
 	lamport := max(ahora.Lamport, base.Lamport) + 1
 	type operacion struct {
@@ -288,7 +296,7 @@ func (s *Slides) Save(ctx context.Context, id string, base SlidesContent, actor 
 	enc := json.NewEncoder(&cuerpo)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(lote{
-		Ops:     []operacion{{Kind: "set", Dot: dot, Key: SlidesContentKey, Value: modelo, Lamport: lamport}},
+		Ops:     []operacion{{Kind: "set", Dot: dot, Key: SlidesContentKey, Value: entero, Lamport: lamport}},
 		BaseSeq: base.Seq,
 	}); err != nil {
 		return SlidesContent{}, err

@@ -21,6 +21,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
 // lineaSinProyectar es la línea de tiempo como se calculaba antes de proyectarla
@@ -171,7 +172,7 @@ func TestLaLineaProyectadaDaLasMismasPaginas(t *testing.T) {
 
 func mustLimite(t *testing.T, desde string) time.Time {
 	t.Helper()
-	l, err := limiteDeFecha(desde)
+	l, err := model.LimiteDeFecha(desde)
 	if err != nil {
 		t.Fatal(err)
 	}

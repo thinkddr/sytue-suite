@@ -244,7 +244,7 @@ func TestPorDebajoDe768LaCabeceraVaEnDosFilas(t *testing.T) {
 		// Las migas ceden la segunda columna a «Ordenar» cuando lo hay; sin él (un
 		// explorador que no ordena, o en búsqueda) ocupan las dos primeras.
 		// Las migas son la pieza común (Migas.tsx): crecen en la primera columna.
-		{`class={cx('grow', searchMode && 'min-w-0 max-md:col-span-2')}`, "las migas crecen en la primera y, sin «Ordenar» al lado, ocupan las dos primeras"},
+		{`class={cx('grow max-md:-ml-2', searchMode && 'min-w-0 max-md:col-span-2')}`, "las migas crecen en la primera y, sin «Ordenar» al lado, ocupan las dos primeras"},
 		{`class="ml-auto flex flex-wrap items-center justify-end gap-2 max-md:contents"`, "el grupo de acciones no pinta caja: sus hijos son celdas"},
 		{`max-md:col-start-3 max-md:row-start-1 max-md:justify-self-end md:ml-1`, "el conmutador sube a la primera fila, al final"},
 	} {
@@ -263,8 +263,9 @@ func TestPorDebajoDe768LaCabeceraVaEnDosFilas(t *testing.T) {
 	cab.Resize(fyne.NewSize(360, cab.MinSize().Height))
 	casi(t, "el alto de la cabecera en dos filas", cab.MinSize().Height, 93)
 	canalon := CanalonCabecera(360)
-	if x := lay.Ruta.Position().X; x != canalon || lay.Ruta.Size().Width < lay.Ruta.MinSize().Width {
-		t.Errorf("la ruta está en x=%g con %g de ancho; quiero x=%g y entera", x, lay.Ruta.Size().Width, canalon)
+	// `max-md:-ml-2`: con los 8 de relleno de la primera miga, su TEXTO cae en el canalón.
+	if x := lay.Ruta.Position().X; x != canalon-tema.Espacio(2) || lay.Ruta.Size().Width < lay.Ruta.MinSize().Width {
+		t.Errorf("la ruta está en x=%g con %g de ancho; quiero x=%g y entera", x, lay.Ruta.Size().Width, canalon-tema.Espacio(2))
 	}
 	// Abajo solo queda el buscador, a todo el ancho (`max-md:col-span-full`): «Nuevo» y
 	// «Subir», que compartían su fila, son el «+» flotante desde el 2026-11-25.

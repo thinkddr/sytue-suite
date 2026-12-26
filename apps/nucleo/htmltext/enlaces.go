@@ -20,7 +20,7 @@ type Tramo struct {
 	Destino string `json:"destino,omitempty"`
 }
 
-// Las reglas son las de `enlazarTexto` en apps/frontend/apps/mail/src/lib/enlaces.ts,
+// Las reglas son las de `enlazarTexto` en apps/frontend/packages/ui/src/lib/enlaces.ts,
 // y los vectores de testdata/enlaces.json los recorren las dos: el mismo correo tiene
 // que enlazar lo mismo en la web y en Fyne.
 //
@@ -239,6 +239,72 @@ func TextoConEnlaces(s string) string {
 		return m[2] + " " + abreDestino + html.EscapeString(muestra) + cierraDestino
 	})
 	return strings.NewReplacer(abreDestino, "<", cierraDestino, ">").Replace(Text(s))
+}
+
+// TramosDeLineas reparte los enlaces de `texto` en las líneas que salieron de
+// partirlo a lo ancho. El reparto junta blancos y parte palabras largas, pero no
+// cambia ni el orden ni las letras que no son blanco, y un enlace nunca lleva blancos:
+// basta con contar esas letras para saber a qué enlace pertenece cada una. Así una
+// dirección partida en dos líneas abre ENTERA desde cualquiera de sus dos trozos.
+func TramosDeLineas(texto string, lineas []string, enlazar bool) [][]Tramo {
+	out := make([][]Tramo, len(lineas))
+	var destinos []string
+	if enlazar {
+		destinos = destinosPorLetra(texto)
+	}
+	k := 0
+	for i, l := range lineas {
+		var tramos []Tramo
+		var b strings.Builder
+		actual := ""
+		cerrar := func() {
+			if b.Len() > 0 {
+				tramos = append(tramos, Tramo{Texto: b.String(), Destino: actual})
+				b.Reset()
+			}
+		}
+		for _, c := range l {
+			d := ""
+			if !unicode.IsSpace(c) {
+				if k < len(destinos) {
+					d = destinos[k]
+				}
+				k++
+			}
+			if d != actual {
+				cerrar()
+				actual = d
+			}
+			b.WriteRune(c)
+		}
+		cerrar()
+		if len(tramos) == 0 {
+			tramos = []Tramo{{}}
+		}
+		out[i] = tramos
+	}
+	return out
+}
+
+// destinosPorLetra es el destino de cada letra que no es blanco de `texto`, en orden;
+// vacío, la letra es texto.
+func destinosPorLetra(texto string) []string {
+	var destinos []string
+	tramos := Enlaces(texto)
+	// Un texto demasiado largo llega cortado con «…», y el «…» no
+	// termina una dirección: la última, pegada al corte, sería una a medias que
+	// abriría otro sitio, como en el extracto. Esa se queda en texto.
+	if n := len(tramos); n > 0 && tramos[n-1].Destino != "" && strings.HasSuffix(tramos[n-1].Texto, "…") {
+		tramos[n-1].Destino = ""
+	}
+	for _, tr := range tramos {
+		for _, c := range tr.Texto {
+			if !unicode.IsSpace(c) {
+				destinos = append(destinos, tr.Destino)
+			}
+		}
+	}
+	return destinos
 }
 
 // destinoVisible es cómo se escribe el destino en el texto: la dirección web entera, o

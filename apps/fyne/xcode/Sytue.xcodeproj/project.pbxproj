@@ -716,7 +716,7 @@
 		0134CD68D29C4085CE1DB6CA = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/erp/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		02F6BE639529171C5FF425D2 = {
@@ -729,7 +729,7 @@
 		0329DE900086071AF357FB72 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/notes/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		035A29B550F37EB41788B4D0 = {
@@ -843,7 +843,7 @@
 		1ADE6C21131CFD2496E90E32 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/mail/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		1BD786C9A44A1C59A383BC56 = {
@@ -875,7 +875,7 @@
 		21EF2BBA9464FB203F2E4EE1 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/certipdf/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		2331385AA56F5B5F644FE25C = {
@@ -900,7 +900,7 @@
 		32BBC57727F14AC7641A3DD3 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/rooms/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		32E94671B74753788F4FF03A = {
@@ -1077,7 +1077,7 @@
 		5AD11396492DC2713A925C5D = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/bases/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		5B6C2AB23F838FBF01510F06 = {
@@ -1109,7 +1109,7 @@
 		5E66CE67F6A018FEA336F379 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/docus/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		5FDDB7DD09389BDEA9465EC5 = {
@@ -1135,7 +1135,7 @@
 		6590C48B333D98558B31F777 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/cast/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		666C2D3582D26D52363B705E = {
@@ -1225,13 +1225,13 @@
 		7D2E1CFC7710D2111DBA1FD3 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/photos/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		7FC124E73CB477C8E0FA3CDB = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/calendar/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		80175A5ECC9022D7FD2DD4DE = {
@@ -1292,7 +1292,7 @@
 		934CFD06DDABE331232325C3 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/calcus/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		93D9A4FB1917D41D8B8A420F = {
@@ -1305,7 +1305,7 @@
 		96CA1EACAA25AE4C70F80889 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/hub/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		97BE80E7D4CA86BAB355872B = {
@@ -1541,7 +1541,7 @@
 		C91B5759BECBE23E89501059 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/contacts/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		C97EB7ECD90B0B9509A0556E = {
@@ -1628,7 +1628,7 @@
 		DB08B1DA239CCA88CD945D84 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/diapos/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		DBFEA6F95F279A024A54B16C = {
@@ -1640,7 +1640,7 @@
 		DC103898193FCAA55EA569E2 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
-			path = ../../cmd/drive/Icon.png;
+			path = widgets/Icon.png;
 			sourceTree = "<group>";
 		};
 		DDB9C76D0AED3214DEBC1AB3 = {
@@ -3185,10 +3185,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = erp/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = erp/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = erp/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = erp/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.erp.widgets;
 				PRODUCT_NAME = "Sytue-erp-Widgets";
 				SKIP_INSTALL = YES;
@@ -3203,6 +3205,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/archivos/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/archivos/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = drive/archivos/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = drive/archivos/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -3224,10 +3227,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = notes/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = notes/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = notes/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = notes/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.notes.widgets;
 				PRODUCT_NAME = "Sytue-notes-Widgets";
 				SKIP_INSTALL = YES;
@@ -3243,10 +3248,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = calcus/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = calcus/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = calcus/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = calcus/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.calcus.widgets;
 				PRODUCT_NAME = "Sytue-calcus-Widgets";
 				SKIP_INSTALL = YES;
@@ -3262,10 +3269,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = contacts/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = contacts/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = contacts/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = contacts/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.contacts.widgets;
 				PRODUCT_NAME = "Sytue-contacts-Widgets";
 				SKIP_INSTALL = YES;
@@ -3281,10 +3290,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = certipdf/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = certipdf/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = certipdf/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = certipdf/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.certipdf.widgets;
 				PRODUCT_NAME = "Sytue-certipdf-Widgets";
 				SKIP_INSTALL = YES;
@@ -3300,10 +3311,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = certipdf/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = certipdf/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = certipdf/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = certipdf/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.certipdf.widgets;
 				PRODUCT_NAME = "Sytue-certipdf-Widgets";
 				SKIP_INSTALL = YES;
@@ -3317,6 +3330,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEFINES_MODULE = YES;
 				INFOPLIST_FILE = "widgets/Puente-Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "widgets/Puente-Info.plist";
@@ -3344,10 +3358,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = bases/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = bases/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = bases/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = bases/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.bases.widgets;
 				PRODUCT_NAME = "Sytue-bases-Widgets";
 				SKIP_INSTALL = YES;
@@ -3370,10 +3386,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = cast/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = cast/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = cast/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = cast/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.cast.widgets;
 				PRODUCT_NAME = "Sytue-cast-Widgets";
 				SKIP_INSTALL = YES;
@@ -3402,10 +3420,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = erp/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = erp/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = erp/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = erp/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.erp.widgets;
 				PRODUCT_NAME = "Sytue-erp-Widgets";
 				SKIP_INSTALL = YES;
@@ -3421,10 +3441,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = bases/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = bases/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = bases/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = bases/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.bases.widgets;
 				PRODUCT_NAME = "Sytue-bases-Widgets";
 				SKIP_INSTALL = YES;
@@ -3440,10 +3462,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = hub/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = hub/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = hub/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
 				PRODUCT_NAME = "Sytue-hub-Widgets";
 				SKIP_INSTALL = YES;
@@ -3485,10 +3509,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = photos/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = photos/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = photos/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = photos/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.photos.widgets;
 				PRODUCT_NAME = "Sytue-photos-Widgets";
 				SKIP_INSTALL = YES;
@@ -3530,10 +3556,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = diapos/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = diapos/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = diapos/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = diapos/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.diapos.widgets;
 				PRODUCT_NAME = "Sytue-diapos-Widgets";
 				SKIP_INSTALL = YES;
@@ -3549,10 +3577,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = calendar/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = calendar/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = calendar/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = calendar/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.calendar.widgets;
 				PRODUCT_NAME = "Sytue-calendar-Widgets";
 				SKIP_INSTALL = YES;
@@ -3581,10 +3611,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = rooms/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = rooms/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = rooms/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = rooms/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.rooms.widgets;
 				PRODUCT_NAME = "Sytue-rooms-Widgets";
 				SKIP_INSTALL = YES;
@@ -3598,6 +3630,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEFINES_MODULE = YES;
 				INFOPLIST_FILE = "widgets/Puente-Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "widgets/Puente-Info.plist";
@@ -3617,10 +3650,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = mail/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = mail/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = mail/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = mail/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.mail.widgets;
 				PRODUCT_NAME = "Sytue-mail-Widgets";
 				SKIP_INSTALL = YES;
@@ -3636,10 +3671,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = hub/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = "hub/widgets-conjunto/Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "hub/widgets-conjunto/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
 				PRODUCT_NAME = "Sytue-hub-Widgets-Conjunto";
 				SKIP_INSTALL = YES;
@@ -3655,10 +3692,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = mail/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = mail/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = mail/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = mail/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.mail.widgets;
 				PRODUCT_NAME = "Sytue-mail-Widgets";
 				SKIP_INSTALL = YES;
@@ -3674,10 +3713,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = calendar/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = calendar/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = calendar/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = calendar/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.calendar.widgets;
 				PRODUCT_NAME = "Sytue-calendar-Widgets";
 				SKIP_INSTALL = YES;
@@ -3693,10 +3734,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = diapos/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = diapos/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = diapos/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = diapos/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.diapos.widgets;
 				PRODUCT_NAME = "Sytue-diapos-Widgets";
 				SKIP_INSTALL = YES;
@@ -3725,10 +3768,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = mail/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = mail/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = "mail/widgets-conjunto/Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "mail/widgets-conjunto/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.mail.widgets;
 				PRODUCT_NAME = "Sytue-mail-Widgets-Conjunto";
 				SKIP_INSTALL = YES;
@@ -3744,10 +3789,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = drive/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = drive/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.drive.widgets;
 				PRODUCT_NAME = "Sytue-drive-Widgets";
 				SKIP_INSTALL = YES;
@@ -3763,10 +3810,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = hub/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = "hub/widgets-conjunto/Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "hub/widgets-conjunto/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
 				PRODUCT_NAME = "Sytue-hub-Widgets-Conjunto";
 				SKIP_INSTALL = YES;
@@ -3782,10 +3831,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = rooms/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = rooms/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = rooms/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = rooms/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.rooms.widgets;
 				PRODUCT_NAME = "Sytue-rooms-Widgets";
 				SKIP_INSTALL = YES;
@@ -3801,10 +3852,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = cast/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = cast/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = cast/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = cast/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.cast.widgets;
 				PRODUCT_NAME = "Sytue-cast-Widgets";
 				SKIP_INSTALL = YES;
@@ -3820,10 +3873,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = notes/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = notes/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = notes/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = notes/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.notes.widgets;
 				PRODUCT_NAME = "Sytue-notes-Widgets";
 				SKIP_INSTALL = YES;
@@ -3839,10 +3894,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = drive/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = drive/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.drive.widgets;
 				PRODUCT_NAME = "Sytue-drive-Widgets";
 				SKIP_INSTALL = YES;
@@ -3858,10 +3915,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = contacts/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = contacts/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = contacts/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = contacts/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.contacts.widgets;
 				PRODUCT_NAME = "Sytue-contacts-Widgets";
 				SKIP_INSTALL = YES;
@@ -3877,10 +3936,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = mail/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = mail/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = "mail/widgets-conjunto/Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "mail/widgets-conjunto/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.mail.widgets;
 				PRODUCT_NAME = "Sytue-mail-Widgets-Conjunto";
 				SKIP_INSTALL = YES;
@@ -3895,6 +3956,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/archivos/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/archivos/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = drive/archivos/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = drive/archivos/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -3916,10 +3978,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = docus/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = docus/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = docus/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = docus/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.docus.widgets;
 				PRODUCT_NAME = "Sytue-docus-Widgets";
 				SKIP_INSTALL = YES;
@@ -3948,10 +4012,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = docus/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = docus/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = docus/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = docus/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.docus.widgets;
 				PRODUCT_NAME = "Sytue-docus-Widgets";
 				SKIP_INSTALL = YES;
@@ -3967,10 +4033,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = photos/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = photos/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = photos/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = photos/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.photos.widgets;
 				PRODUCT_NAME = "Sytue-photos-Widgets";
 				SKIP_INSTALL = YES;
@@ -3986,10 +4054,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = hub/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = hub/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = hub/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
 				PRODUCT_NAME = "Sytue-hub-Widgets";
 				SKIP_INSTALL = YES;
@@ -4005,10 +4075,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = calcus/widgets/ios.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = calcus/widgets/macos.entitlements;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = calcus/widgets/Info.plist;
 				"INFOPLIST_FILE[sdk=macosx*]" = calcus/widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				OTHER_LDFLAGS = "$(inherited) -weak_framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.calcus.widgets;
 				PRODUCT_NAME = "Sytue-calcus-Widgets";
 				SKIP_INSTALL = YES;

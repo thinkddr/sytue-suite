@@ -1,0 +1,123 @@
+{
+  "_": "Las notas privadas de un vídeo: ponerNota() y aTexto() en apps/frontend/apps/cast/src/lib/notas.ts, y PonerNota() y TextoDeNotas() en apps/fyne/apps/cast/notas.go.",
+  "poner": [
+    {
+      "nombre": "en su minuto",
+      "antes": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "a"
+        },
+        {
+          "id": "2",
+          "s": 90,
+          "texto": "b"
+        }
+      ],
+      "nota": {
+        "id": "3",
+        "s": 30,
+        "texto": " c "
+      },
+      "despues": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "a"
+        },
+        {
+          "id": "3",
+          "s": 30,
+          "texto": "c"
+        },
+        {
+          "id": "2",
+          "s": 90,
+          "texto": "b"
+        }
+      ]
+    },
+    {
+      "nombre": "en el mismo minuto, detrás",
+      "antes": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "a"
+        }
+      ],
+      "nota": {
+        "id": "2",
+        "s": 5,
+        "texto": "b"
+      },
+      "despues": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "a"
+        },
+        {
+          "id": "2",
+          "s": 5,
+          "texto": "b"
+        }
+      ]
+    },
+    {
+      "nombre": "la misma, cambiada",
+      "antes": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "a"
+        }
+      ],
+      "nota": {
+        "id": "1",
+        "s": 5,
+        "texto": "z"
+      },
+      "despues": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "z"
+        }
+      ]
+    },
+    {
+      "nombre": "vacía, fuera",
+      "antes": [
+        {
+          "id": "1",
+          "s": 5,
+          "texto": "a"
+        }
+      ],
+      "nota": {
+        "id": "1",
+        "s": 5,
+        "texto": "  "
+      },
+      "despues": []
+    }
+  ],
+  "texto": {
+    "titulo": "Reunión de otoño",
+    "notas": [
+      {
+        "id": "1",
+        "s": 5,
+        "texto": "Presupuesto"
+      },
+      {
+        "id": "2",
+        "s": 3725,
+        "texto": "Dos cosas:\npreguntar a Ana"
+      }
+    ],
+    "da": "Reunión de otoño\n\n0:05 Presupuesto\n1:02:05 Dos cosas:\n    preguntar a Ana\n"
+  }
+}

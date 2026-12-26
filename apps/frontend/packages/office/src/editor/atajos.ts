@@ -32,8 +32,9 @@ export function useAtajosDelEditor(
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      // Funcional para leer el zoom de AHORA sin volver a enganchar el oyente.
-      if (zoomDeAtajo(event, 100) !== null) {
+      // Funcional para leer el zoom de AHORA sin volver a enganchar el oyente. Con filas enteras
+      // elegidas, la rejilla de Calcus se queda con Ctrl++ y Ctrl+-.
+      if (!event.defaultPrevented && zoomDeAtajo(event, 100) !== null) {
         event.preventDefault();
         setUiState((prev) => {
           const zoom = zoomDeAtajo(event, prev.zoom) ?? prev.zoom;

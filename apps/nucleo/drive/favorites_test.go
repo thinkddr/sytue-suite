@@ -46,12 +46,15 @@ func TestPrivateFavoritesRetainOrderingPathsAndInheritedTrash(t *testing.T) {
 	}
 }
 
+// Una marca que no vale no se acepta, y tampoco cierra las demás (antes, sí).
 func TestPrivateFavoritesRejectForeignSubjectDuplicateTargetAndConflictingBranches(t *testing.T) {
 	for _, scenario := range []string{"subject", "duplicate", "branches", "two_targets", "identity"} {
 		t.Run(scenario, func(t *testing.T) {
-			r := queryFixture(t, 1)
+			r := queryFixture(t, 2)
 			row := favoriteRow{ID: "mark", Subject: "owner", FileID: "file_001", CreatedAt: time.Now().UTC()}
-			want := ErrSource
+			addQueryRow(t, r, "favorite", "good", favoriteRow{ID: "good", Subject: "owner", FileID: "file_002", CreatedAt: time.Now().UTC()})
+			var want error
+			marked := 1
 			switch scenario {
 			case "subject":
 				row.Subject = "other"
@@ -64,15 +67,15 @@ func TestPrivateFavoritesRejectForeignSubjectDuplicateTargetAndConflictingBranch
 			if scenario == "duplicate" {
 				row.ID = "duplicate"
 				addQueryRow(t, r, "favorite", row.ID, row)
-				want = ErrConflict
+				marked = 2
 			}
 			if scenario == "branches" {
 				key := objectID("favorite", "mark")
 				r.heads[key] = append(r.heads[key], r.heads[key][0])
 				want = ErrConflict
 			}
-			if _, err := r.Favorites(t.Context()); !errors.Is(err, want) {
-				t.Fatal("invalid favorite accepted", scenario, err)
+			if page, err := r.Favorites(t.Context()); !errors.Is(err, want) || err == nil && len(page) != marked {
+				t.Fatal("invalid favorite accepted", scenario, page, err)
 			}
 		})
 	}

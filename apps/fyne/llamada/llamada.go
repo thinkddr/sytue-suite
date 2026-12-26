@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,10 @@ type Llamada struct {
 	caducar *time.Timer
 
 	camara, pantalla videoPropio
+
+	// cambioAudio hace de uno en uno los CambiarAudio: dos seguidos abrían las dos
+	// tarjetas y una quedaba abierta para siempre (y en macOS, la unidad de voz pisada).
+	cambioAudio sync.Mutex
 
 	mu           sync.Mutex
 	remotos      map[string]*remoto // por identidad
@@ -244,6 +249,8 @@ func (l *Llamada) mezclar(out []int16) {
 // CambiarAudio cambia de tarjeta (otro micro u otro altavoz) sin salir de la sala.
 // Con nil, se queda sin audio.
 func (l *Llamada) CambiarAudio(d Dispositivo) error {
+	l.cambioAudio.Lock()
+	defer l.cambioAudio.Unlock()
 	l.mu.Lock()
 	cerrar := l.cerrarAudio
 	l.cerrarAudio = nil
@@ -489,8 +496,17 @@ func (l *Llamada) alSuscribir(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPubli
 	l.cambio()
 }
 
+// recuperar es la frontera de las rutinas que descodifican lo que manda otro: un pánico
+// del descodificador con un flujo mal formado acaba con esa pista y no con la app.
+func recuperar(pista string) {
+	if e := recover(); e != nil {
+		slog.Warn("llamada: se corta una pista remota por un pánico", "pista", pista, "panico", e)
+	}
+}
+
 // leerVoz descodifica una pista de voz hacia su cola.
 func leerVoz(t *webrtc.TrackRemote, c *cola, decrypt e2eetypes.FrameDecryptor) {
+	defer recuperar("voz")
 	dec, err := opus.NewDecoder(Muestreo, 1)
 	if err != nil {
 		return

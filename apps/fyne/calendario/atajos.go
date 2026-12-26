@@ -26,6 +26,7 @@ const (
 	atajoIrA    accionAtajo = "goto"
 	atajoMes    accionAtajo = "month"
 	atajoSemana accionAtajo = "week"
+	atajoDias   accionAtajo = "days"
 	atajoDia    accionAtajo = "day"
 	atajoAgenda accionAtajo = "agenda"
 	atajoCrear  accionAtajo = "create"
@@ -52,6 +53,7 @@ var gruposAtajos = []struct {
 	{"shortcuts.group.views", []filaAtajo{
 		{[]rune{'m'}, atajoMes, "view.month"},
 		{[]rune{'w'}, atajoSemana, "view.week"},
+		{[]rune{'x'}, atajoDias, "findTime.windowDays"},
 		{[]rune{'d'}, atajoDia, "view.day"},
 		{[]rune{'a'}, atajoAgenda, "view.agenda"},
 	}},
@@ -90,6 +92,8 @@ func (a *App) Atajo(r rune) bool {
 		p.AlCambiarVista(VistaMes)
 	case atajoSemana:
 		p.AlCambiarVista(VistaSemana)
+	case atajoDias:
+		p.AlCambiarVista(VistaDias)
 	case atajoDia:
 		p.AlCambiarVista(VistaDia)
 	case atajoAgenda:

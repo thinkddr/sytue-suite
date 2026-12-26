@@ -483,7 +483,7 @@
   --sytue-card-solid-cyan: #157a92;
   --sytue-card-solid-coral: #ce6969;
   --sytue-card-solid-lime: #afc94d;
-  --sytue-card-solid-slate: #202832;
+  --sytue-card-solid-slate: #617086;
   --sytue-on-card-solid-blue: #ffffff;
   --sytue-on-card-solid-violet: #ffffff;
   --sytue-on-card-solid-mint: #ffffff;
@@ -680,7 +680,7 @@
     --sytue-card-solid-cyan: #157a92;
     --sytue-card-solid-coral: #ce6969;
     --sytue-card-solid-lime: #afc94d;
-    --sytue-card-solid-slate: #202832;
+    --sytue-card-solid-slate: #617086;
     --sytue-on-card-solid-blue: #ffffff;
     --sytue-on-card-solid-violet: #ffffff;
     --sytue-on-card-solid-mint: #ffffff;
@@ -1816,6 +1816,12 @@ html {
 @media screen and (max-width: 767.98px) {
   :root[data-forma='carril']:has(.sytue-topbar-carril) {
     background: var(--sytue-sidebar-bg);
+  }
+  /* Cabecera móvil limpia (estilos modernized en SytueShell): el área segura y el rebote
+     de iOS continúan el fondo `surface` de la cabecera en lugar del color del marco. */
+  :root:has(.sytue-topbar-limpia),
+  :root:has(.sytue-topbar-limpia) body {
+    background: var(--sytue-surface);
   }
 }
 /* Solo en pantalla: impreso, un documento no lleva marco ni esquinas. */

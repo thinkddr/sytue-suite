@@ -27,9 +27,13 @@ import (
 type pieLista struct {
 	widget.BaseWidget
 	cargando bool
-	rueda    *ui.Rueda
-	texto    *ui.Rotulo
-	boton    *ui.Boton
+	// fallo es que la página que se pidió no vino: lo dice y ofrece repetir.
+	fallo                bool
+	noVino               *ui.Rotulo
+	cargarMas, repetirla string
+	rueda                *ui.Rueda
+	texto                *ui.Rotulo
+	boton                *ui.Boton
 }
 
 var _ fyne.Widget = (*pieLista)(nil)
@@ -42,16 +46,31 @@ func nuevoPieLista(corto, largo, cargarMas string, alPulsar func()) *pieLista {
 		rueda: ui.NuevaRueda(16, "text-subtle", v),
 		texto: ui.NuevoRotulo(corto, tema.TextoSM, ui.Normal, "text-subtle"),
 		boton: ui.NuevoBoton(cargarMas, alPulsar).Con(ui.Fantasma, ui.TallaSM),
+
+		noVino:    ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-muted"),
+		cargarMas: cargarMas,
 	}
 	p.rueda.Rotulo = largo
 	p.ExtendBaseWidget(p)
 	return p
 }
 
-// Poner dice si la página está en camino (la rueda) o se puede pedir (el botón).
-func (p *pieLista) Poner(cargando bool) {
-	if p.cargando != cargando {
-		p.cargando = cargando
+// ConFallo pone lo que se dice cuando la página no viene y el rótulo de pedirla otra vez.
+func (p *pieLista) ConFallo(texto, repetir string) *pieLista {
+	p.noVino.Texto, p.repetirla = texto, repetir
+	return p
+}
+
+// Poner dice si la página está en camino (la rueda), se puede pedir (el botón) o se pidió y
+// no vino (el botón, con el porqué encima).
+func (p *pieLista) Poner(cargando, fallo bool) {
+	fallo = fallo && !cargando
+	if p.cargando != cargando || p.fallo != fallo {
+		p.cargando, p.fallo = cargando, fallo
+		p.boton.Texto = p.cargarMas
+		if fallo {
+			p.boton.Texto = p.repetirla
+		}
 		p.Refresh()
 	}
 }
@@ -70,7 +89,7 @@ func (p *pieLista) CreateRenderer() fyne.WidgetRenderer {
 type pieListaRenderer struct{ p *pieLista }
 
 func (r *pieListaRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.p.rueda, r.p.texto, r.p.boton}
+	return []fyne.CanvasObject{r.p.rueda, r.p.texto, r.p.noVino, r.p.boton}
 }
 
 func (r *pieListaRenderer) Destroy() { r.p.rueda.Parar() }
@@ -85,6 +104,14 @@ func (r *pieListaRenderer) Layout(tam fyne.Size) {
 	mb := p.boton.MinSize()
 	p.boton.Resize(mb)
 	p.boton.Move(fyne.NewPos((tam.Width-mb.Width)/2, (tam.Height-mb.Height)/2))
+	if p.fallo {
+		// En la fila compacta caben justas: las dos se reparten lo que haya.
+		m := ui.MedidaRotulo(p.noVino)
+		y := max((tam.Height-m.Height-mb.Height)/2, 0)
+		p.noVino.Move(fyne.NewPos(max((tam.Width-m.Width)/2, tema.Espacio(2)), y))
+		p.noVino.Resize(fyne.NewSize(min(m.Width, max(tam.Width-tema.Espacio(4), 0)), m.Height))
+		p.boton.Move(fyne.NewPos((tam.Width-mb.Width)/2, y+m.Height))
+	}
 	lr, mt := ui.MedidaRueda(16), ui.MedidaRotulo(p.texto)
 	hueco := tema.Espacio(2)
 	x := (tam.Width - lr.Width - hueco - mt.Width) / 2
@@ -98,6 +125,7 @@ func (r *pieListaRenderer) Refresh() {
 	p := r.p
 	verlo(p.rueda, p.cargando)
 	verlo(p.texto, p.cargando)
+	verlo(p.noVino, p.fallo)
 	verlo(p.boton, !p.cargando)
 	r.Layout(p.Size())
 	for _, o := range r.Objects() {

@@ -116,7 +116,7 @@ func (h *Handler) pdfRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := map[string]string{}
-	for _, key := range []string{"escala", "sin_anotaciones", "formato", "paginas", "pagina"} {
+	for _, key := range []string{"escala", "sin_anotaciones", "anotaciones", "lineas", "pintada", "formato", "paginas", "pagina", "firma"} {
 		fields[key] = r.FormValue(key)
 	}
 	result, err := domain.RenderView(r.Context(), doc, fields)
@@ -170,7 +170,7 @@ func (h *Handler) pdfAdjunto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	datos, nombre, err := domain.ExtractAttachment(doc, map[string]string{
-		"nombre": r.FormValue("nombre"), "cual": r.FormValue("cual"),
+		"nombre": r.FormValue("nombre"), "cual": r.FormValue("cual"), "multimedia": r.FormValue("multimedia"),
 	})
 	if err != nil {
 		httpx.Fail(w, r, errorDeDominio(err))
@@ -238,8 +238,9 @@ func quienFirma(r *http.Request) string {
 
 // pdfAnotar atiende POST /api/v1/pdf/annotate.
 //
-//	op          poner | borrar | aplanar
-//	anotaciones JSON con la lista (op=poner)
+//	op          poner | cambiar | borrar | goma | censura | enlaces | responder | marcar | aplanar
+//	anotaciones JSON con la lista (op=poner, cambiar, goma, enlaces); con op=censura, todas las
+//	            zonas pendientes de tapar, [{indice,pagina,rect,encima}]
 //	indices     lista separada por comas (op=borrar)
 func (h *Handler) pdfAnotar(w http.ResponseWriter, r *http.Request) {
 	if !h.prepararFormularioPDF(w, r) {
@@ -268,26 +269,41 @@ func (h *Handler) pdfAnotar(w http.ResponseWriter, r *http.Request) {
 
 // pdfFormulario atiende POST /api/v1/pdf/form.
 //
-//	op       leer | detectar | crear | rellenar | aplanar
+//	op       leer | detectar | crear | cambiar | ordenar | duplicar | calcular | rellenar | aplanar
 //	         | exportar-datos | importar-datos   (XFDF, ISO 19444-1, o FDF con formato=fdf)
-//	valores  JSON {"nombre del campo": "valor"} (op=rellenar)
-//	campos   JSON [{tipo,nombre,pagina,rect,…}] (op=crear)
+//	         | exportar-comentarios | importar-comentarios   (en los mismos formatos)
+//	valores  JSON {"nombre del campo": "valor"} (op=rellenar, y op=calcular para ver los
+//	         totales sin escribir el documento)
+//	ocultar  JSON {"nombre del campo": true|false}, los que se ocultan o se enseñan (op=rellenar)
+//	imagenes JSON {"nombre del campo": "fichero en base64"}, y vacío para quitarla (op=rellenar)
+//	campos   JSON [{tipo,nombre,pagina,rect,…}] (op=crear) o, de los que ya están,
+//	         [{nombre,sitio,borrar,rect,nuevo_nombre,…}] (op=cambiar), o el orden de los
+//	         de cada página, [{pagina,modo,orden}] (op=ordenar), o los que se repiten,
+//	         [{nombre,sitios,paginas}] (op=duplicar)
+//
+// Con op=reunir, varios formularios dan una hoja con sus datos; con op=repartir, uno y una
+// hoja («datos») dan un PDF relleno por fila (domain.ApplyFormSheet).
 func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 	if !h.prepararFormularioPDF(w, r) {
 		return
 	}
 	defer limpiarFormulario(r)
+	if domain.IsFormSheet(r.FormValue("op")) {
+		h.pdfHojaDeDatos(w, r)
+		return
+	}
 	doc, err := unDocumento(r)
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
 	input := domain.FormOperationInput{Fields: map[string]string{}, Filename: nombreDelFicheroSubido(r)}
-	for _, field := range []string{"op", "pagina", "campos", "valores", "restablecer"} {
+	for _, field := range domain.FormFields {
 		input.Fields[field] = r.FormValue(field)
 	}
-	if strings.TrimSpace(input.Fields["op"]) == "importar-datos" {
-		input.Data, err = leerFicheroDelFormulario(r, "datos")
+	op := strings.TrimSpace(input.Fields["op"])
+	if op == "importar-datos" || op == "importar-comentarios" {
+		input.Data, err = leerFicheroDelFormularioHasta(r, "datos", domain.MaxFormDataBytes(op))
 		if err != nil {
 			httpx.Fail(w, r, err)
 			return
@@ -302,6 +318,9 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 	if imported := domain.FormImportedFieldsHeader(result); imported != "" {
 		w.Header().Set("X-Sytue-Campos-Importados", imported)
 	}
+	if comments := domain.FormCommentsHeader(result); comments != "" {
+		w.Header().Set("X-Sytue-Comentarios", comments)
+	}
 	if result.ContentType == "application/pdf" {
 		responderPDF(w, doc, result.Data, "formulario.pdf")
 		return
@@ -309,12 +328,61 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", result.ContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(result.Data)))
 	w.Header().Set("Cache-Control", "no-store")
+	nombre := "datos"
+	if op == "exportar-comentarios" {
+		nombre = "comentarios"
+	}
 	switch result.ContentType {
 	case "application/vnd.adobe.xfdf":
-		w.Header().Set("Content-Disposition", `attachment; filename="datos.xfdf"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+nombre+`.xfdf"`)
 	case "application/vnd.fdf":
-		w.Header().Set("Content-Disposition", `attachment; filename="datos.fdf"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+nombre+`.fdf"`)
 	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(result.Data)
+}
+
+// pdfHojaDeDatos es pdfFormulario entre los PDF y una hoja de cálculo. Los PDF entran sin
+// abrir: uno protegido o roto se cuenta en el informe y no para a los demás.
+func (h *Handler) pdfHojaDeDatos(w http.ResponseWriter, r *http.Request) {
+	var files []domain.FicheroSuelto
+	for _, c := range r.MultipartForm.File["file"] {
+		f, err := c.Open()
+		if err != nil {
+			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("A PDF could not be read."))
+			return
+		}
+		datos, err := io.ReadAll(f)
+		_ = f.Close()
+		if err != nil {
+			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("A PDF could not be read."))
+			return
+		}
+		files = append(files, domain.FicheroSuelto{Nombre: c.Filename, Datos: datos})
+	}
+	fields := map[string]string{}
+	for _, field := range domain.FormSheetFields {
+		fields[field] = r.FormValue(field)
+	}
+	var hoja []byte
+	if strings.TrimSpace(fields["op"]) != domain.ReunirDatos {
+		var err error
+		if hoja, err = leerFicheroDelFormularioHasta(r, "datos", domain.MaxHojaDeDatosBytes); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+	}
+	result, err := domain.ApplyFormSheet(r.Context(), fields, files, hoja)
+	if err != nil {
+		httpx.Fail(w, r, errorDeDominio(err))
+		return
+	}
+	if informe := domain.FormReportHeader(result); informe != "" {
+		w.Header().Set("X-Sytue-Informe", informe)
+	}
+	w.Header().Set("Content-Type", result.ContentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(result.Data)))
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.Data)
 }
@@ -329,7 +397,8 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 //	permisos    lista separada por comas: imprimir,copiar,modificar,anotar,…
 //	certificados  PEM con los certificados de los destinatarios (op=proteger, en vez
 //	            de las contraseñas): solo ellos lo abren, cada uno con su .p12
-//	areas       JSON con las zonas a censurar (op=redactar)
+//	areas       JSON con las zonas a censurar (op=redactar), cada una con lo que se verá encima si
+//	            no es un recuadro negro, {relleno,texto,color,tamano,alineacion,repetir,remates,negrita}
 //	imagenes_ilegibles  «quitar» confirma quitar enteras las imágenes de la zona que no
 //	            se pueden censurar píxel a píxel (tras un pdf_redaction_unreadable_image)
 func (h *Handler) pdfProteger(w http.ResponseWriter, r *http.Request) {
@@ -392,10 +461,10 @@ func (h *Handler) pdfFirmar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// La firma ESCANEADA: una foto o un PNG de la rúbrica de siempre, que es
-		// como firma quien no quiere dibujar con el dedo. El dominio ya sabía
-		// estamparla —`Firma.ImagenPNG` manda sobre los trazos— pero no había por
-		// dónde entregarla: el campo es `json:"-"`, así que viaja como fichero
-		// del formulario y no dentro del JSON.
+		// como firma quien no quiere dibujar con el dedo. El dominio la estampa
+		// encajada en la caja —`Firma.ImagenPNG` manda sobre los trazos—, y el
+		// campo es `json:"-"`: viaja como fichero del formulario y no dentro del
+		// JSON.
 		if r.MultipartForm != nil && len(r.MultipartForm.File["imagen"]) > 0 {
 			if f.ImagenPNG, err = leerFicheroDelFormulario(r, "imagen"); err != nil {
 				httpx.Fail(w, r, err)
@@ -463,9 +532,21 @@ func (h *Handler) pdfFirmar(w http.ResponseWriter, r *http.Request) {
 
 // pdfHerramientas atiende POST /api/v1/pdf/tools.
 //
-//	op        comprimir | recortar | imagenes-a-pdf | archivo
-//	nivel     sin-perdida | equilibrada | fuerte   (op=comprimir)
-//	margenes  «izq,abajo,der,arriba» en puntos      (op=recortar)
+//	op        comprimir | optimizable | recortar | tamano | grises | escaneos | imagenes-a-pdf | texto-a-pdf | archivo | comprobar-archivo | imprenta | comprobar-imprenta | tintas | cartera | resumir-comentarios | texto-marcado
+//	nivel     sin-perdida | equilibrada | fuerte | a-medida, con sus ajustes en cambio (op=comprimir)
+//	margenes  «izq,abajo,der,arriba» en puntos, desde lo que se ve; «auto»: los blancos;
+//	          «quitar»: la caja, si la tiene        (op=recortar)
+//	caja      recorte (o vacío) | corte | sangrado | arte: cuál de las de la página (op=recortar)
+//	paginas   en cuáles; vacío, en todas. Con «:pares», «:impares», «:apaisadas» o «:verticales»
+//	          detrás, solo esas                     (op=recortar, tamano, escaneos)
+//	papel     «ancho,alto» en puntos, con orientacion, contenido, margen y posicion (op=tamano)
+//	enderezar «1»; papel y motas, de 0 a 3          (op=escaneos)
+//	agrupar, conpaginas, rotulos                    (op=resumir-comentarios, ver domain.ToolFields)
+//	condicion, perfil, sangre, marcas, anotaciones, titulo (op=imprenta, ver domain.ToolFields)
+//	ppp, ppplinea, sangre, margen, tinta, condicion (op=comprobar-imprenta)
+//	pagina, escala, condicion, perfil, anotaciones, sobreimpresion (op=tintas, ver domain.ToolFields)
+//	formato, idioma, rotulos, paginas, lista        (op=texto-marcado; lista=comentarios, todos en una hoja)
+//	carpetas, columnas, inicial, titulo, aviso      (op=cartera, ver domain.CarteraDesdeCampos)
 func (h *Handler) pdfHerramientas(w http.ResponseWriter, r *http.Request) {
 	if !h.prepararFormularioPDF(w, r) {
 		return
@@ -473,9 +554,16 @@ func (h *Handler) pdfHerramientas(w http.ResponseWriter, r *http.Request) {
 	defer limpiarFormulario(r)
 
 	op := strings.TrimSpace(r.FormValue("op"))
-	// «imágenes a PDF» es la única que NO recibe un PDF de entrada: lo produce.
-	if op == "imagenes-a-pdf" {
+	// «imágenes a PDF», «texto a PDF» y «cartera» NO reciben un PDF de entrada: lo producen.
+	switch op {
+	case "imagenes-a-pdf":
 		h.imagenesAPDF(w, r)
+		return
+	case "texto-a-pdf":
+		h.textoAPDF(w, r)
+		return
+	case "cartera":
+		h.carteraPDF(w, r)
 		return
 	}
 
@@ -485,10 +573,9 @@ func (h *Handler) pdfHerramientas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := domain.ApplyToolOperation(doc, map[string]string{
-		"op": op, "nivel": r.FormValue("nivel"), "margenes": r.FormValue("margenes"),
-		"idioma": r.FormValue("idioma"), "titulo": r.FormValue("titulo"), "autor": r.FormValue("autor"),
-	})
+	campos := camposDe(r, domain.ToolFields)
+	campos["nombre"] = nombreDelFicheroSubido(r)
+	result, err := domain.ApplyToolOperation(doc, campos)
 	if err != nil {
 		httpx.Fail(w, r, errorDeDominio(err))
 		return
@@ -509,6 +596,24 @@ func (h *Handler) pdfHerramientas(w http.ResponseWriter, r *http.Request) {
 	}
 	if op == "recortar" {
 		name = "recortado.pdf"
+	}
+	if op == "tamano" {
+		name = "tamano.pdf"
+	}
+	if op == "grises" {
+		name = "grises.pdf"
+	}
+	if op == "escaneos" {
+		name = "escaneo.pdf"
+	}
+	if op == "imprenta" {
+		name = "imprenta.pdf"
+	}
+	if op == "resumir-comentarios" {
+		name = "comentarios.pdf"
+	}
+	if result.NewDocument {
+		doc = nil // no es el mismo cambiado: no ha perdido nada
 	}
 	responderPDF(w, doc, result.Data, name)
 }
@@ -542,15 +647,88 @@ func (h *Handler) imagenesAPDF(w http.ResponseWriter, r *http.Request) {
 	responderPDF(w, nil, salida, "documento.pdf")
 }
 
+// textoAPDF escribe en un PDF el texto enviado, sin formato y en UTF-8.
+func (h *Handler) textoAPDF(w http.ResponseWriter, r *http.Request) {
+	texto, err := leerFicheroDelFormulario(r, "file")
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	salida, completo, err := domain.TextoAPDF(string(texto))
+	if err != nil {
+		httpx.Fail(w, r, errorDeDominio(err))
+		return
+	}
+	if !completo {
+		w.Header().Set("X-Sytue-Letras-Perdidas", "true")
+	}
+	responderPDF(w, nil, salida, "documento.pdf")
+}
+
+// carteraPDF arma una cartera (Portfolio) con los ficheros enviados, de
+// cualquier tipo y tal cual: es «Crear → Portfolio PDF» de Foxit y Acrobat.
+func (h *Handler) carteraPDF(w http.ResponseWriter, r *http.Request) {
+	if r.MultipartForm == nil || len(r.MultipartForm.File["file"]) == 0 {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(`Send the files in the "file" field.`))
+		return
+	}
+	partes := r.MultipartForm.File["file"]
+	if len(partes) > maxFicherosPorPeticion {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(
+			fmt.Sprintf("Too many files in a single request (maximum %d).", maxFicherosPorPeticion)))
+		return
+	}
+	ficheros := make([]domain.FicheroDeCartera, 0, len(partes))
+	for _, ch := range partes {
+		datos, err := bytesDeParte(ch)
+		if err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+		ficheros = append(ficheros, domain.FicheroDeCartera{Nombre: ch.Filename, Datos: datos})
+	}
+	campos := map[string]string{}
+	for _, k := range []string{"carpetas", "columnas", "inicial", "titulo", "aviso"} {
+		campos[k] = r.FormValue(k)
+	}
+	salida, err := domain.CarteraDesdeCampos(ficheros, campos)
+	if err != nil {
+		httpx.Fail(w, r, errorDeDominio(err))
+		return
+	}
+	responderPDF(w, nil, salida, "cartera.pdf")
+}
+
 // --- Editar el contenido (ola P5) --------------------------------------------
 
 // pdfEditar atiende POST /api/v1/pdf/edit.
 //
-//	op       analizar | texto | imagen | capas
-//	pagina   1-based (op=analizar, imagen)
-//	cambios  JSON con la lista de sustituciones (op=texto)
-//	id       nombre del XObject (op=imagen)
-//	visibles lista de identificadores de capa separados por comas (op=capas)
+//	op          analizar | texto | textos | bloque | poner-texto | imagenes | objetos | imagen | poner-imagen | refluido | accesibilidad | etiquetar | etiquetas | capas | censura-pendiente | proponer-division | proponer-indice | indice | destinos | cambiar-destino | acciones | quitar-acciones | articulos | cambiar-articulo | rotulos | apertura | espacio | contar | adjuntar | quitar-adjunto | poner-multimedia | cambiar-multimedia | quitar-multimedia | transiciones | exportar
+//	pagina      1-based (op=analizar, poner-multimedia)
+//	paginas     cuáles, como «1,3-5» (op=textos, imagenes, objetos, refluido, contar, poner-imagen, transiciones, exportar)
+//	texto       lo seleccionado, para contarlo también (op=contar)
+//	division    JSON con cómo se divide: por lo que pesa o por las hojas en blanco (op=proponer-division)
+//	cambios     JSON con la lista de sustituciones (op=texto)
+//	cambio      JSON con lo que se le hace a unas imágenes o a unos textos (op=imagen, bloque),
+//	            o con el texto que se añade (op=poner-texto), o {id,nombre,sitio:{pagina,altura},quitar}
+//	            con lo que se le hace a un destino con nombre (op=cambiar-destino), o
+//	            {cual,titulo,cajas:[{pagina,rect}],quitar} con lo que se le hace a un artículo
+//	            (op=cambiar-articulo), o {ids,tipos} con las acciones que se quitan (op=quitar-acciones)
+//	rect        JSON con la caja donde se pone (op=poner-imagen, poner-multimedia, cambiar-multimedia)
+//	imagen      el fichero de la imagen nueva (op=imagen, poner-imagen) o de la portada (op=cambiar-multimedia)
+//	tramos      JSON [{desde,estilo,prefijo,primero}] con cómo se llaman las páginas (op=rotulos)
+//	marcadores  JSON [{titulo,pagina,nivel,altura}], el índice entero (op=indice)
+//	apertura    JSON {pagina,zoom,disposicion,panel,titulo} con cómo se abre, la página desde 0 (op=apertura)
+//	transicion  JSON {estilo,segundos,vertical,hacia_fuera,grados,escala,espera} con cómo entran las
+//	            páginas al presentar; vacío, de golpe (op=transiciones)
+//	visibles    lista de identificadores de capa separados por comas (op=capas)
+//	adjunto     el fichero que se adjunta (op=adjuntar), con su nombre y descripcion, o el vídeo o
+//	            el sonido que se pone en la página (op=poner-multimedia), con su nombre
+//	nombre, cual el adjunto que se quita, como lo enseña la lista (op=quitar-adjunto)
+//	multimedia  el id del vídeo o el sonido (op=cambiar-multimedia, quitar-multimedia)
+//	exportar    JSON {formato,como_la_hoja,hojas,solo_tablas,sin_imagenes}: a qué se convierte
+//	            —docx, rtf, xlsx, pptx, html o txt— y cómo; o en qué imágenes —png, jpg o tiff—,
+//	            con {ppp,color,calidad,una,desde,sigue} (op=exportar)
 func (h *Handler) pdfEditar(w http.ResponseWriter, r *http.Request) {
 	if !h.prepararFormularioPDF(w, r) {
 		return
@@ -562,16 +740,18 @@ func (h *Handler) pdfEditar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := domain.EditOperationInput{Fields: map[string]string{}}
-	for _, name := range []string{"op", "pagina", "cambios", "busqueda", "aplicar", "elegidas", "id", "visibles", "marcadores"} {
+	for _, name := range domain.EditOperationFields() {
 		input.Fields[name] = r.FormValue(name)
 	}
-	if strings.TrimSpace(input.Fields["op"]) == "imagen" && r.MultipartForm != nil && len(r.MultipartForm.File["imagen"]) > 0 {
-		input.Image, err = leerFicheroDelFormulario(r, "imagen")
+	// La imagen nueva o el fichero que se adjunta, cada uno con su tope.
+	if campo, tope := domain.EditOperationFile(input.Fields["op"]); campo != "" && r.MultipartForm != nil && len(r.MultipartForm.File[campo]) > 0 {
+		fichero, err := leerFicheroDelFormularioHasta(r, campo, tope)
 		if err != nil {
 			httpx.Fail(w, r, err)
 			return
 		}
-		defer clear(input.Image)
+		defer clear(fichero)
+		input.SetFile(fichero)
 	}
 	result, err := domain.ApplyEditOperation(doc, input)
 	if err != nil {
@@ -586,24 +766,58 @@ func (h *Handler) pdfEditar(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, r, http.StatusOK, json.RawMessage(result.Data))
 		return
 	}
-	name := "documento.pdf"
-	switch strings.TrimSpace(input.Fields["op"]) {
-	case "texto", "imagen":
-		name = "editado.pdf"
-	case "capas":
-		name = "capas.pdf"
-	case "indice":
-		name = "indice.pdf"
+	if result.ContentType != "application/pdf" { // a otro formato: el nombre lo pone quien lo pide
+		w.Header().Set("Content-Type", result.ContentType)
+		w.Header().Set("Content-Length", strconv.Itoa(len(result.Data)))
+		w.Header().Set("Content-Disposition", "attachment")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(result.Data)
+		return
 	}
-	responderPDF(w, doc, result.Data, name)
+	responderPDF(w, doc, result.Data, nombreDeEditado(input.Fields["op"]))
+}
+
+// nombreDeEditado es el del fichero que contesta /pdf/edit.
+func nombreDeEditado(op string) string {
+	switch strings.TrimSpace(op) {
+	case "texto", "bloque", "poner-texto", "imagen", "poner-imagen":
+		return "editado.pdf"
+	case "capas":
+		return "capas.pdf"
+	case "indice":
+		return "indice.pdf"
+	case "rotulos":
+		return "rotulos.pdf"
+	case "apertura":
+		return "apertura.pdf"
+	case "cambiar-destino":
+		return "destinos.pdf"
+	case "cambiar-articulo":
+		return "articulos.pdf"
+	case "quitar-acciones":
+		return "sin-acciones.pdf"
+	case "etiquetar", "etiquetas":
+		return "etiquetado.pdf"
+	case "adjuntar", "quitar-adjunto":
+		return "adjuntos.pdf"
+	case "poner-multimedia", "cambiar-multimedia", "quitar-multimedia":
+		return "multimedia.pdf"
+	case "transiciones":
+		return "transiciones.pdf"
+	default:
+		return "documento.pdf"
+	}
 }
 
 // --- Capa de texto de un escaneo (ola P8) ------------------------------------
 
 // pdfOCR atiende POST /api/v1/pdf/ocr.
 //
-//	op      estado | capa
-//	textos  JSON {"0": [{texto, rect}, …]} con lo reconocido (op=capa)
+//	op       estado | reconocer | capa | repasar | corregir
+//	textos   JSON {"0": [{texto, rect, confianza}, …]} con lo reconocido (op=capa)
+//	paginas  las que se reconocen o se repasan; todas=1, cada palabra y no solo las dudosas
+//	cambios  JSON [{pagina, n, era, texto}, …] (op=corregir); buenas, páginas que se dan por buenas
 //
 // El RECONOCIMIENTO no se hace aquí: este endpoint acepta texto ya reconocido
 // venga de donde venga, que es lo que decidió el ADR-0034. Así la herramienta
@@ -648,8 +862,10 @@ func (h *Handler) pdfOCR(w http.ResponseWriter, r *http.Request) {
 		disponible, idiomas := ocrVivo(r.Context(), h.ocr, r.Header.Get("Authorization"))
 		respuesta := map[string]any{
 			"paginas_sin_texto": doc.PaginasSinTexto(),
-			"total":             doc.NumPaginas(),
-			"disponible":        disponible,
+			// Las que ya llevan una capa nuestra: se pueden volver a reconocer.
+			"paginas_reconocidas": doc.PaginasReconocidas(),
+			"total":               doc.NumPaginas(),
+			"disponible":          disponible,
 		}
 		if len(idiomas) > 0 {
 			respuesta["idiomas"] = idiomas
@@ -659,6 +875,10 @@ func (h *Handler) pdfOCR(w http.ResponseWriter, r *http.Request) {
 	case "reconocer":
 		h.reconocerYEscribir(w, r, doc)
 	case "capa":
+		if err := domain.MayBeRewritten(doc); err != nil {
+			httpx.Fail(w, r, errorDeDominio(err))
+			return
+		}
 		var textos map[int][]domain.TextoReconocido
 		if err := leerJSONDelFormulario(r, "textos", &textos); err != nil {
 			httpx.Fail(w, r, err)
@@ -670,9 +890,23 @@ func (h *Handler) pdfOCR(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		responderPDF(w, doc, salida, "con-texto.pdf")
+	case "repasar", "corregir":
+		campos := map[string]string{"op": op}
+		for _, k := range []string{"paginas", "todas", "cambios", "buenas"} {
+			campos[k] = r.FormValue(k)
+		}
+		leido, escrito, err := domain.OperacionDeRepaso(doc, campos)
+		switch {
+		case err != nil:
+			httpx.Fail(w, r, errorDeDominio(err))
+		case leido != nil:
+			httpx.JSON(w, r, http.StatusOK, leido)
+		default:
+			responderPDF(w, doc, escrito, "con-texto.pdf")
+		}
 	default:
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(fmt.Sprintf(
-			"%q is not a valid operation. Use estado, reconocer or capa.", op,
+			"%q is not a valid operation. Use estado, reconocer, capa, repasar or corregir.", op,
 		)))
 	}
 }
@@ -739,6 +973,11 @@ func (h *Handler) reconocerYEscribir(w http.ResponseWriter, r *http.Request, doc
 			WithCode("pdf_already_has_text"))
 		return
 	}
+	// La capa se escribe con el documento entero: se pregunta antes de gastar el reconocedor.
+	if err := domain.MayBeRewritten(doc); err != nil {
+		httpx.Fail(w, r, errorDeDominio(err))
+		return
+	}
 	if len(indices) > maxPaginasPorOCR {
 		indices = indices[:maxPaginasPorOCR]
 	}
@@ -749,39 +988,25 @@ func (h *Handler) reconocerYEscribir(w http.ResponseWriter, r *http.Request, doc
 	var reconocidas, sinImagen int
 
 	for _, i := range indices {
-		// El caso normal es UNA imagen que es la página entera. Cuando no la hay se
-		// prueban todas las que tengan tamaño suficiente: un escaneo puede llegar
-		// partido en bandas —lo normal en un TIFF de gran formato convertido a
-		// PDF— o con márgenes que dejan la imagen por debajo del 60 % del papel, y
-		// esas páginas se contaban como «sin imagen» y no se reconocían nunca.
-		var trozos []domain.ImagenColocada
-		if imagen, ok := doc.ImagenDeEscaneo(i); ok {
-			trozos = []domain.ImagenColocada{imagen}
-		} else {
-			trozos = doc.ImagenesParaOCR(i)
-		}
-		if len(trozos) == 0 {
-			// Una página vectorial sin texto existe (un plano, un gráfico): no es un
-			// escaneo y mandarla al OCR no daría nada. Se cuenta y se sigue.
+		// Una página en blanco no tiene nada que reconocer. Se cuenta y se sigue.
+		hoja, ok := doc.PaginaParaOCR(i)
+		if !ok {
 			sinImagen++
 			continue
 		}
-
-		var textos []domain.TextoReconocido
-		for _, trozo := range trozos {
-			res, err := h.ocr.Reconocer(r.Context(), trozo.Datos, idiomas, autorizacion)
-			if err != nil {
-				httpx.Fail(w, r, errorDeOCR(err))
-				return
-			}
-			// Cada trozo convierte con SU colocación: las coordenadas que devuelve el
-			// reconocedor son de esa imagen, no de la página.
-			for _, p := range res.Palabras {
-				textos = append(textos, domain.TextoReconocido{
-					Texto: p.Texto,
-					Rect:  trozo.RectDePDF(p.X, p.Y, p.Ancho, p.Alto),
-				})
-			}
+		res, err := h.ocr.Reconocer(r.Context(), hoja.Datos, idiomas, autorizacion)
+		if err != nil {
+			httpx.Fail(w, r, errorDeOCR(err))
+			return
+		}
+		textos := make([]domain.TextoReconocido, 0, len(res.Palabras))
+		for _, p := range res.Palabras {
+			textos = append(textos, domain.TextoReconocido{
+				Texto: p.Texto,
+				Rect:  hoja.RectDePDF(p.X, p.Y, p.Ancho, p.Alto),
+				// Se apunta en la capa: las dudosas se repasan después.
+				Confianza: p.Confianza,
+			})
 		}
 		if len(textos) > 0 {
 			porPagina[i] = textos
@@ -839,7 +1064,9 @@ func errorDeOCR(err error) error {
 // qué cambia en cada página.
 //
 // Con `modo=visual` se comparan los PÍXELES de cada página en vez del texto
-// (ver `domain.CompararVisual`); el modo de texto sigue siendo el de siempre. El
+// (ver `domain.CompararVisual`), y con `modo=lado` el documento seguido, con dónde
+// está cada cambio (`domain.CompararLado`). Con `firma` y un solo fichero, lo que
+// se firmó contra lo que hay. El
 // cuerpo lo monta el motor (`domain.ApplyCompareOperation`), el mismo que compara
 // en el dispositivo con el Drive en la bóveda (ADR 0086).
 func (h *Handler) pdfComparar(w http.ResponseWriter, r *http.Request) {
@@ -848,9 +1075,10 @@ func (h *Handler) pdfComparar(w http.ResponseWriter, r *http.Request) {
 	}
 	defer limpiarFormulario(r)
 
-	modo := strings.TrimSpace(r.FormValue("modo"))
-	if modo != "" && modo != "texto" && modo != "visual" {
-		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(`The mode must be "texto" or "visual".`))
+	switch strings.TrimSpace(r.FormValue("modo")) {
+	case "", "texto", "lado", "visual":
+	default:
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(`The mode must be "texto", "lado" or "visual".`))
 		return
 	}
 
@@ -859,15 +1087,15 @@ func (h *Handler) pdfComparar(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	if len(docs) != 2 {
+	if len(docs) != 2 && (len(docs) != 1 || r.FormValue("firma") == "") {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Comparing needs exactly two PDFs."))
 		return
 	}
 	fields := map[string]string{}
-	for _, key := range []string{"modo", "pagina", "escala", "tolerancia", "vecindad"} {
+	for _, key := range []string{"modo", "pagina", "parejas", "firma", "salida", "rotulos", "escala", "tolerancia", "vecindad"} {
 		fields[key] = r.FormValue(key)
 	}
-	out, err := domain.ApplyCompareOperation(r.Context(), docs[0], docs[1], fields)
+	out, err := domain.ApplyCompareOperation(r.Context(), docs[0], docs[len(docs)-1], fields)
 	if err != nil {
 		httpx.Fail(w, r, errorDeDominio(err))
 		return
@@ -889,8 +1117,8 @@ func leerJSONDelFormulario(r *http.Request, campo string, destino any) error {
 }
 
 // nombreDelFicheroSubido devuelve el nombre del PDF que llegó, para que el XFDF
-// diga a qué documento pertenecen los datos. Es informativo: si no se sabe, se
-// va vacío en vez de inventarlo.
+// diga a qué documento pertenecen los datos y la copia para imprenta tenga título. Es
+// informativo: si no se sabe, va vacío en vez de inventarlo.
 func nombreDelFicheroSubido(r *http.Request) string {
 	if r.MultipartForm == nil {
 		return ""
@@ -905,7 +1133,12 @@ func nombreDelFicheroSubido(r *http.Request) string {
 
 // leerFicheroDelFormulario lee un fichero pequeño (un certificado, una clave).
 func leerFicheroDelFormulario(r *http.Request, campo string) ([]byte, error) {
-	const maxTamano = domain.MaxOperationFileBytes
+	return leerFicheroDelFormularioHasta(r, campo, domain.MaxOperationFileBytes)
+}
+
+// leerFicheroDelFormularioHasta es leerFicheroDelFormulario con otro tope: el de
+// un fichero que se adjunta no es el de una imagen o un XFDF.
+func leerFicheroDelFormularioHasta(r *http.Request, campo string, maxTamano int) ([]byte, error) {
 	if r.MultipartForm == nil {
 		return nil, httpx.ErrBadRequest.WithMessage(fmt.Sprintf("The %q file is missing.", campo))
 	}
@@ -918,7 +1151,7 @@ func leerFicheroDelFormulario(r *http.Request, campo string) ([]byte, error) {
 		return nil, httpx.ErrBadRequest.WithMessage(fmt.Sprintf("The %q file could not be read.", campo))
 	}
 	defer func() { _ = f.Close() }()
-	datos, err := io.ReadAll(io.LimitReader(f, maxTamano+1))
+	datos, err := io.ReadAll(io.LimitReader(f, int64(maxTamano)+1))
 	if err != nil || len(datos) > maxTamano {
 		return nil, httpx.ErrBadRequest.WithMessage(fmt.Sprintf("The %q file is too large.", campo))
 	}

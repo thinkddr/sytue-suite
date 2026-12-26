@@ -29,6 +29,7 @@ import {
   paginaHtml,
   PAGE_BORDER_PRESETS,
   PAGE_SIZES,
+  rotuloDePapel,
   sanitizePageBorderSpec,
   sanitizeWatermarkSpec,
   watermarkHtml,
@@ -49,6 +50,8 @@ import {
   useBloqueado,
 } from '../primitives';
 import type { IdComando } from '../../comandos';
+import { RibbonPopover } from '../emergente';
+import { PapelCuerpo } from '../docus/cuerpos';
 import { TemaGroup } from '../TemaGroup';
 
 /* ---------- Tamaños de página en px @96 dpi y zoom 100 (orientación vertical) ---------- */
@@ -61,7 +64,10 @@ const margenes = (t: DocsT): { value: string; label: string }[] => [
 ];
 
 const tamanos = (t: DocsT): { value: string; label: string }[] =>
-  Object.entries(PAGE_SIZES).map(([value, s]) => ({ value, label: t(s.labelKey) }));
+  (Object.keys(PAGE_SIZES) as PageSizeId[]).map((value) => ({
+    value,
+    label: rotuloDePapel(value, t),
+  }));
 
 /** Interlineado «como Inicio» (§6.3): el separador decimal lo pone el locale. */
 const INTERLINEADOS = [1, 1.15, 1.5, 2];
@@ -575,6 +581,13 @@ export function DisposicionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onSelect={(v) =>
             ponerPagina({ size: v as PageSizeId, width: undefined, height: undefined })
           }
+        />
+        <RibbonPopover
+          commandId="pageCustom"
+          icon="pageSize"
+          label={t('layout.custom')}
+          clase="w-64"
+          render={({ close }) => <PapelCuerpo ctx={ctx} close={close} aplicar={ponerPagina} />}
         />
       </RibbonGroup>
       <RibbonSeparator />

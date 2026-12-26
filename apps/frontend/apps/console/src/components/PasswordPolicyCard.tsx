@@ -16,6 +16,7 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { PasswordPolicy } from '../lib/types.js';
@@ -28,6 +29,9 @@ function Inner({ policy, live, t }: { policy: PasswordPolicy; live: boolean; t: 
   const [minLength, setMinLength] = useState(policy.min_length);
   const [complexity, setComplexity] = useState(policy.require_complexity);
   const [saving, setSaving] = useState(false);
+  // Con la sesión caída, guardar no es «No se pudo guardar»: es volver a entrar, en otra
+  // pestaña para no perder lo elegido (useSesionCaida).
+  const sesion = useSesionCaida();
   // La última política guardada, que es la base contra la que se mide `dirty`. En
   // estado y no escribiendo sobre la prop: esa es del padre.
   const [base, setBase] = useState(policy);
@@ -39,11 +43,12 @@ function Inner({ policy, live, t }: { policy: PasswordPolicy; live: boolean; t: 
     if (invalid || !dirty || saving) return;
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/org/password-policy', {
+      const res = await sesion.mandar('/api/admin/org/password-policy', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ min_length: minLength, require_complexity: complexity }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const saved = (await res.json()) as PasswordPolicy;
       setMinLength(saved.min_length);
@@ -105,6 +110,7 @@ function Inner({ policy, live, t }: { policy: PasswordPolicy; live: boolean; t: 
           />
           <p class="text-text-muted text-xs">{t('passwordPolicy.complexityHint')}</p>
         </div>
+        {sesion.aviso}
         <div class="flex">
           <Button
             variant="primary"

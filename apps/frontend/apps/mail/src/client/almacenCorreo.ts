@@ -22,6 +22,7 @@
  * La misma regla que el cliente nativo (`ElegirAlmacenCorreo` y
  * `elegirDestinoCorreo` en `apps/fyne/cifrado/correo_boveda.go`).
  */
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matrix';
 
 export type AlmacenCorreo = 'boveda' | 'nueva' | 'matrix' | 'retirada' | 'dudoso' | 'sinAcceso';
@@ -78,14 +79,21 @@ export async function elegirAlmacenCorreo(options: {
   }
   const body = (await res.json().catch(() => null)) as {
     user_id?: unknown;
-    code?: unknown;
-    error?: { code?: unknown };
+    error?: unknown;
   } | null;
   if (res.ok) {
     if (typeof body?.user_id !== 'string' || body.user_id === '') return 'dudoso';
     return body.user_id.endsWith(':sytue-vault') ? 'boveda' : 'matrix';
   }
-  const code = body?.code ?? body?.error?.code;
+  // `codigoDeError`, la lectura de toda la web (D25, ADR 0084), SIN el `error` escrito
+  // como texto en la raíz: el nativo (`api.Error.Code()`) solo lee el sobre y el `code`
+  // de la raíz, y aquí esa forma llevaría a `retirada`, la rama que solo ofrece vaciar,
+  // donde el nativo ve la duda. Rooms contesta siempre con el sobre de httpx; una forma
+  // que no es la suya no abre lo que borra. El código solo cuenta con su estado: el
+  // mismo texto con otro estado sigue siendo la duda.
+  const code = codigoDeError(
+    typeof body?.error === 'string' ? { ...body, error: undefined } : body,
+  );
   if (res.status === 409 && code === 'storage_root_enrollment_required') return 'nueva';
   if (res.status === 409 && code === 'storage_matrix_retired') return 'retirada';
   if (res.status === 403 && code === 'storage_access_denied') return 'sinAcceso';

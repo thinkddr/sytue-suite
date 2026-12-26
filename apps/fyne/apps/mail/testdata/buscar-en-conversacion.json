@@ -1,0 +1,181 @@
+[
+  {
+    "nombre": "sin tildes ni mayúsculas, con lo que había en el original",
+    "texto": "La Reunión es el lunes.",
+    "consulta": "reunion",
+    "total": 1,
+    "fragmentos": [
+      {
+        "antes": "La ",
+        "coincide": "Reunión",
+        "despues": " es el lunes."
+      }
+    ]
+  },
+  {
+    "nombre": "dos veces",
+    "texto": "Factura 12 y factura 13",
+    "consulta": "factura",
+    "total": 2,
+    "fragmentos": [
+      {
+        "antes": "",
+        "coincide": "Factura",
+        "despues": " 12 y factura 13"
+      },
+      {
+        "antes": "Factura 12 y ",
+        "coincide": "factura",
+        "despues": " 13"
+      }
+    ]
+  },
+  {
+    "nombre": "los saltos de línea y los espacios seguidos cuentan como uno",
+    "texto": "\n  el informe\n   anual, ya está",
+    "consulta": "informe  anual",
+    "total": 1,
+    "fragmentos": [
+      {
+        "antes": "el ",
+        "coincide": "informe anual",
+        "despues": ", ya está"
+      }
+    ]
+  },
+  {
+    "nombre": "cuarenta letras a cada lado",
+    "texto": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa clave bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "consulta": "clave",
+    "total": 1,
+    "fragmentos": [
+      {
+        "antes": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ",
+        "coincide": "clave",
+        "despues": " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ]
+  },
+  {
+    "nombre": "con una letra no se busca",
+    "texto": "aaaa",
+    "consulta": "a",
+    "total": 0,
+    "fragmentos": []
+  },
+  {
+    "nombre": "no aparece",
+    "texto": "Hola, Ana",
+    "consulta": "luis",
+    "total": 0,
+    "fragmentos": []
+  },
+  {
+    "nombre": "se enseñan veinte y se cuentan todas",
+    "texto": "sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí sí",
+    "consulta": "si",
+    "total": 22,
+    "fragmentos": [
+      {
+        "antes": "",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí "
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": "sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": " sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí sí"
+      },
+      {
+        "antes": " sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí sí"
+      },
+      {
+        "antes": " sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí sí"
+      },
+      {
+        "antes": " sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí sí"
+      },
+      {
+        "antes": " sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí sí"
+      },
+      {
+        "antes": " sí sí sí sí sí sí sí sí sí sí sí sí sí ",
+        "coincide": "sí",
+        "despues": " sí sí"
+      }
+    ]
+  }
+]

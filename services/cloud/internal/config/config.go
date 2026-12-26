@@ -16,6 +16,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	pcfg "git.sytue.eu/sytue/one/platform/pkg/config"
@@ -44,7 +45,8 @@ const DefaultClusterCIDRs = "100.64.0.0/14,10.32.0.0/12"
 type Config struct {
 	pcfg.Base
 
-	// PublicURL es la URL pública del panel de control (https://cloud.sytue.eu).
+	// PublicURL es la raíz pública del servicio (https://cloud.sytue.eu): de ella cuelgan
+	// la API y los webhooks. El panel va bajo /cloud: para un enlace suyo, PanelURL.
 	PublicURL string
 	// AppsDomain es el dominio base de las apps prod de clientes
 	// (apps.sytue.eu → https://<app>.apps.sytue.eu).
@@ -274,6 +276,23 @@ type Config struct {
 	MaxProjectsPerOrg int
 }
 
+// basePanel es el prefijo bajo el que se sirve el panel, el mismo en `cloud.<dominio>` y en
+// `<organización>.<dominio>` (chart `sytue-frontend`, `apps.cloud-dashboard.path`).
+const basePanel = "/cloud"
+
+// PanelURL es la dirección del panel, sin barra final: la de los enlaces que abre una
+// persona. PublicURL a secas la lleva a la raíz del host, donde no hay panel.
+func (c Config) PanelURL() string {
+	base := strings.TrimRight(strings.TrimSpace(c.PublicURL), "/")
+	if base == "" {
+		base = "https://cloud.sytue.eu"
+	}
+	if strings.HasSuffix(base, basePanel) {
+		return base
+	}
+	return base + basePanel
+}
+
 // Load construye la configuración leyendo el entorno. defaultPort fija el puerto
 // HTTP por defecto del binario que la carga (API 8090, builder 8091). Devuelve
 // todos los errores de validación juntos.
@@ -347,12 +366,12 @@ func Load(defaultPort string) (Config, error) {
 		TenantsPermitidos:             l.GetCSVDefault("TENANTS_PERMITIDOS", OrganizacionDeLaPlataforma),
 		RunnerMode:                    l.GetDefault("RUNNER_MODE", ""),
 		BuildkitImage:                 l.GetDefault("BUILDKIT_IMAGE", "moby/buildkit:v0.35.1-rootless@sha256:7d02292556e66feea6d2d89b7ec143503b57e4f59a4efc6b7ece8547e4d3e5be"),
-		HTTPTaskImage:                 l.GetDefault("HTTP_TASK_IMAGE", "alpine/curl:8.24.0@sha256:731de26010a7f054510bbc48a6109bab1374879c4e278b1ead497cc4eddc10e1"),
+		HTTPTaskImage:                 l.GetDefault("HTTP_TASK_IMAGE", "alpine/curl:8.24.0@sha256:4ad24d80f9df9753fcb9fc88242bb74b9144b42cfd06ef5d564a3a6a00095d66"),
 		CraneImage:                    l.GetDefault("CRANE_IMAGE", "gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1"),
 
 		// Pinneadas por tag (no :latest); en prod, re-pinnear por digest tras
 		// verificar con un build vivo (como KANIKO_IMAGE).
-		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.715@sha256:73cbb40b3e8cec6ed1684a3b7e358a2d8cc2a5306bd02a000570cf43145958ce"),
+		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.720@sha256:531c8becc2d21832af60577c990ccd51916e604f287b6f8fd675b54a751f2015"),
 		CNBGitImage:     l.GetDefault("CNB_GIT_IMAGE", "alpine/git:2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"),
 		CNBRunImage:     l.Get("CNB_RUN_IMAGE"),
 

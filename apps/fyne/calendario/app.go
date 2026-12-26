@@ -27,15 +27,18 @@ const AgendaDias = 30
 
 // Rango es `rangeFor(mode, cursor)` de CalendarApp.tsx: lo que se le pide al servicio
 // para la vista activa, [desde, hasta). Mes y semana van de medianoche a medianoche
-// igual que sus rejillas; la agenda son los treinta días desde el del cursor.
+// igual que sus rejillas; la agenda son los treinta días desde el del cursor, y la vista
+// de varios días, los de Ajustes desde él.
 func Rango(v Vista, cursor time.Time, loc *time.Location) (desde, hasta time.Time) {
 	dia := inicioDelDia(cursor, loc)
 	switch v {
 	case VistaAgenda:
 		return dia, dia.AddDate(0, 0, AgendaDias)
 	case VistaSemana:
-		lunes := LunesDe(dia)
-		return lunes, lunes.AddDate(0, 0, 7)
+		inicio := InicioSemana(dia)
+		return inicio, inicio.AddDate(0, 0, 7)
+	case VistaDias:
+		return dia, dia.AddDate(0, 0, diasDeVista())
 	case VistaDia:
 		return dia, dia.AddDate(0, 0, 1)
 	case VistaMes:
@@ -54,7 +57,8 @@ func (p *Pantalla) rango() (desde, hasta time.Time) {
 	return Rango(p.Vista, p.Cursor, p.zona())
 }
 
-// Desplazar es `navigate(delta)`: un mes, una semana, un día o una ventana de agenda.
+// Desplazar es `navigate(delta)`: un mes, una semana, un día, una ventana de agenda o los
+// de la vista de varios días.
 // El mes conserva el día recortado al último (MoverMes), como `addMonthsClamped`.
 func Desplazar(v Vista, cursor time.Time, delta int) time.Time {
 	switch v {
@@ -62,6 +66,8 @@ func Desplazar(v Vista, cursor time.Time, delta int) time.Time {
 		return cursor.AddDate(0, 0, delta*AgendaDias)
 	case VistaSemana:
 		return cursor.AddDate(0, 0, 7*delta)
+	case VistaDias:
+		return cursor.AddDate(0, 0, delta*diasDeVista())
 	case VistaDia:
 		return cursor.AddDate(0, 0, delta)
 	case VistaMes:
@@ -151,6 +157,12 @@ type App struct {
 	// AbrirCorreo abre una ruta de Sytue Mail (su app o, si no está, su web): el
 	// redactor de «Escribir a las personas invitadas». nil: sin Mail, sin el botón.
 	AbrirCorreo func(ruta string)
+	// Contactos es la libreta de la persona, para sugerir a quién invitar. nil: el campo es
+	// de texto y ya está.
+	Contactos Libreta
+	// ImportarObjeto guarda en un calendario un VCALENDAR de un solo evento o serie, y dice
+	// si ya estaba. nil: por la API del servicio (importarfichero.go).
+	ImportarObjeto func(ctx context.Context, calendario, ics string) (yaEstaba bool, err error)
 	// Almacen guarda lo que la web deja en `localStorage` por persona: la vista y los
 	// calendarios ocultos (preferencias.go). nil: viven lo que dure la ventana.
 	Almacen Almacen
@@ -163,7 +175,13 @@ type App struct {
 
 	raiz   *fyne.Container
 	avisos *ui.PilaAvisos
-	vista  *ui.Emergente // la vista rápida abierta, si la hay
+	vista  *ui.Emergente // la vista rápida o la creación rápida abierta, si la hay
+	// tituloRapido es lo escrito en la creación rápida y aún sin guardar.
+	tituloRapido string
+	// elegirFichero abre el selector del sistema; las pruebas lo cambian.
+	elegirFichero func(extensiones []string, listo func(nombre string, datos []byte, err error))
+	// mini es lo que hay cargado del mes del mini-mes, si no es el de la vista (puntosmini.go).
+	mini *miniCargado
 
 	// El centro de recordatorios: su panel abierto, lo de dentro, y el estado del
 	// sondeo. Los descartados se quitan YA, sin esperar a la ronda siguiente.
@@ -172,6 +190,9 @@ type App struct {
 	recCargando    bool
 	recError       bool
 	recDescartados map[string]bool
+	// recReuniones es el enlace de la reunión de cada evento por el que ya se ha
+	// preguntado, «» si no tiene (buscarReuniones, fuera del hilo de la interfaz).
+	recReuniones sync.Map
 
 	conocidos      map[string]bool           // `knownUrls`: los calendarios ya vistos
 	ocultos        map[string]bool           // los que la persona dejó ocultos (Almacen)
@@ -300,11 +321,7 @@ func NuevaAppConVida(parent context.Context, p *Pantalla, cal *api.Calendars) *A
 	}
 	p.Refresco.Revision = func() uint64 { return ui.RevisionLista(a.secEv) }
 	p.AlAbrirEvento = a.abrirVistaRapida
-	p.AlAbrirEnlace = func(url string) {
-		if a.AbrirEnlace != nil {
-			a.AbrirEnlace(url)
-		}
-	}
+	p.AlAbrirEnlace = a.abrirDestino
 	p.AlCrearEvento = a.crearEn
 	p.AlCrearRango = a.crearRango
 	p.AlMoverEvento = a.mover
@@ -323,12 +340,21 @@ func NuevaAppConVida(parent context.Context, p *Pantalla, cal *api.Calendars) *A
 	if a.Cal != nil {
 		p.AlCompartirDisponibilidad = a.compartirDisponibilidad
 	}
+	p.AlPonerConjunto = a.ponerConjunto
+	p.AlGuardarConjunto = func() { p.cajonAbierto = false; a.guardarConjunto() }
+	p.AlQuitarConjunto = a.quitarConjunto
+	a.elegirFichero = elegirICS
+	if a.Cal != nil && hayFicheros {
+		p.AlImportarICS = a.importarICS
+		p.AlImprimir = a.imprimir
+	}
 	// El mes del teléfono: cruzar el corte de 640 reconstruye la pantalla, pero NO dentro
 	// del Layout del armazón que lo mide; y la rama de recordatorios del
 	// cajón salta y descarta como el panel de la campana.
 	p.AlRehacer = func() { a.lanzar(func(context.Context) { a.enUI(a.pintar) }) }
 	p.saltarRec, p.descartRec = a.saltarA, a.descartar
 	p.posponerRec, p.alternarRec = a.posponer, a.alternarPosponer
+	p.unirseRec = a.unirseDesde
 	// En el teléfono, lo que se activa en el menú lo CIERRA (el `onClick` del `<aside>`
 	// de AppShell): elegir un día, cambiar de mes, crear… Conmutar un calendario no,
 	// que es una casilla y no un botón, y el kebab tampoco (`data-mantiene-nav`).
@@ -367,6 +393,7 @@ func (a *App) Arrancar() {
 	}
 	a.restaurarPreferencias()
 	a.restaurarAjustes()
+	a.restaurarConjuntos()
 	if d := a.P.Importar; d != nil && a.importarVida != nil && a.importarVida.Err() == nil {
 		d.Cargar()
 	}
@@ -467,7 +494,7 @@ func (a *App) Recargar() {
 	if a.vida.Err() != nil {
 		return
 	}
-	a.porCal, a.clave = map[string][]api.Instance{}, ""
+	a.porCal, a.clave, a.mini = map[string][]api.Instance{}, "", nil
 	a.cargarEventos()
 }
 
@@ -564,6 +591,7 @@ func (a *App) cargarEventos() {
 			}
 		}
 	}
+	a.cargarMini()
 	a.secEv++
 	sec := a.secEv
 	if len(faltan) == 0 || a.Cal == nil {
@@ -691,6 +719,7 @@ func (a *App) pintar() {
 	}
 	p := a.P
 	p.Eventos = a.eventosFundidos()
+	a.ponerPuntosMini()
 	a.diaPintado = inicioDelDia(p.ahora(), p.zona())
 	p.CargandoCalendarios = a.cargandoCal
 	p.Recargando = false

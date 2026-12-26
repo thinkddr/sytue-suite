@@ -7,6 +7,7 @@ package bases
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -183,6 +184,25 @@ func filtrarBases(bases []api.BasesBase, q string) []api.BasesBase {
 			out = append(out, b)
 		}
 	}
+	return out
+}
+
+// ordenarBases son las favoritas primero y, dentro de cada grupo, por nombre o por el
+// último cambio (`ordenarBases` de la web).
+func ordenarBases(bases []api.BasesBase, favoritas []string, orden string) []api.BasesBase {
+	out := slices.Clone(bases)
+	slices.SortStableFunc(out, func(a, b api.BasesBase) int {
+		fa, fb := slices.Contains(favoritas, a.ID), slices.Contains(favoritas, b.ID)
+		switch {
+		case fa && !fb:
+			return -1
+		case fb && !fa:
+			return 1
+		case orden == ordenNombre:
+			return strings.Compare(buscar.Plegar(a.Name), buscar.Plegar(b.Name))
+		}
+		return b.UpdatedAt.Compare(a.UpdatedAt)
+	})
 	return out
 }
 

@@ -232,7 +232,7 @@ func NuevaTeselaTipo(extension string, esCarpeta bool, tam float32) *TeselaTipo 
 	// línea es el propio tamaño de letra.
 	lado := max(9, redondear(tam*0.26))
 	t.escalon = tema.Escalon{Tam: lado, Linea: lado}
-	t.caja = NuevaCaja(t.relleno(v), color.NRGBA{}, tema.RadioMD)
+	t.caja = NuevaCaja(t.relleno(v), color.NRGBA{}, t.radio())
 	t.ext = Texto(t.rotulo(), t.escalon, Negrita, t.tinta(v))
 	// La carpeta es el `<Glyph name="folder" size={Math.round(size * 0.5)} />` de
 	// FileBrowser.tsx. Hasta el 2026-09-22 eran DOS RECTÁNGULOS «hasta que este módulo
@@ -241,6 +241,13 @@ func NuevaTeselaTipo(extension string, esCarpeta bool, tam float32) *TeselaTipo 
 	t.carpeta = iconos.Trazo(iconos.DriveCarpeta, t.ladoCarpeta(), "primary-text", v)
 	t.carpeta.TenirCon(t.tinta(v))
 	return t
+}
+
+func (t *TeselaTipo) radio() float32 {
+	if tema.EsMarco() {
+		return t.tam * radioCuadrado
+	}
+	return tema.RadioMD
 }
 
 // normalizarExtension es el `fileExt()` de la web, reducido a lo que la tesela usa:
@@ -290,6 +297,7 @@ func (t *TeselaTipo) Objetos() []fyne.CanvasObject {
 // un `widget.List` para no reconstruir el árbol en cada desplazamiento.
 func (t *TeselaTipo) Poner(extension string, esCarpeta bool, v tema.Variante) {
 	t.extension, t.esCarpeta = normalizarExtension(extension), esCarpeta
+	t.caja.CambiarRadio(t.radio())
 	t.caja.Pintar(t.relleno(v), color.NRGBA{})
 	t.ext.Text = t.rotulo()
 	t.ext.Color = t.tinta(v)

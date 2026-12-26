@@ -7,10 +7,10 @@ import (
 	"image/color"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/driver"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -169,20 +169,4 @@ func ventanaDe(o fyne.CanvasObject) fyne.Window {
 
 // ventanaNativa es el identificador nativo de la ventana en la que está `o`, o cero si
 // aún no está en ninguna o no se ha enseñado.
-func ventanaNativa(o fyne.CanvasObject) (h uintptr) {
-	nw, ok := ventanaDe(o).(driver.NativeWindow)
-	if !ok {
-		return 0
-	}
-	nw.RunNative(func(ctx any) {
-		switch x := ctx.(type) {
-		case driver.MacWindowContext:
-			h = x.NSWindow
-		case driver.WindowsWindowContext:
-			h = x.HWND
-		case driver.X11WindowContext:
-			h = x.WindowHandle
-		}
-	})
-	return h
-}
+func ventanaNativa(o fyne.CanvasObject) uintptr { return ventana.Nativa(ventanaDe(o)) }

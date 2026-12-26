@@ -423,6 +423,36 @@ func (s *Store) PurgeReadBefore(ctx context.Context, before time.Time) (int64, e
 	return affected, err
 }
 
+// PurgarCorreoSinLeer borra los avisos de correo sin leer anteriores al instante dado:
+// llevan en claro el remitente y el asunto, y sin leer no caducaban nunca. Los sin leer
+// de las demás apps se quedan. En todas las organizaciones y saltándose lo congelado,
+// como PurgeReadBefore. Las copias que esperan a que se suelte la fuente (0014) no son
+// parte de ella: las de correo se van también, leídas o no, que ahí nada más las purga.
+//
+// ponytail: sin índice propio, una pasada por hora sobre el parcial de los no leídos; si
+// la tabla crece mucho, uno por created_at de los de correo sin leer.
+func (s *Store) PurgarCorreoSinLeer(ctx context.Context, before time.Time) (int64, error) {
+	var affected int64
+	err := s.pool.InTx(ctx, func(tx pgx.Tx) error {
+		if err := enableMaintenance(ctx, tx); err != nil {
+			return err
+		}
+		for _, sql := range []string{
+			`DELETE FROM notifications WHERE source = 'mail' AND read = false AND created_at < $1
+			   AND NOT hub_private_storage_frozen(tenant, subject)`,
+			`DELETE FROM hub_private_notices WHERE source = 'mail' AND created_at < $1`,
+		} {
+			tag, err := tx.Exec(ctx, sql, before)
+			if err != nil {
+				return err
+			}
+			affected += tag.RowsAffected()
+		}
+		return nil
+	})
+	return affected, err
+}
+
 // separadorDestinatarios separa los buzones en `app.destinatarios`: no puede ir en
 // un `sub` ni en una dirección de correo.
 const separadorDestinatarios = "\x1f"

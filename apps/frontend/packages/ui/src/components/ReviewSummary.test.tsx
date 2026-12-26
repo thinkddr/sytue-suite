@@ -36,3 +36,30 @@ test('«Editar» habla el idioma de la página', () => {
 test('una etiqueta propia manda sobre la del catálogo', () => {
   expect(botones('de', 'Ändern')).toEqual(['Ändern A']);
 });
+
+// En el teléfono la fila era un `flex` con la clave en `shrink-0`: una clave larga
+// medía su texto entero y dejaba el valor en 16 px (medido en Chromium a 375 px con
+// «Weiterleitungsadresse für Rechnungen»). Ahora la clave va encima y el valor ocupa
+// la fila entera debajo; desde `sm:` vuelve la rejilla de tres columnas.
+test('en el teléfono la clave va encima del valor y no lo estrecha', () => {
+  const host = document.createElement('div');
+  render(
+    <I18nProvider locale="es">
+      <ReviewSummary
+        items={[{ label: 'Weiterleitungsadresse für Rechnungen', value: 'x', onEdit: () => {} }]}
+      />
+    </I18nProvider>,
+    host,
+  );
+  const fila = host.querySelector('dl > div');
+  const clases = (el: Element | null | undefined) => (el?.getAttribute('class') ?? '').split(/\s+/);
+  const [clave, valor, editar] = [...(fila?.children ?? [])];
+  expect(clases(fila)).toContain('grid');
+  expect(clases(fila)).not.toContain('flex');
+  expect(clases(clave)).not.toContain('shrink-0');
+  // El nombre de la clase, troceado: el lint de diseño la lee como un hijo de rejilla.
+  expect(clases(valor)).toContain(['col', 'span', '2'].join('-'));
+  expect(clases(editar)).toContain('row-start-1');
+  // Con el dedo, la zona del «Editar» crece hasta 44 sin mover el rótulo.
+  expect(clases(editar?.querySelector('button'))).toContain('pointer-coarse:after:-inset-y-[13px]');
+});

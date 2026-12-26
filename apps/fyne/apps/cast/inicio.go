@@ -37,6 +37,18 @@ type Inicio struct {
 	HayMas, CargandoMas bool
 	AlMas               func()
 
+	// Continuar es «Seguir viendo» y Despues «Ver después»: lo que recuerda este
+	// dispositivo. AlOlvidar quita uno de la primera; AlVerDespues enseña la segunda
+	// entera (nil, ya lo está).
+	Continuar, Despues []api.CastVideo
+	AlOlvidar          func(id string)
+	AlVerDespues       func()
+	// Barra ordena, filtra y empieza a elegir; nil, sin ella. Con AlMarcar se está
+	// eligiendo, y Elegidos son los marcados.
+	Barra    *barraMios
+	Elegidos map[string]bool
+	AlMarcar func(id string)
+
 	AlAbrir  func(api.CastVideo)
 	AlSubir  func()
 	AlEmitir func()
@@ -66,6 +78,22 @@ func PantallaInicio(v Vista, d Inicio) *fyne.Container {
 		return Pagina(v, append(bloques, ui.Bloque{Obj: cuerpo})...)
 	}
 	bloques = append(bloques, seccionVideos(v, v.Traduce("home.liveNow"), d.EnDirecto, d.AlAbrir)...)
+	if d.AlMarcar == nil && d.Texto == "" {
+		// Eligiendo o buscando, solo lo mío: lo demás estorba y no se puede marcar.
+		if len(d.Continuar) > 0 {
+			bloques = append(bloques, ui.Bloque{Obj: TituloSeccion(v, v.Traduce("home.continue")), Margen: HuecoTitulo},
+				ui.Bloque{Obj: Tarjetas(v, d.Continuar, false, d.AlAbrir, func(t *Tarjeta) {
+					t.AlOlvidar = func() { d.AlOlvidar(t.Video.ID) }
+				}), Margen: HuecoSeccion})
+		}
+		if len(d.Despues) > 0 {
+			bloques = append(bloques, seccionVideos(v, v.Traduce("later.title"), d.Despues, d.AlAbrir)...)
+			if d.AlVerDespues != nil {
+				bloques[len(bloques)-1].Margen = tema.Espacio(4)
+				bloques = append(bloques, ui.Bloque{Obj: botonMasCon(v, "home.more", false, d.AlVerDespues), Margen: HuecoSeccion})
+			}
+		}
+	}
 	// «Mis vídeos» con su buscador a la derecha del título.
 	// Por debajo de sm (`w-full sm:w-64`), el buscador baja a su propia fila, a todo el
 	// ancho.
@@ -80,15 +108,14 @@ func PantallaInicio(v Vista, d Inicio) *fyne.Container {
 	}
 	switch {
 	case len(d.Mios) > 0:
-		bloques = append(bloques, ui.Bloque{Obj: Tarjetas(v, d.Mios, true, d.AlAbrir), Margen: HuecoSeccion})
-		if d.HayMas {
-			bloques[len(bloques)-1].Margen = tema.Espacio(4)
-			bloques = append(bloques, ui.Bloque{Obj: botonMasCon(v, "home.more", d.CargandoMas, d.AlMas), Margen: HuecoSeccion})
-		}
+		bloques = append(bloques, seccionMios(v, d)...)
 	case d.Texto != "":
 		bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, v.Traduce("home.noMatch", i18n.Vars{"query": d.Texto}), tema.TextoSM, ui.Normal, "text-muted"), Margen: HuecoSeccion})
 	default:
 		bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, v.Traduce("home.empty.description"), tema.TextoSM, ui.Normal, "text-muted"), Margen: HuecoSeccion})
+	}
+	if d.AlMarcar != nil {
+		return Pagina(v, bloques...)
 	}
 	bloques = append(bloques, seccionVideos(v, v.Traduce("home.shared"), d.Compartidos, d.AlAbrir)...)
 	bloques = append(bloques, seccionVideos(v, v.Traduce("home.org"), d.Organizacion, d.AlAbrir)...)

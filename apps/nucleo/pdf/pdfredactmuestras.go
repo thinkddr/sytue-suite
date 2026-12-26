@@ -84,7 +84,14 @@ func (c *censor) imagenPorMuestras(l *lienzo, st *pdfStream, ctm matrizPDF, nomb
 	clave, _ := c.doc.resolver(st.Dict["Mask"]).(pdfArray)
 	for _, v := range clave {
 		n, _ := comoInt(c.doc.resolver(v))
-		f.clave = append(f.clave, uint32(min(max(n, 0), 0xFFFF))) //nolint:gosec // G115: acotado a 0..65535
+		switch {
+		case n <= 0:
+			f.clave = append(f.clave, 0)
+		case n >= 0xFFFF:
+			f.clave = append(f.clave, 0xFFFF)
+		default:
+			f.clave = append(f.clave, uint32(n))
+		}
 	}
 	datos, err := c.leerMuestras(l, st, nombre, w, h, f)
 	if err != nil {
@@ -234,7 +241,12 @@ func (c *censor) formatoDeMuestras(l *lienzo, st *pdfStream, w int) (formatoMues
 		return formatoMuestras{}, false
 	}
 	if esBitonal(c.doc, st) {
-		// El fax y JBIG2 salen a un bit en gris, 0 = negro (streamComoBitonal).
+		// El fax y JBIG2 salen a un bit en el espacio de la imagen si es de un
+		// componente —una paleta que dice que el 0 es blanco se respeta, como al
+		// pintar— y si no, en gris con 0 = negro (streamComoBitonal).
+		if f, ok := c.formatoDeEspacio(l, st, 1); ok && espacioDeUnBit(f.ec) {
+			return f, true
+		}
 		return formatoMuestras{
 			nc: 1, bpc: 1, ec: espacioGris, cs: pdfName("DeviceGray"),
 			decode: l.reales(primeroDe(st.Dict, "Decode", "D")),

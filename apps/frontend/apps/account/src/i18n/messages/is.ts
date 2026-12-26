@@ -350,4 +350,139 @@ export const is: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Endurheimtarvalkostum breytt',
   'activity.kind.username_changed': 'Notandanafni breytt',
   'activity.kind.other': 'Breyting á reikningi',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Í lagi: {ok} af {total}',
+  'checkup.unknown': 'Ekki tókst að athuga: {what}',
+  'checkup.ok.recuperacion': 'Þú kemst aftur inn ef þú gleymir lykilorðinu',
+  'checkup.ok.sesiones': 'Engar setur í öðrum tækjum',
+  'checkup.ok.contrasenas_app': 'Engin forritalykilorð ónotuð í 90 daga',
+  'checkup.ok.dispositivos': 'Engin traust tæki sem hafa ekki sést í 90 daga',
+
+  // --- Buscador del índice ---
+  'search.label': 'Finna stillingu',
+  'search.empty': 'Engin stilling passar.',
+  'search.results': 'Stillingar sem fundust: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Sýna: {field}',
+  'password.caps': 'Kveikt er á Caps Lock.',
+  'password.unset':
+    'Þessi reikningur er ekki með lykilorð: þú skráir þig inn með aðgangslykli eða í gegnum fyrirtækið þitt.',
+  'password.unknown':
+    'Við vitum ekki hvort lykilorðinu var breytt. Prófaðu að skrá þig inn með því nýja áður en þú reynir aftur.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Óvistaðar breytingar',
+  'profile.discard': 'Henda breytingum',
+  'profile.email.hint_plain': 'Að breyta því er sérstakt ferli.',
+  'verify.pending':
+    'Þetta netfang er ekki staðfest enn: opnaðu tengilinn í póstinum sem við sendum þér.',
+  'verify.send': 'Senda tengilinn aftur',
+  'verify.sent': 'Tengill sendur. Opnaðu hann úr því pósthólfi og endurhlaðaðu síðuna.',
+  'verify.failed': 'Ekki tókst að senda tengilinn. Reyndu aftur síðar.',
+  'verify.unknown':
+    'Við vitum ekki hvort tengillinn var sendur. Athugaðu pósthólfið áður en þú biður um nýjan.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Nafnspjaldið þitt',
+  'card.hint': 'Skrá með nafni þínu, starfsheiti og netfangi, til að gefa hverjum sem þú vilt.',
+  'card.phone': 'Hafa farsímanúmerið mitt með: {phone}',
+  'card.download': 'Sækja .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Skera myndina til',
+  'crop.hint': 'Dragðu myndina eða notaðu sleðana, sem færast líka með örvalyklunum.',
+  'crop.zoom': 'Stækkun',
+  'crop.x': 'Lárétt staða',
+  'crop.y': 'Lóðrétt staða',
+  'crop.use': 'Nota myndina',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Fyrirtækin þín',
+  'orgs.hint': 'Umsjón hvers fyrirtækis sér um að bæta við fólki og taka það út.',
+  'orgs.in_use': 'Í notkun',
+  'orgs.not_active': 'Ekki virkt',
+  'orgs.personal': 'Persónulegur reikningur',
+  'orgs.switch': 'Skipta',
+  'orgs.switch_named': 'Skipta yfir í {org}',
+  'orgs.switch_failed': 'Ekki tókst að skipta um fyrirtæki. Reyndu aftur.',
+  'orgs.failed': 'Ekki tókst að sækja fyrirtækin þín.',
+  'orgs.empty': 'Þessi reikningur tilheyrir engu fyrirtæki.',
+  'orgs.role.owner': 'Eigandi',
+  'orgs.role.admin': 'Umsjón',
+  'orgs.role.member': 'Meðlimur',
+  'orgs.role.billing': 'Innheimta',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Geymslupláss',
+  'storage.org_hint': 'Plássið tilheyrir öllu fyrirtækinu og umsjón þess stýrir því.',
+  'storage.failed': 'Ekki tókst að sækja notað pláss.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Nánar',
+  'sessions.close_rest': 'Loka hinum setunum',
+  'sessions.close_rest_confirm':
+    'Opnar setur: {total}. Öllum er lokað nema þeirri sem þú ert að nota núna.',
+  'sessions.close_rest_done': 'Búið: hinum setunum hefur verið lokað.',
+  'sessions.close_rest_failed': 'Þeim var ekki lokað. Aðrar setur sem eru enn opnar: {count}',
+  'sessions.maybe_this': 'Lítur út fyrir að vera þessi vafri',
+  'sessions.how': 'Innskráning með',
+  'sessions.amr.org': 'Fyrirtækið þitt',
+  'sessions.expires': 'Rennur út',
+  'sessions.browser': 'Vafri',
+  'devices.first_seen': 'Sást fyrst',
+  'devices.last_seen': 'Sást síðast',
+  'devices.forget_old': 'Gleyma þeim sem hafa ekki sést í 90 daga',
+  'devices.forget_old_confirm':
+    'Tæki sem verða gleymd: {count}. Þau verða ekki lengur traust og biðja aftur um tveggja þrepa staðfestingu.',
+  'devices.forget_old_kept': 'Haldið eftir því þau líkjast þessum vafra: {device}',
+  'cleanup.working': 'Í vinnslu: {done} af {total}',
+  'cleanup.done': 'Fjarlægt: {done}',
+  'cleanup.partial': 'Fjarlægt: {done}. Eftir: {left}.',
+  'cleanup.wait': 'Of margar beiðnir í röð: þú getur haldið áfram eftir {seconds} sek.',
+  'cleanup.unknown': 'Ekkert svar barst og við vitum ekki hvort þetta var gert.',
+  'cleanup.check': 'Athuga aftur',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Afturkalla þau sem eru ónotuð í 90 daga',
+  'app_passwords.revoke_old_confirm':
+    'Lykilorð sem verða afturkölluð: {count}. Forritin sem nota þau hætta að tengjast.',
+  'connect.title': 'Tengiupplýsingar',
+  'connect.hint': 'Það sem forritið biður um auk lykilorðsins. Báðir póstþjónarnir nota SSL/TLS.',
+  'connect.failed': 'Ekki tókst að sækja tengiupplýsingarnar.',
+  'connect.user': 'Netfangið þitt (notandanafn)',
+  'connect.imap_host': 'Móttökuþjónn (IMAP)',
+  'connect.imap_port': 'Móttökugátt',
+  'connect.smtp_host': 'Sendiþjónn (SMTP)',
+  'connect.smtp_port': 'Sendigátt',
+  'connect.caldav': 'Dagatal (CalDAV)',
+  'connect.carddav': 'Tengiliðir (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Endurheimtarkóðar eftir: {count}',
+  'security.codes.low': 'Biddu um nýja áður en þeir klárast.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Sía eftir tegund',
+  'activity.filter.all': 'Allt',
+  'activity.new_ip': 'IP-tala sem hefur ekki sést áður í þessum lista',
+  'activity.export_hint': 'Línur: {count}, með dagsetningu, atburði og IP-tölu.',
+  'activity.csv.date': 'Dagsetning',
+  'activity.csv.event': 'Atburður',
+  'activity.export': 'Sækja .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Þetta var ekki ég',
+  'notme.sessions': 'Byrjaðu hér: hver sem komst inn er skráður út og aðeins þín seta er opin.',
+  'notme.devices':
+    'Merktu við þau sem þú kannast ekki við: traust tæki sleppir tveggja þrepa staðfestingu.',
+  'notme.apps':
+    'Merktu við þau sem þú kannast ekki við: þau opna póstinn þinn án tveggja þrepa staðfestingar og nýtt lykilorð afturkallar þau ekki.',
+  'notme.second':
+    'Athugaðu hvort kveikt sé á tveggja þrepa staðfestingu og hvort allt sem sést hér sé þitt.',
+  'notme.elsewhere':
+    'Þú fjarlægir eða breytir í viðkomandi hluta. Þegar þú kemur til baka heldurðu áfram frá þessu skrefi.',
+  'notme.password': 'Geymdu þetta þar til síðast: breytingin lokar öllum setum, líka þessari.',
+  'notme.remove': 'Fjarlægja merkt',
 };

@@ -9,12 +9,11 @@ package figuras
 
 import (
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/graficos"
 )
 
 // N2 es `round2`/`cpx`: centésimas de píxel, como escribe la web sus caminos.
@@ -138,96 +137,14 @@ const (
 	Reticula = "#E2E8F0" // CHART_GRID = HIGHLIGHT_PALETTE[6]
 )
 
-var hayLetras = regexp.MustCompile(`[a-zA-Z]`)
+// Serie, Celda y Datos leen la rejilla de un gráfico (`apps/nucleo/office/graficos`).
+type Serie = graficos.Serie
 
-// Celda es `parseChartCell`: número (coma decimal de es-ES) o texto.
-func Celda(crudo string) (float64, string, bool) {
-	t := strings.TrimSpace(crudo)
-	if t == "" || hayLetras.MatchString(t) {
-		return 0, t, false
-	}
-	s := t
-	if strings.Contains(t, ",") {
-		s = strings.Replace(strings.ReplaceAll(t, ".", ""), ",", ".", 1)
-	}
-	s = strings.ReplaceAll(s, "%", "")
-	n, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
-		return 0, t, false
-	}
-	return n, "", true
-}
+// Celda es el valor de una celda: su número, su texto y si es un número.
+func Celda(crudo string) (float64, string, bool) { return graficos.Celda(crudo) }
 
-// Serie es `ChartSeries`.
-type Serie struct {
-	Nombre  string
-	Valores []float64
-}
-
-// Datos es `extractChartData` sobre la rejilla entera: la primera columna son los
-// rótulos si hay más de una, y la primera fila la cabecera si es toda texto.
-func Datos(rejilla [][]string) ([]string, []Serie) {
-	filas := len(rejilla)
-	cols := 0
-	for _, f := range rejilla {
-		cols = max(cols, len(f))
-	}
-	if filas == 0 || cols == 0 {
-		return nil, nil
-	}
-	celda := func(c, r int) (float64, string, bool) {
-		if c < len(rejilla[r]) {
-			return Celda(rejilla[r][c])
-		}
-		return 0, "", false
-	}
-	texto := func(c, r int) string {
-		n, s, num := celda(c, r)
-		if num {
-			return formula.FormatNumber(n)
-		}
-		return s
-	}
-	conRotulos := cols > 1
-	c1 := 0
-	if conRotulos {
-		c1 = 1
-	}
-	cabecera := filas > 1
-	for c := c1; cabecera && c < cols; c++ {
-		if _, s, num := celda(c, 0); num || s == "" {
-			cabecera = false
-		}
-	}
-	r1 := 0
-	if cabecera {
-		r1 = 1
-	}
-	rotulos := make([]string, 0, filas-r1)
-	for r := r1; r < filas; r++ {
-		if conRotulos {
-			rotulos = append(rotulos, texto(0, r))
-		} else {
-			rotulos = append(rotulos, strconv.Itoa(r+1))
-		}
-	}
-	series := make([]Serie, 0, cols-c1)
-	for c := c1; c < cols; c++ {
-		s := Serie{Nombre: formula.NumToCol(c)}
-		if cabecera {
-			s.Nombre = texto(c, 0)
-		}
-		for r := r1; r < filas; r++ {
-			n, _, num := celda(c, r)
-			if !num {
-				n = 0
-			}
-			s.Valores = append(s.Valores, n)
-		}
-		series = append(series, s)
-	}
-	return rotulos, series
-}
+// Datos son los rótulos y las series de la rejilla entera.
+func Datos(rejilla [][]string) ([]string, []Serie) { return graficos.Datos(rejilla) }
 
 // Escala es `Scale`.
 type Escala struct {

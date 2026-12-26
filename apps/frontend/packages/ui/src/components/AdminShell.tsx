@@ -69,6 +69,7 @@ export function AdminShell({ sidebar, title, children, class: cls }: AdminShellP
           // DEBAJO del topbar: arranca a la altura de la barra en vez de en el
           // borde de la pantalla. Ver la nota del velo.
           'max-md:fixed max-md:top-[var(--spacing-topbar)] max-md:bottom-0 max-md:left-0',
+          'marco:max-md:overflow-hidden marco:max-md:rounded-r-2xl marco:max-md:shadow-2xl',
           // El z de modal es SOLO para el drawer móvil, que sí debe tapar el
           // contenido. Aplicarlo también en escritorio dejaba la barra lateral
           // (1060) por encima de la topbar (1040): como la topbar crea contexto

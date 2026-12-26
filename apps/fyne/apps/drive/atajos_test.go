@@ -92,15 +92,14 @@ type servicioAtajos struct {
 func (s *servicioAtajos) servidor(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method + " " + r.URL.Path {
-		case "GET /api/v1/folders/root":
+		switch ruta := r.Method + " " + r.URL.Path; {
+		case ruta == "GET /api/v1/folders/root":
 			_, _ = io.WriteString(w, `{"id":"raiz","is_root":true}`)
-		case "POST /api/v1/batch/trash":
-			cuerpo, _ := io.ReadAll(r.Body)
+		case r.Method == http.MethodDelete:
 			s.mu.Lock()
-			s.papeleras = append(s.papeleras, strings.TrimSpace(string(cuerpo)))
+			s.papeleras = append(s.papeleras, r.URL.Path)
 			s.mu.Unlock()
-			_, _ = io.WriteString(w, `{"trashed_files":1,"trashed_folders":0}`)
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			_, _ = io.WriteString(w, `{"folders":[],"files":[]}`)
 		}
@@ -255,7 +254,7 @@ func TestLosAtajosDeExploradorHacenLoQueDiceLaHoja(t *testing.T) {
 	s.mu.Lock()
 	papeleras := slices.Clone(s.papeleras)
 	s.mu.Unlock()
-	if len(papeleras) != 1 || !strings.Contains(papeleras[0], `"f2"`) || strings.Contains(papeleras[0], `"f1"`) {
+	if !slices.Equal(papeleras, []string{"/api/v1/files/f2"}) {
 		t.Errorf("Supr manda a la papelera %q; tocaba solo f2", papeleras)
 	}
 
@@ -419,6 +418,59 @@ func TestLosAtajosSiguenTrasMarcarConUnClic(t *testing.T) {
 			t.Errorf("rejilla=%v: «?» con el foco en la casilla no abre la hoja (encima: %q)", rejilla, got)
 		}
 		ui.Descartar(c)
+	}
+}
+
+// TestElTecladoSeleccionaYActuaSobreElFoco: con las flechas se llega a un fichero; Mayús
+// amplía la selección, y F2 y Supr valen para él sin marcarlo antes.
+//
+// VISTO EN ROJO (2026-12-24): la lista enfocada se quedaba con F2, Supr, Escape y las
+// letras de los atajos, y Mayús + ↓ solo movía el resalte.
+func TestElTecladoSeleccionaYActuaSobreElFoco(t *testing.T) {
+	conMayus := false
+	mayus = func() bool { return conMayus }
+	t.Cleanup(func() { mayus = ui.Mayus })
+	for _, rejilla := range []bool{false, true} {
+		p, c := pantallaConAtajos(t, &servicioAtajos{})
+		p.explor.Rejilla = rejilla
+		p.Repintar()
+		esperar()
+		p.win.Canvas().Capture()
+		siguiente, anterior := fyne.KeyDown, fyne.KeyUp
+		if rejilla {
+			siguiente, anterior = fyne.KeyRight, fyne.KeyLeft
+			c.Focus(p.explor.tarjetas[0].objeto.(fyne.Focusable))
+		} else {
+			c.Focus(p.explor.filas)
+		}
+		pulsa := func(conMay bool, k fyne.KeyName, quiero ...string) {
+			t.Helper()
+			conMayus = conMay
+			teclaComoElDriver(c, k)
+			esperar()
+			if got := marcadosDe(p); !slices.Equal(got, quiero) && len(got)+len(quiero) > 0 {
+				t.Errorf("rejilla=%v: con %s (Mayús %v) quedan marcados %q, no %q", rejilla, k, conMay, got, quiero)
+			}
+		}
+		orden := p.explor.EnOrden()
+		pulsa(true, siguiente, orden[0].ID, orden[1].ID)
+		pulsa(true, siguiente, orden[0].ID, orden[1].ID, orden[2].ID)
+		pulsa(true, anterior, orden[0].ID, orden[1].ID)
+		pulsa(false, fyne.KeyEscape)
+		if el, ok := p.explor.conFoco(); !ok || el.ID != orden[1].ID {
+			t.Fatalf("rejilla=%v: el foco no sigue en el segundo: %+v", rejilla, el)
+		}
+		teclaComoElDriver(c, fyne.KeyF2)
+		if got := dialogoEncima(c); got == "" {
+			t.Errorf("rejilla=%v: F2 con el foco en «%s» no renombra", rejilla, orden[1].Nombre)
+		}
+		ui.Descartar(c)
+		if !p.AtajoTecla(&fyne.KeyEvent{Name: fyne.KeyDelete}) {
+			t.Errorf("rejilla=%v: Supr no tira el que tiene el foco", rejilla)
+		}
+		if p.AtajoTecla(&fyne.KeyEvent{Name: fyne.KeyDelete}) {
+			t.Errorf("rejilla=%v: mantener Supr sigue tirando", rejilla)
+		}
 	}
 }
 

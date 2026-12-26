@@ -84,7 +84,7 @@ var traduccionesAjustesApps = map[i18n.Locale]map[string]string{
 		"cuentas.quitar.pregunta": "Kas eemaldada see konto Sytue Office'ist? See, mis on juba selles seadmes, jääb alles.",
 		"cuentas.sinApp":          "Seda kontot haldav Sytue Office'i rakendus pole selles seadmes paigaldatud.",
 		"copia.exportar":          "Ekspordi avatud vormingutes",
-		"copia.exportar.ayuda":    "Kaust kõigega sellest rakendusest vormingutes, mida avab iga programm, et saaksid selle mujale viia. See ei asenda varukoopiat.",
+		"copia.exportar.ayuda":    "Kaust kõigega sellest rakendusest vormingutes, mida avab iga programm, et saaksite selle mujale viia. See ei asenda varukoopiat.",
 		"copia.exportando":        "Eksportimine…",
 		"copia.exportado":         "Eksporditud asukohta:",
 	},

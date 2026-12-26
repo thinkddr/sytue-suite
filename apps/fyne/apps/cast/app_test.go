@@ -32,12 +32,14 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
 	tema.FormaDeLosGuardianes()
+	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	// Lo visto (reanudar.go) nunca va a la carpeta de la suite de quien corre las pruebas.
 	if dir, err := os.MkdirTemp("", "cast-reanudar-"); err == nil {
 		carpetaReanudar = func() (string, error) { return dir, nil }
@@ -170,6 +172,8 @@ type servicioFalso struct {
 	sinSitio bool
 	// falla hace que toda la API conteste con este estado.
 	falla int
+	// estados hace fallar solo a «MÉTODO id» («DELETE v02»), con ese estado.
+	estados map[string]int
 	// calidades es la elección guardada de los vídeos (GET/PUT /qualities); nil, la
 	// recomendada de un 1080p.
 	calidades []int
@@ -306,6 +310,11 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if p[0] == "public" && len(p) > 2 {
 			id = p[2]
 		}
+	}
+	if st := s.estados[r.Method+" "+id]; st != 0 {
+		w.WriteHeader(st)
+		escribir(map[string]any{"error": map[string]string{"code": "x"}})
+		return
 	}
 	switch {
 	case strings.HasPrefix(ruta, "/api/v1/moderation/") && s.noAdministra:

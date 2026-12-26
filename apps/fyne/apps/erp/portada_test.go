@@ -4,6 +4,7 @@
 package erp
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
 // # La portada, contra el arnés ERP real (Figtree, raíz 16 px, 2026-10-04)
@@ -70,10 +72,10 @@ func TestLaPortadaMideLoDeLaWeb(t *testing.T) {
 	antes := textoTecla
 	textoTecla = "⌘K" // la medida de la web, que es la de un Mac
 	// La tecla es la `Kbd` del papel desde DS-16 (Figtree con filete, antes mono sin él):
-	// `px-3` + lupa 14 + 10,5 + «⌘K» en `text-xs` con `px-1.5` y el filete. La cifra es
-	// la de la hoja con la métrica de Figtree; la medida del navegador era 76,41 con la
-	// receta vieja.
-	cerca(t, "la lupa con ⌘K", NuevoBotonLupa("", nil).MinSize().Width, 83.3125)
+	// 64 son el `px-3` por los dos lados, la lupa de 14, el hueco de 12 y el `px-1.5` con el
+	// filete de la tecla. Las letras se miden aquí: Figtree no tiene el «⌘» y lo pone una
+	// letra del sistema, así que un Mac y Linux no dan lo mismo.
+	cerca(t, "la lupa con ⌘K", NuevoBotonLupa("", nil).MinSize().Width, 64+ui.Medir("⌘K", tema.TextoXS, ui.Normal).Width)
 	textoTecla = antes
 
 	m := portadaArnes(t, 360)
@@ -83,6 +85,32 @@ func TestLaPortadaMideLoDeLaWeb(t *testing.T) {
 	cerca(t, "el aviso en el móvil", aviso, 118)
 	_, res = m.resumen(tema.Claro, 318)
 	cerca(t, "el resumen en el móvil", res, 372)
+}
+
+// TestLaLupaConAtajoSoloDesdeSM: en la web la lupa con ⌘K de la cabecera es `hidden
+// sm:inline-flex`. En el teléfono no hay teclado al que atajar y la paleta se abre desde
+// la barra; en Fyne salía también a 390, con «Ctrl K» junto a la lupa (2026-12-20).
+// Visto en rojo con la lupa a todos los anchos.
+func TestLaLupaConAtajoSoloDesdeSM(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/erp/src/components/ErpApp.tsx")
+	if !strings.Contains(web, "hidden items-center gap-1 sm:inline-flex") {
+		t.Fatal("la lupa de la cabecera de ErpApp.tsx ya no es `hidden sm:inline-flex`: revisa este guardián")
+	}
+	for _, c := range []struct {
+		ventana, ancho float32
+		quiero         bool
+	}{{1280, 854, true}, {ui.CorteSM, 600, true}, {390, 342, false}, {360, 318, false}} {
+		o, _ := portadaArnes(t, c.ventana).cabecera(tema.Claro, c.ancho)
+		hay := false
+		recorrer(o, func(x fyne.CanvasObject) {
+			if _, ok := x.(*BotonLupa); ok {
+				hay = true
+			}
+		})
+		if hay != c.quiero {
+			t.Errorf("a %v de ventana la cabecera lleva la lupa con atajo: %v, y la web: %v", c.ventana, hay, c.quiero)
+		}
+	}
 }
 
 // TestLaPortadaSePinta guarda la portada a los dos anchos para mirarla, y comprueba que

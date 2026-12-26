@@ -1,13 +1,13 @@
 {
   "name": "@sytue/mobile-rooms",
   "version": "0.1.0",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "private": true,
   "description": "Sytue Rooms — app movil (Capacitor 8, MIT). Shell nativo iOS/Android que envuelve la misma web de Rooms (apps/frontend/apps/rooms, rooms.sytue.eu) sin reimplementar la UI. Standalone a proposito fuera del workspace Bun del frontend: solo necesita la CLI de Capacitor + plugins.",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=26.15.1 <27",
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -44,6 +44,7 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "css-what": "8.1.0",
+    "domutils": "4.1.2",
     "@capacitor/assets": {
       "@capacitor/cli": "8.7.1",
       "@trapezedev/project": "7.1.10",
@@ -53,7 +54,11 @@
     "brace-expansion": "5.0.12",
     "glob@13": "14.0.6",
     "minimatch": "11.0.10",
+    "plist": "5.2.2",
     "semver@7": "7.8.6",
     "uuid": "14.0.2"
+  },
+  "patchedDependencies": {
+    "plist@5.2.2": "patches/plist@5.2.2.patch"
   }
 }

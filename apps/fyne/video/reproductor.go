@@ -8,8 +8,10 @@ package video
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"image"
 	"io"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -346,6 +348,30 @@ func (r *Reproductor) Buscar(t time.Duration) {
 	r.avisar()
 }
 
+// fotogramaSupuesto es lo que dura uno si aún no se sabe cuál viene detrás: 30 por segundo.
+const fotogramaSupuesto = time.Second / 30
+
+// Paso enseña el fotograma siguiente (1) o el anterior (−1) al que se ve. Es para la
+// pausa: con el vídeo en marcha el reloj se lo lleva por delante.
+func (r *Reproductor) Paso(sentido int) {
+	r.mu.Lock()
+	ultimo, dura := r.ultimo, fotogramaSupuesto
+	for _, p := range r.cola {
+		if p.Tiempo > ultimo {
+			dura = p.Tiempo - ultimo
+			break
+		}
+	}
+	r.mu.Unlock()
+	if sentido > 0 {
+		r.Buscar(ultimo + dura)
+		return
+	}
+	// Buscar enseña el primero que no es anterior a lo pedido, y los tiempos del WebM van
+	// redondeados al milisegundo: con uno y medio cae siempre en el de justo antes.
+	r.Buscar(ultimo - dura*3/2)
+}
+
 // Volumen pone el volumen, de 0 a 1.
 func (r *Reproductor) Volumen(v float64) {
 	r.mu.Lock()
@@ -448,7 +474,7 @@ func (r *Reproductor) bucleLectura() {
 			r.lectura.Unlock()
 			return
 		}
-		p, err := r.fuente.Siguiente()
+		p, err := r.siguiente()
 		r.lectura.Unlock()
 
 		r.mu.Lock()
@@ -483,10 +509,23 @@ func (r *Reproductor) bucleLectura() {
 	}
 }
 
+// siguiente saca el paquete siguiente de la fuente. Un pánico del demultiplexor o del
+// descodificador del sistema (un fichero mal formado) vuelve como error: la lectura
+// acaba, el reproductor lo dice (Err) y llega al final, en vez de tumbar la app.
+func (r *Reproductor) siguiente() (p Paquete, err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			slog.Warn("video: la lectura se corta por un pánico", "panico", e)
+			p, err = Paquete{}, fmt.Errorf("video: fichero dañado: %v", e)
+		}
+	}()
+	return r.fuente.Siguiente()
+}
+
 // encolarAudio descodifica un paquete de Opus y deja su PCM, en mono, detrás de lo que
 // falta por sonar. Con el cerrojo tomado.
 func (r *Reproductor) encolarAudio(p Paquete, pcm []int16) {
-	n, err := r.adec.Decode(p.Datos, pcm)
+	n, err := descodificarOpus(r.adec, p.Datos, pcm)
 	if err != nil {
 		return
 	}
@@ -509,6 +548,38 @@ func (r *Reproductor) encolarAudio(p Paquete, pcm []int16) {
 	}
 }
 
+// descodificarOpus es Decode con un pánico (un paquete mal formado) como error: el
+// paquete no suena y se sigue.
+func descodificarOpus(dec *opus.Decoder, datos []byte, pcm []int16) (n int, err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			n, err = 0, fmt.Errorf("video: opus: %v", e)
+		}
+	}()
+	return dec.Decode(datos, pcm)
+}
+
+// descodificarVideo pasa un paquete por el descodificador de vídeo. Un pánico de govpx
+// (un flujo mal formado) apaga la imagen y nada más: se suelta el descodificador, la
+// cola se sigue gastando y el sonido, el reloj y el final van como siempre.
+// Devuelve la imagen si hay fotograma y se enseña; nil si no.
+func (r *Reproductor) descodificarVideo(datos []byte, ensenar bool) (img image.Image) {
+	defer func() {
+		if e := recover(); e != nil {
+			slog.Warn("video: el vídeo se apaga por un pánico del descodificador", "panico", e)
+			r.vdec, img = nil, nil
+		}
+	}()
+	if err := r.vdec.Decode(datos); err != nil {
+		return nil
+	}
+	f, ok := r.vdec.NextFrame()
+	if !ok || !ensenar {
+		return nil
+	}
+	return llamada.ImagenI420(f)
+}
+
 // bucleVideo descodifica y entrega cada fotograma a su hora.
 func (r *Reproductor) bucleVideo() {
 	for {
@@ -527,14 +598,9 @@ func (r *Reproductor) bucleVideo() {
 			if r.vdec == nil {
 				continue
 			}
-			if err := r.vdec.Decode(p.Datos); err != nil {
+			if img = r.descodificarVideo(p.Datos, ensenar); img == nil {
 				continue
 			}
-			f, ok := r.vdec.NextFrame()
-			if !ok || !ensenar {
-				continue
-			}
-			img = llamada.ImagenI420(f)
 		} else if !ensenar {
 			continue
 		}

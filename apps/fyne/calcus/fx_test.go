@@ -62,19 +62,19 @@ func TestLaFormulaSeEscribeComoEnLaWeb(t *testing.T) {
 	r.Editar("=")
 	teclear(r, "SUM")
 	ac, ok := c.ac()
-	if !ok || ac.items[0] != "SUM" || len(ac.items) != 8 {
+	if !ok || ac.items[0] != "SUMA" || len(ac.items) != 8 {
 		t.Fatalf("tecleando «=SUM» la lista es %v", ac.items)
 	}
 	r.ed.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
 	r.ed.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
 	r.ed.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	if got := r.ed.Texto(); got != "=SUM(" || !r.Editando() {
-		t.Fatalf("Intro con la lista abierta deja %q (editando: %v) y tiene que aceptar «SUM(»", got, r.Editando())
+	if got := r.ed.Texto(); got != "=SUMA(" || !r.Editando() {
+		t.Fatalf("Intro con la lista abierta deja %q (editando: %v) y tiene que aceptar «SUMA(»", got, r.Editando())
 	}
 	if f, arg, ok := c.pista(); !ok || arg != 0 || !strings.HasPrefix(f.Args, "SUM(") {
-		t.Errorf("dentro de «=SUM(» la pista es %+v, argumento %d", f, arg)
+		t.Errorf("dentro de «=SUMA(» la pista es %+v, argumento %d", f, arg)
 	}
-	if got := c.Barra.ed.Texto(); got != "=SUM(" {
+	if got := c.Barra.ed.Texto(); got != "=SUMA(" {
 		t.Errorf("la barra no refleja la fórmula de la celda: %q", got)
 	}
 
@@ -84,7 +84,7 @@ func TestLaFormulaSeEscribeComoEnLaWeb(t *testing.T) {
 	r.MouseDown(&desktop.MouseEvent{Position: b2})
 	r.Dragged(&fyne.DragEvent{Position: b2.AddXY(AnchoCelda, AltoCelda)})
 	r.DragEnd()
-	if got := r.ed.Texto(); got != "=SUM(B2:C3" || !r.Editando() {
+	if got := r.ed.Texto(); got != "=SUMA(B2:C3" || !r.Editando() {
 		t.Fatalf("señalar B2 y arrastrar a C3 deja %q (editando: %v)", got, r.Editando())
 	}
 	if len(r.refsFx) != 1 || r.refsFx[0].Rect != (formula.Rect{C1: 1, R1: 1, C2: 2, R2: 2}) {
@@ -92,7 +92,7 @@ func TestLaFormulaSeEscribeComoEnLaWeb(t *testing.T) {
 	}
 	// F4 ancla la referencia bajo el cursor.
 	r.ed.TypedKey(&fyne.KeyEvent{Name: fyne.KeyF4})
-	if got := r.ed.Texto(); got != "=SUM($B$2:$C$3" {
+	if got := r.ed.Texto(); got != "=SUMA($B$2:$C$3" {
 		t.Errorf("F4 deja %q", got)
 	}
 	teclear(r, ")")

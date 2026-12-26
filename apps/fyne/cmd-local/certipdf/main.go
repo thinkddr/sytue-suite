@@ -44,6 +44,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/archivos"
@@ -86,6 +87,7 @@ func main() {
 	p := certipdf.NuevaPantalla(tr.T)
 	p.Idioma = string(tr.Locale())
 	p.Autor = persona.Nombre
+	p.Almacen, p.SitioPorRuta = l.Personal(), true
 	p.Barra().SinPedirFirma = true
 	// La ruta de un reciente es la del disco: FileByPath la resuelve sin copiar nada.
 	p.RutaDeReciente = func(f api.File) string { return f.Path }
@@ -126,11 +128,14 @@ func main() {
 			go func() { _ = c.abrirRuta(context.Background(), r) }()
 		}
 	}
+	p.AlTitulo = c.titular
 	p.AlCrear = func() { go c.crear() }
 	p.AlElegir = c.elegir
 	p.AlAbrirLocal = func(ruta string) { go func() { _ = c.abrirRuta(context.Background(), ruta) }() }
 	p.AlEscanear = c.escanear
+	p.AlPegar = c.pegar
 	p.Atajos(w.Canvas())
+	p.PaletaPropia(tr, w.Canvas())
 	p.MostrarPortada(pdf, tr.Locale())
 
 	l.AlAbrirFichero(c.abrirApertura, func(err error) { l.Fallo(w, err) })
@@ -152,7 +157,8 @@ func main() {
 	l.AlCerrar(p.Callar)
 
 	w.SetContent(l.Montar(w, iconos.PDF, p.Objeto()))
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Teclas(w)
 	// Un PDF por su ruta (`?clase=fichero&id=…`, la clase de los ficheros del Hub): como
 	// `?local=`, sin copiarlo.
 	l.AlAbrirElemento(func(clase, id string) {

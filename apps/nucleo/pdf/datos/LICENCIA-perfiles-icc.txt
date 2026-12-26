@@ -1,0 +1,13 @@
+datos/fogra39.icc.gz, datos/fogra47.icc.gz y datos/ifra26.icc.gz son los perfiles
+FOGRA39L_coated.icc, FOGRA47L_uncoated.icc e IFRA26S_2004_newsprint.icc de colord, tal
+como los distribuye el paquete colord-data 1.4.7 de Ubuntu, comprimidos con gzip.
+
+Su aviso: «This profile is free of known copyright restrictions».
+
+Files: data/profiles/*
+Copyright: © 2012 Richard Hughes <richard@hughsie.com>
+License: CC0-1.0
+
+datos/srgb.icc lo ha generado Little CMS 2 (cmsCreate_sRGBProfile). Su aviso: «No
+copyright, use freely». Se le ha puesto la versión 4.2, que es la más nueva que admite
+PDF/X-4 y a la que se ajusta lo que lleva, y se le ha quitado la fecha.

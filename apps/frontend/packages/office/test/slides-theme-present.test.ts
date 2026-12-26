@@ -37,10 +37,30 @@ test('slideVisuals: el tema fija fondo/tinta/fuente de toda la presentación', (
 });
 
 test('slideVisuals: el fondo PROPIO de la diapositiva manda sobre el del tema', () => {
-  const v = slideVisuals({ slides: [], theme: 'carbon' }, slide({ bg: '#BBF7D0' }));
-  expect(v.bg).toBe('#BBF7D0');
-  // La tinta la sigue poniendo el tema (carbón: blanca), no cambia con el fondo propio.
+  const v = slideVisuals({ slides: [], theme: 'carbon' }, slide({ bg: '#0A0A0A' }));
+  expect(v.bg).toBe('#0A0A0A');
+  // Sobre un fondo propio en el que se lee, la tinta sigue siendo la del tema.
   expect(v.ink).toBe(themeById('carbon').ink);
+});
+
+test('slideVisuals: sobre un fondo propio en el que no se lee, la tinta se invierte', () => {
+  // Carbón (blanco sobre negro) con la diapositiva en azul claro: el blanco queda a 1,4:1;
+  // el texto pasa al fondo del tema, como el overrideClrMapping de PowerPoint.
+  const v = slideVisuals({ slides: [], theme: 'carbon' }, slide({ bg: '#BFDBFE' }));
+  expect(v.bg).toBe('#BFDBFE');
+  expect(v.ink).toBe(themeById('carbon').bg);
+  // Pizarra: el texto toma su gris pizarra, que sí se lee sobre azul claro.
+  expect(slideVisuals({ slides: [], theme: 'pizarra' }, slide({ bg: '#BFDBFE' })).ink).toBe(
+    themeById('pizarra').bg,
+  );
+  // Sin tema (Papel: negro sobre blanco), un fondo propio negro pasa el texto a blanco.
+  expect(slideVisuals({ slides: [] }, slide({ bg: '#0A0A0A' })).ink).toBe('#FFFFFF');
+  // Con imagen de fondo no se mide: la imagen tapa el color.
+  const conImagen = slideVisuals(
+    { slides: [], theme: 'carbon' },
+    slide({ bg: '#BFDBFE', bgImage: 'data:image/png;base64,iVBORw0KGgo=' }),
+  );
+  expect(conImagen.ink).toBe(themeById('carbon').ink);
 });
 
 test('slideVisuals: bg "transparent" usa el del tema; tema desconocido cae a Papel', () => {

@@ -22,8 +22,11 @@ import {
 import { detectLocale, formatCurrency, formatDate, type Locale } from '@sytue/i18n';
 import type { ClaveMensaje } from '../i18n/index.js';
 import { ruta } from '../lib/rutas.js';
-import { traductor } from './tipos.js';
+import type { DatosLegales } from '../lib/ficha.js';
 import { filtrarPedidos } from '../lib/listados.js';
+import { FichaPedido } from './FichaPedido.js';
+import { ResumenVentas } from './ResumenVentas.js';
+import { traductor, type EstadoPedido, type Order } from './tipos.js';
 
 export interface PedidosProps {
   siteId: string;
@@ -31,33 +34,12 @@ export interface PedidosProps {
   locale?: Locale;
   /** Obsoleto: se conserva solo para no romper a quien aún lo pasa; los textos salen de `locale`. */
   t?: (key: string) => string;
-}
-
-type Estado =
-  | 'pending_payment'
-  | 'paid'
-  | 'fulfilled'
-  | 'canceled'
-  | 'expired'
-  | 'refunded'
-  | 'partially_refunded'
-  | 'disputed';
-
-interface Order {
-  id: string;
-  number: string;
-  test: boolean;
-  status: Estado;
-  total_cents: number;
-  currency: string;
-  buyer_email: string;
-  buyer_name: string;
-  created_at: string;
-  fulfilled_at?: string | null;
+  /** Datos legales del sitio: el remitente del albarán. */
+  remitente?: DatosLegales;
 }
 
 /** Tono y rótulo de cada estado: el estado se lee por el texto, el color solo lo refuerza. */
-const ESTADOS: Record<Estado, { tono: BadgeTone; clave: ClaveMensaje }> = {
+const ESTADOS: Record<EstadoPedido, { tono: BadgeTone; clave: ClaveMensaje }> = {
   pending_payment: { tono: 'warning', clave: 'orders.status.pending_payment' },
   paid: { tono: 'success', clave: 'orders.status.paid' },
   fulfilled: { tono: 'success', clave: 'orders.status.fulfilled' },
@@ -68,7 +50,7 @@ const ESTADOS: Record<Estado, { tono: BadgeTone; clave: ClaveMensaje }> = {
   disputed: { tono: 'danger', clave: 'orders.status.disputed' },
 };
 
-export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Element {
+export function Pedidos({ siteId, locale: localeProp, remitente }: PedidosProps): JSX.Element {
   const [locale] = useState<Locale>(() => localeProp ?? detectLocale());
   const t = traductor(locale);
   const [pedidos, setPedidos] = useState<Order[]>([]);
@@ -82,6 +64,8 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
   const [sinPruebas, setSinPruebas] = useState(false);
   const [sirviendo, setSirviendo] = useState<string | null>(null);
   const [errorServir, setErrorServir] = useState<string | null>(null);
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const pedidoAbierto = pedidos.find((o) => o.id === abierto);
   const visibles = useMemo(
     () => filtrarPedidos(pedidos, { q: busqueda, estado, sinPruebas }),
     [pedidos, busqueda, estado, sinPruebas],
@@ -175,6 +159,16 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
       </Button>
     ) : null;
   const fecha = (o: Order) => formatDate(locale, o.created_at);
+  const abrirFicha = (o: Order) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={t('orders.open_aria', { numero: o.number })}
+      onClick={() => setAbierto(o.id)}
+    >
+      {t('orders.open')}
+    </Button>
+  );
 
   const columnas: TableColumn<Order>[] = [
     {
@@ -213,7 +207,12 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
       key: 'actions',
       header: <span class="sr-only">{t('orders.col_actions')}</span>,
       align: 'end',
-      cell: (o) => accionServir(o),
+      cell: (o) => (
+        <div class="flex flex-wrap justify-end gap-1">
+          {accionServir(o)}
+          {abrirFicha(o)}
+        </div>
+      ),
     },
   ];
 
@@ -241,6 +240,10 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
         ) : null}
       </div>
 
+      {pedidos.length > 0 && !errorCarga ? (
+        <ResumenVentas pedidos={pedidos} locale={locale} t={t} />
+      ) : null}
+
       {pedidos.length > 0 ? (
         <div class="flex flex-wrap items-center gap-2">
           <Input
@@ -259,7 +262,7 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
             onChange={(e) => setEstado(e.currentTarget.value)}
           >
             <option value="">{t('orders.filter_all')}</option>
-            {(Object.keys(ESTADOS) as Estado[]).map((e) => (
+            {(Object.keys(ESTADOS) as EstadoPedido[]).map((e) => (
               <option key={e} value={e}>
                 {t(ESTADOS[e].clave)}
               </option>
@@ -339,14 +342,26 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
                   <span>{fecha(o)}</span>
                   <span class="text-text font-medium tabular-nums">{total(o)}</span>
                 </div>
-                {o.status === 'paid' || o.status === 'fulfilled' ? (
-                  <div class="mt-3 flex justify-end">{accionServir(o)}</div>
-                ) : null}
+                <div class="mt-3 flex flex-wrap justify-end gap-1">
+                  {accionServir(o)}
+                  {abrirFicha(o)}
+                </div>
               </li>
             ))}
           </ul>
         </>
       )}
+
+      {pedidoAbierto ? (
+        <FichaPedido
+          pedido={pedidoAbierto}
+          locale={locale}
+          t={t}
+          estado={insigniaEstado(pedidoAbierto)}
+          {...(remitente ? { remitente } : {})}
+          onCerrar={() => setAbierto(null)}
+        />
+      ) : null}
     </section>
   );
 }

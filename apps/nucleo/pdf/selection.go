@@ -5,6 +5,7 @@ package pdf
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -16,8 +17,15 @@ const (
 	MaxInputFiles = 64
 )
 
+const faltanLasPaginas = `Give the pages, for example "1,3,5-8".`
+
 // InputError describes an invalid PDF operation selected by its caller.
-type InputError struct{ Message string }
+type InputError struct {
+	Message string
+	// Code and Params, when the screen can say more than «bad request».
+	Code   string
+	Params map[string]string
+}
 
 func (e *InputError) Error() string   { return e.Message }
 func inputError(message string) error { return &InputError{Message: message} }
@@ -26,9 +34,7 @@ func inputError(message string) error { return &InputError{Message: message} }
 func ParsePageSelection(spec string, total int) ([]int, error) {
 	spec = strings.TrimSpace(spec)
 	if spec == "" {
-		return nil, inputError(
-			`Give the pages, for example "1,3,5-8".`,
-		)
+		return nil, inputError(faltanLasPaginas)
 	}
 	var out []int
 	for trozo := range strings.SplitSeq(spec, ",") {
@@ -41,9 +47,10 @@ func ParsePageSelection(spec string, total int) ([]int, error) {
 			return nil, err
 		}
 		if desde < 1 || desde > total || hasta < 1 || hasta > total {
-			return nil, inputError(fmt.Sprintf(
-				"Page %s does not exist: the document has %d.", trozo, total,
-			))
+			return nil, &InputError{
+				Code: "pdf_page_missing", Params: map[string]string{"total": strconv.Itoa(total)},
+				Message: fmt.Sprintf("Page %s does not exist: the document has %d.", trozo, total),
+			}
 		}
 		paso := 1
 		if hasta < desde {
@@ -62,7 +69,7 @@ func ParsePageSelection(spec string, total int) ([]int, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, inputError(`Give the pages, for example "1,3,5-8".`)
+		return nil, inputError(faltanLasPaginas)
 	}
 	return out, nil
 }
@@ -113,4 +120,55 @@ func ParseOptionalInteger(s string, defaultValue, maximum int) (int, error) {
 		return 0, inputError(fmt.Sprintf("%q is not valid: a number between 1 and %d is expected.", s, maximum))
 	}
 	return value, nil
+}
+
+// Lo que puede ir detrás de las páginas, tras dos puntos, para quedarse con parte de ellas:
+// «1-20:pares», «:apaisadas». La hoja apaisada lo es como se ve, ya girada.
+const (
+	SoloPares      = "pares"
+	SoloImpares    = "impares"
+	SoloApaisadas  = "apaisadas"
+	SoloVerticales = "verticales"
+)
+
+// PaginasPedidas son las de `spec` desde cero (PaginasDe).
+func (d *PDFDoc) PaginasPedidas(spec string) ([]int, error) {
+	return PaginasDe(spec, d.NumPaginas(), func(i int) bool { return d.paginas[i].Ancho > d.paginas[i].Alto })
+}
+
+// PaginasDe son las de `spec` desde cero, en su orden: «1,3,5-8», o todas si no dice cuáles, y de
+// ellas solo las que diga lo que lleve tras los dos puntos. Sin `apaisada` no se sabe cómo son, y
+// quedarse con las apaisadas o las verticales no quita ninguna.
+func PaginasDe(spec string, total int, apaisada func(i int) bool) ([]int, error) {
+	cuales, solo, filtra := strings.Cut(spec, ":")
+	paginas := make([]int, total)
+	for i := range paginas {
+		paginas[i] = i
+	}
+	if strings.TrimSpace(cuales) != "" {
+		var err error
+		if paginas, err = ParsePageSelection(cuales, total); err != nil {
+			return nil, err
+		}
+	}
+	if !filtra {
+		return paginas, nil
+	}
+	var fuera func(i int) bool
+	switch strings.TrimSpace(solo) {
+	case SoloPares:
+		fuera = func(i int) bool { return i%2 == 0 }
+	case SoloImpares:
+		fuera = func(i int) bool { return i%2 == 1 }
+	case SoloApaisadas:
+		fuera = func(i int) bool { return apaisada != nil && !apaisada(i) }
+	case SoloVerticales:
+		fuera = func(i int) bool { return apaisada != nil && apaisada(i) }
+	default:
+		return nil, inputError(fmt.Sprintf("%q does not say which pages: use pares, impares, apaisadas or verticales.", solo))
+	}
+	if paginas = slices.DeleteFunc(paginas, fuera); len(paginas) == 0 {
+		return nil, &InputError{Code: "pdf_pages_none", Message: "None of those pages are like that."}
+	}
+	return paginas, nil
 }

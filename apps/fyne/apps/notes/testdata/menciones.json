@@ -1,0 +1,37 @@
+[
+  {
+    "nombre": "sin tildes ni mayúsculas, y como palabra entera",
+    "titulo": "Reunión",
+    "html": "<p>La reunion de hoy, no las reuniones. REUNIÓN.</p>",
+    "veces": 2,
+    "quiere": "<p>La <a href=\"https://n.es/?note=1\">reunion</a> de hoy, no las reuniones. <a href=\"https://n.es/?note=1\">REUNIÓN</a>.</p>"
+  },
+  {
+    "nombre": "lo ya enlazado y el código no cuentan",
+    "titulo": "Plan 2026",
+    "html": "<p><a href=\"https://x.es/\">Plan 2026</a> y <code>Plan 2026</code></p><pre><code>Plan 2026</code></pre>",
+    "veces": 0,
+    "quiere": "<p><a href=\"https://x.es/\">Plan 2026</a> y <code>Plan 2026</code></p><pre><code>Plan 2026</code></pre>"
+  },
+  {
+    "nombre": "dentro de un formato, que se conserva",
+    "titulo": "Casa",
+    "html": "<ul><li>ver <b>casa nueva</b></li></ul>",
+    "veces": 1,
+    "quiere": "<ul><li>ver <b><a href=\"https://n.es/?note=1\">casa</a> nueva</b></li></ul>"
+  },
+  {
+    "nombre": "un título de dos letras no busca nada",
+    "titulo": "Yo",
+    "html": "<p>yo misma</p>",
+    "veces": 0,
+    "quiere": "<p>yo misma</p>"
+  },
+  {
+    "nombre": "en una celda",
+    "titulo": "Zoë",
+    "html": "<table><tbody><tr><td>zoe</td><td>Zoëtrope</td></tr></tbody></table>",
+    "veces": 1,
+    "quiere": "<table><tbody><tr><td><a href=\"https://n.es/?note=1\">zoe</a></td><td>Zoëtrope</td></tr></tbody></table>"
+  }
+]

@@ -41,7 +41,9 @@ func exportPDF(kind Kind, title string, s *State) ([]byte, string, string, error
 	case KindDocument:
 		pdfDocument(w, title, s)
 	case KindSpreadsheet:
-		pdfSpreadsheet(w, title, s)
+		if err := pdfSpreadsheet(w, title, s); err != nil {
+			return nil, "", "", err
+		}
 	case KindPresentation:
 		pdfPresentation(w, title, s)
 	default:
@@ -86,6 +88,10 @@ func pdfParagraph(w *pdfsimple.Escritor, p xpara) {
 		font, size = fontBold, 14
 	case strings.HasPrefix(p.style, "Heading"):
 		font, size = fontBold, 12
+	case p.style == "Title":
+		font, size = fontBold, 24
+	case p.style == "Subtitle":
+		size = 14
 	case p.style == "Quote":
 		font = fontItalic
 	}
@@ -96,6 +102,8 @@ func pdfParagraph(w *pdfsimple.Escritor, p xpara) {
 		prefix += map[bool]string{false: "[ ] ", true: "[x] "}[p.casilla == "1"]
 	case p.list == "bullet":
 		prefix += "• "
+	case p.rotulo() != "":
+		prefix += p.rotulo() + " "
 	case p.list == "number":
 		prefix += "- "
 	}
@@ -125,13 +133,17 @@ func pdfTable(w *pdfsimple.Escritor, t *xtable) {
 	w.Hueco(6)
 }
 
-func pdfSpreadsheet(w *pdfsimple.Escritor, title string, s *State) {
+func pdfSpreadsheet(w *pdfsimple.Escritor, title string, s *State) error {
+	rejillas, err := sheetGrids(sheetModelOrEmpty(s))
+	if err != nil {
+		return err
+	}
 	if title != "" {
 		w.Texto(title, fontBold, 20)
 		w.Hueco(8)
 	}
 	// Los VALORES, fila a fila, separados por « | »: una celda vacía deja su hueco.
-	for _, g := range sheetGrids(sheetModelOrEmpty(s)) {
+	for _, g := range rejillas {
 		w.Texto(g.name, fontBold, 14)
 		w.Hueco(4)
 		for _, row := range g.rows {
@@ -143,6 +155,7 @@ func pdfSpreadsheet(w *pdfsimple.Escritor, title string, s *State) {
 		}
 		w.Hueco(10)
 	}
+	return nil
 }
 
 func pdfPresentation(w *pdfsimple.Escritor, title string, s *State) {

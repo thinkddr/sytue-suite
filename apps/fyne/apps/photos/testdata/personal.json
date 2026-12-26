@@ -1,0 +1,200 @@
+{
+  "coincide": [
+    {
+      "texto": "",
+      "campos": [
+        "Playa"
+      ],
+      "ok": true
+    },
+    {
+      "texto": "  avila ",
+      "campos": [
+        "Ávila 2019"
+      ],
+      "ok": true
+    },
+    {
+      "texto": "mar playa",
+      "campos": [
+        "Playa de Zahara",
+        "mar en calma"
+      ],
+      "ok": true
+    },
+    {
+      "texto": "mar monte",
+      "campos": [
+        "Playa",
+        "mar en calma"
+      ],
+      "ok": false
+    },
+    {
+      "texto": "IMG_2",
+      "campos": [
+        "img_20.jpg"
+      ],
+      "ok": true
+    }
+  ],
+  "busquedas": [
+    {
+      "antes": [],
+      "texto": " playa ",
+      "despues": [
+        "playa"
+      ]
+    },
+    {
+      "antes": [
+        "gato",
+        "playa"
+      ],
+      "texto": "Playa",
+      "despues": [
+        "Playa",
+        "gato"
+      ]
+    },
+    {
+      "antes": [
+        "gato"
+      ],
+      "texto": "a",
+      "despues": [
+        "gato"
+      ]
+    },
+    {
+      "antes": [
+        "gato"
+      ],
+      "texto": "   ",
+      "despues": [
+        "gato"
+      ]
+    },
+    {
+      "antes": [
+        "1a",
+        "2a",
+        "3a",
+        "4a",
+        "5a",
+        "6a",
+        "7a",
+        "8a"
+      ],
+      "texto": "nueve",
+      "despues": [
+        "nueve",
+        "1a",
+        "2a",
+        "3a",
+        "4a",
+        "5a",
+        "6a",
+        "7a"
+      ]
+    }
+  ],
+  "descartes": [
+    {
+      "ids": [
+        "b",
+        "a",
+        "c"
+      ],
+      "clave": "a,b,c"
+    },
+    {
+      "ids": [
+        "x"
+      ],
+      "clave": "x"
+    }
+  ],
+  "fijados": [
+    {
+      "ordenados": [
+        "a1",
+        "a2",
+        "a3",
+        "a4"
+      ],
+      "fijados": [
+        "a3",
+        "a2"
+      ],
+      "orden": [
+        "a2",
+        "a3",
+        "a1",
+        "a4"
+      ]
+    },
+    {
+      "ordenados": [
+        "a1",
+        "a2"
+      ],
+      "fijados": [
+        "borrado"
+      ],
+      "orden": [
+        "a1",
+        "a2"
+      ]
+    },
+    {
+      "ordenados": [
+        "a1",
+        "a2"
+      ],
+      "fijados": [],
+      "orden": [
+        "a1",
+        "a2"
+      ]
+    }
+  ],
+  "filtros": [
+    {
+      "guardado": "",
+      "leido": []
+    },
+    {
+      "guardado": "{no es json",
+      "leido": []
+    },
+    {
+      "guardado": "{\"nombre\":\"no es lista\"}",
+      "leido": []
+    },
+    {
+      "guardado": "[{\"nombre\":\" Playa \",\"exposicion\":0.2,\"temperatura\":0.3}]",
+      "leido": [
+        {
+          "nombre": "Playa",
+          "exposicion": 0.2,
+          "contraste": 0,
+          "saturacion": 0,
+          "temperatura": 0.3
+        }
+      ]
+    },
+    {
+      "guardado": "[{\"nombre\":\"\",\"contraste\":0.2},{\"nombre\":\"Nada\"},{\"nombre\":\"Tope\",\"exposicion\":9,\"contraste\":-4}]",
+      "leido": [
+        {
+          "nombre": "Tope",
+          "exposicion": 5,
+          "contraste": -1,
+          "saturacion": 0,
+          "temperatura": 0
+        }
+      ]
+    }
+  ]
+}

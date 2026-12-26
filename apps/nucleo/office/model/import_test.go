@@ -163,7 +163,7 @@ func TestImportListasAnidadasDocxAjeno(t *testing.T) {
 		t.Fatalf("import docx ajeno: %v", err)
 	}
 	assertBlocksEqual(t, "docx-ajeno",
-		`<ol><li>Uno<ol><li>Uno.a</li><li>Uno.b</li></ol></li><li>Dos</li></ol>`, res.Content)
+		`<ol><li>Uno<ol style="list-style-type: lower-alpha;"><li>Uno.a</li><li>Uno.b</li></ol></li><li>Dos</li></ol>`, res.Content)
 }
 
 // TestImportListasAnidadasOdtAjeno: .odt como lo escribe LibreOffice: sublista
@@ -453,25 +453,6 @@ func TestImportOdsRoundTrip(t *testing.T) {
 		t.Fatalf("hojas = %d, quiero 1", len(got.Sheets))
 	}
 	assertCellsEqual(t, "ods", src.Cells, got.Sheets[0].Cells)
-}
-
-func TestImportCSVDelimiterAndCells(t *testing.T) {
-	// Punto y coma (frecuente en es-ES): debe autodetectarse.
-	csv := "Nombre;Precio\nCafé;1,50\nTé;2,00\n"
-	res, err := Import("datos.csv", []byte(csv))
-	if err != nil {
-		t.Fatalf("import csv: %v", err)
-	}
-	if res.Kind != KindSpreadsheet {
-		t.Fatalf("kind = %q", res.Kind)
-	}
-	got := parseSheetModelJSON(t, res.Content)
-	cells := got.Sheets[0].Cells
-	for ref, want := range map[string]string{"A1": "Nombre", "B1": "Precio", "A2": "Café", "B2": "1,50", "A3": "Té"} {
-		if cells[ref] != want {
-			t.Errorf("csv celda %s = %q, quiero %q", ref, cells[ref], want)
-		}
-	}
 }
 
 // TestImportXlsxSharedStrings cubre la ruta sharedStrings + resolución de rels

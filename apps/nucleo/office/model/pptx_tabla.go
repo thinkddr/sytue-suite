@@ -10,6 +10,7 @@ import (
 	"html"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -22,8 +23,8 @@ import (
 //     toda la tabla, bandas de filas y columnas, primera y última fila y columna, y esquinas.
 //   - Un SmartArt llega con las formas de su dibujo ya compuesto (la parte `diagramDrawing`
 //     que guarda PowerPoint): cada forma, su caja.
-//   - Un gráfico (`c:chart`) llega como tabla con su título, categorías y series; un objeto
-//     incrustado (`p:oleObj`), con su imagen de reemplazo o su nombre.
+//   - Un gráfico (`c:chart`) llega como gráfico (slides_grafico.go) o, si no es de los que pinta
+//     el editor, como tabla con su título, categorías y series; un objeto incrustado (`p:oleObj`), con su imagen de reemplazo o su nombre.
 
 // estiloTabla es un `a:tblStyle`: sus partes por nombre (wholeTbl, band1H, firstRow…).
 type estiloTabla map[string]*xnode
@@ -137,6 +138,7 @@ type celdaPptx struct {
 // tablaPptx es una `a:tbl` leída.
 type tablaPptx struct {
 	filas  [][]celdaPptx
+	anchos []float64       // el de cada columna, en EMU
 	estilo string          // tableStyleId
 	partes map[string]bool // firstRow, bandRow… que la tabla activa
 }
@@ -160,6 +162,12 @@ func (p *pptxDec) readTbl() tablaPptx {
 			case "tableStyleId":
 				t.estilo = strings.TrimSpace(readElementText(p.dec, "tableStyleId"))
 				continue
+			case "tblGrid":
+				continue // descender: las columnas
+			case "gridCol":
+				if len(t.anchos) < maxColumnasTablaPptx {
+					t.anchos = append(t.anchos, coordenada(attrLocal(e, "w")))
+				}
 			case "tr":
 				t.filas = append(t.filas, nil)
 				continue
@@ -313,6 +321,9 @@ func (p *pptxDec) tablaHTML(t tablaPptx) string {
 			}
 			maps.Copy(a.bordes, c.bordes)
 			x.css = p.cssDeCelda(a.relleno, a.bordes, c.anchor)
+			if r == 0 && !x.covered && max(x.colspan, 1) == 1 {
+				x.css += t.anchoDeColumna(k) // la primera fila manda en el reparto
+			}
 			for i := range x.paras {
 				for j := range x.paras[i].runs {
 					run := &x.paras[i].runs[j]
@@ -325,6 +336,18 @@ func (p *pptxDec) tablaHTML(t tablaPptx) string {
 		tab.rows = append(tab.rows, fila)
 	}
 	return tableToHTML(tab)
+}
+
+// anchoDeColumna es el `width` en % de una columna; "" si todas miden lo mismo.
+func (t tablaPptx) anchoDeColumna(k int) string {
+	if k >= len(t.anchos) || slices.Max(t.anchos) <= 0 || slices.Min(t.anchos) > slices.Max(t.anchos)*0.98 {
+		return ""
+	}
+	total := 0.0
+	for _, a := range t.anchos {
+		total += a
+	}
+	return ";width:" + numeroXML(redondeo(t.anchos[k]/total*100, 1)) + "%"
 }
 
 // aspectoCelda es lo que el estilo de tabla da a una celda.
@@ -429,6 +452,7 @@ func (p *pptxDec) readGraphicFrame() ([]slideBox, string) {
 	var nv nvProps
 	var pos xfrmPos
 	var tabla, dibujo, datos, imgOle string
+	var grafico *slideChart
 	for {
 		tok, err := p.dec.Token()
 		if err != nil {
@@ -447,7 +471,10 @@ func (p *pptxDec) readGraphicFrame() ([]slideBox, string) {
 				tabla = p.tablaHTML(p.readTbl())
 			case "chart":
 				if rel := p.rels[attrLocal(t, "id")]; rel != "" {
-					tabla = tablaDeGraficoPPTX(p.files[path.Clean(p.dir+"/"+rel)])
+					parte := p.files[path.Clean(p.dir+"/"+rel)]
+					if grafico = p.graficoDePPTX(parte); grafico == nil {
+						tabla = tablaDeGraficoPPTX(parte)
+					}
 				}
 				_ = p.dec.Skip()
 			case "oleObj":
@@ -463,7 +490,11 @@ func (p *pptxDec) readGraphicFrame() ([]slideBox, string) {
 			}
 		case xml.EndElement:
 			if t.Name.Local == "graphicFrame" {
-				return p.cajasDeMarco(nv, pos, tabla, dibujo, datos, imgOle), nv.id
+				cajas := p.cajasDeMarco(nv, pos, grafico, tabla, dibujo, datos, imgOle)
+				if len(cajas) == 1 {
+					cajas[0].Link = nv.enlace
+				}
+				return cajas, nv.id
 			}
 		}
 	}
@@ -601,8 +632,9 @@ func tablaDeGraficoPPTX(raw []byte) string {
 	return blocksToHTML([]xblock{{table: t.xtable()}})
 }
 
-// cajasDeMarco son las cajas de un marco: la de su tabla o las de su SmartArt, en su sitio.
-func (p *pptxDec) cajasDeMarco(nv nvProps, pos xfrmPos, tabla, dibujo, datos, imgOle string) []slideBox {
+// cajasDeMarco son las cajas de un marco: la de su gráfico, la de su tabla o las de su SmartArt,
+// en su sitio.
+func (p *pptxDec) cajasDeMarco(nv nvProps, pos xfrmPos, grafico *slideChart, tabla, dibujo, datos, imgOle string) []slideBox {
 	if nv.oculta || p.master && nv.ph || p.theme != nil && p.theme.soloMarcadores {
 		return nil
 	}
@@ -612,6 +644,11 @@ func (p *pptxDec) cajasDeMarco(nv nvProps, pos xfrmPos, tabla, dibujo, datos, im
 			X: pctOf(pos.x, p.wEMU), Y: pctOf(pos.y, p.hEMU),
 			W: max(pctOf(pos.cx, p.wEMU), 10), H: max(pctOf(pos.cy, p.hEMU), 10),
 		}}
+	}
+	if grafico != nil {
+		b := buildShapeBox(pos, true, "rect", "", "", "", p.wEMU, p.hEMU)
+		b.Kind, b.Chart = "chart", grafico
+		return []slideBox{b}
 	}
 	if tabla != "" {
 		return []slideBox{buildShapeBox(pos, true, "rect", "", "", tabla, p.wEMU, p.hEMU)}

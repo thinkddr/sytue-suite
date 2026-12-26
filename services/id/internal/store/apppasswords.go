@@ -31,7 +31,7 @@ func (s *Store) CreateAppPassword(ctx context.Context, userID, orgID, secretHash
 		SELECT m.user_id, m.org_id, $3, $4 FROM memberships m
 		JOIN organizations o ON o.id = m.org_id AND o.status = 'active'
 		JOIN users u ON u.id = m.user_id AND u.status = 'active'
-		WHERE m.user_id = $1::uuid AND m.org_id = $2::uuid
+		WHERE m.user_id = $1::uuid AND m.org_id = $2::uuid AND m.suspended_at IS NULL
 		RETURNING id, org_id, (SELECT slug FROM organizations WHERE id = org_id), label, created_at, last_used_at`
 	var a AppPassword
 	err := s.DB().QueryRow(ctx, sql, userID, orgID, secretHash, label).
@@ -82,7 +82,7 @@ func (s *Store) UserByAppPassword(ctx context.Context, secretHash string) (domai
 		FROM memberships m JOIN organizations o ON o.id = m.org_id
 		JOIN users u ON u.id = m.user_id
 		WHERE a.secret_hash = $1 AND a.revoked_at IS NULL
-		AND a.org_id = m.org_id AND a.user_id = m.user_id
+		AND a.org_id = m.org_id AND a.user_id = m.user_id AND m.suspended_at IS NULL
 		AND o.status = 'active' AND u.status = 'active'
 		RETURNING a.user_id, o.id, o.slug`
 	var userID string

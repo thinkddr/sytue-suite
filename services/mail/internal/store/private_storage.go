@@ -263,7 +263,13 @@ func (s *Store) PrivateStorageSourcePage(ctx context.Context, owner string, epoc
 		if err := privateMailEpoch(ctx, tx, tenantOf(ctx), owner, epoch); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT kind,id,size_bytes,sha256 FROM mail_private_storage_source WHERE tenant=$1 AND owner_sub=$2 AND epoch=$3 AND (kind,id)>($4,$5) ORDER BY kind,id LIMIT $6`, tenantOf(ctx), owner, epoch, after.Kind, after.ID, limit+1)
+		// Empezada la retirada (0054), solo lo que se queda, aunque aún falte por borrar.
+		reducida, conservados, err := fuenteReducida(ctx, tx, tenantOf(ctx), owner, epoch)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT kind,id,size_bytes,sha256 FROM mail_private_storage_source WHERE tenant=$1 AND owner_sub=$2 AND epoch=$3 AND (kind,id)>($4,$5)
+ AND (NOT $7::boolean OR (kind<>ALL($8) AND (kind NOT IN ('outbound','mime_outbound') OR id=ANY($9)))) ORDER BY kind,id LIMIT $6`, tenantOf(ctx), owner, epoch, after.Kind, after.ID, limit+1, reducida, tiposRetirados, conservados)
 		if err != nil {
 			return err
 		}

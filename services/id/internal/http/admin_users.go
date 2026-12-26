@@ -60,7 +60,7 @@ func (s *Server) adminTargetInOrg(r *http.Request) (org domain.Organization, tar
 	if err != nil {
 		return org, "", mem, err
 	}
-	mem, err = s.store.GetMembership(r.Context(), org.ID, id)
+	mem, err = s.store.MembresiaAunSuspendida(r.Context(), org.ID, id)
 	if err != nil {
 		// No miembro de la org activa ⇒ 404 (no revelar existencia cross-tenant).
 		return org, "", mem, mapDomainErr(err)
@@ -116,6 +116,11 @@ func (s *Server) handleAdminSuspendUser(w http.ResponseWriter, r *http.Request) 
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"id": id, "status": "suspended", "sessions_revoked": revoked})
 }
 
+// errBloqueadaPorLaPlataforma: solo la plataforma levanta su bloqueo (mig 0138). La consola
+// lo dice en el idioma de quien mira por el código, también en un lote.
+var errBloqueadaPorLaPlataforma = httpx.ErrConflict.WithCode("platform_blocked").WithMessage(
+	"Sytue blocked this account; only Sytue can unblock it.")
+
 // handleAdminReactivateUser — POST /api/v1/admin/users/{id}/reactivate — vuelve a
 // activar la cuenta. No reabre sesiones (el usuario inicia sesión de nuevo).
 func (s *Server) handleAdminReactivateUser(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +131,10 @@ func (s *Server) handleAdminReactivateUser(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ok, err := s.store.SetUserStatus(r.Context(), nil, id, domain.StatusActive)
+	if errors.Is(err, store.ErrBloqueadaPorLaPlataforma) {
+		httpx.Fail(w, r, errBloqueadaPorLaPlataforma)
+		return
+	}
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
@@ -144,6 +153,11 @@ func (s *Server) handleAdminReactivateUser(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "org.user.restored", id, r))
+	}
+	// Y si su directorio la suspendió solo en esta organización, aquí también vuelve.
+	if _, err := s.store.ReactivarMembresia(r.Context(), nil, org.ID, id); err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "user.reactivated", id, r))
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"id": id, "status": "active"})

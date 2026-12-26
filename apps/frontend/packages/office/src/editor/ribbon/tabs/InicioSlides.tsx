@@ -17,7 +17,12 @@ import { formatNumber, type Locale } from '@sytue/i18n';
 import type { DocsKey, DocsT } from '../../../i18n';
 import type { EditorContext, SlideSizePreset } from '../../types';
 import { FUENTES } from '../../valores';
-import { SEGUNDOS_AVANCE, fijarAvance, leerAvance } from '../../slides/presentar';
+import {
+  SEGUNDOS_AVANCE,
+  TIEMPOS_ENSAYADOS,
+  fijarAvance,
+  leerAvance,
+} from '../../slides/presentar';
 import { useT } from '../../context';
 import { EditorIcon } from '../../icons';
 import {
@@ -34,13 +39,15 @@ import {
 } from '../primitives';
 import {
   dispatchSlidesCommand,
+  getSlidesMeta,
   getSlidesSelection,
   getSlidesLayouts,
   getSlidesSize,
   subscribeSlidesLayouts,
+  subscribeSlidesMeta,
   SLIDE_LAYOUTS,
 } from '../../slides/mando';
-import type { SlidesSelectionSnapshot } from '../../slides/mando';
+import type { SlidesMobileMeta, SlidesSelectionSnapshot } from '../../slides/mando';
 import { TemaGroup } from '../TemaGroup';
 
 /* El select de disposición actúa como menú de comando: la 1.ª opción es el
@@ -129,6 +136,15 @@ const ROTATE_ITEMS: { op: string; key: DocsKey }[] = [
   { op: 'rot-left', key: 'slides.rotate.left' },
   { op: 'rot-reset', key: 'slides.rotate.reset' },
 ];
+const FLIP_ITEMS: { op: string; key: DocsKey }[] = [
+  { op: 'flip-h', key: 'slides.flip.h' },
+  { op: 'flip-v', key: 'slides.flip.v' },
+];
+const SIZE_ITEMS: { op: string; key: DocsKey }[] = [
+  { op: 'size-w', key: 'slides.same.width' },
+  { op: 'size-h', key: 'slides.same.height' },
+  { op: 'size-wh', key: 'slides.same.size' },
+];
 const DIST_ITEMS: { op: string; key: DocsKey }[] = [
   { op: 'dist-h', key: 'slides.distribute.h' },
   { op: 'dist-v', key: 'slides.distribute.v' },
@@ -161,7 +177,11 @@ function OrganizarMenu(): JSX.Element {
   const t = useT();
   const [open, setOpen] = useState(false);
   useMobileBack(open, () => setOpen(false));
-  const [sel, setSel] = useState<SlidesSelectionSnapshot>({ count: 0, hasGroup: false });
+  const [sel, setSel] = useState<SlidesSelectionSnapshot>({
+    count: 0,
+    hasGroup: false,
+    canFlip: false,
+  });
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Cierre con Escape y clic fuera (patrón §5); listeners solo mientras está abierto.
@@ -217,7 +237,8 @@ function OrganizarMenu(): JSX.Element {
         <div
           role="group"
           aria-label={t('slides.arrange')}
-          class={`${POPOVER_SHELL} left-0 w-56 p-1`}
+          // Son ya siete grupos: en una pantalla baja el menú se desplaza, no se sale.
+          class={`${POPOVER_SHELL} left-0 max-h-[70dvh] w-56 overflow-y-auto p-1`}
         >
           <div class={MENU_HEAD}>{t('slides.arrange.order')}</div>
           {ORDER_ITEMS.map((it) => (
@@ -231,9 +252,16 @@ function OrganizarMenu(): JSX.Element {
           {DIST_ITEMS.map((it) => (
             <Item key={it.op} op={it.op} label={t(it.key)} enabled={canDist} run={run} />
           ))}
+          <div class={MENU_HEAD}>{t('slides.same')}</div>
+          {SIZE_ITEMS.map((it) => (
+            <Item key={it.op} op={it.op} label={t(it.key)} enabled={canGroup} run={run} />
+          ))}
           <div class={MENU_HEAD}>{t('slides.arrange.rotate')}</div>
           {ROTATE_ITEMS.map((it) => (
             <Item key={it.op} op={it.op} label={t(it.key)} enabled={canOrder} run={run} />
+          ))}
+          {FLIP_ITEMS.map((it) => (
+            <Item key={it.op} op={it.op} label={t(it.key)} enabled={sel.canFlip} run={run} />
           ))}
           <div aria-hidden="true" class="bg-border my-1 h-px" />
           <Item op="group" label={t('slides.group')} enabled={canGroup} run={run} />
@@ -427,6 +455,17 @@ function TamanoMenu(): JSX.Element {
   );
 }
 
+/** Lo que el lienzo publica de sí mismo, al día. */
+function useMeta(): SlidesMobileMeta {
+  const [meta, setMeta] = useState(getSlidesMeta);
+  useEffect(() => {
+    const leer = (): void => setMeta(getSlidesMeta());
+    leer();
+    return subscribeSlidesMeta(leer);
+  }, []);
+  return meta;
+}
+
 export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   const { fmt, exec, t } = ctx;
 
@@ -436,6 +475,7 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   const [highlightColor, setHighlightColor] = useState<string>(HIGHLIGHT_PALETTE[0]);
   const [lineHeight, setLineHeight] = useState('1.25'); // por defecto de .sytue-slidebox
   // Los diseños de la presentación cambian en el lienzo (patrón): el select se repinta con ellos.
+  const meta = useMeta();
   const [, repintarDisenos] = useState(0);
   useEffect(() => subscribeSlidesLayouts(() => repintarDisenos((n) => n + 1)), []);
 
@@ -445,6 +485,25 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   return (
     <>
+      {/* Los de la cabecera, también aquí, como en Docus: deshacen la presentación entera
+       * (slides/deshacer.ts) o, escribiendo en una caja, su texto. */}
+      <RibbonGroup label={t('group.clipboard')}>
+        <RibbonButton
+          commandId="undo"
+          icon="undo"
+          disabled={!fmt.canUndo}
+          onAction={() => exec('undo')}
+        />
+        <RibbonButton
+          commandId="redo"
+          icon="redo"
+          disabled={!fmt.canRedo}
+          onAction={() => exec('redo')}
+        />
+      </RibbonGroup>
+
+      <RibbonSeparator />
+
       <RibbonGroup label={t('group.slide')}>
         <RibbonButton
           commandId="nueva"
@@ -523,9 +582,24 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           }}
         />
         <RibbonButton
+          commandId="superscript"
+          icon="superscript"
+          onAction={() => exec('superscript')}
+        />
+        <RibbonButton commandId="subscript" icon="subscript" onAction={() => exec('subscript')} />
+        <RibbonButton
           commandId="clearFormat"
           icon="clearFormat"
           onAction={() => exec('clearFormat')}
+        />
+        {/* La brocha: con un objeto elegido se lleva su aspecto entero; dentro de un texto,
+         * el de esas letras (slides/estilo.ts y brocha.ts). */}
+        <RibbonButton
+          commandId="formatPainter"
+          icon="formatPainter"
+          label={t(meta.painter ? 'slides.painter.on' : 'format.painter')}
+          active={meta.painter}
+          onAction={() => dispatchSlidesCommand('formatPainter')}
         />
       </RibbonGroup>
 
@@ -551,6 +625,12 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onAction={() => exec('alignRight')}
         />
         <RibbonButton
+          commandId="alignJustify"
+          icon="alignJustify"
+          active={fmt.align === 'justify'}
+          onAction={() => exec('alignJustify')}
+        />
+        <RibbonButton
           commandId="listBullet"
           icon="listBullet"
           active={fmt.bullet}
@@ -562,6 +642,8 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           active={fmt.number}
           onAction={() => exec('listNumber')}
         />
+        <RibbonButton commandId="outdent" icon="outdent" onAction={() => exec('outdent')} />
+        <RibbonButton commandId="indent" icon="indent" onAction={() => exec('indent')} />
         <RibbonSelect
           commandId="lineHeight"
           value={lineHeight}
@@ -587,6 +669,12 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
        * habilitados según la selección del lienzo (Mayús+clic para multiselección). */}
       <RibbonGroup label={t('group.arrange')}>
         <OrganizarMenu />
+        <RibbonButton
+          commandId="objeto"
+          icon="objectStyle"
+          active={meta.objectOpen}
+          onAction={() => dispatchSlidesCommand('objeto')}
+        />
       </RibbonGroup>
     </>
   );
@@ -636,6 +724,9 @@ export function PresentarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   const { t } = ctx;
   // El avance automático es de quien presenta en este dispositivo (presentar.ts).
   const [avance, setAvance] = useState(leerAvance);
+  const { rehearsed } = useMeta();
+  // Sin tiempos en esta presentación, la opción no está y lo que vale es pasar a mano.
+  const opciones = [...SEGUNDOS_AVANCE, ...(rehearsed ? [TIEMPOS_ENSAYADOS] : [])];
   return (
     <>
       {/* Modo presentación (fase Slides-Presentación): arranca en la activa.
@@ -644,7 +735,14 @@ export function PresentarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
       <RibbonGroup label={t('group.slideshow')}>
         <RibbonButton
           commandId="presentar"
+          icon="presentStart"
+          label={t('slides.present.fromStart')}
+          onAction={() => dispatchSlidesCommand('presentar', 'inicio')}
+        />
+        <RibbonButton
+          commandId="presentar"
           icon="present"
+          label={t('slides.present.fromHere')}
           onAction={() => dispatchSlidesCommand('presentar')}
         />
         <RibbonButton
@@ -661,16 +759,29 @@ export function PresentarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           label={t('slides.cast.present')}
           onAction={() => dispatchSlidesCommand('presentar', 'cast')}
         />
+        {/* Presenta desde el principio cronometrando cada diapositiva; al acabar ofrece
+         * guardar los tiempos para el avance automático. */}
+        <RibbonButton
+          commandId="presentar"
+          icon="timer"
+          label={t('slides.rehearse')}
+          onAction={() => dispatchSlidesCommand('presentar', 'ensayo')}
+        />
         {/* Avance automático en bucle: la pantalla de una recepción o de un estand, que
          * nadie pasa a mano. Al acabar vuelve a la primera, como PowerPoint en quiosco. */}
         <RibbonSelect
           commandId="presentar"
           label={t('slides.autoAdvance')}
           width={132}
-          value={String(avance)}
-          options={SEGUNDOS_AVANCE.map((s) => ({
+          value={String(avance === TIEMPOS_ENSAYADOS && !rehearsed ? 0 : avance)}
+          options={opciones.map((s) => ({
             value: String(s),
-            label: s === 0 ? t('slides.autoAdvance.off') : t('slides.autoAdvance.every', { n: s }),
+            label:
+              s === 0
+                ? t('slides.autoAdvance.off')
+                : s === TIEMPOS_ENSAYADOS
+                  ? t('slides.autoAdvance.rehearsed')
+                  : t('slides.autoAdvance.every', { n: s }),
           }))}
           onSelect={(v) => {
             const n = Number(v);

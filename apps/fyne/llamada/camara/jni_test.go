@@ -23,7 +23,7 @@ func TestLasFirmasJNICoincidenConElJava(t *testing.T) {
 	for goF, clase := range map[string]string{
 		"camara_android.go": "Camara", "pantalla_android.go": "Pantalla",
 		// La pantalla encendida de Cast: vive en `sesion`, pero es la misma trampa.
-		"../../sesion/encendida_android.go":      "Encendida",
+		"../../ventana/encendida_android.go":     "Encendida",
 		"../../sesion/atras_android.go":          "Atras",
 		"../../anfitrion/teclado_android.go":     "Teclado", // movido de `sesion` (C-04)
 		"../../sesion/imagenenimagen_android.go": "ImagenEnImagen",

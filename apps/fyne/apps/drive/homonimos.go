@@ -15,9 +15,8 @@ import (
 
 // # Subir con un nombre que ya está (Sytue Office, unidades de la nube)
 //
-// En el disco, subir un fichero que se llama como otro lo sustituye guardando antes la
-// versión anterior, como Drive. En una unidad de la nube se PREGUNTA, como hace Google
-// Drive: «Sustituir» o «Guardar los dos» (el nuevo con el primer «nombre (n).ext» libre).
+// En el disco se pregunta como en Drive (repetidos.go): lo que se sustituye queda en sus
+// versiones. En una unidad de la nube la pregunta es otra, la de Google Drive: «Sustituir» o «Guardar los dos» (el nuevo con el primer «nombre (n).ext» libre).
 // Google Drive admite varios que se llaman igual en una carpeta: entonces «Sustituir» pide
 // elegir cuál —cada uno con el nombre con que se ve, su tamaño y su fecha— y no se puede
 // pulsar hasta que se elige; nunca se adivina. Lo pregunta solo lo que va a la carpeta
@@ -26,8 +25,9 @@ import (
 
 // decision es lo que eligió la persona para un fichero.
 type decision struct {
-	que int
-	id  string // el que sustituye
+	que   int
+	id    string // el que sustituye
+	todos bool   // lo mismo para los demás que choquen (repetidos.go)
 }
 
 const (

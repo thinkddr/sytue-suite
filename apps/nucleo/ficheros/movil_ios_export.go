@@ -24,10 +24,17 @@ func sytue_elegir_ios_retorno(crudos *C.char) {
 			}
 		}
 	}
+	// La primera respuesta es la que vale y la espera se suelta con ella: un segundo aviso
+	// (el selector que no llegó a presentarse y su delegado) no bloquea el hilo principal
+	// en un canal que ya nadie lee.
 	elegirMu.Lock()
 	ch := elegirCanal
+	elegirCanal = nil
 	elegirMu.Unlock()
 	if ch != nil {
-		ch <- rutas
+		select {
+		case ch <- rutas:
+		default:
+		}
 	}
 }

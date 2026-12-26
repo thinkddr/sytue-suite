@@ -61,6 +61,35 @@ func TestElCierreEsperaALaSeccion(t *testing.T) {
 	}
 }
 
+// TestLaSeccionSigueCerrando: la que para el cierre para preguntar algo lo repite con
+// Contexto.Cerrar, suelta y en el conjunto.
+func TestLaSeccionSigueCerrando(t *testing.T) {
+	w, listo := &ventanaDeCierre{}, false
+	preparar := func() bool { return listo }
+	interceptarCierre(w, preparar)
+	c := &Contexto{cerrar: func() { intentarCerrar(w, preparar) }}
+	c.Cerrar()
+	if w.cerrada {
+		t.Fatal("se cierra sin que la sección esté lista")
+	}
+	listo = true
+	c.Cerrar()
+	if !w.cerrada || w.interceptar != nil {
+		t.Fatal("no sigue cerrando")
+	}
+
+	var diario []string
+	one, docs := nuevaFalsa("one", &diario), nuevaFalsa("docs", &diario)
+	h := armarDePrueba(t, one, docs)
+	h.irA("docs")
+	diario = nil
+	docs.ctx.Cerrar()
+	if !slices.Contains(diario, "one:antes") || !slices.Contains(diario, "docs:cerrar") {
+		t.Fatalf("en el conjunto: %v", diario)
+	}
+	(&Contexto{}).Cerrar()
+}
+
 // TestConEscenaEnSuOrden: con escena, el cierre se intercepta ANTES de arrancar (un
 // gesto de cerrar a mitad de la carga ya pregunta), y AlActivar va después de Arrancar.
 // Sin AntesDeCerrar no se toca el cierre de la ventana.

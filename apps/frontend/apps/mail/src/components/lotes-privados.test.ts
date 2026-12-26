@@ -80,3 +80,49 @@ describe('Los lotes con el correo en la bóveda', () => {
     expect(n.hechos).toEqual(['mover a trash m1']);
   });
 });
+
+/** El núcleo con la acción que elimina varios de una vez, y una carpeta en dos páginas. */
+function nucleoQueElimina(resultado: (ids: string[]) => { deleted: number; failed: number }) {
+  const pedidas: string[][] = [];
+  const cliente = {
+    call: (accion: string, params: Record<string, unknown>) => {
+      if (accion === 'messages') {
+        expect(params.id).toBe('trash');
+        const ids = params.cursor === '' ? ['m1', 'm2'] : ['m2', 'm3'];
+        return Promise.resolve({
+          messages: ids.map((id) => ({ id })),
+          cursor: params.cursor === '' ? 'c2' : '',
+        });
+      }
+      if (accion !== 'messages.delete')
+        return Promise.reject(new Error(`acción inesperada: ${accion}`));
+      const ids = params.ids as string[];
+      pedidas.push(ids);
+      return Promise.resolve(resultado(ids));
+    },
+  } as unknown as Cliente;
+  return { api: createPrivateMailApi(cliente), pedidas };
+}
+
+describe('Eliminar definitivamente con el correo en la bóveda', () => {
+  test('una selección va en una sola operación, con lo que no se pudo', async () => {
+    const n = nucleoQueElimina(() => ({ deleted: 2, failed: 1 }));
+    peticiones = 0;
+    expect(await n.api.purgeEmails(['m1', 'm2', 'm3'])).toEqual({ deleted: 2, failed: 1 });
+    expect(n.pedidas).toEqual([['m1', 'm2', 'm3']]);
+    expect(peticiones).toBe(0);
+  });
+
+  test('vaciar una carpeta junta todas sus páginas y las elimina de una vez', async () => {
+    const n = nucleoQueElimina((ids) => ({ deleted: ids.length, failed: 0 }));
+    expect(await n.api.emptyMailbox('trash')).toEqual({ deleted: 3, failed: 0 });
+    expect(n.pedidas).toEqual([['m1', 'm2', 'm3']]);
+  });
+
+  test('lo que no cabe en una petición al núcleo se parte, y se suma', async () => {
+    const n = nucleoQueElimina((ids) => ({ deleted: ids.length - 1, failed: 1 }));
+    const ids = Array.from({ length: 20_001 }, (_, i) => `m${i}`);
+    expect(await n.api.purgeEmails(ids)).toEqual({ deleted: 19_999, failed: 2 });
+    expect(n.pedidas.map((x) => x.length)).toEqual([20_000, 1]);
+  });
+});

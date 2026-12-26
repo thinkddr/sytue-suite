@@ -27,6 +27,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
+	"git.sytue.eu/sytue/one/platform/pkg/events"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/keycrypto"
@@ -47,6 +48,7 @@ import (
 	"git.sytue.eu/sytue/one/services/mail/internal/inboundhook"
 	"git.sytue.eu/sytue/one/services/mail/internal/jmap"
 	"git.sytue.eu/sytue/one/services/mail/internal/push"
+	"git.sytue.eu/sytue/one/services/mail/internal/retirada"
 	"git.sytue.eu/sytue/one/services/mail/internal/smime"
 	"git.sytue.eu/sytue/one/services/mail/internal/smtp"
 	"git.sytue.eu/sytue/one/services/mail/internal/store"
@@ -292,6 +294,10 @@ func run() error {
 	// una cuenta para pasarla a la bóveda: congelada no podría ni entregarlo ni
 	// avisar de que no sale.
 	api = api.WithEntregasPendientes(queue)
+	// La copia antigua de lo que ya está en la bóveda se retira (ADR 0097). Mientras no
+	// se sepa a quién preguntar por la bóveda no se borra nada, y se dice al arrancar.
+	fuente := retirada.Nueva(st, retirada.NuevoDrive(cfg.DriveURL, cfg.HubInternalSecret), blobs, cfg.SourceRetirementGrace, logger)
+	api = api.WithRetirada(fuente)
 	// El mismo servicio que firma publica su ancla: sin esto la ruta contesta 503
 	// y el correo sale firmado por una autoridad que nadie puede instalar.
 	//
@@ -368,6 +374,7 @@ func run() error {
 		Inbound:   inbound,
 		Outbound:  outbound,
 		Verifier:  idVerifier,
+		Buzones:   st,
 		TLSConfig: tlsConf,
 	})
 
@@ -407,6 +414,17 @@ func run() error {
 	// del almacén. También los .eml que nadie usa: los compartidos en cero (0048) y
 	// las claves propias que retenía una captura que ya no está (0050).
 	go store.BorradoDeObjetosPrivados{Store: st, Almacen: blobs, Log: logger}.Ejecutar(ctx, store.CadaObjetosPrivados)
+	go fuente.Ejecutar(ctx)
+	// Y el Hub borra sus avisos antiguos de ese correo. Sin tope de intentos: el evento
+	// espera a que el Hub conteste.
+	go func() {
+		if err := events.NewDispatcher(pool, retirada.AvisoAlHub(hubNotifier), events.DispatcherConfig{
+			Channels: []events.Channel{"mail"}, Types: []string{hubnotify.EventoCorreoRetirado},
+			PollInterval: time.Minute, MaxAttempts: -1,
+		}).Run(ctx); err != nil {
+			logger.Error("mail: el aviso al Hub del correo retirado se detuvo", "error", err)
+		}
+	}()
 
 	go func() { errCh <- serveSMTP(smtpServers.MX, false, logger, "mx") }()
 	go func() { errCh <- serveSMTP(smtpServers.Submission, false, logger, "submission") }()

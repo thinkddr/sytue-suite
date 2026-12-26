@@ -83,15 +83,15 @@ type BarraMovil struct {
 	// (p. ej. `channel.menuAria` en Rooms). Vacío usa el título visible.
 	RotuloTitulo string
 	// EstiloCircular pinta la barra móvil minimalista de 56 dp sobre `surface` sin filete,
-	// con el botón izquierdo dentro de un círculo elevado y título de 19 px (Mail estilo
-	// Proton). Falso: la barra de 44 de siempre.
+	// con el botón izquierdo dentro de un círculo elevado y título de 19 px (estilos
+	// modernized). Falso: la barra de 44 de siempre.
 	EstiloCircular bool
 	// TituloEnLista muestra `Titulo` también cuando `ConLista && !EnDetalle`.
 	TituloEnLista bool
 	// GlifoMenu sustituye al icono de menú por defecto cuando `EstiloCircular` está activo.
 	GlifoMenu *iconos.Dibujo
-	// ReservaDer reserva espacio a la derecha para el avatar de cuenta de la barra de la
-	// suite cuando comparte la fila con ella (`ConCabeceraMovilLimpia`).
+	// ReservaDer reserva espacio a la derecha para los botones circulares de la barra de
+	// la suite cuando comparte la fila con ella (`ConCabeceraMovilLimpia`).
 	ReservaDer float32
 
 	// enSuite: va DENTRO de la barra de la suite, la barra única del teléfono (lo pone el
@@ -125,15 +125,42 @@ var _ fyne.Widget = (*BarraMovil)(nil)
 // AltoBarraMovil es el `h-11` (44 px).
 var AltoBarraMovil = tema.Espacio(11)
 
-// AltoBarraMovilCircular es el `h-14` (56 px) de la cabecera móvil estilo Proton.
+// AltoBarraMovilCircular es el `h-14` (56 px) de la cabecera móvil estilo modernized.
 const AltoBarraMovilCircular float32 = 56
 
 var (
-	canalonBarraMovil  = tema.Espacio(4)   // px-4
-	huecoBarraMovil    = tema.Espacio(1.5) // gap-1.5
-	huecoAccionesMovil = tema.Espacio(1)   // gap-1 de las acciones
-	tallaTituloProton  = tema.Escalon{Tam: 19, Linea: 24}
+	canalonBarraMovil     = tema.Espacio(4)   // px-4
+	huecoBarraMovil       = tema.Espacio(1.5) // gap-1.5
+	huecoAccionesMovil    = tema.Espacio(1)   // gap-1 de las acciones
+	tallaTituloModernized = tema.Escalon{Tam: 19, Linea: 24}
 )
+
+// ColorSuperficieFlotante pinta las píldoras y botones redondos flotantes estilo modernized
+// (muelles, barras de lote, controles circulares) con una ligera traslucidez sobre la vista.
+func ColorSuperficieFlotante(v tema.Variante, pulsado, encima bool) color.NRGBA {
+	c := tema.Color("surface-raised", v)
+	if pulsado || encima {
+		c = tema.Color("bg-subtle", v)
+	}
+	if v == tema.Oscuro {
+		c.A = 232
+	} else {
+		c.A = 242
+	}
+	return c
+}
+
+// ColorBordeFlotante es el borde translúcido de una superficie flotante estilo modernized.
+func ColorBordeFlotante(v tema.Variante) color.NRGBA {
+	if v == tema.Oscuro {
+		c := tema.Color("text", v)
+		c.A = 36
+		return c
+	}
+	c := tema.Color("border-strong", v)
+	c.A = 140
+	return c
+}
 
 // LadoPuntoAvisoMovil es el `h-[8px] w-[8px]` del punto de pendientes del ☰, y
 // DesvioPuntoAvisoMovil lo que su esquina de arriba a la derecha se separa del centro del
@@ -297,10 +324,10 @@ func (b *BarraMovil) CreateRenderer() fyne.WidgetRenderer {
 }
 
 // tallaTituloMovil es la talla del título: `text-sm` junto al botón, `text-md` centrado
-// o dentro de la barra única, y 19 px en la cabecera circular estilo Proton.
+// o dentro de la barra única, y 19 px en la cabecera circular estilo modernized.
 func tallaTituloMovil(b *BarraMovil) tema.Escalon {
 	if b.EstiloCircular {
-		return tallaTituloProton
+		return tallaTituloModernized
 	}
 	if b.TituloCentrado || b.enSuite {
 		return tema.TextoMD
@@ -422,7 +449,7 @@ func (r *barraMovilRenderer) colocarTitulo(t fyne.Size, x, der, canalon, hueco, 
 	// minmax(max-content,1fr)` de AppShell. Hasta el 2026-11-07 truncaba a `ancho −
 	// 2·ocupado` aunque hubiera sitio a un lado: a 320, «Σεπτέμβριος 20…» perdía el año.
 	izq, dcha := x, der-hueco
-	if len(r.b.Acciones) == 0 && !r.b.enSuite {
+	if len(r.b.Acciones) == 0 && !r.b.enSuite && r.b.ReservaDer == 0 {
 		dcha = t.Width - canalon - hueco // la columna vacía y su `gap`
 	}
 	// Y si ni en el hueco cabe en `text-md`, baja a `text-sm` antes de truncar: a 320 el
@@ -482,10 +509,9 @@ func (r *barraMovilRenderer) tituloVisible() string {
 	if r.b.EnDetalle || !r.b.ConLista || r.b.TituloEnLista {
 		t = r.b.Titulo
 	}
-	// Solo en la barra única se rellena con el nombre del producto (o Respaldo): en la
-	// barra móvil de 44 px de AppShell.tsx, la vista de lista va sin título para no
-	// repetir el de la cabecera de debajo.
-	if t == "" && r.b.enSuite {
+	// En la barra única o cabecera limpia se rellena con el nombre del producto (o
+	// Respaldo) cuando la app no pone título propio.
+	if t == "" && (r.b.enSuite || r.b.EstiloCircular) {
 		if r.b.Respaldo != "" {
 			return r.b.Respaldo
 		}
@@ -525,6 +551,10 @@ func (r *barraMovilRenderer) actualizarBoton() {
 	b := r.b
 	r.boton.Show()
 	r.boton.Glifo = nil
+	iconoMenu := iconos.Menu
+	if b.EstiloCircular {
+		iconoMenu = iconos.MenuCorto
+	}
 	switch {
 	case b.EnDetalle && !b.listaVisible:
 		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconos.ChevronIzquierda, b.RotuloVolver, b.AlVolver
@@ -533,11 +563,11 @@ func (r *barraMovilRenderer) actualizarBoton() {
 		r.boton.Hide() // ni menú ni detalle: AppShell no pinta botón
 		return
 	case b.CajonAbierto:
-		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconos.Menu, b.RotuloCerrar, b.AlMenu
+		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconoMenu, b.RotuloCerrar, b.AlMenu
 	case b.Aviso != "":
-		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconos.Menu, b.Aviso, b.AlMenu
+		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconoMenu, b.Aviso, b.AlMenu
 	default:
-		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconos.Menu, b.RotuloAbrir, b.AlMenu
+		r.boton.Icono, r.boton.Rotulo, r.boton.AlPulsar = iconoMenu, b.RotuloAbrir, b.AlMenu
 	}
 	if b.EstiloCircular && b.GlifoMenu != nil {
 		r.boton.Glifo = b.GlifoMenu
@@ -577,7 +607,8 @@ func (r *barraMovilRenderer) Refresh() {
 	r.actualizarBoton()
 	esconder(r.circuloBoton, !b.EstiloCircular || !r.boton.Visible())
 	// El punto acompaña al nombre: solo con el menú cerrado y algo pendiente.
-	esconder(r.punto, b.Aviso == "" || !r.boton.Visible() || r.boton.Icono != iconos.Menu || b.CajonAbierto)
+	esMenu := r.boton.Icono == iconos.Menu || r.boton.Icono == iconos.MenuCorto
+	esconder(r.punto, b.Aviso == "" || !r.boton.Visible() || !esMenu || b.CajonAbierto)
 	r.circuloBoton.Refresh()
 	r.punto.Refresh()
 	r.fondo.Refresh()

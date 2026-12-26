@@ -1,0 +1,15 @@
+These JPEG 2000 codestreams were produced for the tests of the JPX decoder
+(pdfjpx_test.go). The image is not a photograph: it is a deterministic pattern
+that the test rebuilds in Go (patronJPX), so a lossless file has to decode to
+exactly those values, sample for sample.
+
+The encoder is OpenJPEG 2.5.4 (BSD-2-Clause), driven from generar.py through
+glymur 0.15 (MIT) and, for desplazada.j2k, Pillow 13 (MIT-CMU), because each
+exposes options the other does not: code-block styles, subsampling, SOP/EPH,
+precincts and progressions on one side; image and tile offsets on the other.
+The encoder is not ours, which is the point: the decoder is checked against
+what a real encoder writes, not against itself.
+
+To regenerate (the files change only if the encoder does):
+
+    python3 generar.py OUTPUT_DIR

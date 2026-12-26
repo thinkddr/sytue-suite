@@ -21,6 +21,20 @@ import "image/color"
 // En OSCURO la hoja cambia el color a negro y sube el alfa. Y deja `xs` sin redefinir,
 // así que en oscuro `xs` sigue siendo el del claro: no es un descuido que haya que
 // arreglar aquí, es lo que pinta la web.
+//
+// # El token y la utilidad no son lo mismo en oscuro
+//
+// Lo de arriba vale para `var(--shadow-sm)` —`shadow-(--shadow-sm)`,
+// `shadow-[var(--shadow-sm)]`, `box-shadow: var(--shadow-sm)`—, que lee la variable y
+// cambia con el tema. La UTILIDAD a secas, `shadow-sm`, no: Tailwind v4 escribe en ella
+// los valores del bloque `@theme`, los del claro (`--tw-shadow: 0 1px 2px
+// var(--tw-shadow-color, rgba(14, 26, 20, 0.06)), …`), para poder teñirlos con
+// `shadow-<color>`, y el `--shadow-sm` negro de `[data-theme='dark']` no le llega.
+// Compilado con la hoja de este árbol y medido en Chromium 158 el 2026-12-14: en oscuro
+// el `box-shadow` calculado de `shadow-sm` sigue siendo el de la tinta verdosa, y la
+// fila de debajo de una caja sobre `bg` (22,27,29) sale (19,25,26), donde
+// `shadow-(--shadow-sm)` da (12,15,16). Lo mismo con `md`, `lg` y `xl`. Esas son las
+// capas de SombraUtilidad.
 
 // CapaSombra es UNA capa de `box-shadow`: desplazamiento, radio de desenfoque y color
 // con su alfa. En px de CSS.
@@ -105,3 +119,9 @@ func Sombra(n NivelSombra, v Variante) []CapaSombra {
 	}
 	return sombrasClaro[n]
 }
+
+// SombraUtilidad son las capas de la utilidad `shadow-<n>` de Tailwind: las del tema
+// claro en las DOS variantes, porque Tailwind v4 copia en la utilidad los valores de
+// `@theme` y no la variable (ver arriba). Una sombra de la web escrita así pinta en
+// oscuro la tinta verdosa al 6-8 %, no el negro al 30-40 % de Sombra.
+func SombraUtilidad(n NivelSombra) []CapaSombra { return Sombra(n, Claro) }

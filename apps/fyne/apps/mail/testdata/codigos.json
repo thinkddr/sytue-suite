@@ -1,0 +1,18 @@
+[
+  { "nombre": "en el asunto", "asunto": "123456 es tu código de Sytue", "texto": "", "codigo": "123456" },
+  { "nombre": "en la misma línea", "asunto": "Verifica tu cuenta", "texto": "Hola:\n\nTu código es 482913. Caduca en 10 minutos.", "codigo": "482913" },
+  { "nombre": "partido en dos grupos", "asunto": "Sign in", "texto": "Your verification code:\n\n   482 913\n\nIt expires soon.", "codigo": "482913" },
+  { "nombre": "con guion", "asunto": "Anmeldung", "texto": "Dein Code lautet 482-913.", "codigo": "482913" },
+  { "nombre": "con la letra del servicio", "asunto": "", "texto": "G-482913 is your Google verification code.", "codigo": "482913" },
+  { "nombre": "cuatro cifras", "asunto": "", "texto": "PIN: 4821", "codigo": "4821" },
+  { "nombre": "en búlgaro", "asunto": "Вход", "texto": "Вашият код е 482913", "codigo": "482913" },
+  { "nombre": "en griego", "asunto": "", "texto": "Ο κωδικός σας είναι 482913", "codigo": "482913" },
+  { "nombre": "en finés, tres líneas después", "asunto": "Koodi", "texto": "Hei\nKäytä tätä:\n\n482913", "codigo": "482913" },
+  { "nombre": "un año no", "asunto": "Código nuevo de 2026", "texto": "Gracias.", "codigo": "" },
+  { "nombre": "un importe no", "asunto": "Tu código de pedido", "texto": "Total: 1234,56 €\nPagado 2500 €", "codigo": "" },
+  { "nombre": "un código postal no", "asunto": "", "texto": "Código postal: 28001 Madrid", "codigo": "" },
+  { "nombre": "un teléfono no", "asunto": "Código", "texto": "Llama al +34 600 123 456 78", "codigo": "" },
+  { "nombre": "un número largo no", "asunto": "", "texto": "Tu código de seguimiento 1234567890123", "codigo": "" },
+  { "nombre": "sin la palabra no", "asunto": "Reunión", "texto": "Sala 482913", "codigo": "" },
+  { "nombre": "una fecha no", "asunto": "Código", "texto": "Válido hasta 24/12/2026 a las 10:30", "codigo": "" }
+]

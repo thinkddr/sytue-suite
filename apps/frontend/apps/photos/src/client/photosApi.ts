@@ -5,12 +5,16 @@
  * directamente al servicio Go: el token de acceso no baja al navegador.
  */
 import { withBase } from '@sytue/ui';
-import type { Foto } from '@sytue/api-clients';
+import type { Foto as FotoDelServicio } from '@sytue/api-clients';
 import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { consultaDeZip } from '../lib/descargaZip.js';
 import type { Receta } from '../editor/receta.js';
 
-export type { Foto };
+/**
+ * Una foto de la galería. `huella` no la manda el servicio: la pone la página al guardar
+ * una receta, para pedir la imagen nueva sin recargar (la URL sin huella no cambia).
+ */
+export type Foto = FotoDelServicio & { huella?: string };
 
 export interface Pagina {
   items: Foto[];
@@ -96,6 +100,10 @@ export async function anyosDeLaGaleria(soloFavoritas = false): Promise<AnyoDeGal
 export function urlDeVariante(id: string, variante: 'miniatura' | 'previa' | 'grande'): string {
   return base(`/api/v1/assets/${encodeURIComponent(id)}/variants/${variante}`);
 }
+
+/** La URL de una variante de una foto de la lista, con su huella si se acaba de editar. */
+export const urlDeFoto = (f: Foto, variante: 'miniatura' | 'previa' | 'grande'): string =>
+  f.huella ? urlDeVarianteCon(f.id, variante, f.huella) : urlDeVariante(f.id, variante);
 
 /** Una foto por id, con sus dimensiones ya orientadas. */
 export function foto(id: string): Promise<Foto> {
@@ -270,6 +278,10 @@ export type FormatoExportacion = 'jpeg' | 'png';
 /** URL de descarga de la foto a resolución completa con la receta vigente. */
 export const urlDeExportacion = (id: string, formato: FormatoExportacion = 'jpeg') =>
   base(`/api/v1/assets/${encodeURIComponent(id)}/export?formato=${formato}`);
+
+/** El fichero tal como se subió, sin la edición: lo sirve Drive y lo reenvía el BFF. */
+export const urlDelOriginal = (driveFileId: string) =>
+  base(`/api/original?file_id=${encodeURIComponent(driveFileId)}`);
 
 /** El ZIP de varias fotos, con sus originales, que arma Drive y reenvía el BFF. */
 export const urlDeZip = (ficheros: readonly string[], nombre: string) =>

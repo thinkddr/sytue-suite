@@ -38,7 +38,7 @@ func TestViewPreservesRasterVectorAndTextFormats(t *testing.T) {
 			if _, err := png.Decode(bytes.NewReader(single.Data)); err != nil {
 				t.Fatal("single PNG", err)
 			}
-		} else if !strings.Contains(string(single.Data), "Private view") {
+		} else if !strings.Contains(seCopia(t, string(single.Data)), "Private view") {
 			t.Fatal("SVG lost selectable text")
 		}
 		batch, err := RenderView(t.Context(), doc, map[string]string{"formato": format, "paginas": "1"})

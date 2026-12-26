@@ -86,6 +86,27 @@ func TestElAsaCancelaSinGuardarYRevalidaAntesDeSoltar(t *testing.T) {
 	}
 }
 
+// La ayuda se abre con el foco, y taparía dónde se va a soltar.
+func TestElAsaCierraSuAyudaAlArrastrar(t *testing.T) {
+	asa := NuevaAsaArrastre("Mover")
+	p := NuevaPista("Mover", asa)
+	w := test.NewWindow(p)
+	t.Cleanup(w.Close)
+	asa.AlSoltar = func(fyne.Position) { asa.FocusLost(); asa.FocusGained() } // la lista se rehace
+	asa.FocusGained()
+	if !p.Abierta() {
+		t.Fatal("con el foco no se abre")
+	}
+	asa.Dragged(&fyne.DragEvent{})
+	if p.Abierta() {
+		t.Error("sigue abierta al arrastrar")
+	}
+	asa.DragEnd()
+	if p.Abierta() {
+		t.Error("se abre al soltar")
+	}
+}
+
 func TestElBordeSigueDesplazandoSinMoverElDedoYSeDetieneAlCancelar(t *testing.T) {
 	zona := canvas.NewRectangle(color.Transparent)
 	w := test.NewWindow(zona)

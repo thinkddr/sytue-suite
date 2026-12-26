@@ -63,14 +63,24 @@ func (r *Repository) favoriteMarks(ctx context.Context, tree privateTree) (map[s
 		if err == nil && !storage.SourceCursorValid(storage.LegacySourceCursor{Kind: kind, ID: id}) {
 			err = ErrSource
 		}
-		key := objectID(kind, id)
-		if _, duplicate := marks[key]; err == nil && duplicate {
-			err = ErrConflict
+		// Una marca que no se deja leer no puede cerrar las demás.
+		if _, aside := catalogRow(ctx, node.index, err); err != nil && aside == nil {
+			clear(raw)
+			continue
 		}
 		if err != nil {
 			clear(raw)
 			clearMarks(marks)
 			return nil, err
+		}
+		key := objectID(kind, id)
+		// Dos marcas de lo mismo: dice la verdad la última.
+		if other, twice := marks[key]; twice {
+			if node.item.UpdatedAt.Before(other.node.item.UpdatedAt) {
+				clear(raw)
+				continue
+			}
+			clear(other.raw)
 		}
 		marks[key] = favoriteMark{node: node, row: row, raw: raw}
 	}
@@ -173,7 +183,7 @@ func (r *Repository) setFavorite(ctx context.Context, request favoriteRequest) e
 			clear(work.Favorite.Raw)
 		}
 	}()
-	found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+	found, err := r.retained(key, &work)
 	if err != nil {
 		return err
 	}

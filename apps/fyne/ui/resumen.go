@@ -19,7 +19,9 @@ import (
 // La web: `<dl>` con `border rounded-md bg-surface`, `divide-y` en `border-subtle`,
 // filas `px-3 py-2.5 gap-3`; la clave en `text-sm text-muted`, el valor en `text-sm`
 // (`font-mono text-xs` si es técnico) y, desde `sm:`, una rejilla de
-// `minmax(0, 11rem) 1fr auto`. Por debajo es un `flex` en el que la clave mide su texto.
+// `minmax(0, 11rem) 1fr auto`. Por debajo, la clave va ENCIMA del valor y el «Editar» a
+// su derecha (`minmax(0, 1fr) auto`, el valor en `col-span-2` con `gap-y-0.5`): en una
+// sola línea la clave medía su texto entero y una clave larga dejaba el valor en 16 px.
 //
 // Había DOS en el Hub —`resumen` en `bloques.go` y `resumenAlta` en
 // `bienvenida_pasos.go`, uno sin «Editar» y otro con él—, que es justo lo que §2.8
@@ -62,8 +64,11 @@ const (
 	// MargenResumenX y MargenResumenY son el `px-3 py-2.5` de cada fila.
 	MargenResumenX float32 = 3 * 0.25 * tema.Rem
 	MargenResumenY float32 = 2.5 * 0.25 * tema.Rem
-	// HuecoResumen es el `gap-3` entre columnas.
+	// HuecoResumen es el `gap-x-3` entre columnas.
 	HuecoResumen float32 = 3 * 0.25 * tema.Rem
+	// HuecoApiladoResumen es el `gap-y-0.5` entre la clave y el valor apilados del
+	// teléfono.
+	HuecoApiladoResumen float32 = 0.5 * 0.25 * tema.Rem
 	// ClaveResumen es el tope de la columna de la clave desde `sm:` (`minmax(0, 11rem)`).
 	ClaveResumen float32 = 11 * tema.Rem
 	// BajoEditarResumen es lo que baja el texto de una fila CON «Editar»: el botón vive
@@ -129,40 +134,50 @@ func (r *Resumen) sincronizar(v tema.Variante) {
 	}
 }
 
-// anchoEditar es la tercera columna (`auto`) de la fila i, con su `gap-3`. Cada fila es
-// su PROPIA rejilla (`sm:grid` va en la fila, no en el `<dl>`), así que la columna mide
-// el «Editar» de esa fila y nada en las que no lo llevan; pero desde `sm:` el hueco hasta
-// esa columna vacía sigue ahí, porque la rejilla tiene tres pistas. Por debajo es un
-// `flex`: sin «Editar» no hay tercer hijo ni hueco.
+// anchoEditar es la última columna (`auto`) de la fila i, con su `gap-x-3`. Cada fila es
+// su PROPIA rejilla (`grid` va en la fila, no en el `<dl>`), así que la columna mide el
+// «Editar» de esa fila y nada en las que no lo llevan; pero el hueco hasta esa columna
+// vacía sigue ahí, porque la pista existe: tres desde `sm:` y dos por debajo.
 func (r *Resumen) anchoEditar(i int) float32 {
 	if r.Filas[i].AlEditar != nil {
 		return MedidaEnlace(r.editar[i]).Width + HuecoResumen
 	}
-	if r.ancha() {
-		return HuecoResumen
-	}
-	return 0
+	return HuecoResumen
 }
 
 // columnas son el ancho de la clave y el del valor en la fila i con ese ancho interior.
+// En el teléfono la clave comparte la primera línea con el «Editar» y el valor tiene la
+// segunda entera.
 func (r *Resumen) columnas(i int, interior float32) (clave, valor float32) {
-	if r.ancha() {
-		clave = min(ClaveResumen, interior)
-	} else {
-		clave = min(Medir(r.claves[i].Texto, tema.TextoSM, Normal).Width, interior)
+	if !r.ancha() {
+		return max(interior-r.anchoEditar(i), 0), interior
 	}
+	clave = min(ClaveResumen, interior)
 	return clave, max(interior-clave-HuecoResumen-r.anchoEditar(i), 0)
+}
+
+// conPuntal es el alto de una línea que comparte la fila con el «Editar»: crece con el
+// puntal (33,25 → 36,75 en la web), el texto baja y no baja de la línea de `text-base`.
+func (r *Resumen) conPuntal(i int, h float32) float32 {
+	if r.Filas[i].AlEditar == nil {
+		return h
+	}
+	return max(BajoEditarResumen+max(h, MedidaEnlace(r.editar[i]).Height), tema.TextoBase.Linea)
+}
+
+// lineaClave es el alto de la primera línea de la fila i en el teléfono: la clave y su
+// «Editar».
+func (r *Resumen) lineaClave(i int, clave float32) float32 {
+	return r.conPuntal(i, AltoParrafo(r.claves[i], clave))
 }
 
 func (r *Resumen) altoFila(i int, ancho float32) float32 {
 	clave, valor := r.columnas(i, ancho-2*(tema.Borde+MargenResumenX))
-	h := max(AltoParrafo(r.claves[i], clave), AltoParrafo(r.valores[i], valor))
-	if r.Filas[i].AlEditar != nil {
-		// La fila crece con el puntal (33,25 → 36,75 en la web): el texto baja y el
-		// alto no baja de la línea de `text-base`.
-		h = max(BajoEditarResumen+max(h, MedidaEnlace(r.editar[i]).Height), tema.TextoBase.Linea)
+	if !r.ancha() {
+		return 2*MargenResumenY + r.lineaClave(i, clave) + HuecoApiladoResumen + AltoParrafo(r.valores[i], valor)
 	}
-	return 2*MargenResumenY + h
+	h := max(AltoParrafo(r.claves[i], clave), AltoParrafo(r.valores[i], valor))
+	return 2*MargenResumenY + r.conPuntal(i, h)
 }
 
 // bajada es lo que baja el contenido de la fila i (ver BajoEditarResumen).
@@ -238,12 +253,24 @@ func (x *resumenRenderer) Layout(t fyne.Size) {
 		y := fy + MargenResumenY + r.bajada(i)
 		r.claves[i].Move(fyne.NewPos(cx, y))
 		r.claves[i].Resize(fyne.NewSize(clave, AltoParrafo(r.claves[i], clave)))
-		r.valores[i].Move(fyne.NewPos(cx+clave+HuecoResumen, y))
+		if r.ancha() {
+			r.valores[i].Move(fyne.NewPos(cx+clave+HuecoResumen, y))
+		} else {
+			// La segunda línea no lleva puntal: el valor va justo bajo la primera.
+			r.valores[i].Move(fyne.NewPos(cx, fy+MargenResumenY+r.lineaClave(i, clave)+HuecoApiladoResumen))
+		}
 		r.valores[i].Resize(fyne.NewSize(valor, AltoParrafo(r.valores[i], valor)))
 		if r.Filas[i].AlEditar != nil {
 			m := MedidaEnlace(r.editar[i])
-			r.editar[i].Move(fyne.NewPos(t.Width-tema.Borde-MargenResumenX-m.Width, y))
-			r.editar[i].Resize(m)
+			// Con el dedo la zona es de 44 y el rótulo no se mueve
+			// (`pointer-coarse:after:-inset-*`): crece hacia el aire de la fila y, por la
+			// derecha, hasta el borde de la caja.
+			x, alto := t.Width-tema.Borde-MargenResumenX-m.Width, SueloTactil(m.Height)
+			r.editar[i].Move(fyne.NewPos(x, y-(alto-m.Height)/2))
+			if EsTactil() {
+				m.Width = t.Width - tema.Borde - x
+			}
+			r.editar[i].Resize(fyne.NewSize(m.Width, alto))
 		}
 		fy += r.altoFila(i, t.Width)
 	}

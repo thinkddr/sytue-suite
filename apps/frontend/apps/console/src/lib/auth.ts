@@ -1,32 +1,15 @@
 /*
- * Wiring del BFF de @sytue/auth para Sytue Admin (SOLO servidor). Client OIDC
- * confidencial `sytue-console`. Emite la cookie de sesión httpOnly de la suite
- * (.sytue.eu). La administración de identidad exige rol admin/owner (guard).
+ * Las direcciones de los servicios con los que habla Sytue Admin (SOLO servidor).
  * Importar únicamente desde endpoints/páginas SSR. docs/CONVENTIONS.md §4, §8.
+ *
+ * El BFF de la consola está en `src/server/bff.ts` (`getBff`). Aquí había un segundo BFF,
+ * con su propio `toBffContext`, que no importaba nadie (medido el 2026-12-14): solo hacía
+ * que cargar este módulo exigiera la configuración OIDC. Se quitó con las copias de
+ * `toBffContext` (D25).
  */
-import {
-  createBff,
-  resolveOidcConfig,
-  resolveSessionSecret,
-  serverEnv,
-  type BffContext,
-} from '@sytue/auth/server';
-import type { APIContext, AstroGlobal } from 'astro';
+import { serverEnv } from '@sytue/auth/server';
 
 const env = serverEnv(import.meta.env);
-
-export const bff = createBff({
-  config: resolveOidcConfig(env),
-  sessionSecret: resolveSessionSecret(env),
-  // El prefijo bajo el que Astro sirve esta app. Sin él, el guard redirige
-  // al login de la RAÍZ del host, que en producción es el 404 de Traefik.
-  basePath: import.meta.env.BASE_URL,
-  secureCookies: env.SYTUE_COOKIES_SECURE !== 'false',
-});
-
-export function toBffContext(ctx: APIContext | AstroGlobal): BffContext {
-  return { request: ctx.request, cookies: ctx.cookies, url: new URL(ctx.request.url) };
-}
 
 /** URL base de la API de administración de Sytue ID (identidad/SCIM) vía control-plane. */
 /**

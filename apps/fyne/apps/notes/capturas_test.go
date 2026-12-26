@@ -188,6 +188,13 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 		// Sin red, con dos capturas en la cola: la web `sin-red`.
 		{"escritorio-sin-conexion", 1280, 800, "list", conColaSinRed},
 		{"movil-sin-conexion", 360, 740, "list", conColaSinRed},
+		// Un cuaderno cerrado enseña su tarjeta de desbloqueo, no una lista de «Bloqueado».
+		{"escritorio-bloqueado", 1280, 800, "list", conCandado},
+		{"movil-bloqueado", 360, 740, "columns", conCandado},
+		{"escritorio-bloqueado-clave", 1280, 800, "list", func(p *Pantalla) {
+			conCandado(p)
+			p.dialogoClave(false, nil, func(string) error { return nil })
+		}},
 		{"movil-arbol", 360, 740, "tree", nil},
 		{"movil-arbol-nota", 360, 740, "tree", func(p *Pantalla) { p.lienzo.Seleccionada = "n1" }},
 		{"movil-columnas", 360, 740, "columns", nil},
@@ -224,6 +231,9 @@ func conIconoPin(p *Pantalla) {
 	c.Data = json.RawMessage(`{"icon":"pin"}`)
 	p.notas[3] = DeNota(c)
 }
+
+// conCandado cierra el cuaderno cifrado que está abierto.
+func conCandado(p *Pantalla) { p.activo.Cifrado, p.bloqueado = true, true }
 
 // conColaSinRed corta la red y deja en la cola del cuaderno abierto una captura
 // pendiente y otra que el servicio rechazó.

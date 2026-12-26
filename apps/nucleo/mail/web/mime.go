@@ -26,6 +26,14 @@ type messageView struct {
 	BCC         []string         `json:"bcc"`
 	Subject     string           `json:"subject"`
 	Attachments []attachmentView `json:"attachments"`
+	// Unsubscribe: los métodos de baja que anuncia el mensaje. Aquí solo se leen; abrir
+	// el enlace o escribir a la dirección lo decide la persona.
+	Unsubscribe unsubscribeView `json:"unsubscribe"`
+}
+type unsubscribeView struct {
+	URL     string `json:"url,omitempty"`
+	Mailto  string `json:"mailto,omitempty"`
+	Subject string `json:"subject,omitempty"`
 }
 
 // Display metadata and a selected attachment share the maintained Go MIME
@@ -60,5 +68,6 @@ func readMessageView(ctx context.Context, r *privateMail.Repository, id string, 
 		return messageView{}, nil, webport.ErrRejected
 	}
 	view.Text, view.HTML, view.To, view.CC, view.BCC, view.Subject = parsed.Texto, parsed.HTML, parsed.Para, parsed.Cc, parsed.Cco, parsed.Asunto
+	view.Unsubscribe = unsubscribeView{URL: parsed.Baja.HTTPS, Mailto: parsed.Baja.Mailto, Subject: parsed.Baja.MailtoSubject}
 	return view, selected, nil
 }

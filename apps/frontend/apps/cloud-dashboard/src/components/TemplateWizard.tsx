@@ -30,7 +30,6 @@ import {
   InlineHelp,
   Input,
   ReviewSummary,
-  ToastProvider,
   Wizard,
   describedBy,
   useToast,
@@ -39,43 +38,21 @@ import {
   Checkbox,
   CopyField,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import { formatList, type Locale } from '@sytue/i18n';
 import type { TemplateApplied } from '@sytue/api-clients';
 // Solo el TIPO: `lib/cloud.ts` es de servidor y un import de valor lo arrastraría
 // al bundle del navegador (los `import type` se borran al compilar).
 import type { StarterTemplate } from '../lib/cloud.js';
-import { BffError, postBff } from '../lib/bff-client.js';
-import { errorMessage, useT, type T } from '../i18n/index.js';
+import { BffError, motivoDelFallo, postBff } from '../lib/bff-client.js';
+import { useT, type T } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
-import { FRAMEWORK_NAME, SLUG_RE, toSlug } from '../lib/nuevo-proyecto.js';
+import { frameworkLabel, SLUG_RE, toSlug } from '../lib/nuevo-proyecto.js';
+import { nombreDeServicio } from '../lib/servicios.js';
 
 /** El control-plane acepta https:// o SSH scp-like (git@host:cuenta/repo). */
 function validRepo(url: string): boolean {
   return url.startsWith('https://') || url.startsWith('git@');
-}
-
-function frameworkLabel(t: T, fw: string): string {
-  if (!fw) return t('templates.autoDetect');
-  return fw === 'static' ? t('framework.static') : (FRAMEWORK_NAME[fw] ?? fw);
-}
-
-function serviceLabel(t: T, kind: string): string {
-  switch (kind) {
-    case 'postgres':
-      return t('service.postgres');
-    case 'storage':
-      return t('service.storage');
-    case 'cache':
-      return t('service.cache');
-    case 'functions':
-      return t('service.functions');
-    case 'cron':
-      return t('service.cron');
-    case 'auth':
-      return t('service.auth');
-    default:
-      return kind;
-  }
 }
 
 interface Props {
@@ -86,9 +63,9 @@ interface Props {
 
 export default function TemplateWizard(props: Props) {
   return (
-    <ToastProvider>
+    <Isla locale={props.locale}>
       <Inner {...props} />
-    </ToastProvider>
+    </Isla>
   );
 }
 
@@ -208,8 +185,8 @@ function Inner({ templates, locale }: Props) {
    *
    * Sale del panel a propósito y con `location.assign`: al otro lado hay una
    * pantalla de consentimiento de la forja, y eso no se pinta dentro de un iframe
-   * ni se sigue por fetch. Se vuelve por `/api/forge/callback`, que redirige al
-   * proyecto ya creado.
+   * ni se sigue por fetch. Se vuelve por `/api/forge/callback`, que lleva al proyecto
+   * ya creado.
    */
   async function crearConRepo() {
     if (!template) return;
@@ -230,8 +207,7 @@ function Inner({ templates, locale }: Props) {
       }
       window.location.assign(res.authorize_url);
     } catch (err) {
-      const description =
-        err instanceof BffError ? errorMessage(t, err.status, err.code) : t('common.retry');
+      const description = motivoDelFallo(t, err);
       toast.notify({ tone: 'danger', title: t('tplw.create.fail'), description });
     } finally {
       setBusy(false);
@@ -268,8 +244,7 @@ function Inner({ templates, locale }: Props) {
     } catch (err) {
       // Código REAL del control-plane traducido por código (409 nombre cogido, 402
       // cuota/gasto/suscripción, 403 rol, 400 respuesta no declarada…).
-      const description =
-        err instanceof BffError ? errorMessage(t, err.status, err.code) : t('common.retry');
+      const description = motivoDelFallo(t, err);
       toast.notify({ tone: 'danger', title: t('tplw.create.fail'), description });
       // Nombre cogido entre la comprobación y el alta: se vuelve al campo que hay
       // que arreglar en vez de dejar al usuario en un resumen que no se puede crear.
@@ -315,7 +290,7 @@ function Inner({ templates, locale }: Props) {
                       ? t('tplw.provisions', {
                           services: formatList(
                             locale,
-                            tpl.suggestedServices.map((s) => serviceLabel(t, s)),
+                            tpl.suggestedServices.map((s) => nombreDeServicio(t, s)),
                           ),
                         })
                       : t('tplw.provisions.none')}
@@ -529,7 +504,7 @@ function Inner({ templates, locale }: Props) {
             template.suggestedServices.length > 0
               ? formatList(
                   locale,
-                  template.suggestedServices.map((s) => serviceLabel(t, s)),
+                  template.suggestedServices.map((s) => nombreDeServicio(t, s)),
                 )
               : t('tplw.review.services.none'),
         },
@@ -608,7 +583,7 @@ function Inner({ templates, locale }: Props) {
  * NO se enseñan aquí: viven cifrados y no vuelven, que es justo la garantía.
  */
 function Done({ t, locale, applied }: { t: T; locale: Locale; applied: TemplateApplied }) {
-  const services = applied.services.map((s) => serviceLabel(t, s.kind));
+  const services = applied.services.map((s) => nombreDeServicio(t, s.kind));
   const secrets = applied.env.filter((e) => e.is_secret).length;
   const url = applied.deployment.url;
   return (

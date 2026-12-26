@@ -146,11 +146,32 @@ type ERPFiltro struct {
 	// es el único que va por índice. Asc solo vale con Orden puesto.
 	Orden string
 	Asc   bool
+	// Campo y Valor acotan por UN campo del modelo, por igualdad: el valor es el que se
+	// guarda (el id de una relación, los céntimos de un importe, «true»).
+	Campo, Valor string
 	// Papelera lista lo borrado en vez de lo vivo.
 	Papelera bool
 	// Cursor es el `siguiente` de la página anterior; vacío, la primera.
 	Cursor string
 	Limite int
+}
+
+// acotar pone en la consulta lo que decide QUÉ filas son y en qué orden: lo mismo para la
+// lista, su recuento y su CSV.
+func (f ERPFiltro) acotar(consulta url.Values) {
+	for clave, valor := range map[string]string{"q": f.Q, "estado": f.Estado, "orden": f.Orden} {
+		if valor != "" {
+			consulta.Set(clave, valor)
+		}
+	}
+	// El servicio solo entiende «asc»: sin él, descendente.
+	if f.Orden != "" && f.Asc {
+		consulta.Set("dir", "asc")
+	}
+	if f.Campo != "" {
+		consulta.Set("campo", f.Campo)
+		consulta.Set("valor", f.Valor)
+	}
 }
 
 // ListarCon devuelve una página de registros de un modelo con esos filtros.
@@ -161,15 +182,10 @@ func (e *ERP) ListarCon(ctx context.Context, modelo string, f ERPFiltro) (ERPPag
 	// «limite», en español: es el nombre que lee el servicio. El escritorio de Fyne mandaba
 	// `limit` y el servicio lo ignoraba sin decir nada.
 	consulta := url.Values{"limite": {strconv.Itoa(f.Limite)}}
-	for clave, valor := range map[string]string{"q": f.Q, "estado": f.Estado, "orden": f.Orden, "cursor": f.Cursor} {
-		if valor != "" {
-			consulta.Set(clave, valor)
-		}
+	if f.Cursor != "" {
+		consulta.Set("cursor", f.Cursor)
 	}
-	// El servicio solo entiende «asc»: sin él, descendente.
-	if f.Orden != "" && f.Asc {
-		consulta.Set("dir", "asc")
-	}
+	f.acotar(consulta)
 	if f.Papelera {
 		consulta.Set("papelera", "1")
 	}
@@ -326,6 +342,13 @@ func (e *ERP) Restaurar(ctx context.Context, modelo, id string) error {
 		return e.private.Restaurar(ctx, modelo, id)
 	}
 	return e.sinCuerpo(ctx, http.MethodPost, "/"+url.PathEscape(modelo)+"/"+url.PathEscape(id)+"/restaurar", []byte("{}"))
+}
+
+// Rectificar crea el BORRADOR que rectifica por entero una factura emitida, con su importe
+// y sus líneas en negativo, y lo devuelve. No lo confirma ni lo envía. `fecha` es la suya
+// (YYYY-MM-DD).
+func (e *ERP) Rectificar(ctx context.Context, factura, fecha string) (ERPRegistro, error) {
+	return e.escribir(ctx, http.MethodPost, "/factura_venta/"+url.PathEscape(factura)+"/rectificar", map[string]string{"fecha": fecha})
 }
 
 // Duplicar clona el registro como BORRADOR con referencia nueva, en el servidor: la

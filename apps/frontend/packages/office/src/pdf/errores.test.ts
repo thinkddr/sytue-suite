@@ -33,6 +33,15 @@ test('cada código conocido dice lo suyo, en el idioma de la interfaz', () => {
     expect(frase).toBe(t(clave));
     expect(frase).not.toContain(codigo);
   }
+  // Del fichero de una marca de agua, qué le pasa y no solo que no se pudo.
+  expect(
+    ['unreadable', 'too_large', 'protected', 'page'].map((c) => ERRORES[`pdf_layer_file_${c}`]),
+  ).toEqual([
+    'pdf.error.layerFile.unreadable',
+    'pdf.error.layerFile.tooLarge',
+    'pdf.error.layerFile.protected',
+    'pdf.error.layerFile.page',
+  ]);
   // «No es un PDF» y «está dañado» ya no se ven igual.
   expect(t(ERRORES['pdf_not_pdf']!)).not.toBe(t(ERRORES['pdf_unreadable']!));
 });
@@ -46,4 +55,25 @@ test('lo que no se sabe traducir no sale crudo ni en inglés', () => {
   expect(mensajeDeError(new TypeError('fetch failed'), t, 'pdf.error.open')).toBe(
     t('pdf.error.offline'),
   );
+});
+
+test('lo que exige un campo de firma se dice por lo que falta', () => {
+  const error = (requirement?: string) =>
+    new ErrorPDF(
+      'The signature field requires…',
+      'pdf_signature_field_requirement',
+      422,
+      requirement === undefined ? undefined : { requirement },
+    );
+  expect(mensajeDeError(error('timestamp'), t, 'pdf.error.open')).toBe(
+    t('pdf.error.signatureField.timestamp'),
+  );
+  expect(mensajeDeError(error('certificate'), t, 'pdf.error.open')).toBe(
+    t('pdf.error.signatureField.certificate'),
+  );
+  // Un requisito que la interfaz aún no conoce, o ninguno, no sale crudo.
+  expect(mensajeDeError(error('lo-que-sea'), t, 'pdf.error.open')).toBe(
+    t('pdf.error.signatureField.other'),
+  );
+  expect(mensajeDeError(error(), t, 'pdf.error.open')).toBe(t('pdf.error.signatureField.other'));
 });

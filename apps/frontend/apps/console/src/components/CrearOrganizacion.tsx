@@ -13,16 +13,22 @@
  */
 import { useState } from 'preact/hooks';
 import { Button, FieldGroup, InlineHelp, Input, Modal } from '@sytue/ui';
+import { useSesionCaida, type SesionCaida } from '@sytue/shell';
 import type { ConsoleMessageKey as MessageKey, T } from '../i18n/index.js';
 import type { PlatformActivation } from '../lib/platform.js';
 
 /**
  * POST al BFF de plataforma. A diferencia de `call` en PlatformPanel, un 403 NO
  * recarga: aquí se enseña como error y lo tecleado se conserva, en vez de perderlo
- * al volver a la pantalla de elevarse.
+ * al volver a la pantalla de elevarse. Se manda con `mandar` de `useSesionCaida`: `null`
+ * es la sesión caída (o vuelta con otra cuenta), que dice su aviso.
  */
-function pedir(path: string, body: unknown): Promise<Response> {
-  return fetch(`/api/platform${path}`, {
+function pedir(
+  mandar: SesionCaida['mandar'],
+  path: string,
+  body: unknown,
+): Promise<Response | null> {
+  return mandar(`/api/platform${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -51,6 +57,9 @@ function CrearOrganizacionModal({ t, onClose }: { t: T; onClose: (creada: boolea
   const [motivo, setMotivo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
+  // Con la sesión caída, crear no es «No se pudo»: es volver a entrar, en otra pestaña
+  // para no perder los siete campos escritos (useSesionCaida).
+  const sesion = useSesionCaida();
   const [creada, setCreada] = useState<{ slug: string; prueba: number } | null>(null);
   const invalido =
     slug.trim() === '' ||
@@ -63,12 +72,16 @@ function CrearOrganizacionModal({ t, onClose }: { t: T; onClose: (creada: boolea
     if (invalido || enviando) return;
     setEnviando(true);
     setError('');
-    const res = await pedir('/orgs', {
+    const res = await pedir(sesion.mandar, '/orgs', {
       slug: slug.trim(),
       name: nombre.trim(),
       owner_email: propietaria.trim(),
       seats: plazas,
-    }).catch(() => null);
+    }).catch(() => undefined);
+    if (res === null) {
+      setEnviando(false);
+      return;
+    }
     if (!res?.ok) {
       setError(t(errorDeAlta(res?.status ?? 503)));
       setEnviando(false);
@@ -77,7 +90,9 @@ function CrearOrganizacionModal({ t, onClose }: { t: T; onClose: (creada: boolea
     const org = (await res.json()) as { id: string; slug: string };
     let concedidas = 0;
     if (prueba > 0) {
-      const g = await pedir(`/orgs/${org.id}/seat-grants`, {
+      // La organización ya existe: si la sesión cae aquí, además de su aviso se dice qué
+      // faltó, porque repetir el alta daría 409.
+      const g = await pedir(sesion.mandar, `/orgs/${org.id}/seat-grants`, {
         seats: prueba,
         kind: 'trial',
         reason: motivo.trim(),
@@ -180,6 +195,7 @@ function CrearOrganizacionModal({ t, onClose }: { t: T; onClose: (creada: boolea
           </>
         )}
         {error && <InlineHelp tone="danger">{error}</InlineHelp>}
+        {sesion.aviso}
         <div class="sy-form__actions">
           <Button variant="secondary" onClick={cerrar}>
             {creada ? t('common.close') : t('common.cancel')}

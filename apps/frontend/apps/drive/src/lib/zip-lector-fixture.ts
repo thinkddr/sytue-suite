@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
-import { crc32 } from './zipAlmacenado.js';
+import { crc32 } from '@sytue/ui/browser/zip';
 
 export type EntradaLeida = { nombre: string; datos: Uint8Array; carpeta: boolean; utf8: boolean };
 

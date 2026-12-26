@@ -26,6 +26,8 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv(entornoCarpeta); dir != "" {
 		os.Exit(hacerDeApp(dir, os.Getenv(entornoPapel)))
 	}
+	// Lo que abren las pruebas no va a los recientes de quien las corre.
+	alReciente = func(string, string) error { return nil }
 	os.Exit(m.Run())
 }
 

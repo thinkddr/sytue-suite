@@ -144,6 +144,49 @@ func TestEnElMovilElAsistenteNoEnsanchaElDialogo(t *testing.T) {
 	}
 }
 
+// TestLaBotoneraDelAsistenteSeVe: «Continuar» y «Crear regla» están dentro del diálogo,
+// en escritorio y en el teléfono, en los tres pasos. El pie (`anchoLibre`) no declara
+// ancho para no ensanchar el diálogo, y el diálogo, que pega el pie a la derecha con su
+// ancho mínimo, lo ponía en el canto derecho con ancho 0: la botonera entera se pintaba
+// fuera y solo asomaba la «V» de «Volver a las reglas». No había forma de avanzar.
+//
+// Visto en ROJO a mano el 2026-12-22 con el pie de antes: «Continuar» empezaba en x=1132
+// a 1280 (el diálogo acaba en 1000) y en x=493 a 360; y con el pie a todo el ancho pero
+// sin partir, a 360 los pasos 2 y 3 sacaban «Continuar» y «Crear regla» 18 y 26 px.
+func TestLaBotoneraDelAsistenteSeVe(t *testing.T) {
+	tr := traductor(t)
+	for _, tam := range []fyne.Size{fyne.NewSize(1280, 800), fyne.NewSize(360, 740)} {
+		b, _, _ := buzonConVentana(t, servicioConTodas(), tam)
+		g := b.verReglas(nil)
+		g.empezar(BorradorRegla{De: "newsletter@", MoverA: "ar"})
+		d := fyne.CurrentApp().Driver()
+		for paso, rotulo := range []string{tr.T("ui.wizard.next", nil), tr.T("ui.wizard.next", nil), tr.T("rules.create", nil)} {
+			g.irA(paso)
+			x0 := d.AbsolutePositionForObject(g.d).X
+			x1 := x0 + g.d.Size().Width
+			var hallado *ui.Boton
+			var buscar func(fyne.CanvasObject)
+			buscar = func(o fyne.CanvasObject) {
+				if bt, ok := o.(*ui.Boton); ok && bt.Texto == rotulo {
+					hallado = bt
+				}
+				for _, h := range hijos(o) {
+					buscar(h)
+				}
+			}
+			buscar(g.d.Pie)
+			if hallado == nil {
+				t.Fatalf("a %v, paso %d: no hay «%s» en el pie", tam.Width, paso+1, rotulo)
+			}
+			x := d.AbsolutePositionForObject(hallado).X
+			if x < x0 || x+hallado.Size().Width > x1+0.5 {
+				t.Errorf("a %v, paso %d: «%s» va de %.1f a %.1f y el diálogo de %.1f a %.1f",
+					tam.Width, paso+1, rotulo, x, x+hallado.Size().Width, x0, x1)
+			}
+		}
+	}
+}
+
 // TestLaCapturaDeReglasSeGuarda (SYTUE_CAPTURAS): la lista y los tres pasos, en
 // escritorio, y la lista y el primer paso en el móvil.
 func TestLaCapturaDeReglasSeGuarda(t *testing.T) {

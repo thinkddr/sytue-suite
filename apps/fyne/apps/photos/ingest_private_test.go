@@ -63,7 +63,7 @@ func TestPrivatePhotoUploadUsesDeviceWithoutDriveOrLegacyHTTP(t *testing.T) {
 	if err := os.WriteFile(path, data.raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := application.subirUna(t.Context(), nil, path); err != nil {
+	if _, err := application.subirUna(t.Context(), nil, path); err != nil {
 		t.Fatal(err)
 	}
 	if data.calls != 1 || len(service.vistas()) != 0 {
@@ -118,12 +118,12 @@ func TestAnadirYSoltarAdmitenVideosSoloConImportarVideo(t *testing.T) {
 
 	conVideos := montar()
 	var importados []string
-	conVideos.ImportarVideo = func(ctx context.Context, ruta string) error {
+	conVideos.ImportarVideo = func(ctx context.Context, ruta string) (string, error) {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
 		importados = append(importados, filepath.Base(ruta))
-		return nil
+		return "", nil
 	}
 	uris := []fyne.URI{fynestorage.NewFileURI(foto), fynestorage.NewFileURI(video), fynestorage.NewFileURI(texto), fynestorage.NewFileURI(webm)}
 	conVideos.soltado(fyne.Position{}, uris)

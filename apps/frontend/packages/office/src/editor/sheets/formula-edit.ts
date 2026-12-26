@@ -17,8 +17,15 @@
  *
  * Self-test: packages/office/test/formula-edit.test.ts (bun test).
  */
-import { numToCol, parseBracketSpec, parseCellWord, parseRefEnd } from '@sytue/formula/motor';
-import type { CellRef, RefEnd, TableArea } from '@sytue/formula/motor';
+import {
+  ERROR_RE,
+  PALABRA_RE,
+  numToCol,
+  parseBracketSpec,
+  parseCellWord,
+  parseRefEnd,
+} from '@sytue/formula/ligero';
+import type { CellRef, RefEnd, TableArea } from '@sytue/formula/ligero';
 import { parseRangeRef } from './format';
 import type { RangeRect } from './format';
 
@@ -35,7 +42,8 @@ type TokType =
   | 'sep'
   | 'colon'
   | 'bang'
-  | 'percent';
+  | 'percent'
+  | 'err';
 
 /** Token de la fórmula con su posición absoluta en el texto (incluido el «=»). */
 export interface FxTok {
@@ -47,16 +55,15 @@ export interface FxTok {
   end: number;
 }
 
-const WORD_START = /[A-Za-z_$]/;
-const WORD_REST = /[A-Za-z0-9_$.]/;
 const DIGIT = /[0-9]/;
 
 /**
  * Tokeniza el texto (con o sin «=» inicial) con offsets absolutos. Nunca lanza:
  * un carácter inesperado o una cadena/comilla sin cerrar se toleran (el texto
- * está a medio teclear). Espejo de `lex()` del parser salvo por eso.
+ * está a medio teclear). Espejo de `lex()` del parser salvo por eso. Con `comaDecimal`, la
+ * coma entre cifras es la de un decimal («1,5»), que es como se teclea en media Europa.
  */
-export function tokenizeFx(src: string): FxTok[] {
+export function tokenizeFx(src: string, comaDecimal = false): FxTok[] {
   const toks: FxTok[] = [];
   const n = src.length;
   let i = 0;
@@ -71,7 +78,11 @@ export function tokenizeFx(src: string): FxTok[] {
     }
     if (DIGIT.test(c) || (c === '.' && DIGIT.test(src[i + 1] ?? ''))) {
       let j = i + 1;
-      while (j < n && /[0-9.]/.test(src[j]!)) j++;
+      while (
+        j < n &&
+        (/[0-9.]/.test(src[j]!) || (comaDecimal && src[j] === ',' && DIGIT.test(src[j + 1] ?? '')))
+      )
+        j++;
       if (src[j] === 'e' || src[j] === 'E') {
         j++;
         if (src[j] === '+' || src[j] === '-') j++;
@@ -156,11 +167,20 @@ export function tokenizeFx(src: string): FxTok[] {
       i++;
       continue;
     }
-    if (WORD_START.test(c)) {
-      let j = i + 1;
-      while (j < n && WORD_REST.test(src[j]!)) j++;
-      push('word', i, j);
-      i = j;
+    // Los errores escritos («#REF!», «#N/A») son una pieza: dentro no hay hojas ni celdas. Lo
+    // que Excel deja pegado a un «#REF!» (`#REF!A1`) tampoco es una referencia ya.
+    ERROR_RE.lastIndex = i;
+    const error = ERROR_RE.exec(src)?.[0];
+    PALABRA_RE.lastIndex = i + (error?.length ?? 0);
+    const palabra = PALABRA_RE.exec(src)?.[0] ?? '';
+    if (error) {
+      push('err', i, i + error.length + (/REF!$/i.test(error) ? palabra.length : 0));
+      i = toks[toks.length - 1]!.end;
+      continue;
+    }
+    if (palabra) {
+      push('word', i, i + palabra.length);
+      i += palabra.length;
       continue;
     }
     i++; // carácter desconocido: se ignora (fórmula a medio escribir)
@@ -258,9 +278,9 @@ export interface ArgHint {
  * cuentan profundidad pero no dan hint; se devuelve la función nombrada más
  * interna que rodea al cursor, o null si ninguna.
  */
-export function argHintAt(text: string, caret: number): ArgHint | null {
+export function argHintAt(text: string, caret: number, comaDecimal = false): ArgHint | null {
   if (!text.startsWith('=')) return null;
-  const toks = tokenizeFx(text);
+  const toks = tokenizeFx(text, comaDecimal);
   const stack: { name: string; argIndex: number; open: number }[] = [];
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]!;
@@ -398,6 +418,7 @@ export interface FormulaRef {
 export type StructuredResolver = (spec: {
   table: string;
   column: string | undefined;
+  columnTo?: string;
   area: TableArea;
   thisRow: boolean;
 }) => { sheet: string; rect: RangeRect } | null;
@@ -413,7 +434,7 @@ type RawRef = {
 };
 
 /** Caracteres válidos en un nombre de tabla (mismo criterio que el lexer de palabras). */
-const TABLE_NAME_CH = /[A-Za-z0-9_$.]/;
+const TABLE_NAME_CH = /[\p{L}\p{M}\p{Nd}_$.]/u;
 
 /**
  * ¿Es de otro libro la hoja de una referencia? `extractRefs` la da con su libro delante
@@ -454,6 +475,11 @@ export function extractRefs(text: string, resolveStructured?: StructuredResolver
     const kind = endpointKind(t);
     if (kind === null) continue; // no es un extremo de referencia
     if (insideBrackets(t.start)) continue; // nombre de columna de `Tabla[…]`, no una ref A1
+    if (toks[k - 1]?.t === 'colon' && toks[k - 2]?.t === 'err') continue; // `#REF!A1:B2`
+    if (kind === 'col' && toks[k + 1]?.t === 'colon' && toks[k + 3]?.t === 'bang') {
+      k += 2; // `Ene:Dic!B5`: un tramo de hojas, no las columnas ENE a DIC
+      continue;
+    }
     if (toks[k + 1]?.t === 'lparen') continue; // nombre de función (p. ej. LOG10()
     if (toks[k + 1]?.t === 'bang') continue; // es un nombre de hoja, no una ref
 
@@ -465,6 +491,11 @@ export function extractRefs(text: string, resolveStructured?: StructuredResolver
     if (prev?.t === 'bang' && (prev2?.t === 'word' || prev2?.t === 'qsheet')) {
       start = prev2.start;
       sheet = sheetNameOf(prev2);
+      const desde = toks[k - 4];
+      if (prev2.t === 'word' && toks[k - 3]?.t === 'colon' && desde?.t === 'word') {
+        start = desde.start;
+        sheet = `${desde.v}:${sheet}`;
+      }
       // «[Libro.xlsx]Ventas!B4» (o «[1]Ventas!B4», como lo guarda un .xlsx) es la hoja
       // «Ventas» de OTRO libro: su hoja es «[Libro.xlsx]Ventas», la misma que da la forma
       // entrecomillada '[Libro.xlsx]Ventas'!B4, y no la «Ventas» de este. Tomarla por la
@@ -578,12 +609,9 @@ function collectStructuredRefs(
     // Nombre de tabla justo antes del «[» (vacío = implícita).
     let ns = open;
     while (ns > 0 && TABLE_NAME_CH.test(text[ns - 1]!)) ns--;
-    const spec = parseBracketSpec(text.slice(open + 1, close));
     const hit = resolveStructured({
       table: text.slice(ns, open),
-      column: spec.column,
-      area: spec.area,
-      thisRow: spec.thisRow,
+      ...parseBracketSpec(text.slice(open + 1, close)),
     });
     if (hit) {
       const key = `${hit.sheet}!${hit.rect.c1},${hit.rect.r1},${hit.rect.c2},${hit.rect.r2}`;

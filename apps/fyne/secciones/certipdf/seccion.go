@@ -22,6 +22,8 @@
 package certipdf
 
 import (
+	"log/slog"
+
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -56,6 +58,14 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if err != nil {
 		return nil, err
 	}
+	// La paleta de la suite es la de la barra, que con otra sección al frente es de esa.
+	var paletaDeLaBarra func() *ui.PaletaDeLaSuite
+	storage.paleta = func() *ui.PaletaDeLaSuite {
+		if paletaDeLaBarra == nil || !c.Activa() {
+			return nil
+		}
+		return paletaDeLaBarra()
+	}
 	// Un PDF pulsado en Drive llega como `sytue-pdf:/pdf?path=…&volver=…`: CertiPDF
 	// abre por RUTA y no por identificador, que es lo que acepta su página en la
 	// web. Sin repositorio montado el fallo es explícito, como el de Photos.
@@ -73,9 +83,26 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	return &conjunto.Montada{
 		Objeto: storage.Objeto(),
 		// CertiPDF sirve sin sesión (abre PDF del equipo) y lo dice su portada.
-		Barra: func(b *ui.BarraSuite) { b.ConSinSesionPropia() },
+		Barra:        func(b *ui.BarraSuite) { b.ConSinSesionPropia(); paletaDeLaBarra = b.Paleta },
+		AlActivar:    storage.usarPaleta,
+		AlDesactivar: storage.soltarPaleta,
 		// Con interfaz: lanzada por iOS solo para el widget no se pide nada.
 		Arrancar: storage.Start,
+		// Con respuestas del formulario sin guardar se pregunta, con la sección a la vista,
+		// y al descartarlas se cierra.
+		AntesDeCerrar: func() bool {
+			vista := storage.vista.Load()
+			if vista == nil || !vista.pantalla.HayRespuestas() {
+				return true
+			}
+			if !c.Activa() {
+				if err := c.Abrir(c.Producto, ""); err != nil {
+					slog.Info("certipdf: no se ha podido pasar al frente", "error", err)
+				}
+			}
+			vista.pantalla.PreguntarSiHayRespuestas(c.Cerrar)
+			return false
+		},
 		// La voz del sistema no se calla sola al cerrar: sigue en su propio proceso.
 		Cerrar: storage.Close,
 	}, nil

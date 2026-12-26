@@ -499,6 +499,43 @@ func (a *Almacen) Duplicar(ctx context.Context, m *catalogo.Modelo, id string) (
 	return r, err
 }
 
+// Rectificar crea el borrador que rectifica una factura emitida, con sus líneas en
+// negativo, como `store.Rectificar` del servidor.
+func (a *Almacen) Rectificar(ctx context.Context, id, fecha string) (api.ERPRegistro, error) {
+	var r api.ERPRegistro
+	err := a.tx(ctx, func(tx *sql.Tx) error {
+		orig, err := obtener(ctx, tx, "factura_venta", id)
+		if err != nil {
+			return err
+		}
+		data, err := dominio.DatosRectificativa(orig.Estado, orig.Data, orig.ID, fecha)
+		if err != nil {
+			return err
+		}
+		if r, err = a.insertarValidado(ctx, tx, a.modelo("factura_venta"), data); err != nil {
+			return err
+		}
+		lineas, err := a.listarTx(ctx, tx, "linea_factura", false, "")
+		if err != nil {
+			return err
+		}
+		for _, l := range slices.Backward(lineas) {
+			if l.Data["factura"] != orig.ID {
+				continue
+			}
+			negada, err := dominio.LineaRectificativa(l.Data, r.ID)
+			if err != nil {
+				return err
+			}
+			if _, err := a.insertarValidado(ctx, tx, a.modelo("linea_factura"), negada); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return r, err
+}
+
 // Convertir lleva el presupuesto aceptado a pedido y el pedido confirmado o entregado
 // a factura, con sus líneas, como `store.ConvertirVenta`. Si ya se convirtió, devuelve
 // lo que salió entonces.
@@ -668,6 +705,27 @@ func coincide(r api.ERPRegistro, q string) bool {
 	return q == "" || strings.Contains(plegar(r.Etiqueta), q) || strings.Contains(plegar(r.Ref), q)
 }
 
+// acotaPorCampo es el `campo`/`valor` de la lista, con la misma igualdad que el servidor
+// (`data @> {campo: valor}`): el valor se lleva al tipo con el que se guarda el campo.
+// Sin campo, todo entra.
+func acotaPorCampo(m *catalogo.Modelo, f api.ERPFiltro) (func(api.ERPRegistro) bool, error) {
+	if f.Campo == "" {
+		return func(api.ERPRegistro) bool { return true }, nil
+	}
+	i := slices.IndexFunc(m.Campos, func(c catalogo.Campo) bool { return c.Clave == f.Campo })
+	if i < 0 {
+		return nil, fmt.Errorf("%w: campo desconocido %q", ErrDatos, f.Campo)
+	}
+	valor, ok := dominio.ValorDeFiltro(m.Campos[i], f.Valor)
+	if !ok {
+		return nil, fmt.Errorf("%w: valor no válido para %q", ErrDatos, f.Campo)
+	}
+	return func(r api.ERPRegistro) bool {
+		guardado, hay := r.Data[f.Campo]
+		return hay && mismo(guardado, valor)
+	}, nil
+}
+
 // Listar devuelve una página con los filtros de la pantalla. La paginación es por
 // desplazamiento: el cursor es opaco por fuera, como en el servidor.
 //
@@ -678,9 +736,13 @@ func (a *Almacen) Listar(ctx context.Context, m *catalogo.Modelo, f api.ERPFiltr
 	if err != nil {
 		return api.ERPPagina{}, err
 	}
+	enCampo, err := acotaPorCampo(m, f)
+	if err != nil {
+		return api.ERPPagina{}, err
+	}
 	filas := todas[:0]
 	for _, r := range todas {
-		if coincide(r, f.Q) {
+		if coincide(r, f.Q) && enCampo(r) {
 			filas = append(filas, r)
 		}
 	}
@@ -817,8 +879,10 @@ func (a *Almacen) Buscar(ctx context.Context, q string, limite int) ([]api.ERPRe
 	return out, filas.Err()
 }
 
-// Estadisticas cuenta por estado y suma el primer importe de la lista.
-func (a *Almacen) Estadisticas(ctx context.Context, m *catalogo.Modelo) (api.ERPEstadisticas, error) {
+// Estadisticas cuenta por estado y suma el primer importe de la lista, con la búsqueda, el
+// estado y el campo de `f`: los mismos números que `EstadisticasDe` del servidor. Total y
+// PorEstado no miran el estado pedido (son los de las píldoras); Filtrados y la suma, sí.
+func (a *Almacen) Estadisticas(ctx context.Context, m *catalogo.Modelo, f api.ERPFiltro) (api.ERPEstadisticas, error) {
 	st := api.ERPEstadisticas{PorEstado: map[string]int{}}
 	campo := ""
 	for _, col := range m.Lista {
@@ -828,13 +892,24 @@ func (a *Almacen) Estadisticas(ctx context.Context, m *catalogo.Modelo) (api.ERP
 			}
 		}
 	}
+	enCampo, err := acotaPorCampo(m, f)
+	if err != nil {
+		return st, err
+	}
 	regs, err := a.listarTx(ctx, a.db, m.Clave, false, "")
 	if err != nil {
 		return st, err
 	}
 	for _, r := range regs {
+		if !coincide(r, f.Q) || !enCampo(r) {
+			continue
+		}
 		st.Total++
 		st.PorEstado[r.Estado]++
+		if f.Estado != "" && r.Estado != f.Estado {
+			continue
+		}
+		st.Filtrados++
 		if campo != "" {
 			st.SumaDinero += entero(r.Data[campo])
 		}

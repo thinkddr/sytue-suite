@@ -28,26 +28,43 @@ public final class Avisos extends Service {
     private static final String CANAL = "sytue-segundo-plano";
     private static final int ID = 0x5347;
 
+    // Parar un servicio pedido con startForegroundService antes de que llame a
+    // startForeground tumba la app («did not then call startForeground»): entrar y salir
+    // de la sesión seguidos lo hacían. Un parar a destiempo se deja para onStartCommand.
+    private static final Object VIDA = new Object();
+    private static boolean pedido;
+    private static boolean pararAlEmpezar;
+
     /**
      * Lo arranca Go al entrar en la sesión, con los textos ya traducidos. Desde Android 12
      * solo se puede con la app delante; si no, el sistema lo rechaza y se devuelve false.
      */
     public static boolean empezar(Context ctx, String titulo, String texto) {
         Intent i = new Intent(ctx, Avisos.class).putExtra("titulo", titulo).putExtra("texto", texto);
-        try {
-            if (Build.VERSION.SDK_INT >= 26) {
-                ctx.startForegroundService(i);
-            } else {
-                ctx.startService(i);
+        synchronized (VIDA) {
+            try {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    ctx.startForegroundService(i);
+                } else {
+                    ctx.startService(i);
+                }
+            } catch (RuntimeException e) { // ForegroundServiceStartNotAllowedException, SecurityException
+                return false;
             }
+            pedido = true;
+            pararAlEmpezar = false;
             return true;
-        } catch (RuntimeException e) { // ForegroundServiceStartNotAllowedException, SecurityException
-            return false;
         }
     }
 
     /** Lo para Go al salir de la sesión: sin nadie dentro no hay de qué avisar. */
     public static void parar(Context ctx) {
+        synchronized (VIDA) {
+            if (pedido) { // aún sin startForeground: lo para onStartCommand
+                pararAlEmpezar = true;
+                return;
+            }
+        }
         ctx.stopService(new Intent(ctx, Avisos.class));
     }
 
@@ -74,6 +91,15 @@ public final class Avisos extends Service {
             startForeground(ID, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
             startForeground(ID, b.build());
+        }
+        boolean parar;
+        synchronized (VIDA) {
+            pedido = false;
+            parar = pararAlEmpezar;
+            pararAlEmpezar = false;
+        }
+        if (parar) {
+            stopSelf();
         }
         // NOT_STICKY: si Android mata el proceso, rearrancar el servicio sin la actividad
         // no rearranca Go, y quedaría la notificación fija sin nadie escuchando.

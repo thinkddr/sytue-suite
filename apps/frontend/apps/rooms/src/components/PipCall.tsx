@@ -30,6 +30,7 @@ import { roomsMatrix } from '../client/matrix/client.js';
 import { MatrixRoomsGate } from './MatrixRoomsGate.js';
 import { roomsT } from '../i18n/index.js';
 import { VideoRoom } from './VideoRoom.js';
+import { duenaDeLocal } from '../lib/local.js';
 import type { LiveKitConnection } from '../lib/meet.js';
 
 export interface PipCallProps {
@@ -134,6 +135,8 @@ export function PipCall({
 
 /** Docs opens a standalone call: establish this actor's verified device before joining. */
 export function EncryptedPipCall(props: PipCallProps & { actor: string }): JSX.Element {
+  // Los ajustes del micrófono de este navegador son de quien ha entrado.
+  useState(() => duenaDeLocal(props.actor));
   return (
     <MatrixRoomsGate actor={props.actor} locale={props.locale}>
       <PipCall {...props} />

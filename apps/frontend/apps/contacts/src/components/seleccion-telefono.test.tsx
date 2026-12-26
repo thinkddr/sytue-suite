@@ -19,7 +19,7 @@ import { I18nProvider } from '@sytue/i18n/preact';
 import { ToastProvider } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import type { Contact } from '../client/contactsApi.js';
-import { ContactsApp, CONTACT_LIST_ID } from './ContactsApp.js';
+import { ContactsApp, CONTACT_LIST_ID, CONTACT_SEARCH_ID } from './ContactsApp.js';
 
 const ORIGEN = 'https://sytue.test/contacts';
 if (typeof document === 'undefined') GlobalRegistrator.register({ url: ORIGEN });
@@ -151,13 +151,27 @@ test('en el teléfono no hay casilla en cada fila hasta entrar en el modo de sel
   expect(io?.closest('.max-md\\:hidden')).not.toBeNull();
 });
 
-test('el «…» trae «Seleccionar», los duplicados y lo de importar y exportar', async () => {
+test('en el teléfono el «…» va en la fila del buscador, no en una franja para él', async () => {
+  const host = await montar();
+  const fila = host.querySelector(`#${CONTACT_SEARCH_ID}`)!.closest('.max-md\\:grid');
+  expect(fila).not.toBeNull();
+  const mas = fila!.querySelector('button[aria-label="Más acciones"]');
+  expect(mas?.closest('.max-md\\:col-start-2.max-md\\:row-start-1')).not.toBeNull();
+  // El título sigue siendo el h1, solo para el lector de pantalla.
+  expect(fila!.querySelector('h1')?.parentElement?.className).toContain('max-md:sr-only');
+});
+
+test('el «…» trae «Seleccionar», los duplicados, los filtros y lo de importar y exportar', async () => {
   const host = await montar();
   const menu = await menuDelTelefono(host);
   expect([...menu.keys()]).toEqual([
     'Seleccionar',
     'Revisar duplicados (1)',
     'Ordenar por apellido',
+    'Agrupar por organización',
+    'Sin correo',
+    'Sin teléfono',
+    'Sin etiquetas',
     'Importar vCard (.vcf)',
     'Importar CSV (Google/Outlook)',
     'Exportar vCard (.vcf)',
@@ -244,4 +258,27 @@ test('en el teléfono las acciones de la libreta van en el «…», en su grupo'
   expect(menu.has('Eliminar libreta')).toBe(false);
   const grupo = menu.get('Cambiar el nombre')!.closest('[role="group"]');
   expect(grupo?.getAttribute('aria-label')).toBe('Acciones de la libreta');
+});
+
+/** La forma del avatar de la fila (las iniciales o la foto, que llevan la clase). */
+const formaAvatar = (host: HTMLElement): string =>
+  host.querySelector<HTMLElement>(
+    '[data-fila="1"] [data-abrir] [data-iniciales], [data-fila="1"] [data-abrir] img',
+  )?.className ?? '';
+
+test('el avatar es squircle en el teléfono fuera del modo de selección y, si no, solo en Marco', async () => {
+  // Paridad con Fyne (`contactos/fila.go`: `OcultarCasilla || tema.EsMarco()`): sin la
+  // casilla, el avatar ocupa su sitio en squircle en las dos formas; con ella, o en el
+  // escritorio, Carril conserva el círculo.
+  const host = await montar();
+  const fuera = formaAvatar(host);
+  expect(fuera).toContain('max-md:rounded-[26%]');
+  expect(fuera).toContain('marco:rounded-[26%]');
+  expect(fuera.split(/\s+/)).toContain('rounded-full');
+  (await menuDelTelefono(host)).get('Seleccionar')!.click();
+  await hasta(() => !ocultasEnTelefono(host));
+  const dentro = formaAvatar(host);
+  expect(dentro).not.toContain('max-md:rounded-[26%]');
+  expect(dentro).toContain('marco:rounded-[26%]');
+  expect(dentro.split(/\s+/)).toContain('rounded-full');
 });

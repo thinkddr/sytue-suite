@@ -131,6 +131,10 @@ spec:
             # de cada uno va por su cuenta.
             - name: DOCS_URL
               value: {{ .Values.config.docsUrl | default (printf "http://%s-docs" .Release.Name) | quote }}
+            # Antes de borrar algo de la bóveda del correo se pregunta a Mail si lo alcanza
+            # una retención legal, con el secreto interno del Hub. Si no contesta, no se borra.
+            - name: MAIL_INTERNAL_URL
+              value: {{ .Values.config.mailInternalUrl | default (printf "http://%s-mail" .Release.Name) | quote }}
             # Sytue Bases: «exportar una vista a una carpeta» lee por su conector de solo lectura.
             - name: BASES_URL
               value: {{ .Values.config.basesUrl | default (printf "http://%s-bases" .Release.Name) | quote }}

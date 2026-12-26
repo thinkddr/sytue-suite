@@ -4,6 +4,7 @@
 package diapos
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 )
 
 func referencia(t *testing.T) *Modelo {
@@ -161,6 +163,10 @@ func TestLaPAbreYCierraLaVentanaDelModerador(t *testing.T) {
 	if wm, _ := ventana(); wm != nil || p.Moderador {
 		t.Fatal("sin pedirlo no hay moderador")
 	}
+	encendida := fmt.Sprintf("presentar-%p", p)
+	if !ventanas.LaPide(encendida) {
+		t.Error("presentando, la pantalla se puede apagar")
+	}
 	p.Runa('p')
 	wm, mod := ventana()
 	if wm == nil || !p.Moderador {
@@ -182,6 +188,9 @@ func TestLaPAbreYCierraLaVentanaDelModerador(t *testing.T) {
 		t.Fatal("P la vuelve a abrir")
 	}
 	p.AlSalir()
+	if ventanas.LaPide(encendida) {
+		t.Error("al salir de presentar la pantalla sigue sin poder apagarse")
+	}
 	if wm, _ = ventana(); wm != nil {
 		t.Error("salir de la presentación cierra también el moderador")
 	}

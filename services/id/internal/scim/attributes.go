@@ -5,6 +5,7 @@ package scim
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
@@ -117,7 +118,7 @@ func applySCIMPatchOp(u *domain.User, path string, value any) {
 	}
 	switch normalizeSCIMPath(path) {
 	case "active":
-		if b, ok := value.(bool); ok {
+		if b, ok := patchBool(value); ok {
 			u.Status = activeToStatus(b)
 		}
 	case "username":
@@ -171,6 +172,18 @@ func joinSCIMPath(prefix, attr string) string {
 func patchString(v any) string {
 	s, _ := v.(string)
 	return strings.TrimSpace(s)
+}
+
+// patchBool es el booleano de una operación PATCH. Entra ID lo manda como texto («False»)
+// salvo que su conexión lleve aadOptscim062020, y tomarlo por un valor desconocido dejaba
+// sin aplicar, en silencio, la desactivación de una persona.
+func patchBool(v any) (valor, ok bool) {
+	if s, esTexto := v.(string); esTexto {
+		b, err := strconv.ParseBool(strings.ToLower(strings.TrimSpace(s)))
+		return b, err == nil
+	}
+	valor, ok = v.(bool)
+	return valor, ok
 }
 
 // decodeAddresses reinterpreta el valor genérico de una operación PATCH como la lista de

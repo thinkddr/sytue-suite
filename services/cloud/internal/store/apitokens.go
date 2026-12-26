@@ -88,18 +88,19 @@ func (s *Store) ListAPITokens(ctx context.Context) ([]domain.APIToken, error) {
 }
 
 // DeleteAPIToken revoca (borra) un token del tenant. ErrNotFound si no existe.
-func (s *Store) DeleteAPIToken(ctx context.Context, id uuid.UUID) error {
+func (s *Store) DeleteAPIToken(ctx context.Context, id uuid.UUID) (name string, err error) {
 	t := tenancy.MustFrom(ctx)
-	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `DELETE FROM api_tokens WHERE tenant=$1 AND id=$2`, t.Slug, id)
+	err = s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `DELETE FROM api_tokens WHERE tenant=$1 AND id=$2 RETURNING name`, t.Slug, id).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
 		if err != nil {
 			return fmtErr("revocar token", err)
 		}
-		if tag.RowsAffected() == 0 {
-			return domain.ErrNotFound
-		}
 		return nil
 	})
+	return name, err
 }
 
 // ResolvedToken es el tenant/scope resueltos a partir del hash de un token de API

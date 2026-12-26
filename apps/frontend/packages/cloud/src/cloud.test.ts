@@ -31,7 +31,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
   });
 
 const cliente = (language = 'es') =>
-  createClient({ restUrl: 'https://api.ejemplo.test', restToken: 'tok', language });
+  createClient({ restUrl: 'https://api.ejemplo.test', restToken: 'a.b.c', language });
 
 // --- Cero configuración -----------------------------------------------------
 
@@ -130,7 +130,7 @@ test('all() con filtros construye la consulta sin que nadie escriba «eq.»', as
     expect(url.searchParams.get('publicado')).toBe('eq.true');
     expect(url.searchParams.get('order')).toBe('created_at.desc');
     expect(url.searchParams.get('limit')).toBe('5');
-    expect(s.calls[0]!.headers.get('authorization')).toBe('Bearer tok');
+    expect(s.calls[0]!.headers.get('authorization')).toBe('Bearer a.b.c');
   } finally {
     s.restore();
   }
@@ -283,6 +283,82 @@ test('count() lee el total de la cabecera y no se trae las filas', async () => {
   try {
     expect(await cliente().table('posts').count()).toBe(42);
     expect(s.calls[0]!.headers.get('prefer')).toContain('count=exact');
+  } finally {
+    s.restore();
+  }
+});
+
+// --- La clave se queda en casa ----------------------------------------------
+
+test('con la clave del proyecto se firma un token; la clave no viaja', async () => {
+  // Es lo que inyecta la plataforma. Mandada tal cual, la API de datos rechazaba TODO.
+  const clave = 'clave-inventada-de-mas-de-treinta-y-dos-bytes';
+  const s = stubFetch(() => json([]));
+  try {
+    const c = createClient({ restUrl: 'https://api.ejemplo.test', restToken: clave });
+    await c.table('posts').all();
+    const [cabecera, datos, firma] = s.calls[0]!.headers.get('authorization')!
+      .replace('Bearer ', '')
+      .split('.') as [string, string, string];
+    const leer = (x: string) => JSON.parse(Buffer.from(x, 'base64url').toString());
+    expect(leer(cabecera)).toEqual({ alg: 'HS256', typ: 'JWT' });
+    expect(leer(datos).role).toBe('service_role');
+    const falta = leer(datos).exp - Date.now() / 1000;
+    expect(falta).toBeGreaterThan(60);
+    expect(falta).toBeLessThan(3600);
+    const buena = new Bun.CryptoHasher('sha256', clave).update(`${cabecera}.${datos}`);
+    expect(firma).toBe(buena.digest('base64url'));
+    expect([...s.calls[0]!.headers.values()].join()).not.toContain(clave);
+  } finally {
+    s.restore();
+  }
+});
+
+// --- Columnas con cualquier nombre ------------------------------------------
+
+test('una columna que se llama como una orden de la API se filtra igual', async () => {
+  // `?limit=eq.2` no es un filtro: traía la tabla entera, y con DELETE la vaciaba.
+  const s = stubFetch(() => json([]));
+  try {
+    await cliente().table('t', { key: 'limit' }).remove(2);
+    await cliente().table('t', { key: 'order' }).update(2, { a: 1 });
+    await cliente().table('t').where({ select: null, 'a.b': 'di "hola"' }).all();
+    const y = s.calls.map((c) => new URL(c.url).searchParams.getAll('and'));
+    expect(y).toEqual([
+      ['("limit".eq."2")'],
+      ['("order".eq."2")'],
+      ['("select".is.null)', '("a.b".eq."di \\"hola\\"")'],
+    ]);
+    expect(new URL(s.calls[0]!.url).searchParams.has('limit')).toBe(false);
+  } finally {
+    s.restore();
+  }
+});
+
+test('buscar «50%» busca eso, no un comodín', async () => {
+  const s = stubFetch(() => json([]));
+  try {
+    await cliente().table('t').search('titulo', '50%_').all();
+    expect(new URL(s.calls[0]!.url).searchParams.get('titulo')).toBe('ilike.*50\\%\\_*');
+  } finally {
+    s.restore();
+  }
+});
+
+test('contar no exige que la tabla tenga una columna «id»', async () => {
+  const s = stubFetch(() => json([], 200, { 'content-range': '0-0/3' }));
+  try {
+    expect(await cliente().table('t').count()).toBe(3);
+    expect(new URL(s.calls[0]!.url).searchParams.has('select')).toBe(false);
+  } finally {
+    s.restore();
+  }
+});
+
+test('un update sin cambios devuelve la fila, no «no existe»', async () => {
+  const s = stubFetch((r) => json(r.method === 'GET' ? [{ id: 1 }] : []));
+  try {
+    expect(await cliente().table('t').update(1, {})).toEqual({ id: 1 });
   } finally {
     s.restore();
   }

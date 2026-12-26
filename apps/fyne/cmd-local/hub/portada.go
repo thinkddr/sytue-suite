@@ -223,7 +223,7 @@ func (p *Portada) pintar() {
 // fila es una entrada de la lista, con la marca de su app.
 func (p *Portada) fila(e indice.Elemento) *hub.FilaReciente {
 	resumen := e.Detalle
-	f := hub.NuevaFilaReciente(cmpOr(e.Titulo, "—"), resumen, func() { p.Abrir(e) })
+	f := hub.NuevaFilaReciente(tituloO(e.Titulo), resumen, func() { p.Abrir(e) })
 	if m, ok := iconos.ProductoDe(e.Producto); ok {
 		f.Marca, f.Origen, f.Conocido = m, m.NombreCorto(), true
 	} else {
@@ -239,9 +239,9 @@ func (p *Portada) fila(e indice.Elemento) *hub.FilaReciente {
 	return f
 }
 
-func cmpOr(a, b string) string {
+func tituloO(a string) string {
 	if strings.TrimSpace(a) == "" {
-		return b
+		return "—"
 	}
 	return a
 }

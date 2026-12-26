@@ -92,11 +92,22 @@ public final class Pantalla {
             }
         }, manejador);
         lector = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
+        // Bajo el cerrojo de la clase y solo si este lector sigue siendo EL lector, como en
+        // Camara: dejar de compartir (cerrar) cerraba el lector con un fotograma ya
+        // adquirido en este hilo, esperando a copiar(), y «Image is already closed» en
+        // getPlanes() tumbaba la app entera.
         lector.setOnImageAvailableListener(r -> {
-            Image img = r.acquireLatestImage();
-            if (img != null) {
-                copiar(img);
-                img.close();
+            synchronized (Pantalla.class) {
+                if (r != lector) {
+                    return;
+                }
+                try (Image img = r.acquireLatestImage()) {
+                    if (img != null) {
+                        copiar(img);
+                    }
+                } catch (IllegalStateException e) {
+                    // El lector se cerró entre medias: ese fotograma se pierde y ya.
+                }
             }
         }, manejador);
         pantalla = p.createVirtualDisplay("sytue-pantalla", w, h, dm.densityDpi,

@@ -12,6 +12,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -36,10 +37,11 @@ const (
 //     la anotación es lo que fuerza el rollout de una instancia heredada.
 //
 // Bumpear pgRolesVersion vuelve a pasar la migración por toda la flota (y fuerza un
-// rollout de PostgREST): es la palanca si el SQL de roles cambia.
+// rollout de PostgREST): es la palanca si el SQL de roles cambia. La v2 trae el rol de
+// la aplicación (service_role) y el aviso de cambios de esquema.
 const (
 	pgRolesAnnotation = "sytue.eu/pgroles"
-	pgRolesVersion    = "v1"
+	pgRolesVersion    = "v2"
 )
 
 // pgManagedSelector selecciona los Secret de credenciales de los Sytue Postgres
@@ -151,16 +153,34 @@ func (p *KubeProvisioner) repairPostgresInstance(ctx context.Context, sec *corev
 
 	// 2) Job que crea los roles en la base ya inicializada. upsertJob solo crea si no
 	// existe: eso da el exactamente-una-vez sin marcador en base de datos (un Job es
-	// run-to-completion; su nombre es el candado).
-	if err := p.upsertJob(ctx, ns, p.pgRolesJob(name, ns, sec.Labels)); err != nil {
+	// run-to-completion; su nombre, que lleva la versión, es el candado).
+	//
+	// Hasta que TERMINA no se da por migrada: una instancia cuyo Job falló se quedaba
+	// marcada y con PostgREST entrando con un rol que no existe.
+	job := p.pgRolesJob(name, ns, sec.Labels)
+	if err := p.upsertJob(ctx, ns, job); err != nil {
+		return err
+	}
+	done, err := p.pgRolesJobDone(ctx, ns, job.Name)
+	if err != nil {
 		return err
 	}
 
 	// 3) PostgREST con PGRST_DB_ANON_ROLE=web_anon y, sobre todo, con la anotación del
 	// pod template que fuerza el rollout: sin reiniciar, los pods vivos seguirían con
 	// el DSN del dueño que leyeron al arrancar y no se habría arreglado nada.
+	//
+	// La que nunca se migró publica con el rol DUEÑO, así que se reinicia ya: prefiere
+	// una API que no conecta mientras el Job acaba a una abierta de par en par. Una que
+	// solo cambia de versión espera, y no se corta.
+	if !done && sec.Annotations[pgRolesAnnotation] != "" {
+		return nil
+	}
 	if err := p.upsertDeployment(ctx, ns, p.postgrestDeployment(name, ns, sec.Labels)); err != nil {
 		return err
+	}
+	if !done {
+		return nil
 	}
 
 	// 4) Marcador, al final.
@@ -173,6 +193,32 @@ func (p *KubeProvisioner) repairPostgresInstance(ctx context.Context, sec *corev
 	}
 	log.From(ctx).Info("roles de PostgREST reparados en instancia heredada", "namespace", ns, "instance", name)
 	return nil
+}
+
+// pgRolesJobDone dice si el Job de roles acabó bien. Uno agotado se retira para que el
+// ciclo siguiente lo vuelva a lanzar: su nombre es el candado y, si se quedara, no
+// habría otro intento hasta que caducase.
+func (p *KubeProvisioner) pgRolesJobDone(ctx context.Context, ns, name string) (bool, error) {
+	job, err := p.cs.BatchV1().Jobs(ns).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return false, fmt.Errorf("controller: consultar Job de roles: %w", err)
+	}
+	for _, c := range job.Status.Conditions {
+		if c.Status != corev1.ConditionTrue {
+			continue
+		}
+		if c.Type == batchv1.JobComplete {
+			return true, nil
+		}
+		if c.Type == batchv1.JobFailed {
+			policy := metav1.DeletePropagationBackground
+			if derr := p.cs.BatchV1().Jobs(ns).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &policy}); derr != nil && !apierrors.IsNotFound(derr) {
+				return false, fmt.Errorf("controller: retirar Job de roles agotado: %w", derr)
+			}
+			return false, fmt.Errorf("controller: el Job de roles falló y se reintenta: %s", c.Message)
+		}
+	}
+	return false, nil
 }
 
 // pgRolesJob ejecuta postgrestRolesSQL —el MISMO script que el ConfigMap de init—
@@ -195,7 +241,7 @@ func (p *KubeProvisioner) pgRolesJob(name, namespace string, labels map[string]s
 	ttl := int32(86400) // se recoge solo un día después de terminar
 
 	return &batchv1.Job{
-		Name: name + "-pgroles", Namespace: namespace, Labels: labels,
+		Name: name + "-pgroles-" + pgRolesVersion, Namespace: namespace, Labels: labels,
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            &backoff,
 			TTLSecondsAfterFinished: &ttl,

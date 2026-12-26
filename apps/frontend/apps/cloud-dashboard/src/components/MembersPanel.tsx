@@ -36,10 +36,11 @@ import {
 import type { Locale } from '@sytue/i18n';
 import { formatDate } from '@sytue/i18n';
 import type { Member, MemberInvitation } from '../lib/cloud.js';
+import type { Caras } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { formatEur } from '../lib/format.js';
-import { postBff } from '../lib/bff-client.js';
+import { BffError, motivoDelFallo, postBff } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
 
 /** Los cuatro roles con su nombre y lo que puede hacer cada uno, ya traducidos. */
@@ -61,6 +62,8 @@ const roleTone = {
 
 interface Props {
   members: Member[];
+  /** Quién es cada `sub`, resuelto en el servidor. */
+  caras?: Caras;
   invitations: MemberInvitation[];
   live: boolean;
   error?: { status: number; code: string } | undefined;
@@ -69,6 +72,9 @@ interface Props {
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
 }
+
+/** Los roles que pueden emitir tokens de API: es lo que comprueba el control-plane. */
+const administra = (r: Member['role']) => r === 'owner' || r === 'admin';
 
 export default function MembersPanel(props: Props) {
   return (
@@ -80,6 +86,7 @@ export default function MembersPanel(props: Props) {
 
 function Panel({
   members: initial,
+  caras: iniciales = {},
   invitations: initialInvitations,
   live,
   error,
@@ -96,6 +103,13 @@ function Panel({
   const roleLabel = (r: Member['role']): string => ROLES.find((x) => x.value === r)?.label ?? r;
   const [members, setMembers] = useState<Member[]>(initial);
   const [invitations, setInvitations] = useState<MemberInvitation[]>(initialInvitations);
+  const [caras, setCaras] = useState<Caras>(iniciales);
+  const nombre = (m: Member): string => caras[m.sub]?.name ?? m.sub;
+  /** Pone en la lista a quien ya tenía cuenta: de momento, de esa persona se sabe el correo. */
+  function entra(m: Member, correo: string): void {
+    setMembers((prev) => [...prev.filter((x) => x.sub !== m.sub), m]);
+    setCaras((prev) => ({ [m.sub]: { name: correo, email: correo }, ...prev }));
+  }
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
@@ -106,6 +120,12 @@ function Panel({
 
   const monthly = members.length * seatPriceEur;
   const emailInvalid = emailTouched && !validEmail(email);
+
+  /** Un 409 al quitar o degradar es siempre lo mismo: era la última cuenta con la propiedad. */
+  const porque = (err: unknown): string =>
+    err instanceof BffError && err.status === 409
+      ? t('members.remove.fail.desc')
+      : motivoDelFallo(t, err);
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -127,7 +147,7 @@ function Panel({
         role,
       });
       if (res.member) {
-        setMembers((prev) => [...prev.filter((m) => m.sub !== res.member?.sub), res.member!]);
+        entra(res.member, clean);
         setInvitations((prev) => prev.filter((inv) => inv.email !== clean));
       } else if (res.invitation) {
         setInvitations((prev) => [res.invitation!, ...prev.filter((inv) => inv.email !== clean)]);
@@ -140,11 +160,11 @@ function Panel({
         title: res.member ? t('members.added') : t('members.invited'),
         description: res.member ? t('members.added.desc') : t('members.invited.desc'),
       });
-    } catch {
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('members.add.fail'),
-        description: t('members.add.fail.desc'),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setBusy(false);
@@ -162,17 +182,17 @@ function Panel({
         invitation?: MemberInvitation;
       }>('/api/invitations', { email: inv.email, role: inv.role });
       if (res.member) {
-        setMembers((prev) => [...prev.filter((m) => m.sub !== res.member?.sub), res.member!]);
+        entra(res.member, inv.email);
         setInvitations((prev) => prev.filter((item) => item.id !== inv.id));
       } else if (res.invitation) {
         setInvitations((prev) => [res.invitation!, ...prev.filter((item) => item.id !== inv.id)]);
       }
       toast.notify({ tone: 'success', title: t('members.invitation.resent') });
-    } catch {
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('members.add.fail'),
-        description: t('members.add.fail.desc'),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setBusy(false);
@@ -195,8 +215,12 @@ function Panel({
       });
       setInvitations((prev) => prev.filter((item) => item.id !== inv.id));
       toast.notify({ tone: 'success', title: t('members.invitation.revoked') });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('members.invitation.revoke.fail') });
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title: t('members.invitation.revoke.fail'),
+        description: motivoDelFallo(t, err),
+      });
     } finally {
       setBusy(false);
     }
@@ -220,13 +244,17 @@ function Panel({
       toast.notify({
         tone: 'success',
         title: t('members.role.updated', { role: roleLabel(next) }),
+        // Lo hace el control-plane: solo quien administra puede tener tokens.
+        ...(administra(m.role) && !administra(next)
+          ? { description: t('members.tokensRevoked') }
+          : {}),
       });
-    } catch {
+    } catch (err) {
       setMembers((prev) => prev.map((x) => (x.sub === m.sub ? { ...x, role: m.role } : x)));
       toast.notify({
         tone: 'danger',
         title: t('members.role.updateFail'),
-        description: t('members.remove.fail.desc'),
+        description: porque(err),
       });
     } finally {
       setSavingRole(null);
@@ -236,7 +264,7 @@ function Panel({
   async function remove(m: Member) {
     const ok = await confirmar({
       titulo: t('members.remove.title'),
-      mensaje: t('members.remove.confirm', { sub: m.sub }),
+      mensaje: `${t('members.remove.confirm', { sub: nombre(m) })} ${t('members.tokensRevoked')}`,
       confirmLabel: t('members.remove'),
       tone: 'danger',
     });
@@ -245,12 +273,11 @@ function Panel({
       await postBff<{ ok: boolean; live: boolean }>('/api/members', { sub: m.sub, delete: true });
       setMembers((prev) => prev.filter((x) => x.sub !== m.sub));
       toast.notify({ tone: 'success', title: t('members.removed') });
-    } catch {
-      // El caso típico: es el único propietario y el control-plane lo impide.
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('members.remove.fail'),
-        description: t('members.remove.fail.desc'),
+        description: porque(err),
       });
     }
   }
@@ -300,8 +327,13 @@ function Panel({
                 {members.map((m) => (
                   <li key={m.sub} class="flex flex-wrap items-center gap-3 px-4 py-3">
                     <div class="min-w-[12rem] flex-1">
-                      <p class="text-text truncate font-mono text-sm">{m.sub}</p>
-                      <p class="sytue-meta">
+                      <p class="text-text truncate text-sm font-medium" title={m.sub}>
+                        {nombre(m)}
+                      </p>
+                      <p class="sytue-meta truncate">
+                        {caras[m.sub]?.email && caras[m.sub]?.email !== nombre(m)
+                          ? `${caras[m.sub]?.email} · `
+                          : ''}
                         {t('members.since', { date: formatDate(locale, m.createdAt) })}
                       </p>
                     </div>
@@ -313,7 +345,7 @@ function Panel({
                         class="w-44"
                         value={m.role}
                         disabled={savingRole !== null}
-                        aria-label={t('members.role.change', { sub: m.sub })}
+                        aria-label={t('members.role.change', { sub: nombre(m) })}
                         onChange={(e) =>
                           void changeRole(m, e.currentTarget.value as Member['role'])
                         }

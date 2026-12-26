@@ -13,7 +13,9 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import type { SytueSession } from '../types.js';
+import { SIN_SESION } from '../volver-a-entrar.js';
 import { resolveOidcConfig } from '../config.js';
 import { createBff } from './bff.js';
 import { sealSession } from './cookies.js';
@@ -139,7 +141,9 @@ test('/auth/avatar relaya el 304 sin cuerpo y el 404 de «no tiene foto»', asyn
   expect(sin.out.headers.get('cache-control')).toBe('no-store');
 });
 
-test('/auth/avatar sin sesión es 401 y no llama al IdP', async () => {
+// VISTO EN ROJO (2026-12-14): el 401 salía sin cuerpo: «Expected: "unauthenticated"
+// Received: undefined».
+test('/auth/avatar sin sesión es el 401 de la suite y no llama al IdP', async () => {
   const url = new URL('https://corporate.sytue.eu/drive/auth/avatar');
   const { out, pedidas } = await conIdP(
     () => new Response(null, { status: 200 }),
@@ -151,6 +155,7 @@ test('/auth/avatar sin sesión es 401 y no llama al IdP', async () => {
       }),
   );
   expect(out.status).toBe(401);
+  expect(codigoDeError(await out.json().catch(() => null))).toBe(SIN_SESION);
   expect(pedidas).toHaveLength(0);
 });
 

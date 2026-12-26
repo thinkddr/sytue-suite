@@ -48,6 +48,9 @@ func TestLaVistaPreviaNoHeredaLosSecretosDeProduccion(t *testing.T) {
 	poner("PAGOS_KEY", domain.ScopeAll, true, "test_pagos_live")    // secreto compartido...
 	poner("PAGOS_KEY", domain.ScopePreview, true, "test_pago_test") // ...con uno de pruebas para vistas previas
 
+	// La base admite lo mismo que domain.ValidEnvKey: solo dejaba guardar mayúsculas.
+	poner("http_proxy", domain.ScopeProduction, false, "http://proxy:3128")
+
 	// --- Vista previa -------------------------------------------------------
 	previa, err := st.ResolveEnvForDeploy(ctx, tenant, p.ID, domain.TargetPreview)
 	if err != nil {
@@ -92,7 +95,7 @@ func TestLaVistaPreviaNoHeredaLosSecretosDeProduccion(t *testing.T) {
 		clavesProd = append(clavesProd, v.Key)
 	}
 	slices.Sort(clavesProd)
-	if quiero := []string{"MODO", "PAGOS_KEY", "PUBLIC_URL", "SMTP_PASSWORD", "STRIPE_KEY"}; !slices.Equal(clavesProd, quiero) {
+	if quiero := []string{"MODO", "PAGOS_KEY", "PUBLIC_URL", "SMTP_PASSWORD", "STRIPE_KEY", "http_proxy"}; !slices.Equal(clavesProd, quiero) {
 		t.Errorf("producción recibe %v; se esperaba %v", clavesProd, quiero)
 	}
 
@@ -121,7 +124,7 @@ func TestLasCredencialesDeUnServicioVanSoloASuDestino(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ProvisionService(%s): %v", nombre, err)
 		}
-		if err := st.MarkServiceReady(ctx, tenant, m.ID, map[string]string{"host": nombre}, []byte(creds)); err != nil {
+		if err := st.MarkServiceReady(ctx, tenant, m.ID, m.UpdatedAt, map[string]string{"host": nombre}, []byte(creds)); err != nil {
 			t.Fatalf("MarkServiceReady(%s): %v", nombre, err)
 		}
 	}

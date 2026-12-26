@@ -33,6 +33,7 @@ import {
 import type { TableColumn } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import ConnectIdpWizard from './ConnectIdpWizard.js';
+import EditarSamlSp from './EditarSamlSp.js';
 import RegisterOidcAppWizard from './RegisterOidcAppWizard.js';
 import RegisterSamlSpWizard from './RegisterSamlSpWizard.js';
 import { useT } from '../i18n/index.js';
@@ -84,6 +85,7 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   const [spBusyId, setSpBusyId] = useState<string | null>(null);
   const [confirmSpDel, setConfirmSpDel] = useState<SamlSp | null>(null);
   const [spDetails, setSpDetails] = useState<SamlSp | null>(null);
+  const [spEditando, setSpEditando] = useState<SamlSp | null>(null);
   /** Alta manual de un SP que no está en el catálogo (RegisterSamlSpWizard). */
   const [spWizard, setSpWizard] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -320,6 +322,15 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
             onClick={() => setSpDetails(sp)}
           >
             {t('sso.saml.details')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!live || spBusyId !== null}
+            aria-label={t('common.editName', { name: sp.name })}
+            onClick={() => setSpEditando(sp)}
+          >
+            {t('common.edit')}
           </Button>
           <Button
             variant="ghost"
@@ -691,6 +702,19 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
           />
         )}
       </SettingsSection>
+
+      {spEditando ? (
+        <EditarSamlSp
+          sp={spEditando}
+          locale={locale}
+          onCerrar={() => setSpEditando(null)}
+          onGuardado={(nuevo) => {
+            setSpItems((prev) => prev.map((x) => (x.id === nuevo.id ? nuevo : x)));
+            setSpEditando(null);
+            toast.notify({ tone: 'success', title: t('tenants.toast.settingsSaved') });
+          }}
+        />
+      ) : null}
 
       <Modal
         open={Boolean(spDetails)}

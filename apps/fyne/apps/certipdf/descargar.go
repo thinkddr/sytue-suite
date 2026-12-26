@@ -5,16 +5,21 @@ package certipdf
 
 import (
 	"bytes"
+	"cmp"
 	"path/filepath"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // carpetaDescargas es la de descargas del sistema; las pruebas la cambian por una propia.
 var carpetaDescargas = ficheros.Carpeta
+
+// compartirCon es la puerta al menú Compartir del sistema; las pruebas la sustituyen.
+var compartirCon = ui.Compartir
 
 // guardarEnDescargas deja `datos` en descargas con `nombre` —sin pisar uno que ya se
 // llame igual— y devuelve la ruta. Es lo que hace el navegador con un enlace de descarga:
@@ -35,14 +40,46 @@ func (p *Pantalla) descargar() {
 	if p.doc == nil || p.Contenido == nil {
 		return
 	}
+	p.conLasRespuestas(p.descargarGuardado)
+}
+
+// paraFuera es el PDF tal como sale de la app, con el nombre de su fichero.
+func (p *Pantalla) paraFuera() (nombre string, datos []byte) {
 	f, _ := p.doc.paraElMotor()
-	nombre := f.Nombre
-	if nombre == "" {
-		nombre = p.doc.Ruta()
+	return nombreDeRuta(cmp.Or(f.Nombre, p.doc.Ruta())), f.Datos
+}
+
+// compartir es «Compartir…»: el mismo PDF que «Descargar», al menú del sistema. Va por una
+// copia temporal, que se borra al compartir otra vez: quien lo recibe puede tardar en leerlo.
+func (p *Pantalla) compartir(de fyne.CanvasObject) {
+	if p.doc == nil || p.Contenido == nil {
+		return
 	}
-	nombre = nombreDeRuta(nombre)
+	p.conLasRespuestas(func() {
+		nombre, datos := p.paraFuera()
+		if p.borrarCompartido != nil {
+			p.borrarCompartido()
+		}
+		go func() {
+			ruta, borrar, err := ficheros.Temporal(nombre, bytes.NewReader(datos))
+			fyne.Do(func() {
+				p.borrarCompartido = borrar
+				if err == nil {
+					err = compartirCon(nil, de, []string{ruta}, "")
+				}
+				if err != nil {
+					p.Aviso, p.Error = "", p.t("pdf.download.failed")
+					p.Recomponer()
+				}
+			})
+		}()
+	})
+}
+
+func (p *Pantalla) descargarGuardado() {
+	nombre, datos := p.paraFuera()
 	go func() {
-		ruta, err := guardarEnDescargas(nombre, f.Datos)
+		ruta, err := guardarEnDescargas(nombre, datos)
 		fyne.Do(func() {
 			defer p.avisarRed()
 			if err != nil {

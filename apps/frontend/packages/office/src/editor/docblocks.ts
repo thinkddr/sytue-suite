@@ -308,13 +308,17 @@ const parseChartCell = (raw: string): number | string => {
   return Number.isFinite(n) ? n : t;
 };
 
-/** Interpreta la rejilla igual que un rango de sheets (reusa extractChartData). Puro. */
+/** Interpreta la rejilla como un rango de sheets (reusa extractChartData), con la 1.ª fila
+ *  siempre de cabecera, como dice su editor. Puro. */
 export const docChartData = (grid: string[][]): ChartData => {
   const rows = grid.length;
   const cols = grid.reduce((m, r) => Math.max(m, r.length), 0);
   if (rows === 0 || cols === 0) return { labels: [], series: [] };
-  return extractChartData({ c1: 0, r1: 0, c2: cols - 1, r2: rows - 1 }, (c, r) =>
-    parseChartCell(grid[r]?.[c] ?? ''),
+  return extractChartData(
+    { c1: 0, r1: 0, c2: cols - 1, r2: rows - 1 },
+    (c, r) => parseChartCell(grid[r]?.[c] ?? ''),
+    false,
+    true, // «1.ª fila: cabecera (nombra las series)»
   );
 };
 

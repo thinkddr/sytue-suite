@@ -216,6 +216,14 @@ test('la acción del carril mide 24 px de verdad, con cualquier base de letra', 
   expect(SIDEBAR_ACTION_CLASS).toContain('min-w-[24px]');
 });
 
+test('con el dedo la acción del carril llega a 44 sin crecer su encabezado', () => {
+  // Medía 24 en el cajón del teléfono, al lado de filas de 44. El `-my-2.5` devuelve los
+  // 20 px de más: la línea del encabezado sigue en 24.
+  expect(SIDEBAR_ACTION_CLASS).toContain('pointer-coarse:min-h-[max(44px,2.75rem)]');
+  expect(SIDEBAR_ACTION_CLASS).toContain('pointer-coarse:min-w-[max(44px,2.75rem)]');
+  expect(SIDEBAR_ACTION_CLASS).toContain('pointer-coarse:-my-2.5');
+});
+
 test('un pie que no pinta nada no deja su filete', () => {
   // `<ImportData>` sin ningún origen conectado devuelve null, y `footer` es un
   // elemento igual. VISTO EN ROJO sin `empty:hidden`.

@@ -75,7 +75,7 @@ func ValidacionLargoPlazoPDF(doc *PDFDoc, o OpcionesLTV) ([]byte, InformeLTV, er
 	if err != nil || o.Sello == nil {
 		return out, inf, err
 	}
-	conDSS, err := LeerPDF(out)
+	conDSS, err := doc.releer(out)
 	if err != nil {
 		return nil, inf, err
 	}

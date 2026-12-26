@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./server": "./src/server/index.ts",
     "./client": "./src/client/index.ts",
+    "./pruebas": "./src/pruebas.ts",
     "./matrix-callback.astro": "./src/client/MatrixCallback.astro"
   },
   "files": [

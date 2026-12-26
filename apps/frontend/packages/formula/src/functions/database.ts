@@ -13,9 +13,8 @@
  *
  * NO edites functions/index.ts: se fusiona automáticamente.
  */
-import type { Arg, FnTable } from '../registry.js';
-import type { CellValue } from '../values.js';
-import { coerceText, ERR, FormulaError } from '../values.js';
+import { type Arg, type FnTable, matrizDe } from '../registry.js';
+import { coerceText, ERR, FormulaError, VACIA, Vacia, type Valor } from '../values.js';
 import { matches, parseCriterion } from './statsif.js';
 
 /** Guard local sobre uniones que no son CellValue (Criterion, number[], …). */
@@ -24,13 +23,13 @@ function isErr(v: unknown): v is FormulaError {
 }
 
 /** Compara dos cabeceras (texto, sin distinguir mayúsculas ni espacios extremos). */
-function headerEq(a: CellValue, b: string): boolean {
+function headerEq(a: Valor, b: string): boolean {
   const t = coerceText(a);
   return !isErr(t) && t.trim().toUpperCase() === b.trim().toUpperCase();
 }
 
 /** Resuelve el argumento `campo` a un índice de columna 0-based de la base. */
-function resolveField(headers: CellValue[], fieldArg: Arg): number | FormulaError {
+function resolveField(headers: Valor[], fieldArg: Arg): number | FormulaError {
   const v = fieldArg.value();
   if (isErr(v)) return v;
   if (typeof v === 'number') {
@@ -48,7 +47,7 @@ function resolveField(headers: CellValue[], fieldArg: Arg): number | FormulaErro
  * Índices de los registros (filas 1..n de la base) que casan con los criterios.
  * Empareja cada columna de criterios con la columna homónima de la base.
  */
-function matchingRows(db: CellValue[][], crit: CellValue[][]): number[] | FormulaError {
+function matchingRows(db: Valor[][], crit: Valor[][]): number[] {
   const dbHeaders = db[0] ?? [];
   const critHeaders = crit[0] ?? [];
   // Precompila, por cada columna de criterios, su columna destino en la base.
@@ -66,16 +65,14 @@ function matchingRows(db: CellValue[][], crit: CellValue[][]): number[] | Formul
     for (let cr = 1; cr < crit.length && !anyRow; cr++) {
       let allCols = true;
       for (let c = 0; c < critHeaders.length; c++) {
-        const cell = crit[cr]![c] ?? '';
-        if (cell === '') continue; // condición vacía: se ignora
+        const cell = crit[cr]![c] ?? VACIA;
+        if (cell instanceof Vacia || cell === '') continue; // condición vacía: se ignora
         const target = colMap[c]!;
         if (target < 0) {
           allCols = false;
           break;
         } // cabecera de criterio sin columna
-        const parsed = parseCriterion(cell);
-        if (isErr(parsed)) return parsed;
-        if (!matches(record[target] ?? '', parsed)) {
+        if (!matches(record[target] ?? VACIA, parseCriterion(cell))) {
           allCols = false;
           break;
         }
@@ -88,21 +85,21 @@ function matchingRows(db: CellValue[][], crit: CellValue[][]): number[] | Formul
 }
 
 /** Reúne los valores de la columna `field` de los registros que casan. */
-function collect(args: Arg[]): { vals: CellValue[] } | FormulaError {
+function collect(args: Arg[], sinCampo = false): { vals: Valor[] } | FormulaError {
   if (args.length !== 3) return ERR.VALUE;
-  const db = args[0]!.matrix();
+  const db = matrizDe(args[0]!);
   if (db.length < 1) return ERR.VALUE;
-  const field = resolveField(db[0]!, args[1]!);
+  const field = sinCampo && args[1]!.omitido ? undefined : resolveField(db[0]!, args[1]!);
   if (isErr(field)) return field;
-  const crit = args[2]!.matrix();
-  const rows = matchingRows(db, crit);
-  if (isErr(rows)) return rows;
-  return { vals: rows.map((r) => db[r]![field] ?? '') };
+  const rows = matchingRows(db, matrizDe(args[2]!));
+  // Sin campo (`DCOUNT(tabla,,criterios)`), cuentan los registros.
+  if (field === undefined) return { vals: rows.map(() => 1) };
+  return { vals: rows.map((r) => db[r]![field] ?? VACIA) };
 }
 
 /** Solo los números de la columna seleccionada (propaga #error). */
-function numbersOf(args: Arg[]): number[] | FormulaError {
-  const c = collect(args);
+function numbersOf(args: Arg[], sinCampo = false): number[] | FormulaError {
+  const c = collect(args, sinCampo);
   if (isErr(c)) return c;
   const out: number[] = [];
   for (const v of c.vals) {
@@ -163,17 +160,18 @@ export const funcs: FnTable = {
     return Math.min(...ns);
   },
 
-  // DCOUNT: cuenta cuántos de los registros que casan tienen NÚMERO en el campo.
+  // DCOUNT: cuenta cuántos de los registros que casan tienen NÚMERO en el campo; todos, si
+  // el campo no se escribe.
   DCOUNT(_ctx, args) {
-    const ns = numbersOf(args);
+    const ns = numbersOf(args, true);
     return isErr(ns) ? ns : ns.length;
   },
 
   // DCOUNTA: cuenta los registros que casan con valor NO vacío en el campo.
   DCOUNTA(_ctx, args) {
-    const c = collect(args);
+    const c = collect(args, true);
     if (isErr(c)) return c;
-    return c.vals.filter((v) => v !== '').length;
+    return c.vals.filter((v) => !(v instanceof Vacia)).length;
   },
 
   // DGET: el único valor que casa. Ninguno → #VALUE!; más de uno → #NUM!.

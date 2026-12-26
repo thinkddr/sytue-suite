@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -21,11 +22,27 @@ func (r *Repository) load(ctx context.Context) (storage.AtomicCatalogSnapshot, m
 		}
 		return storage.AtomicCatalogSnapshot{}, nil, err
 	}
+	snapshot.Heads = storage.DeletedWins(snapshot.Heads)
 	objects := map[string][]storage.ObjectVersion{}
 	for _, version := range snapshot.Heads {
 		objects[version.ObjectID] = append(objects[version.ObjectID], version)
 	}
+	snapshot.Heads = oneHeadEach(slices.DeleteFunc(slices.Clone(snapshot.Heads), strangeHead))
 	return snapshot, objects, nil
+}
+
+// strangeHead es una versión de Drive que no se entiende: estropeada, o de una versión más
+// nueva de la app. Se aparta ella sola; antes una bastaba para que no abrieran ni Recientes
+// ni la Papelera. Lo que se lee sigue exigiendo lo mismo: apartar no es darla por buena.
+func strangeHead(version storage.ObjectVersion) bool {
+	var header struct {
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal(version.Commit.Metadata, &header) != nil {
+		return true
+	}
+	_, err := decodeSummary(version)
+	return header.Kind == itemKind && err != nil
 }
 
 func (r *Repository) readContent(ctx context.Context, version storage.ObjectVersion) (storage.Record, error) {

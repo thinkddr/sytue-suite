@@ -18,11 +18,12 @@
  */
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { Avatar, Badge, Button, Icon, Input, Skeleton, EmptyState } from '@sytue/ui';
+import { Avatar, Badge, Button, Icon, Input, Skeleton, EmptyState, cx } from '@sytue/ui';
 import { ChatHttpError, type ChannelMember } from '../client/chatApi.js';
 import type { PresenceStatus } from '@sytue/config';
 import { toPresenceStatus, type Presence } from '../client/presenceApi.js';
 import type { T } from '../i18n/index.js';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { pareceIdentificador } from '../lib/personas.js';
 import { addableMembers, filterMembers } from '../lib/roster.js';
 import { BuscarPersona } from './BuscarPersona.js';
@@ -163,7 +164,7 @@ export function MembersPanel({
             aria-label={t('members.back')}
             title={t('action.back')}
             onClick={() => switchMode('list')}
-            class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control -ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+            class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control -ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
           >
             <Icon name="chevronLeft" size={18} />
           </button>
@@ -181,7 +182,7 @@ export function MembersPanel({
           aria-label={t('members.close')}
           title={t('action.close')}
           onClick={onClose}
-          class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+          class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
         >
           <Icon name="close" size={18} />
         </button>
@@ -237,7 +238,10 @@ export function MembersPanel({
               <span>{t('members.loadFailed')}</span>
               <button
                 type="button"
-                class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+                class={cx(
+                  'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+                  DIANA_DE_ENLACE,
+                )}
                 onClick={onRetry}
               >
                 {t('action.retry')}

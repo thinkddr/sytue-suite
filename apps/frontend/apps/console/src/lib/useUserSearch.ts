@@ -51,10 +51,13 @@ export function useUserSearch(cargados: DirectoryUser[], excluidos: Set<string>)
       fetch(`/api/admin/users?q=${encodeURIComponent(q)}&limit=50`, {
         headers: { accept: 'application/json' },
       })
-        .then((r) => (r.ok ? (r.json() as Promise<{ items?: DirectoryUser[] }>) : { items: [] }))
+        .then((r) =>
+          r.ok ? (r.json() as Promise<{ live?: boolean; items?: DirectoryUser[] }>) : { items: [] },
+        )
         .then((p) => {
           if (pedidoRef.current !== q) return;
-          setRemotos(p.items ?? []);
+          // `live: false`: el servicio no contesta y lo que viene son personas de ejemplo.
+          setRemotos(p.live === false ? null : (p.items ?? []));
           setBuscando(false);
         })
         // Un fallo deja lo cargado como candidatos en vez de vaciar el selector:

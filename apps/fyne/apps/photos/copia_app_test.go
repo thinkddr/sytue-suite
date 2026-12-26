@@ -228,7 +228,7 @@ func TestAnyadirFotosNoSustituyeNada(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.subir([]string{ruta})
-	esperar(t, "la subida no termina", func() bool { return a.g.subida == nil && len(a.avisos.Avisos()) > 0 })
+	esperar(t, "la subida no termina", func() bool { return a.sub == nil && len(a.avisos.Avisos()) > 0 })
 	if d.subidos["IMG_0001 (2).jpg"] != "la nueva" || d.indexados != 1 {
 		t.Fatalf("subidas %v, indexadas %d", d.subidos, d.indexados)
 	}
@@ -305,16 +305,16 @@ func TestSubirFotosSeQuedaEnElAnyoYRefrescaLaBarra(t *testing.T) {
 	s.anyos = []api.TimelineYear{{Year: 2024, Count: 2}, {Year: 2019, Count: 1}}
 	s.mu.Unlock()
 	a.Arrancar()
-	a.saltarAAnyo(2019)
+	a.saltarA("2019")
 	antes := contar(s, "GET /api/v1/timeline/years")
 	ruta := filepath.Join(t.TempDir(), "IMG_0002.jpg")
 	if err := os.WriteFile(ruta, []byte("nueva"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	a.subir([]string{ruta})
-	esperar(t, "la subida no termina", func() bool { return a.g.subida == nil && len(a.avisos.Avisos()) > 0 })
-	if a.g.anyo != 2019 {
-		t.Errorf("tras subir, la galería ha vuelto a %d", a.g.anyo)
+	esperar(t, "la subida no termina", func() bool { return a.sub == nil && len(a.avisos.Avisos()) > 0 })
+	if a.g.desde != "2019" {
+		t.Errorf("tras subir, la galería ha vuelto a %q", a.g.desde)
 	}
 	if n := contar(s, "GET /api/v1/timeline?desde=2019"); n != 2 {
 		t.Errorf("tras subir, la línea no se pide desde 2019 (%d veces): %v", n, s.vistas())

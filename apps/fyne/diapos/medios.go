@@ -331,7 +331,7 @@ func (o *opcionMedio) AccessibilityRole() fyne.AccessibleRole { return fyne.Acce
 
 func (o *opcionMedio) MinSize() fyne.Size {
 	o.ExtendBaseWidget(o)
-	return fyne.NewSize(1, tema.Espacio(7))
+	return fyne.NewSize(1, ui.SueloTactil(tema.Espacio(7)))
 }
 
 func (o *opcionMedio) CreateRenderer() fyne.WidgetRenderer {
@@ -413,7 +413,7 @@ func (c *casillaMedio) AccessibilityRole() fyne.AccessibleRole { return fyne.Acc
 
 func (c *casillaMedio) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
-	return fyne.NewSize(1, tema.TextoXS.Linea)
+	return fyne.NewSize(1, ui.SueloTactil(tema.TextoXS.Linea))
 }
 
 func (c *casillaMedio) CreateRenderer() fyne.WidgetRenderer {

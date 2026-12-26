@@ -81,6 +81,28 @@ func idsDeRetenidos(values []RetainedOutbound) []string {
 	return ids
 }
 
+// Un envío que se fue con su mensaje no estorba: ni cuando services/mail dice qué no estaba
+// terminado ni cuando no contesta y se mira todo.
+func TestRetenidosConUnEnvioEliminado(t *testing.T) {
+	for _, contesta := range []bool{true, false} {
+		f := setupHistorialDeEnvios(t)
+		f.repo.cfg.EnviosSinTerminar = func(context.Context) (model.EnviosSinTerminar, error) {
+			if !contesta {
+				return model.EnviosSinTerminar{}, api.ErrPrivateMailOperation
+			}
+			return f.sinTerminarDelServidor(), nil
+		}
+		for _, tipo := range []string{"outbound", "mime_outbound"} {
+			typ, archivo := sourceArchive(storage.StreamSourceRow{Kind: tipo, ID: "enviado1"})
+			f.crypto.eliminar(t, typ, archivo)
+		}
+		values, err := f.repo.RetainedOutbounds(t.Context())
+		if got := idsDeRetenidos(values); err != nil || !slices.Equal(got, []string{"aplazado/" + RetenidoNoLlego, "held/" + RetenidoEnviar}) {
+			t.Errorf("services/mail contesta: %v: %v %v", contesta, got, err)
+		}
+	}
+}
+
 // Con services/mail diciendo qué no estaba terminado, «Del servidor, sin enviar» lee de
 // la bóveda solo los metadatos de eso: en la web, con su índice borrado en cada sesión,
 // una cuenta con miles de envíos leía todos cada vez. La lista es la misma que leyendo

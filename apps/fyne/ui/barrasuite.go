@@ -203,6 +203,16 @@ func TactilDePrueba(si bool) (restaurar func()) {
 	return func() { tactilDePrueba = antes }
 }
 
+// ElegirCatalogoComun deja `t` como catálogo común sin montar la barra, que es quien lo
+// elige en las apps. Para lo que enseña piezas de `ui` sin ser una app —el muestrario y
+// sus pruebas—: sin él, sus textos se quedaban en el inglés de los guardianes. Devuelve
+// con qué volver al de antes.
+func ElegirCatalogoComun(t *i18n.Translator) (restaurar func()) {
+	previo := comun.Load()
+	comun.Store(t)
+	return func() { comun.Store(previo) }
+}
+
 // BarraSuiteDePrueba monta el mismo cromo que la app sin una sesión de red real.
 // Devuelve con qué parar sus recursos y restaurar el catálogo común y el producto
 // de la prueba anterior. Solo pruebas, como TactilDePrueba.
@@ -242,10 +252,13 @@ type BarraSuite struct {
 	// conserva sus cuatro esquinas redondeadas (ver ConHojaASangre).
 	hojaASangre bool
 	// cabeceraMovilLimpia sustituye en el teléfono (<768) la barra completa de la suite
-	// por un único botón circular de cuenta superpuesto a la derecha de la barra móvil
-	// de la app (estilo Proton Mail). En >=768 no cambia nada.
+	// por la cabecera móvil limpia (estilos modernized): con armazón superpone el selector
+	// circular de apps (si el conjunto lo tiene) y el avatar de cuenta a la derecha de
+	// BarraMovil; sin armazón pinta la cabecera completa de 56 px con el título del
+	// producto y los mismos botones circulares. En >=768 no cambia nada.
 	cabeceraMovilLimpia bool
 	enCabeceraLimpia    bool
+	cabeceraConApp      bool
 	// montado es lo que devolvió Montar: la barra le avisa cuando cambia la apariencia,
 	// que es cuando hay que volver a colocar el marco y la hoja.
 	montado *fyne.Container
@@ -339,7 +352,7 @@ func NuevaBarraSuite(t *i18n.Translator, s *suiteSesion, p iconos.Producto) *Bar
 	// Cada app nativa es UN producto: es el `data-app` de la web, que con el color «el de
 	// cada app» decide el carril y la acción. La barra es quien sabe cuál.
 	tema.ElegirApp(p.Clave())
-	b := &BarraSuite{t: t, s: s}
+	b := &BarraSuite{t: t, s: s, cabeceraMovilLimpia: true}
 	b.marca = nuevaMarcaBarra(p)
 	b.buscador = nuevoBuscadorBarra(t, s)
 	b.paleta = NuevaPaletaDeLaSuite(t)
@@ -362,7 +375,7 @@ func NuevaBarraSuite(t *i18n.Translator, s *suiteSesion, p iconos.Producto) *Bar
 	b.cerrarSuite = NuevoBotonIcono(iconos.Cerrar, t.T("ui.suiteClose", nil), func() {})
 	b.cerrarSuite.TamIcono = TamGlifoBarra
 	b.cerrarSuite.Hide()
-	b.tituloApp = Texto(p.NombreCorto(), tema.TextoMD, SemiNegrita, color.NRGBA{})
+	b.tituloApp = Texto(p.NombreCorto(), tallaTituloModernized, SemiNegrita, color.NRGBA{})
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -587,17 +600,51 @@ func (b *BarraSuite) ConSinSesionPropia() *BarraSuite {
 	return b
 }
 
-// ConCabeceraMovilLimpia deja que la app pinte su propia cabecera móvil minimalista
-// (<768) y superpone solo el avatar de cuenta en su esquina superior derecha.
+// ConCabeceraMovilLimpia activa la cabecera móvil minimalista (estilos modernized, por
+// defecto encendida en toda la suite): en <768 px superpone los controles circulares a la
+// derecha de BarraMovil o pinta la cabecera limpia con el nombre del producto.
 func (b *BarraSuite) ConCabeceraMovilLimpia() *BarraSuite {
 	b.cabeceraMovilLimpia = true
 	return b
 }
 
-const discoCuentaMovil float32 = 40
+const (
+	discoCuentaMovil float32 = 40
+	huecoMovilLimpia float32 = 8
+	tamMarcaCircular float32 = 26
+)
 
-func anchoCuentaMovilLimpia() float32 {
-	return max(LadoControlBarra(), discoCuentaMovil) + tema.Espacio(4) + tema.Espacio(1)
+// pintarDiscoCircular tiñe el disco de 40 de la cabecera móvil limpia con el estado del
+// botón que lleva encima: es `claseBotonCircular` de BarraMovil.tsx —`surface-raised` en
+// reposo, `bg-subtle` bajo el puntero y `selected` abierto o apretado—. Se tiñe el DISCO,
+// como en la web, y no un velo del botón: el botón no mide lo que el disco (31,5 con
+// puntero, 44 con el dedo) y el de la marca va encima del icono de la app.
+func pintarDiscoCircular(d *canvas.Rectangle, v tema.Variante, encima, activo bool) {
+	if d == nil {
+		return
+	}
+	token := "surface-raised"
+	switch {
+	case activo:
+		token = "selected"
+	case encima:
+		token = "bg-subtle"
+	}
+	if c := tema.Color(token, v); c != d.FillColor {
+		d.FillColor = c
+		d.Refresh()
+	}
+}
+
+func (b *BarraSuite) anchoControlesMovilLimpia() float32 {
+	n := float32(1)
+	if b.alPulsarMarca != nil {
+		n = 2
+	}
+	control := max(LadoControlBarra(), discoCuentaMovil)
+	ancho := n*discoCuentaMovil + (n-1)*huecoMovilLimpia
+	extra := max(control-discoCuentaMovil, 0) / 2
+	return ancho + tema.Espacio(4) + tema.Espacio(1) + extra
 }
 
 // montarSinSesion cambia el contenido por la página «Iniciar sesión» mientras no haya
@@ -643,15 +690,17 @@ func (b *BarraSuite) montarSinSesion(poner func(fyne.CanvasObject)) {
 // cambia de sección. Pone su marca y su nombre, le dice al tema de qué app es ahora
 // (`tema.ElegirApp`, que pinta el color «el de cada app») y devuelve a lo de serie lo
 // que cada app configura para lo suyo —ConSinSesionPropia, ConHojaASangre,
-// ConCabeceraMovilLimpia, ConAtajosDeApp y CederAtajoSi—, que la sección vuelve a poner
-// con su `Montada.Barra` antes de PonerContenido. Lo de los avisos (PonerInsignia,
-// CallarAvisosSi, AlCambiarSinLeer) se queda: la campana es una para todo el proceso, y
-// el número de la bandeja del Hub tiene que seguir al día con otra sección al frente.
+// ConAtajosDeApp y CederAtajoSi—, que la sección vuelve a poner con su `Montada.Barra`
+// antes de PonerContenido. La cabecera móvil limpia (estilos modernized) permanece activa
+// en todas las secciones. Lo de los avisos (PonerInsignia, CallarAvisosSi,
+// AlCambiarSinLeer) se queda: la campana es una para todo el proceso, y el número de la
+// bandeja del Hub tiene que seguir al día con otra sección al frente.
 func (b *BarraSuite) CambiarProducto(p iconos.Producto) *BarraSuite {
 	tema.ElegirApp(p.Clave())
 	b.marca.producto = p
 	b.tituloApp.Text = p.NombreCorto()
-	b.sinSesionPropia, b.hojaASangre, b.cabeceraMovilLimpia, b.enCabeceraLimpia, b.atajosDeApp = false, false, false, false, nil
+	b.sinSesionPropia, b.hojaASangre, b.atajosDeApp = false, false, nil
+	b.cabeceraMovilLimpia, b.enCabeceraLimpia, b.cabeceraConApp = true, false, false
 	b.buscador.alAtajoSi = nil
 	// Desplegada la suite en el teléfono, se cambia desde ella: la sección llega con la
 	// cara de su app.
@@ -907,18 +956,22 @@ func MedidaBarraSuite() fyne.Size {
 // CreateRenderer construye el fondo, el filete, la esquina de marca y las tres piezas.
 func (b *BarraSuite) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	aroCuenta := canvas.NewRectangle(tema.Color("surface-raised", v))
-	aroCuenta.StrokeWidth = tema.Borde
-	aroCuenta.StrokeColor = tema.Color("border-subtle", v)
-	aroCuenta.CornerRadius = discoCuentaMovil / 2
-	aroCuenta.Hidden = true
+	nuevoAro := func() *canvas.Rectangle {
+		a := canvas.NewRectangle(tema.Color("surface-raised", v))
+		a.StrokeWidth = tema.Borde
+		a.StrokeColor = tema.Color("border-subtle", v)
+		a.CornerRadius = discoCuentaMovil / 2
+		a.Hidden = true
+		return a
+	}
 	r := &barraSuiteRenderer{
 		b:         b,
 		fondo:     canvas.NewRectangle(tema.Color(fondoBarra, v)),
 		filete:    canvas.NewRectangle(BordeSobre("border", fondoBarra, v)),
 		esquina:   canvas.NewRectangle(tema.Color(fondoEsquina, v)),
 		divisor:   canvas.NewRectangle(tema.Color("chrome-divider", v)),
-		aroCuenta: aroCuenta,
+		aroMarca:  nuevoAro(),
+		aroCuenta: nuevoAro(),
 		marco:     nuevoFondoMarco(),
 	}
 	// La esquina va DESPUÉS del filete: lo tapa, y así la línea de la barra no cruza el
@@ -926,7 +979,7 @@ func (b *BarraSuite) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append([]fyne.CanvasObject{r.fondo}, r.marco.objetos()...)
 	// La pista del atajo va DESPUÉS del campo: se pinta encima de su borde derecho,
 	// que es donde la pone la hoja (`absolute right-3`).
-	r.objetos = append(r.objetos, r.filete, r.esquina, r.divisor, b.tituloApp, b.cerrarSuite, b.marca)
+	r.objetos = append(r.objetos, r.filete, r.esquina, r.divisor, b.tituloApp, b.cerrarSuite, r.aroMarca, b.marca)
 	// El botón de la marca, si la marca se pulsa (AlPulsarMarca o AlPulsarMarcaEnBarra):
 	// justo detrás de ella, que es su sitio en el orden del foco.
 	if b.alPulsarMarca != nil && b.botonMarca == nil {
@@ -954,17 +1007,19 @@ func (b *BarraSuite) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type barraSuiteRenderer struct {
-	b                                          *BarraSuite
-	fondo, filete, esquina, divisor, aroCuenta *canvas.Rectangle
-	objetos                                    []fyne.CanvasObject
-	titulo                                     tituloPuesto
+	b                                                    *BarraSuite
+	fondo, filete, esquina, divisor, aroMarca, aroCuenta *canvas.Rectangle
+	objetos                                              []fyne.CanvasObject
+	titulo                                               tituloPuesto
 	// carril: la barra ENTERA es de color. En la forma Marco lo es siempre —la barra y
 	// el menú son un solo marco—, y en Carril por debajo de 768, donde no hay menú
 	// lateral a la vista: la web la pinta del color de marca, con el texto claro y el
 	// buscador en velo oscuro (`.sytue-topbar-carril` de appearance.css).
 	carril bool
-	// limpia: cabecera móvil minimalista (solo avatar de cuenta en aro circular a la derecha).
+	// limpia: cabecera móvil minimalista (estilos modernized); conApp indica si va
+	// superpuesta sobre BarraMovil o pintando su propia cabecera de 56 px con título.
 	limpia bool
+	conApp bool
 	// marco es el fondo de la barra en la forma Marco: el mismo color continuo —o el
 	// mismo degradado, de lado a lado de la ventana— que pinta el cuerpo, para que casen
 	// sin costura.
@@ -1007,32 +1062,69 @@ func (b *BarraSuite) anchoEsquinaPintada(ancho, marca float32) float32 {
 	return AnchoEsquinaMarca(ancho, marca)
 }
 
+func (r *barraSuiteRenderer) pintarAroMovil(aro *canvas.Rectangle, v tema.Variante, ver bool) {
+	aro.FillColor = tema.Color("surface-raised", v)
+	aro.StrokeColor = tema.Color("border-subtle", v)
+	aro.StrokeWidth = tema.Borde
+	aro.CornerRadius = discoCuentaMovil / 2
+	aro.Hidden = !ver
+	aro.Refresh()
+}
+
+func (r *barraSuiteRenderer) pintarLimpia(v tema.Variante) {
+	conSelector := r.b.alPulsarMarca != nil && r.b.botonMarca != nil
+	r.pintarAroMovil(r.aroCuenta, v, true)
+	r.pintarAroMovil(r.aroMarca, v, conSelector)
+	r.b.cuenta.boton.pintarDisco(v)
+	if bm := r.b.botonMarca; bm != nil {
+		pintarDiscoCircular(bm.disco, v, bm.encima, bm.pulsado)
+	}
+	r.fondo.FillColor = tema.Color("surface", v)
+	r.fondo.Hidden = r.conApp
+	r.fondo.Refresh()
+	r.marco.esconder()
+	for _, o := range []*canvas.Rectangle{r.filete, r.esquina, r.divisor} {
+		o.Hidden = true
+		o.Refresh()
+	}
+	r.b.tituloApp.Color = tema.Color("text", v)
+	r.b.tituloApp.TextSize = tallaTituloModernized.Tam
+	r.b.tituloApp.Hidden = r.conApp
+	r.b.tituloApp.Refresh()
+	if c := r.b.cuenta.boton; c.carril || !c.circular {
+		c.carril = false
+		c.circular = true
+		c.Refresh()
+	}
+	if r.b.marca.circular != conSelector {
+		r.b.marca.circular = conSelector
+		r.b.marca.Refresh()
+	}
+	if bm := r.b.botonMarca; bm != nil && bm.circular != conSelector {
+		bm.circular = conSelector
+		bm.Refresh()
+	}
+}
+
 // pintar pone los colores de la barra y de sus piezas según sea clara o carril.
 func (r *barraSuiteRenderer) pintar(v tema.Variante) {
-	r.aroCuenta.FillColor = tema.Color("surface-raised", v)
-	r.aroCuenta.StrokeColor = tema.Color("border-subtle", v)
-	r.aroCuenta.StrokeWidth = tema.Borde
-	r.aroCuenta.CornerRadius = discoCuentaMovil / 2
-	r.aroCuenta.Hidden = !r.limpia
-	r.aroCuenta.Refresh()
 	if r.limpia {
-		r.fondo.Hidden = true
-		r.fondo.Refresh()
-		r.marco.esconder()
-		for _, o := range []*canvas.Rectangle{r.filete, r.esquina, r.divisor} {
-			o.Hidden = true
-			o.Refresh()
-		}
-		if c := r.b.cuenta.boton; c.carril || !c.circular {
-			c.carril = false
-			c.circular = true
-			c.Refresh()
-		}
+		r.pintarLimpia(v)
 		return
 	}
+	r.pintarAroMovil(r.aroCuenta, v, false)
+	r.pintarAroMovil(r.aroMarca, v, false)
 	if c := r.b.cuenta.boton; c.circular {
 		c.circular = false
 		c.Refresh()
+	}
+	if r.b.marca.circular {
+		r.b.marca.circular = false
+		r.b.marca.Refresh()
+	}
+	if bm := r.b.botonMarca; bm != nil && bm.circular {
+		bm.circular = false
+		bm.Refresh()
 	}
 	r.fondo.FillColor = tema.Color(r.tokenFondo(), v)
 	r.fondo.Hidden = tema.EsMarco()
@@ -1081,6 +1173,62 @@ func (r *barraSuiteRenderer) MinSize() fyne.Size           { return MedidaBarraS
 func (r *barraSuiteRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *barraSuiteRenderer) Destroy()                     {}
 
+func (r *barraSuiteRenderer) layoutLimpia(t fyne.Size, lado float32) {
+	r.verSuite(false)
+	esconder(r.b.cerrarSuite, true)
+	r.b.avisos.apartar(true)
+	r.marco.esconder()
+	r.filete.Hidden = true
+	r.esquina.Hidden = true
+	r.divisor.Hidden = true
+
+	ax := max(t.Width-tema.Espacio(4)-discoCuentaMovil, 0)
+	ay := max((t.Height-discoCuentaMovil)/2, 0)
+	r.aroCuenta.Hidden = false
+	r.b.cuenta.boton.disco = r.aroCuenta
+	r.aroCuenta.Move(fyne.NewPos(ax, ay))
+	r.aroCuenta.Resize(fyne.NewSize(discoCuentaMovil, discoCuentaMovil))
+	r.aroCuenta.CornerRadius = discoCuentaMovil / 2
+	esconder(r.b.cuenta.boton, false)
+	r.b.cuenta.boton.entrada, r.b.cuenta.boton.Nombre = false, r.b.cuenta.rotulo()
+	r.b.cuenta.boton.Move(fyne.NewPos(ax+(discoCuentaMovil-lado)/2, ay+(discoCuentaMovil-lado)/2))
+	r.b.cuenta.boton.Resize(fyne.NewSize(lado, lado))
+
+	limiteIzq := ax
+	if r.b.alPulsarMarca != nil && r.b.botonMarca != nil {
+		mx := max(ax-huecoMovilLimpia-discoCuentaMovil, 0)
+		r.aroMarca.Hidden = false
+		r.aroMarca.Move(fyne.NewPos(mx, ay))
+		r.aroMarca.Resize(fyne.NewSize(discoCuentaMovil, discoCuentaMovil))
+		r.aroMarca.CornerRadius = discoCuentaMovil / 2
+		r.b.marca.circular, r.b.marca.conNombre, r.b.marca.conGalon = true, false, false
+		esconder(r.b.marca, false)
+		r.b.marca.Move(fyne.NewPos(mx, ay))
+		r.b.marca.Resize(fyne.NewSize(discoCuentaMovil, discoCuentaMovil))
+		r.b.marca.Refresh()
+		r.b.botonMarca.circular, r.b.botonMarca.disco = true, r.aroMarca
+		r.colocarBotonMarca(true, fyne.NewPos(mx+(discoCuentaMovil-lado)/2, ay+(discoCuentaMovil-lado)/2), fyne.NewSize(lado, lado))
+		limiteIzq = mx
+	} else {
+		r.aroMarca.Hidden = true
+		r.colocarBotonMarca(false, fyne.Position{}, fyne.Size{})
+	}
+
+	if r.conApp {
+		r.fondo.Hidden = true
+		esconder(r.b.tituloApp, true)
+		return
+	}
+	r.fondo.Hidden = false
+	r.fondo.Move(fyne.NewPos(0, 0))
+	r.fondo.Resize(t)
+	esconder(r.b.tituloApp, false)
+	izq := tema.Espacio(4)
+	libre := max(limiteIzq-izq-tema.Espacio(3), 0)
+	Truncar(r.b.tituloApp, r.b.Producto().NombreCorto(), tallaTituloModernized, SemiNegrita, libre)
+	ColocarTexto(r.b.tituloApp, tallaTituloModernized, izq, (t.Height-tallaTituloModernized.Linea)/2)
+}
+
 // Layout es el `flex items-center gap-3` de TopBar.tsx: la marca a la izquierda y las
 // acciones a la derecha, las dos `shrink-0`, y el buscador CENTRADO en el hueco que
 // dejan (`flex min-w-0 flex-1 justify-center` con `max-w-[30rem]` dentro), que encoge
@@ -1095,36 +1243,19 @@ func (r *barraSuiteRenderer) Layout(t fyne.Size) {
 	}
 	r.b.registrarAyuda()
 	limpia := r.b.enCabeceraLimpia
+	conApp := r.b.cabeceraConApp
 	carril := !limpia && barraDeCarril(t.Width)
-	if limpia != r.limpia || carril != r.carril {
-		r.limpia, r.carril = limpia, carril
+	if limpia != r.limpia || conApp != r.conApp || carril != r.carril {
+		r.limpia, r.conApp, r.carril = limpia, conApp, carril
 		r.pintar(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	}
 	lado := LadoControlBarra()
 	if r.limpia {
-		r.verSuite(false)
-		esconder(r.b.cerrarSuite, true)
-		esconder(r.b.tituloApp, true)
-		r.colocarBotonMarca(false, fyne.Position{}, fyne.Size{})
-		r.b.avisos.apartar(true)
-		r.fondo.Hidden = true
-		r.marco.esconder()
-		r.filete.Hidden = true
-		r.esquina.Hidden = true
-		r.divisor.Hidden = true
-		r.aroCuenta.Hidden = false
-		ax := max(t.Width-tema.Espacio(4)-discoCuentaMovil, 0)
-		ay := max((t.Height-discoCuentaMovil)/2, 0)
-		r.aroCuenta.Move(fyne.NewPos(ax, ay))
-		r.aroCuenta.Resize(fyne.NewSize(discoCuentaMovil, discoCuentaMovil))
-		r.aroCuenta.CornerRadius = discoCuentaMovil / 2
-		esconder(r.b.cuenta.boton, false)
-		r.b.cuenta.boton.entrada, r.b.cuenta.boton.Nombre = false, r.b.cuenta.rotulo()
-		r.b.cuenta.boton.Move(fyne.NewPos(ax+(discoCuentaMovil-lado)/2, ay+(discoCuentaMovil-lado)/2))
-		r.b.cuenta.boton.Resize(fyne.NewSize(lado, lado))
+		r.layoutLimpia(t, lado)
 		return
 	}
 	r.aroCuenta.Hidden = true
+	r.aroMarca.Hidden = true
 	y := (AltoBarraSuite() - lado) / 2
 	// Lo que aparta el buscador del teléfono vuelve en cualquier otra cara (ver abajo).
 	r.b.avisos.apartar(false)
@@ -1330,15 +1461,25 @@ func (m *montaje) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if a != nil {
 		a.suite = m.barra
 	}
-	cabeceraLimpia := m.barra.cabeceraMovilLimpia && a != nil && t.Width > 0 && t.Width < Estrecho
-	cambioLimpia := m.barra.enCabeceraLimpia != cabeceraLimpia
-	m.barra.enCabeceraLimpia = cabeceraLimpia
+	cabeceraLimpia := m.barra.cabeceraMovilLimpia && t.Width > 0 && t.Width < Estrecho
+	conApp := cabeceraLimpia && a.tieneBarraMovil()
+	cambioLimpia := m.barra.enCabeceraLimpia != cabeceraLimpia || m.barra.cabeceraConApp != conApp
+	m.barra.enCabeceraLimpia, m.barra.cabeceraConApp = cabeceraLimpia, conApp
 	if cabeceraLimpia {
-		izq, abajo := m.colocarNavegacion(t, 0)
-		pos, tam := fyne.NewPos(izq, 0), fyne.NewSize(max(t.Width-izq, 0), max(t.Height-abajo, 0))
-		anchoCuenta := anchoCuentaMovilLimpia()
-		barra.Move(fyne.NewPos(max(t.Width-anchoCuenta, 0), 0))
-		barra.Resize(fyne.NewSize(anchoCuenta, AltoBarraMovilCircular))
+		altoContenido := float32(0)
+		if !conApp {
+			altoContenido = AltoBarraMovilCircular
+		}
+		izq, abajo := m.colocarNavegacion(t, altoContenido)
+		pos, tam := fyne.NewPos(izq, altoContenido), fyne.NewSize(max(t.Width-izq, 0), max(t.Height-altoContenido-abajo, 0))
+		if conApp {
+			anchoControles := m.barra.anchoControlesMovilLimpia()
+			barra.Move(fyne.NewPos(max(t.Width-anchoControles, 0), 0))
+			barra.Resize(fyne.NewSize(anchoControles, AltoBarraMovilCircular))
+		} else {
+			barra.Move(fyne.NewPos(0, 0))
+			barra.Resize(fyne.NewSize(t.Width, AltoBarraMovilCircular))
+		}
 		if cambioLimpia {
 			m.barra.Refresh()
 		}
@@ -1424,8 +1565,7 @@ func (m *montaje) colocarFondoSeguro(barra fyne.CanvasObject, t fyne.Size) {
 		// Instala el retorno compartido también cuando no se abrió aún ningún
 		// diálogo o cajón y el driver entregaría Atrás directamente al sistema.
 		asegurarTeclas(c)
-		pos, _ = c.InteractiveArea()
-		total = c.Size()
+		pos, total = areaDelLienzo(c)
 	}
 	m.colocarFondo(t, pos, total)
 }
@@ -1578,8 +1718,10 @@ type botonAvatar struct {
 	// carril: el botón va sobre la barra de color (la estrecha) y su velo y su foco son
 	// los del carril. Lo pone la barra.
 	carril bool
-	// circular: el botón va dentro del aro circular de la cabecera móvil limpia.
+	// circular: el botón va dentro del aro circular de la cabecera móvil limpia, y
+	// disco es ese aro, donde se pinta su estado (ver pintarDiscoCircular).
 	circular bool
+	disco    *canvas.Rectangle
 	// entrada: es la entrada a la suite de la cara de la app del teléfono, con su propio
 	// nombre (`ui.suiteOpen`). Lo pone la barra, y mientras tanto la ficha no lo pisa.
 	entrada bool
@@ -1595,7 +1737,9 @@ var (
 func nuevoBotonAvatar(nombre, rotulo string, alPulsar func()) *botonAvatar {
 	// `xs` (24) y no `sm` (32): el botón mide 31,5, así que el avatar grande lo
 	// desbordaba medio píxel. Lo dice AccountMenu.tsx con su medida.
-	b := &botonAvatar{avatar: NuevoAvatar(nombre).Con(AvatarXS)}
+	av := NuevoAvatar(nombre).Con(AvatarXS)
+	av.Redondo = true
+	b := &botonAvatar{avatar: av}
 	b.Nombre = rotulo
 	b.AlPulsar = alPulsar
 	// SU PISTA, como la campana: el `TopBarButton` de AccountMenu.tsx la lleva debajo
@@ -1607,6 +1751,14 @@ func nuevoBotonAvatar(nombre, rotulo string, alPulsar func()) *botonAvatar {
 	b.pista.ancla, b.pista.Abajo = b.Size, true
 	b.ExtendBaseWidget(b)
 	return b
+}
+
+// abierto dice si el menú de la cuenta está puesto (`aria-expanded`).
+func (b *botonAvatar) abierto() bool { return b.estaAbierto != nil && b.estaAbierto() }
+
+// pintarDisco pone en su disco el estado del botón circular: encima, o abierto o apretado.
+func (b *botonAvatar) pintarDisco(v tema.Variante) {
+	pintarDiscoCircular(b.disco, v, b.Encima(), b.pulsado || b.abierto())
 }
 
 // alDia pone la pista al día antes de abrirla: dice el nombre del botón de ahora —la
@@ -1688,15 +1840,18 @@ func (r *botonAvatarRenderer) Refresh() {
 	}
 	// `rounded-control`, como los demás botones de la barra: de la forma.
 	radio := tema.Forma("radius-control")
-	if r.b.circular {
-		radio = LadoControlBarra() / 2
+	fondo := color.NRGBA{}
+	switch {
+	case r.b.circular:
+		// Sobre la superficie y no sobre el cromo: el anillo es el de la hoja y el
+		// estado va en el disco (`claseBotonCircular` de BarraMovil.tsx).
+		radio, aro = LadoControlBarra()/2, "focus-ring"
+		r.b.pintarDisco(v)
+	case r.b.Encima() || r.b.pulsado || r.b.abierto():
+		fondo = tema.Color(velo, v)
 	}
 	r.caja.CambiarRadio(radio)
 	r.aro.CambiarRadio(radio)
-	fondo := color.NRGBA{}
-	if r.b.Encima() || r.b.pulsado || (r.b.estaAbierto != nil && r.b.estaAbierto()) {
-		fondo = tema.Color(velo, v)
-	}
 	r.caja.Pintar(fondo, color.NRGBA{})
 	r.aro.CambiarToken(aro)
 	r.aro.Pintar(v)
@@ -1750,6 +1905,7 @@ type marcaBarra struct {
 	producto  iconos.Producto
 	conNombre bool
 	conGalon  bool
+	circular  bool
 }
 
 var (
@@ -1772,6 +1928,9 @@ func (m *marcaBarra) AccessibilityRole() fyne.AccessibleRole { return fyne.Acces
 
 func (m *marcaBarra) MinSize() fyne.Size {
 	m.ExtendBaseWidget(m)
+	if m.circular {
+		return fyne.NewSize(discoCuentaMovil, discoCuentaMovil)
+	}
 	return medidaMarcaBarra(m.producto, m.conNombre, m.conGalon)
 }
 
@@ -1816,6 +1975,10 @@ func (r *marcaBarraRenderer) Destroy() {}
 
 // Layout centra la marca, el nombre y el galón en la fila (`items-center`).
 func (r *marcaBarraRenderer) Layout(t fyne.Size) {
+	if r.m.circular {
+		r.dibujo.Colocar((t.Width-tamMarcaCircular)/2, (t.Height-tamMarcaCircular)/2, tamMarcaCircular)
+		return
+	}
 	lado := iconos.MarcaMD + 2*RebordePlacaMarca
 	r.placa.Move(fyne.NewPos(RellenoMarcaIzq-RebordePlacaMarca, (t.Height-lado)/2))
 	r.placa.Resize(fyne.NewSize(lado, lado))
@@ -1841,13 +2004,13 @@ func (r *marcaBarraRenderer) Refresh() {
 	}
 	r.dibujo.TenirCon(tema.Color("product-tile-ring", v))
 	r.placa.FillColor = tema.Color("neutral-0", v)
-	r.placa.Hidden = tema.ColorElegido() != tokens.ColorDeCadaApp
+	r.placa.Hidden = r.m.circular || tema.ColorElegido() != tokens.ColorDeCadaApp
 	r.placa.Refresh()
 	// Sobre la esquina de marca, que es carril: `text-sidebar-fg`.
 	r.nombre.Color = tema.Color("sidebar-fg", v)
-	r.nombre.Hidden = !r.m.conNombre
+	r.nombre.Hidden = r.m.circular || !r.m.conNombre
 	r.nombre.Refresh()
 	r.galon.Tenir("sidebar-fg", v)
-	r.galon.Ver(r.m.conGalon)
+	r.galon.Ver(!r.m.circular && r.m.conGalon)
 	r.Layout(r.m.Size())
 }

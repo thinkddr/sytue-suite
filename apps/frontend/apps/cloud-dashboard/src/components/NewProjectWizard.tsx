@@ -18,7 +18,7 @@
  *
  * Solo @sytue/ui. docs/CONVENTIONS.md §14.
  */
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   Button,
   Checkbox,
@@ -32,7 +32,6 @@ import {
   Select,
   Spinner,
   Textarea,
-  ToastProvider,
   Wizard,
   describedBy,
   useToast,
@@ -41,13 +40,14 @@ import {
   EmptyState,
   CopyField,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import type { Locale } from '@sytue/i18n';
-import type { DeployStatus, LogLine, Project } from '../lib/types.js';
+import { FRAMEWORKS, type DeployStatus, type LogLine, type Project } from '../lib/types.js';
 import { postBff } from '../lib/bff-client.js';
 import { errorMessage, useT, type T } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
 import {
-  FRAMEWORK_NAME,
+  frameworkLabel,
   INITIAL_PIPELINE,
   SLUG_RE,
   filledVars,
@@ -64,16 +64,26 @@ import {
   type VarError,
   type VarRow,
 } from '../lib/nuevo-proyecto.js';
-import { parseDotenv } from './EnvImport.js';
+import { parseDotenv } from '../lib/variables.js';
+import CampoValor from './CampoValor.js';
 import { LogViewer } from './LogsPanel.js';
 
 /** Frameworks con opción propia en el Select; otros (p. ej. go) se añaden al vuelo. */
-const KNOWN_FRAMEWORKS = ['auto', 'astro', 'next', 'preact', 'static', 'node', 'sveltekit'];
-
-function frameworkLabel(t: T, fw: string): string {
-  if (fw === 'auto' || !fw) return t('framework.auto');
-  return fw === 'static' ? t('framework.static') : (FRAMEWORK_NAME[fw] ?? fw);
+/** Los ajustes que se deducen del repositorio, con los nombres de `POST /api/inspect-repo`. */
+interface Detected {
+  framework: string;
+  build_strategy: string;
+  install_command: string;
+  build_command: string;
+  output_dir: string;
 }
+const NADA_DETECTADO: Detected = {
+  framework: 'auto',
+  build_strategy: '',
+  install_command: '',
+  build_command: '',
+  output_dir: '',
+};
 
 /** Cada cuánto se pregunta por el build mientras corre. */
 const POLL_MS = 3000;
@@ -103,9 +113,9 @@ interface Props {
 
 export default function NewProjectWizard(props: Props) {
   return (
-    <ToastProvider>
+    <Isla locale={props.locale}>
       <Inner {...props} />
-    </ToastProvider>
+    </Isla>
   );
 }
 
@@ -184,7 +194,7 @@ function Inner({ locale }: Props) {
     const tpl = params.get('template');
     if (tpl) setTemplateName(tpl);
     const fw = params.get('framework');
-    if (fw) setFramework(fw);
+    if (FRAMEWORKS.some((f) => f === fw)) setFramework(fw!);
     setBuildStrategy(params.get('build_strategy') ?? '');
     setBuildCommand(params.get('build_command') ?? '');
     setInstallCommand(params.get('install_command') ?? '');
@@ -194,10 +204,28 @@ function Inner({ locale }: Props) {
     window.history.replaceState({}, '', qs ? `?${qs}` : window.location.pathname);
   }, []);
 
+  /** Lo que rellenó la detección anterior: es lo único que la siguiente puede cambiar. */
+  const relleno = useRef<Detected>(NADA_DETECTADO);
+  function rellenar(d: Detected) {
+    const antes = relleno.current;
+    relleno.current = d;
+    const poner = (campo: keyof Detected, set: (f: (v: string) => string) => void) =>
+      set((v) => (v === antes[campo] || v === NADA_DETECTADO[campo] ? d[campo] : v));
+    poner('framework', setFramework);
+    poner('build_strategy', setBuildStrategy);
+    poner('install_command', setInstallCommand);
+    poner('build_command', setBuildCommand);
+    poner('output_dir', setOutputDir);
+  }
+
   /**
    * Mira el repositorio y rellena lo que se pueda deducir de él, SIN pisar lo ya
    * escrito (lo puso él o lo trajo una plantilla) ni lo que pidió cambiar. Un
    * fallo no bloquea nada: sin detección se pregunta, como siempre.
+   *
+   * Lo que rellenó una detección anterior sí se cambia: al escribir la carpeta de un
+   * monorepo se quedaban el framework y los comandos de la raíz, con la carpeta de salida
+   * de la app, y se construía una mezcla de las dos.
    */
   useEffect(() => {
     const url = repoUrl.trim();
@@ -214,33 +242,25 @@ function Inner({ locale }: Props) {
             ok: boolean;
             live: boolean;
             detected: boolean;
-            detection?: {
-              framework: string;
-              build_strategy?: string;
-              install_command?: string;
-              build_command?: string;
-              output_dir?: string;
-              confident: boolean;
-              evidence?: string;
-            };
+            detection?: Partial<Detected> & { confident: boolean; evidence?: string };
           }>('/api/inspect-repo', { repo_url: url, root_dir: rootDir.trim() });
           if (cancelado) return;
           const d = res.detected ? res.detection : undefined;
-          if (!d || overrideDetection) {
+          if (overrideDetection) {
             setDetection(null);
             return;
           }
-          setDetection({
-            framework: d.framework,
-            evidence: d.evidence ?? '',
-            confident: d.confident,
-          });
-          if (d.framework && d.framework !== 'auto')
-            setFramework((v) => (v === 'auto' ? d.framework : v));
-          if (d.build_strategy) setBuildStrategy((v) => v || d.build_strategy!);
-          if (d.install_command) setInstallCommand((v) => v || d.install_command!);
-          if (d.build_command) setBuildCommand((v) => v || d.build_command!);
-          if (d.output_dir) setOutputDir((v) => v || d.output_dir!);
+          const ajustes = { ...NADA_DETECTADO, ...d };
+          rellenar(ajustes);
+          setDetection(
+            d
+              ? {
+                  framework: ajustes.framework,
+                  evidence: d.evidence ?? '',
+                  confident: d.confident,
+                }
+              : null,
+          );
         } catch {
           if (!cancelado) setDetection(null);
         } finally {
@@ -489,7 +509,7 @@ function Inner({ locale }: Props) {
               }
             >
               {t('projects.detected.desc', {
-                framework: frameworkLabel(t, framework),
+                framework: frameworkLabel(t, detection.framework),
                 evidence: detection.evidence,
               })}
             </InlineHelp>
@@ -632,17 +652,11 @@ function Inner({ locale }: Props) {
             value={framework}
             onChange={(e) => setFramework(e.currentTarget.value)}
           >
-            <option value="auto">{t('framework.auto')}</option>
-            <option value="astro">Astro</option>
-            <option value="next">Next.js</option>
-            <option value="preact">Preact</option>
-            <option value="static">{t('framework.static')}</option>
-            <option value="node">Node</option>
-            <option value="sveltekit">SvelteKit</option>
-            {/* La plantilla o la detección pueden traer un stack sin opción propia. */}
-            {!KNOWN_FRAMEWORKS.includes(framework) ? (
-              <option value={framework}>{frameworkLabel(t, framework)}</option>
-            ) : null}
+            {FRAMEWORKS.map((f) => (
+              <option key={f} value={f}>
+                {f === 'auto' ? t('framework.auto') : frameworkLabel(t, f)}
+              </option>
+            ))}
           </Select>
         </FieldGroup>
         {/* Compilación: plegada salvo que ya traiga algo (detectado o de plantilla),
@@ -972,14 +986,12 @@ function VarRowEditor({
           aria-describedby={error ? errId : undefined}
           onInput={(e) => onChange({ key: e.currentTarget.value })}
         />
-        <Input
+        <CampoValor
           value={row.value}
-          type={row.secret ? 'password' : 'text'}
+          secreto={row.secret}
           placeholder={t('env.field.value.placeholder')}
           aria-label={t('npw.vars.valueLabel', { n })}
-          class="font-mono text-sm"
-          autoComplete="off"
-          spellcheck={false}
+          class="text-sm"
           invalid={error === 'valueRequired'}
           aria-describedby={error ? errId : undefined}
           onInput={(e) => onChange({ value: e.currentTarget.value })}

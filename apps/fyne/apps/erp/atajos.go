@@ -36,6 +36,8 @@ var gruposDelERP = []struct {
 	{"shortcuts.group.move", []filaDeAtajo{
 		{func(func(string) string) []string { return []string{ui.AtajoDelSistema("Ctrl+K")} }, "shortcuts.palette"},
 		{tal("/"), "shortcuts.search"},
+		{tal("Alt+↑"), "form.previous"},
+		{tal("Alt+↓"), "form.next"},
 	}},
 	{"shortcuts.group.actions", []filaDeAtajo{
 		{tal("n"), "shortcuts.new"},
@@ -74,6 +76,25 @@ func (f *Ficha) atajoGuardar(s fyne.Shortcut) bool {
 	}
 	if f.AlGuardar != nil && !f.SoloLectura && !f.EnPapelera && !f.Guardando {
 		f.AlGuardar()
+	}
+	return true
+}
+
+// atajo es lo que un campo de la ficha hace con un atajo antes que su editor: guardar y pasar
+// al registro de al lado. En la ficha Alt+flechas no mueve el cursor.
+func (f *Ficha) atajo(s fyne.Shortcut) bool {
+	c, ok := s.(*desktop.CustomShortcut)
+	if !ok || c.Modifier != fyne.KeyModifierAlt || c.KeyName != fyne.KeyUp && c.KeyName != fyne.KeyDown {
+		return f.atajoGuardar(s)
+	}
+	paso := 1
+	if c.KeyName == fyne.KeyUp {
+		paso = -1
+	}
+	if f.Vecina != nil && !f.Guardando {
+		if ir := f.Vecina(paso); ir != nil {
+			ir()
+		}
 	}
 	return true
 }

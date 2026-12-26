@@ -151,6 +151,9 @@ type EstadoCasilla struct {
 	// Acento es el token del `accent-color` (vacío: `primary`, el `accent-primary` de
 	// Form.tsx). Lo cambia la tarea de una libreta, que hecha se apaga en gris.
 	Acento string
+	// Sobre es el token de lo que hay detrás, contra lo que se compone la casilla inerte.
+	// Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 }
 
 // NuevaPiezaCasilla crea la pieza. `nativa` es la casilla SIN `accent-color` (el azul de
@@ -198,7 +201,13 @@ func (p *PiezaCasilla) Colocar(pos fyne.Position) {
 }
 
 // Pintar pone los colores del estado.
-func (p *PiezaCasilla) Pintar(e EstadoCasilla, v tema.Variante) {
+func (p *PiezaCasilla) Pintar(e EstadoCasilla, v tema.Variante) { p.PintarCon(e, Tintas{V: v}) }
+
+// PintarCon es Pintar con los tokens que ve el control (TintasDe): el acento y lo de detrás
+// salen de la caja en la que está, si reasigna alguno. Los grises de la casilla son los del
+// navegador en el tema, y ninguna clase los cambia: van con su `color-scheme`.
+func (p *PiezaCasilla) PintarCon(e EstadoCasilla, t Tintas) {
+	v := t.V
 	n := CasillaNativa(v)
 	// El tic lo decide Chromium por el acento, no la hoja: blanco sobre un acento oscuro y
 	// #3b3b3b sobre uno claro. No es `on-primary`.
@@ -206,7 +215,7 @@ func (p *PiezaCasilla) Pintar(e EstadoCasilla, v tema.Variante) {
 	if e.Acento != "" {
 		token = e.Acento
 	}
-	acento, tic := tema.Color(token, v), color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	acento, tic := t.Color(token), color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	if acentoClaro(acento) {
 		tic = CasillaNativa(tema.Oscuro).Tic
 	}
@@ -224,8 +233,9 @@ func (p *PiezaCasilla) Pintar(e EstadoCasilla, v tema.Variante) {
 	case e.Encima:
 		acento, borde = AcentoEncima(acento), n.BordeEncima
 	}
-	acento, tic, raya, hueco = atenuar(acento, e.Inerte), atenuar(tic, e.Inerte), atenuar(raya, e.Inerte), atenuar(hueco, e.Inerte)
-	fondo, borde = atenuar(fondo, e.Inerte), atenuar(borde, e.Inerte)
+	detras := t.Fondo(e.Sobre)
+	acento, tic, raya, hueco = atenuar(acento, e.Inerte, detras), atenuar(tic, e.Inerte, detras), atenuar(raya, e.Inerte, detras), atenuar(hueco, e.Inerte, detras)
+	fondo, borde = atenuar(fondo, e.Inerte, detras), atenuar(borde, e.Inerte, detras)
 
 	marcada := e.Marcada || (e.Parcial && !p.redondo)
 	switch {

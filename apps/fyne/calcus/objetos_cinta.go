@@ -171,7 +171,7 @@ func (lz *Lienzo) gestorTabla(c *editor.Contexto, t TablaFmt, rehacer func()) []
 		}
 		lista = append(lista, container.New(ui.Columna{Hueco: tema.Espacio(1)}, cols...))
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		linea := canvas.NewRectangle(tema.Color("border", v))
+		linea := filetePanel(v)
 		filas = append(filas, bloque(tema.Espacio(2), container.New(bordeArribaDe{tema.Espacio(1.5)}, linea,
 			topeAlto(tema.Espacio(44), container.New(ui.Columna{}, lista...)))))
 	}
@@ -272,7 +272,8 @@ func (r *muestraTablaRenderer) Layout(t fyne.Size) {
 
 func (r *muestraTablaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.borde.StrokeColor = tema.Color("border", v)
+	// El botón no tiene fondo: su `border-border` se ve sobre el panel, `menu-surface`.
+	r.borde.StrokeColor = ui.BordeSobre("border", "menu-surface", v)
 	if r.m.Elegida {
 		r.borde.StrokeColor = tema.Color("text", v)
 	}
@@ -336,7 +337,7 @@ func (lz *Lienzo) abrirMinigrafico(c *editor.Contexto, disparador *editor.BotonC
 				ui.NuevoParrafo(m.Cell+" · "+m.Range, tema.TextoXS, ui.Normal, "text", v).Recortado(1),
 				container.New(ladoFijo{ladoBotonRegla}, quitar)))
 		}
-		linea := canvas.NewRectangle(tema.Color("border", v))
+		linea := filetePanel(v)
 		filas = append(filas, bloque(tema.Espacio(2), container.New(bordeAbajoDe{tema.Espacio(2)},
 			topeAlto(tema.Espacio(24), container.New(ui.Columna{}, lista...)), linea)))
 	}

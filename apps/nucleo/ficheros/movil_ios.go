@@ -34,6 +34,36 @@ static UIViewController* sytue_top_view_controller(void) {
 	return root;
 }
 
+// sytue_presentar presenta `vc` sobre lo de arriba. Si lo de arriba se está cerrando (el
+// aviso que acaba de dar paso al selector), espera a que acabe: UIKit no presenta sobre un
+// controlador que aún presenta otro, y quien esperaba el selector esperaba para siempre.
+// Si aun así no se presenta, llama a `fallo` para que la espera acabe con «nada elegido».
+static void sytue_presentar(UIViewController *vc, void (^fallo)(void), int intentos) {
+	UIViewController *root = sytue_top_view_controller();
+	if (!root) {
+		if (fallo) fallo();
+		return;
+	}
+	UIViewController *saliendo = root.presentedViewController;
+	if (saliendo && saliendo.isBeingDismissed && intentos > 0) {
+		id<UIViewControllerTransitionCoordinator> tc = saliendo.transitionCoordinator;
+		if (tc) {
+			[tc animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+				sytue_presentar(vc, fallo, intentos - 1);
+			}];
+		} else {
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(300 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+				sytue_presentar(vc, fallo, intentos - 1);
+			});
+		}
+		return;
+	}
+	[root presentViewController:vc animated:YES completion:nil];
+	if (root.presentedViewController != vc && vc.presentingViewController == nil && fallo) {
+		fallo();
+	}
+}
+
 static int sytue_imprimir_ios(const char *ruta) {
 	if (!ruta) return -1;
 	@autoreleasepool {
@@ -109,13 +139,16 @@ static int sytue_abrir_ios(const char *ruta, int compartir) {
 				avc.popoverPresentationController.sourceView = v;
 				avc.popoverPresentationController.sourceRect = rect;
 			}
-			[root presentViewController:avc animated:YES completion:nil];
+			sytue_presentar(avc, nil, 3);
 		});
 		return 0;
 	}
 }
 
-static void* sytue_leer_fichero_ios(const char *ruta, int *longitud) {
+// sytue_leer_fichero_ios lee `ruta` sin pasar de `maximo` bytes: mira el tamaño antes
+// de leer (un vídeo de varios GiB no se carga para descartarlo: Jetsam mata la app) y
+// lo mapea si se puede. Con *longitud = -1, el fichero pasa del tope y no se ha leído.
+static void* sytue_leer_fichero_ios(const char *ruta, long long maximo, int *longitud) {
 	if (!ruta || !longitud) {
 		if (longitud) *longitud = 0;
 		return NULL;
@@ -142,10 +175,23 @@ static void* sytue_leer_fichero_ios(const char *ruta, int *longitud) {
 		} @catch (NSException *e) {
 			secured = NO;
 		}
+		NSNumber *tamano = nil;
+		if ([url getResourceValue:&tamano forKey:NSURLFileSizeKey error:nil] && tamano &&
+			tamano.longLongValue > maximo) {
+			if (secured) {
+				[url stopAccessingSecurityScopedResource];
+			}
+			*longitud = -1;
+			return NULL;
+		}
 		NSError *err = nil;
-		NSData *datos = [NSData dataWithContentsOfURL:url options:0 error:&err];
+		NSData *datos = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:&err];
 		if (secured) {
 			[url stopAccessingSecurityScopedResource];
+		}
+		if (datos && (long long)datos.length > maximo) {
+			*longitud = -1;
+			return NULL;
 		}
 		if (!datos || datos.length == 0) {
 			*longitud = 0;
@@ -249,7 +295,10 @@ static void sytue_elegir_ios(const char *exts_csv) {
 			};
 			picker.delegate = sytue_picker_del;
 
-			[root presentViewController:picker animated:YES completion:nil];
+			sytue_presentar(picker, ^{
+				sytue_picker_del = nil;
+				sytue_elegir_ios_retorno(NULL);
+			}, 3);
 		});
 	}
 }
@@ -341,7 +390,9 @@ static void sytue_elegir_fotos_ios(int videos) {
 				sytue_fotos_del = [[SytueFotosDelegate alloc] init];
 			}
 			picker.delegate = sytue_fotos_del;
-			[root presentViewController:picker animated:YES completion:nil];
+			sytue_presentar(picker, ^{
+				sytue_elegir_ios_retorno(NULL);
+			}, 3);
 		});
 	}
 }
@@ -350,6 +401,7 @@ import "C"
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"sync"
 	"unsafe"
@@ -418,20 +470,27 @@ func revelarMovil(ruta string) error {
 	return nil
 }
 
-func leerFicheroMovil(ruta string) ([]byte, error) {
+func leerFicheroMovil(ruta string, tope int64) ([]byte, error) {
+	// C.GoBytes lleva la longitud en un int de C: más de 2 GiB no cabe.
+	if tope <= 0 || tope > math.MaxInt32 {
+		tope = math.MaxInt32
+	}
 	cr := C.CString(ruta)
 	defer C.free(unsafe.Pointer(cr))
 	var longitud C.int
-	ptr := C.sytue_leer_fichero_ios(cr, &longitud)
-	if ptr == nil || longitud <= 0 {
+	ptr := C.sytue_leer_fichero_ios(cr, C.longlong(tope), &longitud)
+	if longitud < 0 {
+		return nil, ErrDemasiadoGrande
+	}
+	if ptr == nil || longitud == 0 {
 		return nil, errors.New("ficheros: no se pudo leer el fichero en iOS")
 	}
 	defer C.free(ptr)
 	return C.GoBytes(ptr, longitud), nil
 }
 
-func leerLocalSeguro(ruta string) ([]byte, error) {
-	return leerFicheroMovil(ruta)
+func leerLocalSeguro(ruta string, tope int64) ([]byte, error) {
+	return leerFicheroMovil(ruta, tope)
 }
 
 func init() {

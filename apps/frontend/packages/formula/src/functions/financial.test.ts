@@ -169,8 +169,8 @@ test('CUMIPMT / CUMPRINC: interés y principal acumulados (ejemplo MS)', () => {
 test('propagación de #errores y rango en contexto escalar', () => {
   // Un #error en un argumento se propaga.
   expect(disp('=SLN(1/0, 100, 5)')).toBe('#DIV/0!');
-  // Rango multi-celda donde se espera un escalar → #VALUE!.
-  expect(disp('=PMT(A1:A2, 10, 1000)', { A1: '0.1', A2: '0.2' })).toBe('#VALUE!');
+  // Un rango donde se espera un escalar: una cuota por celda, y aquí se ve la primera.
+  expect(disp('=PMT(A1:A2, 10, 1000)', { A1: '0.1', A2: '0.2' })).toBe('-162.745394882512');
   // Argumento obligatorio ausente → #VALUE!.
   expect(disp('=PMT(0.1)')).toBe('#VALUE!');
 });

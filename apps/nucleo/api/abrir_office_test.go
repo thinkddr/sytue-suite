@@ -21,7 +21,7 @@ func TestLosFormatosDeOfficeSoloEnLaEdicionLocal(t *testing.T) {
 			t.Errorf("%s: %q, %v; quiero %q", nombre, p, ok, quiero)
 		}
 	}
-	if got := strings.Join(ExtensionesOffice("sheets"), ","); got != "calcus,numbers,ods,ots,xlsx,xltx" {
+	if got := strings.Join(ExtensionesOffice("sheets"), ","); got != "calcus,numbers,ods,ots,xlsm,xlsx,xltx" {
 		t.Errorf("ExtensionesOffice(sheets) = %q", got)
 	}
 	if got := strings.Join(Extensiones("sheets"), ","); strings.Contains(got, "calcus") {

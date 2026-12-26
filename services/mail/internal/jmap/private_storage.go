@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
+	"git.sytue.eu/sytue/one/services/mail/internal/retirada"
 	"git.sytue.eu/sytue/one/services/mail/internal/store"
 )
 
@@ -55,6 +56,29 @@ type entregasPendientes interface {
 
 // WithEntregasPendientes conecta la cola de salida a la copia a la bóveda.
 func (a *API) WithEntregasPendientes(e entregasPendientes) *API { a.pendientes = e; return a }
+
+// vistaDeRetirada dice qué queda de la fuente ya importada de una persona
+// (*retirada.Retirada).
+type vistaDeRetirada interface {
+	Vista(ctx context.Context, scope storage.Scope) (retirada.Vista, error)
+}
+
+// WithRetirada conecta la retirada de la copia antigua del correo. Sin ella el estado es
+// el de la fuente entera, como antes de que existiera.
+func (a *API) WithRetirada(r vistaDeRetirada) *API { a.retirada = r; return a }
+
+// vista es la de la retirada, solo para una cuenta congelada. Un fallo es 503: decir un
+// recuento que quizá no es el de esa bóveda la dejaría sin poder abrir o importar.
+func (a *API) vista(ctx context.Context, scope storage.Scope, mode string) (retirada.Vista, error) {
+	if a.retirada == nil || mode != "frozen" {
+		return retirada.Vista{}, nil
+	}
+	v, err := a.retirada.Vista(ctx, scope)
+	if err != nil {
+		return v, httpx.ErrUnavailable.Wrap(err)
+	}
+	return v, nil
+}
 
 func privateMailRequestScope(r *http.Request) (storage.Scope, error) {
 	claims, ok := authn.FromContext(r.Context())
@@ -284,6 +308,19 @@ func (a *API) privateStorageUnfinishedOutbound(w http.ResponseWriter, r *http.Re
 		httpx.Fail(w, r, privateMailError(err))
 		return
 	}
+	// El dispositivo compara el total con el de su recibo. A la bóveda que importó la
+	// fuente entera se le sigue diciendo el de entonces; a otra, lo que ve de la reducida.
+	vista, err := a.vista(r.Context(), scope, "frozen")
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	if vista.Empezada {
+		value.Total = vista.Envios
+		if vista.Reducida {
+			value.Total = int64(len(value.IDs))
+		}
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, r, http.StatusOK, value)
 }
@@ -337,7 +374,15 @@ func (a *API) privateStateResponse(w http.ResponseWriter, r *http.Request, scope
 			return
 		}
 	}
-	capabilities := storage.AppMigrationState{Version: 1, LegacyMigrationState: state, Shared: shared, MaxBodyBytes: a.cfg.MaxMessageBytes, PrivateIngressReady: ready}
+	vista, err := a.vista(r.Context(), scope, state.Mode)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	if vista.Reducida {
+		state.Rows, state.Blobs = vista.Filas, vista.Cuerpos
+	}
+	capabilities := storage.AppMigrationState{SourceRetiresAt: vista.SeRetira, SourceRetiredAt: vista.Retirada, Version: 1, LegacyMigrationState: state, Shared: shared, MaxBodyBytes: a.cfg.MaxMessageBytes, PrivateIngressReady: ready}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, r, http.StatusOK, capabilities)
 }

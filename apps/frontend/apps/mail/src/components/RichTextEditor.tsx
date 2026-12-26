@@ -21,6 +21,10 @@ import {
   SEPARADOR_DE_BARRA,
   Spinner,
   Toolbar,
+  cx,
+  FlechasTira,
+  mascaraScrollX,
+  useScrollRestante,
 } from '@sytue/ui';
 import { editingCommandState, executeEditingCommand } from '@sytue/ui/browser/editing';
 import type { Locale } from '@sytue/i18n';
@@ -266,6 +270,11 @@ export function RichTextEditor({
   // fila de la barra — como en Outlook, que solo enseña lo de tabla si estás en
   // una. Una barra que siempre lo enseña todo obliga a leerla entera cada vez.
   const [enTabla, setEnTabla] = useState(false);
+  // En el teléfono las dos barras se deslizan de lado: lo que no cabe lo dice el
+  // difuminado de la casa (lib/scrollX), que no llevaban —el botón del canto se cortaba
+  // a tijera y nada decía que seguían otros—. Las dos se montan y desmontan: `depende`.
+  const tiraEdicion = useScrollRestante<HTMLDivElement>(mostrarBarra);
+  const tiraTabla = useScrollRestante<HTMLDivElement>(enTabla);
   // El panel de abajo sirve para dos cosas: 'enlace' pide rótulo + dirección,
   // 'imagen' solo la dirección. Son el mismo trozo de interfaz porque son la
   // misma pregunta, y tener dos paneles casi iguales invita a que se separen.
@@ -713,178 +722,208 @@ export function RichTextEditor({
           la superficie que tenga debajo, que es lo que la propia doctrina del
           cromo dice que debe hacer: pertenece al documento, no al cromo. */}
       {mostrarBarra ? (
-        <Toolbar
-          data-scroll-x
-          aria-label={t('editor.toolbar')}
-          aria-controls={id}
-          class={`${BARRA_DE_EDICION} overflow-x-auto !bg-transparent !px-0 md:flex-wrap md:overflow-x-visible [&>*]:shrink-0`}
-        >
-          {/* Deshacer/rehacer los primeros: es lo que se busca con prisa. */}
-          <ToolButton icon="undo" label={t('editor.undo')} onApply={() => exec('undo')} />
-          <ToolButton icon="redo" label={t('editor.redo')} onApply={() => exec('redo')} />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-
-          <ToolSelect
-            label={t('editor.font')}
-            options={TIPOGRAFIAS}
-            width="w-24"
-            onPick={(e) => aplicarDeLista(e, 'fontName')}
-          />
-          <ToolSelect
-            label={t('editor.size')}
-            options={TAMANOS}
-            // 80px: con 64 el rótulo salía «Tama…» en castellano.
-            width="w-20"
-            onPick={(e) => aplicarDeLista(e, 'fontSize')}
-          />
-          <ToolSelect
-            label={t('editor.style')}
-            options={ESTILOS}
-            width="w-20"
-            onPick={(e) => aplicarDeLista(e, 'formatBlock')}
-          />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-
-          <ToolButton
-            icon="bold"
-            label={t('editor.bold')}
-            onApply={() => exec('bold')}
-            activo={activos.bold}
-          />
-          <ToolButton
-            icon="italic"
-            label={t('editor.italic')}
-            onApply={() => exec('italic')}
-            activo={activos.italic}
-          />
-          <ToolButton
-            icon="underline"
-            label={t('editor.underline')}
-            onApply={() => exec('underline')}
-            activo={activos.underline}
-          />
-          <ToolButton
-            icon="strikethrough"
-            label={t('editor.strikethrough')}
-            onApply={() => exec('strikeThrough')}
-            activo={activos.strikeThrough}
-          />
-          <ToolSelect
-            label={t('editor.textColor')}
-            options={COLORES.map((c) => ({ value: c.value, label: t(c.key) }))}
-            width="w-20"
-            onPick={(e) => aplicarDeLista(e, 'foreColor')}
-          />
-          <ToolSelect
-            label={t('editor.highlight')}
-            options={RESALTES.map((c) => ({ value: c.value, label: t(c.key) }))}
-            width="w-20"
-            onPick={(e) => aplicarDeLista(e, 'hiliteColor')}
-          />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-
-          <ToolButton
-            icon="alignLeft"
-            label={t('editor.alignLeft')}
-            onApply={() => exec('justifyLeft')}
-            activo={activos.justifyLeft}
-          />
-          <ToolButton
-            icon="alignCenter"
-            label={t('editor.alignCenter')}
-            onApply={() => exec('justifyCenter')}
-            activo={activos.justifyCenter}
-          />
-          <ToolButton
-            icon="alignRight"
-            label={t('editor.alignRight')}
-            onApply={() => exec('justifyRight')}
-            activo={activos.justifyRight}
-          />
-          <ToolButton
-            icon="alignJustify"
-            label={t('editor.alignJustify')}
-            onApply={() => exec('justifyFull')}
-            activo={activos.justifyFull}
-          />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-
-          <ToolButton
-            icon="bulletList"
-            label={t('editor.bulletList')}
-            onApply={() => exec('insertUnorderedList')}
-            activo={activos.insertUnorderedList}
-          />
-          <ToolButton
-            icon="numberList"
-            label={t('editor.numberList')}
-            onApply={() => exec('insertOrderedList')}
-            activo={activos.insertOrderedList}
-          />
-          <ToolButton icon="outdent" label={t('editor.outdent')} onApply={() => exec('outdent')} />
-          <ToolButton icon="indent" label={t('editor.indent')} onApply={() => exec('indent')} />
-          <ToolButton
-            icon="quote"
-            label={t('editor.quote')}
-            onApply={() => exec('formatBlock', 'blockquote')}
-          />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-
-          {/* Objetos: tabla 3×3 de partida —el tamaño que se pide el 90 % de las
-              veces— y de ahí se crece con Tab, como en Outlook. */}
-          <ToolButton icon="table" label={t('editor.table')} onApply={() => insertarTabla(3, 3)} />
-          <ToolButton icon="image" label={t('editor.image')} onApply={() => abrirPanel('imagen')} />
-          <ToolButton
-            icon="rule"
-            label={t('editor.rule')}
-            onApply={() => exec('insertHorizontalRule')}
-          />
-          <ToolButton icon="link" label={t('editor.link')} onApply={() => abrirPanel('enlace')} />
-          <ToolButton
-            icon="clearFormat"
-            label={t('editor.clearFormat')}
-            onApply={() => {
-              exec('removeFormat');
-              exec('unlink');
-            }}
-          />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-          {/* EL ASISTENTE VA AL FINAL Y TRAS SEPARADOR: no es formato, es
-              reescribir lo que has puesto. Mezclarlo entre negrita y cursiva
-              invita a pulsarlo sin querer, y esto cambia el texto entero. */}
-          <Dropdown
-            label={t('editor.ai')}
-            align="end"
-            trigger={(props) => (
-              <button
-                {...props}
-                type="button"
-                class={BOTON_DE_BARRA}
-                title={t('editor.ai')}
-                aria-label={t('editor.ai')}
-                disabled={iaTrabajando !== null}
-              >
-                {iaTrabajando !== null ? (
-                  <Spinner size={16} label={t('editor.aiWorking')} />
-                ) : (
-                  <Icon name="ai" size={16} />
-                )}
-              </button>
+        <div class="relative">
+          <Toolbar
+            ref={tiraEdicion.ref}
+            data-scroll-x
+            aria-label={t('editor.toolbar')}
+            aria-controls={id}
+            class={cx(
+              `${BARRA_DE_EDICION} overflow-x-auto !bg-transparent !px-0 md:flex-wrap md:overflow-x-visible [&>*]:shrink-0`,
+              mascaraScrollX(tiraEdicion.antes, tiraEdicion.queda),
             )}
           >
-            <MenuItem onClick={() => void aplicarIA('mejorar')}>{t('editor.ai.improve')}</MenuItem>
-            <MenuItem onClick={() => void aplicarIA('corregir')}>{t('editor.ai.fix')}</MenuItem>
-            <MenuItem onClick={() => void aplicarIA('acortar')}>{t('editor.ai.shorten')}</MenuItem>
-            <MenuSeparator />
-            <MenuItem onClick={() => void aplicarIA('formal')}>{t('editor.ai.formal')}</MenuItem>
-            <MenuItem onClick={() => void aplicarIA('cercano')}>{t('editor.ai.casual')}</MenuItem>
-            <MenuSeparator />
-            <MenuItem onClick={() => void aplicarIA('responder')}>{t('editor.ai.reply')}</MenuItem>
-            <MenuItem onClick={() => void aplicarIA('traducir')}>
-              {t('editor.ai.translate')}
-            </MenuItem>
-          </Dropdown>
-        </Toolbar>
+            {/* Deshacer/rehacer los primeros: es lo que se busca con prisa. */}
+            <ToolButton icon="undo" label={t('editor.undo')} onApply={() => exec('undo')} />
+            <ToolButton icon="redo" label={t('editor.redo')} onApply={() => exec('redo')} />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+
+            <ToolSelect
+              label={t('editor.font')}
+              options={TIPOGRAFIAS}
+              width="w-24"
+              onPick={(e) => aplicarDeLista(e, 'fontName')}
+            />
+            <ToolSelect
+              label={t('editor.size')}
+              options={TAMANOS}
+              // 80px: con 64 el rótulo salía «Tama…» en castellano.
+              width="w-20"
+              onPick={(e) => aplicarDeLista(e, 'fontSize')}
+            />
+            <ToolSelect
+              label={t('editor.style')}
+              options={ESTILOS}
+              width="w-20"
+              onPick={(e) => aplicarDeLista(e, 'formatBlock')}
+            />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+
+            <ToolButton
+              icon="bold"
+              label={t('editor.bold')}
+              onApply={() => exec('bold')}
+              activo={activos.bold}
+            />
+            <ToolButton
+              icon="italic"
+              label={t('editor.italic')}
+              onApply={() => exec('italic')}
+              activo={activos.italic}
+            />
+            <ToolButton
+              icon="underline"
+              label={t('editor.underline')}
+              onApply={() => exec('underline')}
+              activo={activos.underline}
+            />
+            <ToolButton
+              icon="strikethrough"
+              label={t('editor.strikethrough')}
+              onApply={() => exec('strikeThrough')}
+              activo={activos.strikeThrough}
+            />
+            <ToolSelect
+              label={t('editor.textColor')}
+              options={COLORES.map((c) => ({ value: c.value, label: t(c.key) }))}
+              width="w-20"
+              onPick={(e) => aplicarDeLista(e, 'foreColor')}
+            />
+            <ToolSelect
+              label={t('editor.highlight')}
+              options={RESALTES.map((c) => ({ value: c.value, label: t(c.key) }))}
+              width="w-20"
+              onPick={(e) => aplicarDeLista(e, 'hiliteColor')}
+            />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+
+            <ToolButton
+              icon="alignLeft"
+              label={t('editor.alignLeft')}
+              onApply={() => exec('justifyLeft')}
+              activo={activos.justifyLeft}
+            />
+            <ToolButton
+              icon="alignCenter"
+              label={t('editor.alignCenter')}
+              onApply={() => exec('justifyCenter')}
+              activo={activos.justifyCenter}
+            />
+            <ToolButton
+              icon="alignRight"
+              label={t('editor.alignRight')}
+              onApply={() => exec('justifyRight')}
+              activo={activos.justifyRight}
+            />
+            <ToolButton
+              icon="alignJustify"
+              label={t('editor.alignJustify')}
+              onApply={() => exec('justifyFull')}
+              activo={activos.justifyFull}
+            />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+
+            <ToolButton
+              icon="bulletList"
+              label={t('editor.bulletList')}
+              onApply={() => exec('insertUnorderedList')}
+              activo={activos.insertUnorderedList}
+            />
+            <ToolButton
+              icon="numberList"
+              label={t('editor.numberList')}
+              onApply={() => exec('insertOrderedList')}
+              activo={activos.insertOrderedList}
+            />
+            <ToolButton
+              icon="outdent"
+              label={t('editor.outdent')}
+              onApply={() => exec('outdent')}
+            />
+            <ToolButton icon="indent" label={t('editor.indent')} onApply={() => exec('indent')} />
+            <ToolButton
+              icon="quote"
+              label={t('editor.quote')}
+              onApply={() => exec('formatBlock', 'blockquote')}
+            />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+
+            {/* Objetos: tabla 3×3 de partida —el tamaño que se pide el 90 % de las
+              veces— y de ahí se crece con Tab, como en Outlook. */}
+            <ToolButton
+              icon="table"
+              label={t('editor.table')}
+              onApply={() => insertarTabla(3, 3)}
+            />
+            <ToolButton
+              icon="image"
+              label={t('editor.image')}
+              onApply={() => abrirPanel('imagen')}
+            />
+            <ToolButton
+              icon="rule"
+              label={t('editor.rule')}
+              onApply={() => exec('insertHorizontalRule')}
+            />
+            <ToolButton icon="link" label={t('editor.link')} onApply={() => abrirPanel('enlace')} />
+            <ToolButton
+              icon="clearFormat"
+              label={t('editor.clearFormat')}
+              onApply={() => {
+                exec('removeFormat');
+                exec('unlink');
+              }}
+            />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+            {/* EL ASISTENTE VA AL FINAL Y TRAS SEPARADOR: no es formato, es
+              reescribir lo que has puesto. Mezclarlo entre negrita y cursiva
+              invita a pulsarlo sin querer, y esto cambia el texto entero. */}
+            <Dropdown
+              label={t('editor.ai')}
+              align="end"
+              trigger={(props) => (
+                <button
+                  {...props}
+                  type="button"
+                  class={BOTON_DE_BARRA}
+                  title={t('editor.ai')}
+                  aria-label={t('editor.ai')}
+                  disabled={iaTrabajando !== null}
+                >
+                  {iaTrabajando !== null ? (
+                    <Spinner size={16} label={t('editor.aiWorking')} />
+                  ) : (
+                    <Icon name="ai" size={16} />
+                  )}
+                </button>
+              )}
+            >
+              <MenuItem onClick={() => void aplicarIA('mejorar')}>
+                {t('editor.ai.improve')}
+              </MenuItem>
+              <MenuItem onClick={() => void aplicarIA('corregir')}>{t('editor.ai.fix')}</MenuItem>
+              <MenuItem onClick={() => void aplicarIA('acortar')}>
+                {t('editor.ai.shorten')}
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem onClick={() => void aplicarIA('formal')}>{t('editor.ai.formal')}</MenuItem>
+              <MenuItem onClick={() => void aplicarIA('cercano')}>{t('editor.ai.casual')}</MenuItem>
+              <MenuSeparator />
+              <MenuItem onClick={() => void aplicarIA('responder')}>
+                {t('editor.ai.reply')}
+              </MenuItem>
+              <MenuItem onClick={() => void aplicarIA('traducir')}>
+                {t('editor.ai.translate')}
+              </MenuItem>
+            </Dropdown>
+          </Toolbar>
+          <FlechasTira
+            tira={tiraEdicion.ref}
+            antes={tiraEdicion.antes}
+            queda={tiraEdicion.queda}
+            fondo="bg-[var(--sytue-panel-surface,var(--sytue-surface))]"
+          />
+        </div>
       ) : null}
 
       {/* El fallo del asistente NO se traga: sin esto, pulsar «mejorar» y no ver
@@ -902,53 +941,65 @@ export function RichTextEditor({
           más. Aparece y desaparece como en Outlook: enseñarla siempre obligaría
           a leer una barra el doble de larga en cada correo. */}
       {enTabla ? (
-        <Toolbar
-          data-scroll-x
-          aria-label={t('editor.tableTools')}
-          // Sin fondo propio, por lo mismo que la barra de arriba: `bg-bg-subtle`
-          // pintaba una segunda banda gris —en oscuro, más oscura que el diálogo—
-          // para decir algo que ya dice el rótulo «Tabla» que abre la fila y el
-          // hecho de que la barra solo exista cuando el cursor está en una.
-          class="border-border flex items-center gap-0.5 overflow-x-auto border-b px-1.5 py-1 md:flex-wrap md:overflow-x-visible [&>*]:shrink-0"
-        >
-          <span class="text-text-subtle px-1 text-xs">{t('editor.table')}</span>
-          <ToolButton
-            icon="rowAbove"
-            label={t('editor.rowAbove')}
-            onApply={() => enCelda((c) => insertarFila(c, 'antes'))}
+        <div class="relative">
+          <Toolbar
+            ref={tiraTabla.ref}
+            data-scroll-x
+            aria-label={t('editor.tableTools')}
+            // Sin fondo propio, por lo mismo que la barra de arriba: `bg-bg-subtle`
+            // pintaba una segunda banda gris —en oscuro, más oscura que el diálogo—
+            // para decir algo que ya dice el rótulo «Tabla» que abre la fila y el
+            // hecho de que la barra solo exista cuando el cursor está en una.
+            class={cx(
+              'border-border flex items-center gap-0.5 overflow-x-auto border-b px-1.5 py-1 md:flex-wrap md:overflow-x-visible [&>*]:shrink-0',
+              mascaraScrollX(tiraTabla.antes, tiraTabla.queda),
+            )}
+          >
+            <span class="text-text-subtle px-1 text-xs">{t('editor.table')}</span>
+            <ToolButton
+              icon="rowAbove"
+              label={t('editor.rowAbove')}
+              onApply={() => enCelda((c) => insertarFila(c, 'antes'))}
+            />
+            <ToolButton
+              icon="rowBelow"
+              label={t('editor.rowBelow')}
+              onApply={() => enCelda((c) => insertarFila(c, 'despues'))}
+            />
+            <ToolButton
+              icon="colBefore"
+              label={t('editor.colBefore')}
+              onApply={() => enCelda((c) => insertarColumna(c, 'antes'))}
+            />
+            <ToolButton
+              icon="colAfter"
+              label={t('editor.colAfter')}
+              onApply={() => enCelda((c) => insertarColumna(c, 'despues'))}
+            />
+            <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
+            <ToolButton
+              icon="rowDelete"
+              label={t('editor.rowDelete')}
+              onApply={() => enCelda(eliminarFila)}
+            />
+            <ToolButton
+              icon="colDelete"
+              label={t('editor.colDelete')}
+              onApply={() => enCelda(eliminarColumna)}
+            />
+            <ToolButton
+              icon="tableDelete"
+              label={t('editor.tableDelete')}
+              onApply={() => enCelda(eliminarTabla)}
+            />
+          </Toolbar>
+          <FlechasTira
+            tira={tiraTabla.ref}
+            antes={tiraTabla.antes}
+            queda={tiraTabla.queda}
+            fondo="bg-[var(--sytue-panel-surface,var(--sytue-surface))]"
           />
-          <ToolButton
-            icon="rowBelow"
-            label={t('editor.rowBelow')}
-            onApply={() => enCelda((c) => insertarFila(c, 'despues'))}
-          />
-          <ToolButton
-            icon="colBefore"
-            label={t('editor.colBefore')}
-            onApply={() => enCelda((c) => insertarColumna(c, 'antes'))}
-          />
-          <ToolButton
-            icon="colAfter"
-            label={t('editor.colAfter')}
-            onApply={() => enCelda((c) => insertarColumna(c, 'despues'))}
-          />
-          <span class={SEPARADOR_DE_BARRA} aria-hidden="true" />
-          <ToolButton
-            icon="rowDelete"
-            label={t('editor.rowDelete')}
-            onApply={() => enCelda(eliminarFila)}
-          />
-          <ToolButton
-            icon="colDelete"
-            label={t('editor.colDelete')}
-            onApply={() => enCelda(eliminarColumna)}
-          />
-          <ToolButton
-            icon="tableDelete"
-            label={t('editor.tableDelete')}
-            onApply={() => enCelda(eliminarTabla)}
-          />
-        </Toolbar>
+        </div>
       ) : null}
 
       {/* Panel de enlace. Sustituye al `window.prompt`, que no dejaba poner el

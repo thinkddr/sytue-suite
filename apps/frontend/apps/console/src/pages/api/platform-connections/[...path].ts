@@ -140,6 +140,22 @@ async function proxy(ctx: Parameters<APIRoute>[0], method: string): Promise<Resp
     ...(body ? { body } : {}),
   });
   if (res.status === 204) return new Response(null, { status: 204 });
+  if (res.status === 401) {
+    // Integrations solo contesta 401 cuando rechaza el TOKEN DE OPERADOR —la sesión de
+    // quien pide ya la validaron la guarda y Sytue ID—. Reenviado tal cual, su
+    // `unauthorized` es justo lo que el navegador lee como sesión caída (D25), y mandar
+    // a volver a entrar no arregla un token mal desplegado. Es una avería del
+    // despliegue, como el token que falta, y se dice igual.
+    return json(
+      {
+        error: 'operator_token_invalid',
+        message:
+          'Sytue Integrations rechaza el SYTUE_INTEGRATIONS_OPERATOR_TOKEN de esta superficie; ' +
+          'hay que desplegar el mismo token en los dos servicios.',
+      },
+      503,
+    );
+  }
   const texto = await res.text();
   return new Response(texto || '{}', {
     status: res.status,

@@ -416,4 +416,35 @@ export const nucleo = {
   'seo.site_noindex': 'Todo el sitio está oculto a los buscadores (noindex).',
   'seo.share_image_missing':
     'El sitio no tiene imagen para compartir: los enlaces en mensajes y redes saldrán sin foto.',
+  'releases.title': 'Publicaciones',
+  'releases.intro': 'Todo lo que se ha publicado. Volver a una cambia la web, no el borrador.',
+  'releases.load_error': 'No se pudieron cargar las publicaciones',
+  'releases.empty': 'Todavía no se ha publicado nada.',
+  'releases.number': 'Publicación {numero}',
+  'releases.live': 'En línea',
+  'releases.restore': 'Volver a esta',
+  'releases.restore_named': 'Volver a la publicación {numero}',
+  'releases.confirm_title': '¿Volver a la publicación {numero}?',
+  'releases.confirm': 'En {direccion} se verá la web tal como se publicó el {fecha}.',
+  'releases.confirm_extra':
+    'Incluye los textos legales y los productos que tenía entonces. El borrador del editor no cambia.',
+  'releases.done': 'La publicación {numero} está en línea.',
+  'releases.error': 'No se pudo volver a esa publicación. Inténtalo de nuevo.',
+  'settings.unpublish': 'Retirar la web',
+  'settings.unpublish_desc': 'La web deja de verse. No se borra nada.',
+  'settings.unpublish_confirm':
+    '{direccion} dejará de mostrar la web: quien entre verá que no existe. Las vistas previas también dejan de funcionar. El borrador, los pedidos y las respuestas se conservan, y puedes volver a publicarla cuando quieras.',
+  'settings.unpublished': 'La web ya no se ve. Puedes volver a publicarla cuando quieras.',
+  'settings.unpublish_error': 'No se pudo retirar la web. Inténtalo de nuevo.',
+  'settings.unpublish_pending':
+    'Puede que la web todavía se vea. Inténtalo otra vez para terminar de retirarla.',
+  'analytics.period': 'Periodo',
+  'analytics.days': { one: '{count} día', other: '{count} días' },
+  'analytics.top_pages': 'Páginas más vistas',
+  'analytics.sources': 'De dónde llegan las visitas',
+  'analytics.sources_help':
+    'Webs con un enlace que alguien ha seguido. Las visitas directas no salen.',
+  'analytics.no_data': 'Nada en este periodo.',
+  'analytics.other': 'Otras',
+  'analytics.old_service': 'De momento solo están los totales de los últimos 30 días.',
 };

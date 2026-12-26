@@ -15,7 +15,16 @@
  */
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { Button, Icon, Input, Modal, SelectorDeColor, useConfirm, EmptyState } from '@sytue/ui';
+import {
+  Button,
+  EmptyState,
+  Icon,
+  Input,
+  Modal,
+  SelectorDeColor,
+  useConfirm,
+  useToast,
+} from '@sytue/ui';
 import { PALETA_DE_USUARIO, claveDeColorDeUsuario, colorDeUsuario } from '@sytue/config';
 import { useI18n } from '@sytue/i18n/preact';
 import type { Tag, TagState } from '@sytue/api-clients';
@@ -45,6 +54,19 @@ const NUEVA = (): { name: string; states: TagState[] } => ({
   states: [{ name: '', color: COLORES[0]!, emoji: '', shortcut: '' }],
 });
 
+const ID_NOMBRE = 'etiqueta-nombre';
+const ID_ESTADO = 'etiqueta-estado';
+
+/** Lo que falta por rellenar, bajo su campo. */
+function Falta({ id, texto }: { id: string; texto: string }): JSX.Element {
+  return (
+    <p id={id} class="text-danger-text flex items-start gap-1 text-xs" role="alert">
+      <Icon name="danger" size={16} class="mt-[calc((1lh-16px)/2)]" />
+      {texto}
+    </p>
+  );
+}
+
 export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.Element {
   const { confirmar, dialogo } = useConfirm();
   // El nombre de cada tono es del catálogo común: lo comparten todas las apps.
@@ -55,17 +77,45 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
     states: TagState[];
   } | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [eliminando, setEliminando] = useState<string | null>(null);
+  // Qué falta por rellenar; se quita al escribir en su campo.
+  const [falta, setFalta] = useState<'nombre' | 'estado' | null>(null);
+  const toast = useToast();
+
+  const editar = (e: typeof editando) => {
+    setFalta(null);
+    setEditando(e);
+  };
 
   const guardar = async () => {
-    if (!editando || editando.name.trim() === '') return;
+    if (!editando || guardando) return;
     const states = editando.states.filter((s) => s.name.trim() !== '');
-    if (states.length === 0) return;
+    const que = editando.name.trim() === '' ? 'nombre' : states.length === 0 ? 'estado' : null;
+    setFalta(que);
+    if (que) {
+      document.getElementById(que === 'nombre' ? ID_NOMBRE : ID_ESTADO)?.focus();
+      return;
+    }
     setGuardando(true);
     try {
       await onSave({ name: editando.name.trim(), states }, editando.id);
       setEditando(null);
+    } catch {
+      // Lo escrito sigue en el formulario: se vuelve a guardar sin rehacerlo.
+      toast.notify({ tone: 'danger', title: t('tags.saveFailed') });
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const eliminar = async (id: string) => {
+    setEliminando(id);
+    try {
+      await onDelete(id);
+    } catch {
+      toast.notify({ tone: 'danger', title: t('tags.deleteFailed') });
+    } finally {
+      setEliminando(null);
     }
   };
 
@@ -85,7 +135,7 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
       footer={
         editando ? (
           <>
-            <Button variant="ghost" onClick={() => setEditando(null)}>
+            <Button variant="ghost" onClick={() => editar(null)}>
               {t('common.cancel')}
             </Button>
             <Button loading={guardando} onClick={() => void guardar()}>
@@ -98,15 +148,24 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
       {dialogo}
       {editando ? (
         <div class="grid gap-3">
-          <Input
-            value={editando.name}
-            aria-label={t('tags.name')}
-            placeholder={t('tags.name')}
-            autofocus
-            onInput={(e) =>
-              setEditando({ ...editando, name: (e.target as HTMLInputElement).value })
-            }
-          />
+          <div class="grid gap-1.5">
+            <Input
+              id={ID_NOMBRE}
+              value={editando.name}
+              aria-label={t('tags.name')}
+              placeholder={t('tags.name')}
+              autofocus
+              invalid={falta === 'nombre'}
+              {...(falta === 'nombre' ? { 'aria-describedby': `${ID_NOMBRE}-error` } : {})}
+              onInput={(e) => {
+                setFalta((f) => (f === 'nombre' ? null : f));
+                setEditando({ ...editando, name: (e.target as HTMLInputElement).value });
+              }}
+            />
+            {falta === 'nombre' ? (
+              <Falta id={`${ID_NOMBRE}-error`} texto={t('tags.nameNeeded')} />
+            ) : null}
+          </div>
 
           <div class="grid gap-2">
             <p class="text-text text-base font-medium">{t('tags.states')}</p>
@@ -126,11 +185,19 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
                   onInput={(e) => cambiarEstado(i, { emoji: (e.target as HTMLInputElement).value })}
                 />
                 <Input
+                  {...(i === 0 ? { id: ID_ESTADO } : {})}
                   value={s.name}
                   aria-label={t('tags.stateName')}
                   placeholder={t('tags.stateName')}
                   class="flex-1"
-                  onInput={(e) => cambiarEstado(i, { name: (e.target as HTMLInputElement).value })}
+                  invalid={i === 0 && falta === 'estado'}
+                  {...(i === 0 && falta === 'estado'
+                    ? { 'aria-describedby': `${ID_ESTADO}-error` }
+                    : {})}
+                  onInput={(e) => {
+                    setFalta((f) => (f === 'estado' ? null : f));
+                    cambiarEstado(i, { name: (e.target as HTMLInputElement).value });
+                  }}
                 />
                 <Input
                   value={s.shortcut ?? ''}
@@ -151,7 +218,7 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
                   onChange={(color) => cambiarEstado(i, { color })}
                   aria-label={t('notebook.color')}
                   tamano="sm"
-                  class="shrink-0 max-md:order-last max-md:basis-full max-md:pl-[3.875rem]"
+                  class="order-last shrink-0 basis-full pl-[3.875rem]"
                 />
                 {editando.states.length > 1 ? (
                   <button
@@ -165,11 +232,14 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
                     }
                     class="sytue-focus-ring hover:bg-bg-subtle grid shrink-0 place-items-center rounded p-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                   >
-                    <Icon name="close" size={14} />
+                    <Icon name="close" size={16} />
                   </button>
                 ) : null}
               </div>
             ))}
+            {falta === 'estado' ? (
+              <Falta id={`${ID_ESTADO}-error`} texto={t('tags.stateNeeded')} />
+            ) : null}
             <p class="sytue-meta">{t('tags.shortcutHint')}</p>
             <Button
               size="sm"
@@ -224,13 +294,14 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
                   <Button
                     size="xs"
                     variant="ghost"
-                    onClick={() => setEditando({ id: tag.id, name: tag.name, states: tag.states })}
+                    onClick={() => editar({ id: tag.id, name: tag.name, states: tag.states })}
                   >
                     {t('notebook.rename')}
                   </Button>
                   <Button
                     size="xs"
                     variant="ghost"
+                    loading={eliminando === tag.id}
                     onClick={() =>
                       void confirmar({
                         titulo: t('tags.delete'),
@@ -238,7 +309,7 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
                         confirmLabel: t('common.delete'),
                         tone: 'danger',
                       }).then((ok) => {
-                        if (ok) void onDelete(tag.id);
+                        if (ok) void eliminar(tag.id);
                       })
                     }
                   >
@@ -248,7 +319,7 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
               ))}
             </ul>
           )}
-          <Button variant="secondary" onClick={() => setEditando(NUEVA())}>
+          <Button variant="secondary" onClick={() => editar(NUEVA())}>
             {t('tags.new')}
           </Button>
         </div>

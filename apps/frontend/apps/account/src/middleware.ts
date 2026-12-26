@@ -27,8 +27,7 @@ const cerrada = (): Readonly<Record<string, string>> =>
   });
 
 export const onRequest: MiddlewareHandler = async (context, next) => {
-  negociarIdioma(context);
-  const response = await next();
+  const response = await negociarIdioma(context, next);
   applySecurityHeaders(response.headers, {}, cerrada());
   return response;
 };

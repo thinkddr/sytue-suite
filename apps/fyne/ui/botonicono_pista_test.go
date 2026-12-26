@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
@@ -215,6 +216,25 @@ func TestLaPistaSeVolteaYSeAcotaALaVentana(t *testing.T) {
 	}
 	if f.Y > pos.Y {
 		t.Errorf("volteada debajo, la flecha (y=%v) tiene que asomar por ARRIBA de la burbuja", f.Y)
+	}
+}
+
+// Un popover recorta lo que lleva dentro: la pista de su último botón se corre para caber en él.
+func TestLaPistaCabeEnSuPopover(t *testing.T) {
+	disparador := NuevoBoton("Abrir", nil)
+	w := test.NewTempWindow(t, container.NewWithoutLayout(disparador))
+	w.Resize(fyne.NewSize(800, 600))
+	disparador.Resize(disparador.MinSize())
+	b := NuevoBotonIcono(iconos.Cerrar, "Quitar el relleno de todos", nil)
+	ancho := canvas.NewRectangle(color.Transparent)
+	ancho.SetMinSize(fyne.NewSize(200, 40))
+	e := MostrarPopover(disparador, container.NewBorder(nil, nil, nil, b, ancho))
+	t.Cleanup(e.Cerrar)
+	w.Canvas().Focus(b)
+	p := b.ayudaAbierta()
+	caja := p.r.burbuja.Objetos()[0]
+	if fin, tope := absDe(p, caja).X+caja.Size().Width, fyne.CurrentApp().Driver().AbsolutePositionForObject(e).X+e.Size().Width; fin > tope-MargenPista+0.5 {
+		t.Errorf("la pista llega a %v, y el panel acaba en %v", fin, tope)
 	}
 }
 

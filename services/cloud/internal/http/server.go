@@ -102,7 +102,7 @@ func NewRouter(d Deps) http.Handler {
 		// billing y todo token). El exec abre /bin/sh en el pod de prod ⇒ admin/owner.
 		api.With(h.requireRole("owner", "admin", "member")).
 			Get("/projects/{id}/deployments/{deploymentId}/logs", h.StreamDeploymentLogs)
-		api.With(h.requireRole("admin", "owner")).
+		api.With(h.requireRole(execRoles...)).
 			Get("/projects/{id}/deployments/{deploymentId}/exec", h.ExecDeployment)
 
 		// Resto de la API REST bajo el plazo de 30s por petición (los streams van
@@ -131,13 +131,14 @@ func NewRouter(d Deps) http.Handler {
 			// Alta creando el repositorio del usuario en Sytue Git. Son dos pasos
 			// con un rodeo por el consentimiento de la forja en medio.
 			//
-			// requireScope en el primero: al volver, el alta encola un despliegue,
-			// así que sin él un token de scope 'write' desplegaría (write→deploy).
-			// El callback NO lo lleva porque a él llega el navegador con la sesión
-			// del humano, nunca un token de API — y el `state` que trae lo emitió
-			// este servidor y va atado a su sub.
+			// El navegador sale y vuelve al PANEL, que es quien tiene la sesión: lo que
+			// trae llega aquí por POST con el Bearer de esa persona. El `state` lo
+			// emitió este servidor y va atado a ella y a su organización.
+			//
+			// requireScope en los dos: al volver, el alta encola un despliegue, así que
+			// sin él un token de scope 'write' desplegaría (write→deploy).
 			api.With(h.requireScope()).Post("/projects:scaffold", h.StartScaffold)
-			api.Get("/forge/callback", h.ForgeCallback)
+			api.With(h.requireScope()).Post("/forge/callback", h.ForgeCallback)
 
 			// Nombre libre sugerido para un proyecto nuevo (el slug es el subdominio
 			// público y es único en TODA la plataforma, así que se comprueba antes).
@@ -199,11 +200,12 @@ func NewRouter(d Deps) http.Handler {
 			// Habilita clone de repo privado sin deploy-key + comentario de preview en PR.
 			api.With(h.requireRole("admin", "owner")).Post("/projects/{id}/github", h.ConnectGitHubApp)
 			api.With(h.requireRole("admin", "owner")).Delete("/projects/{id}/github", h.DisconnectGitHubApp)
-			// Callback OAuth de instalación de la App (Setup URL): liga la instalación
-			// SOLO tras probar propiedad. El `state` lo emite github:install, de un
-			// solo uso y atado a quien lo pidió (CLOUD-18).
+			// Conectar es una ida a GitHub (github:install dice a dónde) y una vuelta al
+			// panel, que manda aquí lo que trae el navegador. Liga SOLO tras probar que
+			// esa persona llega al repositorio. El `state` es de un solo uso y va atado a
+			// quien lo pidió (CLOUD-18).
 			api.With(h.requireRole("admin", "owner")).Post("/projects/{id}/github:install", h.StartGitHubInstall)
-			api.With(h.requireRole("admin", "owner")).Get("/github/callback", h.GitHubAppCallback)
+			api.With(h.requireRole("admin", "owner")).Post("/github/callback", h.GitHubCallback)
 
 			// Despliegues (build + deploy) y rollback: disparar/rollback/cancelar exige
 			// scope deploy a los tokens (no-op para humanos, que autorizan por rol).
@@ -305,6 +307,10 @@ func NewRouter(d Deps) http.Handler {
 				Get("/projects/{id}/db/api", h.GetDbAPIInfo)
 			api.With(h.requireRole("owner", "admin")).
 				Post("/projects/{id}/db/query", h.RunDbQuery)
+			// El plan enseña el esquema y las estadísticas, y llega por la misma consola:
+			// mismo rol, aunque no ejecute nada.
+			api.With(h.requireRole("owner", "admin")).
+				Post("/projects/{id}/db/explain", h.ExplainDbQuery)
 			// La cadena de conexión CON contraseña: son datos del cliente y puede
 			// verlos, pero es la llave de su base entera. Mismo listón que la
 			// consola SQL —admin/owner y solo humanos: un token de CI no se lleva

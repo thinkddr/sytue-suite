@@ -418,4 +418,37 @@ export const nucleo = {
   'seo.site_noindex': 'De hele site is verborgen voor zoekmachines (noindex).',
   'seo.share_image_missing':
     'De site heeft geen deelafbeelding: links in berichten en sociale netwerken verschijnen zonder afbeelding.',
+  'releases.title': 'Publicaties',
+  'releases.intro':
+    'Alles wat tot nu toe is gepubliceerd. Teruggaan verandert de website, niet het concept.',
+  'releases.load_error': 'De publicaties konden niet worden geladen',
+  'releases.empty': 'Er is nog niets gepubliceerd.',
+  'releases.number': 'Publicatie {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Hiernaar terug',
+  'releases.restore_named': 'Terug naar publicatie {numero}',
+  'releases.confirm_title': 'Terug naar publicatie {numero}?',
+  'releases.confirm': 'Op {direccion} is de website te zien zoals die op {fecha} is gepubliceerd.',
+  'releases.confirm_extra':
+    'Ook met de juridische teksten en producten van toen. Het concept in de editor verandert niet.',
+  'releases.done': 'Publicatie {numero} staat online.',
+  'releases.error': 'Teruggaan naar die publicatie is mislukt. Probeer het opnieuw.',
+  'settings.unpublish': 'Website offline halen',
+  'settings.unpublish_desc': 'De website is niet meer zichtbaar. Er wordt niets verwijderd.',
+  'settings.unpublish_confirm':
+    '{direccion} toont de website niet meer: bezoekers zien dat die niet bestaat. Ook voorbeelden werken niet meer. Het concept, de bestellingen en de antwoorden blijven bewaard, en je kunt de website op elk moment weer publiceren.',
+  'settings.unpublished':
+    'De website is niet meer zichtbaar. Je kunt die op elk moment weer publiceren.',
+  'settings.unpublish_error': 'De website kon niet offline worden gehaald. Probeer het opnieuw.',
+  'settings.unpublish_pending':
+    'De website is mogelijk nog zichtbaar. Probeer het opnieuw om het offline halen af te ronden.',
+  'analytics.period': 'Periode',
+  'analytics.days': { one: '{count} dag', other: '{count} dagen' },
+  'analytics.top_pages': 'Meest bekeken pagina’s',
+  'analytics.sources': 'Waar bezoeken vandaan komen',
+  'analytics.sources_help':
+    'Websites met een link die iemand heeft gevolgd. Directe bezoeken staan er niet bij.',
+  'analytics.no_data': 'Niets in deze periode.',
+  'analytics.other': 'Overige',
+  'analytics.old_service': 'Voorlopig zijn alleen de totalen van de laatste 30 dagen beschikbaar.',
 };

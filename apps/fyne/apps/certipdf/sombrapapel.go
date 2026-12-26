@@ -53,10 +53,13 @@ func (s *sombraPapel) Objetos() []fyne.CanvasObject {
 	return []fyne.CanvasObject{s.tiras[0], s.tiras[1], s.tiras[2], s.tiras[3]}
 }
 
-// Colocar las pone alrededor de un papel de `ancho`×`alto` con la esquina en (0, 0).
-func (s *sombraPapel) Colocar(ancho, alto float32, v tema.Variante) {
-	cambia := s.ancho != ancho || s.alto != alto || len(s.capas) == 0 || s.capas[0] != tema.Sombra(tema.SombraSM, v)[0]
-	s.capas, s.ancho, s.alto = tema.Sombra(tema.SombraSM, v), ancho, alto
+// Colocar las pone alrededor de un papel de `ancho`×`alto` con la esquina en (0, 0). No
+// depende del tema: `shadow-sm` es la UTILIDAD de Tailwind, que en oscuro conserva la
+// tinta del claro (tema.SombraUtilidad). Con `tema.Sombra` el papel oscuro llevaba el
+// negro al 40 % del token; ver TestLaSombraDelPapelNoCambiaConElTema.
+func (s *sombraPapel) Colocar(ancho, alto float32) {
+	cambia := s.ancho != ancho || s.alto != alto || len(s.capas) == 0
+	s.capas, s.ancho, s.alto = tema.SombraUtilidad(tema.SombraSM), ancho, alto
 	for i, r := range s.cajas() {
 		s.tiras[i].Move(fyne.NewPos(r[0], r[1]))
 		s.tiras[i].Resize(fyne.NewSize(r[2], r[3]))

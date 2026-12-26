@@ -4,8 +4,9 @@
  */
 import { afterEach, expect, it } from 'bun:test';
 import type { useToast } from '@sytue/ui';
-import { invalidarModelo, type ListaAbierta } from './invalidar.js';
+import { claveDeLista, invalidarModelo, type ListaAbierta } from './invalidar.js';
 import { avisarPapelera } from './papelera.js';
+import { SIN_FILTRO } from './vistas.js';
 import { useT as traducir } from '../i18n/index.js';
 
 const t = traducir('es');
@@ -18,7 +19,7 @@ type Aviso = Parameters<ReturnType<typeof useToast>['notify']>[0];
 type M = { clave: string };
 
 async function hasta(cond: () => boolean): Promise<void> {
-  for (let i = 0; i < 50 && !cond(); i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 50 && !cond(); i++) await new Promise((r) => setTimeout(r, 1));
 }
 
 // VISTO EN ROJO: con el callback del render del borrado (el modelo y los filtros de
@@ -44,6 +45,7 @@ it('«Deshacer» tras navegar a otro modelo no recarga su lista con la del borra
       estado: '',
       orden: null,
       papelera: false,
+      filtro: SIN_FILTRO,
     },
   };
   const recargas: ListaAbierta<M>[] = [];
@@ -58,6 +60,7 @@ it('«Deshacer» tras navegar a otro modelo no recarga su lista con la del borra
     estado: 'pagado',
     orden: null,
     papelera: false,
+    filtro: SIN_FILTRO,
   };
   avisos[0]?.action?.onClick();
   await hasta(() => avisos.length > 1);
@@ -75,6 +78,24 @@ it('«Deshacer» tras navegar a otro modelo no recarga su lista con la del borra
       estado: 'pagado',
       orden: null,
       papelera: false,
+      filtro: SIN_FILTRO,
     },
   ]);
+});
+
+// Dos listas que se ven distintas no comparten caché, y el separador dentro de un valor no
+// las confunde.
+it('la clave de la lista distingue el filtro por campo', () => {
+  const de = (campo: string, valor: string): string =>
+    claveDeLista({
+      modelo: { clave: 'cliente' },
+      busqueda: '',
+      estado: '',
+      orden: null,
+      papelera: false,
+      filtro: { campo, valor, texto: 'da igual' },
+    });
+  const claves = [de('', ''), de('ciudad', 'Vigo'), de('ciudad', 'Lugo'), de('pais', 'Vigo')];
+  expect(new Set([...claves, de('ciudad', 'Vigo|p')]).size).toBe(5);
+  expect(claves.every((c) => c.startsWith('cliente|'))).toBe(true);
 });

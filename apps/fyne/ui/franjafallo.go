@@ -56,6 +56,6 @@ func conFalloAnterior(t *i18n.Translator, nombre, informe string, olvidar func()
 	}
 	var caja *fyne.Container
 	franja := nuevaFranjaFallo(t, nombre, informe, olvidar, func() { caja.Refresh() })
-	caja = container.NewBorder(franja, nil, nil, nil, contenido)
+	caja = container.New(Pila{Elastico: 1}, franja, contenido)
 	return caja
 }

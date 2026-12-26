@@ -57,7 +57,7 @@ var (
 	// AnchoSelectorConector es el `width={104}` del tipo de conector.
 	AnchoSelectorConector float32 = 104
 	// Los de la selección: tipo de gráfico, disposición del diagrama y enlace de acción.
-	anchoSelectorGrafico float32 = 92
+	anchoSelectorGrafico float32 = 148
 	anchoSelectorSmart   float32 = 104
 	anchoSelectorAccion  float32 = 148
 )
@@ -147,6 +147,16 @@ type Editor struct {
 	// no se paga en las demás. ultimoAviso espacia el aviso de «bloqueado».
 	base        *Modelo
 	ultimoAviso time.Time
+	// historial son los pasos de deshacer de la presentación (deshacer.go); pudoDeshacer y
+	// pudoRehacer, lo que enseñan ahora los botones, para no rehacer el cromo por cada letra.
+	historial                 historial
+	pudoDeshacer, pudoRehacer bool
+	// pincel es el formato copiado de un objeto, armado para el siguiente (pincel.go).
+	pincel *pincel
+	// pendiente es el campo del panel de abajo con algo escrito sin guardar (aspecto.go).
+	pendiente *campoCorto
+	// busca es lo que el panel «Buscar» ha encontrado (buscar.go).
+	busca *buscador
 
 	// AlCambiar se llama tras cada cambio al documento. Es de quien guarda: aquí no se
 	// sabe si el documento vive en el servicio o en un fichero.
@@ -201,7 +211,10 @@ func NuevoEditor(ctx *editor.Contexto) *Editor {
 		colorTexto: editor.PaletaContenido[0], resalte: editor.PaletaResaltado[0], interlinea: "1.25",
 	}
 	e.m = ModeloVacio(e.t)
+	e.historial.empezar(e.m)
+	e.busca = &buscador{e: e}
 	e.escenario = NuevoLienzo(e.m, 0)
+	e.escenario.Resaltes = e.busca.resaltes
 	e.escenario.AlTema = true
 	e.escenario.Rotulo = e.t
 	e.sombra = ui.NuevaSombra(tema.SombraMD, 0)
@@ -224,6 +237,12 @@ func NuevoEditor(ctx *editor.Contexto) *Editor {
 		}
 		if ctx.Presentar == nil {
 			ctx.Presentar = func() { e.Presentar(false) }
+		}
+		if ctx.PresentarInicio == nil {
+			ctx.PresentarInicio = e.PresentarDesdeElPrincipio
+		}
+		if ctx.Ensayar == nil {
+			ctx.Ensayar = func() { e.Ensayar() }
 		}
 		if ctx.EliminarDiapo == nil {
 			ctx.EliminarDiapo = e.Eliminar
@@ -368,6 +387,8 @@ func (e *Editor) Cargar(contenido string) bool {
 	e.sel, e.extra, e.escribiendo, e.escenario.Oculta = "", nil, nil, ""
 	e.base = nil
 	e.anotarBase()
+	e.historial.empezar(e.m)
+	e.pudoDeshacer, e.pudoRehacer = false, false
 	e.escenario.M = e.m
 	e.recomponer()
 	return entendido
@@ -394,18 +415,32 @@ func (e *Editor) Estadisticas() (unidad, total, palabras int) {
 // Mandar es el `exec` de la cinta sobre la caja que se escribe: lo hace su folio, sobre
 // lo elegido o, sin selección, para lo próximo que se teclee. Sin caja en edición no hay
 // texto al que darle formato, como en la web.
+//
+// Deshacer y rehacer valen siempre: son los del texto que se escribe y, cuando se acaban o
+// no hay texto en edición, los de la presentación entera.
 func (e *Editor) Mandar(c editor.Comando, valor string) {
-	if w := e.escribiendo; w != nil {
+	if c == editor.Deshacer || c == editor.Rehacer {
+		e.Deshacer(c == editor.Rehacer)
+		return
+	}
+	switch w := e.escribiendo; {
+	case w != nil:
 		w.folio.Mandar(c, valor)
+	case c == editor.CopiarFormato: // sin texto en edición, el de un objeto entero
+		e.alternarPincel()
 	}
 }
 
 // Formato es el de lo elegido en la caja que se escribe; sin ella, el cero.
 func (e *Editor) Formato() editor.Formato {
+	var f editor.Formato
 	if w := e.escribiendo; w != nil {
-		return w.folio.Formato()
+		f = w.folio.Formato()
+	} else {
+		f.Brocha = e.pincel != nil
 	}
-	return editor.Formato{}
+	f.PuedeDeshacer, f.PuedeRehacer = e.PuedeDeshacer(), e.PuedeRehacer()
+	return f
 }
 
 // Refrescar repinta lo que depende del contexto (el zoom, el solo lectura). Lo cablea
@@ -417,7 +452,12 @@ func (e *Editor) Refrescar() { e.recomponer() }
 // cambiar aplica un cambio al documento: comprueba el solo lectura, lo aplica, marca el
 // guardado como sucio y avisa a quien guarda. `repintar` es false solo para lo que ya
 // está en pantalla —las notas mientras se teclean—.
-func (e *Editor) cambiar(f func(), repintar bool) {
+func (e *Editor) cambiar(f func(), repintar bool) { e.cambiarEn("", f, repintar) }
+
+// cambiarEn es `cambiar` para lo que se hace en ráfaga —teclear unas notas, mover con las
+// flechas, arrastrar un deslizador—: los cambios seguidos de un mismo grupo son un solo paso
+// de deshacer.
+func (e *Editor) cambiarEn(grupo string, f func(), repintar bool) {
 	if e.ctx.SoloLectura {
 		return
 	}
@@ -426,15 +466,26 @@ func (e *Editor) cambiar(f func(), repintar bool) {
 	if e.vetado(activa) {
 		return
 	}
+	e.historial.anotar(e.m, grupo, time.Now())
+	e.trasCambiar(repintar)
+}
+
+// trasCambiar es lo que sigue a un cambio ya aceptado, venga de `cambiar` o de deshacer.
+func (e *Editor) trasCambiar(repintar bool) {
+	pudo := [2]bool{e.pudoDeshacer, e.pudoRehacer}
+	e.pudoDeshacer, e.pudoRehacer = e.PuedeDeshacer(), e.PuedeRehacer()
 	antes := e.ctx.Guardado
 	e.ctx.Guardado = editor.Sucio
+	if e.busca.pintada && e.busca.q != "" {
+		e.busca.alDia() // lo marcado sigue a lo que se edita
+	}
 	if repintar {
 		e.recomponer()
 	}
 	// El cromo se rehace entero al refrescar —la cinta incluida—, así que no se le
 	// pide en cada letra de las notas: solo cuando algo suyo cambia (el chip pasa a
 	// «sin guardar», o la barra de estado cuenta otras diapositivas).
-	if (repintar || antes != editor.Sucio) && e.ctx.Refrescar != nil {
+	if (repintar || antes != editor.Sucio || pudo != [2]bool{e.pudoDeshacer, e.pudoRehacer}) && e.ctx.Refrescar != nil {
 		e.ctx.Refrescar()
 	}
 	if e.AlCambiar != nil {
@@ -550,6 +601,7 @@ const (
 	abajoAnim    = "anim"
 	abajoGrafico = "chart"
 	abajoSmart   = "smartart"
+	abajoObjeto  = "object"
 )
 
 // alternarAbajo abre ese panel o, si ya estaba abierto, lo cierra: los botones de la
@@ -615,6 +667,7 @@ func (e *Editor) variante() tema.Variante {
 func (e *Editor) recomponer() {
 	e.activa = min(max(e.activa, 0), max(len(e.m.Diapos)-1, 0))
 	e.confirmarAltAjeno()
+	e.confirmarPendiente()
 	// Lo elegido que ya no existe —se borró, se deshizo, cambió la disposición— se suelta.
 	if e.sel != "" && e.m.caja(e.objetivo(), e.sel) == nil {
 		e.sel, e.extra = "", nil
@@ -719,7 +772,13 @@ func (e *Editor) controlesMiniBarra() []fyne.CanvasObject {
 	selTr := editor.NuevoSelectorCinta(e.t("slides.transition"), AnchoSelectorTransicion, opciones, tr,
 		func(v string) { e.cambiar(func() { e.m.PonerTransicion(e.activa, v) }, true) })
 	selTr.Inerte = ro
-	objs = append(objs, muestra, selTr)
+	conFondo := d.ImagenFondo != ""
+	objs = append(objs, muestra, boton(iconos.EdCambiarImagen, "slides.bgImage", conFondo, ro || e.ElegirImagen == nil,
+		func() { e.elegirImagen(e.ponerImagenFondo) }))
+	if conFondo {
+		objs = append(objs, boton(iconos.EdCerrar, "slides.bgImage.remove", false, ro, func() { e.ponerImagenFondo("") }))
+	}
+	objs = append(objs, selTr)
 
 	if e.m.Patron != nil { // `model.master &&`: también con el patrón vacío
 		oculto := d.SinPatron != nil && *d.SinPatron
@@ -835,13 +894,16 @@ func (e *Editor) controlesSeleccion() []fyne.CanvasObject {
 		if p.Grafico != nil {
 			ops := []editor.Opcion{
 				{Valor: "bar", Rotulo: e.t("chart.kind.bar")},
+				{Valor: "barh", Rotulo: e.t("chart.kind.hbar")},
 				{Valor: "line", Rotulo: e.t("chart.kind.line")},
+				{Valor: "area", Rotulo: e.t("chart.kind.area")},
 				{Valor: "pie", Rotulo: e.t("chart.kind.pie")},
+				{Valor: "doughnut", Rotulo: e.t("chart.kind.doughnut")},
 			}
 			datos := editor.NuevoBotonCinta(iconos.EdTabla, e.t("chart.editData"), func() { e.alternarAbajo(abajoGrafico) })
 			datos.Activo = e.abajo == abajoGrafico
 			objs = append(objs, editor.Divisor(),
-				selector("chart.type", anchoSelectorGrafico, ops, p.Grafico.Tipo,
+				selector("chart.type", anchoSelectorGrafico, ops, ClaseGrafico(p.Grafico),
 					func(v string) { aplicar(func() { e.m.PonerTipoGrafico(e.objetivo(), id, v) }) }),
 				datos)
 		}
@@ -917,7 +979,7 @@ func (d disposicionDiapos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if tira {
 		// Tira horizontal de diapositivas ABAJO en teléfono vertical (estilo OnlyOffice
 		// Presentations Mobile), dejando el escenario de la diapositiva centrado arriba.
-		alto := d.e.carril.altoTira()
+		alto := d.e.carril.altoTira(t.Width)
 		altoEscena := max(t.Height-alto, 0)
 		objs[1].Move(fyne.NewPos(0, 0))
 		objs[1].Resize(fyne.NewSize(t.Width, altoEscena))
@@ -1193,11 +1255,26 @@ func (c *carrilDiapos) ponerTira(tira bool) {
 	c.Refresh()
 }
 
-// altoTira es lo que mide el carril hecho tira en un teléfono: la miniatura con su
-// `p-2` arriba y abajo y el `border-b`.
-func (c *carrilDiapos) altoTira() float32 {
-	return MedidaMiniatura(c.e.m).Height + 2*tema.Espacio(2) + tema.Borde
+// altoTira es lo que mide el carril hecho tira en un teléfono, de `ancho`: la miniatura
+// con su `p-2` arriba y abajo y el `border-t`. Y, cuando las miniaturas no caben y la
+// pista de Fyne sale siempre (el escritorio), la pista: va POR ENCIMA del contenido y
+// pisaba el anillo de la activa, y la web, con su pista clásica, la pone DEBAJO del
+// `py-2`. En iOS y Android la pista solo sale al desplazar, como la de la web táctil.
+func (c *carrilDiapos) altoTira(ancho float32) float32 {
+	alto := MedidaMiniatura(c.e.m).Height + 2*tema.Espacio(2) + tema.Borde
+	if !ui.EsTactil() && c.pila.MinSize().Width > ancho-anchoPieTira() {
+		alto += tema.AnchoBarraDesplazamiento
+	}
+	return alto
 }
+
+// ladoPieTira es el del botón «+» de la tira, y anchoPieTira lo que ocupa con su `p-1`
+// y el filete que lo separa de las miniaturas.
+func ladoPieTira() float32 {
+	return max(ui.SueloTactil(editor.LadoBotonCinta), editor.LadoBotonMovil)
+}
+
+func anchoPieTira() float32 { return ladoPieTira() + 2*tema.Espacio(1) + tema.Borde }
 
 func (c *carrilDiapos) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
@@ -1230,7 +1307,7 @@ func (r *carrilRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	lado, p1 := ui.SueloTactil(editor.LadoBotonCinta), tema.Espacio(1)
 	if r.c.tira {
-		r.layoutTira(t, max(lado, editor.LadoBotonMovil))
+		r.layoutTira(t, ladoPieTira())
 		return
 	}
 	anchoPie := float32(len(r.c.pie))*lado + float32(max(len(r.c.pie)-1, 0))*p1
@@ -1279,8 +1356,7 @@ func (r *carrilRenderer) layoutTira(t fyne.Size, lado float32) {
 	dentro := max(t.Height-tema.Borde, 0)
 	r.borde.Move(fyne.NewPos(0, 0))
 	r.borde.Resize(fyne.NewSize(t.Width, tema.Borde))
-	pie := lado + 2*tema.Espacio(1) + tema.Borde
-	izq := max(t.Width-pie, 0)
+	izq := max(t.Width-anchoPieTira(), 0)
 	r.c.desliz.Move(fyne.NewPos(0, tema.Borde))
 	r.c.desliz.Resize(fyne.NewSize(izq, dentro))
 	r.lineaP.Move(fyne.NewPos(izq, tema.Borde))
@@ -1330,7 +1406,7 @@ func nuevoPanelNotas(e *Editor) *panelNotas {
 	p := &panelNotas{e: e}
 	p.area = ui.NuevoEditorPlanoMultilinea(tema.TextoSM, func(f bool) { p.enfoca = f; p.Refresh() })
 	p.area.AlCambiar(func(s string) {
-		e.cambiar(func() { e.m.PonerNotas(e.activa, s) }, false)
+		e.cambiarEn("notas:"+e.m.Diapos[e.activa].ID, func() { e.m.PonerNotas(e.activa, s) }, false)
 	})
 	p.ExtendBaseWidget(p)
 	return p

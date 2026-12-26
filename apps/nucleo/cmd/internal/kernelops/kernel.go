@@ -10,7 +10,7 @@
 // mismo sobre se abre igual en cualquiera de ellos (docs/decisions.md#0086).
 //
 // Nada de aquí importa webport ni el SDK de Matrix: es lo que mantiene ligero el
-// módulo de la bóveda. TestElNucleoDeBovedaNoArrastraMatrix lo vigila.
+// módulo de la bóveda. TestLosNucleosNoArrastranLoQueNoEsSuyo lo vigila.
 package kernelops
 
 import (

@@ -125,15 +125,17 @@ func (tree privateTree) parentPath(ctx context.Context, node resource) (string, 
 			return "", false, err
 		}
 		if id == "" {
-			return "", false, ErrSource
+			return "", false, nil
 		}
+		// Se deshace al escribir o al refrescar (toRoot); no impide ver lo demás.
 		if seen[id] {
-			return "", false, ErrCycle
+			return "", false, nil
 		}
 		seen[id] = true
 		parents := tree.folders[id]
+		// Su carpeta no se entiende (strangeHead): no se sabe dónde está, y se dice aparte.
 		if len(parents) == 0 {
-			return "", false, ErrSource
+			return "", false, nil
 		}
 		if len(parents) != 1 {
 			return "", false, ErrConflict

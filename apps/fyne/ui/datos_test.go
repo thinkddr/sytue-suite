@@ -14,6 +14,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	fcanvas "fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/software"
 	"fyne.io/fyne/v2/test"
 	temafyne "fyne.io/fyne/v2/theme"
@@ -141,15 +142,34 @@ func TestElRepartoDeColumnasLlegaAlMargen(t *testing.T) {
 // la suite son 8 px, TAMBIÉN con `HideSeparators`. Sin el `ThemeOverride`, la fila 10
 // caería 80 px por debajo de donde la pone la web.
 func TestLaListaNoMeteHuecoEntreFilas(t *testing.T) {
-	if got := (temaSinRelleno{}).Size(temafyne.SizeNamePadding); got != 0 {
+	if got := (TemaDeLista{}).Size(temafyne.SizeNamePadding); got != 0 {
 		t.Fatalf("el tema del cuerpo devuelve %v de relleno y tiene que devolver 0", got)
 	}
 	// Y el resto del tema sigue siendo el de la suite.
-	if got, quiero := (temaSinRelleno{}).Size(temafyne.SizeNameSeparatorThickness), tema.Borde; got != quiero {
+	if got, quiero := (TemaDeLista{}).Size(temafyne.SizeNameSeparatorThickness), tema.Borde; got != quiero {
 		t.Errorf("el separador del tema sin relleno mide %v y el de la suite %v", got, quiero)
 	}
 	if got := (tema.Sytue{}).Size(temafyne.SizeNamePadding); got == 0 {
 		t.Fatal("el tema de la suite ya devuelve 0 de relleno: este guardián ha dejado de vigilar nada")
+	}
+}
+
+// TestLaListaNoSePintaDeGrisAlTocarla: con el dedo el tema de las listas no lleva el velo
+// de `widget.List`, que se veía en la fila vacía del final. Con teclado sigue: enseña el
+// foco.
+func TestLaListaNoSePintaDeGrisAlTocarla(t *testing.T) {
+	t.Cleanup(TactilDePrueba(false))
+	nombres := []fyne.ThemeColorName{temafyne.ColorNameHover, temafyne.ColorNameSelection}
+	for _, n := range nombres {
+		if (TemaDeLista{}).Color(n, temafyne.VariantLight) == color.Transparent {
+			t.Errorf("con teclado la lista ha perdido %s", n)
+		}
+	}
+	TactilDePrueba(true)
+	for _, n := range nombres {
+		if got := (TemaDeLista{}).Color(n, temafyne.VariantLight); got != color.Transparent {
+			t.Errorf("con el dedo la lista pinta %s con %v", n, got)
+		}
 	}
 }
 
@@ -700,6 +720,46 @@ func TestLosTonosDeLaInsigniaSonSemanticos(t *testing.T) {
 		relleno, tinta := (&Insignia{Texto: "Destacado", Tono: InsigniaAcento}).colores(v)
 		if relleno != tema.Color("violet-bg", v) || tinta != tema.Color("violet-text", v) {
 			t.Errorf("el acento en tema %v pinta %v sobre %v y Badge.tsx usa violet-text sobre violet-bg", v, tinta, relleno)
+		}
+	}
+}
+
+// TestLaInsigniaDejaVerSuRellenoSobreLaSuperficie: dentro de la insignia se ve su relleno
+// sobre lo de detrás, y la tinta al 18 % solo en el filete (`sytue-badge-ring`, un
+// `inset box-shadow` que la web pinta ENCIMA del fondo). El primario rellena con
+// `selected`, que es translúcido: con el filete compuesto opaco y puesto debajo del
+// relleno, la insignia entera salía del teal pleno del filete, y «Primaria» (y el «Lo
+// más habitual» de la tarjeta de elección) quedaba a 1,2–2:1 en los dieciséis temas del
+// muestrario (2026-12-20). Visto en rojo con el filete de antes.
+func TestLaInsigniaDejaVerSuRellenoSobreLaSuperficie(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, modo := range []string{"claro", "oscuro", "traslucido"} {
+		tema.Elegir(modo)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		superficie := tema.Color("surface", v)
+		for _, tn := range []Tono{InsigniaNeutra, InsigniaPrimaria, InsigniaAcento, InsigniaExito, InsigniaAviso, InsigniaPeligro, InsigniaInfo} {
+			i := NuevaInsignia("Primaria", tn)
+			w := test.NewWindow(container.NewStack(fcanvas.NewRectangle(superficie), container.NewWithoutLayout(i)))
+			w.SetPadded(false)
+			// A ×2, como una pantalla HiDPI: el eje del filete va a medio píxel de CSS, que
+			// a ×1 el pintor de software redondea y reparte entre dos píxeles.
+			if c, ok := w.Canvas().(interface{ SetScale(float32) }); ok {
+				c.SetScale(2)
+			}
+			w.Resize(fyne.NewSize(120, 40))
+			i.Move(fyne.NewPos(10, 10))
+			i.Resize(i.MinSize())
+			img := w.Canvas().Capture()
+			w.Close()
+			relleno, tinta := i.colores(v)
+			// En el relleno, entre el filete (x = 10) y el texto (x = 16), a media altura.
+			if got, quiero := px(img, 26, 40), tokens.SobreSRGB(relleno, superficie); !cerca(got, quiero) {
+				t.Errorf("%s, tono %d: dentro de la insignia se ve %v y su relleno sobre la superficie es %v", modo, tn, got, quiero)
+			}
+			// Y el filete es la tinta al 18 % sobre ese relleno, no un borde pleno.
+			if got, quiero := px(img, 20, 40), tokens.SobreSRGB(tokens.ConAlfa(tinta, 0.18), tokens.SobreSRGB(relleno, superficie)); !cercaDe(got, quiero, 6) {
+				t.Errorf("%s, tono %d: el filete pinta %v y la tinta al 18 %% sobre el relleno es %v", modo, tn, got, quiero)
+			}
 		}
 	}
 }

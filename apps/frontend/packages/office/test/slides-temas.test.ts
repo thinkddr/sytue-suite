@@ -11,6 +11,7 @@ import {
   MAX_CUSTOM_THEMES,
   addCustomTheme,
   contrastRatio,
+  inkOver,
   nextCustomThemeId,
   normalizeHex,
   patchCustomTheme,
@@ -107,4 +108,16 @@ test('slideVisuals: un tema propio fija fondo, tinta y fuente; uno roto cae a Pa
   const p = slideVisuals(roto, { id: 's', boxes: [] });
   expect(p.bg).toContain('white');
   expect(p.ink).toBe('#0A0A0A');
+});
+
+test('inkOver: la tinta del tema si se lee; si no, y el fondo del tema se lee mejor, este', () => {
+  expect(inkOver('#BFDBFE', '#0A0A0A', '#FFFFFF')).toBe('#0A0A0A');
+  expect(inkOver('#0A0A0A', '#0A0A0A', '#FFFFFF')).toBe('#FFFFFF');
+  expect(inkOver('#0A0A0A', '#BFDBFE', '#0A0A0A')).toBe('#BFDBFE');
+  expect(inkOver('#BFDBFE', '#FFFFFF', '#0A0A0A')).toBe('#0A0A0A');
+  // Un tema propio de poco contraste: invertir no ganaría nada.
+  expect(inkOver('#FFFFFF', '#FEFEFE', '#EEEEEE')).toBe('#EEEEEE');
+  // Lo que no es un color no se mide.
+  expect(inkOver('transparent', '#0A0A0A', '#FFFFFF')).toBe('#FFFFFF');
+  expect(inkOver('#BFDBFE', 'var(--x)', '#FFFFFF')).toBe('#FFFFFF');
 });

@@ -75,14 +75,67 @@ type CabeceraApp struct {
 	// quedan las acciones; el nombre accesible sigue siendo el título. Es el
 	// `repiteLaBarra` de SectionHeader.
 	RepiteLaBarra bool
+	// Sangria es el relleno de los lados. Con 0, el `px-4` de SectionHeader. Una página
+	// cuya caja de contenido va más adentro (Cast: `px-4 sm:px-6`) le pone la suya, para
+	// que el título y los botones vayan en la columna de las secciones.
+	Sangria float32
 }
 
-// tituloVisible es el título que se pinta: en la web (`SytueShell.tsx` con
-// `BarraUnicaContext = null`), `SectionHeader` siempre muestra su título por debajo de
-// 768 px porque `BarraMovil` no sustituye a la cabecera de lista.
+// px es la sangría de los lados: la propia o el `px-4`.
+func (c *CabeceraApp) px() float32 {
+	if c.Sangria > 0 {
+		return c.Sangria
+	}
+	return cabeceraPX
+}
+
+// tituloVisible es el título que se pinta: ninguno si lo dice ya la barra única del
+// teléfono (`repiteLaBarra && useBarraUnica()` de SectionHeader.tsx).
 func (c *CabeceraApp) tituloVisible() string {
+	if c.RepiteLaBarra {
+		l := lienzoDe(c)
+		if !conBarraUnica(l) {
+			// Aún sin montar: quien reparte la columna la mide ANTES de colgarla (Contacts
+			// guarda su alto en `franjas`), y sin lienzo no se sabe dónde va. Se mira la
+			// ventana de la app con la barra de la suite, que es donde va a ir: con el título
+			// contado, la franja reservaba la línea vacía aunque luego no se pintara.
+			l = lienzoConBarraUnica()
+		}
+		if l != nil && l.Size().Width < Estrecho {
+			return ""
+		}
+	}
 	return c.Titulo
 }
+
+// conBarraUnica dice si ese lienzo lleva la barra de la suite que en el teléfono acoge a
+// la de la app (`BarraUnicaContext`).
+func conBarraUnica(l fyne.Canvas) bool {
+	if l == nil {
+		return false
+	}
+	b := barraSuiteDe(l)
+	return b != nil && b.cabeceraMovilLimpia
+}
+
+// lienzoConBarraUnica es el de la primera ventana de la app montada bajo esa barra, o nil.
+func lienzoConBarraUnica() fyne.Canvas {
+	a := fyne.CurrentApp()
+	if a == nil {
+		return nil
+	}
+	for _, w := range a.Driver().AllWindows() {
+		if conBarraUnica(w.Canvas()) {
+			return w.Canvas()
+		}
+	}
+	return nil
+}
+
+// EnBarraUnica dice si la app va bajo esa barra, aunque la pieza que pregunta aún no esté
+// colgada: el `useBarraUnica()` de la web. Que la ventana sea de teléfono lo mira quien
+// pregunta.
+func EnBarraUnica() bool { return lienzoConBarraUnica() != nil }
 
 var _ fyne.Widget = (*CabeceraApp)(nil)
 
@@ -181,7 +234,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 		acciones += m.Width
 		r.linea2 = max(r.linea2, m.Height)
 	}
-	r.envuelve = len(c.Acciones) > 0 && ancho > 0 && natural+huecoCab+acciones > ancho-2*cabeceraPX
+	r.envuelve = len(c.Acciones) > 0 && ancho > 0 && natural+huecoCab+acciones > ancho-2*c.px()
 	// EN TÁCTIL las acciones que no caben NO se reparten en líneas: van en una
 	// tira deslizable (la misma pieza de BarraDeLote), que es como la web las
 	// pone en móvil. Apilar dos o tres filas de botones sobre la lista robaba
@@ -193,7 +246,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 	// «Importar / Exportar») no se pueden repartir entre ellas, y el grupo se salía de la
 	// columna de 320 por encima del lector (auditoría del 2026-11-24). En la tira se
 	// recortan, se alcanzan con la rueda y el tabulador, y el difuminado dice que hay más.
-	if r.envuelve && (EsTactil() || algunaNoCabe(c.Acciones, ancho-2*cabeceraPX)) {
+	if r.envuelve && (EsTactil() || algunaNoCabe(c.Acciones, ancho-2*c.px())) {
 		r.desliza = true
 		r.filas = nil
 		return r
@@ -202,7 +255,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 		r.linea1, r.linea2 = max(r.linea1, r.linea2), 0
 		return r
 	}
-	r.filas = envolverAcciones(c.Acciones, ancho-2*cabeceraPX)
+	r.filas = envolverAcciones(c.Acciones, ancho-2*c.px())
 	r.linea2 = 0
 	for i, f := range r.filas {
 		if i > 0 {
@@ -238,7 +291,7 @@ func repartirSoloAcciones(c *CabeceraApp, ancho float32) repartoCabecera {
 		acciones += m.Width
 		r.linea1 = max(r.linea1, m.Height)
 	}
-	r.desliza = len(c.Acciones) > 0 && ancho > 0 && acciones > ancho-2*cabeceraPX
+	r.desliza = len(c.Acciones) > 0 && ancho > 0 && acciones > ancho-2*c.px()
 	return r
 }
 
@@ -363,7 +416,7 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 		contenido += huecoLineasCab + rep.linea2
 	}
 	y1 := (t.Height - tema.Borde - contenido) / 2 // arriba de la primera línea
-	x := cabeceraPX
+	x := c.px()
 	if o := c.marca(); o != nil {
 		// `grid h-5 w-5 place-items-center`: el glifo, a su tamaño, centrado en la caja.
 		m := fyne.NewSize(CajaIcono, CajaIcono)
@@ -374,21 +427,21 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 		o.Resize(m)
 		x += CajaIcono + huecoCab
 	}
-	der := t.Width - cabeceraPX
+	der := t.Width - c.px()
 	switch {
 	case rep.desliza && rep.soloAcciones:
 		// Sin título: la tira es la única línea.
-		r.tira.Move(fyne.NewPos(cabeceraPX, y1))
-		r.tira.Resize(fyne.NewSize(t.Width-2*cabeceraPX, rep.linea1))
+		r.tira.Move(fyne.NewPos(c.px(), y1))
+		r.tira.Resize(fyne.NewSize(t.Width-2*c.px(), rep.linea1))
 	case rep.desliza:
 		// La tira ocupa la segunda línea entera; el título conserva su ancho,
 		// como con la envoltura (las acciones ya no están a su derecha).
-		r.tira.Move(fyne.NewPos(cabeceraPX, y1+rep.linea1+huecoLineasCab))
-		r.tira.Resize(fyne.NewSize(t.Width-2*cabeceraPX, rep.linea2))
+		r.tira.Move(fyne.NewPos(c.px(), y1+rep.linea1+huecoLineasCab))
+		r.tira.Resize(fyne.NewSize(t.Width-2*c.px(), rep.linea2))
 	case rep.envuelve:
 		y2, i := y1+rep.linea1+huecoLineasCab, 0
 		for _, f := range rep.filas {
-			xa := cabeceraPX
+			xa := c.px()
 			for _, a := range c.Acciones[i : i+f.n] {
 				m := a.MinSize()
 				a.Move(fyne.NewPos(xa, y2+(f.alto-m.Height)/2))

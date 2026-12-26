@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matrix';
 import type { Bff } from './bff.js';
 import { rutaBovedaPq } from './pq-vault.js';
@@ -318,6 +320,69 @@ describe('rutaBovedaPq', () => {
     expect(seen).toHaveLength(1);
   });
 
+  test('erase: solo POST y solo en la app donde se elimina definitivamente', async () => {
+    const seen: { url: string; method: string; body: string }[] = [];
+    const montar = (borrar?: boolean) =>
+      rutaBovedaPq({
+        bff: fakeBff(session),
+        env,
+        product: 'drive',
+        ...(borrar === undefined ? {} : { borrar }),
+        fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+          seen.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            body: await new Response(init?.body).text(),
+          });
+          return Response.json({ version: 8, commits: [], records: 1, blobs: 0 });
+        }) as unknown as typeof fetch,
+      });
+    const scopeHeader = encodeStorageScopeHeader({
+      tenant: 'acme',
+      subject: 'sub-alice',
+      product: 'drive',
+    });
+    const llamar = (
+      handler: ReturnType<typeof montar>,
+      { method = 'POST', search = '', largo = 0, body = '{"version":7}' } = {},
+    ) => {
+      const req = new Request(`https://drive.sytue.eu/api/pq-vault/erase${search}`, {
+        method,
+        headers: {
+          [storageScopeHeader]: scopeHeader,
+          'content-type': 'application/json',
+          'content-length': String(largo || body.length),
+        },
+        ...(method === 'POST' ? { body } : {}),
+      });
+      return handler({
+        request: req,
+        url: new URL(req.url),
+        params: { ruta: 'erase' },
+        cookies: {} as never,
+      } as never);
+    };
+    // Photos, Mail o Rooms abren el mismo Drive cifrado sin poder eliminar nada de él.
+    expect((await llamar(montar())).status).toBe(404);
+    expect(seen).toEqual([]);
+
+    const drive = montar(true);
+    expect((await llamar(drive)).status).toBe(200);
+    expect(seen).toEqual([
+      {
+        url: 'http://drive.internal/api/v1/pq-vault/drive/erase',
+        method: 'POST',
+        body: '{"version":7}',
+      },
+    ]);
+    // Una tanda entera pasa del tope de un registro suelto.
+    expect((await llamar(drive, { largo: 8 << 20 })).status).toBe(200);
+    expect((await llamar(drive, { largo: (8 << 20) + 1 })).status).toBe(400);
+    expect((await llamar(drive, { method: 'DELETE' })).status).toBe(405);
+    expect((await llamar(drive, { search: '?x=1' })).status).toBe(400);
+    expect(seen).toHaveLength(2);
+  });
+
   test('rechaza scope de otro producto con 409', async () => {
     const handler = rutaBovedaPq({
       bff: fakeBff(session),
@@ -341,4 +406,23 @@ describe('rutaBovedaPq', () => {
     } as never);
     expect(res.status).toBe(409);
   });
+});
+
+// Sin `borrar`, el servicio contesta 404 por el BFF y eliminar se queda en la marca sin
+// que nadie lo note. Y con él donde no toca, una app que solo lee el Drive cifrado de otra
+// podría destruirlo. Por igualdad: falla tanto si falta una como si sobra.
+test('solo la bóveda de Drive y la de Mail dejan pasar el borrado', () => {
+  const raiz = join(import.meta.dir, '../../../..'),
+    ficheros = [
+      ...new Bun.Glob('{apps,packages}/*/src/pages/**/pq-vault/*.ts').scanSync({ cwd: raiz }),
+    ];
+  expect(ficheros.length).toBeGreaterThan(2);
+  expect(
+    ficheros
+      .filter((f) => /\bborrar: true\b/u.test(readFileSync(join(raiz, f), 'utf8')))
+      .toSorted((a, b) => a.localeCompare(b)),
+  ).toEqual([
+    'apps/drive/src/pages/api/pq-vault/[...ruta].ts',
+    'apps/mail/src/pages/api/pq-vault/[...ruta].ts',
+  ]);
 });

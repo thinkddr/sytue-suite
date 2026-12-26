@@ -20,6 +20,7 @@ import {
   Wizard,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { ReviewItem, WizardStep } from '@sytue/ui';
 import { formatNumber, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
@@ -61,6 +62,9 @@ export default function PimEligibilityWizard({
   const [roleValue, setRoleValue] = useState('');
   const [approval, setApproval] = useState(false);
   const [maxMinutes, setMaxMinutes] = useState(60);
+  // Con la sesión caída, crear no es «No se pudo»: es volver a entrar, en otra pestaña
+  // para no perder la persona, el rol y la duración elegidos (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
 
   const user = users.find((u) => u.id === userId);
   const builtin = roleValue.startsWith('builtin:');
@@ -73,7 +77,7 @@ export default function PimEligibilityWizard({
     if (busy || !userId || !roleValue || !maxValid) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/pim/eligibilities', {
+      const res = await sesion.mandar('/api/admin/pim/eligibilities', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -83,6 +87,7 @@ export default function PimEligibilityWizard({
           max_duration_minutes: maxMinutes,
         }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       onCreated((await res.json()) as PimEligibility);
       setStep(4);
@@ -257,6 +262,7 @@ export default function PimEligibilityWizard({
     onNext: () => void create(),
     content: (
       <div class="flex max-w-2xl flex-col gap-4">
+        {sesion.aviso}
         <ReviewSummary items={summary} />
         <InlineHelp tone="neutral" title={t('pim.wizard.review.noteTitle')}>
           {t('pim.wizard.review.noteBody')}

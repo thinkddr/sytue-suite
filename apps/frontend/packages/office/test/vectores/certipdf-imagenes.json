@@ -1,0 +1,47 @@
+{
+  "//": "Las páginas en imágenes de CertiPDF: enImagenes.ts y enimagenes.go. Cada hoja mide [ancho, alto] en puntos, y las de las tandas son Carta; lo que sale va sin decimales.",
+  "salidas": [
+    { "de": "una A4, a lo que se pide", "hojas": [[595, 842]], "ppp": 600, "sale": 600 },
+    {
+      "de": "un plano: no pasa de 150 megapíxeles",
+      "hojas": [
+        [595, 842],
+        [2384, 3370]
+      ],
+      "ppp": 600,
+      "sale": 318
+    },
+    {
+      "de": "una pancarta: no pasa de 65.000 píxeles de lado",
+      "hojas": [[36000, 100]],
+      "ppp": 300,
+      "sale": 130
+    },
+    {
+      "de": "juntas, se suman los altos",
+      "hojas": [
+        [612, 792],
+        [300, 792],
+        [612, 792]
+      ],
+      "ppp": 1200,
+      "una": true,
+      "sale": 748
+    },
+    { "de": "juntas y muchas", "hojas": [[612, 79200]], "ppp": 150, "una": true, "sale": 59 },
+    { "de": "sin ninguna, lo que se pide", "hojas": [], "ppp": 150, "una": true, "sale": 150 }
+  ],
+  "tandas": [
+    { "de": "caben todas", "hojas": 10, "ppp": 150, "tandas": [10] },
+    { "de": "a más resolución, más viajes", "hojas": 14, "ppp": 300, "tandas": [5, 5, 4] },
+    { "de": "48 megapíxeles, y ni uno menos", "hojas": 60, "ppp": 96, "tandas": [58, 2] },
+    { "de": "una que no cabe va sola", "hojas": 3, "ppp": 1200, "tandas": [1, 1, 1] },
+    {
+      "de": "en una sola imagen no se reparten",
+      "hojas": 14,
+      "ppp": 300,
+      "una": true,
+      "tandas": [14]
+    }
+  ]
+}

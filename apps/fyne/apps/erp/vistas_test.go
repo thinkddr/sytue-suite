@@ -63,7 +63,7 @@ func TestTareasMideLoDeLaWeb(t *testing.T) {
 		got, quiero float32
 	}{
 		{"la cabecera", altoCab, 83},
-		{"la fila", AltoFilaTarea, 58},
+		{"la fila", altoLista - 2*tema.Borde, 58},
 		{"un grupo de una fila", altoLista, 60},
 		{"65ch", anchoProsa(), 507},
 		{"el conmutador", NuevoConmutadorMias("", tr.T("tasks.mine", nil), tr.T("tasks.all", nil), true, nil).MinSize().Height, 28},

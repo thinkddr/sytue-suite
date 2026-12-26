@@ -134,12 +134,16 @@ type correo struct {
 	registro vaultproof.Registered
 	estado   storage.LegacyMigrationState
 	filas    []storage.StreamSourceRow
-	cuerpos  map[storage.LegacySourceCursor][]byte
-	planes   map[string][]contract.KeyPlan // por época, de la generación 1 en adelante
-	retos    map[string]matrixproof.Action
-	firmadas map[string]matrixproof.Action
-	tareas   map[string]*tarea
-	nonce    int
+	// capturadas son las filas que había antes de retirar la fuente (nil: no se retiró), y
+	// enviosDeEntonces, cuántos envíos eran si la bóveda ya la había importado.
+	capturadas       []storage.StreamSourceRow
+	enviosDeEntonces int64
+	cuerpos          map[storage.LegacySourceCursor][]byte
+	planes           map[string][]contract.KeyPlan // por época, de la generación 1 en adelante
+	retos            map[string]matrixproof.Action
+	firmadas         map[string]matrixproof.Action
+	tareas           map[string]*tarea
+	nonce            int
 
 	begins           []string
 	intentosAlta     []contract.KeyPlan
@@ -149,6 +153,8 @@ type correo struct {
 	sinTerminar []string
 	// envios es el relevo de los envíos, solo en las pruebas que lo usan.
 	envios api.PrivateMailSubmissionTransport
+	// perderRecibo: el próximo recibo de una entrega no llega al servidor.
+	perderRecibo bool
 }
 
 func nuevoCorreo(registro vaultproof.Registered) *correo {
@@ -180,7 +186,10 @@ func nuevoCorreo(registro vaultproof.Registered) *correo {
 
 // ponerEnvio añade a la fuente del servidor, antes de congelarla, una fila de la cola
 // de salida con su MIME, en el estado que se diga.
-func (c *correo) ponerEnvio(id, state, hold string) {
+func (c *correo) ponerEnvio(id, state, hold string) { c.ponerEnvioDe(id, state, hold, nil) }
+
+// ponerEnvioDe es ponerEnvio con el mensaje de Enviados del que era (messages.id).
+func (c *correo) ponerEnvioDe(id, state, hold string, mensaje any) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	add := func(kind string, raw []byte) {
@@ -188,11 +197,61 @@ func (c *correo) ponerEnvio(id, state, hold string) {
 		c.filas = append(c.filas, storage.StreamSourceRow{Kind: kind, ID: id, Size: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])})
 		c.cuerpos[storage.LegacySourceCursor{Kind: kind, ID: id}] = raw
 	}
-	metadata, _ := json.Marshal(map[string]any{"id": id, "mail_from": "persona@example.test", "recipients": []string{"fuera@example.test"}, "state": state, "hold": hold, "attempts": 0, "next_retry_at": "2026-11-20T09:00:00Z"})
+	metadata, _ := json.Marshal(map[string]any{"id": id, "mail_from": "persona@example.test", "recipients": []string{"fuera@example.test"}, "state": state, "hold": hold, "attempts": 0, "next_retry_at": "2026-11-20T09:00:00Z", "message_id": mensaje})
 	add("outbound", metadata)
 	add("mime_outbound", []byte("Subject: "+id+"\r\nFrom: persona@example.test\r\n\r\ncuerpo\r\n"))
 	slices.SortFunc(c.filas, func(a, b storage.StreamSourceRow) int {
 		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.ID, b.ID))
+	})
+}
+
+// ponerPelado añade a la fuente un mensaje que entró por SMTP sin más sobre que su buzón.
+func (c *correo) ponerPelado(id string, mime []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fila, _ := json.Marshal(map[string]any{"id": id, "mailbox_id": "inbox", "thread_id": nil, "rfc822_msg_id": "", "subject": "", "from_addr": "", "to_addrs": []string{}, "size_bytes": len(mime), "flags": []string{}, "received_at": "2026-11-20T10:00:00Z", "sent_at": nil, "deleted_at": nil, "uid": 2})
+	for tipo, raw := range map[string][]byte{"message": fila, "mime_message": mime} {
+		sum := sha256.Sum256(raw)
+		c.filas = append(c.filas, storage.StreamSourceRow{Kind: tipo, ID: id, Size: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])})
+		c.cuerpos[storage.LegacySourceCursor{Kind: tipo, ID: id}] = raw
+	}
+	slices.SortFunc(c.filas, func(a, b storage.StreamSourceRow) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.ID, b.ID))
+	})
+}
+
+// retirar es lo que hace services/mail con la fuente ya importada (ADR 0097): se van los
+// mensajes, sus MIME, los hilos y los envíos terminados. Se quedan la cuenta, las carpetas
+// y lo que el servidor no terminó de enviar. A la bóveda que la importó entera se le siguen
+// diciendo el recuento y el total de entonces.
+func (c *correo) retirar() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.capturadas = slices.Clone(c.filas)
+	if c.estado.Mode != "legacy" {
+		for _, fila := range c.filas {
+			if fila.Kind == "outbound" {
+				c.enviosDeEntonces++
+			}
+		}
+	}
+	c.filas = slices.DeleteFunc(c.filas, func(fila storage.StreamSourceRow) bool {
+		cursor := storage.LegacySourceCursor{Kind: fila.Kind, ID: fila.ID}
+		terminado := false
+		if fila.Kind == "outbound" || fila.Kind == "mime_outbound" {
+			var envio struct {
+				State string `json:"state"`
+			}
+			_ = json.Unmarshal(c.cuerpos[storage.LegacySourceCursor{Kind: "outbound", ID: fila.ID}], &envio)
+			terminado = model.EnvioTerminado(envio.State)
+		}
+		if !terminado && fila.Kind != "message" && fila.Kind != "mime_message" && fila.Kind != "thread" {
+			return false
+		}
+		if fila.Kind != "outbound" {
+			delete(c.cuerpos, cursor)
+		}
+		return true
 	})
 }
 
@@ -294,7 +353,11 @@ func (c *correo) PrivateStorageUnfinishedOutbound(_ context.Context, scope stora
 		return model.EnviosSinTerminar{}, contract.ErrContract
 	}
 	lista := model.EnviosSinTerminar{Epoch: epoch, IDs: []string{}}
-	for _, fila := range c.filas {
+	filas := c.filas
+	if c.capturadas != nil && c.estado.Rows+c.estado.Blobs == int64(len(c.capturadas)) {
+		filas = c.capturadas
+	}
+	for _, fila := range filas {
 		if fila.Kind != "outbound" {
 			continue
 		}
@@ -307,6 +370,7 @@ func (c *correo) PrivateStorageUnfinishedOutbound(_ context.Context, scope stora
 			lista.IDs = append(lista.IDs, fila.ID)
 		}
 	}
+	lista.Total = max(lista.Total, c.enviosDeEntonces)
 	return lista, nil
 }
 
@@ -322,6 +386,7 @@ func (c *correo) PrivateSubmissions(storage.Scope, string) (api.PrivateMailSubmi
 // el de verdad. No entrega nada.
 type relevo struct {
 	mu        sync.Mutex
+	acepta    bool // entrega lo que le llega; si no, nada sale
 	recibos   map[string]model.SubmissionReceipt
 	controles int
 }
@@ -330,8 +395,17 @@ func errorDelRelevo(status int, code string) *api.Error {
 	return &api.Error{Status: status, URL: "https://mail.invalid/private-storage/submissions", Body: `{"error":{"code":"` + code + `"}}`}
 }
 
-func (r *relevo) Submit(context.Context, model.Submission, io.Reader, int64) (model.SubmissionReceipt, error) {
-	return model.SubmissionReceipt{}, errors.New("nada sale en estas pruebas")
+func (r *relevo) Submit(_ context.Context, input model.Submission, _ io.Reader, _ int64) (model.SubmissionReceipt, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	receipt, ok := r.recibos[input.Operation]
+	if !r.acepta || !ok {
+		return model.SubmissionReceipt{}, errors.New("nada sale en estas pruebas")
+	}
+	for i := range receipt.States {
+		receipt.States[i] = "accepted"
+	}
+	return r.recibo(input.Operation)
 }
 
 func (r *relevo) Receipt(_ context.Context, op string) (model.SubmissionReceipt, error) {
@@ -525,6 +599,10 @@ func mismaReclamacion(a, b contract.Claim) bool {
 }
 
 func (c *correo) recibir(request contract.ControlRequest) (contract.Receipt, error) {
+	if c.perderRecibo {
+		c.perderRecibo = false
+		return contract.Receipt{}, errors.New("se cortó la conexión antes del recibo")
+	}
 	ack := request.Acknowledgment
 	t := c.tareas[ack.Claim.Task.ID]
 	if t == nil || t.claim == nil || !mismaReclamacion(*t.claim, ack.Claim) {
@@ -654,8 +732,9 @@ func (c *correo) tarea(id string) tarea {
 type banco struct {
 	fake   *pqvaulttest.Fake
 	vault  *pqvault.Vault
-	device *vaultingress.Device
+	device application.Device
 	drive  *api.Drive
+	cuenta *api.Account
 	rooms  *rooms
 	correo *correo
 	diario *offline.Store
@@ -664,19 +743,7 @@ type banco struct {
 func nuevoBanco(t *testing.T) *banco {
 	t.Helper()
 	fake, drive, account := pqvaulttest.New(t, ambito)
-	vault, err := pqvault.Open(t.Context(), pqvault.Config{Scope: ambito, Server: drive, Registry: account, UnlockKey: bytes.Repeat([]byte{7}, recoverywrap.UnlockKeyLen)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(vault.Close)
-	store, err := vaultfiles.New(vault)
-	if err != nil {
-		t.Fatal(err)
-	}
-	device, err := vaultingress.New(store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault, device := abrirBoveda(t, drive, account)
 	var public recoverywrap.PQVaultVerifyKey
 	if len(fake.Signing) != 1 || json.Unmarshal(fake.Signing[0].PublicKey, &public) != nil {
 		t.Fatal("la clave de firma de la bóveda no está en Sytue ID")
@@ -693,7 +760,27 @@ func nuevoBanco(t *testing.T) *banco {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &banco{fake: fake, vault: vault, device: device, drive: drive, rooms: &rooms{autoridad: autoridad}, correo: nuevoCorreo(registro), diario: diario}
+	return &banco{fake: fake, vault: vault, device: device, drive: drive, cuenta: account, rooms: &rooms{autoridad: autoridad}, correo: nuevoCorreo(registro), diario: diario}
+}
+
+// abrirBoveda abre la bóveda del correo como la app nativa. La segunda vez es otro
+// dispositivo de la misma persona.
+func abrirBoveda(t *testing.T, drive *api.Drive, account *api.Account) (*pqvault.Vault, *vaultingress.Device) {
+	t.Helper()
+	vault, err := pqvault.Open(t.Context(), pqvault.Config{Scope: ambito, Server: drive, Registry: account, UnlockKey: bytes.Repeat([]byte{7}, recoverywrap.UnlockKeyLen)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(vault.Close)
+	store, err := vaultfiles.New(vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device, err := vaultingress.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vault, device
 }
 
 func (b *banco) autoridad() matrixproof.Authority {

@@ -227,8 +227,17 @@ func (e *ERP) Libro(ctx context.Context, limite int) ([]ERPAsiento, error) {
 // LibroEntre es el libro de un período: `desde` y `hasta` en `YYYY-MM-DD`, incluidos;
 // vacíos, sin acotar (`rangoDePeriodo` de la web).
 func (e *ERP) LibroEntre(ctx context.Context, limite int, desde, hasta string) ([]ERPAsiento, error) {
+	return e.LibroTras(ctx, limite, desde, hasta, "")
+}
+
+// LibroTras es la página del libro que sigue al asiento `tras` (el último de la anterior;
+// vacío, la primera): con ella se baja el diario entero, de doscientos en doscientos.
+func (e *ERP) LibroTras(ctx context.Context, limite int, desde, hasta, tras string) ([]ERPAsiento, error) {
 	q := url.Values{"limite": {strconv.Itoa(limite)}}
 	periodo(q, desde, hasta)
+	if tras != "" {
+		q.Set("tras", tras)
+	}
 	r, err := JSON[struct {
 		Asientos []ERPAsiento `json:"asientos"`
 	}](ctx, e.c, e.pedir("/libro", q))

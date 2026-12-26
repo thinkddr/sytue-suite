@@ -21,6 +21,7 @@ package drivehttp
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -31,6 +32,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
@@ -296,36 +298,56 @@ func (a *complianceHandlers) ediscoveryExport(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	names, err := zipEntryNames(hits)
+	if err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q",
 		"ediscovery-"+sanitizeFilename(subject)+"-"+time.Now().UTC().Format("20060102")+".zip"))
 	w.WriteHeader(http.StatusOK)
 
 	zw := zip.NewWriter(w)
-	defer zw.Close()
-	seen := make(map[string]int, len(hits))
-	for _, h := range hits {
+	var faltan strings.Builder // lo que casa y no está en el ZIP, para que se sepa
+	for i, h := range hits {
 		f := h.File
 		blob, err := a.blobs.Get(r.Context(), t, f.StorageKey)
 		if err != nil {
 			// Blob ausente (p. ej. reapado por un GC externo): se anota y se continúa;
 			// no aborta el export (el status 200 ya se envió).
 			log.From(r.Context()).Warn("ediscovery export: blob no disponible", "file_id", f.ID, "error", err)
+			fmt.Fprintf(&faltan, "%s\t%s\n", f.ID, f.Name)
 			continue
 		}
-		hdr := &zip.FileHeader{Name: zipEntryName(seen, f, h.Preserved), Method: zip.Deflate, Modified: f.UpdatedAt}
+		hdr := &zip.FileHeader{Name: names[i], Method: zip.Deflate, Modified: f.UpdatedAt}
 		fw, err := zw.CreateHeader(hdr)
 		if err != nil {
 			_ = blob.Close()
 			log.From(r.Context()).Warn("ediscovery export: crear entrada zip", "file_id", f.ID, "error", err)
-			return
+			panic(http.ErrAbortHandler)
 		}
 		_, err = io.Copy(fw, blob)
 		_ = blob.Close()
 		if err != nil {
+			// Cortar, y no cerrar el ZIP: cerrado se abriría bien sin lo que falta.
 			log.From(r.Context()).Warn("ediscovery export: copiar blob", "file_id", f.ID, "error", err)
-			return
+			panic(http.ErrAbortHandler)
 		}
+	}
+	if faltan.Len() > 0 {
+		fw, err := zw.Create("MISSING.txt")
+		if err == nil {
+			_, err = io.WriteString(fw, faltan.String())
+		}
+		if err != nil {
+			log.From(r.Context()).Warn("ediscovery export: lista de lo que falta", "error", err)
+			panic(http.ErrAbortHandler)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		log.From(r.Context()).Warn("ediscovery export: cerrar zip", "error", err)
 	}
 }
 
@@ -367,19 +389,17 @@ func sanitizeFilename(s string) string {
 	return b.String()
 }
 
-// zipEntryName da un nombre único a la entrada del ZIP (dos ficheros pueden llamarse
-// igual en carpetas distintas). Prefija los preservados con "deleted/" para que el
-// investigador distinga lo que el usuario había borrado. Desambigua colisiones con
-// un sufijo por-nombre.
-func zipEntryName(seen map[string]int, f domain.File, preserved bool) string {
-	name := sanitizeFilename(f.Name)
-	if preserved {
-		name = "deleted/" + name
+// zipEntryNames da a cada resultado su nombre en el ZIP, con las reglas del resto de
+// Drive: dos ficheros pueden llamarse igual en carpetas distintas y los nombres que
+// Windows no admite se perderían al descomprimir. Los preservados van en «deleted/»,
+// para que se distinga lo que la persona había borrado.
+func zipEntryNames(hits []domain.EDiscoveryHit) ([]string, error) {
+	names := make([]string, len(hits))
+	for i, h := range hits {
+		names[i] = cmp.Or(storage.DriveZipPath(sanitizeFilename(h.File.Name)), "_")
+		if h.Preserved {
+			names[i] = "deleted/" + names[i]
+		}
 	}
-	n := seen[name]
-	seen[name] = n + 1
-	if n == 0 {
-		return name
-	}
-	return fmt.Sprintf("%s.%d", name, n)
+	return names, storage.UniqueDriveZipNames(names)
 }

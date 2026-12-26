@@ -284,7 +284,7 @@ export function SelectorDeFicheros({
                     <button
                       type="button"
                       onClick={() => setPath(it.path)}
-                      class="border-border-subtle hover:bg-bg-subtle focus-visible:bg-bg-subtle text-primary-text flex w-full items-center gap-2.5 border-b px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none"
+                      class="border-border-subtle hover:bg-bg-subtle focus-visible:bg-bg-subtle text-primary-text flex w-full items-center gap-2.5 border-b px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       <FolderGlyph size={16} class="shrink-0" />
                       <span class="text-text min-w-0 flex-1 truncate font-medium" title={it.name}>
@@ -300,7 +300,7 @@ export function SelectorDeFicheros({
                       disabled={(!it.id && !it.link) || eligiendo !== null}
                       aria-busy={eligiendo === it.path ? 'true' : undefined}
                       onClick={() => void elegir(it)}
-                      class="border-border-subtle hover:bg-bg-subtle focus-visible:bg-bg-subtle text-text-muted flex w-full items-center gap-2.5 border-b px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none disabled:opacity-50"
+                      class="border-border-subtle hover:bg-bg-subtle focus-visible:bg-bg-subtle text-text-muted flex w-full items-center gap-2.5 border-b px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       <FileGlyph size={16} class="shrink-0" />
                       <span class="text-text min-w-0 flex-1 truncate" title={it.name}>

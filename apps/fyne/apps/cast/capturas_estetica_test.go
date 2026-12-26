@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido/montaje"
 )
 
@@ -18,7 +19,10 @@ func TestCapturasEsteticas(t *testing.T) {
 	a.Elegir = func() ([]string, error) { return nil, nil }
 	a.Arrancar()
 	a.Ir(RutaInicio)
+	// Con los pósters ya llegados en todas: las tarjetas los piden al maquetarse, y sin
+	// esperarlos unas capturas salían con el hueco gris y otras con la ilustración.
 	montaje.Capturar(t, w, "cast-inicio", iconos.Cast, func(montaje.MedidaCaptura) {
 		a.Repintar()
+		recorrido.PrepararCaptura(w, a.v.Teca.Esperar, a.Repintar)
 	})
 }

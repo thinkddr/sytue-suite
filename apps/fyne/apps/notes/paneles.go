@@ -54,6 +54,8 @@ type ArbolNotas struct {
 	AlQuitarFiltro func()
 	AlMenuNota     func(Nota, fyne.CanvasObject)
 	AlRenombrar    func(Nota)
+	// AlReintentar vuelve a pedir las notas que no han llegado.
+	AlReintentar func()
 
 	// ultimo es el toque anterior, para reconocer el doble clic: la fila se rehace al
 	// seleccionar, así que el segundo clic cae en OTRA fila y no puede acordarse ella.
@@ -88,7 +90,7 @@ func (a *ArbolNotas) Objeto(v tema.Variante) fyne.CanvasObject {
 	// es el único. En escritorio las dos franjas van juntas y serían dos botones iguales.
 	if !a.SoloLectura && !a.Bloqueado {
 		nueva := ui.NuevoBoton(a.tr.T("note.new", nil), func() { llamar0(a.AlNueva) })
-		nueva.Variante, nueva.Talla, nueva.Icono, nueva.TamIcono = ui.Secundario, ui.TallaSM, iconos.Mas, 14
+		nueva.Variante, nueva.Talla, nueva.Icono, nueva.TamIcono = ui.Secundario, ui.TallaSM, iconos.Mas, GlifoAccion
 		derecha = append(derecha, container.New(soloEstrecho{}, nueva))
 	}
 
@@ -112,7 +114,12 @@ func (a *ArbolNotas) lista(v tema.Variante) fyne.CanvasObject {
 	case Cargando:
 		return esqueletoRamas()
 	case Fallo, SinSesion, Prohibida, SinConexion:
-		return parrafo("error.loadFailed")
+		clave := "error.loadFailed"
+		if a.Fase == SinConexion {
+			clave = "offline.status"
+		}
+		return container.New(ui.Margen{Izq: MargenLienzo, Der: MargenLienzo, Arr: MargenLienzo, Abj: MargenLienzo},
+			falloConReintento(a.tr, clave, func() { llamar0(a.AlReintentar) }, v))
 	case Vacia, Exito:
 	}
 	arbol := Arbol(a.Notas)
@@ -198,7 +205,7 @@ func (a *ArbolNotas) fila(n Nodo, nivel int, v tema.Variante) fyne.CanvasObject 
 	puede := !a.SoloLectura && !a.Bloqueado
 	if puede {
 		f.Mas = nuevoBotonMas(a.tr.T("common.more", nil), f.Refresh)
-		f.Mas.TamIcono = GlifoFilaArbol
+		f.Mas.TamIcono = GlifoAccion
 		mas := f.Mas
 		f.Mas.AlPulsar = func() { llamar2(a.AlMenuNota, nota, fyne.CanvasObject(mas)) }
 	}
@@ -300,6 +307,20 @@ type Busqueda struct {
 	// campo es el mismo en cada repintado: llegar los resultados no debe quitarle el
 	// foco a quien sigue escribiendo.
 	campo *ui.Entrada
+
+	// Recientes son las últimas que han encontrado algo (recuerdos.go), y AlRecientes, las
+	// que quedan tras quitar una o todas.
+	Recientes   []string
+	AlRecientes func([]string)
+	// AlRepintar la vuelve a pintar tras cambiar un filtro o empezar a escribir.
+	AlRepintar func()
+	// Ancho es el de la ventana: los filtros van en dos columnas en el teléfono.
+	Ancho  float32
+	aspas  []*ui.BotonIcono
+	filtro filtroBusqueda
+	// nombres son los de los cuadernos que han salido: el filtro puesto se sigue ofreciendo,
+	// con su nombre, aunque la búsqueda nueva ya no lo traiga.
+	nombres map[string]string
 }
 
 // NuevaBusqueda crea el panel.
@@ -315,7 +336,14 @@ func (b *Busqueda) Campo() *ui.Entrada {
 		})
 		b.campo.Rotulo = b.tr.T("search.placeholder", nil)
 		b.campo.PonerTexto(b.Consulta)
-		b.campo.AlCambiar(func(s string) { b.Consulta = s })
+		b.campo.AlCambiar(func(s string) {
+			// Las recientes se ven con la caja vacía y se van al escribir.
+			cambia := (s == "") != (b.Consulta == "") && len(b.Recientes) > 0
+			b.Consulta = s
+			if cambia {
+				llamar0(b.AlRepintar)
+			}
+		})
 		// Intro envía el formulario, que es lo que hace un `<form onSubmit>`.
 		b.campo.AlTeclear = func(k *fyne.KeyEvent) bool {
 			if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter {
@@ -337,13 +365,20 @@ func (b *Busqueda) Objeto(v tema.Variante) fyne.CanvasObject {
 		celdaFila(Icono(iconos.Buscar, 16, "text-subtle", v)), b.Campo(), boton)
 	piezas := []fyne.CanvasObject{
 		container.New(&subrayado{py: tema.Espacio(1)}, canvas.NewRectangle(tema.Color("border-subtle", v)), fila),
-		container.New(ui.FilaAuto{Hueco: tema.Espacio(4), Derecha: 1, Partir: true, SaltoFila: tema.Espacio(1)},
+		container.New(ui.FilaAuto{Hueco: tema.Espacio(4), Derecha: 1, Entre: true, Partir: true, SaltoFila: tema.Espacio(1)},
 			b.casillaArchivados(),
 			lineaTok(t("search.hint", nil), tema.TextoXS, ui.Normal, "text-subtle", v)), // `sytue-meta`
 	}
 	// Sin hashtags la tira no está: vacía, dejaría su hueco entre la casilla y la lista.
 	if len(b.Hashtags) > 0 {
 		piezas = append(piezas, b.hashtags(v))
+	}
+	b.aspas = nil
+	if b.Consulta == "" && len(b.Recientes) > 0 {
+		piezas = append(piezas, b.recientes(v))
+	}
+	if b.Fase == Exito && len(b.Resultados) > 0 {
+		piezas = append(piezas, b.filtros(v))
 	}
 	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(3)}, append(piezas, b.lista(v))...)
 	return paginaDe(t("sidebar.search", nil), nil, cuerpo, v)
@@ -380,6 +415,9 @@ func (b *Busqueda) lista(v tema.Variante) fyne.CanvasObject {
 	aviso := func(clave, token string) fyne.CanvasObject {
 		return lineaTok(t(clave, nil), tema.TextoBase, ui.Normal, token, v)
 	}
+	if b.Fase == Vacia && b.Consulta == "" && b.Buscada == "" && len(b.Resultados) == 0 {
+		return container.NewWithoutLayout() // aún no se ha buscado: no hay nada que no se encuentre
+	}
 	switch b.Fase {
 	case Cargando:
 		// La rueda sola no dice qué espera: «Buscando…» al lado, como la web.
@@ -401,12 +439,16 @@ func (b *Busqueda) lista(v tema.Variante) fyne.CanvasObject {
 	if b.Fase == Vacia || len(b.Resultados) == 0 {
 		return aviso("search.empty", "text-subtle")
 	}
-	filas := make([]fyne.CanvasObject, 0, len(b.Resultados))
-	for _, h := range b.Resultados {
+	vistos := filtrarHits(b.Resultados, b.filtro, time.Now())
+	if len(vistos) == 0 {
+		return nadaConElFiltro(b.tr, "search.noneFiltered", func() { b.filtrar(filtroBusqueda{}) })
+	}
+	filas := make([]fyne.CanvasObject, 0, len(vistos))
+	for _, h := range vistos {
 		filas = append(filas, filaHit(h, b.Buscada, b.AlAbrir, b.ColorDe, v))
 	}
 	// Cuántos, encima de la lista (`sytue-meta`): es lo primero que se mira.
-	cuantos := lineaTok(t("search.results", i18n.Vars{"count": len(b.Resultados)}), tema.TextoXS, ui.Normal, "text-subtle", v)
+	cuantos := lineaTok(t("search.results", i18n.Vars{"count": len(vistos)}), tema.TextoXS, ui.Normal, "text-subtle", v)
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, cuantos, filasDePagina(filas...))
 }
 
@@ -469,6 +511,23 @@ func (f *filaElastica) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(ancho, alto)
 }
 
+// AltoCon es el alto a ese ancho: el elástico puede ser un párrafo que parte.
+func (f *filaElastica) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	if len(objs) == 0 {
+		return 0
+	}
+	e := min(max(f.elastico, 0), len(objs)-1)
+	var alto float32
+	for i, o := range objs {
+		if i != e {
+			m := o.MinSize()
+			ancho -= m.Width
+			alto = max(alto, m.Height)
+		}
+	}
+	return max(alto, ui.AltoA(objs[e], max(ancho-f.hueco*float32(len(objs)-1), 0)))
+}
+
 func (f *filaElastica) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if len(objs) == 0 {
 		return
@@ -513,9 +572,18 @@ type Papelera struct {
 	// las pruebas y las capturas no dependan del día en que se corren.
 	Ahora func() time.Time
 
+	// filtro es lo escrito para encontrar una, y campo, el mismo entre repintados.
+	filtro string
+	campo  *ui.Entrada
+	// purgas es el botón de eliminar de cada fila, para pasar el foco al de al lado.
+	purgas map[string]*ui.Boton
+
 	AlVaciar    func()
 	AlRestaurar func(Nota)
 	AlPurgar    func(Nota)
+	// AlLeer la enseña sin restaurarla, y AlFiltrar repinta con lo escrito.
+	AlLeer    func(Nota)
+	AlFiltrar func()
 	// AlReintentar vuelve a pedirla cuando no ha llegado (el «Reintentar» del fallo).
 	AlReintentar func()
 }
@@ -530,14 +598,26 @@ func (p *Papelera) Objeto(v tema.Variante) fyne.CanvasObject {
 	if o, ok := estadoDeFase(p.tr, p.Fase, "trash.title", vacio, p.AlReintentar, v); ok {
 		return o
 	}
-	vaciar := ui.NuevoBoton(t("trash.emptyAll", nil), func() { llamar0(p.AlVaciar) })
-	vaciar.Variante, vaciar.Talla = ui.Fantasma, ui.TallaSM
-
-	filas := make([]fyne.CanvasObject, 0, len(p.Notas))
-	for _, n := range p.Notas {
+	filtrando, vistas := p.filtrando(), p.vistas()
+	p.purgas = make(map[string]*ui.Boton, len(vistas))
+	filas := make([]fyne.CanvasObject, 0, len(vistas))
+	for _, n := range vistas {
 		filas = append(filas, p.fila(n, v))
 	}
-	return paginaDe(t("trash.title", nil), vaciar, filasDePagina(filas...), v)
+	var derecha fyne.CanvasObject
+	if !filtrando { // vacía la papelera ENTERA: con un filtro puesto parecería lo filtrado
+		vaciar := ui.NuevoBoton(t("trash.emptyAll", nil), func() { llamar0(p.AlVaciar) })
+		vaciar.Variante, vaciar.Talla = ui.Fantasma, ui.TallaSM
+		derecha = vaciar
+	}
+	cuerpo := filasDePagina(filas...)
+	if len(filas) == 0 {
+		cuerpo = nadaConElFiltro(p.tr, "filter.noMatches", p.vaciarFiltro)
+	}
+	if len(p.Notas) > sinFiltroPapelera {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(4)}, filaDeFiltro(p.campoFiltro(), v), cuerpo)
+	}
+	return paginaDe(t("trash.title", nil), derecha, cuerpo, v)
 }
 
 // fila es una nota de la papelera (`.notes-row`): su glifo, su título —o su texto, si no
@@ -547,23 +627,25 @@ func (p *Papelera) Objeto(v tema.Variante) fyne.CanvasObject {
 // «Borrar del todo» va en fantasma y no en peligro, igual que en la web: el rojo se
 // reserva para la CONFIRMACIÓN, que es donde de verdad se pierde algo.
 func (p *Papelera) fila(n Nota, v tema.Variante) fyne.CanvasObject {
-	nombre := n.Titulo
-	if nombre == "" {
-		nombre = resumenNota("", n.Contenido, maxResumen)
-	}
-	if nombre == "" {
-		nombre = p.tr.T("note.untitled", nil)
-	}
-	textos := container.New(ui.Columna{},
-		ui.NuevoParrafo(nombre, tema.TextoBase, ui.Normal, "text", v).Recortado(1),
+	nombre := p.nombre(n)
+	leer := NuevoBotonTitulo(nombre, "text", p.tr.T("note.open", nil)+": "+nombre, func() { llamar1(p.AlLeer, n) }).ConLetra(tema.TextoBase, ui.Normal)
+	textos := container.New(ui.Columna{}, leer,
 		ui.NuevoParrafo(p.meta(n), tema.TextoXS, ui.Normal, "text-subtle", v).Recortado(1))
 	restaurar := ui.NuevoBoton(p.tr.T("trash.restore", nil), func() { llamar1(p.AlRestaurar, n) })
 	restaurar.Variante, restaurar.Talla = ui.Fantasma, ui.TallaXS
 	purgar := ui.NuevoBoton(p.tr.T("trash.purge", nil), func() { llamar1(p.AlPurgar, n) })
 	purgar.Variante, purgar.Talla = ui.Fantasma, ui.TallaXS
-	return container.New(ui.Margen{Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5), Izq: tema.Espacio(2), Der: tema.Espacio(2)},
-		container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1},
-			glifoDeHit(n.Tipo, v), textos, restaurar, purgar))
+	p.purgas[n.ID] = purgar
+	fila := container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1}, glifoDeHit(n.Tipo, v), textos, restaurar, purgar)
+	if anchoApp() < ui.CorteSM {
+		// En el teléfono los dos botones van debajo (`max-sm:flex-wrap`), con su rótulo
+		// donde empieza el texto: al lado dejaban al nombre de la nota 120 px en español y
+		// 45 en alemán. El relleno del botón se come el hueco del glifo.
+		fila = container.New(ui.Columna{},
+			container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1}, glifoDeHit(n.Tipo, v), textos),
+			container.New(ui.Margen{Izq: ColumnaGlifoFila}, container.New(ui.Fila{}, restaurar, purgar)))
+	}
+	return container.New(ui.Margen{Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5), Izq: tema.Espacio(2), Der: tema.Espacio(2)}, fila)
 }
 
 // meta es `metaPapelera` de Papelera.tsx: «Cuaderno · Se borra en N días».
@@ -601,37 +683,4 @@ func caducidadPapelera(seBorra *time.Time, ahora time.Time) (clave string, dias 
 	}
 	const dia = 24 * time.Hour
 	return "trash.purgeIn", int((quedan + dia - 1) / dia)
-}
-
-// enCaja mete un hijo dentro de una `ui.Caja` con su relleno: es el `rounded-md border
-// px-3 py-2` de una fila suelta.
-type enCaja struct {
-	caja   *ui.Caja
-	margen float32
-}
-
-var _ fyne.Layout = (*enCaja)(nil)
-
-func (e *enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	var m fyne.Size
-	if n := len(objs); n > 0 {
-		m = objs[n-1].MinSize()
-	}
-	return fyne.NewSize(m.Width+2*e.margen, m.Height+2*e.margen)
-}
-
-func (e *enCaja) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	if len(objs) == 0 {
-		return 2 * e.margen
-	}
-	return ui.AltoA(objs[len(objs)-1], max(ancho-2*e.margen, 0)) + 2*e.margen
-}
-
-func (e *enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	if n := len(objs); n > 0 {
-		o := objs[n-1]
-		o.Move(fyne.NewPos(e.margen, e.margen))
-		o.Resize(fyne.NewSize(max(t.Width-2*e.margen, 0), max(t.Height-2*e.margen, 0)))
-	}
 }

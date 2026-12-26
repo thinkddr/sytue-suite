@@ -220,6 +220,14 @@ export const tPrueba = ((k: string, v?: Record<string, unknown>) =>
   v ? `${k}${JSON.stringify(v)}` : k) as never;
 export const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Espera por reloj, no por vueltas: los efectos de Preact tardan 35 ms si no hay pintado,
+ * y desde Bun 1.5 cincuenta vueltas de `tick()` duran una décima de milisegundo.
+ */
+export async function hasta(ok: () => boolean): Promise<void> {
+  for (const limite = Date.now() + 3000; !ok() && Date.now() < limite;) await tick(1);
+}
+
 export interface EditorMontado {
   host: HTMLElement;
   campo: HTMLElement;
@@ -251,7 +259,7 @@ export async function montarEditor(
   } as Parameters<typeof RichText>[0];
   render(<RichText {...props} />, host);
   const campo = host.querySelector<HTMLElement>('[contenteditable]')!;
-  for (let i = 0; i < 50 && html && campo.innerHTML !== html; i++) await tick();
+  if (html) await hasta(() => campo.innerHTML === html);
   if (cursor) {
     const [nodo, off] = cursor(campo);
     document.getSelection()!.collapse(nodo, off);

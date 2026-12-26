@@ -5,6 +5,7 @@ package pruebasfyne
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -48,8 +49,11 @@ esac`
 
 // El go de mentira anota cada compilación y guarda una copia de la fuente que
 // recibiría el compilador (antes de que el trap del guion la borre), para que
-// la prueba la revise.
+// la prueba la revise. Lo que corre una herramienta de tools/ (`go -C <raíz> run`)
+// va al Go de verdad.
 const appleSDKGo = `set -euo pipefail
+# herramienta_go (tools/apple-guion, de verificar_minimo_ios): el Go de verdad.
+[ "${1:-}" != -C ] || exec "$APPLE_SDK_GO_REAL" "$@"
 printf '%s|%s|%s|%s|%s|%s\n' "$GOOS" "$GOARCH" "$CGO_CFLAGS" "$CGO_LDFLAGS" "$*" "${CGO_LDFLAGS_ALLOW:-}" >>"$APPLE_SDK_CASOS"
 for argumento in "$@"; do fuente="$argumento"; done
 n="$(find "$APPLE_SDK_FUENTES" -type f | wc -l)"
@@ -78,8 +82,12 @@ func appleNuevoSDK(t *testing.T) *appleSDK {
 	bin := filepath.Join(temporal, "bin")
 	guiontest.Doble(t, bin, "xcrun", appleSDKXcrun)
 	guiontest.Doble(t, bin, "go", appleSDKGo)
+	goReal, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	s.env = []string{
-		guiontest.ConPATH(bin), "RUNNER_TEMP=" + temporal, "APPLE_SDK_CASOS=" + s.casos,
+		guiontest.ConPATH(bin), "RUNNER_TEMP=" + temporal, "APPLE_SDK_CASOS=" + s.casos, "APPLE_SDK_GO_REAL=" + goReal,
 		"APPLE_SDK_CANARIO=" + s.canario, "APPLE_SDK_FUENTES=" + s.fuentes,
 	}
 	return s

@@ -53,7 +53,7 @@ export function MarcarLeido({ rotulo, alMarcar, class: clase }: MarcarLeidoProps
         }, 0);
       }}
       class={
-        'hover:bg-chrome-hover sytue-focus-ring inline-flex shrink-0 rounded-full p-2 transition-colors' +
+        'hover:bg-chrome-hover sytue-focus-ring inline-flex shrink-0 rounded-full p-2 transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:items-center pointer-coarse:justify-center' +
         (clase ? ` ${clase}` : '')
       }
     >

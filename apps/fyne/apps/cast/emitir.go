@@ -59,6 +59,8 @@ type Emision struct {
 	// AlCambiarCamara pasa de la delantera a la trasera en el teléfono; nil, no hay
 	// otra cámara a la que pasar.
 	AlCambiarCamara func()
+	// Aparatos son los selectores y el nivel del micrófono; nil, no se enseñan.
+	Aparatos *Aparatos
 }
 
 // Listo dice si se puede empezar: hay fuente de vídeo y título (o directo elegido).
@@ -93,6 +95,8 @@ type Emitir struct {
 	AlVisibilidad, AlFuente                                  func(string)
 	AlProgramar                                              func()
 	AlEmitirAqui, AlAbrir, AlTerminar                        func(api.CastVideo)
+	// AlGrabar abre la grabadora; nil, aquí no se puede grabar.
+	AlGrabar func()
 }
 
 // PantallaEmitir monta «Emitir» como StudioApp.tsx: a la izquierda, emitir desde aquí y
@@ -103,11 +107,15 @@ func PantallaEmitir(v Vista, d Emitir) *fyne.Container {
 	if cuerpo := CuerpoDeEstado(v, nil); cuerpo != nil {
 		return Pagina(v, append(bloques, ui.Bloque{Obj: cuerpo})...)
 	}
-	aqui := Recuadro(v, v.Traduce("studio.browser.title"), panelEmision(v, d.Emision))
-	obs := Recuadro(v, v.Traduce("studio.obs.title"), panelOBS(v, d))
-	programar := Recuadro(v, v.Traduce("studio.schedule.title"), panelProgramar(v, d))
+	// Las tres son `gap-4 p-5` (StudioApp.tsx y StudioPanel.tsx): el título, a 16.
+	aqui := RecuadroCon(v, rellenoRecuadro, tema.Espacio(4), v.Traduce("studio.browser.title"), panelEmision(v, d.Emision))
+	obs := RecuadroCon(v, rellenoRecuadro, tema.Espacio(4), v.Traduce("studio.obs.title"), panelOBS(v, d))
+	programar := RecuadroCon(v, rellenoRecuadro, tema.Espacio(4), v.Traduce("studio.schedule.title"), panelProgramar(v, d))
 	directos := tarjetaDirectos(v, d)
 	hueco := tema.Espacio(6)
+	if d.AlGrabar != nil {
+		aqui = ui.PilaBloques(ui.Bloque{Obj: aqui, Margen: hueco}, ui.Bloque{Obj: tarjetaGrabar(v, d.AlGrabar)})
+	}
 	if v.Ventana < ui.CorteLG {
 		return Pagina(v, append(bloques,
 			ui.Bloque{Obj: aqui, Margen: hueco}, ui.Bloque{Obj: obs, Margen: hueco},
@@ -142,7 +150,7 @@ func panelEmision(v Vista, e Emision) fyne.CanvasObject {
 			if e.AlVisibilidad != nil {
 				e.AlVisibilidad(api.CastVisibilidades[i])
 			}
-		}).Con(ui.CampoSM)
+		}).Con(tallaCampo())
 		sel.Elegida, sel.Rotulo = elegida, v.Traduce("visibility.label")
 		if !quieto {
 			sel.Inerte(true)
@@ -193,8 +201,19 @@ func panelEmision(v Vista, e Emision) fyne.CanvasObject {
 	}
 	mandos := container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: len(fuentes), Partir: true, SaltoFila: tema.Espacio(3)},
 		append(fuentes, accion)...)
-	bloques = append(bloques, ui.Bloque{Obj: mandos})
+	if e.Aparatos != nil && quieto {
+		bloques = append(bloques, ui.Bloque{Obj: mandos, Margen: tema.Espacio(4)}, ui.Bloque{Obj: panelAparatos(v, *e.Aparatos)})
+	} else {
+		bloques = append(bloques, ui.Bloque{Obj: mandos})
+	}
 	return ui.PilaBloques(bloques...)
+}
+
+// tarjetaGrabar es la de «Grabar sin emitir».
+func tarjetaGrabar(v Vista, al func()) fyne.CanvasObject {
+	return Recuadro(v, v.Traduce("record.title"), ui.PilaBloques(
+		ui.Bloque{Obj: Parrafo(v, v.Traduce("record.hint", i18n.Vars{"count": int(topeGrabar.Minutes())}), tema.TextoSM, ui.Normal, "text-muted"), Margen: tema.Espacio(3)},
+		ui.Bloque{Obj: Fila(ui.NuevoBoton(v.Traduce("record.open"), al).Con(ui.Secundario, ui.TallaMD).ConIcono(iconos.Camara, iconos.TallaSM))}))
 }
 
 // botonFuente es un conmutador de fuente (`h-10 w-10`, `aria-pressed`): apagado, el
@@ -246,7 +265,7 @@ func (c *campoYEstrecho) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 type Previa struct {
 	imagen *canvas.Image
 	vacio  *fyne.Container
-	marca  fyne.CanvasObject
+	marca  *ui.Insignia
 	raiz   *fyne.Container
 }
 
@@ -258,9 +277,10 @@ func NuevaPrevia(v Vista) *Previa {
 	p.imagen.FillMode = canvas.ImageFillContain
 	p.imagen.ScaleMode = canvas.ImageScaleSmooth
 	blanco := color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+	sinFuente := ui.NuevoParrafoConTinta(v.Traduce("studio.browser.noSource"), tema.TextoSM, ui.Normal, blanco)
+	sinFuente.Alineacion = fyne.TextAlignCenter // en el teléfono son dos líneas
 	p.vacio = container.New(&vacioPrevia{},
-		iconos.TrazoConTinta(iconos.Camara, 28, blanco).Objeto(),
-		ui.NuevoParrafoConTinta(v.Traduce("studio.browser.noSource"), tema.TextoSM, ui.Normal, blanco))
+		iconos.TrazoConTinta(iconos.Camara, 28, blanco).Objeto(), sinFuente)
 	p.marca = ui.NuevaInsignia(v.Traduce("studio.browser.live"), ui.InsigniaPeligro)
 	p.marca.Hide()
 	p.raiz = container.New(&previaLayout{}, fondo, p.imagen, p.vacio, p.marca)
@@ -292,6 +312,16 @@ func (p *Previa) EnDirecto(si bool) {
 	} else {
 		p.marca.Hide()
 	}
+}
+
+// Marca enseña `texto` en vez de «Estás en directo»: lo que se graba y cuánto va.
+func (p *Previa) Marca(texto string) {
+	if p.marca.Texto != texto {
+		p.marca.Texto = texto
+		p.marca.Refresh()
+		p.raiz.Refresh()
+	}
+	p.marca.Show()
 }
 
 // TieneImagen dice si se ve algo.
@@ -409,7 +439,8 @@ func campoCopiable(v Vista, rotulo, valor string, extra *ui.BotonIcono, alCopiar
 	return ui.GrupoCampo(rotulo, false, fila, "", "")
 }
 
-// cajaValor es el `<code>` del valor: `h-8 px-3`, truncado si no cabe.
+// cajaValor es el `<code>` del valor: `h-8 px-3`, truncado si no cabe. Con el dedo, del alto
+// de «Copiar».
 type cajaValor struct {
 	caja     *ui.Caja
 	texto    *canvas.Text
@@ -417,7 +448,7 @@ type cajaValor struct {
 }
 
 func (c *cajaValor) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(6*tema.Rem, tema.Espacio(8))
+	return fyne.NewSize(6*tema.Rem, ui.SueloTactil(tema.Espacio(8)))
 }
 
 func (c *cajaValor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
@@ -459,7 +490,7 @@ func panelProgramar(v Vista, d Emitir) fyne.CanvasObject {
 	return ui.PilaBloques(append(bloques,
 		ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1, AlturaFila: tema.TextoSM.Linea}, leyenda), Margen: tema.Espacio(2) + tema.Espacio(1.5)},
 		ui.Bloque{Obj: fuentes, Margen: tema.Espacio(4)},
-		ui.Bloque{Obj: SelectorVisibilidad(v, d.Visibilidad, d.AlVisibilidad), Margen: tema.Espacio(4)},
+		ui.Bloque{Obj: SelectorVisibilidad(v, "", d.Visibilidad, d.AlVisibilidad), Margen: tema.Espacio(4)},
 		ui.Bloque{Obj: container.New(ui.FilaAuto{}, enviar)},
 	)...)
 }
@@ -467,24 +498,26 @@ func panelProgramar(v Vista, d Emitir) fyne.CanvasObject {
 // ---- Mis directos ----
 
 // tarjetaDirectos es MisDirectos: la tarjeta con su título y, dentro, una fila por
-// directo separadas por una raya de borde a borde (`divide-y -mx-5`).
+// directo separadas por una raya de borde a borde (`divide-y -mx-5`). La tarjeta es el
+// Card de la casa, como la de Recuadro: fue `surface` con el `border` de un control y
+// sin sombra (TestLosRecuadrosSonElCard).
 func tarjetaDirectos(v Vista, d Emitir) fyne.CanvasObject {
-	titulo := ui.NuevoParrafo(v.Traduce("studio.lives.title"), tema.TextoMD, ui.SemiNegrita, "text", v.Variante)
+	titulo := ui.NuevoParrafo(v.Traduce("studio.lives.title"), tema.TextoBase, ui.SemiNegrita, "text", v.Variante)
 	var cuerpo []fyne.CanvasObject
 	switch {
 	case d.Directos == nil && d.SinConexion:
 		cuerpo = append(cuerpo, Parrafo(v, v.Traduce("errors.offline.description"), tema.TextoSM, ui.Normal, "text-muted"))
 	case d.Directos == nil:
-		// Las dos barras, en UN grupo de carga con el mismo `gap-3` que tenían sueltas.
+		// Las dos barras, en UN grupo de carga y con el `flex flex-col gap-2` de su
+		// `<div>`: fue el `gap-3` de la tarjeta, que en la web solo las separa del título.
 		carga := ui.NuevosBloquesEsqueleto()
-		cuerpo = append(cuerpo, carga.Con(container.New(ui.Columna{Hueco: tema.Espacio(3)},
+		cuerpo = append(cuerpo, carga.Con(container.New(ui.Columna{Hueco: tema.Espacio(2)},
 			carga.Bloque(0, 2.5*tema.Rem), carga.Bloque(0, 2.5*tema.Rem))))
 	case len(d.Directos) == 0:
 		cuerpo = append(cuerpo, Parrafo(v, v.Traduce("studio.lives.empty"), tema.TextoSM, ui.Normal, "text-muted"))
 	}
-	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border", v.Variante), tema.RadioLG)
-	objs := append(caja.Objetos(), titulo)
-	l := &listaEnTarjeta{caja: caja, n: len(caja.Objetos())}
+	objs := []fyne.CanvasObject{fondoCard(), titulo}
+	l := &listaEnTarjeta{}
 	if cuerpo != nil {
 		l.sueltos = len(cuerpo)
 		objs = append(objs, cuerpo...)
@@ -530,18 +563,23 @@ func filaDirecto(v Vista, x api.CastVideo, d Emitir) fyne.CanvasObject {
 	return container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: 1, Elastico: 1, Partir: true, SaltoFila: tema.Espacio(3)}, hijos...)
 }
 
-// listaEnTarjeta coloca la tarjeta de «Mis directos»: la caja, el título (`p-5`,
-// `gap-3`) y, o bien lo suelto (esqueletos o un aviso, con `gap-2`), o bien pares de
-// raya y fila, cada fila con `px-5 py-2.5` y la raya de lado a lado.
+// listaEnTarjeta coloca la tarjeta de «Mis directos»: el fondo (el primer hijo), el
+// título (`p-5`, `gap-3`) y, o bien lo suelto (esqueletos o un aviso, también a
+// `gap-3`), o bien pares de raya y fila, cada fila con `px-5 py-2.5` y la raya de lado
+// a lado por dentro del borde. La lista empieza a `gap-3` del título y el `py-2.5` de
+// la primera fila va DENTRO de ella: la `<ul>` no lleva ningún `-my-*` que se lo coma.
+// Le restaba 10 y las filas subían 10 sobre las de la web (TestLosRecuadrosSonElCard).
 type listaEnTarjeta struct {
-	caja *ui.Caja
-	// n son los objetos de la caja; sueltos, los hijos que no son pares de raya y fila.
-	n, sueltos int
+	// sueltos son los hijos que no son pares de raya y fila.
+	sueltos int
 }
 
 func (l *listaEnTarjeta) partes(objs []fyne.CanvasObject) (fyne.CanvasObject, []fyne.CanvasObject) {
-	return objs[l.n], objs[l.n+1:]
+	return objs[1], objs[2:]
 }
+
+// dentroDirectos es lo que va del canto al título: el borde y el `p-5`.
+const dentroDirectos = tema.Borde + rellenoRecuadro
 
 func (l *listaEnTarjeta) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(16*tema.Rem, l.AltoCon(objs, 24*tema.Rem))
@@ -549,7 +587,7 @@ func (l *listaEnTarjeta) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 // AltoCon suma el título y las filas a ese ancho.
 func (l *listaEnTarjeta) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	p := float32(rellenoRecuadro)
+	p := float32(dentroDirectos)
 	titulo, resto := l.partes(objs)
 	interior := ancho - 2*p
 	h := p + ui.AltoA(titulo, interior)
@@ -559,7 +597,7 @@ func (l *listaEnTarjeta) AltoCon(objs []fyne.CanvasObject, ancho float32) float3
 		}
 		return h + p
 	}
-	h += tema.Espacio(3) - tema.Espacio(2.5)
+	h += tema.Espacio(3)
 	for i := 1; i < len(resto); i += 2 {
 		h += 2*tema.Espacio(2.5) + ui.AltoA(resto[i], interior)
 		if i > 1 {
@@ -570,8 +608,9 @@ func (l *listaEnTarjeta) AltoCon(objs []fyne.CanvasObject, ancho float32) float3
 }
 
 func (l *listaEnTarjeta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	p := float32(rellenoRecuadro)
-	l.caja.Redimensionar(t)
+	p := float32(dentroDirectos)
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
 	titulo, resto := l.partes(objs)
 	interior := t.Width - 2*p
 	y := p
@@ -589,7 +628,7 @@ func (l *listaEnTarjeta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		}
 		return
 	}
-	y += tema.Espacio(3) - tema.Espacio(2.5)
+	y += tema.Espacio(3)
 	for i := 0; i+1 < len(resto); i += 2 {
 		if i > 0 {
 			resto[i].Move(fyne.NewPos(tema.Borde, y))

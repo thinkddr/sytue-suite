@@ -96,14 +96,14 @@ func TestElHiloLlevaBarraYReaccionesEnCadaMensaje(t *testing.T) {
 }
 
 // TestElMenuDelHiloEsElDelCanalSinLoDelCanal: las mismas entradas y en el mismo
-// orden, sin «Seguir mensaje», «Marcar como no leído» ni «Visto por»; editar y borrar
+// orden, sin «Seguir mensaje», «Citar», «Seleccionar», «Marcar como no leído» ni «Visto por»; editar y borrar
 // solo en lo propio; denunciar y bloquear en lo ajeno.
 func TestElMenuDelHiloEsElDelCanalSinLoDelCanal(t *testing.T) {
 	sa, _ := hiloAbierto(t, servicioConHiloPropio())
 	tr := sa.P.T
 	mio := rotulos(sa.hilo.Menu(sa.hilo.Respuestas[2]))
 	quiero := []string{
-		tr.T("message.pin", nil), tr.T("action.save", nil), tr.T("message.copyText", nil),
+		tr.T("message.pin", nil), tr.T("action.save", nil), tr.T("remind.action", nil), tr.T("message.copyText", nil),
 		tr.T("message.copyLink", nil), tr.T("message.saveToNotes", nil), tr.T("message.forward", nil),
 		tr.T("action.edit", nil), tr.T("action.delete", nil),
 	}
@@ -197,13 +197,20 @@ func TestEditarYBorrarEnElHilo(t *testing.T) {
 		t.Errorf("tras guardar la respuesta dice %q, editado %v, editando %q", r.Cuerpo, r.Editado, h.EditandoID)
 	}
 
-	// Borrar pide confirmación; confirmada, la respuesta sale y el canal se relee.
+	// Borrar deja un plazo para deshacerlo; pasado, la respuesta sale y el canal se relee.
+	var plazo func()
+	sa.Esperar = func(d time.Duration, f func()) func() {
+		if d == PlazoBorrado {
+			plazo = f
+		}
+		return func() {}
+	}
 	test.Tap(entrada(h.Respuestas[2], tr.T("action.delete", nil)))
-	if s.pidio("Delete(r3)") {
-		t.Fatal("«Borrar» borra sin preguntar")
+	if s.pidio("Delete(r3)") || plazo == nil {
+		t.Fatal("«Borrar» borra sin dejar deshacerlo")
 	}
 	antes := s.veces("Messages(c1)")
-	sa.Borrar(h.Respuestas[2])
+	plazo()
 	if !s.pidio("Delete(r3)") || len(h.Respuestas) != 2 || h.Fila("r3") != nil {
 		t.Fatalf("borrar en el hilo deja %d respuestas: %v", len(h.Respuestas), s.llamadas)
 	}

@@ -601,23 +601,5 @@ func avisoEnlaceNuevo(frase, direccion string, v tema.Variante) fyne.CanvasObjec
 	dentro := container.New(ui.Columna{Hueco: tema.Espacio(1.5)},
 		ui.NuevoRotulo(frase, tema.TextoXS, ui.SemiNegrita, "warning-text"), codigo)
 	caja := ui.NuevaCaja(tema.Color("warning-bg", v), tema.Color("warning", v), tema.RadioMD)
-	return container.New(&conCaja{caja: caja, m: tema.Espacio(2.5) + tema.Borde}, append(caja.Objetos(), dentro)...)
-}
-
-// conCaja pone una caja de fondo y, dentro, el último objeto con ese margen.
-type conCaja struct {
-	caja *ui.Caja
-	m    float32
-}
-
-func (c *conCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*c.m, m.Height+2*c.m)
-}
-
-func (c *conCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	c.caja.Redimensionar(t)
-	o := objs[len(objs)-1]
-	o.Move(fyne.NewPos(c.m, c.m))
-	o.Resize(fyne.NewSize(max(t.Width-2*c.m, 0), max(t.Height-2*c.m, 0)))
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(2.5)+tema.Borde, tema.Espacio(2.5)+tema.Borde), dentro)
 }

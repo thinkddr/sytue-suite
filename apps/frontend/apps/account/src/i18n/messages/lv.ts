@@ -13,7 +13,7 @@ export const lv: AppCatalog<typeof en> = {
   // --- Revisión de seguridad ---
   'checkup.title': 'Drošības pārbaude',
   'checkup.all_good': 'Viss kārtībā: jūsu konts ir labi aizsargāts.',
-  'checkup.dos_pasos': 'Divpakāpju verifikācija ir izslēgta: kontu atver tikai parole.',
+  'checkup.dos_pasos': 'Divpakāpju pārbaude ir izslēgta: kontu atver tikai parole.',
   'checkup.recuperacion':
     'Bez piekļuves atslēgas vai atkopšanas e-pasta ārpus Sytue aizmirsta parole var jūs atstāt ārā: Sytue pastkaste neatveras bez pieteikšanās. Pievienojiet vienu no tiem; ar piekļuves atslēgu piesakāties bez paroles.',
   'checkup.sesiones': 'Citās ierīcēs atvērtās sesijas: {count}',
@@ -52,7 +52,7 @@ export const lv: AppCatalog<typeof en> = {
   'sessions.close_one_confirm':
     '{device} tiks izrakstīta, un, lai izmantotu jūsu kontu, būs jāpiesakās vēlreiz.',
   'sessions.close_others': 'Aizvērt visas sesijas',
-  'sessions.close_others_note': 'Arī šo: tev būs jāpiesakās vēlreiz.',
+  'sessions.close_others_note': 'Arī šo: jums būs jāpiesakās vēlreiz.',
   'sessions.close_all_confirm':
     'Tiks aizvērtas visas sesijas, arī šī. Katrā ierīcē būs jāpiesakās vēlreiz.',
   'sessions.empty': 'Nav citu atvērtu sesiju.',
@@ -126,7 +126,7 @@ export const lv: AppCatalog<typeof en> = {
   'security.mfa.title': 'Divpakāpju pārbaude',
   'security.mfa.off': 'Nav iestatīta. Kontu atver tikai parole.',
   'security.mfa.required':
-    'Šai darbībai nepieciešama divpakāpju verifikācija. Iestatiet to tālāk un pēc tam piesakieties vēlreiz.',
+    'Šai darbībai nepieciešama divpakāpju pārbaude. Iestatiet to tālāk un pēc tam piesakieties vēlreiz.',
   'security.mfa.on': 'Ieslēgta. Pierakstoties tiek prasīts kods.',
   'security.mfa.on_passkeys':
     'Ieslēgta ar jūsu piekļuves atslēgām. Varat iestatīt arī autentifikācijas lietotni.',
@@ -241,7 +241,7 @@ export const lv: AppCatalog<typeof en> = {
   'plan.pro': 'Pro plāns · 200 GB',
   'plan.enterprise': 'Enterprise plāns · 1 TB · Premium atbalsts',
   'plan.storage': 'Izmantotā krātuve',
-  'plan.externalNote': 'Pievienotā krātuve palielina tavu Sytue ietilpību.',
+  'plan.externalNote': 'Pievienotā krātuve palielina jūsu Sytue ietilpību.',
   'plan.externalCapacity': 'Pievienotā krātuve nodrošina papildu {capacity}.',
   'plan.externalUnknown': 'Pakalpojuma sniedzējs nenorāda krātuves ietilpību.',
   'plan.baseUsage': 'Sytue: {used} no {total}',
@@ -332,8 +332,8 @@ export const lv: AppCatalog<typeof en> = {
   'activity.kind.signin': 'Pieteikšanās',
   'activity.kind.signin_locked': 'Pieteikšanās bloķēta pēc neveiksmīgiem mēģinājumiem',
   'activity.kind.password_changed': 'Parole nomainīta',
-  'activity.kind.mfa_enabled': 'Divpakāpju verifikācija ieslēgta',
-  'activity.kind.mfa_disabled': 'Divpakāpju verifikācija izslēgta',
+  'activity.kind.mfa_enabled': 'Divpakāpju pārbaude ieslēgta',
+  'activity.kind.mfa_disabled': 'Divpakāpju pārbaude izslēgta',
   'activity.kind.recovery_codes': 'Jauni atkopšanas kodi',
   'activity.kind.passkey_added': 'Piekļuves atslēga pievienota',
   'activity.kind.passkey_removed': 'Piekļuves atslēga noņemta',
@@ -346,4 +346,139 @@ export const lv: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Atkopšanas iespējas mainītas',
   'activity.kind.username_changed': 'Lietotājvārds mainīts',
   'activity.kind.other': 'Konta izmaiņas',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Kārtībā: {ok} no {total}',
+  'checkup.unknown': 'Neizdevās pārbaudīt: {what}',
+  'checkup.ok.recuperacion': 'Ja aizmirsīsiet paroli, varēsiet atkal pieteikties',
+  'checkup.ok.sesiones': 'Nav sesiju citās ierīcēs',
+  'checkup.ok.contrasenas_app': 'Nav lietotņu paroļu, kas nav lietotas 90 dienas',
+  'checkup.ok.dispositivos': 'Nav uzticamu ierīču, kas nav redzētas 90 dienas',
+
+  // --- Buscador del índice ---
+  'search.label': 'Atrast iestatījumu',
+  'search.empty': 'Neviens iestatījums neatbilst.',
+  'search.results': 'Atrastie iestatījumi: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Rādīt: {field}',
+  'password.caps': 'Ir ieslēgts Caps Lock.',
+  'password.unset':
+    'Šim kontam nav paroles: jūs piesakāties ar piekļuves atslēgu vai caur savu organizāciju.',
+  'password.unknown':
+    'Mēs nezinām, vai parole ir nomainīta. Pirms mēģināt vēlreiz, pamēģiniet pieteikties ar jauno.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Nesaglabātas izmaiņas',
+  'profile.discard': 'Atmest izmaiņas',
+  'profile.email.hint_plain': 'Tās maiņa ir atsevišķs process.',
+  'verify.pending': 'Šī adrese vēl nav verificēta: atveriet saiti e-pastā, ko jums sūtām.',
+  'verify.send': 'Sūtīt saiti vēlreiz',
+  'verify.sent': 'Saite nosūtīta. Atveriet to šajā pastkastē un pārlādējiet šo lapu.',
+  'verify.failed': 'Saiti neizdevās nosūtīt. Mēģiniet vēlāk.',
+  'verify.unknown': 'Mēs nezinām, vai saite ir nosūtīta. Pirms prasāt jaunu, ielūkojieties pastā.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Jūsu vizītkarte',
+  'card.hint': 'Fails ar jūsu vārdu, amatu un e-pasta adresi, ko iedot, kam vēlaties.',
+  'card.phone': 'Iekļaut manu mobilā tālruņa numuru: {phone}',
+  'card.download': 'Lejupielādēt .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Kadrēt fotoattēlu',
+  'crop.hint':
+    'Velciet fotoattēlu vai lietojiet slīdņus, kurus var pārvietot arī ar bulttaustiņiem.',
+  'crop.zoom': 'Palielinājums',
+  'crop.x': 'Horizontālā pozīcija',
+  'crop.y': 'Vertikālā pozīcija',
+  'crop.use': 'Izmantot fotoattēlu',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Jūsu organizācijas',
+  'orgs.hint': 'Pievienošanos organizācijai un aiziešanu no tās kārto tās administrācija.',
+  'orgs.in_use': 'Tiek lietota',
+  'orgs.not_active': 'Nav aktīva',
+  'orgs.personal': 'Personīgais konts',
+  'orgs.switch': 'Pārslēgt',
+  'orgs.switch_named': 'Pārslēgt uz {org}',
+  'orgs.switch_failed': 'Organizāciju neizdevās pārslēgt. Mēģiniet vēlreiz.',
+  'orgs.failed': 'Jūsu organizācijas neizdevās ielādēt.',
+  'orgs.empty': 'Šis konts nepieder nevienai organizācijai.',
+  'orgs.role.owner': 'Īpašnieks',
+  'orgs.role.admin': 'Administrators',
+  'orgs.role.member': 'Dalībnieks',
+  'orgs.role.billing': 'Norēķini',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Krātuve',
+  'storage.org_hint': 'Šī vieta ir visas organizācijas, un to pārvalda tās administrācija.',
+  'storage.failed': 'Izmantoto vietu neizdevās ielādēt.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Detaļas',
+  'sessions.close_rest': 'Aizvērt pārējās sesijas',
+  'sessions.close_rest_confirm':
+    'Atvērtās sesijas: {total}. Tiek aizvērtas visas, izņemot to, kuru pašlaik lietojat.',
+  'sessions.close_rest_done': 'Izdarīts: pārējās sesijas ir aizvērtas.',
+  'sessions.close_rest_failed': 'Tās nav aizvērtas. Citas vēl atvērtas sesijas: {count}',
+  'sessions.maybe_this': 'Izskatās pēc šīs pārlūkprogrammas',
+  'sessions.how': 'Pieteikšanās ar',
+  'sessions.amr.org': 'Jūsu organizācija',
+  'sessions.expires': 'Derīga līdz',
+  'sessions.browser': 'Pārlūkprogramma',
+  'devices.first_seen': 'Pirmoreiz redzēta',
+  'devices.last_seen': 'Pēdējoreiz redzēta',
+  'devices.forget_old': 'Aizmirst 90 dienas neredzētās',
+  'devices.forget_old_confirm':
+    'Ierīces, kas tiks aizmirstas: {count}. Tās vairs nebūs uzticamas un atkal prasīs divpakāpju pārbaudi.',
+  'devices.forget_old_kept': 'Paliek, jo līdzinās šai pārlūkprogrammai: {device}',
+  'cleanup.working': 'Notiek: {done} no {total}',
+  'cleanup.done': 'Noņemts: {done}',
+  'cleanup.partial': 'Noņemts: {done}. Atlicis: {left}.',
+  'cleanup.wait': 'Pārāk daudz pieprasījumu pēc kārtas: varēsiet turpināt pēc {seconds} s.',
+  'cleanup.unknown': 'Atbilde nepienāca, tāpēc nezinām, vai tas ir izdarīts.',
+  'cleanup.check': 'Pārbaudīt vēlreiz',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Atsaukt 90 dienas nelietotās',
+  'app_passwords.revoke_old_confirm':
+    'Paroles, kas tiks atsauktas: {count}. Lietotnes, kas tās izmanto, vairs nevarēs savienoties.',
+  'connect.title': 'Savienojuma dati',
+  'connect.hint': 'Ko lietotne prasa papildus šai parolei. Abi pasta serveri izmanto SSL/TLS.',
+  'connect.failed': 'Savienojuma datus neizdevās ielādēt.',
+  'connect.user': 'Jūsu adrese (lietotājvārds)',
+  'connect.imap_host': 'Ienākošā pasta serveris (IMAP)',
+  'connect.imap_port': 'Ienākošā pasta ports',
+  'connect.smtp_host': 'Izejošā pasta serveris (SMTP)',
+  'connect.smtp_port': 'Izejošā pasta ports',
+  'connect.caldav': 'Kalendārs (CalDAV)',
+  'connect.carddav': 'Kontakti (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Atlikušie atkopšanas kodi: {count}',
+  'security.codes.low': 'Pieprasiet jaunus, pirms tie beidzas.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrēt pēc veida',
+  'activity.filter.all': 'Viss',
+  'activity.new_ip': 'IP adrese, kas šajā sarakstā iepriekš nav redzēta',
+  'activity.export_hint': 'Rindas: {count}, ar datumu, notikumu un IP adresi.',
+  'activity.csv.date': 'Datums',
+  'activity.csv.event': 'Notikums',
+  'activity.export': 'Lejupielādēt .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Tas nebiju es',
+  'notme.sessions':
+    'Sāciet šeit: ikviens, kas iekļuvis, tiek izrakstīts, un atvērta paliek tikai jūsu sesija.',
+  'notme.devices':
+    'Atzīmējiet tās, kuras neatpazīstat: uzticama ierīce izlaiž divpakāpju pārbaudi.',
+  'notme.apps':
+    'Atzīmējiet tās, kuras neatpazīstat: tās atver jūsu pastu bez divpakāpju pārbaudes, un paroles maiņa tās neatsauc.',
+  'notme.second':
+    'Pārbaudiet, vai divpakāpju pārbaude ir ieslēgta un vai viss šeit redzamais ir jūsu.',
+  'notme.elsewhere':
+    'Noņemšana un maiņa notiek attiecīgajā sadaļā. Atgriežoties turpināsiet no šī soļa.',
+  'notme.password': 'Atstājiet to beigām: maiņa aizver visas sesijas, arī šo.',
+  'notme.remove': 'Noņemt atzīmētās',
 };

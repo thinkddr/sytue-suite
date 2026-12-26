@@ -121,15 +121,18 @@ func TestGestoAlbumesConservaAltaEnVueloAunqueSeVacieElCampo(t *testing.T) {
 			a.refrescarLista()
 			a.crearAlbum("Duplicado")
 			b.terminar()
-			if a.gen != gen || b.operaciones.Load() != 1 || b.inventarios.Load() != 0 {
-				t.Fatalf("pull retired or repeated pending creation: generation %d→%d, creates=%d, inventories=%d", gen, a.gen, b.operaciones.Load(), b.inventarios.Load())
+			if b.operaciones.Load() != 1 || b.inventarios.Load() != 0 {
+				t.Fatalf("pull retired or repeated pending creation: creates=%d, inventories=%d", b.operaciones.Load(), b.inventarios.Load())
 			}
 			if tc.status == http.StatusOK {
-				if len(a.alb.lista) != 1 || a.alb.lista[0].ID != "created-album" || a.campoAlbum.Texto() != "" {
-					t.Fatal("completed creation was not adopted by its original album view")
+				// Crear un álbum lo abre.
+				if a.ruta != RutaAlbum || a.uno.id != "created-album" || a.campoAlbum.Texto() != "" {
+					t.Fatalf("completed creation did not open its album: route %v, album %q", a.ruta, a.uno.id)
 				}
-			} else if a.alb.error == "" {
-				t.Fatal("the creation failure disappeared")
+				return
+			}
+			if a.gen != gen || a.alb.error == "" || a.campoAlbum.Texto() != "" {
+				t.Fatalf("the creation failure disappeared: generation %d→%d, error %q", gen, a.gen, a.alb.error)
 			}
 			comprobarRefrescoAlbumesDisponible(t, a, b)
 		})

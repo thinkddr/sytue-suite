@@ -175,7 +175,7 @@ func (s *Service) ChannelUploadFile(ctx context.Context, channelID uuid.UUID, su
 		return domain.File{}, err
 	}
 
-	storageKey, size, checksum, err := s.putBlob(ctx, t, blobKey(channelID, name), name, contentType, subject, body)
+	storageKey, size, checksum, err := s.putBlob(ctx, t, blobKey(channelID, name), contentType, subject, body)
 	if err != nil {
 		return domain.File{}, err
 	}
@@ -202,11 +202,11 @@ func (s *Service) ChannelUploadFile(ctx context.Context, channelID uuid.UUID, su
 // putBlob sube el cuerpo a S3 bajo `key` calculando tamaño y checksum en streaming,
 // acotado por MaxUploadBytes (si se pasa, borra el objeto y devuelve
 // ErrQuotaExceeded). Lo comparten la subida a «Mi unidad» y la de un canal.
-func (s *Service) putBlob(ctx context.Context, t tenancy.Tenant, key, name, contentType, ownerSub string, body io.Reader) (string, int64, string, error) {
-	return s.putBlobLimited(ctx, t, key, name, contentType, ownerSub, body, s.cfg.MaxUploadBytes)
+func (s *Service) putBlob(ctx context.Context, t tenancy.Tenant, key, contentType, ownerSub string, body io.Reader) (string, int64, string, error) {
+	return s.putBlobLimited(ctx, t, key, contentType, ownerSub, body, s.cfg.MaxUploadBytes)
 }
 
-func (s *Service) putBlobLimited(ctx context.Context, t tenancy.Tenant, key, name, contentType, ownerSub string, body io.Reader, maximum int64) (string, int64, string, error) {
+func (s *Service) putBlobLimited(ctx context.Context, t tenancy.Tenant, key, contentType, ownerSub string, body io.Reader, maximum int64) (string, int64, string, error) {
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
@@ -220,7 +220,7 @@ func (s *Service) putBlobLimited(ctx context.Context, t tenancy.Tenant, key, nam
 	// subiendo un fichero de kilobytes.
 	if err := s.blobs.Put(ctx, t, key, counter, -1, objectstore.PutOptions{
 		ContentType: contentType,
-		Metadata:    map[string]string{"original-name": name, "owner": ownerSub},
+		Metadata:    map[string]string{"owner": ownerSub},
 	}); err != nil {
 		return "", 0, "", fmt.Errorf("service: subir blob: %w", err)
 	}
@@ -317,7 +317,7 @@ func (s *Service) copiarAdjuntoDeFuera(ctx context.Context, origen domain.File, 
 	if err != nil {
 		return domain.File{}, err
 	}
-	storageKey, size, checksum, err := s.putBlob(ctx, t, key, origen.Name, origen.ContentType, subject, rc)
+	storageKey, size, checksum, err := s.putBlob(ctx, t, key, origen.ContentType, subject, rc)
 	if err != nil {
 		return domain.File{}, err
 	}

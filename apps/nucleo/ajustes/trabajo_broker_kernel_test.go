@@ -33,13 +33,6 @@ func kernelBroker(t *testing.T, confirmations *atomic.Int32) clienteTrabajoBroke
 	})
 }
 
-func kernelRequest(exclusive bool) pedidoTrabajoBroker {
-	p, _ := brokerFixture()
-	p.Ambito = nil
-	p.Exclusiva = &exclusive
-	return p
-}
-
 func TestWorkBrokerFreshDescriptionsPreserveBothReadersAndReportWhileWriterWaits(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "one-inode")
 	var confirmations, opens atomic.Int32

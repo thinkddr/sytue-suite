@@ -53,6 +53,32 @@ test('el icono se recoloca con la talla, o se sale del control', () => {
   render(null, chico);
 });
 
+test('el buscador de Marco lleva la esquina de campo y no se come el hover ni el error', () => {
+  const clases = (el: Element) => el.className.split(/\s+/);
+  const host = montar(<Input type="search" leadingIcon={<svg />} />);
+  const cls = clases(host.querySelector('input')!);
+  expect(cls).toContain('marco:bg-surface-raised');
+  // Ni píldora (docs/design.md §4.3: esquina de control desde el 2026-12-20) ni el
+  // relleno y la lupa corridos que la acompañaban.
+  expect(cls.some((c) => /rounded-(full|pill)/.test(c))).toBe(false);
+  expect(cls).toContain('rounded-md');
+  expect(cls.some((c) => c.startsWith('marco:pl-'))).toBe(false);
+  expect(host.querySelector('span')!.className).toContain('left-3');
+  expect(host.querySelector('span')!.className).not.toContain('marco:left');
+  // Carril conserva su campo: nada suelto en el teléfono.
+  expect(cls.some((c) => c.startsWith('max-md:'))).toBe(false);
+  // `marco:` pesa más que `hover:`: el borde suave lleva su propio `:hover`.
+  expect(cls).toContain('marco:border-border-subtle');
+  expect(cls).toContain('marco:hover:border-text-subtle');
+  render(null, host);
+
+  const mal = montar(<Input type="search" invalid />);
+  const malCls = clases(mal.querySelector('input')!);
+  expect(malCls).toContain('border-danger');
+  expect(malCls).not.toContain('marco:border-border-subtle');
+  render(null, mal);
+});
+
 test('Textarea y Select conservan su tamaño de letra tras sacarlo de la base', () => {
   const ta = montar(<Textarea />);
   expect(ta.querySelector('textarea')!.className).toContain('text-base');
@@ -131,7 +157,8 @@ test('el aro de la casilla y el radio lo lleva un envoltorio con su forma', () =
 
 test('con el dedo, campos, selectores, casillas e interruptores miden 44 como un botón', () => {
   // Las clases responsivas se resuelven por CSS (medido con Playwright en 390×844 táctil:
-  // de 36 y 22 a 44); este test fija el contrato. `sm` es cromo denso y no lo lleva.
+  // de 36 y 22 a 44); este test fija el contrato. `sm` también lo lleva: conserva la letra
+  // y el relleno, no el alto.
   const SUELO = 'pointer-coarse:min-h-[max(44px,2.75rem)]';
   const host = montar(
     <>
@@ -144,11 +171,15 @@ test('con el dedo, campos, selectores, casillas e interruptores miden 44 como un
       <Radio label="Solo este" name="r" />
       <Switch label="Avisarme" />
       <Input id="d" size="sm" />
+      <Input id="e" size="sm" leadingIcon={<span />} />
+      <Select id="f" size="sm">
+        <option>Uno</option>
+      </Select>
     </>,
   );
-  for (const sel of ['#a', '#b', '#c']) expect(host.querySelector(sel)!.className).toContain(SUELO);
+  for (const sel of ['#a', '#b', '#c', '#d', '#e', '#f'])
+    expect(host.querySelector(sel)!.className).toContain(SUELO);
   for (const l of host.querySelectorAll('label')) expect(l.className).toContain(SUELO);
-  expect(host.querySelector('#d')!.className).not.toContain(SUELO);
   render(null, host);
 });
 

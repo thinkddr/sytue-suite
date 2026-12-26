@@ -73,7 +73,7 @@ func MenuBandeja(l i18n.Locale, nombre string, h indice.Hoy, apps []Instalada, a
 			break
 		}
 		e := f.Elemento
-		rotulo := recortarRotulo(cmpOr(e.Titulo, "—"))
+		rotulo := recortarRotulo(tituloO(e.Titulo))
 		if f.Cuando != "" && e.Producto != "mail" {
 			rotulo = f.Cuando + "  " + rotulo
 		}
@@ -121,7 +121,8 @@ func alIniciarSesion(l i18n.Locale, m fyne.AppMetadata, menu *fyne.Menu) *fyne.M
 			slog.Warn("hub: no se ha podido cambiar el arranque al iniciar sesión", "error", err)
 			return
 		}
-		item.Checked = !item.Checked
+		// La de la App Store puede quedarse pendiente de que la persona la apruebe en Ajustes.
+		item.Checked = escritorio.ArrancaAlIniciarSesion(m.ID)
 		menu.Refresh()
 	}
 	return item
@@ -137,9 +138,7 @@ func residente(a fyne.App, w fyne.Window, p *Portada, nombre string, acciones Ac
 	l := p.T.Locale()
 	menu := fyne.NewMenu(nombre)
 	var delSistema []*fyne.MenuItem
-	// Ni en la variante de la Mac App Store: el agente de inicio se escribiría dentro del
-	// contenedor del sandbox, donde launchd no lo lee.
-	if m := a.Metadata(); m.ID != "" && !escritorio.DeTienda {
+	if m := a.Metadata(); m.ID != "" {
 		delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(l, m, menu))
 	}
 	montar := func(h indice.Hoy) {

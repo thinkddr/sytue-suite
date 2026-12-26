@@ -41,6 +41,11 @@ export interface ConfirmDialogProps {
   /** Deshabilita el botón de confirmar (p. ej. falta un campo obligatorio). */
   confirmDisabled?: boolean;
   busy?: boolean;
+  /**
+   * Dónde se monta (por defecto, `body`): un visor con `showModal()` va en la capa superior
+   * y un diálogo colgado de `body` se abriría detrás de él, inerte. Es el de `Modal`.
+   */
+  container?: Element | null | undefined;
   /** El cuerpo: un párrafo, o los campos que hagan falta. */
   children: ComponentChildren;
 }
@@ -55,6 +60,7 @@ export function ConfirmDialog({
   tone = 'primary',
   confirmDisabled = false,
   busy = false,
+  container,
   children,
 }: ConfirmDialogProps): JSX.Element {
   const t = useT();
@@ -64,6 +70,7 @@ export function ConfirmDialog({
       onClose={onClose}
       title={title}
       size="sm"
+      container={container}
       // Botones del tamaño por defecto, como el pie de cualquier otro diálogo de la
       // suite: con `sm` (28 px, texto de 11,4) el «¿Mover a la papelera?» se veía más
       // pequeño que el «Nuevo cuaderno» de al lado. Medido en producción, 2026-09-21:

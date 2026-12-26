@@ -20,7 +20,15 @@ import { updateManagedService, httpErrorInfo } from '../../../lib/cloud.js';
 export const prerender = false;
 
 /** Claves editables, por si el navegador manda de más. El resto las pone el aprovisionamiento. */
-const EDITABLES = ['backup_schedule', 'schedule', 'url', 'method', 'image', 'command'] as const;
+const EDITABLES = [
+  'backup_schedule',
+  'public_rest',
+  'schedule',
+  'url',
+  'method',
+  'image',
+  'command',
+] as const;
 
 export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 

@@ -39,6 +39,7 @@ const RefrescoExterno = 30 * time.Second
 // ElegirExterna abre la carpeta de una cuenta externa en el panel principal; sin
 // carpeta, su Entrada, que se elige al cargar.
 func (b *Buzon) ElegirExterna(cuenta, carpeta string) {
+	b.recordarCarpeta(carpetaRecordada{Tipo: recordadaCarpeta, Cuenta: cuenta, Carpeta: carpeta})
 	b.abrirVistaExterna(VistaExterna{Cuenta: cuenta, Carpeta: carpeta})
 }
 
@@ -47,6 +48,7 @@ func (b *Buzon) ElegirExterna(cuenta, carpeta string) {
 // cuenta, mezcladas por fecha. Un rol que no se mezcla (rolesMezclados) no abre nada.
 func (b *Buzon) ElegirUnificado(rol string) {
 	if esMezclado(rol) {
+		b.recordarCarpeta(carpetaRecordada{Tipo: recordadaUnificado, Rol: rol})
 		b.abrirVistaExterna(VistaExterna{Unificado: rol})
 	}
 }
@@ -286,9 +288,7 @@ func (b *Buzon) masExterna(v VistaExterna) {
 	if !v.Mezclada() && b.cursor == "" || v.Mezclada() && !quedanEnMezcla(b.mezcla) {
 		return
 	}
-	b.pidiendo = true
-	b.P.Bandeja.CargandoMas = true
-	b.P.Bandeja.Refresh()
+	b.pedirPagina()
 	vista, cursor, dirs := b.vista, b.cursor, b.direccionesDeCuentas()
 	fuentes, mezcla := b.fuentesDe(v), slices.Clone(b.mezcla)
 	pedir(b, func(ctx context.Context) (masPaginas, error) {
@@ -304,9 +304,7 @@ func (b *Buzon) masExterna(v VistaExterna) {
 		b.pidiendo = false
 		b.P.Bandeja.CargandoMas = false
 		if err != nil {
-			b.cursor = ""
-			b.P.Bandeja.Refresh()
-			b.seguirTrasPagina()
+			b.noVinoLaPagina()
 			return
 		}
 		b.mensajes = sinRepetir(b.mensajes, r.mensajes)
@@ -655,6 +653,7 @@ func (b *Buzon) ponerLector(externo bool) {
 	l := b.P.Lector
 	l.AlCrearEvento, l.AlCompartirEnRooms, l.AlGuardarEnDrive = nil, nil, nil
 	l.AlOriginal, l.AlDarseDeBaja = nil, nil
+	l.AlReenviarAdjunto, l.AlUsarComoNuevo, l.AlVerOriginal = nil, nil, nil
 	if externo {
 		return
 	}
@@ -668,16 +667,22 @@ func (b *Buzon) ponerLector(externo bool) {
 		l.AlGuardarEnDrive = b.guardarEnDrive
 	}
 	l.AlOriginal, l.AlDarseDeBaja = b.descargarOriginal, b.darseDeBaja
+	l.AlReenviarAdjunto, l.AlUsarComoNuevo, l.AlVerOriginal = b.reenviarComoAdjunto, b.usarComoNuevo, b.verOriginal
 }
 
 // pedirCuerpoExterno lee un mensaje externo de su proveedor: su texto y sus adjuntos,
 // que llegan con sus bytes.
-func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno) {
+func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno, luego func()) {
 	dir := b.direccionesDeCuentas()[o.Cuenta]
+	var vistos Hallazgos
+	asunto := b.asuntoDe(id) // el proveedor manda el cuerpo sin él
 	pedir(b, func(ctx context.Context) (api.ExternalMailMessage, error) {
-		return b.CorreoExterno.MailMessage(ctx, o.Cuenta, o.Carpeta, o.ID, dir)
+		m, err := b.CorreoExterno.MailMessage(ctx, o.Cuenta, o.Carpeta, o.ID, dir)
+		vistos = hallazgosDe(asunto, CuerpoExterno(m, err).Texto, m.HTML)
+		return m, err
 	}, func(m api.ExternalMailMessage, err error) {
 		c := CuerpoExterno(m, err)
+		c.Hallazgos = vistos
 		// Con formato, el HTML del proveedor se pinta como el de Sytue: sin esto, un
 		// correo de Gmail salía siempre en texto aunque el lector supiera pintarlo.
 		if b.fmto != nil {
@@ -685,7 +690,20 @@ func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno) {
 		}
 		b.cuerpos[id] = c
 		b.P.Lector.Refresh()
+		if luego != nil {
+			luego()
+		}
 	})
+}
+
+// asuntoDe es el asunto de un mensaje a la vista, o vacío.
+func (b *Buzon) asuntoDe(id string) string {
+	for _, m := range b.P.Lector.Conversacion.Mensajes {
+		if m.ID == id {
+			return m.Asunto
+		}
+	}
+	return ""
 }
 
 // CuerpoExterno es `CuerpoDe` para un mensaje del proveedor: el texto primero y el
@@ -707,7 +725,7 @@ func CuerpoExterno(m api.ExternalMailMessage, err error) Cuerpo {
 	if conFormato {
 		return Cuerpo{Texto: htmltext.TextoConEnlaces(m.HTML), ConFormato: true, Adjuntos: adjuntos}
 	}
-	return Cuerpo{Fallo: err != nil, Adjuntos: adjuntos}
+	return Cuerpo{Fallo: err != nil, SinRed: err != nil && estadoDe(err) == SinConexion, Adjuntos: adjuntos}
 }
 
 // redactarExterno es «Redactar» con la carpeta de una cuenta a la vista: se escribe
@@ -722,7 +740,7 @@ func (b *Buzon) redactarExterno() bool {
 	if !ok || !a.Capabilities.Send {
 		return false
 	}
-	b.abrirRedactor(Borrador{De: a.Address, Cuenta: a.InstanceID, Cuerpo: ConFirma("", b.firma, false)})
+	b.empezar(Borrador{De: a.Address, Cuenta: a.InstanceID, Cuerpo: ConFirma("", b.firmaDe(a.Address), false)})
 	return true
 }
 
@@ -742,8 +760,8 @@ func (b *Buzon) responderExterno(m Mensaje, modo Respuesta) bool {
 		completo = c.Texto
 	}
 	br := BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, a.Address, completo)
-	br.Cuerpo = ConFirma(br.Cuerpo, b.firma, false)
+	br.Cuerpo = ConFirma(br.Cuerpo, b.firmaDe(br.De), false)
 	br.De, br.Cuenta = a.Address, a.InstanceID
-	b.abrirRedactor(br)
+	b.empezar(br)
 	return true
 }

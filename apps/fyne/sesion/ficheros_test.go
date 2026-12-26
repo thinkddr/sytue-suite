@@ -6,9 +6,13 @@ package sesion
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +167,10 @@ func TestLosArgumentosQueSonFicheros(t *testing.T) {
 		t.Errorf("urlsDeArgs = %q", got)
 	}
 
+	if got := urlsDeArgs([]string{"mailto:ada@sytue.eu?subject=Hola", "http://x.eu/mailto:a"}); len(got) != 1 {
+		t.Errorf("de un enlace de correo y otro de la web se reenvían %q", got)
+	}
+
 	// Lo que el fork entrega de Windows: la unidad como esquema y el resto opaco.
 	u, err := url.Parse(`C:\Docs\acta.docx`)
 	if err != nil {
@@ -170,6 +178,15 @@ func TestLosArgumentosQueSonFicheros(t *testing.T) {
 	}
 	if uri, ok := ficheroLocal(u); !ok || uri.Scheme() != "file" {
 		t.Errorf("una ruta de Windows = %v, %v", uri, ok)
+	}
+	// A las apps les llega como `file:`, entera aunque el nombre lleve «#». VISTO EN ROJO
+	// (24-12-2026): Drive tomaba la unidad por un enlace ajeno y «Enviar a» no subía nada.
+	u, _ = url.Parse(`C:\Docs\Notas de C#.md`)
+	if f := comoFichero(u); f.Scheme != "file" || !strings.HasSuffix(f.Path, "Notas de C#.md") {
+		t.Errorf("una ruta de Windows llega a la app como %v", f)
+	}
+	if u, _ := url.Parse("sytue-drive:/x"); comoFichero(u) != u {
+		t.Error("un enlace no es un fichero")
 	}
 	for _, no := range []string{"sytue-docs:/open-from-drive?file=a", "https://sytue.eu/x.docx", "sytue-docs://auth/callback?code=x"} {
 		u, _ := url.Parse(no)
@@ -255,5 +272,37 @@ func TestAbrirLocalPreguntaAntesDeSubirYRecuerdaEnElDispositivo(t *testing.T) {
 	wOtra.soltar(fyne.NewPos(10, 10), []fyne.URI{storage.NewFileURI(hoja)})
 	if visto := esperar(t, vistas); !strings.HasSuffix(visto.Local, "/cuentas.xlsx") {
 		t.Fatalf("apertura con elección recordada = %+v", visto)
+	}
+}
+
+// TestMuchosFicherosPorElEnchufe: «Enviar con Sytue Mail» y «Subir a Sytue Drive» pasan todo lo
+// elegido de una vez, y con la app abierta llega entero por el enchufe, también los nombres
+// con espacios, con «#» y con un salto de línea.
+//
+// VISTO EN ROJO (24-12-2026) con el tope de 8 KiB que tenía: no llegaba ni la mitad.
+func TestMuchosFicherosPorElEnchufe(t *testing.T) {
+	dir := t.TempDir()
+	rutas := make([]string, 200)
+	for i := range rutas {
+		rutas[i] = filepath.Join(dir, fmt.Sprintf("acta #%d al 100%%\n(copia).pdf", i))
+		if err := os.WriteFile(rutas[i], nil, 0o600); err != nil {
+			t.Skip("este sistema de ficheros no admite esos nombres")
+		}
+	}
+	entra, sale := net.Pipe()
+	go func() {
+		for _, e := range urlsDeArgs(rutas) {
+			_, _ = io.WriteString(sale, e+"\n")
+		}
+		_ = sale.Close()
+	}()
+	var llegan []string
+	recibirDelEnchufe(entra, func(u *url.URL) {
+		if uri, ok := ficheroLocal(u); ok {
+			llegan = append(llegan, uri.Path())
+		}
+	})
+	if !slices.Equal(llegan, rutas) {
+		t.Fatalf("llegan %d de %d; el primero, %q", len(llegan), len(rutas), append(llegan, "")[0])
 	}
 }

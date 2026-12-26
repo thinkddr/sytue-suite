@@ -7,6 +7,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -16,7 +17,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +58,19 @@ const (
 	EventBuildCanceled    = "cloud.build.canceled"
 )
 
+// OrderEvents son las órdenes que cumple el controlador (controller.Orders). El outbox lo
+// reparten dos: lo que esté aquí es suyo, y todo lo demás, del DeployNotifier.
+var OrderEvents = []string{EventServiceRestore, EventServiceBackup, EventServiceRun, EventDomainRemoved}
+
+// noticeEvents son los que atiende el DeployNotifier. Uno que no esté en ninguna de las dos
+// listas no lo marca nadie, y se queda en el outbox para siempre.
+var noticeEvents = []string{
+	EventBuildEnqueued, EventBuildCanceled, EventDeployRequested, EventDeployRetired,
+	EventServiceRequested, EventServiceDeleted, EventDomainAdded, EventDomainVerified,
+	store.EventDeployReady, store.EventDeployError, store.EventUptimeDown, store.EventUptimeUp,
+	store.EventSpendThreshold, store.EventSizingAdvice, store.EventMetricCPUHigh, store.EventMetricMemoryHigh,
+}
+
 // Publisher publica eventos de dominio en el bus (outbox sobre PostgreSQL).
 type Publisher interface {
 	Publish(ctx context.Context, ev events.Event) error
@@ -74,9 +87,9 @@ type dataStore interface {
 	GetProject(ctx context.Context, id uuid.UUID) (domain.Project, error)
 	ListProjects(ctx context.Context) ([]domain.Project, error)
 	UpdateProject(ctx context.Context, id uuid.UUID, upd store.UpdateProjectRecord) (domain.Project, error)
-	SetProjectInstallation(ctx context.Context, projectID uuid.UUID, installationID int64) error
+	SetProjectInstallation(ctx context.Context, projectID uuid.UUID, installationID int64, repoURL string) error
 	DeleteProject(ctx context.Context, id uuid.UUID) error
-	EnqueueBuild(ctx context.Context, rec store.NewBuildRecord) (domain.Build, error)
+	EnqueueDeployment(ctx context.Context, b store.NewBuildRecord, d store.NewDeploymentRecord) (domain.Build, domain.Deployment, error)
 	GetBuild(ctx context.Context, id uuid.UUID) (domain.Build, error)
 	ListBuilds(ctx context.Context, projectID uuid.UUID, after store.PageCursor, limit int) (store.BuildPage, error)
 	CreateDeployment(ctx context.Context, rec store.NewDeploymentRecord) (domain.Deployment, error)
@@ -99,10 +112,10 @@ type dataStore interface {
 	ExportAudit(ctx context.Context, f store.AuditFilter, w io.Writer) error
 	UpsertEnvVar(ctx context.Context, rec store.EnvVarRecord) (domain.EnvVar, error)
 	ListEnvVars(ctx context.Context, projectID uuid.UUID) ([]domain.EnvVar, error)
-	DeleteEnvVar(ctx context.Context, id uuid.UUID) error
+	DeleteEnvVar(ctx context.Context, id uuid.UUID) (domain.EnvVar, error)
 	ActiveWork(ctx context.Context, projectID uuid.UUID, pr *int) (builds, previews int, err error)
 	EnvVarScope(ctx context.Context, id uuid.UUID) (domain.EnvScope, error)
-	CloneEnvVars(ctx context.Context, from, to uuid.UUID) (int, error)
+	CloneProjectSettings(ctx context.Context, from, to uuid.UUID) (int, error)
 	ProvisionService(ctx context.Context, rec store.NewServiceRecord, maxManaged int) (domain.ManagedService, error)
 	GetService(ctx context.Context, id uuid.UUID) (domain.ManagedService, error)
 	ListServices(ctx context.Context, projectID uuid.UUID) ([]domain.ManagedService, error)
@@ -110,6 +123,7 @@ type dataStore interface {
 	ReprovisionServices(ctx context.Context, ids []uuid.UUID) error
 	DeleteService(ctx context.Context, id uuid.UUID) error
 	SummarizeUsage(ctx context.Context, from, to time.Time) ([]store.UsageAggregate, error)
+	SummarizeUsageByProject(ctx context.Context, from, to time.Time) ([]store.UsageAggregate, error)
 	ListUsage(ctx context.Context, from, to time.Time, limit int) ([]domain.UsageRecord, error)
 	RecordUsage(ctx context.Context, in store.UsageInput) error
 	GetOrCreateBillingAccount(ctx context.Context) (domain.BillingAccount, error)
@@ -119,11 +133,12 @@ type dataStore interface {
 	GetInvoice(ctx context.Context, id uuid.UUID) (domain.Invoice, error)
 	ListInvoices(ctx context.Context, afterPeriod time.Time, afterID uuid.UUID, limit int) ([]domain.Invoice, error)
 	ResolveRepos(ctx context.Context, repoURL string) ([]store.ResolvedRepo, error)
+	ForgetWebhook(ctx context.Context, tenant, provider, deliveryID string) error
 	RecordWebhook(ctx context.Context, tenant string, projectID uuid.UUID, provider, deliveryID, eventType string, payload []byte) (bool, error)
 	GetProjectWebhookSecretEnc(ctx context.Context, id uuid.UUID) ([]byte, error)
 	CreateAPIToken(ctx context.Context, rec store.NewAPITokenRecord) (domain.APIToken, error)
 	ListAPITokens(ctx context.Context) ([]domain.APIToken, error)
-	DeleteAPIToken(ctx context.Context, id uuid.UUID) error
+	DeleteAPIToken(ctx context.Context, id uuid.UUID) (name string, err error)
 	ResolveAPIToken(ctx context.Context, tokenHash string) (store.ResolvedToken, error)
 	ListMemberships(ctx context.Context) ([]domain.Membership, error)
 	// CountMemberships da los puestos observados de la suite (derivados, no tecleados).
@@ -257,7 +272,12 @@ func (s *Service) UpdateOrg(ctx context.Context, name, notifyWebhookURL *string)
 	if err := validateNotifyURL(notifyWebhookURL); err != nil {
 		return domain.Organization{}, err
 	}
-	return s.store.UpdateOrganization(ctx, name, nil, notifyWebhookURL)
+	org, err := s.store.UpdateOrganization(ctx, name, nil, notifyWebhookURL)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	s.audit(ctx, "org.update", org.Slug, map[string]any{"name": name != nil, "notify_webhook_url": notifyWebhookURL != nil})
+	return org, nil
 }
 
 // SetPlanByOperator cambia el plan de la organización y el de su cuenta de cobro.
@@ -323,7 +343,8 @@ func (s *Service) CreateProject(ctx context.Context, in CreateProjectInput) (pro
 		return domain.Project{}, "", fmt.Errorf("%w: slug de proyecto inválido", domain.ErrInvalidInput)
 	}
 	if err := errors.Join(domain.ValidateAppPort(in.AppPort), domain.ValidateHealthPath(in.HealthPath),
-		domain.ValidateProjectDir(in.RootDir), domain.ValidateProjectDir(in.OutputDir)); err != nil {
+		domain.ValidateProjectDir(in.RootDir), domain.ValidateProjectDir(in.OutputDir),
+		domain.ValidateProjectText(in.Name, in.InstallCmd, in.BuildCommand)); err != nil {
 		return domain.Project{}, "", err
 	}
 	if err := domain.ValidateInstanceSize(in.InstanceSize); err != nil {
@@ -346,6 +367,9 @@ func (s *Service) CreateProject(ctx context.Context, in CreateProjectInput) (pro
 	}
 	if in.ProductionRef == "" {
 		in.ProductionRef = "main"
+	}
+	if !domain.ValidGitRef(in.ProductionRef) {
+		return domain.Project{}, "", errInvalidBranch
 	}
 	if in.Framework == "" {
 		in.Framework = domain.FrameworkDetect
@@ -464,17 +488,13 @@ func (s *Service) ProjectWebhookSecret(ctx context.Context, id uuid.UUID) (strin
 	return s.sealer.OpenString(enc)
 }
 
-// WebhookURL es la URL pública del endpoint de webhooks git (para configurar el
-// PublicURL es la raíz del panel. La usa el retorno del consentimiento de la
-// forja para devolver al usuario a donde empezó.
-func (s *Service) PublicURL() string { return s.cfg.PublicURL }
-
 // ForgeEnabled dice si esta instalación puede crear repositorios en Sytue Git.
 // Se expone para que la INTERFAZ pueda explicar la ausencia en vez de esconder la
 // opción: un botón que no está y nadie sabe por qué es una función perdida.
 func (s *Service) ForgeEnabled() bool { return s.forge != nil }
 
-// proveedor). Deriva del PublicURL del panel.
+// WebhookURL es la URL pública del endpoint de webhooks git (para configurar el
+// proveedor). Deriva de PublicURL.
 func (s *Service) WebhookURL() string {
 	return strings.TrimSuffix(s.cfg.PublicURL, "/") + "/webhooks/git"
 }
@@ -503,11 +523,15 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, upd store.Upd
 			return domain.Project{}, err
 		}
 	}
+	if upd.ProductionRef != nil && !domain.ValidGitRef(*upd.ProductionRef) {
+		return domain.Project{}, errInvalidBranch
+	}
+	if err := domain.ValidateProjectText(deref(upd.Name), deref(upd.InstallCmd), deref(upd.BuildCommand)); err != nil {
+		return domain.Project{}, err
+	}
 	for _, dir := range []*string{upd.RootDir, upd.OutputDir} {
-		if dir != nil {
-			if err := domain.ValidateProjectDir(*dir); err != nil {
-				return domain.Project{}, err
-			}
+		if err := domain.ValidateProjectDir(deref(dir)); err != nil {
+			return domain.Project{}, err
 		}
 	}
 	// Anti-SSRF: la URL de aviso la contacta el worker server-side.
@@ -549,9 +573,20 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, upd store.Upd
 	return proj, nil
 }
 
+// errInvalidBranch: sin comprobarla al guardarla, una rama mal escrita («mi rama») se
+// aceptaba en los ajustes y hacía fallar cada empujón después.
+var errInvalidBranch = fmt.Errorf("%w: la rama de producción no es un nombre de rama", domain.ErrInvalidInput)
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // changedFields lista los campos que trae una actualización parcial (los
 // punteros no nil), para la auditoría.
-func changedFields(upd store.UpdateProjectRecord) []string {
+func changedFields(upd any) []string {
 	v := reflect.ValueOf(upd)
 	var out []string
 	for i := range v.NumField() {
@@ -587,12 +622,16 @@ func (s *Service) applyDeployKeyUpdate(upd *store.UpdateProjectRecord) error {
 // DeleteProject borra un proyecto y dispara la retirada de sus deployments.
 func (s *Service) DeleteProject(ctx context.Context, id uuid.UUID) error {
 	t := tenancy.MustFrom(ctx)
+	p, err := s.store.GetProject(ctx, id)
+	if err != nil {
+		return err
+	}
 	if err := s.store.DeleteProject(ctx, id); err != nil {
 		return err
 	}
 	// Baja de proyecto: es destructiva (retira despliegues y recursos asociados),
-	// así que tiene que quedar quién la pidió.
-	s.audit(ctx, "project.delete", id.String(), nil)
+	// así que tiene que quedar quién la pidió, y de cuál: el id ya no lleva a ningún sitio.
+	s.audit(ctx, "project.delete", id.String(), map[string]any{"slug": p.Slug, "name": p.Name})
 	return s.emit(ctx, EventDeployRetired, t.Slug, map[string]any{"project_id": id})
 }
 
@@ -673,21 +712,15 @@ func (s *Service) Deploy(ctx context.Context, in DeployInput) (domain.Deployment
 		return domain.Deployment{}, domain.Build{}, fmt.Errorf("%w: git ref inválido", domain.ErrInvalidInput)
 	}
 
-	build, err := s.store.EnqueueBuild(ctx, store.NewBuildRecord{
+	url := s.DeploymentURL(proj, in.Target, in.PRNumber)
+	build, dep, err := s.store.EnqueueDeployment(ctx, store.NewBuildRecord{
 		ProjectID:   in.ProjectID,
 		CommitSHA:   in.CommitSHA,
 		GitRef:      in.GitRef,
 		Framework:   proj.Framework,
 		TriggeredBy: in.CreatedBy,
-	})
-	if err != nil {
-		return domain.Deployment{}, domain.Build{}, err
-	}
-
-	url := s.DeploymentURL(proj, in.Target, in.PRNumber)
-	dep, err := s.store.CreateDeployment(ctx, store.NewDeploymentRecord{
+	}, store.NewDeploymentRecord{
 		ProjectID:     in.ProjectID,
-		BuildID:       &build.ID,
 		Target:        in.Target,
 		CommitSHA:     in.CommitSHA,
 		CommitMessage: domain.SanitizeCommitMessage(in.CommitMessage),
@@ -787,7 +820,7 @@ func (s *Service) GetBuild(ctx context.Context, id uuid.UUID) (domain.Build, err
 // maxBuildLogBytes acota la lectura del log de build en memoria (los logs reales
 // llegan a decenas de miles de líneas; un objeto corrupto/gigante no debe tumbar
 // la API). ponytail: tope fijo; si hiciera falta, servir por rangos/streaming.
-const maxBuildLogBytes = 8 << 20 // 8 MiB
+const maxBuildLogBytes = 32 << 20 // 32 MiB: los pasos de una build, a 4 MiB como mucho cada uno
 
 // BuildLog devuelve el texto del log de una build leyéndolo del Object Storage
 // por su logs_key. La build se lee bajo RLS (GetBuild valida que pertenece al
@@ -798,7 +831,7 @@ const maxBuildLogBytes = 8 << 20 // 8 MiB
 //
 // Filtrado server-side (stream + filter, memoria acotada): q casa por subcadena
 // case-insensitive; level casa el nivel como token (si la línea lo lleva). Sin
-// filtros devuelve el log completo hasta maxLines (con tope por defecto). La lectura
+// filtros devuelve el final del log hasta maxLines (con tope por defecto). La lectura
 // de S3 se acota además a maxBuildLogBytes (LimitReader), así una línea patológica
 // o un log gigante nunca cargan sin cota en memoria.
 func (s *Service) BuildLog(ctx context.Context, id uuid.UUID, q, level string, maxLines int) (string, error) {
@@ -975,27 +1008,17 @@ func (s *Service) CloneProject(ctx context.Context, srcID uuid.UUID, slug, name 
 	if err != nil {
 		return domain.Project{}, "", 0, err
 	}
-	// Lo que el alta no sabe llevar: se aplica encima. Va DESPUÉS de crear porque
-	// son campos de configuración avanzada que CreateProjectInput no expone, no
-	// porque puedan fallar por separado.
-	if src.ReleaseCommand != "" || len(src.HTTPRules.Redirects) > 0 || len(src.HTTPRules.Headers) > 0 {
-		rules := src.HTTPRules
-		upd := store.UpdateProjectRecord{HTTPRules: &rules}
-		if src.ReleaseCommand != "" {
-			rc := src.ReleaseCommand
-			upd.ReleaseCommand = &rc
-		}
-		if p2, uerr := s.store.UpdateProject(ctx, proj.ID, upd); uerr == nil {
-			proj = p2
-		}
+	copied, err := s.store.CloneProjectSettings(ctx, src.ID, proj.ID)
+	if err == nil {
+		proj, err = s.store.GetProject(ctx, proj.ID)
 	}
-	copied, err := s.store.CloneEnvVars(ctx, src.ID, proj.ID)
 	if err != nil {
-		// El proyecto ya existe: devolverlo con la cuenta a cero y el error sería
-		// ambiguo. Se dice que falló la copia de variables, que es lo que pasó, y
-		// el proyecto se queda creado (borrarlo aquí destruiría el secreto de
-		// webhook que el llamador ya no volverá a ver).
-		return proj, secret, 0, fmt.Errorf("clonar variables: %w", err)
+		// A medias no sirve: sin sus variables no arranca, y sin la contraseña de las
+		// previews las deja abiertas. Se deshace entero y se puede repetir con el mismo slug.
+		if derr := s.store.DeleteProject(context.WithoutCancel(ctx), proj.ID); derr != nil {
+			log.From(ctx).Error("deshacer un clon a medias", "error", derr, "project_id", proj.ID)
+		}
+		return domain.Project{}, "", 0, fmt.Errorf("clonar: %w", err)
 	}
 	s.audit(ctx, "project.clone", proj.ID.String(), map[string]any{
 		"from": src.ID.String(), "env_vars": copied,
@@ -1149,20 +1172,12 @@ func (s *Service) RestartApp(ctx context.Context, projectID uuid.UUID) (int, err
 // FACTURAN. Cancelar tenía que dejar de costar dinero, que es lo que cualquiera espera
 // del botón.
 //
-// El fallo al cancelar la compilación no tumba la petición: el deployment ya está
-// cancelado —que es lo que se pidió— y devolver error haría que la interfaz dijera que
-// no se pudo cuando sí se pudo. Lo normal, además, es que ya haya terminado, y eso llega
-// como ErrInvalidState.
+// Las dos cosas van en la misma transacción del almacén.
 func (s *Service) CancelDeployment(ctx context.Context, id uuid.UUID) error {
-	d, errDep := s.store.GetDeployment(ctx, id)
 	if err := s.store.CancelDeployment(ctx, id); err != nil {
 		return err
 	}
-	if errDep == nil && d.BuildID != nil {
-		if err := s.CancelBuild(ctx, *d.BuildID); err != nil && !errors.Is(err, domain.ErrInvalidState) {
-			s.audit(ctx, "build.cancel.failed", d.BuildID.String(), map[string]any{"deployment_id": id, "error": err.Error()})
-		}
-	}
+	s.audit(ctx, "deploy.cancel", id.String(), nil)
 	return nil
 }
 
@@ -1174,8 +1189,9 @@ func (s *Service) CancelDeployment(ctx context.Context, id uuid.UUID) error {
 // verificación DNS (TXT). El controller verifica y emite TLS vía cert-manager.
 func (s *Service) AddDomain(ctx context.Context, projectID uuid.UUID, hostname string) (domain.Domain, error) {
 	t := tenancy.MustFrom(ctx)
-	if !domain.ValidHostname(hostname) {
-		return domain.Domain{}, fmt.Errorf("%w: hostname inválido", domain.ErrInvalidInput)
+	hostname, err := domain.NormalizeHostname(hostname)
+	if err != nil {
+		return domain.Domain{}, err
 	}
 	// SEGURIDAD (anti domain-hijack cross-tenant): las zonas de la plataforma
 	// (apps/preview) resuelven por comodín al ingress compartido, así que la
@@ -1183,7 +1199,7 @@ func (s *Service) AddDomain(ctx context.Context, projectID uuid.UUID, hostname s
 	// provisiona la plataforma; NUNCA son reclamables por un tenant vía AddDomain (si
 	// no, un tenant ligaría <otro-slug>.apps.sytue.eu a SU proyecto y secuestraría el
 	// tráfico/cert del otro). Solo se aceptan dominios propios (custom) del cliente.
-	if h := strings.ToLower(strings.TrimSuffix(hostname, ".")); reservedPlatformHost(h, s.cfg.AppsDomain) || reservedPlatformHost(h, s.cfg.PreviewDomain) {
+	if reservedPlatformHost(hostname, s.cfg.AppsDomain) || reservedPlatformHost(hostname, s.cfg.PreviewDomain) {
 		return domain.Domain{}, fmt.Errorf("%w: no puedes reclamar un host bajo el dominio de la plataforma; usa un dominio propio", domain.ErrInvalidInput)
 	}
 	token := "sytue-verify=" + strings.ReplaceAll(uuid.NewString(), "-", "")
@@ -1323,7 +1339,7 @@ type SetEnvInput struct {
 // SetEnv crea/actualiza una variable. Si IsSecret, cifra el valor en reposo.
 func (s *Service) SetEnv(ctx context.Context, in SetEnvInput) (domain.EnvVar, error) {
 	if !domain.ValidEnvKey(in.Key) {
-		return domain.EnvVar{}, fmt.Errorf("%w: clave de variable inválida (use MAYUS_CON_GUION_BAJO)", domain.ErrInvalidInput)
+		return domain.EnvVar{}, fmt.Errorf("%w: el nombre de la variable solo puede llevar letras, números y guion bajo, y no empezar por un número", domain.ErrInvalidInput)
 	}
 	if in.Scope == "" {
 		in.Scope = domain.ScopeAll
@@ -1384,10 +1400,7 @@ func (s *Service) ExportEnv(ctx context.Context, projectID uuid.UUID, target dom
 	if err != nil {
 		return "", err
 	}
-	// Orden alfabético: un fichero que cambia de orden en cada descarga es
-	// imposible de comparar con el anterior, que es justo lo que se hace con un
-	// .env cuando algo no arranca.
-	sort.Slice(vars, func(i, j int) bool { return vars[i].Key < vars[j].Key })
+	vars = effectiveEnv(vars)
 
 	var b strings.Builder
 	b.WriteString("# " + string(target) + "\n")
@@ -1406,6 +1419,22 @@ func (s *Service) ExportEnv(ctx context.Context, projectID uuid.UUID, target dom
 		"target": string(target), "count": len(vars),
 	})
 	return b.String(), nil
+}
+
+// effectiveEnv deja una sola entrada por clave, la que recibe la aplicación: lo propio del
+// destino llega detrás de lo compartido y manda. Con las dos en el fichero, cuál valía
+// dependía de quién lo leyera.
+//
+// Orden alfabético: un fichero que cambia de orden en cada descarga es imposible de comparar
+// con el anterior, que es justo lo que se hace con un .env cuando algo no arranca.
+func effectiveEnv(vars []store.ResolvedEnvVar) []store.ResolvedEnvVar {
+	last := make(map[string]store.ResolvedEnvVar, len(vars))
+	for _, v := range vars {
+		last[v.Key] = v
+	}
+	return slices.SortedFunc(maps.Values(last), func(a, b store.ResolvedEnvVar) int {
+		return strings.Compare(a.Key, b.Key)
+	})
 }
 
 // dotenvQuote entrecomilla un valor si hace falta para que vuelva a leerse igual.
@@ -1435,10 +1464,12 @@ func (s *Service) EnvScope(ctx context.Context, id uuid.UUID) (domain.EnvScope, 
 
 // DeleteEnv borra una variable.
 func (s *Service) DeleteEnv(ctx context.Context, id uuid.UUID) error {
-	if err := s.store.DeleteEnvVar(ctx, id); err != nil {
+	v, err := s.store.DeleteEnvVar(ctx, id)
+	if err != nil {
 		return err
 	}
-	s.audit(ctx, "env.delete", id.String(), nil)
+	// Con su nombre: lo borrado ya no se puede buscar por el id.
+	s.audit(ctx, "env.delete", v.ProjectID.String(), map[string]any{"key": v.Key, "scope": string(v.Scope)})
 	return nil
 }
 
@@ -1464,9 +1495,7 @@ func (s *Service) ProvisionService(ctx context.Context, in ProvisionServiceInput
 	if !domain.ValidServiceKind(in.Kind) {
 		return domain.ManagedService{}, fmt.Errorf("%w: tipo de servicio inválido", domain.ErrInvalidInput)
 	}
-	if strings.TrimSpace(in.Name) == "" {
-		in.Name = string(in.Kind)
-	}
+	in.Name = cmp.Or(strings.TrimSpace(in.Name), string(in.Kind))
 	if err := validateServiceTarget(&in); err != nil {
 		return domain.ManagedService{}, err
 	}
@@ -1478,33 +1507,13 @@ func (s *Service) ProvisionService(ctx context.Context, in ProvisionServiceInput
 	if in.Config == nil {
 		in.Config = map[string]string{}
 	}
+	if err := domain.ValidateServiceConfig(in.Kind, in.Config); err != nil {
+		return domain.ManagedService{}, err
+	}
 	switch in.Kind {
 	case domain.ServicePostgres:
-		// El tamaño de disco viene del mapa de configuración LIBRE, así que hasta
-		// aquí llegaba tal cual: un "grande" se persistía sin una queja y reventaba
-		// después en el reconciliador. La contención de pánicos sigue estando, pero
-		// es la red y no el suelo — sin esto el servicio se queda en 'provisioning'
-		// para siempre y el cliente no se entera de por qué. El error sale AQUÍ,
-		// donde hay alguien mirando.
-		if err := domain.ValidatePVCSizeForPlan(in.Config["pvc_size"], quota.PostgresPVCSize); err != nil {
+		if err := s.preparaPostgres(ctx, &in, quota); err != nil {
 			return domain.ManagedService{}, err
-		}
-		if in.Config["pvc_size"] == "" {
-			in.Config["pvc_size"] = quota.PostgresPVCSize
-		}
-		// La programación de la copia la elige el cliente; si viene, tiene que ser
-		// un cron válido: una expresión mal escrita deja el CronJob rechazado por
-		// el API server y el servicio SIN COPIAS, en silencio.
-		if sch := strings.TrimSpace(in.Config["backup_schedule"]); sch != "" {
-			if !domain.ValidCronSchedule(sch) {
-				return domain.ManagedService{}, fmt.Errorf(
-					"%w: la programación de la copia debe ser una expresión cron válida", domain.ErrInvalidInput,
-				)
-			}
-			in.Config["backup_schedule"] = sch
-		}
-		if in.Config["backup_retention_days"] == "" {
-			in.Config["backup_retention_days"] = strconv.Itoa(quota.BackupRetentionDays)
 		}
 	case domain.ServiceCron, domain.ServiceJob, domain.ServiceFunctions, domain.ServiceWorker:
 		if err := s.validateTaskService(ctx, in); err != nil {
@@ -1804,6 +1813,11 @@ func (s *Service) UpdateService(ctx context.Context, in UpdateServiceInput) (dom
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
 		return domain.ManagedService{}, fmt.Errorf("%w: el nombre no puede quedar vacío", domain.ErrInvalidInput)
 	}
+	// Lo que ESCRIBE el aprovisionamiento (host, web_host, bucket…) está en el mismo
+	// mapa y no se puede mandar desde fuera.
+	if err := domain.ValidateServiceConfig(cur.Kind, in.Config); err != nil {
+		return domain.ManagedService{}, err
+	}
 	// La validación mira la configuración RESULTANTE (la de ahora mezclada con el
 	// cambio): validar solo lo que llega dejaría pasar un cron al que se le quita
 	// la URL y se queda sin destino.
@@ -1817,12 +1831,75 @@ func (s *Service) UpdateService(ctx context.Context, in UpdateServiceInput) (dom
 	if err := s.validateServiceConfig(ctx, cur, name, merged); err != nil {
 		return domain.ManagedService{}, err
 	}
+	if err := s.publicaUnaSolaBase(ctx, cur.ProjectID, cur.ID, in.Config); err != nil {
+		return domain.ManagedService{}, err
+	}
 	m, err := s.store.UpdateServiceConfig(ctx, in.ServiceID, in.Name, in.Config)
 	if err != nil {
 		return domain.ManagedService{}, err
 	}
-	s.audit(ctx, "service.update", in.ServiceID.String(), map[string]any{"kind": string(cur.Kind)})
+	detail := map[string]any{"kind": string(cur.Kind)}
+	// Abrir una base a Internet no es un cambio más: que se vea quién y cuándo.
+	if v, ok := in.Config["public_rest"]; ok {
+		detail["public_rest"] = v
+	}
+	s.audit(ctx, "service.update", in.ServiceID.String(), detail)
 	return m, nil
+}
+
+// preparaPostgres comprueba lo que se pide para una base nueva y rellena lo que falta con
+// lo del plan.
+func (s *Service) preparaPostgres(ctx context.Context, in *ProvisionServiceInput, quota domain.PlanQuota) error {
+	// El tamaño de disco viene del mapa de configuración LIBRE, así que hasta
+	// aquí llegaba tal cual: un "grande" se persistía sin una queja y reventaba
+	// después en el reconciliador. La contención de pánicos sigue estando, pero
+	// es la red y no el suelo — sin esto el servicio se queda en 'provisioning'
+	// para siempre y el cliente no se entera de por qué. El error sale AQUÍ,
+	// donde hay alguien mirando.
+	if err := domain.ValidatePVCSizeForPlan(in.Config["pvc_size"], quota.PostgresPVCSize); err != nil {
+		return err
+	}
+	if in.Config["pvc_size"] == "" {
+		in.Config["pvc_size"] = quota.PostgresPVCSize
+	}
+	// La programación de la copia la elige el cliente; si viene, tiene que ser
+	// un cron válido: una expresión mal escrita deja el CronJob rechazado por
+	// el API server y el servicio SIN COPIAS, en silencio.
+	if sch := strings.TrimSpace(in.Config["backup_schedule"]); sch != "" {
+		if !domain.ValidCronSchedule(sch) {
+			return fmt.Errorf(
+				"%w: la programación de la copia debe ser una expresión cron válida", domain.ErrInvalidInput,
+			)
+		}
+		in.Config["backup_schedule"] = sch
+	}
+	if err := domain.ValidateBackupRetention(in.Config["backup_retention_days"], quota.BackupRetentionDays); err != nil {
+		return err
+	}
+	if in.Config["backup_retention_days"] == "" {
+		in.Config["backup_retention_days"] = strconv.Itoa(quota.BackupRetentionDays)
+	}
+	return s.publicaUnaSolaBase(ctx, in.ProjectID, uuid.Nil, in.Config)
+}
+
+// publicaUnaSolaBase rechaza publicar la API de una base si el proyecto ya publica otra:
+// la dirección se deriva del proyecto, así que las dos responderían en la misma y Traefik
+// elegiría por su cuenta cuál se ve, con el panel avisando de las tablas de la otra.
+// Mira solo lo que se cambia: quien ya tenga dos puede editar y despublicar.
+func (s *Service) publicaUnaSolaBase(ctx context.Context, projectID, propia uuid.UUID, cambio map[string]string) error {
+	if !domain.PublicREST(cambio) {
+		return nil
+	}
+	hermanas, err := s.store.ListServices(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, h := range hermanas {
+		if h.ID != propia && h.Kind == domain.ServicePostgres && h.Status != domain.ServiceDeleting && domain.PublicREST(h.Config) {
+			return domain.ErrPublicRESTTaken
+		}
+	}
+	return nil
 }
 
 // validateServiceConfig aplica a un servicio YA EXISTENTE las mismas reglas que
@@ -1842,6 +1919,14 @@ func (s *Service) validateServiceConfig(
 		}
 		quota := domain.QuotasFor(org.Plan)
 		if err := domain.ValidatePVCSizeForPlan(cfg["pvc_size"], quota.PostgresPVCSize); err != nil {
+			return err
+		}
+		// El volumen no se redimensiona: aceptar otro tamaño sería guardar un número que
+		// no es el del disco.
+		if had := cur.Config["pvc_size"]; had != "" && cfg["pvc_size"] != had {
+			return fmt.Errorf("%w: el tamaño del disco se elige al crear la base y no se puede cambiar", domain.ErrInvalidInput)
+		}
+		if err := domain.ValidateBackupRetention(cfg["backup_retention_days"], quota.BackupRetentionDays); err != nil {
 			return err
 		}
 		if sch := strings.TrimSpace(cfg["backup_schedule"]); sch != "" && !domain.ValidCronSchedule(sch) {
@@ -1889,7 +1974,9 @@ func (s *Service) DeleteService(ctx context.Context, id uuid.UUID) error {
 	if borrado.Kind == domain.ServiceApp {
 		s.reencolarIntegrantes(ctx, borrado.ProjectID, borrado.Config["app_id"])
 	}
-	s.audit(ctx, "service.delete", id.String(), map[string]any{"kind": string(borrado.Kind)})
+	s.audit(ctx, "service.delete", id.String(), map[string]any{
+		"kind": string(borrado.Kind), "name": borrado.Name, "project_id": borrado.ProjectID,
+	})
 	return s.emit(ctx, EventServiceDeleted, t.Slug, map[string]any{"service_id": id})
 }
 
@@ -1899,22 +1986,15 @@ func (s *Service) DeleteService(ctx context.Context, id uuid.UUID) error {
 
 // UsageSummary devuelve el uso agregado del tenant en [from, to).
 func (s *Service) UsageSummary(ctx context.Context, from, to time.Time) ([]store.UsageAggregate, error) {
-	if to.IsZero() {
-		to = time.Now().UTC()
-	}
-	if from.IsZero() {
-		from = to.AddDate(0, -1, 0)
-	}
 	return s.store.SummarizeUsage(ctx, from, to)
+}
+
+// UsageByProject es UsageSummary repartido por proyecto.
+func (s *Service) UsageByProject(ctx context.Context, from, to time.Time) ([]store.UsageAggregate, error) {
+	return s.store.SummarizeUsageByProject(ctx, from, to)
 }
 
 // UsageDetail lista los registros de uso del tenant en [from, to).
 func (s *Service) UsageDetail(ctx context.Context, from, to time.Time, limit int) ([]domain.UsageRecord, error) {
-	if to.IsZero() {
-		to = time.Now().UTC()
-	}
-	if from.IsZero() {
-		from = to.AddDate(0, -1, 0)
-	}
 	return s.store.ListUsage(ctx, from, to, limit)
 }

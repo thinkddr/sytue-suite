@@ -131,7 +131,7 @@ func TestLaListaMideLoDeLaWeb(t *testing.T) {
 		got, quiero float32
 	}{
 		{"la cabecera, que salta de fila", altoCab, cabeceraMedida},
-		{"AltoBuscador", AltoBuscador, buscadorMedido},
+		{"el buscador", CampoBuscadorLista.Alto(), buscadorMedido},
 		{"AnchoBuscador", AnchoBuscador, anchoBuscador},
 		{"AltoPildora", AltoPildora, pildoraMedida},
 		{"AnchoContenidoLista − px-6", AnchoContenidoLista - 2*MargenLista, anchoContenido},
@@ -301,7 +301,7 @@ func TestElPermisoDenegadoNoSeLeeComoVacio(t *testing.T) {
 	if contiene(textos, vacio) {
 		t.Errorf("con un 403 se sigue diciendo «%s»", vacio)
 	}
-	if l.bandaAviso(tema.Claro) != nil {
+	if a, _ := l.bandaAviso(tema.Claro); a != nil {
 		t.Error("con un 403 sigue la banda roja encima del estado vacío")
 	}
 }
@@ -723,10 +723,10 @@ func TestEnElTelefonoElMenuVaEnLaBarraDeLaSuite(t *testing.T) {
 		t.Fatal("a 390 no hay barra móvil")
 	}
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	if y, alto := donde(movil).Y, movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
-		t.Errorf("la barra móvil está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
+	if y, alto := donde(movil).Y, movil.Size().Height; y != 0 || alto != ui.AltoBarraMovilCircular {
+		t.Errorf("la barra móvil está en y=%v con %v de alto; quiero cabecera limpia en y=0 con %v", y, alto, ui.AltoBarraMovilCircular)
 	}
-	if y := donde(p.scrollMain).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
-		t.Errorf("la vista empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
+	if y := donde(p.scrollMain).Y; y != ui.AltoBarraMovilCircular {
+		t.Errorf("la vista empieza en y=%v; quiero justo bajo la cabecera limpia (%v)", y, ui.AltoBarraMovilCircular)
 	}
 }

@@ -54,12 +54,14 @@ export interface FrozenSource {
  */
 export type ReleaseOutcome = 'released' | 'reauth' | 'stale' | 'merging' | 'failed';
 
-export interface SourceReleaseOptions {
+interface SourceOptions {
   readonly basePath: string;
   readonly actor: string;
   readonly tenant: string;
-  readonly product: SourceReleaseProduct;
   readonly fetchImpl?: SourceReleaseFetch;
+}
+export interface SourceReleaseOptions extends SourceOptions {
+  readonly product: SourceReleaseProduct;
 }
 /** Solo lo que este cliente usa de fetch. */
 export type SourceReleaseFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -72,7 +74,9 @@ export function isValidSourceReleaseEpoch(value: string): boolean {
 
 /** Cliente acotado a una cuenta y un producto: cada petición lleva la generación
  * de la sesión que se comprobó y el ámbito exacto; si la sesión cambió, falla. */
-export function sourceReleaseClient(options: SourceReleaseOptions) {
+function sourceClient(
+  options: SourceOptions & { readonly product: SourceReleaseProduct | 'mail' },
+) {
   const send: SourceReleaseFetch =
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   // Drive sirve la fuente en la ruta de su BFF de siempre; el resto, en la común.
@@ -113,26 +117,60 @@ export function sourceReleaseClient(options: SourceReleaseOptions) {
       },
     };
   };
+  /** El estado de la fuente tal cual lo contesta el servicio, sin validar. */
+  const read = async (
+    signal?: AbortSignal,
+  ): Promise<{ generation: string; state: Record<string, unknown> }> => {
+    const session = await checked(signal);
+    const response = await send(api(''), {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      headers: session.headers,
+      ...(signal ? { signal } : {}),
+    });
+    if (!response.ok) throw new Error('source_state_unavailable');
+    return {
+      generation: session.generation,
+      state: (await response.json()) as Record<string, unknown>,
+    };
+  };
+  return { send, api, checked, read };
+}
+
+const sourceStateTimeoutMs = 10_000;
+
+/**
+ * Si la copia que el servidor de Mail guardó al pasar el correo a la bóveda ya se retiró
+ * (`source_retired_at`): vaciar la bóveda ya no lo devuelve, y hay que decirlo antes. Se
+ * pide en el momento, porque se retira sola a los días. Ante cualquier duda, retirada:
+ * prometer que el correo vuelve cuando no vuelve lo pierde.
+ */
+export async function mailSourceRetired(
+  options: SourceOptions,
+  signal: AbortSignal = AbortSignal.timeout(sourceStateTimeoutMs),
+): Promise<boolean> {
+  try {
+    const { state } = await sourceClient({ ...options, product: 'mail' }).read(signal);
+    return typeof state.mode !== 'string' || (state.source_retired_at ?? null) !== null;
+  } catch {
+    return true;
+  }
+}
+/** Lo mismo, para las apps que sueltan su fuente. */
+export function sourceReleaseClient(options: SourceReleaseOptions) {
+  const { send, api, checked, read } = sourceClient(options);
   return {
     /** La fuente si está congelada o ya es privada; null si sigue en legacy. */
     async frozen(signal?: AbortSignal): Promise<FrozenSource | null> {
-      const session = await checked(signal);
-      const response = await send(api(''), {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        redirect: 'error',
-        headers: session.headers,
-        ...(signal ? { signal } : {}),
-      });
-      if (!response.ok) throw new Error('source_state_unavailable');
-      const state = (await response.json()) as { mode?: unknown; epoch?: unknown };
+      const { generation, state } = await read(signal);
       if (state.mode === 'legacy') return null;
       if (
         (state.mode === 'frozen' || state.mode === 'private') &&
         typeof state.epoch === 'string' &&
         epochPattern.test(state.epoch)
       )
-        return { mode: state.mode, epoch: state.epoch, session: session.generation };
+        return { mode: state.mode, epoch: state.epoch, session: generation };
       throw new Error('source_state_invalid');
     },
     /** Suelta la fuente de esa época. La confirmación va en el cuerpo. */

@@ -1,0 +1,12 @@
+cmyk-adobe.jpg is a 24x8 test image for the image-to-PDF tool (pdftools_test.go):
+three flat colour bands saved as CMYK. It is not a photograph.
+
+The encoder is Pillow 13 (MIT-CMU) over libjpeg, driven from generar.py. It
+writes the Adobe APP14 marker and stores the inks inverted, as Photoshop does,
+which is the case the test needs: a PDF has to declare that inversion with
+/Decode, because a PDF reader does not undo it on its own. The encoder is not
+ours, which is the point.
+
+To regenerate (the file changes only if the encoder does):
+
+    python3 generar.py OUTPUT_DIR

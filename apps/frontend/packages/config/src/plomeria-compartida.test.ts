@@ -77,6 +77,14 @@ const REGLAS: Regla[] = [
     excepciones: {},
   },
   {
+    // Seis copias el 2026-12-14 (la consola ×2, Cloud ×2, Drive, el portal) y una más en
+    // Docs: unas con la URL de Astro y otras con la recibida, y sin que ninguna dijera
+    // cuál ni por qué. Las dos están en `@sytue/auth/server`, con el porqué (D25).
+    marcador: 'function toBffContext',
+    usa: "`toBffContext` o `toBffContextConLaUrlRecibida` de '@sytue/auth/server'",
+    excepciones: {},
+  },
+  {
     marcador: 'function pickRequest',
     usa: "`crearProxyDeAsistente` de '@sytue/ai/astro'",
     excepciones: {
@@ -108,6 +116,17 @@ const REGLAS: Regla[] = [
     // Rooms, Notes y el ERP ni lo miraban: «Ctrl+G» en un Mac y «⌘K» en Windows.
     marcador: 'navigator.platform',
     usa: "`atajoDelSistema`, `useAtajo` o `esMac` de '@sytue/ui'",
+    excepciones: {},
+  },
+  {
+    // El aviso de «vuelve a entrar» vivía en Mi cuenta, y la consola y Rooms decían «No
+    // se pudo…» con la sesión caída porque llevarlo allí era copiarlo. Desde el
+    // 2026-12-14 está en la shell, con su variante de pestaña nueva para no perder lo
+    // escrito: el siguiente que lo necesite lo importa.
+    // VISTO EN ROJO (2026-12-14): con la copia de apps/account devuelta a su sitio, la
+    // guarda listaba apps/account/src/components/VolverAEntrar.tsx.
+    marcador: 'function VolverAEntrar',
+    usa: "`VolverAEntrar` de '@sytue/shell'",
     excepciones: {},
   },
 ];

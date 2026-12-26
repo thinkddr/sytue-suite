@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/catalogo"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/dominio"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/obligaciones"
+	"git.sytue.eu/sytue/one/apps/nucleo/erp/tpv"
 	"git.sytue.eu/sytue/one/apps/nucleo/validation"
 )
 
@@ -155,6 +156,10 @@ func falloDe(w http.ResponseWriter, err error) {
 		fallo(w, http.StatusNotFound, "not_found", "Resource not found.", nil)
 	case errors.Is(err, ErrYaAsentado):
 		fallo(w, http.StatusConflict, "ya_asentado", "This document has already been posted to the ledger.", nil)
+	case errors.Is(err, tpv.ErrCajaCerrada):
+		fallo(w, http.StatusConflict, "caja_cerrada", "This register is already closed.", nil)
+	case errors.Is(err, tpv.ErrCajaCambiada):
+		fallo(w, http.StatusConflict, "caja_cambiada", "The register has changed since the cash was counted. Count it again.", nil)
 	case errors.Is(err, ErrPeriodoCerrado):
 		fallo(w, http.StatusConflict, "periodo_cerrado", "That accounting period is closed. Reopen it first, or post with a later date.", nil)
 	case errors.Is(err, ErrCierreHaciaAtras):
@@ -513,7 +518,7 @@ func (s *Servidor) generico(w http.ResponseWriter, r *http.Request) {
 	case len(resto) == 2:
 		f = map[string]manejadorModelo{
 			"POST estado": s.cambiarEstado, "POST restaurar": s.restaurar, "POST duplicar": s.duplicar,
-			"POST convertir": s.convertir, "GET historial": s.historial, "POST historial": s.anotar,
+			"POST convertir": s.convertir, "POST rectificar": s.rectificar, "GET historial": s.historial, "POST historial": s.anotar,
 			"POST asentar": s.asentar, "GET asientos": s.asientosDe,
 			"GET facturae": s.facturae, "GET ubl": s.ubl, "GET imprimir": s.imprimir, "GET pdf": s.pdfFactura,
 			"GET enviar": s.envioFactura, "POST enviar": s.enviarFactura,
@@ -526,24 +531,39 @@ func (s *Servidor) generico(w http.ResponseWriter, r *http.Request) {
 	f(w, r, m)
 }
 
-func (s *Servidor) listar(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) {
+// filtroDe lee los filtros de la lista, los del `filtroDe` del servidor, que comparten la
+// lista, su recuento y su exportación; ya ha respondido si alguno no vale.
+func filtroDe(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) (api.ERPFiltro, bool) {
 	q := r.URL.Query()
 	f := api.ERPFiltro{
 		Q: q.Get("q"), Estado: q.Get("estado"), Orden: q.Get("orden"), Asc: q.Get("dir") == "asc",
 		Papelera: q.Get("papelera") == "1", Cursor: q.Get("cursor"),
+		Campo: q.Get("campo"), Valor: q.Get("valor"),
 	}
 	f.Limite, _ = strconv.Atoi(q.Get("limite"))
 	if f.Estado != "" && !slices.Contains(m.Estados, f.Estado) {
 		estadoInvalido(w)
-		return
+		return f, false
+	}
+	if _, err := acotaPorCampo(m, f); err != nil {
+		fallo(w, http.StatusBadRequest, "bad_request", err.Error(), nil)
+		return f, false
 	}
 	switch f.Orden {
 	case "", "creado", "etiqueta", "ref", "estado":
 	default:
 		if !slices.ContainsFunc(m.Campos, func(c catalogo.Campo) bool { return c.Clave == f.Orden }) {
 			fallo(w, http.StatusBadRequest, "bad_request", "unknown sort field: "+f.Orden, nil)
-			return
+			return f, false
 		}
+	}
+	return f, true
+}
+
+func (s *Servidor) listar(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) {
+	f, ok := filtroDe(w, r, m)
+	if !ok {
+		return
 	}
 	pag, err := s.alm.Listar(r.Context(), m, f)
 	if err != nil {
@@ -614,7 +634,11 @@ func (s *Servidor) obtener(w http.ResponseWriter, r *http.Request, m *catalogo.M
 }
 
 func (s *Servidor) estadisticas(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) {
-	st, err := s.alm.Estadisticas(r.Context(), m)
+	f, ok := filtroDe(w, r, m)
+	if !ok {
+		return
+	}
+	st, err := s.alm.Estadisticas(r.Context(), m, f)
 	if err != nil {
 		falloDe(w, err)
 		return
@@ -661,6 +685,26 @@ func (s *Servidor) cambiarEstado(w http.ResponseWriter, r *http.Request, m *cata
 
 func (s *Servidor) duplicar(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) {
 	reg, err := s.alm.Duplicar(r.Context(), m, r.PathValue("id"))
+	if err != nil {
+		falloDe(w, err)
+		return
+	}
+	responder(w, http.StatusCreated, reg)
+}
+
+func (s *Servidor) rectificar(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) {
+	if m.Clave != "factura_venta" {
+		fallo(w, http.StatusBadRequest, "accion_invalida", "Only issued customer invoices can be corrected.", nil)
+		return
+	}
+	var cuerpo struct {
+		Fecha string `json:"fecha"`
+	}
+	if err := leer(r, &cuerpo); err != nil {
+		falloDe(w, err)
+		return
+	}
+	reg, err := s.alm.Rectificar(r.Context(), r.PathValue("id"), cuerpo.Fecha)
 	if err != nil {
 		falloDe(w, err)
 		return

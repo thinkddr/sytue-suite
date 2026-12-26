@@ -8,20 +8,20 @@ export const et: Catalog = {
   'matrix.reset': 'Mul pole teist seadet',
   'matrix.resetAction': 'Lähtesta krüpteerimine',
   'matrix.resetBody':
-    'Sinu konto krüptimine lähtestatakse. Varasemad krüptitud sõnumid jäävad loetavaks ainult seadmetes, kus need juba on, ja pead oma teised seadmed ning kontaktid uuesti kinnitama.',
+    'Teie konto krüptimine lähtestatakse. Varasemad krüptitud sõnumid jäävad loetavaks ainult seadmetes, kus need juba on, ja peate oma teised seadmed ning kontaktid uuesti kinnitama.',
   'matrix.resetUnderstood':
     'Saan aru, et võin kaotada juurdepääsu varasematele krüpteeritud sõnumitele',
   'matrix.unknownKey':
-    'See konto krüptiti enne, kui Sytue kaitses selle võtit sinu sisselogimisega. Kinnita see seade teisest seadmest, kuhu oled juba sisse loginud.',
-  'matrix.unlocking': 'Sinu krüpteeritud andmete avamine…',
+    'See konto krüptiti enne, kui Sytue kaitses selle võtit teie sisselogimisega. Kinnitage see seade teisest seadmest, kuhu olete juba sisse loginud.',
+  'matrix.unlocking': 'Teie krüpteeritud andmete avamine…',
   'vault.working': 'Töö käib: loetud üksusi: {read}, salvestatud: {written}.',
   'matrix.signIn': 'Logi sisse Sytue ID-sse',
   'matrix.signInBody':
-    'Sisselogimine Sytue ID-sse avab sinu krüpteeritud andmed selles seadmes. Logi uuesti sisse oma parooli või pääsuvõtmega, et need siin avada.',
+    'Sisselogimine Sytue ID-sse avab teie krüpteeritud andmed selles seadmes. Logige uuesti sisse oma parooli või pääsuvõtmega, et need siin avada.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Luba krüpteeritud töötlemine',
   'matrix.allowStorageBody':
-    'Luba sellel kinnitatud seadmel töödelda rakenduse uusi krüpteeritud andmeid.',
+    'Lubage sellel kinnitatud seadmel töödelda rakenduse uusi krüpteeritud andmeid.',
   'matrix.allowStorageAction': 'Luba see seade',
   'matrix.choosePerson': 'Vali keegi sellest kanalist',
   'matrix.notices': 'Kolmandate osapoolte litsentsid',
@@ -31,12 +31,12 @@ export const et: Catalog = {
   'matrix.authContinue': 'Olen sisse loginud',
   'matrix.compare': 'Võrdle neid emotikone mõlemas seadmes.',
   'matrix.connect': 'Seadista see seade',
-  'matrix.devices': 'Sinu seadmed',
-  'matrix.failed': 'Krüptimist ei saanud seadistada. Proovi uuesti.',
+  'matrix.devices': 'Teie seadmed',
+  'matrix.failed': 'Krüptimist ei saanud seadistada. Proovige uuesti.',
   'vault.wrongKey':
-    'Selle rakenduse krüptitud andmed lukustati teise Sytue ID avamisvõtmega kui selle brauseri oma. Logi uuesti Sytue ID-sse, et tuua praegune võti siia. Kui varasem võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada ja otsast alustada.',
+    'Selle rakenduse krüptitud andmed lukustati teise Sytue ID avamisvõtmega kui selle brauseri oma. Logige uuesti Sytue ID-sse, et tuua praegune võti siia. Kui varasem võti on kadunud, võite selle rakenduse krüptitud andmed tühjendada ja otsast alustada.',
   'vault.wrongKeyDevice':
-    'Selle rakenduse krüptitud andmed lukustati teise Sytue ID avamisvõtmega kui selle seadme oma. Logi uuesti Sytue ID-sse, et tuua praegune võti siia. Kui varasem võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada ja otsast alustada.',
+    'Selle rakenduse krüptitud andmed lukustati teise Sytue ID avamisvõtmega kui selle seadme oma. Logige uuesti Sytue ID-sse, et tuua praegune võti siia. Kui varasem võti on kadunud, võite selle rakenduse krüptitud andmed tühjendada ja otsast alustada.',
   'vault.release': 'Tühjenda ja naase serveri andmete juurde',
   'vault.releaseTitle': 'Naasmine serveri andmete juurde',
   'vault.releaseBody':
@@ -55,22 +55,22 @@ export const et: Catalog = {
     'Selle rakenduse andmete krüpteerimist alustati teises seadmes ja see pole veel lõppenud. Proovige hiljem uuesti.',
   'vault.moveTitle': 'Teisalda Drive krüpteeritud seifi',
   'vault.moveOffer':
-    'Sinu Drive on endiselt salvestatud eelmise krüpteeringuga. Teisalda see seifi, mida kasutavad veeb ja sinu teised seadmed.',
+    'Teie Drive on endiselt salvestatud eelmise krüpteeringuga. Teisaldage see seifi, mida kasutavad veeb ja teie teised seadmed.',
   'vault.moveAction': 'Teisalda seifi',
   'vault.moveBody':
-    'Kõik sinu failid ja kaustad koos versioonidega kopeeritakse krüpteeritud seifi ja kontrollitakse ükshaaval. Eelmisest krüpteeringust ei kustutata midagi. Hoia rakendus avatuna, kuni see lõpetab; katkestuse korral jätkab see sealt, kus pooleli jäi.',
+    'Kõik teie failid ja kaustad koos versioonidega kopeeritakse krüpteeritud seifi ja kontrollitakse ükshaaval. Eelmisest krüpteeringust ei kustutata midagi. Hoidke rakendus avatuna, kuni see lõpetab; katkestuse korral jätkab see sealt, kus pooleli jäi.',
   'vault.moveUnderstood': 'Saan aru, et pärast lõpetamist kasutatakse seda Drive’i seifist',
-  'vault.moveCopying': 'Sinu faile kopeeritakse ja kontrollitakse…',
-  'vault.moveDone': 'Valmis. Sinu Drive on nüüd krüpteeritud seifis.',
+  'vault.moveCopying': 'Teie faile kopeeritakse ja kontrollitakse…',
+  'vault.moveDone': 'Valmis. Teie Drive on nüüd krüpteeritud seifis.',
   'vault.moveFailed':
-    'Kopeerimist ei õnnestunud lõpetada. Sinu failid on endiselt eelmises krüpteeringus. Proovi uuesti.',
+    'Kopeerimist ei õnnestunud lõpetada. Teie failid on endiselt eelmises krüpteeringus. Proovige uuesti.',
   'vault.movePending':
-    'Selles seadmes on veel saatmata muudatusi. Oota, kuni need lõpevad, ja proovi uuesti.',
+    'Selles seadmes on veel saatmata muudatusi. Oodake, kuni need lõpevad, ja proovige uuesti.',
   'vault.copyInProgress':
-    "Teine seade teisaldab sinu Drive'i krüpteeritud seifi. Oota, kuni see lõpeb, ja proovi uuesti.",
+    "Teine seade teisaldab teie Drive'i krüpteeritud seifi. Oodake, kuni see lõpeb, ja proovige uuesti.",
   'vault.copyCancel': 'Tühista kopeerimine',
   'vault.copyCancelHint':
-    'Kui kopeerimine on seisma jäänud, võid selle tühistada: midagi ei kustutata.',
+    'Kui kopeerimine on seisma jäänud, võite selle tühistada: midagi ei kustutata.',
   'vault.releaseNotice':
     'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Siin on näha koopia, mille server tol hetkel säilitas. Selle muutmiseks naaske serveri andmete juurde.',
   'notifications.kind.security.storage.released':
@@ -80,30 +80,46 @@ export const et: Catalog = {
   'vault.signInAgain': 'Logi uuesti Sytue ID-sse',
   'vault.addPasskey': 'Lisa pääsuvõti',
   'vault.addPasskeyBody':
-    'Sinu kontol pole Sytue parooli: sinu krüptitud andmed avab pääsuvõti, mis seda toetab. Lisa see brauseris; selle seadme oma (sõrmejälg, nägu või ekraanilukk) tavaliselt sobib. Kui oled valmis, tuled siia tagasi ja sinu andmed avanevad.',
+    'Teie kontol pole Sytue parooli: teie krüptitud andmed avab pääsuvõti, mis seda toetab. Lisage see brauseris; selle seadme oma (sõrmejälg, nägu või ekraanilukk) tavaliselt sobib. Kui olete valmis, tulete siia tagasi ja teie andmed avanevad.',
   'vault.empty': 'Tühjenda krüptitud andmed',
   'vault.emptyTitle': 'Tühjenda selle rakenduse krüptitud andmed',
   'vault.emptyBody':
     'Andmed, mille see rakendus kadunud võtmega krüptis, kustutatakse Sytuest ja luuakse uus võti. Ülejäänud konto jääb puutumata. Seda ei saa tagasi võtta.',
   'vault.emptyUnderstood': 'Saan aru, et kadunud võtmega krüptitud andmed kustutatakse',
   'vault.emptyMailBody':
-    'Selle rakenduse krüptitud post kustutatakse Sytuest ja luuakse uus võti. Mail alustab uuesti koopiast, mille server säilitas, kui sinu post läks üle krüptimisele; kui see oli algusest peale krüptitud, alustab see tühjalt. Kaob see, mis on ainult seifis: post, mille oled saanud sellest ajast, kui see seal on, saadetu koopia ja sinu tehtud muudatused (kaustad, mustandid, allkirjad ja filtrid). Ajastatud saatmised, mis pole veel välja läinud, välja ei lähe. Selle seadme seaded ja ülejäänud konto jäävad puutumata. Seda ei saa tagasi võtta.',
+    'Selle rakenduse krüptitud post kustutatakse Sytuest ja luuakse uus võti. Mail alustab uuesti koopiast, mille server säilitas, kui teie post läks üle krüptimisele; kui see oli algusest peale krüptitud, alustab see tühjalt. Kaob see, mis on ainult seifis: post, mille olete saanud sellest ajast, kui see seal on, saadetu koopia ja teie tehtud muudatused (kaustad, mustandid, allkirjad ja filtrid). Ajastatud saatmised, mis pole veel välja läinud, välja ei lähe. Selle seadme seaded ja ülejäänud konto jäävad puutumata. Seda ei saa tagasi võtta.',
   'vault.emptyMailUnderstood':
     'Saan aru, et kustutatakse saadud post ja Mailis tehtu sellest ajast, kui see on seifis',
+  'vault.emptyMailLostBody':
+    'Selle rakenduse krüptitud post kustutatakse Sytuest ja luuakse uus võti. Server ei säilita enam teie kirjadest ühtegi koopiat: seifis olevad kirjad lähevad jäädavalt kaotsi koos mustandite, allkirjade ning kaustades ja filtrites tehtud muudatustega. Ajastatud saatmised, mis pole veel välja läinud, välja ei lähe. Selle seadme seaded ja ülejäänud konto jäävad puutumata. Seda ei saa tagasi võtta.',
+  'vault.emptyMailLostUnderstood': 'Saan aru, et kogu mu post läheb jäädavalt kaotsi',
+  'vault.mailClientsUnavailable':
+    'Meiliprogrammid (IMAP ja SMTP) pole saadaval: teie post on seifis ja avaneb ainult Sytue Mailis.',
   'vault.failed':
-    'Krüptitud andmeid ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada.',
+    'Krüptitud andmeid ei õnnestunud avada. Proovige uuesti või logige uuesti Sytue ID-sse. Kui võti on kadunud, võite selle rakenduse krüptitud andmed tühjendada.',
   'vault.failedMail':
-    'Sinu krüptitud posti ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui see ikka ei avane, võid selle tühjendada; enne näed, mis kaob.',
+    'Teie krüptitud posti ei õnnestunud avada. Proovige uuesti või logige uuesti Sytue ID-sse. Kui see ikka ei avane, võite selle tühjendada; enne näete, mis kaob.',
   'vault.accessDenied':
-    'Sinu kontol pole praegu selles organisatsioonis juurdepääsu oma krüptitud andmetele. Kui arvad, et see on viga, pöördu oma organisatsiooni haldajate poole.',
+    'Teie kontol pole praegu selles organisatsioonis juurdepääsu oma krüptitud andmetele. Kui arvate, et see on viga, pöörduge oma organisatsiooni haldajate poole.',
   'vault.moreInfo': 'Lisateave',
-  'vault.attention': 'Sinu krüpteeritud andmed vajavad tähelepanu',
+  'vault.attention': 'Teie krüpteeritud andmed vajavad tähelepanu',
+  'vault.gateTitle': 'Avage oma andmed',
+  'vault.gateOpeningBody':
+    'Need dekrüpteeritakse selles seadmes. Tavaliselt võtab see mõne sekundi.',
+  'vault.gateSlow': 'See võtab tavapärasest kauem, kuid töö käib. Te ei pea midagi tegema.',
+  'vault.gateBrowser': 'Lõpetage brauseris',
+  'vault.gateBrowserBody':
+    'Logige Sytue ID-sse sisse oma parooli või pääsuvõtmega. Kui siia naasete, avanevad teie andmed ise.',
+  'vault.gateWrongKey': 'Vaja on teie praegust võtit',
+  'vault.gateLater': 'Tulge veidi aja pärast tagasi',
+  'vault.gateNote': 'Teie andmed krüpteeritakse ja avatakse teie seadmetes.',
+  'vault.gateShow': 'Kuva parool',
   'matrix.incoming': 'Kinnita see seade',
   'matrix.match': 'Need kattuvad',
   'matrix.mismatch': 'Need ei kattu',
   'matrix.revoke': 'Logi seade välja',
   'matrix.subtitle':
-    'Sõnumid ja failid krüptitakse sinu seadmetes. Neid saavad lugeda ainult kinnitatud seadmed.',
+    'Sõnumid ja failid krüptitakse teie seadmetes. Neid saavad lugeda ainult kinnitatud seadmed.',
   'matrix.tab': 'Rooms on avatud teisel vahekaardil. Selle seadme siin kasutamiseks sulge see.',
   'matrix.title': 'Otspunktkrüptimine',
   'matrix.trusted': 'Seade kinnitatud',
@@ -140,7 +156,7 @@ export const et: Catalog = {
   'ui.copy.copyLabel': 'Kopeeri: {label}',
   'ui.copy.copied': 'Kopeeritud',
   'ui.copy.copiedLabel': 'Kopeeritud: {label}',
-  'ui.copy.failed': 'Kopeerimine ebaõnnestus. Vali väärtus ja kopeeri see käsitsi.',
+  'ui.copy.failed': 'Kopeerimine ebaõnnestus. Valige väärtus ja kopeerige see käsitsi.',
   'ui.copy.secret': 'salajane',
   'ui.migas.ocultas': 'Näita peidetud kaustu',
   'ui.wizard.back': 'Tagasi',
@@ -165,24 +181,61 @@ export const et: Catalog = {
   'shell.shortcuts.contextMenu': 'Ava kontekstimenüü',
   'shell.shortcuts.key.shift': 'Shift',
   'shell.launchAtLogin': 'Ava sisselogimisel',
+  'shell.os.markRead': 'Märgi loetuks',
+  'shell.os.snooze': 'Lükka edasi',
+  'shell.os.archive': 'Arhiveeri',
+  'shell.os.reply': 'Vasta',
+  'shell.os.replyHint': 'Kirjutage vastus',
+  'shell.os.join': 'Liitu',
+  'shell.os.about': 'Teave: {app}',
+  'shell.os.quit': 'Välju: {app}',
+  'shell.os.hide': 'Peida {app}',
+  'shell.os.services': 'Teenused',
+  'shell.os.hideOthers': 'Peida teised',
+  'shell.os.showAll': 'Näita kõiki',
+  'shell.os.settings': 'Seaded…',
+  'shell.os.file': 'Fail',
+  'shell.os.edit': 'Redigeerimine',
+  'shell.os.window': 'Aken',
+  'shell.os.help': 'Abi',
+  'shell.os.closeWindow': 'Sulge aken',
+  'shell.os.minimize': 'Minimeeri',
+  'shell.os.zoom': 'Suumi',
+  'shell.os.bringAll': 'Too kõik ette',
+  'shell.os.fullscreen': 'Lülitu täisekraanile',
+  'shell.os.undo': 'Võta tagasi',
+  'shell.os.redo': 'Tee uuesti',
+  'shell.os.cut': 'Lõika',
+  'shell.os.paste': 'Kleebi',
+  'shell.os.selectAll': 'Vali kõik',
+  'shell.os.recent': 'Ava hiljutised',
+  'shell.os.clearRecent': 'Tühjenda menüü',
+  'shell.os.share': 'Jaga…',
+  'shell.os.preview': 'Eelvaade',
+  'shell.os.serviceNote': 'Uus märge Sytue Notepadsis',
+  'shell.os.serviceMail': 'Kirjuta e-kiri Sytue Mailiga',
+  'shell.os.sendMail': 'Saada Sytue Mailiga',
+  'shell.os.uploadDrive': 'Laadi üles Sytue Drive’i',
+  'shell.os.waitingPower': 'Peatatud, kuni energiasääst on sees',
+  'shell.os.mailLinks': 'Kasuta e-posti linkide jaoks Sytue Maili',
   'shell.mountDrive': 'Ühenda Drive selle arvutiga',
   'shell.update.check': 'Otsi värskendusi',
   'shell.update.install': 'Värskenda versioonile {version}',
   'shell.update.available': 'Rakendusest {app} on uus versioon',
-  'shell.update.availableBody': 'Versioon {version} on valmis. Klõpsa, et see paigaldada.',
+  'shell.update.availableBody': 'Versioon {version} on valmis. Klõpsake, et see paigaldada.',
   'shell.update.upToDate': '{app} on ajakohane',
   'shell.update.current': 'Paigaldatud versioon: {version}.',
   'shell.update.failed': 'Rakendust {app} ei õnnestunud värskendada',
-  'shell.update.failedBody': 'Proovi hiljem uuesti või laadi see portaalist alla.',
+  'shell.update.failedBody': 'Proovige hiljem uuesti või laadige see portaalist alla.',
   'shell.keyring.missing': 'Selles arvutis pole võtmehoidjat',
   'shell.keyring.missingBody':
-    'Sinu Sytue seanss salvestatakse krüpteeritult faili, millele pääsed ligi ainult sina. Parema kaitse jaoks lülita sisse KWallet või GNOME Keyring.',
+    'Teie Sytue seanss salvestatakse krüpteeritult faili, millele pääsete ligi ainult teie. Parema kaitse jaoks lülitage sisse KWallet või GNOME Keyring.',
   'shell.lock.toggle': 'Nõua avamisel {metodo}',
   'shell.lock.devicePassword': 'arvuti parool',
   'shell.lock.reason': 'avada oma Sytue seanss',
   'shell.lock.signInTitle': 'Logi sisse oma Sytue kontoga',
   'shell.lock.signInBody':
-    'See seade ei saa sõrmejälje, näo ega parooliga kinnitada, et see oled sina. Et avada rakendus sisselülitatud lukuga, logi sisse oma Sytue kontoga.',
+    'See seade ei saa sõrmejälje, näo ega parooliga kinnitada, et see olete teie. Et avada rakendus sisselülitatud lukuga, logige sisse oma Sytue kontoga.',
   'shell.lock.rememberNotebook': 'Jäta meelde {metodo} abil selles seadmes',
   'shell.documentsProvider.openApp': 'Avage Sytue Drive, et näha siin oma faile.',
   'shell.crash.notice': 'Eelmisel korral suleti {app} vea tõttu.',
@@ -196,7 +249,7 @@ export const et: Catalog = {
   'shell.photos.libraryAddUsage': 'Sytue salvestab allalaaditud fotod teie fototeeki.',
   'shell.widgets.wake': 'Värskenda vidinaid, kui rakendus on suletud',
   'shell.widgets.wakeHelp':
-    "Kui midagi sinu omast muutub, äratab Sytue rakenduse Apple'i tühja teavitusega, et see värskendaks oma vidinat. Apple näeb, milline rakendus ja millal, mitte kunagi seda, mis muutus.",
+    "Kui midagi teie omast muutub, äratab Sytue rakenduse Apple'i tühja teavitusega, et see värskendaks oma vidinat. Apple näeb, milline rakendus ja millal, mitte kunagi seda, mis muutus.",
   'shell.call.microphoneUsage':
     'Sytue Rooms kasutab mikrofoni ainult kõne ajal ja ainult siis, kui selle sisse lülitate.',
   'shell.call.cameraUsage':
@@ -217,6 +270,16 @@ export const et: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Logi uuesti sisse',
+  'session.signInNewTab': 'Logi sisse uuel vahelehel',
+  'session.ended': 'Teie seanss on lõppenud. Jätkamiseks logige uuesti sisse.',
+  'session.endedKeepWork':
+    'Teie seanss on lõppenud. Logige sisse uuel vahelehel, tulge siis siia tagasi ja proovige uuesti. Kirjutatu jääb alles.',
+  'session.endedNative':
+    'Teie seanss on lõppenud. Uuesti sisselogimisel laaditakse see leht uuesti ja salvestamata sisu läheb kaduma: vajaduse korral kopeerige see enne.',
+  'session.otherAccount':
+    'Logisite uuesti sisse teise konto või teise organisatsiooniga. See leht kuulub eelmisele sisselogimisele, seega midagi ei saadetud: kopeerige vajalik ja laadige leht uuesti või logige uuesti sisse nagu enne.',
+  'session.reload': 'Laadi leht uuesti',
 
   'notFound.overline': 'Viga 404',
   'notFound.title': 'Seda lehte ei leitud',
@@ -250,6 +313,7 @@ export const et: Catalog = {
   'suitePalette.input': 'Otsi või mine',
   'suitePalette.placeholder': 'Otsi Sytue Oneist või mine…',
   'suitePalette.typeToSearch': 'Kirjuta, et otsida kogu Sytue Oneist',
+  'suitePalette.calculator': 'Kalkulaator',
   'suitePalette.hint.move': 'liiguta',
   'suitePalette.hint.open': 'ava',
   'suitePalette.hint.close': 'sulge',
@@ -271,7 +335,7 @@ export const et: Catalog = {
   'notifications.markAllRead': 'Märgi kõik loetuks',
   'notifications.kind.mail.message.received': 'Uus e-kiri saatjalt {from}',
   'notifications.kind.mail.inbound.deferred':
-    'Sinu uus post ootab: ava Mail ja vii see hoidlasse. Muidu saadetakse see mõne päeva pärast saatjatele tagasi.',
+    'Teie uus post ootab: avage Mail ja viige see hoidlasse. Muidu saadetakse see mõne päeva pärast saatjatele tagasi.',
   'notifications.kind.calendar.invitation': '{actor} kutsus teid: „{title}“',
   'notifications.kind.calendar.reminder.due': 'Meeldetuletus: {title}',
   'notifications.kind.notes.reminder.due': 'Meeldetuletus: {title}',
@@ -303,13 +367,13 @@ export const et: Catalog = {
   'notifications.kind.docs.access.granted':
     '{actor} andis teile muutmisõiguse dokumendile „{name}“',
   'notifications.kind.erp.task.assigned': '{actor} määras teile „{title}“',
-  'notifications.kind.security.signin.new': 'Uus sisselogimine sinu kontole seadmest {device}',
-  'notifications.kind.security.password.changed': 'Sinu konto parool muudeti',
+  'notifications.kind.security.signin.new': 'Uus sisselogimine teie kontole seadmest {device}',
+  'notifications.kind.security.password.changed': 'Teie konto parool muudeti',
   'notifications.kind.security.mfa.enabled': 'Kaheastmeline kinnitamine lülitati sisse',
   'notifications.kind.security.mfa.disabled': 'Kaheastmeline kinnitamine lülitati välja',
-  'notifications.kind.security.passkey.added': 'Sinu kontole lisati pääsuvõti',
-  'notifications.kind.security.passkey.removed': 'Sinu kontolt eemaldati pääsuvõti',
-  'notifications.kind.drive.quota.warning': 'Sinu salvestusruum on {percent}% täis',
+  'notifications.kind.security.passkey.added': 'Teie kontole lisati pääsuvõti',
+  'notifications.kind.security.passkey.removed': 'Teie kontolt eemaldati pääsuvõti',
+  'notifications.kind.drive.quota.warning': 'Teie salvestusruum on {percent}% täis',
   'notifications.kind.pages.order.paid': 'Uus tellimus {number} saidil {site}',
   'notifications.kind.pages.order.oversold':
     'Tellimus {number} saidil {site} on makstud, kuid laos pole kaupa',
@@ -319,13 +383,13 @@ export const et: Catalog = {
     'Tellimusele {number} saidil {site} on esitatud taganemisavaldus',
   'notifications.kind.pages.form.received': 'Uus sõnum saidi {site} vormilt',
   'notifications.kind.pages.domain.active':
-    '{domain} on aktiivne: avalda uuesti, et see saaks põhiaadressiks',
+    '{domain} on aktiivne: avaldage uuesti, et see saaks põhiaadressiks',
   'notifications.kind.pages.domain.failed':
-    'Domeen {domain} saidil {site} ei tööta: kontrolli selle seadeid',
+    'Domeen {domain} saidil {site} ei tööta: kontrollige selle seadeid',
   'notifications.kind.pages.erp.failed':
     'Tellimus {number} saidilt {site} ei jõudnud Sytue ERP-sse',
   'notifications.kind.pages.settings.changed': '{actor} muutis Sytue Webs seadet',
-  'notifications.kind.pages.export.ready': 'Sinu saidi {site} eksport on valmis',
+  'notifications.kind.pages.export.ready': 'Teie saidi {site} eksport on valmis',
   'notifications.kind.pages.store.busy':
     'Saidi {site} e-poes on liiga palju maksmist ootavaid tellimusi',
   'notifications.kind.one.update.available': '{app} {version} on saadaval',
@@ -337,6 +401,16 @@ export const et: Catalog = {
   'account.presence': 'Kohalolek',
   'account.presenceActive': ' (aktiivne)',
   'account.presenceFailed': 'Teie kohalolekut ei õnnestunud muuta',
+  'account.status': 'Kohandatud olek',
+  'account.status.placeholder': 'Millega tegelete?',
+  'account.status.clearAfter': 'Tühjenda pärast',
+  'account.status.clear': 'Tühjenda',
+  'account.status.expiry.never': 'Ära tühjenda',
+  'account.status.expiry.30m': '30 minutit',
+  'account.status.expiry.1h': '1 tund',
+  'account.status.expiry.today': 'Täna',
+  'account.status.expiry.week': 'See nädal',
+  'account.status.until': 'Kuni {when}',
   'account.appearance': 'Välimus',
   'account.appearance.system': 'Süsteemi',
   'account.appearance.light': 'Hele',
@@ -371,7 +445,7 @@ export const et: Catalog = {
   'account.signedOutDescription': "Logige sisse oma Sytue One'i kontoga, et näha siin oma andmeid.",
   'account.signOut': 'Logi välja',
   'account.signOutFailed':
-    'Sellest seadmest väljalogimine ebaõnnestus. Drive võib olla endiselt ühendatud. Proovi uuesti.',
+    'Sellest seadmest väljalogimine ebaõnnestus. Drive võib olla endiselt ühendatud. Proovige uuesti.',
   'account.signOutPending.title': 'Üles laadimata märkmed',
   'account.signOutPending.titleMixed': 'Saatmata muudatused',
   'account.signOutPending.body':
@@ -385,10 +459,10 @@ export const et: Catalog = {
   'presence.dnd': 'Mitte segada',
   'presence.offline': 'Võrguühenduseta',
   'app.one.description': 'Komplekti portaal ja käivitaja',
-  'app.mail.description': 'E-post',
+  'app.mail.description': 'E-post, sildid ja filtrid',
   'app.drive.description': 'Failid ja koostöö',
-  'app.calendar.description': 'Kalender',
-  'app.contacts.description': 'Kontaktid',
+  'app.calendar.description': 'Sündmused, meeldetuletused ja kutsed',
+  'app.contacts.description': 'Inimesed, rühmad ja aadressiraamatud',
   'app.docs.description': 'Tekstidokumendid',
   'app.notes.description': 'Märkmed, märkmikud ja ideed',
   'app.photos.description': 'Fotod, albumid ja töötlus',
@@ -397,7 +471,7 @@ export const et: Catalog = {
   'app.meet.description': 'Videokõned ja koosolekud',
   'app.rooms.description': 'Kanalid, sõnumid ja kõned',
   'app.cast.description': 'Tellitav video ja otseülekanded',
-  'app.pages.description': 'Veebisaidid ja e-poed sinu ettevõttele',
+  'app.pages.description': 'Veebisaidid ja e-poed teie ettevõttele',
   'app.bases.description': 'Ühised seostabelid',
   'app.cloud.description': 'Rakendusplatvorm (PaaS)',
   'app.console.description': 'Haldus ja organisatsioonid',
@@ -449,6 +523,7 @@ export const et: Catalog = {
   'dataflow.item.files': 'Failid',
   'dataflow.item.events': 'Kalender',
   'dataflow.item.contacts': 'Kontaktid',
+  'dataflow.item.notes': 'Märkmed',
   'dataflow.item.messages': 'Sõnumid',
   'dataflow.item.records': 'Rakenduse andmed',
   'dataflow.item.documents': 'Dokumendid',
@@ -470,7 +545,7 @@ export const et: Catalog = {
     'See leht on kaitstud: selle lahtreid ei saa muuta enne kaitse eemaldamist.',
   'readOnly.password': 'Parool',
   'notifications.kind.erp.access.requested': '{actor} palub luba muuta „{name}“',
-  'notifications.kind.erp.approval.requested': '{actor} palub sul kinnitada „{name}“',
+  'notifications.kind.erp.approval.requested': '{actor} palub teil kinnitada „{name}“',
   'notifications.kind.erp.access.granted': '{actor} andis teile muutmisõiguse: „{name}“',
   'readOnly.module': 'Ainult lugemiseks: „{name}“ – saate vaadata, kuid mitte muuta.',
   'notifications.kind.drive.access.requested': '{actor} palub luba muuta „{name}“',
@@ -526,6 +601,7 @@ export const et: Catalog = {
   'widgets.episodes': 'Episoodid',
   'widgets.apps': 'Rakendused',
   'widgets.compose': 'Koosta kiri',
+  'widgets.complete': 'Tehtud',
   'widgets.storage': 'Salvestusruum',
   'widgets.create': 'Loo sündmus',
   'widgets.newNote': 'Uus märge',
@@ -554,7 +630,7 @@ export const et: Catalog = {
   'linkedServices.changed':
     'See üksus on teie teenusepakkuja juures muutunud. Enne uuesti muutmist värskendage seda.',
   'linkedServices.choose':
-    'Vali, mida ühendada. Teenusepakkuja küsib valitud teenuste jaoks õigusi.',
+    'Valige, mida ühendada. Teenusepakkuja küsib valitud teenuste jaoks õigusi.',
   'linkedServices.notSupported': 'See teenusepakkuja ei paku seda teenust.',
   'linkedServices.keepAdmin':
     'Google Keep nõuab Google Workspace’i halduse kinnitatud seadistust. Isiklike Gmaili kontodega ei saa seda ühendada.',
@@ -564,14 +640,20 @@ export const et: Catalog = {
   'linkedServices.exists': 'See konto oli juba ühendatud ja on nüüd avatud.',
   'linkedServices.providerData': 'Muudatused salvestatakse teenusepakkuja juures.',
   'linkedServices.writeUnknown':
-    'Teenusepakkuja ei kinnitanud salvestamist. Enne uuesti proovimist värskenda vaadet ja kontrolli tulemust.',
-  'linkedServices.unavailable': 'Selle teenusepakkujaga ühendamine pole sinu kontole saadaval.',
+    'Teenusepakkuja ei kinnitanud salvestamist. Enne uuesti proovimist värskendage vaadet ja kontrollige tulemust.',
+  'linkedServices.unavailable': 'Selle teenusepakkujaga ühendamine pole teie kontole saadaval.',
   'localFile.confirmUpload.title': 'Ava fail sellest seadmest',
   'localFile.confirmUpload.body':
-    'Faili „{name}” avamiseks laaditakse see üles sinu Sytue One’i kontole.',
+    'Faili „{name}” avamiseks laaditakse see üles teie Sytue One’i kontole.',
   'localFile.confirmUpload.remember': 'Jäta minu valik selles seadmes meelde',
   'localFile.confirmUpload.confirm': 'Laadi üles ja ava',
   'action.back': 'Tagasi',
   'action.close': 'Sulge',
   'action.copy': 'Kopeeri',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Peida',
+  'vault.driveUploadsPending': 'Veel Drive’i üles laadimata: {names}',
+  'vault.driveUploadFailed': 'Drive’i üleslaadimine ebaõnnestus.',
+  'vault.driveEarlierUploadFailed':
+    'Varasem üleslaadimine sellest seadmest Drive’i ei lõppenud: seda saab Drive’is uuesti proovida.',
 };

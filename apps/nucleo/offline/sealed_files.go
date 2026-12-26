@@ -30,7 +30,6 @@ const (
 )
 
 var (
-	ErrCacheKey        = errors.New("offline: secure cache key is missing, locked or inconsistent")
 	ErrCacheCiphertext = errors.New("offline: cache record is unauthenticated")
 	errMissingCacheKey = errors.New("offline: cache key absent")
 )

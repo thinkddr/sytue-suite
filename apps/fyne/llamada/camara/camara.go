@@ -24,6 +24,9 @@ package camara
 import (
 	"errors"
 	"image"
+	"runtime"
+	"sync"
+	"sync/atomic"
 )
 
 // Fuente es una cámara (o una pantalla) abierta.
@@ -61,7 +64,59 @@ var (
 )
 
 // Abrir abre la cámara pedida.
-func Abrir(p Pedido) (Fuente, error) { return abrir(p) }
+func Abrir(p Pedido) (Fuente, error) { return turnoCamara.abrir(abrir, p, camaraUnica) }
+
+// camaraUnica: en macOS, iOS, Windows y Android la cámara del sistema es UNA (su estado
+// vive en C o en Java) y abrir otra suelta la anterior. En Linux (V4L2) cada fuente
+// lleva su descriptor.
+const camaraUnica = runtime.GOOS != "linux"
+
+// turnos hace de uno en uno el abrir y el cerrar de una cámara única y numera cada
+// apertura. Apagar y encender seguidos dejaban el Cerrar de la vieja (en la rutina que
+// la leía) para DESPUÉS del Abrir de la nueva: en Windows, doble CloseHandle y Release
+// del lector con su hilo aún leyendo (la app caía); en los demás, la nueva se apagaba.
+// Con el número, el Cerrar y el Leer de una fuente ya sustituida no tocan nada.
+type turnos struct {
+	mu  sync.Mutex
+	gen atomic.Uint64
+}
+
+var turnoCamara turnos
+
+func (t *turnos) abrir(abrir func(Pedido) (Fuente, error), p Pedido, unica bool) (Fuente, error) {
+	if !unica {
+		return abrir(p)
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, err := abrir(p)
+	if err != nil {
+		return nil, err
+	}
+	return &fuenteUnica{f: f, t: t, gen: t.gen.Add(1)}, nil
+}
+
+// fuenteUnica es una fuente de la cámara única con su número de apertura.
+type fuenteUnica struct {
+	f   Fuente
+	t   *turnos
+	gen uint64
+}
+
+func (u *fuenteUnica) Leer() (*image.YCbCr, bool) {
+	if u.t.gen.Load() != u.gen {
+		return nil, false // otra la ha sustituido: lo que hay es de la nueva
+	}
+	return u.f.Leer()
+}
+
+func (u *fuenteUnica) Cerrar() {
+	u.t.mu.Lock()
+	defer u.t.mu.Unlock()
+	if u.t.gen.Load() == u.gen {
+		u.f.Cerrar()
+	}
+}
 
 // TextoAvisoPantalla es el texto, ya traducido, del aviso fijo que Android enseña mientras
 // se comparte la pantalla. Lo pone quien monta la app.

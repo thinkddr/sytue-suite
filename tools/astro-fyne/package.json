@@ -18,7 +18,7 @@
     "typescript": "6.0.3"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "prettier": "3.9.10",
     "astro": "7.5.2",
     "@astrojs/preact": "6.1.7",
@@ -28,6 +28,7 @@
   "overrides": {
     "http-cache-semantics": "4.3.0",
     "css-what": "8.1.0",
+    "domutils": "4.1.2",
     "semver@6": "6.3.2",
     "semver@7": "7.8.6",
     "vite": "8.4.4",

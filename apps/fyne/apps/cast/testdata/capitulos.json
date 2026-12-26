@@ -1,0 +1,150 @@
+{
+  "_": "El editor de capítulos y la navegación por ellos: ponerCapitulo(), quitarCapitulo(), capituloEn() y capituloVecino() en apps/frontend/apps/cast/src/lib/marcas.ts, y PonerCapitulo(), QuitarCapitulo(), CapituloEn() y CapituloVecino() en apps/fyne/apps/cast/marcas.go. Lo que la persona ya había escrito no se pierde nunca.",
+  "poner": [
+    {
+      "nombre": "en una descripción vacía, con su principio",
+      "antes": "",
+      "s": 90,
+      "titulo": "Demo",
+      "despues": "0:00 Inicio\n1:30 Demo"
+    },
+    {
+      "nombre": "el principio solo",
+      "antes": "",
+      "s": 0,
+      "titulo": "Hola",
+      "despues": "0:00 Hola"
+    },
+    {
+      "nombre": "detrás de un texto, separado",
+      "antes": "Lo de siempre.",
+      "s": 60,
+      "titulo": "Uno",
+      "despues": "Lo de siempre.\n\n0:00 Inicio\n1:00 Uno"
+    },
+    {
+      "nombre": "el texto ya acababa en salto",
+      "antes": "Lo de siempre.\n",
+      "s": 60,
+      "titulo": "Uno",
+      "despues": "Lo de siempre.\n\n0:00 Inicio\n1:00 Uno"
+    },
+    {
+      "nombre": "en su sitio, entre dos escritos a mano",
+      "antes": "Índice:\n- 0:00 – Hola\n- 5:00 – Adiós\n\nGracias a todos",
+      "s": 125,
+      "titulo": "Medio",
+      "despues": "Índice:\n- 0:00 – Hola\n2:05 Medio\n- 5:00 – Adiós\n\nGracias a todos"
+    },
+    {
+      "nombre": "al final, antes del texto que sigue",
+      "antes": "0:00 Hola\n1:00 Uno\nhttps://example.eu",
+      "s": 3725,
+      "titulo": "Fin",
+      "despues": "0:00 Hola\n1:00 Uno\n1:02:05 Fin\nhttps://example.eu"
+    },
+    {
+      "nombre": "en el mismo segundo cambia el título y respeta la viñeta",
+      "antes": "0:00 Hola\n• [1:30] - Demo  \nfin",
+      "s": 90,
+      "titulo": "Demostración",
+      "despues": "0:00 Hola\n• [1:30] - Demostración\nfin"
+    },
+    {
+      "nombre": "sin principio escrito, lo pone delante",
+      "antes": "Texto\n2:00 Dos\n3:00 Tres",
+      "s": 240,
+      "titulo": "Cuatro",
+      "despues": "Texto\n0:00 Inicio\n2:00 Dos\n3:00 Tres\n4:00 Cuatro"
+    },
+    {
+      "nombre": "sin principio y delante de todos",
+      "antes": "2:00 Dos",
+      "s": 60,
+      "titulo": "Uno",
+      "despues": "0:00 Inicio\n1:00 Uno\n2:00 Dos"
+    },
+    {
+      "nombre": "un título de varias líneas se queda en una",
+      "antes": "0:00 Hola",
+      "s": 10,
+      "titulo": "  Dos\n líneas ",
+      "despues": "0:00 Hola\n0:10 Dos líneas"
+    },
+    {
+      "nombre": "sin título no toca nada",
+      "antes": "0:00 Hola",
+      "s": 10,
+      "titulo": "  ",
+      "despues": "0:00 Hola"
+    }
+  ],
+  "quitar": [
+    {
+      "nombre": "solo su línea",
+      "antes": "Texto\n0:00 Hola\n1:00 Uno\nfin",
+      "s": 60,
+      "despues": "Texto\n0:00 Hola\nfin"
+    },
+    {
+      "nombre": "uno que no está",
+      "antes": "0:00 Hola\na las 1:00 se habla de esto",
+      "s": 60,
+      "despues": "0:00 Hola\na las 1:00 se habla de esto"
+    }
+  ],
+  "navegar": {
+    "capitulos": [
+      {
+        "s": 0,
+        "titulo": "Hola"
+      },
+      {
+        "s": 60,
+        "titulo": "Uno"
+      },
+      {
+        "s": 180,
+        "titulo": "Dos"
+      }
+    ],
+    "casos": [
+      {
+        "s": 0,
+        "en": 0,
+        "siguiente": 60,
+        "anterior": 0
+      },
+      {
+        "s": 59.9,
+        "en": 0,
+        "siguiente": 60,
+        "anterior": 0
+      },
+      {
+        "s": 61,
+        "en": 1,
+        "siguiente": 180,
+        "anterior": 0
+      },
+      {
+        "s": 70,
+        "en": 1,
+        "siguiente": 180,
+        "anterior": 60
+      },
+      {
+        "s": 181,
+        "en": 2,
+        "siguiente": null,
+        "anterior": 60
+      },
+      {
+        "s": 400,
+        "en": 2,
+        "siguiente": null,
+        "anterior": 180
+      }
+    ]
+  }
+}

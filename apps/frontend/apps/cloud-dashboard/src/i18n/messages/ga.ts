@@ -83,8 +83,7 @@ export const ga: AppCatalog<typeof en> = {
   'denied.title': 'Níl cead agat',
   'demo.denied':
     'Níl cead agat na sonraí seo a fheiceáil. Iarr rochtain ar riarthóir d’eagraíochta.',
-  'demo.loadError':
-    'Níorbh fhéidir na sonraí a lódáil ({error}). Bain triail eile as i gceann cúpla soicind.',
+  'demo.loadError': 'Níorbh fhéidir na sonraí a lódáil. {error}',
   'demo.banner':
     'Mód taispeána — sonraí samplacha iad seo. Ní shábháiltear athruithe go dtí go mbeidh an plána rialaithe ceangailte.',
   'toast.demoMode.title': 'Mód taispeána',
@@ -116,7 +115,9 @@ export const ga: AppCatalog<typeof en> = {
   'metric.compute_gb_hours.hint':
     'Cuimhne d’aipeanna faoi líon na n-uaireanta a bhíonn siad ag rith.',
   'metric.storage_gb.label': 'Stóráil',
-  'metric.storage_gb.hint': 'An spás a thógann comhaid do thionscadal.',
+  'metric.storage_gb.hint':
+    'An spás a thógann comhaid do thionscadal. Is ionann 10 GB a choinnítear ar feadh na míosa agus 10 GB·mí.',
+  'metric.storage_gb.unit': 'GB·mí',
   'pricing.included': 'San áireamh: {parts}; billeáiltear úsáid breise in aghaidh an aonaid.',
   'pricing.includedPart': '{label}: {quantity} {unit}',
   'framework.static': 'Statach',
@@ -138,7 +139,6 @@ export const ga: AppCatalog<typeof en> = {
   'service.managed.app': 'Aip foinse oscailte',
   'service.status.running': 'ag rith',
   'service.status.provisioning': 'á ullmhú',
-  'service.status.paused': 'ar sos',
   'projects.subtitle': 'Ceangail stórlann agus imscar i gceann soicindí. Ceannasacht 100% san AE.',
   'projects.searchLabel': 'Cuardaigh tionscadal',
   'projects.new': 'Tionscadal nua',
@@ -210,9 +210,6 @@ export const ga: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Tá do thionscadal cruthaithe',
   'projects.hook.ready.desc':
     'Imscarfar é leis féin le gach push nuair a insíonn tú do sholáthraí Git cá háit le iad a sheoladh.',
-  'projects.hook.once': 'Cóipeáil an rún anois: ní féidir linn é a thaispeáint arís',
-  'projects.hook.once.desc':
-    'Is é a chruthaíonn gur ó do stórlann a thagann push i ndáiríre. Stóráilimid criptithe é agus ní thaispeántar arís go deo é. Má chailleann tú é, is féidir leat ceann nua a ghiniúint ó shocruithe an tionscadail.',
   'projects.hook.url': 'Seoladh le cur ar an eolas',
   'projects.hook.secret': 'Rún sínithe',
   'projects.hook.next': 'Cad atá le déanamh anois',
@@ -255,8 +252,6 @@ export const ga: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} nóim.',
   'duration.minutesSeconds': '{minutes} nóim. {seconds} s',
-  'deployments.subtitle':
-    'Cruthaíonn gach push chuig {project} réamhamharc; foilsigh nó rollaigh siar le cliceáil amháin.',
   'deployments.redeploy': 'Imscar arís',
   'deployments.tab.all': 'Gach ceann ({count})',
   'deployments.tab.production': 'Táirgeadh ({count})',
@@ -340,7 +335,7 @@ export const ga: AppCatalog<typeof en> = {
   'domains.confirm.body':
     'Stopfaidh {host} ag freastal ar thrácht sa tionscadal seo agus cúlghairfear a theastas TLS. Ní féidir é seo a chealú.',
   'env.subtitle':
-    'Instealltar iad sna himscarthaí; criptítear na rúin in Secret Manager agus ní théann siad isteach sa stórlann riamh.',
+    'Instealltar iad sna himscarthaí; criptítear na rúin agus ní théann siad isteach sa stórlann riamh.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -404,9 +399,8 @@ export const ga: AppCatalog<typeof en> = {
     'Ní fheiceann ach réamhamhairc na mbrainsí é. Úsáid é chun dintiúr ar leith a thabhairt do chód nach bhfuil athbhreithnithe in áit an dintiúir táirgthe.',
   'db.provision.title': 'Níl bunachar sonraí ag an tionscadal seo fós',
   'db.provision.desc':
-    'Cruthaímid Postgres 16 bainistithe le cúltacaí uathoibríocha agus REST API. Fanann sé san AE agus ceanglaíonn sé le d’aip leis féin.',
+    'Cruthaímid Postgres 18 bainistithe le cúltacaí uathoibríocha agus REST API. Fanann sé san AE agus ceanglaíonn sé le d’aip leis féin.',
   'db.provision.cta': 'Cruthaigh an bunachar sonraí',
-  'db.provision.started': 'An bunachar sonraí á chruthú…',
   'db.provision.fail': 'Níorbh fhéidir an bunachar sonraí a chruthú',
   'db.backup.download': 'Íoslódáil',
   'db.backup.download.aria': 'Íoslódáil an cúltaca {backup}',
@@ -423,13 +417,10 @@ export const ga: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Níorbh fhéidir an sceideal a shábháil',
   'db.drop.title': 'Scrios an bunachar sonraí seo',
   'db.drop.desc': 'Imíonn an t-imleabhar leis: táblaí, rónna agus na cúltacaí atá déanta cheana.',
-  'db.drop.action': 'Scrios an bunachar sonraí',
   'db.drop.fail': 'Níorbh fhéidir an bunachar sonraí a scriosadh',
-  'db.drop.confirm.title': 'An bunachar sonraí a scriosadh?',
   'db.drop.confirm.body':
     'Cailltear gach a bhfuil ann, agus stopann aon aip atá dírithe air ag obair láithreach. Ní bheidh sé indéanta cúltaca a athchóiriú ach oiread.',
-  'db.drop.confirm.action': 'Scrios go buan',
-  'db.subtitle': 'Postgres 16 bainistithe le REST API uathoibríoch — sonraí, SQL agus dintiúir.',
+  'db.subtitle': 'Postgres 18 bainistithe le REST API uathoibríoch — sonraí, SQL agus dintiúir.',
   'db.tab.tables': 'Táblaí',
   'db.tab.sql': 'Eagarthóir SQL',
   'db.tab.api': 'API agus dintiúir',
@@ -489,15 +480,11 @@ export const ga: AppCatalog<typeof en> = {
   'db.api.desc':
     'Gineann gach tábla nochta críochphointí REST go huathoibríoch. Instealltar na dintiúir in imscarthaí an tionscadail gan socrú breise.',
   'db.api.restUrl': 'URL an chríochphointe REST',
-  'db.api.anonKey': 'eochair anon (poiblí)',
-  'db.api.serviceKey': 'eochair service (ar an bhfreastalaí)',
   'db.api.reveal': 'Taispeáin',
   'db.api.reveal.fail': 'Níorbh fhéidir an teaghrán ceangail a fháil.',
   'db.api.reveal.forbidden': 'Ní fheiceann ach úinéirí agus riarthóirí an focal faire.',
   'db.api.connectionString': 'Teaghrán ceangail',
   'db.api.examples': 'Samplaí úsáide',
-  'db.api.secretsNote':
-    'Tá na heochracha fíora in Athróga timpeallachta (Scaleway Secret Manager). Ní stóráiltear sa stórlann iad riamh.',
   'db.restore.action': 'Athchóirigh',
   'db.restore.loadFail': 'Níorbh fhéidir na cúltacaí a lódáil',
   'db.restore.started': 'Athchóiriú ar siúl',
@@ -519,7 +506,6 @@ export const ga: AppCatalog<typeof en> = {
   'storage.access': 'Rochtain chomhoiriúnach le S3',
   'storage.injected': 'instealltha sa tionscadal',
   'storage.endpoint': 'Críochphointe',
-  'storage.accessKey': 'Eochair rochtana',
   'storage.empty.title': 'Buicéad folamh',
   'storage.empty.desc':
     'Níl aon réad ann fós. Uaslódáil iad leis an API atá comhoiriúnach le S3, ag úsáid an chríochphointe agus na heochrach rochtana thuas.',
@@ -529,15 +515,11 @@ export const ga: AppCatalog<typeof en> = {
   'storage.caption': 'Réada an bhuicéid',
   'storage.col.actions': 'Gníomhartha',
   'storage.justNow': 'díreach anois',
-  'storage.upload.title': 'Uaslódáil comhad',
   'storage.upload.prefix': 'Fillteán (roghnach)',
   'storage.upload.file': 'Comhad',
   'storage.upload.limit':
     'Suas le 25 MB in aghaidh an chomhaid as seo. Cinn níos mó: úsáid na dintiúir S3 thuas.',
   'storage.upload.done': 'Uaslódáladh {key}',
-  'storage.upload.fail': 'Níorbh fhéidir an comhad a uaslódáil',
-  'storage.upload.tooLarge':
-    'Tá an comhad sin níos mó ná 25 MB. Uaslódáil é leis na dintiúir S3 thuas.',
   'storage.download': 'Íoslódáil',
   'storage.download.aria': 'Íoslódáil {key}',
   'storage.download.fail': 'Níorbh fhéidir an nasc íoslódála a chruthú',
@@ -569,7 +551,6 @@ export const ga: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Ceann de na híomhánna atá tógtha cheana ag do thionscadal.',
   'functions.field.command': 'Ordú tosaithe',
   'functions.field.command.hint': 'Roghnach: ach amháin mura dtosaíonn an íomhá é léi féin.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Níl aon rud tógtha fós',
   'functions.noImages.desc':
     'Ritheann feidhm cód atá tógtha cheana. Imscar an tionscadal seo uair amháin agus taispeánfar a íomhá anseo.',
@@ -605,7 +586,6 @@ export const ga: AppCatalog<typeof en> = {
   'tasks.job.created': 'Jab {name} tosaithe',
   'tasks.job.created.desc': 'Ritheann sé uair amháin agus stopann sé leis féin ansin.',
   'tasks.run.action': 'Rith anois',
-  'tasks.run.aria': 'Rith {name} anois',
   'tasks.run.done': '{name} tosaithe',
   'tasks.run.done.desc':
     'Ritheann sé leis an íomhá agus leis an ordú céanna leis an rith sceidealaithe. Féach “Logaí” don aschur.',
@@ -655,8 +635,6 @@ export const ga: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'An tasc seo a bhaint?',
   'tasks.confirm.body':
     'Ní rithfidh {name} a thuilleadh as seo amach. Ní chealaítear aon rud a ritheadh cheana.',
-  'copy.manage': 'Bainistigh',
-  'copy.manageLabel': 'Bainistigh {label} in Athróga timpeallachta',
   'copy.copy': 'Cóipeáil',
   'billing.subtitle':
     'Do phlean, caiteachas na tréimhse seo agus do shonraisc. Praghsanna simplí in aghaidh an aonaid, gan iontas.',
@@ -1239,7 +1217,6 @@ export const ga: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'An áit a n-éisteann d’aip. Cuirimid ar aghaidh san athróg PORT é freisin, mar sin má úsáideann tú í, níl aon rud le hathrú.',
-  'runtime.port.use': 'Úsáid port tipiciúil {framework} ({port})',
   'runtime.healthPath': 'Conair sláinte',
   'runtime.healthPath.help':
     'Glaonn na tástálacha readiness agus liveness uirthi. Caithfidh sí 2xx a fhreagairt gan fíordheimhniú.',
@@ -1674,4 +1651,240 @@ export const ga: AppCatalog<typeof en> = {
   'projects.sort.recent': 'Is nuaí ar dtús',
   'projects.sort.name': 'Ainm (A–Z)',
   'projects.sort.paused': 'Ar sos ar dtús ({count})',
+  'analytics.compare': 'I gcomparáid leis an tréimhse roimhe (laethanta: {days}).',
+  'analytics.compare.none':
+    'Gan chomparáid: níl an tréimhse roimhe (laethanta: {days}) tomhaiste go hiomlán fós.',
+  'build.error.dir': 'Conair choibhneasta, gan “/” ag an tús agus gan “..”.',
+  'build.title': 'Socruithe tógála',
+  'db.explain': 'Mínigh',
+  'db.explain.invalid':
+    'Ní féidir ach ráiteas amháin a mhíniú: SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES nó WITH.',
+  'db.explain.note': 'Meastachán ón mbunachar sonraí é seo: níor ritheadh an t-iarratas.',
+  'db.explain.title': 'Plean rite',
+  'db.explain.unavailable': 'Níl an plean rite ar fáil faoi láthair.',
+  'db.saved.clear': 'Folmhaigh',
+  'db.saved.clear.confirm': 'Sea, scrios an stair agus na hiarratais shábháilte',
+  'db.saved.empty': 'Níl aon iarratas ann fós.',
+  'db.saved.fail': 'Ní féidir é a shábháil: tá sé rófhada nó tá 50 sábháilte cheana.',
+  'db.saved.list': 'Sábháilte',
+  'db.saved.name': 'Sábháil an ceann san eagarthóir mar',
+  'db.saved.privacy':
+    'Ní choinnítear iad ach sa bhrabhsálaí seo agus scriostar iad nuair a logálann tú amach. D’fhéadfadh sonraí pearsanta a bheith in iarratas; ní shábháiltear torthaí riamh.',
+  'db.saved.recent': 'Rite le déanaí',
+  'db.saved.secret': 'Níor sábháladh é: is cosúil go bhfuil pasfhocal nó teaghrán ceangail ann.',
+  'db.saved.title': 'M’iarratais',
+  'db.sql.download.note': 'Íoslódáil na rónna atá le feiceáil:',
+  'db.types.copied': 'Cóipeáladh na cineálacha',
+  'db.types.desc':
+    'Na táblaí agus na colúin reatha, chun go mbeidh d’eagarthóir eolach orthu. Cóipeáil arís iad nuair a athraíonn an scéimre.',
+  'db.types.title': 'Cineálacha TypeScript',
+  'deployments.changes.in': 'Tiomantais nach raibh sa cheann eile: {count}',
+  'deployments.changes.none': 'Níl aon tiomantas difriúil idir an dá cheann.',
+  'deployments.changes.note':
+    'Seo na tiomantais a seoladh le himscaradh, ní gach ceann sa stórlann.',
+  'deployments.changes.out':
+    'Cuireadh leagan níos luaithe ar ais. Tiomantais nach bhfuil beo a thuilleadh: {count}',
+  'deployments.changes.repo': 'Féach an chomparáid iomlán sa stórlann',
+  'deployments.changes.title': 'Cad a d’athraigh sa táirgeadh',
+  'deployments.changes.with': 'Cuir i gcomparáid le',
+  'deployments.finished.error': 'Theip ar {sha}',
+  'deployments.finished.ok': 'Tá {sha} réidh',
+  'deployments.live': 'Nuashonraíonn an liosta seo é féin fad is atá rud éigin fós á thógáil.',
+  'deployments.live.fail': 'Níorbh fhéidir an liosta a nuashonrú. Bainfear triail eile as.',
+  'deployments.notify.denied': 'Tá an brabhsálaí ag cur bac ar fhógraí ón leathanach seo.',
+  'deployments.notify.on': 'Cuir in iúl dom nuair a bheidh sé críochnaithe',
+  'deployments.notify.waiting':
+    'Cuirfimid in iúl duit nuair a bheidh sé críochnaithe, fad is atá an cluaisín seo le feiceáil.',
+  'deployments.retry.aria': 'Bain triail eile as {sha} a imscaradh',
+  'env.compare.add': 'Cuir {key} leis',
+  'env.compare.missing': 'In easnamh sa tionscadal seo: {count}',
+  'env.compare.none': 'Níl aon cheann in easnamh.',
+  'env.compare.paste': '.env.example greamaithe',
+  'env.compare.paste.help':
+    'Ní léitear ach na hainmneacha, agus ní fhágann siad an brabhsálaí seo.',
+  'env.compare.project': 'Cuir i gcomparáid le',
+  'env.compare.title': 'Cé na hathróga atá in easnamh',
+  'invoice.planFee': 'Táille an phlean',
+  'invoice.print': 'Priontáil',
+  'invoice.print.note':
+    'Sonraí tomhaltais na tréimhse. Níl sonraí cánach ann agus ní thagann sé in áit an tsonraisc.',
+  'invoice.ref': 'Tagairt',
+  'invoice.status.issued': 'Eisithe',
+  'logs.older': 'Lódáil na cinn roimhe',
+  'logs.range.invalid': 'Caithfidh an deireadh a bheith tar éis an tosaigh.',
+  'monitoring.alerts.edit.note':
+    'Baineann sé seo leis an eagraíocht ar fad. Má chuireann tú seoladh ríomhphoist nua isteach, seolfaimid nasc deimhnithe chuige.',
+  'name.help': 'Ní athraíonn ach an t-ainm atá le feiceáil. Fanann an seoladh mar {slug}.',
+  'name.title': 'Ainm an tionscadail',
+  'rules.paste': 'Greamaigh _redirects',
+  'rules.paste.add': 'Cuir leis an bhfoirm ({count})',
+  'rules.paste.bad.code': 'cód nach dtacaítear leis (301, 302, 307 nó 308)',
+  'rules.paste.bad.format': 'níl sé san fhoirm “foinse sprioc cód”',
+  'rules.paste.bad.limit': 'tá {max} riail ann cheana, an t-uasmhéid',
+  'rules.paste.bad.repeated': 'tá riail leis an bhfoinse sin ann cheana',
+  'rules.paste.bad.wildcard':
+    'anseo coinníonn “*” an chuid eile den chonair i gcónaí: caithfidh an sprioc críochnú le :splat',
+  'rules.paste.help':
+    'Riail amháin in aghaidh na líne. Ní athraítear na cinn atá agat, agus ní chuirtear aon rud i bhfeidhm go dtí go sábhálann tú.',
+  'rules.paste.preview': 'Cuirfear leis',
+  'rules.paste.skipped': 'Ní chuirtear na línte seo leis',
+  'rules.security': 'Ceanntásca slándála',
+  'rules.security.help':
+    'Cuireann sé HSTS, nosniff, X-Frame-Options agus Referrer-Policy leis má tá siad in easnamh. Seiceáil iad agus sábháil.',
+  'runtime.autoscale': 'Uathscálú',
+  'runtime.autoscale.cost':
+    'Costas uasta de réir an phraghasliosta, agus an uasteorainn ({count}) ag rith ar feadh na míosa: {cost}, gan CBL.',
+  'runtime.autoscale.cpu': 'Sprioc LAP (%)',
+  'runtime.autoscale.cpu.help': 'Os cionn na meánúsáide seo cuirtear áscanna leis. Folamh = {cpu}.',
+  'runtime.autoscale.error.cpu': 'Idir {min} agus {max}.',
+  'runtime.autoscale.error.max': 'Ní féidir leis a bheith níos lú ná líon na n-áscanna ({count}).',
+  'runtime.autoscale.max': 'Uaslíon áscanna',
+  'runtime.autoscale.max.help':
+    'Cé chomh mór is féidir leis fás uaidh féin. Folamh = uathoibríoch, cúig oiread na n-áscanna.',
+  'storage.folder.empty': 'Tá an fillteán seo folamh',
+  'storage.open': 'Oscail {name}',
+  'storage.path': 'Fillteáin',
+  'storage.replace.action': 'Ionadaigh',
+  'storage.replace.body':
+    'Tá siad seo ann cheana agus cuirfear cinn nua ina n-áit: {names}. Ní choinníonn an buicéad leaganacha.',
+  'storage.search': 'Cuardaigh san fhillteán seo',
+  'storage.search.empty': 'Níl aon rud comhoiriúnach san fhillteán seo.',
+  'storage.upload.doneMany': 'Comhaid uaslódáilte: {count}',
+  'storage.upload.empty': 'Tá sé folamh, nó is fillteán é.',
+  'storage.upload.failed': 'Gan uaslódáil',
+  'storage.upload.many': 'Uaslódáil comhaid (roghnaigh iad nó tarraing anseo iad)',
+  'storage.upload.progress': 'Á n-uaslódáil: {done} as {total}',
+  'tokens.expired': 'as feidhm ó {date}',
+  'tokens.expires': 'téann as feidhm {date}',
+  'tokens.expiry.never': 'ní théann as feidhm',
+  'tokens.field.expiry': 'Dáta éaga',
+  'tokens.field.project.help':
+    'Má roghnaíonn tú ceann, ní féidir leis an dearbhán teagmháil le haon cheann eile.',
+  'tokens.onlyProject': '{project} amháin',
+  'usage.csv.unit': 'Aonad',
+  'usage.forecast': 'Réamhaisnéis do dheireadh na míosa',
+  'usage.forecast.line': 'Ag súil le: {amount} {unit} · san áireamh: {included}',
+  'usage.forecast.noLimit': 'Gan teorainn chaiteachais: socraigh í in Billeáil',
+  'usage.forecast.note':
+    'Meastachán gan CBL ar luas na míosa seo (laethanta iomlána: {days} as {total}). Áirítear an táille agus a bhfuil sa phlean.',
+  'usage.forecast.over': 'Rachadh sé thar an teorainn {limit}',
+  'usage.forecast.soon': 'Níl dóthain sonraí ann fós chun an mhí a thuar.',
+  'usage.forecast.within': 'Laistigh den teorainn {limit}',
+  'service.status.failed': 'fadhbanna ann',
+  'service.status.deleting': 'á scriosadh',
+  'storage.truncated':
+    'Tá níos mó ná {count} ann: scríobh tús an ainm chun an chuid eile a aimsiú.',
+  'db.sql.truncated': 'Tá tuilleadh sraitheanna ann: níl ach na chéad chinn ar taispeáint.',
+  'db.sql.timedOut': 'Thóg an t-iarratas rófhada agus stopadh é.',
+  'error.invalid_state':
+    'Ní féidir é sin a dhéanamh sa staid reatha. Athlódáil an leathanach chun a fheiceáil cad a d’athraigh.',
+  'error.domain_taken': 'Tá an fearann sin in úsáid cheana ag tionscadal eile.',
+  'error.public_rest_taken':
+    'Tá bunachar sonraí eile á fhoilsiú cheana ag an tionscadal seo ag an seoladh céanna. Ní mór stop a chur lena fhoilsiú ar dtús.',
+  'error.deploy_frozen': 'Tá an táirgeadh reoite. Díreoigh é in “Imscarthaí”.',
+  'env.scopeField.help.allSecret':
+    'Ní shroicheann rún do gach rud ach an táirgeadh. Le go mbeidh sé ag na réamhamhairc, cuir ceann eile leis an eochair chéanna leo amháin.',
+  'person.apiToken': 'Comhartha API',
+  'audit.action.deploy.create': 'Imscaradh',
+  'audit.action.deploy.rollback': 'Filleadh ar leagan roimhe seo',
+  'audit.action.env.set': 'Athróg a shábháil',
+  'audit.action.env.delete': 'Athróg a scriosadh',
+  'audit.action.env.export': 'Gach athróg a íoslódáil',
+  'audit.action.exec.open': 'Teirminéal a oscailt san aip',
+  'audit.action.db.query': 'Ceist SQL a rith',
+  'audit.action.db.credentials.reveal': 'Pasfhocal an bhunachair sonraí a fheiceáil',
+  'audit.action.service.provision': 'Seirbhís a chruthú',
+  'audit.action.service.delete': 'Seirbhís agus a sonraí a scriosadh',
+  'audit.action.storage.delete': 'Comhad a scriosadh',
+  'audit.action.project.update': 'Socruithe tionscadail a athrú',
+  'audit.action.domain.add': 'Fearann a chur leis',
+  'audit.action.member.invite': 'Cuireadh a sheoladh',
+  'audit.action.deploy.freeze': 'Táirgeadh a reo',
+  'storage.provision.title': 'Níl stóráil ag an tionscadal seo fós',
+  'storage.provision.desc':
+    'Cruthaímid buicéad atá comhoiriúnach le S3 do chomhaid d’aipe. Fanann sé san AE agus ceanglaíonn sé leis an aip leis féin.',
+  'storage.provision.cta': 'Cruthaigh an stóráil',
+  'storage.provision.fail': 'Níorbh fhéidir an stóráil a chruthú',
+  'storage.drop.title': 'Scrios an stóráil seo',
+  'storage.drop.desc': 'Scriostar an buicéad agus gach comhad ann.',
+  'storage.drop.fail': 'Níorbh fhéidir an stóráil a scriosadh',
+  'storage.drop.confirm.body':
+    'Cailltear gach comhad, agus ní bheidh aon aip a úsáideann iad in ann teacht orthu a thuilleadh.',
+  'service.preparing': 'Tógann sé cúpla nóiméad de ghnáth. Nuashonraíonn an leathanach seo é féin.',
+  'db.noTables.title': 'Níl aon tábla ann fós',
+  'db.noTables.desc': 'Cruthaigh iad san eagarthóir SQL nó le himircí d’aipe.',
+  'members.tokensRevoked': 'Stopann na comharthaí API a chruthaigh an duine seo ag obair.',
+  'deployments.subtitle':
+    'Foilsítear gach push chuig an bpríomhbhrainse, agus faigheann gach PR a réamhamharc féin.',
+  'audit.action.deploy.unfreeze': 'Táirgeadh a dhíreo',
+  'audit.action.deploy.cancel': 'Imscaradh a chealú',
+  'audit.action.deploy.promote_preview': 'Réamhamharc a ardú go táirgeadh',
+  'audit.action.deploy.blocked_frozen': 'Imscaradh coinnithe siar: tá an táirgeadh reoite',
+  'audit.action.app.restart': 'An aip a atosú',
+  'audit.action.alert.create': 'Foláireamh a chruthú',
+  'audit.action.alert.update': 'Foláireamh a athrú',
+  'audit.action.alert.delete': 'Foláireamh a scriosadh',
+  'audit.action.uptime.create': 'Seiceáil infhaighteachta a chruthú',
+  'audit.action.uptime.update': 'Seiceáil infhaighteachta a athrú',
+  'audit.action.uptime.delete': 'Seiceáil infhaighteachta a scriosadh',
+  'audit.action.domain.verify': 'Fearann a sheiceáil',
+  'audit.action.db.explain': 'Iarratas SQL a anailísiú',
+  'audit.action.exec.close': 'Teirminéal a dhúnadh',
+  'audit.action.member.invitation.accept': 'Glacadh le cuireadh',
+  'audit.action.member.invitation.revoke': 'Cuireadh a tharraingt siar',
+  'audit.action.org.update': 'Socruithe na heagraíochta a athrú',
+  'audit.action.project.clone': 'Tionscadal a dhúbailt',
+  'audit.action.project.create_from_template': 'Tionscadal a chruthú ó theimpléad',
+  'audit.action.project.preview_protection.enable': 'Réamhamhairc a chosaint le focal faire',
+  'audit.action.project.preview_protection.disable': 'Focal faire a bhaint de na réamhamhairc',
+  'audit.action.project.webhook_secret.rotate': 'Rún sínithe an webhook a athnuachan',
+  'audit.action.service.backup': 'Cúltaca a dhéanamh',
+  'audit.action.service.backup.download': 'Cúltaca a íoslódáil',
+  'audit.action.service.run': 'Tasc a rith de láimh',
+  'audit.action.service.update': 'Seirbhís a athrú',
+  'audit.action.storage.presign': 'Nasc chuig comhad a iarraidh',
+  'spend.belowPlan':
+    'Caithfidh sé a bheith cothrom ar a laghad le táille do phlean ({base}): faoina bhun ní fhéadfaí aon rud a imscaradh.',
+  'projects.hook.once': 'Cóipeáil an rún sínithe',
+  'projects.hook.once.desc':
+    'Cruthaíonn sé gur ó do stór féin a thagann push. Stórálaimid criptithe é, agus tá sé ag riarthóirí na heagraíochta i socruithe an tionscadail freisin.',
+  'db.api.signNote':
+    "Gan síniú, ní thugann an API seo ar ais ach an méid a fhoilsíonn tú le GRANT SELECT … TO web_anon. Níl aon rud le déanamh i d'fheidhmchlár: síníonn @sytue/cloud gach iarratas leis an eochair a fhaigheann an feidhmchlár agus é á imscaradh (PGRST_JWT).",
+  'db.api.internalNote': "Ní fhreagraíonn an seoladh seo ach do d'imscarthaí, ní don idirlíon.",
+  'source.github.title': 'Ceangal le GitHub',
+  'source.github.desc':
+    'Ceangail é chun stórlann phríobháideach a chlónáil agus nasc an réamhamhairc a chur i ngach pull request. Fiafraíonn GitHub cé na stórlanna ar féidir le Sytue DevX teacht orthu; ní dhéantar ach a gcód a léamh.',
+  'source.github.on':
+    'Ceangailte: léitear an cód le haip GitHub agus faigheann gach pull request nasc a réamhamhairc.',
+  'source.github.connect': 'Ceangail GitHub',
+  'source.github.disconnect': 'Dícheangail',
+  'source.github.off': 'GitHub dícheangailte',
+  'source.github.off.desc':
+    'Má tá an stórlann príobháideach, ní bheidh na chéad imscarthaí eile in ann í a chlónáil.',
+  'source.github.fail': 'Níorbh fhéidir an ceangal le GitHub a athrú',
+  'source.github.pending':
+    'Iarratas seolta. Nuair a cheadófar é san eagraíocht sin ar GitHub, brúigh “Ceangail GitHub” arís.',
+  'source.github.denied': 'Níor ceanglaíodh aon rud: níor thug tú cead ar GitHub.',
+  'source.github.unreachable':
+    'Gan cheangal: ní shroicheann do chuntas GitHub ná aip Sytue DevX an stórlann seo.',
+  'source.github.failed':
+    'Gan cheangal: níor fhreagair GitHub nó chuaigh an t-údarú in éag. Bain triail eile as.',
+  'source.github.again':
+    'Má thug tú rochtain ar stórlann ar GitHub anois díreach, brúigh “Ceangail GitHub” arís i socruithe a tionscadail.',
+  'tplw.back.denied': 'Níor cruthaíodh aon rud: níor thug tú cead in Sytue Git.',
+  'tplw.back.failed':
+    'Níorbh fhéidir an tionscadal a chruthú. Féach an bhfuil an stórlann i do chuntas Sytue Git cheana: má tá, tosaigh arís leis an gcód sin.',
+  'db.public.open': 'Foilsigh ar an idirlíon',
+  'db.public.close': 'Stop ag foilsiú',
+  'db.public.on': 'Freagraíonn an API seo do chách ar an idirlíon',
+  'db.public.warn':
+    "Freagróidh an seoladh do dhuine ar bith a bhfuil sé ar eolas aige nó aici, gan síniú isteach d'eagraíochta.",
+  'db.public.read': 'Táblaí is féidir le cách a léamh: {tables}',
+  'db.public.write': 'Táblaí is féidir le cách a athrú: {tables}',
+  'db.public.closed': "Níl tábla ar bith oscailte d'iarratais gan síniú.",
+  'db.public.more':
+    "Áirítear leis sin na hamhairc a d'oscail tú do web_anon agus feidhmeanna na scéime public, a ligeann Postgres do chách a ghlaoch mura mbaineann tú an ceart sin.",
+  'db.public.key':
+    'Leis an eochair PGRST_JWT is féidir gach rud a léamh agus a athrú: ná cuir ar leathanach gréasáin ná in aip le híoslódáil í.',
+  'db.public.fail': 'Níorbh fhéidir an rochtain a athrú',
 };

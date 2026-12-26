@@ -7,14 +7,20 @@ import "testing"
 
 // TestConElDedoLosCamposMidenComoUnBoton: el `pointer-coarse:min-h-[max(44px,2.75rem)]`
 // de Form.tsx. Con el dedo, el campo, el selector, la casilla y el interruptor con
-// etiqueta miden 44, el suelo del botón; con el ratón, lo de siempre, y `sm` (cromo
-// denso) no cambia. Medido en el barrido de diálogos (2026-10-16): 36 y 22 al lado de
-// botones de 44 en todas las hojas con formulario.
+// etiqueta miden 44, el suelo del botón; con el ratón, lo de siempre. Medido en el barrido
+// de diálogos (2026-10-16): 36 y 22 al lado de botones de 44 en todas las hojas con
+// formulario. `sm` también: con el suelo solo en `md` se quedaba en 24 junto a esos
+// mismos botones, en los paneles de los editores, Notes y Rooms.
+//
+// ROJO DEDUCIDO para `sm` con `AltoCampo` mirando solo `CampoMD`: 24.
 func TestConElDedoLosCamposMidenComoUnBoton(t *testing.T) {
 	medir := func() map[string]float32 {
 		return map[string]float32{
 			"campo":       NuevaEntrada("Título").MinSize().Height,
+			"campo sm":    NuevaEntrada("Buscar").Con(CampoSM).MinSize().Height,
 			"selector":    NuevoSelector([]string{"Trabajo", "Personal"}, nil).MinSize().Height,
+			"selector sm": NuevoSelector([]string{"Trabajo", "Personal"}, nil).Con(CampoSM).MinSize().Height,
+			"fecha sm":    CampoFecha(CampoSM).MinSize().Height,
 			"casilla":     NuevaCasilla("Todo el día", nil).MinSize().Height,
 			"radio":       NuevoRadio("Solo este", nil).MinSize().Height,
 			"interruptor": NuevoConmutador("Avisarme", nil).MinSize().Height,
@@ -29,10 +35,5 @@ func TestConElDedoLosCamposMidenComoUnBoton(t *testing.T) {
 		if alto != SueloTactilBarra {
 			t.Errorf("con el dedo, %s mide %v y debe medir %v", nombre, alto, SueloTactilBarra)
 		}
-	}
-	denso := NuevaEntrada("Buscar")
-	denso.Talla = CampoSM
-	if h := denso.MinSize().Height; h >= SueloTactilBarra {
-		t.Errorf("el campo `sm` (cromo denso) mide %v con el dedo y se queda en su alto", h)
 	}
 }

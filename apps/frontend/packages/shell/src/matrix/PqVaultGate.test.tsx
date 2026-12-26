@@ -1804,7 +1804,10 @@ test('Mail: lo que el servidor contestó al núcleo tampoco ofrece vaciar el cor
  * Pinta la puerta de `product` con un fallo de lo guardado al preparar, abre «Vaciar» y
  * devuelve lo que se lee: el aviso, los botones de la puerta y el diálogo de confirmar.
  */
-async function loQueDiceVaciar(product: 'drive' | 'mail'): Promise<{
+async function loQueDiceVaciar(
+  product: 'drive' | 'mail',
+  sourceRetired: () => Promise<boolean> = async () => false,
+): Promise<{
   aviso: string;
   botones: string[];
   dialogo: string;
@@ -1830,6 +1833,7 @@ async function loQueDiceVaciar(product: 'drive' | 'mail'): Promise<{
           openVault={async () => fakeVault({ scope } as Partial<PqVault>)}
           resetVault={async () => fakeVault({ scope } as Partial<PqVault>)}
           sourceReleaser={null}
+          sourceRetired={sourceRetired}
           prepare={async () => {
             // Mail: un rechazo del núcleo que no es de la red ni del servidor (puede venir
             // de lo guardado). Drive: una comprobación de la importación.
@@ -1895,6 +1899,29 @@ test('Mail: vaciar dice lo que se pierde del correo, y Drive sigue con el texto 
   expect(drive.dialogo).toContain(es['vault.emptyBody']);
   expect(drive.dialogo).not.toContain(es['vault.emptyMailBody']);
   expect(drive.casilla).toBe(es['vault.emptyUnderstood']);
+});
+
+// A los días de importarse el correo, el servidor retira su copia: vaciar la bóveda ya no lo
+// devuelve. Prometer que «vuelve a empezar con la copia que guardó el servidor» lo perdía
+// sin avisar. Se pregunta al pulsar «Vaciar», no al abrir, y ante la duda se pierde.
+test('Mail: con la copia del servidor retirada, vaciar dice que el correo se pierde para siempre', async () => {
+  const es = catalogs.es;
+  let preguntas = 0;
+  for (const retirada of [
+    async () => (preguntas++, true),
+    async () => Promise.reject(new Error('no se puede leer')),
+  ]) {
+    const correo = await loQueDiceVaciar('mail', retirada);
+    expect(correo.dialogo).toContain(es['vault.emptyMailLostBody']);
+    expect(correo.dialogo).not.toContain(es['vault.emptyMailBody']);
+    expect(correo.casilla).toBe(es['vault.emptyMailLostUnderstood']);
+  }
+  expect(preguntas).toBe(1);
+
+  // El Drive no pregunta por la fuente del correo.
+  const drive = await loQueDiceVaciar('drive', async () => (preguntas++, true));
+  expect(drive.dialogo).toContain(es['vault.emptyBody']);
+  expect(preguntas).toBe(1);
 });
 
 /**

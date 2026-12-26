@@ -6,6 +6,7 @@ package notes
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -30,6 +31,7 @@ type claveLateral struct {
 	cuadernos []Cuaderno
 	arbol     []string
 	cerrados  []string
+	favoritos []string
 	notas     []filaNotaClave
 }
 
@@ -40,6 +42,7 @@ type claveLateralFija struct {
 	vista                           Vista
 	fase                            Fase
 	bloqueado, vinculados, conNotas bool
+	reintentando                    bool
 	nNotas                          int
 }
 
@@ -54,8 +57,9 @@ func (l *Lateral) clave(v tema.Variante) claveLateral {
 		fija: claveLateralFija{
 			v: v, tr: l.tr, hoy: time.Now().Format(time.DateOnly), activo: l.Activo, notaActiva: l.NotaActiva,
 			vista: l.Vista, fase: l.Fase, bloqueado: l.Bloqueado, vinculados: l.AlServiciosVinculados != nil,
-			nNotas: len(l.Notas),
+			nNotas: len(l.Notas), reintentando: l.Reintentando,
 		},
+		favoritos: l.Favoritos, // cada cambio es otra lista (alternado)
 		cuadernos: slices.Clone(l.Cuadernos),
 	}
 	for _, c := range cuadernosDelArbol(l.Cuadernos, l.EsMio) {
@@ -82,7 +86,7 @@ func (l *Lateral) clave(v tema.Variante) claveLateral {
 
 func (k claveLateral) igual(o claveLateral) bool {
 	return k.fija == o.fija && slices.Equal(k.arbol, o.arbol) && slices.Equal(k.cerrados, o.cerrados) &&
-		slices.Equal(k.notas, o.notas) && reflect.DeepEqual(k.cuadernos, o.cuadernos)
+		slices.Equal(k.favoritos, o.favoritos) && slices.Equal(k.notas, o.notas) && reflect.DeepEqual(k.cuadernos, o.cuadernos)
 }
 
 // lateralConservado es el carril del último repintado si su clave no ha cambiado.
@@ -102,9 +106,10 @@ func (p *Pantalla) lateralConservado(v tema.Variante) fyne.CanvasObject {
 type claveBarra struct {
 	v                                     tema.Variante
 	tr                                    *i18n.Translator
-	emoji, titulo, dia                    string
+	emoji, titulo, dia, filtrado          string
+	alaVista, total                       int
 	cifrado, bloqueado, sinRed, conFiltro bool
-	estrecha                              bool
+	estrecha, repite                      bool
 }
 
 // barraConservada es la barra del último repintado si su clave no ha cambiado.
@@ -113,7 +118,10 @@ func (p *Pantalla) barraConservada(v tema.Variante) fyne.CanvasObject {
 	k := claveBarra{
 		v: v, tr: b.tr, emoji: b.Cuaderno.Emoji, titulo: b.Cuaderno.Titulo, dia: b.Cuaderno.Crudo.DailyDate,
 		cifrado: b.Cuaderno.Cifrado, bloqueado: b.Bloqueado, sinRed: b.SinRed,
-		conFiltro: b.Filtrando || b.Filtro != "", estrecha: b.Estrecha,
+		conFiltro: b.Filtrando || b.Filtro != "", estrecha: b.Estrecha, repite: b.RepiteLaBarra,
+	}
+	if strings.TrimSpace(b.Filtro) != "" || b.FiltroEstado != "" {
+		k.filtrado, k.alaVista, k.total = b.FiltroEstado+b.nombreFiltrado(), b.AlaVista, b.Total
 	}
 	if p.barraHecha == nil || k != p.barraClave {
 		p.barraHecha, p.barraClave = b.Objeto(v), k

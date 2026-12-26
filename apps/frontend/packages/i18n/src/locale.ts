@@ -248,6 +248,23 @@ export function negotiateLocale(
   return readLocaleCookie(cookieHeader) ?? parseAcceptLanguage(acceptLanguage) ?? DEFAULT_LOCALE;
 }
 
+// ---- Servidor, sin que nadie pase el idioma ----
+
+let idiomaDePeticion: () => Locale | undefined = () => undefined;
+
+/**
+ * De dónde sale en el SSR el idioma de una pieza a la que nadie se lo pasa: un «Copiar»
+ * o el «Cerrar» de un diálogo de `@sytue/ui` en una isla sin `I18nProvider`. Sin esto el
+ * servidor los pintaba en inglés, y al hidratar se corregía el texto pero no los
+ * atributos: el lector de pantalla se quedaba en «Copy IMAP server».
+ *
+ * Lo pone `@sytue/config/astro-middleware`, que sabe qué petición se está pintando. Aquí
+ * no se puede: este paquete va también al navegador, donde no hay `AsyncLocalStorage`.
+ */
+export function leerIdiomaDePeticion(leer: () => Locale | undefined): void {
+  idiomaDePeticion = leer;
+}
+
 // ---- Cliente (navegador) ----
 
 function isCookieSecurityError(error: unknown): boolean {
@@ -279,7 +296,7 @@ export function readLocalePreference(): Locale | null {
  * esta función ni se llama.
  */
 export function detectLocale(): Locale {
-  if (typeof document === 'undefined') return DEFAULT_LOCALE;
+  if (typeof document === 'undefined') return idiomaDePeticion() ?? DEFAULT_LOCALE;
   const fromHtml = document.documentElement.lang;
   return (
     readLocalePreference() ??

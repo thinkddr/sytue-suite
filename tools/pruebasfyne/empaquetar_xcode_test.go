@@ -4,6 +4,7 @@
 package pruebasfyne
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -96,16 +97,18 @@ func empaquetarIgualJSONMapa(a, b map[string]any) bool { return empaquetarMismoJ
 
 // --- 14. Xcode Cloud: el proyecto versionado es el que sale del árbol.
 // Xcode Cloud solo construye un proyecto de Xcode que esté en el repositorio, así que
-// apps/fyne/xcode/Sytue.xcodeproj se genera (generar.py) y se versiona. Aquí: que sea el
-// de las apps de cmd/ con sus derechos de tienda (una app nueva o un derecho cambiado sin
-// regenerar es rojo), que ci_post_clone.sh sea ejecutable (si no, Xcode Cloud lo corre con
+// apps/fyne/xcode/Sytue.xcodeproj se genera (tools/generar-xcode) y se versiona. Aquí: que
+// sea el de las apps de cmd/ con sus derechos de tienda (una app nueva o un derecho cambiado
+// sin regenerar es rojo), con el `--comprobar` que corre ci-desktop.yml (sus pruebas por
+// dentro, en tools/generar-xcode), que ci_post_clone.sh sea ejecutable (si no, Xcode Cloud lo corre con
 // zsh) y que los Info.plist omitan el par de exportación mientras no haya código aprobado. Visto en
 // rojo editando calcus/tienda.entitlements, borrando la carpeta de una app, añadiendo una
 // carpeta sobrante y quitando el bit de ejecución.
 func TestEmpaquetarProyectoDeXcodeVersionado(t *testing.T) {
 	d := empaquetarDirs(t)
-	if r := guiontest.Ejecutar(t, guiontest.Opciones{}, "python3", empaquetarUnir(d.fyne, "xcode/generar.py"), "--comprobar"); r.Codigo != 0 {
-		t.Errorf("Sytue.xcodeproj no es el que genera generar.py: %s", empaquetarJunto(r))
+	if r := guiontest.Ejecutar(t, guiontest.Opciones{Dir: d.raiz}, "go", "run", "./tools/generar-xcode", "--comprobar"); r.Codigo != 0 ||
+		!strings.HasPrefix(r.Salida, "ok - Sytue.xcodeproj es el de las ") {
+		t.Errorf("Sytue.xcodeproj no es el que genera tools/generar-xcode: %s", empaquetarJunto(r))
 	}
 	r := guiontest.Ejecutar(t, guiontest.Opciones{}, "git", "-C", d.raiz, "ls-files", "-s", "apps/fyne/xcode/ci_scripts/ci_post_clone.sh")
 	if !strings.HasPrefix(r.Salida, "100755") {
@@ -212,12 +215,23 @@ func TestEmpaquetarExportacionEnElPostClone(t *testing.T) {
 	d := empaquetarDirs(t)
 	xcode := empaquetarUnir(d.fyne, "xcode")
 	guion := empaquetarUnir(xcode, "ci_scripts/ci_post_clone.sh")
-	// La lista de países excluidos la da appstore-publicar.py, ejecutado de verdad.
-	r := guiontest.Ejecutar(t, guiontest.Opciones{}, "python3", "-c", `import json, runpy, sys
-sys.path.insert(0, sys.argv[1])
-print(json.dumps(sorted(runpy.run_path(sys.argv[2])["EXCLUIDOS"])))`, empaquetarUnir(d.fyne, "scripts"), empaquetarUnir(d.fyne, "scripts/appstore-publicar.py"))
-	if r.Codigo != 0 || !strings.Contains(r.Salida, `"FRA"`) {
-		t.Fatalf("el post-clone no protege el par de exportación de Apple: revisar la exención documental antes de habilitar Francia (%s)", r.Todo())
+	// La lista de países excluidos es la de paises.json, la que carga
+	// tools/appstore-publicar (TestPaisesPoliticaExcluyeFranciaChinaYSanciones lo
+	// comprueba con su nuevoPrograma real).
+	var paises struct {
+		Excluidos []struct {
+			ISO3 string `json:"iso3"`
+		} `json:"excluidos"`
+	}
+	if err := json.Unmarshal([]byte(guiontest.Leer(t, empaquetarUnir(d.fyne, "scripts/paises.json"))), &paises); err != nil {
+		t.Fatalf("paises.json: %v", err)
+	}
+	francia := false
+	for _, e := range paises.Excluidos {
+		francia = francia || e.ISO3 == "FRA"
+	}
+	if !francia {
+		t.Fatalf("el post-clone no protege el par de exportación de Apple: revisar la exención documental antes de habilitar Francia (excluidos %v)", paises.Excluidos)
 	}
 	fuentes := []string{empaquetarUnir(xcode, "Info-ios.plist"), empaquetarUnir(xcode, "Info-macos.plist")}
 	for _, f := range fuentes {
@@ -246,7 +260,7 @@ print(json.dumps(sorted(runpy.run_path(sys.argv[2])["EXCLUIDOS"])))`, empaquetar
 		}}, "bash", guion, "--solo-cifrado")
 	}
 	restaurar()
-	r = ejecutar()
+	r := ejecutar()
 	for _, f := range fuentes {
 		if r.Codigo != 0 || guiontest.Leer(t, empaquetarUnir(destino, filepath.Base(f))) != guiontest.Leer(t, f) {
 			t.Errorf("sin código el post-clone no conserva la exención documental: %s", r.Error)

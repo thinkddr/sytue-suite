@@ -28,7 +28,6 @@ import {
   CardHeader,
   CardTitle,
   Button,
-  Badge,
   Icon,
   Input,
   Select,
@@ -44,43 +43,14 @@ import type { BuiltImage } from '../lib/cloud.js';
 import type { ManagedService } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
+import { nombreDeImagen } from '../lib/format.js';
 import { r } from '../lib/rutas.js';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { PRESETS, validSchedule, type PresetId } from '../lib/programacion.js';
 import DemoBanner from './DemoBanner.js';
+import EstadoServicio, { ProblemaServicio } from './EstadoServicio.js';
+import EditarServicio from './EditarServicio.js';
 import ServiceLogsModal from './ServiceLogsModal.js';
-
-/**
- * Frecuencias ofrecidas. Cubren lo que pide casi todo el mundo; `custom` abre el
- * campo libre para quien sepa escribir cron, que no tiene por qué ser la mayoría.
- */
-const PRESETS = [
-  { id: '@hourly', expr: '@hourly' },
-  { id: '@daily', expr: '@daily' },
-  { id: '@weekly', expr: '@weekly' },
-  { id: '@monthly', expr: '@monthly' },
-  { id: 'every15', expr: '*/15 * * * *' },
-  { id: 'every5', expr: '*/5 * * * *' },
-  { id: 'custom', expr: '' },
-] as const;
-
-type PresetId = (typeof PRESETS)[number]['id'];
-
-/**
- * Mismo criterio que `domain.ValidCronSchedule`: macro conocida, `@every <algo>`
- * o cinco campos. Es una comprobación superficial a propósito —el parser de
- * verdad es el API server de Kubernetes— y sirve para no mandar un formulario que
- * va a volver con un 400.
- */
-const MACROS = ['@hourly', '@daily', '@midnight', '@weekly', '@monthly', '@yearly', '@annually'];
-function validSchedule(raw: string): boolean {
-  const s = raw.trim();
-  if (!s) return false;
-  if (s.startsWith('@')) {
-    if (MACROS.includes(s)) return true;
-    return s.startsWith('@every ') && s.slice('@every '.length).trim() !== '';
-  }
-  return s.split(/\s+/).length === 5;
-}
 
 /** Nombre de servicio: se usa como nombre de objeto en Kubernetes. */
 const TASK_NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -106,21 +76,6 @@ export default function TasksPanel(props: Props) {
   );
 }
 
-function statusTone(status: ManagedService['status']): 'success' | 'warning' {
-  return status === 'running' ? 'success' : 'warning';
-}
-
-function statusLabel(t: T, status: ManagedService['status']): string {
-  switch (status) {
-    case 'running':
-      return t('service.status.running');
-    case 'provisioning':
-      return t('service.status.provisioning');
-    case 'paused':
-      return t('service.status.paused');
-  }
-}
-
 /** Código HTTP embebido por postBff en el mensaje del error (bff_<status>). */
 function statusOf(e: unknown): number {
   const m = /bff_(\d+)/.exec(e instanceof Error ? e.message : String(e));
@@ -136,7 +91,7 @@ function createErrorToast(t: T, err: unknown): { title: string; description?: st
     case 409:
       return { title: t('tasks.create.conflict') };
     default:
-      return { title: t('tasks.create.fail'), description: t('common.retry') };
+      return { title: t('tasks.create.fail'), description: motivoDelFallo(t, err) };
   }
 }
 
@@ -148,6 +103,7 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
   const [workerItems, setWorkerItems] = useState<ManagedService[]>(workers);
   const [pendingDelete, setPendingDelete] = useState<ManagedService | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState<ManagedService | null>(null);
 
   async function confirmDelete() {
     const target = pendingDelete;
@@ -193,6 +149,7 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
           toast={toast}
           onCreated={(s) => setCronItems((prev) => [...prev, s])}
           onDelete={setPendingDelete}
+          onEdit={setEditing}
           deleting={deleting}
         />
         <JobSection
@@ -215,9 +172,28 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
           toast={toast}
           onCreated={(s) => setWorkerItems((prev) => [...prev, s])}
           onDelete={setPendingDelete}
+          onEdit={setEditing}
           deleting={deleting}
         />
       </div>
+
+      {editing ? (
+        <EditarServicio
+          key={editing.id}
+          service={editing}
+          images={images}
+          t={t}
+          locale={locale}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            const cambiar = (prev: ManagedService[]) =>
+              prev.map((s) => (s.id === next.id ? next : s));
+            setCronItems(cambiar);
+            setWorkerItems(cambiar);
+            setEditing(null);
+          }}
+        />
+      ) : null}
 
       <Modal
         open={pendingDelete !== null}
@@ -255,6 +231,11 @@ interface SectionProps {
   toast: Toast;
   onCreated: (s: ManagedService) => void;
   onDelete: (s: ManagedService) => void;
+  /**
+   * Los trabajos puntuales no lo llevan: su objeto no se puede cambiar en el clúster, así que
+   * guardar no haría nada o, si el anterior ya se recogió, lo lanzaría otra vez.
+   */
+  onEdit?: ((s: ManagedService) => void) | undefined;
   deleting: boolean;
 }
 
@@ -269,6 +250,7 @@ function CronSection({
   toast,
   onCreated,
   onDelete,
+  onEdit,
   deleting,
 }: SectionProps) {
   const [name, setName] = useState('');
@@ -356,7 +338,7 @@ function CronSection({
         </CardHeader>
         <CardBody>
           <form class="flex flex-col gap-3" onSubmit={(e) => void create(e)}>
-            <div class="flex flex-wrap items-end gap-3">
+            <div class="cloud-fila">
               <FieldGroup
                 label={t('common.name')}
                 htmlFor="cron-name"
@@ -418,7 +400,7 @@ function CronSection({
               </FieldGroup>
             </div>
 
-            <div class="flex flex-wrap items-end gap-3">
+            <div class="cloud-fila">
               {mode === 'url' ? (
                 <FieldGroup
                   label={t('tasks.field.url')}
@@ -451,11 +433,7 @@ function CronSection({
                     >
                       {images.map((img) => (
                         <option key={img.ref} value={img.ref}>
-                          {t('functions.image.option', {
-                            commit: img.commit,
-                            ref: img.gitRef,
-                            date: img.createdAt.slice(0, 10),
-                          })}
+                          {nombreDeImagen(locale, img)}
                         </option>
                       ))}
                     </Select>
@@ -496,6 +474,7 @@ function CronSection({
         emptyTitle={t('tasks.cron.empty.title')}
         emptyDesc={t('tasks.cron.empty.desc')}
         onDelete={onDelete}
+        onEdit={onEdit}
         deleting={deleting}
       />
     </section>
@@ -597,7 +576,7 @@ function JobSection({
             <CardTitle as="h3">{t('tasks.job.new')}</CardTitle>
           </CardHeader>
           <CardBody>
-            <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void create(e)}>
+            <form class="cloud-fila" onSubmit={(e) => void create(e)}>
               <FieldGroup
                 label={t('common.name')}
                 htmlFor="job-name"
@@ -626,11 +605,7 @@ function JobSection({
                 >
                   {images.map((img) => (
                     <option key={img.ref} value={img.ref}>
-                      {t('functions.image.option', {
-                        commit: img.commit,
-                        ref: img.gitRef,
-                        date: img.createdAt.slice(0, 10),
-                      })}
+                      {nombreDeImagen(locale, img)}
                     </option>
                   ))}
                 </Select>
@@ -714,7 +689,9 @@ function RunNowButton({ service, name, t }: { service: string; name: string; t: 
       class="text-sm"
       loading={busy}
       disabled={busy}
-      aria-label={t('tasks.run.aria', { name })}
+      // Con el rótulo delante: a «Ejecutar limpieza ahora» no se le podía decir por voz lo
+      // que pone el botón.
+      aria-label={`${t('tasks.run.action')}: ${name}`}
       onClick={() => void run()}
     >
       {t('tasks.run.action')}
@@ -729,6 +706,7 @@ function TaskList({
   emptyTitle,
   emptyDesc,
   onDelete,
+  onEdit,
   deleting,
 }: {
   items: ManagedService[];
@@ -737,6 +715,7 @@ function TaskList({
   emptyTitle: string;
   emptyDesc: string;
   onDelete: (s: ManagedService) => void;
+  onEdit?: ((s: ManagedService) => void) | undefined;
   deleting: boolean;
 }) {
   if (items.length === 0) {
@@ -778,14 +757,25 @@ function TaskList({
                   <p class="text-text-muted mt-0.5 truncate text-sm" title={s.targetUrl ?? s.image}>
                     {s.targetUrl ?? s.image ?? t('tasks.target.unknown')}
                   </p>
+                  <ProblemaServicio service={s} />
                 </div>
-                <div class="ml-auto flex shrink-0 items-center gap-2">
-                  <Badge tone={statusTone(s.status)}>{statusLabel(t, s.status)}</Badge>
+                <div class="ml-auto flex flex-wrap items-center gap-2">
+                  <EstadoServicio t={t} service={s} />
                   {/* Una tarea que falla cada noche solo se puede depurar leyendo
                       lo que escribió, y eso no estaba en ninguna pantalla. */}
                   {s.id ? <RunNowButton service={s.id} name={s.name} t={t} /> : null}
                   {s.id ? (
                     <ServiceLogsModal serviceId={s.id} serviceName={s.name} locale={locale} />
+                  ) : null}
+                  {s.id && onEdit ? (
+                    <Button
+                      variant="ghost"
+                      class="text-sm"
+                      aria-label={t('env.editVar', { key: s.name })}
+                      onClick={() => onEdit(s)}
+                    >
+                      {t('common.edit')}
+                    </Button>
                   ) : null}
                   {s.id ? (
                     <Button
@@ -825,6 +815,7 @@ function WorkerSection({
   toast,
   onCreated,
   onDelete,
+  onEdit,
   deleting,
 }: SectionProps) {
   const [name, setName] = useState('');
@@ -912,7 +903,7 @@ function WorkerSection({
             <CardTitle as="h3">{t('tasks.worker.new')}</CardTitle>
           </CardHeader>
           <CardBody>
-            <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void create(e)}>
+            <form class="cloud-fila" onSubmit={(e) => void create(e)}>
               <FieldGroup
                 label={t('common.name')}
                 htmlFor="worker-name"
@@ -941,11 +932,7 @@ function WorkerSection({
                 >
                   {images.map((img) => (
                     <option key={img.ref} value={img.ref}>
-                      {t('functions.image.option', {
-                        commit: img.commit,
-                        ref: img.gitRef,
-                        date: img.createdAt.slice(0, 10),
-                      })}
+                      {nombreDeImagen(locale, img)}
                     </option>
                   ))}
                 </Select>
@@ -999,6 +986,7 @@ function WorkerSection({
         emptyTitle={t('tasks.worker.empty.title')}
         emptyDesc={t('tasks.worker.empty.desc')}
         onDelete={onDelete}
+        onEdit={onEdit}
         deleting={deleting}
       />
     </section>

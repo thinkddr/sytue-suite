@@ -183,6 +183,7 @@ func (p *Pantalla) elementosEtiqueta() []fyne.CanvasObject {
 	borrar.Peligro = true
 	return []fyne.CanvasObject{
 		con("batch.emailAll", p.AlCorreoEtiqueta),
+		con("batch.meeting", p.AlReunionEtiqueta),
 		con("batch.exportVcf", p.AlExportarEtiqueta),
 		renombrar,
 		borrar,
@@ -234,7 +235,7 @@ func (p *Pantalla) accionesLibreta() fyne.CanvasObject {
 }
 
 // elementosES son las opciones de orden e importar/exportar de la libreta.
-func (p *Pantalla) elementosES(conSeparador bool) []fyne.CanvasObject {
+func (p *Pantalla) elementosES() []fyne.CanvasObject {
 	sinImportar := !p.escribe() || p.Activa == nil || !p.PuedeImportar
 	elemento := func(clave string, inerte bool, f func()) fyne.CanvasObject {
 		e := ui.NuevoElementoMenu(p.t(clave, nil), iconos.Ninguno, f)
@@ -243,14 +244,26 @@ func (p *Pantalla) elementosES(conSeparador bool) []fyne.CanvasObject {
 	}
 	// El orden de la libreta: ofrece el otro, que es lo que hace al pulsarlo.
 	orden := "list.sortByLastName"
-	if p.PorApellido {
+	if p.PorApellido || p.PorOrganizacion {
 		orden = "list.sortByFirstName"
 	}
 	out := []fyne.CanvasObject{elemento(orden, false, p.AlCambiarOrden)}
-	if conSeparador {
-		out = append(out, ui.NuevoSeparadorMenu())
+	if !p.PorOrganizacion {
+		out = append(out, elemento("list.groupByOrganization", false, p.AlAgruparOrganizacion))
 	}
-	return append(out,
+	out = append(out, ui.NuevoSeparadorMenu())
+	// Las fichas a medias. Escriben su operador en el buscador en vez de ser un filtro
+	// aparte: se ve qué se ha pedido, se combina y se quita borrándolo.
+	for _, x := range [][2]string{
+		{"-has:email", "list.withoutEmail"}, {"-has:phone", "list.withoutPhone"}, {"-has:label", "list.withoutLabel"},
+	} {
+		out = append(out, elemento(x[1], p.Total == 0, func() {
+			if p.AlBuscar != nil {
+				p.AlBuscar(x[0])
+			}
+		}))
+	}
+	return append(append(out, ui.NuevoSeparadorMenu()),
 		elemento("io.importVcard", sinImportar, p.AlImportarVcard),
 		elemento("io.importCsv", sinImportar, p.AlImportarCSV),
 		elemento("io.exportVcard", p.Total == 0, p.AlExportarVcard),
@@ -271,7 +284,7 @@ func (p *Pantalla) botonES() fyne.CanvasObject {
 		}
 	}
 	b.AlPulsar = func() {
-		menuDe(b, p.t("io.menuLabel", nil), p.elementosES(false)...)
+		menuDe(b, p.t("io.menuLabel", nil), p.elementosES()...)
 	}
 	return b
 }
@@ -310,7 +323,7 @@ func (p *Pantalla) elementosMasLista() []fyne.CanvasObject {
 		out = append(out, p.elementosLibreta()...)
 		out = append(out, ui.NuevoSeparadorMenu())
 	}
-	out = append(out, p.elementosES(true)...)
+	out = append(out, p.elementosES()...)
 	return out
 }
 

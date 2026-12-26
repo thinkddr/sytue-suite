@@ -73,6 +73,9 @@ type Config struct {
 	// papelera al fichero de un documento (internal/docssync, mig 0027). Vacía, no se
 	// entrega nada.
 	DocsURL string
+	// MailURL es la raíz INTERNA de Sytue Mail: antes de borrar algo de la bóveda del
+	// correo se le pregunta si lo alcanza una retención legal. Vacía, no se borra.
+	MailURL string
 	// BasesURL es la raíz INTERNA de Sytue Bases: destino fijo de «exportar una vista a una
 	// carpeta». El token de una conexión no se manda a ningún otro sitio.
 	BasesURL string
@@ -220,6 +223,7 @@ func Load() (Config, error) {
 
 		DocsURL:  l.GetDefault("DOCS_URL", "http://docs:8083"),
 		BasesURL: l.GetDefault("BASES_URL", "http://bases:8102"),
+		MailURL:  l.GetDefault("MAIL_INTERNAL_URL", "http://mail:8086"),
 
 		HubBaseURL:        l.GetDefault("HUB_BASE_URL", "http://hub:8092"),
 		Correo:            l.Correo(),

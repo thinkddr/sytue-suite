@@ -6,7 +6,7 @@
 // mismas funciones, con semántica OpenFormula / ECMA-376.
 //
 // «Lo mismo» no es una intención: testdata/trazas.json es lo que el motor TypeScript
-// CONTESTÓ mientras corrían sus propios tests (scripts/grabar-formulas.ts), y el test de
+// CONTESTÓ mientras corrían sus propios tests (packages/formula/scripts/grabar-formulas.ts), y el test de
 // este paquete exige la misma respuesta a cada operación. Una hoja de cálculo que
 // diverge en el decimoquinto decimal no avisa.
 //
@@ -19,6 +19,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -29,7 +30,7 @@ import (
 )
 
 // Value es el valor calculado de una celda o subexpresión: float64, string, bool o
-// Error. Una celda vacía vale "".
+// Error; dentro del motor, también Vacia. Una celda vacía vale "" para quien pregunta.
 type Value = any
 
 // Matrix es un rango calculado, filas × columnas. Es un tipo propio y no un alias para
@@ -55,6 +56,51 @@ const (
 
 func (e Error) String() string { return string(e) }
 
+// Vacia es lo que se lee de una celda en la que no hay nada, y lo que vale un argumento que
+// no se escribió: 0 en una cuenta, "" en un texto, y al compararlo lo que haga falta (`A1=0`
+// y `A1=""` son ciertos los dos). El motor lo distingue de un texto vacío para eso y porque
+// una fórmula que lo devuelve da 0; no llega a la caché ni a GetValue.
+type Vacia struct{}
+
+// esVacia dice si v es una celda vacía, no un texto vacío.
+func esVacia(v Value) bool {
+	_, ok := v.(Vacia)
+	return ok
+}
+
+// sinVacia es el valor con la celda vacía como texto vacío, que es como la ven las funciones.
+func sinVacia(v Value) Value {
+	if esVacia(v) {
+		return ""
+	}
+	return v
+}
+
+// sinVacias es una matriz con las celdas vacías como texto vacío. Si no hay ninguna es la
+// misma.
+func sinVacias(m Matrix) Matrix {
+	if !algunaVacia(m) {
+		return m
+	}
+	out := make(Matrix, len(m))
+	for i, fila := range m {
+		out[i] = make([]Value, len(fila))
+		for j, v := range fila {
+			out[i][j] = sinVacia(v)
+		}
+	}
+	return out
+}
+
+func algunaVacia(m Matrix) bool {
+	for _, fila := range m {
+		if slices.ContainsFunc(fila, esVacia) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsError dice si v es un error de fórmula.
 func IsError(v Value) bool {
 	_, ok := v.(Error)
@@ -67,14 +113,22 @@ func FormatNumber(n float64) string {
 	if math.IsNaN(n) || math.IsInf(n, 0) {
 		return "#NUM!"
 	}
-	if n == math.Trunc(n) {
-		return jsNumero(n)
+	if n != math.Trunc(n) {
+		if redondeado, err := strconv.ParseFloat(aPrecision15(n), 64); err == nil {
+			n = redondeado
+		}
 	}
-	redondeado, err := strconv.ParseFloat(aPrecision15(n), 64)
-	if err != nil {
-		return jsNumero(n)
+	return exponenteDeHoja(jsNumero(n))
+}
+
+// exponenteDeHoja escribe el exponente como en una hoja, con dos cifras y en mayúscula:
+// 1E+21, 1.5E-07.
+func exponenteDeHoja(s string) string {
+	mantisa, e, ok := strings.Cut(s, "e")
+	if !ok || len(e) < 2 {
+		return s
 	}
-	return jsNumero(redondeado)
+	return mantisa + "E" + e[:1] + padStart(e[1:], 2)
 }
 
 // aPrecision15 es `n.toPrecision(15)`, en notación científica. JavaScript redondea la
@@ -170,9 +224,9 @@ func errorsIsRange(err error) bool {
 
 var reNumero = regexp.MustCompile(`^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$`)
 
-// numeroDeTexto es el tramo común de coerceNumber y parseLiteral: un número limpio, con
-// «%» final opcional.
-func numeroDeTexto(t string) (float64, bool) {
+// numeroLimpio es lo que se guarda como número al escribirlo en una celda: cifras, con «%»
+// final opcional (parseLiteral).
+func numeroLimpio(t string) (float64, bool) {
 	s, pct := t, false
 	if strings.HasSuffix(s, "%") {
 		pct, s = true, jsTrim(s[:len(s)-1])
@@ -187,12 +241,84 @@ func numeroDeTexto(t string) (float64, bool) {
 	return n, true
 }
 
+var (
+	// «1,234.5» o «1.234,5»: miles de tres en tres.
+	reMiles     = regexp.MustCompile(`^[-+]?\d{1,3}(?:(?:,\d{3})+(?:\.\d*)?|(?:\.\d{3})+,\d*|(?:\.\d{3}){2,})$`)
+	reFraccion  = regexp.MustCompile(`^([-+]?)(\d+)` + jsS + `+(\d+)/(\d+)$`)
+	reMenosTras = regexp.MustCompile(`^[^-+]*\d` + jsS + `*-$`)
+	reMoneda    = regexp.MustCompile(`^([-+]?)` + jsS + `*[$€£¥]` + jsS + `*`)
+	reMonedaFin = regexp.MustCompile(jsS + `*[$€£¥]$`)
+	reComa      = regexp.MustCompile(`^[-+]?\d*,\d+$`)
+)
+
+// signoDeTexto quita los negativos entre paréntesis o con el signo detrás.
+func signoDeTexto(s string) (string, float64) {
+	if len(s) > 1 && s[0] == '(' && s[len(s)-1] == ')' {
+		return jsTrim(s[1 : len(s)-1]), -1
+	}
+	if reMenosTras.MatchString(s) {
+		return jsTrim(s[:len(s)-1]), -1
+	}
+	return s, 1
+}
+
+// sinMiles deja el decimal en punto. La coma y el punto se distinguen por dónde están
+// —«1.234,56» y «12,5» solo se pueden leer de una forma—; si caben las dos, como en
+// «1,234», manda el inglés de las fórmulas.
+func sinMiles(s string) string {
+	switch {
+	case reMiles.MatchString(s):
+		coma := strings.LastIndexByte(s, ',')
+		punto := strings.LastIndexByte(s, '.')
+		if coma < 0 || (punto >= 0 && coma > punto) {
+			return strings.Replace(strings.ReplaceAll(s, ".", ""), ",", ".", 1)
+		}
+		return strings.ReplaceAll(s, ",", "")
+	case reComa.MatchString(s):
+		return strings.Replace(s, ",", ".", 1)
+	}
+	return s
+}
+
+// numeroDeTexto es el número que un texto dice: es lo que Excel lee en `="12"+1`, en
+// VALUE("12 €") y en COUNTIF(…,">10:30"). Entiende el porcentaje, la moneda, los negativos
+// entre paréntesis o con el signo detrás, las fracciones («1 1/2»), las horas y las fechas.
+func numeroDeTexto(texto string) (float64, bool) {
+	entero := jsTrim(texto)
+	if reNumero.MatchString(entero) {
+		return jsNumber(entero), true
+	}
+	s, signo := signoDeTexto(entero)
+	cien := 1.0
+	for strings.HasSuffix(s, "%") {
+		cien *= 100
+		s = jsTrim(s[:len(s)-1])
+	}
+	s = jsTrim(reMonedaFin.ReplaceAllString(reMoneda.ReplaceAllString(s, "$1"), ""))
+	if f := reFraccion.FindStringSubmatch(s); len(f) > 4 && jsNumber(f[4]) != 0 {
+		if f[1] == "-" {
+			signo = -signo
+		}
+		return (signo * (jsNumber(f[2]) + jsNumber(f[3])/jsNumber(f[4]))) / cien, true
+	}
+	if n := sinMiles(s); reNumero.MatchString(n) {
+		return (signo * jsNumber(n)) / cien, true
+	}
+	// Una fecha o una hora no llevan ni signo, ni moneda, ni porcentaje.
+	if s == entero {
+		return parseDateTimeText(s)
+	}
+	return 0, false
+}
+
 // CoerceNumber es la coacción a número de hoja: booleano→1/0, texto→parseado (vacío es
 // 0 y lo no numérico #VALUE!), error→se propaga.
 func CoerceNumber(v Value) (float64, Error) {
 	switch x := v.(type) {
 	case float64:
 		return x, ""
+	case Vacia:
+		return 0, ""
 	case bool:
 		if x {
 			return 1, ""
@@ -201,11 +327,10 @@ func CoerceNumber(v Value) (float64, Error) {
 	case Error:
 		return 0, x
 	case string:
-		t := jsTrim(x)
-		if t == "" {
-			return 0, "" // celda en blanco ≈ "" en contexto numérico
+		if jsTrim(x) == "" {
+			return 0, "" // las funciones ven "" en una celda vacía
 		}
-		if n, ok := numeroDeTexto(t); ok {
+		if n, ok := numeroDeTexto(x); ok {
 			return n, ""
 		}
 	}
@@ -226,6 +351,8 @@ func CoerceText(v Value) (string, Error) {
 		return "FALSE", ""
 	case Error:
 		return "", x
+	case Vacia:
+		return "", ""
 	}
 	return "", ErrValue
 }
@@ -240,6 +367,8 @@ func CoerceBoolean(v Value) (bool, Error) {
 		return x != 0, "" // NaN !== 0 es true en JavaScript, y aquí también
 	case Error:
 		return false, x
+	case Vacia:
+		return false, ""
 	case string:
 		switch jsUpper(jsTrim(x)) {
 		case "", "FALSE":
@@ -262,9 +391,26 @@ func rango(v Value) int {
 	return 2
 }
 
+// vaciaJuntoA es lo que vale una celda vacía al compararla con v.
+func vaciaJuntoA(v Value) Value {
+	switch v.(type) {
+	case float64:
+		return 0.0
+	case bool:
+		return false
+	}
+	return ""
+}
+
 // CompareValues compara con la ordenación de hoja de cálculo: -1, 0 o 1, o el error si
 // alguno lo es. El texto no distingue mayúsculas.
 func CompareValues(a, b Value) (int, Error) {
+	if esVacia(a) {
+		a = vaciaJuntoA(b)
+	}
+	if esVacia(b) {
+		b = vaciaJuntoA(a)
+	}
 	if e, ok := a.(Error); ok {
 		return 0, e
 	}

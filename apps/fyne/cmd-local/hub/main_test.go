@@ -132,7 +132,11 @@ func TestInstaladasSonLasHermanasDelHub(t *testing.T) {
 		t.Fatalf("en Windows = %q", got)
 	}
 
-	mac := t.TempDir()
+	// Resuelto: en macOS el temporal cuelga de /var, que apunta a /private/var.
+	mac, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	hubMac := filepath.Join(mac, "Sytue Office.app", "Contents", "MacOS", "sytue-office-hub")
 	ejecutable(t, hubMac, 0o755)
 	ejecutable(t, filepath.Join(mac, "Sytue Diapos Office.app", "Contents", "MacOS", "sytue-office-diapos"), 0o755)
@@ -226,6 +230,17 @@ func TestLaPortadaAbreCadaCosaEnSuApp(t *testing.T) {
 	}
 	if abierto != zip {
 		t.Fatalf("el zip se ha abierto con %q", abierto)
+	}
+	// La búsqueda del escritorio ofrece la carta y no el zip, que no tiene app instalada.
+	// VISTO EN ROJO (24-12-2026) sin mirar si la app está.
+	hs := p.hallazgos("banco")
+	if len(hs) != 1 || hs[0].Titulo != "Carta al banco" || !strings.HasPrefix(hs[0].Detalle, "Docus") {
+		t.Fatalf("al escritorio le salen %+v", hs)
+	}
+	lanzado = ""
+	p.abrirHallazgo(hs[0].URL)
+	if lanzado != "docus sytueoffice-docs:/abrir?clase=documento&id="+doc.ID {
+		t.Fatalf("desde el escritorio se ha lanzado %q", lanzado)
 	}
 	p.Abrir(indice.Elemento{Producto: "notes", Clase: indice.Nota, ID: "n"})
 	if aviso != "Notepads no está instalada" {

@@ -278,9 +278,11 @@ func TestLaEstrellaDeLaFichaNoTieneFondo(t *testing.T) {
 	// `surface` en el botón falla. El claro, y la hoja de Marco, los mira la prueba de abajo.
 	tema.Elegir("oscuro")
 	t.Cleanup(func() { tema.Elegir("") })
-	b := nuevoBotonEstrella(false, "Destacar", nil)
-	img := pintarObjeto(t, b, fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
 	lienzo, superficie := tema.Color("bg", tema.Oscuro), tema.Color("surface", tema.Oscuro)
+	// La estrella va sobre el lienzo, como en la ficha: es una caja hueca y lo que se ve
+	// por dentro es lo de detrás.
+	b := nuevoBotonEstrella(false, "Destacar", nil)
+	img := pintarObjeto(t, container.NewStack(canvas.NewRectangle(lienzo), b), fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
 	var lado float32 = LadoEstrellaFicha
 	mitad := int(lado / 2)
 	got := px(img, 4, mitad)
@@ -309,6 +311,10 @@ func TestLaEstrellaDeLaFichaNoTieneFondo(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-06): con el relleno en `surface` o en `frame-bg` fallan los dos
 // casos, por dentro y en el borde.
+//
+// Desde el 2026-12-13 la estrella es una caja hueca (ConTrazo) y no una pintada del color
+// de la hoja, así que las dos pruebas la ponen sobre lo que tiene detrás en la ficha.
+// VISTO EN ROJO otra vez ese día, con el relleno en `surface` y en `frame-bg`.
 func TestLaEstrellaDejaVerLaHoja(t *testing.T) {
 	tema.ElegirForma("marco")
 	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
@@ -329,7 +335,7 @@ func TestLaEstrellaDejaVerLaHoja(t *testing.T) {
 			}
 		}
 		b := nuevoBotonEstrella(false, "Destacar", nil)
-		img := pintarObjeto(t, b, fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
+		img := pintarObjeto(t, container.NewStack(canvas.NewRectangle(hoja), b), fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
 		mitad := int(LadoEstrellaFicha / 2)
 		if got := px(img, 4, mitad); !mismoColor(got, hoja) {
 			t.Errorf("%s, cromo %q: dentro del borde se pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)

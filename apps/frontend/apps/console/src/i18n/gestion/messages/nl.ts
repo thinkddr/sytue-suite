@@ -118,6 +118,8 @@ export const nl: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'laatste beheerder van de organisatie',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms heeft het niet bevestigd; er is niets gewijzigd, probeer het opnieuw zodra Rooms terug is',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue heeft dit account geblokkeerd; alleen Sytue kan de blokkering opheffen',
   'gestion.lote.codigo.error': 'onverwachte fout; probeer het opnieuw',
   'gestion.lote.seleccionarVisibles': 'Alle zichtbare selecteren ({count})',
   'gestion.lote.recortado':

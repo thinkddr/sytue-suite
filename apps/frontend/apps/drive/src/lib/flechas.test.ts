@@ -26,6 +26,6 @@ test('la lista lleva la fila a la vista con scrollToIndex y la enfoca al pintars
 
 test('la cuadrícula (y la franja de carpetas) mueve el foco por las teselas', () => {
   expect(explorador).toMatch(
-    /moverFocoEnRejilla\(e, \[\s*\.\.\.e\.currentTarget\.querySelectorAll<HTMLElement>\(':scope > li > \[data-drive-item\]'\),\s*\]\)/,
+    /const teselas = \[\s*\.\.\.e\.currentTarget\.querySelectorAll<HTMLElement>\(':scope > li > \[data-drive-item\]'\),\s*\];[^]*?moverFocoEnRejilla\(e, teselas, true\)/,
   );
 });

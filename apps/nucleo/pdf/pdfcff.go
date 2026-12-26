@@ -287,7 +287,9 @@ func charsetCFF(b []byte, top map[int][]float64, n int) ([]int, error) {
 }
 
 // codificacionCFF es la codificación propia de una fuente simple (§12): código →
-// glifo. La 0 es la estándar de Adobe; la 1 (experta) no se usa en un PDF real.
+// glifo. La 0 es la estándar de Adobe y la 1, la experta, que llevan las
+// fuentes de versalitas y cifras antiguas (TimesNRExpertMT en issue8586.pdf de
+// pdf.js, donde «a» es la A versalita).
 func codificacionCFF(b []byte, top map[int][]float64, sids []int) map[byte]int {
 	gidDeSID := make(map[int]int, len(sids))
 	for g, s := range sids {
@@ -298,15 +300,19 @@ func codificacionCFF(b []byte, top map[int][]float64, sids []int) map[byte]int {
 	if v := top[16]; len(v) == 1 {
 		off = int(v[0])
 	}
-	if off == 0 {
-		for c, sid := range codificacionEstandarCFF {
+	if off == 0 || off == 1 {
+		predefinida := codificacionEstandarCFF
+		if off == 1 {
+			predefinida = codificacionExpertaCFF
+		}
+		for c, sid := range predefinida {
 			if g, ok := gidDeSID[sid]; ok {
 				out[c] = g
 			}
 		}
 		return out
 	}
-	if off == 1 || off >= len(b) {
+	if off >= len(b) {
 		return out
 	}
 	formato, p := b[off], off+1
@@ -385,12 +391,7 @@ func (f *fuentePDF) envolverCFF(cff []byte) ([]byte, bool) {
 	}
 	otf = f.completarMetadatosTTF(otf)
 	if info.cid || f.dosBytes {
-		parcheada, invComp, ok := f.reescribirCmapCompuesta(otf, info.numGlifos)
-		if !ok {
-			return nil, false
-		}
-		f.inversoCompuesto = invComp
-		return parcheada, true
+		return f.reescribirCmapCompuesta(otf, info.numGlifos)
 	}
 	if len(inverso) == 0 {
 		inverso[0xE000] = 0
@@ -402,7 +403,7 @@ func (f *fuentePDF) envolverCFF(cff []byte) ([]byte, bool) {
 // es una Type 1 o CFF no CID-keyed (como en issue11740_reduced.pdf).
 func (f *fuentePDF) cmapType0SobreSimpleCFF(info *infoCFF, anchos []float64) {
 	if len(f.cidAGid) == 0 {
-		f.cidAGid = tablaCidSobreSimpleCFF(info)
+		f.cidAGid = tablaCidSobreSimpleCFF(info, f.cidEsGlifo)
 	}
 	if len(f.gidARuna) == 0 {
 		f.gidARuna = runasDeNombresCFF(info)
@@ -414,12 +415,14 @@ func (f *fuentePDF) cmapType0SobreSimpleCFF(info *infoCFF, anchos []float64) {
 	}
 }
 
-func tablaCidSobreSimpleCFF(info *infoCFF) []byte {
+// tablaCidSobreSimpleCFF da el glifo de cada CID: el mismo índice si
+// cidEsGlifo y, si no, el de su codificación cuando la tiene.
+func tablaCidSobreSimpleCFF(info *infoCFF, cidEsGlifo bool) []byte {
 	mayor := max(info.numGlifos-1, 255)
 	tabla := make([]byte, 2*(mayor+1))
 	for cid := 0; cid <= mayor; cid++ {
 		gid := 0
-		if cid < 256 {
+		if cid < 256 && !cidEsGlifo {
 			if gp, ok := info.propia[byte(cid)]; ok && gp < info.numGlifos {
 				gid = gp
 			}
@@ -498,8 +501,6 @@ func (f *fuentePDF) cmapSimpleCFF(info *infoCFF, inverso map[uint16]uint16, anch
 		}
 		anchos[g] = gl.ancho
 	}
-	f.simpleInverso = inverso
-	f.cmapVisual = f.simbolica
 }
 
 func indicesNombresCFF(info *infoCFF) (map[string]int, map[rune]int) {
@@ -524,18 +525,18 @@ func indicesNombresCFF(info *infoCFF) (map[string]int, map[rune]int) {
 	return gidDeNombre, gidDeRuna
 }
 
+// buscarGlifoSimpleCFF: un nombre de /Differences que la fuente tiene manda
+// siempre, también en una simbólica: modifica la codificación propia de la
+// Type 1, no al revés (bug1157493.pdf pintaba «aaNET:aa» por «net:»). Después,
+// la letra del código y la codificación propia, en el orden que pide /Flags.
 func (f *fuentePDF) buscarGlifoSimpleCFF(c byte, r rune, info *infoCFF, porNom map[string]int, porRuna map[rune]int) (int, bool) {
-	porNombre := func() (int, bool) {
-		if nom := f.nombresSimple[c]; nom != "" {
-			if g, ok := porNom[nom]; ok {
-				return g, true
-			}
+	if nom := f.nombresSimple[c]; nom != "" {
+		if g, ok := porNom[nom]; ok {
+			return g, true
 		}
-		g, ok := porRuna[r]
-		return g, ok
 	}
 	if !f.simbolica {
-		if g, ok := porNombre(); ok {
+		if g, ok := porRuna[r]; ok {
 			return g, true
 		}
 	}
@@ -543,7 +544,16 @@ func (f *fuentePDF) buscarGlifoSimpleCFF(c byte, r rune, info *infoCFF, porNom m
 		return gp, true
 	}
 	if f.simbolica {
-		return porNombre()
+		// Un código que la codificación no define no pinta nada en una
+		// simbólica, aunque /ToUnicode o la WinAnsi de respaldo digan qué letra
+		// es (issue6721_reduced.pdf: 0xE0 en una Type 1 con la StandardEncoding,
+		// que no lo define; PDFium y Poppler dejan el hueco, también con un «à»
+		// en /ToUnicode). Con /WinAnsiEncoding sí lo pintan.
+		if _, ok := f.simple[c]; !ok && f.codificacionCompleta {
+			return 0, false
+		}
+		g, ok := porRuna[r]
+		return g, ok
 	}
 	return 0, false
 }
@@ -686,6 +696,34 @@ var codificacionEstandarCFF = map[byte]int{
 	0xC5: 128, 0xC6: 129, 0xC7: 130, 0xC8: 131, 0xCA: 132, 0xCB: 133, 0xCD: 134, 0xCE: 135, 0xCF: 136,
 	0xD0: 137, 0xE1: 138, 0xE3: 139, 0xE8: 140, 0xE9: 141, 0xEA: 142, 0xEB: 143, 0xF1: 144, 0xF5: 145,
 	0xF8: 146, 0xF9: 147, 0xFA: 148, 0xFB: 149,
+}
+
+// codificacionExpertaCFF es la codificación predefinida 1 de un CFF, la
+// experta (apéndice B de la nota técnica 5176): código → SID. Los SID 229 a
+// 378 son los nombres expertos de cadenasEstandarCFF, de exclamsmall a
+// Ydieresissmall.
+var codificacionExpertaCFF = map[byte]int{
+	0x20: 1, 0x21: 229, 0x22: 230, 0x24: 231, 0x25: 232, 0x26: 233, 0x27: 234, 0x28: 235, 0x29: 236,
+	0x2A: 237, 0x2B: 238, 0x2C: 13, 0x2D: 14, 0x2E: 15, 0x2F: 99, 0x30: 239, 0x31: 240, 0x32: 241,
+	0x33: 242, 0x34: 243, 0x35: 244, 0x36: 245, 0x37: 246, 0x38: 247, 0x39: 248, 0x3A: 27, 0x3B: 28,
+	0x3C: 249, 0x3D: 250, 0x3E: 251, 0x3F: 252, 0x41: 253, 0x42: 254, 0x43: 255, 0x44: 256,
+	0x45: 257, 0x49: 258, 0x4C: 259, 0x4D: 260, 0x4E: 261, 0x4F: 262, 0x52: 263, 0x53: 264,
+	0x54: 265, 0x56: 266, 0x57: 109, 0x58: 110, 0x59: 267, 0x5A: 268, 0x5B: 269, 0x5D: 270,
+	0x5E: 271, 0x5F: 272, 0x60: 273, 0x61: 274, 0x62: 275, 0x63: 276, 0x64: 277, 0x65: 278,
+	0x66: 279, 0x67: 280, 0x68: 281, 0x69: 282, 0x6A: 283, 0x6B: 284, 0x6C: 285, 0x6D: 286,
+	0x6E: 287, 0x6F: 288, 0x70: 289, 0x71: 290, 0x72: 291, 0x73: 292, 0x74: 293, 0x75: 294,
+	0x76: 295, 0x77: 296, 0x78: 297, 0x79: 298, 0x7A: 299, 0x7B: 300, 0x7C: 301, 0x7D: 302,
+	0x7E: 303, 0xA1: 304, 0xA2: 305, 0xA3: 306, 0xA6: 307, 0xA7: 308, 0xA8: 309, 0xA9: 310,
+	0xAA: 311, 0xAC: 312, 0xAF: 313, 0xB2: 314, 0xB3: 315, 0xB6: 316, 0xB7: 317, 0xB8: 318,
+	0xBC: 158, 0xBD: 155, 0xBE: 163, 0xBF: 319, 0xC0: 320, 0xC1: 321, 0xC2: 322, 0xC3: 323,
+	0xC4: 324, 0xC5: 325, 0xC8: 326, 0xC9: 150, 0xCA: 164, 0xCB: 169, 0xCC: 327, 0xCD: 328,
+	0xCE: 329, 0xCF: 330, 0xD0: 331, 0xD1: 332, 0xD2: 333, 0xD3: 334, 0xD4: 335, 0xD5: 336,
+	0xD6: 337, 0xD7: 338, 0xD8: 339, 0xD9: 340, 0xDA: 341, 0xDB: 342, 0xDC: 343, 0xDD: 344,
+	0xDE: 345, 0xDF: 346, 0xE0: 347, 0xE1: 348, 0xE2: 349, 0xE3: 350, 0xE4: 351, 0xE5: 352,
+	0xE6: 353, 0xE7: 354, 0xE8: 355, 0xE9: 356, 0xEA: 357, 0xEB: 358, 0xEC: 359, 0xED: 360,
+	0xEE: 361, 0xEF: 362, 0xF0: 363, 0xF1: 364, 0xF2: 365, 0xF3: 366, 0xF4: 367, 0xF5: 368,
+	0xF6: 369, 0xF7: 370, 0xF8: 371, 0xF9: 372, 0xFA: 373, 0xFB: 374, 0xFC: 375, 0xFD: 376,
+	0xFE: 377, 0xFF: 378,
 }
 
 // nombresAcentuados completa runaDeNombreGlifo con las letras acentuadas y los

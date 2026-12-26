@@ -48,6 +48,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -73,7 +74,8 @@ func main() {
 		w.SetTitle("Sytue Contacts")
 	}
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 
 	// La primera vez con la libreta del almacén de antes, se pasa a la base (§5.6, plan B)
 	// enseñando cómo va, como Photos: con 20.000 contactos son unos segundos

@@ -461,12 +461,8 @@ func (o *Obligaciones) Objeto(v tema.Variante) fyne.CanvasObject {
 		p.add(ob, alto, ObligGap)
 	}
 	if o.Fallo != "" {
-		bnd := &banda{
-			caja:     ui.NuevaCaja(tema.Color("danger-bg", v), sinColor, tema.RadioMD),
-			texto:    ui.Texto(o.Fallo, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)),
-			completo: o.Fallo,
-		}
-		p.add(container.New(bnd, append(bnd.caja.Objetos(), bnd.texto)...), AltoBandaAviso, ObligGap)
+		ob, alto := bandaRoja(v, o.Fallo, ancho)
+		p.add(ob, alto, ObligGap)
 	}
 	proximos, vencidos := o.Meses()
 	switch {
@@ -563,9 +559,12 @@ func (o *Obligaciones) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObje
 func (o *Obligaciones) pasoAnio(v tema.Variante) (fyne.CanvasObject, fyne.Size) {
 	a := o.Anio
 	menos := NuevoPulsador("", tema.TextoSM, ui.Normal, func() { o.irAnio(a - 1) })
-	menos.Nombre, menos.Icono, menos.PX, menos.PY = strconv.Itoa(a-1), iconos.ChevronIzquierda, AnioPX, AnioPY
+	// Con el dedo, 44×44 cada flecha: el icono se queda en el medio.
+	px := (ui.SueloTactil(menos.LadoIcono+2*AnioPX) - menos.LadoIcono) / 2
+	py := (ui.SueloTactil(menos.LadoIcono+2*AnioPY+2*tema.Borde) - 2*tema.Borde - menos.LadoIcono) / 2
+	menos.Nombre, menos.Icono, menos.PX, menos.PY = strconv.Itoa(a-1), iconos.ChevronIzquierda, px, py
 	mas := NuevoPulsador("", tema.TextoSM, ui.Normal, func() { o.irAnio(a + 1) })
-	mas.Nombre, mas.Icono, mas.PX, mas.PY = strconv.Itoa(a+1), iconos.ChevronDerecha, AnioPX, AnioPY
+	mas.Nombre, mas.Icono, mas.PX, mas.PY = strconv.Itoa(a+1), iconos.ChevronDerecha, px, py
 	texto, wt := textoTabular(strconv.Itoa(a), tema.TextoSM, ui.Medio, tema.Color("text", v))
 	mm := menos.MinSize()
 	at := wt + 2*AnioTextoPX
@@ -654,7 +653,7 @@ func listaEnCaja(v tema.Variante, filas []bloque, radio float32) (fyne.CanvasObj
 		}
 	}
 	lista := container.New(col, hijos...)
-	return container.New(&enCaja{caja: caja, hijo: lista}, append(caja.Objetos(), lista)...), col.alto() + 2*tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), col.alto() + 2*tema.Borde
 }
 
 // vencidas es el `details` del final: «N ya vencidas» y, desplegado, sus meses.
@@ -764,7 +763,7 @@ func (o *Obligaciones) derecha(v tema.Variante, ob api.ERPObligacion, interior f
 			o.AlPortal(url)
 		}
 	})
-	portal.Icono, portal.PX, portal.PY, portal.Radio = iconos.FlechaArribaDerecha, PortalPX, (AltoPortal-tema.TextoXS.Linea)/2, tema.Forma("radius-control")
+	portal.Icono, portal.PX, portal.PY, portal.Radio = iconos.FlechaArribaDerecha, PortalPX, (ui.SueloTactil(AltoPortal)-tema.TextoXS.Linea)/2, tema.Forma("radius-control")
 	portal.LadoIcono = 12
 	mandos = append(mandos, piezaDe(portal, portal.MinSize()))
 	var an4, al4 float32
@@ -967,9 +966,11 @@ func (o *Obligaciones) plegable(clave, texto string, ancho float32, alAbrir func
 		o.cambio()
 	})
 	s.Marca, s.Radio = marcaDe(abierto), tema.RadioSM
+	// Van uno debajo de otro a 4 px: con el dedo crece la fila entera, no solo su diana.
+	alto := ui.SueloTactil(tema.TextoXS.Linea)
 	l := &lienzo{}
-	l.poner(s, 0, 0, ancho, tema.TextoXS.Linea)
-	return l.objeto(tema.TextoXS.Linea)
+	l.poner(s, 0, 0, ancho, alto)
+	return l.objeto(alto)
 }
 
 func marcaDe(abierto bool) Marca {

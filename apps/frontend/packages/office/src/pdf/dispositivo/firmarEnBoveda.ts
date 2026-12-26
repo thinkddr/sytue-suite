@@ -26,7 +26,7 @@ import {
   privateDriveFolderEntries,
 } from '@sytue/offline/vault/drive';
 import { ErrorPkcs12, type Identidad } from './pkcs12';
-import { DocumentoPdf, ErrorPdf, type MotivoPdf } from './pdfObjetos';
+import { DocumentoPdf, ErrorPdf, type MotivoPdf, type PaginaPdf } from './pdfObjetos';
 import { firmarPdfConDetalle, type FirmaVisible, type OpcionesFirmaLocal } from './pades';
 import {
   ALTO_LIENZO,
@@ -35,6 +35,7 @@ import {
   trazosAPagina,
   type PosicionFirma,
 } from '../firmaPosicion';
+import { paginasPedidas } from '../visor';
 import { ErrorSello } from './sello';
 
 /** El tope de un PDF que se firma en memoria: el mismo del motor (`domain.MaxPDFBytes`). */
@@ -92,9 +93,9 @@ export async function pdfsDeBoveda(
 }
 
 /** «acta.pdf» → «acta (firmado).pdf». La palabra viene traducida. */
-export function nombreFirmado(nombre: string, sufijo: string): string {
+export function nombreFirmado(nombre: string, sufijo: string, extension = 'pdf'): string {
   const base = nombre.replace(/\.pdf$/i, '');
-  return `${base} (${sufijo}).pdf`;
+  return `${base} (${sufijo}).${extension}`;
 }
 
 /**
@@ -103,26 +104,47 @@ export function nombreFirmado(nombre: string, sufijo: string): string {
  */
 export interface EleccionVisible {
   pagina: number;
+  /** En varias («1-3,7», «:pares»; vacío, todas): firma en la primera y repite el dibujo. */
+  paginas?: string | undefined;
   posicion: PosicionFirma;
   trazos?: [number, number][][] | undefined;
 }
 
 /**
  * Pasa la elección a coordenadas del PDF con el tamaño REAL de la página (el mismo
- * cálculo que el estudio, `rectFirma` y `trazosAPagina`). `ErrorPdf('pagina')` si la
- * página no existe.
+ * cálculo que el estudio, `rectFirma` y `trazosAPagina`), en el orden del documento.
+ * `ErrorPdf('pagina')` si alguna página no existe, y `ErrorPdf('ninguna')` si ninguna es así.
  */
-export async function colocarFirma(pdf: Uint8Array, e: EleccionVisible): Promise<FirmaVisible> {
+export async function colocarFirma(pdf: Uint8Array, e: EleccionVisible): Promise<FirmaVisible[]> {
   const paginas = await (await DocumentoPdf.abrir(pdf)).paginas();
-  const p = paginas[e.pagina - 1];
-  if (!p || !Number.isInteger(e.pagina)) throw new ErrorPdf('pagina', `página ${e.pagina}`);
-  const rect = rectFirma(e.posicion, p.caja);
+  const pedidas =
+    e.paginas === undefined
+      ? [e.pagina]
+      : paginasPedidas(e.paginas, paginas.length, paginas.map(comoSeVe));
+  if (!pedidas) throw new ErrorPdf('pagina', `páginas ${e.paginas}`);
+  if (pedidas.length === 0) throw new ErrorPdf('ninguna', `páginas ${e.paginas}`);
   const trazos = (e.trazos ?? []).filter((t) => t.length > 1);
-  return {
-    pagina: e.pagina,
-    rect,
-    trazos: trazos.length ? trazosAPagina(trazos, ANCHO_LIENZO, ALTO_LIENZO, rect) : undefined,
-  };
+  return [...new Set(pedidas)]
+    .sort((a, b) => a - b)
+    .map((pagina) => {
+      const p = paginas[pagina - 1];
+      if (!p) throw new ErrorPdf('pagina', `página ${pagina}`);
+      const rect = rectFirma(e.posicion, p.caja, p.rotacion);
+      return {
+        pagina,
+        rect,
+        trazos: trazos.length ? trazosAPagina(trazos, ANCHO_LIENZO, ALTO_LIENZO, rect) : undefined,
+      };
+    });
+}
+
+/** El ancho y el alto de una página como se ve, que es por lo que está apaisada o no. */
+function comoSeVe({ caja: [x0, y0, x1, y1], rotacion }: PaginaPdf): {
+  ancho: number;
+  alto: number;
+} {
+  const [ancho, alto] = [x1 - x0, y1 - y0];
+  return rotacion % 180 === 0 ? { ancho, alto } : { ancho: alto, alto: ancho };
 }
 
 export interface FirmadoEnBoveda {
@@ -167,7 +189,9 @@ export async function firmarEnBoveda(options: {
   let sello: Date | null;
   let selloFallido: boolean;
   try {
-    const visible = options.visible ? await colocarFirma(original, options.visible) : undefined;
+    const [visible, ...copias] = options.visible
+      ? await colocarFirma(original, options.visible)
+      : [];
     ({
       datos: firmado,
       sello,
@@ -175,6 +199,7 @@ export async function firmarEnBoveda(options: {
     } = await firmarPdfConDetalle(original, options.identidad, {
       ...options.opciones,
       visible,
+      copias,
       signal,
     }));
   } finally {
@@ -233,6 +258,34 @@ export function trozosDeRuta(ruta: string): string[] | null {
   return trozos;
 }
 
+/** El identificador de una carpeta de la bóveda, bajando desde la raíz; `null` si no está. */
+async function carpetaDeBoveda(
+  repositorio: Pick<PrivateDriveRepository, 'children' | 'root'>,
+  trozos: readonly string[],
+  signal?: AbortSignal,
+): Promise<string | null> {
+  let carpeta = texto(await repositorio.root(signal), 'id');
+  for (const nombre of trozos) {
+    const { folders } = await privateDriveFolderEntries(repositorio, carpeta, signal);
+    const siguiente = folders.find((f) => texto(f, 'name') === nombre);
+    if (!siguiente) return null;
+    carpeta = texto(siguiente, 'id');
+  }
+  return carpeta;
+}
+
+/** Los PDF de una carpeta de la bóveda, sin bajarlos; `null` si no está. */
+export async function pdfsDeCarpeta(
+  repositorio: Pick<PrivateDriveRepository, 'children' | 'root'>,
+  ruta: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>[] | null> {
+  const trozos = ruta === '/' ? [] : trozosDeRuta(ruta);
+  const carpeta = trozos && (await carpetaDeBoveda(repositorio, trozos, signal));
+  if (carpeta === null) return null;
+  return (await privateDriveFolderEntries(repositorio, carpeta, signal)).files.filter(esPdf);
+}
+
 /**
  * Busca por su RUTA (la de `/pdf?path=`) un PDF del Drive de la bóveda, bajando
  * carpeta a carpeta desde la raíz, y lo descifra en memoria. `null` si no está (o no
@@ -246,13 +299,8 @@ export async function abrirPdfDeBoveda(
 ): Promise<PdfAbierto | null> {
   const trozos = trozosDeRuta(ruta);
   if (!trozos) return null;
-  let carpeta = texto(await repositorio.root(signal), 'id');
-  for (const nombre of trozos.slice(0, -1)) {
-    const { folders } = await privateDriveFolderEntries(repositorio, carpeta, signal);
-    const siguiente = folders.find((f) => texto(f, 'name') === nombre);
-    if (!siguiente) return null;
-    carpeta = texto(siguiente, 'id');
-  }
+  const carpeta = await carpetaDeBoveda(repositorio, trozos.slice(0, -1), signal);
+  if (carpeta === null) return null;
   const { files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
   const fila = files.find((f) => texto(f, 'name') === trozos[trozos.length - 1]);
   if (!fila || !esPdf(fila)) return null;

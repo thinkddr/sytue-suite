@@ -24,3 +24,10 @@ test('un lote que Rooms no confirmó dice por qué y no «error inesperado»', (
   expect(motivo).not.toBe(tg('gestion.lote.codigo.error'));
   expect(motivo).toContain('Rooms');
 });
+
+// VISTO EN ROJO (2026-12-22): sin la entrada en MOTIVO, «error inesperado; vuelve a
+// intentarlo», y esa cuenta solo la puede desbloquear la plataforma.
+test('reactivar en lote a quien bloqueó la plataforma dice por qué no', () => {
+  const tg = useTGestion('es');
+  expect(motivoDeLote('platform_blocked', tg)).toBe(tg('gestion.lote.codigo.platform_blocked'));
+});

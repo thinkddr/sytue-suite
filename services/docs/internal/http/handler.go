@@ -613,6 +613,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, domain.ErrInvalidFormat), errors.Is(err, domain.ErrInvalidOp),
 		errors.Is(err, domain.ErrTitleRequired):
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(userMessage(err)))
+	case errors.Is(err, domain.ErrDemasiadoGrande):
+		// Una hoja con dos celdas en puntas opuestas no se puede pintar entera (export).
+		httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "export_too_large",
+			"This spreadsheet is too spread out to export to this format."))
 	case errors.Is(err, domain.ErrConflict):
 		httpx.Fail(w, r, httpx.NewError(http.StatusConflict, "already_restored",
 			"You already have another document open from the same file."))

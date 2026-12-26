@@ -16,6 +16,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"image"
+	"image/draw"
 	"image/png"
 	"io"
 	"math/big"
@@ -27,6 +28,7 @@ import (
 	"time"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdf/pdftest"
 )
 
 // Las rutas de `localMotor` de P-03 (capas de `/pdf/pages`, `/pdf/sign/prepare` y
@@ -82,6 +84,9 @@ func TestLocalMotorWritesPageLayersOnDevice(t *testing.T) {
 		if r.Cabecera.Get("Content-Type") != "application/pdf" {
 			t.Fatal(c.campos["op"], "no devolvió un PDF")
 		}
+		if sigue := r.Cabecera.Get("X-Sytue-Siguiente"); (sigue == "9") != (c.campos["op"] == "bates") {
+			t.Fatalf("%s: sigue en %q", c.campos["op"], sigue)
+		}
 		texto := textoDe(t, r.Datos)
 		for _, q := range c.quiere {
 			if !strings.Contains(texto, q) {
@@ -106,8 +111,145 @@ func TestLocalMotorWritesPageLayersOnDevice(t *testing.T) {
 		t.Fatal("una capa va sobre un solo documento", err)
 	}
 	// Las operaciones de página de siempre siguen yendo por su camino.
+	// Insertar mete el otro documento donde se dice, y no detrás como combinar.
+	ins, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "insertar", "tras": "1", "blancas": "1"}, nil, doc, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leido, err := localpdf.LeerPDF(ins.Datos); err != nil || leido.NumPaginas() != 5 {
+		t.Fatal("insertar una hoja y un documento de dos páginas en uno de dos", err)
+	}
+	if _, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "insertar", "tras": "9", "blancas": "1"}, nil, doc); !errorCon(err, "bad_request") {
+		t.Fatal("insertar detrás de una página que no existe", err)
+	}
+	// Reemplazar pone la segunda del otro en el sitio de la primera, y si no casan lo dice.
+	une, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "combinar", "marcadores": `["","Anexo"]`}, nil, doc, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := localpdf.LeerPDF(une.Datos); err != nil || len(d.IndiceDelDocumento()) != 1 || d.IndiceDelDocumento()[0].Titulo != "Anexo" {
+		t.Errorf("al combinar no pone el marcador pedido: %v", err)
+	}
+	re, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "reemplazar", "paginas": "1", "de": "2"}, nil, doc, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(textoDe(t, re.Datos), "Segunda"); n != 2 {
+		t.Fatal("la segunda página tenía que estar dos veces, y está", n)
+	}
+	if _, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "reemplazar", "paginas": "1", "conservar": "1"}, nil, doc, doc); !errorCon(err, "pdf_pages_mismatch") {
+		t.Fatal("una página por dos, conservando lo puesto", err)
+	}
+	// Las que recomponen llevan sus campos, y las capas y recortar, sus páginas.
+	for _, c := range []struct {
+		ruta   string
+		campos map[string]string
+		docs   []PDFFichero
+		dicen  []string
+	}{
+		{"/pdf/pages", map[string]string{"op": "intercalar", "invertir": "1"}, []PDFFichero{doc, doc}, []string{"Primera", "Segunda", "Segunda", "Primera"}},
+		{"/pdf/pages", map[string]string{"op": "partir", "paginas": "1"}, []PDFFichero{doc}, []string{"Primera", "Primera", "Segunda"}},
+		{"/pdf/pages", map[string]string{"op": "varias", "porhoja": "2"}, []PDFFichero{doc}, []string{"Primera hoja Segunda"}},
+		{"/pdf/pages", map[string]string{"op": "extraer", "paginas": "2,1,2", "grados": "90,0,180"}, []PDFFichero{doc}, []string{"Segunda", "Primera", "Segunda"}},
+		{"/pdf/pages", map[string]string{"op": "numerar", "texto": "Folio", "paginas": "2", "desde": "5"}, []PDFFichero{doc}, []string{"Primera hoja", "Folio 5"}},
+		{"/pdf/tools", map[string]string{"op": "recortar", "margenes": "9,9,9,9", "paginas": "2"}, []PDFFichero{doc}, []string{"Primera", "Segunda"}},
+		{"/pdf/tools", map[string]string{"op": "recortar", "margenes": "auto"}, []PDFFichero{doc}, []string{"Primera", "Segunda"}},
+	} {
+		r, err := pdf.Motor(t.Context(), c.ruta, c.campos, nil, c.docs...)
+		if err != nil {
+			t.Fatal(c.campos, err)
+		}
+		d, err := localpdf.LeerPDF(r.Datos)
+		if err != nil || d.NumPaginas() != len(c.dicen) {
+			t.Fatal(c.campos, "deja", d.NumPaginas(), "páginas", err)
+		}
+		for i, dice := range c.dicen {
+			if txt, _ := d.TextoPlano(i); !strings.Contains(strings.Join(strings.Fields(txt), " "), dice) {
+				t.Errorf("%v, página %d: %q; quería %q", c.campos, i+1, txt, dice)
+			}
+		}
+	}
 	if r, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "extraer", "paginas": "2"}, nil, doc); err != nil || !strings.Contains(textoDe(t, r.Datos), "Segunda") {
 		t.Fatal("extraer dejó de funcionar", err)
+	}
+}
+
+// Las capas que ya lleva el documento se leen, se cambian y se quitan sin servicio.
+func TestMotorLocalDeLasCapasPuestas(t *testing.T) {
+	pdf := motorLocal(t)
+	motor := func(ruta string, campos map[string]string, doc PDFFichero) []byte {
+		t.Helper()
+		r, err := pdf.Motor(t.Context(), ruta, campos, nil, doc)
+		if err != nil {
+			t.Fatal(campos, err)
+		}
+		return r.Datos
+	}
+	puesta := func(doc PDFFichero) string {
+		t.Helper()
+		var r struct {
+			Capas []localpdf.CapaPuesta `json:"capas"`
+		}
+		if err := json.Unmarshal(motor("/pdf/edit", map[string]string{"op": "capas-puestas"}, doc), &r); err != nil || len(r.Capas) != 1 {
+			t.Fatal("tenía que haber una capa", r.Capas, err)
+		}
+		return r.Capas[0].ID
+	}
+	doc := PDFFichero{Nombre: "a.pdf", Datos: dosPaginas("Primera hoja", "Segunda hoja")}
+	doc.Datos = motor("/pdf/pages", map[string]string{"op": "marca-agua", "texto": "BORRADOR"}, doc)
+	doc.Datos = motor("/pdf/pages", map[string]string{"op": "pie", "texto": "Definitivo", "sustituye": puesta(doc)}, doc)
+	if txt := textoDe(t, doc.Datos); strings.Contains(txt, "BORRADOR") || !strings.Contains(txt, "Definitivo") {
+		t.Fatal("cambiada:", txt)
+	}
+	doc.Datos = motor("/pdf/pages", map[string]string{"op": "quitar-capas", "capas": puesta(doc)}, doc)
+	if txt := textoDe(t, doc.Datos); strings.Contains(txt, "Definitivo") {
+		t.Fatal("quitada:", txt)
+	}
+}
+
+// Una marca de agua con una imagen: el fichero va en su parte, y al cambiarla no hace falta.
+func TestMotorLocalDeUnaCapaConUnFichero(t *testing.T) {
+	pdf := motorLocal(t)
+	var foto bytes.Buffer
+	if err := png.Encode(&foto, image.NewGray(image.Rect(0, 0, 20, 10))); err != nil {
+		t.Fatal(err)
+	}
+	doc := PDFFichero{Nombre: "a.pdf", Datos: dosPaginas("uno", "dos")}
+	campos := map[string]string{"op": "marca-agua", "nombre": "logo.png", "opacidad": "70"}
+	partes := []PDFParte{{Campo: localpdf.LayerFile, Nombre: "logo.png", Datos: foto.Bytes()}}
+	for _, opacidad := range []string{"70", "20"} {
+		r, err := pdf.Motor(t.Context(), "/pdf/pages", campos, partes, doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := localpdf.LeerPDF(r.Datos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		puestas := d.CapasPuestas()
+		if len(puestas) != 1 || puestas[0].Texto != "logo.png" || puestas[0].Campos["opacidad"] != opacidad {
+			t.Fatalf("%+v", puestas)
+		}
+		doc.Datos, partes = r.Datos, nil
+		campos["sustituye"], campos["opacidad"] = puestas[0].ID, "20"
+	}
+	delete(campos, "sustituye")
+	for _, c := range []struct {
+		partes []PDFParte
+		codigo string
+	}{
+		{[]PDFParte{{Campo: localpdf.LayerFile, Datos: []byte("hola")}}, "pdf_layer_file_unreadable"},
+		{[]PDFParte{{Campo: "otro", Datos: foto.Bytes()}}, "bad_request"},
+		{[]PDFParte{{Campo: localpdf.LayerFile, Datos: foto.Bytes()}, {Campo: "otro"}}, "bad_request"},
+	} {
+		if _, err := pdf.Motor(t.Context(), "/pdf/pages", campos, c.partes, doc); !errorCon(err, c.codigo) {
+			t.Errorf("%s: %v", c.codigo, err)
+		}
+	}
+	// Las demás operaciones de páginas no llevan ficheros sueltos.
+	partes = []PDFParte{{Campo: localpdf.LayerFile, Datos: foto.Bytes()}}
+	if _, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "rotar", "grados": "90"}, partes, doc); !errors.Is(err, ErrPrivatePDFOperation) {
+		t.Error("girar con un fichero:", err)
 	}
 }
 
@@ -142,6 +284,34 @@ func firmarComoElSistema(t *testing.T, clave *ecdsa.PrivateKey, prep PDFFirmaPre
 		t.Fatal(err)
 	}
 	return firma
+}
+
+// Firmar encima de una certificación /P 1 la rompe: con el certificado del sistema
+// también se pregunta antes (409), y con el sí de la persona se anexa.
+func TestLocalMotorAsksBeforeSigningOverACertification(t *testing.T) {
+	pdf := motorLocal(t)
+	cert, clave := identidadDePrueba(t)
+	doc := PDFFichero{Nombre: "contrato.pdf", Datos: dosPaginas("Contrato", "Firmas")}
+	prep, err := pdf.PrepararFirma(t.Context(), doc, "", PDFFirmaOpciones{Bloquear: true}, [][]byte{cert.Raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificado, _, err := pdf.CompletarFirma(t.Context(), prep, firmarComoElSistema(t, clave, prep), PDFFirmaDER, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Datos = certificado
+	if _, err := pdf.PrepararFirma(t.Context(), doc, "", PDFFirmaOpciones{}, [][]byte{cert.Raw}); !errorCon(err, "pdf_invalidates_signatures") {
+		t.Fatal("firmar sobre /P 1 sin permiso", err)
+	}
+	prep, err = pdf.PrepararFirma(t.Context(), doc, "", PDFFirmaOpciones{InvalidarFirmas: true}, [][]byte{cert.Raw})
+	if err != nil {
+		t.Fatal("con permiso se prepara", err)
+	}
+	firmado, _, err := pdf.CompletarFirma(t.Context(), prep, firmarComoElSistema(t, clave, prep), PDFFirmaDER, false)
+	if err != nil || !bytes.HasPrefix(firmado, certificado) {
+		t.Fatal("con permiso se anexa", err)
+	}
 }
 
 func TestLocalMotorSignsWithASystemCertificateInTwoSteps(t *testing.T) {
@@ -197,6 +367,36 @@ func TestLocalMotorSignsWithASystemCertificateInTwoSteps(t *testing.T) {
 	pdf.ConLocal(PDFLocal{Anclas: x509.NewCertPool})
 	if r, err = pdf.Motor(t.Context(), "/pdf/verify", nil, nil, PDFFichero{Nombre: "f.pdf", Datos: firmado}); err != nil || !strings.Contains(string(r.Datos), `"anclas":false`) {
 		t.Fatal("una carpeta sin certificados no es tener anclas", string(r.Datos), err)
+	}
+}
+
+// Las páginas elegidas llegan al motor por los tres caminos: una que no existe se dice.
+func TestLasPaginasDeLaFirmaLleganAlMotor(t *testing.T) {
+	pdf := motorLocal(t)
+	cert, clave := identidadDePrueba(t)
+	der, err := x509.MarshalPKCS8PrivateKey(clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := PDFFichero{Nombre: "contrato.pdf", Datos: dosPaginas("Contrato", "Firmas")}
+	identidad := []PDFParte{
+		{Campo: "certificado", Datos: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})},
+		{Campo: "clave_priv", Datos: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})},
+	}
+	for paginas, codigo := range map[string]string{"9": "pdf_page_missing", "2": ""} {
+		_, dibujada := pdf.Motor(t.Context(), "/pdf/sign", map[string]string{
+			"firma": `{"rect":[50,50,250,110],"trazos":[[[60,60],[90,90]]],"todas_las_paginas":true,"paginas":"` + paginas + `"}`,
+		}, nil, doc)
+		_, fichero := pdf.Motor(t.Context(), "/pdf/sign", map[string]string{
+			"op": "certificado", "firma": `{"Rect":[50,50,250,110],"TodasLasPaginas":true,"Paginas":"` + paginas + `"}`,
+		}, identidad, doc)
+		_, sistema := pdf.PrepararFirma(t.Context(), doc, "",
+			PDFFirmaOpciones{Rect: [4]float64{50, 50, 250, 110}, TodasLasPaginas: true, Paginas: paginas}, [][]byte{cert.Raw})
+		for que, err := range map[string]error{"dibujada": dibujada, "fichero": fichero, "sistema": sistema} {
+			if codigo == "" && err != nil || codigo != "" && !errorCon(err, codigo) {
+				t.Errorf("%s, en la página %s: %v", que, paginas, err)
+			}
+		}
 	}
 }
 
@@ -388,6 +588,83 @@ func TestLocalSignTimestampIsOptionalAndOnlyWhereConfigured(t *testing.T) {
 	}
 }
 
+// formularioQueExigeSello: una página con un campo de firma vacío cuyo /SV pide
+// sello de tiempo.
+func formularioQueExigeSello(t *testing.T) []byte {
+	t.Helper()
+	return pdftest.Minimo(t, `<< /Size 5 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Annots [4 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sellado) /Rect [40 40 200 100] /F 4 /P 3 0 R ` +
+			`/SV << /Type /SV /Ff 0 /TimeStamp << /URL (http://127.0.0.1:1/tsa) /Ff 1 >> >> >>`,
+	})
+}
+
+// Un campo que exige sello (/SV /TimeStamp) no se firma sin él: sin autoridad elegida se
+// dice al preparar —antes del PIN—, y «seguir sin sello» tras una caída no se acepta.
+func TestLocalSignIntoAFieldThatRequiresATimestamp(t *testing.T) {
+	var peticiones atomic.Int32
+	tsa := autoridadDePrueba(t, &peticiones)
+	defer tsa.Close()
+	pdf := motorLocal(t)
+	cert, clave := identidadDePrueba(t)
+	doc := PDFFichero{Nombre: "formulario.pdf", Datos: formularioQueExigeSello(t)}
+	opts := PDFFirmaOpciones{Campo: "Sellado"}
+	exigeSello := func(err error) bool {
+		var e *Error
+		return errorCon(err, "pdf_signature_field_requirement") && errors.As(err, &e) && e.Param("requirement") == "timestamp"
+	}
+
+	if _, err := pdf.PrepararFirma(t.Context(), doc, "", opts, [][]byte{cert.Raw}); !exigeSello(err) {
+		t.Fatal("sin autoridad elegida, preparar se niega", err)
+	}
+
+	direccion := "http://127.0.0.1:1/tsa"
+	pdf.ConLocal(PDFLocal{Sello: func() localpdf.OpcionesSello { return localpdf.OpcionesSello{URL: direccion, Timeout: 2 * time.Second} }})
+	prep, err := pdf.PrepararFirma(t.Context(), doc, "", opts, [][]byte{cert.Raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firma := firmarComoElSistema(t, clave, prep)
+	if _, _, err := pdf.CompletarFirma(t.Context(), prep, firma, PDFFirmaDER, false); !PDFSelloCaido(err) {
+		t.Fatal("una autoridad caída se dice", err)
+	}
+	if _, _, err := pdf.CompletarFirma(t.Context(), prep, firma, PDFFirmaDER, true); !exigeSello(err) {
+		t.Fatal("seguir sin sello no vale en un campo que lo exige", err)
+	}
+
+	// Con la autoridad de vuelta, la misma preparación se completa, sellada y en el campo.
+	direccion = tsa.URL + "/tsa"
+	firmado, sellado, err := pdf.CompletarFirma(t.Context(), prep, firma, PDFFirmaDER, false)
+	if err != nil || !sellado {
+		t.Fatal("con autoridad, la firma sale sellada", sellado, err)
+	}
+	d, err := localpdf.LeerPDF(firmado)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range d.CamposDelFormulario() {
+		if c.Nombre == "Sellado" && (c.Firma == nil || !c.Firma.Firmado) {
+			t.Fatal("la firma no quedó en el campo", c.Firma)
+		}
+	}
+
+	// Con fichero de certificado y la autoridad caída, tampoco sale sin sello.
+	direccion = "http://127.0.0.1:1/tsa"
+	claveDER, err := x509.MarshalECPrivateKey(clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partes := []PDFParte{
+		{Campo: "certificado", Nombre: "c.pem", Datos: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})},
+		{Campo: "clave_priv", Nombre: "k.pem", Datos: pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: claveDER})},
+	}
+	if _, err := pdf.Motor(t.Context(), "/pdf/sign", map[string]string{"op": "certificado", "firma": `{"Campo":"Sellado"}`}, partes, doc); !exigeSello(err) {
+		t.Fatal("con fichero y autoridad caída, un campo que exige sello no se firma", err)
+	}
+}
+
 // reconocedorFalso devuelve una palabra por imagen.
 type reconocedorFalso struct {
 	llamadas int
@@ -414,7 +691,9 @@ func (r *reconocedorFalso) Reconocer(_ context.Context, imagen []byte, tipo, idi
 func TestLocalMotorRecognisesScansWithTheDeviceOCR(t *testing.T) {
 	pdf := motorLocal(t)
 	var foto bytes.Buffer
-	if err := png.Encode(&foto, image.NewRGBA(image.Rect(0, 0, 400, 300))); err != nil {
+	hoja := image.NewRGBA(image.Rect(0, 0, 400, 300))
+	draw.Draw(hoja, image.Rect(20, 20, 220, 60), image.Black, image.Point{}, draw.Src) // en blanco no hay nada que reconocer
+	if err := png.Encode(&foto, hoja); err != nil {
 		t.Fatal(err)
 	}
 	escaneo, err := pdf.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "imagenes-a-pdf"}, nil, PDFFichero{Nombre: "hoja.png", Datos: foto.Bytes()})
@@ -445,7 +724,11 @@ func TestLocalMotorRecognisesScansWithTheDeviceOCR(t *testing.T) {
 	if !strings.Contains(textoDe(t, r.Datos), "Escaneado") {
 		t.Fatal("la capa de texto no quedó escrita")
 	}
-	// Lo ya reconocido no se vuelve a ofrecer.
+	// Lo reconocido aquí se puede rehacer: el estado dice qué páginas.
+	if e, err := pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "estado"}, nil, PDFFichero{Nombre: "x.pdf", Datos: r.Datos}); err != nil || !strings.Contains(string(e.Datos), `"paginas_reconocidas":[0]`) {
+		t.Fatal("estado de lo reconocido", string(e.Datos), err)
+	}
+	// Lo ya reconocido no se rehace sin pedirlo.
 	if _, err := pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "reconocer"}, nil, PDFFichero{Nombre: "x.pdf", Datos: r.Datos}); !errorCon(err, "pdf_already_has_text") {
 		t.Fatal("un documento con texto en todas sus páginas", err)
 	}
@@ -454,9 +737,60 @@ func TestLocalMotorRecognisesScansWithTheDeviceOCR(t *testing.T) {
 	if _, err := pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "reconocer"}, nil, doc); !errorCon(err, "ocr_not_configured") {
 		t.Fatal("un reconocedor que ya no está", err)
 	}
+	// Lo dudoso se repasa: leerlo, corregirlo y que ya no salga.
+	dudosa, err := pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "capa", "textos": `{"0":[{"texto":"Fvera","rect":[10,10,100,30],"confianza":40},{"texto":"seguro","rect":[110,10,200,30],"confianza":99}]}`}, nil, doc)
+	if err != nil {
+		t.Fatal("capa con dudas", err)
+	}
+	doc.Datos = dudosa.Datos
+	r, err = pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "repasar"}, nil, doc)
+	if err != nil || !strings.Contains(string(r.Datos), `"n":0,"texto":"Fvera","confianza":40`) || strings.Contains(string(r.Datos), "seguro") {
+		t.Fatal("repasar", string(r.Datos), err)
+	}
+	if r, err = pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "repasar", "todas": "1", "paginas": "1"}, nil, doc); err != nil || !strings.Contains(string(r.Datos), "seguro") {
+		t.Fatal("repasar todas", string(r.Datos), err)
+	}
+	r, err = pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "corregir", "cambios": `[{"pagina":0,"n":0,"era":"Fvera","texto":"Fuera"}]`}, nil, doc)
+	if err != nil || !strings.Contains(textoDe(t, r.Datos), "Fuera") || r.Cabecera.Get("Content-Type") != "application/pdf" {
+		t.Fatal("corregir", err)
+	}
+	if r, err = pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "corregir", "buenas": "1"}, nil, doc); err != nil || !strings.Contains(textoDe(t, r.Datos), "Fvera") {
+		t.Fatal("dar por buena la página", err)
+	}
+	if _, err := pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "corregir", "cambios": `[{"pagina":0,"n":0,"era":"otra","texto":"x"}]`}, nil, doc); !errorCon(err, "pdf_ocr_changed") {
+		t.Fatal("corregir lo que ya no está", err)
+	}
+	if _, err := pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "corregir"}, nil, doc); !errorCon(err, "bad_request") {
+		t.Fatal("corregir sin decir qué", err)
+	}
 	// `capa` escribe un texto reconocido fuera.
 	r, err = pdf.Motor(t.Context(), "/pdf/ocr", map[string]string{"op": "capa", "textos": `{"0":[{"texto":"Fuera","rect":[10,10,100,30]}]}`}, nil, doc)
 	if err != nil || !strings.Contains(textoDe(t, r.Datos), "Fuera") {
 		t.Fatal("capa", err)
+	}
+}
+
+// En el dispositivo, op=cartera es la misma que en el servicio: los ficheros tal
+// cual, cada uno en su carpeta, y un error del motor con su código.
+func TestLocalMotorCreatesAPortfolio(t *testing.T) {
+	pdf := motorLocal(t)
+	r, err := pdf.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "cartera", "carpetas": `["", "Fotos"]`, "inicial": "1"}, nil,
+		PDFFichero{Nombre: "informe.pdf", Datos: []byte("%PDF-no-se-abre")}, PDFFichero{Nombre: "recibo.jpg", Datos: []byte("JPEG")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := localpdf.LeerPDF(r.Datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := doc.PortfolioDelDocumento(); p == nil || p.Inicial != "informe.pdf" || len(p.Carpetas) != 2 {
+		t.Fatalf("%+v", p)
+	}
+	if got, _ := doc.ExtraerAdjunto("recibo.jpg", 0); string(got) != "JPEG" {
+		t.Errorf("recibo.jpg = %q", got)
+	}
+	if _, err := pdf.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "cartera", "inicial": "3"}, nil,
+		PDFFichero{Nombre: "a.txt", Datos: []byte("a")}); !errorCon(err, "bad_request") {
+		t.Errorf("inicial fuera: %v", err)
 	}
 }

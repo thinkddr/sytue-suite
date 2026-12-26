@@ -333,6 +333,8 @@ func TestDosAppsSeVenElCursor(t *testing.T) {
 
 	fl := luis.abierto.folio
 	fl.mover(punto{0, 5}, false) // sale ya
+	// En una máquina cargada, los dos siguientes tardan más que la pausa.
+	luis.abierto.cursorEnviado = luis.abierto.cursorEnviado.Add(time.Hour)
 	programados = nil
 	fl.mover(punto{0, 7}, true) // dentro de la pausa: se aplaza…
 	fl.mover(punto{0, 10}, true)

@@ -13,7 +13,7 @@ export const lt: AppCatalog<typeof en> = {
   // --- Revisión de seguridad ---
   'checkup.title': 'Saugos patikra',
   'checkup.all_good': 'Viskas gerai: jūsų paskyra gerai apsaugota.',
-  'checkup.dos_pasos': 'Dviejų veiksmų patvirtinimas išjungtas: paskyrą atveria vien slaptažodis.',
+  'checkup.dos_pasos': 'Dviejų žingsnių patvirtinimas išjungtas: paskyrą atveria vien slaptažodis.',
   'checkup.recuperacion':
     'Be prieigos rakto ar atkūrimo el. pašto ne Sytue pamirštas slaptažodis gali palikti jus už durų: Sytue pašto dėžutė neatsidaro neprisijungus. Pridėkite vieną iš jų; su prieigos raktu prisijungiate be slaptažodžio.',
   'checkup.sesiones': 'Kituose įrenginiuose atidarytos sesijos: {count}',
@@ -142,7 +142,7 @@ export const lt: AppCatalog<typeof en> = {
   'security.mfa.code_or_password': 'Kodas iš programėlės',
   'security.mfa.new_codes': 'Nauji atkūrimo kodai',
   'security.mfa.reautenticar':
-    'Įjungti dviejų veiksmų patvirtinimą ar sukurti naujus atkūrimo kodus galima tik netrukus po prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
+    'Įjungti dviejų žingsnių patvirtinimą ar sukurti naujus atkūrimo kodus galima tik netrukus po prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
   'security.codes.title': 'Atkūrimo kodai',
   'security.codes.once':
     'Rodomi vieną kartą. Išsaugokite juos saugioje vietoje: kiekvienas veikia tik kartą.',
@@ -338,8 +338,8 @@ export const lt: AppCatalog<typeof en> = {
   'activity.kind.signin': 'Prisijungimas',
   'activity.kind.signin_locked': 'Prisijungimas užblokuotas po nesėkmingų bandymų',
   'activity.kind.password_changed': 'Slaptažodis pakeistas',
-  'activity.kind.mfa_enabled': 'Dviejų veiksmų patvirtinimas įjungtas',
-  'activity.kind.mfa_disabled': 'Dviejų veiksmų patvirtinimas išjungtas',
+  'activity.kind.mfa_enabled': 'Dviejų žingsnių patvirtinimas įjungtas',
+  'activity.kind.mfa_disabled': 'Dviejų žingsnių patvirtinimas išjungtas',
   'activity.kind.recovery_codes': 'Nauji atkūrimo kodai',
   'activity.kind.passkey_added': 'Prieigos raktas pridėtas',
   'activity.kind.passkey_removed': 'Prieigos raktas pašalintas',
@@ -352,4 +352,137 @@ export const lt: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Atkūrimo parinktys pakeistos',
   'activity.kind.username_changed': 'Naudotojo vardas pakeistas',
   'activity.kind.other': 'Paskyros pakeitimas',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Tvarkoje: {ok} iš {total}',
+  'checkup.unknown': 'Nepavyko patikrinti: {what}',
+  'checkup.ok.recuperacion': 'Pamiršę slaptažodį galėsite vėl prisijungti',
+  'checkup.ok.sesiones': 'Nėra seansų kituose įrenginiuose',
+  'checkup.ok.contrasenas_app': 'Nėra 90 dienų nenaudotų programų slaptažodžių',
+  'checkup.ok.dispositivos': 'Nėra 90 dienų nematytų patikimų įrenginių',
+
+  // --- Buscador del índice ---
+  'search.label': 'Rasti nustatymą',
+  'search.empty': 'Nė vienas nustatymas neatitinka.',
+  'search.results': 'Rasta nustatymų: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Rodyti: {field}',
+  'password.caps': 'Įjungtas „Caps Lock“.',
+  'password.unset':
+    'Ši paskyra neturi slaptažodžio: prisijungiate prieigos raktu arba per savo organizaciją.',
+  'password.unknown':
+    'Nežinome, ar slaptažodis pakeistas. Prieš kartodami pabandykite prisijungti su nauju.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Neįrašyti pakeitimai',
+  'profile.discard': 'Atmesti pakeitimus',
+  'profile.email.hint_plain': 'Jo keitimas – atskiras procesas.',
+  'verify.pending': 'Šis adresas dar nepatvirtintas: atidarykite nuorodą jums siunčiamame laiške.',
+  'verify.send': 'Siųsti nuorodą dar kartą',
+  'verify.sent': 'Nuoroda išsiųsta. Atidarykite ją tame pašte ir įkelkite šį puslapį iš naujo.',
+  'verify.failed': 'Nepavyko išsiųsti nuorodos. Bandykite vėliau.',
+  'verify.unknown': 'Nežinome, ar nuoroda išsiųsta. Prieš prašydami kitos, patikrinkite paštą.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Jūsų vizitinė kortelė',
+  'card.hint': 'Failas su jūsų vardu, pareigomis ir el. paštu, kurį galite duoti kam norite.',
+  'card.phone': 'Įtraukti mano mobiliojo numerį: {phone}',
+  'card.download': 'Atsisiųsti .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Kadruoti nuotrauką',
+  'crop.hint': 'Vilkite nuotrauką arba naudokite slankiklius, kurie juda ir rodyklių klavišais.',
+  'crop.zoom': 'Didinimas',
+  'crop.x': 'Horizontali padėtis',
+  'crop.y': 'Vertikali padėtis',
+  'crop.use': 'Naudoti nuotrauką',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Jūsų organizacijos',
+  'orgs.hint': 'Prisijungimą prie organizacijos ir išėjimą iš jos tvarko jos administracija.',
+  'orgs.in_use': 'Naudojama',
+  'orgs.not_active': 'Neaktyvi',
+  'orgs.personal': 'Asmeninė paskyra',
+  'orgs.switch': 'Perjungti',
+  'orgs.switch_named': 'Perjungti į {org}',
+  'orgs.switch_failed': 'Nepavyko perjungti organizacijos. Bandykite dar kartą.',
+  'orgs.failed': 'Nepavyko įkelti jūsų organizacijų.',
+  'orgs.empty': 'Ši paskyra nepriklauso jokiai organizacijai.',
+  'orgs.role.owner': 'Savininkas',
+  'orgs.role.admin': 'Administratorius',
+  'orgs.role.member': 'Narys',
+  'orgs.role.billing': 'Atsiskaitymai',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Saugykla',
+  'storage.org_hint': 'Ši vieta priklauso visai organizacijai, ją tvarko jos administracija.',
+  'storage.failed': 'Nepavyko įkelti užimtos vietos.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Išsami informacija',
+  'sessions.close_rest': 'Uždaryti kitus seansus',
+  'sessions.close_rest_confirm':
+    'Atidaryti seansai: {total}. Uždaromi visi, išskyrus tą, kurį dabar naudojate.',
+  'sessions.close_rest_done': 'Atlikta: kiti seansai uždaryti.',
+  'sessions.close_rest_failed': 'Jie neuždaryti. Kiti vis dar atidaryti seansai: {count}',
+  'sessions.maybe_this': 'Panašu, kad tai ši naršyklė',
+  'sessions.how': 'Prisijungta naudojant',
+  'sessions.amr.org': 'Jūsų organizacija',
+  'sessions.expires': 'Galioja iki',
+  'sessions.browser': 'Naršyklė',
+  'devices.first_seen': 'Pirmą kartą matytas',
+  'devices.last_seen': 'Paskutinį kartą matytas',
+  'devices.forget_old': 'Pamiršti 90 dienų nematytus',
+  'devices.forget_old_confirm':
+    'Įrenginiai, kurie bus pamiršti: {count}. Jie nebebus patikimi ir vėl prašys dviejų žingsnių patvirtinimo.',
+  'devices.forget_old_kept': 'Paliekami, nes panašūs į šią naršyklę: {device}',
+  'cleanup.working': 'Vykdoma: {done} iš {total}',
+  'cleanup.done': 'Pašalinta: {done}',
+  'cleanup.partial': 'Pašalinta: {done}. Liko: {left}.',
+  'cleanup.wait': 'Per daug užklausų iš eilės: tęsti galėsite po {seconds} s.',
+  'cleanup.unknown': 'Atsakymo negauta, todėl nežinome, ar tai atlikta.',
+  'cleanup.check': 'Tikrinti dar kartą',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Atšaukti 90 dienų nenaudotus',
+  'app_passwords.revoke_old_confirm':
+    'Slaptažodžiai, kurie bus atšaukti: {count}. Juos naudojančios programos nebeprisijungs.',
+  'connect.title': 'Prisijungimo duomenys',
+  'connect.hint': 'Ko programa prašo be šio slaptažodžio. Abu pašto serveriai naudoja SSL/TLS.',
+  'connect.failed': 'Nepavyko įkelti prisijungimo duomenų.',
+  'connect.user': 'Jūsų adresas (naudotojo vardas)',
+  'connect.imap_host': 'Gaunamųjų serveris (IMAP)',
+  'connect.imap_port': 'Gaunamųjų prievadas',
+  'connect.smtp_host': 'Siunčiamųjų serveris (SMTP)',
+  'connect.smtp_port': 'Siunčiamųjų prievadas',
+  'connect.caldav': 'Kalendorius (CalDAV)',
+  'connect.carddav': 'Kontaktai (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Likę atkūrimo kodai: {count}',
+  'security.codes.low': 'Paprašykite naujų, kol jie nesibaigė.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtruoti pagal tipą',
+  'activity.filter.all': 'Viskas',
+  'activity.new_ip': 'IP adresas, anksčiau nematytas šiame sąraše',
+  'activity.export_hint': 'Eilutės: {count}, su data, įvykiu ir IP adresu.',
+  'activity.csv.date': 'Data',
+  'activity.csv.event': 'Įvykis',
+  'activity.export': 'Atsisiųsti .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Tai ne aš',
+  'notme.sessions':
+    'Pradėkite čia: atjungiami visi, kas pateko, ir lieka atidarytas tik jūsų seansas.',
+  'notme.devices':
+    'Pažymėkite tuos, kurių neatpažįstate: patikimas įrenginys praleidžia dviejų žingsnių patvirtinimą.',
+  'notme.apps':
+    'Pažymėkite tuos, kurių neatpažįstate: jie atidaro jūsų paštą be dviejų žingsnių patvirtinimo, o pakeitus slaptažodį jie neatšaukiami.',
+  'notme.second':
+    'Patikrinkite, ar dviejų žingsnių patvirtinimas įjungtas ir ar viskas, kas čia rodoma, yra jūsų.',
+  'notme.elsewhere': 'Šalinama ir keičiama atitinkamoje skiltyje. Grįžę tęsite nuo šio žingsnio.',
+  'notme.password': 'Palikite tai pabaigai: pakeitus uždaromi visi seansai, taip pat ir šis.',
+  'notme.remove': 'Pašalinti pažymėtus',
 };

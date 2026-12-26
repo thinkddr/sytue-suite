@@ -44,6 +44,11 @@ type Aviso struct {
 	Destino Destino
 	// AlPulsar se llama en su propia rutina: quien toque la interfaz, que use `fyne.Do`.
 	AlPulsar func()
+	// Acciones son los botones del aviso (tres como mucho; ver avisos_acciones.go), y
+	// AlActuar lo que hace el que se pulse, también en su propia rutina. `texto` es lo que
+	// la persona ha escrito en el propio aviso, y solo llega donde el sistema lo admite.
+	Acciones []Accion
+	AlActuar func(id, texto string)
 }
 
 // Destino es lo que un aviso lleva consigo para poder seguirlo sin el proceso que lo
@@ -120,7 +125,7 @@ func RecibirAvisos(id string) error {
 // llevar una función: lleva una clave al azar, y aquí se guarda qué hacer con ella.
 var (
 	clavesMu sync.Mutex
-	claves   = map[string]func(){}
+	claves   = map[string]avisoVivo{}
 	orden    []string
 )
 
@@ -128,14 +133,23 @@ var (
 // sin tope, una app abierta una semana acumularía una función por aviso.
 const maxClaves = 64
 
-// apuntar guarda `f` y devuelve la clave con la que se la reclama.
-func apuntar(f func()) string {
+// avisoVivo es lo que este proceso sabe hacer con un aviso que puso él.
+type avisoVivo struct {
+	pulsar   func()
+	acciones []Accion
+	actuar   func(id, texto string)
+}
+
+// apuntar guarda lo que hacen el aviso y sus botones y devuelve la clave con la que se
+// reclama: es lo que llama `avisar` en cada sistema, y la clave va en su enlace.
+func apuntar(a Aviso) string {
+	v := avisoVivo{pulsar: a.AlPulsar, acciones: accionesOfrecidas(a.Acciones), actuar: a.AlActuar}
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	clave := hex.EncodeToString(b)
 	clavesMu.Lock()
 	defer clavesMu.Unlock()
-	claves[clave] = f
+	claves[clave] = v
 	if orden = append(orden, clave); len(orden) > maxClaves {
 		delete(claves, orden[0])
 		orden = orden[1:]
@@ -143,14 +157,22 @@ func apuntar(f func()) string {
 	return clave
 }
 
-// pulsar hace lo que dice el aviso de esa clave, una sola vez, y dice si la conocía.
-func pulsar(clave string) bool {
+// pulsar hace lo que dice el aviso de esa clave, una sola vez, y dice si la conocía. Con
+// `accion`, hace lo de ese botón; una que el aviso no ofrecía es un clic como otro.
+func pulsar(clave, accion, texto string) bool {
 	clavesMu.Lock()
-	f, ok := claves[clave]
+	v, ok := claves[clave]
 	delete(claves, clave)
 	clavesMu.Unlock()
-	if f != nil {
-		go f()
+	if a, ofrecida := accionDe(v.acciones, accion); ofrecida && v.actuar != nil {
+		if !a.Texto {
+			texto = ""
+		}
+		go v.actuar(a.ID, texto)
+		return ok
+	}
+	if v.pulsar != nil {
+		go v.pulsar()
 	}
 	return ok
 }
@@ -200,13 +222,24 @@ func AlSeguir(f func(Destino)) {
 // de antes de reabrir la app—, sigue el [Destino] que lleva escrito. Ese destino lo puede
 // escribir cualquiera que pueda abrir un enlace, así que solo se sigue si es una ruta de
 // un producto de la suite: lo peor que lleva es a una página suya, como cualquier otro
-// enlace de la app, y a marcar leído un aviso de quien ya ha entrado.
+// enlace de la app, y a marcar leído un aviso de quien ya ha entrado. Lo mismo vale para
+// un BOTÓN del aviso (`&accion=`): sin su clave viva no hace nada, solo abre el destino.
 func Pulsado(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	return pulsadoCon(u, u.Query().Get(parametroAccion), "")
+}
+
+// pulsadoCon es [Pulsado] cuando el sistema entrega el botón y lo escrito DENTRO del
+// proceso (el delegado de macOS, la señal de D-Bus) y no por el enlace. El texto no se lee
+// nunca del enlace: lo podría haber escrito una web.
+func pulsadoCon(u *url.URL, accion, texto string) bool {
 	if u == nil || u.Path != rutaAviso || !strings.HasPrefix(u.Scheme, "sytue") {
 		return false
 	}
 	q := u.Query()
-	if pulsar(q.Get("clave")) {
+	if pulsar(q.Get("clave"), accion, texto) {
 		return true
 	}
 	d := Destino{Aviso: q.Get("aviso"), Origen: q.Get("origen"), Ruta: q.Get("ruta")}

@@ -28,7 +28,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/storage"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/drive"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
@@ -107,13 +106,11 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	}
 	// pintarFallo enseña el fallo y devuelve su aviso; nil si ya hay pantalla, que lo
 	// enseña ella.
-	pintarFallo := func(err error) *ui.Vacio {
+	pintarFallo := func(err error) *ui.Desbloqueo {
 		// Keep provider details and private source names out of notices/logs: solo
-		// el código corto de la comprobación que falló (cifrado.CodigoFallo).
-		codigo := cifrado.CodigoFallo(err)
-		if codigo != "" {
-			slog.Warn("drive: el Drive privado no abrió", "codigo", codigo)
-		}
+		// el código corto de la comprobación que falló, que también va al registro
+		// (cifrado.PantallaDeFallo).
+		view := cifrado.PantallaDeFallo(cryptoT, "drive", "el Drive de la bóveda", err)
 		if control == nil {
 			return nil
 		}
@@ -121,14 +118,13 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			control.pantalla.AvisarCifrado(cryptoT("matrix.failed"))
 			return nil
 		}
-		view := ui.NuevoVacioError(cryptoT("matrix.failed"), codigo)
-		view.Accion = ui.NuevoBoton(tr.T("action.retry", nil), func() {
+		view.Con(ui.NuevoBoton(tr.T("action.retry", nil), func() {
 			if c := control.ciclo; c != nil {
 				control.preparar(c.ctx)
 			} else if control.mostrar != nil {
 				control.mostrar()
 			}
-		})
+		}).Con(ui.Primario, ui.TallaLG))
 		enseñar(view)
 		return view
 	}
@@ -139,13 +135,12 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		bloqueado: func(dentro bool) {
 			ui.AlAtras(w.Canvas(), nil)
 			if dentro {
-				view := ui.NuevoVacio(cryptoT("matrix.title"), cryptoT("matrix.subtitle"))
-				view.Accion = ui.NuevoBoton(cryptoT("matrix.connect"), func() {
+				view := ui.NuevoDesbloqueo(ui.DesbloqueoCerrado, cryptoT("matrix.title"), cryptoT("matrix.subtitle"))
+				slot.Objects = []fyne.CanvasObject{view.Con(ui.NuevoBoton(cryptoT("matrix.connect"), func() {
 					if control.mostrar != nil {
 						control.mostrar()
 					}
-				})
-				slot.Objects = []fyne.CanvasObject{view}
+				}).Con(ui.Primario, ui.TallaLG))}
 			} else {
 				view := ui.NuevoVacio(tr.T("account.signedOutTitle", nil), tr.T("account.signedOutDescription", nil))
 				view.Accion = ui.NuevoBoton(tr.T("account.signIn", nil), func() { go func() { _ = s.Entrar(context.Background()) }() })
@@ -173,6 +168,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			screen := drive.NuevaPantalla(tr, data, red, w) //nolint:contextcheck // The presenter retains ctx as Vida; UI callbacks do not accept contexts.
 			screen.Cuenta = account
 			screen.Vida = ctx
+			screen.Almacen = s.PorPersona() // las carpetas fijadas en el menú, por persona
 			screen.Directorio = api.NewDirectorio(s.URL("id"), bound, cliente)
 			screen.Grupos = s.Sesion.Grupos
 			// «Combinar PDF» con la misma fachada privada que la pantalla: los PDF se
@@ -478,7 +474,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 			// Mientras se abre el diario local y arranca el repositorio, enseña el
 			// cargando en vez de la vista vacía de la puerta ya entregada.
-			enseñar(container.NewBorder(nil, widget.NewProgressBarInfinite(), nil, nil, ui.NuevoVacio(cryptoT("state.loading"), "")))
+			enseñar(cifrado.PantallaAbriendo(cryptoT, "drive"))
 			go func() {
 				prestamo, err := cifrado.AbrirDriveCompartido(entrega, s, owner, driveURL, fabrica, vault)
 				fyne.Do(func() {
@@ -625,6 +621,9 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		if u.Query().Get("connect-storage") == "1" && strings.Trim(u.Path, "/") == "" && u.Host == "" {
 			return true
 		}
+		if api.LeerAccion("drive", u) == "upload" {
+			return true
+		}
 		if _, _, ok := drive.DestinoDeEnlace(u); ok {
 			return true
 		}
@@ -655,6 +654,8 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 			if u.Query().Get("connect-storage") == "1" && strings.Trim(u.Path, "/") == "" && u.Host == "" {
 				fyne.Do(p.AbrirAlmacenamiento)
+			} else if api.LeerAccion("drive", u) == "upload" {
+				fyne.Do(p.SubirDesdeEnlace) // «Subir archivos» del icono de la app
 			} else if carpeta, fichero, ok := drive.DestinoDeEnlace(u); ok {
 				fyne.Do(func() { p.IrAEnlace(carpeta, fichero, func() { s.NoEncontrado() }) })
 			} else if id, ok := api.LeerPeticionDrive(u); ok {
@@ -719,6 +720,9 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			control.cambiar()
 		},
 		Cerrar: control.cerrar,
+		AlServicio: func(_, _ string, rutas []string) { // solo declara `subir`
+			control.cuandoLista(func(p *drive.Pantalla) { p.SubirDeFuera(rutas) })
+		},
 		// Solo en la app suelta: en Windows, residente en la bandeja mientras Drive esté
 		// en el sistema; en los demás, ShowAndRun.
 		Bucle: func() { ejecutarDrive(a, w, s, tr) },

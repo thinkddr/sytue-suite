@@ -2,11 +2,15 @@ import { describe, expect, it } from 'bun:test';
 import type { SheetModel } from '../types';
 import {
   accionDeTeclaEnPestana,
+  conActivaVisible,
   conColorDePestana,
+  conHojaOculta,
+  conHojaVisible,
   hojaGemela,
   nombreLibreDeHoja,
   nombresGemelos,
   opcionesDePestana,
+  vecinaVisible,
 } from './pestana';
 
 const libro = (n: number, extra: Partial<SheetModel> = {}): SheetModel => ({
@@ -72,6 +76,8 @@ describe('opcionesDePestana', () => {
       color: true,
       izquierda: false,
       derecha: true,
+      ocultar: true,
+      mostrar: false,
       eliminar: true,
     });
     expect(opcionesDePestana(libro(3), 2).derecha).toBe(false);
@@ -87,6 +93,49 @@ describe('opcionesDePestana', () => {
   it('en solo lectura también sale todo inerte', () => {
     const o = opcionesDePestana(libro(3), 1, true);
     expect(Object.values(o).some(Boolean)).toBe(false);
+  });
+});
+
+describe('hojas ocultas', () => {
+  const ocultas = (...is: number[]): SheetModel => {
+    const m = libro(4);
+    return { ...m, sheets: m.sheets.map((s, i) => (is.includes(i) ? { ...s, hidden: true } : s)) };
+  };
+
+  it('ocultar la activa pasa a la vecina de la derecha, o a la de la izquierda', () => {
+    const uno = conHojaOculta({ ...libro(3), active: 1 }, 1);
+    expect(uno.sheets[1]?.hidden).toBe(true);
+    expect(uno.active).toBe(2);
+    expect(conHojaOculta({ ...ocultas(2, 3), active: 1 }, 1).active).toBe(0);
+    // Ocultar otra no mueve a nadie de donde está.
+    expect(conHojaOculta(libro(3), 2).active).toBe(0);
+  });
+
+  it('la última a la vista no se oculta', () => {
+    const m = ocultas(0, 1, 2);
+    expect(conHojaOculta(m, 3)).toBe(m);
+    expect(opcionesDePestana({ ...m, active: 3 }, 3)).toMatchObject({
+      ocultar: false,
+      mostrar: true,
+      eliminar: false,
+      izquierda: false,
+    });
+  });
+
+  it('mostrar una la deja activa, y con todas ocultas se enseña la activa', () => {
+    const m = conHojaVisible(ocultas(1), 1);
+    expect(m.active).toBe(1);
+    expect('hidden' in m.sheets[1]!).toBe(false);
+    const todas = conActivaVisible({ ...ocultas(0, 1, 2, 3), active: 2 });
+    expect(todas.sheets.map((s) => s.hidden === true)).toEqual([true, true, false, true]);
+    expect(conActivaVisible(ocultas(0)).active).toBe(1);
+  });
+
+  it('moverse de una a otra se salta las ocultas', () => {
+    const m = ocultas(1, 2);
+    expect(vecinaVisible(m, 0, 1)).toBe(3);
+    expect(vecinaVisible(m, 3, -1)).toBe(0);
+    expect(vecinaVisible(m, 3, 1)).toBe(-1);
   });
 });
 

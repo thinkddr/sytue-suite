@@ -147,7 +147,9 @@ type opcionMenu struct {
 	icono   iconos.Icono
 	rotulo  string
 	marcada bool
-	hacer   func()
+	// inerte se ve y no se pulsa.
+	inerte bool
+	hacer  func()
 }
 
 // mostrarMenu abre un menú de la barra colgando de `disparador`. Las opciones vuelven a
@@ -167,7 +169,7 @@ func (e *EditorNota) mostrarMenu(disparador fyne.CanvasObject, rotulo string, op
 		if o.glifo != "" {
 			el.Glifo = iconos.TrazoDeRuta(o.glifo, GlifoEd, tema.Color("text-muted", v))
 		}
-		el.TamIcono, el.Marcada = GlifoEd, o.marcada
+		el.TamIcono, el.Marcada, el.Inerte = GlifoEd, o.marcada, o.inerte
 		elementos = append(elementos, el)
 	}
 	m := ui.NuevoMenu(elementos...)
@@ -181,7 +183,11 @@ func (e *EditorNota) menuFormato(disparador fyne.CanvasObject) {
 	marca := func(glifo string, icono iconos.Icono, clave, orden string) *opcionMenu {
 		return &opcionMenu{glifo: glifo, icono: icono, rotulo: t(clave), marcada: e.estadoMarca(orden), hacer: func() { e.Orden(orden, "") }}
 	}
-	e.mostrarMenu(disparador, t("editor.moreFormatting"), []*opcionMenu{
+	// Cambiar la caja es para lo seleccionado, no para lo que se escriba después.
+	caja := func(clave, valor string) *opcionMenu {
+		return &opcionMenu{glifo: MayusD, rotulo: t(clave), inerte: !e.haySeleccion(), hacer: func() { e.Orden("caja", valor) }}
+	}
+	opciones := []*opcionMenu{
 		marca(SubrayadoD, iconos.Ninguno, "editor.underline", "u"),
 		marca(TachadoD, iconos.Ninguno, "editor.strike", "s"),
 		marca("", iconos.Codigo, "editor.inlineCode", "code"),
@@ -189,8 +195,17 @@ func (e *EditorNota) menuFormato(disparador fyne.CanvasObject) {
 		marca(SuperindiceD, iconos.Ninguno, "editor.superscript", "sup"),
 		{icono: iconos.Rotulador, rotulo: t("editor.highlight"), hacer: func() { e.Orden("mark", "") }},
 		nil,
+		caja("editor.caseUpper", cajaMayusculas),
+		caja("editor.caseLower", cajaMinusculas),
+		caja("editor.caseTitle", cajaTitulo),
+		nil,
 		{glifo: GomaD, rotulo: t("editor.clearFormat"), hacer: func() { e.Orden("limpiar", "") }},
-	})
+	}
+	// Con algo seleccionado y donde se pueda crear una nota (escritura.go).
+	if e.AlNotaNueva != nil && e.haySeleccion() {
+		opciones = append(opciones, nil, &opcionMenu{glifo: NotaD, rotulo: t("editor.toNewNote"), hacer: e.llevarANota})
+	}
+	e.mostrarMenu(disparador, t("editor.moreFormatting"), opciones)
 }
 
 // menuAlinear es la alineación y la sangría en un menú.
@@ -705,8 +720,8 @@ func (b *botonBloque) CreateRenderer() fyne.WidgetRenderer {
 	r := &botonBloqueRenderer{
 		b:      b,
 		fondo:  canvas.NewRectangle(color.NRGBA{}),
-		glifo:  iconos.TrazoDeRuta(TituloD, 14, tema.Color("text-muted", v)),
-		flecha: iconos.Trazo(iconos.ChevronAbajo, 12, "text-muted", v),
+		glifo:  iconos.TrazoDeRuta(TituloD, GlifoEd, tema.Color("text-muted", v)),
+		flecha: iconos.Trazo(iconos.ChevronAbajo, GlifoEd, "text-muted", v),
 		texto:  ui.Texto(b.Texto, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
 	}
 	r.fondo.CornerRadius = tema.RadioSM
@@ -730,7 +745,7 @@ func (r *botonBloqueRenderer) anchoTexto() float32 {
 
 func (r *botonBloqueRenderer) MinSize() fyne.Size {
 	hueco := float32(0.25 * tema.Rem)
-	ancho := 2*PXBarraEd + 14 + hueco + 12
+	ancho := 2*PXBarraEd + 2*GlifoEd + hueco
 	if t := r.anchoTexto(); t > 0 {
 		ancho += t + hueco
 	}
@@ -747,7 +762,7 @@ func (r *botonBloqueRenderer) Layout(t fyne.Size) {
 	alto := min(t.Height, LadoBotonEd)
 	r.fondo.Move(fyne.NewPos(0, (t.Height-alto)/2))
 	r.fondo.Resize(fyne.NewSize(t.Width, alto))
-	contenido := 14 + hueco + 12
+	contenido := 2*GlifoEd + hueco
 	if a := r.anchoTexto(); a > 0 {
 		contenido += a + hueco
 	}
@@ -755,15 +770,15 @@ func (r *botonBloqueRenderer) Layout(t fyne.Size) {
 	if !r.b.Compacto {
 		x = PXBarraEd
 	}
-	r.glifo.Colocar(x, (t.Height-14)/2, 14)
-	x += 14 + hueco
+	r.glifo.Colocar(x, (t.Height-GlifoEd)/2, GlifoEd)
+	x += GlifoEd + hueco
 	r.texto.Hidden = r.b.Compacto
 	if !r.b.Compacto {
 		ui.Truncar(r.texto, r.b.Texto, tema.TextoSM, ui.Normal, AnchoMaxBloqueEd)
 		ui.ColocarTexto(r.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 		x += r.anchoTexto() + hueco
 	}
-	r.flecha.Colocar(x, (t.Height-12)/2, 12)
+	r.flecha.Colocar(x, (t.Height-GlifoEd)/2, GlifoEd)
 }
 
 func (r *botonBloqueRenderer) Refresh() {

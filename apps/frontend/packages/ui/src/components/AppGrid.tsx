@@ -64,8 +64,8 @@ export function AppGrid({
       role="menu"
       aria-label={t('shell.apps')}
       class={cx(
-        // Popover = elevacion nivel 2 (dropdown): borde + shadow-md, radio lg.
-        'sytue-menu-surface border-border grid grid-cols-3 gap-1 rounded-lg border p-2 shadow-[var(--shadow-md)]',
+        // Popover = elevacion nivel 2 (dropdown): borde + shadow-md, radio de tarjeta.
+        'sytue-menu-surface border-border rounded-card grid grid-cols-3 gap-1 border p-2 shadow-[var(--shadow-md)]',
         cls,
       )}
       style={{ width: '288px' }}
@@ -82,7 +82,7 @@ export function AppGrid({
           ? `${app.name} — ${baseDesc} (${t('app.disabled')})`
           : `${app.name} — ${baseDesc}`;
         const tileClass = cx(
-          'flex flex-col items-center gap-1.5 rounded-md p-3 text-center',
+          'marco:rounded-lg flex flex-col items-center gap-1.5 rounded-md p-3 text-center',
           'transition-colors duration-150 focus-visible:outline-none',
           disabled
             ? 'cursor-not-allowed opacity-40 grayscale'

@@ -125,37 +125,55 @@ func (e *ERP) Mayor(ctx context.Context, cuenta, desde, hasta string) (ERPMayor,
 	return JSON[ERPMayor](ctx, e.c, e.pedir("/mayor", q))
 }
 
-// EstadisticasDe es Estadisticas con la búsqueda y el estado de la lista: el recuento y
-// la suma de la barra cuentan lo que se ve. En la fuente privada del dispositivo vale el
-// recuento de siempre, del modelo entero.
-func (e *ERP) EstadisticasDe(ctx context.Context, modelo, q, estado string) (ERPEstadisticas, error) {
+// EstadisticasDe es Estadisticas con lo que acota la lista (la búsqueda, el estado y el
+// campo de `f`): el recuento y la suma cuentan lo que se ve, no el modelo entero.
+func (e *ERP) EstadisticasDe(ctx context.Context, modelo string, f ERPFiltro) (ERPEstadisticas, error) {
 	if e.private != nil {
-		return e.private.Estadisticas(ctx, modelo)
+		return e.estadisticasPrivadas(ctx, modelo, f)
 	}
+	f.Orden = "" // un recuento no tiene orden
 	consulta := url.Values{}
-	for clave, valor := range map[string]string{"q": q, "estado": estado} {
-		if valor != "" {
-			consulta.Set(clave, valor)
-		}
-	}
+	f.acotar(consulta)
 	return JSON[ERPEstadisticas](ctx, e.c, e.pedir("/"+url.PathEscape(modelo)+"/estadisticas", consulta))
 }
 
-// ExportarEnOrden es Exportar con el orden de la lista (`orden`, la clave del campo; `asc`
-// su sentido). Sin orden, el de siempre.
-func (e *ERP) ExportarEnOrden(ctx context.Context, modelo, q, estado string, ids []string, orden string, asc bool) (io.ReadCloser, string, error) {
-	if e.private != nil || orden == "" || len(ids) > 0 {
-		return e.Exportar(ctx, modelo, q, estado, ids)
+// estadisticasPrivadas cuenta sobre los datos propios, que no traen recuento filtrado:
+// Total y PorEstado sin mirar el estado pedido, Filtrados con él, como el servicio.
+func (e *ERP) estadisticasPrivadas(ctx context.Context, modelo string, f ERPFiltro) (ERPEstadisticas, error) {
+	pag, err := e.private.ListarCon(ctx, modelo, ERPFiltro{Q: f.Q, Campo: f.Campo, Valor: f.Valor})
+	if err != nil {
+		return ERPEstadisticas{}, err
 	}
-	consulta := url.Values{"orden": {orden}}
-	if asc {
-		consulta.Set("dir", "asc")
-	}
-	for clave, valor := range map[string]string{"q": q, "estado": estado} {
-		if valor != "" {
-			consulta.Set(clave, valor)
+	st := ERPEstadisticas{Total: len(pag.Registros), PorEstado: map[string]int{}}
+	for _, r := range pag.Registros {
+		st.PorEstado[r.Estado]++
+		if f.Estado == "" || r.Estado == f.Estado {
+			st.Filtrados++
 		}
 	}
+	return st, nil
+}
+
+// ExportarEnOrden es Exportar con todo lo que acota y ordena la lista (la búsqueda, el
+// estado, el campo y el orden de `f`), para que el CSV sea lo que se está viendo.
+// Con `ids`, solo esas filas.
+func (e *ERP) ExportarEnOrden(ctx context.Context, modelo string, f ERPFiltro, ids []string) (io.ReadCloser, string, error) {
+	if e.private != nil && f.Campo != "" && len(ids) == 0 {
+		// La fuente propia no exporta por campo: se le piden esas filas.
+		pag, err := e.private.ListarCon(ctx, modelo, f)
+		if err != nil {
+			return nil, "", err
+		}
+		ids = []string{"-"} // ninguna fila es ninguna, no todas
+		for _, r := range pag.Registros {
+			ids = append(ids, r.ID)
+		}
+	}
+	if e.private != nil || len(ids) > 0 {
+		return e.Exportar(ctx, modelo, f.Q, f.Estado, ids)
+	}
+	consulta := url.Values{}
+	f.acotar(consulta)
 	resp, err := e.c.Do(ctx, e.pedir("/"+url.PathEscape(modelo)+"/export", consulta))
 	if err != nil {
 		return nil, "", err

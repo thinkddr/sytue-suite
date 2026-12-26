@@ -17,8 +17,10 @@
 //     autoridad, lo mantiene verificable indefinidamente.
 //
 // Las dos cosas van ANEXADAS: no se toca un byte de lo firmado. Un /DSS no rompe
-// una certificación /P 1 (§5.4: las restricciones de DocMDP no se aplican a él, y
-// el verificador de aquí ya lo trata así); un sello de documento, sí, y se niega.
+// una certificación /P 1 (§5.4: las restricciones de DocMDP no se aplican a él).
+// Un sello de documento tampoco según ISO 32000-2, y el verificador de aquí lo
+// admite; pero ISO 32000-1, la de PDF 1.7, no prevé esa excepción, y un validador
+// que se quede en ella lo daría por cambio. Por eso aquí no se escribe: se niega.
 //
 // De dónde sale la revocación es cosa de quien llama: MaterialDeLasFirmas recoge
 // lo que las propias firmas ya traen dentro, y lo que se consulte en línea se
@@ -120,13 +122,15 @@ func (d *PDFDoc) firmasParaLTV() []firmaParaLTV {
 		contenido = append(append(contenido, d.buf[:r.hueco0]...), d.buf[r.hueco1:r.fin]...)
 		var sig *cms.Signature
 		switch tipoDeFirma(c.sig) {
-		case "pades", "pkcs7":
-			sig, _ = cms.InspectRecibida(r.der, contenido)
 		case "sello_documento", subFiltroPKCS7SHA1:
 			sig, _, _ = cms.InspectEncapsulatedRecibida(r.der, oidTokenSello)
 			if sig == nil {
 				sig, _, _ = cms.InspectEncapsulatedRecibida(r.der, oidDatosCMS)
 			}
+		default:
+			// PAdES, PKCS#7 y los /SubFilter ajenos que llevan un CMS separado
+			// (verificarCMSAjeno). Lo que no lo es no se lee y no aporta nada.
+			sig, _ = cms.InspectRecibida(r.der, contenido)
 		}
 		if sig != nil {
 			f.anadir(sig)
@@ -426,36 +430,62 @@ func SellarDocumentoPDF(doc *PDFDoc, sello pedirSelloFn) ([]byte, error) {
 	return h.incrustar(token)
 }
 
-// soloValidacionTras dice si lo que se redefinió detrás de `fin` es solo /DSS:
-// el catálogo con otro /DSS o /Extensions, y los propios /DSS y /VRI. Los objetos
-// nuevos no cuentan por sí solos: para que se vean, algo de lo de antes tiene que
-// apuntarlos, y eso es lo que se mira.
-func (d *PDFDoc) soloValidacionTras(fin int, k comparador) bool {
-	catalogo := k.catalogo()
-	numDSS := -1
-	if r, ok := catalogo["DSS"].(pdfRef); ok {
-		numDSS = r.Num
-	}
-	for i, num := range d.objetosRedefinidosTras(fin) {
+// soloValidacionTras dice si lo que se redefinió después de la versión firmada
+// (k.antes) es solo lo que una certificación /P 1 deja añadir: /DSS y sellos de
+// documento, que ISO 32000-2 (§12.8.2.2) y PAdES no cuentan como cambio, y los
+// metadatos que todo escritor pone al día al guardar y no se pintan. Son el
+// catálogo con otro /DSS, /Extensions, una /Version mayor o otro XMP; los
+// propios /DSS, /VRI y XMP; el formulario y las páginas con un sello de documento
+// más que no se ve (soloSellos); y la fecha y el productor del /Info, que iText
+// pone al día al añadir el /DSS a un documento certificado con /P 1
+// (fullCompressionModeLevel1.pdf, de sus pruebas). Los objetos nuevos no cuentan
+// por sí solos: para que se vean, algo de lo de antes tiene que apuntarlos, y eso
+// es lo que se mira. Un /NeedAppearances, que pyHanko también admite, no: le pide
+// al lector que redibuje los campos, y un /V que no dice lo mismo que su dibujo
+// cambiaría lo que se ve.
+func (d *PDFDoc) soloValidacionTras(k comparador) bool {
+	k.soloSellos = true
+	for i, num := range d.objetosRedefinidosTras(k.antes) {
 		if i >= maxObjetosComparados {
 			return false
 		}
-		if _, estaba := k.antes.xref[num]; !estaba {
-			continue
-		}
 		viejo, nuevo := k.antes.resolver(pdfRef{Num: num}), d.resolver(pdfRef{Num: num})
-		switch {
-		case igualesPDF(viejo, nuevo, 0), num == numDSS:
-		case num == k.raiz:
-			if !k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"DSS": cualquiera, "Extensions": cualquiera}) {
-				return false
-			}
-		default:
-			dict, _ := nuevo.(pdfDict)
-			if tipo, _ := dict["Type"].(pdfName); tipo != "DSS" && tipo != "VRI" {
-				return false
-			}
+		if !igualesPDF(viejo, nuevo, 0) && !k.admiteP1(num, viejo, nuevo) {
+			return false
 		}
 	}
 	return true
+}
+
+// admiteP1 es la regla de soloValidacionTras para un objeto redefinido.
+func (k comparador) admiteP1(num int, viejo, nuevo pdfObj) bool {
+	switch {
+	case num == k.raiz:
+		return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{
+			"DSS": cualquiera, "Extensions": cualquiera, "Version": k.versionNoBaja,
+			"Metadata": k.metadatosXMP, "AcroForm": k.formularioConSellos,
+		})
+	case k.esInfo(num):
+		return k.fechaDeInfo(viejo, nuevo)
+	case k.esFormulario(num):
+		return k.formularioConSellos(viejo, nuevo)
+	}
+	switch v := nuevo.(type) {
+	case pdfArray:
+		return k.soloAnadeFirmas(viejo, nuevo)
+	case pdfDict:
+		if tipo, _ := v["Type"].(pdfName); tipo == "Page" {
+			return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"Annots": k.soloAnadeFirmas})
+		}
+	}
+	return k.datoQueNoSePinta(num, "DSS", "VRI", "Metadata")
+}
+
+// formularioConSellos: el /AcroForm solo gana sellos de documento que no se ven
+// (con soloSellos) y, con ellos, sus /SigFlags.
+func (k comparador) formularioConSellos(viejo, nuevo pdfObj) bool {
+	if viejo == nil {
+		viejo = pdfDict{}
+	}
+	return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"Fields": k.soloAnadeFirmas, "SigFlags": cualquiera})
 }

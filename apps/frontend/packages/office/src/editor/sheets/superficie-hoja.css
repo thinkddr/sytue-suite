@@ -11,6 +11,14 @@
      dato y no la rejilla. Marina fija (no la tinta del tema): se pintan sobre papel blanco,
      que no cambia en oscuro. */
   --editor-grid-line: color-mix(in srgb, var(--sytue-accent-800) 17%, transparent);
+  /* Filo de lo inmovilizado en las CELDAS (el `border-r` de la última columna congelada y el
+     `border-b` de la última fila): el `border-strong` del papel, el mismo 54 % de
+     `.sytue-papel`, y por el motivo de la línea de arriba. Con `border-border-strong`, que es
+     del tema, en oscuro salía su tinta clara sobre el blanco: (244, 247, 247), un filo que no
+     se veía. Las cabeceras siguen con el del tema: van sobre `bg-subtle`, que sí cambia.
+     También es la tinta de los bordes de estilo que no traen color (`BORDER_INK` en
+     format.ts), que van sobre las mismas celdas. */
+  --editor-grid-edge: color-mix(in srgb, var(--sytue-accent-800) 54%, transparent);
 }
 
 /* Cabecera de fila o columna dentro de la selección. Opaca: el fondo de una fila congelada es

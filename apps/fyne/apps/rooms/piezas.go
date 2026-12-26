@@ -8,6 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
@@ -194,7 +195,7 @@ func MedidaPilaCaras(caras []string, cuantos string) fyne.Size {
 		ancho += LadoCara + float32(n-1)*(LadoCara-SolapeCaras) + HuecoPila
 	}
 	ancho += ui.Medir(cuantos, tema.TextoXS, ui.SemiNegrita).Width
-	return fyne.NewSize(ancho, LadoAccionCabecera)
+	return fyne.NewSize(ancho, ui.SueloTactil(LadoAccionCabecera))
 }
 
 // CreateRenderer compone la caja, los anillos, los avatares y el número.
@@ -293,14 +294,14 @@ var (
 	HuecoReaccion   = tema.Espacio(1)
 )
 
-// altoReaccionActual, canalonReaccionActual y altoMasReaccionActual reflejan las dianas
-// táctiles (`pointer-coarse:min-h-9 pointer-coarse:px-2.5` y `min-h-9 min-w-9`) de
-// MessageView.tsx manteniendo intactas las medidas de escritorio.
-func altoReaccionActual() float32 {
+// altoReaccionPintada es lo que se VE de una pieza de la tira: con el dedo,
+// `pointer-coarse:min-h-9`. La diana llega a 44 (`after:-inset-y-1`) con el aire de la
+// propia tira: así la fila no engorda y dos renglones de reacciones no se pisan.
+func altoReaccionPintada(raton float32) float32 {
 	if ui.EsTactil() {
-		return max(AltoReaccion, tema.Espacio(9))
+		return max(raton, tema.Espacio(9))
 	}
-	return AltoReaccion
+	return raton
 }
 
 func canalonReaccionActual() float32 {
@@ -308,13 +309,6 @@ func canalonReaccionActual() float32 {
 		return tema.Espacio(2.5)
 	}
 	return CanalonReaccion
-}
-
-func altoMasReaccionActual() float32 {
-	if ui.EsTactil() {
-		return max(AltoMasReaccion, tema.Espacio(9))
-	}
-	return AltoMasReaccion
 }
 
 // Reaccion es la píldora de un emoji con su conteo. Se anuncia con palabras —«añadir
@@ -414,7 +408,7 @@ func NuevaReaccion(t *i18n.Translator, r Reaccion, alPulsar func()) *PildoraReac
 func MedidaReaccion(r Reaccion) fyne.Size {
 	ancho := 2*canalonReaccionActual() + 2*tema.Borde + HuecoReaccion + anchoEmojiReaccion(r.Emoji) +
 		ui.Medir(Contador(r.Veces), tema.TextoXS, ui.Medio).Width
-	return fyne.NewSize(ancho, altoReaccionActual())
+	return fyne.NewSize(ancho, ui.SueloTactil(AltoReaccion))
 }
 
 // propioDeReaccion es el fichero de una reacción que es un `:nombre:` de la
@@ -468,11 +462,11 @@ func (p *PildoraReaccion) CreateRenderer() fyne.WidgetRenderer {
 	r := &reaccionRenderer{
 		p:     p,
 		aro:   ui.NuevoAro(tema.Forma("radius-control"), ui.SinHueco, v),
-		caja:  ui.NuevaCaja(p.relleno(fondo, v), tema.Color(borde, v), tema.Forma("radius-control")),
+		caja:  cajaEnDiana{Caja: ui.NuevaCaja(p.relleno(fondo, v), tema.Color(borde, v), tema.Forma("radius-control"))},
 		emoji: ui.TextoConCara(p.Reaccion.Emoji, tema.TextoXS, caraEmojiReaccion(p.Reaccion.Emoji), tema.Color(tinta, v)),
 		veces: ui.Texto(Contador(p.Reaccion.Veces), tema.TextoXS, ui.Medio, tema.Color(tinta, v)),
 	}
-	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
+	r.objetos = append(r.aro.Objetos(), r.caja.Objeto())
 	r.objetos = append(r.objetos, r.emoji, r.veces)
 	if f, ok := propioDeReaccion(p.Reaccion.Emoji); ok {
 		r.emoji.Text = ""
@@ -489,7 +483,7 @@ func (p *PildoraReaccion) CreateRenderer() fyne.WidgetRenderer {
 type reaccionRenderer struct {
 	p            *PildoraReaccion
 	aro          *ui.Aro
-	caja         *ui.Caja
+	caja         cajaEnDiana
 	emoji, veces *canvas.Text
 	img          *canvas.Image
 	objetos      []fyne.CanvasObject
@@ -500,8 +494,7 @@ func (r *reaccionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *reaccionRenderer) Destroy()                     {}
 
 func (r *reaccionRenderer) Layout(t fyne.Size) {
-	r.aro.Colocar(t)
-	r.caja.Redimensionar(t)
+	r.caja.colocar(r.aro, t, altoReaccionPintada(AltoReaccion))
 	y := (t.Height - tema.TextoXS.Linea) / 2
 	x := canalonReaccionActual() + tema.Borde
 	ui.ColocarTexto(r.emoji, tema.TextoXS, x, y)
@@ -531,6 +524,28 @@ func (r *reaccionRenderer) Refresh() {
 		c.Refresh()
 	}
 	r.Layout(r.p.Size())
+}
+
+// cajaEnDiana es la caja de una pieza de la tira, que se pinta más baja que su diana y
+// centrada en ella. Va en un contenedor porque `ui.Caja` se coloca siempre en el origen.
+type cajaEnDiana struct {
+	*ui.Caja
+	marco *fyne.Container
+}
+
+// Objeto es lo que entra en el árbol en vez de los `Objetos` de la caja.
+func (c *cajaEnDiana) Objeto() fyne.CanvasObject {
+	c.marco = container.NewWithoutLayout(c.Objetos()...)
+	return c.marco
+}
+
+// colocar la centra con su anillo en una diana de tamaño t.
+func (c *cajaEnDiana) colocar(aro *ui.Aro, t fyne.Size, alto float32) {
+	pos, tam := fyne.NewPos(0, (t.Height-alto)/2), fyne.NewSize(t.Width, alto)
+	c.marco.Move(pos)
+	c.marco.Resize(tam)
+	c.Redimensionar(tam)
+	aro.ColocarEn(pos, tam)
 }
 
 // ---- El «+» tras las reacciones ----
@@ -571,14 +586,10 @@ func (b *MasReaccion) MouseOut() {
 	}
 }
 
-// MedidaMasReaccion es `px-2`, el «+» y el filete, a `h-6` (36×36 en táctil).
+// MedidaMasReaccion es `px-2`, el «+» y el filete, a `h-6`; con el dedo, su diana.
 func MedidaMasReaccion() fyne.Size {
-	alto := altoMasReaccionActual()
 	ancho := 2*canalonReaccionActual() + 2*tema.Borde + ui.Medir("+", tema.TextoSM, ui.SemiNegrita).Width
-	if ui.EsTactil() {
-		ancho = max(ancho, alto)
-	}
-	return fyne.NewSize(ancho, alto)
+	return fyne.NewSize(ui.SueloTactil(ancho), ui.SueloTactil(AltoMasReaccion))
 }
 
 func (b *MasReaccion) CreateRenderer() fyne.WidgetRenderer {
@@ -586,18 +597,17 @@ func (b *MasReaccion) CreateRenderer() fyne.WidgetRenderer {
 	r := &masReaccionRenderer{
 		b:    b,
 		aro:  ui.NuevoAro(tema.Forma("radius-control"), ui.SinHueco, v),
-		caja: ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.Forma("radius-control")),
+		caja: cajaEnDiana{Caja: ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.Forma("radius-control"))},
 		mas:  ui.Texto("+", tema.TextoSM, ui.SemiNegrita, tema.Color("text-muted", v)),
 	}
-	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.mas)
+	r.objetos = append(r.aro.Objetos(), r.caja.Objeto(), r.mas)
 	return r
 }
 
 type masReaccionRenderer struct {
 	b       *MasReaccion
 	aro     *ui.Aro
-	caja    *ui.Caja
+	caja    cajaEnDiana
 	mas     *canvas.Text
 	objetos []fyne.CanvasObject
 }
@@ -607,8 +617,7 @@ func (r *masReaccionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *masReaccionRenderer) Destroy()                     {}
 
 func (r *masReaccionRenderer) Layout(t fyne.Size) {
-	r.aro.Colocar(t)
-	r.caja.Redimensionar(t)
+	r.caja.colocar(r.aro, t, altoReaccionPintada(AltoMasReaccion))
 	// `leading-none`: la caja de línea del «+» es su propio tamaño.
 	ui.ColocarTexto(r.mas, tema.TextoSM, (t.Width-ui.Medir("+", tema.TextoSM, ui.SemiNegrita).Width)/2,
 		(t.Height-tema.TextoSM.Linea)/2)
@@ -711,7 +720,7 @@ func (r *estadoRenderer) Layout(t fyne.Size) {
 	e.punto.Resize(fyne.NewSize(PuntoEstado, PuntoEstado))
 	x += PuntoEstado + HuecoEstado
 	ui.Truncar(e.texto, e.Texto, tema.TextoXS, ui.Medio, max(t.Width-x-CanalonEstado, 0))
-	ui.ColocarTexto(e.texto, tema.TextoXS, x, RellenoEstado)
+	ui.ColocarTexto(e.texto, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
 }
 
 // Refresh repinta el velo (`hover:bg-sidebar-hover hover:text-sidebar-fg`) y el punto.
@@ -750,7 +759,8 @@ func (r *estadoRenderer) Refresh() {
 // se compone encima.
 //
 // A la derecha lleva la `<Kbd tone="chrome">Ctrl+G</Kbd>`, que es `ui.TeclaCromo`. La
-// tecla sigue además en el nombre accesible, como el `title` de la web: es decoración.
+// tecla sigue además en el nombre accesible, como el `title` de la web: es decoración, y
+// con el dedo no está (`pointer-coarse:hidden`), que sin teclado solo recortaba el rótulo.
 //
 // ponytail: la pastilla de la web no tiene relleno y deja ver el botón; `ui.Caja` pinta
 // el filete como rectángulo relleno DEBAJO del de dentro, así que aquí el de dentro es
@@ -761,6 +771,8 @@ type BotonIrACanal struct {
 	ui.Pulsable
 
 	Rotulo string
+	// Cede es el ancho que deja a su derecha para el filtro del carril.
+	Cede float32
 
 	aro     *ui.Aro
 	caja    *ui.Caja
@@ -781,9 +793,9 @@ func NuevoBotonIrACanal(rotulo, nombre string, alPulsar func()) *BotonIrACanal {
 }
 
 // MedidaIrACanal es lo que ocupa: el ancho útil del carril menos el `mx-2.5` de los
-// dos lados, por el `h-8`. Es la única cuenta.
+// dos lados, por el `h-8` (`pointer-coarse:h-11`). Es la única cuenta.
 func MedidaIrACanal() fyne.Size {
-	return fyne.NewSize(ui.AnchoUtilMenu-2*MargenIrACanal, AltoIrACanal)
+	return fyne.NewSize(ui.AnchoUtilMenu-2*MargenIrACanal, altoIrACanal())
 }
 
 // CreateRenderer compone la caja, la lupa y el rótulo.
@@ -809,7 +821,9 @@ func filetesIrACanal(v tema.Variante) color.NRGBA {
 
 type irACanalRenderer struct{ b *BotonIrACanal }
 
-func (r *irACanalRenderer) MinSize() fyne.Size           { return MedidaIrACanal() }
+func (r *irACanalRenderer) MinSize() fyne.Size {
+	return MedidaIrACanal().SubtractWidthHeight(r.b.Cede, 0)
+}
 func (r *irACanalRenderer) Objects() []fyne.CanvasObject { return r.b.objetos }
 func (r *irACanalRenderer) Destroy()                     {}
 
@@ -820,11 +834,17 @@ func (r *irACanalRenderer) Layout(t fyne.Size) {
 	x := tema.Borde + CanalonIrACanal
 	b.glifo.Colocar(x, (t.Height-GlifoIrACanal)/2, GlifoIrACanal)
 	x += GlifoIrACanal + HuecoIrACanal
-	k := ui.MedidaTecla(b.tecla)
-	xk := t.Width - tema.Borde - CanalonIrACanal - k.Width
-	b.tecla.Resize(k)
-	b.tecla.Move(fyne.NewPos(xk, (t.Height-k.Height)/2))
-	ui.Truncar(b.texto, b.Rotulo, tema.TextoSM, ui.Normal, max(xk-HuecoIrACanal-x, 0))
+	fin := t.Width - tema.Borde - CanalonIrACanal
+	if ui.EsTactil() {
+		b.tecla.Hide()
+	} else {
+		k := ui.MedidaTecla(b.tecla)
+		b.tecla.Show()
+		b.tecla.Resize(k)
+		b.tecla.Move(fyne.NewPos(fin-k.Width, (t.Height-k.Height)/2))
+		fin -= k.Width + HuecoIrACanal
+	}
+	ui.Truncar(b.texto, b.Rotulo, tema.TextoSM, ui.Normal, max(fin-x, 0))
 	ui.ColocarTexto(b.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 }
 

@@ -68,6 +68,11 @@ type maquetadorXFA struct {
 	letras    map[string]bool
 	subs      [4]*pdffuente.Subconjunto
 	imagenes  []*pdfStream
+	sombras   []pdfDict
+	sombraDe  map[string]string
+	porHref   func(string) []byte // las imágenes que el documento guarda fuera de la plantilla
+	// fuentesDoc son los anchos de las fuentes que declara el documento.
+	fuentesDoc *fuentesDocXFA
 }
 
 func nuevoMaquetadorXFA() *maquetadorXFA {
@@ -664,7 +669,7 @@ func (m *maquetadorXFA) cajaContenedor(n *nodoFormaXFA, anchoDisp, fw, fh float6
 	w := d.ancho(nw + mg.izq + mg.der)
 	h := d.alto(nh + mg.arr + mg.abj)
 	var l lapizXFA
-	if b, ok := bordeDe(m.prop(t, "border")); ok {
+	if b, ok := m.bordeDe(m.prop(t, "border")); ok {
 		b.dibujar(&l, 0, 0, w, h)
 	}
 	l.incrustar(dentro.b.Bytes(), mg.izq, mg.arr)

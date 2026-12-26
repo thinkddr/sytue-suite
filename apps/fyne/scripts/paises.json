@@ -1,5 +1,5 @@
 {
-  "_comentario": "Política de países de las tiendas (App Store, Mac App Store y Google Play), decidida por el titular el 2026-11-01: todos los territorios que ofrezca cada tienda salvo estos. La lista de excluidos es explícita; la disponibilidad automática en territorios nuevos sigue desactivada. La leen appstore-publicar.py (--paises, --ficha, --cifrado-exento) y play-publicar.sh (--paises). Quitar a Francia exige antes la declaración de cifrado ante la ANSSI y revisar la respuesta de cifrado de Apple.",
+  "_comentario": "Política de países de las tiendas (App Store, Mac App Store y Google Play), decidida por el titular el 2026-11-01: todos los territorios que ofrezca cada tienda salvo estos. La lista de excluidos es explícita; la disponibilidad automática en territorios nuevos sigue desactivada. La leen tools/appstore-publicar (--paises, --ficha, --cifrado-exento) y play-publicar.sh (--paises). Quitar a Francia exige antes la declaración de cifrado ante la ANSSI y revisar la respuesta de cifrado de Apple.",
   "excluidos": [
     { "iso2": "FR", "iso3": "FRA", "motivo": "declaración de medios de cifrado ante la ANSSI pendiente (decisión 2026-10-14)" },
     { "iso2": "CN", "iso3": "CHN", "motivo": "China continental exige licencia ICP; sin ella Apple rechaza la app" },

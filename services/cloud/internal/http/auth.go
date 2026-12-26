@@ -105,7 +105,7 @@ func (h *Handlers) admitCloudHuman(w http.ResponseWriter, r *http.Request) bool 
 		return false
 	}
 	if !h.cfg.TenantAllowed(tenantSlug.Slug) {
-		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Sytue Cloud is currently restricted to internal workloads."))
+		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Sytue DevX is currently restricted to internal workloads."))
 		return false
 	}
 	role, fromMembership, err := h.svc.EffectiveRole(r.Context(), claims.Subject)
@@ -126,7 +126,7 @@ func (h *Handlers) admitCloudHuman(w http.ResponseWriter, r *http.Request) bool 
 			return false
 		}
 		if !accepted && org == "" {
-			httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("You do not have access to Sytue Cloud in this organisation."))
+			httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("You do not have access to Sytue DevX in this organisation."))
 			return false
 		}
 		return true
@@ -140,7 +140,7 @@ func (h *Handlers) admitCloudHuman(w http.ResponseWriter, r *http.Request) bool 
 	// Tenant vacío: materializa al primer usuario autorizado por Sytue ID.
 	bootstrapRole := roleFromClaims(claims)
 	if bootstrapRole != domain.RoleOwner {
-		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("The first sign-in to Sytue Cloud must be done by the owner of the organisation."))
+		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("The first sign-in to Sytue DevX must be done by the owner of the organisation."))
 		return false
 	}
 	if _, err := h.svc.AddMember(r.Context(), claims.Subject, bootstrapRole); err != nil {
@@ -215,7 +215,7 @@ func (h *Handlers) authenticateToken(w http.ResponseWriter, r *http.Request, nex
 		return
 	}
 	if !h.cfg.TenantAllowed(rt.Tenant) {
-		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Sytue Cloud is currently restricted to internal workloads."))
+		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Sytue DevX is currently restricted to internal workloads."))
 		return
 	}
 	// Suelo global: un token read no muta nada (métodos no seguros → 403).

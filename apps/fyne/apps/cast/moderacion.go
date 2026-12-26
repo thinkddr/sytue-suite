@@ -7,6 +7,7 @@ package cast
 
 import (
 	"errors"
+	"image/color"
 	"net/http"
 	"slices"
 	"strings"
@@ -188,8 +189,13 @@ func fichaDenuncia(v Vista, r api.CastReport, d Moderacion) fyne.CanvasObject {
 		bloques[len(bloques)-1].Margen = tema.Espacio(3)
 		bloques = append(bloques, ui.Bloque{Obj: Fila(botones...)})
 	}
-	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
-	return container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), ui.PilaBloques(bloques...))...)
+	// `<article class="border-border rounded-md border px-4 py-3">` SIN fondo, en una
+	// `<ul>` sin fondo: deja ver la página, y su filete se compone sobre ella. Fue
+	// `surface`, una tarjeta blanca sobre el gris donde la web no pinta ninguna, y luego
+	// una del color de la hoja; es la caja hueca de ui. Medido en Chromium:
+	// TestLaDenunciaVaSobreLaHoja.
+	caja := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v.Variante), tema.RadioMD).ConTrazo()
+	return recuadroFino(caja, ui.PilaBloques(bloques...))
 }
 
 // ---- El diálogo de denuncia ----

@@ -5,8 +5,12 @@ package photos
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -43,7 +47,7 @@ func (a *App) falloIA(err error, clave string) string {
 // ponerDescripcion deja la descripción nueva en la foto, en todas las listas donde
 // esté: es el `setFotos(l => l.map(...))` que la web hace con `onDescribe`.
 func (a *App) ponerDescripcion(id, descripcion string, etiquetas []string) {
-	for _, l := range [][]api.Photo{a.g.fotos, a.uno.fotos, a.enc.fotos, a.vistaSuelta()} {
+	for _, l := range append(a.listasDeRecuerdos(), a.g.fotos, a.uno.fotos, a.enc.fotos, a.vistaSuelta()) {
 		for i := range l {
 			if l[i].ID == id {
 				l[i].Description, l[i].Tags = descripcion, etiquetas
@@ -109,10 +113,16 @@ func (a *App) describirYGuardar(vida context.Context, id string) (string, []stri
 	c, fin := ctxIA(vida)
 	defer fin()
 	d, et, err := a.cli.Describir(c, a.IA, id, a.idioma())
-	if err == nil {
-		err = a.cli.SetDescription(c, id, d, et)
+	if err != nil {
+		return d, et, err
 	}
-	return d, et, err
+	// Guardar sustituye las etiquetas: las que ya tenía se quedan (conPropuestas).
+	ahora, err := a.cli.Photo(c, id)
+	if err != nil {
+		return d, et, err
+	}
+	et = conPropuestas(ahora.Tags, et)
+	return d, et, a.cli.SetDescription(c, id, d, et)
 }
 
 // preguntarFoto es el `<form>` de «Pregunta sobre esta foto». La respuesta NO se guarda.
@@ -153,7 +163,8 @@ func (a *App) preguntarFoto(pregunta string) {
 	})
 }
 
-// editarDescripcion abre el área con la descripción de ahora dentro.
+// editarDescripcion abre el área con la descripción de ahora dentro, o con lo que se dejó a
+// medias, y con el foco.
 func (a *App) editarDescripcion() {
 	e := a.vis
 	// Una cifrada no pasa por Sytue AI (ADR 0086).
@@ -161,17 +172,87 @@ func (a *App) editarDescripcion() {
 	if !ok {
 		return
 	}
+	a.abrirDescripcion(f)
+	a.pintarVisor()
+	a.enfocar(e.campoDesc.Editor)
+}
+
+func (a *App) abrirDescripcion(f api.Photo) {
+	e := a.vis
 	if e.campoDesc == nil {
 		// `rows={3} rounded-md border px-2.5 py-1.5 text-xs sm:text-sm bg-bg`.
 		e.campoDesc = NuevaAreaFicha(a.v.Traduce("viewer.infoDescriptionEmpty"), textoArea(a.v), 3,
 			tema.Espacio(2.5), tema.Espacio(1.5), tema.RadioMD, "bg")
+		e.campoDesc.Rotulo = a.v.Traduce("viewer.infoDescriptionTitle")
+		e.campoDesc.AlCambiar = a.anotarBorrador
+		e.campoDesc.Editor.Tecla = func(k *fyne.KeyEvent) bool {
+			if !ui.EsCierre(k) {
+				return false
+			}
+			a.cerrarDescripcion() // y no el visor entero: lo escrito queda en su borrador
+			return true
+		}
+		e.campoDesc.Editor.Atajo = func(s fyne.Shortcut) bool {
+			c, es := s.(*desktop.CustomShortcut)
+			if !es || (c.KeyName != fyne.KeyReturn && c.KeyName != fyne.KeyEnter) || c.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
+				return false
+			}
+			a.guardarDescripcion()
+			return true
+		}
 	}
-	e.campoDesc.PonerTexto(f.Description)
+	texto, amedias := e.borradores[f.ID]
+	if !amedias {
+		texto = f.Description
+	}
 	e.editandoDesc = true
-	a.pintarVisor()
+	e.campoDesc.PonerTexto(texto)
 }
 
-// guardarDescripcion guarda lo escrito a mano, con las etiquetas que ya tenía.
+// anotarBorrador guarda lo que se lleva escrito de la foto que se mira.
+func (a *App) anotarBorrador(texto string) {
+	e := a.vis
+	if e == nil || !e.editandoDesc {
+		return
+	}
+	if f, ok := e.foto(); ok && texto != f.Description {
+		e.borradores[f.ID] = texto
+	} else {
+		delete(e.borradores, f.ID)
+	}
+}
+
+// cerrarDescripcion cierra la edición y devuelve el foco al mando que la abrió.
+func (a *App) cerrarDescripcion() {
+	e := a.vis
+	e.editandoDesc = false
+	a.pintarVisor()
+	rotulos := []string{a.v.Traduce("viewer.editDescription"), a.v.Traduce("viewer.writeDescription")}
+	o := buscarObjeto(e.capa.dentro, func(o fyne.CanvasObject) bool {
+		switch b := o.(type) {
+		case *ui.BotonIcono:
+			return slices.Contains(rotulos, b.Rotulo)
+		case *ui.Boton:
+			return slices.Contains(rotulos, b.Texto)
+		}
+		return false
+	})
+	if f, ok := o.(fyne.Focusable); ok {
+		a.enfocar(f)
+	}
+}
+
+// cancelarDescripcion cierra la edición y olvida lo escrito.
+func (a *App) cancelarDescripcion() {
+	if f, ok := a.vis.foto(); ok {
+		delete(a.vis.borradores, f.ID)
+	}
+	a.cerrarDescripcion()
+}
+
+// guardarDescripcion guarda lo escrito a mano, con las etiquetas que la foto tenga ahora.
+// Si alguien ha cambiado la descripción desde que se abrió, no la pisa: lo dice, lo escrito
+// se queda en el campo, y guardar otra vez ya es a sabiendas.
 func (a *App) guardarDescripcion() {
 	e := a.vis
 	f, ok := e.fotoDelServidor()
@@ -185,21 +266,38 @@ func (a *App) guardarDescripcion() {
 	a.enSesion(func(vida context.Context) {
 		c, fin := ctx(vida)
 		defer fin()
-		err := a.cli.SetDescription(c, f.ID, nueva, f.Tags)
+		ahora, err := a.cli.Photo(c, f.ID)
+		cambiada := err == nil && ahora.Description != f.Description
+		if err == nil && !cambiada {
+			err = a.cli.SetDescription(c, f.ID, nueva, ahora.Tags)
+		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		a.hilo(gen, func() {
 			if a.vis != e {
 				return
 			}
 			e.guardandoDesc = false
-			if err != nil {
-				e.aviso = a.v.Traduce("viewer.describeFailed")
-			} else {
-				a.ponerDescripcion(f.ID, nueva, f.Tags)
-				e.editandoDesc, e.aviso = false, a.v.Traduce("viewer.describedInInfo")
-				a.pintar()
+			// Si ya se mira otra, no se dice en ella: lo que no se guardó sigue en su borrador.
+			aqui := enLaFoto(e, f.ID)
+			var aviso string
+			switch {
+			case err != nil:
+				aviso = a.v.Traduce("viewer.descriptionSaveFailed")
+			case cambiada:
+				a.ponerDescripcion(f.ID, ahora.Description, ahora.Tags)
+				aviso = a.v.Traduce("viewer.descriptionChanged")
+			default:
+				a.ponerDescripcion(f.ID, nueva, ahora.Tags)
+				delete(e.borradores, f.ID)
+				aviso = a.v.Traduce("viewer.describedInInfo")
 			}
-			a.pintarVisor()
+			if aqui {
+				e.aviso = aviso
+				if err == nil && !cambiada {
+					a.cerrarDescripcion()
+				}
+			}
+			a.pintar()
 		})
 	})
 }
@@ -225,6 +323,7 @@ func (a *App) describirSeleccion() {
 		a.pintar()
 		return
 	}
+	a.avisarCifradasFuera()
 	lote := pendientes[:min(len(pendientes), TopeDescribir)]
 	a.g.parar, a.g.lote = false, &[2]int{0, len(lote)}
 	a.pintar()
@@ -297,7 +396,7 @@ func (a *App) ampliarBusqueda() {
 			}
 			a.gen++
 			a.g = estadoGaleria{
-				texto: a.g.texto, tambien: terminos, seleccion: a.g.seleccion,
+				texto: a.g.texto, tambien: terminos, marcas: a.g.marcas,
 				aviso: a.v.T.T("gallery.searchWiderWith", i18n.Vars{"terms": strings.Join(terminos, ", ")}),
 			}
 			a.pintar()

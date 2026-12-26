@@ -167,7 +167,7 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 	// cambia el idioma, por su marca de agua.
 	if p.buscadorAgenda == nil || p.buscadorAgendaEn != p.locale() {
 		b := ui.NuevaEntrada(p.t("search.events", nil))
-		b.Icono = iconos.Buscar
+		b.Icono, b.Busqueda = iconos.Buscar, true
 		b.PonerTexto(p.consultaAgenda)
 		b.AlCambiar(func(s string) {
 			p.consultaAgenda = s
@@ -222,7 +222,7 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 		cabObjs = append(cabObjs, f)
 	}
 	cabecera := container.New(cabLayout, cabObjs...)
-	return container.NewStack(canvas.NewRectangle(tema.Color("surface", v)),
+	return container.NewStack(ui.NuevoFondoAlPie("surface"),
 		container.New(&bajoCabeceraAgenda{cab: cabLayout}, cabecera, lista))
 }
 
@@ -275,7 +275,7 @@ func (p *Pantalla) anchoHoraAgenda(grupos []grupoDia) float32 {
 	l, zona := p.locale(), p.zona()
 	for _, g := range grupos {
 		for _, o := range g.dentro {
-			if o.Event.AllDay || utf8.RuneCountInString(i18n.FormatTimeDigits(l, o.Start.In(zona))) > 5 {
+			if o.Event.AllDay || utf8.RuneCountInString(textoHora(l, o.Start.In(zona))) > 5 {
 				return AnchoHoraAgenda
 			}
 		}
@@ -560,15 +560,18 @@ func (f *pildoraFiltroAgenda) MinSize() fyne.Size {
 	return fyne.NewSize(ancho, ui.SueloTactil(tema.Espacio(7)))
 }
 
+// radioFiltroAgenda es el `rounded-control` del filtro de la agenda: fue una píldora
+// (`rounded-full`) hasta el 2026-12-20 (docs/design.md §4.3).
+func radioFiltroAgenda() float32 { return tema.Forma("radius-control") }
+
 func (f *pildoraFiltroAgenda) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	h := f.MinSize().Height
 	r := &pildoraFiltroRenderer{
 		f:      f,
-		sombra: ui.NuevaSombra(tema.SombraXS, h/2),
-		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), h/2),
+		sombra: ui.NuevaSombra(tema.SombraXS, radioFiltroAgenda()),
+		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), radioFiltroAgenda()),
 		texto:  ui.Texto(f.texto, tema.TextoXS, f.peso(), tema.Color("text-muted", v)),
-		aro:    ui.NuevoAro(h/2, 0, v),
+		aro:    ui.NuevoAro(radioFiltroAgenda(), 0, v),
 	}
 	objs := append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
 	if f.icono != iconos.Ninguno {
@@ -597,7 +600,7 @@ func (r *pildoraFiltroRenderer) Destroy()                     { r.sombra.Soltar(
 
 func (r *pildoraFiltroRenderer) Layout(t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.sombra.CambiarRadio(t.Height / 2)
+	r.sombra.CambiarRadio(radioFiltroAgenda())
 	if r.f.activa {
 		r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 		r.sombra.Objeto().Show()
@@ -989,7 +992,7 @@ func (f *filaAgenda) hora() string {
 	if f.o.Event.AllDay {
 		return f.p.t("event.allDay", nil)
 	}
-	return i18n.FormatTimeDigits(f.p.locale(), f.o.Start.In(f.p.zona()))
+	return textoHora(f.p.locale(), f.o.Start.In(f.p.zona()))
 }
 
 // horaRango es el rango `inicio – fin` de `CalendarGrid.tsx:1082-1086` para las filas
@@ -1002,11 +1005,11 @@ func (f *filaAgenda) horaRango() string {
 	inicio := f.o.Start.In(zona)
 	if !f.o.End.IsZero() && f.o.End.After(f.o.Start) {
 		return f.p.t("when.timeRange", i18n.Vars{
-			"start": i18n.FormatTimeDigits(l, inicio),
-			"end":   i18n.FormatTimeDigits(l, f.o.End.In(zona)),
+			"start": textoHora(l, inicio),
+			"end":   textoHora(l, f.o.End.In(zona)),
 		})
 	}
-	return i18n.FormatTimeDigits(l, inicio)
+	return textoHora(l, inicio)
 }
 
 func (f *filaAgenda) CreateRenderer() fyne.WidgetRenderer {

@@ -86,7 +86,7 @@ func TestVigilarAjustesPausaEnFondoYVuelveAlRegresar(t *testing.T) {
 	parar()
 	select {
 	case <-hecho:
-	case <-time.After(time.Second):
+	case <-time.After(plazoCuelgue):
 		t.Fatal("vigilarAjustes no paró al cancelar ctx")
 	}
 }

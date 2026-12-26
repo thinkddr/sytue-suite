@@ -746,7 +746,7 @@ function OnboardingWizard({ locale }: { locale: Locale }) {
                   dominio no está en Cloudflare como si prefiere no dar un token. */}
               {dnsHost === 'cloudflare' ? (
                 <details class="border-border-subtle rounded-md border p-3">
-                  <summary class="text-text cursor-pointer text-sm font-medium">
+                  <summary class="text-text cursor-pointer text-sm font-medium pointer-coarse:-my-3 pointer-coarse:py-3.25">
                     {t('ob.dns.manualSummary')}
                   </summary>
                   <div class="mt-3">
@@ -1044,7 +1044,7 @@ function OnboardingWizard({ locale }: { locale: Locale }) {
               <div class="mt-1 pl-6">
                 <p class="text-text-muted text-sm leading-snug">{r.summary}</p>
                 <details class="mt-1.5">
-                  <summary class="sytue-meta hover:text-text-muted cursor-pointer">
+                  <summary class="sytue-meta hover:text-text-muted cursor-pointer pointer-coarse:py-3.5">
                     {t('ob.roles.seePermissions')}
                   </summary>
                   <ul class="mt-1 flex flex-wrap gap-1">

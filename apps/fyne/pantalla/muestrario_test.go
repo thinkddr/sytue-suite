@@ -19,6 +19,8 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 )
 
 // TestElMuestrarioPintaTodasLasSecciones pinta cada sección en las 16 combinaciones del
@@ -31,6 +33,7 @@ import (
 // con la web sin ventana, una carpeta al lado de la otra.
 func TestElMuestrarioPintaTodasLasSecciones(t *testing.T) {
 	destino := os.Getenv("SYTUE_CAPTURAS")
+	t.Cleanup(IdiomaDelMuestrario())
 	t.Cleanup(func() {
 		tema.Elegir("")
 		tema.ElegirColor("")
@@ -50,6 +53,29 @@ func TestElMuestrarioPintaTodasLasSecciones(t *testing.T) {
 	}
 	if _, _, ok := Muestrario("no-existe", tema.Claro); ok {
 		t.Error("Muestrario acepta una sección que no existe")
+	}
+}
+
+// Los textos del catálogo común también van en el idioma del muestrario. Ese catálogo lo
+// elige la barra de la suite, que el muestrario no monta, y sin ella se quedaba en el
+// inglés de los guardianes: la fila de copiar decía «Copy» entre rótulos en español y la
+// web, «Copiar» (2026-12-20).
+func TestElMuestrarioVaEnSuIdiomaTambienEnElCatalogoComun(t *testing.T) {
+	t.Cleanup(IdiomaDelMuestrario())
+	contenido, _, _ := Muestrario("filas", tema.Claro)
+	w := test.NewWindow(contenido)
+	defer w.Close()
+	filas := recorrido.Buscar(contenido, func(o fyne.CanvasObject) bool {
+		_, ok := o.(*ui.FilaCopia)
+		return ok
+	})
+	if len(filas) == 0 {
+		t.Fatal("la sección «filas» no enseña ninguna FilaCopia")
+	}
+	for _, o := range filas {
+		if got := o.(*ui.FilaCopia).Boton().Texto; got != "Copiar" {
+			t.Errorf("el botón de la fila dice %q y la web, «Copiar»", got)
+		}
 	}
 }
 
@@ -212,12 +238,14 @@ var fueraDelMuestrario = map[string]string{
 	"NuevaSemanaFecha":               "tira de la semana del calendario del teléfono, con su idioma y su zona",
 	"NuevaSombra":                    "primitiva: la sombra de las tarjetas, avisos y menús del muestrario",
 	"NuevaSombraCon":                 "variante de NuevaSombra con capas a medida",
+	"NuevaSombraUtilidad":            "variante de NuevaSombra con las capas del claro en los dos temas: la `shadow-*` a secas",
 	"NuevaTabla":                     "lista virtual que pide su alto; la paridad la cubre datos_test.go",
 	"NuevaTeselaTipo":                "no es un objeto de lienzo: es una pieza que pintan las filas de Drive de «filas»",
 	"NuevaTiraDeslizable":            "contenedor de desplazamiento lateral; sin contenido de app no enseña nada",
 	"NuevoArmazon":                   "marco entero de una app; sale en las capturas de cada app",
 	"NuevoAro":                       "aro de foco: lo mide el muestrario de aros (aros.go)",
 	"NuevoAroCon":                    "variante de NuevoAro con otro token: también en aros.go",
+	"NuevoBloqueEstado":              "bloque del menú de cuenta, con el traductor de la suite; sale en las capturas del portal",
 	"NuevoBordeDiscontinuo":          "primitiva de la zona de soltar archivos; sale en Drive",
 	"NuevoBotonBarraMovil":           "botón de NuevaBarraMovil; va con ella",
 	"NuevoDesplazaLado":              "contenedor de desplazamiento; no tiene aspecto propio",
@@ -226,6 +254,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoEditorPlanoMultilinea":     "variante de NuevoEditorPlano",
 	"NuevoEspaciado":                 "texto con espaciado de letra de las cabeceras de tabla; pieza interna",
 	"NuevoFlotante":                  "capa flotante genérica sobre la que van el menú y los globos",
+	"NuevoFondoAlPie":                "variante de NuevoLiso que en el teléfono sigue bajo la barra de inicio; la vigila la regla «banda» de los recorridos",
 	"NuevoFondoSuite":                "fondo del modo traslúcido de una ventana entera; sale en las capturas de cada app",
 	"NuevoGif":                       "necesita un GIF decodificado; lo usa Rooms",
 	"NuevoImportarDatos":             "necesita el traductor y el servicio de integraciones",
@@ -234,6 +263,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoLateral":                   "lateral entero de una app; sale en las capturas de cada app",
 	"NuevoMesFecha":                  "calendario del selector de fecha, con su idioma y su zona; sale en Calendar",
 	"NuevoParrafoConTinta":           "variante de NuevoParrafo con un color suelto en vez de un token",
+	"NuevoSeparador":                 "barra que reparte el sitio entre dos partes de una ventana; sola no tiene qué mover",
 	"NuevoTextoTabular":              "texto de cifras tabulares, pieza interna de tablas y contadores",
 	"NuevoVelo":                      "el velo de detrás del diálogo, que sale en «dialogo»",
 	"NuevoVersal":                    "texto en versalitas, pieza interna de cabeceras y rótulos",

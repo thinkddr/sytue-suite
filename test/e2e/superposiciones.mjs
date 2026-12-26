@@ -64,6 +64,18 @@ function defectosPanel(m) {
   return errores;
 }
 
+/**
+ * Trae el control a la vista y deja pasar dos fotogramas: al llegar al final de una tira, su
+ * flecha se quita con el evento `scroll`, que sale en el siguiente. Medir antes la daba por
+ * encima del último botón; si se queda puesta de verdad, la medida la sigue viendo.
+ */
+async function traer(control) {
+  await control.scrollIntoViewIfNeeded();
+  await control.evaluate(
+    () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(() => sigue()))),
+  );
+}
+
 /** Caja visible = viewport ∩ TODOS los ancestros que recortan, no solo el body. */
 function medirControl(el) {
   const r = el.getBoundingClientRect();
@@ -104,6 +116,10 @@ function medirControl(el) {
       r.bottom <= visible.bottom + 1,
     pulsable: tocado === el || el.contains(tocado),
     radio: parseFloat(getComputedStyle(el).borderTopLeftRadius),
+    // El radio que la piel da a los controles (`rounded-control`): 8px en Marco y
+    // 4px en Carril. Se lee del token en vez de fijarlo, para que la prueba siga
+    // al sistema de diseño y solo falle si un control se aparta de él.
+    radioControl: parseFloat(getComputedStyle(el).getPropertyValue('--radius-control')),
   };
 }
 
@@ -231,10 +247,10 @@ try {
               const id = await accion.getAttribute('data-demo-action');
               if (!(await comprobar(accion, `acción ${id}`))) continue;
               const caja = await accion.evaluate(medirControl);
-              if (caja.ancho < 44 || caja.alto < 44 || caja.radio !== 4)
+              if (caja.ancho < 44 || caja.alto < 44 || caja.radio !== caja.radioControl)
                 falla(
                   ctx,
-                  `acción ${id}: se esperan objetivo 44px y radio 4px: ${JSON.stringify(caja)}`,
+                  `acción ${id}: se esperan objetivo 44px y el radio de control: ${JSON.stringify(caja)}`,
                 );
               await accion.click();
               await page.waitForFunction(
@@ -299,7 +315,8 @@ try {
             if (!autocomprobacionCompositor && tactil && !hilo && ancho === 320) {
               const estilo = await page.addStyleTag({
                 content:
-                  '[data-demo-composer] [data-scroll-x] {overflow:visible!important;min-width:max-content!important}',
+                  // Y su envoltorio, que sostiene las flechas y es quien reparte sitio con Enviar.
+                  '[data-demo-composer] :is([data-scroll-x], :has(> [data-scroll-x])) {overflow:visible!important;min-width:max-content!important}',
               });
               if ((await enviar.evaluate(medirControl)).completo)
                 falla(ctx, 'el guardián no detecta el envío expulsado por una barra sin scroll');
@@ -309,16 +326,17 @@ try {
 
             const formato = acciones.getByRole('button', { name: 'Formatting', exact: true });
             await formato.click();
-            if ((await acciones.getByRole('button').count()) !== (hilo ? 3 : 5))
+            // «+», emoji, voz y «Aa»; en el canal, además, prioridad y «Enviar más tarde».
+            if ((await acciones.getByRole('button').count()) !== (hilo ? 4 : 6))
               falla(ctx, 'la barra de formato no se recoge');
             await formato.click();
             const botones = acciones.getByRole('button');
             const cuenta = await botones.count();
-            if (cuenta !== (hilo ? 10 : 12))
+            if (cuenta !== (hilo ? 11 : 13))
               falla(ctx, `faltan herramientas con el formato desplegado: ${cuenta}`);
             for (let i = 0; i < cuenta; i++) {
               const boton = botones.nth(i);
-              await boton.scrollIntoViewIfNeeded();
+              await traer(boton);
               const m = await boton.evaluate(medirControl);
               const envio = await enviar.evaluate(medirControl);
               const min = tactil ? 44 : 24;
@@ -333,8 +351,8 @@ try {
                 m.alto < min ||
                 envio.ancho < min ||
                 envio.alto < min ||
-                m.radio !== 4 ||
-                envio.radio !== 4
+                m.radio !== m.radioControl ||
+                envio.radio !== envio.radioControl
               )
                 falla(
                   ctx,

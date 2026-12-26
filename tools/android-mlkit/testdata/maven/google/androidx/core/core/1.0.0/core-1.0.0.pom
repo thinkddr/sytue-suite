@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>androidx.core</groupId><artifactId>core</artifactId><version>1.0.0</version>
+  <packaging>aar</packaging>
+  <licenses><license><name>The Apache Software License, Version 2.0</name></license></licenses>
+  <dependencies>
+    <dependency><groupId>androidx.annotation</groupId><artifactId>annotation</artifactId><version>1.0.0</version></dependency>
+    <dependency><groupId>androidx.viejo</groupId><artifactId>viejo</artifactId><version>1.0</version></dependency>
+  </dependencies>
+</project>

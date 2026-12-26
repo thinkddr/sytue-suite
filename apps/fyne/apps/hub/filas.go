@@ -217,6 +217,9 @@ type FilaReciente struct {
 	Conocido bool
 	// Cuando es la antigüedad ya formateada; vacía, no se pinta.
 	Cuando string
+	// margenDerecho sustituye al `px-4` de la derecha cuando la fila lleva un menú al lado
+	// (`pr-2`); con 0, el suyo.
+	margenDerecho float32
 }
 
 var _ fyne.Widget = (*FilaReciente)(nil)
@@ -290,7 +293,11 @@ type recienteRenderer struct {
 }
 
 func (r *recienteRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, MedidaReciente(r.f.Resumen != ""))
+	alto := MedidaReciente(r.f.Resumen != "")
+	if r.f.Cuando != "" { // las dos líneas de la derecha caben aunque no haya resumen
+		alto = max(alto, 2*(altoReciente()+tema.TextoXS.Linea))
+	}
+	return fyne.NewSize(0, alto)
 }
 
 func (r *recienteRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -321,6 +328,9 @@ func (r *recienteRenderer) Layout(t fyne.Size) {
 	}
 	meta := max(r.anchoOrigen, r.anchoDesde)
 	der := t.Width - MargenReciente
+	if r.f.margenDerecho > 0 {
+		der = t.Width - r.f.margenDerecho
+	}
 	ui.ColocarTexto(r.origen, tema.TextoXS, der-r.anchoOrigen, y)
 	if r.cuando != nil {
 		ui.ColocarTexto(r.cuando, tema.TextoXS, der-r.anchoDesde, y+tema.TextoXS.Linea+HuecoMeta)
@@ -538,7 +548,16 @@ type FilaResultado struct {
 
 	Titulo  string
 	Resumen string
+	// Icono va delante del título, en apagado: el reloj de una búsqueda reciente. Con él la
+	// fila es un renglón de `text-sm px-4 py-2.5` y no un resultado.
+	Icono iconos.Icono
 }
+
+// Medidas de la fila con icono: `py-2.5`, el glifo de 16 y su `gap-3`.
+const (
+	altoFilaConIcono float32 = 2.5 * 0.25 * tema.Rem
+	ladoIconoFila    float32 = 16
+)
 
 var _ fyne.Widget = (*FilaResultado)(nil)
 
@@ -561,6 +580,11 @@ func (f *FilaResultado) CreateRenderer() fyne.WidgetRenderer {
 		titulo: ui.Texto(f.Titulo, tema.TextoRaiz, ui.Medio, tema.Color("text", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.fondo, r.titulo)
+	if f.Icono != iconos.Ninguno {
+		r.titulo = ui.Texto(f.Titulo, tema.TextoSM, ui.Normal, tema.Color("text", v))
+		r.icono = iconos.Trazo(f.Icono, ladoIconoFila, "text-subtle", v)
+		r.objetos = append(r.aro.Objetos(), r.fondo, r.icono.Objeto(), r.titulo)
+	}
 	if f.Resumen != "" {
 		r.resumen = ui.Texto(f.Resumen, tema.TextoSM, ui.Normal, tema.Color("text-muted", v))
 		r.objetos = append(r.objetos, r.resumen)
@@ -579,11 +603,15 @@ type resultadoRenderer struct {
 	f               *FilaResultado
 	fondo           *canvas.Rectangle
 	aro             *ui.Aro
+	icono           *iconos.Dibujo
 	titulo, resumen *canvas.Text
 	objetos         []fyne.CanvasObject
 }
 
 func (r *resultadoRenderer) MinSize() fyne.Size {
+	if r.icono != nil {
+		return fyne.NewSize(0, ui.SueloTactil(2*altoFilaConIcono+tema.TextoSM.Linea))
+	}
 	return fyne.NewSize(0, MedidaResultado(r.f.Resumen != ""))
 }
 
@@ -595,6 +623,13 @@ func (r *resultadoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.fondo.Resize(t)
 	cabe := t.Width - 2*MargenBusquedaFila
+	if r.icono != nil {
+		x := MargenBusquedaFila + ladoIconoFila + HuecoEvento
+		r.icono.Colocar(MargenBusquedaFila, (t.Height-ladoIconoFila)/2, ladoIconoFila)
+		ui.Truncar(r.titulo, r.f.Titulo, tema.TextoSM, ui.Normal, t.Width-x-MargenBusquedaFila)
+		ui.ColocarTexto(r.titulo, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
+		return
+	}
 	ui.Truncar(r.titulo, r.f.Titulo, tema.TextoRaiz, ui.Medio, cabe)
 	ui.ColocarTexto(r.titulo, tema.TextoRaiz, MargenBusquedaFila, AltoBusquedaFila)
 	if r.resumen != nil {

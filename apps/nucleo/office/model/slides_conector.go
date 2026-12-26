@@ -200,6 +200,7 @@ func pptxConnector(id int, c slideConnector, from, to connEnd, a, b cpt) string 
 		color = `<a:srgbClr val="` + v + `"/>`
 	}
 	ends := ""
+	ends += rayaDML(c.Dash)
 	if c.StartArrow {
 		ends += `<a:headEnd type="triangle"/>`
 	}
@@ -210,7 +211,7 @@ func pptxConnector(id int, c slideConnector, from, to connEnd, a, b cpt) string 
 	r := func(v float64) string { return strconv.Itoa(int(math.Round(v))) }
 	return `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="` + sid + `" name="Connector ` + sid + `"/><p:cNvCxnSpPr>` + cxn + `</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>` +
 		`<p:spPr><a:xfrm` + attrs + `><a:off x="` + r(cx-ext.x/2) + `" y="` + r(cy-ext.y/2) + `"/><a:ext cx="` + r(ext.x) + `" cy="` + r(ext.y) + `"/></a:xfrm>` +
-		`<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill>` + color + `</a:solidFill>` + ends + `</a:ln></p:spPr></p:cxnSp>`
+		`<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom><a:ln w="` + anchoLinea(c.StrokeWidth) + `"><a:solidFill>` + color + `</a:solidFill>` + ends + `</a:ln></p:spPr></p:cxnSp>`
 }
 
 // cxnIdx es el sitio de conexión del lado en el que cae el extremo.

@@ -4,7 +4,11 @@ package pdf
 import "testing"
 
 func TestProtectionOperationPreservesXMPWarningAndRejectsMalformedRequests(t *testing.T) {
-	result, err := ApplyProtectionOperation(pdfADePrueba(t, "2", "B", 3, false), map[string]string{"op": "metadatos", "metadatos": `{"titulo":"Private title"}`})
+	doc, err := LeerPDF(pdfConXMP(t, "not XML <", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ApplyProtectionOperation(doc, map[string]string{"op": "metadatos", "metadatos": `{"titulo":"Private title"}`})
 	if err != nil || !result.UnchangedXMP || len(result.Data) == 0 {
 		t.Fatal("untouched XMP warning lost", err)
 	}

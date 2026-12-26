@@ -212,7 +212,7 @@ struct WidgetProjectTests {
             let actions = quoted("widget_acciones", metadata)
             if actions.isEmpty { continue }
             // «Buscar» se quitó de los widgets (2026-11-24); Mail aún lo declara en su
-            // FyneApp.toml (otra rama) y generar.py lo ignora.
+            // FyneApp.toml (otra rama) y tools/internal/catalogo lo ignora.
             require(!actions.components(separatedBy: ",").contains("search") || directory.lastPathComponent == "mail",
                     "no search widget declared for " + directory.lastPathComponent)
             widgetApps += 1

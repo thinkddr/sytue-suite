@@ -375,6 +375,33 @@ func TestVerificarSegundaFirmaNoEsUnCambio(t *testing.T) {
 	}
 }
 
+// Un acta con decenas de firmantes (51sigs.pdf, de las pruebas de DSS): se
+// verifican todas, y las que vienen detrás de una no son un cambio de esa. Con el
+// tope antiguo de 32, de la 33 en adelante salían «limite» y las primeras,
+// «modificada» por llevar detrás más de 32 campos de firma nuevos.
+func TestVerificarDecenasDeFirmas(t *testing.T) {
+	const firmantes = 40
+	e := nuevoEscenario(t)
+	ana := e.firmantes.emitir(t, "Ana Pérez", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	pdf := firmarPara(t, docDePrueba(t, "acta del consejo"), ana, nil)
+	for range firmantes - 1 {
+		pdf = firmarPara(t, reabrir(t, pdf), ana, nil)
+	}
+	fs := verificar(t, pdf, e.opciones(time.Time{}))
+	if len(fs) != firmantes {
+		t.Fatalf("firmas = %d, quería %d", len(fs), firmantes)
+	}
+	for i, f := range fs {
+		quiere := AlcancePermitidos
+		if i == firmantes-1 {
+			quiere = AlcanceNinguno
+		}
+		if f.Veredicto != VeredictoValida || f.Cambios.Alcance != quiere {
+			t.Errorf("firma %d: veredicto %q, motivos %v, cambios %s", i+1, f.Veredicto, f.Motivos, f.Cambios.Alcance)
+		}
+	}
+}
+
 // Certificar (/P 1) es «después, nada»: ni siquiera otra firma.
 func TestVerificarCertificacionRotaPorOtraFirma(t *testing.T) {
 	e := nuevoEscenario(t)
@@ -391,7 +418,17 @@ func TestVerificarCertificacionRotaPorOtraFirma(t *testing.T) {
 	if _, err := FirmarIncrementalPDF(reabrir(t, certificado), o); !errors.Is(err, ErrCertificarFirmado) {
 		t.Errorf("certificar sobre una firma: err = %v", err)
 	}
-	encima := firmarPara(t, reabrir(t, certificado), ana, nil)
+	// Firmar encima se pregunta antes (ErrInvalidaFirmas): romperla en silencio
+	// era lo que pasaba. Con permiso se anexa, y la certificación lo acusa.
+	if _, err := FirmarIncrementalPDF(reabrir(t, certificado), opcionesPEM(t, ana)); !errors.Is(err, ErrInvalidaFirmas) {
+		t.Errorf("firmar sobre /P 1 sin permiso: err = %v", err)
+	}
+	conPermiso := reabrir(t, certificado)
+	conPermiso.PermitirInvalidarFirmas()
+	encima := firmarPara(t, conPermiso, ana, nil)
+	if !bytes.HasPrefix(encima, certificado) {
+		t.Error("con permiso, la firma no se anexó")
+	}
 	fs := verificar(t, encima, e.opciones(time.Time{}))
 	if fs[0].Veredicto != VeredictoInvalida || !slices.Contains(fs[0].Motivos, MotivoCertificacion) {
 		t.Errorf("la firma certificadora con otra encima: veredicto %q, motivos %v", fs[0].Veredicto, fs[0].Motivos)
@@ -504,6 +541,86 @@ func TestVerificarInyeccionEnElRellenoEsInvalida(t *testing.T) {
 	}
 }
 
+// Algunos escritores dejan el «<» y el «>» de /Contents DENTRO de lo firmado y
+// fuera solo los dígitos (signed_verified.pdf, del corpus de pdf.js). En el hueco
+// sigue sin caber nada que no sea la firma, así que es válida. Lo que no vale es
+// correr el hueco hacia dentro: entonces ni empieza ni acaba en un delimitador.
+func TestVerificarHuecoSinDelimitadores(t *testing.T) {
+	e := nuevoEscenario(t)
+	ana := e.firmantes.emitir(t, "Ana Pérez", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	firmarConHueco := func(desde, hasta int) []byte {
+		t.Helper()
+		h, err := huecoIncremental(docDePrueba(t, "acta"), conValoresPorDefecto(OpcionesFirma{}, ana.cert))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hueco := conHueco{datos: h.datos, inicio: h.inicio + desde, fin: h.fin - hasta}
+		if err := escribirByteRange(h.datos[bytes.LastIndex(h.datos, []byte("/ByteRange [")):],
+			[4]int{0, hueco.inicio, hueco.fin, len(h.datos) - hueco.fin}); err != nil {
+			t.Fatal(err)
+		}
+		atributos, porFirmar, err := prepararAtributos(hueco.resumen(), ana.cert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resumen := sha256.Sum256(porFirmar)
+		firma, err := ana.clave.Sign(rand.Reader, resumen[:], crypto.SHA256)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cms, err := montarCMS(atributos, firma, ana.cadena(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := h.incrustar(cms)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	f := unaFirma(t, verificar(t, firmarConHueco(1, 1), e.opciones(time.Time{})))
+	if f.Veredicto != VeredictoValida || !f.Integra || !f.CubreTodo || len(f.Motivos) != 0 {
+		t.Fatalf("sin delimitadores: veredicto %q, íntegra %v, cubre todo %v, motivos %v",
+			f.Veredicto, f.Integra, f.CubreTodo, f.Motivos)
+	}
+	for _, c := range []struct {
+		nombre       string
+		desde, hasta int
+	}{{"corrido por delante", 3, 1}, {"corrido por detrás", 1, 3}} {
+		f := unaFirma(t, verificar(t, firmarConHueco(c.desde, c.hasta), e.opciones(time.Time{})))
+		if f.Veredicto != VeredictoInvalida || !slices.Contains(f.Motivos, MotivoRango) {
+			t.Errorf("%s: veredicto %q, motivos %v", c.nombre, f.Veredicto, f.Motivos)
+		}
+	}
+}
+
+// huecoHexadecimal a secas: en un documento cifrado no hay comparación con el
+// /Contents que respalde los delimitadores (ver diccionarioContieneElHueco), así
+// que lo que no sea «<…>» o los dígitos entre un «<» y un «>» no puede pasar.
+func TestHuecoHexadecimal(t *testing.T) {
+	for _, c := range []struct {
+		buf    string
+		h0, h1 int
+		ok     bool
+	}{
+		{"x<0A0B>y", 1, 7, true},
+		{"x<0A0B>y", 2, 6, true},
+		{"x<0A0B)y", 1, 7, false},
+		{"x(0A0B>y", 1, 7, false},
+		{"x(0A0B>y", 2, 6, false},
+		{"x<0A0B)y", 2, 6, false},
+		{"x<0A0B", 2, 6, false}, // el «>» tendría que estar fuera del fichero
+		{"x<0A0>y", 2, 5, false},
+		{"x<0A0G>y", 2, 6, false},
+	} {
+		crudo, ok := huecoHexadecimal([]byte(c.buf), c.h0, c.h1)
+		if ok != c.ok || ok && !bytes.Equal(crudo, []byte{0x0A, 0x0B}) {
+			t.Errorf("%q [%d, %d): %x %v, quería %v", c.buf, c.h0, c.h1, crudo, ok, c.ok)
+		}
+	}
+}
+
 // Una revisión que no toca ningún objeto que ya existía, pero apunta el /Root a
 // un catálogo NUEVO: todo lo que se ve sale de ahí, así que es un cambio aunque
 // ningún objeto viejo se haya redefinido.
@@ -528,6 +645,113 @@ func TestVerificarCatalogoSustituidoEsModificada(t *testing.T) {
 	f := unaFirma(t, verificar(t, manipulado, e.opciones(time.Time{})))
 	if f.Veredicto != VeredictoModificada || f.Cambios.Alcance != AlcanceOtros {
 		t.Fatalf("veredicto %q, cambios %+v", f.Veredicto, f.Cambios)
+	}
+}
+
+// El mismo catálogo con otro número y solo lo que se admite añadido —el /DSS de un
+// sello de documento de PAdES B-LTA, que algunos escritores ponen reescribiéndolo
+// entero— no es un cambio: se juzga como si fuera el mismo objeto.
+func TestVerificarCatalogoRenumeradoConDSS(t *testing.T) {
+	e := nuevoEscenario(t)
+	ana := e.firmantes.emitir(t, "Ana Pérez", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	pdf := firmarPara(t, docDePrueba(t, "acta"), ana, nil)
+	d := reabrir(t, pdf)
+	xref, err := offsetDelUltimoXref(d.buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raiz, _ := d.trailer["Root"].(pdfRef)
+	viejo, _ := d.resolver(raiz).(pdfDict)
+	nuevo := copiaLlana(viejo)
+	num := d.maxObjeto() + 1
+	nuevo["DSS"] = pdfRef{Num: num + 1}
+	manipulado, err := escribirAnexo(d, map[int]objetoSalida{
+		num:     {valor: nuevo},
+		num + 1: {valor: pdfDict{"Certs": pdfArray{}}},
+	}, num+2, pdfRef{Num: num}, xref, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := unaFirma(t, verificar(t, manipulado, e.opciones(time.Time{})))
+	if f.Veredicto != VeredictoValida || f.Cambios.Alcance != AlcancePermitidos {
+		t.Fatalf("veredicto %q, cambios %+v", f.Veredicto, f.Cambios)
+	}
+}
+
+// iText 5.0 apunta su versión en la raíz del árbol de páginas cada vez que guarda
+// (/ITXT): no es un cambio. Cualquier otra clave de esa raíz, o un /ITXT que no es
+// texto, sí lo es.
+func TestVerificarMarcaDeITextEnPages(t *testing.T) {
+	e := nuevoEscenario(t)
+	ana := e.firmantes.emitir(t, "Ana Pérez", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	pdf := firmarPara(t, docDePrueba(t, "acta"), ana, nil)
+	d := reabrir(t, pdf)
+	xref, err := offsetDelUltimoXref(d.buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raiz, _ := d.trailer["Root"].(pdfRef)
+	paginas, _ := d.resolver(raiz).(pdfDict)["Pages"].(pdfRef)
+	viejo, _ := d.resolver(paginas).(pdfDict)
+	for _, c := range []struct {
+		nombre string
+		clave  pdfName
+		valor  pdfObj
+		quiere string
+	}{
+		{"marca de iText", "ITXT", pdfString("5.0.0"), AlcancePermitidos},
+		{"marca que no es texto", "ITXT", pdfName("x"), AlcanceOtros},
+		{"otra clave", "Rotate", int64(90), AlcanceOtros},
+	} {
+		nuevo := copiaLlana(viejo)
+		nuevo[c.clave] = c.valor
+		tocado, err := escribirAnexo(d, map[int]objetoSalida{paginas.Num: {valor: nuevo}}, d.maxObjeto()+1, raiz, xref, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f := unaFirma(t, verificar(t, tocado, e.opciones(time.Time{}))); f.Cambios.Alcance != c.quiere {
+			t.Errorf("%s: veredicto %q, cambios %+v", c.nombre, f.Veredicto, f.Cambios)
+		}
+	}
+}
+
+// Un /SubFilter fuera de la norma con un CMS separado dentro —PBAD.PAdES, el de
+// ICP-Brasil— se verifica como lo leen DSS y pyHanko. Si no cuadra, no se sabe qué
+// firmaba: «no se sabe comprobar» (formato), no «manipulada» (integridad).
+func TestVerificarSubFiltroAjeno(t *testing.T) {
+	e := nuevoEscenario(t)
+	ana := e.firmantes.emitir(t, "Ana Pérez", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	h, err := huecoIncremental(docDePrueba(t, "acta"), conValoresPorDefecto(OpcionesFirma{}, ana.cert))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Se cambia ANTES de resumir y sin mover un byte: lo que sobra son espacios.
+	i := bytes.LastIndex(h.datos, []byte("/"+subFiltroPAdES))
+	copy(h.datos[i:], append([]byte("/PBAD.PAdES"), bytes.Repeat([]byte(" "), len(subFiltroPAdES)-len("PBAD.PAdES"))...))
+	firma, err := construirCMS(h.resumen(), ana.cadena(), ana.clave, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf, err := h.incrustar(firma)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := unaFirma(t, verificar(t, pdf, e.opciones(time.Time{})))
+	if f.Tipo != "PBAD.PAdES" || f.Veredicto != VeredictoValida || !f.Integra {
+		t.Fatalf("tipo %q, veredicto %q, motivos %v", f.Tipo, f.Veredicto, f.Motivos)
+	}
+	// Y «Añadir LTV» saca su cadena, como de cualquier otra.
+	if fl := reabrir(t, pdf).firmasParaLTV(); len(fl) != 1 || len(fl[0].cadena) == 0 {
+		t.Fatalf("LTV: %+v", fl)
+	}
+	// Una letra cambiada en lo firmado.
+	tocado := bytes.Clone(pdf)
+	j := bytes.Index(tocado, []byte("acta"))
+	tocado[j] = 'A'
+	f = unaFirma(t, verificar(t, tocado, e.opciones(time.Time{})))
+	if f.Integra || f.Veredicto != VeredictoInvalida || !slices.Contains(f.Motivos, MotivoFormato) ||
+		slices.Contains(f.Motivos, MotivoIntegridad) {
+		t.Fatalf("tocado: íntegra %v, veredicto %q, motivos %v", f.Integra, f.Veredicto, f.Motivos)
 	}
 }
 

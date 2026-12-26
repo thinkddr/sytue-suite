@@ -10,10 +10,18 @@
  * «Pendiente de cobro» de la portada. Fyne aplica la misma regla
  * (`apps/fyne/apps/erp/vencimiento.go`, mismos nombres).
  */
-import type { Registro } from './tipos.js';
+import type { Modelo, Registro } from './tipos.js';
 
 /** Los estados de una factura emitida y aún por cobrar o pagar. */
 export const ESTADOS_ABIERTOS: readonly string[] = ['confirmado', 'emitida', 'pendiente'];
+
+/**
+ * Los estados abiertos que tiene ESE modelo: preguntar por uno que no declara es un error
+ * del servicio, no una lista vacía.
+ */
+export function estadosAbiertos(modelo: Modelo): string[] {
+  return (modelo.estados ?? []).map((e) => e.valor).filter((e) => ESTADOS_ABIERTOS.includes(e));
+}
 
 /** «2026-11-25» → la medianoche local de ese día; null si no es una fecha. */
 function dia(iso: string): Date | null {

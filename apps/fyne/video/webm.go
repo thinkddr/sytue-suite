@@ -418,18 +418,21 @@ func tamanosEBML(b []byte, cuantos int) ([]int, []byte, error) {
 }
 
 // cerrarTamanos comprueba que los tamaños caben y pone el del último, que es el resto.
+// Cada uno se compara con lo que queda del bloque, sin sumarlos: los de EBML son vints de
+// hasta 2^56 con diferencias de 2^55, y una suma así da la vuelta al int (en 32 bits, con
+// dos tamaños), queda por debajo del bloque y deslazar cortaría fuera de él.
 func cerrarTamanos(tamanos []int, b []byte) ([]int, []byte, error) {
-	suma := 0
+	resto := len(b)
 	for _, t := range tamanos[:len(tamanos)-1] {
 		if t < 0 {
 			return nil, nil, errors.New("video: tamaño de lacing negativo")
 		}
-		suma += t
+		if t > resto {
+			return nil, nil, errors.New("video: lacing más largo que el bloque")
+		}
+		resto -= t
 	}
-	if suma > len(b) {
-		return nil, nil, errors.New("video: lacing más largo que el bloque")
-	}
-	tamanos[len(tamanos)-1] = len(b) - suma
+	tamanos[len(tamanos)-1] = resto
 	return tamanos, b, nil
 }
 

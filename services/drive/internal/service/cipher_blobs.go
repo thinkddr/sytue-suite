@@ -26,6 +26,8 @@ type cipherBlobStore interface {
 	CreateCipherBlob(context.Context, domain.CipherBlob) (domain.CipherBlob, error)
 	DeleteCipherBlob(context.Context, string, string) (domain.CipherBlob, error)
 	CompleteCipherBlobDelete(context.Context, domain.CipherBlob) error
+	CompleteCipherBlobsDelete(context.Context, string, []domain.CipherBlob) (int, error)
+	BarrerCifradosBorrados(context.Context, time.Time, int, func(context.Context, string, store.CifradoBorrado) error) (store.ResultadoDeCifrados, error)
 }
 
 var (
@@ -78,7 +80,7 @@ func (s *Service) PutCipherBlob(ctx context.Context, product, id string, size in
 		return domain.CipherBlob{}, err
 	}
 	// The name is opaque and the provider does not need the person's identity.
-	key, actual, digest, err := s.putBlobLimited(ctx, t, key, id, "application/octet-stream", "", limited, storage.MaxCipherBlockBytes)
+	key, actual, digest, err := s.putBlobLimited(ctx, t, key, "application/octet-stream", "", limited, storage.MaxCipherBlockBytes)
 	if err != nil {
 		return domain.CipherBlob{}, err
 	}
@@ -211,6 +213,9 @@ func (s *Service) DeleteCipherBlob(ctx context.Context, product, id string) erro
 	if s.cipher == nil {
 		return domain.ErrNotFound
 	}
+	if err := s.sinRetencionEnMail(ctx, product); err != nil {
+		return err
+	}
 	blob, err := s.cipher.DeleteCipherBlob(ctx, product, id)
 	if err != nil {
 		return err
@@ -219,8 +224,16 @@ func (s *Service) DeleteCipherBlob(ctx context.Context, product, id string) erro
 	if err != nil {
 		return err
 	}
-	if err := s.blobs.Delete(ctx, t, blob.StorageKey); err != nil && !errors.Is(err, objectstore.ErrNotFound) {
+	if err := s.borrarObjeto(ctx, t, blob.StorageKey); err != nil {
 		return err
 	}
 	return s.cipher.CompleteCipherBlobDelete(ctx, blob)
+}
+
+// borrarObjeto borra un objeto del almacén; que ya no esté es haberlo borrado.
+func (s *Service) borrarObjeto(ctx context.Context, t tenancy.Tenant, clave string) error {
+	if err := s.blobs.Delete(ctx, t, clave); err != nil && !errors.Is(err, objectstore.ErrNotFound) {
+		return err
+	}
+	return nil
 }

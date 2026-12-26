@@ -60,7 +60,8 @@ func TestLaFranjaDeFiltrosConmutaYDiceCuandoNoHayNada(t *testing.T) {
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	w.Canvas().Capture()
 	r := b.P.Bandeja.r
-	if len(r.filtros) != 3 || r.filtros[0].Texto != "No leídos" {
+	// El cuarto, «Importantes», no sale hasta que hay alguno marcado.
+	if len(r.filtros) != 4 || r.filtros[3].Visible() || r.filtros[0].Texto != "No leídos" {
 		t.Fatalf("la franja de filtros: %d botones", len(r.filtros))
 	}
 	if r.filtros[0].Cuenta != 1 {

@@ -19,7 +19,14 @@
 export const VERSION_RECETA = 1;
 
 export type TipoPaso =
-  'recorte' | 'giro' | 'espejo' | 'exposicion' | 'contraste' | 'saturacion' | 'temperatura';
+  | 'recorte'
+  | 'giro'
+  | 'espejo'
+  | 'enderezar'
+  | 'exposicion'
+  | 'contraste'
+  | 'saturacion'
+  | 'temperatura';
 
 export interface Paso {
   tipo: TipoPaso;
@@ -38,6 +45,7 @@ export const RANGOS: Record<TipoPaso, Record<string, readonly [number, number]>>
   recorte: { x: [0, 1], y: [0, 1], ancho: [0, 1], alto: [0, 1] },
   giro: { grados: [0, 270] },
   espejo: {},
+  enderezar: { grados: [-15, 15] },
   exposicion: { valor: [-5, 5] },
   contraste: { valor: [-1, 1] },
   saturacion: { valor: [-1, 1] },

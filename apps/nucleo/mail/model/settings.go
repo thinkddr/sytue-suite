@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 )
 
 var ErrInvalidFilter = errors.New("mail: regla de filtrado inválida")
@@ -43,6 +45,21 @@ func (f Filter) Validate() error {
 		return ErrInvalidFilter
 	}
 	return nil
+}
+
+// Matches dice si el remitente (dirección o nombre) y el asunto cumplen las
+// condiciones: todas las que no estén vacías, por subcadena, sin mayúsculas ni acentos.
+// Sin ninguna condición, no casa con nada (una regla así no debe existir). Es la misma
+// en el servicio, al entregar, y en la bóveda, donde las aplica el dispositivo.
+func (f Filter) Matches(from, fromName, subject string) bool {
+	if !f.HasCondition() {
+		return false
+	}
+	if s := strings.TrimSpace(f.MatchFrom); s != "" && !buscar.Contiene(from, s) && !buscar.Contiene(fromName, s) {
+		return false
+	}
+	s := strings.TrimSpace(f.MatchSubject)
+	return s == "" || buscar.Contiene(subject, s)
 }
 
 // Vacation retains the full server value, including its update timestamp.

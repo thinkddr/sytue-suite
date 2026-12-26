@@ -55,11 +55,21 @@ func casa(v, lookup Value, rx *regexp.Regexp) bool {
 func exactIndex(vec []Value, lookup Value) int {
 	rx := wildRegex(lookup)
 	for i, v := range vec {
-		if casa(v, lookup, rx) {
+		if !esVacia(v) && casa(v, lookup, rx) {
 			return i
 		}
 	}
 	return -1
+}
+
+// comparable: ¿se busca `v` entre valores del tipo de `x`? Una búsqueda aproximada se salta lo
+// que no lo es: el rótulo de una columna de números, las celdas vacías.
+func comparables(v, x Value) bool {
+	switch v.(type) {
+	case Error, Vacia:
+		return false
+	}
+	return rango(v) == rango(x) && !esVacia(x)
 }
 
 // approx es la coincidencia APROXIMADA sobre un vector ordenado: ascendente (signo 1), el
@@ -68,6 +78,9 @@ func exactIndex(vec []Value, lookup Value) int {
 func approx(vec []Value, lookup Value, signo int) int {
 	cand := -1
 	for i, v := range vec {
+		if !comparables(v, lookup) {
+			continue
+		}
 		c, err := CompareValues(v, lookup)
 		if err != "" {
 			continue
@@ -95,7 +108,8 @@ func xfind(vec []Value, lookup Value, modo, sentido float64) int {
 		rx = wildRegex(lookup)
 	}
 	for _, i := range orden {
-		if casa(vec[i], lookup, rx) {
+		// Una vacía solo casa con una vacía.
+		if casa(vec[i], lookup, rx) && (rx != nil || esVacia(vec[i]) == esVacia(lookup)) {
 			return i
 		}
 	}
@@ -104,6 +118,9 @@ func xfind(vec []Value, lookup Value, modo, sentido float64) int {
 	}
 	mejor := -1
 	for _, i := range orden {
+		if !comparables(vec[i], lookup) {
+			continue
+		}
 		c, err := CompareValues(vec[i], lookup)
 		if err != "" || c == 0 || float64(c) != modo {
 			continue
@@ -129,6 +146,45 @@ func quoteSheet(nombre string) string {
 	return "'" + strings.ReplaceAll(nombre, "'", "''") + "'"
 }
 
+// buscado es el valor que buscan VLOOKUP, HLOOKUP, MATCH y LOOKUP: una celda vacía es un 0.
+func buscado(args []*Arg) Value { return ceroSiVacia(args[0].valor()) }
+
+// elegirVarios es CHOOSE con una matriz de índices: pega lo que elige cada uno, columna a
+// columna. `CHOOSE({1,2},B1:B9,A1:A9)` es la tabla con las columnas al revés que se le da a
+// VLOOKUP para buscar hacia la izquierda.
+func elegirVarios(ix Matrix, elegido func(v Value) Matrix) Matrix {
+	filasIx, colsIx := dims(ix)
+	partes := make([][]Matrix, filasIx)
+	filas, cols := filasIx, colsIx
+	for i, fila := range ix {
+		partes[i] = make([]Matrix, len(fila))
+		for j, v := range fila {
+			partes[i][j] = elegido(v)
+			f, c := dims(partes[i][j])
+			filas, cols = max(filas, f), max(cols, c)
+		}
+	}
+	out := make(Matrix, filas)
+	for r := range out {
+		out[r] = make([]Value, cols)
+		for c := range out[r] {
+			i, j := r, c
+			if filasIx == 1 {
+				i = 0
+			}
+			if colsIx == 1 {
+				j = 0
+			}
+			out[r][c] = ErrNA
+			if i < filasIx && j < colsIx {
+				f, k := dims(partes[i][j])
+				out[r][c] = difundido(partes[i][j], f, k, r, c)
+			}
+		}
+	}
+	return out
+}
+
 // aproxOpc lee el cuarto argumento de VLOOKUP y HLOOKUP (TRUE si falta).
 func aproxOpc(args []*Arg) (bool, Error) {
 	if len(args) < 4 {
@@ -144,11 +200,11 @@ func buscarEn(vertical bool) fn {
 		if len(args) < 3 || len(args) > 4 {
 			return ErrValue
 		}
-		lookup := args[0].Value()
+		lookup := buscado(args)
 		if IsError(lookup) {
 			return lookup
 		}
-		tabla := args[1].Matrix()
+		tabla := args[1].cruda()
 		filas, cols := dims(tabla)
 		idx, err := intOpc(args, 2, 1)
 		if err != "" {
@@ -256,13 +312,20 @@ func filaOColumna(fila bool) fn {
 		if ini == fin {
 			return float64(ini + 1)
 		}
-		out := make(Matrix, 0, fin-ini+1)
-		vector := make([]Value, 0, fin-ini+1)
-		for i := ini; i <= fin; i++ {
-			out, vector = append(out, []Value{float64(i + 1)}), append(vector, float64(i+1))
+		n, ok := dimensionRango(ini, fin, maxCeldasRango)
+		if !ok {
+			return ErrRef
 		}
 		if fila {
+			out := make(Matrix, 0, n)
+			for i := range n {
+				out = append(out, []Value{float64(ini + i + 1)})
+			}
 			return out
+		}
+		vector := make([]Value, 0, n)
+		for i := range n {
+			vector = append(vector, float64(ini+i+1))
 		}
 		return Matrix{vector}
 	}
@@ -287,11 +350,11 @@ var funcionesBusqueda = map[string]fn{
 		if len(args) < 3 || len(args) > 6 {
 			return ErrValue
 		}
-		lookup := args[0].Value()
+		lookup := args[0].valor()
 		if IsError(lookup) {
 			return lookup
 		}
-		la, ra := args[1].Matrix(), args[2].Matrix()
+		la, ra := args[1].cruda(), args[2].cruda()
 		lr, lc := dims(la)
 		vec := flatten(la)
 		modo, err := intOpc(args, 4, 0)
@@ -305,8 +368,8 @@ var funcionesBusqueda = map[string]fn{
 		idx := xfind(vec, lookup, modo, sentido)
 		rr, rc := dims(ra)
 		switch {
-		case idx < 0 && len(args) >= 4:
-			return args[3].Value() // perezoso
+		case idx < 0 && len(args) >= 4 && !args[3].Omitido():
+			return args[3].cruda() // perezoso
 		case idx < 0:
 			return ErrNA
 		case lr == 1 && lc > 1: // horizontal: la columna idx, en vertical
@@ -325,11 +388,11 @@ var funcionesBusqueda = map[string]fn{
 		if len(args) < 2 || len(args) > 3 {
 			return ErrValue
 		}
-		lookup := args[0].Value()
+		lookup := buscado(args)
 		if IsError(lookup) {
 			return lookup
 		}
-		vec, ok := unaDimension(args[1].Matrix())
+		vec, ok := unaDimension(args[1].cruda())
 		if !ok {
 			return ErrNA
 		}
@@ -348,11 +411,11 @@ var funcionesBusqueda = map[string]fn{
 		if len(args) < 2 || len(args) > 4 {
 			return ErrValue
 		}
-		lookup := args[0].Value()
+		lookup := args[0].valor()
 		if IsError(lookup) {
 			return lookup
 		}
-		vec, ok := unaDimension(args[1].Matrix())
+		vec, ok := unaDimension(args[1].cruda())
 		if !ok {
 			return ErrNA
 		}
@@ -372,15 +435,15 @@ var funcionesBusqueda = map[string]fn{
 		if len(args) < 2 || len(args) > 3 {
 			return ErrValue
 		}
-		lookup := args[0].Value()
+		lookup := buscado(args)
 		if IsError(lookup) {
 			return lookup
 		}
-		m := args[1].Matrix()
+		m := args[1].cruda()
 		filas, cols := dims(m)
 		if len(args) == 3 {
 			idx := approx(flatten(m), lookup, 1)
-			if devolver := flatten(args[2].Matrix()); idx >= 0 && idx < len(devolver) {
+			if devolver := flatten(args[2].cruda()); idx >= 0 && idx < len(devolver) {
 				return devolver[idx]
 			}
 			return ErrNA
@@ -401,68 +464,34 @@ var funcionesBusqueda = map[string]fn{
 		if len(args) < 2 {
 			return ErrValue
 		}
-		i, err := intOpc(args, 0, 0)
-		if err != "" {
-			return err
+		elegido := func(v Value) Matrix {
+			n, err := CoerceNumber(v)
+			if err != "" {
+				return uno(err)
+			}
+			if i := math.Trunc(n); i >= 1 && i <= float64(len(args)-1) {
+				return args[int(i)].cruda()
+			}
+			return uno(ErrValue)
 		}
-		if i < 1 || i > float64(len(args)-1) {
-			return ErrValue
+		ix := args[0].cruda()
+		if f, c := dims(ix); f == 1 && c == 1 {
+			return elegido(ix[0][0])
 		}
-		return args[int(i)].Matrix()
+		return elegirVarios(ix, elegido)
 	},
 	// OFFSET(ref, filas, cols, [alto], [ancho]): el primer argumento debe ser una referencia.
-	"OFFSET": func(c *FnCtx, args []*Arg) any {
-		if len(args) < 3 || len(args) > 5 || args[0].Ref() == nil {
-			return ErrValue
-		}
-		base := args[0].Ref()
-		v := [4]float64{0, 0, float64(base.R2 - base.R1 + 1), float64(base.C2 - base.C1 + 1)}
-		for i := range v {
-			n, err := intOpc(args, i+1, v[i])
-			if err != "" {
-				return err
-			}
-			v[i] = n
-		}
-		r1, c1 := float64(base.R1)+v[0], float64(base.C1)+v[1]
-		if !(v[2] >= 1) || !(v[3] >= 1) || !(r1 >= 0) || !(c1 >= 0) || r1+v[2] > 1<<21 || c1+v[3] > 1<<15 {
-			return ErrRef
-		}
-		return c.Resolve(RefRange{base.Sheet, int(c1), int(r1), int(c1 + v[3] - 1), int(r1 + v[2] - 1)})
-	},
-	// INDIRECT(texto, [a1=TRUE]). ponytail (del original): solo estilo A1; la
-	// dependencia es dinámica y el grafo estático no la rastrea.
-	"INDIRECT": func(c *FnCtx, args []*Arg) any {
-		if len(args) < 1 || len(args) > 2 {
-			return ErrValue
-		}
-		t, err := CoerceText(args[0].Value())
-		if err != "" {
-			return err
-		}
-		if len(args) == 2 {
-			a1, err := CoerceBoolean(args[1].Value())
-			if err != "" {
-				return err
-			}
-			if !a1 {
-				return ErrRef
-			}
-		}
-		if rr := c.ParseRef(jsTrim(t)); rr != nil {
-			return c.Resolve(*rr)
-		}
-		return ErrRef
-	},
-	"ROW":     filaOColumna(true),
-	"COLUMN":  filaOColumna(false),
-	"ROWS":    medida(func(r *RefRange) int { return r.R2 - r.R1 + 1 }, func(filas, _ int) int { return filas }),
-	"COLUMNS": medida(func(r *RefRange) int { return r.C2 - r.C1 + 1 }, func(_, cols int) int { return cols }),
+	"OFFSET":   leerRef(refDeOffset),
+	"INDIRECT": leerRef(refDeIndirect),
+	"ROW":      filaOColumna(true),
+	"COLUMN":   filaOColumna(false),
+	"ROWS":     medida(func(r *RefRange) int { return r.R2 - r.R1 + 1 }, func(filas, _ int) int { return filas }),
+	"COLUMNS":  medida(func(r *RefRange) int { return r.C2 - r.C1 + 1 }, func(_, cols int) int { return cols }),
 	"TRANSPOSE": func(_ *FnCtx, args []*Arg) any {
 		if len(args) != 1 {
 			return ErrValue
 		}
-		m := args[0].Matrix()
+		m := args[0].cruda()
 		filas, cols := dims(m)
 		if filas == 0 || cols == 0 {
 			return ErrValue
@@ -515,7 +544,7 @@ func (e *Engine) DestinoHyperlink(sheet string, col, row int) (destino string, o
 			}
 		}()
 	}
-	e.refrescarVolatiles()
+	e.ponerAlDia()
 	env := &entorno{hoja: sheet, col: col, fila: row, ctx: &FnCtx{e, Here{sheet, col, row}}}
 	s, esTexto := e.evalNode(c.ast.args[0], env).(string)
 	return s, esTexto
@@ -523,43 +552,31 @@ func (e *Engine) DestinoHyperlink(sheet string, col, row int) (destino string, o
 
 // index es INDEX(matriz, fila, [col]), 1-based. Fila o columna 0 devuelve la columna o la
 // fila entera; en una matriz de una sola fila o columna el único índice la recorre.
-func index(_ *FnCtx, args []*Arg) any {
-	if len(args) < 2 || len(args) > 3 {
-		return ErrValue
+func index(c *FnCtx, args []*Arg) any {
+	rr, err := refDeIndex(c, args)
+	if err != "" {
+		return err
 	}
-	m := args[0].Matrix()
+	if rr != nil {
+		return c.Resolve(*rr)
+	}
+	m := args[0].cruda()
 	filas, cols := dims(m)
 	if filas == 0 || cols == 0 {
 		return ErrRef
 	}
-	ri, err := intOpc(args, 1, 0)
-	if err != "" {
+	ri, ci, err := celdaDeIndex(args, filas, cols)
+	switch {
+	case err != "":
 		return err
-	}
-	ci := 0.0 // 2D con la columna omitida: la fila entera
-	switch {
-	case len(args) == 3:
-		if ci, err = intOpc(args, 2, 0); err != "" {
-			return err
-		}
-	case filas == 1:
-		ci, ri = ri, 1 // fila única: el índice es la columna
-	case cols == 1:
-		ci = 1
-	}
-	switch {
-	case ri < 0 || ci < 0 || math.IsNaN(ri+ci):
-		return ErrValue
-	case ri > float64(filas) || ci > float64(cols):
-		return ErrRef
 	case ri == 0 && ci == 0:
 		return m
 	case ri == 0:
-		return columna(m, int(ci)-1)
+		return columna(m, ci-1)
 	case ci == 0:
-		return Matrix{append([]Value(nil), m[int(ri)-1]...)}
+		return Matrix{append([]Value(nil), m[ri-1]...)}
 	}
-	return en(m, int(ri)-1, int(ci)-1, "")
+	return en(m, ri-1, ci-1, "")
 }
 
 // address es ADDRESS(fila, col, [abs=1], [a1=TRUE], [hoja]). abs: 1=$A$1, 2=A$1, 3=$A1,

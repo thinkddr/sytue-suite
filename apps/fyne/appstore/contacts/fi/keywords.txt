@@ -1,1 +1,1 @@
-CardDAV,CSV,vCard,Yhteystiedot
+CardDAV,CSV,vCard,Henkilöt,ryhmät,osoitekirjat

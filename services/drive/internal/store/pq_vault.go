@@ -386,7 +386,6 @@ func (s *Store) AppendPQVaultRecord(ctx context.Context, product, vaultID, trans
 		return out, domain.ErrPermission
 	}
 	t := tenancy.MustFrom(ctx)
-	eventID := "$pqe_" + rand.Text()
 	mine := PQVaultCopyFrom(ctx)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		// La fila de la bóveda queda bloqueada hasta el final: un vaciado
@@ -413,40 +412,54 @@ func (s *Store) AppendPQVaultRecord(ctx context.Context, product, vaultID, trans
 		if err := pqVaultCopyAllows(copyID, copyActive, mine); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx,
-			`INSERT INTO pq_vault_records(tenant,owner_sub,product,vault_id,event_id,transaction_id,payload_json)
-			 VALUES($1,$2,$3,$4,$5,$6,$7)
-			 ON CONFLICT (tenant,owner_sub,product,transaction_id) DO NOTHING
-			 RETURNING event_id, vault_id, seq, payload_json, created_at`,
-			t.Slug, owner, product, vaultID, eventID, transactionID, []byte(payload),
-		).Scan(&out.EventID, &out.VaultID, &out.Seq, &out.Payload, &out.CreatedAt)
-		if err == nil {
-			_, err = tx.Exec(ctx,
-				`UPDATE pq_vaults SET version=version+1 WHERE tenant=$1 AND owner_sub=$2 AND product=$3`,
-				t.Slug, owner, product,
-			)
+		var nuevo bool
+		if out, nuevo, err = publicarEnPQVault(ctx, tx, t.Slug, owner, product, vaultID, transactionID, payload); err != nil || !nuevo {
 			return err
 		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		// Ya existía `transaction_id`: admitir solo si bóveda y cuerpo son idénticos.
-		var existingPayload []byte
-		if err := tx.QueryRow(ctx,
-			`SELECT event_id, vault_id, seq, payload_json, created_at
-			 FROM pq_vault_records
-			 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 AND transaction_id=$4`,
-			t.Slug, owner, product, transactionID,
-		).Scan(&out.EventID, &out.VaultID, &out.Seq, &existingPayload, &out.CreatedAt); err != nil {
-			return err
-		}
-		if out.VaultID != vaultID || !jsonEqual(existingPayload, payload) {
-			return domain.ErrConflict
-		}
-		out.Payload = existingPayload
-		return nil
+		_, err = subirVersionPQVault(ctx, tx, t.Slug, owner, product)
+		return err
 	})
 	return out, err
+}
+
+// publicarEnPQVault guarda un registro en la bóveda, cuya fila ya tiene bloqueada quien
+// llama, y dice si es nuevo. Es idempotente por `transactionID`: repetirlo devuelve el
+// que se guardó, y con distinto cuerpo es ErrConflict. No sube la versión.
+func publicarEnPQVault(ctx context.Context, tx pgx.Tx, tenant, owner, product, vaultID, transactionID string, payload json.RawMessage) (out PQVaultRecord, nuevo bool, err error) {
+	err = tx.QueryRow(ctx,
+		`INSERT INTO pq_vault_records(tenant,owner_sub,product,vault_id,event_id,transaction_id,payload_json)
+		 VALUES($1,$2,$3,$4,$5,$6,$7)
+		 ON CONFLICT (tenant,owner_sub,product,transaction_id) DO NOTHING
+		 RETURNING event_id, vault_id, seq, payload_json, created_at`,
+		tenant, owner, product, vaultID, "$pqe_"+rand.Text(), transactionID, []byte(payload),
+	).Scan(&out.EventID, &out.VaultID, &out.Seq, &out.Payload, &out.CreatedAt)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return out, err == nil, err
+	}
+	// Ya existía `transaction_id`: admitir solo si bóveda y cuerpo son idénticos.
+	if err := tx.QueryRow(ctx,
+		`SELECT event_id, vault_id, seq, payload_json, created_at
+		 FROM pq_vault_records
+		 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 AND transaction_id=$4`,
+		tenant, owner, product, transactionID,
+	).Scan(&out.EventID, &out.VaultID, &out.Seq, &out.Payload, &out.CreatedAt); err != nil {
+		return out, false, err
+	}
+	if out.VaultID != vaultID || !jsonEqual(out.Payload, payload) {
+		return out, false, domain.ErrConflict
+	}
+	return out, false, nil
+}
+
+// subirVersionPQVault sube la versión de la bóveda: lo que se decidió con la anterior
+// (vaciar, borrar del todo) ya no vale.
+func subirVersionPQVault(ctx context.Context, tx pgx.Tx, tenant, owner, product string) (int64, error) {
+	var version int64
+	err := tx.QueryRow(ctx,
+		`UPDATE pq_vaults SET version=version+1 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 RETURNING version`,
+		tenant, owner, product,
+	).Scan(&version)
+	return version, err
 }
 
 // pqVaultCopyAllows: con una marca de copia activa solo escribe quien la tiene; y

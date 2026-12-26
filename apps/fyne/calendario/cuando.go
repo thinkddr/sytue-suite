@@ -18,7 +18,7 @@ import (
 func (p *Pantalla) Cuando(inicio, fin time.Time, todoElDia bool) string {
 	l := p.locale()
 	fecha := func(t time.Time) string { return i18n.FormatDayMonthLong(l, t) }
-	hora := func(t time.Time) string { return i18n.FormatTimeDigits(l, t) }
+	hora := func(t time.Time) string { return textoHora(l, t) }
 	if todoElDia {
 		ultimo := inicio
 		if !fin.IsZero() && fin.After(inicio) {

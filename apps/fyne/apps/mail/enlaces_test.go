@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
 // TestUnEnlacePartidoEnDosLineasAbreEntero: una dirección más ancha que la columna se
@@ -24,7 +25,7 @@ func TestUnEnlacePartidoEnDosLineasAbreEntero(t *testing.T) {
 	url := "https://sytue.eu/" + strings.Repeat("camino/", 12) + "fin"
 	texto := "Mira " + url + " y ya.\n\nFirma"
 	lineas := repartirPre(texto, tema.TextoBase, 0, 160)
-	tramos := tramosDeLineas(texto, lineas, true)
+	tramos := htmltext.TramosDeLineas(texto, lineas, true)
 	var trozos, juntos []string
 	for _, tr := range tramos {
 		for _, x := range tr {
@@ -46,13 +47,13 @@ func TestUnEnlacePartidoEnDosLineasAbreEntero(t *testing.T) {
 	// Un cuerpo cortado por `recortar` justo en una dirección no la enlaza a medias.
 	largo := strings.Repeat("a", maxCuerpo-12) + " https://sytue.eu/" + strings.Repeat("x", 40)
 	cortado := recortar(largo)
-	for _, tr := range tramosDeLineas(cortado, []string{cortado}, true)[0] {
+	for _, tr := range htmltext.TramosDeLineas(cortado, []string{cortado}, true)[0] {
 		if tr.Destino != "" {
 			t.Errorf("la dirección cortada se enlaza: %q", tr.Destino)
 		}
 	}
 	// Sin enlazar (el extracto), cada línea es un solo tramo de texto.
-	for i, tr := range tramosDeLineas(texto, lineas, false) {
+	for i, tr := range htmltext.TramosDeLineas(texto, lineas, false) {
 		if len(tr) != 1 || tr[0].Destino != "" || tr[0].Texto != lineas[i] {
 			t.Errorf("sin enlazar, la línea %d sale %+v", i, tr)
 		}
@@ -160,9 +161,9 @@ func TestUnMailtoDelCuerpoAbreElRedactor(t *testing.T) {
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	a := &abridorFalso{}
 	b.Abridor = a
-	b.abrirEnlace("mailto:ana@sytue.eu")
+	b.abrirEnlace("mailto:ana@sytue.eu?subject=Hola")
 	dialogoAbierto(t, w.Canvas())
-	if b.redaccion == nil || b.redaccion.r.B.Para != "ana@sytue.eu" || len(a.abiertas) != 0 {
+	if b.redaccion == nil || b.redaccion.r.B.Para != "ana@sytue.eu" || b.redaccion.r.B.Asunto != "Hola" || len(a.abiertas) != 0 {
 		t.Errorf("redactor %v, abiertas %q", b.redaccion != nil, a.abiertas)
 	}
 }

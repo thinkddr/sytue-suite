@@ -115,6 +115,8 @@ export const sk: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'posledný správca organizácie',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms to nepotvrdil; nič sa nezmenilo, skúste to znova, keď bude Rooms späť',
+  'gestion.lote.codigo.platform_blocked':
+    'Účet je zablokovaný zo strany Sytue; odblokovať ho môže iba Sytue',
   'gestion.lote.codigo.error': 'neočakávaná chyba; skúste to znova',
   'gestion.lote.seleccionarVisibles': 'Vybrať všetky viditeľné ({count})',
   'gestion.lote.recortado':

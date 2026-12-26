@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Recorte con proporción fija (1:1, 4:3, 3:2, 16:9). El marco de recorte se
+ * Recorte con proporción fija (1:1, 4:3, 16:9, 9:16…). El marco de recorte se
  * guarda en FRACCIONES del lienzo, que no es cuadrado, así que la proporción
  * hay que calcularla en PÍXELES y devolverla otra vez a fracciones: en un
  * lienzo apaisado, un marco «cuadrado» en fracciones sale rectangular en la
@@ -21,7 +21,7 @@ export interface Lienzo {
 }
 
 /** Las proporciones que ofrece el editor; `null` es libre. */
-export const PROPORCIONES = [null, 1, 4 / 3, 3 / 2, 16 / 9] as const;
+export const PROPORCIONES = [null, 1, 4 / 3, 3 / 2, 16 / 9, 3 / 4, 2 / 3, 9 / 16] as const;
 
 /**
  * Ajusta `marco` a `proporcion` (ancho/alto en píxeles) creciendo desde `ancla`

@@ -6,11 +6,13 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
@@ -24,16 +26,28 @@ func (c *Controller) reconcileDeployment(ctx context.Context, dep domain.Deploym
 	l := log.From(ctx).With("deployment_id", dep.ID, "tenant", dep.Tenant, "project", proj.Slug,
 		"target", string(dep.Target))
 
+	// Cada paso escribe el estado y para si el deployment ya se canceló o lo sustituyó
+	// otro: lo que se leyó al empezar el ciclo puede haber cambiado por el camino.
+	set := func(st domain.DeployStatus, msg string) bool {
+		if dep.Status == st && dep.ErrorMsg == msg {
+			return true // sin cambios: no se toca la fila en cada ciclo
+		}
+		err := c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, st, "", msg)
+		if err != nil && !errors.Is(err, domain.ErrInvalidState) {
+			l.Warn("escribir estado del deployment", "error", err)
+		}
+		return err == nil
+	}
+
 	// El deployment necesita una imagen construida. Si la build aún no terminó,
 	// se queda en 'building' hasta el siguiente ciclo.
-	image, ready := c.imageFor(ctx, dep)
+	image, ready, reason := c.imageFor(ctx, dep)
 	if !ready {
-		_ = c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployBuilding, "", "")
+		set(domain.DeployBuilding, "")
 		return
 	}
 	if image == "" {
-		_ = c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployError, "",
-			"la build no produjo una imagen")
+		set(domain.DeployError, reason)
 		return
 	}
 
@@ -44,19 +58,23 @@ func (c *Controller) reconcileDeployment(ctx context.Context, dep domain.Deploym
 	}
 	if err := c.platform.EnsureNamespace(ctx, tnt.Namespace(), dep.Tenant, c.tenantQuota(ctx, dep.Tenant)); err != nil {
 		l.Warn("asegurar namespace", "error", err)
+		set(domain.DeployDeploying, retryNotice)
 		return
 	}
 
 	spec, err := c.buildSpec(ctx, dep, proj, image, tnt.Namespace())
 	if err != nil {
 		l.Warn("resolver inyección de configuración", "error", err)
+		set(domain.DeployDeploying, retryNotice)
 		return
 	}
 
 	// Una vista previa no hereda los secretos ni los servicios de producción. Si
 	// eso la deja sin algo, se DICE mientras arranca: sin el aviso, una app que
 	// no sube sin su clave se queda en «desplegando» y nadie sabe por qué.
-	_ = c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployDeploying, "", c.previewNotice(ctx, dep, proj))
+	if !set(domain.DeployDeploying, c.previewNotice(ctx, dep, proj)) {
+		return
+	}
 
 	// Paso de release ANTES de arrancar la versión nueva: es donde va la migración
 	// de la base de datos. Si no termina bien, la app nueva NO arranca —correría
@@ -67,18 +85,40 @@ func (c *Controller) reconcileDeployment(ctx context.Context, dep domain.Deploym
 
 	appReady, err := c.platform.ApplyApp(ctx, spec)
 	if err != nil {
-		_ = c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployError, "", err.Error())
 		l.Warn("aplicar app", "error", err)
+		// Que el clúster no conteste, o que otro haya tocado el objeto a la vez, se
+		// arregla repitiendo; dar el despliegue por fallido obligaba a la persona a
+		// volver a lanzarlo —y a pagar otra compilación— por algo nuestro.
+		if definitive(err) {
+			_ = c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployError, "", err.Error())
+		} else {
+			_ = c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployDeploying, "", retryNotice)
+		}
 		return
 	}
 	if !appReady {
 		return // sigue 'deploying' hasta que las réplicas estén listas
 	}
-	if err := c.markReady(ctx, dep); err != nil {
+	switch err := c.markReady(ctx, dep); {
+	case errors.Is(err, domain.ErrInvalidState):
+		l.Info("el deployment se canceló o se sustituyó mientras arrancaba")
+	case err != nil:
 		l.Warn("marcar deployment ready", "error", err)
-		return
+	default:
+		l.Info("deployment listo", "url", dep.URL)
 	}
-	l.Info("deployment listo", "url", dep.URL)
+}
+
+// retryNotice es lo que ve la persona mientras algo de la plataforma impide seguir.
+const retryNotice = "la plataforma no responde en este momento; se vuelve a intentar solo"
+
+// definitive dice si repetir no va a arreglar un fallo al aplicar la app: la petición no
+// vale (un nombre de variable que Kubernetes no admite), no cabe en el cupo, o la app no
+// arranca.
+func definitive(err error) bool {
+	var ns *notStartingError
+	return errors.As(err, &ns) || apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) ||
+		apierrors.IsForbidden(err) || apierrors.IsRequestEntityTooLargeError(err)
 }
 
 // releaseDone gobierna el paso de release: devuelve true cuando se puede seguir
@@ -119,8 +159,8 @@ func (c *Controller) releaseDone(ctx context.Context, dep domain.Deployment, spe
 
 // markReady fija un deployment como ready. Para producción conmuta atómicamente:
 // promociona este deployment y retira las producciones anteriores del proyecto
-// (sus objetos los desmonta reconcileTeardown), reusando el MISMO camino que el
-// rollback (Promote). Así hay siempre una única producción viva por proyecto.
+// (sus objetos los desmonta reconcileTeardown). Así hay siempre una única producción
+// viva por proyecto, y nunca una más antigua que la que ya se sirve (PromoteBuilt).
 func (c *Controller) markReady(ctx context.Context, dep domain.Deployment) error {
 	if dep.Target != domain.TargetProduction {
 		return c.store.SetDeploymentStatus(ctx, dep.Tenant, dep.ID, domain.DeployReady, dep.URL, "")
@@ -129,7 +169,7 @@ func (c *Controller) markReady(ctx context.Context, dep domain.Deployment) error
 	if err != nil {
 		return err
 	}
-	_, err = c.store.Promote(tctx, dep.ID)
+	_, err = c.store.PromoteBuilt(tctx, dep.ID)
 	return err
 }
 
@@ -139,6 +179,10 @@ func (c *Controller) markReady(ctx context.Context, dep domain.Deployment) error
 // reaplicación del estado deseado de producción.
 func (c *Controller) buildSpec(ctx context.Context, dep domain.Deployment, proj domain.Project, image, namespace string) (AppSpec, error) {
 	env, secrets, err := c.resolveInjection(ctx, dep, proj)
+	if err != nil {
+		return AppSpec{}, err
+	}
+	hosts, err := c.hostnamesFor(ctx, dep, proj)
 	if err != nil {
 		return AppSpec{}, err
 	}
@@ -162,7 +206,7 @@ func (c *Controller) buildSpec(ctx context.Context, dep domain.Deployment, proj 
 		HealthPath:         proj.EffectiveHealthPath(),
 		Env:                env,
 		Secrets:            secrets,
-		Hostnames:          c.hostnamesFor(ctx, dep, proj),
+		Hostnames:          hosts,
 		Labels:             appPodLabels(dep, proj),
 		ReleaseCommand:     proj.ReleaseCommand,
 		// Solo tiene efecto en previews (el propio KubePlatform lo ignora en
@@ -207,7 +251,7 @@ func (c *Controller) reconcileProduction(ctx context.Context) error {
 // reaplicar. Errores no fatales: se reintenta en el siguiente ciclo/evento.
 func (c *Controller) applyDesiredProduction(ctx context.Context, dep domain.Deployment, proj domain.Project) {
 	l := log.From(ctx).With("deployment_id", dep.ID, "tenant", dep.Tenant, "project", proj.Slug)
-	image, ready := c.imageFor(ctx, dep)
+	image, ready, _ := c.imageFor(ctx, dep)
 	if !ready || image == "" {
 		return
 	}
@@ -225,8 +269,16 @@ func (c *Controller) applyDesiredProduction(ctx context.Context, dep domain.Depl
 		l.Warn("construir spec de producción", "error", err)
 		return
 	}
-	if _, err := c.platform.ApplyApp(ctx, spec); err != nil {
+	ready, err = c.platform.ApplyApp(ctx, spec)
+	if err != nil {
 		l.Warn("reaplicar producción deseada", "error", err)
+	}
+	if !ready {
+		// Sigue dentro de la ventana de reconcileProduction: la vuelta a una versión que
+		// tarda en arrancar salía de ella antes de tener su Ingress.
+		if err := c.store.TouchDeployment(ctx, dep.Tenant, dep.ID); err != nil {
+			l.Warn("mantener la producción en la ventana", "error", err)
+		}
 	}
 }
 
@@ -254,6 +306,11 @@ func (c *Controller) retireProduction(ctx context.Context, dep domain.Deployment
 // RetireApp fija torn_down_at (marca-una-vez): el deployment sale del conjunto y
 // no se reintenta, así una ráfaga de >LIMIT terminados se drena en varios ciclos
 // sin caducar sin desmontarse. Idempotente: RetireApp tolera NotFound.
+//
+// Una producción sustituida no se toca hasta que la que manda está sirviendo: volver a una
+// versión anterior la marca lista en el acto, pero sus objetos se desmontaron hace tiempo
+// y tarda en arrancar. Desmontar la actual sin esperarla dejaba el sitio caído. Con un
+// tope, porque si las dos no caben en el cupo la nueva no arrancaría nunca.
 func (c *Controller) reconcileTeardown(ctx context.Context) error {
 	rows, err := c.store.ListRetirableDeployments(ctx, 100)
 	if err != nil {
@@ -266,6 +323,10 @@ func (c *Controller) reconcileTeardown(ctx context.Context) error {
 			l.Warn("tenant inválido en deployment retirable", "error", err)
 			continue
 		}
+		if r.Target == domain.TargetProduction && r.Status == domain.DeployRetired &&
+			time.Since(r.UpdatedAt) < maxHandover && !c.productionServing(ctx, tnt, r.ProjectID) {
+			continue // la nueva aún no sirve: se vuelve a mirar en el siguiente ciclo
+		}
 		if err := c.platform.RetireApp(ctx, tnt.Namespace(), r.ID.String()); err != nil {
 			l.Warn("retirar deployment", "error", err)
 			continue // sin marcar torn_down_at: se reintenta el próximo ciclo
@@ -277,30 +338,48 @@ func (c *Controller) reconcileTeardown(ctx context.Context) error {
 	return nil
 }
 
-// imageFor obtiene la imagen de la build asociada. ready=false si la build aún
-// no ha terminado (o falló, en cuyo caso image="" para marcar error).
-func (c *Controller) imageFor(ctx context.Context, dep domain.Deployment) (image string, ready bool) {
+// maxHandover es lo que una producción sustituida espera, como mucho, a que la nueva
+// arranque.
+const maxHandover = 10 * time.Minute
+
+// productionServing dice si la producción actual del proyecto está sirviendo ya. Sin
+// producción actual (proyecto borrado, o cancelada) no hay nada que esperar.
+func (c *Controller) productionServing(ctx context.Context, t tenancy.Tenant, projectID uuid.UUID) bool {
+	cur, err := c.store.GetActiveProduction(tenancy.Into(ctx, t), projectID)
+	if err != nil {
+		return errors.Is(err, domain.ErrNotFound)
+	}
+	ok, err := c.platform.AppServing(ctx, t.Namespace(), cur.ID.String())
+	return err == nil && ok
+}
+
+// imageFor obtiene la imagen de la build asociada. ready=false si la build aún no ha
+// terminado; si terminó sin imagen, image="" y `reason` dice por qué, que es lo que se
+// enseña como error del deployment.
+func (c *Controller) imageFor(ctx context.Context, dep domain.Deployment) (image string, ready bool, reason string) {
 	if dep.ImageRef != "" {
-		return dep.ImageRef, true
+		return dep.ImageRef, true, ""
 	}
 	if dep.BuildID == nil {
-		return "", true
+		return "", true, "el despliegue no tiene compilación ni imagen"
 	}
 	tctx, err := c.tenantCtx(ctx, dep.Tenant)
 	if err != nil {
-		return "", false
+		return "", false, ""
 	}
 	b, err := c.store.GetBuild(tctx, *dep.BuildID)
 	if err != nil {
-		return "", false
+		return "", false, ""
 	}
 	switch b.Status {
 	case domain.BuildSucceeded:
-		return b.ImageRef, true
-	case domain.BuildFailed, domain.BuildCanceled:
-		return "", true // terminal sin imagen -> error de deployment
+		return b.ImageRef, true, "la compilación no produjo una imagen"
+	case domain.BuildFailed:
+		return "", true, "la compilación falló: " + b.ErrorMsg
+	case domain.BuildCanceled:
+		return "", true, "la compilación se canceló"
 	default:
-		return "", false // queued/running -> esperar
+		return "", false, "" // queued/running -> esperar
 	}
 }
 
@@ -410,18 +489,21 @@ func normalizeKey(s string) string {
 
 // hostnamesFor devuelve los hosts que enruta el Ingress: la URL canónica del
 // deployment más los dominios propios activos (solo para producción).
-func (c *Controller) hostnamesFor(ctx context.Context, dep domain.Deployment, proj domain.Project) []string {
+//
+// Si no se pueden leer es un error y no se aplica nada: seguir solo con la dirección
+// nuestra quitaba del enrutador los dominios del cliente por un fallo pasajero.
+func (c *Controller) hostnamesFor(ctx context.Context, dep domain.Deployment, proj domain.Project) ([]string, error) {
 	base := stripScheme(dep.URL)
 	if dep.Target != domain.TargetProduction {
-		return []string{base}
+		return []string{base}, nil
 	}
 	tctx, err := c.tenantCtx(ctx, dep.Tenant)
 	if err != nil {
-		return []string{base}
+		return nil, err
 	}
 	doms, err := c.store.ListDomains(tctx, proj.ID)
 	if err != nil {
-		return []string{base}
+		return nil, err
 	}
 	var primary []string
 	var rest []string
@@ -439,7 +521,7 @@ func (c *Controller) hostnamesFor(ctx context.Context, dep domain.Deployment, pr
 	hosts = append(hosts, base)
 	hosts = append(hosts, primary...)
 	hosts = append(hosts, rest...)
-	return hosts
+	return hosts, nil
 }
 
 // tenantCtx deriva un contexto con el tenant fijado para llamadas tenant-scoped

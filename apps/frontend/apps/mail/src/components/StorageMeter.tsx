@@ -27,16 +27,20 @@ const FULL = 0.95;
 export function StorageMeter({
   locale,
   refreshKey,
+  onAbrir,
 }: {
   /** Idioma ya negociado; baja por props desde la isla raíz. */
   locale: Locale;
   refreshKey?: number;
+  /** Abre «Qué ocupa más». Sin él (sin red), el medidor solo se mira. */
+  onAbrir?: () => void;
 }): JSX.Element | null {
   const t = useT(locale);
   const { getStorageQuota } = usePrivateMailApi();
   const [quota, setQuota] = useState<StorageQuota | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -49,7 +53,7 @@ export function StorageMeter({
     return () => {
       active = false;
     };
-  }, [refreshKey, getStorageQuota]);
+  }, [refreshKey, intento, getStorageQuota]);
 
   // Primera carga: aviso discreto (no un spinner ruidoso en el pie).
   if (loading && !quota) {
@@ -57,7 +61,18 @@ export function StorageMeter({
   }
   // Error o cuota no informable (0 = sin límite configurado): no molestar.
   if (error) {
-    return <p class="text-sidebar-fg-muted px-1 text-xs">{t('storage.unavailable')}</p>;
+    return (
+      <p class="text-sidebar-fg-muted flex flex-wrap items-center gap-x-2 px-1 text-xs">
+        {t('storage.unavailable')}
+        <button
+          type="button"
+          class="text-sidebar-fg sytue-focus-ring-chrome min-h-[24px] rounded-sm underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+          onClick={() => setIntento((n) => n + 1)}
+        >
+          {t('common.retry')}
+        </button>
+      </p>
+    );
   }
   if (!quota || quota.quotaBytes <= 0) return null;
 
@@ -82,8 +97,8 @@ export function StorageMeter({
   // El signo «%» y su separación los pone el locale («95%» / «95 %»).
   const pctText = formatPercent(locale, frac, { maximumFractionDigits: 0 });
 
-  return (
-    <div class="flex flex-col gap-1.5 px-1">
+  const medidor = (
+    <div class="flex w-full flex-col gap-1.5 px-1">
       <div class="flex items-baseline justify-between gap-2">
         {/* La etiqueta alemana («Speicher») cabe, pero se trunca por si acaso. */}
         <span class="text-sidebar-fg-muted min-w-0 truncate text-xs">{t('storage.title')}</span>
@@ -111,5 +126,21 @@ export function StorageMeter({
         {note ? <span class="text-sidebar-fg-muted">{note}</span> : null}
       </p>
     </div>
+  );
+  // El medidor sigue siendo un `progressbar` con su texto y el botón va encima, a su tamaño:
+  // un botón se traga el papel de lo que lleva dentro, y dejaría de anunciarse cuánto queda.
+  return onAbrir ? (
+    <div class="hover:bg-sidebar-hover relative rounded-sm py-1 transition-colors">
+      {medidor}
+      <button
+        type="button"
+        class="sytue-focus-ring-chrome absolute inset-0 rounded-sm"
+        aria-label={t('largest.title')}
+        title={t('largest.title')}
+        onClick={onAbrir}
+      />
+    </div>
+  ) : (
+    medidor
   );
 }

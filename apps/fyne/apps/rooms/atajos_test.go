@@ -98,12 +98,12 @@ func TestElAtajoInterrogacionAbreLaHojaYEscapeLaCierra(t *testing.T) {
 	}
 }
 
-func TestLaHojaDeAtajosTraeLasDiezFilasDeLaWeb(t *testing.T) {
+func TestLaHojaDeAtajosTraeLasFilasDeLaWeb(t *testing.T) {
 	sa, _, _ := salaEn(t, servicioConDos(), 1280)
 	tr := sa.P.T
 	grupos := sa.gruposDeAtajos()
-	if len(grupos) != 2 || grupos[0].Titulo != tr.T("shortcuts.group.move", nil) ||
-		grupos[1].Titulo != tr.T("shortcuts.group.write", nil) {
+	if len(grupos) != 3 || grupos[0].Titulo != tr.T("shortcuts.group.move", nil) ||
+		grupos[1].Titulo != tr.T("shortcuts.group.write", nil) || grupos[2].Titulo != tr.T("shortcuts.group.call", nil) {
 		t.Fatalf("grupos: %+v", grupos)
 	}
 	quiero := []ui.AtajoDeTeclado{
@@ -115,8 +115,13 @@ func TestLaHojaDeAtajosTraeLasDiezFilasDeLaWeb(t *testing.T) {
 		{Teclas: []string{tr.T("key.enter", nil)}, Descripcion: tr.T("composer.hintSend", nil)},
 		{Teclas: []string{"↑"}, Descripcion: tr.T("shortcuts.editLast", nil)},
 		{Teclas: []string{"@"}, Descripcion: tr.T("composer.hintMention", nil)},
+		{Teclas: []string{"#"}, Descripcion: tr.T("composer.hintChannel", nil)},
 		{Teclas: []string{":"}, Descripcion: tr.T("composer.hintEmoji", nil)},
 		{Teclas: []string{"/"}, Descripcion: tr.T("composer.hintCommands", nil)},
+		{Teclas: []string{"M"}, Descripcion: tr.T("meet.muteMic", nil)},
+		{Teclas: []string{"V"}, Descripcion: tr.T("meet.cameraOff", nil)},
+		{Teclas: []string{"H"}, Descripcion: tr.T("meet.raiseHand", nil)},
+		{Teclas: []string{tr.T("key.space", nil)}, Descripcion: tr.T("meet.pushToTalk", nil)},
 	}
 	var hay []ui.AtajoDeTeclado
 	for _, g := range grupos {

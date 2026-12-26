@@ -30,6 +30,10 @@ func TestElToastProgramadoVaEscapado(t *testing.T) {
 	if !strings.Contains(g, "2026-11-23T09:30:00Z") || !strings.Contains(g, "&amp;x=2") {
 		t.Errorf("hora o enlace: %s", g)
 	}
+	// «Posponer» lo hace Windows, también con la app cerrada; sin `content` no se enseña nada.
+	if strings.Count(g, posponerXML+"</toast>") != 1 {
+		t.Errorf("sin posponer: %s", g)
+	}
 	if !strings.Contains(guionCancelarToast("eu.sytue.office.calendar", "ab12"), "-eq 'ab12'") {
 		t.Error("cancelar no busca la etiqueta")
 	}

@@ -10,16 +10,15 @@
  * ISODD sí coaccionan a número y propagan. Semántica OpenFormula / ECMA-376,
  * código original (clean-room).
  *
- * Modelo (ver values.ts, nota 4): una celda en blanco vale '' y no se distingue
- * de la cadena vacía. Por eso ISBLANK('')=TRUE, ISTEXT('')=FALSE, ISNONTEXT('')=
- * TRUE y TYPE('')=1, replicando cómo trata Excel una celda vacía.
+ * Una celda en blanco (`Vacia`) no es texto, y para TYPE es un número; una fórmula que da
+ * "" sí es texto y no está en blanco, como en Excel.
  *
  * ISFORMULA usa `ctx.isFormula(ref)` (el motor sabe si la celda superior-
  * izquierda de la referencia es una fórmula «=»); inspecciona la FORMA con
  * arg.ref, sin evaluar el valor, igual que ISREF.
  */
-import type { FnImpl, FnTable } from '../registry.js';
-import { ERR, isError, coerceNumber, coerceText, type CellValue } from '../values.js';
+import { type FnImpl, type FnTable, valorDe } from '../registry.js';
+import { ERR, isError, coerceNumber, coerceText, Vacia, type Valor } from '../values.js';
 import { numToCol } from '../parser.js';
 
 /**
@@ -27,8 +26,8 @@ import { numToCol } from '../parser.js';
  * argumento y le pasa su valor SIN coaccionar. A diferencia de casi todas las
  * funciones, las IS* no propagan #errores: los examinan (p. ej. ISERROR/ISNA).
  */
-function is1(pred: (v: CellValue) => boolean): FnImpl {
-  return (_ctx, args) => (args.length === 1 ? pred(args[0]!.value()) : ERR.VALUE);
+function is1(pred: (v: Valor) => boolean): FnImpl {
+  return (_ctx, args) => (args.length === 1 ? pred(valorDe(args[0]!)) : ERR.VALUE);
 }
 
 /** ERROR.TYPE: código de error → número de clasificación (Excel/ECMA-376). */
@@ -46,12 +45,11 @@ const ERRTYPE: Record<string, number> = {
 };
 
 export const funcs: FnTable = {
-  // Blanco: el valor es '' (celda vacía en el modelo de texto).
-  ISBLANK: is1((v) => v === ''),
+  // Una celda sin nada; una fórmula que da "" no está en blanco.
+  ISBLANK: is1((v) => v instanceof Vacia),
   ISNUMBER: is1((v) => typeof v === 'number'),
-  // Texto NO vacío: '' se trata como blanco, no como texto (como una celda vacía).
-  ISTEXT: is1((v) => typeof v === 'string' && v !== ''),
-  ISNONTEXT: is1((v) => !(typeof v === 'string' && v !== '')),
+  ISTEXT: is1((v) => typeof v === 'string'),
+  ISNONTEXT: is1((v) => typeof v !== 'string'),
   ISLOGICAL: is1((v) => typeof v === 'boolean'),
   ISERROR: is1((v) => isError(v)),
   ISERR: is1((v) => isError(v) && v.code !== '#N/A'),
@@ -103,24 +101,23 @@ export const funcs: FnTable = {
   },
 
   // TYPE: 1 número, 2 texto, 4 lógico, 16 error, 64 matriz (rango multi-celda).
-  // El blanco '' cuenta como número (1), como Excel con una celda vacía.
+  // Una celda vacía cuenta como número (1), como en Excel.
   TYPE(_ctx, args) {
     if (args.length !== 1) return ERR.VALUE;
     const a = args[0]!;
-    const r = a.ref;
-    if (r && (r.c2 > r.c1 || r.r2 > r.r1)) return 64; // rango multi-celda → matriz
-    const v = a.value();
+    const m = a.matrix();
+    if (m.length > 1 || (m[0]?.length ?? 0) > 1) return 64;
+    const v = valorDe(a);
     if (isError(v)) return 16;
-    if (typeof v === 'number') return 1;
     if (typeof v === 'boolean') return 4;
-    return v === '' ? 1 : 2;
+    return typeof v === 'string' ? 2 : 1;
   },
 
-  // AREAS(ref): cuántas áreas tiene una referencia. Sin referencias de varias áreas
-  // «(A1:B2,D4)», es 1 para toda referencia y #VALUE! para lo que no lo es.
+  // AREAS(ref): cuántas áreas tiene una referencia, dos en `(A1:B2,D4)`. #VALUE! si no lo es.
   AREAS(_ctx, args) {
     if (args.length !== 1) return ERR.VALUE;
-    return args[0]!.ref ? 1 : ERR.VALUE;
+    const n = args[0]!.areas ?? 1;
+    return n > 1 || args[0]!.ref ? n : ERR.VALUE;
   },
 
   // FORMULATEXT(ref): la fórmula de la celda tal como se escribió; #N/A si no es una fórmula.
@@ -186,7 +183,7 @@ export const funcs: FnTable = {
       case 'type': {
         const v = ctx.resolve({ ...ref, c2: ref.c1, r2: ref.r1 })[0]?.[0] ?? '';
         if (tipo === 'contents') return v;
-        return v === '' ? 'b' : typeof v === 'string' ? 'l' : 'v'; // un error cuenta como valor
+        return v instanceof Vacia ? 'b' : typeof v === 'string' ? 'l' : 'v'; // un error cuenta como valor
       }
       default:
         return ERR.NA;

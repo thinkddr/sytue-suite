@@ -160,3 +160,29 @@ export function enUnaLinea(tipo: Campo['tipo']): boolean {
 export function nombreDe(r: Registro): string {
   return r.etiqueta || r.ref || r.id.slice(0, 8);
 }
+
+/** El tono de la insignia de un estado. Lo que no alarma ni celebra va en neutro. */
+export function tonoDeEstado(estado?: string): 'success' | 'info' | 'danger' | 'neutral' {
+  switch (estado) {
+    case 'pagado':
+    case 'hecho':
+    case 'ganada':
+    case 'aceptado':
+    case 'entregado':
+    case 'aprobado':
+    case 'contratado':
+      return 'success';
+    case 'confirmado':
+    case 'en_curso':
+    case 'activa':
+    case 'publicado':
+      return 'info';
+    case 'cancelado':
+    case 'rechazado':
+    case 'perdida':
+    case 'anulado':
+      return 'danger';
+    default:
+      return 'neutral';
+  }
+}

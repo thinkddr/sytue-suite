@@ -344,4 +344,141 @@ export const bg: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Променени опции за възстановяване',
   'activity.kind.username_changed': 'Потребителското име е сменено',
   'activity.kind.other': 'Промяна в акаунта',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Наред: {ok} от {total}',
+  'checkup.unknown': 'Не можа да се провери: {what}',
+  'checkup.ok.recuperacion': 'Можете да влезете отново, ако забравите паролата си',
+  'checkup.ok.sesiones': 'Няма сесии на други устройства',
+  'checkup.ok.contrasenas_app': 'Няма пароли за приложения, неизползвани от 90 дни',
+  'checkup.ok.dispositivos': 'Няма доверени устройства, невиждани от 90 дни',
+
+  // --- Buscador del índice ---
+  'search.label': 'Търсене на настройка',
+  'search.empty': 'Няма съвпадаща настройка.',
+  'search.results': 'Намерени настройки: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Показване: {field}',
+  'password.caps': 'Caps Lock е включен.',
+  'password.unset': 'Този профил няма парола: влизате с ключ за достъп или чрез организацията си.',
+  'password.unknown':
+    'Не знаем дали паролата е сменена. Опитайте да влезете с новата, преди да повторите.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Незапазени промени',
+  'profile.discard': 'Отхвърляне на промените',
+  'profile.email.hint_plain': 'Промяната му е отделен процес.',
+  'verify.pending':
+    'Този адрес още не е потвърден: отворете връзката в имейла, който ви изпращаме.',
+  'verify.send': 'Изпращане на връзката отново',
+  'verify.sent': 'Връзката е изпратена. Отворете я от тази поща и презаредете страницата.',
+  'verify.failed': 'Връзката не можа да бъде изпратена. Опитайте по-късно.',
+  'verify.unknown':
+    'Не знаем дали връзката е изпратена. Проверете пощата си, преди да поискате нова.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Вашата визитка',
+  'card.hint': 'Файл с името, длъжността и имейла ви, който да дадете на когото пожелаете.',
+  'card.phone': 'Включване на мобилния ми номер: {phone}',
+  'card.download': 'Изтегляне на .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Кадриране на снимката',
+  'crop.hint':
+    'Плъзнете снимката или използвайте плъзгачите, които се движат и със стрелките на клавиатурата.',
+  'crop.zoom': 'Увеличение',
+  'crop.x': 'Хоризонтално положение',
+  'crop.y': 'Вертикално положение',
+  'crop.use': 'Използване на снимката',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Вашите организации',
+  'orgs.hint': 'Влизането в организация и напускането ѝ се уреждат от нейната администрация.',
+  'orgs.in_use': 'Използва се',
+  'orgs.not_active': 'Неактивна',
+  'orgs.personal': 'Личен профил',
+  'orgs.switch': 'Превключване',
+  'orgs.switch_named': 'Превключване към {org}',
+  'orgs.switch_failed': 'Организацията не можа да бъде сменена. Опитайте отново.',
+  'orgs.failed': 'Организациите ви не можаха да бъдат заредени.',
+  'orgs.empty': 'Този профил не принадлежи към никоя организация.',
+  'orgs.role.owner': 'Собственик',
+  'orgs.role.admin': 'Администратор',
+  'orgs.role.member': 'Член',
+  'orgs.role.billing': 'Фактуриране',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Хранилище',
+  'storage.org_hint':
+    'Това пространство е на цялата организация и се управлява от нейната администрация.',
+  'storage.failed': 'Използваното пространство не можа да бъде заредено.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Подробности',
+  'sessions.close_rest': 'Затваряне на другите сесии',
+  'sessions.close_rest_confirm':
+    'Отворени сесии: {total}. Затварят се всички освен тази, която използвате сега.',
+  'sessions.close_rest_done': 'Готово: другите сесии са затворени.',
+  'sessions.close_rest_failed': 'Не са затворени. Други сесии, които още са отворени: {count}',
+  'sessions.maybe_this': 'Прилича на този браузър',
+  'sessions.how': 'Вход с',
+  'sessions.amr.org': 'Вашата организация',
+  'sessions.expires': 'Изтича',
+  'sessions.browser': 'Браузър',
+  'devices.first_seen': 'Видяно за първи път',
+  'devices.last_seen': 'Видяно за последно',
+  'devices.forget_old': 'Забравяне на невижданите от 90 дни',
+  'devices.forget_old_confirm':
+    'Устройства, които ще бъдат забравени: {count}. Вече няма да са доверени и отново ще искат двустъпкова проверка.',
+  'devices.forget_old_kept': 'Запазват се, защото приличат на този браузър: {device}',
+  'cleanup.working': 'Изпълнява се: {done} от {total}',
+  'cleanup.done': 'Премахнати: {done}',
+  'cleanup.partial': 'Премахнати: {done}. Остават: {left}.',
+  'cleanup.wait': 'Твърде много заявки една след друга: можете да продължите след {seconds} сек.',
+  'cleanup.unknown': 'Не пристигна отговор и не знаем дали е изпълнено.',
+  'cleanup.check': 'Нова проверка',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Отмяна на неизползваните от 90 дни',
+  'app_passwords.revoke_old_confirm':
+    'Пароли, които ще бъдат отменени: {count}. Приложенията, които ги използват, ще спрат да се свързват.',
+  'connect.title': 'Данни за свързване',
+  'connect.hint':
+    'Това, което приложението иска освен тази парола. И двата пощенски сървъра използват SSL/TLS.',
+  'connect.failed': 'Данните за свързване не можаха да бъдат заредени.',
+  'connect.user': 'Вашият адрес (потребителско име)',
+  'connect.imap_host': 'Входящ сървър (IMAP)',
+  'connect.imap_port': 'Входящ порт',
+  'connect.smtp_host': 'Изходящ сървър (SMTP)',
+  'connect.smtp_port': 'Изходящ порт',
+  'connect.caldav': 'Календар (CalDAV)',
+  'connect.carddav': 'Контакти (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Оставащи кодове за възстановяване: {count}',
+  'security.codes.low': 'Поискайте нови, преди да свършат.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Филтриране по вид',
+  'activity.filter.all': 'Всичко',
+  'activity.new_ip': 'IP адрес, невиждан досега в този списък',
+  'activity.export_hint': 'Редове: {count}, с датата, събитието и IP адреса.',
+  'activity.csv.date': 'Дата',
+  'activity.csv.event': 'Събитие',
+  'activity.export': 'Изтегляне на .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Това не бях аз',
+  'notme.sessions':
+    'Започнете оттук: всеки, който е влязъл, излиза и остава отворена само вашата сесия.',
+  'notme.devices':
+    'Отметнете тези, които не разпознавате: довереното устройство прескача двустъпковата проверка.',
+  'notme.apps':
+    'Отметнете тези, които не разпознавате: те отварят пощата ви без двустъпкова проверка и смяната на паролата не ги отменя.',
+  'notme.second': 'Проверете дали двустъпковата проверка е включена и дали всичко тук е ваше.',
+  'notme.elsewhere':
+    'Премахването и промяната стават в съответния раздел. Когато се върнете, продължавате от тази стъпка.',
+  'notme.password': 'Оставете я за накрая: смяната ѝ затваря всички сесии, включително тази.',
+  'notme.remove': 'Премахване на отметнатите',
 };

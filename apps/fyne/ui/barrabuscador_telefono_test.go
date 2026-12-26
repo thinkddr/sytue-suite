@@ -36,6 +36,7 @@ func TestElBuscadorDelTelefonoOcupaLaFilaAlEscribir(t *testing.T) {
 	defer TactilDePrueba(true)()
 	for _, ancho := range []float32{320, 390} {
 		b, parar := BarraSuiteDePrueba(traductorPt(t), iconos.Mail)
+		b.cabeceraMovilLimpia = false
 		w := test.NewWindow(b.Montar(container.NewWithoutLayout()))
 		w.SetPadded(false)
 		w.Resize(fyne.NewSize(ancho, 700))
@@ -91,6 +92,7 @@ func TestEnTactilLaBarraMide56YElSelectorSeApartaAlBuscar(t *testing.T) {
 	}
 	b, parar := BarraSuiteDePrueba(traductorPt(t), iconos.Mail)
 	t.Cleanup(parar)
+	b.cabeceraMovilLimpia = false
 	b.AlPulsarMarcaEnBarra("Secciones", func() {})
 	w := test.NewTempWindow(t, b.Montar(container.NewWithoutLayout()))
 	w.SetPadded(false)

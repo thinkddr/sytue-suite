@@ -74,8 +74,9 @@ func (d *PDFDoc) formularioAlCensurar(zonas map[int][]AreaRedaccion) *formulario
 			}
 		}
 	}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	for _, c := range f.campos {
-		c.quitado = d.widgetEnZona(c, pagina, zonas)
+		c.quitado = d.widgetEnZona(l, c, pagina, zonas)
 		// Una firma de fuera deja su widget —lo que se ve—, pero no su valor:
 		// censurar la invalida, y su /V lleva el certificado de quien firmó.
 		if v, ok := c.dict["V"].(pdfRef); ok && c.firma && !c.quitado {
@@ -170,26 +171,36 @@ func (d *PDFDoc) recogerCampos(f *formularioCensura, ref pdfObj, prefijo, ft str
 }
 
 // widgetEnZona dice si algún widget del campo toca una zona censurada de su
-// página. Uno sin /Rect en una página con zonas no se puede comprobar: se quita.
-func (d *PDFDoc) widgetEnZona(c *campoCensura, pagina map[int]int, zonas map[int][]AreaRedaccion) bool {
+// página, con la misma regla que las anotaciones (anotacionEnZona): si no, el
+// widget se quitaría de la página y el campo seguiría en el formulario con su
+// valor. Uno sin /Rect en una página con zonas no se puede comprobar: se quita.
+func (d *PDFDoc) widgetEnZona(l *lienzo, c *campoCensura, pagina map[int]int, zonas map[int][]AreaRedaccion) bool {
 	for _, w := range c.widgets {
 		p, enPagina := pagina[w]
 		if !enPagina || len(zonas[p]) == 0 {
 			continue
 		}
 		wd, _ := d.resolver(pdfRef{Num: w}).(pdfDict)
-		r, ok := d.resolver(wd["Rect"]).(pdfArray)
-		if !ok || len(r) < 4 {
+		if l.anotacionEnZona(wd, d.paginas[p].Rotacion, zonas[p]) {
 			return true
 		}
-		var v [4]float64
-		for i := range v {
-			v[i] = comoReal(d.resolver(r[i]))
+	}
+	return false
+}
+
+// citaEnJS dice si js lleva nombre como un literal entero, entre comillas del mismo tipo.
+func citaEnJS(js, nombre string) bool {
+	for desde := 0; nombre != ""; {
+		i := strings.Index(js[desde:], nombre)
+		if i < 0 {
+			break
 		}
-		caja := cajaPDF{x1: min(v[0], v[2]), y1: min(v[1], v[3]), x2: max(v[0], v[2]), y2: max(v[1], v[3])}
-		if caja.tocaAlguna(zonas[p]) {
+		i += desde
+		fin := i + len(nombre)
+		if i > 0 && fin < len(js) && js[i-1] == js[fin] && (js[fin] == '"' || js[fin] == '\'') {
 			return true
 		}
+		desde = i + 1
 	}
 	return false
 }
@@ -216,7 +227,7 @@ func (f *formularioCensura) quitarDependientes(d *PDFDoc) {
 			}
 			js := d.javascriptDeCampo(c)
 			for _, n := range nombres {
-				if strings.Contains(js, `"`+n+`"`) || strings.Contains(js, `'`+n+`'`) {
+				if citaEnJS(js, n) {
 					c.quitado, cambio = true, true
 					f.porCalculo++
 					break
@@ -267,7 +278,12 @@ func (d *PDFDoc) javascriptDeCampo(c *campoCensura) string {
 
 // formularioCensurado es el /AcroForm de la salida: los campos de arriba que
 // viajan (sin firmas ni los quitados) y lo demás del original salvo el XFA.
-// nil si no queda ningún campo.
+// nil si censurar quitó todos los campos que había.
+//
+// Un /AcroForm sin campos en /Fields —vacío, o que no es un array— se conserva:
+// sus widgets van solo en los /Annots de la página, y un visor que los
+// encuentra ahí los pinta con el /NeedAppearances y el /DR del formulario. Sin
+// él, censurar una palabra borraba la marca de un botón de opción de fuera.
 func (e *PDFEnsamblador) formularioCensurado(doc *PDFDoc, f *formularioCensura) pdfObj {
 	raiz, _ := doc.resolver(doc.trailer["Root"]).(pdfDict)
 	forma, _ := doc.resolver(raiz["AcroForm"]).(pdfDict)
@@ -278,13 +294,13 @@ func (e *PDFEnsamblador) formularioCensurado(doc *PDFDoc, f *formularioCensura) 
 			firmas[c.num] = true
 		}
 	}
-	var quedan pdfArray
+	quedan := pdfArray{}
 	for _, c := range campos {
 		if n := numDeRef(c); n > 0 && !f.excluidos[n] && !firmas[n] {
 			quedan = append(quedan, c)
 		}
 	}
-	if len(quedan) == 0 {
+	if len(campos) > 0 && len(quedan) == 0 {
 		return nil
 	}
 	out := pdfDict{}
@@ -294,6 +310,9 @@ func (e *PDFEnsamblador) formularioCensurado(doc *PDFDoc, f *formularioCensura) 
 			continue
 		}
 		out[k] = e.copiarValor(doc, forma[k])
+	}
+	if len(out) == 0 && len(quedan) == 0 {
+		return nil
 	}
 	out["Fields"] = e.copiarValor(doc, quedan)
 	return out

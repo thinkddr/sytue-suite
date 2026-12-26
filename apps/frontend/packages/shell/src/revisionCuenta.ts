@@ -78,6 +78,28 @@ function olvidada(iso: string | null | undefined, ahora: Date): boolean {
   return ahora.getTime() - ms > DIAS_SIN_USO * 86_400_000;
 }
 
+/**
+ * ¿Lleva olvidada esta contraseña de aplicación? La que nunca se ha usado cuenta desde el
+ * alta: una creada hace un año y que no ha servido nunca es justo la que conviene revocar.
+ */
+export function contrasenaOlvidada(
+  p: { created_at?: string; last_used_at?: string | null },
+  ahora: Date,
+): boolean {
+  return olvidada(p.last_used_at || p.created_at, ahora);
+}
+
+/**
+ * ¿Es un dispositivo dormido? De confianza y sin verse en 90 días: se salta el segundo
+ * factor desde un equipo que quizá ya ni es de la persona. El actual nunca cuenta.
+ */
+export function dispositivoDormido(
+  e: { trusted?: boolean; current?: boolean; last_seen?: string },
+  ahora: Date,
+): boolean {
+  return Boolean(e.trusted) && !e.current && olvidada(e.last_seen, ahora);
+}
+
 /** Puntos de la revisión, en el orden en que se enseñan (de más a menos grave). */
 export function revisionDeCuenta(d: DatosRevision): PuntoRevision[] {
   const out: PuntoRevision[] = [];
@@ -105,19 +127,11 @@ export function revisionDeCuenta(d: DatosRevision): PuntoRevision[] {
     out.push(punto('sesiones', d.sesiones.filter((s) => !s.current).length));
   }
   if (d.contrasenasApp) {
-    // Nunca usada cuenta desde el alta: una contraseña creada hace un año y que no
-    // ha servido nunca es justo la que conviene revocar.
-    const viejas = d.contrasenasApp.filter((p) =>
-      olvidada(p.last_used_at || p.created_at, d.ahora),
-    );
+    const viejas = d.contrasenasApp.filter((p) => contrasenaOlvidada(p, d.ahora));
     out.push(punto('contrasenas_app', viejas.length));
   }
   if (d.dispositivos) {
-    // De confianza y sin verse en 90 días: se saltan el segundo factor desde un
-    // equipo que quizá ya ni es de la persona. El actual nunca cuenta.
-    const dormidos = d.dispositivos.filter(
-      (e) => e.trusted && !e.current && olvidada(e.last_seen, d.ahora),
-    );
+    const dormidos = d.dispositivos.filter((e) => dispositivoDormido(e, d.ahora));
     out.push(punto('dispositivos', dormidos.length));
   }
   return out;

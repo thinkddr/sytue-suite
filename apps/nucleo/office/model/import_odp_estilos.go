@@ -28,6 +28,7 @@ type odpStyle struct {
 	trSytue            string // sytue:transition: lo que ODF no sabe decir (morph)
 	trStyle            string // presentation:transition-style, el de LibreOffice anterior a smil
 	color, font        string
+	aspectoODF         // lo opcional del editor (slides_odf.go)
 }
 
 type odpStyles map[string]odpStyle
@@ -59,11 +60,13 @@ func readOdpStyles(part []byte) odpStyles {
 				s.fillType, s.fill = attrLocal(t, "fill"), attrLocal(t, "fill-color")
 				s.strokeType, s.stroke = attrLocal(t, "stroke"), attrLocal(t, "stroke-color")
 				s.markStart, s.markEnd = attrLocal(t, "marker-start"), attrLocal(t, "marker-end")
+				s.aspectoODF = leerAspectoODF(t)
 			case "drawing-page-properties":
 				s.fillType, s.fill = attrLocal(t, "fill"), attrLocal(t, "fill-color")
 				s.bgObjects = attrLocal(t, "background-objects-visible")
 				s.trType, s.trSub = attrLocal(t, "type"), attrLocal(t, "subtype")
 				s.trSytue, s.trStyle = attrLocal(t, "transition"), attrLocal(t, "transition-style")
+				s.aspectoODF = leerAspectoODF(t)
 			case "text-properties":
 				s.color, s.font = attrLocal(t, "color"), attrLocal(t, "font-name")
 			}
@@ -96,6 +99,7 @@ func (a odpStyle) sobre(b odpStyle) odpStyle {
 	pick(&a.trStyle, b.trStyle)
 	pick(&a.color, b.color)
 	pick(&a.font, b.font)
+	a.aspectoODF = a.aspectoODF.sobre(b.aspectoODF)
 	return a
 }
 
@@ -135,6 +139,9 @@ func (s odpStyle) relleno() string {
 
 // trazo es el color del trazo, con el mismo criterio que relleno.
 func (s odpStyle) trazo() string {
+	if s.strokeType == "dash" {
+		return colorODP("solid", s.stroke)
+	}
 	return colorODP(s.strokeType, s.stroke)
 }
 

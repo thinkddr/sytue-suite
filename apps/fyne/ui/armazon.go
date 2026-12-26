@@ -136,7 +136,7 @@ type Armazon struct {
 	// armazón sin que el montaje se vuelva a colocar, se busca en el lienzo.
 	suite      *BarraSuite
 	anchoPanel float32
-	separador  *separadorPanel
+	separador  *Separador
 	// entrada es lo que le falta al cajón para llegar a su sitio (`<= 0`): `sytue-drawer-in`,
 	// de `translateX(-100%)` a cero en 180 ms, el cierre inverso y el arrastre táctil.
 	entrada          float32
@@ -218,7 +218,7 @@ func (a *Armazon) restablecerAnchoPanel() {
 	a.Refresh()
 }
 
-func (a *Armazon) separadorPanel() *separadorPanel {
+func (a *Armazon) separadorPanel() *Separador {
 	if a.separador == nil {
 		a.separador = nuevoSeparadorPanel(a)
 	}
@@ -284,7 +284,7 @@ func (a *Armazon) moverCajonEnVivo() {
 	desde := a.Menu.Position().Y // bajo la barra única, si la hay (colocarNavegacion)
 	a.Menu.Move(fyne.NewPos(posX, desde))
 	r.ponerFondoCajon(true, t.Width)
-	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde, progreso, true)
+	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde+pieDelCajon(a), progreso, true)
 	a.refrescarFlotantes()
 }
 
@@ -553,6 +553,13 @@ type conHijos interface{ hijosDeCajon() []fyne.CanvasObject }
 // si no, la del armazón, que es lo que hace AppShell.tsx por su cuenta en cuanto hay
 // menú o panel. Sin ella, en un teléfono no había forma de abrir el menú en Mail,
 // Notepads, Drive, Calendar ni el ERP.
+func (a *Armazon) tieneBarraMovil() bool {
+	if a == nil || (a.OcultarBarraMovil != nil && a.OcultarBarraMovil()) {
+		return false
+	}
+	return a.BarraMovil != nil || (!a.SinBarraMovil && (a.Menu != nil || a.Panel != nil))
+}
+
 func (a *Armazon) barraMovil() fyne.CanvasObject {
 	if a.BarraMovil != nil {
 		return a.BarraMovil
@@ -669,7 +676,7 @@ type armazonRenderer struct {
 	// marco es la forma «Marco»: el color continuo detrás del menú y la hoja en la que
 	// van el panel y el contenido (ver marco.go). En Carril no se ve.
 	marco     *marco
-	separador *separadorPanel
+	separador *Separador
 	objetos   []fyne.CanvasObject
 }
 
@@ -733,6 +740,9 @@ func (r *armazonRenderer) colocarMarco(t fyne.Size, x, arriba, separa float32, e
 	r.fondo.Hide()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	hoja := fyne.NewSize(max(t.Width-x-separa, 0), max(t.Height-arriba-separa, 0))
+	if estrecha {
+		hoja.Height += pieDelCajon(r.a)
+	}
 	r.marco.colocar(fyne.NewPos(0, 0), t, fyne.NewPos(x, arriba), hoja, estrecha, v)
 }
 
@@ -745,16 +755,26 @@ func (r *armazonRenderer) ponerFondoCajon(conCajon bool, anchoVentana float32) {
 	pos, tam := r.a.Menu.Position(), r.a.Menu.Size()
 	x := max(pos.X, 0)
 	visible := max(tam.Width+min(pos.X, 0), 0)
+	pie := pieDelCajon(r.a)
+	if conCajon {
+		tam.Height += pie
+	}
 	if conCajon && enMarco && visible > 0 {
 		r.fondoCajon.pintarTramo(v, x, visible, anchoVentana)
 		r.fondoCajon.colocar(fyne.NewPos(x, pos.Y), fyne.NewSize(visible, tam.Height))
 	} else {
 		r.fondoCajon.esconder()
 	}
-	esconder(r.base, !conCajon || enMarco || tema.Color("sidebar-bg", v).A == 0xff)
-	r.base.FillColor = tema.Color("neutral-50", v)
+	// Un carril opaco solo necesita la base para el pie: el menú de una app acaba donde sus
+	// mandos, y hasta el borde de la pantalla sigue su suelo.
+	suelo := tema.Color("sidebar-bg", v)
+	esconder(r.base, !conCajon || enMarco || (suelo.A == 0xff && pie == 0))
+	if suelo.A != 0xff {
+		suelo = tema.Color("neutral-50", v)
+	}
+	r.base.FillColor = suelo
 	r.base.Move(r.a.Menu.Position())
-	r.base.Resize(r.a.Menu.Size())
+	r.base.Resize(tam)
 }
 
 func (r *armazonRenderer) MinSize() fyne.Size           { return MedidaArmazon(r.a) }
@@ -864,12 +884,20 @@ func (a *Armazon) prepararBarraMovil(b *BarraMovil, estrecha bool) {
 	b.listaVisible = a.Panel != nil && !estrecha
 	b.CajonAbierto = a.CajonAbierto
 	b.enSuite, b.reservaSuite, b.tituloRespaldo = false, 0, ""
-	if a.suite == nil {
-		a.suite = barraSuiteDe(lienzoDe(a))
+	if c := lienzoDe(a); c != nil {
+		a.suite = barraSuiteDe(c)
 	}
 	b.ReservaDer = 0
 	if a.suite != nil && a.suite.cabeceraMovilLimpia && estrecha {
-		b.ReservaDer = anchoCuentaMovilLimpia()
+		b.EstiloCircular = true
+		b.TituloEnLista = true
+		b.ReservaDer = a.suite.anchoControlesMovilLimpia()
+		b.tituloRespaldo = a.suite.Producto().NombreCorto()
+		// Si el armazón llegó después de montar la barra (p. ej. al terminar de cargar
+		// Calendar o Mail), avisamos al montaje para pasar de cabecera completa a superpuesta.
+		if !a.suite.cabeceraConApp {
+			a.suite.recolocarMontaje()
+		}
 	}
 	b.Refresh()
 }
@@ -965,14 +993,15 @@ func (r *armazonRenderer) colocarNavegacion(t fyne.Size, separa float32, estrech
 	if conCajon && ancho > 0 {
 		progreso = min(max((ancho+posX)/ancho, 0), 1)
 	}
-	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde, progreso, conCajon)
+	alto := t.Height - desde + pieDelCajon(a)
+	r.colocarAdornosCajon(posX, desde, ancho, alto, progreso, conCajon)
 	if !esCajon {
 		return ancho
 	}
 	// El cajón tapa el contenido, pero el contenido sigue ocupando su sitio: al
 	// cerrarlo no se recoloca nada.
 	r.velo.Move(fyne.NewPos(0, desde))
-	r.velo.Resize(fyne.NewSize(t.Width, t.Height-desde))
+	r.velo.Resize(fyne.NewSize(t.Width, alto))
 	return x
 }
 

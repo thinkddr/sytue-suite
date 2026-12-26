@@ -32,11 +32,26 @@ export function hilosDe(comentarios: readonly BasesComment[]): Hilo[] {
   return hilos;
 }
 
-/** El registro que pide abrir un enlace de aviso (`?table=…&record=…`), o null. */
-export function registroDelEnlace(busqueda: string): { tabla: string; registro: string } | null {
+/** Lo que pide abrir un enlace a un registro. */
+export interface EnlaceDeRegistro {
+  tabla: string;
+  registro: string;
+  /** Un enlace copiado de la ficha la abre; el de un aviso de comentario, su hilo. */
+  ficha: boolean;
+}
+
+/** El enlace a un registro, relativo a la base: `/base/<id>?table=…&record=…&open=record`. */
+export function consultaDeRegistro(tabla: string, registro: string): string {
+  return new URLSearchParams({ table: tabla, record: registro, open: 'record' }).toString();
+}
+
+/** El registro que pide abrir un enlace (`?table=…&record=…`), o null. */
+export function registroDelEnlace(busqueda: string): EnlaceDeRegistro | null {
   const q = new URLSearchParams(busqueda);
   const tabla = q.get('table') ?? '';
   const registro = q.get('record') ?? '';
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuid.test(tabla) && uuid.test(registro) ? { tabla, registro } : null;
+  return uuid.test(tabla) && uuid.test(registro)
+    ? { tabla, registro, ficha: q.get('open') === 'record' }
+    : null;
 }

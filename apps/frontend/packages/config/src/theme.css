@@ -249,13 +249,13 @@
   --radius-2xl: 16px;
   --radius-pill: 999px;
   /* Radios de FORMA (`rounded-control`, `rounded-nav`, `rounded-card`; los de la fila y
-     la hoja los aplica appearance.css): los de Marco, que es la forma por defecto. Carril los reasigna más
-     abajo, en «Tokens de forma». */
-  --radius-control: var(--radius-sm);
-  --radius-nav: var(--radius-md);
-  --radius-card: var(--radius-lg);
-  --radius-row: var(--radius-md);
-  --radius-sheet: var(--radius-lg);
+     la hoja los aplica appearance.css): los de Marco (estilos modernized, forma por defecto).
+     Carril reasigna los clásicos más abajo, en «Tokens de forma». */
+  --radius-control: var(--radius-lg);
+  --radius-nav: var(--radius-xl);
+  --radius-card: var(--radius-xl);
+  --radius-row: var(--radius-lg);
+  --radius-sheet: var(--radius-xl);
 
   /* ---- Sombras suaves sobre superficies claras ----
      xs contacto · sm tarjetas · md menús/popovers · lg overlays · xl modales.
@@ -422,18 +422,18 @@
    tokens/appearance.css. Aquí van las MEDIDAS; allí, los colores de rol.
 
    | token                    | Marco        | Carril |
-   | `--radius-control`       | 4px          | 4px    |  botones
-   | `--radius-nav`           | 6px          | 6px    |  ítems del menú lateral
-   | `--radius-card`          | 8px          | 8px    |  tarjetas
-   | `--radius-row`           | 6px          | 0      |  fila seleccionada
-   | `--radius-sheet`         | 8px          | 0      |  la hoja del contenido
+   | `--radius-control`       | 8px          | 4px    |  botones
+   | `--radius-nav`           | 12px         | 6px    |  ítems del menú lateral
+   | `--radius-card`          | 12px         | 8px    |  tarjetas
+   | `--radius-row`           | 8px          | 0      |  fila seleccionada
+   | `--radius-sheet`         | 12px         | 0      |  la hoja del contenido
    | `--sytue-sheet-gap`      | 10px         | 0      |  lo que la hoja se separa del borde
-   | `--sytue-nav-pad`        | 10px         | 10px   |  relleno horizontal del ítem
+   | `--sytue-nav-pad`        | 12px         | 10px   |  relleno horizontal del ítem
    | `--sytue-nav-indicator`  | 3px          | 3px    |  barra de «estás aquí»
    | `--sytue-nav-active-weight` | 600       | 500    |  peso del ítem activo
    | `--sytue-rail-indicator` | 3px          | 0      |  barra de «estás aquí» del carril de iconos
-   | `--sytue-row-grow`       | 1px          | 0      |  relleno extra de fila, arriba y abajo
-   | `--sytue-row-inset`      | 6px          | 0      |  sangría de la fila seleccionada
+   | `--sytue-row-grow`       | 2px          | 0      |  relleno extra de fila, arriba y abajo
+   | `--sytue-row-inset`      | 8px          | 0      |  sangría de la fila seleccionada
    | `--sytue-row-bar`        | 0            | 2px    |  barra de la fila seleccionada
    | `--sytue-title-weight`   | 600          | 600    |  h1 y h2
    | `--sytue-subtitle-weight`| 600          | 600    |  h3 y h4
@@ -443,12 +443,12 @@
    8 de alto. Conserva las esquinas de arriba, que es lo que la sigue leyendo como hoja. */
 :root {
   --sytue-sheet-gap: 10px;
-  --sytue-nav-pad: 0.625rem;
+  --sytue-nav-pad: 0.75rem;
   --sytue-nav-indicator: 3px;
   --sytue-nav-active-weight: 600;
   --sytue-rail-indicator: 3px;
-  --sytue-row-grow: 1px;
-  --sytue-row-inset: 6px;
+  --sytue-row-grow: 2px;
+  --sytue-row-inset: 8px;
   --sytue-row-bar: 0px;
   /* Los títulos pesan lo mismo dentro y fuera de la hoja y en las dos formas: seminegra,
      al cuerpo de la escala. La jerarquía la da el tamaño, no el grosor. */
@@ -462,9 +462,13 @@
   }
 }
 [data-forma='carril'] {
+  --radius-control: var(--radius-sm);
+  --radius-nav: var(--radius-md);
+  --radius-card: var(--radius-lg);
   --radius-row: 0px;
   --radius-sheet: 0px;
   --sytue-sheet-gap: 0px;
+  --sytue-nav-pad: 0.625rem;
   --sytue-nav-active-weight: 500;
   --sytue-rail-indicator: 0px;
   --sytue-row-grow: 0px;

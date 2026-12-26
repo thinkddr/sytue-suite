@@ -60,8 +60,10 @@ export function Lienzo({
       return pintarPagina(ir, datosRender, paginaActivaId, idioma, {
         modo: 'lienzo',
         puntoDeCorte,
+        // `/files/{nombre}` sirve el fichero (y cae al catálogo de fotos y fuentes);
+        // `/assets` es la lista, y con un nombre detrás solo existe el DELETE.
         urlRecurso: (nombre: string) =>
-          ruta(`/api/sites/${encodeURIComponent(siteId)}/assets/${encodeURIComponent(nombre)}`),
+          ruta(`/api/sites/${encodeURIComponent(siteId)}/files/${encodeURIComponent(nombre)}`),
       });
     } catch {
       return {

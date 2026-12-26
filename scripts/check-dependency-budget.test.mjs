@@ -5,10 +5,16 @@
 // cuando se invierte cada condición que vigila).
 
 import { describe, test, expect } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { evaluateBudget, countGoMod, countBunLockPackages } from './check-dependency-budget.mjs';
+import {
+  evaluateBudget,
+  countGoMod,
+  countBunLockPackages,
+  listTrackedFiles,
+} from './check-dependency-budget.mjs';
 
 function makeFixture(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sytue-dep-budget-'));
@@ -123,6 +129,32 @@ describe('check-dependency-budget', () => {
       const res = evaluateBudget(dir, { trackedFiles });
       expect(res.ok).toBe(false);
       expect(res.errors.some((e) => e.includes('go_direct:tools/nuevo/go.mod'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('listTrackedFiles aguanta una lista de más de 1 MiB y rutas con espacios o acentos', () => {
+    // El búfer por defecto de execFileSync (1 MiB) rompió el gate el 21-12-2026
+    // al crecer el repositorio. Las entradas se meten en el índice sin crear
+    // ficheros: `git ls-files` lista el índice, no el árbol de trabajo.
+    const dir = mkdtempSync(join(tmpdir(), 'sytue-dep-budget-git-'));
+    try {
+      const git = (args, input) =>
+        execFileSync('git', ['-C', dir, ...args], { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      git(['init', '-q']);
+      const vacio = git(['hash-object', '-w', '--stdin'], '').trim();
+      const rutas = [];
+      for (let i = 0; i < 14000; i++) {
+        rutas.push(`servicios/modulo-${String(i).padStart(5, '0')}/una/ruta/bastante/larga/para/pasar/del/mebibyte/fichero.go`);
+      }
+      rutas.push('docs/guía con espacios.md');
+      git(['update-index', '--add', '--index-info'], rutas.map((r) => `100644 ${vacio}\t${r}\n`).join(''));
+      const bytes = rutas.reduce((n, r) => n + Buffer.byteLength(r) + 1, 0);
+      expect(bytes).toBeGreaterThan(1024 * 1024);
+      const lista = listTrackedFiles(dir);
+      expect(lista.length).toBe(rutas.length);
+      expect(lista).toContain('docs/guía con espacios.md');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

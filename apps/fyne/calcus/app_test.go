@@ -45,11 +45,17 @@ type servicioHojas struct {
 	// servicio (vacío: la de siempre).
 	comentados []string
 	hilos      string
+	sinRed     bool // contesta 503 a todo
+	titulos    []string
 }
 
 func (s *servicioHojas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.sinRed {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/v1/documents/h1":
 		_, _ = io.WriteString(w, `{"document":{"id":"h1","kind":"spreadsheet","title":"Cuentas"},"role":"`+s.rol+`"}`)
@@ -77,6 +83,10 @@ func (s *servicioHojas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.orden = append(s.orden, "guardar")
 		_, _ = io.WriteString(w, `{"seq":4}`)
+	case "PATCH /api/v1/documents/h1":
+		cuerpo, _ := io.ReadAll(r.Body)
+		s.titulos = append(s.titulos, string(cuerpo))
+		w.WriteHeader(http.StatusNoContent)
 	case "GET /api/v1/documents/h1/comments":
 		if s.hilos != "" {
 			_, _ = io.WriteString(w, s.hilos)
@@ -210,6 +220,54 @@ func TestElChipEnErrorGuardaYa(t *testing.T) {
 	}
 }
 
+// TestCerrarLaVentanaGuardaLoUltimo: la celda abierta también. Si el servicio no contesta, la
+// ventana se queda y se puede reintentar; cerrar otra vez sin cambiar nada cierra.
+func TestCerrarLaVentanaGuardaLoUltimo(t *testing.T) {
+	s := &servicioHojas{rol: "editor", lamport: 4, hoja: `{"active":0,"sheets":[{"name":"Datos","cells":{"A1":"10"}}]}`}
+	a := appDePrueba(t, s)
+	if !a.AntesDeCerrar(nil) {
+		t.Error("sin hoja abierta no hay nada que esperar")
+	}
+	a.AbrirID("h1", "")
+	if !a.AntesDeCerrar(nil) {
+		t.Error("sin cambios no hay nada que esperar")
+	}
+	cerradas := 0
+	cerrar := func() bool {
+		ya := a.AntesDeCerrar(func() { cerradas++ })
+		fyne.DoAndWait(func() {})
+		return ya
+	}
+	hay := func(que string) bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return strings.Contains(s.hoja, que)
+	}
+	r := a.abierto.lz.Rejilla
+	r.Seleccionar(1, 0, false)
+	r.Editar("=A1*2") // la celda, abierta y sin Intro
+	if cerrar() || cerradas != 1 || !hay(`"B1":"=A1*2"`) || !cerrar() {
+		t.Errorf("cerradas %d, guardado %s", cerradas, s.hoja)
+	}
+	s.sinRed = true
+	r.Escribir("=A1*3")
+	if a.abierto.auto.Volcar() == nil {
+		t.Error("sin red no se puede haber guardado")
+	}
+	if cerrar() || cerradas != 1 || a.abierto.ctx.Guardado != editor.FalloAlGuardar {
+		t.Errorf("sin red: cerradas %d, estado %v", cerradas, a.abierto.ctx.Guardado)
+	}
+	if !cerrar() {
+		t.Error("la segunda vez no deja cerrar")
+	}
+	s.sinRed = false
+	a.abierto.ctx.AlRenombrar("Cuentas de mayo")
+	a.Volver()
+	if !hay(`"B1":"=A1*3"`) || len(s.titulos) != 1 || !strings.Contains(s.titulos[0], "mayo") {
+		t.Errorf("al volver no se manda lo que falta: %s, títulos %v", s.hoja, s.titulos)
+	}
+}
+
 // TestCalcusAbreEnSoloLecturaLoQueNoPuedeEscribir: con papel de lector, o con algo que
 // el lienzo no sabe reescribir, la hoja se ve y no se escribe ni se guarda.
 func TestCalcusAbreEnSoloLecturaLoQueNoPuedeEscribir(t *testing.T) {
@@ -264,7 +322,7 @@ func TestLaCintaDeCalcusEsLaDeLaWeb(t *testing.T) {
 		return out
 	}
 	vis := r.Visibles(editor.Hoja)
-	if got := strings.Join(grupos(vis[0].Cuerpo(ctx)), ","); got != "group.font,group.alignment,group.number,group.styles,group.merge,group.cells" {
+	if got := strings.Join(grupos(vis[0].Cuerpo(ctx)), ","); got != "sheet.clipboard,group.font,group.alignment,group.number,group.styles,group.merge,group.cells" {
 		t.Errorf("los grupos de Inicio son %s", got)
 	}
 	quiero := "group.externalData,group.sortFilter,settings.table,names.group,group.tools,group.cells,slides.box.chart," +
@@ -272,8 +330,8 @@ func TestLaCintaDeCalcusEsLaDeLaWeb(t *testing.T) {
 	if got := strings.Join(grupos(vis[1].Cuerpo(ctx)), ","); got != quiero {
 		t.Errorf("los grupos de Datos son %s", got)
 	}
-	// «Fórmulas»: Σ y el análisis de hipótesis (el asistente solo sale con servicio de IA).
-	if got := strings.Join(grupos(vis[2].Cuerpo(ctx)), ","); got != "group.functions,group.whatIf" {
+	// «Fórmulas»: Σ, la auditoría y el análisis de hipótesis (el asistente solo sale con servicio de IA).
+	if got := strings.Join(grupos(vis[2].Cuerpo(ctx)), ","); got != "group.functions,sheet.audit,group.whatIf" {
 		t.Errorf("los grupos de Fórmulas son %s", got)
 	}
 	// Y los botones mandan: la negrita de la cinta llega a la celda.

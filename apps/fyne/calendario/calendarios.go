@@ -48,6 +48,14 @@ func (a *App) menuCalendario(c api.Calendar, disparador fyne.CanvasObject) {
 	if c.ReadOnly {
 		elems = append(elems, elemento("cal.refresh", func() { a.refrescar(c) }), ui.NuevoSeparadorMenu())
 	}
+	// El que ya lo es se dice con la marca, y no se puede quitar: siempre hay uno.
+	if !c.ReadOnly && c.ID != "" {
+		nuevos := elemento("cal.useForNew", func() { a.usarParaNuevos(c) })
+		if p.calendarioNuevos(a.destinos()) == c.ID {
+			nuevos.Icono = iconos.Tic
+		}
+		elems = append(elems, nuevos)
+	}
 	elems = append(elems,
 		elemento("nav.rename", func() { a.formularioCalendario(&c) }),
 		elemento("nav.changeColour", func() { a.formularioCalendario(&c) }))
@@ -70,6 +78,14 @@ func (a *App) menuCalendario(c api.Calendar, disparador fyne.CanvasObject) {
 	m = ui.NuevoMenu(elems...)
 	m.Rotulo = p.t("nav.calendarOptions", i18n.Vars{"name": c.Title()})
 	m.Mostrar(disparador)
+}
+
+// usarParaNuevos deja ese calendario como el de los eventos nuevos, en este equipo.
+func (a *App) usarParaNuevos(c api.Calendar) {
+	n := a.P.ajustes()
+	n.Calendario = c.ID
+	a.cambiarAjustes(n)
+	a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, a.P.t("toast.defaultCalendarSet", i18n.Vars{"name": c.Title()}), ""))
 }
 
 // refrescar es `refreshNow`: vuelve a leer ahora el .ics de una suscripción.

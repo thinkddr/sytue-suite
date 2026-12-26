@@ -134,6 +134,10 @@ func pantallaConNube(t *testing.T) (*Pantalla, *archivos.Remotas, *nubeMemoria, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Un traslado sigue escribiendo su índice cuando el fichero ya no está en el disco: se
+	// espera a que acabe antes de que t.TempDir borre la carpeta.
+	var traslados sync.WaitGroup
+	t.Cleanup(traslados.Wait)
 	w := test.NewWindow(nil)
 	t.Cleanup(w.Close)
 	w.Resize(fyne.NewSize(1280, 800))
@@ -153,6 +157,8 @@ func pantallaConNube(t *testing.T) (*Pantalla, *archivos.Remotas, *nubeMemoria, 
 		return out
 	}
 	p.EnEquipo.MoverEntreUnidades = func(ctx context.Context, els []Elemento, destino string, avance func(int, int, string)) InformeMover {
+		traslados.Add(1)
+		defer traslados.Done()
 		ids := make([]string, 0, len(els))
 		for _, el := range els {
 			ids = append(ids, el.ID)
@@ -279,7 +285,7 @@ func TestSubirConHomonimosPregunta(t *testing.T) {
 		t.Fatal(err)
 	}
 	entrada := Entrada{Ruta: filepath.Join(dir, "a.txt"), Sustituye: iguales[1].ID}
-	if _, err := SubirArbol(ctx, p.svc, informes, []Entrada{entrada}, NuevoProgreso(1)); err != nil {
+	if err := SubirArbol(ctx, p.svc, informes, []Entrada{entrada}, NuevoProgreso(1)).Err; err != nil {
 		t.Fatal(err)
 	}
 	if d, _ := n.datos("/Informes/a.txt@2"); d != "NUEVO" {
@@ -289,14 +295,14 @@ func TestSubirConHomonimosPregunta(t *testing.T) {
 		t.Fatal("pisó el otro", d)
 	}
 	ambos := Entrada{Ruta: filepath.Join(dir, "a.txt"), Como: libre}
-	if _, err := SubirArbol(ctx, p.svc, informes, []Entrada{ambos}, NuevoProgreso(1)); err != nil {
+	if err := SubirArbol(ctx, p.svc, informes, []Entrada{ambos}, NuevoProgreso(1)).Err; err != nil {
 		t.Fatal(err)
 	}
 	if d, _ := n.datos("/Informes/a (3).txt"); d != "NUEVO" {
 		t.Fatal("guardar los dos", d)
 	}
 	// Sin preguntar, con dos que se llaman igual, no se adivina.
-	if _, err := SubirArbol(ctx, p.svc, informes, []Entrada{{Ruta: filepath.Join(dir, "a.txt")}}, NuevoProgreso(1)); err == nil {
+	if err := SubirArbol(ctx, p.svc, informes, []Entrada{{Ruta: filepath.Join(dir, "a.txt")}}, NuevoProgreso(1)).Err; err == nil {
 		t.Fatal("subió sin saber cuál sustituir")
 	}
 

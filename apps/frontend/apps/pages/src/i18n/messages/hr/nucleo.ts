@@ -420,4 +420,37 @@ export const nucleo = {
   'seo.site_noindex': 'Cijelo web-mjesto skriveno je od tražilica (noindex).',
   'seo.share_image_missing':
     'Web-mjesto nema sliku za dijeljenje: poveznice u porukama i društvenim mrežama prikazat će se bez slike.',
+  'releases.title': 'Objave',
+  'releases.intro':
+    'Sve što je dosad objavljeno. Povratak na neku od njih mijenja web-mjesto, a ne skicu.',
+  'releases.load_error': 'Objave nije moguće učitati',
+  'releases.empty': 'Još ništa nije objavljeno.',
+  'releases.number': 'Objava {numero}',
+  'releases.live': 'Na mreži',
+  'releases.restore': 'Vrati se na ovu',
+  'releases.restore_named': 'Vrati se na objavu {numero}',
+  'releases.confirm_title': 'Vratiti se na objavu {numero}?',
+  'releases.confirm': 'Na adresi {direccion} vidjet će se web-mjesto kakvo je objavljeno {fecha}.',
+  'releases.confirm_extra':
+    'To uključuje tadašnje pravne tekstove i proizvode. Skica u uređivaču se ne mijenja.',
+  'releases.done': 'Objava {numero} je na mreži.',
+  'releases.error': 'Povratak na tu objavu nije uspio. Pokušajte ponovno.',
+  'settings.unpublish': 'Povuci web-mjesto',
+  'settings.unpublish_desc': 'Web-mjesto više neće biti vidljivo. Ništa se ne briše.',
+  'settings.unpublish_confirm':
+    '{direccion} više neće prikazivati web-mjesto: tko ga otvori, vidjet će da ne postoji. Ni pretpregledi više neće raditi. Skica, narudžbe i odgovori ostaju sačuvani, a web-mjesto možete ponovno objaviti u bilo kojem trenutku.',
+  'settings.unpublished':
+    'Web-mjesto više nije vidljivo. Možete ga ponovno objaviti u bilo kojem trenutku.',
+  'settings.unpublish_error': 'Web-mjesto nije moguće povući. Pokušajte ponovno.',
+  'settings.unpublish_pending':
+    'Web-mjesto je možda još vidljivo. Pokušajte ponovno kako biste dovršili povlačenje.',
+  'analytics.period': 'Razdoblje',
+  'analytics.days': { one: '{count} dan', few: '{count} dana', other: '{count} dana' },
+  'analytics.top_pages': 'Najgledanije stranice',
+  'analytics.sources': 'Odakle dolaze posjeti',
+  'analytics.sources_help':
+    'Web-mjesta s poveznicom koju je netko slijedio. Izravni posjeti nisu navedeni.',
+  'analytics.no_data': 'Ničega u ovom razdoblju.',
+  'analytics.other': 'Ostalo',
+  'analytics.old_service': 'Zasad su dostupni samo zbrojevi za posljednjih 30 dana.',
 };

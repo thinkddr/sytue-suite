@@ -50,6 +50,7 @@ const (
 	PasoRecorte     TipoPaso = "recorte"     // x, y, ancho, alto en fracción del lienzo
 	PasoGiro        TipoPaso = "giro"        // grados: 90, 180, 270
 	PasoEspejo      TipoPaso = "espejo"      // eje: "h" o "v"
+	PasoEnderezar   TipoPaso = "enderezar"   // grados, -15..+15 (0, tal cual)
 	PasoExposicion  TipoPaso = "exposicion"  // pasos de diafragma, -5..+5
 	PasoContraste   TipoPaso = "contraste"   // -1..+1
 	PasoSaturacion  TipoPaso = "saturacion"  // -1..+1
@@ -77,6 +78,7 @@ var rangos = map[TipoPaso]map[string][2]float64{
 	PasoRecorte:     {"x": {0, 1}, "y": {0, 1}, "ancho": {0, 1}, "alto": {0, 1}},
 	PasoGiro:        {"grados": {0, 270}},
 	PasoEspejo:      {},
+	PasoEnderezar:   {"grados": {-15, 15}},
 	PasoExposicion:  {"valor": {-5, 5}},
 	PasoContraste:   {"valor": {-1, 1}},
 	PasoSaturacion:  {"valor": {-1, 1}},

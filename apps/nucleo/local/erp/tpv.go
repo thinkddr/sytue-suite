@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -30,6 +31,21 @@ type VentaTPV struct {
 func (s *Servidor) rutasTPV(h func(string, http.HandlerFunc)) {
 	h("POST /api/v1/tpv/cobrar", s.cobrarTPV)
 	h("POST /api/v1/tpv/presupuesto", s.presupuestoTPV)
+	h("POST /api/v1/tpv/cerrar", s.cerrarTPV)
+}
+
+func (s *Servidor) cerrarTPV(w http.ResponseWriter, r *http.Request) {
+	var c tpv.Cierre
+	if err := leer(r, &c); err != nil {
+		falloDe(w, err)
+		return
+	}
+	sesion, err := s.alm.CerrarTPV(r.Context(), c)
+	if err != nil {
+		falloDe(w, err)
+		return
+	}
+	responder(w, http.StatusOK, sesion)
 }
 
 func (s *Servidor) cobrarTPV(w http.ResponseWriter, r *http.Request) {
@@ -244,6 +260,37 @@ func (a *Almacen) acumularEnSesion(ctx context.Context, tx *sql.Tx, sesion api.E
 		sesion.Data[campo] = previo + total
 	}
 	return a.guardarDatos(ctx, tx, sesion.Modelo, sesion.ID, sesion.Estado, sesion.Data)
+}
+
+// CerrarTPV cierra una caja con su arqueo: la nota de lo contado, la hora y el estado, en
+// una sola transacción, como `CerrarTPV` del servidor.
+func (a *Almacen) CerrarTPV(ctx context.Context, c tpv.Cierre) (api.ERPRegistro, error) {
+	var out api.ERPRegistro
+	if err := c.Validar(); err != nil {
+		return out, err
+	}
+	err := a.tx(ctx, func(tx *sql.Tx) error {
+		s, err := obtener(ctx, tx, api.ERPModeloSesionTPV, c.Sesion)
+		if err != nil {
+			return err
+		}
+		if err := c.Comprobar(s.Estado, s.Data); err != nil {
+			return err
+		}
+		if err := anotar(ctx, tx, s.Modelo, s.ID, "nota", nil, strings.TrimSpace(c.Nota), a.marcaAhora()); err != nil {
+			return err
+		}
+		s.Data["fecha_fin"] = a.ahora().UTC().Format(time.RFC3339)
+		if err := a.guardarDatos(ctx, tx, s.Modelo, s.ID, s.Estado, s.Data); err != nil {
+			return err
+		}
+		if err := a.cambiarEstado(ctx, tx, s.Modelo, s.ID, tpv.CajaCerrada); err != nil {
+			return err
+		}
+		out, err = obtener(ctx, tx, s.Modelo, s.ID)
+		return err
+	})
+	return out, err
 }
 
 // PresupuestoTPV guarda la cesta como presupuesto con sus líneas, sin cobrar ni

@@ -75,3 +75,31 @@ func TestSinQuienPinteLaBandejaNoHayBandeja(t *testing.T) {
 		t.Fatal("con el StatusNotifierWatcher en el bus sí hay bandeja")
 	}
 }
+
+// TestLaSubidaNoBorraElNumeroDelIcono: van en la misma señal y cada una lleva las dos cosas
+// (lanzador_test.go); aquí, que `progreso` usa la misma cuenta que `insignia`.
+func TestLaSubidaNoBorraElNumeroDelIcono(t *testing.T) {
+	launcher := busPropio(t)
+	if err := launcher.AddMatchSignal(dbus.WithMatchInterface("com.canonical.Unity.LauncherEntry")); err != nil {
+		t.Fatal(err)
+	}
+	senales := make(chan *dbus.Signal, 4)
+	launcher.Signal(senales)
+	const id = "eu.sytue.pruebaslanzador"
+	if err := Insignia(id, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := Progreso(id, 0.25); err != nil {
+		t.Fatal(err)
+	}
+	<-senales
+	select {
+	case s := <-senales:
+		props, _ := s.Body[1].(map[string]dbus.Variant)
+		if props["count"].Value() != int64(3) || props["progress"].Value() != 0.25 || props["progress-visible"].Value() != true {
+			t.Errorf("con la subida a un cuarto el icono recibe %v", props)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("el lanzador no recibió el progreso")
+	}
+}

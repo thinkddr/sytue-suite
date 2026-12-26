@@ -15,7 +15,9 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 )
@@ -90,6 +92,17 @@ func TestProvisionPostgresCreatesResources(t *testing.T) {
 	}
 }
 
+// anonLee dice si el script concede al rol anónimo algo más que entrar en el esquema.
+func anonLee(script string) bool {
+	for linea := range strings.Lines(script) {
+		if strings.Contains(linea, "GRANT ") && strings.Contains(linea, "TO "+postgrestAnonRole+";") &&
+			!strings.HasPrefix(linea, "GRANT USAGE ON SCHEMA") {
+			return true
+		}
+	}
+	return false
+}
+
 // D1 — PostgREST publicaba la base de datos del cliente con el rol DUEÑO: conectaba
 // como "app" (el POSTGRES_USER del entrypoint) y además lo usaba de rol anónimo, así
 // que la ruta sin JWT tenía CRUD completo sobre todo. Contrato: ni el DSN ni el rol
@@ -158,7 +171,7 @@ func TestPostgRESTNoUsaElRolDueño(t *testing.T) {
 		}
 	}
 	// web_anon no puede nacer con SELECT sobre nada: lo publica el cliente.
-	if strings.Contains(script, "GRANT SELECT") {
+	if anonLee(script) {
 		t.Errorf("web_anon no debe recibir SELECT por defecto:\n%s", script)
 	}
 
@@ -283,6 +296,49 @@ func TestDeprovisionStorage(t *testing.T) {
 	}
 	if bp.deleted == "" {
 		t.Errorf("no se eliminó el bucket")
+	}
+}
+
+// Un servicio borrado que sigue en el clúster ya no lo ve nadie en el panel: la base queda
+// publicada, el cron sigue llamando y el disco se sigue pagando. Mientras falte algo por
+// borrar, se dice, y el siguiente ciclo lo repite.
+func TestRetirarUnServicioDiceLoQueNoPudoBorrar(t *testing.T) {
+	for kind, recurso := range map[domain.ServiceKind]string{
+		domain.ServicePostgres:  "persistentvolumeclaims",
+		domain.ServiceCron:      "cronjobs",
+		domain.ServiceJob:       "jobs",
+		domain.ServiceWorker:    "deployments",
+		domain.ServiceFunctions: "ingresses",
+		domain.ServiceApp:       "ingresses",
+	} {
+		cs := fake.NewSimpleClientset()
+		var falla error = apierrors.NewServiceUnavailable("reiniciando")
+		cs.PrependReactor("delete", recurso, func(k8stesting.Action) (bool, runtime.Object, error) {
+			return falla != nil, nil, falla
+		})
+		p := newKubeProvisionerFor(cs, testCfg(), nil, nil)
+		svc := domain.ManagedService{ID: uuid.New(), Tenant: "acme", ProjectID: uuid.New(), Kind: kind}
+		if err := p.Deprovision(t.Context(), svc); err == nil {
+			t.Errorf("%s: no se pudo borrar %s y se da por eliminado", kind, recurso)
+		}
+		// Lo que ya no está, en cambio, está bien borrado: repetir no puede fallar.
+		falla = nil
+		if err := p.Deprovision(t.Context(), svc); err != nil {
+			t.Errorf("%s: a la segunda: %v", kind, err)
+		}
+	}
+}
+
+// Sin permiso sobre los ConfigMap no hay ninguno que esperar.
+func TestRetirarNoSeAtascaEnLoQueNoPudoCrear(t *testing.T) {
+	cs := fake.NewSimpleClientset()
+	cs.PrependReactor("delete", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(corev1.Resource("configmaps"), "x", nil)
+	})
+	p := newKubeProvisionerFor(cs, testCfg(), nil, nil)
+	svc := domain.ManagedService{ID: uuid.New(), Tenant: "acme", ProjectID: uuid.New(), Kind: domain.ServicePostgres}
+	if err := p.Deprovision(t.Context(), svc); err != nil {
+		t.Errorf("Deprovision: %v", err)
 	}
 }
 

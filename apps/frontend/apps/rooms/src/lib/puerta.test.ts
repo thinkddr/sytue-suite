@@ -53,8 +53,7 @@ describe('esperarALaPuerta', () => {
       cerrada: (e) => e instanceof Cerrada,
       esperar: sinEsperar,
     });
-    expect(espera).rejects.toThrow('la reunión terminó');
-    await espera.catch(() => undefined);
+    await expect(espera).rejects.toThrow('la reunión terminó');
     expect(veces).toBe(1);
   });
 

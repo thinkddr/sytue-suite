@@ -377,6 +377,12 @@ func TestBajaDeListas(t *testing.T) {
 	if err := b.ConfiarRemitente(ctx, "Noticias@Ejemplo.eu"); err != nil || !b.RemitenteConfiado(ctx, "noticias@ejemplo.eu") {
 		t.Fatalf("confiar: %v", err)
 	}
+	if got := b.Confiados(); len(got) != 1 || got[0] != "noticias@ejemplo.eu" {
+		t.Fatalf("los de confianza: %v", got)
+	}
+	if err := b.DejarDeConfiar(" Noticias@ejemplo.eu"); err != nil || len(b.Confiados()) != 0 || b.RemitenteConfiado(ctx, "noticias@ejemplo.eu") {
+		t.Fatalf("dejar de confiar: %v, quedan %v", err, b.Confiados())
+	}
 }
 
 const invitacion = `From: Luis <luis@ejemplo.eu>
@@ -453,6 +459,28 @@ func TestInvitacionSeContestaConReply(t *testing.T) {
 	}
 	if strings.Contains(d, "marta@") {
 		t.Error("el REPLY solo lleva a quien contesta")
+	}
+}
+
+// TestLaInvitacionDeOutlookLlevaSuHora: Outlook escribe la zona con el nombre de Windows
+// y la tarjeta salía sin fecha. El iCalendar que se contesta y se guarda no se toca.
+func TestLaInvitacionDeOutlookLlevaSuHora(t *testing.T) {
+	ics := func(zona string) []byte {
+		return []byte(strings.ReplaceAll("BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Prueba//ES\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:o-1\n"+
+			"DTSTAMP:20261120T090000Z\nDTSTART;TZID="+zona+":20261112T100000\nDTEND;TZID="+zona+":20261112T113000\n"+
+			"SUMMARY:Revisión\nORGANIZER:mailto:luis@ejemplo.eu\nEND:VEVENT\nEND:VCALENDAR\n", "\n", "\r\n"))
+	}
+	for _, zona := range []string{"America/New_York", "Eastern Standard Time"} {
+		inv, err := decodificarInvitacion(ics(zona))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !inv.Inicio.Equal(time.Date(2026, 11, 12, 15, 0, 0, 0, time.UTC)) || !inv.Fin.Equal(time.Date(2026, 11, 12, 16, 30, 0, 0, time.UTC)) {
+			t.Errorf("%s: de %v a %v", zona, inv.Inicio, inv.Fin)
+		}
+		if !strings.Contains(string(inv.ICS), "TZID="+zona) {
+			t.Errorf("%s: el iCalendar guardado cambió", zona)
+		}
 	}
 }
 

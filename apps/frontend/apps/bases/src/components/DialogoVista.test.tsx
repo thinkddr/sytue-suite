@@ -127,6 +127,11 @@ test('crear una galería: se elige el tipo, dice qué es la portada y se envía 
   nombre.dispatchEvent(new Event('input', { bubbles: true }));
   await Promise.resolve();
   expect(document.body.textContent).toContain(t('view.galleryHelp'));
+  // Una vista nueva empieza sin filtros ni orden: se añaden.
+  Array.from(document.querySelectorAll('button'))
+    .find((b) => b.textContent === t('view.addSort'))!
+    .click();
+  await Promise.resolve();
   const orden = porEtiqueta<HTMLSelectElement>(t('view.sortField'));
   orden.value = 'x';
   orden.dispatchEvent(new Event('change', { bubbles: true }));

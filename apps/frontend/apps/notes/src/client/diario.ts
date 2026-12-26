@@ -24,23 +24,6 @@ export function diaElegido(valor: string, abierto: string): string | null {
   return Number.isNaN(d.getTime()) || diaLocal(d) !== valor ? null : valor;
 }
 
-/**
- * Abre el selector de fecha del sistema del campo de «Ir a…». `showPicker` es lo que
- * lo despliega desde un botón; donde no está, el foco en el campo deja escribirla.
- */
-export function abrirSelectorDeDia(campo: HTMLInputElement | null): void {
-  if (!campo) return;
-  try {
-    if (typeof campo.showPicker === 'function') {
-      campo.showPicker();
-      return;
-    }
-  } catch {
-    // Sin gesto del usuario o en un marco ajeno: se cae al foco.
-  }
-  campo.focus();
-}
-
 /** «Ayer» o «Mañana» si `dia` lo es respecto de `hoy` (los dos `AAAA-MM-DD`); si no, null. */
 export function diaRelativo(dia: string, hoy: string): 'daily.yesterday' | 'daily.tomorrow' | null {
   if (dia === desplazarDia(hoy, -1)) return 'daily.yesterday';
@@ -252,6 +235,21 @@ export function convertirNota(n: {
     : { kind: 'todo', title: linea, content: resto };
 }
 
+/** Lo que mide el título de una nota sacada de otra: una línea de la lista. */
+const MAX_TITULO_NOTA = 80;
+
+/**
+ * El texto que se lleva a una nota nueva: su primera línea es el título —su principio, si no
+ * cabe, y entonces el texto se queda entero— y el resto, el cuerpo con su formato.
+ */
+export function repartirEnNota(html: string): { titulo: string; contenido: string } {
+  const { linea, resto } = primeraLinea(html);
+  const runas = Array.from(linea);
+  return runas.length > MAX_TITULO_NOTA
+    ? { titulo: `${runas.slice(0, MAX_TITULO_NOTA - 1).join('')}…`, contenido: html }
+    : { titulo: linea, contenido: resto };
+}
+
 /**
  * `dd` y `tt` seguidos de un espacio se cambian por la fecha y la hora, como en
  * un cuaderno de notas rápido. Solo la palabra que se acaba de teclear (al final y suelta): `add ` o un
@@ -313,6 +311,23 @@ export function cuadernosDelArbol(notebooks: readonly Notebook[], sub: string): 
 export function semanaDe(dia: string): string[] {
   const lunes = desplazarDia(dia, -((new Date(`${dia}T12:00:00`).getDay() + 6) % 7));
   return Array.from({ length: 7 }, (_, i) => desplazarDia(lunes, i));
+}
+
+/** Los días del mes de `dia`, y cuántos huecos lleva delante en una rejilla de lunes a domingo. */
+export function mesDe(dia: string): { huecos: number; dias: string[] } {
+  const uno = `${dia.slice(0, 8)}01`;
+  const dias = Array.from({ length: 31 }, (_, i) => desplazarDia(uno, i)).filter(
+    (d) => d.slice(0, 7) === dia.slice(0, 7),
+  );
+  return { huecos: (new Date(`${uno}T12:00:00`).getDay() + 6) % 7, dias };
+}
+
+/** El mismo día de otro mes, o el último que haya: del 31 de enero, al 28 de febrero. */
+export function desplazarMes(dia: string, delta: number): string {
+  const d = new Date(`${dia.slice(0, 8)}01T12:00:00`);
+  d.setMonth(d.getMonth() + delta);
+  const { dias } = mesDe(diaLocal(d));
+  return dias[Number(dia.slice(8)) - 1] ?? dias[dias.length - 1]!;
 }
 
 /**

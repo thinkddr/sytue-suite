@@ -42,6 +42,8 @@ async function abrir(model: SheetModel, onColor: (c: string | null) => void = ()
       onMove={() => {}}
       onColor={onColor}
       onDelete={() => {}}
+      onHide={() => {}}
+      onShow={() => {}}
     />,
     host,
   );

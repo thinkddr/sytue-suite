@@ -55,7 +55,7 @@ func TestElMasTrasLasReaccionesAbreElSelector(t *testing.T) {
 	if desde != f.masReaccion {
 		t.Errorf("el «+» abre el selector colgando de %v", desde)
 	}
-	if got := f.altoTira(); got != AltoMasReaccion {
+	if got := f.altoTira(600); got != AltoMasReaccion {
 		t.Errorf("la tira mide %v y con el «+» son %v", got, AltoMasReaccion)
 	}
 	if q := h.Mensajes[3].Reacciones[0].Quien; q == "" || f.reacciones[0] == nil {

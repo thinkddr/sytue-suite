@@ -129,7 +129,7 @@ const (
 
 // TemplateEnv es una variable de entorno declarada por la plantilla.
 type TemplateEnv struct {
-	// Key es la clave POSIX (MAYUS_CON_GUION_BAJO).
+	// Key es la nombre de la variable (ValidEnvKey).
 	Key string `json:"key"`
 	// Origin es de dónde sale el valor.
 	Origin TemplateEnvOrigin `json:"origin"`
@@ -313,7 +313,7 @@ func (m TemplateManifest) validateEnv() error {
 	for _, e := range m.Env {
 		switch {
 		case !ValidEnvKey(e.Key):
-			return fmt.Errorf("%s: clave de variable inválida %q (use MAYUS_CON_GUION_BAJO)", m.ID, e.Key)
+			return fmt.Errorf("%s: clave de variable inválida %q (letras, números y guion bajo)", m.ID, e.Key)
 		case seen[e.Key]:
 			return fmt.Errorf("%s: variable %q declarada dos veces", m.ID, e.Key)
 		}

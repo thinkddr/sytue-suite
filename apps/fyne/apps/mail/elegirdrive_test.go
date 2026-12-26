@@ -73,7 +73,7 @@ func TestAdjuntarDelEquipoLeeLosFicheros(t *testing.T) {
 	}
 	b.ElegirFicheros = func() ([]string, error) { return []string{filepath.Join(dir, "no-está")}, nil }
 	b.adjuntarDelEquipo(rd)
-	if _, titulo := ultimoAviso(b); titulo != traductor(t).T("compose.attachFailed", nil) || len(rd.r.B.Adjuntos) != 2 {
+	if _, titulo := ultimoAviso(b); titulo != traductor(t).T("compose.attachSkipped", map[string]any{"names": "no-está"}) || len(rd.r.B.Adjuntos) != 2 {
 		t.Errorf("un fichero ilegible: aviso %q, adjuntos %d", titulo, len(rd.r.B.Adjuntos))
 	}
 }

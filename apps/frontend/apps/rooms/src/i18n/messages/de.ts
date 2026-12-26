@@ -24,26 +24,26 @@ export const de: AppCatalog<typeof en> = {
   'external.protection': '{provider} · ohne Ende-zu-Ende-Verschlüsselung durch Rooms',
   'external.meet.title': 'Videoanrufe',
   'external.meet.body':
-    'Erstelle mit deinem eigenen Google-Konto einen Google-Meet-Link und teile ihn, wo du willst.',
+    'Erstellen Sie mit Ihrem eigenen Google-Konto einen Google-Meet-Link und teilen Sie ihn, wo Sie wollen.',
   'external.meet.connect': 'Google Meet verbinden',
   'external.meet.create': 'Neuer Meet-Link',
   'external.meet.failed':
-    'Der Meet-Link konnte nicht erstellt werden. Versuche es erneut oder verbinde dein Konto neu.',
+    'Der Meet-Link konnte nicht erstellt werden. Versuchen Sie es erneut oder verbinden Sie Ihr Konto neu.',
   'external.teamsMeeting.body':
-    'Verschlüsselte Audio- und Videoübertragung sowie Bildschirmfreigabe. Organisatoren benötigen Teams Premium und eine aktivierte Verschlüsselungsrichtlinie. Verwende ein Geschäfts- oder Schulkonto und nimm über die Teams-App teil. Der Chat ist nicht Ende-zu-Ende-verschlüsselt.',
+    'Verschlüsselte Audio- und Videoübertragung sowie Bildschirmfreigabe. Organisatoren benötigen Teams Premium und eine aktivierte Verschlüsselungsrichtlinie. Verwenden Sie ein Geschäfts- oder Schulkonto und nehmen Sie über die Teams-App teil. Der Chat ist nicht Ende-zu-Ende-verschlüsselt.',
   'external.teamsMeeting.create': 'Geschütztes Meeting erstellen',
   'external.teamsMeeting.verified': 'Ende-zu-Ende-Verschlüsselung aktiviert',
   'external.teamsMeeting.unprotected':
-    'Teams hat die Verschlüsselung nicht bestätigt. Prüfe die Teams-Premium-Lizenz und die Verschlüsselungsrichtlinie des Organisators.',
+    'Teams hat die Verschlüsselung nicht bestätigt. Prüfen Sie die Teams-Premium-Lizenz und die Verschlüsselungsrichtlinie des Organisators.',
   'external.teamsMeeting.unknown':
-    'Das Meeting wurde möglicherweise erstellt. Prüfe Teams, bevor du ein weiteres erstellst.',
-  'external.teamsMeeting.extend': 'Deine bestehenden Chatberechtigungen bleiben aktiviert.',
+    'Das Meeting wurde möglicherweise erstellt. Prüfen Sie Teams, bevor Sie ein weiteres erstellen.',
+  'external.teamsMeeting.extend': 'Ihre bestehenden Chatberechtigungen bleiben aktiviert.',
   'external.sendOnly':
-    'Was du hier schreibst, wird an {provider} gesendet; Antworten liest du in {provider}.',
+    'Was Sie hier schreiben, wird an {provider} gesendet; Antworten lesen Sie in {provider}.',
   'external.disconnectBody':
     '{provider} trennen? Rooms verliert den Zugriff auf dieses Konto. Die Nachrichten bleiben beim Anbieter.',
   'external.sendUnconfirmed':
-    'Der Versand konnte nicht bestätigt werden. Prüfe vor dem erneuten Senden die neuesten Nachrichten.',
+    'Der Versand konnte nicht bestätigt werden. Prüfen Sie vor dem erneuten Senden die neuesten Nachrichten.',
 
   // --- App ----------------------------------------------------------------
   'app.name': 'Sytue Rooms',
@@ -73,10 +73,10 @@ export const de: AppCatalog<typeof en> = {
   // --- Estados y errores genéricos ----------------------------------------
   'state.error': 'Fehler',
   'state.uploading': 'Wird hochgeladen…',
-  'error.checkConnection': 'Prüfe deine Verbindung und versuche es erneut.',
+  'error.checkConnection': 'Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
   'error.loadFailed': 'Konnte nicht geladen werden.',
-  'session.expired': 'Deine Sitzung ist abgelaufen',
-  'session.expiredHelp': 'Melde dich erneut an, um weiterzumachen.',
+  'session.expired': 'Ihre Sitzung ist abgelaufen',
+  'session.expiredHelp': 'Melden Sie sich erneut an, um weiterzumachen.',
   'session.signInAgain': 'Erneut anmelden',
 
   // --- Fechas -------------------------------------------------------------
@@ -96,9 +96,9 @@ export const de: AppCatalog<typeof en> = {
   'person.localTime': '{time} Ortszeit',
   'person.message': 'Nachricht',
   'person.call': 'Anrufen',
-  'status.yours': 'Dein Status',
-  'status.yoursIs': 'Dein Status: {state}',
-  'status.yoursWithCustom': 'Dein Status: {state} · {status}',
+  'status.yours': 'Ihr Status',
+  'status.yoursIs': 'Ihr Status: {state}',
+  'status.yoursWithCustom': 'Ihr Status: {state} · {status}',
   'status.markAllRead': 'Alles als gelesen markieren',
   'status.markedAllRead': {
     one: '1 Kanal als gelesen markiert',
@@ -120,7 +120,7 @@ export const de: AppCatalog<typeof en> = {
   'switcher.current': 'aktuell',
   'switcher.hint': '↑ ↓ zum Bewegen · Eingabe zum Öffnen · Esc zum Schließen',
   'status.custom': 'Eigener Status',
-  'status.customPlaceholder': 'Woran arbeitest du?',
+  'status.customPlaceholder': 'Woran arbeiten Sie?',
   'status.clearAfter': 'Löschen nach',
   'status.expiry.never': 'Nicht löschen',
   'status.expiry.30m': '30 Minuten',
@@ -150,7 +150,7 @@ export const de: AppCatalog<typeof en> = {
 
   // --- Barra lateral ------------------------------------------------------
   'sidebar.threads': 'Threads',
-  'sidebar.threadsFollowed': 'Threads, denen du folgst',
+  'sidebar.threadsFollowed': 'Threads, denen Sie folgen',
   'sidebar.favourites': 'Favoriten',
   'sidebar.channels': 'Kanäle',
   'sidebar.directMessages': 'Direktnachrichten',
@@ -180,7 +180,7 @@ export const de: AppCatalog<typeof en> = {
   // --- Fila de canal: menú y estados --------------------------------------
   'channel.actions': 'Aktionen für {name}',
   'channel.mentions': { one: '{count} Erwähnung', other: '{count} Erwähnungen' },
-  'channel.mentioned': 'Du wurdest erwähnt',
+  'channel.mentioned': 'Sie wurden erwähnt',
   'channel.private': 'Privater Kanal',
   'channel.privateBadge': 'Privat',
   'channel.moveTo': 'Verschieben nach „{name}“',
@@ -189,9 +189,9 @@ export const de: AppCatalog<typeof en> = {
   'channel.confirmArchive': '„{name}“ archivieren? Der Kanal verschwindet aus der Seitenleiste.',
   'channel.leave': 'Kanal verlassen',
   'channel.confirmLeave':
-    '„{name}“ verlassen? Wenn er privat ist, muss dich jemand erneut hinzufügen, damit du zurückkommen kannst.',
+    '„{name}“ verlassen? Wenn er privat ist, muss Sie jemand erneut hinzufügen, damit Sie zurückkommen können.',
   'channel.lastAdmin':
-    'Du bist der letzte Admin dieses privaten Kanals. Ernenne vor dem Verlassen jemand anderen zum Admin.',
+    'Sie sind der letzte Admin dieses privaten Kanals. Ernennen Sie vor dem Verlassen jemand anderen zum Admin.',
   'channel.delete': 'Kanal löschen',
   'channel.confirmDelete':
     '„{name}“ für alle löschen? Seine Nachrichten sind dann nicht mehr verfügbar. Das lässt sich nicht rückgängig machen.',
@@ -205,7 +205,7 @@ export const de: AppCatalog<typeof en> = {
   'channel.nowPrivate': '„{name}“ ist jetzt privat: Nur seine Mitglieder sehen ihn.',
   'dm.delete': 'Chat löschen',
   'dm.confirmDelete':
-    'Chat mit {name} löschen? Er wird nur für dich gelöscht: Die anderen behalten ihn. Schreibt jemand erneut, erscheint er wieder, nur mit den neuen Nachrichten.',
+    'Chat mit {name} löschen? Er wird nur für Sie gelöscht: Die anderen behalten ihn. Schreibt jemand erneut, erscheint er wieder, nur mit den neuen Nachrichten.',
   'dm.deleteFailed': 'Der Chat konnte nicht gelöscht werden.',
   'notify.levelAll': 'Alle Benachrichtigungen',
   'notify.levelMentions': 'Nur Erwähnungen und Stichwörter',
@@ -237,7 +237,7 @@ export const de: AppCatalog<typeof en> = {
   'dm.meetingTitle': 'Besprechung mit {name}',
   'channel.scheduled': 'Geplant',
   'dm.peopleCount': { one: '{count} Person', other: '{count} Personen' },
-  'dm.youAnd': 'Du, {name}',
+  'dm.youAnd': 'Sie, {name}',
 
   // --- Explorar canales ---------------------------------------------------
   'browse.title': 'Kanäle durchsuchen',
@@ -245,7 +245,7 @@ export const de: AppCatalog<typeof en> = {
   'browse.searchPlaceholder': 'Kanäle suchen',
   'browse.loadFailed': 'Kanäle konnten nicht geladen werden.',
   'browse.empty': 'Es gibt keine Kanäle zum Beitreten.',
-  'browse.emptyQuery': 'Kein Kanal passt zu deiner Suche.',
+  'browse.emptyQuery': 'Kein Kanal passt zu Ihrer Suche.',
   'browse.tabChannels': 'Kanäle',
   'archived.tab': 'Archiviert',
   'archived.empty': 'Es gibt keine archivierten Kanäle.',
@@ -256,7 +256,7 @@ export const de: AppCatalog<typeof en> = {
   'archived.forbidden': 'Das kann nur, wer den Kanal verwaltet.',
   'archived.nameTaken': 'Dieser Name wird bereits verwendet.',
   'archived.invalidName': 'Dieser Name ist nicht gültig.',
-  'archived.failed': 'Das hat nicht geklappt. Versuche es erneut.',
+  'archived.failed': 'Das hat nicht geklappt. Versuchen Sie es erneut.',
 
   // --- Crear canal --------------------------------------------------------
   'createChannel.title': 'Kanal erstellen',
@@ -278,9 +278,9 @@ export const de: AppCatalog<typeof en> = {
     'Der Kanal wurde erstellt, aber diese Personen konnten nicht hinzugefügt werden: {names}',
   'createChannel.duplicate': 'Ein Kanal mit diesem Namen existiert bereits.',
   'createChannel.invalidName':
-    'Dieser Name ist ungültig. Nutze Buchstaben, Zahlen und Bindestriche.',
-  'createChannel.forbidden': 'Du darfst keine Kanäle erstellen.',
-  'createChannel.failed': 'Der Kanal konnte nicht erstellt werden. Versuche es erneut.',
+    'Dieser Name ist ungültig. Nutzen Sie Buchstaben, Zahlen und Bindestriche.',
+  'createChannel.forbidden': 'Sie dürfen keine Kanäle erstellen.',
+  'createChannel.failed': 'Der Kanal konnte nicht erstellt werden. Versuchen Sie es erneut.',
 
   // --- Mensaje directo nuevo ----------------------------------------------
   'dm.title': 'Neue Nachricht',
@@ -290,23 +290,24 @@ export const de: AppCatalog<typeof en> = {
   'dm.teamPeople': 'Personen im Team',
   'dm.empty': 'Es ist noch niemand sonst im Team.',
   'dm.invite': 'Personen einladen',
-  'dm.emptyQuery': 'Niemand passt zu deiner Suche.',
+  'dm.emptyQuery': 'Niemand passt zu Ihrer Suche.',
   'dm.openChat': 'Chat öffnen',
   'dm.createGroup': { one: 'Gruppe erstellen ({count})', other: 'Gruppe erstellen ({count})' },
   'dm.maxPeople': {
-    one: 'Du kannst höchstens {count} Person hinzufügen.',
-    other: 'Du kannst höchstens {count} Personen hinzufügen.',
+    one: 'Sie können höchstens {count} Person hinzufügen.',
+    other: 'Sie können höchstens {count} Personen hinzufügen.',
   },
   'dm.openFailed': 'Die Unterhaltung konnte nicht geöffnet werden.',
-  'dm.externalClosed': 'Deine Organisation erlaubt keine Unterhaltungen mit dieser Person.',
+  'dm.externalClosed': 'Ihre Organisation erlaubt keine Unterhaltungen mit dieser Person.',
 
   // --- Personas de otra organización (ADR 0040) ---------------------------
   'people.search': '„{query}“ in Sytue One suchen',
   'people.searching': 'Suche in Sytue One …',
   'people.notFound': 'Niemand in Sytue One nutzt diese E-Mail-Adresse oder diesen @Benutzernamen.',
-  'people.tooMany': 'Zu viele Suchen hintereinander. Warte kurz und versuch es noch einmal.',
-  'people.invalid': 'Gib eine vollständige E-Mail-Adresse oder einen @Benutzernamen ein.',
-  'people.failed': 'Die Suche hat gerade nicht geklappt. Versuch es noch einmal.',
+  'people.tooMany':
+    'Zu viele Suchen hintereinander. Warten Sie kurz und versuchen Sie es noch einmal.',
+  'people.invalid': 'Geben Sie eine vollständige E-Mail-Adresse oder einen @Benutzernamen ein.',
+  'people.failed': 'Die Suche hat gerade nicht geklappt. Versuchen Sie es noch einmal.',
   'people.external': 'Andere Organisation',
   'people.externalName': '{name} · andere Organisation',
   'people.externalChannel': 'Unterhaltung mit einer anderen Organisation',
@@ -321,11 +322,11 @@ export const de: AppCatalog<typeof en> = {
   'composer.sendOptions': 'Sendeoptionen',
   'composer.messageActions': 'Nachrichtenaktionen',
   'composer.addToMessage': 'Zur Nachricht hinzufügen',
-  'composer.uploadFile': 'Von deinem Gerät hochladen',
+  'composer.uploadFile': 'Von Ihrem Gerät hochladen',
   'composer.attachments': 'Anhänge',
   'composer.maxAttachments': {
-    one: 'Du kannst höchstens {count} Datei anhängen.',
-    other: 'Du kannst höchstens {count} Dateien anhängen.',
+    one: 'Sie können höchstens {count} Datei anhängen.',
+    other: 'Sie können höchstens {count} Dateien anhängen.',
   },
   'composer.fileTooLarge': '„{name}“ überschreitet das Limit von {max} MB.',
   'composer.dropToAttach': 'Zum Anhängen loslassen',
@@ -359,7 +360,7 @@ export const de: AppCatalog<typeof en> = {
 
   // --- Menciones especiales -----------------------------------------------
   'mention.notifyChannel': 'Benachrichtigt den ganzen Kanal',
-  'mention.confirmAll': 'Du benachrichtigst {count} Personen in #{channel}. Sicher?',
+  'mention.confirmAll': 'Sie benachrichtigen {count} Personen in #{channel}. Sicher?',
   'mention.confirmAllAction': 'Alle benachrichtigen',
   'mention.notifyHere': 'Benachrichtigt alle, die online sind',
 
@@ -372,17 +373,17 @@ export const de: AppCatalog<typeof en> = {
 
   // --- Comandos de barra --------------------------------------------------
   'command.failed': 'Der Befehl /{name} hat nicht geantwortet.',
-  'command.unknown': '/{name} ist kein Befehl. Tippe / für die Liste.',
+  'command.unknown': '/{name} ist kein Befehl. Tippen Sie / für die Liste.',
   'command.unavailable': '/{name} ist hier nicht verfügbar.',
-  'command.shrug.description': 'Hängt ¯\\_(ツ)_/¯ an deine Nachricht an',
+  'command.shrug.description': 'Hängt ¯\\_(ツ)_/¯ an Ihre Nachricht an',
   'command.shrug.usage': '/shrug [Text]',
   'command.me.description': 'Postet eine Aktion in der dritten Person',
   'command.me.usage': '/me <Aktion>',
-  'command.away.description': 'Setzt deinen Status auf abwesend',
+  'command.away.description': 'Setzt Ihren Status auf abwesend',
   'command.away.usage': '/away',
-  'command.online.description': 'Setzt deinen Status auf online',
+  'command.online.description': 'Setzt Ihren Status auf online',
   'command.online.usage': '/online',
-  'command.dnd.description': 'Setzt deinen Status auf nicht stören',
+  'command.dnd.description': 'Setzt Ihren Status auf nicht stören',
   'command.dnd.usage': '/dnd',
   'command.status.description': 'Setzt einen eigenen Status',
   'command.status.usage': '/status <Text>',
@@ -435,10 +436,10 @@ export const de: AppCatalog<typeof en> = {
   'emoji.namePlaceholder': 'name',
   'emoji.imageLabel': 'Bild des Emojis',
   'emoji.imageHint': 'PNG, GIF oder WebP, bis {max} KB.',
-  'emoji.pickImage': 'Wähle ein Bild.',
+  'emoji.pickImage': 'Wählen Sie ein Bild.',
   'emoji.mustBeImage': 'Die Datei muss ein Bild sein.',
   'emoji.tooLarge': 'Das Bild überschreitet {max} KB.',
-  'emoji.badName': 'Nutze Kleinbuchstaben, Zahlen, Binde- oder Unterstriche.',
+  'emoji.badName': 'Nutzen Sie Kleinbuchstaben, Zahlen, Binde- oder Unterstriche.',
   'emoji.exists': ':{name}: existiert bereits.',
   'emoji.uploadFailed': 'Das Emoji konnte nicht hinzugefügt werden.',
 
@@ -466,12 +467,12 @@ export const de: AppCatalog<typeof en> = {
   'message.loadFailed': 'Nachrichten konnten nicht geladen werden',
   'message.noneYet': 'Noch keine Nachrichten',
   'message.channelStart': 'Das ist der Anfang von #{channel}',
-  'message.writeFirst': 'Schreibe die erste Nachricht, damit es losgeht.',
+  'message.writeFirst': 'Schreiben Sie die erste Nachricht, damit es losgeht.',
   'message.introCreatedBy': '{name} hat diesen Kanal am {date} erstellt.',
-  'message.introCreatedByYou': 'Du hast diesen Kanal am {date} erstellt.',
+  'message.introCreatedByYou': 'Sie haben diesen Kanal am {date} erstellt.',
   'message.introSomeone': 'Jemand',
   'message.introDm': 'Unterhaltung mit {name}',
-  'message.introDmStart': 'Das ist der Anfang deiner Direktnachrichten mit {name}.',
+  'message.introDmStart': 'Das ist der Anfang Ihrer Direktnachrichten mit {name}.',
   'message.newMessages': 'Neue Nachrichten',
   'message.jumpToUnread': 'Zu Ungelesenem springen',
   'message.goToRecent': 'Zu den neuesten Nachrichten',
@@ -514,7 +515,7 @@ export const de: AppCatalog<typeof en> = {
   'reaction.withAny': 'Mit einem Emoji reagieren',
   'reaction.addOne': 'Reaktion hinzufügen',
   'reaction.add': 'Reagieren: {what}',
-  'reaction.removeMine': 'Deine Reaktion entfernen: {what}',
+  'reaction.removeMine': 'Ihre Reaktion entfernen: {what}',
   'reaction.andMore': { one: '{count} weitere', other: '{count} weitere' },
   'reaction.byCount': {
     one: '{count} Person hat mit {emoji} reagiert',
@@ -554,13 +555,13 @@ export const de: AppCatalog<typeof en> = {
   'thread.unfollow': 'Thread nicht mehr folgen',
   'thread.unfollowShort': 'Nicht mehr folgen',
   'thread.following': 'Folgt',
-  'thread.followingHint': 'Du wirst über neue Antworten benachrichtigt',
-  'thread.followingTitle': 'Du folgst diesem Thread',
+  'thread.followingHint': 'Sie werden über neue Antworten benachrichtigt',
+  'thread.followingTitle': 'Sie folgen diesem Thread',
   'threads.title': 'Threads',
   'threads.close': 'Threads schließen',
   'threads.loading': 'Threads werden geladen…',
   'threads.loadFailed': 'Threads konnten nicht geladen werden.',
-  'threads.empty': 'Du folgst noch keinem Thread.',
+  'threads.empty': 'Sie folgen noch keinem Thread.',
 
   // --- Búsqueda -----------------------------------------------------------
   'search.title': 'Suche',
@@ -568,14 +569,14 @@ export const de: AppCatalog<typeof en> = {
   'search.messages': 'Nachrichtensuche',
   'search.placeholder': 'Nachrichten suchen',
   'search.channelOrPerson': 'Kanal oder Person',
-  'search.hint': 'Tippe, um deine Kanäle zu durchsuchen.',
+  'search.hint': 'Tippen Sie, um Ihre Kanäle zu durchsuchen.',
   'search.busy': 'Wird gesucht…',
   'search.failed': 'Suche fehlgeschlagen',
   'search.failedRetry': 'Die Suche konnte nicht ausgeführt werden.',
   'search.unavailable': 'Mit Verschlüsselung nicht verfügbar',
   'search.encryptedTitle': 'Verschlüsselte Nachrichten können noch nicht durchsucht werden',
   'search.encryptedBody':
-    'Verschlüsselte Nachrichten lassen sich nur auf deinen Geräten lesen, daher kann der Server sie noch nicht durchsuchen.',
+    'Verschlüsselte Nachrichten lassen sich nur auf Ihren Geräten lesen, daher kann der Server sie noch nicht durchsuchen.',
   'search.noResults': 'Keine Ergebnisse',
   'search.resultCount': { one: '{count} Ergebnis', other: '{count} Ergebnisse' },
   'search.localScope': {
@@ -601,9 +602,9 @@ export const de: AppCatalog<typeof en> = {
     other: '{count} Personen können hinzugefügt werden',
   },
   'members.empty': 'Dieser Kanal hat keine Mitglieder.',
-  'members.emptyQuery': 'Kein Mitglied passt zu deiner Suche.',
+  'members.emptyQuery': 'Kein Mitglied passt zu Ihrer Suche.',
   'members.teamLoadFailed': 'Das Team konnte nicht geladen werden.',
-  'members.teamEmptyQuery': 'Niemand im Team passt zu deiner Suche.',
+  'members.teamEmptyQuery': 'Niemand im Team passt zu Ihrer Suche.',
   'members.teamAllIn': 'Das ganze Team ist schon in diesem Kanal.',
   'members.adding': 'Wird hinzugefügt…',
   'members.added': '{name} hinzugefügt',
@@ -615,7 +616,7 @@ export const de: AppCatalog<typeof en> = {
   'invitations.reject': 'Ablehnen',
   'invitations.failed': 'Die Einladung konnte nicht beantwortet werden. Versuchen Sie es erneut.',
   'members.removed': '{name} entfernt',
-  'members.you': '(du)',
+  'members.you': '(Sie)',
   'members.admin': 'Admin',
   'members.makeAdmin': 'Zum Admin machen',
   'members.removeAdmin': 'Adminrechte entziehen',
@@ -623,7 +624,7 @@ export const de: AppCatalog<typeof en> = {
   'members.adminRemoved': '{name} ist kein Admin mehr',
   'members.removeFromChannel': 'Aus dem Kanal entfernen',
   'members.actionsOn': 'Aktionen für {name}',
-  'members.errorForbidden': 'Dazu hast du keine Berechtigung.',
+  'members.errorForbidden': 'Dazu haben Sie keine Berechtigung.',
   'members.errorArchived': 'Der Kanal ist archiviert.',
   'members.errorGone': 'Diese Person ist nicht mehr im Kanal.',
   'members.errorGeneric': 'Die Aktion konnte nicht abgeschlossen werden.',
@@ -633,20 +634,20 @@ export const de: AppCatalog<typeof en> = {
   'panel.pinnedEmpty': 'In diesem Kanal ist noch nichts angepinnt.',
   'panel.unpin': 'Lösen',
   'panel.saved': 'Gespeichert',
-  'panel.savedEmpty': 'Du hast keine gespeicherten Nachrichten.',
+  'panel.savedEmpty': 'Sie haben keine gespeicherten Nachrichten.',
   'panel.unsave': 'Aus Gespeichertem entfernen',
 
   // --- Mensajes programados -----------------------------------------------
   'drafts.title': 'Entwürfe',
-  'drafts.aria': 'Deine Entwürfe',
-  'drafts.empty': 'Du hast keine ungesendeten Entwürfe.',
+  'drafts.aria': 'Ihre Entwürfe',
+  'drafts.empty': 'Sie haben keine ungesendeten Entwürfe.',
   'drafts.inThread': 'in einem Thread',
   'drafts.unknownChannel': 'Kanal nicht verfügbar',
   'drafts.discard': 'Entwurf verwerfen',
   'scheduled.title': 'Geplant',
   'scheduled.aria': 'Geplante Nachrichten',
   'scheduled.close': 'Geplante Nachrichten schließen',
-  'scheduled.empty': 'Du hast keine geplanten Nachrichten.',
+  'scheduled.empty': 'Sie haben keine geplanten Nachrichten.',
   'scheduled.sendsAt': 'Wird am {when} gesendet',
   'scheduled.sendNow': 'Jetzt senden',
   'scheduled.reschedule': 'Neu planen',
@@ -657,7 +658,7 @@ export const de: AppCatalog<typeof en> = {
   'forward.searchLabel': 'Kanäle und Personen suchen',
   'forward.noText': 'Nachricht nur mit Anhängen',
   'forward.empty': 'Es gibt kein Ziel zum Weiterleiten.',
-  'forward.emptyQuery': 'Nichts passt zu deiner Suche.',
+  'forward.emptyQuery': 'Nichts passt zu Ihrer Suche.',
   'forward.done': 'Nachricht weitergeleitet',
   'forward.failed': 'Weiterleiten fehlgeschlagen',
 
@@ -666,7 +667,7 @@ export const de: AppCatalog<typeof en> = {
   'notify.openSettings': 'Benachrichtigungseinstellungen',
   'notify.keywords': 'Stichwörter',
   'notify.keywordsHelp':
-    'Werde benachrichtigt, wenn eines dieser Wörter auftaucht — wie bei einer Erwähnung.',
+    'Sie werden benachrichtigt, wenn eines dieser Wörter auftaucht — wie bei einer Erwähnung.',
   'notify.keywordPlaceholder': 'Wort hinzufügen',
   'notify.addKeyword': 'Stichwort hinzufügen',
   'notify.dndHelp': 'In diesen Stunden keine Benachrichtigungen.',
@@ -683,18 +684,18 @@ export const de: AppCatalog<typeof en> = {
   'pause.until': 'Benachrichtigungen pausiert bis {when}',
   'pause.resume': 'Benachrichtigungen fortsetzen',
   'pause.failed':
-    'Benachrichtigungen konnten nicht pausiert oder fortgesetzt werden. Versuche es erneut.',
+    'Benachrichtigungen konnten nicht pausiert oder fortgesetzt werden. Versuchen Sie es erneut.',
   'notify.dndEnd': 'Nicht stören: Ende',
   'notify.push': 'Push-Benachrichtigungen',
   'notify.pushHelp': 'Benachrichtigungen auf diesem Gerät auch bei geschlossenem Rooms.',
   'notify.sound': 'Ton',
   'notify.soundHelp':
-    'Ertönt auf diesem Gerät, wenn eine Nachricht eingeht, die du gerade nicht ansiehst.',
+    'Ertönt auf diesem Gerät, wenn eine Nachricht eingeht, die Sie gerade nicht ansehen.',
   'notify.soundDirect': 'Direktnachrichten und Erwähnungen',
   'notify.soundOthers': 'Andere Nachrichten',
   'notify.failed': 'Die Einstellungen konnten nicht gespeichert werden.',
-  'notification.mentionedIn': '{name} hat dich in #{channel} erwähnt',
-  'notification.mentioned': '{name} hat dich erwähnt',
+  'notification.mentionedIn': '{name} hat Sie in #{channel} erwähnt',
+  'notification.mentioned': '{name} hat Sie erwähnt',
 
   // --- Integraciones ------------------------------------------------------
   'integrations.title': 'Apps und Integrationen',
@@ -708,10 +709,11 @@ export const de: AppCatalog<typeof en> = {
   'integrations.developersEmpty': 'Noch keine Bots, Befehle oder Webhooks.',
   'integrations.connectApps.adminOnly': 'Nur die Verwaltung der Organisation kann Apps verbinden.',
   'integrations.connectApps.body':
-    'Sende Benachrichtigungen und Rooms-Links über andere Apps. Nachrichteninhalte bleiben in Rooms.',
+    'Senden Sie Benachrichtigungen und Rooms-Links über andere Apps. Nachrichteninhalte bleiben in Rooms.',
   'appConnection.choose': 'App auswählen',
-  'appConnection.authorize': 'Dein Konto autorisieren',
-  'appConnection.authorizeBody': 'Melde dich bei {provider} an. Sytue erhält dein Passwort nicht.',
+  'appConnection.authorize': 'Ihr Konto autorisieren',
+  'appConnection.authorizeBody':
+    'Melden Sie sich bei {provider} an. Sytue erhält Ihr Passwort nicht.',
   'appConnection.continue': 'Bei {provider} fortfahren',
   'appConnection.channels': 'Kanäle auswählen',
   'appConnection.roomsChannel': 'Rooms-Kanal',
@@ -726,9 +728,10 @@ export const de: AppCatalog<typeof en> = {
   'appConnection.done': 'Verbindung bereit',
   'appConnection.doneBody':
     'Benachrichtigungen und Rooms-Links aus #{channel} werden jetzt an {provider} gesendet.',
-  'appConnection.failed': 'Die Verbindung konnte nicht hergestellt werden. Versuche es erneut.',
-  'appConnection.unavailable': 'Das Verbinden von Apps ist für dein Konto nicht verfügbar.',
-  'appConnection.denied': 'Der Zugriff wurde nicht gewährt. Du kannst es erneut versuchen.',
+  'appConnection.failed':
+    'Die Verbindung konnte nicht hergestellt werden. Versuchen Sie es erneut.',
+  'appConnection.unavailable': 'Das Verbinden von Apps ist für Ihr Konto nicht verfügbar.',
+  'appConnection.denied': 'Der Zugriff wurde nicht gewährt. Sie können es erneut versuchen.',
   'appConnection.disconnectBody':
     '{provider} trennen? Rooms sendet über dieses Konto keine Benachrichtigungen und Links mehr.',
   'appConnection.disconnected': 'Konto getrennt',
@@ -748,20 +751,20 @@ export const de: AppCatalog<typeof en> = {
   'integrations.incomingUrlNew': 'Neue Webhook-URL',
   'integrations.outgoing': 'Ausgehend',
   'integrations.outgoingHelp':
-    'Rooms sendet an deine URL, sobald eines der Auslösewörter im Kanal auftaucht.',
+    'Rooms sendet an Ihre URL, sobald eines der Auslösewörter im Kanal auftaucht.',
   'integrations.callbackUrl': 'Callback-URL',
   'integrations.triggerWords': 'Auslösewörter',
   'integrations.dialect': 'Format',
   'integrations.commands': 'Befehle',
   'integrations.commandsHelp':
-    'Jemand tippt /deinwort in einen Kanal und Sytue fragt deinen Dienst, was er antworten soll. Praktisch, um zu deployen, einen Status abzufragen oder ein Ticket zu öffnen, ohne das Gespräch zu verlassen.',
+    'Jemand tippt /ihrwort in einen Kanal und Sytue fragt Ihren Dienst, was er antworten soll. Praktisch, um zu deployen, einen Status abzufragen oder ein Ticket zu öffnen, ohne das Gespräch zu verlassen.',
   'integrations.commandNameHint':
     'Ein Wort, keine Leerzeichen. Das wird hinter dem Schrägstrich getippt.',
   'integrations.commandNameLive': 'Getippt wird /{name}',
   'integrations.commandUrlHint':
-    'Wohin Sytue die Anfrage schickt, wenn jemand ihn ausführt. Dein Dienst erfährt, wer ihn ausgeführt hat, in welchem Kanal und was dahinter stand.',
+    'Wohin Sytue die Anfrage schickt, wenn jemand ihn ausführt. Ihr Dienst erfährt, wer ihn ausgeführt hat, in welchem Kanal und was dahinter stand.',
   'integrations.signingSecretWhat':
-    'Füge es in deinen Dienst ein, damit er prüfen kann, dass die Anfrage wirklich von Sytue kommt.',
+    'Fügen Sie es in Ihren Dienst ein, damit er prüfen kann, dass die Anfrage wirklich von Sytue kommt.',
   'integrations.commandName': 'Befehl',
   'integrations.commandUrl': 'Anfrage-URL',
   'integrations.commandDescription': 'Beschreibung',
@@ -770,7 +773,7 @@ export const de: AppCatalog<typeof en> = {
   'integrations.signingSecret': 'Signaturgeheimnis',
   'integrations.copySigningSecret': 'Signaturgeheimnis kopieren',
   'integrations.incomingCompat':
-    'Dieselbe Adresse im Format anderer Werkzeuge: Füge sie unverändert dort ein, wo ein Slack-, Teams- oder Google-Chat-Webhook verlangt wird.',
+    'Dieselbe Adresse im Format anderer Werkzeuge: Fügen Sie sie unverändert dort ein, wo ein Slack-, Teams- oder Google-Chat-Webhook verlangt wird.',
   'integrations.copyFor': 'Adresse für {provider} kopieren',
   'integrations.dialect.sytue': 'Sytue (nativ)',
   'integrations.bots': 'Bots',
@@ -789,7 +792,7 @@ export const de: AppCatalog<typeof en> = {
     'WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach der letzten Nachricht der Kundschaft.',
 
   // --- Videollamada (Sytue Meet dentro de Rooms) ---------------------------
-  'meet.you': 'Du',
+  'meet.you': 'Sie',
   'meet.controls': 'Anrufsteuerung',
   'meet.inRoom': { one: '{count} Person', other: '{count} Personen' },
   'meet.connected': 'Verbunden',
@@ -849,7 +852,7 @@ export const de: AppCatalog<typeof en> = {
   'meet.prejoin.join': 'Jetzt beitreten',
   'meet.speaking': 'Spricht',
   'meet.mutedSuffix': '(stumm)',
-  'meet.aloneInvite': 'Du bist allein hier. Teile den Link, um jemanden einzuladen.',
+  'meet.aloneInvite': 'Sie sind allein hier. Teilen Sie den Link, um jemanden einzuladen.',
   'meet.copyLink': 'Link kopieren',
   'meet.linkCopied': 'Kopiert',
   'meet.linkCopiedAnnounce': 'Link zum Anruf kopiert',
@@ -950,7 +953,7 @@ export const de: AppCatalog<typeof en> = {
   'meetings.share.whatsapp': 'WhatsApp',
   'meetings.share.email': 'E-Mail',
   'meetings.share.teams': 'Microsoft Teams',
-  'meetings.shareText': 'Nimm an meiner Sytue-Rooms-Besprechung „{title}“ teil:',
+  'meetings.shareText': 'Einladung zu meiner Sytue-Rooms-Besprechung „{title}“:',
   'meetings.external': 'Öffnet sich in {provider}, in einem neuen Tab.',
 
   // --- Escribiendo… -------------------------------------------------------
@@ -960,7 +963,7 @@ export const de: AppCatalog<typeof en> = {
 
   // --- Landing «Compartir» ------------------------------------------------
   'share.title': 'In Rooms teilen',
-  'share.intro': 'Wähle den Kanal oder die Person, mit der du {what} teilen willst.',
+  'share.intro': 'Wählen Sie den Kanal oder die Person, mit der Sie {what} teilen wollen.',
   'share.source.drive': 'diese Drive-Datei',
   'share.source.mail': 'diese E-Mail',
   'share.source.calendar': 'diesen Termin',
@@ -968,19 +971,21 @@ export const de: AppCatalog<typeof en> = {
   'share.source.generic': 'dieses Element',
   'share.message': 'Nachricht',
   'share.messageAria': 'Nachricht, die das Geteilte begleitet',
-  'share.loadingChannels': 'Deine Kanäle werden geladen…',
-  'share.noChannels': 'Du hast keine Kanäle zum Teilen.',
-  'share.writeSomething': 'Schreibe eine Nachricht oder wähle einen Kanal, um weiterzumachen.',
+  'share.loadingChannels': 'Ihre Kanäle werden geladen…',
+  'share.noChannels': 'Sie haben keine Kanäle zum Teilen.',
+  'share.writeSomething':
+    'Schreiben Sie eine Nachricht oder wählen Sie einen Kanal, um weiterzumachen.',
   'share.failed': 'Teilen fehlgeschlagen',
 
   // --- Estados vacíos de la app -------------------------------------------
   'empty.channelsError': 'Kanäle konnten nicht geladen werden',
   'empty.loadingChannels': 'Kanäle werden geladen…',
-  'empty.loadingChannelsHelp': 'Einen Moment, wir bereiten deine Unterhaltungen vor.',
-  'empty.noChannels': 'Du hast noch keine Kanäle',
-  'empty.noChannelsHelp': 'Erstelle den ersten, um loszulegen, oder tritt einem bestehenden bei.',
-  'empty.pickChannel': 'Wähle einen Kanal',
-  'empty.pickChannelHelp': 'Wähle links einen Kanal, um loszulegen.',
+  'empty.loadingChannelsHelp': 'Einen Moment, wir bereiten Ihre Unterhaltungen vor.',
+  'empty.noChannels': 'Sie haben noch keine Kanäle',
+  'empty.noChannelsHelp':
+    'Erstellen Sie den ersten, um loszulegen, oder treten Sie einem bestehenden bei.',
+  'empty.pickChannel': 'Wählen Sie einen Kanal',
+  'empty.pickChannelHelp': 'Wählen Sie links einen Kanal, um loszulegen.',
   'message.seenByNobody': 'Noch niemand hat es gesehen.',
   'message.readersTitle': 'Wer es gesehen hat',
   'message.seenByCount': {
@@ -1043,19 +1048,19 @@ export const de: AppCatalog<typeof en> = {
   'report.submit': 'Meldung senden',
   'report.sent': 'Meldung gesendet',
   'report.failed': 'Die Meldung konnte nicht gesendet werden',
-  'report.tooMany': 'Du hast heute zu viele Meldungen gesendet. Versuche es morgen erneut.',
+  'report.tooMany': 'Sie haben heute zu viele Meldungen gesendet. Versuchen Sie es morgen erneut.',
   'block.block': '{name} blockieren',
   'block.unblock': 'Blockierung von {name} aufheben',
   'block.unblockShort': 'Blockierung aufheben',
   'block.blockShort': 'Blockieren',
   'block.confirm': '{name} blockieren?',
   'block.explain':
-    'Du erhältst keine Direktnachrichten und keine Benachrichtigungen von blockierten Personen, und ihre Nachrichten in gemeinsamen Kanälen werden eingeklappt. Es wird nichts gelöscht.',
-  'block.blocked': 'Du hast {name} blockiert',
-  'block.unblocked': 'Du hast die Blockierung von {name} aufgehoben',
+    'Sie erhalten keine Direktnachrichten und keine Benachrichtigungen von blockierten Personen, und ihre Nachrichten in gemeinsamen Kanälen werden eingeklappt. Es wird nichts gelöscht.',
+  'block.blocked': 'Sie haben {name} blockiert',
+  'block.unblocked': 'Sie haben die Blockierung von {name} aufgehoben',
   'block.failed': 'Die Aktion konnte nicht abgeschlossen werden',
   'block.list': 'Blockierte Personen',
-  'block.listEmpty': 'Du hast niemanden blockiert.',
+  'block.listEmpty': 'Sie haben niemanden blockiert.',
   'block.folded': 'Nachricht einer blockierten Person.',
   'block.show': 'Anzeigen',
   'block.cannotSend': 'In dieser Unterhaltung können keine Nachrichten gesendet werden.',
@@ -1076,17 +1081,17 @@ export const de: AppCatalog<typeof en> = {
   'whatsappConnection.team': 'Team auswählen',
   'whatsappConnection.teamBody':
     'Jede externe Unterhaltung erhält einen Rooms-Link für dieses Team.',
-  'whatsappConnection.noTeams': 'Erstelle ein Team, bevor du WhatsApp Business verbindest.',
+  'whatsappConnection.noTeams': 'Erstellen Sie ein Team, bevor Sie WhatsApp Business verbinden.',
   'whatsappConnection.authorize': 'WhatsApp Business verbinden',
   'whatsappConnection.authorizeBody':
-    'Fahre in Meta fort, um dein Unternehmen auszuwählen und Rooms den Zugriff zu erlauben.',
+    'Fahren Sie in Meta fort, um Ihr Unternehmen auszuwählen und Rooms den Zugriff zu erlauben.',
   'whatsappConnection.number': 'Telefonnummer auswählen',
   'whatsappConnection.numberBody':
-    'Wähle die Nummer, die Benachrichtigungen und Rooms-Links sendet.',
+    'Wählen Sie die Nummer, die Benachrichtigungen und Rooms-Links sendet.',
   'whatsappConnection.noNumbers':
-    'Keine Telefonnummern verfügbar. Kehre zu Meta zurück und wähle ein Unternehmenskonto aus.',
+    'Keine Telefonnummern verfügbar. Kehren Sie zu Meta zurück und wählen Sie ein Unternehmenskonto aus.',
   'whatsappConnection.pin': 'PIN für die Verifizierung in zwei Schritten',
-  'whatsappConnection.pinHint': 'Gib die sechsstellige PIN für diese Nummer ein.',
+  'whatsappConnection.pinHint': 'Geben Sie die sechsstellige PIN für diese Nummer ein.',
   'whatsappConnection.reviewBody':
     '{number} sendet Benachrichtigungen und Rooms-Links für {team}. Nachrichteninhalte bleiben in Rooms.',
   'whatsappConnection.done': 'WhatsApp ist verbunden',
@@ -1094,19 +1099,19 @@ export const de: AppCatalog<typeof en> = {
   'whatsappConnection.unavailable':
     'WhatsApp Business ist für diese Organisation noch nicht verfügbar.',
   'whatsappConnection.cancelled':
-    'Die Einrichtung wurde abgebrochen. Du kannst es erneut versuchen.',
+    'Die Einrichtung wurde abgebrochen. Sie können es erneut versuchen.',
   'whatsappConnection.sameAccount':
-    'Melde dich mit demselben Rooms-Konto wie in der App an und versuche es erneut.',
+    'Melden Sie sich mit demselben Rooms-Konto wie in der App an und versuchen Sie es erneut.',
   'matrix.legacy': 'Frühere Nachricht · nicht Ende-zu-Ende-verschlüsselt',
   'matrix.originalDeviceRequired':
-    'Öffne Rooms auf einem zuvor verifizierten Gerät, um diese Nachricht wiederherzustellen, und versuche es erneut.',
+    'Öffnen Sie Rooms auf einem zuvor verifizierten Gerät, um diese Nachricht wiederherzustellen, und versuchen Sie es erneut.',
   'matrix.unreadable': 'Dieses Gerät kann diese Nachricht nicht entschlüsseln.',
   'matrix.unsupported': 'Diese Aktion ist für verschlüsselte Nachrichten nicht verfügbar.',
   'matrix.identityUnverified': 'Identität nicht verifiziert',
   'matrix.senderUnverified': 'Der Absender kann auf diesem Gerät nicht verifiziert werden',
   'nativeResource.title': '{app} verbinden',
   'nativeResource.description':
-    'Verbinde diese App mit deinem Konto in {tenant}. Deine bisherigen Zugriffsrechte bleiben erhalten.',
+    'Verbinden Sie diese App mit Ihrem Konto in {tenant}. Ihre bisherigen Zugriffsrechte bleiben erhalten.',
   'nativeResource.approve': 'Verbinden',
   'channel.markRead': 'Als gelesen markieren',
   'channel.copyLink': 'Link kopieren',
@@ -1115,4 +1120,79 @@ export const de: AppCatalog<typeof en> = {
   'channel.downloaded': 'Unterhaltung gespeichert unter',
   'channel.downloadFailed': 'Die Unterhaltung konnte nicht gespeichert werden',
   'status.nothingUnread': 'Es war schon alles gelesen',
+
+  // --- Veinte funciones: recordar, citar, seleccionar, respuestas, voz y llamada ---
+  'composer.channelSuggestions': 'Kanalvorschläge',
+  'composer.hintChannel': 'Einen Kanal verlinken',
+  'composer.sendWithCtrl': 'Mit {key} senden',
+  'drive.vaultPending':
+    'Ihr Drive wird noch auf Ende-zu-Ende-Verschlüsselung umgestellt. Öffnen Sie es in Sytue Drive, um den Vorgang abzuschließen.',
+  'drive.vaultSignIn':
+    'Melden Sie sich erneut bei Sytue ID an, um Ihr verschlüsseltes Drive zu entsperren.',
+  'emoji.recent': 'Zuletzt verwendet',
+  'goDate.action': 'Zu einem Datum springen',
+  'goDate.help':
+    'Führt Sie zur ersten Nachricht dieses Tages oder, falls es keine gibt, zur nächstgelegenen.',
+  'goDate.none': 'Diese Unterhaltung enthält noch keine Nachrichten.',
+  'key.space': 'Leertaste',
+  'meet.elapsed': 'Zeit im Anruf',
+  'meet.mutedNotice': 'Hinweis, wenn ich stummgeschaltet spreche',
+  'meet.mutedNoticeHelp': 'Der Pegel wird auf diesem Gerät gemessen und verlässt es nicht.',
+  'meet.mutedSpeaking': 'Ihr Mikrofon ist stummgeschaltet: Niemand hört Sie.',
+  'meet.pushToTalk': 'Zum Sprechen Leertaste halten',
+  'meet.pushToTalkHelp': 'Das Mikrofon schließt sich, sobald Sie die Taste loslassen.',
+  'mentions.empty': 'In letzter Zeit hat Sie niemand erwähnt.',
+  'mentions.help': 'In den letzten Nachrichten jedes Kanals',
+  'mentions.title': 'Erwähnungen',
+  'message.deleteFailed': 'Die Nachricht konnte nicht gelöscht werden.',
+  'message.deleting': 'Diese Nachricht wird gleich gelöscht.',
+  'message.quote': 'Zitieren',
+  'message.showLess': 'Weniger anzeigen',
+  'message.showMore': 'Mehr anzeigen',
+  'message.undo': 'Rückgängig',
+  'notify.hideContent': 'Inhalt der Benachrichtigungen verbergen',
+  'notify.hideContentHelp':
+    'Systembenachrichtigungen zeigen, wer schreibt, aber nicht, was in der Nachricht steht.',
+  'notify.newMessage': 'Neue Nachricht',
+  'remind.action': 'Erinnern…',
+  'remind.cancel': 'Erinnerung entfernen',
+  'remind.due': 'Sie wollten an eine Nachricht erinnert werden',
+  'remind.empty': 'Sie haben keine Erinnerungen.',
+  'remind.help':
+    'Erinnerungen bleiben auf diesem Gerät und erscheinen, solange Rooms geöffnet ist.',
+  'remind.in1h': 'In 1 Stunde',
+  'remind.in3h': 'In 3 Stunden',
+  'remind.list': 'Erinnerungen',
+  'remind.set': 'Erinnerung gesetzt: {when}',
+  'remind.title': 'Wann sollen wir Sie erinnern?',
+  'select.action': 'Nachrichten auswählen',
+  'select.count': { one: '1 ausgewählt', other: '{count} ausgewählt' },
+  'select.onlyMine': 'Sie können nur Ihre eigenen Nachrichten löschen.',
+  'select.toggle': 'Nachricht von {name} auswählen',
+  'shortcuts.group.call': 'Videoanrufe',
+  'sidebar.allRead': 'Sie haben alles gelesen.',
+  'sidebar.showAll': 'Alle anzeigen',
+  'sidebar.unreadOnly': 'Nur Ungelesenes anzeigen',
+  'snippets.empty': 'Sie haben noch keine gespeicherten Antworten.',
+  'snippets.help':
+    'Texte, die Sie oft senden. Sie bleiben auf diesem Gerät: Geben Sie / und den Namen ein, um einen zu verwenden.',
+  'snippets.name': 'Name',
+  'snippets.nameTaken': '„{name}“ ist bereits ein Befehl.',
+  'snippets.text': 'Text',
+  'snippets.title': 'Gespeicherte Antworten',
+  'snippets.use': '„{name}“ verwenden',
+  'viewer.zoomIn': 'Vergrößern',
+  'viewer.zoomOut': 'Verkleinern',
+  'viewer.zoomReset': 'An Bildschirm anpassen',
+  'voice.attach': 'Zur Nachricht hinzufügen',
+  'voice.denied':
+    'Rooms kann das Mikrofon nicht verwenden. Erlauben Sie es in den Browser- oder Systemeinstellungen.',
+  'voice.discard': 'Verwerfen',
+  'voice.failed': 'Die Aufnahme ist fehlgeschlagen.',
+  'voice.limit': 'Bis zu {count} Min.',
+  'voice.message': 'Sprachnachricht',
+  'voice.play': 'Anhören',
+  'voice.record': 'Sprachnachricht aufnehmen',
+  'voice.recording': 'Aufnahme läuft',
+  'voice.stop': 'Stoppen',
 };

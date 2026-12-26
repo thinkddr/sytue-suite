@@ -24,9 +24,11 @@
 package pdf
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -121,6 +123,9 @@ func operandos(nombre string, orden []string, valores map[string]string) []float
 // calcular evalúa el guion de cálculo de un campo. Falso si no es de los que se
 // reconocen.
 func calcular(codigo string, orden []string, valores map[string]string) (string, bool) {
+	if texto, ok := textoDelCodigo(codigo, valores); ok {
+		return texto, true
+	}
 	if m := reNotacion.FindStringSubmatch(codigo); m != nil {
 		p := &notacion{s: m[1], valor: func(nombre string) float64 {
 			total := 0.0
@@ -139,16 +144,9 @@ func calcular(codigo string, orden []string, valores map[string]string) (string,
 	if m == nil {
 		return "", false
 	}
-	// Entre las cadenas solo puede haber comas: cualquier otra cosa es código.
-	if strings.Trim(reCadenaJS.ReplaceAllString(m[2], ""), ", \t\r\n") != "" {
-		return "", false
-	}
+	nombres, _ := cadenasDeLista(m[2])
 	var nums []float64
-	for _, c := range reCadenaJS.FindAllString(m[2], maxOperandosCalculo) {
-		nombre, err := strconv.Unquote(c)
-		if err != nil {
-			return "", false
-		}
+	for _, nombre := range nombres {
 		nums = append(nums, operandos(nombre, orden, valores)...)
 	}
 	if len(nums) == 0 {
@@ -174,6 +172,41 @@ func calcular(codigo string, orden []string, valores map[string]string) (string,
 		return "", false
 	}
 	return textoDeNumero(r), true
+}
+
+// cadenasDeLista son las de los argumentos de un new Array. Entre ellas solo puede haber
+// comas: cualquier otra cosa es código.
+func cadenasDeLista(args string) ([]string, bool) {
+	if strings.Trim(reCadenaJS.ReplaceAllString(args, ""), ", \t\r\n") != "" {
+		return nil, false
+	}
+	var out []string
+	for _, c := range reCadenaJS.FindAllString(args, maxOperandosCalculo) {
+		nombre, err := strconv.Unquote(c)
+		if err != nil {
+			return nil, false
+		}
+		out = append(out, nombre)
+	}
+	return out, true
+}
+
+// nombresDelCalculo son los campos que nombra un cálculo de las formas de Acrobat.
+func nombresDelCalculo(codigo string) []string {
+	nombres, _, ok := camposDelCodigo(codigo)
+	if ok {
+		return nombres
+	}
+	if m := reNotacion.FindStringSubmatch(codigo); m != nil {
+		p := &notacion{s: m[1], valor: func(nombre string) float64 {
+			nombres = append(nombres, nombre)
+			return 1
+		}}
+		p.expresion(0)
+	} else if m := reCalculoSimple.FindStringSubmatch(codigo); m != nil {
+		nombres, _ = cadenasDeLista(m[2])
+	}
+	return nombres
 }
 
 // notacion evalúa la «notación de campos simplificada» de Acrobat: nombres de
@@ -355,9 +388,40 @@ func valoresParaGuiones(campos []CampoFormulario, valores map[string]string) map
 	actuales := make(map[string]string, len(campos))
 	for _, c := range campos {
 		actuales[c.Nombre] = c.valorParaCalcular()
+		if nuevo, hay := valores[c.Nombre]; hay {
+			actuales[c.Nombre] = c.comoSeCalcula(nuevo)
+		}
 	}
-	maps.Copy(actuales, valores)
 	return actuales
+}
+
+// comoSeCalcula es lo que un valor recién elegido aporta a un cálculo: lo mismo que aportará
+// una vez guardado. Se sumaba lo que se ve —«Grande»— y no lo que vale —«10»—, y el total
+// no salía bien hasta volver a rellenar.
+func (c CampoFormulario) comoSeCalcula(nuevo string) string {
+	switch c.Tipo {
+	case CampoLista, CampoDesplegable:
+		elegidas := c.elegidas(nuevo)
+		for i, v := range elegidas {
+			if exp, ok := c.exporta[v]; ok {
+				elegidas[i] = exp
+			}
+		}
+		return strings.Join(elegidas, ", ")
+	case CampoCasilla, CampoOpcion:
+		if !c.marca(nuevo) {
+			return ""
+		}
+		if slices.Contains(c.exportables(), nuevo) {
+			return nuevo
+		}
+		if !slices.ContainsFunc(c.Sitios, func(s SitioDeCampo) bool { return s.Valor == nuevo }) {
+			nuevo = cmp.Or(c.EstadoActivado, "Yes")
+		}
+		return c.exportado(nuevo)
+	case CampoTexto, CampoBoton, CampoFirma:
+	}
+	return nuevo
 }
 
 // valorParaCalcular es lo que un campo aporta a un cálculo: su valor guardado
@@ -366,7 +430,30 @@ func (c CampoFormulario) valorParaCalcular() string {
 	if c.valorCrudo == "Off" {
 		return ""
 	}
-	return c.valorCrudo
+	return c.exportado(c.valorCrudo)
+}
+
+// exportables son los valores de /Opt de una casilla o de un grupo de opciones, uno por
+// sitio; ninguno si no lo trae.
+func (c CampoFormulario) exportables() []string {
+	switch c.Tipo {
+	case CampoOpcion:
+		return c.optCrudo
+	case CampoCasilla:
+		return c.Opciones
+	case CampoTexto, CampoLista, CampoDesplegable, CampoBoton, CampoFirma:
+	}
+	return nil
+}
+
+// exportado es lo que vale el estado de una casilla o de una opción: con /Opt se llama «0»,
+// «1»… y su valor es el de esa posición (§12.7.4.2.4).
+func (c CampoFormulario) exportado(estado string) string {
+	opt := c.exportables()
+	if i, err := strconv.Atoi(estado); err == nil && i >= 0 && i < len(opt) {
+		return opt[i]
+	}
+	return estado
 }
 
 // formatoVisible es el texto que se DIBUJA en un campo con guion de formato: el

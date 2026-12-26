@@ -6,8 +6,9 @@
  *
  * Puro y sin dependencias de Node: lo usa el navegador para construir la URL
  * (`/api/sender-logo?d=…`) y el BFF para validar lo que le llega. El servicio Go,
- * que es quien busca el logo, decide lo mismo con su propia copia
- * (services/mail/internal/logo): las dos recorren su testdata/dominios.json.
+ * que es quien busca el logo, y la app nativa deciden lo mismo con su gemelo
+ * (apps/nucleo/mail/model/dominio.go): todos recorren los casos de
+ * services/mail/internal/logo/testdata/dominios.json.
  */
 
 /**
@@ -15,7 +16,7 @@
  * logo de Gmail en su fila sería mentir sobre quién escribe, así que estos dominios
  * se quedan con las iniciales.
  */
-const BUZONES_PERSONALES = new Set([
+export const BUZONES_PERSONALES: ReadonlySet<string> = new Set([
   'gmail.com',
   'googlemail.com',
   'outlook.com',

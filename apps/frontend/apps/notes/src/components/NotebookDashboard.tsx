@@ -9,14 +9,19 @@
 import { createPortal, type JSX, type RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
+  copiarAlPortapapeles,
+  useToast,
   Button,
-  Dropdown,
   Icon,
   IconButton,
   Input,
   MenuItem,
+  MenuSeparator,
+  abrirSelectorDeDia,
   cx,
+  mascaraScrollX,
   useAtajo,
+  useScrollRestante,
   useUltimo,
 } from '@sytue/ui';
 import { appUrl, orgActual } from '@sytue/config';
@@ -27,8 +32,8 @@ import type { T } from '../i18n/index.js';
 import {
   capturaRapida,
   diaLocal,
-  abrirSelectorDeDia,
   desplazarDia,
+  desplazarMes,
   diaElegido,
   diaRelativo,
   ENFOQUES,
@@ -39,8 +44,10 @@ import {
   type Enfoque,
 } from '../client/diario.js';
 import { PLANTILLAS, contenidoPlantilla, type Plantilla } from '../client/plantillas.js';
+import type { Reciente } from '../client/recuerdos.js';
 import { dailyRange } from '../client/notesApi.js';
 import { AgendaDia, VISTAS_DIARIO, zonaDeDia, type VistaDiario } from './DiasVista.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 import type { CapturaPendiente } from '../client/cola.js';
 
 interface Props {
@@ -68,6 +75,9 @@ interface Props {
   onCarry: () => void;
   onCapture: (input: NoteInput) => Promise<boolean>;
   onTemplate: (p: Plantilla) => Promise<boolean>;
+  /** Las plantillas propias («Guardar como plantilla»), de cualquier cuaderno. */
+  plantillas?: readonly Reciente[];
+  onPlantillaPropia?: (p: Reciente) => Promise<boolean>;
   /** Día, Semana o Días (solo en un diario). */
   vista?: VistaDiario;
   onVista?: (v: VistaDiario) => void;
@@ -159,6 +169,8 @@ export function NotebookDashboard({
   onCarry,
   onCapture,
   onTemplate,
+  plantillas = [],
+  onPlantillaPropia,
   vista = 'day',
   onVista,
   onMoverADia,
@@ -190,6 +202,7 @@ export function NotebookDashboard({
   const tasks = notes.filter((n) => n.kind === 'todo' && !n.cancelled_at);
   const done = tasks.filter((n) => n.checked).length;
   const date = notebook.daily_date;
+  const toast = useToast();
   const hoy = diaLocal();
   const tag = intlTag(locale);
   // Los puntos de la barra: qué días de la semana tienen notas y si queda algo
@@ -288,11 +301,11 @@ export function NotebookDashboard({
       pegarRef.current = null;
     };
   }, [pegarRef, pegarFuera]);
-  const template = async (p: Plantilla) => {
+  const template = async (crear: () => Promise<boolean>) => {
     if (saving || disabled) return;
     setSaving(true);
     try {
-      if ((await onTemplate(p)) && mountedRef.current) onEnfoque('all');
+      if ((await crear()) && mountedRef.current) onEnfoque('all');
     } finally {
       setSaving(false);
     }
@@ -306,6 +319,18 @@ export function NotebookDashboard({
   const conFiltros = date
     ? vista === 'day' && notes.length > 0
     : tasks.length > 0 || enfoque !== 'all';
+  const tira = useScrollRestante<HTMLDivElement>(conFiltros);
+  /** Lo que abren las flechas de la cabecera: el día de al lado o, mirando el mes, el mes. */
+  const alLado = (paso: -1 | 1) =>
+    vista === 'month' ? desplazarMes(date!, paso) : desplazarDia(date!, paso);
+  const copiarPendiente = async (texto: string) => {
+    const hecho = await copiarAlPortapapeles(texto);
+    toast.notify(
+      hecho
+        ? { tone: 'success', title: t('note.textCopied') }
+        : { tone: 'danger', title: t('note.copyFailed') },
+    );
+  };
   const colocarCaptura = (form: JSX.Element) =>
     captureContainer ? createPortal(form, captureContainer) : form;
   return (
@@ -330,9 +355,9 @@ export function NotebookDashboard({
               </h2>
               <div class="notes-day-nav">
                 <IconButton
-                  label={t('daily.previous')}
+                  label={t(vista === 'month' ? 'daily.previousMonth' : 'daily.previous')}
                   disabled={openingDay}
-                  onClick={() => onDay(desplazarDia(date, -1))}
+                  onClick={() => onDay(alLado(-1))}
                 >
                   <Icon name="chevronLeft" size={16} />
                 </IconButton>
@@ -369,9 +394,9 @@ export function NotebookDashboard({
                   }}
                 />
                 <IconButton
-                  label={t('daily.next')}
+                  label={t(vista === 'month' ? 'daily.nextMonth' : 'daily.next')}
                   disabled={openingDay}
-                  onClick={() => onDay(desplazarDia(date, 1))}
+                  onClick={() => onDay(alLado(1))}
                 >
                   <Icon name="chevronRight" size={16} />
                 </IconButton>
@@ -426,8 +451,8 @@ export function NotebookDashboard({
               ) : null}
             </div>
           </header>
-          {/* En «Semana» los siete días ya están debajo, con su cabecera: la tira sobraba. */}
-          {vista === 'week' ? null : (
+          {/* En «Semana» y «Mes» los días ya están debajo, con su cabecera: la tira sobraba. */}
+          {vista === 'week' || vista === 'month' ? null : (
             <div class="notes-week" role="group" aria-label={t('daily.label')}>
               {Array.from({ length: 7 }, (_, i) => desplazarDia(date, i - 3)).map((day) => {
                 const d = fecha(day);
@@ -553,7 +578,7 @@ export function NotebookDashboard({
                 }
               }}
             />
-            <Dropdown
+            <MenuDeAcciones
               label={t('template.label')}
               align="end"
               trigger={(props) => (
@@ -563,11 +588,32 @@ export function NotebookDashboard({
               )}
             >
               {PLANTILLAS.map((p) => (
-                <MenuItem key={p} disabled={disabled || saving} onSelect={() => void template(p)}>
+                <MenuItem
+                  key={p}
+                  disabled={disabled || saving}
+                  onClick={() => void template(() => onTemplate(p))}
+                >
                   {t(`template.${p}`)}
                 </MenuItem>
               ))}
-            </Dropdown>
+              {onPlantillaPropia && plantillas.length > 0 ? (
+                <>
+                  <MenuSeparator />
+                  <p class="sytue-meta px-2.5 pt-1 pb-0.5" aria-hidden="true">
+                    {t('template.own')}
+                  </p>
+                  {plantillas.map((p) => (
+                    <MenuItem
+                      key={p.nota}
+                      disabled={disabled || saving}
+                      onClick={() => void template(() => onPlantillaPropia(p))}
+                    >
+                      <span class="max-w-64 truncate">{p.titulo || t('note.untitled')}</span>
+                    </MenuItem>
+                  ))}
+                </>
+              ) : null}
+            </MenuDeAcciones>
             <IconButton
               type="submit"
               label={saving ? t('note.saving') : t('capture.add')}
@@ -587,13 +633,31 @@ export function NotebookDashboard({
             <li key={c.client_id} class="notes-pending-item">
               <Icon
                 name={c.rechazada ? 'warning' : 'clock'}
-                size={14}
+                size={16}
                 class={c.rechazada ? 'text-danger-text' : 'text-text-subtle'}
               />
-              <span class="text-text-muted min-w-0 flex-1 truncate">{textoPendiente(c)}</span>
+              <span
+                class={cx(
+                  'text-text-muted min-w-0 flex-1',
+                  // Lo que no se pudo guardar se lee antes de decidir qué hacer con ello.
+                  c.rechazada ? 'line-clamp-3 break-words' : 'truncate',
+                )}
+              >
+                {textoPendiente(c)}
+              </span>
               <span class={cx('shrink-0', c.rechazada ? 'text-danger-text' : 'text-text-subtle')}>
                 {t(c.rechazada ? 'capture.rejected' : 'capture.pending')}
               </span>
+              {c.rechazada && textoPendiente(c) ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`${t('editor.copy')}: ${textoPendiente(c)}`}
+                  onClick={() => void copiarPendiente(textoPendiente(c))}
+                >
+                  {t('editor.copy')}
+                </Button>
+              ) : null}
               {c.rechazada && onDescartar ? (
                 <Button
                   variant="ghost"
@@ -615,7 +679,7 @@ export function NotebookDashboard({
             variant="ghost"
             size="xs"
             disabled={disabled || openingDay}
-            leadingIcon={<Icon name="chevronRight" size={14} />}
+            leadingIcon={<Icon name="chevronRight" size={16} />}
             onClick={onCarry}
           >
             {t('daily.carryToToday')}
@@ -623,8 +687,19 @@ export function NotebookDashboard({
         </div>
       ) : null}
       {conFiltros ? (
-        <div class="notes-day-filters">
-          <div class="notes-seg" role="group" aria-label={t('filter.placeholder')}>
+        // En el teléfono, una sola línea: los filtros se desplazan de lado y el ojo se queda
+        // a su derecha. Partida, el ojo bajaba solo a una fila para él.
+        <div class="notes-day-filters max-sm:flex-nowrap">
+          <div
+            ref={tira.ref}
+            data-scroll-x
+            class={cx(
+              'notes-seg max-sm:min-w-0 max-sm:flex-1 max-sm:[scrollbar-width:none] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0',
+              mascaraScrollX(tira.antes, tira.queda),
+            )}
+            role="group"
+            aria-label={t('filter.placeholder')}
+          >
             {ENFOQUES.map((f) => (
               <button
                 type="button"

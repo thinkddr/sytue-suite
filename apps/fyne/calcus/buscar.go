@@ -10,12 +10,14 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // «Buscar» con una hoja: el panel del carril es el de `editor` y lo que busca son las
-// celdas de la hoja ACTIVA, fila a fila y de izquierda a derecha, en el texto crudo —el
-// literal o la fórmula, lo que enseña la barra de fórmulas—. La web hace lo mismo con
+// celdas de la hoja ACTIVA —o de todas las que se ven, con «Buscar en todas las hojas»—, fila
+// a fila y de izquierda a derecha, en el texto que se edita —el literal o la fórmula, lo que enseña
+// la barra de fórmulas—. La web hace lo mismo con
 // `sheets/search.ts`; antes buscaba solo en la celda enfocada.
 //
 // Lo que no se encuentra, aquí y en la web: lo que el autofiltro esconde y lo que la
@@ -30,10 +32,14 @@ import (
 // hallazgo es un trozo del texto de una celda que casa con la búsqueda, en runas.
 type hallazgo struct {
 	c, f, desde, hasta int
+	hoja               int
 }
 
-// antes ordena como se recorre la hoja: fila, columna y posición en el texto.
+// antes ordena como se recorre: hoja, fila, columna y posición en el texto.
 func (h hallazgo) antes(o hallazgo) bool {
+	if h.hoja != o.hoja {
+		return h.hoja < o.hoja
+	}
 	if h.f != o.f {
 		return h.f < o.f
 	}
@@ -55,9 +61,12 @@ type busqueda struct {
 	hoja           int
 	q              string
 	mayus, palabra bool
+	// libro es buscar en todas las hojas, y pintada, que el panel está abierto y hay que
+	// resaltar también al cambiar de hoja.
+	libro, pintada bool
 }
 
-var _ editor.Buscable = (*busqueda)(nil)
+var _ editor.BuscableEnElLibro = (*busqueda)(nil)
 
 // panelesDe es el `Paneles` del contexto de Calcus: «Buscar» sobre la hoja; el panel se
 // monta una vez, para que lo tecleado se conserve al cerrar y abrir.
@@ -76,38 +85,65 @@ func panelesDe(lz *Lienzo, t func(string, i18n.Vars) string) func(editor.Panel) 
 	}
 }
 
-// Buscar recorre las celdas con algo de la hoja activa.
+// Buscar recorre las celdas con algo de la hoja activa, o de todas las que se ven. Las hojas
+// ocultas no: no se podría ir a lo encontrado, y su dueño no espera que asomen.
 func (b *busqueda) Buscar(q string, mayus, palabra bool) int {
-	l, rj := b.lz.Libro, b.lz.Rejilla
+	l := b.lz.Libro
 	b.hallazgos, b.activa = nil, 0
 	b.version, b.hoja, b.q, b.mayus, b.palabra = l.version, l.Activa(), q, mayus, palabra
-	aguja := []rune(q)
-	ocultas := l.FilasOcultas()
-	for _, k := range l.celdasEnOrden() {
-		if k.C >= rj.Cols || k.F >= rj.Fils || (k.F < len(ocultas) && ocultas[k.F]) ||
-			!l.Seleccionable(k.C, k.F) || l.FormulaOculta(k.C, k.F) {
-			continue
-		}
-		for _, m := range editor.Casar([]rune(b.lz.Libro.Crudo(k.C, k.F)), aguja, mayus, palabra) {
-			if len(b.hallazgos) == editor.MaxCoincidencias {
-				b.resaltar()
-				return len(b.hallazgos)
-			}
-			b.hallazgos = append(b.hallazgos, hallazgo{k.C, k.F, m[0], m[1]})
+	hojas := []int{l.Activa()}
+	if b.libro {
+		hojas = l.HojasVisibles()
+	}
+	if q != "" {
+		for _, i := range hojas {
+			l.enHoja(i, func() { b.buscarEnLaActiva([]rune(q)) })
 		}
 	}
 	b.resaltar()
 	return len(b.hallazgos)
 }
 
-// resaltar pasa a la rejilla las celdas con coincidencias, para pintarlas.
-func (b *busqueda) resaltar() {
-	var rs map[Celda]bool
-	if len(b.hallazgos) > 0 {
-		rs = make(map[Celda]bool, len(b.hallazgos))
-		for _, h := range b.hallazgos {
-			rs[Celda{C: h.c, F: h.f}] = true
+func (b *busqueda) buscarEnLaActiva(aguja []rune) {
+	l := b.lz.Libro
+	fila, col := dentroDe(l.FilasOcultas()), dentroDe(l.ColumnasOcultas())
+	for _, k := range l.celdasEnOrden() {
+		if fila(k.F) || col(k.C) || !l.Seleccionable(k.C, k.F) || l.FormulaOculta(k.C, k.F) {
+			continue
 		}
+		for _, m := range editor.Casar([]rune(l.Edicion(k.C, k.F)), aguja, b.mayus, b.palabra) {
+			if len(b.hallazgos) == editor.MaxCoincidencias {
+				return
+			}
+			b.hallazgos = append(b.hallazgos, hallazgo{k.C, k.F, m[0], m[1], l.Activa()})
+		}
+	}
+}
+
+// PonerLibro busca en todas las hojas, y no solo en la activa.
+func (b *busqueda) PonerLibro(todas bool) { b.libro = todas }
+
+// Donde es el nombre de la hoja de la activa, si se busca en todas.
+func (b *busqueda) Donde() string {
+	hojas := b.lz.Libro.Hojas()
+	if !b.libro || b.activa >= len(b.hallazgos) || b.hallazgos[b.activa].hoja >= len(hojas) {
+		return ""
+	}
+	return hojas[b.hallazgos[b.activa].hoja]
+}
+
+// resaltar pasa a la rejilla las celdas con coincidencias de la hoja que se ve.
+func (b *busqueda) resaltar() {
+	b.pintada = true
+	var rs map[Celda]bool
+	for _, h := range b.hallazgos {
+		if h.hoja != b.lz.Libro.Activa() {
+			continue
+		}
+		if rs == nil {
+			rs = map[Celda]bool{}
+		}
+		rs[Celda{C: h.c, F: h.f}] = true
 	}
 	if len(rs) == 0 && len(b.lz.Rejilla.resaltes) == 0 {
 		return
@@ -116,11 +152,11 @@ func (b *busqueda) resaltar() {
 	b.lz.Rejilla.Refresh()
 }
 
-// alDia vuelve a buscar si el libro o la hoja han cambiado desde la última búsqueda.
-// Devuelve false si lo ha hecho: lo que se iba a hacer apuntaba a otra cosa.
+// alDia vuelve a buscar si el libro —o, buscando solo en una, la hoja— ha cambiado desde la
+// última búsqueda. Devuelve false si lo ha hecho: lo que se iba a hacer apuntaba a otra cosa.
 func (b *busqueda) alDia() bool {
 	l := b.lz.Libro
-	if b.version == l.version && b.hoja == l.Activa() {
+	if b.version == l.version && (b.libro || b.hoja == l.Activa()) {
 		return true
 	}
 	b.Buscar(b.q, b.mayus, b.palabra)
@@ -130,7 +166,7 @@ func (b *busqueda) alDia() bool {
 // IrACoincidencia selecciona la celda de la i-ésima y la lleva a la vista. La celda que
 // estuviera abierta se guarda antes, como al pulsar fuera de ella en la web (`blur`).
 func (b *busqueda) IrACoincidencia(i int) {
-	b.lz.Rejilla.guardarEdicion()
+	b.lz.guardarEdicion()
 	b.alDia()
 	n := len(b.hallazgos)
 	if n == 0 {
@@ -138,6 +174,7 @@ func (b *busqueda) IrACoincidencia(i int) {
 	}
 	b.activa = (i%n + n) % n
 	h := b.hallazgos[b.activa]
+	b.lz.CambiarHoja(h.hoja)
 	b.lz.Rejilla.Seleccionar(h.c, h.f, false)
 }
 
@@ -161,14 +198,15 @@ func reemplazado(rs []rune, desde, hasta int, por string) []rune {
 // celda no deja escribir, lo dice y pasa igual a la siguiente, para no quedarse parado.
 func (b *busqueda) Reemplazar(por, q string, mayus, palabra bool) {
 	rj := b.lz.Rejilla
-	rj.guardarEdicion()
+	b.lz.guardarEdicion()
 	if !b.Editable() || !b.alDia() || len(b.hallazgos) == 0 {
 		return
 	}
 	h := b.hallazgos[b.activa]
+	b.lz.CambiarHoja(h.hoja)
 	rj.Seleccionar(h.c, h.f, false)
-	sigue := hallazgo{h.c, h.f, h.hasta, 0}
-	if rj.Escribir(string(reemplazado([]rune(b.lz.Libro.Crudo(h.c, h.f)), h.desde, h.hasta, por))) {
+	sigue := hallazgo{h.c, h.f, h.hasta, 0, h.hoja}
+	if rj.Escribir(string(reemplazado([]rune(b.lz.Libro.Edicion(h.c, h.f)), h.desde, h.hasta, por))) {
 		sigue.desde = h.desde + len([]rune(por))
 	}
 	b.Buscar(q, mayus, palabra)
@@ -186,46 +224,55 @@ func (b *busqueda) Reemplazar(por, q string, mayus, palabra bool) {
 // que se saltó.
 func (b *busqueda) ReemplazarTodo(por, q string, mayus, palabra bool) {
 	lz, rj := b.lz, b.lz.Rejilla
-	rj.guardarEdicion()
+	lz.guardarEdicion()
 	if !b.Editable() || !b.alDia() || len(b.hallazgos) == 0 {
 		return
 	}
 	l := lz.Libro
-	nuevos := map[Celda][]rune{}
-	var orden []Celda
+	type sitio struct {
+		hoja int
+		k    Celda
+	}
+	nuevos := map[sitio][]rune{}
+	var orden []sitio
 	for _, h := range slices.Backward(b.hallazgos) { // de atrás adelante: las posiciones de delante siguen valiendo
-		k := Celda{C: h.c, F: h.f}
+		k := sitio{h.hoja, Celda{C: h.c, F: h.f}}
 		rs, ok := nuevos[k]
 		if !ok {
-			rs = []rune(b.lz.Libro.Crudo(h.c, h.f))
+			l.enHoja(h.hoja, func() { rs = []rune(l.Edicion(h.c, h.f)) })
 			orden = append(orden, k)
 		}
 		nuevos[k] = reemplazado(rs, h.desde, h.hasta, por)
 	}
 	slices.Reverse(orden)
-	textos := map[Celda]string{}
+	textos := map[int]map[Celda]formula.Entrada{}
 	avisado := false
-	for _, k := range orden {
-		texto := string(nuevos[k])
+	escribir := func(hoja int, k Celda, e formula.Entrada) {
 		switch {
-		case conTexto(l.HTML(k.C, k.F), texto) == l.HTML(k.C, k.F): // nada que escribir
+		case conTexto(l.HTML(k.C, k.F), e.Raw) == l.HTML(k.C, k.F): // nada que escribir
 		case !l.Editable(k.C, k.F):
 			if !avisado && rj.AlProtegida != nil {
 				rj.AlProtegida(k)
 			}
 			avisado = true
 		default:
-			if msg, no := l.rechaza(k.C, k.F, texto); no {
+			if msg, no := l.rechaza(k.C, k.F, e.Raw); no {
 				if !avisado && rj.AlRechazar != nil {
 					rj.AlRechazar(msg)
 				}
 				avisado = true
-				continue
+				return
 			}
-			textos[k] = texto
+			if textos[hoja] == nil {
+				textos[hoja] = map[Celda]formula.Entrada{}
+			}
+			textos[hoja][k] = e
 		}
 	}
-	if l.EscribirVarias(textos) {
+	for _, s := range orden {
+		l.enHoja(s.hoja, func() { escribir(s.hoja, s.k, l.interpretar(s.k.C, s.k.F, string(nuevos[s]))) })
+	}
+	if l.escribirEnHojas(textos) {
 		if rj.AlEditar != nil {
 			rj.AlEditar()
 		}
@@ -249,26 +296,44 @@ func (l *Libro) celdasEnOrden() []Celda {
 // EscribirVarias pone el texto crudo de varias celdas de la hoja activa, cada una con su
 // formato, en UN paso de deshacer. Devuelve si cambió algo.
 func (l *Libro) EscribirVarias(textos map[Celda]string) bool {
-	htmls := map[Celda]string{}
+	entradas := make(map[Celda]formula.Entrada, len(textos))
 	for k, t := range textos {
-		if html := conTexto(l.HTML(k.C, k.F), t); html != l.HTML(k.C, k.F) {
-			htmls[k] = html
+		entradas[k] = formula.Entrada{Raw: t}
+	}
+	return l.escribirEnHojas(map[int]map[Celda]formula.Entrada{l.f.activa: entradas})
+}
+
+// escribirEnHojas es EscribirVarias en varias hojas a la vez, también en UN paso.
+func (l *Libro) escribirEnHojas(porHoja map[int]map[Celda]formula.Entrada) bool {
+	anotado := false
+	for hoja, entradas := range porHoja {
+		for k, e := range entradas {
+			var antes string
+			l.enHoja(hoja, func() { antes = l.HTML(k.C, k.F) })
+			html := conTexto(antes, e.Raw)
+			if html == antes {
+				continue
+			}
+			if !anotado {
+				l.anotar()
+				anotado = true
+			}
+			l.poner(hoja, k.C, k.F, html)
+			if e.Formato != nil && html != "" {
+				l.f.hojas[hoja].formatos[k] = FormatoNum(*e.Formato)
+			}
 		}
 	}
-	if len(htmls) == 0 {
-		return false
-	}
-	l.anotar()
-	for k, html := range htmls {
-		l.poner(l.f.activa, k.C, k.F, html)
-	}
-	return true
+	return anotado
 }
 
 var _ editor.ResaltesDeBusqueda = (*Lienzo)(nil)
 
 // OcultarResaltes quita el amarillo de las celdas al cerrar el panel «Buscar».
 func (lz *Lienzo) OcultarResaltes() {
+	if lz.busqueda != nil {
+		lz.busqueda.pintada = false
+	}
 	if lz.Rejilla.resaltes != nil {
 		lz.Rejilla.resaltes = nil
 		lz.Rejilla.Refresh()

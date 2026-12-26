@@ -11,18 +11,24 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import { respuestaSinSesion } from '@sytue/auth/server';
+import { catalogs } from '@sytue/i18n';
 import type { SamlSp } from '../lib/types.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const { default: RegisterSamlSpWizard, pasoDelRechazo } = await import('./RegisterSamlSpWizard.js');
 const { useT: traductor } = await import('../i18n/index.js');
+const { olvidarSesionDeLaPagina } = await import('@sytue/shell/sesion');
 const t = traductor('es');
 
 let llamadas: { url: string; method: string; body: Record<string, unknown> }[] = [];
 function respuestas(...rs: Response[]) {
   llamadas = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    // Después de una caída, antes de mandar se pregunta quién es la sesión.
+    if (url.endsWith('/auth/session'))
+      return json(200, { authenticated: true, user: { id: 'ana', tenant: 'acme' } });
     llamadas.push({
       url,
       method: init?.method ?? 'GET',
@@ -36,6 +42,7 @@ const json = (status: number, body: unknown) =>
 
 let host: HTMLElement | null = null;
 afterEach(async () => {
+  olvidarSesionDeLaPagina();
   if (host) await act(async () => render(null, host!));
   host = null;
   document.body.innerHTML = '';
@@ -89,6 +96,9 @@ const SP: SamlSp = {
   acsUrl: 'https://gastos.acme.es/acs',
   nameIdFormat: 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
   idpInitiated: false,
+  certPem: '',
+  attrs: {},
+  relayState: '',
   enabled: true,
   configured: true,
   createdAt: '2026-11-25T10:00:00Z',
@@ -181,3 +191,38 @@ test('cada rechazo lleva al paso que lo corrige', () => {
   expect(pasoDelRechazo(400, undefined)).toBe('identity');
   expect(pasoDelRechazo(502, undefined)).toBeNull();
 });
+
+// VISTO EN ROJO (2026-12-14): con el código anterior, la sesión caída al dar de alta se
+// quedaba en el repaso sin ningún aviso de volver a entrar.
+test('con la sesión caída, el alta pide entrar en otra pestaña y lo pegado se queda', async () => {
+  // Sin proveedor de idioma, el aviso común toma el de la página.
+  document.documentElement.lang = 'es';
+  try {
+    await altaSinSesion();
+  } finally {
+    document.documentElement.lang = '';
+  }
+});
+
+async function altaSinSesion() {
+  const comun = catalogs.es;
+  await montar();
+  await rellenarApp();
+  await pulsar(sigue());
+  await escribir('saml-attr-groups', 'memberOf');
+  await pulsar(sigue());
+  respuestas(respuestaSinSesion());
+  await pulsar(t('wizard.saml.review.submit'));
+  expect(texto()).toContain(comun['session.endedKeepWork']);
+  expect(texto()).not.toContain(t('wizard.saml.toast.saveFailed'));
+  expect(
+    [...document.querySelectorAll('a')].some(
+      (a) => a.textContent?.trim() === comun['session.signInNewTab'],
+    ),
+  ).toBe(true);
+  expect(texto()).toContain(t('wizard.saml.review.heading'));
+  expect(creados).toHaveLength(0);
+  respuestas(json(201, SP));
+  await pulsar(t('wizard.saml.review.submit'));
+  expect(creados.map((s) => s.id)).toEqual(['sp1']);
+}

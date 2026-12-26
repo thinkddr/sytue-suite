@@ -12,7 +12,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -167,12 +166,7 @@ func (b *Banco) Objeto(v tema.Variante) fyne.CanvasObject {
 		return l.objeto(h)
 	}, FilaOblPX))
 	if b.Fallo != "" {
-		bnd := &banda{
-			caja:     ui.NuevaCaja(tema.Color("danger-bg", v), sinColor, tema.RadioMD),
-			texto:    ui.Texto(b.Fallo, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)),
-			completo: b.Fallo,
-		}
-		add(container.New(bnd, append(bnd.caja.Objetos(), bnd.texto)...), AltoBandaAviso)
+		add(bandaRoja(v, b.Fallo, ancho))
 	}
 	d := b.Datos
 	switch {
@@ -503,7 +497,7 @@ func (b *Banco) motivo(v tema.Variante, t api.ERPTareaBanco, ancho float32) (fyn
 	}
 	s := b.motivos[id]
 	if s == nil {
-		s = &ui.Selector{Propio: selectorPropio(CampoFicha, AltoSelectNativo)}
+		s = &ui.Selector{Propio: selectorPropio(CampoFicha, ui.SueloTactil(AltoSelectNativo))}
 		s.ExtendBaseWidget(s)
 		b.motivos[id] = s
 	}
@@ -522,7 +516,7 @@ func (b *Banco) motivo(v tema.Variante, t api.ERPTareaBanco, ancho float32) (fyn
 	}).Con(ui.Primario, ui.TallaSM)
 	guardar.Cargando, guardar.Inerte = b.Ocupada == id, elegido == ""
 	rot := textoPieza(b.t("bank.reason"), tema.TextoXS, ui.Medio, "text-muted", v)
-	mg, alto := guardar.MinSize(), AltoSelectNativo
+	mg, alto := guardar.MinSize(), ui.SueloTactil(AltoSelectNativo)
 	l := &lienzo{}
 	var y float32
 	if b.sm() {

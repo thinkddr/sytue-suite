@@ -47,8 +47,8 @@ import {
 import type { AppCatalog, CatalogApp } from '@sytue/api-clients';
 import type { Locale } from '@sytue/i18n';
 import type { ManagedService } from '../lib/types.js';
-import type { T } from '../i18n/index.js';
-import { useT } from '../i18n/index.js';
+import { useT, type T } from '../i18n/index.js';
+import EstadoServicio, { ProblemaServicio } from './EstadoServicio.js';
 import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
 
 interface Props {
@@ -72,22 +72,6 @@ export default function AppCatalogPanel(props: Props) {
       <Inner {...props} t={useT(props.locale)} />
     </ToastProvider>
   );
-}
-
-/**
- * Estado de un servicio ya levantado. Sale del catálogo como el resto de la
- * pantalla: el identificador de la API («running», «provisioning») es contrato,
- * no rótulo, y pintarlo crudo dejaba esta lista en inglés en los cinco idiomas.
- */
-function statusLabel(t: T, status: ManagedService['status']): string {
-  switch (status) {
-    case 'running':
-      return t('service.status.running');
-    case 'provisioning':
-      return t('service.status.provisioning');
-    case 'paused':
-      return t('service.status.paused');
-  }
 }
 
 const categoryKey = {
@@ -138,14 +122,12 @@ function AppCard({
               disabled={busy || installed}
               onChange={onToggle}
             />
-            <div class="min-w-0">
-              <label for={id} class="text-base font-medium">
-                {app.name}
-              </label>
-              <p class="text-text-subtle text-sm">
+            <label for={id} class="min-w-0 cursor-pointer">
+              <span class="block text-base font-medium">{app.name}</span>
+              <span class="text-text-subtle block text-sm">
                 {t(categoryKey[app.category])} · {app.version}
-              </p>
-            </div>
+              </span>
+            </label>
           </div>
           {/* La licencia no es letra pequeña: es la razón de que esta app esté
               aquí y otra no. */}
@@ -355,12 +337,13 @@ function Inner({ projectSlug, catalog, installed, hayPostgres, live, t }: Props 
                       {s.name}
                     </a>
                   ) : (
-                    <span class="truncate">{s.name}</span>
+                    <span class="min-w-0">
+                      <span class="block truncate">{s.name}</span>
+                      <ProblemaServicio service={s} />
+                    </span>
                   )}
                   <span class="flex shrink-0 items-center gap-2">
-                    <Badge tone={s.status === 'running' ? 'success' : 'warning'}>
-                      {statusLabel(t, s.status)}
-                    </Badge>
+                    <EstadoServicio t={t} service={s} />
                     {/* Retirar una app la borra del clúster con sus datos: hasta
                         ahora solo se podía instalar, así que una elegida por error
                         se quedaba puesta y contando para la cuota del plan. */}

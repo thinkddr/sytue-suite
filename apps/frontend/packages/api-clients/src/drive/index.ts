@@ -352,6 +352,8 @@ export interface TrashItem {
   size?: number;
   /** Cuándo se envió a la papelera (ISO-8601). */
   deletedAt?: string;
+  /** Dónde estaba. Solo lo dice la bóveda. */
+  path?: string;
   /**
    * Cuándo lo borrará DEFINITIVAMENTE el worker de auto-purga (ISO-8601):
    * deletedAt + retención del servicio. Ausente si la auto-purga está desactivada

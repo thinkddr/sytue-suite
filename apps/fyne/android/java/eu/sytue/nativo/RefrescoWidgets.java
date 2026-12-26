@@ -29,7 +29,7 @@ import org.json.JSONObject;
  * este producto (RelevoWidgets).
  *
  * Con el refresco en Go encendido en esta compilación (la meta-data
- * {@code eu.sytue.widgets.go} de este servicio, que pone android-widgets.py), el trabajo
+ * {@code eu.sytue.widgets.go} de este servicio, que pone tools/android-widgets), el trabajo
  * carga la biblioteca de la app —lo mismo que GoNativeActivity antes de crear la
  * actividad: los {@code init} de Go corren, el {@code main} no— y llama a
  * {@link #refrescar}, que lee la sesión guardada y publica el snapshot sin ventana ni
@@ -52,7 +52,7 @@ public final class RefrescoWidgets extends JobService {
     /** La entrada de Go (fondo_android.go): devuelve un RefrescoReglas.SIN_CAMBIOS…APLAZADO. */
     static native int refrescar(Context ctx, String paquete, String producto, String zona, int desfase);
 
-    /** Si esta compilación refresca en Go (android-widgets.py, FONDO_GO). */
+    /** Si esta compilación refresca en Go (tools/android-widgets, fondoGo). */
     static boolean conGo(Context ctx) {
         try {
             ServiceInfo info = ctx.getPackageManager().getServiceInfo(

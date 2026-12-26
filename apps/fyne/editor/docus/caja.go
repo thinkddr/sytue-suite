@@ -33,6 +33,9 @@ type Caja struct {
 	Escala float32
 	// Relleno es el `padding` de la izquierda y la derecha, en px del lienzo.
 	Relleno float32
+	// RellenoY es el de arriba y abajo, y Vertical dónde va el texto en el alto que sobra: 0
+	// arriba, 0,5 en medio y 1 abajo. Si no cabe, empieza arriba (`align-content: safe …`).
+	RellenoY, Vertical float32
 	// Hoja es la del contenedor (ver [rico.Hoja]).
 	Hoja *rico.Hoja
 	// Rotulo es el `aria-label` de la caja.
@@ -45,6 +48,11 @@ type Caja struct {
 	// AlPegar convierte el texto del portapapeles antes de escribirlo (en Diapos, un
 	// recorte de cajas se pega como su texto, nunca como su JSON). Nil = tal cual.
 	AlPegar func(string) string
+}
+
+// arriba es dónde empieza un texto de `alto` px, en px del lienzo.
+func (c *Caja) arriba(alto float32) float32 {
+	return c.RellenoY + max(c.Alto-2*c.RellenoY-alto, 0)*c.Vertical
 }
 
 // NuevoFolioCaja crea el folio de una caja. El contexto es el del folio, no el del
@@ -93,10 +101,10 @@ func (f *Folio) Enfocar() { f.enfocar() }
 // aloja; aquí se devuelven también las líneas que no caben.
 func PintarCaja(html string, c Caja, origen fyne.Position) []fyne.CanvasObject {
 	doc := rico.ParseCon(html, c.Hoja)
-	cajas, _ := maquetar(doc.Bloques(), max(c.Ancho-2*c.Relleno, 1))
+	cajas, alto := maquetar(doc.Bloques(), max(c.Ancho-2*c.Relleno, 1))
 	f := &Folio{}
 	usadas := map[string]*canvas.Image{}
-	return f.pintarCajas(cajas, origen.X+c.Relleno*c.Escala, origen.Y, c.Escala, usadas)
+	return f.pintarCajas(cajas, origen.X+c.Relleno*c.Escala, origen.Y+c.arriba(alto)*c.Escala, c.Escala, usadas)
 }
 
 // TextoSeleccionado es la selección como texto plano: lo que el panel de «Enlace» ofrece

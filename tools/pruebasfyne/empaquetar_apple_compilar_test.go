@@ -14,11 +14,13 @@ import (
 )
 
 // Un `go` de prueba: la herramienta de metadatos y `go build` apuntan lo que reciben;
-// lo demás (`go version -m`, de arquitectura_de) va al Go de verdad.
+// lo demás (`go version -m`, de arquitectura_de, y tools/apple-guion por herramienta_go)
+// va al Go de verdad.
 const empaquetarGoDePrueba = `#!/usr/bin/env bash
 set -euo pipefail
 case "$1" in
 -C)
+  [ "$4" = ./herramientas/metadatos ] || exec "$GO_REAL" "$@"
   # go -C <fyne> run ./herramientas/metadatos -dir <app> -salida <fichero>
   printf '%s\n' "$@" >"$IOS_FIXTURE/metadatos.argv"
   printf '%s|%s\n' "${GOOS:-}" "${CC:-}" >"$IOS_FIXTURE/metadatos.entorno"
@@ -72,13 +74,14 @@ esac
 
 // empaquetarIOS es el fixture de compilar_ios y verificar_ios_paquete.
 type empaquetarIOS struct {
-	t                  *testing.T
-	dir, arm64, goReal string
+	t                        *testing.T
+	dir, arm64, goReal, raiz string
 }
 
 func (f empaquetarIOS) env(extra ...string) []string {
 	return append([]string{
 		"GO_REAL=" + f.goReal, empaquetarConPATH(empaquetarUnir(f.dir, "bin")), "FYNE=" + empaquetarUnir(f.dir, "fyne"),
+		"RAIZ=" + f.raiz,
 		"IOS_FIXTURE=" + f.dir, "IOS_BINARIO=" + f.arm64,
 	}, extra...)
 }
@@ -135,7 +138,7 @@ func empaquetarFixtureIOS(t *testing.T) empaquetarIOS {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := empaquetarIOS{t: t, dir: empaquetarUnir(t.TempDir(), "ios-enlace"), arm64: arm64, goReal: goReal}
+	f := empaquetarIOS{t: t, dir: empaquetarUnir(t.TempDir(), "ios-enlace"), arm64: arm64, goReal: goReal, raiz: d.raiz}
 	guiontest.Escribir(t, empaquetarUnir(f.dir, "fyne/xcode/Sytue.xcconfig"), "IPHONEOS_DEPLOYMENT_TARGET = 16.0\n")
 	guiontest.Escribir(t, empaquetarUnir(f.dir, "fuentes/FyneApp.toml"), "[Details]\nName = \"Sytue Rooms\"\nID = \"eu.sytue.rooms\"\n")
 	empaquetarEscribirPlist(t, empaquetarUnir(f.dir, "Sytue Rooms.app/Info.plist"), map[string]any{"CFBundleExecutable": "main"}, false)
@@ -144,7 +147,7 @@ func empaquetarFixtureIOS(t *testing.T) empaquetarIOS {
 	// Sin copia de implementación: se cargan las funciones del empaquetador de verdad.
 	funciones := empaquetarExtraerFunciones(guiontest.Leer(t, d.guion), false, "metadato", "binario_de", "arquitectura_de", "verificar_arquitectura",
 		"minimo_ios", "enlace_widgets_apple", "permiso_enlace_widgets_apple", "conjunto_activo", "etiquetas_go", "compilar_ios",
-		"verificar_minimo_ios", "verificar_ios_paquete")
+		"verificar_minimo_ios", "verificar_ios_paquete", "herramienta_go", "ruta_absoluta")
 	guiontest.Escribir(t, empaquetarUnir(f.dir, "funciones.sh"), funciones)
 	if !empaquetarHay(funciones, `^compilar_ios\(\) \{`) || !empaquetarHay(funciones, `^verificar_ios_paquete\(\) \{`) {
 		t.Fatal("la prueba no encuentra compilar_ios o verificar_ios_paquete en empaquetar.sh")

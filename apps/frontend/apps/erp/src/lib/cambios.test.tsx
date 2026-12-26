@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { useEffect } from 'preact/hooks';
-import { hayCambios, useAvisoAlSalir, useGuardaDeFicha } from './cambios.js';
+import { hayCambios, useGuardaDeFicha } from './cambios.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -116,24 +116,4 @@ test('solo «Descartar» cuenta un descarte, que es lo que vuelve a montar la fi
   await act(async () => guarda!.dejar(() => {}));
   await act(async () => boton(textos.descartar).click());
   expect(guarda!.descartes).toBe(1);
-});
-
-function Aviso({ activo }: { activo: boolean }): null {
-  useAvisoAlSalir(activo);
-  return null;
-}
-
-function salir(): Event {
-  const ev = new Event('beforeunload', { cancelable: true });
-  window.dispatchEvent(ev);
-  return ev;
-}
-
-test('el aviso del navegador al salir solo está mientras hay cambios', async () => {
-  await act(async () => render(<Aviso activo={false} />, host));
-  expect(salir().defaultPrevented).toBe(false);
-  await act(async () => render(<Aviso activo />, host));
-  expect(salir().defaultPrevented).toBe(true);
-  await act(async () => render(<Aviso activo={false} />, host));
-  expect(salir().defaultPrevented).toBe(false);
 });

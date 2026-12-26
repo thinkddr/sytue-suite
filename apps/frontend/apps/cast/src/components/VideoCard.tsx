@@ -16,13 +16,14 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Badge, Icon, type IconName } from '@sytue/ui';
+import { Badge, Checkbox, Icon, cx, type IconName } from '@sytue/ui';
 import { formatTimeAgo, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import { duracion } from '../lib/formato.js';
 import { rutaPublica, urlDeMedia } from '../lib/rutas.js';
 import type { Video, Visibilidad } from '../lib/tipos.js';
 import { leer, visto as vistoDe, type Puntos } from '../lib/reanudar.js';
+import { BotonDespues } from './Despues.js';
 
 export const ICONO_VISIBILIDAD: Record<Visibilidad, IconName> = {
   public: 'globe',
@@ -53,6 +54,9 @@ export function VideoCard({
   propia = false,
   sinAutor = false,
   visto = null,
+  persona = null,
+  seleccion = null,
+  accion,
 }: {
   t: T;
   locale: Locale;
@@ -62,6 +66,12 @@ export function VideoCard({
   sinAutor?: boolean;
   /** Lo visto, de 0 a 1; null, nada. */
   visto?: number | null;
+  /** Quien mira: con ella la tarjeta lleva «Ver después». */
+  persona?: string | null;
+  /** Elegir varios: la tarjeta entera es una casilla en vez de un enlace. */
+  seleccion?: { marcada: boolean; alternar: () => void } | null;
+  /** Otro botón sobre el póster, en el sitio de «Ver después» («Quitar de…»). */
+  accion?: JSX.Element;
 }): JSX.Element {
   const enDirecto = video.status === 'live';
   const poster = urlDeMedia(video.poster_url);
@@ -69,16 +79,8 @@ export function VideoCard({
   const pendiente = video.status !== 'ready' && !enDirecto;
   const progreso = !enDirecto && visto !== null && visto > 0 ? Math.min(visto, 1) : null;
   const pct = progreso === null ? 0 : Math.round(progreso * 100);
-  return (
-    <a
-      href={rutaPublica(`/watch/${video.id}`)}
-      class="group sytue-focus-ring rounded-card flex min-w-0 flex-col gap-3"
-      aria-label={
-        progreso === null
-          ? t('card.watch', { title: video.title })
-          : `${t('card.watch', { title: video.title })}. ${t('card.watched', { percent: pct })}`
-      }
-    >
+  const dentro = (
+    <>
       <div class="sytue-cast-poster bg-surface-sunken rounded-card relative aspect-video overflow-hidden">
         {poster ? (
           <img
@@ -150,6 +152,53 @@ export function VideoCard({
           </div>
         ) : null}
       </div>
+    </>
+  );
+  if (seleccion) {
+    return (
+      <label
+        class={cx(
+          'group rounded-card relative flex min-w-0 cursor-pointer flex-col gap-3',
+          seleccion.marcada && 'outline-primary outline-2 outline-offset-4',
+        )}
+      >
+        {dentro}
+        <span class="absolute top-2 right-2 inline-flex rounded-sm bg-white p-1 shadow-[var(--shadow-xs)]">
+          <Checkbox
+            checked={seleccion.marcada}
+            aria-label={t('select.video', { title: video.title })}
+            onChange={seleccion.alternar}
+          />
+        </span>
+      </label>
+    );
+  }
+  const boton =
+    accion ??
+    (persona && video.status === 'ready' ? (
+      <BotonDespues t={t} persona={persona} video={video} enTarjeta />
+    ) : null);
+  const enlace = (
+    <a
+      href={rutaPublica(`/watch/${video.id}`)}
+      class="group sytue-focus-ring rounded-card flex min-w-0 flex-col gap-3"
+      aria-label={
+        progreso === null
+          ? t('card.watch', { title: video.title })
+          : `${t('card.watch', { title: video.title })}. ${t('card.watched', { percent: pct })}`
+      }
+    >
+      {dentro}
     </a>
+  );
+  // El botón va AL LADO del enlace y no dentro: un botón dentro de un enlace no es HTML
+  // válido, y pulsarlo abriría el vídeo.
+  return boton ? (
+    <div class="group/tarjeta relative flex min-w-0 flex-col">
+      {enlace}
+      {boton}
+    </div>
+  ) : (
+    enlace
   );
 }

@@ -661,3 +661,97 @@ test('lo leído suelto se recuerda con tope de bytes: sale lo más antiguo', () 
   // El número va escrito aquí: subir el tope tiene que fallar en esta prueba.
   expect(retenido).toBeLessThanOrEqual(8 << 20);
 });
+
+test('si otro equipo elimina lo último que se escribió, no se lee la bóveda entera otra vez', async () => {
+  const s = servidor(250);
+  const guardado = almacen();
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: guardado,
+  });
+  s.publicar({ payload: { contenido: 10 } });
+  const primero = await recorrer(espejo);
+  expect(espejo.get('$pqe_251')).toBeDefined();
+  // El último registro (contenido) ya no está, y encima hay uno de índice nuevo. El `seq`
+  // no se repite nunca.
+  s.filas.pop();
+  s.filas.push({ event_id: '$pqe_252', vault_id: vaultId, seq: 252, payload: {} });
+  s.pedidas.length = 0;
+  s.abiertas.length = 0;
+  expect(await recorrer(espejo)).toEqual([252, ...primero]);
+  expect(s.pedidas).toEqual([null]);
+  expect(s.abiertas).toEqual([252]);
+  expect(espejo.get('$pqe_251')).toBeUndefined();
+  espejo.close();
+
+  // En el equipo tampoco queda, y lo guardado sigue valiendo.
+  await espejo.flush();
+  const otro = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: guardado,
+  });
+  s.abiertas.length = 0;
+  expect(await recorrer(otro)).toHaveLength(251);
+  expect(s.abiertas).toEqual([]);
+  expect(otro.get('$pqe_251')).toBeUndefined();
+  otro.close();
+});
+
+test('eliminar no olvida nunca un registro de índice', async () => {
+  const s = servidor(3);
+  s.publicar({ payload: { contenido: 10 } });
+  const espejo = new VaultRecordMirror({ vaultId, scope, fetchPage: s.fetchPage, open: s.open });
+  await recorrer(espejo);
+  expect(await espejo.onlyContent(['$pqe_4'])).toBe(true);
+  expect(await espejo.onlyContent(['$pqe_4', '$pqe_2'])).toBe(false);
+  expect(await espejo.onlyContent(['$pqe_4', '$pqe_99'])).toBe(false);
+  await espejo.erase(['$pqe_2', '$pqe_4']);
+  expect(espejo.get('$pqe_4')).toBeUndefined();
+  expect(espejo.get('$pqe_2')).toBeDefined();
+  // Sigue siendo un registro visto, y sigue sin ser de índice.
+  expect(await espejo.onlyContent(['$pqe_4'])).toBe(true);
+  espejo.close();
+});
+
+test('otra pestaña que no sabía lo eliminado no estropea lo guardado en el dispositivo', async () => {
+  const s = servidor(150);
+  const guardado = almacen();
+  const abrir = () =>
+    new VaultRecordMirror({
+      vaultId,
+      scope,
+      fetchPage: s.fetchPage,
+      open: s.open,
+      store: guardado,
+    });
+  const una = abrir();
+  await recorrer(una);
+  await una.flush();
+  const otra = abrir();
+  await recorrer(otra);
+  s.publicar({ payload: { contenido: 10 } });
+  await recorrer(una);
+  await recorrer(otra);
+  s.filas.pop();
+  await una.erase(['$pqe_151']);
+  await Bun.sleep(20);
+  // La otra sigue trabajando con lo suyo en memoria, y no vuelve a escribir en el equipo.
+  s.filas.push({ event_id: '$pqe_152', vault_id: vaultId, seq: 152, payload: {} });
+  expect(otra.get('$pqe_151')).toBeUndefined();
+  expect(await recorrer(otra)).toHaveLength(151);
+  await otra.flush();
+  otra.close();
+  una.close();
+
+  const nueva = abrir();
+  s.abiertas.length = 0;
+  expect(await recorrer(nueva)).toHaveLength(151);
+  expect(s.abiertas).toEqual([152]);
+  nueva.close();
+});

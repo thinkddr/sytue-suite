@@ -11,6 +11,7 @@ package jmap
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -44,6 +45,8 @@ type fakeCompliance struct {
 	auditErr    error
 	auditLog    []domain.AuditEntry
 	auditLogErr error
+	retenido    map[string]bool
+	retenidoErr error
 
 	lastHold      domain.LegalHold
 	lastReleaseID uuid.UUID
@@ -84,6 +87,11 @@ func (f *fakeCompliance) ListHolds(context.Context, bool) ([]domain.LegalHold, e
 func (f *fakeCompliance) ReleaseHold(_ context.Context, id uuid.UUID, actor string) error {
 	f.lastReleaseID, f.lastRelActor = id, actor
 	return f.relErr
+}
+
+func (f *fakeCompliance) SujetoRetenido(ctx context.Context, subject string) (bool, error) {
+	t, err := tenancy.From(ctx)
+	return f.retenido[t.Slug+"/"+subject], errors.Join(err, f.retenidoErr)
 }
 
 func (f *fakeCompliance) EDiscoverySearch(_ context.Context, accountID uuid.UUID, filter store.EDiscoveryFilter) ([]domain.EDiscoveryHit, error) {

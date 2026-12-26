@@ -175,9 +175,15 @@ func (b *buscadorBarra) colocar(x, y, ancho float32, ventana fyne.Size) {
 	tam := b.atajo.MinSize()
 	b.atajo.Move(fyne.NewPos(x+ancho-RaizAtajo-tam.Width, y+(altoCampo-tam.Height)/2))
 	b.atajo.Resize(tam)
+	// Con el dedo, el aspa es tan alta como el campo (44) y va pegada a su borde: el
+	// glifo queda donde estaba y la diana deja de ser un botón de 28 en la esquina.
 	ladoLimpiar := min(LadoLimpiarBuscador, max(altoCampo-2*MargenLimpiarBuscador, 0))
-	b.limpiar.Lado = ladoLimpiar
-	b.limpiar.Move(fyne.NewPos(max(x+ancho-MargenLimpiarBuscador-ladoLimpiar, x), y+(altoCampo-ladoLimpiar)/2))
+	margen := MargenLimpiarBuscador
+	if EsTactil() {
+		ladoLimpiar, margen = altoCampo, 0
+	}
+	b.limpiar.Lado, b.limpiar.SinSuelo = ladoLimpiar, true // nunca más alta que su campo
+	b.limpiar.Move(fyne.NewPos(max(x+ancho-margen-ladoLimpiar, x), y+(altoCampo-ladoLimpiar)/2))
 	b.limpiar.Resize(fyne.NewSize(ladoLimpiar, ladoLimpiar))
 	b.estrecho = EsTactil() || ventana.Width < CorteAtajo
 	b.verAtajo()
@@ -226,7 +232,8 @@ func (b *buscadorBarra) verAtajo() {
 	esconder(b.limpiar, !mostrarLimpiar)
 	margenDer := float32(0)
 	if mostrarLimpiar {
-		margenDer = b.limpiar.Lado + MargenLimpiarBuscador
+		// De donde empieza el aspa al borde del campo: con el dedo va pegada y sin margen.
+		margenDer = b.ultimoX + b.ultimoAncho - b.limpiar.Position().X
 	}
 	if b.campo.MargenDerecho != margenDer {
 		b.campo.MargenDerecho = margenDer
@@ -662,9 +669,13 @@ func (f *filaResultado) fondo(v tema.Variante) color.NRGBA {
 
 func (f *filaResultado) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := tema.RadioMD
+	if tema.EsMarco() {
+		radio = tema.Forma("radius-row")
+	}
 	r := &filaResultadoRenderer{
 		f:         f,
-		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, tema.RadioMD),
+		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, radio),
 		titulo:    Texto(f.titulo, tema.TextoBase, Medio, tema.Color("text", v)),
 		fragmento: Texto(f.fragmento, tema.TextoSM, Normal, tema.Color("text-muted", v)),
 	}
@@ -806,10 +817,11 @@ func (p *panelBarra) MinSize() fyne.Size {
 
 func (p *panelBarra) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := tema.Forma("radius-card")
 	r := &panelBarraRenderer{
 		p:      p,
-		sombra: NuevaSombra(tema.SombraMD, tema.RadioLG),
-		caja:   NuevaCaja(tema.Color("menu-surface", v), tema.Color("border", v), tema.RadioLG),
+		sombra: NuevaSombra(tema.SombraMD, radio),
+		caja:   NuevaCaja(tema.Color("menu-surface", v), tema.Color("border", v), radio),
 	}
 	p.r = r
 	r.rehacer()
@@ -869,7 +881,7 @@ func (r *panelBarraRenderer) Layout(t fyne.Size) {
 		r.caja.CambiarRadio(0)
 		MoverCaja(r.caja, fyne.NewPos(-tema.Borde, 0), fyne.NewSize(t.Width+2*tema.Borde, t.Height))
 	} else {
-		r.caja.CambiarRadio(tema.RadioLG)
+		r.caja.CambiarRadio(tema.Forma("radius-card"))
 		MoverCaja(r.caja, fyne.NewPos(0, 0), t)
 	}
 	dentro := MargenPanel + tema.Borde

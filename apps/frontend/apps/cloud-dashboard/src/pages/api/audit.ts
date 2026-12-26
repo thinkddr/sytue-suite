@@ -1,6 +1,6 @@
 /*
  * BFF del visor de auditoría.
- *   GET /api/audit?actor=&action=&since=&until=&cursor=&limit=  -> { events, nextCursor }
+ *   GET /api/audit?actor=&action=&since=&until=&cursor=&limit=  -> { events, nextCursor, caras }
  *   GET /api/audit?format=csv&...                               -> descarga CSV
  *
  * Proxy puro: los filtros y la paginación keyset los resuelve el control-plane (es
@@ -12,6 +12,7 @@
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
+import { caras, subDe } from '../../lib/personas.js';
 import { exportAuditCsv, httpErrorInfo, loadAudit, type AuditQuery } from '../../lib/cloud.js';
 
 export const prerender = false;
@@ -23,7 +24,7 @@ export const GET: APIRoute = async (ctx) => {
   const p = new URL(ctx.request.url).searchParams;
   const limit = Number(p.get('limit'));
   const query: AuditQuery = {
-    actor: p.get('actor') ?? undefined,
+    actor: (await subDe(ctx, p.get('actor') ?? '')) || undefined,
     action: p.get('action') ?? undefined,
     since: p.get('since') ?? undefined,
     until: p.get('until') ?? undefined,
@@ -55,7 +56,15 @@ export const GET: APIRoute = async (ctx) => {
   // Un 403 del control-plane no puede volver como 200 con lista vacía: el admin
   // creería que su organización no tiene traza.
   if (error) return json({ error: error.code }, error.status);
-  return json({ live, events: data.events, nextCursor: data.nextCursor });
+  return json({
+    live,
+    events: data.events,
+    nextCursor: data.nextCursor,
+    caras: await caras(
+      ctx,
+      data.events.map((e) => e.actorSub),
+    ),
+  });
 };
 
 function json(body: unknown, status = 200): Response {

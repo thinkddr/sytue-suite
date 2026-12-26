@@ -191,7 +191,7 @@ func (dr *dialogoResumen) pintar() {
 	switch {
 	case dr.ocupado:
 		texto := lineaTexto(ui.Texto(t("ai.working"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
-		dentro = container.New(&altoFijo{alto: AltoEsperaResumen},
+		dentro = container.New(ui.AltoFijo(AltoEsperaResumen),
 			container.NewCenter(container.New(ui.Fila{Hueco: tema.Espacio(2)}, ui.NuevaRueda(20, "text", v), texto)))
 	case dr.fallo:
 		dentro = ui.NuevoParrafo(t("ai.failed"), tema.TextoSM, ui.Normal, "danger-text", v)

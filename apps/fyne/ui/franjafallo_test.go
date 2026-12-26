@@ -62,8 +62,8 @@ func TestTrasUnaCaidaLaFranjaLoDiceYOfreceElInforme(t *testing.T) {
 	}
 	w := test.NewTempWindow(t, montado)
 	w.Resize(fyne.NewSize(800, 400))
-	if f.Position().Y > contenido.Position().Y {
-		t.Error("la franja no va encima del contenido")
+	if f.Position().Y != 0 || contenido.Position().Y != f.Size().Height {
+		t.Errorf("la franja está en %v y mide %v: el contenido, en %v, no empieza justo debajo", f.Position().Y, f.Size().Height, contenido.Position().Y)
 	}
 }
 
@@ -76,7 +76,7 @@ func TestCopiarOCerrarElInformeLoOlvida(t *testing.T) {
 	montado := conFalloAnterior(tr, "Sytue Drive", informeDePrueba, func() { olvidado++ }, contenido)
 	w := test.NewTempWindow(t, montado)
 	w.Resize(fyne.NewSize(800, 400))
-	f := montado.(*fyne.Container).Objects[1].(*FranjaSoloLectura)
+	f := montado.(*fyne.Container).Objects[0].(*FranjaSoloLectura)
 
 	test.Tap(f.Accion)
 	if got := fyne.CurrentApp().Clipboard().Content(); got != informeDePrueba {
@@ -89,7 +89,7 @@ func TestCopiarOCerrarElInformeLoOlvida(t *testing.T) {
 	montado = conFalloAnterior(tr, "Sytue Drive", informeDePrueba, func() { olvidado++ }, contenido)
 	w.SetContent(montado)
 	w.Resize(fyne.NewSize(800, 400))
-	f = montado.(*fyne.Container).Objects[1].(*FranjaSoloLectura)
+	f = montado.(*fyne.Container).Objects[0].(*FranjaSoloLectura)
 	arriba := contenido.Position().Y
 	test.Tap(f.Secundaria)
 	if olvidado != 2 || f.Visible() {

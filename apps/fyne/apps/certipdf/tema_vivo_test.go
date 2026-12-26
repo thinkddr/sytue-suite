@@ -44,22 +44,37 @@ func TestLaCintaYElPanelSiguenAlTemaEnCaliente(t *testing.T) {
 			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 			tam := w.Canvas().Size()
 			fila, cinta := AltoFilaBarra(), p.barra.Alto()
+			// El filete del panel es el `border` sobre su `menu-surface`, no sobre
+			// `surface` (TestLosFiletesDelPanelSeComponenSobreSuPapel): a mano, 255 −
+			// .1412·(240,226,223) → (221,223,224) en claro y (36,41,43) +
+			// .1412·(193,194,193) → (63,68,70) en oscuro. Este punto pedía antes
+			// `tema.Color("border")`, el borde aplanado sobre `surface`: (57,62,64) en
+			// oscuro, donde Chromium pinta (62,68,69).
+			filetePanel := map[tema.Variante]color.NRGBA{
+				tema.Claro:  {R: 221, G: 223, B: 224, A: 255},
+				tema.Oscuro: {R: 63, G: 68, B: 70, A: 255},
+			}
 			// Un punto de cada pieza donde no hay más que su fondo: a la derecha de las
 			// pestañas, al final de la banda, al pie del panel y en la esquina del visor.
 			for _, m := range []struct {
 				pieza string
 				x, y  float32
 				token string
+				mano  color.NRGBA // si no es cero, el color a mano en vez del token
 			}{
-				{"la fila de pestañas", tam.Width - 4, fila / 2, "surface"},
-				{"la banda de la cinta", tam.Width - 4, fila + 4, "bg-subtle"},
-				{"el filete de la cinta", tam.Width - 4, cinta - tema.Borde/2, "border"},
-				{"el panel de páginas", AnchoPanel - 8, tam.Height - 8, "menu-surface"},
-				{"el filete del panel", AnchoPanel - tema.Borde/2, tam.Height - 8, "border"},
-				{"el fondo del visor", AnchoPanel + 4, cinta + 4, "bg-subtle"},
+				{"la fila de pestañas", tam.Width - 4, fila / 2, "surface", color.NRGBA{}},
+				{"la banda de la cinta", tam.Width - 4, fila + 4, "bg-subtle", color.NRGBA{}},
+				{"el filete de la cinta", tam.Width - 4, cinta - tema.Borde/2, "border", color.NRGBA{}},
+				{"el panel de páginas", AnchoPanel - 8, tam.Height - 8, "menu-surface", color.NRGBA{}},
+				{"el filete del panel", AnchoPanel - tema.Borde/2, tam.Height - 8, "border sobre menu-surface", filetePanel[v]},
+				{"el fondo del visor", AnchoPanel + 4, cinta + 4, "bg-subtle", color.NRGBA{}},
 			} {
 				got := color.NRGBAModel.Convert(cambiado.At(int(m.x), int(m.y))).(color.NRGBA) //nolint:forcetypeassert // el modelo devuelve eso
-				if quiero := tema.Color(m.token, v); got != quiero {
+				quiero := m.mano
+				if quiero.A == 0 {
+					quiero = tema.Color(m.token, v)
+				}
+				if got != quiero {
 					t.Errorf("%s pinta %v tras pasar a %s; su `%s` es %v", m.pieza, got, c.hasta, m.token, quiero)
 				}
 			}

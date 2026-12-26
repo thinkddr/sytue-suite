@@ -47,38 +47,62 @@ func cabeceraSVG(b *strings.Builder, w, h float64) {
 		n2(w), n2(h), n2(w), n2(h))
 }
 
-// svgForma es la rama `kind === 'shape'` de `renderBox`: el SVG de la forma en una
-// caja de w×h px del escenario.
+// trazoSVG son los atributos del trazo de una forma o de un conector: color, grosor y, si
+// no es continuo, sus rayas.
+func trazoSVG(color string, grosor float64, raya string) string {
+	a := `stroke="` + color + `" stroke-width="` + n2(grosor) + `"`
+	if r := RayasDe(raya, grosor); r != "" {
+		a += ` stroke-dasharray="` + r + `"`
+	}
+	return a
+}
+
+// cabo es el remate de un trazo abierto: un extremo redondeado se comería los huecos de uno
+// discontinuo.
+func cabo(raya string) string {
+	if RayasDe(raya, 1) != "" {
+		return "butt"
+	}
+	return "round"
+}
+
+// svgForma es `FormaSvg`: el SVG de la forma en una caja de w×h px del escenario. Un borde
+// más grueso que el de serie mete el dibujo hacia dentro, para no salirse de la caja.
 func svgForma(c Caja, w, h float64) []byte {
 	relleno := colorSVG(c.Relleno, rellenoForma)
-	trazo := colorSVG(c.Trazo, trazoForma)
+	color := colorSVG(c.Trazo, trazoForma)
+	grosor := GrosorDe(c.Grosor, grosorDeSerie(c.Forma))
+	trazo := trazoSVG(color, grosor, c.Raya)
+	e := margenDeTrazo(grosor)
+	iw, ih := max(1, w-2*e), max(1, h-2*e)
 	var b strings.Builder
 	cabeceraSVG(&b, w, h)
-	if pts := figuras.Vertices(c.Forma, w, h); len(pts) > 0 {
-		fmt.Fprintf(&b, `<polygon points="%s" fill="%s" stroke="%s" stroke-width="2" stroke-linejoin="round"/>`,
-			figuras.PuntosSVG(pts), relleno, trazo)
+	if pts := figuras.Vertices(c.Forma, iw, ih); len(pts) > 0 {
+		for i := range pts {
+			pts[i].X, pts[i].Y = pts[i].X+e, pts[i].Y+e
+		}
+		fmt.Fprintf(&b, `<polygon points="%s" fill="%s" %s stroke-linejoin="round"/>`, figuras.PuntosSVG(pts), relleno, trazo)
 	} else {
 		switch c.Forma {
 		case "cylinder":
-			d := figuras.MedidasCilindro(w, h)
-			fmt.Fprintf(&b, `<path d="%s" fill="%s" stroke="%s" stroke-width="2" stroke-linejoin="round"/>`,
-				d.Cuerpo(), relleno, trazo)
-			fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="2" stroke-linecap="round"/>`,
-				d.Costura(), trazo)
+			d := figuras.MedidasCilindro(iw, ih)
+			fmt.Fprintf(&b, `<g transform="translate(%s %s)">`, n2(e), n2(e))
+			fmt.Fprintf(&b, `<path d="%s" fill="%s" %s stroke-linejoin="round"/>`, d.Cuerpo(), relleno, trazo)
+			fmt.Fprintf(&b, `<path d="%s" fill="none" %s stroke-linecap="round"/></g>`, d.Costura(), trazo)
 		case "ellipse":
-			fmt.Fprintf(&b, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s" stroke="%s" stroke-width="2"/>`,
-				n2(w/2), n2(h/2), n2(max(1, w/2-1)), n2(max(1, h/2-1)), relleno, trazo)
+			fmt.Fprintf(&b, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s" %s/>`,
+				n2(w/2), n2(h/2), n2(max(1, iw/2-1)), n2(max(1, ih/2-1)), relleno, trazo)
 		case "line", "arrow":
-			fmt.Fprintf(&b, `<line x1="2" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="3" stroke-linecap="round"/>`,
-				n2(h/2), n2(w-2), n2(h/2), trazo)
+			x0, k := max(2, grosor/2), max(1, grosor/3)
+			fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" %s stroke-linecap="%s"/>`,
+				n2(x0), n2(h/2), n2(w-x0), n2(h/2), trazo, cabo(c.Raya))
 			if c.Forma == "arrow" {
-				fmt.Fprintf(&b, `<path d="M%s %s L%s %s L%s %s" fill="none" stroke="%s" stroke-width="3"`+
-					` stroke-linecap="round" stroke-linejoin="round"/>`,
-					n2(w-14), n2(h/2-7), n2(w-2), n2(h/2), n2(w-14), n2(h/2+7), trazo)
+				fmt.Fprintf(&b, `<path d="M%s %s L%s %s L%s %s" fill="none" %s stroke-linecap="round" stroke-linejoin="round"/>`,
+					n2(w-x0-12*k), n2(h/2-7*k), n2(w-x0), n2(h/2), n2(w-x0-12*k), n2(h/2+7*k), trazoSVG(color, grosor, ""))
 			}
 		default:
-			fmt.Fprintf(&b, `<rect x="1" y="1" width="%s" height="%s" fill="%s" stroke="%s" stroke-width="2"/>`,
-				n2(max(1, w-2)), n2(max(1, h-2)), relleno, trazo)
+			fmt.Fprintf(&b, `<rect x="%s" y="%s" width="%s" height="%s" fill="%s" %s/>`,
+				n2(1+e), n2(1+e), n2(max(1, iw-2)), n2(max(1, ih-2)), relleno, trazo)
 		}
 	}
 	b.WriteString(`</svg>`)

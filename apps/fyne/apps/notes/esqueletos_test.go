@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -202,5 +203,32 @@ func TestTareasYCompartidasCarganConFilas(t *testing.T) {
 		if f := filas[0]; f.Filas != c.filas || f.Lineas != c.lineas {
 			t.Errorf("%s carga %d filas de %d líneas y la web %d de %d", nombre, f.Filas, f.Lineas, c.filas, c.lineas)
 		}
+	}
+}
+
+// TestSiFallaLaRecargaSeQuedanLosCuadernos: al volver a pedir la lista, los que ya se veían siguen
+// ahí —mientras llega y si falla, con su aviso encima—, como en la web. El esqueleto, solo sin
+// nada que enseñar.
+func TestSiFallaLaRecargaSeQuedanLosCuadernos(t *testing.T) {
+	p, _ := diarioConServicio(t, map[string]string{"GET /notebooks": `{`})
+	seVe := func() (out []string) {
+		for _, o := range p.lateral.ramas(tema.Claro) {
+			if f, ok := o.(*ui.FilaLateral); ok {
+				out = append(out, f.Rotulo)
+				continue
+			}
+			out = append(out, textosDe(o)...)
+		}
+		return out
+	}
+	p.lateral.Fase = Exito
+	p.cargarCuadernos()
+	esperar(t, func() bool { return p.lateral.Fase == Fallo })
+	if x, quiero := seVe(), []string{p.tr.T("error.loadFailed", nil), p.tr.T("common.retry", nil), "Mudanza", "Trabajo"}; !slices.Equal(x, quiero) {
+		t.Errorf("tras el fallo se lee %q y toca %q", x, quiero)
+	}
+	p.lateral.Fase = Cargando
+	if x := seVe(); !slices.Equal(x, []string{"Mudanza", "Trabajo"}) {
+		t.Errorf("mientras se vuelve a pedir se lee %q", x)
 	}
 }

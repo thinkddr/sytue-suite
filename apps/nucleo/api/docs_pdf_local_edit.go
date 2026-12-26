@@ -24,8 +24,8 @@ func (p *PDF) localSinglePDFEdit(ctx context.Context, fields map[string]string, 
 	response, err := edit(parsed[0])
 	if err != nil {
 		clear(response.Datos)
-		failure := localpdf.DescribeOperationError(err)
-		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+		// Con sus params: el requisito que un campo de firma no ve cumplido, por ejemplo.
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
 	}
 	if response.Cabecera.Get("Content-Type") == "application/pdf" {
 		if change := localpdf.ArchivalChange(parsed[0], response.Datos); change != "" {

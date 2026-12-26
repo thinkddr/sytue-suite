@@ -179,7 +179,7 @@ func (s *AtomicCatalogSnapshot) place(version ObjectVersion, roots *int) bool {
 	return true
 }
 
-// headAt busca en las cabezas, que van por objeto y evento (headsOf), la de ese objeto y
+// headAt busca en las cabezas, que van por objeto y evento (HeadsOf), la de ese objeto y
 // ese evento, o dónde iría.
 func (s *AtomicCatalogSnapshot) headAt(object, event string) (int, bool) {
 	return slices.BinarySearchFunc(s.Heads, [2]string{object, event}, func(v ObjectVersion, key [2]string) int {

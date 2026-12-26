@@ -1,0 +1,4 @@
+# Las pruebas usan los catálogos de i18n del servidor, con todos los idiomas, y la base
+# desde la que se sirve la app.
+[test]
+preload = ["../../scripts/ssr-en-pruebas.mjs", "./test/base.ts"]

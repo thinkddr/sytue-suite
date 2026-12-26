@@ -23,14 +23,35 @@ export interface PieDeColumna {
   detalle?: string;
 }
 
-/** El clave con la que se recuerda, por persona y navegador, si el pie está a la vista. */
+/** Donde se guardaba antes si el pie está a la vista; ahora va en `recuerdos.ts`. */
 export const CLAVE_PIE = 'sytue-bases-resumen';
 
+/**
+ * Lo que se puede calcular al pie de una columna, con los nombres de las cifras que manda
+ * el servicio. Sin elegir, lo de siempre: la suma (o la media, en una valoración) y las
+ * demás cifras de detalle.
+ */
+export const CALCULOS = ['sum', 'avg', 'min', 'max', 'filled', 'none'] as const;
+export type Calculo = (typeof CALCULOS)[number];
+
+/** Los que admite una columna, el primero el de por defecto. */
+export function calculosDe(campo: BasesField): readonly Calculo[] {
+  if (campo.kind === 'rating') return ['avg', 'min', 'max', 'filled', 'none'];
+  return efectivo(campo).kind === 'number' ? CALCULOS : ['filled', 'none'];
+}
+
 /** Una cifra como la escribe la columna: en su moneda si la tiene, si no con su idioma. */
-function cifra(campo: BasesField, n: number, idioma: string | undefined): string {
+export function cifra(campo: BasesField, n: number, idioma?: string): string {
   if (campo.kind === 'currency') return textoVisible(campo, n, idioma);
   return new Intl.NumberFormat(idioma, { maximumFractionDigits: 2 }).format(n);
 }
+
+const CLAVE_DE_CIFRA = {
+  sum: 'summary.sum',
+  avg: 'summary.average',
+  min: 'summary.min',
+  max: 'summary.max',
+} as const;
 
 /** El pie de una columna, o null si no hay nada que decir de ella. */
 export function pieDeColumna(
@@ -38,8 +59,18 @@ export function pieDeColumna(
   r: BasesFieldSummary | undefined,
   t: T,
   idioma?: string,
+  calculo?: Calculo,
 ): PieDeColumna | null {
-  if (!r || r.filled === 0) return null;
+  if (!r || r.filled === 0 || calculo === 'none') return null;
+  if (calculo && calculosDe(campo).includes(calculo)) {
+    if (calculo !== 'filled') {
+      const n = r[calculo];
+      return n === undefined
+        ? null
+        : { texto: t(CLAVE_DE_CIFRA[calculo], { value: cifra(campo, n, idioma) }) };
+    }
+    if (efectivo(campo).kind !== 'checkbox') return { texto: t('summary.filled', { n: r.filled }) };
+  }
   if (campo.kind === 'rating' && r.avg !== undefined) {
     // Sumar estrellas no dice nada: de una valoración se quiere la media.
     return { texto: t('summary.average', { value: cifra(campo, r.avg, idioma) }) };

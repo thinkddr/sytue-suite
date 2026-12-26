@@ -1,0 +1,32 @@
+error: com.ejemplo:nativo:1.0 trae código nativo (jni/arm64-v8a/libnativo.so): no está previsto.
+jars/
+jars/common-18.11.0.jar 38cd495f2470011dd0f711e02fddc966a16fc495d69c3e043ccf809b288337e1
+jars/core-1.13.1.jar 96116f54c637a6404315a95d8af6ad2ad88799c11ccb460803942a1f840f729a
+jars/genai-prompt-1.0.0-beta5-.jar.jar deb6e8bb72dc1cc259029d8a12fb12f02fa34980cb5b8bd178775267a5542f96
+jars/genai-prompt-1.0.0-beta5-ayuda.jar 5908451521729be5ae2e6bba3bd171f428d986b24ea78d2971ca2b1b62e60a71
+jars/genai-prompt-1.0.0-beta5.jar 55ea6f06733db22dd20ae5fc48637e629bcd515ea106a7135f0339c1ef9db132
+jars/kotlin-stdlib-2.0.0.jar 2bb34660c4a79f35cb197453279250996cb09902f5fd8a5bc8fc03b763eb42b9
+jars/nativo-1.0.jar 1f99dff2f7045bd919dead209bbc8200f5a6dd25baf6cff974d43103e8d5a4ac
+jars/play-services-basement-18.1.0.jar d5bc47836558835443642408f623374f20f9d940d876a27d31a81a0fbdc056eb
+jars/play-services-tasks-18.0.1.jar 2806ab942913d473ed79b0fd16671b40c2f231bba2d1aa7817fd7091edd6d020
+jars/transport-runtime-3.1.9.jar fb7fa2a312589d60748333630e2725cd318ad5d979dc2dd7fef1567faa468d22
+res/
+res/01-genai-prompt/
+res/01-genai-prompt/values/
+res/01-genai-prompt/values/values.xml f90317d99a34f37fa22c844d7046a03187921479ccf7de06792fbc8348aaa4b6
+res/02-common/
+res/02-common/layout/
+res/02-common/layout/caja.xml 0f54987fce0e4a6357ea164354daa89f80ebfd3dcd438ba3f641f4daaa04a003
+res/03-play-services-basement/
+res/03-play-services-basement/values/
+res/03-play-services-basement/values/values.xml eb182e6c14903d43d527668bf967143be813c7e94526339ef5d56a7c3d3358c2
+res/04-core/
+res/04-core/values/
+res/04-core/values/values.xml 553d3247a580347b96d5b93af70c2dac1871343e7ef75de03bcf9d87f16ffee2
+res/04-core/values-es/
+res/04-core/values-es/values.xml ce9ec05c4735461d7abc01137c81f7fa42b080b1f3579e579088e0bddbbc9ff3
+rtxt/
+rtxt/androidx.core.txt 2fcd3520b941f546b828f2c3291bdc1eb9f408ee26e66ef1571fe9b1a38fe17b
+rtxt/com.google.android.datatransport.runtime.txt 66b95557ee4ac189815e35b6a5130f978ce31c007f8e8f43efdc499e76b956af
+rtxt/com.google.mlkit.common.txt adbe429bd0246f377ef34e94035be3fbd5637d9e00bd538a5da5ccd855afd47a
+rtxt/com.google.mlkit.genai.prompt.txt 6d60ba1d9a27c24a4294c96c97047f148f1ed7bcf40d0086149e4238d24042c4

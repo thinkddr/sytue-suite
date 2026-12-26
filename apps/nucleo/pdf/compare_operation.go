@@ -53,13 +53,47 @@ func ParseVisualOptions(fields map[string]string) (OpcionesVisual, error) {
 	return o, nil
 }
 
+// parejasPedidas lee `parejas`: «1-1 2-0 3-2», las filas de `modo=lado`.
+func parejasPedidas(a, b *PDFDoc, s string) (out [][2]int, err error) {
+	for _, f := range strings.Fields(s) {
+		x, y, ok := strings.Cut(f, "-")
+		i, errA := strconv.Atoi(x)
+		j, errB := strconv.Atoi(y)
+		if !ok || errA != nil || errB != nil || !parejaQueExiste(a, b, [2]int{i, j}) || len(out) >= a.NumPaginas()+b.NumPaginas() {
+			return nil, inputError("The page pairs must be like \"1-1 2-0 3-2\".")
+		}
+		out = append(out, [2]int{i, j})
+	}
+	return out, nil
+}
+
 // ApplyCompareOperation compara `a` con `b` y devuelve el JSON de `/pdf/compare`:
-// por texto (`modo` vacío o `texto`), o por píxeles (`modo=visual`): sin `pagina`,
-// el resumen de todo el documento; con `pagina`, esa página con su resaltado.
+// por texto, página a página (`modo` vacío o `texto`) o el documento seguido, con dónde está
+// cada cambio (`modo=lado`), o por píxeles (`modo=visual`): el resumen de todo el documento o, con
+// `pagina`, esa página con su resaltado. En `parejas` se dice qué página va con cuál. Con `firma`,
+// lo que se firmó con ella contra `b`, y `a` no se mira. Se comparan como se ven (ver Vista).
+// Con `modo=lado` y `salida=comentarios` contesta los cambios como comentarios de `b`, para
+// ponérselos con la operación de anotar; sus palabras vienen en `rotulos`.
 func ApplyCompareOperation(ctx context.Context, a, b *PDFDoc, fields map[string]string) ([]byte, error) {
 	if a == nil || b == nil {
 		return nil, inputError("Comparing needs exactly two PDFs.")
 	}
+	signature := strings.TrimSpace(fields["firma"])
+	var err error
+	switch {
+	case signature != "":
+		a, err = b.versionPedida(signature)
+	case a == b: // se leen a la vez
+		a, err = b.releer(b.buf)
+	}
+	if err != nil {
+		return nil, err
+	}
+	asComments := strings.TrimSpace(fields["salida"]) == "comentarios"
+	if asComments && b.Vista() != b {
+		return nil, ErrXFADinamico
+	}
+	a, b = a.Vista(), b.Vista()
 	switch mode := strings.TrimSpace(fields["modo"]); mode {
 	case "", "texto":
 		diffs, err := CompararPDF(a, b)
@@ -69,8 +103,24 @@ func ApplyCompareOperation(ctx context.Context, a, b *PDFDoc, fields map[string]
 		return json.Marshal(map[string]any{"diferencias": diffs, "iguales": len(diffs) == 0})
 	case "visual":
 		return compareVisual(ctx, a, b, fields)
+	case "lado":
+		result, err := CompararLado(a, b)
+		if err != nil {
+			return nil, err
+		}
+		if asComments {
+			var labels OpcionesResumen
+			if err := labels.leerRotulos(fields["rotulos"]); err != nil {
+				return nil, err
+			}
+			return json.Marshal(map[string]any{"anotaciones": result.comentarios(a, b, labels), "hay_mas": result.HayMas})
+		}
+		if signature != "" {
+			result.HojasA = pageSizes(a)
+		}
+		return json.Marshal(result)
 	default:
-		return nil, inputError(`The mode must be "texto" or "visual".`)
+		return nil, inputError(`The mode must be "texto", "lado" or "visual".`)
 	}
 }
 
@@ -78,6 +128,19 @@ func compareVisual(ctx context.Context, a, b *PDFDoc, fields map[string]string) 
 	opts, err := ParseVisualOptions(fields)
 	if err != nil {
 		return nil, err
+	}
+	if opts.Parejas, err = parejasPedidas(a, b, fields["parejas"]); err != nil {
+		return nil, err
+	}
+	if len(opts.Parejas) == 1 {
+		diff, err := CompararVisualPareja(a, b, opts.Parejas[0], opts)
+		if err != nil {
+			return nil, inputError(err.Error())
+		}
+		return json.Marshal(map[string]any{
+			"modo": "visual", "paginas_a": a.NumPaginas(), "paginas_b": b.NumPaginas(),
+			"pagina": diff,
+		})
 	}
 	if s := strings.TrimSpace(fields["pagina"]); s != "" {
 		n, err := ParseOptionalInteger(s, 1, max(a.NumPaginas(), b.NumPaginas()))

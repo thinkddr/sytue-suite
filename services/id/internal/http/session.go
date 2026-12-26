@@ -4,6 +4,7 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -206,13 +207,24 @@ func (s *Server) currentSession(r *http.Request) (domain.Session, bool) {
 	if uerr != nil || !u.Active() {
 		return domain.Session{}, false
 	}
-	if sess.OrgID != "" {
-		org, oerr := s.store.GetOrgByID(r.Context(), sess.OrgID)
-		if oerr != nil || org.Status != domain.StatusActive || !s.orgEntitled(r.Context(), sess.OrgID) {
-			return domain.Session{}, false
-		}
+	if sess.OrgID != "" && (!s.orgAdmite(r.Context(), sess.OrgID, sess.UserID) || !s.orgEntitled(r.Context(), sess.OrgID)) {
+		return domain.Session{}, false
 	}
 	return sess, true
+}
+
+// orgAdmite dice si la persona puede tener una sesión en esa organización: que esté activa
+// y que no la hayan suspendido solo en ella (mig 0137). SuspenderMembresia ya revoca sus
+// sesiones; esto cubre la que se abra después con una continuación de MFA empezada antes o
+// con una invitación antigua. Vuelve a identificarse y entra en otra de las suyas.
+// Fail-CLOSED: si no se puede leer, no.
+func (s *Server) orgAdmite(ctx context.Context, orgID, userID string) bool {
+	org, err := s.store.GetOrgByID(ctx, orgID)
+	if err != nil || org.Status != domain.StatusActive {
+		return false
+	}
+	fuera, err := s.store.SuspendidaEnTenant(ctx, org.Slug, userID)
+	return err == nil && !fuera
 }
 
 // createSession crea una sesión SSO y emite su cookie. La identificación es la de
@@ -308,8 +320,7 @@ func (s *Server) createSessionDesde(w http.ResponseWriter, r *http.Request, user
 	// filtrarlas ahí sería un autobloqueo. Fail-CLOSED: si la org no se puede leer, no
 	// se crea la sesión.
 	if orgID != "" {
-		org, oerr := s.store.GetOrgByID(r.Context(), orgID)
-		if oerr != nil || org.Status != domain.StatusActive {
+		if !s.orgAdmite(r.Context(), orgID, userID) {
 			return domain.ErrAccessDenied
 		}
 		// Un miembro sin suscripción pagada puede autenticarse solo en modo de

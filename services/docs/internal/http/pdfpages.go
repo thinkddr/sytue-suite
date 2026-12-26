@@ -34,10 +34,16 @@ const maxFicherosPorPeticion = domain.MaxInputFiles
 // pdfPages atiende POST /api/v1/pdf/pages.
 //
 // multipart/form-data:
-//   - `file`      uno o varios PDF (varios solo tienen sentido con op=combinar)
-//   - `op`        combinar | extraer | borrar | rotar
+//   - `file`      un PDF, o varios al combinar, insertar, reemplazar e intercalar
+//   - `op`        combinar | insertar | reemplazar | indice | extraer | borrar |
+//     rotar | intercalar | partir | varias | poster | imprimir, o una
+//     capa (domain.IsLayerOperation)
 //   - `paginas`   lista 1-based separada por comas: «1,3,5» o rangos «2-7»
-//   - `grados`    para op=rotar: 90, 180, 270 o -90 (se suman a la rotación actual)
+//   - `grados`    para op=rotar: 90, 180, 270 o -90 (se suman a la rotación actual); con
+//     op=extraer, uno por página separados por comas
+//   - los de insertar, reemplazar e indice, en domain.PageInsertionFields; los de intercalar, partir,
+//     varias, poster e imprimir, en domain.PageLayoutFields, y los de las capas, en domain.LayerFields
+//   - `fichero`   la imagen o el PDF de una marca de agua o un fondo (domain.LayerFile)
 //
 // Las páginas se numeran DESDE 1 en la API porque es lo que el usuario ve en su
 // visor; dentro se trabaja 0-based. Mezclar los dos criterios es la forma más
@@ -80,8 +86,12 @@ func (h *Handler) pdfPages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(docs) == 1 {
+	if len(docs) == 1 || domain.IsPageInsertion(op) || domain.IsPageLayout(op) {
 		avisarPDFA(w, docs[0], salida)
+	}
+	// Por dónde seguiría la numeración en el siguiente fichero de un expediente.
+	if siguiente := domain.SiguienteBates(op, docs[0], camposDe(r, domain.LayerFields)); siguiente != "" {
+		w.Header().Set("X-Sytue-Siguiente", siguiente)
 	}
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Length", strconv.Itoa(len(salida)))
@@ -109,15 +119,19 @@ func leerPDFsDelFormulario(r *http.Request) ([]*domain.PDFDoc, error) {
 	}
 
 	// La contraseña llega en el mismo formulario y vale para todos los ficheros de
-	// la petición: combinar dos PDF protegidos con claves distintas es un caso que
-	// no existe fuera de un laboratorio.
-	clave := r.FormValue("clave")
+	// la petición. Si llegan varias, van en su orden: comparar dos versiones, cada
+	// una con la suya.
+	claves := r.MultipartForm.Value["clave"]
 	// Quien ya ha confirmado que acepta invalidar las firmas lo dice aquí; sin
 	// esto, un cambio que no se puede anexar a un PDF firmado se rechaza con 409
 	// (errorDeDominio) en vez de reescribirlo en silencio.
 	invalidar := r.FormValue("invalidar_firmas") == "1" || r.FormValue("invalidar_firmas") == "true"
 	docs := make([]*domain.PDFDoc, 0, len(cabeceras))
-	for _, ch := range cabeceras {
+	for i, ch := range cabeceras {
+		var clave string
+		if len(claves) > 0 {
+			clave = claves[min(i, len(claves)-1)]
+		}
 		d, err := abrirPDFDeParte(ch, clave)
 		if err != nil {
 			return nil, err
@@ -175,26 +189,47 @@ func traducirErrorPDF(err error, nombre string) error {
 // aplicarOperacionDePagina ejecuta la operación pedida sobre los documentos.
 func aplicarOperacionDePagina(op string, docs []*domain.PDFDoc, r *http.Request) ([]byte, error) {
 	paginas, grados := r.FormValue("paginas"), r.FormValue("grados")
-	switch op {
-	case "combinar", "extraer", "borrar", "rotar":
-		result, err := domain.ApplyPageOperation(op, paginas, grados, docs...)
-		if err != nil {
-			return nil, errorDeDominio(err)
-		}
-		return result, nil
-
-	case "marca-agua", "fondo", "numerar", "bates", "encabezado", "pie":
+	if domain.IsLayerOperation(op) {
 		if len(docs) != 1 {
 			return nil, httpx.ErrBadRequest.WithMessage(
 				fmt.Sprintf("“%s” works on a single file.", op),
 			)
 		}
 		return aplicarCapa(op, docs[0], r)
+	}
+	switch op {
+	case domain.PageCombination:
+		result, err := domain.ApplyPageCombination(r.FormValue("marcadores"), docs...)
+		if err != nil {
+			return nil, errorDeDominio(err)
+		}
+		return result, nil
+
+	case "extraer", "borrar", "rotar", domain.PageReversal:
+		result, err := domain.ApplyPageOperation(op, paginas, grados, docs...)
+		if err != nil {
+			return nil, errorDeDominio(err)
+		}
+		return result, nil
+
+	case domain.PageInsertion, domain.PageReplacement, domain.PageOfContents:
+		result, err := domain.ApplyPageInsertion(op, camposDe(r, domain.PageInsertionFields), docs...)
+		if err != nil {
+			return nil, errorDeDominio(err)
+		}
+		return result, nil
+
+	case domain.PageInterleave, domain.PageSplit, domain.PageSheets, domain.PagePoster, domain.PagePrint:
+		result, err := domain.ApplyPageLayout(op, camposDe(r, domain.PageLayoutFields), docs...)
+		if err != nil {
+			return nil, errorDeDominio(err)
+		}
+		return result, nil
 
 	case "":
 		return nil, httpx.ErrBadRequest.WithMessage(
-			"The op is missing: combinar, extraer, borrar, rotar, marca-agua, " +
-				"numerar, bates, encabezado or pie.",
+			"The op is missing: combinar, insertar, reemplazar, indice, extraer, borrar, rotar, invertir, intercalar, " +
+				"partir, varias, poster, imprimir, marca-agua, fondo, numerar, bates, encabezado, pie or quitar-capas.",
 		)
 	default:
 		return nil, httpx.ErrBadRequest.WithMessage(
@@ -223,21 +258,35 @@ func parsearGrados(value string) (int, error) {
 	return degrees, nil
 }
 
-// aplicarCapa ejecuta las operaciones que SUPERPONEN texto: marca de agua,
-// numeración —corriente o Bates— y encabezado o pie.
+// aplicarCapa ejecuta las operaciones que SUPERPONEN un texto o un fichero —marca de agua,
+// fondo, numeración, corriente o Bates, y encabezado o pie— y la que quita lo superpuesto.
 //
 // La composición es del motor (`domain.ApplyLayerOperation`), la misma que usan el
 // estudio de la bóveda en el navegador y las apps nativas con el Drive privado
 // (ADR 0086): aquí solo se leen los campos del formulario.
 func aplicarCapa(op string, doc *domain.PDFDoc, r *http.Request) ([]byte, error) {
-	out, err := domain.ApplyLayerOperation(op, doc, map[string]string{
-		"texto": r.FormValue("texto"), "posicion": r.FormValue("posicion"),
-		"desde": r.FormValue("desde"), "digitos": r.FormValue("digitos"),
-	})
+	var fichero []byte
+	if r.MultipartForm != nil && len(r.MultipartForm.File[domain.LayerFile]) > 0 {
+		var err error
+		if fichero, err = bytesDeParte(r.MultipartForm.File[domain.LayerFile][0]); err != nil {
+			return nil, err
+		}
+		defer clear(fichero)
+	}
+	out, err := domain.ApplyLayerOperation(op, doc, camposDe(r, domain.LayerFields), fichero)
 	if err != nil {
 		return nil, errorDeDominio(err)
 	}
 	return out, nil
+}
+
+// camposDe lee del formulario los campos que la operación conoce, y ninguno más.
+func camposDe(r *http.Request, nombres []string) map[string]string {
+	campos := make(map[string]string, len(nombres))
+	for _, n := range nombres {
+		campos[n] = r.FormValue(n)
+	}
+	return campos
 }
 
 // posicionDe traduce el nombre de posición que llega del cliente

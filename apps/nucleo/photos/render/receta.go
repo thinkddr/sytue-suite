@@ -6,6 +6,10 @@ import (
 	"image/draw"
 	"math"
 
+	"golang.org/x/image/math/f64"
+
+	xdraw "golang.org/x/image/draw"
+
 	domain "git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
@@ -39,6 +43,8 @@ func AplicarReceta(src image.Image, r domain.Receta) image.Image {
 			img = girar(img, int(math.Round(p.Params["grados"])))
 		case domain.PasoEspejo:
 			img = espejar(img, p.Eje != "v")
+		case domain.PasoEnderezar:
+			img = Enderezar(img, p.Params["grados"])
 		default:
 			color = append(color, p)
 		}
@@ -60,6 +66,39 @@ func recortar(src image.Image, x, y, ancho, alto float64) image.Image {
 	sh := max(1, int(math.Round(alto*h)))
 	dst := image.NewNRGBA(image.Rect(0, 0, sw, sh))
 	draw.Draw(dst, dst.Bounds(), src, image.Pt(b.Min.X+sx, b.Min.Y+sy), draw.Src)
+	return dst
+}
+
+// CajaEnderezada es lo que queda de una foto de w×h al girarla `grados`: el mayor
+// rectángulo de su misma proporción que cabe dentro sin enseñar las esquinas vacías. La
+// misma cuenta que `cajaEnderezada` de `editor/motor.ts`, con los mismos casos
+// (`apps/fyne/apps/photos/testdata/enderezar.json`).
+func CajaEnderezada(w, h int, grados float64) (int, int) {
+	if grados == 0 || w <= 0 || h <= 0 {
+		return w, h
+	}
+	rad := math.Abs(grados) * math.Pi / 180
+	fw, fh := float64(w), float64(h)
+	k := math.Cos(rad) + math.Sin(rad)*max(fw/fh, fh/fw)
+	// Hacia abajo: redondear hacia arriba dejaría una esquina vacía.
+	return max(1, int(math.Floor(fw/k+1e-6))), max(1, int(math.Floor(fh/k+1e-6)))
+}
+
+// Enderezar gira la foto unos grados (en sentido horario, los positivos) y la recorta a
+// [CajaEnderezada], sin ampliar nada. A 0 devuelve la misma imagen.
+func Enderezar(src image.Image, grados float64) image.Image {
+	if grados == 0 {
+		return src
+	}
+	b := src.Bounds()
+	ow, oh := CajaEnderezada(b.Dx(), b.Dy(), grados)
+	sen, cos := math.Sincos(grados * math.Pi / 180)
+	cx, cy := float64(b.Min.X)+float64(b.Dx())/2, float64(b.Min.Y)+float64(b.Dy())/2
+	dst := image.NewRGBA(image.Rect(0, 0, ow, oh))
+	xdraw.ApproxBiLinear.Transform(dst, f64.Aff3{
+		cos, -sen, float64(ow)/2 - cos*cx + sen*cy,
+		sen, cos, float64(oh)/2 - sen*cx - cos*cy,
+	}, src, b, xdraw.Src, nil)
 	return dst
 }
 
@@ -95,11 +134,11 @@ func ajustarColor(r, g, b float64, p domain.Paso) (float64, float64, float64) {
 		return l + (r-l)*k, l + (g-l)*k, l + (b-l)*k
 	case domain.PasoTemperatura:
 		return r * (1 + 0.15*v), g, b * (1 - 0.15*v)
-	// LOS GEOMÉTRICOS NO SON DE COLOR y por eso no están: recorte, giro y espejo
+	// LOS GEOMÉTRICOS NO SON DE COLOR y por eso no están: recorte, giro, espejo y enderezar
 	// mueven píxeles de sitio y se aplican antes, sobre el lienzo entero. Es un
 	// `default` y no un hueco: sin él, añadir un paso nuevo de color se olvida
 	// aquí en silencio y la foto sale sin ese ajuste.
-	case domain.PasoRecorte, domain.PasoGiro, domain.PasoEspejo:
+	case domain.PasoRecorte, domain.PasoGiro, domain.PasoEspejo, domain.PasoEnderezar:
 		return r, g, b
 	}
 	return r, g, b

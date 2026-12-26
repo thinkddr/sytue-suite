@@ -409,4 +409,36 @@ export const nucleo = {
   'seo.site_noindex': 'Hela webbplatsen är dold för sökmotorer (noindex).',
   'seo.share_image_missing':
     'Webbplatsen har ingen delningsbild: länkar i meddelanden och sociala nätverk visas utan bild.',
+  'releases.title': 'Publiceringar',
+  'releases.intro':
+    'Allt som publicerats hittills. Att gå tillbaka ändrar webbplatsen, inte utkastet.',
+  'releases.load_error': 'Publiceringarna kunde inte läsas in',
+  'releases.empty': 'Inget har publicerats än.',
+  'releases.number': 'Publicering {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Gå tillbaka hit',
+  'releases.restore_named': 'Gå tillbaka till publicering {numero}',
+  'releases.confirm_title': 'Gå tillbaka till publicering {numero}?',
+  'releases.confirm': '{direccion} visar webbplatsen som den publicerades {fecha}.',
+  'releases.confirm_extra':
+    'Det omfattar dåtidens juridiska texter och produkter. Utkastet i redigeraren ändras inte.',
+  'releases.done': 'Publicering {numero} är online.',
+  'releases.error': 'Det gick inte att gå tillbaka till den publiceringen. Försök igen.',
+  'settings.unpublish': 'Ta ner webbplatsen',
+  'settings.unpublish_desc': 'Webbplatsen syns inte längre. Inget raderas.',
+  'settings.unpublish_confirm':
+    '{direccion} slutar visa webbplatsen: besökare ser att den inte finns. Förhandsvisningar slutar också fungera. Utkastet, ordrarna och svaren finns kvar, och du kan publicera den igen när som helst.',
+  'settings.unpublished': 'Webbplatsen syns inte längre. Du kan publicera den igen när som helst.',
+  'settings.unpublish_error': 'Webbplatsen kunde inte tas ner. Försök igen.',
+  'settings.unpublish_pending':
+    'Webbplatsen kan fortfarande vara synlig. Försök igen för att slutföra.',
+  'analytics.period': 'Period',
+  'analytics.days': { one: '{count} dag', other: '{count} dagar' },
+  'analytics.top_pages': 'Mest visade sidor',
+  'analytics.sources': 'Varifrån besöken kommer',
+  'analytics.sources_help':
+    'Webbplatser med en länk som någon har följt. Direkta besök visas inte.',
+  'analytics.no_data': 'Inget under den här perioden.',
+  'analytics.other': 'Övriga',
+  'analytics.old_service': 'Tills vidare finns bara summorna för de senaste 30 dagarna.',
 };

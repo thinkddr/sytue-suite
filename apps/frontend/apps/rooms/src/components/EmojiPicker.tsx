@@ -13,6 +13,7 @@
 import { createPortal, type JSX, type TargetedEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  CONSULTA_DEDO,
   cx,
   Icon,
   Button,
@@ -34,9 +35,16 @@ import { uploadAttachment, createCustomEmoji } from '../client/chatApi.js';
 import { hayPunteroFino, useCierreDePopover } from '../lib/popover.js';
 import type { T } from '../i18n/index.js';
 import { contiene } from '@sytue/i18n';
+import { anotarEmoji, CLAVE_RECIENTES, SIN_RECIENTES } from '../lib/emojiRecientes.js';
+import { useLocal } from '../lib/local.js';
 
-const COLS = 8;
-const POP_W = 300;
+/** Con el dedo son siete y pegadas: con ocho, ninguna llegaba a 44 de ancho en un teléfono. */
+const REJILLA = 'grid grid-cols-8 gap-0.5 pointer-coarse:grid-cols-7 pointer-coarse:gap-x-0';
+const conDedo = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia(CONSULTA_DEDO).matches;
+const columnas = (): number => (conDedo() ? 7 : 8);
+/** El panel anclado; con el dedo, siete columnas de 44 y su `p-2` con borde. */
+const anchoPanel = (): number => (conDedo() ? 326 : 300);
 const POP_H = 332;
 
 /** Nombre de emoji personalizado (igual invariante que el backend: minúsculas,
@@ -49,7 +57,7 @@ const MAX_EMOJI_BYTES = 512 * 1024;
 const MAX_EMOJI_KB = Math.round(MAX_EMOJI_BYTES / 1024);
 
 const DEFAULT_TRIGGER =
-  'flex h-8 w-8 items-center justify-center rounded-control text-text-muted transition-colors duration-150 hover:bg-bg-subtle hover:text-text sytue-focus-ring';
+  'flex h-8 w-8 items-center justify-center rounded-control text-text-muted transition-colors duration-150 hover:bg-bg-subtle hover:text-text pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] sytue-focus-ring';
 
 export function EmojiPickerButton({
   onPick,
@@ -107,6 +115,7 @@ export function EmojiPickerButton({
   const buttonLabel = label ?? t('emoji.label');
 
   const results = searchEmoji(query);
+  const [recientes] = useLocal(CLAVE_RECIENTES, SIN_RECIENTES);
   // Emoji personalizados del tenant (Ola 14) que casan con la query (subcadena).
   const q = query.trim().toLowerCase();
   const customMatches = customEmojiList().filter((e) => (q ? contiene(e.name, q) : true));
@@ -183,7 +192,7 @@ export function EmojiPickerButton({
       r.bottom + 4 + alto <= v.bottom
         ? Math.max(v.top, r.bottom + 4)
         : Math.max(v.top, Math.min(r.top - alto - 4, v.bottom - alto));
-    const left = Math.max(v.left, Math.min(r.left, v.right - Math.min(POP_W, v.width)));
+    const left = Math.max(v.left, Math.min(r.left, v.right - Math.min(anchoPanel(), v.width)));
     setPos({ top, left });
     setQuery('');
     setActive(0);
@@ -220,7 +229,12 @@ export function EmojiPickerButton({
   function pick(i: number): void {
     const e = results[i];
     if (!e) return;
-    onPick(e.glyph);
+    elegir(e.glyph);
+  }
+  /** Lo entrega, lo apunta entre los usados y cierra. */
+  function elegir(glyph: string): void {
+    anotarEmoji(glyph);
+    onPick(glyph);
     close();
   }
 
@@ -245,11 +259,11 @@ export function EmojiPickerButton({
         break;
       case 'ArrowDown':
         e.preventDefault();
-        setActive((a) => Math.min(n - 1, a + COLS));
+        setActive((a) => Math.min(n - 1, a + columnas()));
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setActive((a) => Math.max(0, a - COLS));
+        setActive((a) => Math.max(0, a - columnas()));
         break;
       case 'Home':
         e.preventDefault();
@@ -283,8 +297,27 @@ export function EmojiPickerButton({
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        class="border-border bg-bg text-text placeholder:text-text-subtle sytue-focus-ring mb-2 w-full rounded-md border px-2.5 py-1.5 text-sm outline-none"
+        class="border-border bg-bg text-text placeholder:text-text-subtle sytue-focus-ring mb-2 w-full rounded-md border px-2.5 py-1.5 text-sm outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
       />
+      {/* Los usados hace poco, solo sin buscar: buscando, lo que se quiere es el resultado. */}
+      {query === '' && recientes.length > 0 ? (
+        <div class="border-border mb-2 border-b pb-2">
+          <p class="sytue-meta mb-1 px-1 font-medium">{t('emoji.recent')}</p>
+          <div role="group" aria-label={t('emoji.recent')} class={REJILLA}>
+            {recientes.slice(0, columnas()).map((glyph) => (
+              <button
+                key={glyph}
+                type="button"
+                aria-label={glyph}
+                onClick={() => elegir(glyph)}
+                class="hover:bg-bg-subtle sytue-focus-ring flex h-8 w-full min-w-0 items-center justify-center rounded text-lg transition-colors duration-150 pointer-coarse:h-11"
+              >
+                {glyph}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {results.length === 0 ? (
         <EmptyState compact icon="search" title={t('search.noResults')} />
       ) : (
@@ -293,7 +326,7 @@ export function EmojiPickerButton({
           id="emoji-listbox"
           role="listbox"
           aria-label={t('emoji.label')}
-          class="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto max-md:max-h-none"
+          class={cx(REJILLA, 'max-h-56 overflow-y-auto max-md:max-h-none')}
         >
           {results.map((e, i) => (
             <button
@@ -345,7 +378,7 @@ export function EmojiPickerButton({
           <div
             role="listbox"
             aria-label={t('emoji.customList')}
-            class="grid max-h-24 grid-cols-8 gap-0.5 overflow-y-auto"
+            class={cx(REJILLA, 'max-h-24 overflow-y-auto')}
           >
             {customMatches.map((e) => (
               <button
@@ -370,7 +403,7 @@ export function EmojiPickerButton({
                   onPick(`:${e.name}:`);
                   close();
                 }}
-                class="hover:bg-bg-subtle sytue-focus-ring flex h-8 w-full min-w-0 items-center justify-center rounded transition-colors duration-150"
+                class="hover:bg-bg-subtle sytue-focus-ring flex h-8 w-full min-w-0 items-center justify-center rounded transition-colors duration-150 pointer-coarse:h-11"
               >
                 <img
                   src={customEmojiSrc(e.fileId)}
@@ -400,7 +433,7 @@ export function EmojiPickerButton({
                 setEmojiName(e.currentTarget.value);
                 if (uploadErr) setUploadErr(null);
               }}
-              class="border-border bg-bg text-text placeholder:text-text-subtle sytue-focus-ring w-full rounded-md border px-2 py-1 text-sm outline-none"
+              class="border-border bg-bg text-text placeholder:text-text-subtle sytue-focus-ring w-full rounded-md border px-2 py-1 text-sm outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
             <input
               type="file"
@@ -441,7 +474,7 @@ export function EmojiPickerButton({
           <button
             type="button"
             onClick={() => setShowUpload(true)}
-            class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control flex w-full items-center gap-1.5 px-1 py-1 text-xs font-medium transition-colors duration-150"
+            class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control flex w-full items-center gap-1.5 px-1 py-1 text-xs font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <span aria-hidden="true" class="text-sm leading-none font-semibold">
               +
@@ -483,7 +516,7 @@ export function EmojiPickerButton({
                 position: 'fixed',
                 top: `${pos.top}px`,
                 left: `${pos.left}px`,
-                width: `${POP_W}px`,
+                width: `${anchoPanel()}px`,
                 zIndex: 'var(--z-dropdown)',
               }}
               class="sytue-pop-in sytue-popover-surface border-border flex flex-col rounded-lg border p-2 shadow-[var(--shadow-md)]"

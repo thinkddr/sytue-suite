@@ -4,7 +4,10 @@
 package photos
 
 import (
+	"path/filepath"
 	"testing"
+
+	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -16,6 +19,10 @@ import (
 // (63c44a1, arreglado en 2b0ac0d): esto vigila los 26 idiomas y el aviso que se ve, para
 // que revertir o colar uno de esos commits suelto se ponga en rojo. VISTO EN ROJO con
 // `descargarSeleccion` pidiendo `gallery.downloading`.
+//
+// Desde el 2026-12-24 ese aviso es solo el de MIENTRAS baja: al acabar se quita y se dice
+// cuántas y en qué carpeta (`gallery.savedTo`). Antes se quedaba puesto y nadie decía si
+// había terminado ni dónde.
 func TestElAvisoDeDescargaNoRemiteAlNavegador(t *testing.T) {
 	for _, l := range i18n.Locales {
 		tr, err := Traductor(l)
@@ -40,5 +47,17 @@ func TestElAvisoDeDescargaNoRemiteAlNavegador(t *testing.T) {
 	a.descargarSeleccion()
 	if quiero := a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": 2}); a.g.aviso != quiero {
 		t.Errorf("al descargar el aviso dice %q y quiero %q", a.g.aviso, quiero)
+	}
+
+	a.salirDeSeleccion()
+	a.lanzar = func(f func()) { f() }
+	a.Guardar = func(nombre string, _ []byte) (string, error) {
+		return filepath.Join(string(filepath.Separator)+"casa", "Descargas", nombre), nil
+	}
+	a.descargarFotos(a.g.fotos[:2], false)
+	fyne.DoAndWait(func() {})
+	quiero := a.v.T.T("gallery.savedTo", i18n.Vars{"count": 2, "path": filepath.Join(string(filepath.Separator)+"casa", "Descargas")})
+	if a.g.aviso != "" || ultimoAviso(a).Titulo != quiero {
+		t.Errorf("al acabar queda %q y dice %q; quiero %q", a.g.aviso, ultimoAviso(a).Titulo, quiero)
 	}
 }

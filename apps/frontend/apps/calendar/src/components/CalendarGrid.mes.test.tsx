@@ -16,11 +16,14 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { CalendarGrid, type GridEvent } from './CalendarGrid.js';
+import { ajustarFechas } from './dates.js';
+import { AJUSTES_POR_DEFECTO } from '../lib/preferencias.js';
 
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register();
 afterEach(() => {
   render(null, document.body);
+  ajustarFechas(AJUSTES_POR_DEFECTO);
 });
 afterAll(async () => {
   if (registrado) await GlobalRegistrator.unregister();
@@ -75,6 +78,25 @@ function mas(): HTMLButtonElement {
 }
 
 describe('celda del mes', () => {
+  // VISTO EN ROJO con `c >= 5`: con la semana en domingo sombreaba el viernes.
+  test('el fin de semana se sombrea donde cae, empiece la semana el día que empiece', async () => {
+    for (const [primerDia, columnas] of [
+      [1, [5, 6]],
+      [0, [0, 6]],
+      [6, [0, 1]],
+    ] as const) {
+      ajustarFechas({ ...AJUSTES_POR_DEFECTO, primerDia });
+      await montar();
+      const sombreadas = new Set(
+        [...document.querySelectorAll('.sytue-cal-weekend-col')].map((c) =>
+          [...(c.parentElement?.children ?? [])].indexOf(c),
+        ),
+      );
+      expect([...sombreadas].sort((a, b) => a - b)).toEqual([...columnas]);
+      render(null, document.body);
+    }
+  });
+
   test('ningún interactivo dentro de otro', async () => {
     await montar();
     const todos = [...document.querySelectorAll<HTMLElement>(INTERACTIVO)];

@@ -23,7 +23,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	temafyne "fyne.io/fyne/v2/theme"
-	"github.com/zalando/go-keyring"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
@@ -35,7 +34,7 @@ import (
 )
 
 // aparte deja la carpeta compartida y el llavero en un sitio de mentira, para no tocar
-// los del usuario que ejecuta las pruebas. `keyring.MockInit` es un mapa en memoria del
+// los del usuario que ejecuta las pruebas. `llavero` es un mapa en memoria del
 // proceso: dos Suites en esta prueba comparten UN llavero, que es justo lo que en la
 // máquina de alguien comparten las trece apps.
 func aparte(t *testing.T) {
@@ -44,7 +43,7 @@ func aparte(t *testing.T) {
 	t.Setenv("HOME", casa)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(casa, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(casa, ".cache")) // cerrar sesión vacía la caché
-	keyring.MockInit()
+	llavero.empezar(nil)
 	tema.Elegir("")
 	// Lo que pinta un test no depende de si quien lo corre tiene «Aumentar contraste».
 	t.Cleanup(sistema.FijarMasContraste(false))

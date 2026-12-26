@@ -16,7 +16,7 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Spinner, useMobileBack } from '@sytue/ui';
+import { Icon, Spinner, useMobileBack } from '@sytue/ui';
 import { api, consulta } from '../lib/api.js';
 import type { Pagina, Registro } from './tipos.js';
 import { nombreDe } from './formato.js';
@@ -116,7 +116,7 @@ export function SelectorRelacion({
         onClick={() => setAbierto((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={abierto}
-        class="sytue-focus-ring border-border bg-bg text-text flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm"
+        class="sytue-focus-ring border-border bg-bg text-text flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
       >
         <span class={rotulo ? 'truncate' : 'text-text-subtle truncate'}>
           {rotulo || t('relation.choose')}
@@ -139,9 +139,12 @@ export function SelectorRelacion({
                 onCambio('', '');
               }
             }}
-            class="sytue-focus-ring text-text-subtle hover:text-text shrink-0 rounded px-1"
+            // El icono de cerrar de 16, el de quitar y descartar en la suite: el «×» de
+            // letra eran 6 px de aspa, que el suavizado dejaba en 2,5:1 sobre el campo
+            // oscuro. Fyne, igual (`LadoQuitar`). Con el dedo, la diana llega a los 44 del campo.
+            class="sytue-focus-ring text-text-subtle hover:text-text inline-flex shrink-0 items-center rounded px-1 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-[11px] pointer-coarse:after:-inset-y-[14px] pointer-coarse:after:content-['']"
           >
-            ×
+            <Icon name="close" size={16} />
           </span>
         ) : null}
       </button>
@@ -175,7 +178,7 @@ export function SelectorRelacion({
                 setAbierto(false);
               }
             }}
-            class="border-border text-text w-full border-b bg-transparent px-3 py-2 text-sm outline-none"
+            class="border-border text-text w-full border-b bg-transparent px-3 py-2 text-sm outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
           />
           <ul role="listbox" class="max-h-56 overflow-auto py-1">
             {cargando && opciones.length === 0 ? (
@@ -193,8 +196,8 @@ export function SelectorRelacion({
                     onMouseEnter={() => setCursor(i)}
                     class={
                       i === cursor
-                        ? 'bg-selected text-text w-full truncate px-3 py-2 text-left text-sm'
-                        : 'text-text-muted w-full truncate px-3 py-2 text-left text-sm'
+                        ? 'bg-selected text-text w-full truncate px-3 py-2 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]'
+                        : 'text-text-muted w-full truncate px-3 py-2 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]'
                     }
                   >
                     {nombreDe(r)}

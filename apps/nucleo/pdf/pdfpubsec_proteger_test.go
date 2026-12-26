@@ -237,3 +237,36 @@ func TestDeviceSessionProtegeConCertificado(t *testing.T) {
 		t.Fatalf("lo protegido en el dispositivo no lo abre su destinataria: %v", err)
 	}
 }
+
+// Un sobre dirigido a nuestro certificado que no se abre —aquí, con un cifrado de
+// contenido que no se conoce— es cosa del documento: se dice «cifrado que no se
+// admite», no que el certificado no sirva para firmar, que es lo que contaba la
+// pantalla cuando el fallo llegaba envuelto en ErrCertificadoNoUsable.
+//
+// VISTO EN ROJO: con el fallo envuelto otra vez en ErrCertificadoNoUsable, el
+// código sale pdf_recipient_unusable.
+func TestUnSobreQueNoSeAbreEsDelDocumento(t *testing.T) {
+	luis := destinatarioDe(t, "testdata/pubsec/PDFBOX-5249.p12", "")
+	protegido, err := ProtegerConCertificadoPDF(contratoDePrueba(t), OpcionesCertificado{
+		Destinatarios: []*x509.Certificate{luis.cert},
+		Permitir:      PermisosTodos(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// El sobre va en hexadecimal; el OID de AES-256-CBC (2.16.840.1.101.3.4.1.42)
+	// pasa a ser el de AES-256-OFB (…1.43), que no se admite.
+	aes256 := []byte("060960864801650304012A")
+	if n := bytes.Count(protegido, aes256); n != 1 {
+		t.Fatalf("el OID del cifrado aparece %d veces", n)
+	}
+	raro := bytes.Replace(protegido, aes256, []byte("060960864801650304012B"), 1)
+
+	_, err = FichaDeCertificadoPDF(raro, CertificadoApertura{PKCS12: luis.p12, ClaveDelPKCS12: luis.clave})
+	if !errors.Is(err, ErrPDFCifrado) || errors.Is(err, ErrCertificadoNoUsable) {
+		t.Fatalf("un sobre con un cifrado desconocido: %v", err)
+	}
+	if got := DescribeUnlockError(err, "x.pdf").Code; got != "pdf_encryption_unsupported" {
+		t.Errorf("%v → %q", err, got)
+	}
+}

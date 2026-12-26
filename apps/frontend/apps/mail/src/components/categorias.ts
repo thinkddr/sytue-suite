@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Clasificador determinista de categorías de la bandeja de entrada
- * (Principal, Social, Promociones, Boletines) al estilo de Proton Mail.
+ * (Principal, Social, Promociones, Boletines) al estilo modernized.
  *
  * Misma lógica y mismos vectores compartidos que `apps/fyne/apps/mail/categorias.go`
  * (`apps/fyne/apps/mail/testdata/categorias-bandeja.json`). Conservador por diseño:

@@ -73,6 +73,57 @@ func valorDeDefecto(c api.BasesField, b borradorDefecto) (valor any, ok bool) {
 	return valorEscrito(c, b.texto)
 }
 
+// controlDeValor es el control con el que se escribe un valor de ese campo: el defecto de
+// aquí y el que se pone a las filas marcadas (lotes.go). `entrada` es la de los tipos que se
+// teclean, la misma entre un repintado y otro, y da nombre al control; `conHoy`, si una
+// fecha puede ser la del alta.
+func (p *Pantalla) controlDeValor(campo api.BasesField, b *borradorDefecto, entrada *ui.Entrada, conHoy bool, ajustar func()) fyne.CanvasObject {
+	switch campo.Kind {
+	case api.BasesKindCheckbox:
+		c := ui.NuevaCasilla(p.t("view.checked"), func(si bool) { b.marcado = si; ajustar() })
+		c.Marcada = b.marcado
+		return c
+	case api.BasesKindMultiselect:
+		hijos := make([]fyne.CanvasObject, 0, len(campo.Choices))
+		for _, o := range campo.Choices {
+			c := ui.NuevaCasilla(o, func(si bool) {
+				b.varios = slices.DeleteFunc(b.varios, func(x string) bool { return x == o })
+				if si {
+					b.varios = append(b.varios, o)
+				}
+				ajustar()
+			})
+			c.Marcada = slices.Contains(b.varios, o)
+			hijos = append(hijos, c)
+		}
+		return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, hijos...)
+	case api.BasesKindSelect:
+		opciones := append([]string{p.t("view.none")}, campo.Choices...)
+		s := ui.NuevoSelector(opciones, func(i int) {
+			b.texto = ""
+			if i > 0 {
+				b.texto = opciones[i]
+			}
+			ajustar()
+		})
+		s.Rotulo, s.Elegida = entrada.Rotulo, max(slices.Index(campo.Choices, b.texto)+1, 0)
+		return s
+	case api.BasesKindDate:
+		if !conHoy {
+			return entrada
+		}
+		hoy := ui.NuevaCasilla(p.t("field.defaultToday"), func(si bool) {
+			b.hoy = si
+			entrada.Inerte(si)
+			ajustar()
+		})
+		hoy.Marcada = b.hoy
+		entrada.Inerte(b.hoy)
+		return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hoy, entrada)
+	}
+	return entrada
+}
+
 // dialogoDefectoCampo fija el valor por defecto de un campo (solo el propietario). No
 // toca los registros que ya hay, y la ayuda lo dice: es lo primero que alguien pregunta
 // al ver que la columna sigue vacía.
@@ -90,51 +141,8 @@ func (p *Pantalla) dialogoDefectoCampo(campo api.BasesField) {
 		guardar.Inerte = !vale
 		guardar.Refresh()
 	}
-	control := func() fyne.CanvasObject {
-		switch campo.Kind {
-		case api.BasesKindCheckbox:
-			c := ui.NuevaCasilla(p.t("view.checked"), func(si bool) { b.marcado = si; ajustar() })
-			c.Marcada = b.marcado
-			return c
-		case api.BasesKindMultiselect:
-			hijos := make([]fyne.CanvasObject, 0, len(campo.Choices))
-			for _, o := range campo.Choices {
-				c := ui.NuevaCasilla(o, func(si bool) {
-					b.varios = slices.DeleteFunc(b.varios, func(x string) bool { return x == o })
-					if si {
-						b.varios = append(b.varios, o)
-					}
-					ajustar()
-				})
-				c.Marcada = slices.Contains(b.varios, o)
-				hijos = append(hijos, c)
-			}
-			return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, hijos...)
-		case api.BasesKindSelect:
-			opciones := append([]string{p.t("view.none")}, campo.Choices...)
-			s := ui.NuevoSelector(opciones, func(i int) {
-				b.texto = ""
-				if i > 0 {
-					b.texto = opciones[i]
-				}
-				ajustar()
-			})
-			s.Rotulo, s.Elegida = campo.Name, max(slices.Index(campo.Choices, b.texto)+1, 0)
-			return s
-		case api.BasesKindDate:
-			hoy := ui.NuevaCasilla(p.t("field.defaultToday"), func(si bool) {
-				b.hoy = si
-				entrada.Inerte(si)
-				ajustar()
-			})
-			hoy.Marcada = b.hoy
-			entrada.Inerte(b.hoy)
-			return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hoy, entrada)
-		}
-		return entrada
-	}
 	cuerpo := func() fyne.CanvasObject {
-		hijos := []fyne.CanvasObject{ui.GrupoCampo(campo.Name, false, control(), p.t("field.defaultHelp"), "")}
+		hijos := []fyne.CanvasObject{campoConAyuda(campo.Name, false, p.controlDeValor(campo, &b, entrada, true, ajustar), p.t("field.defaultHelp"), p.anchoDialogo(400))}
 		if fallo != "" {
 			hijos = append(hijos, alerta(fallo, v))
 		}

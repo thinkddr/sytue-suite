@@ -41,13 +41,14 @@ import {
   Input,
   CardHeader,
   CardTitle,
-  ToastProvider,
   useToast,
   CopyField,
   Stat,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import type { Locale } from '@sytue/i18n';
 import type { AnalyticsRow, AnalyticsSite, AnalyticsView } from '../lib/analytics.js';
+import { r } from '../lib/rutas.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { postBff, type BffOk } from '../lib/bff-client.js';
@@ -62,9 +63,9 @@ interface Props {
 
 export default function AnalyticsPanel(props: Props) {
   return (
-    <ToastProvider>
+    <Isla locale={props.locale}>
       <Inner {...props} t={useT(props.locale)} />
-    </ToastProvider>
+    </Isla>
   );
 }
 
@@ -98,6 +99,9 @@ function TopList({ rows, empty }: { rows: AnalyticsRow[]; empty: string }) {
     </ul>
   );
 }
+
+/** Los periodos de `PERIODOS` (lib/analytics.ts): esta isla solo puede importar sus tipos. */
+const PERIODOS = [7, 30, 90];
 
 function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
   const toast = useToast();
@@ -171,6 +175,7 @@ function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
           <EmptyState
             icon="chart"
             title={t('analytics.unavailable.title')}
+            headingLevel={2}
             description={t('analytics.unavailable.desc')}
           />
         </CardBody>
@@ -209,6 +214,17 @@ function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
   const totals = view.totals;
   const bounceRate =
     totals && totals.visits > 0 ? Math.round((totals.bounces / totals.visits) * 100) : 0;
+  const antes = view.previous;
+  const pct = new Intl.NumberFormat(locale, {
+    style: 'percent',
+    signDisplay: 'exceptZero',
+    maximumFractionDigits: 0,
+  });
+  /** «+12 %» frente al periodo anterior; '' si no hay con qué comparar. */
+  const cambio = (clave: 'pageviews' | 'visitors' | 'visits'): string =>
+    antes && antes[clave] > 0
+      ? pct.format(((totals?.[clave] ?? 0) - antes[clave]) / antes[clave])
+      : '';
 
   return (
     <div class="flex flex-col gap-4">
@@ -217,10 +233,28 @@ function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
           <div class="min-w-0">
             <CardTitle as="h2">{t('analytics.on.title')}</CardTitle>
             <p class="text-text-muted mt-0.5 text-sm">
-              {t('analytics.on.desc', { host: site.host, days: view.points.length })}
+              {t('analytics.on.desc', { host: site.host, days: view.days })}
+              {'. '}
+              {antes
+                ? t('analytics.compare', { days: view.days })
+                : t('analytics.compare.none', { days: view.days })}
             </p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            {/* Enlaces y no un selector: cada periodo es una página que se carga entera. */}
+            <nav aria-label={t('invoice.col.period')} class="flex gap-1">
+              {PERIODOS.map((d) => (
+                <Button
+                  key={d}
+                  size="sm"
+                  variant={d === view.days ? 'secondary' : 'ghost'}
+                  href={r(`/projects/${projectSlug}/analytics?days=${d}`)}
+                  {...(d === view.days ? { 'aria-current': 'page' as const } : {})}
+                >
+                  {t('billing.quota.days', { count: d })}
+                </Button>
+              ))}
+            </nav>
             <Badge tone="success">{t('analytics.badge.active')}</Badge>
             <Button variant="ghost" onClick={() => void disable()} disabled={busy}>
               {t('analytics.disable')}
@@ -234,6 +268,7 @@ function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
               class="min-w-28"
               label={t('analytics.kpi.pageviews')}
               value={nf.format(totals?.pageviews ?? 0)}
+              hint={cambio('pageviews')}
             />
             {/* La etiqueta honesta va pegada a la cifra, no en una nota al pie:
                 sin ella el número parece un único de rango y está inflado. */}
@@ -242,13 +277,19 @@ function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
               class="min-w-28"
               label={t('analytics.kpi.visitors')}
               value={nf.format(totals?.visitors ?? 0)}
-              {...(view.visitorsAreDailySum ? { hint: t('analytics.kpi.visitorsHint') } : {})}
+              hint={[
+                cambio('visitors'),
+                view.visitorsAreDailySum ? t('analytics.kpi.visitorsHint') : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             />
             <Stat
               surface="plain"
               class="min-w-28"
               label={t('analytics.kpi.visits')}
               value={nf.format(totals?.visits ?? 0)}
+              hint={cambio('visits')}
             />
             <Stat
               surface="plain"

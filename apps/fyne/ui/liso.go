@@ -37,6 +37,8 @@ type Liso struct {
 	// Minimo es su medida mínima: el `SetMinSize` del rectángulo al que sustituye (un
 	// filete de `h-5 w-px` en una fila). Cero, como el de un `canvas.Rectangle`.
 	Minimo fyne.Size
+	// HastaElPie es el fondo de una pantalla que llega al borde de abajo (FondoHastaElPie).
+	HastaElPie bool
 }
 
 var _ fyne.Widget = (*Liso)(nil)
@@ -45,6 +47,14 @@ var _ fyne.Widget = (*Liso)(nil)
 func NuevoLiso(token string) *Liso {
 	l := &Liso{Token: token}
 	l.ExtendBaseWidget(l)
+	return l
+}
+
+// NuevoFondoAlPie es el relleno de una pantalla entera: en el teléfono sigue por debajo de
+// ella, hasta el borde físico.
+func NuevoFondoAlPie(token string) *Liso {
+	l := NuevoLiso(token)
+	l.HastaElPie = true
 	return l
 }
 
@@ -80,12 +90,19 @@ type lisoRenderer struct {
 func (r *lisoRenderer) MinSize() fyne.Size           { return r.l.Minimo }
 func (r *lisoRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.rect} }
 func (r *lisoRenderer) Destroy()                     {}
-func (r *lisoRenderer) Layout(t fyne.Size)           { r.rect.Resize(t) }
+
+func (r *lisoRenderer) Layout(t fyne.Size) {
+	if r.l.HastaElPie {
+		FondoHastaElPie(r.l, r.rect, t)
+		return
+	}
+	r.rect.Resize(t)
+}
 
 func (r *lisoRenderer) Refresh() {
 	r.rect.FillColor = r.l.Color(varianteEnVigor())
 	r.rect.CornerRadius = r.l.Radio
-	r.rect.Resize(r.l.Size())
+	r.Layout(r.l.Size())
 	r.rect.Refresh()
 }
 

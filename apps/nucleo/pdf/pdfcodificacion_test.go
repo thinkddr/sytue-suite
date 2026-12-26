@@ -44,11 +44,12 @@ func TestCodificacionMacRoman(t *testing.T) {
 	}
 }
 
-// Una Type 1 sin /Encoding usa la estándar: 0xAE es la ligadura «fi».
+// Una Type 1 sin /Encoding usa la estándar: 0xAE es la ligadura «fi», que
+// sale en letras (sinFormasDePresentacion).
 func TestType1SinEncodingUsaLaEstandar(t *testing.T) {
 	f := `<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>`
-	if got := textoSimple(t, `BT /F1 12 Tf 10 50 Td (\256eld) Tj ET`, f); got != "ﬁeld" {
-		t.Fatalf("texto = %q, quería «ﬁeld»", got)
+	if got := textoSimple(t, `BT /F1 12 Tf 10 50 Td (\256eld) Tj ET`, f); got != "field" {
+		t.Fatalf("texto = %q, quería «field»", got)
 	}
 }
 
@@ -60,7 +61,7 @@ func TestZapfDingbats(t *testing.T) {
 }
 
 // Sin /Encoding, una Type 1 incrustada usa la codificación de su programa: la
-// ligadura del código 12 salía como un control.
+// ligadura del código 12 salía como un control. Sale en letras, «fi».
 func TestType1IncrustadaUsaSuCodificacion(t *testing.T) {
 	prog, len1 := type1DePrueba(t)
 	extra := []byte("dup 12 /fi put\n")
@@ -71,8 +72,8 @@ func TestType1IncrustadaUsaSuCodificacion(t *testing.T) {
 	desc := `<< /Type /FontDescriptor /FontName /ABCDEF+Prueba /Flags 4 /FontFile 7 0 R >>`
 	flujo := fmt.Sprintf("<< /Length %d /Length1 %d /Length2 %d /Length3 0 >>\nstream\n%s\nendstream",
 		len(prog), len1, len(prog)-len1, prog)
-	if got := textoSimple(t, `BT /F1 12 Tf 10 50 Td (\014A) Tj ET`, fuente, desc, flujo); got != "ﬁA" {
-		t.Fatalf("texto = %q, quería «ﬁA»", got)
+	if got := textoSimple(t, `BT /F1 12 Tf 10 50 Td (\014A) Tj ET`, fuente, desc, flujo); got != "fiA" {
+		t.Fatalf("texto = %q, quería «fiA»", got)
 	}
 }
 

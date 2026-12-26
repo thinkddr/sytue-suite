@@ -112,6 +112,7 @@ export function BotonFlotante({
       label={label}
       align="end"
       side="top"
+      cierraAlElegir
       class={cx('fixed!', ESQUINA, cls)}
       trigger={boton}
     >

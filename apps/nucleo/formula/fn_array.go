@@ -36,6 +36,23 @@ func aInt(f float64) int {
 	return int(f)
 }
 
+// falta dice si no está el argumento, o si está sin escribir (`SORT(A1:A9,,-1)`).
+func falta(args []*Arg, i int) bool { return i >= len(args) || args[i].Omitido() }
+
+// numeroODef es un argumento numérico: def si falta.
+func numeroODef(args []*Arg, i int, def float64) (float64, Error) {
+	if falta(args, i) {
+		return def, ""
+	}
+	return numArg(args, i)
+}
+
+// enteroODef es numeroODef truncado.
+func enteroODef(args []*Arg, i int, def float64) (float64, Error) {
+	n, err := numeroODef(args, i, def)
+	return math.Trunc(n), err
+}
+
 // boolOpc es un argumento booleano opcional.
 func boolOpc(args []*Arg, i int, def bool) (bool, Error) {
 	if i >= len(args) {
@@ -60,7 +77,7 @@ func valKey(v Value) string {
 	case string:
 		return "s:" + jsUpper(x)
 	}
-	return ""
+	return "v" // vacía
 }
 
 func rowKey(fila []Value) string {
@@ -71,8 +88,12 @@ func rowKey(fila []Value) string {
 	return strings.Join(claves, "\x01")
 }
 
-// cmpOrden es el orden de hoja con los errores AL FINAL en los dos sentidos.
+// cmpOrden es el orden de hoja con los errores AL FINAL y las celdas vacías detrás de ellos,
+// en los dos sentidos.
 func cmpOrden(a, b Value, dir int) int {
+	if va, vb := esVacia(a), esVacia(b); va || vb {
+		return cmpInt(int(b2f(va)), int(b2f(vb)))
+	}
 	ea, eb := IsError(a), IsError(b)
 	switch {
 	case ea && eb:
@@ -215,48 +236,53 @@ func dropRange(n float64, total int) (int, int) {
 	return 0, aInt(math.Max(0, float64(total)+n))
 }
 
-// recortar es TAKE y DROP: la submatriz, o #CALC! si queda vacía.
+// recortar es TAKE y DROP: la submatriz, o #CALC! si queda vacía. Cada eje por su número, y
+// entero el que no se escribe (`TAKE(A1:C9,,2)`).
 func recortar(tramo func(n float64, total int) (int, int)) fn {
 	return func(_ *FnCtx, args []*Arg) any {
 		if len(args) < 2 || len(args) > 3 {
 			return ErrValue
 		}
-		m := args[0].Matrix()
+		m := args[0].cruda()
 		filas, cols := dims(m)
-		rn, err := numArg(args, 1)
-		if err != "" {
-			return err
-		}
-		c0, c1 := 0, cols
-		if len(args) == 3 {
-			cn, err := numArg(args, 2)
+		var ini, fin [2]int
+		for i, total := range [2]int{filas, cols} {
+			ini[i], fin[i] = 0, total
+			if falta(args, i+1) {
+				continue
+			}
+			n, err := numArg(args, i+1)
 			if err != "" {
 				return err
 			}
-			c0, c1 = tramo(math.Trunc(cn), cols)
+			ini[i], fin[i] = tramo(math.Trunc(n), total)
 		}
-		r0, r1 := tramo(math.Trunc(rn), filas)
-		if r1 <= r0 || c1 <= c0 {
+		if fin[0] <= ini[0] || fin[1] <= ini[1] {
 			return ErrCalc
 		}
-		out := make(Matrix, 0, r1-r0)
-		for i := r0; i < r1; i++ {
-			fila := make([]Value, 0, c1-c0)
-			for j := c0; j < c1; j++ {
-				fila = append(fila, en(m, i, j, ""))
-			}
-			out = append(out, fila)
-		}
-		return out
+		return submatriz(m, ini[0], fin[0], ini[1], fin[1])
 	}
+}
+
+// submatriz son las filas [r0, r1) y las columnas [c0, c1) de m.
+func submatriz(m Matrix, r0, r1, c0, c1 int) Matrix {
+	out := make(Matrix, 0, r1-r0)
+	for i := r0; i < r1; i++ {
+		fila := make([]Value, 0, c1-c0)
+		for j := c0; j < c1; j++ {
+			fila = append(fila, en(m, i, j, ""))
+		}
+		out = append(out, fila)
+	}
+	return out
 }
 
 // relleno lee el argumento de relleno opcional (#N/A si falta); un error explícito se propaga.
 func relleno(args []*Arg, i int) (Value, Error) {
-	if i >= len(args) {
+	if falta(args, i) {
 		return ErrNA, ""
 	}
-	v := args[i].Value()
+	v := args[i].valor()
 	if e, ok := v.(Error); ok {
 		return nil, e
 	}
@@ -269,7 +295,7 @@ func toLine(columna bool) fn {
 		if len(args) < 1 || len(args) > 3 {
 			return ErrValue
 		}
-		ignorar, err := intOpc(args, 1, 0)
+		ignorar, err := enteroODef(args, 1, 0)
 		if err != "" {
 			return err
 		}
@@ -280,14 +306,14 @@ func toLine(columna bool) fn {
 		if err != "" {
 			return err
 		}
-		m := args[0].Matrix()
+		m := args[0].cruda()
 		if porColumnas {
 			m = transpose(m)
 		}
 		var vals []Value
 		for _, fila := range m {
 			for _, v := range fila {
-				if ((ignorar == 1 || ignorar == 3) && v == "") || ((ignorar == 2 || ignorar == 3) && IsError(v)) {
+				if ((ignorar == 1 || ignorar == 3) && esVacia(v)) || ((ignorar == 2 || ignorar == 3) && IsError(v)) {
 					continue
 				}
 				vals = append(vals, v)
@@ -309,11 +335,11 @@ func wrap(porFilas bool) fn {
 		if len(args) < 2 || len(args) > 3 {
 			return ErrValue
 		}
-		m := args[0].Matrix()
+		m := args[0].cruda()
 		if filas, cols := dims(m); filas != 1 && cols != 1 {
 			return ErrValue // debe ser un vector
 		}
-		cuenta, err := intOpc(args, 1, 1)
+		cuenta, err := enteroODef(args, 1, 1)
 		if err != "" {
 			return err
 		}
@@ -352,7 +378,7 @@ func elegir(filas bool) fn {
 		if len(args) < 2 {
 			return ErrValue
 		}
-		m := args[0].Matrix()
+		m := args[0].cruda()
 		if !filas {
 			m = transpose(m)
 		}
@@ -384,10 +410,10 @@ func elegir(filas bool) fn {
 
 // forma lee filas y columnas (enteros, 1 por defecto) de SEQUENCE y RANDARRAY.
 func forma(args []*Arg) (filas, cols float64, err Error) {
-	if filas, err = intOpc(args, 0, 1); err != "" {
+	if filas, err = enteroODef(args, 0, 1); err != "" {
 		return filas, 0, err
 	}
-	cols, err = intOpc(args, 1, 1)
+	cols, err = enteroODef(args, 1, 1)
 	return filas, cols, err
 }
 
@@ -403,11 +429,11 @@ var funcionesArrayReg = map[string]fn{
 		if err != "" {
 			return err
 		}
-		inicio, err := numOpc(args, 2, 1)
+		inicio, err := numeroODef(args, 2, 1)
 		if err != "" {
 			return err
 		}
-		paso, err := numOpc(args, 3, 1)
+		paso, err := numeroODef(args, 3, 1)
 		switch {
 		case err != "":
 			return err
@@ -434,11 +460,11 @@ var funcionesArrayReg = map[string]fn{
 		if err != "" {
 			return err
 		}
-		lo, err := numOpc(args, 2, 0)
+		lo, err := numeroODef(args, 2, 0)
 		if err != "" {
 			return err
 		}
-		hi, err := numOpc(args, 3, 1)
+		hi, err := numeroODef(args, 3, 1)
 		if err != "" {
 			return err
 		}
@@ -469,7 +495,7 @@ var funcionesArrayReg = map[string]fn{
 		if len(args) < 1 || len(args) > 3 {
 			return ErrValue
 		}
-		m := args[0].Matrix()
+		m := args[0].cruda()
 		porColumnas, err := boolOpc(args, 1, false)
 		if err != "" {
 			return err
@@ -506,12 +532,12 @@ var funcionesArrayReg = map[string]fn{
 		if len(args) < 1 || len(args) > 4 {
 			return ErrValue
 		}
-		m := args[0].Matrix()
-		idx, err := intOpc(args, 1, 1)
+		m := args[0].cruda()
+		idx, err := enteroODef(args, 1, 1)
 		if err != "" {
 			return err
 		}
-		sentido, err := intOpc(args, 2, 1)
+		sentido, err := enteroODef(args, 2, 1)
 		if err != "" {
 			return err
 		}
@@ -640,7 +666,7 @@ var funcionesArrayReg = map[string]fn{
 		}
 		mats, filas := make([]Matrix, len(args)), 0
 		for i, a := range args {
-			mats[i] = a.Matrix()
+			mats[i] = a.cruda()
 			filas = max(filas, len(mats[i]))
 		}
 		out := make(Matrix, filas)
@@ -664,7 +690,7 @@ var funcionesArrayReg = map[string]fn{
 		}
 		mats, cols := make([]Matrix, len(args)), 0
 		for i, a := range args {
-			mats[i] = a.Matrix()
+			mats[i] = a.cruda()
 			_, c := dims(mats[i])
 			cols = max(cols, c)
 		}
@@ -701,7 +727,7 @@ func trimRange(_ *FnCtx, args []*Arg) any {
 	if len(args) < 1 || len(args) > 3 {
 		return ErrValue
 	}
-	m := args[0].Matrix()
+	m := args[0].cruda()
 	var modos [2]int
 	for i := range modos {
 		modos[i] = 3
@@ -716,7 +742,7 @@ func trimRange(_ *FnCtx, args []*Arg) any {
 		}
 	}
 	filas, cols := dims(m)
-	vacia := func(v Value) bool { return v == nil || v == "" }
+	vacia := func(v Value) bool { return v == nil || v == "" || esVacia(v) }
 	r1, r2 := recortarBordes(filas, modos[0], func(r int) bool { return slices.IndexFunc(m[r], func(v Value) bool { return !vacia(v) }) < 0 })
 	c1, c2 := recortarBordes(cols, modos[1], func(c int) bool {
 		return !slices.ContainsFunc(m, func(f []Value) bool { return c < len(f) && !vacia(f[c]) })
@@ -724,15 +750,7 @@ func trimRange(_ *FnCtx, args []*Arg) any {
 	if r1 >= r2 || c1 >= c2 {
 		return ErrCalc
 	}
-	out := make(Matrix, 0, r2-r1)
-	for i := r1; i < r2; i++ {
-		fila := make([]Value, 0, c2-c1)
-		for j := c1; j < c2; j++ {
-			fila = append(fila, en(m, i, j, ""))
-		}
-		out = append(out, fila)
-	}
-	return out
+	return submatriz(m, r1, r2, c1, c2)
 }
 
 // recortarBordes es el tramo [ini, fin) de `total` posiciones que queda al quitar las
@@ -757,14 +775,14 @@ func sortby(_ *FnCtx, args []*Arg) any {
 	if len(args) < 2 {
 		return ErrValue
 	}
-	m := args[0].Matrix()
+	m := args[0].cruda()
 	type llave struct {
 		vec []Value
 		dir int
 	}
 	var llaves []llave
 	for i := 1; i < len(args); i += 2 {
-		por := args[i].Matrix()
+		por := args[i].cruda()
 		vec := fila0(por)
 		if len(por) == len(m) {
 			vec = primeraCol(por)
@@ -809,7 +827,7 @@ func filter(_ *FnCtx, args []*Arg) any {
 	if len(args) < 2 || len(args) > 3 {
 		return ErrValue
 	}
-	m, inc := args[0].Matrix(), args[1].Matrix()
+	m, inc := args[0].cruda(), args[1].Matrix()
 	filas, cols := dims(m)
 	incR, incC := dims(inc)
 	porFilas := incC == 1 && incR == filas
@@ -834,10 +852,10 @@ func filter(_ *FnCtx, args []*Arg) any {
 		}
 	}
 	if len(out) == 0 || len(out[0]) == 0 {
-		if len(args) == 3 {
-			return args[2].Value()
+		if falta(args, 2) {
+			return ErrCalc
 		}
-		return ErrCalc
+		return args[2].cruda()
 	}
 	if !porFilas {
 		return transpose(out)
@@ -901,13 +919,13 @@ func expand(_ *FnCtx, args []*Arg) any {
 	if len(args) < 2 || len(args) > 4 {
 		return ErrValue
 	}
-	m := args[0].Matrix()
+	m := args[0].cruda()
 	filas, cols := dims(m)
-	aFilas, err := intOpc(args, 1, 0)
+	aFilas, err := enteroODef(args, 1, float64(filas))
 	if err != "" {
 		return err
 	}
-	aCols, err := intOpc(args, 2, float64(cols))
+	aCols, err := enteroODef(args, 2, float64(cols))
 	if err != "" {
 		return err
 	}

@@ -46,9 +46,14 @@ const DIBUJO: Record<IdComando, { glyph?: GlyphName; icon?: IconName }> = {
   fecha: { icon: 'calendar' },
   hoy: { icon: 'calendar' },
   enlace: { glyph: 'link' },
+  indice: { glyph: 'bulletList' },
   mencion: { glyph: 'arroba' },
   simbolo: { glyph: 'omega' },
   emoji: { glyph: 'carita' },
+  'dato-date': { icon: 'calendar' },
+  'dato-time': { icon: 'clock' },
+  'dato-weekday': { icon: 'calendar' },
+  'dato-notebook': { glyph: 'notebook' },
 };
 
 /** El tinte de cada panel en el menú, para distinguirlos de un vistazo. */

@@ -54,7 +54,7 @@ func regionSemitonos(cuerpo []byte, patrones []*mapaBits) (*regionJBIG2, error) 
 		return int(int32(uint32(cuerpo[i])<<24 | uint32(cuerpo[i+1])<<16 | uint32(cuerpo[i+2])<<8 | uint32(cuerpo[i+3]))) //nolint:gosec // G115: HGX y HGY son con signo
 	}
 	ancho, alto := be(0), be(4)
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesJBIG2 {
+	if ancho <= 0 || alto <= 0 || areaExcede(ancho, alto, maxPixelesJBIG2) {
 		return nil, ErrJBIG2NoSoportado
 	}
 	f := cuerpo[17]
@@ -62,7 +62,7 @@ func regionSemitonos(cuerpo []byte, patrones []*mapaBits) (*regionJBIG2, error) 
 	op, defecto := int(f>>4&7), f>>7
 	gw, gh, gx, gy := be(18), be(22), be(26), be(30)
 	rx, ry := int(cuerpo[34])<<8|int(cuerpo[35]), int(cuerpo[36])<<8|int(cuerpo[37])
-	if gw <= 0 || gh <= 0 || gw*gh > maxPixelesJBIG2 {
+	if gw <= 0 || gh <= 0 || areaExcede(gw, gh, maxPixelesJBIG2) {
 		return nil, ErrJBIG2NoSoportado
 	}
 	pw, ph := patrones[0].ancho, patrones[0].alto

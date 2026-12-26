@@ -46,9 +46,7 @@ const (
 // ModosAvance son los tres, en el orden del selector de la web.
 var ModosAvance = []string{AvanceMasAntigua, AvanceMasReciente, AvanceALista}
 
-// Lo que hace deslizar una fila (`SWIPE_OPTIONS`). Fyne aún no tiene los gestos (deuda
-// `mail-lectura`), pero lo guardado los lleva, como en la web, para no inventarse
-// otro formato cuando los tenga.
+// Lo que hace deslizar una fila (`SWIPE_OPTIONS`), en el orden de su desplegable.
 var accionesDeslizar = []string{"archive", "trash", "read", "none"}
 
 // AlmacenAjustes es donde se guardan; lo cumple `sesion.PorPersona` (y `local.Personal`
@@ -128,6 +126,25 @@ func (b *Buzon) ponerModoAvance(modo string) {
 	}
 	l := b.lectura()
 	l.AutoAdvance = modo
+	b.guardarLectura(l)
+}
+
+// ponerGesto guarda lo que hace deslizar una fila hacia un lado y lo aplica a la lista.
+func (b *Buzon) ponerGesto(derecha bool, accion string) {
+	if !slices.Contains(accionesDeslizar, accion) {
+		return
+	}
+	l := b.lectura()
+	if derecha {
+		l.SwipeRight = accion
+	} else {
+		l.SwipeLeft = accion
+	}
+	b.guardarLectura(l)
+	b.ponerGestos()
+}
+
+func (b *Buzon) guardarLectura(l lecturaGuardada) {
 	if b.Preferencias == nil {
 		b.lecturaSinAlmacen = l
 		return

@@ -43,10 +43,11 @@ func (f *fototecaLocal) Purgar(ctx context.Context, id string) (int, error) {
 // y que «Añadir fotos» y soltar admiten también vídeos (FO-09).
 func textosDeVista(l *local.App) map[string]string {
 	return map[string]string{
-		"gallery.onlyImages":        texto(l, "vista.soloFotosYVideos"),
-		"gallery.empty.description": texto(l, "vista.vacia"),
-		"trash.emptyConfirm":        texto(l, "vista.vaciarPapelera"),
-		"trash.purgeConfirm":        texto(l, "vista.purgar"),
-		"gallery.trashedStays":      texto(l, "vista.enPapelera"),
+		"gallery.onlyImages":         texto(l, "vista.soloFotosYVideos"),
+		"gallery.empty.description":  texto(l, "vista.vacia"),
+		"trash.emptyConfirm":         texto(l, "vista.vaciarPapelera"),
+		"trash.purgeConfirm":         texto(l, "vista.purgar"),
+		"gallery.trashedStays":       texto(l, "vista.enPapelera"),
+		"trash.purgeSelectedConfirm": texto(l, "vista.purgarVarias"),
 	}
 }

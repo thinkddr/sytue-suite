@@ -1,0 +1,126 @@
+{
+  "_": "Subtítulos propios (.srt y .vtt): leerSubtitulos() y fraseEn() en apps/frontend/apps/cast/src/lib/subtitulos.ts, y LeerSubtitulos() y FraseEn() en apps/fyne/apps/cast/subtitulos.go. `frases` null: el fichero no vale y se dice.",
+  "leer": [
+    {
+      "nombre": "un < sin cerrar no es una etiqueta",
+      "texto": "00:01.000 --> 00:02.000\n<i>I <3 you\n<b>y {\\an8}tú</b>\n",
+      "frases": [
+        {
+          "desde": 1,
+          "hasta": 2,
+          "texto": "I <3 you\ny tú"
+        }
+      ]
+    },
+    {
+      "nombre": "srt",
+      "texto": "1\n00:00:01,000 --> 00:00:02,500\nHola\n\n2\n00:01:00,000 --> 00:01:03,000\nDos\nlíneas\n",
+      "frases": [
+        {
+          "desde": 1,
+          "hasta": 2.5,
+          "texto": "Hola"
+        },
+        {
+          "desde": 60,
+          "hasta": 63,
+          "texto": "Dos\nlíneas"
+        }
+      ]
+    },
+    {
+      "nombre": "vtt, con marca de orden, notas, ajustes y horas largas",
+      "texto": "﻿WEBVTT - título\r\n\r\nNOTE\r\nesto no se ve\r\n\r\nintro\r\n00:05.000 --> 00:07.250 align:start position:10%\r\n<v Ana>Buenos días</v>\r\n\r\n100:00:00.000 --> 100:00:01.000\r\nTarde\r\n",
+      "frases": [
+        {
+          "desde": 5,
+          "hasta": 7.25,
+          "texto": "Buenos días"
+        },
+        {
+          "desde": 360000,
+          "hasta": 360001,
+          "texto": "Tarde"
+        }
+      ]
+    },
+    {
+      "nombre": "las etiquetas se quitan y las entidades se leen, sin interpretar nada",
+      "texto": "1\n00:00:01,000 --> 00:00:02,000\n{\\an8}<i>Uno</i> &amp; <img src=x onerror=alert(1)>dos &lt;b&gt;\n",
+      "frases": [
+        {
+          "desde": 1,
+          "hasta": 2,
+          "texto": "Uno & dos <b>"
+        }
+      ]
+    },
+    {
+      "nombre": "un bloque roto se salta y lo demás sirve; y salen por orden",
+      "texto": "1\n00:00:09,000 --> 00:00:10,000\nLuego\n\n2\n00:00:05,000 --> 00:00:04,000\nAl revés\n\n3\nsin tiempos\n\n4\n00:00:01,000 --> 00:00:02,000\nAntes\n",
+      "frases": [
+        {
+          "desde": 1,
+          "hasta": 2,
+          "texto": "Antes"
+        },
+        {
+          "desde": 9,
+          "hasta": 10,
+          "texto": "Luego"
+        }
+      ]
+    },
+    {
+      "nombre": "ni un bloque que valga",
+      "texto": "Esto es una carta.\n\nNo son subtítulos.",
+      "frases": null
+    },
+    {
+      "nombre": "vacío",
+      "texto": "",
+      "frases": null
+    },
+    {
+      "nombre": "solo la cabecera",
+      "texto": "WEBVTT\n",
+      "frases": null
+    }
+  ],
+  "en": {
+    "frases": [
+      {
+        "desde": 1,
+        "hasta": 3,
+        "texto": "A"
+      },
+      {
+        "desde": 2,
+        "hasta": 4,
+        "texto": "B"
+      }
+    ],
+    "casos": [
+      {
+        "s": 0.5,
+        "da": ""
+      },
+      {
+        "s": 1,
+        "da": "A"
+      },
+      {
+        "s": 2.5,
+        "da": "A\nB"
+      },
+      {
+        "s": 3,
+        "da": "B"
+      },
+      {
+        "s": 4,
+        "da": ""
+      }
+    ]
+  }
+}

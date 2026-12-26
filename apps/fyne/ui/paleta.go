@@ -183,13 +183,15 @@ func casaComando(c ComandoDePaleta, tokens []string) bool {
 	return true
 }
 
-// OpcionDePaleta es una fila de la lista: o un comando de una capa o un resultado del
-// Hub. Lleva exactamente uno de los dos.
+// OpcionDePaleta es una fila de la lista: el resultado de una cuenta, un comando de una
+// capa o un resultado del Hub. Lleva exactamente uno de los tres.
 type OpcionDePaleta struct {
 	Rotulo, Grupo, Pista string
 	Icono                iconos.Icono
-	Comando              *ComandoDePaleta
-	Resultado            *api.HubHit
+	// Copia es el resultado de una cuenta («1250*1,21») como se copia al elegirlo.
+	Copia     string
+	Comando   *ComandoDePaleta
+	Resultado *api.HubHit
 }
 
 // EsperaPaleta es el `ESPERA_BUSQUEDA_MS` de la shell entre la última tecla y la
@@ -218,6 +220,8 @@ type PaletaDeLaSuite struct {
 	abierta  bool
 	consulta string
 	cursor   int
+	// copia es la clave de lo que ha pasado al copiar el resultado de la cuenta; "" antes.
+	copia string
 
 	mu          sync.Mutex
 	hits        []api.HubHit
@@ -260,6 +264,12 @@ func NuevaPaletaDeLaSuite(t *i18n.Translator) *PaletaDeLaSuite {
 // EnLienzo dice sobre qué ventana se abre. La pone la barra al montarse; sin lienzo la
 // paleta guarda su estado pero no pinta nada (los guardianes de una app suelta).
 func (p *PaletaDeLaSuite) EnLienzo(c fyne.Canvas) { p.lienzo = c }
+
+// Marca cambia lo que el campo dice vacío y su nombre: en una ventana sin la suite no se busca
+// en Sytue One.
+func (p *PaletaDeLaSuite) Marca(texto string) {
+	p.campo.marca, p.campo.editor.PlaceHolder, p.campo.Rotulo = texto, texto, texto
+}
 
 // Campo es el buscador de la paleta: tiene el foco mientras está abierta.
 func (p *PaletaDeLaSuite) Campo() fyne.Focusable { return p.campo }
@@ -380,7 +390,7 @@ func (p *PaletaDeLaSuite) Parar() {
 }
 
 func (p *PaletaDeLaSuite) ponerConsulta(s string) {
-	p.consulta, p.cursor, p.desplazado = s, 0, 0
+	p.consulta, p.cursor, p.desplazado, p.copia = s, 0, 0, ""
 	if p.campo.Texto() != s {
 		p.campo.PonerTexto(s)
 	}
@@ -459,14 +469,37 @@ func (p *PaletaDeLaSuite) Buscando() bool {
 	return false
 }
 
-// Opciones son todas las filas, en el orden en que se leen: lo de las capas y, debajo,
-// lo del Hub agrupado por producto (el Hub ya pone delante lo mejor de cada uno).
+// opcionDeCuenta es el resultado si lo escrito es una cuenta: el `calculoDe` de la web.
+func (p *PaletaDeLaSuite) opcionDeCuenta() (OpcionDePaleta, bool) {
+	l := p.t.Locale()
+	_, decimal := i18n.Separadores(l)
+	v, ok := buscar.Calcular(p.consulta, decimal)
+	if !ok {
+		return OpcionDePaleta{}, false
+	}
+	pista := p.copia
+	if pista == "" {
+		pista = "ui.copy.copy"
+	}
+	return OpcionDePaleta{
+		Rotulo: "= " + i18n.FormatFixed(l, v, buscar.DecimalesDelCalculo(v)),
+		Grupo:  p.t.T("suitePalette.calculator", nil), Pista: p.t.T(pista, nil),
+		Copia: buscar.TextoDelCalculo(v, decimal),
+	}, true
+}
+
+// Opciones son todas las filas, en el orden en que se leen: la cuenta si la hay, lo de las
+// capas y, debajo, lo del Hub agrupado por producto (el Hub ya pone delante lo mejor de
+// cada uno).
 func (p *PaletaDeLaSuite) Opciones() []OpcionDePaleta {
 	comandos := ComandosQueCasan(p.Capas(), p.consulta)
 	p.mu.Lock()
 	hits := p.hits
 	p.mu.Unlock()
-	out := make([]OpcionDePaleta, 0, len(comandos)+len(hits))
+	out := make([]OpcionDePaleta, 0, len(comandos)+len(hits)+1)
+	if o, ok := p.opcionDeCuenta(); ok {
+		out = append(out, o)
+	}
 	for _, c := range comandos {
 		out = append(out, OpcionDePaleta{Rotulo: c.Rotulo, Grupo: c.Grupo, Pista: c.Pista, Icono: c.Icono, Comando: &c})
 	}
@@ -498,8 +531,17 @@ func (p *PaletaDeLaSuite) Vacio() string {
 }
 
 // Elegir lleva a donde dice la opción. La paleta se va ANTES: si lo elegido pregunta
-// algo (dejar una ficha a medias), que la pregunta no quede debajo de otra capa.
+// algo (dejar una ficha a medias), que la pregunta no quede debajo de otra capa. La
+// cuenta no lleva a ningún sitio: se copia, y se dice en su fila.
 func (p *PaletaDeLaSuite) Elegir(o OpcionDePaleta) {
+	if o.Copia != "" {
+		p.copia = "ui.copy.failed"
+		if Copiar(fyne.CurrentApp().Clipboard(), o.Copia) {
+			p.copia = "ui.copy.copied"
+		}
+		p.pintar()
+		return
+	}
 	p.Cerrar()
 	switch {
 	case o.Comando != nil && o.Comando.Ejecutar != nil:
@@ -737,13 +779,10 @@ func (l *panelPaleta) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		lado = 0
 		// Redonda solo arriba, sin filetes a los lados ni abajo: la caja 1 px más ancha
 		// por cada lado y más alta, como la hoja de `Dialogo`.
+		l.caja.CambiarRadioAbajo(esquinaRecta)
 		MoverCaja(l.caja, fyne.NewPos(-b, 0), fyne.NewSize(t.Width+2*b, t.Height+b))
-		for _, o := range l.caja.Objetos() {
-			if r, es := o.(*canvas.Rectangle); es {
-				r.BottomLeftCornerRadius, r.BottomRightCornerRadius = esquinaRecta, esquinaRecta
-			}
-		}
 	} else {
+		l.caja.CambiarRadioAbajo(0)
 		MoverCaja(l.caja, fyne.NewPos(0, 0), t)
 	}
 

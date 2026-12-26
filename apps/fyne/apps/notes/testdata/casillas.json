@@ -1,0 +1,57 @@
+[
+  {
+    "nombre": "solo las pendientes",
+    "html": "<p>Compra</p><div class=\"task-row\"><input type=\"checkbox\"> <span>Pan</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>Ajo</span></div>",
+    "quiere": {
+      "contenido": "<p>Compra</p><div class=\"task-row\"><input type=\"checkbox\" checked> <span>Ajo</span></div>",
+      "tareas": [
+        {
+          "titulo": "Pan",
+          "contenido": ""
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "el formato simple se queda en su texto",
+    "html": "<div class=\"task-row\"><input type=\"checkbox\"> <span>Llamar a <b>Ana</b></span></div>",
+    "quiere": {
+      "contenido": "",
+      "tareas": [
+        {
+          "titulo": "Llamar a Ana",
+          "contenido": ""
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "un enlace va también en el cuerpo, para no perderlo",
+    "html": "<div class=\"task-row\"><input type=\"checkbox\"> <span>Ver <a href=\"https://x.es/\">esto</a></span></div>",
+    "quiere": {
+      "contenido": "",
+      "tareas": [
+        {
+          "titulo": "Ver esto",
+          "contenido": "<p>Ver <a href=\"https://x.es/\">esto</a></p>"
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "una casilla vacía se queda",
+    "html": "<div class=\"task-row\"><input type=\"checkbox\"> <span></span></div>",
+    "quiere": {
+      "contenido": "<div class=\"task-row\"><input type=\"checkbox\"> <span></span></div>",
+      "tareas": []
+    }
+  },
+  {
+    "nombre": "sin casillas",
+    "html": "<p>a</p>",
+    "quiere": {
+      "contenido": "<p>a</p>",
+      "tareas": []
+    }
+  }
+]

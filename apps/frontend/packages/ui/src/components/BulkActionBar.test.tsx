@@ -103,6 +103,11 @@ test('en el teléfono el recuento es el número, y la frase sigue para el lector
   expect(numero.textContent).toBe('12');
   expect(numero.getAttribute('aria-hidden')).toBe('true');
   expect(numero.className).toContain('md:hidden');
+  // `marco:` pesa más que `md:hidden`: un `marco:inline-flex` suelto lo enseñaba también
+  // en el escritorio, junto a «12 seleccionados» (2026-12-20). Solo del teléfono.
+  const clases = numero.className.split(/\s+/);
+  expect(clases).toContain('marco:max-md:inline-flex');
+  expect(clases).not.toContain('marco:inline-flex');
 });
 
 test('el recuento se anuncia sin robar el foco', () => {

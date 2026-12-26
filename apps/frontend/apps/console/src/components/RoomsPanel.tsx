@@ -29,6 +29,7 @@ import {
   useToast,
   Stat,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { AdminChannel, RoomsStats } from '../lib/rooms.js';
@@ -49,6 +50,9 @@ function Inner({ channels, stats, problema, locale, t }: Props & { t: T }) {
   const [verArchivados, setVerArchivados] = useState(false);
   const [filtro, setFiltro] = useState('');
   const [guardando, setGuardando] = useState<string | null>(null);
+  // Con la sesión caída, archivar no es «No se pudo»: es volver a entrar. Aquí no hay
+  // nada escrito, así que en esta misma pestaña (useSesionCaida).
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
 
   // El filtro mira nombre, slug y equipo: quien busca «ventas» no sabe si es el
   // nombre del canal o el del equipo, y probar las dos cosas es trabajo suyo.
@@ -80,12 +84,13 @@ function Inner({ channels, stats, problema, locale, t }: Props & { t: T }) {
 
   async function alternarArchivado(c: AdminChannel) {
     setGuardando(c.id);
-    const res = await fetch('/api/admin/rooms-channels', {
+    const res = await sesion.mandar('/api/admin/rooms-channels', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: c.id, archived: !c.archived }),
     });
     setGuardando(null);
+    if (!res) return;
     if (!res.ok) {
       toast.notify({ title: t('rooms.toast.failed'), tone: 'danger' });
       return;
@@ -111,6 +116,7 @@ function Inner({ channels, stats, problema, locale, t }: Props & { t: T }) {
         title={t('rooms.channels.title')}
         subtitle={t('rooms.channels.subtitle')}
       />
+      {sesion.aviso ? <div class="px-4 pt-3">{sesion.aviso}</div> : null}
       <div class="border-border bg-surface flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5">
         {/* El ancho va en el envoltorio: `Input` es `w-full` y un `max-w-*` en el
             mismo elemento depende del orden de la hoja. */}

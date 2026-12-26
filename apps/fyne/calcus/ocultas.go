@@ -110,13 +110,14 @@ var (
 // botonOcultar es `HideShowMenu`: el ojo del grupo Celdas, que abre las cuatro órdenes.
 func (lz *Lienzo) botonOcultar(c *editor.Contexto) *editor.BotonCinta {
 	var b *editor.BotonCinta
-	b = editor.NuevoBotonCinta(iconos.EdEye, c.Traducir("data.hideShow"), func() { abrirOcultar(c, b) })
+	b = editor.NuevoBotonCinta(iconos.EdEye, c.Traducir("data.hideShow"), func() { lz.abrirOcultar(c, b) })
 	b.Inerte = c.SoloLectura
 	return b
 }
 
-// abrirOcultar despliega el menú: filas arriba, columnas abajo, con la raya de MenuSeparator.
-func abrirOcultar(c *editor.Contexto, disparador *editor.BotonCinta) {
+// abrirOcultar despliega el menú: filas, columnas y hojas, con la raya de MenuSeparator entre
+// medias.
+func (lz *Lienzo) abrirOcultar(c *editor.Contexto, disparador *editor.BotonCinta) {
 	var em *ui.Emergente
 	filas := make([]fyne.CanvasObject, 0, len(opcionesOcultar)+1)
 	for i, o := range opcionesOcultar {
@@ -129,6 +130,23 @@ func abrirOcultar(c *editor.Contexto, disparador *editor.BotonCinta) {
 			c.Mandar(CmdOcultar, valor)
 		})
 		it.Denso = true
+		filas = append(filas, it)
+	}
+	filas = append(filas, ui.NuevoSeparadorMenu())
+	l := lz.Libro
+	for _, h := range []struct {
+		clave string
+		cmd   editor.Comando
+		vivo  bool
+	}{
+		{"sheet.hide", CmdOcultarHoja, l.quedaOtraVisible(l.Activa())}, // la última a la vista, no
+		{"sheet.show", CmdMostrarHoja, len(l.HojasOcultas()) > 0},
+	} {
+		it := ui.NuevoElementoMenu(c.Traducir(h.clave), iconos.Ninguno, func() {
+			em.Cerrar()
+			c.Mandar(h.cmd, "")
+		})
+		it.Denso, it.Inerte = true, !h.vivo
 		filas = append(filas, it)
 	}
 	disparador.Activo = true

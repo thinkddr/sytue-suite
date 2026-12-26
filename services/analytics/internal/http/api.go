@@ -26,6 +26,9 @@ import (
 // agregados (viven años): evita que una consulta de años bloquee al resto.
 const maxRangeDays = 400
 
+// internalTop es cuántas filas de cada desglose recibe el panel de Pages.
+const internalTop = 10
+
 // Errores de la API de lectura, con código estable para el catálogo del cliente
 // (httpx §13.1: el servidor manda código y datos, el cliente traduce).
 var (
@@ -108,9 +111,13 @@ func NewAPIRouter(d APIDeps) http.Handler {
 	return r
 }
 
-// internalSummary ofrece a Pages solo el agregado que su panel necesita. La
+// internalSummary ofrece a Pages solo los agregados que su panel necesita. La
 // ruta no acepta un tenant de la petición: Pages ya resuelve el sitio con RLS
 // antes de consultarla y Analytics no expone eventos crudos en ningún caso.
+//
+// El rango es el de la API de lectura (dateRange: validado y con tope), y se
+// devuelve con la respuesta: así quien pregunta sabe qué periodo le han contado,
+// que es lo que distingue a este servicio de uno anterior que ignoraba el rango.
 func (a *api) internalSummary(w http.ResponseWriter, r *http.Request) {
 	id, ok := siteID(w, r)
 	if !ok {
@@ -121,15 +128,35 @@ func (a *api) internalSummary(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithCode("invalid_tenant"))
 		return
 	}
-	to := time.Now().UTC()
-	from := to.AddDate(0, 0, -30)
-	totals, err := a.store.Summary(tenancy.Into(r.Context(), tenant), id, from, to)
+	from, to, ok := dateRange(w, r)
+	if !ok {
+		return
+	}
+	ctx := tenancy.Into(r.Context(), tenant)
+	totals, err := a.store.Summary(ctx, id, from, to)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	points, err := a.store.Timeseries(ctx, id, from, to, false)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	pages, err := a.store.Breakdown(ctx, id, "path", from, to, internalTop)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	sources, err := a.store.Breakdown(ctx, id, "referrer", from, to, internalTop)
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{
 		"totals": totals, "visitors_are_daily_sum": true,
+		"from": from.Format(time.DateOnly), "to": to.Format(time.DateOnly),
+		"points": points, "pages": pages, "sources": sources,
 	})
 }
 

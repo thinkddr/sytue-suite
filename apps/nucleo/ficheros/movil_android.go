@@ -8,7 +8,6 @@ package ficheros
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -107,7 +106,4 @@ func fotografiar(ctx context.Context) (string, error) {
 	}
 }
 
-func leerLocalSeguro(ruta string) ([]byte, error) {
-	limpia := strings.TrimPrefix(ruta, "file://")
-	return os.ReadFile(limpia)
-}
+func leerLocalSeguro(ruta string, tope int64) ([]byte, error) { return leerHasta(ruta, tope) }

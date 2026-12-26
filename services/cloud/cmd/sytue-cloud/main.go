@@ -119,7 +119,7 @@ func flagName(a string) (name string, hasValue bool) {
 }
 
 func usage(w *os.File) {
-	fmt.Fprint(w, `sytue-cloud — CLI del control plane de Sytue Cloud
+	fmt.Fprint(w, `sytue-cloud — CLI del control plane de Sytue DevX
 
 Uso:
   sytue-cloud <comando> <subcomando> [flags]
@@ -133,7 +133,7 @@ Comandos:
                | restart <id>            reinicia las instancias sin recompilar
                | clone <id> --slug S     copia configuración y variables a un proyecto nuevo
                | db-url <id>             cadena de conexión del Postgres (con contraseña)
-  env          list --project <id> | set --project <id> KEY=VALUE [--secret] [--scope S] | unset --project <id> KEY
+  env          list --project <id> | set --project <id> KEY=VALUE [--secret] [--scope S] | unset --project <id> KEY [--scope S]
                | pull --project <id> [--target production|preview]   escribe el .env por stdout
   domains      list --project <id> | add --project <id> --hostname H | remove <id>
   services     list --project <id> | create --project <id> --kind K [--name N] [--config k=v] | delete <id>

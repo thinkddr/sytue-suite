@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 
@@ -166,7 +167,7 @@ func (s *Storage) Download(ctx context.Context, ref storage.Reference, object, r
 	sum := hash.Sum(nil)
 	defer clear(sum)
 	if hex.EncodeToString(sum) != opened.SHA256 {
-		return opened.Request, ErrRejected
+		return opened.Request, fmt.Errorf("%w: %w", ErrRejected, storage.ErrRecord)
 	}
 	current, err := s.port.Current(ctx)
 	if err == nil && current != s.identity {
@@ -191,6 +192,9 @@ func (s *Storage) downloadChunk(ctx context.Context, stream string, offset int64
 		return err
 	}
 	defer clear(data)
+	if len(data) == 0 {
+		return fmt.Errorf("%w: %w", io.ErrUnexpectedEOF, storage.ErrRecord) // storage-port.ts, `storage.file.read`
+	}
 	if len(data) != length {
 		return io.ErrUnexpectedEOF
 	}

@@ -1,1 +1,1 @@
-email,JMAP,PGP,S/MIME,pošta
+email,JMAP,PGP,S/MIME,pošta,oznake,filtri

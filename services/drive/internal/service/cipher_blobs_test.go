@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
@@ -47,6 +48,15 @@ func (m *memoryCipherBlobs) DeleteCipherBlob(context.Context, string, string) (d
 func (m *memoryCipherBlobs) CompleteCipherBlobDelete(context.Context, domain.CipherBlob) error {
 	m.completed = true
 	return nil
+}
+
+func (m *memoryCipherBlobs) CompleteCipherBlobsDelete(_ context.Context, _ string, blobs []domain.CipherBlob) (int, error) {
+	m.completed = true
+	return len(blobs), nil
+}
+
+func (*memoryCipherBlobs) BarrerCifradosBorrados(context.Context, time.Time, int, func(context.Context, string, store.CifradoBorrado) error) (store.ResultadoDeCifrados, error) {
+	return store.ResultadoDeCifrados{}, nil
 }
 
 func TestCipherBlobRetriesCompensationsAndIndependentBlockLimit(t *testing.T) {
@@ -111,6 +121,7 @@ func TestCipherBlobDeletionRetainsRoutingUntilProviderConfirms(t *testing.T) {
 	blobs := &fakeBlobs{delErr: errBoom}
 	s := newSvc(&fakeStore{}, blobs, nil)
 	s.cipher = records
+	s.mail, _ = mailDePrueba(t, 200, `{"held":false}`)
 	if err := s.DeleteCipherBlob(ctx, "mail", strings.Repeat("A", 26)); !errors.Is(err, errBoom) || !records.tombstone || records.completed {
 		t.Fatal("provider failure lost deletion state", err)
 	}

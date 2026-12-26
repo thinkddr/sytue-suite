@@ -34,8 +34,11 @@ const guion = (dir: string): string | undefined => {
 
 test('la pasada completa da 30 s a cada prueba, no los 5 s por defecto', () => {
   const todas = guion(FRONTEND) ?? '';
-  // Sigue siendo la pasada de TODOS los paquetes…
-  expect(todas).toContain("--filter '*' test");
+  // Sigue siendo la pasada de TODOS los paquetes y apps…
+  expect(todas).toContain('correr-workspaces.mjs test ');
+  expect(readFileSync(join(FRONTEND, 'scripts/correr-workspaces.mjs'), 'utf8')).toContain(
+    "[...conScript('packages'), ...conScript('apps')]",
+  );
   // …y les pasa el tope. Menos de 30 s no cubre un disco en frío con el anfitrión cargado.
   const tope = /--timeout[= ](\d+)/.exec(todas);
   expect(tope).not.toBeNull();
@@ -56,7 +59,7 @@ test('cada paquete se prueba con `bun test`, que es quien entiende ese tope', ()
         continue; // un directorio sin package.json no es un paquete
       }
       if (orden === undefined) continue;
-      if (!/^bun test( [\w./-]+)*$/.test(orden)) raros.push(`${grupo}/${nombre}: ${orden}`);
+      if (!/^bun test( [\w./=-]+)*$/.test(orden)) raros.push(`${grupo}/${nombre}: ${orden}`);
     }
   }
   expect(raros).toEqual([]);

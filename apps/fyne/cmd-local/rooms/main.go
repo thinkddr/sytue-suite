@@ -48,6 +48,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/chat"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/cuentas"
@@ -184,7 +185,8 @@ func main() {
 	w.SetContent(l.Montar(w, iconos.Rooms, p.Objeto()))
 	sala.Atajos(w.Canvas())
 	soltar.AlSoltar(w, func(x soltar.Soltado) { sala.SoltarTexto(x.ComoTexto(), x.Posicion) })
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 
 	ctx, cancelar := context.WithCancel(context.Background())
 	l.AlCerrar(func() {

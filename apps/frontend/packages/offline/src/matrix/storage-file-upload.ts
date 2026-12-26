@@ -442,6 +442,16 @@ export class StorageFileUploads {
       parent,
     );
   }
+  /**
+   * Suelta el trabajo de una subida cancelada: sus claves y el bloque cifrado que tenía a
+   * mano. Solo para lo que ya no se va a publicar; los bloques que llegaron al servidor
+   * quedan allí sin nada que los nombre ni clave con que leerlos.
+   */
+  async forget(job: string): Promise<void> {
+    if (!storageIdentifier(job)) throw new MatrixSecurityError('reference');
+    await this.cache.delete('j_' + job);
+    await this.cache.delete('b_' + job);
+  }
   /** A completed receipt stays journaled until the app durably commits its catalog reference. */
   upload(
     job: string,

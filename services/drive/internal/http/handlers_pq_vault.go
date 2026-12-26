@@ -30,6 +30,7 @@ type pqVaultService interface {
 	ClaimPQVaultCopy(context.Context, string, service.PQVaultCopyClaim) (service.PQVaultState, error)
 	ReleasePQVaultCopy(context.Context, string, string) (service.PQVaultState, error)
 	AppendPQVaultRecord(context.Context, string, string, string, json.RawMessage) (service.PQVaultRecord, error)
+	ErasePQVault(context.Context, string, service.PQVaultErase) (service.PQVaultErased, error)
 	GetPQVaultRecord(context.Context, string, string, string) (service.PQVaultRecord, error)
 	ListPQVaultRecords(context.Context, string, string, int64, int) (service.PQVaultRecordPage, error)
 	FindPQVaultRecord(context.Context, string, string, string) (service.PQVaultRecord, error)
@@ -121,7 +122,7 @@ func (h *Handlers) PutPQVaultKey(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, r, failure)
 			return
 		}
-		httpx.Fail(w, r, toAPIError(err))
+		httpx.Fail(w, r, conRetencion(err))
 		return
 	}
 	if req.Release != nil {
@@ -220,6 +221,39 @@ func (h *Handlers) AppendPQVaultRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, r, http.StatusCreated, rec)
+}
+
+// conRetencion es toAPIError con el código de la retención legal, al borrar o vaciar: el
+// mismo rechazo que al borrar un trozo, pero el cliente tiene que distinguirlo de una
+// bóveda que ha cambiado, que se reintenta.
+func conRetencion(err error) error {
+	failure := toAPIError(err)
+	if held, ok := errors.AsType[*httpx.Error](failure); ok && errors.Is(err, domain.ErrLegalHold) {
+		return held.WithCode("legal_hold")
+	}
+	return failure
+}
+
+// ErasePQVault borra de verdad en la bóveda: publica los commits que dejan los objetos
+// como eliminados y se lleva su contenido, solo si la bóveda sigue como la vio el
+// cliente. No lleva marca de copia: con una activa, de quien sea, no se borra.
+func (h *Handlers) ErasePQVault(w http.ResponseWriter, r *http.Request) {
+	product, ok := h.pqVaultScope(w, r)
+	if !ok {
+		return
+	}
+	var req service.PQVaultErase
+	if err := httpx.DecodeJSONLimit(w, r, &req, service.MaxPQVaultEraseBytes); err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	out, err := h.pqVault.ErasePQVault(r.Context(), product, req)
+	if err != nil {
+		httpx.Fail(w, r, conRetencion(err))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, r, http.StatusOK, out)
 }
 
 func (h *Handlers) ListPQVaultRecords(w http.ResponseWriter, r *http.Request) {

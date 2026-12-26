@@ -375,4 +375,147 @@ export const fr: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Options de récupération modifiées',
   'activity.kind.username_changed': 'Nom d’utilisateur changé',
   'activity.kind.other': 'Modification du compte',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Points corrects : {ok} sur {total}',
+  'checkup.unknown': 'Impossible à vérifier : {what}',
+  'checkup.ok.recuperacion': 'Vous pouvez vous reconnecter si vous oubliez votre mot de passe',
+  'checkup.ok.sesiones': 'Aucune session sur d’autres appareils',
+  'checkup.ok.contrasenas_app': 'Aucun mot de passe d’application inutilisé depuis 90 jours',
+  'checkup.ok.dispositivos': 'Aucun appareil de confiance non vu depuis 90 jours',
+
+  // --- Buscador del índice ---
+  'search.label': 'Rechercher un réglage',
+  'search.empty': 'Aucun réglage ne correspond.',
+  'search.results': 'Réglages trouvés : {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Afficher : {field}',
+  'password.caps': 'Le verrouillage des majuscules est activé.',
+  'password.unset':
+    'Ce compte n’a pas de mot de passe : la connexion se fait avec une clé d’accès ou par votre organisation.',
+  'password.unknown':
+    'Nous ne savons pas si le mot de passe a été modifié. Essayez de vous connecter avec le nouveau avant de recommencer.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Modifications non enregistrées',
+  'profile.discard': 'Annuler les modifications',
+  'profile.email.hint_plain': 'La modifier est une autre démarche.',
+  'verify.pending':
+    'Cette adresse n’est pas encore vérifiée : ouvrez le lien de l’e-mail que nous vous envoyons.',
+  'verify.send': 'Renvoyer le lien',
+  'verify.sent': 'Lien envoyé. Ouvrez-le depuis cette boîte, puis rechargez cette page.',
+  'verify.failed': 'Le lien n’a pas pu être envoyé. Réessayez plus tard.',
+  'verify.unknown':
+    'Nous ne savons pas si le lien a été envoyé. Regardez dans votre messagerie avant d’en demander un autre.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Votre carte de contact',
+  'card.hint':
+    'Un fichier avec votre nom, votre fonction et votre adresse e-mail, à donner à qui vous voulez.',
+  'card.phone': 'Inclure mon numéro de mobile : {phone}',
+  'card.download': 'Télécharger le .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Cadrer la photo',
+  'crop.hint':
+    'Faites glisser la photo ou utilisez les curseurs, qui se déplacent aussi avec les touches fléchées.',
+  'crop.zoom': 'Agrandissement',
+  'crop.x': 'Position horizontale',
+  'crop.y': 'Position verticale',
+  'crop.use': 'Utiliser la photo',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Vos organisations',
+  'orgs.hint': 'Son administration gère les arrivées et les départs.',
+  'orgs.in_use': 'En cours d’utilisation',
+  'orgs.not_active': 'Inactive',
+  'orgs.personal': 'Compte personnel',
+  'orgs.switch': 'Changer',
+  'orgs.switch_named': 'Changer pour {org}',
+  'orgs.switch_failed': 'Impossible de changer d’organisation. Réessayez.',
+  'orgs.failed': 'Impossible de charger vos organisations.',
+  'orgs.empty': 'Ce compte n’appartient à aucune organisation.',
+  'orgs.role.owner': 'Propriétaire',
+  'orgs.role.admin': 'Administrateur',
+  'orgs.role.member': 'Membre',
+  'orgs.role.billing': 'Facturation',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Stockage',
+  'storage.org_hint':
+    'Cet espace est celui de toute l’organisation, et son administration le gère.',
+  'storage.failed': 'Impossible de charger l’espace utilisé.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Détails',
+  'sessions.close_rest': 'Fermer les autres sessions',
+  'sessions.close_rest_confirm':
+    'Sessions ouvertes : {total}. Toutes sont fermées, sauf celle que vous utilisez en ce moment.',
+  'sessions.close_rest_done': 'C’est fait : les autres sessions sont fermées.',
+  'sessions.close_rest_failed':
+    'Elles n’ont pas été fermées. Autres sessions encore ouvertes : {count}',
+  'sessions.maybe_this': 'Semble être ce navigateur',
+  'sessions.how': 'Connexion avec',
+  'sessions.amr.org': 'Votre organisation',
+  'sessions.expires': 'Expiration',
+  'sessions.browser': 'Navigateur',
+  'devices.first_seen': 'Vu pour la première fois',
+  'devices.last_seen': 'Vu pour la dernière fois',
+  'devices.forget_old': 'Oublier ceux non vus depuis 90 jours',
+  'devices.forget_old_confirm':
+    'Appareils qui seront oubliés : {count}. Ils ne seront plus de confiance et redemanderont la validation en deux étapes.',
+  'devices.forget_old_kept': 'Conservés car ils ressemblent à ce navigateur : {device}',
+  'cleanup.working': 'En cours : {done} sur {total}',
+  'cleanup.done': 'Supprimés : {done}',
+  'cleanup.partial': 'Supprimés : {done}. Restants : {left}.',
+  'cleanup.wait': 'Trop de demandes à la suite : vous pourrez continuer dans {seconds} s.',
+  'cleanup.unknown':
+    'Aucune réponse n’est arrivée : nous ne savons pas si l’opération a été faite.',
+  'cleanup.check': 'Vérifier à nouveau',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Révoquer ceux inutilisés depuis 90 jours',
+  'app_passwords.revoke_old_confirm':
+    'Mots de passe qui seront révoqués : {count}. Les applications qui les utilisent ne pourront plus se connecter.',
+  'connect.title': 'Données de connexion',
+  'connect.hint':
+    'Ce que l’application demande en plus de ce mot de passe. Les deux serveurs de messagerie utilisent SSL/TLS.',
+  'connect.failed': 'Impossible de charger les données de connexion.',
+  'connect.user': 'Votre adresse (identifiant)',
+  'connect.imap_host': 'Serveur entrant (IMAP)',
+  'connect.imap_port': 'Port entrant',
+  'connect.smtp_host': 'Serveur sortant (SMTP)',
+  'connect.smtp_port': 'Port sortant',
+  'connect.caldav': 'Agenda (CalDAV)',
+  'connect.carddav': 'Contacts (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Codes de secours restants : {count}',
+  'security.codes.low': 'Demandez-en de nouveaux avant de ne plus en avoir.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrer par type',
+  'activity.filter.all': 'Tout',
+  'activity.new_ip': 'Adresse IP jamais vue auparavant dans cette liste',
+  'activity.export_hint': 'Lignes : {count}, avec la date, l’événement et l’adresse IP.',
+  'activity.csv.date': 'Date',
+  'activity.csv.event': 'Événement',
+  'activity.export': 'Télécharger le .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Ce n’était pas moi',
+  'notme.sessions':
+    'Commencez ici : toute personne entrée dans votre compte est déconnectée, et seule votre session reste ouverte.',
+  'notme.devices':
+    'Cochez ceux que vous ne reconnaissez pas : un appareil de confiance n’a pas à passer la validation en deux étapes.',
+  'notme.apps':
+    'Cochez ceux que vous ne reconnaissez pas : ils ouvrent votre messagerie sans validation en deux étapes, et changer de mot de passe ne les révoque pas.',
+  'notme.second':
+    'Vérifiez que la validation en deux étapes est activée et que tout ce qui figure ici est à vous.',
+  'notme.elsewhere':
+    'Pour supprimer ou modifier un élément, allez dans sa section. À votre retour, vous reprendrez à cette étape.',
+  'notme.password':
+    'Gardez-le pour la fin : le changer ferme toutes les sessions, celle-ci comprise.',
+  'notme.remove': 'Supprimer les éléments cochés',
 };

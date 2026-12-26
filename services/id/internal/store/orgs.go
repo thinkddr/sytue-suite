@@ -298,6 +298,7 @@ func (s *Store) ListManagedOrgsPage(ctx context.Context, userID string, after *O
 		m.role
 		FROM organizations o
 		JOIN memberships m ON m.org_id = o.id AND m.user_id = $1 AND m.role IN ('owner','admin')
+			AND m.suspended_at IS NULL
 		WHERE o.status <> 'deleted' AND o.kind = 'org'`
 	const tail = ` ORDER BY o.created_at DESC, o.id DESC LIMIT `
 	var (
@@ -362,7 +363,7 @@ func (s *Store) UpsertMembership(ctx context.Context, q pg.Querier, m domain.Mem
 			exists (SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2)
 			OR NOT EXISTS (SELECT 1 FROM org_subscriptions WHERE org_id=$1 AND status='active')
 			OR (SELECT count(*) FROM memberships m JOIN users u ON u.id=m.user_id
-				WHERE m.org_id=$1 AND u.status='active') <
+				WHERE m.org_id=$1 AND u.status='active' AND m.suspended_at IS NULL) <
 			   (SELECT seats FROM org_subscriptions WHERE org_id=$1)
 		ON CONFLICT (org_id, user_id) DO UPDATE SET role = EXCLUDED.role RETURNING 1`
 	var one int
@@ -435,24 +436,29 @@ func (s *Store) RemoveMembership(ctx context.Context, q pg.Querier, orgID, userI
 	return s.RevokeRefreshTokensForUserInOrg(ctx, q, userID, orgID)
 }
 
-// ListMembershipsForUser devuelve las membresías (org+rol) de un usuario.
+// ListMembershipsForUser devuelve las membresías (org+rol) de un usuario, sin las
+// organizaciones en las que está suspendido: es de donde salen la organización en la que
+// entra y las que puede elegir.
 func (s *Store) ListMembershipsForUser(ctx context.Context, userID string) ([]domain.Membership, error) {
-	const sql = `SELECT org_id, user_id, role, created_at
-		FROM memberships WHERE user_id = $1 ORDER BY created_at`
+	return s.membresiasDe(ctx, `SELECT org_id, user_id, role, created_at, false
+		FROM memberships WHERE user_id = $1 AND suspended_at IS NULL ORDER BY created_at`, userID)
+}
+
+func (s *Store) membresiasDe(ctx context.Context, sql, userID string) ([]domain.Membership, error) {
 	rows, err := s.DB().Query(ctx, sql, userID)
 	if err != nil {
-		return nil, errf("ListMembershipsForUser", err)
+		return nil, errf("membresiasDe", err)
 	}
 	defer rows.Close()
 	var out []domain.Membership
 	for rows.Next() {
 		var m domain.Membership
-		if err := rows.Scan(&m.OrgID, &m.UserID, &m.Role, &m.CreatedAt); err != nil {
-			return nil, errf("ListMembershipsForUser.scan", err)
+		if err := rows.Scan(&m.OrgID, &m.UserID, &m.Role, &m.CreatedAt, &m.Suspended); err != nil {
+			return nil, errf("membresiasDe.scan", err)
 		}
 		out = append(out, m)
 	}
-	return out, errf("ListMembershipsForUser.iter", rows.Err())
+	return out, errf("membresiasDe.iter", rows.Err())
 }
 
 // OrgMembership es una membresía CON los datos de su organización. Existe para
@@ -468,13 +474,15 @@ type OrgMembership struct {
 	Kind   domain.OrgKind
 }
 
-// ListOrgMembershipsForUser devuelve las organizaciones del usuario con su rol.
+// ListOrgMembershipsForUser devuelve las organizaciones del usuario con su rol, sin
+// aquellas en las que está suspendido: con ella responde Sytue ID a Rooms y a los demás
+// servicios de qué organizaciones es alguien.
 // Mismo orden que ListMembershipsForUser (por antigüedad de la membresía), que
 // es el que decide cuál es la activa cuando el usuario no ha elegido ninguna.
 func (s *Store) ListOrgMembershipsForUser(ctx context.Context, userID string) ([]OrgMembership, error) {
 	const sql = `SELECT m.org_id, o.slug, o.name, m.role, o.status, o.kind
 		FROM memberships m JOIN organizations o ON o.id = m.org_id
-		WHERE m.user_id = $1 ORDER BY m.created_at`
+		WHERE m.user_id = $1 AND m.suspended_at IS NULL ORDER BY m.created_at`
 	rows, err := s.DB().Query(ctx, sql, userID)
 	if err != nil {
 		return nil, errf("ListOrgMembershipsForUser", err)
@@ -489,6 +497,28 @@ func (s *Store) ListOrgMembershipsForUser(ctx context.Context, userID string) ([
 		out = append(out, m)
 	}
 	return out, errf("ListOrgMembershipsForUser.iter", rows.Err())
+}
+
+// TieneOtraOrganizacion dice si la persona pertenece a alguna organización además de
+// `orgID`. Su cuenta personal cuenta como otra: solo la tiene quien se registró por su
+// cuenta, y lo que guarda en ella es suyo. Una organización ya eliminada, no.
+//
+// Las rutas de administración van confinadas a la organización activa, y con ese ámbito la
+// RLS (migración 0127) oculta justo las membresías por las que se pregunta: contestaría que
+// no hay ninguna. Por eso la pregunta va con el ámbito solo de la persona, y después se
+// repone el de la petición. `q` tiene que ser una transacción: el ámbito es local a ella.
+func (s *Store) TieneOtraOrganizacion(ctx context.Context, q pg.Querier, userID, orgID string) (bool, error) {
+	if err := fijarAmbito(ctx, q, Ambito{UserID: userID}); err != nil {
+		return false, err
+	}
+	var otra bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM memberships m JOIN organizations o ON o.id = m.org_id
+		 WHERE m.user_id = $1 AND m.org_id <> $2 AND o.status <> 'deleted')`, userID, orgID).Scan(&otra); err != nil {
+		return false, errf("TieneOtraOrganizacion", err)
+	}
+	deLaPeticion, _ := AmbitoDe(ctx)
+	return otra, fijarAmbito(ctx, q, deLaPeticion)
 }
 
 // SCIMStatus son los números del aprovisionamiento automático de UNA
@@ -516,10 +546,12 @@ func (s *Store) SCIMStatusForOrg(ctx context.Context, orgID string) (SCIMStatus,
 	return st, errf("SCIMStatusForOrg", err)
 }
 
-// GetMembership devuelve la membresía concreta (rol) de un usuario en una org.
+// GetMembership devuelve la membresía concreta (rol) de un usuario en una org. Quien está
+// suspendido en ella (mig 0137) sale como si no fuera miembro: es lo que preguntan las
+// vías que dan acceso. Para administrarlo, MembresiaAunSuspendida.
 func (s *Store) GetMembership(ctx context.Context, orgID, userID string) (domain.Membership, error) {
 	const sql = `SELECT org_id, user_id, role, created_at
-		FROM memberships WHERE org_id=$1 AND user_id=$2`
+		FROM memberships WHERE org_id=$1 AND user_id=$2 AND suspended_at IS NULL`
 	var m domain.Membership
 	err := s.DB().QueryRow(ctx, sql, orgID, userID).
 		Scan(&m.OrgID, &m.UserID, &m.Role, &m.CreatedAt)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
@@ -206,5 +207,32 @@ func TestLosAjustesCabenEnElTelefono(t *testing.T) {
 		if bajo := c.volver.Position().Y > 0; bajo != apilados {
 			t.Errorf("a %v «Volver al calendario» baja bajo el texto: %v (tocaba %v)", ancho, bajo, apilados)
 		}
+	}
+}
+
+// PEDIDO (2026-12-22, «Sigue refinando la UI y UX de todas las apps»): en la página de
+// ajustes el «+» flotante tapaba la esquina de la última tarjeta y no había forma de
+// bajarla por encima, como en las vistas (`sytue-reserva-flotante`, que la web pone
+// también aquí con `ajustesOpen`).
+func TestLosAjustesSeBajanPorEncimaDelBotonFlotante(t *testing.T) {
+	a, w := appConVentana(t, &escrituras{})
+	fyne.DoAndWait(func() { a.P.AlAbrirAjustes() })
+	c := a.P.controlesAjustes
+	if c == nil {
+		t.Fatal("sin página de ajustes")
+	}
+	desplaza := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool {
+		s, ok := o.(*container.Scroll)
+		return ok && buscarObjeto(s.Content, func(x fyne.CanvasObject) bool { return x == c.rechazados }) != nil
+	})
+	if desplaza == nil {
+		t.Fatal("la página de ajustes no se desplaza")
+	}
+	desplaza.(*container.Scroll).ScrollToBottom()
+	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
+	fin := abs(c.rechazados).Y + c.rechazados.Size().Height
+	boton := w.Canvas().Size().Height - ui.MargenBotonFlotante - ui.LadoBotonFlotante
+	if fin > boton {
+		t.Errorf("abajo del todo, lo último acaba en %v y el «+» empieza en %v", fin, boton)
 	}
 }

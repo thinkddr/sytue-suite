@@ -1,0 +1,152 @@
+[
+  {
+    "nombre": "uno",
+    "leidos": [
+      false
+    ],
+    "abre": 0,
+    "ocultos": null
+  },
+  {
+    "nombre": "uno leído",
+    "leidos": [
+      true
+    ],
+    "abre": 0,
+    "ocultos": null
+  },
+  {
+    "nombre": "cinco leídos no se pliegan",
+    "leidos": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "abre": 4,
+    "ocultos": null
+  },
+  {
+    "nombre": "seis leídos: los tres de en medio",
+    "leidos": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "abre": 5,
+    "ocultos": [
+      1,
+      3
+    ]
+  },
+  {
+    "nombre": "treinta leídos",
+    "leidos": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "abre": 29,
+    "ocultos": [
+      1,
+      27
+    ]
+  },
+  {
+    "nombre": "se abre por el primero sin leer",
+    "leidos": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ],
+    "abre": 5,
+    "ocultos": [
+      1,
+      4
+    ]
+  },
+  {
+    "nombre": "un no leído en medio corta el tramo",
+    "leidos": [
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "abre": 2,
+    "ocultos": [
+      3,
+      5
+    ]
+  },
+  {
+    "nombre": "tramos cortos no se pliegan",
+    "leidos": [
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "abre": 3,
+    "ocultos": null
+  },
+  {
+    "nombre": "todo sin leer",
+    "leidos": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "abre": 0,
+    "ocultos": null
+  }
+]

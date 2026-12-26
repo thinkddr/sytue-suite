@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,9 +44,9 @@ func (s *Store) ResolveRepos(ctx context.Context, repoURL string) ([]ResolvedRep
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx,
 			`SELECT `+projectCols+`, webhook_secret_enc FROM projects
-			 WHERE lower(repo_url)=lower($1) AND deleted_at IS NULL
+			 WHERE lower(repo_url)=ANY($1) AND deleted_at IS NULL
 			 ORDER BY created_at, id LIMIT 20`,
-			repoURL)
+			repoURLForms(repoURL))
 		if err != nil {
 			return err
 		}
@@ -64,6 +65,30 @@ func (s *Store) ResolveRepos(ctx context.Context, repoURL string) ([]ResolvedRep
 		return nil, domain.ErrNotFound
 	}
 	return out, err
+}
+
+// repoURLForms son las formas en que se escribe la dirección de un mismo repositorio.
+// Los avisos traen la de clonar (`….git`) y la gente pega la del navegador, que no lo
+// lleva: comparadas tal cual no casaban, y los empujones de ese proyecto se contestaban
+// «sin proyecto» y no desplegaban nunca. En una lista, y no quitándolo en el SQL, para
+// que siga sirviendo el índice sobre lower(repo_url).
+func repoURLForms(u string) []string {
+	base := strings.TrimSuffix(strings.TrimRight(strings.ToLower(strings.TrimSpace(u)), "/"), ".git")
+	return []string{base, base + ".git", base + "/", base + ".git/"}
+}
+
+// ForgetWebhook olvida una entrega que no se pudo atender, para que el reintento de la
+// forja —o el «volver a enviar» de quien mira por qué no se publicó— no se tome por
+// repetida.
+func (s *Store) ForgetWebhook(ctx context.Context, tenant, provider, deliveryID string) error {
+	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
+		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM git_webhooks WHERE tenant=$1 AND provider=$2 AND delivery_id=$3 AND delivery_id<>''`,
+			tenant, provider, deliveryID)
+		return err
+	})
 }
 
 // RecordWebhook persiste un webhook entrante para auditoría/dedup. Cross-tenant.

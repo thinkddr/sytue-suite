@@ -115,19 +115,9 @@ func (s *Store) AcceptMemberInvitation(ctx context.Context, sub, email string) (
 		if err != nil {
 			return fmtErr("consumir invitación", err)
 		}
-		// El INSERT de abajo es un UPSERT: si el invitado YA es miembro le pisa el
-		// rol. Aceptar una invitación de rol menor siendo el único owner degradaría
-		// la organización a cero owners por una puerta que no pasa por AddMember, así
-		// que la misma guarda cubre también esta. Rechazar aquí revierte la tx entera
-		// y la invitación queda sin consumir.
-		if err := guardLastOwner(ctx, tx, t.Slug, sub, role); err != nil {
-			return err
-		}
-		err = tx.QueryRow(ctx, `INSERT INTO memberships (tenant, sub, role)
-			VALUES ($1, $2, $3)
-			ON CONFLICT (tenant, sub) DO UPDATE SET role=EXCLUDED.role
-			RETURNING tenant, sub, role, created_at`, t.Slug, sub, role).
-			Scan(&m.Tenant, &m.Sub, &m.Role, &m.CreatedAt)
+		// Si el invitado YA es miembro, esto le cambia el rol: pasa por las mismas guardas
+		// que el equipo. Un rechazo revierte la tx y la invitación queda sin consumir.
+		m, err = ponerRol(ctx, tx, t.Slug, sub, role)
 		if err == nil {
 			accepted = true
 		}

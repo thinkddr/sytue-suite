@@ -22,7 +22,7 @@ var anchoFormularioClave = 24*tema.Rem - 2*tema.Espacio(6)
 func nuevoFormularioClave(t Traductor, errorClave string, enviar func(string)) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	campo := ui.NuevaEntrada(t("pdf.password.placeholder")).ConPropia(ui.CampoPropio{
-		MargenX: tema.Espacio(3), MargenY: tema.Espacio(2), Texto: tema.TextoSM, Borde: "border", MarcaDelTexto: true,
+		MargenX: tema.Espacio(3), MargenY: tema.Espacio(2), Texto: tema.TextoSM, Borde: "border", MarcaDelTexto: true, Tactil: true,
 	})
 	campo.Contrasena(true)
 	campo.Ancho = anchoFormularioClave

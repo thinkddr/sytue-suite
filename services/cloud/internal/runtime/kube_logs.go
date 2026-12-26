@@ -4,12 +4,14 @@
 package runtime
 
 import (
-	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +24,7 @@ import (
 
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
+	"git.sytue.eu/sytue/one/services/cloud/internal/loglines"
 )
 
 // KubeLogStreamer hace tail de logs del pod del deployment vía client-go.
@@ -39,26 +42,48 @@ func NewKubeLogStreamer(cfg config.Config) (*KubeLogStreamer, error) {
 	return &KubeLogStreamer{cs: cs, rest: restCfg}, nil
 }
 
+// StreamDeploymentLogs sigue el registro de TODAS las copias de la app a la vez. Con dos en
+// marcha se seguía solo la primera, y la mitad de las peticiones —y de los errores— no
+// aparecía nunca. Con más de una, cada línea dice de cuál es.
+//
+// Las copias que se creen después no entran: el visor vuelve a conectar cuando el flujo se
+// corta, y ahí las coge.
 func (k *KubeLogStreamer) StreamDeploymentLogs(ctx context.Context, dep domain.Deployment, _ string, w io.Writer) error {
 	ns := "tenant-" + dep.Tenant
-	pod, err := k.findPod(ctx, ns, dep.ID.String())
+	pods, err := k.livePods(ctx, ns, dep.ID.String())
 	if err != nil {
 		return err
 	}
-	opts := &corev1.PodLogOptions{Follow: true, TailLines: new(int64(200))}
-	rc, err := k.cs.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
-	if err != nil {
-		return fmt.Errorf("runtime: abrir stream de logs: %w", err)
-	}
-	defer rc.Close()
-	sc := bufio.NewScanner(rc)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
-		if _, err := io.WriteString(w, sc.Text()+"\n"); err != nil {
-			return err
+	var mu sync.Mutex
+	errs := make([]error, len(pods))
+	var wg sync.WaitGroup
+	for i, pod := range pods {
+		prefix := ""
+		if len(pods) > 1 {
+			prefix = "[" + pod[strings.LastIndexByte(pod, '-')+1:] + "] "
 		}
+		wg.Go(func() {
+			opts := &corev1.PodLogOptions{Follow: true, TailLines: new(int64(200))}
+			rc, err := k.cs.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
+			if err != nil {
+				errs[i] = fmt.Errorf("runtime: abrir stream de logs: %w", err)
+				return
+			}
+			defer rc.Close()
+			errs[i] = loglines.Each(rc, func(line string) bool {
+				mu.Lock()
+				defer mu.Unlock()
+				_, werr := io.WriteString(w, prefix+line+"\n")
+				return werr == nil
+			})
+		})
 	}
-	return sc.Err()
+	wg.Wait()
+	// Que una copia aún no tenga registro (está arrancando) no es un fallo si otra sí.
+	if slices.Contains(errs, nil) {
+		return nil
+	}
+	return errors.Join(errs...)
 }
 
 // CollectDeploymentLogs LEE (no sigue) los logs escritos desde `since` y los
@@ -75,34 +100,45 @@ func (k *KubeLogStreamer) StreamDeploymentLogs(ctx context.Context, dep domain.D
 // subir el tope o acortar el intervalo.
 func (k *KubeLogStreamer) CollectDeploymentLogs(ctx context.Context, tenant string, deploymentID uuid.UUID, since time.Time, limit int) ([]domain.LogLine, error) {
 	ns := "tenant-" + tenant
-	pod, err := k.findPod(ctx, ns, deploymentID.String())
+	pods, err := k.livePods(ctx, ns, deploymentID.String())
 	if err != nil {
 		return nil, err
 	}
-	opts := &corev1.PodLogOptions{Timestamps: true, SinceTime: &metav1.Time{Time: since}}
-	rc, err := k.cs.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("runtime: leer logs: %w", err)
-	}
-	defer rc.Close()
-
 	out := make([]domain.LogLine, 0, 64)
-	sc := bufio.NewScanner(rc)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for len(out) < limit && sc.Scan() {
-		ts, text := splitLogTimestamp(sc.Text())
-		// SinceTime viaja con precisión de SEGUNDO, así que Kubernetes devuelve
-		// también líneas del mismo segundo que ya se guardaron: se descartan aquí
-		// comparando el instante completo.
-		if !ts.After(since) {
-			continue
+	var errs []error
+	for _, pod := range pods {
+		opts := &corev1.PodLogOptions{Timestamps: true, SinceTime: &metav1.Time{Time: since}}
+		rc, err := k.cs.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("runtime: leer logs: %w", err))
+			continue // una copia que aún arranca no tiene registro; las demás, sí
 		}
-		out = append(out, domain.LogLine{TS: ts, Text: text})
+		n := 0
+		err = loglines.Each(rc, func(line string) bool {
+			ts, text := splitLogTimestamp(line)
+			// SinceTime viaja con precisión de SEGUNDO, así que Kubernetes devuelve
+			// también líneas del mismo segundo que ya se guardaron: se descartan aquí
+			// comparando el instante completo.
+			if ts.After(since) {
+				out = append(out, domain.LogLine{TS: ts, Text: text})
+				n++
+			}
+			return n < limit
+		})
+		_ = rc.Close()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("runtime: leer logs: %w", err))
+		}
 	}
-	if err := sc.Err(); err != nil {
-		return out, err
+	if len(out) == 0 && len(errs) == len(pods) {
+		return nil, errors.Join(errs...)
 	}
-	return out, nil
+	// Por hora y con el tope al FINAL: el corte de la siguiente pasada es la última línea
+	// guardada, así que con varias copias quedarse con las primeras de cada una dejaría
+	// huecos. De cada copia se han leído sus `limit` primeras, luego las `limit` primeras
+	// del conjunto están todas.
+	slices.SortStableFunc(out, func(a, b domain.LogLine) int { return a.TS.Compare(b.TS) })
+	return out[:min(limit, len(out))], nil
 }
 
 // TailPodLogs devuelve las últimas `lines` líneas de los pods que casan con el
@@ -142,12 +178,11 @@ func (k *KubeLogStreamer) TailPodLogs(ctx context.Context, namespace, selector s
 			// fallo de la petición, simplemente no aporta líneas.
 			continue
 		}
-		sc := bufio.NewScanner(rc)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for len(out) < lines && sc.Scan() {
-			ts, text := splitLogTimestamp(sc.Text())
+		_ = loglines.Each(rc, func(line string) bool {
+			ts, text := splitLogTimestamp(line)
 			out = append(out, domain.LogLine{TS: ts, Text: text})
-		}
+			return len(out) < lines
+		})
 		_ = rc.Close()
 	}
 	// Cronológico para leerlo de arriba abajo, que es como se lee un registro.
@@ -201,22 +236,51 @@ func splitLogTimestamp(line string) (time.Time, string) {
 	return time.Now().UTC(), line
 }
 
-func (k *KubeLogStreamer) findPod(ctx context.Context, ns, deploymentID string) (string, error) {
+// maxLogPods acota de cuántas copias se lee el registro a la vez.
+const maxLogPods = 10
+
+// livePods son los pods en marcha —o arrancando— de un deployment, los más nuevos primero;
+// si no queda ninguno, el último que hubo, que es donde está por qué se paró.
+func (k *KubeLogStreamer) livePods(ctx context.Context, ns, deploymentID string) ([]string, error) {
 	pods, err := k.cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{
 		LabelSelector: "sytue.eu/deployment=" + deploymentID,
 	})
 	if err != nil {
-		return "", fmt.Errorf("runtime: listar pods: %w", err)
+		return nil, fmt.Errorf("runtime: listar pods: %w", err)
 	}
-	for _, p := range pods.Items {
-		if p.Status.Phase == corev1.PodRunning || p.Status.Phase == corev1.PodPending {
-			return p.Name, nil
+	if len(pods.Items) == 0 {
+		return nil, fmt.Errorf("runtime: no hay pods para deployment %s", deploymentID)
+	}
+	slices.SortStableFunc(pods.Items, func(a, b corev1.Pod) int {
+		return b.CreationTimestamp.Compare(a.CreationTimestamp.Time)
+	})
+	var names []string
+	for i := range pods.Items {
+		if p := &pods.Items[i]; len(names) < maxLogPods &&
+			(p.Status.Phase == corev1.PodRunning || p.Status.Phase == corev1.PodPending) {
+			names = append(names, p.Name)
 		}
 	}
-	if len(pods.Items) > 0 {
-		return pods.Items[0].Name, nil
+	if len(names) == 0 {
+		names = []string{pods.Items[0].Name}
 	}
-	return "", fmt.Errorf("runtime: no hay pods para deployment %s", deploymentID)
+	return names, nil
+}
+
+// findPod elige el pod en el que abrir una terminal: uno en marcha antes que uno que
+// todavía arranca.
+func (k *KubeLogStreamer) findPod(ctx context.Context, ns, deploymentID string) (string, error) {
+	pods, err := k.cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{
+		LabelSelector: "sytue.eu/deployment=" + deploymentID,
+		FieldSelector: "status.phase=" + string(corev1.PodRunning),
+	})
+	if err != nil {
+		return "", fmt.Errorf("runtime: listar pods: %w", err)
+	}
+	if len(pods.Items) == 0 {
+		return "", fmt.Errorf("runtime: no hay pods en marcha para deployment %s", deploymentID)
+	}
+	return pods.Items[0].Name, nil
 }
 
 // KubeExecSession adjunta un shell al pod del deployment.

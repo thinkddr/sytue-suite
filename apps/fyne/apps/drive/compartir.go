@@ -453,10 +453,13 @@ func (c *dialogoCompartir) pintar() {
 		apilada: c.enTelefono(), conSuAncho: true,
 	}.objeto())
 	crear := []fyne.CanvasObject{c.crear}
-	if c.bloqueaEtiqueta() {
+	if c.bloqueaEtiqueta() && !c.enTelefono() {
 		crear = append(crear, ui.Texto(c.t("share.labelBlocksHint"), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)))
 	}
 	add(tema.Espacio(3), container.New(ui.Fila{Hueco: tema.Espacio(2)}, crear...))
+	if c.bloqueaEtiqueta() && c.enTelefono() { // el `flex-wrap`: al lado del botón se cortaba
+		add(tema.Espacio(2), notaMeta(c.t("share.labelBlocksHint"), v))
+	}
 
 	if c.creado != "" {
 		add(tema.Espacio(4), c.panelCreado(v))
@@ -514,11 +517,10 @@ func (c *dialogoCompartir) panelCreado(v tema.Variante) fyne.CanvasObject {
 		fila = container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, copiar)
 	}
 	texto := ui.NuevoParrafo(resumen, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text-muted", v)
-	nota := ui.Texto(c.t("share.copyNow"), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	dentro := container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(2), tema.Espacio(2), tema.Espacio(1.5)}, ancho: &c.anchoPanel},
-		titulo, fila, texto, lineaTexto(nota, tema.TextoXS))
+		titulo, fila, texto, notaMeta(c.t("share.copyNow"), v))
 	caja := ui.NuevaCaja(tema.Color("success-bg", v), tema.Color("success", v), tema.RadioMD)
-	return dentroDeCaja(caja, tema.Espacio(3)+tema.Borde, dentro)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
 }
 
 // lista son las comparticiones vivas, o lo que haya en su lugar.
@@ -528,24 +530,30 @@ func (c *dialogoCompartir) lista(v tema.Variante) fyne.CanvasObject {
 	case c.comparticiones == nil && !c.falloLista:
 		r := ui.NuevaRueda(18, "text", v)
 		r.Rotulo = c.t("share.loadingLinks")
-		return dentroDeCaja(borde, 0, container.New(&altoFijo{alto: tema.Espacio(16)}, container.NewCenter(r)))
+		return ui.DentroDeCaja(borde, ui.Margen{}, container.New(ui.AltoFijo(tema.Espacio(16)), container.NewCenter(r)))
 	case c.falloLista:
 		fondo := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-		texto := lineaTexto(ui.Texto(c.t("share.loadFailed"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
 		reintentar := ui.NuevoBoton(c.t("files.retry"), func() { c.p.enSegundoPlano(func() { c.recargar() }) }).Con(ui.Secundario, ui.TallaSM)
-		return dentroDeCajaXY(fondo, tema.Espacio(3), tema.Espacio(2), container.NewBorder(nil, nil, texto, reintentar))
+		return ui.DentroDeCaja(fondo, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), falloConBoton(c.t("share.loadFailed"), reintentar, v))
 	case len(c.comparticiones) == 0:
 		clave := "share.emptyFile"
 		if c.el.Carpeta {
 			clave = "share.emptyFolder"
 		}
-		return lineaTexto(ui.Texto(c.t(clave), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
+		return ui.NuevoParrafo(c.t(clave), tema.TextoSM, ui.Normal, "text-muted", v)
 	}
 	filas := make([]fyne.CanvasObject, 0, len(c.comparticiones))
 	for i, s := range c.comparticiones {
 		filas = append(filas, c.filaCompartida(s, i > 0, v))
 	}
-	return dentroDeCaja(borde, tema.Borde, container.New(ui.Columna{}, filas...))
+	return ui.DentroDeCaja(borde, ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
+}
+
+// falloConBoton es el `flex items-center justify-between gap-3` de una lista que no cargó:
+// el texto se reparte en el hueco que deja el botón, que en el teléfono lo pisaba.
+func falloConBoton(texto string, boton *ui.Boton, v tema.Variante) fyne.CanvasObject {
+	return container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: 1, Partir: true, Elastico: 1},
+		ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", v), boton)
 }
 
 // filaCompartida es una compartición viva: `px-3 py-2 gap-3`, el glifo, a quién o qué
@@ -593,8 +601,9 @@ func (c *dialogoCompartir) filaCompartida(s api.DriveShare, filete bool, v tema.
 		nombre:  ui.Texto(nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		meta:    ui.Texto(meta, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 		revocar: revocar,
-		linea:   canvas.NewRectangle(conAlfaBorde(v)),
+		linea:   canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 	}
+	f.completoNombre, f.completoMeta = nombre, meta
 	f.linea.Hidden = !filete
 	hijos := []fyne.CanvasObject{f.linea, glifo.Objeto(), f.nombre, f.meta, revocar}
 	if s.HasPassword {
@@ -608,8 +617,11 @@ func (c *dialogoCompartir) filaCompartida(s api.DriveShare, filete bool, v tema.
 type filaShare struct {
 	glifo, candado *iconos.Dibujo
 	nombre, meta   *canvas.Text
-	revocar        *ui.Boton
-	linea          *canvas.Rectangle
+	// completoNombre y completoMeta son los textos enteros: Layout recorta desde ellos y
+	// no desde lo que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completoNombre, completoMeta string
+	revocar                      *ui.Boton
+	linea                        *canvas.Rectangle
 }
 
 var _ fyne.Layout = (*filaShare)(nil)
@@ -636,12 +648,12 @@ func (f *filaShare) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	if f.candado != nil {
 		candado = 13 + tema.Espacio(1.5)
 	}
-	ancho := ui.Truncar(f.nombre, f.nombre.Text, tema.TextoBase, ui.Medio, max(cabe-candado, 0))
+	ancho := ui.Truncar(f.nombre, f.completoNombre, tema.TextoBase, ui.Medio, max(cabe-candado, 0))
 	ui.ColocarTexto(f.nombre, tema.TextoBase, x, y)
 	if f.candado != nil {
 		f.candado.Colocar(x+ancho+tema.Espacio(1.5), y+(tema.TextoBase.Linea-13)/2, 13)
 	}
-	ui.Truncar(f.meta, f.meta.Text, tema.TextoXS, ui.Normal, cabe)
+	ui.Truncar(f.meta, f.completoMeta, tema.TextoXS, ui.Normal, cabe)
 	ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea)
 }
 
@@ -655,6 +667,8 @@ type filaForm struct {
 	anchos []float32
 	boton  fyne.CanvasObject
 	hueco  float32
+	// minimo es el `min-w` del campo que crece; con 0, el del correo.
+	minimo float32
 	// apilada es el teléfono (por debajo de `md`): cada campo y el botón a todo el
 	// ancho, uno debajo de otro (`max-md:w-full max-md:mt-0` de la web). En una fila,
 	// el acceso de 176 cortaba «Solo mirar y descargar».
@@ -671,6 +685,9 @@ func (f filaForm) objeto() fyne.CanvasObject {
 	}
 	if f.hueco == 0 {
 		f.hueco = tema.Espacio(2)
+	}
+	if f.minimo == 0 {
+		f.minimo = MinCorreoCompartir
 	}
 	return container.New(&f, hijos...)
 }
@@ -692,7 +709,7 @@ func (f *filaForm) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		m := c.MinSize()
 		w := f.anchos[i]
 		if w == 0 {
-			w = MinCorreoCompartir
+			w = f.minimo
 		}
 		ancho += w + f.hueco
 		alto = max(alto, m.Height)
@@ -703,6 +720,15 @@ func (f *filaForm) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		alto = max(alto, tema.Espacio(6)+m.Height)
 	}
 	return fyne.NewSize(ancho, alto)
+}
+
+// AltoCon es el alto a ese ancho, que es el de verdad: apilada, el de la columna, donde
+// una pista larga baja a dos líneas en un teléfono.
+func (f *filaForm) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	if f.apilada {
+		return ui.Columna{Hueco: f.hueco}.AltoCon(f.hijos(), ancho)
+	}
+	return f.MinSize(objs).Height
 }
 
 // Layout reparte: los fijos con su ancho, el botón con el suyo, y el resto al flexible.
@@ -747,7 +773,7 @@ func (f *filaForm) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	}
 	libre := float32(0)
 	if flexibles > 0 {
-		libre = max((t.Width-fijo-huecos)/float32(flexibles), MinCorreoCompartir)
+		libre = max((t.Width-fijo-huecos)/float32(flexibles), f.minimo)
 	}
 	x := float32(0)
 	for i, c := range f.campos {
@@ -787,6 +813,7 @@ func (p *pilaSeparada) altoDe(o fyne.CanvasObject, ancho float32) float32 {
 				return d.alto(x.Objects, ancho)
 			}
 		}
+		return ui.AltoA(o, ancho) // una fila apilada con una pista que baja de línea
 	}
 	return o.MinSize().Height
 }
@@ -918,39 +945,10 @@ func (campoYBoton) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Resize(b)
 }
 
-// dentroDeCaja pone la caja a todo el tamaño y el contenido a `m` de cada lado. La caja
-// se coloca con su propio Redimensionar: estirar sus rectángulos a mano dejaba el
-// relleno encima del borde (no se veía) o, sin relleno, el borde pintado entero.
-func dentroDeCaja(c *ui.Caja, m float32, dentro fyne.CanvasObject) fyne.CanvasObject {
-	return dentroDeCajaXY(c, m, m, dentro)
-}
-
-// dentroDeCajaXY es dentroDeCaja con el `px`/`py` distintos.
-func dentroDeCajaXY(c *ui.Caja, x, y float32, dentro fyne.CanvasObject) fyne.CanvasObject {
-	return container.New(&cajaConMargen{caja: c, x: x, y: y}, append(c.Objetos(), dentro)...)
-}
-
 // marcoLista es el `border rounded-*` de una lista de un diálogo: solo el filete, y
 // las filas sobre el panel.
 func marcoLista(v tema.Variante, radio float32) *ui.Caja {
 	return ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), radio).ConTrazo()
-}
-
-type cajaConMargen struct {
-	caja *ui.Caja
-	x, y float32
-}
-
-func (c *cajaConMargen) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*c.x, m.Height+2*c.y)
-}
-
-func (c *cajaConMargen) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	c.caja.Redimensionar(t)
-	o := objs[len(objs)-1]
-	o.Move(fyne.NewPos(c.x, c.y))
-	o.Resize(fyne.NewSize(max(t.Width-2*c.x, 0), max(t.Height-2*c.y, 0)))
 }
 
 // notaMeta es un `<p class="sytue-meta">`: `text-xs text-subtle`, y parte en líneas
@@ -968,18 +966,6 @@ func anchoSelectorOpciones(opciones []string) float32 {
 		texto = max(texto, ui.Medir(o, tema.TextoBase, ui.Normal).Width)
 	}
 	return ui.MedidaSelector(ui.CampoMD, 0).Width - tema.Rem + texto
-}
-
-// altoFijo es un contenedor de un alto dado (`h-16`) con todo a tamaño completo.
-type altoFijo struct{ alto float32 }
-
-func (a *altoFijo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, a.alto) }
-
-func (a *altoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	for _, o := range objs {
-		o.Move(fyne.NewPos(0, 0))
-		o.Resize(t)
-	}
 }
 
 // versalEnLinea es el `sytue-overline` de un encabezado, con su caja de línea de `text-xs`.

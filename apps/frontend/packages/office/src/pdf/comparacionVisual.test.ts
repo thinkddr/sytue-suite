@@ -62,10 +62,10 @@ describe('comparación visual de PDF', () => {
   it('las paradas van en orden de lectura y una página sin cajas cuenta una vez', () => {
     const p = paradasDe([pagina(1, 2), pagina(2, 0, { solo_en: 'b' }), pagina(4, 1)]);
     expect(p).toEqual([
-      { pagina: 1, region: 0 },
-      { pagina: 1, region: 1 },
-      { pagina: 2, region: -1 },
-      { pagina: 4, region: 0 },
+      { cual: 0, region: 0 },
+      { cual: 0, region: 1 },
+      { cual: 1, region: -1 },
+      { cual: 2, region: 0 },
     ]);
     expect(paradasDe([])).toEqual([]);
   });

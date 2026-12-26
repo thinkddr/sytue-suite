@@ -77,7 +77,11 @@ func (r *Repository) mutateMetadata(parent context.Context, request metadataRequ
 	// Keep the existing cross-process repository lock: refreshing history must
 	// not replace a projection immediately after another local write commits.
 	return r.writeReady(ctx, func(ctx context.Context) error {
-		return r.applyMetadata(ctx, kind, request)
+		err := r.settle(ctx, objectID(kind, request.ID), r.applyMetadata(ctx, kind, request))
+		if err == nil && (request.Operation == "move" || request.Operation == "restore") {
+			clear(r.landed(ctx, kind, request.ID, request.Value))
+		}
+		return err
 	})
 }
 
@@ -94,7 +98,7 @@ func (r *Repository) applyMetadata(ctx context.Context, kind string, request met
 			clear(work.Mutation.Raw)
 		}
 	}()
-	found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+	found, err := r.retained(key, &work)
 	if err != nil {
 		return err
 	}
@@ -304,11 +308,7 @@ func (r *Repository) metadataPatch(ctx context.Context, item summary, request me
 		if err := r.uniqueSibling(ctx, item, request.Value, item.Name); err != nil {
 			return nil, false, err
 		}
-		field := "folder_id"
-		if item.SourceKind == "folder" {
-			field = "parent_id"
-		}
-		patch[field] = request.Value
+		patch[parentField(item.SourceKind)] = request.Value
 	case "trash":
 		if item.DeletedAt != nil {
 			return nil, false, nil
@@ -318,17 +318,33 @@ func (r *Repository) metadataPatch(ctx context.Context, item summary, request me
 		if item.DeletedAt == nil {
 			return nil, false, nil
 		}
-		if err := r.liveFolder(ctx, item.ParentID, ""); err != nil {
+		// Su carpeta ya no está o su nombre lo tiene otro: vuelve a otro sitio, no se queda.
+		parent, err := r.liveOrRoot(ctx, item.ParentID)
+		if err != nil {
 			return nil, false, err
 		}
-		if err := r.uniqueSibling(ctx, item, item.ParentID, item.Name); err != nil {
+		name, err := r.freeSibling(ctx, item, parent)
+		if err != nil {
 			return nil, false, err
 		}
 		patch["deleted_at"] = nil
+		if parent != item.ParentID {
+			patch[parentField(item.SourceKind)] = parent
+		}
+		if name != item.Name {
+			patch["name"] = name
+		}
 	default:
 		return nil, false, ErrSource
 	}
 	return patch, true, nil
+}
+
+func parentField(kind string) string {
+	if kind == "folder" {
+		return "parent_id"
+	}
+	return "folder_id"
 }
 
 func (r *Repository) uniqueSibling(ctx context.Context, item summary, parent, name string) error {

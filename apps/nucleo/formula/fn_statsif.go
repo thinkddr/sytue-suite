@@ -22,6 +22,7 @@ const (
 	critTexto
 	critVacio
 	critBool
+	critError
 )
 
 type criterio struct {
@@ -55,16 +56,27 @@ func wildcardToRegex(patron string) *regexp.Regexp {
 	return regexp.MustCompile(re.String())
 }
 
-// parseCriterion parsea un valor-criterio. Lo reutilizan las funciones de base de datos.
-func parseCriterion(v Value) (criterio, Error) {
+// numeroDeOperando es el número que dice el operando; vacío no dice ninguno.
+func numeroDeOperando(s string) (float64, bool) {
+	if jsTrim(s) == "" {
+		return 0, false
+	}
+	return numeroDeTexto(s)
+}
+
+// parseCriterion parsea un valor-criterio. Uno vacío (`COUNTIF(A:A,C1)` sin nada en C1) es un
+// 0, y uno que es un error cuenta ese error. Lo reutilizan las funciones de base de datos.
+func parseCriterion(v Value) criterio {
 	var s string
 	switch x := v.(type) {
 	case Error:
-		return criterio{}, x
+		s = string(x)
+	case Vacia:
+		return criterio{op: "=", clase: critNum}
 	case float64:
-		return criterio{op: "=", clase: critNum, n: x}, ""
+		return criterio{op: "=", clase: critNum, n: x}
 	case bool:
-		return criterio{op: "=", clase: critBool, b: x}, ""
+		return criterio{op: "=", clase: critBool, b: x}
 	case string:
 		s = x
 	}
@@ -76,24 +88,29 @@ func parseCriterion(v Value) (criterio, Error) {
 		op, resto = s[:1], s[1:]
 	}
 	if resto == "" {
-		return criterio{op: op, clase: critVacio}, ""
-	}
-	if jsTrim(resto) != "" {
-		if n, err := CoerceNumber(resto); err == "" {
-			return criterio{op: op, clase: critNum, n: n, texto: resto}, ""
+		c := criterio{op: op, clase: critVacio}
+		if s == "" {
+			c.texto = `""` // lo que se ve vacío, y no solo lo que no tiene nada («=»)
 		}
+		return c
+	}
+	if (op == "=" || op == "<>") && reErrorEscrito.FindString(resto) == resto {
+		return criterio{op: op, clase: critError, texto: strings.ToUpper(resto)}
+	}
+	if n, ok := numeroDeOperando(resto); ok {
+		return criterio{op: op, clase: critNum, n: n, texto: resto}
 	}
 	c := criterio{op: op, clase: critTexto, texto: resto}
 	if op == "=" || op == "<>" {
 		switch jsUpper(resto) {
 		case "TRUE":
-			return criterio{op: op, clase: critBool, b: true, texto: resto}, ""
+			return criterio{op: op, clase: critBool, b: true, texto: resto}
 		case "FALSE":
-			return criterio{op: op, clase: critBool, texto: resto}, ""
+			return criterio{op: op, clase: critBool, texto: resto}
 		}
 		c.regex = wildcardToRegex(resto)
 	}
-	return c, ""
+	return c
 }
 
 // orden aplica un operador de orden a una comparación -1/0/1.
@@ -111,49 +128,49 @@ func orden(op string, cmp int) bool {
 	return false
 }
 
-// matches: ¿la celda cumple el criterio? Las celdas de error y en blanco nunca cuentan
-// (salvo el blanco con operando vacío en «=»). El orden numérico solo aplica a números;
-// los comodines, solo a texto; «<>» cuenta todo lo no igual, menos el blanco.
-func matches(celda Value, c criterio) bool {
-	if IsError(celda) {
-		return false
-	}
-	blanco := celda == ""
+// igualCriterio es la igualdad de «=», «<>» y del criterio sin operador.
+func igualCriterio(celda Value, c criterio) bool {
 	if c.clase == critVacio {
-		return (c.op == "=" && blanco) || (c.op == "<>" && !blanco)
+		return esVacia(celda) || (c.texto != "" && celda == "")
 	}
-	if blanco {
-		return false
-	}
-	switch c.clase {
-	case critBool:
-		b, ok := celda.(bool)
-		return (ok && b == c.b) != (c.op == "<>")
-	case critNum:
-		n, ok := celda.(float64)
-		switch {
-		case c.op == "=":
+	switch x := celda.(type) {
+	case Error:
+		return c.clase == critError && string(x) == c.texto
+	case bool:
+		return c.clase == critBool && x == c.b
+	case float64:
+		return c.clase == critNum && x == c.n
+	case string:
+		if c.clase == critNum {
+			n, ok := numeroDeOperando(x)
 			return ok && n == c.n
-		case c.op == "<>":
-			return !(ok && n == c.n)
-		case !ok:
-			return false
 		}
-		return ordenNum(c.op, n, c.n)
+		return c.clase == critTexto && c.regex.MatchString(x)
 	}
-	s, ok := celda.(string)
-	if c.op == "=" || c.op == "<>" {
-		if !ok {
-			return c.op == "<>" // lo que no es texto nunca es «=» y siempre es «<>»
+	return false
+}
+
+// matches: ¿la celda cumple el criterio? «<>» es lo contrario de «=»: cuenta todo lo demás,
+// también lo vacío, lo de otro tipo y los errores. «=3» casa con un 3 y con el texto «3»; las
+// de orden (>, <) solo con números, o solo con textos si el operando lo es. Sin operando, «=»
+// son las celdas vacías, «<>» las que tienen algo y "" las que se ven vacías.
+func matches(celda Value, c criterio) bool {
+	switch c.op {
+	case "=":
+		return igualCriterio(celda, c)
+	case "<>":
+		return !igualCriterio(celda, c)
+	}
+	switch x := celda.(type) {
+	case float64:
+		return c.clase == critNum && ordenNum(c.op, x, c.n)
+	case string:
+		if c.clase == critTexto {
+			cmp, _ := CompareValues(x, c.texto)
+			return orden(c.op, cmp)
 		}
-		return c.regex.MatchString(s) == (c.op == "=")
 	}
-	// Orden con operando textual: Excel segrega por tipo y solo compara contra texto.
-	if !ok {
-		return false
-	}
-	cmp, _ := CompareValues(s, c.texto)
-	return orden(c.op, cmp)
+	return false
 }
 
 // ordenNum aplica un operador de orden a dos números; con NaN ninguno es cierto.
@@ -183,25 +200,21 @@ type malla struct {
 func parseGrid(args []*Arg, inicio int) (malla, Error) {
 	g := malla{filas: -1, col: -1}
 	for i := inicio; i+1 < len(args); i += 2 {
-		m := args[i].Matrix()
+		m := args[i].cruda()
 		r, c := dims(m)
 		if g.filas == -1 {
 			g.filas, g.col = r, c
 		} else if r != g.filas || c != g.col {
 			return g, ErrValue
 		}
-		crit, err := parseCriterion(args[i+1].Value())
-		if err != "" {
-			return g, err
-		}
-		g.rangos, g.crits = append(g.rangos, m), append(g.crits, crit)
+		g.rangos, g.crits = append(g.rangos, m), append(g.crits, parseCriterion(args[i+1].valor()))
 	}
 	return g, ""
 }
 
 func (g malla) allMatch(r, c int) bool {
 	for i, crit := range g.crits {
-		if !matches(en(g.rangos[i], r, c, ""), crit) {
+		if !matches(en(g.rangos[i], r, c, Vacia{}), crit) {
 			return false
 		}
 	}
@@ -288,11 +301,8 @@ func siUno(fin func(a *agregado) Value) fn {
 		if len(args) < 2 || len(args) > 3 {
 			return ErrValue
 		}
-		rango := args[0].Matrix()
-		crit, err := parseCriterion(args[1].Value())
-		if err != "" {
-			return err
-		}
+		rango := args[0].cruda()
+		crit := parseCriterion(args[1].valor())
 		filas, cols := dims(rango)
 		deValores := args[0]
 		if len(args) == 3 {
@@ -303,7 +313,7 @@ func siUno(fin func(a *agregado) Value) fn {
 			return err
 		}
 		a := &agregado{}
-		if err := recorrer(valores, filas, cols, func(r, c int) bool { return matches(en(rango, r, c, ""), crit) }, a); err != "" {
+		if err := recorrer(valores, filas, cols, func(r, c int) bool { return matches(en(rango, r, c, Vacia{}), crit) }, a); err != "" {
 			return err
 		}
 		return fin(a)

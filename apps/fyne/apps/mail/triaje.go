@@ -200,6 +200,11 @@ func (b *Buzon) alternarLeido(c Conversacion) {
 // el servidor dice que no, cada uno vuelve a como ESTABA —no todos al contrario: en un
 // hilo a medio leer, deshacer «leído» no puede dejar sin leer los que ya lo estaban—.
 func (b *Buzon) marcarConvs(cs []Conversacion, marca string, poner bool, fallo string) {
+	b.marcarConvsY(cs, marca, poner, fallo, nil)
+}
+
+// marcarConvsY es marcarConvs con lo que hacer al volver.
+func (b *Buzon) marcarConvsY(cs []Conversacion, marca string, poner bool, fallo string, luego func(error)) {
 	// Los de una cuenta POP3, mezclados en un buzón unificado, no se marcan.
 	cs = slices.DeleteFunc(slices.Clone(cs), func(c Conversacion) bool { return b.sinAcciones(c.Ultimo.ID) })
 	ids := idsDe(cs)
@@ -223,11 +228,12 @@ func (b *Buzon) marcarConvs(cs []Conversacion, marca string, poner bool, fallo s
 			b.marcar(ids, marca, false)
 			b.marcar(tenian, marca, true)
 			b.avisar(ui.AvisoPeligro, fallo, nil)
-			return
-		}
-		// SOLO con «leído»: es la única marca que mueve el número del lateral.
-		if marca == api.MailFlagSeen {
+		} else if marca == api.MailFlagSeen {
+			// SOLO con «leído»: es la única marca que mueve el número del lateral.
 			b.refrescarContadoresDe(ids)
+		}
+		if luego != nil {
+			luego(err)
 		}
 	})
 }
@@ -323,6 +329,7 @@ func (b *Buzon) moverConvs(cs []Conversacion, dest Carpeta) {
 				b.pintarLista()
 			}
 			b.avisar(ui.AvisoPeligro, "error.move", i18n.Vars{"folder": carpeta})
+			b.recargarTrasFallo(len(cs), err)
 			return
 		}
 		b.refrescarContadores()
@@ -498,30 +505,16 @@ func (b *Buzon) deshacerBloqueo(regla string, origenes map[string][]string) {
 // etiquetar es `handleToggleLabel`: pone o quita la etiqueta a TODO el hilo. Si se
 // quita la que se está mirando, el hilo sale de la lista.
 func (b *Buzon) etiquetar(c Conversacion, etiqueta string, poner bool) {
-	ids := idsDe([]Conversacion{c})
-	if len(ids) == 0 {
-		return
+	clave, nombre := "triage.labelRemoved", ""
+	if poner {
+		clave = "triage.labelAdded"
 	}
-	vista := b.vista
-	antes, antesR := slices.Clone(b.mensajes), slices.Clone(b.resultados)
-	b.marcar(ids, etiqueta, poner)
-	if !poner && b.etiquetaID == etiqueta {
-		b.quitarDeLaVista([]Conversacion{c})
-		b.pintarLista()
-	}
-	pedir(b, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, b.S.ApplyLabel(ctx, etiqueta, ids, poner)
-	}, func(_ struct{}, err error) {
-		if err != nil {
-			if vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
-			}
-			b.avisar(ui.AvisoPeligro, "error.label", nil)
-			return
+	for _, e := range b.P.Acciones.Etiquetas {
+		if e.ID == etiqueta {
+			nombre = e.Nombre
 		}
-		b.cargarEtiquetas() // los contadores del lateral
-	})
+	}
+	b.etiquetarConvs([]Conversacion{c}, etiqueta, poner, b.P.T.T(clave, i18n.Vars{"label": nombre}))
 }
 
 // ---- El borrado definitivo ----
@@ -555,9 +548,8 @@ func (b *Buzon) pedirPurga(cs []Conversacion) {
 	d.Mostrar(lienzo)
 }
 
-// purgar es `confirmPurge`: borra de verdad —el servicio no tiene lote, así que uno a
-// uno, como hace el BFF de la web— y SOLO al confirmarse quita de la vista. Un 404
-// cuenta como hecho: el mensaje ya no está, que es lo que se pedía.
+// purgar es `confirmPurge`: borra de verdad y SOLO al confirmarse quita de la vista. El que
+// ya no está cuenta como hecho, que es lo que se pedía.
 func (b *Buzon) purgar(cs []Conversacion, d *ui.Dialogo, boton *ui.Boton) {
 	ids := idsDe(cs)
 	if boton != nil {
@@ -565,20 +557,13 @@ func (b *Buzon) purgar(cs []Conversacion, d *ui.Dialogo, boton *ui.Boton) {
 		boton.Refresh()
 	}
 	pedir(b, func(ctx context.Context) (int, error) {
-		hechos := 0
-		for _, id := range ids {
-			if err := b.S.Delete(ctx, id); err != nil && !noEsta(err) {
-				return hechos, err
-			}
-			hechos++
-		}
-		return hechos, nil
+		return b.S.DeleteMany(ctx, ids)
 	}, func(hechos int, err error) {
 		if d != nil {
 			d.Cerrar()
 		}
 		if err != nil {
-			b.avisar(ui.AvisoPeligro, "purge.failed", nil)
+			b.avisarNoEliminado("purge.failed", hechos, err)
 			b.cargarLista() // lo que sí cayó ya no está: se vuelve a pedir la verdad
 			return
 		}
@@ -625,6 +610,12 @@ func (b *Buzon) consultarBaja(id string) {
 	if id == "" || b.P.Bandeja.SoloLectura || esExterno(id) {
 		return
 	}
+	// Con el correo en la bóveda el servicio no tiene el mensaje: lo dice su cabecera, en
+	// cuanto se lee (`pedirCuerpo` vuelve a pasar por aquí).
+	if b.salidaPrivada() != nil {
+		_, b.P.Lector.Baja = b.bajaPropia(id)
+		return
+	}
 	hilo := b.hiloID
 	pedir(b, func(ctx context.Context) (api.MailBaja, error) {
 		return b.S.Unsubscribe(ctx, id)
@@ -641,6 +632,10 @@ func (b *Buzon) consultarBaja(id string) {
 // en qué quedó, y eso es lo que se dice. Hecha o pedida, el botón se va.
 func (b *Buzon) darseDeBaja(m Mensaje) {
 	l := b.P.Lector
+	if baja, hay := b.bajaPropia(m.ID); hay {
+		b.confirmarBaja(m, baja)
+		return
+	}
 	if l.DandoDeBaja {
 		return
 	}

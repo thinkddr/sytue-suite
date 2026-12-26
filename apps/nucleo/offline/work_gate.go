@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"sync"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
 
 var (
@@ -49,7 +51,9 @@ func (g *WorkGate) Start(parent context.Context) (context.Context, func(), error
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx = withWorkLeaseHolder(ctx)
+	// iOS takes every file lock away from an app it is about to suspend. Work that lost
+	// its lease no longer holds off a session shutdown, so it stops there.
+	ctx = ajustes.ConAvisoDePerdida(withWorkLeaseHolder(ctx), cancel)
 	if g.acquire == nil {
 		return ctx, done, nil
 	}

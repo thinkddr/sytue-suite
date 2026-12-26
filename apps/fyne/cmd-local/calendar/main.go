@@ -52,6 +52,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
@@ -77,7 +78,9 @@ func main() {
 
 	w := a.NewWindow(t.T("page.title", nil))
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
+	ventana.PonerAccionesRapidas(a, "calendar", true, t)
 
 	// La primera vez con los calendarios del almacén de antes, se pasan al almanaque
 	// (§5.6, plan B) enseñando cómo va, como Contacts y Photos: con 20.000 eventos son
@@ -162,6 +165,15 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *p
 	c.Correo = strings.ToLower(l.Espacio.Perfil.Correo)
 	// La vista y los calendarios ocultos se recuerdan en los ajustes de este equipo (A-08).
 	c.Almacen = l.Personal()
+	// Importar un .ics desde el menú: la misma escritura que abrir uno con doble clic, que
+	// guarda el objeto entero con sus excepciones (importar).
+	c.ImportarObjeto = func(ctx context.Context, calendario, ics string) (bool, error) {
+		r, err := repo.ImportICS(ctx, calendario, []byte(ics))
+		if err == nil && r.Fallidos > 0 {
+			err = errNoImportado
+		}
+		return r.Omitidos > 0, err
+	}
 	// IA: frase → propuesta de evento, con la IA que la persona haya configurado (A-09).
 	c.Asistente = l.Asistir()
 	l.AlCambiarIA(func() { c.Asistente = l.Asistir() })
@@ -272,6 +284,8 @@ func conParticipantes(l *local.App, u *url.URL) *url.URL {
 }
 
 var errSinCalendario = errors.New("calendar: no hay ningún calendario propio")
+
+var errNoImportado = errors.New("calendar: el evento no se ha podido guardar")
 
 // primerCalendario es el primero que se puede escribir: donde entra lo importado.
 func primerCalendario(ctx context.Context, repo *privateCalendar.Repository) (api.Calendar, error) {

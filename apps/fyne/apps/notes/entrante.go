@@ -37,6 +37,8 @@ type Entrante struct {
 	Compartida string
 	// Crear es la acción «Nueva nota» del widget (`?action=create`).
 	Crear bool
+	// texto es lo que ha mandado otra app por el sistema (Anotar). Ningún enlace lo trae.
+	texto string
 }
 
 // TipoPorDestino es `TIPO_POR_DESTINO` de NotesApp.tsx: el tipo de la nota que nace de
@@ -88,14 +90,53 @@ func (p *Pantalla) AtenderEnlace(u *url.URL) bool {
 	return true
 }
 
+// topeAnotar es cuánto del texto se enseña al preguntar: es para reconocerlo, no para leerlo.
+const topeAnotar = 200
+
+// Anotar atiende el texto que manda otra app por el sistema —«Nueva nota en Sytue Notepads», en
+// el menú Servicios de macOS—: crea la nota que crearía pegarlo, en el cuaderno abierto y,
+// como la de un enlace, después de preguntar. Si aún no se ha cargado, espera. Va en el hilo
+// de la interfaz. Sin texto no hace nada: no puede tapar un enlace que espera.
+func (p *Pantalla) Anotar(texto string) {
+	if texto == "" {
+		return
+	}
+	p.entrante = &Entrante{texto: texto}
+	p.aplicarEntrante()
+}
+
+// aplicarTexto pregunta por la nota de Anotar en cuanto se pueda escribir en el cuaderno.
+func (p *Pantalla) aplicarTexto(texto string) {
+	if p.activo.ID == "" || p.bloqueado || p.lienzo.Fase == Cargando {
+		return
+	}
+	p.entrante = nil
+	in, ok := interpretarCaptura(texto)
+	if !ok {
+		return
+	}
+	p.vista = VistaCuaderno
+	muestra := []rune(strings.TrimSpace(texto))
+	if len(muestra) > topeAnotar {
+		muestra = append(muestra[:topeAnotar], '…')
+	}
+	p.vinculoPendiente = &in
+	t := p.tr.T
+	p.preguntar(t("note.new", nil), string(muestra), t("capture.add", nil), false, p.aceptarVinculo)
+}
+
 // aplicarEntrante hace lo que el enlace pide y se pueda hacer ya. Se llama al llegar el
 // enlace, al cargar los cuadernos y al cargar las notas del abierto.
 //
-//nolint:gocyclo // Coordina deliberadamente todas las fases asíncronas de un deep link.
+//nolint:gocyclo,gocognit // Coordina deliberadamente todas las fases asíncronas de un deep link.
 func (p *Pantalla) aplicarEntrante() {
 	e := p.entrante
 	if e == nil || len(p.cuadernos) == 0 {
 		return // sin cuadernos todavía: al cargarlos
+	}
+	if e.texto != "" {
+		p.aplicarTexto(e.texto)
+		return
 	}
 	if e.Cuaderno != "" || e.Nota != "" {
 		destino := p.activo

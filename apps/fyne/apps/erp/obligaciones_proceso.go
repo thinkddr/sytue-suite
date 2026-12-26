@@ -235,7 +235,7 @@ func (x *ProcesoObligacion) Cuerpo(v tema.Variante, ancho float32) fyne.CanvasOb
 	if x.Fallo != "" {
 		gap = tema.Espacio(4)
 	}
-	p.add(pasos, ui.AltoPasos, gap)
+	p.add(pasos, ui.AltoPasos(), gap)
 	enc := &pila{}
 	addParrafo(enc, titulos[x.Paso], tema.TextoXL, ui.SemiNegrita, "text", v, ancho, 0)
 	descripcion := ""

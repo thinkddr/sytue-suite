@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { privateDriveWriteFixture, bytes, scope, room, epoch } from './private-drive-fixture.js';
 import { driveFavoriteID } from './private-drive-favorites.js';
 import { driveObject, json } from './private-drive-codec.js';
-import { createStorageRecord, encodeStorageJSON, storageJSONBytes } from './storage.js';
+import { encodeStorageJSON, storageJSONBytes } from './storage.js';
 import { digest } from './storage-file-codec.js';
 const at = '2026-10-29T10:00:00.123456789Z';
 const mark = (id: string, kind = 'file', target = 'file') => ({
@@ -93,8 +93,9 @@ test('favorites sort folders first, retain foreign targets, and hide children of
     await f.close();
   }
 });
-test.each(['subject', 'duplicate', 'fork', 'two_targets', 'zero_created'])(
-  'invalid %s favorite is rejected before publication',
+// Una marca que no vale no se acepta, y tampoco cierra las demás (antes, sí).
+test.each(['subject', 'two_targets', 'zero_created'])(
+  'invalid %s favorite is not shown, and does not hide the others',
   async (field) => {
     const f = await privateDriveWriteFixture(),
       row = mark('first');
@@ -102,35 +103,36 @@ test.each(['subject', 'duplicate', 'fork', 'two_targets', 'zero_created'])(
     if (field === 'two_targets') row.folder_id = 'root';
     if (field === 'zero_created') row.created_at = '0001-01-01T00:00:00Z';
     await f.addFavorite('first', row);
-    if (field === 'duplicate') await f.addFavorite('second', mark('second'));
-    if (field === 'fork') {
-      const object = await driveObject('favorite', 'first'),
-        index = f
-          .entries()
-          .find((e) => e.record.object_id === object && e.record.role === 'index')!;
-      f.seed({
-        reference: { room_id: room, event_id: '$fork' },
-        record: createStorageRecord(
-          scope,
-          object,
-          'fork',
-          'index',
-          storageJSONBytes(index.record.payload),
-        ),
-      });
-    }
+    await f.addFile('good', 'root', 'Good', at);
     const drive = f.open();
     await drive.initialize(f.state);
     try {
-      await expect(drive.favorites()).rejects.toThrow();
-      await expect(drive.setFavorite('file', 'file', false)).rejects.toThrow();
+      expect(await drive.favorites()).toEqual([]);
+      await drive.setFavorite('file', 'file', false);
       expect(f.sends).toHaveLength(0);
+      await drive.setFavorite('file', 'good', true);
+      expect((await drive.favorites()).map((v) => v.row.id)).toEqual(['good']);
     } finally {
       await drive.close();
       await f.close();
     }
   },
 );
+test('two marks of the same file show it once, and the last one decides', async () => {
+  const f = await privateDriveWriteFixture();
+  await f.addFavorite('first', mark('first'));
+  await f.addFavorite('second', mark('second'));
+  const drive = f.open();
+  await drive.initialize(f.state);
+  try {
+    expect(await drive.favorites()).toHaveLength(1);
+    await drive.setFavorite('file', 'file', false);
+    expect(await drive.favorites()).toEqual([]);
+  } finally {
+    await drive.close();
+    await f.close();
+  }
+});
 test.each(['content', 'index'])(
   'favorite survives lost %s ACK, restart and storage-room rotation',
   async (role) => {
@@ -193,6 +195,13 @@ test.each(['scope', 'raw', 'target', 'base'])(
     changed.fill(0);
     const before = f.sends.length;
     try {
+      if (field === 'base') {
+        // No parte de lo que hay: se olvida entera y se hace de nuevo desde el catálogo.
+        await drive.setFavorite('file', 'file', true);
+        expect((await drive.favorites()).map((v) => v.row.id)).toEqual(['file']);
+        expect(await f.cache.listIDs(10, 'drive_favorite_')).toEqual([]);
+        return;
+      }
       await expect(drive.setFavorite('file', 'file', true)).rejects.toThrow();
       expect(f.sends).toHaveLength(before);
     } finally {
@@ -201,7 +210,7 @@ test.each(['scope', 'raw', 'target', 'base'])(
     }
   },
 );
-test('a retained favorite cannot publish into a deleted ancestor or overwrite a newer star', async () => {
+test('a retained favorite cannot publish into a deleted ancestor, and starts over from a newer star', async () => {
   const f = await privateDriveWriteFixture();
   await f.addFolder('parent', 'root', 'Parent');
   await f.addFile('nested', 'parent', 'Nested', at);
@@ -239,9 +248,13 @@ test('a retained favorite cannot publish into a deleted ancestor or overwrite a 
       await second.close();
       await other.close();
     }
-    const after = f.sends.length;
-    await expect(drive.setFavorite('file', 'nested', false)).rejects.toThrow('conflict');
-    expect(f.sends).toHaveLength(after);
+    await drive.setFavorite('file', 'nested', false);
+    expect(await drive.favorites()).toEqual([]);
+    const star = await driveObject(
+      'favorite',
+      await driveFavoriteID(scope, { kind: 'file', id: 'nested', on: true }),
+    );
+    expect((await f.repository().catalog()).filter((v) => v.object_id === star)).toHaveLength(1);
   } finally {
     await drive.close();
     await f.close();

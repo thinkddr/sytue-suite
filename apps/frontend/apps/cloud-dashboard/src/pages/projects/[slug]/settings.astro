@@ -1,7 +1,10 @@
 ---
+import { Icon, SectionHeader } from '@sytue/ui';
 import DashboardLayout from '../../../layouts/DashboardLayout.astro';
+import NombreCard from '../../../components/NombreCard';
 import RuntimePanel from '../../../components/RuntimePanel';
 import SourcePanel from '../../../components/SourcePanel';
+import BuildPanel from '../../../components/BuildPanel';
 import HttpRulesPanel from '../../../components/HttpRulesPanel';
 import PauseCard from '../../../components/PauseCard';
 import CloneCard from '../../../components/CloneCard';
@@ -37,6 +40,14 @@ const project = projectSourced.data;
 // El catálogo de tamaños marca si hay control-plane: es una lectura que no exige
 // ningún rol, así que si degrada es que no hay backend, no que falte permiso.
 const sizes = await loadInstanceSizes(session);
+// Un proyecto de demostración no trae ajustes: vacíos es «lo que detecte el compilador».
+const SIN_AJUSTES = {
+  framework: 'auto',
+  rootDir: '',
+  installCommand: '',
+  buildCommand: '',
+  outputDir: '',
+};
 // Los datos del webhook solo los devuelve el control-plane a un admin/owner: si
 // llegan vacios, el panel lo dice en vez de leerse como averia.
 const push = await loadPushDeploy(session, project.slug);
@@ -48,48 +59,67 @@ const push = await loadPushDeploy(session, project.slug);
   section="settings"
   hasDb={project.services.includes('postgres')}
 >
-  <h1 class="sytue-h2 text-text mb-4">{t('nav.settings')}</h1>
-  <RuntimePanel
-    client:load
-    project={project.slug}
-    runtime={project.runtime}
-    sizes={sizes.data.sizes}
-    maxCount={sizes.data.maxCount}
-    framework={project.framework}
-    live={sizes.live && projectSourced.live}
-    locale={locale}
-  />
-  <SourcePanel
-    client:load
-    project={project.slug}
-    repo={project.repo}
-    productionRef={project.productionRef}
-    releaseCommand={project.runtime.releaseCommand}
-    previewProtected={project.previewProtected ?? false}
-    push={push.data}
-    live={push.live}
-    locale={locale}
-  />
-  <HttpRulesPanel
-    client:load
-    project={project.slug}
-    rules={project.httpRules ?? {}}
-    live={projectSourced.live}
-    locale={locale}
-  />
-  <PauseCard
-    client:load
-    project={project.slug}
-    paused={project.paused ?? false}
-    live={projectSourced.live}
-    locale={locale}
-  />
-  <CloneCard client:load project={project.slug} live={projectSourced.live} locale={locale} />
-  <DangerZone
-    client:load
-    project={project.slug}
-    name={project.name}
-    live={projectSourced.live}
-    locale={locale}
-  />
+  <SectionHeader level={1} title={t('nav.settings')}>
+    <Icon slot="icon" name="settings" size={20} />
+  </SectionHeader>
+  <div class="cloud-content">
+    <NombreCard
+      client:load
+      project={project.slug}
+      name={project.name}
+      live={projectSourced.live}
+      locale={locale}
+    />
+    <RuntimePanel
+      client:load
+      project={project.slug}
+      runtime={project.runtime}
+      sizes={sizes.data.sizes}
+      maxCount={sizes.data.maxCount}
+      live={sizes.live && projectSourced.live}
+      locale={locale}
+    />
+    <SourcePanel
+      client:load
+      project={project.slug}
+      repo={project.repoUrl ?? project.repo}
+      productionRef={project.productionRef}
+      releaseCommand={project.runtime.releaseCommand}
+      previewProtected={project.previewProtected ?? false}
+      push={push.data}
+      githubConnected={project.githubConnected ?? false}
+      githubAviso={Astro.url.searchParams.get('github')}
+      live={push.live}
+      locale={locale}
+    />
+    <BuildPanel
+      client:load
+      project={project.slug}
+      build={project.build ?? SIN_AJUSTES}
+      live={projectSourced.live}
+      locale={locale}
+    />
+    <HttpRulesPanel
+      client:load
+      project={project.slug}
+      rules={project.httpRules ?? {}}
+      live={projectSourced.live}
+      locale={locale}
+    />
+    <PauseCard
+      client:load
+      project={project.slug}
+      paused={project.paused ?? false}
+      live={projectSourced.live}
+      locale={locale}
+    />
+    <CloneCard client:load project={project.slug} live={projectSourced.live} locale={locale} />
+    <DangerZone
+      client:load
+      project={project.slug}
+      name={project.name}
+      live={projectSourced.live}
+      locale={locale}
+    />
+  </div>
 </DashboardLayout>

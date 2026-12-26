@@ -44,6 +44,13 @@ type Estilo struct {
 	// Familia es el `font-family` tal cual se escribió, con sus mayúsculas: es lo que
 	// enseña el selector de la cinta. Se pinta con Figtree (ver `propiedad`).
 	Familia string
+	// Versalitas, Mayusculas y Espaciado son `font-variant: small-caps`, `text-transform:
+	// uppercase` y `letter-spacing` en px: cambian cómo se PINTA; el texto que se guarda, se
+	// busca y se copia sigue siendo el escrito.
+	Versalitas, Mayusculas bool
+	Espaciado              float32
+	// Caja es el borde, el fondo y el relleno del propio párrafo. No se hereda (ver caja.go).
+	Caja Caja
 	// MargenIzq, MargenDer y Sangria1 son `margin-left`, `margin-right` y `text-indent`
 	// del bloque, en px: lo que escriben la sangría y los marcadores de la regla.
 	MargenIzq, MargenDer, Sangria1 float32
@@ -122,19 +129,22 @@ var (
 	estiloBase = Estilo{Peso: 400, Color: Tinta, Tamano: 16, Interlineado: 1.5}
 )
 
-// titulos son `.sytue-page h1…h3`. De h4 a h6 la web no dice nada y el reset de Tailwind
-// los deja como texto corriente: aquí también.
+// titulos son `.sytue-page h1…h6`. El 6 va además en `tintaCita`.
 var titulos = [...]struct {
 	tamano        float32
 	peso          int
 	arriba, abajo float32 // márgenes, en em del propio título
-}{1: {32, 700, 0.67, 0.35}, 2: {24, 600, 0.83, 0.35}, 3: {18.72, 600, 1, 0.35}, 4: {16, 400, 0, 0}, 5: {16, 400, 0, 0}, 6: {16, 400, 0, 0}}
+}{
+	1: {32, 700, 0.67, 0.35}, 2: {24, 600, 0.83, 0.35}, 3: {18.72, 600, 1, 0.35},
+	4: {16, 600, 1, 0.35}, 5: {14.72, 600, 1, 0.35}, 6: {13.6, 600, 1, 0.35},
+}
 
 // aplicar devuelve el estilo de lo que hay DENTRO del elemento n.
 //
-//nolint:gocyclo // una rama por etiqueta: la ramificación ES la tabla
+//nolint:gocyclo,gocognit // una rama por etiqueta: la ramificación ES la tabla
 func aplicar(e Estilo, n *html.Node) Estilo {
 	e.conArriba, e.conAbajo = false, false // los márgenes son de cada elemento, no se heredan
+	e.Caja = Caja{}                        // ni su borde ni su sombreado
 	switch n.DataAtom {
 	case atom.B, atom.Strong:
 		e.Peso = 700
@@ -173,6 +183,9 @@ func aplicar(e Estilo, n *html.Node) Estilo {
 		switch {
 		case e.hoja == nil:
 			e.Tamano, e.Peso = titulos[nivel].tamano, titulos[nivel].peso
+			if nivel == 6 {
+				e.Color = tintaCita
+			}
 		case nivel <= 3:
 			e.Tamano, e.Peso = e.hoja.Titulos[nivel].Tamano, e.hoja.Titulos[nivel].Peso
 		}
@@ -207,7 +220,15 @@ func aplicar(e Estilo, n *html.Node) Estilo {
 		e.Alineacion = Justificada
 	}
 	if css := atributo(n, "style"); css != "" {
+		fuera := e.Fondo
 		e.declarar(css, true)
+		if llevaCaja[n.DataAtom] {
+			e.Caja.leer(css, e.Tamano)
+			if declaracion(n, "background-color") != "" {
+				// El fondo de un párrafo es el de su caja, no un resalte de su texto.
+				e.Caja.Fondo, e.Fondo = e.Fondo, fuera
+			}
+		}
 	}
 	return e
 }
@@ -253,7 +274,7 @@ func (e *Estilo) declarar(css string, bloque bool) []string {
 	return sin
 }
 
-//nolint:gocyclo // una rama por propiedad de CSS: la ramificación ES la tabla
+//nolint:gocyclo,gocognit // una rama por propiedad de CSS: la ramificación ES la tabla
 func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 	switch prop {
 	case "font-weight":
@@ -291,6 +312,8 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 			return false
 		}
 		e.Fondo = c
+	case "letter-spacing", "font-variant", "font-variant-caps", "text-transform":
+		return e.letra(prop, valor)
 	case "font-size":
 		t, ok := tamanoCSS(valor, e.Tamano)
 		if !ok {
@@ -300,8 +323,8 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 	case "margin-left", "margin-right", "text-indent":
 		return bloque && e.margen(prop, valor)
 	case "list-style-type":
-		// Solo la viñeta como cadena (`'- '`), que pinta la lista (vinetaCSS).
-		return bloque && vinetaCSS(prop+":"+valor) != ""
+		// La viñeta como cadena (`'- '`) o una de las numeraciones del menú (listas.go).
+		return bloque && (vinetaCSS(prop+":"+valor) != "" || numeracionCSS(prop+":"+valor) != "")
 	case "white-space", "tab-size", "--sytue-tabs":
 		return bloque && e.blancos(prop, valor)
 	case "margin-top", "margin-bottom":
@@ -331,6 +354,30 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 		e.valign = valor
 	default:
 		return false
+	}
+	return true
+}
+
+// letra lee las versalitas, las mayúsculas y el espaciado entre letras. Un valor que no es de
+// los que escribe el editor (`capitalize`) queda sin pintar y no impide editar (`ignorables`).
+func (e *Estilo) letra(prop, valor string) bool {
+	switch prop + ":" + valor {
+	case "font-variant:small-caps", "font-variant-caps:small-caps":
+		e.Versalitas = true
+	case "font-variant:normal", "font-variant-caps:normal":
+		e.Versalitas = false
+	case "text-transform:uppercase":
+		e.Mayusculas = true
+	case "text-transform:none":
+		e.Mayusculas = false
+	case "letter-spacing:normal":
+		e.Espaciado = 0
+	default:
+		px, ok := largoCSS(valor, e.Tamano)
+		if prop != "letter-spacing" || !ok || px < -20 || px > 100 {
+			return false
+		}
+		e.Espaciado = px
 	}
 	return true
 }
@@ -490,6 +537,20 @@ func pxCSS(valor string) (float32, bool) {
 		return 0, false
 	}
 	return float32(n), true
+}
+
+// largoCSS lee una medida en px, pt o em de una letra de ese tamaño.
+func largoCSS(valor string, tamano float32) (float32, bool) {
+	if px, ok := pxCSS(valor); ok {
+		return px, true
+	}
+	for sufijo, factor := range map[string]float32{"pt": 4.0 / 3, "em": tamano} {
+		if num, ok := strings.CutSuffix(valor, sufijo); ok {
+			n, err := strconv.ParseFloat(num, 32) // «1.5rem» deja «1.5r», que no es un número
+			return float32(n) * factor, err == nil && n > -2000 && n < 2000
+		}
+	}
+	return 0, false
 }
 
 var reRGB = regexp.MustCompile(`^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([0-9.]+)\s*)?\)$`)

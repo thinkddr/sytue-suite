@@ -1,0 +1,38 @@
+[
+  {
+    "texto": "hola MUNDO",
+    "caja": "mayusculas",
+    "seguido": false,
+    "quiere": "HOLA MUNDO"
+  },
+  {
+    "texto": "Año Ñandú",
+    "caja": "minusculas",
+    "seguido": false,
+    "quiere": "año ñandú"
+  },
+  {
+    "texto": "el árbol de la vida",
+    "caja": "titulo",
+    "seguido": false,
+    "quiere": "El Árbol De La Vida"
+  },
+  {
+    "texto": "la casa",
+    "caja": "titulo",
+    "seguido": true,
+    "quiere": "la Casa"
+  },
+  {
+    "texto": "don't e-mail 3er",
+    "caja": "titulo",
+    "seguido": false,
+    "quiere": "Don't E-Mail 3er"
+  },
+  {
+    "texto": "dice 'hola'",
+    "caja": "titulo",
+    "seguido": false,
+    "quiere": "Dice 'Hola'"
+  }
+]

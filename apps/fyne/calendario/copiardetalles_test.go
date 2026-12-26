@@ -56,6 +56,31 @@ func botonRotulado(raiz fyne.CanvasObject, rotulo string) *ui.Boton {
 	return o.(*ui.Boton)
 }
 
+// TestCompartirLosDetallesSoloDondeHayMenu: «Compartir…» sale en la vista rápida y en la hoja
+// donde el sistema tiene ese menú, y en ningún otro sitio.
+func TestCompartirLosDetallesSoloDondeHayMenu(t *testing.T) {
+	a, w := appConVentana(t, &servicioFalso{})
+	o := ocurrenciaDe(t, a, "e1")
+	ancla := container.NewWithoutLayout()
+	a.raiz.Add(container.NewWithoutLayout(ancla))
+	hay := ui.PuedeCompartir
+	t.Cleanup(func() { ui.PuedeCompartir = hay })
+	for _, si := range []bool{false, true} {
+		ui.PuedeCompartir = func() bool { return si }
+		for _, ancho := range []float32{1280, 390} {
+			w.Resize(fyne.NewSize(ancho, 844))
+			a.abrirVistaRapida(o, ancla)
+			capas := w.Canvas().Overlays().List()
+			if len(capas) == 0 {
+				t.Fatalf("a %v no se abre nada", ancho)
+			}
+			if b := buscarBoton(capas[len(capas)-1], a.P.t("shell.os.share", nil)); (b != nil) != si {
+				t.Errorf("con menú=%v, a %v «Compartir…» sale %v", si, ancho, b != nil)
+			}
+		}
+	}
+}
+
 func TestCopiarLosDetallesDesdeLaVistaRapida(t *testing.T) {
 	a, w := appConVentana(t, &servicioFalso{})
 	o := ocurrenciaDe(t, a, "e1")

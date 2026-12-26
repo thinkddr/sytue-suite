@@ -15,7 +15,7 @@
 import { Engine, numToCol } from '@sytue/formula/motor';
 import type { SheetAutoFilter, SheetData, SheetModel } from '../types';
 import { hiddenByFilter } from './filtro';
-import { formatCellValue, rawText } from './format';
+import { formatCellValue, rawText, textoLiteral } from './format';
 import { defineNames } from './nombres';
 import { spanUnits } from './ocultas';
 import { hiddenUnits } from './outline';
@@ -45,7 +45,7 @@ export interface MotorVivo {
 export function resolvableTablesOf(model: SheetModel): ResolvableTable[] {
   const cellsBySheet = new Map(model.sheets.map((s) => [s.name, s.cells]));
   return collectResolvableTables(model.sheets, (sheet, c, r) =>
-    rawText(cellsBySheet.get(sheet)?.[A1(c, r)] ?? ''),
+    textoLiteral(cellsBySheet.get(sheet)?.[A1(c, r)] ?? ''),
   );
 }
 

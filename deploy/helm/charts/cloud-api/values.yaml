@@ -33,6 +33,14 @@ ingress:
     # Confirmación sin sesión de alertas por correo (CLOUD-19).
     - path: /alerts/confirm
       pathType: Exact
+    # Lo que se copia del panel para llamarlo desde fuera, sin sesión: el webhook de
+    # git (firma HMAC por proyecto) y las URLs de despliegue (`/hooks/deploy/<token>`,
+    # un token que solo vale ahí). Lo demás que sirve el binario —salud y
+    # disponibilidad— es para el clúster y no se publica.
+    - path: /webhooks/git
+      pathType: Exact
+    - path: /hooks/deploy
+      pathType: Prefix
   annotations: {}
   tls:
     secretName: tls-cloud-sytue-eu

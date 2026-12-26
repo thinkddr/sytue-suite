@@ -7,5 +7,22 @@ package portapapeles
 
 import "context"
 
+// CopiaImagenes: en el teléfono y en el navegador no (ver el paquete).
+const CopiaImagenes = false
+
+// CopiaFicheros: tampoco.
+const CopiaFicheros = false
+
 // ImagenPNG no tiene imagen en el teléfono ni en el navegador (ver el paquete).
 func ImagenPNG(context.Context) ([]byte, error) { return nil, ErrSinImagen }
+
+// PonerImagenPNG no puede en el teléfono ni en el navegador (ver el paquete).
+func PonerImagenPNG(context.Context, []byte) error { return ErrNoSePuede }
+
+// Ficheros no tiene ninguno en el teléfono ni en el navegador.
+func Ficheros(context.Context) []string { return nil }
+
+// PonerFicheros no puede en el teléfono ni en el navegador.
+func PonerFicheros(context.Context, []string) error { return ErrNoSePuede }
+
+func copiarHTML(string, string) error { return ErrNoSePuede }

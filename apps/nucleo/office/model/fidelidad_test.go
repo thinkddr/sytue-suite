@@ -280,6 +280,15 @@ func formatoEs(ref, id string) func(*vista) bool {
 	return func(v *vista) bool { return cadena(campo(hoja(v, "Ventas"), "formats", ref, "id")) == id }
 }
 
+// formatoDeEuros es el de moneda del menú o la máscara que lo dice, que en LibreOffice pone
+// además los negativos en rojo.
+func formatoDeEuros(ref string) func(*vista) bool {
+	return func(v *vista) bool {
+		mascara := cadena(campo(hoja(v, "Ventas"), "formats", ref, "mask"))
+		return formatoEs(ref, "currency")(v) || strings.Contains(mascara, "0.00") && strings.Contains(mascara, "€")
+	}
+}
+
 // algunObjeto es la sonda «alguno de los objetos de la lista `clave` de la hoja contiene
 // todos los textos» (en su JSON).
 func algunObjeto(clave string, textos ...string) func(*vista) bool {
@@ -434,7 +443,7 @@ var caracteristicas = []caracteristica{
 		{"con nombre definido", esFormula("Resumen", "B4", "=B1/Objetivo")},
 	}},
 	{nombre: "Formatos de número", kind: KindSpreadsheet, sondas: []sonda{
-		{"moneda", formatoEs("F2", "currency")},
+		{"moneda", formatoDeEuros("F2")},
 		{"porcentaje", formatoEs("G2", "percent")},
 		{"decimales", func(v *vista) bool {
 			return cadena(campo(hoja(v, "Ventas"), "formats", "H2", "decimals")) == "3"

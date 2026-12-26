@@ -143,23 +143,30 @@ func (c *CabeceraVista) piezas() []pieza {
 	return out
 }
 
+// baseTitulo es el `basis-48` del título: lo que pide para no partir la barra. Una fecha
+// larga («Miércoles, 23 de septiembre de 2026») se recorta antes que abrir otra fila.
+var baseTitulo = tema.Espacio(48)
+
 // filas es el `flex-wrap`: cada elemento va en la fila actual si cabe a su tamaño de
-// contenido y, si no, abre una nueva. El título puede encoger (`min-w-0 truncate`), pero
-// el reparto en filas se decide con su ancho entero, como hace el navegador.
+// contenido y, si no, abre una nueva. El título cuenta hasta su base.
 func (c *CabeceraVista) filas(util float32) [][]pieza {
 	piezas := c.piezas()
 	var out [][]pieza
 	fila := make([]pieza, 0, len(piezas))
 	x := float32(0)
 	for _, p := range piezas {
-		if len(fila) > 0 && x+huecoX+p.ancho > util {
+		ancho := p.ancho
+		if p.titulo {
+			ancho = min(ancho, baseTitulo)
+		}
+		if len(fila) > 0 && x+huecoX+ancho > util {
 			out, fila, x = append(out, fila), nil, 0
 		}
 		if len(fila) > 0 {
 			x += huecoX
 		}
 		fila = append(fila, p)
-		x += p.ancho
+		x += ancho
 	}
 	if len(fila) > 0 {
 		out = append(out, fila)
@@ -201,7 +208,7 @@ func (r *cabeceraVistaRenderer) Layout(t fyne.Size) {
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	util := t.Width - 2*cabeceraPX
 	if t.Width < ui.Estrecho {
-		r.colocarMovil(util)
+		r.colocarMovil(t)
 		return
 	}
 	r.colocarFilas(t, util)
@@ -249,18 +256,22 @@ func (r *cabeceraVistaRenderer) crearTiraMovil() {
 	}
 }
 
-func (r *cabeceraVistaRenderer) colocarMovil(util float32) {
+func (r *cabeceraVistaRenderer) colocarMovil(t fyne.Size) {
 	if r.tira == nil {
 		r.crearTiraMovil()
 	}
 	// FILA_UNICA_EN_MOVIL de CalendarApp.tsx: conservar una fila y alcanzar
-	// todos los controles con la tira compartida, sin consumir más alto.
+	// todos los controles con la tira compartida, sin consumir más alto. El
+	// `overflow-x-auto` va en la barra misma, así que la tira es la barra entera
+	// (menos su `border-b`) y el `px-4 py-2.5` es su Relleno: el aro de foco del
+	// conmutador cabe en él en vez de quedarse cortado.
 	r.tituloMovil.Texto = r.c.Titulo
 	r.tituloMovil.Refresh()
 	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.tira}
-	r.tira.Move(fyne.NewPos(cabeceraPX, cabeceraPY))
+	r.tira.Relleno = fyne.NewSize(cabeceraPX, cabeceraPY)
+	r.tira.Move(fyne.NewPos(0, 0))
 	r.tira.Lado = r.c.altoFila()
-	r.tira.Resize(fyne.NewSize(max(util, 0), r.tira.Lado))
+	r.tira.Resize(fyne.NewSize(t.Width, max(t.Height-tema.Borde, r.tira.MinSize().Height)))
 	// Los controles son los mismos del reparto de escritorio. Volver al MISMO
 	// ancho no dispara Resize: hay que recuperar sus coordenadas dentro de la tira
 	// y, en el grupo izquierdo, dentro del contenedor que los vuelve a agrupar.
@@ -335,32 +346,33 @@ func (r *cabeceraVistaRenderer) Refresh() {
 
 // ---- El conmutador de vista ----
 
-// Vista es la vista activa: mes, semana, día o agenda.
+// Vista es la vista activa: mes, semana, varios días, día o agenda.
 type Vista uint8
 
-// Las cuatro vistas, en el orden en que la web las pinta.
+// Las cinco vistas, en el orden en que la web las pinta.
 const (
 	VistaMes Vista = iota
 	VistaSemana
+	VistaDias
 	VistaDia
 	VistaAgenda
 )
 
-// NuevoGrupoVista es el conmutador Mes · Semana · Día · Agenda: el `SelectorVista` de
+// NuevoGrupoVista es el conmutador Mes · Semana · 3 días · Día · Agenda: el `SelectorVista` de
 // la web, que es el `SegmentedControl` mediano de `@sytue/ui`. Aquí es `ui.Segmentado`
 // en su talla `SegmentoMD` (`h-7`, `text-sm` seminegrita, `gap-0.5`, la elegida sobre
 // `surface` en `primary-text`), y no una copia propia: era la segunda receta de la misma
 // píldora, con un botón enfocable por vista y sin flechas.
 //
 // En el cajón del teléfono va con `Rejilla = 2`: en una fila el grupo llega a 294 en
-// finés y a 290 en búlgaro y el cajón deja 244; en 2×2 cada opción trunca antes que
+// finés y a 290 en búlgaro y el cajón deja 244; en dos columnas cada opción trunca antes que
 // desbordar.
 //
 // La elegida es `Vista(g.Elegida)`: las opciones van en el orden de las vistas.
-func NuevoGrupoVista(nombre string, rotulos [4]string, activa Vista, alElegir func(Vista)) *ui.Segmentado {
+func NuevoGrupoVista(nombre string, rotulos [5]string, activa Vista, alElegir func(Vista)) *ui.Segmentado {
 	g := ui.NuevoSegmentado(nombre, rotulos[:], func(i int) {
-		// Por tabla y no con Vista(i): las opciones son las cuatro vistas, en su orden.
-		vistas := [...]Vista{VistaMes, VistaSemana, VistaDia, VistaAgenda}
+		// Por tabla y no con Vista(i): las opciones son las cinco vistas, en su orden.
+		vistas := [...]Vista{VistaMes, VistaSemana, VistaDias, VistaDia, VistaAgenda}
 		if alElegir != nil && i >= 0 && i < len(vistas) {
 			alElegir(vistas[i])
 		}
@@ -464,7 +476,7 @@ func MedidaBotonInvitaciones(rotulo string, n int) fyne.Size {
 	if n > 0 {
 		ancho += espacio1p5 + tema.Espacio(1) + ui.NuevoContador(contar(n)).MinSize().Width
 	}
-	return fyne.NewSize(ancho, AltoBotonCabecera)
+	return fyne.NewSize(ancho, ui.SueloTactil(AltoBotonCabecera))
 }
 
 func (b *botonInvitaciones) MinSize() fyne.Size {

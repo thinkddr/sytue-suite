@@ -1,0 +1,11 @@
+error: falta com.google.mlkit:common:18.11.0 en la caché <cache> (o no casa su suma): `bajar` primero.
+jars/
+jars/genai-prompt-1.0.0-beta5-.jar.jar deb6e8bb72dc1cc259029d8a12fb12f02fa34980cb5b8bd178775267a5542f96
+jars/genai-prompt-1.0.0-beta5-ayuda.jar 5908451521729be5ae2e6bba3bd171f428d986b24ea78d2971ca2b1b62e60a71
+jars/genai-prompt-1.0.0-beta5.jar 55ea6f06733db22dd20ae5fc48637e629bcd515ea106a7135f0339c1ef9db132
+res/
+res/01-genai-prompt/
+res/01-genai-prompt/values/
+res/01-genai-prompt/values/values.xml f90317d99a34f37fa22c844d7046a03187921479ccf7de06792fbc8348aaa4b6
+rtxt/
+rtxt/com.google.mlkit.genai.prompt.txt 6d60ba1d9a27c24a4294c96c97047f148f1ed7bcf40d0086149e4238d24042c4

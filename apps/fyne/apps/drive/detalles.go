@@ -56,6 +56,30 @@ type Detalles struct {
 	Etiqueta      *api.DriveLabel
 	// Acceso nil: el listado de comparticiones no se pudo leer.
 	Acceso *Acceso
+	// Suma es la huella SHA-256 del contenido, si el servicio la da.
+	Suma string
+	// Dentro es lo que cuelga de una carpeta; nil, no se pudo recorrer.
+	Dentro *Contenido
+}
+
+// Contenido es lo que hay en una carpeta, contando lo de sus subcarpetas.
+type Contenido struct {
+	Ficheros, Carpetas int
+	Bytes              int64
+}
+
+// ContarContenido cuenta lo que cuelga de una carpeta.
+func ContarContenido(dentro []Elemento) Contenido {
+	var c Contenido
+	for _, el := range dentro {
+		if el.Carpeta {
+			c.Carpetas++
+			continue
+		}
+		c.Ficheros++
+		c.Bytes += max(el.Tamano, 0)
+	}
+	return c
 }
 
 // FuentesDetalles son las peticiones que necesita ReunirDetalles. Son las de
@@ -66,6 +90,8 @@ type FuentesDetalles struct {
 	Shares  func(context.Context, api.DriveKind, string) ([]api.DriveShare, error)
 	// Persona resuelve un `sub`; nil = sin directorio.
 	Persona func(context.Context, string) (api.Persona, error)
+	// Dentro da todo lo que cuelga de una carpeta; nil = no se cuenta.
+	Dentro func(ctx context.Context, id string) ([]Elemento, error)
 	// Raiz es el id de «Mi unidad», si ya se sabe.
 	Raiz  string
 	Ahora time.Time
@@ -99,6 +125,12 @@ func ReunirDetalles(ctx context.Context, f FuentesDetalles, el Elemento) (Detall
 		if c.ParentID != nil {
 			padre = *c.ParentID
 		}
+		if f.Dentro != nil {
+			if dentro, err := f.Dentro(ctx, el.ID); err == nil {
+				n := ContarContenido(dentro)
+				d.Dentro = &n
+			}
+		}
 	} else {
 		x, err := f.Fichero(ctx, el.ID)
 		if err != nil {
@@ -107,7 +139,7 @@ func ReunirDetalles(ctx context.Context, f FuentesDetalles, el Elemento) (Detall
 		}
 		propietario, modificador, ruta, padre = x.OwnerSub, x.ModifiedBy, x.Path, x.FolderID
 		d.Tipo, d.Tamano, d.Version, d.Etiqueta = x.ContentType, x.SizeBytes, x.Version, x.Label
-		d.Creado, d.Modificado = x.CreatedAt, x.UpdatedAt
+		d.Creado, d.Modificado, d.Suma = x.CreatedAt, x.UpdatedAt, x.Checksum
 	}
 	if r := <-canal; r.err == nil {
 		a := ContarAcceso(r.lista, f.Ahora)
@@ -208,7 +240,8 @@ func CarpetasDeRuta(ruta string) []string {
 
 // FilasDetalles son las filas del panel —rótulo y valor—, en el orden de
 // `DetailsDialog.tsx`: tipo, tamaño, ubicación, propietario, creado, modificado,
-// versión, clasificación y acceso. Una carpeta no tiene tamaño, versión ni etiqueta.
+// versión, huella, clasificación y acceso. Una carpeta no tiene versión ni etiqueta, y
+// detrás del tamaño dice cuánto lleva dentro.
 func FilasDetalles(tr *i18n.Translator, el Elemento, d Detalles) [][2]string {
 	f := filasDetalles{tr: tr, vacio: tr.T("details.unavailable", nil)}
 	f.fila("details.type", f.tipo(el, d))
@@ -218,6 +251,10 @@ func FilasDetalles(tr *i18n.Translator, el Elemento, d Detalles) [][2]string {
 			tam = el.Tamano
 		}
 		f.filaSi("details.size", tam >= 0, func() string { return Tamano(tr.Locale(), tam) })
+	} else if c := d.Dentro; c != nil {
+		f.fila("details.size", Tamano(tr.Locale(), c.Bytes))
+		f.fila("details.contents", f.t("details.files", i18n.Vars{"count": c.Ficheros})+" · "+
+			f.t("details.folders", i18n.Vars{"count": c.Carpetas}))
 	}
 	f.filaSi("details.location", d.Ubicacion != nil, func() string {
 		return strings.Join(append([]string{f.t("nav.myDrive", nil)}, d.Ubicacion...), " › ")
@@ -227,6 +264,9 @@ func FilasDetalles(tr *i18n.Translator, el Elemento, d Detalles) [][2]string {
 	f.fila("details.modified", f.modificado(el, d))
 	if !el.Carpeta {
 		f.filaSi("details.version", d.Version > 0, func() string { return strconv.Itoa(d.Version) })
+		if d.Suma != "" {
+			f.fila("details.checksum", d.Suma)
+		}
 		f.fila("details.label", f.etiqueta(d.Etiqueta))
 	}
 	a := d.Acceso
@@ -362,6 +402,10 @@ func (dd *dialogoDetalles) cargar() {
 	if p.Directorio != nil {
 		f.Persona = p.Directorio.PorID
 	}
+	// Lo de una nube son sus peticiones, una por carpeta: no se recorre por mirar.
+	if !p.esRemoto(dd.el) {
+		f.Dentro = func(ctx context.Context, id string) ([]Elemento, error) { return p.recorrerArbol(ctx, id, "") }
+	}
 	p.enSegundoPlano(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
@@ -421,7 +465,7 @@ func (dd *dialogoDetalles) pintar() {
 		// `grid min-h-40 place-items-center`, el texto en `text-muted` y «Reintentar».
 		texto := lineaTexto(ui.Texto(dd.p.tr.T("details.loadError", nil), tema.TextoBase, ui.Normal, tema.Color("text-muted", v)), tema.TextoBase)
 		reintentar := ui.NuevoBoton(dd.p.tr.T("details.retry", nil), dd.reintentar).Con(ui.Secundario, ui.TallaSM)
-		dentro = container.New(&altoFijo{alto: AltoCargaVersiones},
+		dentro = container.New(ui.AltoFijo(AltoCargaVersiones),
 			container.NewCenter(container.New(ui.Columna{Hueco: tema.Espacio(2), Encaja: true}, texto, reintentar)))
 	case dd.detalles == nil:
 		dentro = esqueletoDetalles(dd.ancho)
@@ -465,11 +509,29 @@ func listaDetalles(filas [][2]string, ancho float32, v tema.Variante) fyne.Canva
 			objs = append(objs, r)
 		}
 		rotulo := ui.NuevoParrafo(f[0], tema.TextoSM, ui.Normal, "text-muted", v).A(col)
-		valor := ui.NuevoParrafo(f[1], tema.TextoSM, ui.Normal, "text", v).A(resto)
+		valor := ui.NuevoParrafo(partirLargo(f[1], tema.TextoSM, resto), tema.TextoSM, ui.Normal, "text", v).A(resto)
 		objs = append(objs, container.New(ui.Margen{Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
 			container.New(filaDetalle{col: col}, rotulo, valor)))
 	}
 	return container.New(ui.Columna{}, objs...)
+}
+
+// partirLargo es `break-all` para una palabra que no cabe entera, como la huella: el
+// párrafo solo parte por los espacios y se saldría del panel.
+func partirLargo(s string, esc tema.Escalon, ancho float32) string {
+	if strings.ContainsRune(s, ' ') || ui.Medir(s, esc, ui.Normal).Width <= ancho {
+		return s
+	}
+	var lineas []string
+	r := []rune(s)
+	for len(r) > 0 {
+		n := len(r)
+		for n > 1 && ui.Medir(string(r[:n]), esc, ui.Normal).Width > ancho {
+			n--
+		}
+		lineas, r = append(lineas, string(r[:n])), r[n:]
+	}
+	return strings.Join(lineas, "\n")
 }
 
 // filaDetalle coloca el rótulo en su columna y el valor detrás, a `gap-x-4`.

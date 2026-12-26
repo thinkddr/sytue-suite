@@ -31,9 +31,11 @@ func TestPageEditsPreserveSignatureConfirmationFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := aplicarOperacionDePagina("rotar", []*domain.PDFDoc{doc}, pet(map[string]string{"paginas": "1", "grados": "90"}))
-	var failure *httpx.Error
-	if len(out) > 0 || !errors.As(err, &failure) || failure.Status != http.StatusConflict || failure.Code != "pdf_invalidates_signatures" {
-		t.Fatal("page operation lost signature confirmation", err)
+	for _, op := range []string{"rotar", domain.PageReversal} {
+		out, err := aplicarOperacionDePagina(op, []*domain.PDFDoc{doc}, pet(map[string]string{"paginas": "1", "grados": "90"}))
+		var failure *httpx.Error
+		if len(out) > 0 || !errors.As(err, &failure) || failure.Status != http.StatusConflict || failure.Code != "pdf_invalidates_signatures" {
+			t.Fatal("page operation lost signature confirmation", op, err)
+		}
 	}
 }

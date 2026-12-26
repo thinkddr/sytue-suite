@@ -87,7 +87,11 @@ func (h *Handlers) crearSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	renderData := h.construirDatosRender(r.Context(), sitio)
+	renderData, err := h.construirDatosRender(r.Context(), sitio)
+	if err != nil {
+		httpx.Fail(w, r, errorAPI(err))
+		return
+	}
 
 	snapshot := domain.Snapshot{
 		VersionID: versionID,
@@ -135,11 +139,15 @@ func (h *Handlers) obtenerDatosRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	renderData := h.construirDatosRender(r.Context(), sitio)
+	renderData, err := h.construirDatosRender(r.Context(), sitio)
+	if err != nil {
+		httpx.Fail(w, r, errorAPI(err))
+		return
+	}
 	httpx.JSON(w, r, http.StatusOK, renderData)
 }
 
-func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioCompleto) domain.DatosRender {
+func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioCompleto) (domain.DatosRender, error) {
 	sitesHost := fmt.Sprintf("%s.%s", sitio.Slug, h.Cfg.SitesDomain)
 	canonicalHost := sitesHost
 	if sitio.CanonicalHost != nil && *sitio.CanonicalHost != "" {
@@ -169,11 +177,22 @@ func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioC
 	forms := make(map[string]domain.FormularioRender)
 	var sParsed ir.Sitio
 	if err := json.Unmarshal(sitio.Draft, &sParsed); err == nil {
+		// La cabecera y el pie también pueden llevar formulario (una suscripción en el pie).
+		for _, global := range []*ir.Nodo{sParsed.Header, sParsed.Footer} {
+			if global != nil {
+				recorrerNodosForm(global.Children, forms)
+			}
+		}
 		for _, p := range sParsed.Pages {
 			for _, sec := range p.Sections {
 				recorrerNodosForm(sec.Children, forms)
 			}
 		}
+	}
+
+	tienda, err := h.construirTiendaRender(ctx, sitio)
+	if err != nil {
+		return domain.DatosRender{}, err
 	}
 
 	return domain.DatosRender{
@@ -189,14 +208,14 @@ func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioC
 		Files:  files,
 		Fonts:  fonts,
 		Legal:  sitio.Legal,
-		Store:  nil,
+		Store:  tienda,
 		Forms:  forms,
 		Origins: domain.OrigenesRender{
 			Cast:  h.Cfg.CastOrigin,
 			Pages: h.Cfg.PublicURL,
 		},
 		Now: time.Now().UTC().Format(time.RFC3339),
-	}
+	}, nil
 }
 
 func poblarRecursosSitio(recursos []domain.Recurso, images map[string]domain.ImagenRender, files map[string]domain.FicheroRender) {
@@ -777,8 +796,13 @@ func (h *Handlers) rollbackPublicacion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Sin el mapa nuevo la web sigue enseñando la otra publicación: contestar que ya está sería mentir,
+	// y repetir la petición es lo que lo arregla.
 	if h.Mapa != nil {
-		_ = h.Mapa.Regenerar(r.Context())
+		if err := h.Mapa.Regenerar(r.Context()); err != nil {
+			httpx.Fail(w, r, httpx.ErrUnavailable.WithCode("host_map_unavailable").Wrap(err))
+			return
+		}
 	}
 
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"number": number})

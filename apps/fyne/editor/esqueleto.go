@@ -155,6 +155,14 @@ func bloque(ancho, alto float32) *ui.Esqueleto {
 	return b
 }
 
+// bloqueEnPapel es un bloque del folio: el papel es blanco en los dos temas, así que
+// lleva la tinta del claro (ver `ui.Esqueleto.SobrePapel`).
+func bloqueEnPapel(ancho, alto float32) *ui.Esqueleto {
+	b := bloque(ancho, alto)
+	b.SobrePapel = true
+	return b
+}
+
 // CreateRenderer construye los bloques una vez; Layout los coloca.
 func (e *EsqueletoEditor) CreateRenderer() fyne.WidgetRenderer {
 	r := &esqueletoEditorRenderer{
@@ -167,7 +175,7 @@ func (e *EsqueletoEditor) CreateRenderer() fyne.WidgetRenderer {
 		titulo: bloque(AnchoTituloEsqueleto, AltoTituloEsqueleto),
 		chip:   bloque(AnchoChipEsqueleto, LadoMarcaEsqueleto),
 		cuenta: bloque(LadoMarcaEsqueleto, LadoMarcaEsqueleto),
-		cabeza: bloque(0, AltoTituloFolioEsqueleto),
+		cabeza: bloqueEnPapel(0, AltoTituloFolioEsqueleto),
 	}
 	for range 5 {
 		r.lineas = append(r.lineas, canvas.NewRectangle(color.NRGBA{}))
@@ -182,7 +190,7 @@ func (e *EsqueletoEditor) CreateRenderer() fyne.WidgetRenderer {
 		r.carril = append(r.carril, bloque(LadoCarrilEsqueleto, LadoCarrilEsqueleto))
 	}
 	for range LineasFolioEsqueleto {
-		r.texto = append(r.texto, bloque(0, AltoLineaFolioEsqueleto))
+		r.texto = append(r.texto, bloqueEnPapel(0, AltoLineaFolioEsqueleto))
 	}
 	r.papel.CornerRadius = tema.RadioSM
 	r.Refresh()
@@ -255,7 +263,7 @@ func fila(bs []*ui.Esqueleto, anchos []float32, x, y, alto, hueco float32) {
 
 func (r *esqueletoEditorRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(r.e, r.fondo, t)
 	borde := tema.Borde
 	util := max(t.Width-2*MargenEsqueleto, 0)
 
@@ -380,5 +388,5 @@ func PantallaFallo(c *Contexto) fyne.CanvasObject {
 	if len(acciones) > 1 {
 		e.AccionSecundaria = acciones[1]
 	}
-	return container.NewStack(ui.NuevoLiso("surface"), e)
+	return container.NewStack(ui.NuevoFondoAlPie("surface"), e)
 }

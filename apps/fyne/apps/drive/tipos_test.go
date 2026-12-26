@@ -206,3 +206,26 @@ func TestLaFranjaDeFiltrosDeslizaEnMovilYEnvuelveDesdeSM(t *testing.T) {
 	fAncho.Resize(fyne.NewSize(640, layAncho.AltoCon(nil, 640)))
 	casi(t, "margen izquierdo >= 640 (`px-4`)", layAncho.contenido.Position().X, MargenFiltros)
 }
+
+// TestElFiltroElegidoSeVeEnElTelefono: la franja se rehace al filtrar, con una tira
+// nueva que empieza en «Todo», y «Vídeo y audio» —el último— desaparecía detrás del
+// difuminado justo al elegirlo. Ahora la tira lo trae a la vista (ui.TiraDeslizable
+// Elegido), como la web, donde el DOM conserva lo desplazado.
+//
+// Visto en ROJO a mano el 2026-12-22: sin `tira.Elegido`, el botón queda a la derecha
+// de los 358 px de la tira.
+func TestElFiltroElegidoSeVeEnElTelefono(t *testing.T) {
+	test.NewTempApp(t)
+	e, _ := exploradorConTipos(t)
+	e.Ventana, e.Tipo = 390, FiltroMedia
+	f := e.franjaFiltros(tema.Claro).(*fyne.Container)
+	lay := f.Layout.(*filaFiltros)
+	tira := lay.contenido.(*ui.TiraDeslizable)
+	test.WidgetRenderer(tira)
+	f.Resize(fyne.NewSize(390, lay.AltoCon(nil, 390)))
+	ultimo := tira.Objetos[len(tira.Objetos)-1]
+	if x := ultimo.Position().X; x < 0 || x+ultimo.Size().Width > tira.Size().Width+0.5 {
+		t.Errorf("«Vídeo y audio» elegido queda en x=%.1f (mide %.1f) en una tira de %.1f; desplazada %.1f",
+			x, ultimo.Size().Width, tira.Size().Width, tira.Desplazamiento())
+	}
+}

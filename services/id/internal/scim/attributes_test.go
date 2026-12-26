@@ -188,3 +188,29 @@ func TestToSCIMRoundTrip(t *testing.T) {
 		t.Errorf("round-trip perdió atributos: %+v", back)
 	}
 }
+
+// Entra ID desactiva con el texto «False», no con el booleano, salvo que su conexión lleve
+// aadOptscim062020. Un valor que no es ni una cosa ni la otra no cambia el estado.
+//
+// VISTO EN ROJO (2026-12-22): con `value.(bool)` a secas, «"False": estado ""; quiero
+// "suspended"»: la persona seguía entrando y Entra daba la baja por hecha.
+func TestPatchActiveAceptaElTextoDeEntra(t *testing.T) {
+	for _, c := range []struct {
+		valor  any
+		estado domain.Status
+	}{
+		{false, domain.StatusSuspended},
+		{"False", domain.StatusSuspended},
+		{"false", domain.StatusSuspended},
+		{true, domain.StatusActive},
+		{"True", domain.StatusActive},
+		{"quizá", ""},
+		{nil, ""},
+	} {
+		var u domain.User
+		applySCIMPatchOp(&u, "active", c.valor)
+		if u.Status != c.estado {
+			t.Errorf("%#v: estado %q; quiero %q", c.valor, u.Status, c.estado)
+		}
+	}
+}

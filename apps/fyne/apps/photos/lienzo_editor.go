@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -24,7 +25,8 @@ import (
 // LienzoEditor es el `<canvas>` del editor con la capa de recorte encima: enseña la
 // fuente (la previa del ORIGINAL con la geometría de la receta ya aplicada) con el color
 // de la receta, encajada sin deformarse y sin crecer más que su tamaño natural
-// (`max-h-full max-w-full object-contain`), y recibe el arrastre del recorte.
+// (`max-h-full max-w-full object-contain`), y recibe el arrastre del recorte y el de la
+// cortina (lienzo_gestos.go).
 //
 // El color se calcula EN CADA PINTADO sobre la fuente ya reducida a los píxeles de
 // pantalla del hueco: en la web lo hace WebGL sobre la previa entera; aquí la CPU, pero
@@ -41,8 +43,13 @@ type LienzoEditor struct {
 	cacheH  int
 	cacheDe *image.NRGBA
 	cache   *image.NRGBA
-	// pintada es la última foto que salió coloreada, para el desenfoque de la barra.
-	pintada *image.NRGBA
+	// pintada es la última foto que salió coloreada, de qué reducción y con qué receta: mover
+	// el marco o la cortina repinta sin volver a calcular el color.
+	pintada    *image.NRGBA
+	pintadaDe  *image.NRGBA
+	pintadaCon api.Receta
+	cortina    bool
+	division   float64
 
 	// Recortando enciende la capa de recorte: el cursor en cruz y el arrastre.
 	Recortando bool
@@ -50,26 +57,39 @@ type LienzoEditor struct {
 	Marco *Marco
 	// Proporcion fija la del marco (0, libre).
 	Proporcion float64
-	// AlMarco avisa de que el marco ha cambiado, para encender «Aplicar».
-	AlMarco func()
+	// Cuadricula pone encima la de enderezar, mientras se mueve su deslizador.
+	Cuadricula bool
+	// AlMarco avisa de que el marco ha cambiado, para encender «Aplicar»; AlAplicar es
+	// Intro con el foco en él.
+	AlMarco, AlAplicar func()
+	// Rotulo es el nombre accesible de lo que recibe el foco: el marco o la cortina.
+	Rotulo func(cortina bool, division float64) string
 
-	ancla         [2]float64
-	caja          fyne.Position
-	tamPx         fyne.Size
-	activo        bool
-	cancelado     bool
-	marcoAnterior *Marco
+	caja  fyne.Position
+	tamPx fyne.Size
+	mando *mandoLienzo
+	raton fyne.Position
+	// base es el marco que dejó la persona (AjustarProporcion).
+	base Marco
+	// El arrastre: qué se ha cogido, dónde se empezó y cómo estaba.
+	gesto             string
+	desde             fyne.Position
+	activo, cancelado bool
+	marcoAnterior     *Marco
+	divisionAnterior  float64
 }
 
 var (
 	_ fyne.Widget        = (*LienzoEditor)(nil)
 	_ fyne.Draggable     = (*LienzoEditor)(nil)
 	_ desktop.Cursorable = (*LienzoEditor)(nil)
+	_ desktop.Hoverable  = (*LienzoEditor)(nil)
 )
 
 // NuevoLienzoEditor crea el lienzo vacío: la fuente llega con Poner.
 func NuevoLienzoEditor() *LienzoEditor {
-	l := &LienzoEditor{fondo: FondoCrema}
+	l := &LienzoEditor{fondo: FondoCrema, base: marcoEntero}
+	l.mando = nuevoMandoLienzo(l)
 	l.ExtendBaseWidget(l)
 	return l
 }
@@ -92,14 +112,6 @@ func (l *LienzoEditor) Proporcionada() (int, int) {
 	return l.fuente.Rect.Dx(), l.fuente.Rect.Dy()
 }
 
-// Cursor es `cursor-crosshair` mientras se recorta.
-func (l *LienzoEditor) Cursor() desktop.Cursor {
-	if l.Recortando {
-		return desktop.CrosshairCursor
-	}
-	return desktop.DefaultCursor
-}
-
 // fraccion es el punto del puntero en fracciones de la FOTO, acotado a 0..1: es el
 // `fraccion(e)` de la web, que mide contra el rectángulo del `<canvas>`.
 func (l *LienzoEditor) fraccion(p fyne.Position) (float64, float64) {
@@ -111,65 +123,10 @@ func (l *LienzoEditor) fraccion(p fyne.Position) (float64, float64) {
 	return min(1, max(0, x)), min(1, max(0, y))
 }
 
-// Dragged es el `pointerdown` + `pointermove` del recorte: el primero fija el ancla.
-func (l *LienzoEditor) Dragged(e *fyne.DragEvent) {
-	if !l.Recortando || l.cancelado {
-		return
-	}
-	px, py := l.fraccion(e.Position)
-	if !l.activo {
-		l.marcoAnterior = nil
-		if l.Marco != nil {
-			anterior := *l.Marco
-			l.marcoAnterior = &anterior
-		}
-		l.activo = true
-		l.ancla[0], l.ancla[1] = l.fraccion(e.Position.Subtract(e.Dragged))
-	}
-	ax, ay := l.ancla[0], l.ancla[1]
-	m := Marco{X: min(ax, px), Y: min(ay, py), W: math.Abs(px - ax), H: math.Abs(py - ay)}
-	if l.Proporcion > 0 {
-		m = conProporcion(m, l.Proporcion, float64(l.tamPx.Width), float64(l.tamPx.Height), ax, ay)
-	}
-	l.Marco = &m
-	l.Refresh()
-	if l.AlMarco != nil {
-		l.AlMarco()
-	}
-}
-
-// DragEnd suelta el ancla; el marco se queda hasta que se aplique o se cancele.
-func (l *LienzoEditor) DragEnd() {
-	l.activo, l.cancelado, l.marcoAnterior = false, false, nil
-}
-
-// CancelarArrastre recupera el recorte anterior sin aplicar la edición.
-func (l *LienzoEditor) CancelarArrastre() {
-	if !l.activo {
-		return
-	}
-	l.Marco, l.marcoAnterior = l.marcoAnterior, nil
-	l.activo, l.cancelado = false, true
-	l.Refresh()
-	if l.AlMarco != nil {
-		l.AlMarco()
-	}
-}
-
-// AjustarProporcion es lo que hace pulsar una proporción con un marco ya dibujado: se
-// rehace desde su esquina de arriba a la izquierda.
-func (l *LienzoEditor) AjustarProporcion(p float64) {
-	l.Proporcion = p
-	if p > 0 && l.Marco != nil && !l.activo {
-		m := conProporcion(*l.Marco, p, float64(l.tamPx.Width), float64(l.tamPx.Height), l.Marco.X, l.Marco.Y)
-		l.Marco = &m
-		l.Refresh()
-	}
-}
-
 // CreateRenderer arma el fondo del lienzo, la foto, la sombra y la capa de recorte.
 func (l *LienzoEditor) CreateRenderer() fyne.WidgetRenderer {
-	r := &lienzoEditorRenderer{l: l, sombra: ui.NuevaSombra(tema.SombraSM, 0)}
+	// La foto lleva `shadow-sm`, la UTILIDAD: en oscuro, la tinta del claro.
+	r := &lienzoEditorRenderer{l: l, sombra: ui.NuevaSombraUtilidad(tema.SombraSM, 0)}
 	r.fondo = canvas.NewRectangle(color.NRGBA{})
 	r.damero = canvas.NewRaster(func(w, h int) image.Image {
 		css := math.Float32frombits(r.anchoCSS.Load())
@@ -185,26 +142,64 @@ func (l *LienzoEditor) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.borde = canvas.NewRectangle(color.NRGBA{})
 	r.borde.StrokeColor, r.borde.StrokeWidth = color.NRGBA{R: 255, G: 255, B: 255, A: 255}, 2
+	// Blanca con sombra negra: se ve sobre una foto clara y sobre una oscura.
+	for i := range r.lineas {
+		tinta := color.NRGBA{A: 89}
+		if i%2 == 1 {
+			tinta = color.NRGBA{R: 255, G: 255, B: 255, A: 153}
+		}
+		r.lineas[i] = canvas.NewRectangle(tinta)
+	}
+	for i := range r.asas {
+		r.asas[i] = nuevaAsaPintada()
+	}
+	r.sombraLinea = canvas.NewRectangle(color.NRGBA{A: 102})
+	r.linea = canvas.NewRectangle(color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+	r.disco = nuevaAsaPintada()
+	r.iconoCortina = iconos.DeSVG([]byte(svgCortina), fyne.NewSize(ladoIconoCortina, ladoIconoCortina))
 	r.Refresh()
 	return r
 }
 
+// divisiones es el `grid-cols-6 grid-rows-6` de la cuadrícula de enderezar, y tercios, las
+// del marco del recorte.
+const (
+	divisiones = 6
+	tercios    = 3
+)
+
 type lienzoEditorRenderer struct {
-	l        *LienzoEditor
-	sombra   *ui.Sombra
-	fondo    *canvas.Rectangle
-	damero   *canvas.Raster
-	foto     *canvas.Raster
-	velo     [4]*canvas.Rectangle
-	borde    *canvas.Rectangle
-	anchoCSS atomic.Uint32 // lo escribe quien coloca y lo lee quien pinta
+	l      *LienzoEditor
+	sombra *ui.Sombra
+	fondo  *canvas.Rectangle
+	damero *canvas.Raster
+	foto   *canvas.Raster
+	velo   [4]*canvas.Rectangle
+	borde  *canvas.Rectangle
+	// lineas son las cinco verticales y las cinco horizontales de la cuadrícula, cada una
+	// detrás de su sombra.
+	lineas [4 * (divisiones - 1)]*canvas.Rectangle
+	asas   [len(asasMarco)]*canvas.Circle
+	// La cortina: su línea con sombra y el disco con las dos flechas.
+	sombraLinea, linea *canvas.Rectangle
+	disco              *canvas.Circle
+	iconoCortina       *iconos.Dibujo
+	anchoCSS           atomic.Uint32 // lo escribe quien coloca y lo lee quien pinta
 }
 
 func (r *lienzoEditorRenderer) MinSize() fyne.Size { return fyne.NewSize(0, 0) }
 func (r *lienzoEditorRenderer) Destroy()           {}
 
 func (r *lienzoEditorRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.sombra.Objeto(), r.fondo, r.damero, r.foto, r.velo[0], r.velo[1], r.velo[2], r.velo[3], r.borde}
+	objs := make([]fyne.CanvasObject, 0, 14+len(r.lineas)+len(r.asas))
+	objs = append(objs, r.sombra.Objeto(), r.fondo, r.damero, r.foto, r.velo[0], r.velo[1], r.velo[2], r.velo[3], r.borde)
+	for _, l := range r.lineas {
+		objs = append(objs, l)
+	}
+	for _, a := range r.asas {
+		objs = append(objs, a)
+	}
+	return append(objs, r.sombraLinea, r.linea, r.disco, r.iconoCortina.Objeto(), r.l.mando)
 }
 
 // generar es la foto a los píxeles de pantalla que se le piden, con su color.
@@ -224,8 +219,21 @@ func (r *lienzoEditorRenderer) generar(w, h int) image.Image {
 		}
 		l.cache, l.cacheW, l.cacheH, l.cacheDe = red, w, h, l.fuente
 	}
-	l.pintada = colorear(l.cache, l.receta)
-	return l.pintada
+	if l.pintadaDe != l.cache || !l.pintadaCon.Igual(l.receta) {
+		l.pintada, l.pintadaDe, l.pintadaCon = colorear(l.cache, l.receta), l.cache, l.receta
+	}
+	if !l.cortina || l.Recortando {
+		return l.pintada
+	}
+	// A la izquierda de la cortina, la misma foto sin el color.
+	junta := image.NewNRGBA(l.pintada.Rect)
+	corte := 4 * int(math.Round(l.division*float64(w)))
+	for y := range h {
+		i := y * junta.Stride
+		copy(junta.Pix[i:i+corte], l.cache.Pix[y*l.cache.Stride:])
+		copy(junta.Pix[i+corte:i+4*w], l.pintada.Pix[y*l.pintada.Stride+corte:])
+	}
+	return junta
 }
 
 // Layout encaja la foto: `object-contain` y nunca más grande que su tamaño natural, en
@@ -249,36 +257,71 @@ func (r *lienzoEditorRenderer) Layout(t fyne.Size) {
 		o.Resize(tam)
 	}
 	r.sombra.Ajustar(pos, tam, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	r.colocarCortina(pos, tam)
 
-	// La capa de recorte: el `shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]` es un velo sobre
-	// todo lo que NO es el marco, y el marco lleva `border-2 border-white`. Como en la
-	// web, se sale 9999 px del lienzo: ningún antepasado recorta y oscurece también la
-	// cabecera y el panel, porque el hueco del lienzo se pinta el último (editorLayout).
-	// Fyne no recorta lo que un renderer pinta fuera de su caja, y un rectángulo no
-	// recibe pulsaciones, así que el panel sigue funcionando debajo, como en la web.
+	// La capa de recorte: el `shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]` es un velo sobre lo
+	// que NO es el marco, y el marco lleva `border-2 border-white`. Como en la web, no pasa
+	// de la foto: el panel lleva «Aplicar el recorte» y tiene que verse encendido.
 	ver := l.Recortando && l.Marco != nil
 	for _, v := range r.velo {
 		v.Hidden = !ver
 	}
 	r.borde.Hidden = !ver
+	if _, cortina := l.Cortina(); l.mando.Hidden != (!ver && !cortina) {
+		l.mando.Hidden = !ver && !cortina
+		l.mando.Refresh()
+	}
 	if !ver {
+		r.colocarAsas(pos, tam, false)
+		n := 0
+		if l.Cuadricula && !l.Recortando {
+			n = divisiones
+		}
+		r.colocarCuadricula(pos, tam, n)
 		return
 	}
-	m := *l.Marco
-	x0, y0 := pos.X+float32(m.X)*tam.Width, pos.Y+float32(m.Y)*tam.Height
-	x1, y1 := x0+float32(m.W)*tam.Width, y0+float32(m.H)*tam.Height
+	pMarco, tMarco := l.rectMarco()
+	// En puntos enteros: con fracciones, entre un velo y el siguiente quedaba una raya de
+	// lado a lado de la ventana.
+	x0, y0 := redondo(pMarco.X), redondo(pMarco.Y)
+	x1, y1 := redondo(pMarco.X+tMarco.Width), redondo(pMarco.Y+tMarco.Height)
+	pMarco, tMarco = fyne.NewPos(x0, y0), fyne.NewSize(x1-x0, y1-y0)
+	r.colocarCuadricula(pMarco, tMarco, tercios)
+	r.colocarAsas(pMarco, tMarco, true)
 	colocar := func(o fyne.CanvasObject, x, y, w, h float32) {
 		o.Move(fyne.NewPos(x, y))
 		o.Resize(fyne.NewSize(max(w, 0), max(h, 0)))
 	}
-	const fuera = 9999
-	colocar(r.velo[0], -fuera, -fuera, t.Width+2*fuera, y0+fuera)
-	colocar(r.velo[1], -fuera, y1, t.Width+2*fuera, t.Height-y1+fuera)
-	colocar(r.velo[2], -fuera, y0, x0+fuera, y1-y0)
-	colocar(r.velo[3], x1, y0, t.Width-x1+fuera, y1-y0)
+	fx0, fy0 := redondo(pos.X), redondo(pos.Y)
+	fx1, fy1 := redondo(pos.X+tam.Width), redondo(pos.Y+tam.Height)
+	colocar(r.velo[0], fx0, fy0, fx1-fx0, y0-fy0)
+	colocar(r.velo[1], fx0, y1, fx1-fx0, fy1-y1)
+	colocar(r.velo[2], fx0, y0, x0-fx0, y1-y0)
+	colocar(r.velo[3], x1, y0, fx1-x1, y1-y0)
 	// El trazo de Fyne va CENTRADO en el borde (regla 4 de ui.go); el `border-2` de CSS,
 	// por dentro: se mete un píxel para que los dos caigan en la caja.
 	colocar(r.borde, x0+1, y0+1, x1-x0-2, y1-y0-2)
+}
+
+func redondo(v float32) float32 { return float32(math.Round(float64(v))) }
+
+// colocarCuadricula parte esa caja en n×n con sus líneas; 0, ninguna.
+func (r *lienzoEditorRenderer) colocarCuadricula(pos fyne.Position, tam fyne.Size, n int) {
+	for i, l := range r.lineas {
+		l.Hidden = i/4+1 >= n || tam.Width <= 0
+		if l.Hidden {
+			continue
+		}
+		sombra := float32(1 - i%2) // un píxel a la derecha y abajo de su línea
+		k := float32(i/4+1) / float32(n)
+		if i/2%2 == 0 {
+			l.Move(pos.AddXY(tam.Width*k-tema.Borde+sombra, 0))
+			l.Resize(fyne.NewSize(tema.Borde, tam.Height))
+		} else {
+			l.Move(pos.AddXY(0, tam.Height*k-tema.Borde+sombra))
+			l.Resize(fyne.NewSize(tam.Width, tema.Borde))
+		}
+	}
 }
 
 // Refresh repinta con el fondo elegido y el color de la receta.

@@ -7,6 +7,8 @@
  * «hoy», «ayer» y luego fechas.
  */
 import type { SearchResult } from '@sytue/api-clients';
+import { casaConTodo } from './bandeja.js';
+import { desdeDe, type Periodo } from './search.js';
 
 export interface DayGroup {
   /** Clave estable `YYYY-MM-DD` en la zona del navegador que renderiza. */
@@ -14,6 +16,24 @@ export interface DayGroup {
   /** Instante representativo del grupo, para formatear el encabezado. */
   at: Date;
   items: SearchResult[];
+}
+
+/**
+ * La actividad que casa con el texto y el periodo pedidos, de la YA cargada: el Hub no
+ * busca en `/recent`. Con periodo, lo que no trae fecha no sale: no se sabe si es de esos
+ * días.
+ */
+export function filtrarActividad<T extends Pick<SearchResult, 'title' | 'snippet' | 'timestamp'>>(
+  items: readonly T[],
+  { q = '', periodo }: { q?: string; periodo?: Periodo | undefined },
+  ahora: Date,
+): T[] {
+  const desde = periodo ? desdeDe(periodo, ahora).getTime() : null;
+  return items.filter(
+    (x) =>
+      casaConTodo(q, x.title, x.snippet) &&
+      (desde === null || (x.timestamp !== undefined && x.timestamp >= desde)),
+  );
 }
 
 /**
@@ -65,7 +85,7 @@ export function agruparPorDia<T>(
 }
 
 /** `YYYY-MM-DD` en hora LOCAL (no UTC). */
-function claveLocal(d: Date): string {
+export function claveLocal(d: Date): string {
   const mes = String(d.getMonth() + 1).padStart(2, '0');
   const dia = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mes}-${dia}`;

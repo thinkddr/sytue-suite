@@ -16,6 +16,7 @@ export interface RawMessage {
   unsnoozed_at?: string;
   keywords?: string[];
   has_attachment?: boolean;
+  size?: number;
   thread_count?: number;
   mailbox_id?: string;
   auth_spf?: string;
@@ -38,11 +39,14 @@ function flagsToKeywords(flags?: string[]): Record<string, boolean> {
   return kw;
 }
 
+/** Un sobre con lo que ocupa el mensaje, para «Qué ocupa más». */
+export type SobreConTamano = EmailSummary & { tamano?: number };
+
 /**
  * Normaliza un `domain.Message` crudo del servicio Go al `EmailSummary` del SDK
  * (misma transformación que `mapEmail` del SDK, que no es importable desde aquí).
  */
-export function toEmailSummary(m: RawMessage): EmailSummary {
+export function toEmailSummary(m: RawMessage): SobreConTamano {
   return {
     id: m.id,
     threadId: m.thread_id ?? '',
@@ -56,6 +60,7 @@ export function toEmailSummary(m: RawMessage): EmailSummary {
     ...(m.unsnoozed_at ? { unsnoozedAt: m.unsnoozed_at } : {}),
     keywords: flagsToKeywords(m.keywords),
     hasAttachment: Boolean(m.has_attachment),
+    ...(m.size ? { tamano: m.size } : {}),
     ...(m.thread_count ? { threadCount: m.thread_count } : {}),
     ...(m.mailbox_id ? { mailboxId: m.mailbox_id } : {}),
     ...senderAuthDe(m),

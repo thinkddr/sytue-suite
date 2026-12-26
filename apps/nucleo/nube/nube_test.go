@@ -84,7 +84,7 @@ func (d doble) Download(context.Context, string) (io.ReadCloser, error) {
 
 // TestLosMarcadoresSonLosDeLaCarpetaEntera: la raíz es «Mi unidad», se siguen todas las
 // páginas, cada marcador lleva su identidad con su clase, y los nombres que Windows no
-// admite se quedan fuera en vez de tumbar la carpeta.
+// admite salen cambiados en vez de tumbar la carpeta.
 func TestLosMarcadoresSonLosDeLaCarpetaEntera(t *testing.T) {
 	d := doble{paginas: map[string]api.Children{
 		"r|": {Folders: []api.Folder{{ID: "c1", Name: "Facturas"}, {ID: "c2", Name: "a:b"}}, NextCursor: "2"},
@@ -103,10 +103,10 @@ func TestLosMarcadoresSonLosDeLaCarpetaEntera(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := nombres(es); !slices.Equal(got, []string{"c:c1=Facturas", "f:f1=informe.pdf"}) {
+	if got := nombres(es); !slices.Equal(got, []string{"c:c1=Facturas", "c:c2=a_b", "f:f1=informe.pdf", "f:f2=fin__", "f:f3=con_"}) {
 		t.Errorf("la raíz da %q", got)
 	}
-	if !es[0].Carpeta || es[1].Carpeta || es[1].Tamano != 7 {
+	if !es[0].Carpeta || es[2].Carpeta || es[2].Tamano != 7 {
 		t.Errorf("clase o tamaño mal: %+v", es)
 	}
 	if es, _, _ := listar(context.Background(), d, "c:c1"); !slices.Equal(nombres(es), []string{"f:f4=enero.pdf"}) {
@@ -475,5 +475,44 @@ func TestAPapeleraPideAvisoSiNoCabeYTerminaEnDobleNulo(t *testing.T) {
 	}
 	if err := enviarAPapelera(ruta, func(*operacionShell) uintptr { return 0x78 }); err == nil {
 		t.Fatal("un código de error de SHFileOperationW no devolvió error")
+	}
+}
+
+// VISTO EN ROJO (2026-12-24): los dos salían con el mismo nombre para Windows, y lo que
+// lleva «:» o acaba en punto no se veía en el Explorador.
+func TestEntradasQueWindowsNoDistingue(t *testing.T) {
+	h := api.Children{
+		Folders: []api.Folder{{ID: "3", Name: "Acta"}},
+		Files: []api.File{
+			{ID: "2", Name: "informe.TXT"},
+			{ID: "1", Name: "Informe.txt"},
+			{ID: "4", Name: "acta"},
+			{ID: "5", Name: "Acta 10:30?.txt"},
+			{ID: "6", Name: "fin. "},
+			{ID: "7", Name: "informe (2).txt"},
+			{ID: "8", Name: "con.txt"},
+			{ID: "9", Name: "a\u202Efdp.exe"},
+		},
+	}
+	quiero := []string{
+		"c:3 Acta", "f:2 informe (3).TXT", "f:1 Informe.txt", "f:4 acta (2)",
+		"f:5 Acta 10_30_.txt", "f:6 fin__", "f:7 informe (2).txt",
+	}
+	for range 2 {
+		got := make([]string, 0, len(quiero))
+		for _, e := range entradas(h) {
+			got = append(got, base(e.Identidad)+" "+e.Nombre)
+		}
+		if strings.Join(got, "|") != strings.Join(quiero, "|") {
+			t.Fatalf("salen\n%q\ny quiero\n%q", got, quiero)
+		}
+	}
+	// Lo que ya está en el disco con esos nombres no se mueve en el repaso siguiente.
+	disco := make([]Local, 0, len(quiero))
+	for _, e := range entradas(h) {
+		disco = append(disco, Local{Nombre: e.Nombre, Identidad: e.Identidad, Carpeta: e.Carpeta, EnSync: true})
+	}
+	if c := comparar(entradas(h), true, disco); len(c.Nuevas)+len(c.Quitar)+len(c.Renombrar)+len(c.Actualizar) != 0 {
+		t.Errorf("el repaso cambia algo sin que cambie nada: %+v", c)
 	}
 }

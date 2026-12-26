@@ -28,6 +28,8 @@ const EXCEPCIONES: Record<string, string> = {
     'página de desarrollo que prueba a propósito un pie propio que no desborda (test/e2e/superposiciones.mjs)',
   'apps/mail/src/components/ExternalMail.tsx':
     'el pie aloja el contenedor de destino con ref para los botones del Wizard de cuentas de correo externas',
+  'apps/account/src/components/NoHeSidoYo.tsx':
+    'el pie aloja el contenedor de destino con ref para las acciones del asistente «No he sido yo»',
   'apps/pages/src/tienda/AsistentePasarela.tsx':
     'el pie aloja el contenedor de destino con ref para las acciones del asistente de conectar una pasarela de pago',
   'apps/rooms/src/components/ExternalConversations.tsx':

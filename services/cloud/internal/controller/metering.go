@@ -36,8 +36,7 @@ const (
 // registra réplicas × memoria(GiB) × horas con RecordUsage. Idempotente y sin N+1
 // (una sola pasada reclama todo el lote; el cálculo es local).
 //
-// storage_gb ya lo emite Ola F (service/storage.go, best-effort al listar objetos):
-// no se duplica aquí. egress_gb/requests quedan DIFERIDOS: necesitan un pipeline de
+// storage_gb lo mide RunStorageMeter (metering_storage.go), a su ritmo. egress_gb/requests quedan DIFERIDOS: necesitan un pipeline de
 // métricas de red/tráfico (ingress) que aún no existe; sin serie no hay qué medir.
 func (c *Controller) reconcileCompute(ctx context.Context) error {
 	now := time.Now().UTC()

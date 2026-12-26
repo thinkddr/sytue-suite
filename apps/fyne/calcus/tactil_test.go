@@ -162,3 +162,38 @@ func TestRejillaConRatonElArrastreSigueMarcandoRango(t *testing.T) {
 		t.Fatalf("con el ratón el arrastre tiene que marcar B2:D4 sin desplazar: ext=%v des=(%v,%v)", r.ext, r.desX, r.desY)
 	}
 }
+
+// TestTactilLosTiradoresVanSobreLasCabeceras: con A1 elegida, el tirador de arriba a la
+// izquierda tiene su centro en la esquina de las cabeceras. Pintado debajo de ellas,
+// solo asomaba una cuña de 4 px; ahora va encima (`z-40` en SheetCanvas.tsx), como el
+// asa de una selección en una hoja de cálculo de teléfono.
+func TestTactilLosTiradoresVanSobreLasCabeceras(t *testing.T) {
+	conDedo(t)
+	r := rejillaDePrueba(390, 600)
+	r.Seleccionar(0, 0, false)
+	rr, ok := test.WidgetRenderer(r).(*rejillaRenderer)
+	if !ok {
+		t.Fatal("la rejilla ya no tiene su renderer")
+	}
+	rr.Layout(r.Size())
+	objs := rr.Objects()
+	donde := func(o fyne.CanvasObject) int {
+		for i, x := range objs {
+			if x == o {
+				return i
+			}
+		}
+		return -1
+	}
+	ini := donde(rr.tiradores[0])
+	if ini < 0 || !rr.tiradores[0].Visible() {
+		t.Fatal("con el dedo y A1 elegida no hay tirador de arriba")
+	}
+	for _, cab := range [][]fyne.CanvasObject{rr.esquina.objetos(), rr.cabCols[0].objetos(), rr.cabFilas[0].objetos()} {
+		for _, o := range cab {
+			if donde(o) > ini {
+				t.Fatalf("una cabecera (%d) se pinta encima del tirador (%d)", donde(o), ini)
+			}
+		}
+	}
+}

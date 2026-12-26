@@ -11,6 +11,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import type { Note } from '@sytue/api-clients';
 import { RichText } from './RichText.js';
+import { hasta } from './edicion-de-prueba.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
@@ -59,7 +60,7 @@ async function escribir(html: string, enlaces?: FuentesDeEnlace) {
   );
   const campo = host.querySelector<HTMLElement>('[contenteditable]')!;
   // El HTML inicial lo escribe un efecto, después del primer pintado.
-  for (let i = 0; i < 50 && !campo.textContent; i++) await tick();
+  await hasta(() => !!campo.textContent);
   const walker = document.createTreeWalker(campo, NodeFilter.SHOW_TEXT);
   let ultimo: Text | null = null;
   while (walker.nextNode()) ultimo = walker.currentNode as Text;
@@ -95,7 +96,9 @@ test('[[ sin nada que case lo dice, y un corchete de cierre lo cierra', async ()
   // Busca en los demás cuadernos (con su retardo) y, sin nada, lo dice.
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(lista()).not.toBeNull();
-  expect(document.querySelector('[role="status"]')?.textContent).toBe('editor.linkNoResults');
+  expect(document.querySelector('[role="status"]:not(.sr-only)')?.textContent).toBe(
+    'editor.linkNoResults',
+  );
   desmontar();
   await escribir('<p>[[presu]] y sigo</p>', fuentes());
   expect(lista()).toBeNull();
@@ -104,7 +107,7 @@ test('[[ sin nada que case lo dice, y un corchete de cierre lo cierra', async ()
 test('@ y una letra ofrecen a la gente por nombre o por correo', async () => {
   await escribir('<p>Hablar con @pé</p>', fuentes());
   // La gente se pide a la primera arroba.
-  for (let i = 0; i < 50 && !lista(); i++) await tick();
+  await hasta(() => !!lista());
   expect(lista()?.getAttribute('aria-label')).toBe('editor.mention');
   expect(opciones()).toEqual(['Ana Pérezana@acme.test']);
   desmontar();

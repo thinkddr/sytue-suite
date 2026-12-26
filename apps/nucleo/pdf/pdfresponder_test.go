@@ -56,6 +56,22 @@ func docConAnotaciones(t *testing.T, anots ...string) *PDFDoc {
 	return d
 }
 
+// Lo que se escribe es lo que queda: con sus renglones y entero.
+func TestUnaRespuestaQuedaEntera(t *testing.T) {
+	d := docConAnotaciones(t, `<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (a) >>`)
+	larga := "Uno\n\nDos " + strings.Repeat("ñ", maxTextoDeComentario/2-10)
+	out, err := ResponderAAnotacionPDF(d, 0, strings.ReplaceAll(larga, "\n", "\r\n")+"\n ", "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := reabrir(t, out).AnotacionesDelDocumento()[1]; r.Texto != larga {
+		t.Errorf("queda en %d letras: %.40q", len([]rune(r.Texto)), r.Texto)
+	}
+	if out, err = ResponderAAnotacionPDF(d, 0, larga+strings.Repeat(".", 20), "Ana"); err == nil || out != nil {
+		t.Error("una que no cabe no se dice")
+	}
+}
+
 func TestUnaRespuestaSeLeeComoRespuestaDeSuComentario(t *testing.T) {
 	d := docConAnotaciones(t,
 		`<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Revisar esta cl\341usula) /T (Ana) >>`,

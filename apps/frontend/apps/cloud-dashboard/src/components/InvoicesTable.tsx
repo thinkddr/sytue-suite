@@ -16,6 +16,7 @@ import { formatDay, formatEur } from '../lib/format.js';
 /** Tono del estado de una factura. El texto lo pone el catálogo (`invoice.status.*`). */
 const STATUS_TONE: Record<string, BadgeTone> = {
   paid: 'success',
+  issued: 'neutral',
   open: 'warning',
   draft: 'neutral',
   void: 'neutral',
@@ -23,8 +24,10 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 };
 
 /** Estado traducido; uno desconocido del backend se muestra crudo antes que romper la tabla. */
-function statusLabel(t: T, status: string): string {
+export function statusLabel(t: T, status: string): string {
   switch (status) {
+    case 'issued':
+      return t('invoice.status.issued');
     case 'paid':
       return t('invoice.status.paid');
     case 'open':
@@ -74,7 +77,7 @@ export default function InvoicesTable({
     },
     {
       key: 'detail',
-      header: '',
+      header: <span class="sr-only">{t('invoice.viewBreakdown')}</span>,
       align: 'end',
       cell: (i) => (
         <a

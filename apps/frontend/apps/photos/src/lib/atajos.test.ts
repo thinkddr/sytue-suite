@@ -6,6 +6,7 @@
  * cosa que hace el teclado está en la hoja.
  */
 import { expect, test } from 'bun:test';
+import { atajoDelSistema } from '@sytue/ui';
 import { useT as traductor } from '../i18n/index.js';
 import { accionDeGaleria, accionDelVisor, gruposDeAtajos } from './atajos.js';
 
@@ -45,7 +46,16 @@ test('la hoja de la galería trae los dos grupos; la del visor, solo el suyo', (
     t('shortcuts.group.gallery'),
     t('shortcuts.group.viewer'),
   ]);
-  expect(galeria[0]!.atajos.map((a) => a.teclas)).toEqual([['U'], ['/'], ['Esc'], ['?']]);
+  expect(galeria[0]!.atajos.map((a) => a.teclas)).toEqual([
+    ['U'],
+    [atajoDelSistema('Ctrl+V')],
+    ['/'],
+    [atajoDelSistema('Ctrl+A')],
+    ['F'],
+    [t('shortcuts.keyDelete'), '⌫'],
+    ['Esc'],
+    ['?'],
+  ]);
   const visor = gruposDeAtajos(t, 'visor');
   expect(visor.map((g) => g.titulo)).toEqual([t('shortcuts.group.viewer')]);
   expect(visor[0]!.atajos.map((a) => a.teclas)).toEqual([
@@ -58,6 +68,7 @@ test('la hoja de la galería trae los dos grupos; la del visor, solo el suyo', (
     ['Z'],
     ['F'],
     ['E'],
+    ['G'],
     [t('shortcuts.keyDelete'), '⌫'],
     ['Esc'],
     ['?'],
@@ -86,8 +97,8 @@ test('«/» va al buscador; con una foto abierta, F es el corazón y E el editor
   // Con el bloqueo de mayúsculas puesto llegan en mayúscula, y valen igual.
   expect(accionDelVisor('F')).toBe('favorita');
   expect(accionDelVisor('e')).toBe('editar');
-  // En la galería no hay foto a la que dar corazón ni que editar.
-  expect(accionDeGaleria('f')).toBeNull();
+  // En la galería el corazón es el de lo marcado, y no hay foto que editar.
+  expect(accionDeGaleria('f')).toBe('favorita');
   expect(accionDeGaleria('e')).toBeNull();
 });
 

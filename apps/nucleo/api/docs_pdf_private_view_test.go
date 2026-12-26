@@ -34,7 +34,7 @@ func TestPrivatePDFViewRendersAndSelectsTextWithoutTransport(t *testing.T) {
 		t.Fatal("private selectable text lost", text, err)
 	}
 	svg, err := private.Render(t.Context(), doc, 1, 1, "")
-	if err != nil || !strings.Contains(svg, "<svg") || !strings.Contains(svg, "Private device") {
+	if err != nil || !strings.Contains(svg, "<svg") || !strings.Contains(svg, ">Private </tspan>") || !strings.Contains(svg, ">device </tspan>") {
 		t.Fatal("private vector render lost text", err)
 	}
 	raster, err := private.RenderPNG(t.Context(), doc, "1", 1, "")

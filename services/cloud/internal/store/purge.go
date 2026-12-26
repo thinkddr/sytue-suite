@@ -86,7 +86,8 @@ const alignedMonthSQL = `(
 //     conservando las keepBuilds más recientes de cada proyecto (rollback);
 //   - git_webhooks con más de WebhookRetention;
 //   - events_outbox procesados con más de OutboxRetention;
-//   - deployments preview retirados con más de PreviewRetention (sus logs de
+//   - deployments preview retirados o cancelados con más de PreviewRetention, ya
+//     desmontados: sin su fila nadie quitaría lo suyo del clúster (sus logs de
 //     runtime se van en cascada con ellos);
 //   - logs de runtime con más de RuntimeLogRetention, por lotes;
 //   - rollup de usage_records: el detalle con más de UsageDetailRetention se
@@ -145,7 +146,8 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time, keepBuilds int)
 
 		tag, err = tx.Exec(ctx,
 			`DELETE FROM deployments
-			 WHERE target = 'preview' AND status = 'retired' AND updated_at < $1`,
+			 WHERE target = 'preview' AND status IN ('retired','canceled') AND torn_down_at IS NOT NULL
+			   AND updated_at < $1`,
 			now.Add(-PreviewRetention))
 		if err != nil {
 			return fmtErr("purgar previews", err)
@@ -181,7 +183,9 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time, keepBuilds int)
 		// misma sentencia (un solo snapshot). Las filas ya mensuales (alineadas
 		// al mes natural UTC) no se re-agregan jamás: idempotente. SummarizeUsage
 		// suma cantidades, así que un mes con varios rollups (detalle tardío)
-		// sigue dando totales correctos.
+		// sigue dando totales correctos. La unidad agrupa: mezclar las visitas antiguas
+		// del almacenamiento con lo que mide el controlador las volvería a cobrar
+		// (sinVisitasSQL).
 		err = tx.QueryRow(ctx, `
 			WITH del AS (
 			    DELETE FROM usage_records
@@ -190,11 +194,11 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time, keepBuilds int)
 			), ins AS (
 			    INSERT INTO usage_records (tenant, project_id, metric, quantity, unit, period_from, period_to)
 			    SELECT tenant, project_id, metric, sum(quantity),
-			           coalesce(max(nullif(unit, '')), ''),
+			           unit,
 			           date_trunc('month', period_from AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
 			           (date_trunc('month', period_from AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC'
 			    FROM del
-			    GROUP BY tenant, project_id, metric, date_trunc('month', period_from AT TIME ZONE 'UTC')
+			    GROUP BY tenant, project_id, metric, unit, date_trunc('month', period_from AT TIME ZONE 'UTC')
 			    RETURNING 1
 			)
 			SELECT (SELECT count(*) FROM del), (SELECT count(*) FROM ins)`,

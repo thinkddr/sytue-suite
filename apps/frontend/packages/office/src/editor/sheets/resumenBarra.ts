@@ -13,7 +13,7 @@
  * hace lo mismo con las preferencias de Fyne (`calcus/resumen.go`).
  */
 import type { DocsT } from '../../i18n';
-import { formatCellValue } from './format';
+import { verCelda } from './format';
 import type { SelectionStats } from './format';
 
 /** Lo que puede enseñar el resumen. */
@@ -60,17 +60,17 @@ export function alternarMedida(
 export function textoMedida(t: DocsT, m: MedidaResumen, s: SelectionStats): string {
   switch (m) {
     case 'average':
-      return t('sheet.stats.average', { value: formatCellValue(s.avg) });
+      return t('sheet.stats.average', { value: verCelda(s.avg) });
     case 'count':
       return t('sheet.stats.count', { count: s.count });
     case 'numbers':
       return t('sheet.stats.numbers', { count: s.numbers });
     case 'min':
-      return t('sheet.stats.min', { value: formatCellValue(s.min) });
+      return t('sheet.stats.min', { value: verCelda(s.min) });
     case 'max':
-      return t('sheet.stats.max', { value: formatCellValue(s.max) });
+      return t('sheet.stats.max', { value: verCelda(s.max) });
     case 'sum':
-      return t('sheet.stats.sum', { value: formatCellValue(s.sum) });
+      return t('sheet.stats.sum', { value: verCelda(s.sum) });
   }
 }
 

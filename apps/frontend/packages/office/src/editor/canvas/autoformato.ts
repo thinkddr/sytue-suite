@@ -25,7 +25,7 @@ import { dejarEnLista, liDelCursor, marcarComoCasillas } from './casillas';
 /** Lo que el autoformato pide al editor: un comando de edición (execCommand). */
 export type Editar = (comando: string, valor?: string) => boolean;
 
-const editarNativo: Editar = (comando, valor) => executeEditingCommand(comando, valor);
+export const editarNativo: Editar = (comando, valor) => executeEditingCommand(comando, valor);
 
 /** Si el estilo de escritura en el cursor lleva ese formato (queryCommandState). */
 export type Estado = (formato: FormatoEnLinea) => boolean;
@@ -132,6 +132,11 @@ interface Pendiente {
 let pendiente: Pendiente | null = null;
 let aplicando = false;
 
+/** Lo mismo para quien sustituye al escribir por otra razón (autocorregir.ts). */
+export function dejarPendiente(pasos: number, editar: Editar): void {
+  pendiente = { pasos, editar };
+}
+
 /** Lo siguiente que haga quien escribe ya no es «deshacer el autoformato». */
 export function olvidarAutoformato(): void {
   pendiente = null;
@@ -177,7 +182,7 @@ const aElemento = (n: Node): Element | null =>
   n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement;
 
 /** El bloque del cursor: el elemento de bloque más cercano dentro del folio, o el folio. */
-function bloqueDe(root: HTMLElement, nodo: Node): Element {
+export function bloqueDe(root: HTMLElement, nodo: Node): Element {
   const b = aElemento(nodo)?.closest(BLOQUES);
   return b && b !== root && root.contains(b) ? b : root;
 }
@@ -188,21 +193,21 @@ const vedado = (root: HTMLElement, nodo: Node): boolean => {
 };
 
 /** El texto del bloque desde su principio hasta (nodo, offset). */
-function textoHasta(bloque: Element, nodo: Node, offset: number): string {
+export function textoHasta(bloque: Element, nodo: Node, offset: number): string {
   const r = document.createRange();
   r.selectNodeContents(bloque);
   r.setEnd(nodo, offset);
   return r.toString();
 }
 
-function seleccionar(r: Range): void {
+export function seleccionar(r: Range): void {
   const sel = document.getSelection();
   sel?.removeAllRanges();
   sel?.addRange(r);
 }
 
 /** El cursor, si está colapsado y dentro del folio. */
-function cursor(root: HTMLElement): { nodo: Node; offset: number } | null {
+export function cursor(root: HTMLElement): { nodo: Node; offset: number } | null {
   const sel = document.getSelection();
   if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || !sel.anchorNode) return null;
   if (!root.contains(sel.anchorNode)) return null;

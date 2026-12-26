@@ -36,7 +36,7 @@ type pideCertificado struct {
 
 func nuevoPideCertificado() *pideCertificado {
 	c := ui.NuevaEntrada("").ConPropia(ui.CampoPropio{
-		MargenX: tema.Espacio(3), MargenY: tema.Espacio(2), Texto: tema.TextoSM, Borde: "border", MarcaDelTexto: true,
+		MargenX: tema.Espacio(3), MargenY: tema.Espacio(2), Texto: tema.TextoSM, Borde: "border", MarcaDelTexto: true, Tactil: true,
 	})
 	c.Contrasena(true)
 	c.Ancho = anchoFormularioClave

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"encoding/xml"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 )
@@ -49,7 +51,8 @@ func (s *Server) handleAppleProfile(w http.ResponseWriter, r *http.Request) {
 	// La autoridad S/MIME de SU organización. Si no hay —o Mail no contesta— el
 	// perfil sale igual con sus tres cuentas: el correo tiene que poder
 	// configurarse aunque la firma no esté montada.
-	profile, err := buildAppleProfile(idiomaDelPerfil(r, user), s.cfg, user, s.anclaSMIMEDeLaOrg(r, sess.OrgID), "")
+	profile, err := buildAppleProfile(idiomaDelPerfil(r, user), s.cfg, user, s.anclaSMIMEDeLaOrg(r, sess.OrgID), "",
+		s.correoEnLaBoveda(r.Context(), user, sess.OrgID))
 	if err != nil {
 		s.log.Error("perfil .mobileconfig", "error", err)
 		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "apple_profile.failed"))
@@ -105,6 +108,61 @@ func (s *Server) anclaSMIMEDeLaOrg(r *http.Request, orgID string) string {
 	return string(cuerpo)
 }
 
+// correoEnLaBoveda dice si el correo de esta persona en esta organización está en su
+// bóveda. Sytue Mail le rechaza entonces IMAP y SMTP, así que el perfil no lleva esa
+// cuenta: instalada, pediría la contraseña una y otra vez sin llegar a entrar.
+//
+// Se lo pregunta a Mail con un token suyo de un minuto, por la misma ruta que usa la app.
+// Si no contesta, `false`: el perfil sale con las tres cuentas, como siempre.
+func (s *Server) correoEnLaBoveda(ctx context.Context, user domain.User, orgID string) bool {
+	if s.cfg.MailAPIURL == "" || orgID == "" || s.issuer == nil {
+		return false
+	}
+	org, err := s.store.GetOrgByID(ctx, orgID)
+	if err != nil || org.Slug == "" {
+		return false
+	}
+	now := time.Now()
+	claims := s.userClaims(ctx, domain.Client{ID: "sytue-mail"}, user, orgID, "openid mail", now)
+	claims.TTL = time.Minute
+	token, err := s.issuer.IssueAccessToken(claims, now)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return fuenteDeCorreoCerrada(ctx, s.cfg.MailAPIURL, token,
+		storage.Scope{Tenant: org.Slug, Subject: user.ID, Product: "mail"})
+}
+
+// fuenteDeCorreoCerrada: el buzón antiguo de `scope` está congelado o ya en la bóveda. Es
+// la condición con la que Mail rechaza IMAP y SMTP: cualquier modo que no sea `legacy`.
+func fuenteDeCorreoCerrada(ctx context.Context, base, token string, scope storage.Scope) bool {
+	ambito, err := storage.EncodeScopeHeader(scope)
+	if err != nil {
+		return false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		strings.TrimSuffix(base, "/")+"/api/v1/private-storage/migration", http.NoBody)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set(storage.ScopeHeader, ambito)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = res.Body.Close() }()
+	var estado struct {
+		Mode string `json:"mode"`
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&estado) != nil {
+		return false
+	}
+	return estado.Mode != "" && estado.Mode != "legacy"
+}
+
 // idiomaDelPerfil decide en qué idioma van los textos del perfil: lo que el sistema
 // enseña antes de instalarlo, el nombre de la autoridad S/MIME y la etiqueta de su
 // contraseña de aplicación. Si la petición pide un idioma que el catálogo tiene
@@ -128,8 +186,9 @@ func idiomaDelPerfil(r *http.Request, user domain.User) string {
 // buildAppleProfile construye el plist XML del perfil con las tres cuentas y,
 // cuando la organización tiene autoridad S/MIME, su certificado raíz. Con `clave`
 // (una contraseña de aplicación recién creada) las tres cuentas la llevan dentro y el
-// sistema no pide nada al instalar; vacía, la pide él.
-func buildAppleProfile(loc string, cfg Config, user domain.User, caPEM, clave string) ([]byte, error) {
+// sistema no pide nada al instalar; vacía, la pide él. Con `sinCorreo` (ver
+// correoEnLaBoveda) va sin la cuenta de correo y lo dice.
+func buildAppleProfile(loc string, cfg Config, user domain.User, caPEM, clave string, sinCorreo bool) ([]byte, error) {
 	imapHost, imapPort, err := splitAddr(cfg.MailIMAPAddr, 993)
 	if err != nil {
 		return nil, fmt.Errorf("MAIL_IMAP_ADDR: %w", err)
@@ -230,6 +289,11 @@ func buildAppleProfile(loc string, cfg Config, user domain.User, caPEM, clave st
 	// certificado NO queda utilizable, que es el fallo más difícil de ver de los
 	// dos.
 	cuentas := []plistDict{mail, caldav, carddav}
+	descripcion := descripcionPerfil(loc, clave != "")
+	if sinCorreo {
+		cuentas = cuentas[1:]
+		descripcion = i18n.T(loc, "apple_profile.description_no_mail")
+	}
 	if der := derDelPEM(caPEM); len(der) > 0 {
 		cuentas = append(cuentas, payload("smime-ca", "com.apple.security.root",
 			i18n.T(loc, "apple_profile.smime_ca"), plistDict{
@@ -244,7 +308,7 @@ func buildAppleProfile(loc string, cfg Config, user domain.User, caPEM, clave st
 		{"PayloadIdentifier", base + ".sytue-one"},
 		{"PayloadUUID", puid("configuration")},
 		{"PayloadDisplayName", "Sytue One — " + user.Email},
-		{"PayloadDescription", descripcionPerfil(loc, clave != "")},
+		{"PayloadDescription", descripcion},
 		{"PayloadOrganization", "Sytue"},
 		{"PayloadRemovalDisallowed", false},
 		{"PayloadContent", cuentas},

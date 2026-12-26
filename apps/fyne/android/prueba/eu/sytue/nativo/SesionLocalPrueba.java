@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * Sytue Office (SYTUE_ARBOL=cmd-local) no comparte sesión (PLAN-EDICION-LOCAL §7.2): con
- * el SesionFirmas de la edición (`android-sesion.py java --edicion local`), las clases de la
+ * el SesionFirmas de la edición (`go run ./tools/android-sesion java --edicion local`), las clases de la
  * sesión que van en su dex no confían en ningún paquete, no eligen broker, no aceptan la
  * preferencia de Drive de nadie y no relevan widgets. La de la conectada, con sus firmas de
  * Play, la mira DrivePreferenciaPrueba. Sin Android: la JVM del JDK que compila el dex.

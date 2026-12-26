@@ -7,7 +7,7 @@ import {
   rehacer,
   sePuedeDeshacer,
   sePuedeRehacer,
-} from '../src/editor/sheets/historial';
+} from '@sytue/ui';
 
 /** Simula la vida de verdad: se aplica un cambio anotando el estado anterior. */
 function aplicar<T>(h: ReturnType<typeof nuevoHistorial<T>>, anterior: T, tope?: number) {

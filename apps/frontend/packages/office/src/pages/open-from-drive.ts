@@ -141,12 +141,18 @@ export const GET: APIRoute = async (ctx) => {
     const converted = (await conv.json()) as Convertido & {
       template?: boolean;
       truncated?: boolean;
+      lost?: string[];
     };
     // UN ARCHIVO RECORTADO TAMPOCO SE ANCLA. Si no cabe entero en un documento (.xlsx, .ods,
     // .docx o .pptx), el servicio lo abre con la parte inicial que cabe y un aviso delante
     // (`truncated`). Esa copia es un documento aparte: anclada, «Guardar en Drive»
-    // sobrescribiría el fichero entero con la copia recortada.
-    const nueva = esPlantilla || converted.template === true || converted.truncated === true;
+    // sobrescribiría el fichero entero con la copia recortada. Ni uno que traía cosas que el
+    // modelo no guarda (`lost`: macros, imágenes, ajustes de impresión): las borraría.
+    const nueva =
+      esPlantilla ||
+      converted.template === true ||
+      converted.truncated === true ||
+      (converted.lost?.length ?? 0) > 0;
     // El título de un documento nacido de una plantilla no lleva la extensión.
     const titulo = nueva ? meta.name.replace(/\.[^.]+$/, '') : meta.name;
 

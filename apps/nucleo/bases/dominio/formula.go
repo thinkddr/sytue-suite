@@ -269,6 +269,9 @@ func (h *hojaDeRegistro) celda(r RefFormula) string {
 	if !ok {
 		hoja = "E" + strconv.Itoa(len(h.hojas))
 		h.hojas[r] = hoja
+		// Sin registros enlazados la hoja tiene que existir igualmente: si no,
+		// el motor devuelve #REF! en vez de sumar sobre un rango vacío.
+		h.e.SetCellAt(hoja, 0, 0, "")
 		for j, v := range h.agregados[r] {
 			if j < MaxEnlaces {
 				h.e.SetCellAt(hoja, 0, j, literalDeFormula(v))

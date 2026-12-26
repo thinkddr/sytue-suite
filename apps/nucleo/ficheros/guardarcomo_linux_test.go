@@ -53,6 +53,46 @@ func TestGuardarComoCancelar(t *testing.T) {
 	}
 }
 
+// TestEscribirComo: en la ruta que se elige; cancelar no escribe nada, y sin selector va a descargas
+// sin pisar lo que haya.
+func TestEscribirComo(t *testing.T) {
+	dir := t.TempDir()
+	poner := func(guion string) {
+		if err := os.WriteFile(filepath.Join(dir, "zenity"), []byte("#!/bin/sh\n"+guion+"\n"), 0o755); err != nil { //nolint:gosec // G306: tiene que poder ejecutarse
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_DOWNLOAD_DIR", dir)
+	escrito := func(ruta string) string {
+		datos, _ := os.ReadFile(ruta) //nolint:gosec // G304: fichero del propio test
+		return string(datos)
+	}
+	poner("echo " + dir + "/Informe")
+	if ruta, err := EscribirComo("Exportar", "x.docx", []byte("uno"), "docx"); err != nil || ruta != filepath.Join(dir, "Informe.docx") || escrito(ruta) != "uno" {
+		t.Errorf("elegida: %q (%q), %v", ruta, escrito(ruta), err)
+	}
+	poner("echo " + dir + "/no está/Informe")
+	if ruta, err := EscribirComo("Exportar", "x.docx", nil, "docx"); err == nil {
+		t.Errorf("donde no se puede escribir: %q", ruta)
+	}
+	poner("exit 1")
+	if ruta, err := EscribirComo("Exportar", "x.docx", nil, "docx"); err != nil || ruta != "" {
+		t.Errorf("cancelar: %q, %v", ruta, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "zenity")); err != nil {
+		t.Fatal(err)
+	}
+	antes := porPortalGuardar
+	t.Cleanup(func() { porPortalGuardar = antes })
+	porPortalGuardar = nil
+	for _, quiero := range []string{"x.docx", "x (1).docx"} {
+		if ruta, err := EscribirComo("Exportar", "x.docx", []byte("dos"), "docx"); err != nil || filepath.Base(ruta) != quiero || escrito(ruta) != "dos" {
+			t.Errorf("sin selector: %q, %v; quiero %q", ruta, err, quiero)
+		}
+	}
+}
+
 // TestGuardarComoWindowsVaEnBase64: ni el título, ni el nombre, ni el filtro van como
 // literal de PowerShell (FYS-12).
 func TestGuardarComoWindowsVaEnBase64(t *testing.T) {

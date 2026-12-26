@@ -46,7 +46,7 @@ func (s *Store) OrgsSinOtroAdministrador(ctx context.Context, q pg.Querier, user
 		  AND NOT EXISTS (
 		      SELECT 1 FROM memberships otra
 		      JOIN users u ON u.id = otra.user_id
-		      WHERE otra.org_id = m.org_id AND otra.user_id <> $1 AND u.status = 'active'
+		      WHERE otra.org_id = m.org_id AND otra.user_id <> $1 AND u.status = 'active' AND otra.suspended_at IS NULL
 		        AND (otra.role = 'owner' OR (m.role = 'admin' AND otra.role = 'admin')))
 		ORDER BY o.name`, userID)
 	if err != nil {

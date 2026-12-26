@@ -8,6 +8,7 @@
  * Son los de Apple Calendar y Google Calendar.
  */
 import type { GrupoDeAtajos } from '@sytue/ui';
+import { diasDeVista } from '../components/dates.js';
 import type { CalendarMessageKey, T } from '../i18n/index.js';
 
 export type AccionAtajo =
@@ -17,6 +18,7 @@ export type AccionAtajo =
   | 'goto'
   | 'month'
   | 'week'
+  | 'days'
   | 'day'
   | 'agenda'
   | 'create'
@@ -45,6 +47,7 @@ const GRUPOS: { titulo: CalendarMessageKey; atajos: Atajo[] }[] = [
     atajos: [
       { teclas: ['m'], accion: 'month', descripcion: 'view.month' },
       { teclas: ['w'], accion: 'week', descripcion: 'view.week' },
+      { teclas: ['x'], accion: 'days', descripcion: 'findTime.windowDays' },
       { teclas: ['d'], accion: 'day', descripcion: 'view.day' },
       { teclas: ['a'], accion: 'agenda', descripcion: 'view.agenda' },
     ],
@@ -70,6 +73,10 @@ export function accionDeTecla(key: string): AccionAtajo | null {
 export function gruposDeAtajos(t: T): GrupoDeAtajos[] {
   return GRUPOS.map((g) => ({
     titulo: t(g.titulo),
-    atajos: g.atajos.map((a) => ({ teclas: a.teclas, descripcion: t(a.descripcion) })),
+    atajos: g.atajos.map((a) => ({
+      teclas: a.teclas,
+      // «3 días»: el número sale de los ajustes, y las demás claves lo ignoran.
+      descripcion: t(a.descripcion, { count: diasDeVista() }),
+    })),
   }));
 }

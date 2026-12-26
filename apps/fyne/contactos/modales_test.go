@@ -69,7 +69,7 @@ func TestSinCumpleanosLoDice(t *testing.T) {
 	a := appDePrueba(t, &servicioFalso{contactos: []api.Contact{persona("ana", "Ana")}})
 	a.Cargar()
 	d := a.verCumples()
-	if r, es := d.Cuerpo.(*ui.Rotulo); !es || r.Texto != "Ningún contacto tiene guardado su cumpleaños." {
+	if r, es := d.Cuerpo.(*ui.Parrafo); !es || r.Texto != "Ningún contacto tiene guardado su cumpleaños." {
 		t.Errorf("el cuerpo es %#v", d.Cuerpo)
 	}
 }
@@ -195,7 +195,7 @@ func TestLaBarraDeLoteMandaLosMarcadosALaPapelera(t *testing.T) {
 	for _, x := range b.Acciones {
 		rotulos = append(rotulos, x.Texto)
 	}
-	if quiero := []string{"Enviar correo a todos", "Exportar (.vcf)", "Copiar los correos", "Destacar", "Quitar destacado", "Añadir a etiqueta", "Quitar de etiqueta", "A papelera"}; !iguales(rotulos, quiero) {
+	if quiero := []string{"Enviar correo a todos", "Exportar (.vcf)", "Copiar los correos", "Copiar los teléfonos", "Crear una reunión", "Destacar", "Quitar destacado", "Añadir a etiqueta", "Quitar de etiqueta", "A papelera"}; !iguales(rotulos, quiero) {
 		t.Errorf("las acciones son %v y en la web %v", rotulos, quiero)
 	}
 	b.Acciones[len(b.Acciones)-1].AlPulsar()

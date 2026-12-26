@@ -344,14 +344,18 @@ func (s *Server) handleGoogleDirUser(w http.ResponseWriter, r *http.Request) {
 		googleError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource Not Found: userKey")
 		return
 	}
-	m, err := s.store.GetMembership(r.Context(), org.ID, id)
+	m, err := s.store.MembresiaAunSuspendida(r.Context(), org.ID, id)
 	if err != nil {
 		googleError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource Not Found: userKey")
 		return
 	}
+	estado := u.Status
+	if m.Suspended && u.Active() {
+		estado = domain.StatusSuspended
+	}
 	lista, err := s.googleUsers(r, org.ID, []store.OrgUser{{
 		ID: u.ID, Email: u.Email, EmailVerified: u.EmailVerified, Name: u.Name, MFAEnabled: u.MFAEnabled,
-		Status: u.Status, CreatedAt: u.CreatedAt, Role: string(m.Role),
+		Status: estado, CreatedAt: u.CreatedAt, Role: string(m.Role),
 		Department: u.Department, Title: u.Title, Location: u.Location,
 	}})
 	if err != nil {

@@ -133,19 +133,21 @@ func TestNewClientConfiguration(t *testing.T) {
 }
 
 func TestInstallationTokenExchange(t *testing.T) {
-	var gotAuth, gotUA, gotPath, gotMethod string
+	var gotAuth, gotUA, gotPath, gotMethod, gotBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
 		gotUA = r.Header.Get("User-Agent")
 		gotPath = r.URL.Path
 		gotMethod = r.Method
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"token":"ghs_test123","expires_at":"2030-01-01T00:00:00Z"}`))
 	}))
 	defer srv.Close()
 
 	c, key := testClient(t, srv.URL)
-	token, exp, err := c.InstallationToken(context.Background(), 123)
+	token, exp, err := c.InstallationToken(context.Background(), 123, "web")
 	if err != nil {
 		t.Fatalf("InstallationToken: %v", err)
 	}
@@ -157,6 +159,9 @@ func TestInstallationTokenExchange(t *testing.T) {
 	}
 	if gotMethod != http.MethodPost || gotPath != "/app/installations/123/access_tokens" {
 		t.Fatalf("método/ruta inesperados: %s %s", gotMethod, gotPath)
+	}
+	if gotBody != `{"repositories":["web"]}` {
+		t.Errorf("el token no se limita al repositorio: %s", gotBody)
 	}
 	if gotUA != userAgent {
 		t.Fatalf("User-Agent=%q (obligatorio en GitHub)", gotUA)
@@ -171,8 +176,11 @@ func TestInstallationTokenExchange(t *testing.T) {
 
 func TestInstallationTokenRejectsBadID(t *testing.T) {
 	c, _ := testClient(t, defaultBaseURL)
-	if _, _, err := c.InstallationToken(context.Background(), 0); err == nil {
+	if _, _, err := c.InstallationToken(context.Background(), 0, "web"); err == nil {
 		t.Fatal("installation id <= 0 debe fallar sin llamar a GitHub")
+	}
+	if _, _, err := c.InstallationToken(context.Background(), 1, ""); err == nil {
+		t.Fatal("sin repositorio el token valdría para todos")
 	}
 }
 
@@ -329,10 +337,10 @@ func TestUserInstallationsPaginates(t *testing.T) {
 			return
 		}
 		// total_count=3, 2 por respuesta pero declarando 100 per_page: la parada
-		// real es len(ids) >= total_count. Página 1 → [1,2]; página 2 → [3].
+		// real es haber leído total_count. Página 1 → [1,2]; página 2 → [3].
 		switch r.URL.Query().Get("page") {
 		case "1":
-			_, _ = w.Write([]byte(`{"total_count":3,"installations":[{"id":1},{"id":2}]}`))
+			_, _ = w.Write([]byte(`{"total_count":3,"installations":[{"id":1,"account":{"login":"acme"}},{"id":2}]}`))
 		case "2":
 			_, _ = w.Write([]byte(`{"total_count":3,"installations":[{"id":3}]}`))
 		default:
@@ -341,15 +349,68 @@ func TestUserInstallationsPaginates(t *testing.T) {
 	}))
 	defer srv.Close()
 	c, _ := testClient(t, srv.URL)
-	ids, err := c.UserInstallations(context.Background(), "ghu_user123")
+	todas, err := c.UserInstallations(context.Background(), "ghu_user123")
 	if err != nil {
 		t.Fatalf("UserInstallations: %v", err)
 	}
-	if len(ids) != 3 || ids[0] != 1 || ids[2] != 3 {
-		t.Fatalf("ids=%v, se esperaba [1 2 3]", ids)
+	if len(todas) != 3 || todas[0] != (Installation{ID: 1, Account: "acme"}) || todas[2].ID != 3 {
+		t.Fatalf("instalaciones=%v, se esperaban la 1 (de acme), la 2 y la 3", todas)
 	}
 	if gotAuth != "Bearer ghu_user123" {
 		t.Fatalf("Authorization=%q (debe llevar el user token en Bearer)", gotAuth)
+	}
+}
+
+func TestADondeSeMandaALaPersona(t *testing.T) {
+	preguntas := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/app" || strings.Count(r.Header.Get("Authorization"), ".") != 2 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		preguntas++
+		_, _ = w.Write([]byte(`{"slug":"sytue-devx"}`))
+	}))
+	defer srv.Close()
+	c, _ := testClient(t, srv.URL)
+	c.oauthBaseURL = defaultOAuthBaseURL
+
+	if got, quiero := c.AuthorizeURL("Iv1.cid", "https://x.test/cloud/api/github/callback", "s&t"),
+		"https://github.com/login/oauth/authorize?client_id=Iv1.cid&redirect_uri=https%3A%2F%2Fx.test%2Fcloud%2Fapi%2Fgithub%2Fcallback&state=s%26t"; got != quiero {
+		t.Errorf("AuthorizeURL = %s", got)
+	}
+	for range 2 {
+		got, err := c.InstallURL(context.Background(), "s&t")
+		if err != nil || got != "https://github.com/apps/sytue-devx/installations/new?state=s%26t" {
+			t.Errorf("InstallURL = %s, %v", got, err)
+		}
+	}
+	if preguntas != 1 {
+		t.Errorf("se le ha preguntado el nombre de la App %d veces", preguntas)
+	}
+}
+
+func TestInstalacionDelRepositorio(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/acme/web/installation":
+			_, _ = w.Write([]byte(`{"id":999}`))
+		case "/repos/acme/caido/installation":
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c, _ := testClient(t, srv.URL)
+	if id, err := c.RepoInstallation(context.Background(), "acme", "web"); err != nil || id != 999 {
+		t.Errorf("acme/web: %d %v", id, err)
+	}
+	if _, err := c.RepoInstallation(context.Background(), "acme", "otro"); !NoAlcanza(err) {
+		t.Errorf("un repositorio sin la App: %v", err)
+	}
+	if _, err := c.RepoInstallation(context.Background(), "acme", "caido"); err == nil || NoAlcanza(err) {
+		t.Errorf("GitHub caído se toma por «no llega»: %v", err)
 	}
 }
 

@@ -111,7 +111,9 @@ type Tramo struct {
 	// CampoPagina es el número de página (`span[data-page-field]`): un objeto cuyo texto
 	// pone la vista en Rotulo, porque depende de la página que se esté viendo.
 	CampoPagina bool
-	Rotulo      string
+	// FormatoPagina es el del campo: la cifra corriente o «iii», y desde dónde cuenta.
+	FormatoPagina FormatoPagina
+	Rotulo        string
 	// Campo es el de una ficha de combinación de correspondencia: la vista previa le pone el
 	// valor de un registro en Rotulo.
 	Campo string
@@ -201,6 +203,7 @@ type lista struct {
 	// número ni viñeta, y sin sangría salvo las subentradas del índice (`sangra`).
 	sinMarca, sangra bool
 	vineta           string // la de `list-style-type` con una cadena; "" es «•»
+	numeracion       string // el estilo de una numeración (listas.go); "" son cifras o viñeta
 	casillas         bool   // lista de casillas del editor (`ul[data-checklist]`)
 }
 
@@ -427,6 +430,7 @@ func (c *caminante) lista(n *html.Node, dentro Estilo, tipo Tipo, nivel, prof in
 	l.sinMarca = ol && esSeccionFinal(n.Parent) && estilo == estiloListaNotasFinal ||
 		ul && enIndice(n) && (estilo == estiloListaIndice || estilo == estiloSubIndice)
 	l.sangra = ul && estilo == estiloSubIndice && enIndice(n)
+	l.numeracion = numeracionCSS(estilo)
 	if ul {
 		l.vineta = vinetaCSS(estilo)
 		l.casillas = tieneAtributo(n, "data-checklist")
@@ -466,6 +470,8 @@ func (c *caminante) marcaDe(li *html.Node) string {
 		return CasillaHecha
 	case l.casillas:
 		return CasillaVacia
+	case l.numeracion != "":
+		return RotuloDeLista(l.n, l.numeracion)
 	case l.ordenada:
 		return strconv.Itoa(l.n) + "."
 	case l.vineta != "":
@@ -500,6 +506,9 @@ func (c *caminante) tabla(n *html.Node, e Estilo, prof int) {
 		base.Fondo = aplicar(e, cel.fila).Fondo
 		dentro := aplicar(base, cel.nodo)
 		cel.Fondo, cel.Vertical = dentro.Fondo, dentro.valign
+		if f, ok := fondoAbreviado(cel.nodo); ok {
+			cel.Fondo = f
+		}
 		dentro.Fondo, dentro.valign = e.Fondo, ""
 		if cel.Vertical == "" || cel.Vertical == "baseline" {
 			cel.Vertical = "top"
@@ -622,6 +631,9 @@ func (a *aplanador) nodo(n *html.Node, e Estilo, cadena []*html.Node, prof int) 
 			// El enlace de vuelta de una nota al final no se edita: es UNA runa, que se
 			// pinta con su texto y el estilo de enlace.
 			t.Rotulo, t.Estilo = textoDe(n), aplicar(e, n)
+		}
+		if t.CampoPagina {
+			t.FormatoPagina = LeerFormatoPagina(atributo(n, "data-page-field"))
 		}
 		if esCampoCombinacion(n) {
 			t.Campo = atributo(n, "data-mergefield")

@@ -7,6 +7,7 @@
 package pqvaulttest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -31,7 +32,8 @@ import (
 // solo si la bóveda sigue como la vio el cliente (versión); la publicación es
 // idempotente por transacción y sube la versión; con una marca de copia activa
 // solo publica y vacía quien la tiene; el historial va del más reciente al más
-// antiguo; un registro se busca por su transacción; un vaciado de la clave de
+// antiguo; un registro se busca por su transacción; un borrado definitivo quita de
+// verdad registros y trozos, solo si la bóveda sigue como se vio; un vaciado de la clave de
 // firma sin identificación reciente es 403, y un traspaso (`handover`) lo exige
 // siempre, solo en `mail` y nunca colgado de una clave que ya estaba sin él.
 type Fake struct {
@@ -80,6 +82,22 @@ type Fake struct {
 	BadProof bool
 	// Blobs son los bloques cifrados de /api/v1/cipher/blobs.
 	Blobs storagetest.CipherState
+
+	// Erases son los borrados definitivos que se aplicaron, en orden.
+	Erases []api.PQVaultErase
+	// BeforeErase, si no es nil, corre una vez justo antes de comprobar un borrado:
+	// otro dispositivo que publica (AppendOther) entre la carga y el borrado.
+	BeforeErase func(*Fake)
+	// LoseErase: el próximo borrado se aplica y su respuesta se pierde (503).
+	LoseErase bool
+	// LegalHold: la persona o su organización están en retención legal.
+	LegalHold bool
+	// NoErase: el servidor es anterior al borrado definitivo (404).
+	NoErase bool
+	// SourceRetained es lo que contesta como `source_retained`.
+	SourceRetained int
+	// Lecturas cuenta los registros pedidos uno a uno.
+	Lecturas int
 }
 
 // New arranca el servidor y devuelve los dos clientes reales que hablan con él.
@@ -142,6 +160,8 @@ func (f *Fake) route(w http.ResponseWriter, r *http.Request, tail string) {
 		f.append(w, r)
 	case tail == "/records" && r.Method == http.MethodGet:
 		f.list(w, r)
+	case tail == "/erase" && r.Method == http.MethodPost && !f.NoErase:
+		f.erase(w, r)
 	case strings.HasPrefix(tail, "/records/") && r.Method == http.MethodGet:
 		f.get(w, r, strings.TrimPrefix(tail, "/records/"))
 	default:
@@ -328,12 +348,129 @@ func (f *Fake) append(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 		return
 	}
+	f.json(w, http.StatusCreated, f.add(req.TransactionID, req.Payload))
+}
+
+// erase imita `POST /erase` (store.ErasePQVault): o todo o nada, y solo si la bóveda
+// sigue como la vio el cliente. Borra de verdad los registros (y sus transacciones) y
+// los trozos, así que leerlos después es un 404, como en el servidor.
+func (f *Fake) erase(w http.ResponseWriter, r *http.Request) {
+	var req api.PQVaultErase
+	if !f.decodeErase(r, &req) {
+		http.Error(w, "bad", http.StatusBadRequest)
+		return
+	}
+	if f.BeforeErase != nil {
+		before := f.BeforeErase
+		f.BeforeErase = nil
+		before(f)
+	}
+	switch {
+	case f.VaultID == "" || req.VaultID != f.VaultID || req.Version != f.Version:
+		f.conflict(w, api.CodePQVaultChanged)
+		return
+	case f.copyActive():
+		f.conflict(w, api.CodePQVaultCopyInProgress)
+		return
+	case f.LegalHold:
+		f.conflict(w, api.CodePQVaultLegalHold)
+		return
+	}
+	// Antes de añadir nada se comprueban todos: el servidor deshace la transacción.
+	for _, c := range req.Commits {
+		i, repeated := f.txns[c.TransactionID]
+		if repeated && !bytes.Equal(f.Records[i].Payload, c.Payload) {
+			f.conflict(w, "conflict")
+			return
+		}
+		if repeated && slices.Contains(req.Records, f.Records[i].EventID) {
+			http.Error(w, "commit in records", http.StatusBadRequest)
+			return
+		}
+	}
+	out := api.PQVaultErased{Commits: []api.PQVaultRecord{}, SourceRetained: f.SourceRetained}
+	for _, c := range req.Commits {
+		out.Commits = append(out.Commits, f.add(c.TransactionID, c.Payload))
+	}
+	out.Records = f.removeRecords(req.Records)
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(req.Blobs))) {
+		if _, ok := f.Blobs.Data[id]; ok {
+			delete(f.Blobs.Data, id)
+			out.Blobs++
+		}
+	}
+	// La versión sube una vez por borrado, no una por commit.
+	f.Version = req.Version + 1
+	out.Version = f.Version
+	f.Erases = append(f.Erases, req)
+	if f.LoseErase {
+		f.LoseErase = false
+		http.Error(w, "lost", http.StatusServiceUnavailable)
+		return
+	}
+	f.json(w, http.StatusOK, out)
+}
+
+// decodeErase lee un borrado y comprueba lo que el servidor rechaza con un 400.
+func (f *Fake) decodeErase(r *http.Request, req *api.PQVaultErase) bool {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(req) != nil || req.VaultID == "" || req.Version < 0 ||
+		len(req.Commits) > api.MaxPQVaultEraseCommits || len(req.Records) > api.MaxPQVaultEraseRecords ||
+		len(req.Blobs) > api.MaxPQVaultEraseBlobs || len(req.Source) > api.MaxPQVaultEraseSource ||
+		(len(req.Source) > 0 && f.scope.Product != "drive") {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, c := range req.Commits {
+		if _, found, err := pqc.DecodeStorageMessage(c.Payload); err != nil || !found || c.TransactionID == "" || seen[c.TransactionID] {
+			return false
+		}
+		seen[c.TransactionID] = true
+	}
+	return !slices.ContainsFunc(req.Records, func(id string) bool { return !strings.HasPrefix(id, "$pqe_") }) &&
+		!slices.ContainsFunc(req.Blobs, func(id string) bool { return !storage.BlobID(id) }) &&
+		!slices.ContainsFunc(req.Source, func(s api.PQVaultEraseSource) bool {
+			return (s.Kind != "file" && s.Kind != "version" && s.Kind != "folder") || s.ID == ""
+		})
+}
+
+// removeRecords quita los registros `ids` y rehace el índice por transacción.
+func (f *Fake) removeRecords(ids []string) int {
+	gone := map[string]bool{}
+	for _, id := range ids {
+		gone[id] = true
+	}
+	kept, places := []api.PQVaultRecord{}, map[int]int{}
+	for i, rec := range f.Records {
+		if !gone[rec.EventID] {
+			places[i] = len(kept)
+			kept = append(kept, rec)
+		}
+	}
+	for transaction, i := range f.txns {
+		if place, ok := places[i]; ok {
+			f.txns[transaction] = place
+		} else {
+			delete(f.txns, transaction)
+		}
+	}
+	removed := len(f.Records) - len(kept)
+	f.Records = kept
+	return removed
+}
+
+// add guarda un registro nuevo (o devuelve el de esa transacción) y sube la versión.
+func (f *Fake) add(transaction string, payload json.RawMessage) api.PQVaultRecord {
+	if i, ok := f.txns[transaction]; ok {
+		return f.Records[i]
+	}
 	f.Seq++
 	f.Version++
-	rec := api.PQVaultRecord{EventID: "$pqe_" + strconv.FormatInt(f.Seq, 10), VaultID: f.VaultID, Seq: f.Seq, Payload: req.Payload}
-	f.txns[req.TransactionID] = len(f.Records)
+	rec := api.PQVaultRecord{EventID: "$pqe_" + strconv.FormatInt(f.Seq, 10), VaultID: f.VaultID, Seq: f.Seq, Payload: payload}
+	f.txns[transaction] = len(f.Records)
 	f.Records = append(f.Records, rec)
-	f.json(w, http.StatusCreated, rec)
+	return rec
 }
 
 func (f *Fake) list(w http.ResponseWriter, r *http.Request) {
@@ -375,6 +512,7 @@ func (f *Fake) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) get(w http.ResponseWriter, r *http.Request, event string) {
+	f.Lecturas++
 	for _, rec := range f.Records {
 		if rec.EventID == event && rec.VaultID == r.URL.Query().Get("vault_id") {
 			f.json(w, http.StatusOK, rec)
@@ -496,13 +634,7 @@ func (f *Fake) AppendOther(transaction string, payload json.RawMessage) bool {
 	if f.VaultID == "" || !f.copyAllows("") {
 		return false
 	}
-	if _, ok := f.txns[transaction]; ok {
-		return true
-	}
-	f.Seq++
-	f.Version++
-	f.txns[transaction] = len(f.Records)
-	f.Records = append(f.Records, api.PQVaultRecord{EventID: "$pqe_" + strconv.FormatInt(f.Seq, 10), VaultID: f.VaultID, Seq: f.Seq, Payload: payload})
+	f.add(transaction, payload)
 	return true
 }
 

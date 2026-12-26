@@ -273,6 +273,14 @@ func (s *Suite) cacheReubicada(ctx context.Context) (bool, error) {
 	return active != source, err
 }
 
+// espaciosSinSubir es lo que una persona ha creado y no está en ningún otro sitio: notas y
+// grabaciones de Cast. Cerrar sesión lo cuenta y avisa antes de borrarlo.
+var espaciosSinSubir = []string{notas.EspacioCapturas, notas.EspacioBorradores, api.EspacioGrabaciones}
+
+// espaciosConTrozos son esos y lo que cuelga de ellos: se guardan y se borran a la vez, pero
+// una grabación cuenta una vez y no una por trozo.
+var espaciosConTrozos = append(slices.Clone(espaciosSinSubir), api.EspacioTrozosGrabacion)
+
 // After relocation, legacy Notes queues follow the same account boundary as
 // native journals. Another person's retained drafts are never a logout wipe.
 //
@@ -295,11 +303,11 @@ func (s *Suite) pendientesLegados(ctx context.Context, identity auth.IdentitySna
 		var count int
 		switch {
 		case index == 0 && !moved:
-			count, err = offline.CountDirectory(dir.ruta, notas.EspacioCapturas, notas.EspacioBorradores)
+			count, err = offline.CountDirectory(dir.ruta, espaciosSinSubir...)
 		case identity.Subject == "":
 			continue
 		default:
-			count, err = offline.CountDirectoryOwner(dir.ruta, identity.Subject+"/"+identity.Organization, notas.EspacioCapturas, notas.EspacioBorradores)
+			count, err = offline.CountDirectoryOwner(dir.ruta, identity.Subject+"/"+identity.Organization, espaciosSinSubir...)
 		}
 		if err != nil {
 			return total, err

@@ -108,10 +108,10 @@ func (s *Store) suspendExternalAccount(ctx context.Context, q pg.Querier, subjec
 // revocarCuentaSiDejaDeEstarActiva es suspendExternalAccount para UpdateUser:
 // solo llama a Rooms si la cuenta deja de estar activa con este cambio.
 //
-// UpdateUser reescribe la ficha entera y SCIM le manda siempre el estado, cambie
-// o no: un PATCH de atributos de una cuenta suspendida (el puesto, el
+// UpdateUser reescribe la ficha entera y el PUT de SCIM le manda siempre el estado,
+// cambie o no: uno de atributos de una cuenta suspendida (el puesto, el
 // departamento) llega con `suspended`. Con el estado que queda como única
-// pregunta, volvía a revocar la cuenta en Rooms y, con Rooms caído, el PATCH
+// pregunta, volvía a revocar la cuenta en Rooms y, con Rooms caído, la petición
 // fallaba con 503 por un cambio de puesto. Esa revocación ya se mandó al
 // suspenderla, y mientras siga suspendida no sale ninguna activación para ella
 // (queueExternalActivation solo se llama al quedar activa). Es la misma
@@ -739,7 +739,7 @@ func (s *Store) compensarRevocacion(ctx context.Context, q pg.Querier, r revocac
 		if err := s.lockExternalOrgs(ctx, q, r.orgID); err != nil {
 			return err
 		}
-		err = q.QueryRow(ctx, `SELECT o.status='active' AND u.status='active' FROM memberships m
+		err = q.QueryRow(ctx, `SELECT o.status='active' AND u.status='active' AND m.suspended_at IS NULL FROM memberships m
 			JOIN organizations o ON o.id=m.org_id JOIN users u ON u.id=m.user_id
 			WHERE m.org_id=$1 AND m.user_id=$2 AND o.slug=$3
 			FOR UPDATE OF m`, r.orgID, r.Subject, r.Tenant).Scan(&vigente)
@@ -777,7 +777,7 @@ func (s *Store) queueExternalActivation(ctx context.Context, q pg.Querier, subje
 	if orgID != "" {
 		err := q.QueryRow(ctx, `SELECT o.slug FROM memberships m
 			JOIN organizations o ON o.id=m.org_id JOIN users u ON u.id=m.user_id
-			WHERE m.user_id=$1 AND m.org_id=$2 AND o.status='active' AND u.status='active'`,
+			WHERE m.user_id=$1 AND m.org_id=$2 AND o.status='active' AND u.status='active' AND m.suspended_at IS NULL`,
 			subject, orgID).Scan(&change.Tenant)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

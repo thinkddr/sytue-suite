@@ -1,0 +1,114 @@
+{
+  "ahora": "2026-12-24T12:00:00Z",
+  "hits": [
+    {
+      "id": "a",
+      "notebook_id": "c1",
+      "kind": "text",
+      "updated_at": "2026-12-24T08:00:00Z"
+    },
+    {
+      "id": "b",
+      "notebook_id": "c1",
+      "kind": "todo",
+      "updated_at": "2026-12-10T08:00:00Z"
+    },
+    {
+      "id": "c",
+      "notebook_id": "c2",
+      "kind": "text",
+      "updated_at": "2026-03-01T08:00:00Z"
+    },
+    {
+      "id": "d",
+      "notebook_id": "c2",
+      "kind": "link",
+      "updated_at": "2025-01-01T08:00:00Z"
+    },
+    {
+      "id": "e",
+      "notebook_id": "c1",
+      "kind": "text",
+      "updated_at": "2026-12-17T12:00:00Z"
+    }
+  ],
+  "casos": [
+    {
+      "cuaderno": "",
+      "tipo": "",
+      "dias": 0,
+      "quiere": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "c1",
+      "tipo": "",
+      "dias": 0,
+      "quiere": [
+        "a",
+        "b",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "",
+      "tipo": "text",
+      "dias": 0,
+      "quiere": [
+        "a",
+        "c",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "",
+      "tipo": "",
+      "dias": 7,
+      "quiere": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "",
+      "tipo": "",
+      "dias": 30,
+      "quiere": [
+        "a",
+        "b",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "",
+      "tipo": "",
+      "dias": 365,
+      "quiere": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "c1",
+      "tipo": "text",
+      "dias": 7,
+      "quiere": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "cuaderno": "c2",
+      "tipo": "todo",
+      "dias": 0,
+      "quiere": []
+    }
+  ]
+}

@@ -3,6 +3,17 @@ import { StorageFiles, type StorageBlobPort } from './storage-files.js';
 import { StorageStagedFiles } from './storage-staged-files.js';
 import { StorageFileUploads, storageFileRequest } from './storage-file-upload.js';
 import { hash, type StorageFileRequest } from './storage-file-codec.js';
+import {
+  StorageErasable,
+  erasureChanged,
+  erasureParts,
+  erasureRetries,
+  maxErasureCommits,
+  maxErasureParts,
+  type StorageErasure,
+  type StorageErasureTransport,
+  type StorageErasureVersion,
+} from './storage-erasure.js';
 import type { EncryptedOfflineValues } from '../encrypted-storage.js';
 import { storageWork, type StorageJobRunner } from './storage-jobs.js';
 import { MatrixSecurityError, type MatrixReference, type MatrixStorageScope } from './types.js';
@@ -13,11 +24,14 @@ import {
   decodeStorageCommit,
   decodeStorageObject,
   sameStorageRecord,
-  storageCatalogHeads,
+  storageHeads,
   storageIdentifier,
   storageReference,
   storageScope,
   storagePublicationTarget,
+  storageObjectKind,
+  encodeStorageJSON,
+  type StorageContentPointer,
   type StoragePublicationTarget,
   type StorageRecord,
   type StorageRecordEntry,
@@ -64,6 +78,8 @@ export interface StorageRecordTransport {
   prepare?: (signal: AbortSignal) => Promise<void>;
   exclusive?: <T>(action: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal) => Promise<T>;
   run?: StorageJobRunner;
+  /** Borrado definitivo (`storage-erasure.ts`). Ausente donde no se puede: en Matrix. */
+  readonly erasure?: StorageErasureTransport;
   readonly publication?: StoragePublicationTarget;
   readonly rooms: readonly string[];
   assertOpen: () => void;
@@ -81,11 +97,35 @@ export interface StorageRecordTransport {
   ) => Promise<{ entries: StorageRecordEntry[]; scanned: number; next: string | null }>;
 }
 /** Catalog operations share native wire contracts; they never delete a source or choose conflict winners. */
+/** Si lo que llega es, campo a campo, lo que ya se validó. Lo mal formado no lo es. */
+function alreadyValidated(known: StorageRecord, entry: StorageRecord): boolean {
+  try {
+    return sameStorageRecord(known, entry);
+  } catch {
+    return false;
+  }
+}
+/** La misma versión se entrega en varios recorridos: que nadie la cambie. */
+function frozenVersion(version: StorageObjectVersion): StorageObjectVersion {
+  const { commit } = version;
+  if (commit.content) Object.freeze(Object.freeze(commit.content).reference);
+  for (const parent of commit.parents ?? []) Object.freeze(parent);
+  if (commit.parents) Object.freeze(commit.parents);
+  Object.freeze(commit);
+  Object.freeze(version.reference);
+  return Object.freeze(version);
+}
 export class StorageRepository {
   readonly scope: Readonly<MatrixStorageScope>;
   private readonly rooms: readonly string[];
   private readonly blobs: StorageBlobPort | undefined;
   private readonly privateFiles: StorageFiles | undefined;
+  /**
+   * Los índices del último recorrido, ya validados. Un registro no cambia nunca, y cada
+   * escritura vuelve a recorrer el historial entero: sin esto, con mil ficheros se validaban
+   * miles de registros por cada uno que se subía. Solo vale si el que llega es IGUAL.
+   */
+  private validated = new Map<string, { record: StorageRecord; version: StorageObjectVersion }>();
   constructor(
     scope: MatrixStorageScope,
     private readonly transport: StorageRecordTransport,
@@ -582,6 +622,146 @@ export class StorageRepository {
       },
     );
   }
+  private eraser(): StorageErasureTransport {
+    this.check();
+    if (!this.transport.erasure || !this.erases) throw new MatrixSecurityError('unsupported');
+    return this.transport.erasure;
+  }
+  /** Si este almacén sabe borrar de verdad: una bóveda sí, Matrix no. */
+  get erases(): boolean {
+    return this.transport.erasure !== undefined && this.rooms.length === 1;
+  }
+  /** La versión de la bóveda. Se lee ANTES de cargar el catálogo con el que se decide. */
+  erasureVersion(signal?: AbortSignal): Promise<StorageErasureVersion> {
+    const eraser = this.eraser();
+    return this.withJob(async (child) => {
+      const version = await eraser.version(child);
+      this.check(child);
+      if (!Number.isSafeInteger(version) || version < 0) throw new StorageRecordError();
+      return Object.freeze({ version });
+    }, signal);
+  }
+  /**
+   * El contenido de una revisión, listo para borrarlo. Es la única forma de obtener un
+   * `StorageErasable`: cada registro se lee y tiene que ser contenido o manifiesto de
+   * ese objeto, así que un commit de índice no puede colarse.
+   */
+  erasable(
+    object: string,
+    content: StorageContentPointer,
+    signal?: AbortSignal,
+  ): Promise<StorageErasable> {
+    const eraser = this.eraser();
+    return this.withJob(async (child) => {
+      const blobs: string[] = [],
+        read: { reference: MatrixReference; record: StorageRecord }[] = [];
+      if (content.kind === 'file') {
+        const parts = await this.files().parts(
+          content.reference,
+          object,
+          content.revision_id,
+          child,
+        );
+        read.push(...parts.manifests);
+        blobs.push(...parts.blobs);
+      } else {
+        const record = await this.readRecord(content.reference, object, 'content', child);
+        if (record.revision_id !== content.revision_id) throw new StorageRecordError();
+        read.push({ reference: content.reference, record });
+      }
+      const records: string[] = [];
+      for (const { reference, record } of read)
+        for (const part of await eraser.parts(this.ref(reference), record))
+          records.push(this.ref(part).event_id);
+      this.check(child);
+      return new StorageErasable(records, blobs);
+    }, signal);
+  }
+  /**
+   * Publica los commits `deleted` y borra su contenido, en una sola transacción y solo si
+   * la bóveda sigue en `version`: si alguien escribió desde entonces, `changed`
+   * (`erasureChanged`) y no se toca nada. No se repite sola ni se encola: quien la llama
+   * vuelve a cargar y a decidir.
+   *
+   * Lo que no quepa en una petición sigue en otras, encadenando la versión que devolvió la
+   * anterior. Los commits y las raíces de cada contenido van en la primera: si algo se corta
+   * después, lo eliminado ya lo está y solo quedan bytes de más.
+   *
+   * Sin `objects` es solo limpieza: el contenido de algo que ya constaba como eliminado.
+   * Devuelve la versión en la que queda la bóveda.
+   */
+  erase(
+    { version }: StorageErasureVersion,
+    { objects, contents, source = [] }: StorageErasure,
+    signal?: AbortSignal,
+  ): Promise<StorageErasureVersion> {
+    const eraser = this.eraser();
+    if (objects.length > maxErasureCommits || source.length > maxErasureParts)
+      throw new StorageRecordError();
+    if (contents.some((content) => !(content instanceof StorageErasable)))
+      throw new StorageRecordError();
+    return this.withJob(async (child) => {
+      const { roots, records, blobs } = erasureParts(contents);
+      const commits = objects.map(({ object, parents, metadata }) => {
+        const revision = 'erase_' + crypto.randomUUID().replaceAll('-', ''),
+          commit = decodeStorageCommit({
+            kind: storageObjectKind,
+            state: 'deleted',
+            metadata: encodeStorageJSON(new TextEncoder().encode(metadata), 8 << 10),
+            parents: parents.map((parent) => this.ref(parent)),
+          });
+        if (!commit.parents?.length || !storageIdentifier(object)) throw new StorageRecordError();
+        return {
+          transaction: revision + '_index',
+          record: createStorageRecord(
+            this.scope,
+            object,
+            revision + '_index',
+            'index',
+            new TextEncoder().encode(JSON.stringify(commit)),
+            commit.parents.map((parent) => parent.event_id),
+          ),
+        };
+      });
+      let current = version,
+        refused = 0;
+      if (commits.length + records.length + blobs.length + source.length === 0) return { version };
+      for (let at = 0; at === 0 || at < records.length || at < blobs.length;) {
+        const chunk = records.slice(at, at + maxErasureParts);
+        this.check(child);
+        try {
+          current = await eraser.send(
+            {
+              version: current,
+              commits: at === 0 ? commits : [],
+              records: chunk,
+              blobs: blobs.slice(at, at + maxErasureParts),
+              source: at === 0 ? [...source] : [],
+            },
+            child,
+          );
+        } catch (error) {
+          if (at === 0) throw error;
+          // Los objetos ya están eliminados y, sin sus raíces, lo que falta no lo puede citar
+          // nadie: que otro escriba entre medias no cambia nada y se repite.
+          if (at < roots || !erasureChanged(error) || refused++ === erasureRetries) break;
+          try {
+            current = await eraser.version(child);
+          } catch {
+            break;
+          }
+          continue;
+        }
+        await eraser.forget(chunk);
+        at += maxErasureParts;
+      }
+      return { version: current };
+    }, signal);
+  }
+  /** Olvida en este equipo lo que ya se sabe borrado (la respuesta se perdió). */
+  async forgetErased({ contents }: StorageErasure): Promise<void> {
+    await this.eraser().forget(erasureParts(contents).records);
+  }
   /** Exhaust every pinned room; repeated tokens, corrupt records and partial history fail visibly. */
   async catalog(signal?: AbortSignal, maximumEvents = 1_000_000): Promise<StorageObjectVersion[]> {
     return storageWork(
@@ -591,7 +771,8 @@ export class StorageRepository {
       async (signal) => {
         if (!Number.isSafeInteger(maximumEvents) || maximumEvents < 1)
           throw new StorageRecordError();
-        const entries: StorageRecordEntry[] = [];
+        const versions: StorageObjectVersion[] = [],
+          validated: typeof this.validated = new Map();
         let scanned = 0;
         for (const room of this.rooms) {
           let cursor: string | null = null;
@@ -610,10 +791,16 @@ export class StorageRepository {
             for (const entry of page.entries) {
               const reference = this.ref(entry.reference);
               if (reference.room_id !== room) throw new StorageRecordError();
-              const record = decodeStorageRecord(entry.record, this.scope);
-              if (record.role !== 'index') continue;
-              decodeStorageObject({ reference, record }, this.scope);
-              entries.push({ reference, record });
+              const key = JSON.stringify([reference.room_id, reference.event_id]);
+              let known = this.validated.get(key);
+              if (!known || !alreadyValidated(known.record, entry.record)) {
+                const record = decodeStorageRecord(entry.record, this.scope);
+                if (record.role !== 'index') continue;
+                const version = decodeStorageObject({ reference, record }, this.scope);
+                known = { record, version: frozenVersion(version) };
+              }
+              validated.set(key, known);
+              versions.push(known.version);
             }
             if (page.next === null || page.next === '') break;
             if (
@@ -628,7 +815,9 @@ export class StorageRepository {
           }
         }
         this.check(signal);
-        return storageCatalogHeads(this.scope, entries);
+        const heads = storageHeads(versions);
+        this.validated = validated;
+        return heads;
       },
     );
   }

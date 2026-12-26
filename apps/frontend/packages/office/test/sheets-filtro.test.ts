@@ -165,6 +165,7 @@ test('toggleValue y setExcluded dejan JSON mínimo', () => {
   const a = toggleValue({}, 0, 'Sur', true);
   expect(a).toEqual({ excl: { '0': ['Sur'] } });
   expect(toggleValue(a, 0, 'Sur', false)).toEqual({});
+  expect(toggleValue(a, 0, ['Sur', 'Norte'], true)).toEqual({ excl: { '0': ['Sur', 'Norte'] } });
   const conCond = setCond({}, 0, { op: 'blank' });
   expect(setExcluded(conCond, 0, ['x'])).toEqual({ excl: { '0': ['x'] } }); // excluir quita la condición
   expect(setCond(conCond, 0, null)).toEqual({});

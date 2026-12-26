@@ -17,15 +17,17 @@ import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import { cerca as pedirCerca, foto as pedirFoto, type Foto } from '../client/photosApi.js';
 import { useT } from '../i18n/index.js';
-import { posicionVisor } from '../lib/posicionVisor.js';
 import { RUTA } from '../lib/ruta.js';
-import { FalloDeCarga } from './Fallo.js';
+import { conAvisos, FalloDeCarga } from './Fallo.js';
 import { Marco, PAGINA } from './Marco.js';
-import { alTeclearEnGaleria, Miniatura, Visor } from './PhotosApp.js';
+import { RejillaConVisor } from './RejillaConVisor.js';
 import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
-export function Cerca({
+/** Con avisos: la papelera de su visor se deshace desde uno. */
+export const Cerca = conAvisos(PorAqui);
+
+function PorAqui({
   locale,
   id,
   user,
@@ -39,7 +41,6 @@ export function Cerca({
   const t = useT(locale);
   const [referencia, setReferencia] = useState<Foto | null>(null);
   const [fotos, setFotos] = useState<Foto[] | null>(null);
-  const [abierta, setAbierta] = useState<number | null>(null);
   const [fallo, setFallo] = useState<unknown>(null);
 
   const cargar = () => {
@@ -71,7 +72,7 @@ export function Cerca({
           ) : null}
           {fotos ? (
             <span class="text-text-muted text-sm">
-              {t('nearby.count', { count: fotos.length })}
+              {t('gallery.photoCount', { count: fotos.length })}
             </span>
           ) : null}
         </header>
@@ -90,27 +91,14 @@ export function Cerca({
             spot="emptyPhotos"
           />
         ) : (
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- las teselas son los botones y las paradas de Tab; la lista solo recoge sus flechas
-          <ul class="filas" onKeyDown={alTeclearEnGaleria}>
-            {fotos.map((f, i) => (
-              <Miniatura key={f.id} foto={f} t={t} onOpen={() => setAbierta(i)} />
-            ))}
-          </ul>
-        )}
-
-        {abierta !== null && fotos?.[abierta] ? (
-          <Visor
-            foto={fotos[abierta]}
+          <RejillaConVisor
             t={t}
             locale={locale}
-            onClose={() => setAbierta(null)}
-            vecinas={[fotos[abierta - 1], fotos[abierta + 1]]}
-            posicion={posicionVisor(abierta, fotos.length)}
-            onIr={setAbierta}
-            onPrev={abierta > 0 ? () => setAbierta(abierta - 1) : undefined}
-            onNext={abierta < fotos.length - 1 ? () => setAbierta(abierta + 1) : undefined}
+            persona={user.id}
+            fotos={fotos}
+            alCambiar={(cambio) => setFotos((l) => l && cambio(l))}
           />
-        ) : null}
+        )}
       </div>
     </Marco>
   );

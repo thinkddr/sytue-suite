@@ -128,3 +128,84 @@ func TestTemporizador(t *testing.T) {
 		t.Fatalf("reabierto con reloj del proceso: %+v", got)
 	}
 }
+
+// Un reloj del proceso se para con el equipo dormido: al despertar, lo que venció por medio
+// suena ya, una vez, y lo que falta sigue en su hora.
+//
+// VISTO EN ROJO (24-12-2026) sin volver a poner los relojes: el recordatorio de las diez
+// sonaba una hora tarde.
+func TestReajustarTrasDespertar(t *testing.T) {
+	sonaron := make(chan string, 4)
+	tm := &Temporizador{Avisar: func(a Aviso) { sonaron <- a.Clave }}
+	a := Abrir(filepath.Join(t.TempDir(), "avisos.json"), tm)
+	ahora := time.Now()
+	if err := a.Reprogramar("calendar", []Aviso{
+		{Clave: "vencido", Titulo: "x", Cuando: ahora.Add(50 * time.Millisecond)},
+		{Clave: "luego", Titulo: "x", Cuando: ahora.Add(time.Hour)},
+	}, ahora); err != nil {
+		t.Fatal(err)
+	}
+	// El equipo se duerme una hora: por el reloj parado, al primero le queda ese rato.
+	tm.mu.Lock()
+	for _, r := range tm.relojs {
+		if r.cuando.Before(ahora.Add(time.Minute)) {
+			r.Reset(time.Hour)
+		}
+	}
+	tm.mu.Unlock()
+	time.Sleep(60 * time.Millisecond)
+	a.Reajustar()
+	select {
+	case c := <-sonaron:
+		if c != "vencido" {
+			t.Fatalf("suena %q", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("lo que venció con el equipo dormido no suena al despertar")
+	}
+	a.Reajustar()
+	select {
+	case c := <-sonaron:
+		t.Fatalf("suena de más: %q", c)
+	case <-time.After(100 * time.Millisecond):
+	}
+	(*Avisos)(nil).Reajustar() // sin avisos en esta app
+	_ = a.Reprogramar("calendar", nil, time.Now())
+}
+
+// TestElRepasoPoneEnHora: sin nadie que avise de que el equipo ha despertado, el
+// recordatorio que venció durmiendo suena en el siguiente repaso, una vez. Y sin nada
+// pendiente se deja de repasar. VISTO EN ROJO sin el repaso.
+func TestElRepasoPoneEnHora(t *testing.T) {
+	antes := cadaRepaso
+	cadaRepaso = 20 * time.Millisecond
+	t.Cleanup(func() { cadaRepaso = antes })
+	sonaron := make(chan string, 4)
+	tm := &Temporizador{Avisar: func(a Aviso) { sonaron <- a.Clave }}
+	if _, err := tm.Programar("e", Aviso{Clave: "vencido", Cuando: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	// La hora de pared pasa y el reloj del proceso, no.
+	tm.mu.Lock()
+	tm.relojs["e"].cuando = time.Now().Round(0)
+	tm.mu.Unlock()
+	select {
+	case <-sonaron:
+	case <-time.After(5 * time.Second):
+		t.Fatal("el recordatorio no suena sin que nadie avise de que el equipo ha despertado")
+	}
+	for fin := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		tm.mu.Lock()
+		parado := tm.repaso == nil
+		tm.mu.Unlock()
+		if parado {
+			break
+		}
+		if time.Now().After(fin) {
+			t.Fatal("se sigue repasando sin nada pendiente")
+		}
+	}
+	if len(sonaron) != 0 {
+		t.Error("ha sonado dos veces")
+	}
+}

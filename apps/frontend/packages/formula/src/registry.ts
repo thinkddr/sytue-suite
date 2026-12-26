@@ -5,7 +5,7 @@
  * CONTRATO de una función de librería y registro por nombre (insensible a
  * mayúsculas). Este es el contrato que siguen los ficheros de src/functions/*.
  */
-import type { CellValue, FormulaError } from './values.js';
+import type { CellValue, FormulaError, Valor } from './values.js';
 import type { TableArea } from './parser.js';
 
 /** Rango resuelto: rectángulo de celdas [c1..c2] × [r1..r2] en una hoja. 0-based. */
@@ -21,12 +21,14 @@ export interface RefRange {
  * Petición de resolución de una referencia estructurada `Tabla[Columna]`.
  * - `table`   nombre de la tabla; '' si es implícita (la que contiene la celda).
  * - `column`  columna pedida; undefined si solo se pide un área (`Tabla[#Todo]`).
+ * - `columnTo` la última de un tramo `Tabla[[Ene]:[Mar]]`.
  * - `area`    área de la tabla (datos por defecto).
  * - `thisRow` `@` → intersecar con la fila de la celda que evalúa.
  */
 export interface TableQuery {
   table: string;
   column: string | undefined;
+  columnTo?: string;
   area: TableArea;
   thisRow: boolean;
 }
@@ -50,8 +52,8 @@ export type TableResolver = (
  * la función lo pide. Esto es lo que permite el cortocircuito de IF/AND/OR/…:
  * una función evalúa `value()`/`matrix()` solo de los argumentos que necesita.
  *
- * - `value()`  → el argumento como escalar. Colapsa un rango 1×1 a su valor;
- *                un rango multi-celda en contexto escalar da #VALUE!. Los
+ * - `value()`  → el argumento como escalar. Colapsa un rango 1×1 a su valor; con uno de
+ *                varias celdas, la función se llama una vez por elemento (`elevado`). Los
  *                resultados se memorizan (llamar dos veces no re-evalúa).
  * - `matrix()` → el argumento como matriz `CellValue[][]` (filas × columnas).
  *                Un escalar se envuelve en `[[valor]]`. Úsalo en SUM, COUNT…
@@ -63,6 +65,10 @@ export type TableResolver = (
 export interface Arg {
   value: () => CellValue;
   matrix: () => CellValue[][];
+  /** Como `value` y `matrix`, pero la celda vacía es `VACIA` y no un texto vacío. Lo usan,
+   *  por `valorDe` y `matrizDe`, las funciones que devuelven lo que leen (IF, INDEX, SORT). */
+  valor?: () => Valor;
+  crudo?: () => Valor[][];
   readonly ref: RefRange | undefined;
   /**
    * ¿El argumento es un VALOR escrito en la fórmula —un texto entre comillas o el resultado
@@ -71,6 +77,15 @@ export interface Arg {
    * no lo es: en Excel puede ser una referencia, cuyo texto se ignora.
    */
   readonly literal?: boolean;
+  /**
+   * Se le pidió `value()` y es una matriz de varias celdas: el motor repite la llamada una
+   * vez por elemento (`LEN(A1:A3)` son tres LEN).
+   */
+  elevado?: boolean;
+  /** Un argumento que no se escribió: el segundo de `OFFSET(A1,,2)`. */
+  readonly omitido?: boolean;
+  /** Cuántas áreas tiene la referencia: dos en `(A1:A3,C1)` (AREAS). */
+  readonly areas?: number;
 }
 
 /**
@@ -91,7 +106,7 @@ export interface FnCtx {
   now: () => Date;
   random: () => number;
   readonly here: { sheet: string; col: number; row: number };
-  resolve: (ref: RefRange) => CellValue[][];
+  resolve: (ref: RefRange) => Valor[][];
   parseRef: (text: string) => RefRange | undefined;
   isFormula: (ref: RefRange) => boolean;
   resolveTable: (q: TableQuery) => RefRange | FormulaError | undefined;
@@ -119,7 +134,28 @@ export interface FnCtx {
 }
 
 /** Lo que devuelve una función: un escalar o una matriz (rango calculado). */
-export type FnResult = CellValue | CellValue[][];
+export type FnResult = Valor | Valor[][];
+
+/** El argumento como escalar, distinguiendo la celda vacía. */
+export function valorDe(a: Arg): Valor {
+  return a.valor ? a.valor() : a.value();
+}
+
+/**
+ * ¿Es un solo valor que no sale de una celda? Es donde SUM, MIN o COUNT cuentan un
+ * VERDADERO o un texto numérico; en un rango o en una matriz los ignoran, y por eso
+ * `MIN(IF(A1:A9="Ana",B1:B9))` no ve los FALSO de quien no es Ana.
+ */
+export function esSuelto(a: Arg): boolean {
+  if (a.ref !== undefined) return false;
+  const m = a.matrix();
+  return m.length === 1 && m[0]!.length === 1;
+}
+
+/** El argumento como matriz, distinguiendo las celdas vacías. */
+export function matrizDe(a: Arg): Valor[][] {
+  return a.crudo ? a.crudo() : a.matrix();
+}
 
 /**
  * La firma de TODA función de librería. Recibe el ctx y los argumentos

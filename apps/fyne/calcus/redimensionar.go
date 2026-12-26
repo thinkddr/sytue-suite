@@ -115,7 +115,7 @@ func (l *Libro) medidaAjustada(col bool, i int) float32 {
 	if col {
 		return anchoAjustado(anchos, AnchoCelda)
 	}
-	return altoAjustado(tamanos, AltoCelda)
+	return max(altoAjustado(tamanos, AltoCelda), l.altosDeTexto(formula.Rect{R1: i, C2: MaxColumnas - 1, R2: i})[i])
 }
 
 // combinadasDeVarias dice si una celda cae en una combinada que abarca más de una columna
@@ -138,11 +138,23 @@ func (l *Libro) anchoDelTexto(c, f int) (float32, bool) {
 	if texto == "" {
 		return 0, false
 	}
-	e := l.Estilo(c, f)
-	negrita, cursiva, _ := l.Formato(c, f)
+	ancho := float32(0) // de varias líneas, la más larga
+	medir := l.medidorDe(Celda{C: c, F: f})
+	for linea := range strings.SplitSeq(texto, "\n") {
+		ancho = max(ancho, medir(linea))
+	}
+	return ancho, true
+}
+
+// medidorDe mide un texto con la letra de esa celda.
+func (l *Libro) medidorDe(k Celda) func(string) float32 {
+	e := l.Estilo(k.C, k.F)
+	negrita, cursiva, _ := l.Formato(k.C, k.F)
 	cara, estilo := caraCelda(e.Fuente, negrita, cursiva)
-	tam, _ := fyne.CurrentApp().Driver().RenderedTextSize(texto, escalonCelda(e, 1).Tam, estilo, cara)
-	return tam.Width, true
+	return func(s string) float32 {
+		tam, _ := fyne.CurrentApp().Driver().RenderedTextSize(s, escalonCelda(e, 1).Tam, estilo, cara)
+		return tam.Width
+	}
 }
 
 // mandarMedida ejecuta `colwidth` y `rowheight` sobre TODA la selección, como Excel. Un
@@ -227,7 +239,7 @@ func (r *Rejilla) asaMedidaEn(p fyne.Position) (col bool, i int, ok bool) {
 	vw := r.vista()
 	z, cx, cy := vw.z, vw.cx*vw.z, vw.cy*vw.z
 	medio := MedioAsaMedida * z
-	altoCab, anchoCab := AltoCelda*z, AnchoCabecera*z
+	altoCab, anchoCab := vw.cabH*z, vw.cabW*z
 	switch {
 	case p.Y >= cy && p.Y < cy+altoCab && p.X >= vw.ox()-medio:
 		if c, ok := r.bordeMasCercano(true, p.X, medio); ok {

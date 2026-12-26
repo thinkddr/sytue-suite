@@ -16,7 +16,7 @@ import { expect, test } from 'bun:test';
 const lector = await Bun.file(new URL('./MessageReader.tsx', import.meta.url)).text();
 
 test('el contenedor del hilo pinta el fondo de la hoja', () => {
-  const hilo = lector.match(/<div class="([^"]*@container[^"]*)"/);
+  const hilo = lector.match(/<div[^>]*\sclass="([^"]*@container[^"]*)"/);
   expect(hilo).not.toBeNull();
   const clases = hilo![1]!.split(/\s+/);
   expect(clases).toContain('bg-[var(--sytue-sheet-bg)]');

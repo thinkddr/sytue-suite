@@ -86,6 +86,21 @@ func (e *ERP) PresupuestoTPV(ctx context.Context, p ERPPresupuestoTPV) (ERPRegis
 	return e.escribir(ctx, http.MethodPost, "/tpv/presupuesto", p)
 }
 
+// ERPCierreTPV es el arqueo con el que se cierra una caja: lo que había de efectivo al
+// contar, lo contado y la nota que queda en el historial de la sesión.
+type ERPCierreTPV struct {
+	Sesion   string `json:"sesion"`
+	Efectivo int64  `json:"efectivo"`
+	Contado  int64  `json:"contado"`
+	Nota     string `json:"nota"`
+}
+
+// CerrarTPV cierra la caja y apunta su arqueo, las dos cosas o ninguna. Responde 409
+// `caja_cerrada` si ya lo estaba y `caja_cambiada` si entró otra venta tras contar.
+func (e *ERP) CerrarTPV(ctx context.Context, c ERPCierreTPV) (ERPRegistro, error) {
+	return e.escribir(ctx, http.MethodPost, "/tpv/cerrar", c)
+}
+
 // MaxImagenesProductos es cuántos productos admite una consulta de imágenes: el tope
 // del servicio (`maxImagenesProductos`).
 const MaxImagenesProductos = 200

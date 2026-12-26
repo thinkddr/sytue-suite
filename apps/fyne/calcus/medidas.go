@@ -32,6 +32,7 @@ import (
 	"slices"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -69,6 +70,19 @@ func extension(ultCol, ultFila, pideCols, pideFilas int, v Vista, anchoCelda, al
 	vistaFilas := int(math.Ceil(float64((v.Top+v.H)/altoCelda))) + adelantoFilas
 	return min(MaxColumnas, max(MinColumnas, ultCol+1+MinColumnas, pideCols, vistaCols)),
 		min(MaxFilas, max(MinFilas, ultFila+1+MinFilas, pideFilas, vistaFilas))
+}
+
+// sinCola es `sinCola`: un rango que llega al borde de la hoja («B:B» en «Ir a»), sin la cola
+// de celdas vacías. Se queda en la holgura que hay siempre bajo lo usado, que es lo que coge
+// pulsar la cabecera: lo que escribe celda a celda no puede recorrer un millón para nada.
+func sinCola(rc formula.Rect, ultCol, ultFila int) formula.Rect {
+	if rc.C2 >= MaxColumnas-1 {
+		rc.C2 = max(rc.C1, ultCol+MinColumnas)
+	}
+	if rc.R2 >= MaxFilas-1 {
+		rc.R2 = max(rc.R1, ultFila+MinFilas)
+	}
+	return rc
 }
 
 // saltoADatos es `saltoADatos`: el destino de Ctrl+flecha en un eje, con el criterio de
@@ -208,6 +222,53 @@ var (
 	// contenido no cambia con el tema.
 	Tinta = color.NRGBA{R: 0x0a, G: 0x0a, B: 0x0a, A: 0xff}
 )
+
+// rolesPapel es `.sytue-papel` (superficie-hoja.css): lo que flota sobre las celdas —la
+// tarjeta del gráfico y la de segmentación— lleva en los DOS temas los roles del tema
+// claro con la tinta marina, porque las celdas de debajo son blancas en los dos. Con los
+// de `tema.Color` la tarjeta salía oscura en modo noche, y en claro su borde era la tinta
+// del tema (221, 223, 224) y no la marina (227, 230, 232).
+//
+// Cada rol es un escalón de la paleta y, en las líneas y la selección, su alfa:
+// `color-mix(in srgb, X n%, transparent)` es X con ese alfa. El filo de lo inmovilizado de
+// las celdas (`--editor-grid-edge`) es su `border-strong`, y también los bordes de estilo
+// que no traen color.
+var rolesPapel = map[string]struct {
+	paleta string
+	alfa   float64
+}{
+	"text":          {"accent-800", 1},
+	"text-muted":    {"neutral-600", 1},
+	"text-subtle":   {"neutral-500", 1},
+	"border-subtle": {"accent-800", 0.08},
+	"border":        {"accent-800", 0.12},
+	"border-strong": {"accent-800", 0.54},
+	"surface":       {"neutral-0", 1},
+	"bg-subtle":     {"neutral-100", 1},
+	"selected":      {"primary-500", 0.10},
+}
+
+// papelCrudo es el rol `rol` de `.sytue-papel` tal como lo escribe la hoja, con su alfa en
+// un byte, que es como lo guarda el navegador. Es para lo que se compone sobre algo que no
+// es la tarjeta: el filo de una celda con relleno se mezcla con el relleno.
+//
+// Los escalones de la paleta no cambian con el tema, y por eso sale del claro; sí cambian
+// con el color de la suite, y por eso se resuelve en cada llamada.
+func papelCrudo(rol string) color.NRGBA {
+	r, ok := rolesPapel[rol]
+	if !ok {
+		panic("calcus: `.sytue-papel` no tiene el rol " + rol)
+	}
+	c := tema.Color(r.paleta, tema.Claro)
+	c.A = tokens.Alfa(r.alfa)
+	return c
+}
+
+// colorPapel es el rol ya compuesto sobre el `surface` del papel, que es lo que pinta el
+// navegador dentro de la tarjeta: sus líneas y su selección van sobre ese blanco. Opaco.
+func colorPapel(rol string) color.NRGBA {
+	return tokens.SobreSRGB(papelCrudo(rol), papelCrudo("surface"))
+}
 
 // FondoLienzo sigue superficies.css: neutral-150 en claro y surface-sunken en oscuro.
 func FondoLienzo(v tema.Variante) color.NRGBA {

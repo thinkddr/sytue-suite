@@ -165,7 +165,9 @@ export function describedBy(id: string, help?: string, error?: string): string |
  * Con el DEDO, `md` mide 44 (`pointer-coarse:min-h-[max(44px,2.75rem)]`), el mismo suelo
  * que `Button`: medido en el barrido de diálogos (2026-10-16), los campos se quedaban en
  * 36 al lado de botones de 44 en todas las hojas con formulario, y eran el blanco más
- * pequeño de cada una. `sm` es cromo denso y se queda en 24.
+ * pequeño de cada una. `sm` lleva el mismo suelo desde el 2026-12-24: con el dedo conserva
+ * la letra y el relleno, no el alto. Dentro de una cinta ya lo ponía `data-suelo-tactil`;
+ * fuera de ella (Notes, Bases, los paneles sueltos) se quedaba en 24.
  */
 export type InputSize = 'sm' | 'md';
 
@@ -179,8 +181,8 @@ export interface InputProps extends Omit<LooseInputHTMLAttributes<HTMLInputEleme
 /** Geometría por talla: alto, relleno y cuerpo de letra van juntos o no cuadra. */
 const INPUT_SIZE: Record<InputSize, { plain: string; withIcon: string }> = {
   sm: {
-    plain: 'h-6 min-h-[24px] px-1.5 text-xs',
-    withIcon: 'h-6 min-h-[24px] pr-1.5 pl-7 text-xs',
+    plain: 'h-6 min-h-[24px] px-1.5 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]',
+    withIcon: 'h-6 min-h-[24px] pr-1.5 pl-7 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]',
   },
   md: {
     plain: 'h-9 px-3 text-base pointer-coarse:min-h-[max(44px,2.75rem)]',
@@ -227,6 +229,19 @@ export function Input({
     rest = { ...rest, onInput: sinDobleRelleno(rest.onInput) };
   }
   const propias = repartir(cls);
+  // El buscador de los estilos modernized: solo en Marco, como
+  // `Entrada.esBusquedaModernized` en Fyne. Fondo elevado y borde suave, con la esquina de
+  // cualquier campo: fue una píldora hasta el 2026-12-20 (docs/design.md §4.3).
+  // `marco:` pesa más que `hover:` (va bajo `:root:not(...)`), así que el borde suave se
+  // lleva también el de encima, y con error no se pone: el `border-danger` de
+  // `controlState` tiene que seguir viéndose.
+  const busquedaMarco =
+    rest.type === 'search'
+      ? cx(
+          'marco:bg-surface-raised',
+          !invalid && 'marco:border-border-subtle marco:hover:border-text-subtle',
+        )
+      : undefined;
   if (leadingIcon) {
     return (
       // `min-w-0`: este div es el que participa en el flex del padre, y sin
@@ -250,6 +265,7 @@ export function Input({
             controlBase,
             controlState(invalid),
             INPUT_SIZE[size].withIcon,
+            busquedaMarco,
             propias.control,
           )}
           aria-invalid={invalid ? 'true' : undefined}
@@ -265,6 +281,7 @@ export function Input({
         controlBase,
         controlState(invalid),
         INPUT_SIZE[size].plain,
+        busquedaMarco,
         cls,
       )}
       aria-invalid={invalid ? 'true' : undefined}
@@ -307,7 +324,7 @@ export interface SelectProps extends Omit<LooseSelectHTMLAttributes<HTMLSelectEl
 /** El chevron encoge y se acerca al borde con la talla, o se come el texto. */
 const SELECT_SIZE: Record<InputSize, { box: string; chevron: number; right: string }> = {
   sm: {
-    box: 'h-6 min-h-[24px] appearance-none pr-5 pl-1.5 text-xs',
+    box: 'h-6 min-h-[24px] appearance-none pr-5 pl-1.5 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]',
     chevron: 12,
     right: 'right-1',
   },

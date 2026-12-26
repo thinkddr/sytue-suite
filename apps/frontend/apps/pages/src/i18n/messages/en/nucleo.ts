@@ -406,4 +406,35 @@ export const nucleo = {
   'seo.site_noindex': 'The whole site is hidden from search engines (noindex).',
   'seo.share_image_missing':
     'The site has no share image: links in messages and social networks will show without a picture.',
+  'releases.title': 'Publications',
+  'releases.intro':
+    'Everything published so far. Going back to one changes the website, not the draft.',
+  'releases.load_error': 'The publications could not be loaded',
+  'releases.empty': 'Nothing has been published yet.',
+  'releases.number': 'Publication {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Go back to this one',
+  'releases.restore_named': 'Go back to publication {numero}',
+  'releases.confirm_title': 'Go back to publication {numero}?',
+  'releases.confirm': '{direccion} will show the website as it was published on {fecha}.',
+  'releases.confirm_extra':
+    'That includes the legal texts and products it had then. The draft in the editor does not change.',
+  'releases.done': 'Publication {numero} is online.',
+  'releases.error': 'Could not go back to that publication. Try again.',
+  'settings.unpublish': 'Take the website down',
+  'settings.unpublish_desc': 'The website stops being visible. Nothing is deleted.',
+  'settings.unpublish_confirm':
+    '{direccion} will stop showing the website: visitors will see that it does not exist. Previews stop working too. The draft, orders and replies are kept, and you can publish it again at any time.',
+  'settings.unpublished': 'The website is no longer visible. You can publish it again at any time.',
+  'settings.unpublish_error': 'The website could not be taken down. Try again.',
+  'settings.unpublish_pending':
+    'The website may still be visible. Try again to finish taking it down.',
+  'analytics.period': 'Period',
+  'analytics.days': { one: '{count} day', other: '{count} days' },
+  'analytics.top_pages': 'Most viewed pages',
+  'analytics.sources': 'Where visits come from',
+  'analytics.sources_help': 'Websites with a link someone followed. Direct visits are not listed.',
+  'analytics.no_data': 'Nothing in this period.',
+  'analytics.other': 'Other',
+  'analytics.old_service': 'For now only the totals for the last 30 days are available.',
 };

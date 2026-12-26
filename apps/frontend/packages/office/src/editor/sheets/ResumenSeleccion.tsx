@@ -24,12 +24,13 @@ export function ResumenSeleccion(p: ResumenSeleccionProps): JSX.Element {
   const label = t('sheet.stats.menu');
   return (
     // Hacia arriba y pegado a la derecha: la barra de hojas está al pie y el resumen,
-    // en su extremo derecho.
+    // en su extremo derecho. En el teléfono, no más de media barra: con tres medidas
+    // elegidas dejaba las pestañas de las hojas en nada.
     <Dropdown
       label={label}
       align="end"
       side="top"
-      class="min-w-0 shrink"
+      class="min-w-0 shrink max-md:max-w-[45%]"
       trigger={(tp) => (
         <button
           type="button"

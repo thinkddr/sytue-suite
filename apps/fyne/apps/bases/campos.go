@@ -140,7 +140,7 @@ func (p *Pantalla) dialogoOpcionesCampo(campo api.BasesField) {
 		return l, len(l) > 0 && !slices.Equal(l, campo.Choices)
 	}
 	cuerpo := func() fyne.CanvasObject {
-		hijos := []fyne.CanvasObject{ui.GrupoCampo(p.t("field.choices"), true, area, p.t("field.choicesEditHelp"), "")}
+		hijos := []fyne.CanvasObject{campoConAyuda(p.t("field.choices"), true, area, p.t("field.choicesEditHelp"), p.anchoDialogo(400))}
 		l, _ := escrito()
 		if r := opcionesQueSeRetiran(campo.Choices, l); len(r) > 0 {
 			hijos = append(hijos, ui.NuevoParrafo(p.t("field.choicesRetiring", i18n.Vars{"options": strings.Join(r, ", ")}), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoDialogo(400)))
@@ -203,7 +203,7 @@ func (p *Pantalla) moverCampo(campo, destino api.BasesField) {
 	if t := b.tabla(); t != nil {
 		ordenarCampos(t.Fields, orden)
 	}
-	b.rejilla.Poner(b.Campos, b.rejilla.Registros)
+	p.ponerRejilla()
 	tabla := b.Activa
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()

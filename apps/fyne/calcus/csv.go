@@ -11,7 +11,8 @@ import (
 // # Descargar la hoja como CSV (`sheets/csv.ts`)
 //
 // La hoja ACTIVA desde A1 hasta lo último con algo, con lo que cada celda ENSEÑA —lo mismo
-// que copiar—, en el CSV del RFC 4180: coma, comillas dobles donde hacen falta y CRLF.
+// que copiar—, en el CSV del RFC 4180: comillas dobles donde hacen falta y CRLF. Separa la
+// coma o, donde la coma es el decimal, el punto y coma, como Excel en cada idioma.
 // Delante va la marca de orden de bytes de UTF-8, sin la cual Excel lee «Año» como «AÃ±o».
 // Se escribe aquí, sin pedir nada al servicio, como en la web; con sus mismos vectores
 // (`packages/office/test/vectores/calcus-herramientas.json`).
@@ -19,16 +20,16 @@ import (
 // BOMUTF8 es la marca de orden de bytes de UTF-8.
 const BOMUTF8 = "\ufeff"
 
-// campoCSV va entre comillas si lleva coma, comillas o un salto de línea.
-func campoCSV(v string) string {
-	if strings.ContainsAny(v, "\",\r\n") {
+// campoCSV va entre comillas si lleva el separador, comillas o un salto de línea.
+func campoCSV(v string, sep byte) string {
+	if strings.ContainsAny(v, "\"\r\n"+string(sep)) {
 		return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
 	}
 	return v
 }
 
 // csvDeFilas es `csvDeFilas`: las filas igualadas al ancho de la más larga, sin la marca.
-func csvDeFilas(filas [][]string) string {
+func csvDeFilas(filas [][]string, sep byte) string {
 	ancho := 0
 	for _, f := range filas {
 		ancho = max(ancho, len(f))
@@ -37,10 +38,10 @@ func csvDeFilas(filas [][]string) string {
 	for _, f := range filas {
 		for i := range ancho {
 			if i > 0 {
-				b.WriteByte(',')
+				b.WriteByte(sep)
 			}
 			if i < len(f) {
-				b.WriteString(campoCSV(f[i]))
+				b.WriteString(campoCSV(f[i], sep))
 			}
 		}
 		b.WriteString("\r\n")
@@ -80,4 +81,4 @@ func (l *Libro) FilasCSV() [][]string {
 }
 
 // CSV es el fichero entero de la hoja activa, con la marca delante.
-func (l *Libro) CSV() []byte { return []byte(BOMUTF8 + csvDeFilas(l.FilasCSV())) }
+func (l *Libro) CSV() []byte { return []byte(BOMUTF8 + csvDeFilas(l.FilasCSV(), region.Separador)) }

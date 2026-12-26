@@ -11,8 +11,10 @@ import (
 
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/correo"
 	"git.sytue.eu/sytue/one/apps/nucleo/notas"
+	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -185,4 +187,72 @@ func TestSalirCancelaYEsperaTareasAlmacenamientoAntesDeVaciarCache(t *testing.T)
 	if err := ctxNueva.Err(); err != nil {
 		t.Fatalf("tras completar el cierre las tareas nuevas siguen bloqueadas: %v", err)
 	}
+}
+
+// Lo grabado en Cast y sin subir se borra al salir, así que se cuenta y retiene la salida
+// como las notas; una vez por grabación, no por trozo. Con el almacén reubicado (Apple), lo
+// de otra cuenta ni cuenta ni se borra.
+func TestCerrarSesionCuentaLoGrabadoEnCast(t *testing.T) {
+	grabar := func(t *testing.T, a *offline.Store, dueño string) {
+		t.Helper()
+		for espacio, ids := range map[string][]string{api.EspacioGrabaciones: {"g"}, api.EspacioTrozosGrabacion: {"g_0", "g_1"}} {
+			for _, id := range ids {
+				if err := a.Write(dueño, espacio, id, "x"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	quedan := func(t *testing.T, a *offline.Store, dueño string) int {
+		t.Helper()
+		n, err := a.CountOwner(dueño, api.EspacioGrabaciones, api.EspacioTrozosGrabacion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	t.Run("almacén de siempre", func(t *testing.T) {
+		s := suiteLegadaEn(t, "")
+		a, err := Almacen()
+		if err != nil {
+			t.Fatal(err)
+		}
+		grabar(t, a, s.DuenoSinSubir())
+		if n, err := s.PendientesSalida(); err != nil || n != 1 {
+			t.Fatalf("el diálogo cuenta %d (%v); quiero 1", n, err)
+		}
+		if err := s.SalirConError(); !errors.Is(err, ErrTrabajoPendiente) {
+			t.Fatalf("salió sin avisar de la grabación: %v", err)
+		}
+		if n := quedan(t, a, "ana/"); n != 3 {
+			t.Fatalf("la salida retenida dejó %d registros; quiero 3", n)
+		}
+		if err := s.SalirDescartando(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := quedan(t, a, "ana/"); n != 0 {
+			t.Fatalf("tras descartar quedan %d registros", n)
+		}
+	})
+
+	t.Run("reubicado", func(t *testing.T) {
+		s := suiteLegadaEn(t, "")
+		reubicarAlmacenLegado(t, s)
+		a := s.cacheAlmacen.Load().store
+		grabar(t, a, "ana/")
+		grabar(t, a, "bea/acme")
+		if n, err := s.PendientesSalida(); err != nil || n != 1 {
+			t.Fatalf("el diálogo cuenta %d (%v); quiero 1", n, err)
+		}
+		if err := s.SalirDescartando(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := quedan(t, a, "ana/"); n != 0 {
+			t.Fatalf("el descarte de ana dejó %d registros suyos", n)
+		}
+		if n := quedan(t, a, "bea/acme"); n != 3 {
+			t.Fatalf("el descarte de ana dejó %d registros de bea; quiero 3", n)
+		}
+	})
 }

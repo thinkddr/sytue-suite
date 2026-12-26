@@ -86,6 +86,15 @@ type Repository struct {
 	observation *observation
 	heads       map[string][]storage.ObjectVersion
 	ready       bool
+	displaced   func()
+}
+
+// OnDisplaced dice a quién avisar cuando lo que se acaba de poner en una carpeta que otro
+// dispositivo quitó ha quedado en «Mi unidad». Se llama desde la rutina que lo puso.
+func (r *Repository) OnDisplaced(tell func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.displaced = tell
 }
 
 func New(cfg Config) (*Repository, error) {

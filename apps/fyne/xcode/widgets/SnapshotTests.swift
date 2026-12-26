@@ -184,13 +184,27 @@ struct SnapshotContractTests {
                     let entorno = SytueWidgetEntorno(epoca: "e1", confirmada: "m1", marca: "m1", cerrada: false, bloqueo: false)
                     require(decoded.isVisible(product: "notes", entorno: entorno, now: 1_792_500_000) == expected,
                             "contract route, snapshot: " + c[1])
+                case "accion":
+                    var row: [String: Any] = ["title": "x"]
+                    if !field(c[2]).isEmpty { row["ref"] = field(c[2]) }
+                    if !field(c[3]).isEmpty { row["action"] = field(c[3]) }
+                    let object: [String: Any] = [
+                        "version": 3, "product": "notes", "active": true, "generation": "e1",
+                        "updated_at": Int64(1_792_500_000), "expires_at": Int64(1_792_500_120),
+                        "counters": [[String: Any]](), "items": [row],
+                    ]
+                    let decoded = try JSONDecoder().decode(SytueWidgetSnapshot.self,
+                                                           from: JSONSerialization.data(withJSONObject: object))
+                    let entorno = SytueWidgetEntorno(epoca: "e1", confirmada: "m1", marca: "m1", cerrada: false, bloqueo: false)
+                    require(decoded.isVisible(product: "notes", entorno: entorno, now: 1_792_500_000) == (c[4] == "1"),
+                            "contract action: " + c[1])
                 default:
                     require(false, "unknown contract case " + c[0])
                 }
             }
             require((counts["visible"] ?? 0) >= 15 && (counts["rancio"] ?? 0) >= 4 && (counts["abrir"] ?? 0) >= 4
                         && (counts["vigente"] ?? 0) >= 10
-                        && (counts["ruta"] ?? 0) >= 20,
+                        && (counts["ruta"] ?? 0) >= 20 && (counts["accion"] ?? 0) >= 15,
                     "the contrato.tsv cases are all there")
         }
 
@@ -312,6 +326,110 @@ struct SnapshotContractTests {
         try reset()
         require(SytueWidgetSnapshots.load(directory: root, bundle: "../sesion.marca", product: "rooms", now: now) == nil,
                 "untrusted bundle cannot choose another path")
+        // Lo que se pide desde el widget (ADR 0096): la cola que toma la app, byte a byte la de
+        // Go y Java, y solo lo que el snapshot visible ofrece.
+        try reset()
+        let uuid = "0b9f3c1e-6c55-4a0e-9a49-1f2b3c4d5e6f"
+        var tasks = valid
+        tasks["product"] = "notes"
+        tasks["items"] = [["title": "Llamar", "ref": uuid, "action": "complete", "route": "/notebooks/c1?note=n1"],
+                          ["title": "Escribir", "ref": "a7", "action": "complete"],
+                          ["title": "Nota", "route": "/notebooks/c1?note=n2"]]
+        try write(tasks)
+        func press(_ ref: String, at: Int64 = now, bundle: String = "eu.sytue.rooms") -> Bool {
+            SytueWidgetQueue.enqueue(directory: root, bundle: bundle, product: "notes", ref: ref, action: "complete", now: at)
+        }
+        func queued(_ generation: String = epoch) -> [String] {
+            SytueWidgetQueue.queued(directory: root, bundle: "eu.sytue.rooms", generation: generation).map(\.ref)
+        }
+        require(press(uuid) && press("a7") && press("a7") && queued() == [uuid, "a7"], "a task is queued once, in order")
+        require(!press("zz") && queued().count == 2, "an id the widget does not show is never queued")
+        require(!press("a7", bundle: "../sesion.marca"), "an untrusted bundle cannot choose another queue")
+        require(queued("fedcba9876543210fedcba9876543210").isEmpty, "a queue of another identity epoch is ignored")
+        try Data("{\"bloqueo\":true}".utf8).write(to: preferences, options: .atomic)
+        try? manager.removeItem(at: root.appendingPathComponent("widgets/acciones"))
+        require(!press("a7") && queued().isEmpty, "with the suite locked nothing is queued")
+        var full = [SytueWidgetQueue.Action]()
+        for i in 0..<20 { full = SytueWidgetQueue.adding(full, .init(ref: "t\(i)", action: "complete", at: 0)) }
+        require(full.count == SytueWidgetQueue.maxActions && full.last?.ref == "t15", "the queue is bounded and keeps the first ones")
+        if CommandLine.arguments.count == 2 {
+            let fixture = URL(fileURLWithPath: CommandLine.arguments[1]).deletingLastPathComponent().appendingPathComponent("cola.json")
+            let queue = SytueWidgetQueue.encode(generation: "generation-one", actions: [
+                .init(ref: uuid, action: "complete", at: 1_792_500_000), .init(ref: "a7", action: "complete", at: 1_792_500_030),
+            ])
+            require((try? Data(contentsOf: fixture)) == queue, "the queue is byte for byte the one Go reads and Java writes")
+        }
+        // El lienzo que pinta la app: solo el de este snapshot, entero y con zonas que piden lo
+        // que el widget ya ofrece.
+        try reset()
+        try write(tasks)
+        guard let shown = SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.rooms", product: "notes", now: now) else {
+            return require(false, "a snapshot with tasks is visible")
+        }
+        require(shown.visualItems[0].isCompletable && !shown.visualItems[2].isCompletable
+                    && shown.visualItems[0].markedDone().isDone && !shown.visualItems[0].markedDone().isCompletable,
+                "a task can be completed once")
+        let canvases = root.appendingPathComponent("widgets/lienzos/eu.sytue.rooms")
+        let surface = SytueWidgetCanvases.Surface(family: "small", width: 158, height: 158, scale: 3)
+        SytueWidgetCanvases.request(surface, directory: root, bundle: "eu.sytue.rooms")
+        SytueWidgetCanvases.request(.init(family: "small", width: 170, height: 170, scale: 3), directory: root, bundle: "eu.sytue.rooms")
+        let requested = try JSONSerialization.jsonObject(with: Data(contentsOf: canvases.appendingPathComponent("superficies.json"))) as? [String: Any]
+        require((requested?["surfaces"] as? [[String: Any]])?.compactMap { $0["width"] as? Double } == [170],
+                "one surface per family, the last size")
+        let png = Data("png".utf8) // SHA-256 de «png», calculada fuera (shasum -a 256)
+        let sum = "8f8cbb7dcf46e0bc7d53265749a6c17d116093a6ba95e442764060c76fd4a86c"
+        let row: [String: Any] = ["x": 28, "y": 40, "w": 100, "h": 32, "kind": "item", "route": "/notebooks/c1?note=n1", "label": "Llamar"]
+        let box: [String: Any] = ["x": 0, "y": 40, "w": 28, "h": 32, "kind": "action", "ref": uuid, "action": "complete"]
+        func canvas(_ zones: [[String: Any]] = [row, box], sha: String = sum, updated: Int64 = now - 10,
+                    until: Int64 = now + 600, declared: Set<String> = ["create"]) throws -> SytueWidgetCanvas? {
+            let renders = ["light", "dark"].map { variant -> [String: Any] in
+                ["family": "small", "width": 158, "height": 158, "scale": 3, "variant": variant, "sha256": sha, "zones": zones]
+            }
+            let manifest: [String: Any] = ["version": 1, "product": "notes", "generation": epoch, "updated_at": updated,
+                                           "valid_until": until, "renders": renders]
+            try JSONSerialization.data(withJSONObject: manifest).write(to: canvases.appendingPathComponent("manifiesto.json"))
+            for variant in ["light", "dark"] { try png.write(to: canvases.appendingPathComponent("small." + variant + ".png")) }
+            return SytueWidgetCanvases.load(directory: root, bundle: "eu.sytue.rooms", snapshot: shown, family: "small",
+                                            declared: declared, now: now)
+        }
+        func zone(_ kind: String, _ extra: [String: Any] = [:]) -> [String: Any] {
+            ["x": 0, "y": 0, "w": 10, "h": 10, "kind": kind].merging(extra) { _, new in new }
+        }
+        require(try canvas()?.light.render.zones?.count == 2, "the canvas of this snapshot is shown")
+        require(try canvas([zone("open"), zone("route", ["route": "create"])]) != nil, "opening and a declared action are allowed")
+        require(try canvas(sha: String(sum.reversed())) == nil, "a picture that is not the one in the manifest is not shown")
+        require(try canvas(updated: now - 20) == nil, "a canvas of another snapshot is not shown")
+        require(try canvas(until: now) == nil, "a canvas past its time is not shown")
+        for (bad, why) in [(zone("route", ["route": "compose"]), "an undeclared action"),
+                           (zone("route", ["route": "open"]), "open is not a quick action"),
+                           (zone("item", ["route": "/notebooks/c9"]), "a route no row has"),
+                           (zone("action", ["ref": "zz", "action": "complete"]), "an id the widget does not show"),
+                           (zone("open", ["route": "https://evil.example"]), "a field its kind does not have"),
+                           (zone("url"), "an unknown kind"),
+                           (["x": 150, "y": 0, "w": 20, "h": 10, "kind": "open"], "a zone outside the picture")] {
+            require(try canvas([bad]) == nil, "no canvas with " + why)
+        }
+        require(SytueWidgetCanvases.load(directory: root, bundle: "eu.sytue.rooms", section: "erp", snapshot: shown,
+                                         family: "small", declared: ["create"], now: now) == nil,
+                "a section never shows the main product's canvas")
+        // Lo que pesa la entrada en la pila inteligente.
+        func relevance(_ product: String, _ rows: [[String: Any]], unread: Int64 = 0) throws -> Float? {
+            var object = valid
+            object["product"] = product
+            object["counters"] = [["kind": "unread", "value": unread]]
+            object["items"] = rows
+            try write(object)
+            return SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.rooms", product: product, now: now).map {
+                SytueWidgetTimeline.relevance($0, at: Date(timeIntervalSince1970: TimeInterval(now)), calendar: Calendar(identifier: .gregorian))
+            }
+        }
+        let ongoing: [String: Any] = ["title": "Daily", "start_at": now - 60, "end_at": now + 60]
+        require(try relevance("calendar", [ongoing]) == 90 && relevance("mail", [ongoing]) == 0,
+                "an ongoing event weighs in Calendar, not the dates of a mail")
+        require(try relevance("calendar", [["title": "Daily", "start_at": now + 600, "end_at": now + 900]]) == 70, "an event within the hour")
+        require(try relevance("cast", [["title": "x", "badge": "LIVE"]]) == 80, "a live stream")
+        require(try relevance("mail", [], unread: 3) == 23 && relevance("mail", [], unread: 900) == 60, "unread weighs, up to a point")
+
         // La línea de tiempo: precalculada, sin la entrada vacía de 24 h cuando la lectura es
         // protegida.
         try reset()

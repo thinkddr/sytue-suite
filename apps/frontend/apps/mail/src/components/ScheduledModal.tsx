@@ -42,6 +42,7 @@ import {
   type SkippedSend,
 } from '../client/mailApi.js';
 import { usePrivateMailApi } from '../client/privateMailApi.js';
+import { useConnectivity } from '@sytue/offline/preact';
 import { fusionEnCurso } from '@sytue/offline/vault';
 import { avisoDeFallo, avisoDeFusion } from '@sytue/shell/vault';
 import type { Locale } from '@sytue/i18n';
@@ -53,7 +54,14 @@ interface Props {
   locale: Locale;
   open: boolean;
   onClose: () => void;
+  /** Se canceló, adelantó o cambió alguno: el lateral los cuenta. */
+  onCambio?: () => void;
+  /** Cierra esto y abre Borradores, que es donde queda lo cancelado. */
+  onIrABorradores?: () => void;
 }
+
+/** «Enviar ahora» es dentro de un momento: el servicio solo admite una hora que no ha pasado. */
+const AHORA_MS = 5000;
 
 /** Lo que se dice de cada envío que no saldrá, según su motivo. */
 const TEXTO_SALTADO = {
@@ -107,7 +115,13 @@ function yaEsSuHora(releaseAt: string): boolean {
   return new Date(releaseAt).getTime() <= Date.now();
 }
 
-export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | null {
+export function ScheduledModal({
+  locale,
+  open,
+  onClose,
+  onCambio,
+  onIrABorradores,
+}: Props): JSX.Element | null {
   const t = useT(locale);
   const {
     listScheduled,
@@ -142,6 +156,9 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
   // no puede leer el reloj. Lo que manda es la comprobación de `save`, que sí lo lee.
   const [editMin, setEditMin] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  // El que se va a adelantar, mientras se confirma en su fila.
+  const [ahoraId, setAhoraId] = useState<string | null>(null);
+  const sinRed = useConnectivity() === 'offline';
   // Foco accesible al abrir/cerrar el editor de hora (los controles de
   // @sytue/ui no reenvían ref, así que se localizan por id).
   const lastEditRef = useRef<string | null>(null);
@@ -153,6 +170,7 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
     setLoading(true);
     setError(false);
     setEditId(null);
+    setAhoraId(null);
     listScheduled()
       .then(({ scheduled, nextCursor }) => {
         if (!active) return;
@@ -200,6 +218,15 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
     }
   }, [editId]);
 
+  // Al preguntar, el foco va a lo que no envía nada; al decir que no, vuelve al botón.
+  const ultimoAhora = useRef<string | null>(null);
+  useEffect(() => {
+    if (ahoraId) document.getElementById(`sched-now-no-${ahoraId}`)?.focus();
+    else if (ultimoAhora.current)
+      document.getElementById(`sched-now-${ultimoAhora.current}`)?.focus();
+    ultimoAhora.current = ahoraId;
+  }, [ahoraId]);
+
   function handleLoadMore(): void {
     if (loadingMore || !cursor) return;
     setLoadingMore(true);
@@ -217,7 +244,14 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
     try {
       await cancelScheduled(id);
       setItems((prev) => prev.filter((s) => s.id !== id));
-      toast.notify({ tone: 'success', title: t('scheduled.canceled') });
+      onCambio?.();
+      toast.notify({
+        tone: 'success',
+        title: t('scheduled.canceled'),
+        ...(onIrABorradores
+          ? { action: { label: t('shortcuts.goDrafts'), onClick: onIrABorradores } }
+          : {}),
+      });
     } catch (e) {
       // Con la bóveda, cancelar escribe en ella, y una fusión en curso no lo deja: no
       // ha salido, sigue programado y se dice como la puerta. Decir «el correo ha
@@ -326,6 +360,28 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
     }
   }
 
+  // Adelantar uno: cambiarle la hora, no enviar otro. Sale por el mismo sitio que si se
+  // hubiera esperado, así que no puede salir dos veces.
+  async function handleSendNow(id: string): Promise<void> {
+    setBusyId(id);
+    try {
+      await rescheduleScheduled(id, new Date(Date.now() + AHORA_MS).toISOString());
+      setItems((prev) => prev.filter((s) => s.id !== id));
+      onCambio?.();
+      toast.notify({ tone: 'success', title: t('scheduled.retainedConfirmNow') });
+    } catch (e) {
+      if (fusionEnCurso(e)) {
+        toast.notify(avisoDeFusion(locale));
+        return;
+      }
+      toast.notify({ tone: 'danger', title: t('scheduled.rescheduleGone') });
+      setReload((n) => n + 1);
+    } finally {
+      setBusyId(null);
+      setAhoraId(null);
+    }
+  }
+
   function startEdit(item: ScheduledItem): void {
     setEditId(item.id);
     setEditAt(toLocalInput(new Date(item.releaseAt)));
@@ -347,6 +403,7 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
           .sort((a, b) => a.releaseAt.localeCompare(b.releaseAt)),
       );
       setEditId(null);
+      onCambio?.();
       toast.notify({ tone: 'success', title: t('scheduled.timeUpdated') });
     } catch (e) {
       // Como cancelar: con una fusión en curso no ha salido ni ha cambiado de hora. La
@@ -415,8 +472,41 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
                       <span class="tabular-nums">{fullDate(locale, s.releaseAt)}</span>
                     </p>
                   </div>
-                  {editId !== s.id ? (
-                    <div class="flex shrink-0 items-center gap-2 max-md:justify-end">
+                  {ahoraId === s.id ? (
+                    <div class="flex shrink-0 flex-wrap items-center gap-2 max-md:justify-end">
+                      <span class="text-text-muted text-sm">
+                        {t('scheduled.retainedConfirmNow')}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        loading={busyId === s.id}
+                        disabled={sinRed}
+                        onClick={() => void handleSendNow(s.id)}
+                      >
+                        {t('scheduled.sendNow')}
+                      </Button>
+                      <Button
+                        id={`sched-now-no-${s.id}`}
+                        size="sm"
+                        variant="secondary"
+                        disabled={busyId === s.id}
+                        onClick={() => setAhoraId(null)}
+                      >
+                        {t('common.no')}
+                      </Button>
+                    </div>
+                  ) : editId !== s.id ? (
+                    <div class="flex shrink-0 flex-wrap items-center gap-2 max-md:justify-end">
+                      <Button
+                        id={`sched-now-${s.id}`}
+                        size="sm"
+                        variant="ghost"
+                        disabled={sinRed || busyId === s.id}
+                        onClick={() => setAhoraId(s.id)}
+                      >
+                        {t('scheduled.sendNow')}
+                      </Button>
                       <Button
                         id={`sched-edit-${s.id}`}
                         size="sm"

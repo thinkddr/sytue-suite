@@ -42,9 +42,10 @@ var (
 	ErrIdentity = errors.New("pqvault: la bóveda no coincide con su identidad")
 	// ErrClosed: la bóveda ya se cerró.
 	ErrClosed = errors.New("pqvault: la bóveda está cerrada")
-	// ErrChanged: se pidió vaciar la bóveda tal como se vio y ya no es esa (otra
-	// bóveda, o registros nuevos: quizá el recibo de una importación). No se vació.
-	ErrChanged = errors.New("pqvault: la bóveda cambió desde que se vio; no se vació")
+	// ErrChanged: se pidió vaciar la bóveda, o borrar algo de ella, tal como se vio y ya
+	// no es esa (otra bóveda, o registros nuevos: quizá el recibo de una importación).
+	// No se borró nada.
+	ErrChanged = storage.ErrVaultChanged
 	// ErrCopyInProgress: otro dispositivo está pasando a la bóveda el Drive de
 	// Matrix (o la marca con la que se escribía ya no vale). No se tocó nada.
 	ErrCopyInProgress = errors.New("pqvault: otro dispositivo está copiando en la bóveda")
@@ -57,6 +58,7 @@ type Server interface {
 	AppendPQVaultRecord(context.Context, storage.Scope, string, string, json.RawMessage) (api.PQVaultRecord, error)
 	PQVaultRecord(context.Context, storage.Scope, string, string) (api.PQVaultRecord, error)
 	PQVaultRecords(context.Context, storage.Scope, string, string, int) (api.PQVaultRecordPage, error)
+	ErasePQVault(context.Context, storage.Scope, api.PQVaultErase) (api.PQVaultErased, error)
 }
 
 // Registry es el registro de claves de firma de Sytue ID (*api.Account).
@@ -121,6 +123,10 @@ type Vault struct {
 	closed       bool
 	// espejo: lo ya leído del servidor mientras la bóveda está abierta (espejo.go).
 	espejo espejo
+	// fragmentos son los de cada registro partido que se abrió: id de su raíz →
+	// []string. El catálogo y Read ya no dicen que un registro iba partido, y al
+	// borrarlo hay que borrar también sus trozos (borrar.go).
+	fragmentos sync.Map
 }
 
 // Open abre la bóveda con la clave de desbloqueo, o la crea si no existe. Si la

@@ -147,6 +147,28 @@ func personasPresentes(presentes []api.BasesPresence, miConn string) []string {
 type opsPropias struct {
 	mu  sync.Mutex
 	ops map[string]bool
+	// valores es lo último que esta ventana ha escrito en cada celda.
+	valores map[celdaEscrita]any
+}
+
+type celdaEscrita struct{ registro, campo string }
+
+// escrita apunta lo que ha quedado en una celda al escribirla.
+func (o *opsPropias) escrita(registro, campo string, valor any) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.valores == nil {
+		o.valores = map[celdaEscrita]any{}
+	}
+	o.valores[celdaEscrita{registro, campo}] = valor
+}
+
+// escribio dice si ese valor es lo último que esta ventana ha escrito en la celda.
+func (o *opsPropias) escribio(registro, campo string, valor any, enlace bool) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	mio, hay := o.valores[celdaEscrita{registro, campo}]
+	return hay && mismoValor(mio, valor, enlace)
 }
 
 func (o *opsPropias) anadir(op string) {
@@ -298,6 +320,9 @@ func (p *Pantalla) latiendo(ctx context.Context, base string, rt *enVivo) {
 // dejarDeSeguir cierra el flujo y el latido de una base que se deja (al volver a la
 // lista o al abrir otra). Al cerrarse el flujo, el servicio quita su presencia.
 func (p *Pantalla) dejarDeSeguir(b *Base) {
+	if b != nil && b.lote != nil {
+		b.lote.parado.Store(true) // sin nadie delante no se sigue escribiendo
+	}
 	if b == nil || b.rt == nil {
 		return
 	}

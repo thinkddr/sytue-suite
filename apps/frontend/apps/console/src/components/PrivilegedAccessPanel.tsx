@@ -29,11 +29,13 @@ import {
   useToast,
 } from '@sytue/ui';
 import type { BadgeTone } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { formatNumber, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { ConsoleMessageKey } from '../i18n/index.js';
 import { formatWhen } from '../lib/format.js';
 import type { PimActivation, PimEligibility } from '../lib/types.js';
+import HistorialElevaciones from './HistorialElevaciones.js';
 import PimEligibilityWizard, { roleRefFromValue } from './PimEligibilityWizard.js';
 
 interface DirectoryRef {
@@ -112,6 +114,9 @@ function Inner({
   const [justification, setJustification] = useState('');
   const [duration, setDuration] = useState(30);
   const [activating, setActivating] = useState(false);
+  // Con la sesión caída, activar no es «No se pudo activar»: es volver a entrar, en otra
+  // pestaña para no perder la justificación escrita.
+  const sesion = useSesionCaida({ locale });
 
   // Estado admin.
   const [eligs, setEligs] = useState<PimEligibility[]>(eligibilities);
@@ -125,7 +130,15 @@ function Inner({
   const pending = useMemo(() => acts.filter((a) => a.status === 'pending'), [acts]);
   const activeNow = useMemo(() => acts.filter((a) => a.effectiveStatus === 'active'), [acts]);
 
+  // El aviso de sesión es de UNA activación: el hook vive en `Inner` y sobrevive al
+  // diálogo, así que al abrir otra o cerrar esta se quita, o saldría sin haber intentado nada.
+  function cerrarActivar() {
+    setActivateFor(null);
+    sesion.olvidar();
+  }
+
   function openActivate(e: PimEligibility) {
+    sesion.olvidar();
     setActivateFor(e);
     setJustification('');
     setDuration(Math.min(30, e.maxDurationMinutes));
@@ -138,7 +151,7 @@ function Inner({
     if (!reason) return;
     setActivating(true);
     try {
-      const res = await fetch('/api/me/pim', {
+      const res = await sesion.mandar('/api/me/pim', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -150,6 +163,7 @@ function Inner({
           duration_minutes: duration,
         }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const act = (await res.json()) as PimActivation;
       setMyActs((prev) => [act, ...prev]);
@@ -505,6 +519,15 @@ function Inner({
           </ul>
         )}
       </section>
+
+      <HistorialElevaciones
+        activaciones={acts}
+        locale={locale}
+        estado={(a) => ({
+          tono: statusTone(a.effectiveStatus),
+          texto: statusLabel(a.effectiveStatus, t),
+        })}
+      />
     </div>
   );
 
@@ -563,7 +586,7 @@ function Inner({
       {/* Activar un rol elegible: una decisión, se queda en diálogo */}
       <Modal
         open={Boolean(activateFor)}
-        onClose={() => setActivateFor(null)}
+        onClose={cerrarActivar}
         title={
           activateFor
             ? t('pim.activateTitle', { name: activateFor.roleName })
@@ -603,8 +626,9 @@ function Inner({
                 onInput={(e) => setDuration(Number(e.currentTarget.value) || 0)}
               />
             </FieldGroup>
+            {sesion.aviso}
             <div class="mt-1 flex justify-end gap-2">
-              <Button variant="ghost" size="sm" type="button" onClick={() => setActivateFor(null)}>
+              <Button variant="ghost" size="sm" type="button" onClick={cerrarActivar}>
                 {t('common.cancel')}
               </Button>
               <Button

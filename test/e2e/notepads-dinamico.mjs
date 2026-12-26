@@ -430,6 +430,13 @@ async function herramientasDelEditor(page, leerNotas) {
     await abrirFiltro();
     assert.equal(await segundo.count(), 1, 'el foco del filtro no cierra el editor');
     await filtro.press('Escape');
+    await filtro.waitFor({ state: 'hidden' });
+    assert.equal(
+      await segundo.count(),
+      1,
+      'el primer Escape cierra el filtro y deja el foco en la barra sin salir aún',
+    );
+    await page.keyboard.press('Escape');
     assert.equal(await segundo.count(), 0, 'Escape desde la barra sí termina la edición');
     await hasta(() =>
       leerNotas()
@@ -631,6 +638,32 @@ try {
         false,
       );
       await page.screenshot({ path: join(OUT, `${id}-lista.png`) });
+      // PEDIDO (2026-12-20, «Arregla ese detalle de notepads en móviles»): abierto, el
+      // filtro medía 176 px y en un teléfono se leía «Filtrar las nota». En el teléfono va
+      // en su propia línea a todo el ancho, y en las dos formas lleva esquina, no píldora.
+      contextoActual.fase = 'filtro';
+      const grupoFiltro = page.getByRole('group', { name: es['filter.placeholder'], exact: true });
+      await grupoFiltro.getByRole('button').click();
+      const filtro = grupoFiltro.getByRole('searchbox');
+      await filtro.waitFor({ state: 'visible' });
+      const cajaFiltro = await filtro.boundingBox();
+      if (width < 640) {
+        assert(
+          cajaFiltro && cajaFiltro.width >= width * 0.7,
+          `el filtro abierto mide ${cajaFiltro?.width} px a ${width}`,
+        );
+      }
+      const radioFiltro = await filtro.evaluate((el) =>
+        parseFloat(getComputedStyle(el).borderTopLeftRadius),
+      );
+      assert(radioFiltro <= 8, `el filtro va en píldora: radio ${radioFiltro}`);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+        false,
+      );
+      await page.screenshot({ path: join(OUT, `${id}-filtro.png`) });
+      await grupoFiltro.getByRole('button').click();
+      await filtro.waitFor({ state: 'detached' });
       await herramientasDelEditor(page, () => notes);
       if (height >= 600) {
         const source = () =>

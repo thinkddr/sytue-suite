@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.google.firebase</groupId><artifactId>solo-central</artifactId><version>1.0</version>
+  <packaging>aar</packaging>
+  <licenses><license><name>Solo en Central</name></license></licenses>
+</project>

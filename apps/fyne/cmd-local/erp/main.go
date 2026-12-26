@@ -14,6 +14,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"os"
@@ -27,8 +28,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	localerp "git.sytue.eu/sytue/one/apps/nucleo/local/erp"
 )
 
@@ -48,7 +51,8 @@ func main() {
 
 	w := a.NewWindow(a.Metadata().Name)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 
 	svc, err := abrirERP(l)
 	if err != nil {
@@ -76,6 +80,13 @@ func main() {
 	// (webcorreo.go).
 	p.ComprobarWebCorreo = comprobarWebCorreo(l)
 	p.Yo = func() string { return localerp.Persona }
+	p.Recuerdos = l.Personal() // vistas guardadas, columnas elegidas…
+	// Las ventas aparcadas van al diario sellado de esta edición, como los borradores de Notepads.
+	if diario, err := almacen.AbrirDiario(context.Background(), l.Espacio.Rutas.Producto("erp")); err == nil {
+		p.AparcadasTPV = erp.NuevasAparcadasTPV(diario, func() string { return localerp.Persona })
+	} else {
+		slog.Warn("erp: sin almacén para las ventas aparcadas", "error", err)
+	}
 	p.Atajos(w.Canvas(), nil)
 	if n := l.Espacio.Perfil.Nombre; n != "" {
 		p.PonerNombre(n)

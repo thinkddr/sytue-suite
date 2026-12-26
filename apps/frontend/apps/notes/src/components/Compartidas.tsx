@@ -124,7 +124,7 @@ export function PanelCompartidas({
               >
                 <span class="notes-stream-glyph">
                   {n.kind === 'todo' ? (
-                    <Glyph name="todo" size={14} />
+                    <Glyph name="todo" size={18} />
                   ) : (
                     <span class="notes-stream-bullet" aria-hidden="true" />
                   )}

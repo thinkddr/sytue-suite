@@ -9,8 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
@@ -53,6 +57,30 @@ func TestDriveOficinaBoveda(t *testing.T) {
 	}
 	if d.pedido || len(d.slot.Objects) != 0 {
 		t.Fatal("se pidió desbloquear sin poder")
+	}
+}
+
+// La franja va encima de la app y, vacía, no ocupa nada: con el reparto de bordes de Fyne
+// el relleno del tema se quedaba aunque ella midiera cero, y en el teléfono era una tira
+// gris entre la barra de estado y la cabecera de Mail.
+func TestLaFranjaVaciaNoDejaHueco(t *testing.T) {
+	a := test.NewTempApp(t)
+	a.Settings().SetTheme(tema.Sytue{})
+	d := &DriveOficina{slot: container.NewStack()}
+	app := canvas.NewRectangle(nil)
+	todo := d.Envolver(app)
+	test.NewTempWindow(t, todo).Resize(fyne.NewSize(420, 800))
+	if app.Position() != (fyne.Position{}) || app.Size() != todo.Size() {
+		t.Fatalf("con la franja vacía la app está en %v y mide %v; tenía que llenar %v", app.Position(), app.Size(), todo.Size())
+	}
+
+	// Con algo que decir, la app empieza justo debajo y llega hasta abajo.
+	franja := canvas.NewRectangle(nil)
+	franja.SetMinSize(fyne.NewSize(0, 60))
+	d.slot.Objects = []fyne.CanvasObject{franja}
+	todo.Refresh()
+	if app.Position().Y != 60 || app.Size().Height != todo.Size().Height-60 {
+		t.Fatalf("bajo una franja de 60, la app está en %v y mide %v de %v", app.Position(), app.Size(), todo.Size())
 	}
 }
 

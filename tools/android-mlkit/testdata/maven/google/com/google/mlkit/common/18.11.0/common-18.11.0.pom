@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.google.mlkit</groupId><artifactId>common</artifactId><version>18.11.0</version>
+  <packaging>aar</packaging>
+  <licenses><license><name>ML Kit Terms of Service</name></license></licenses>
+  <dependencies>
+    <dependency><groupId>androidx.core</groupId><artifactId>core</artifactId><version>1.2.0</version></dependency>
+    <dependency><groupId>com.google.firebase</groupId><artifactId>solo-central</artifactId><version>1.0</version></dependency>
+  </dependencies>
+</project>

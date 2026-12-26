@@ -344,4 +344,138 @@ export const sv: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Återställningsalternativ ändrade',
   'activity.kind.username_changed': 'Användarnamn ändrat',
   'activity.kind.other': 'Kontoändring',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'I ordning: {ok} av {total}',
+  'checkup.unknown': 'Kunde inte kontrolleras: {what}',
+  'checkup.ok.recuperacion': 'Du kan komma in igen om du glömmer lösenordet',
+  'checkup.ok.sesiones': 'Inga sessioner på andra enheter',
+  'checkup.ok.contrasenas_app': 'Inga applösenord som varit oanvända i 90 dagar',
+  'checkup.ok.dispositivos': 'Inga betrodda enheter som inte setts på 90 dagar',
+
+  // --- Buscador del índice ---
+  'search.label': 'Sök en inställning',
+  'search.empty': 'Ingen inställning matchar.',
+  'search.results': 'Hittade inställningar: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Visa: {field}',
+  'password.caps': 'Caps Lock är på.',
+  'password.unset':
+    'Det här kontot har inget lösenord: du loggar in med en nyckel eller via din organisation.',
+  'password.unknown':
+    'Vi vet inte om lösenordet ändrades. Prova att logga in med det nya innan du försöker igen.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Osparade ändringar',
+  'profile.discard': 'Släng ändringarna',
+  'profile.email.hint_plain': 'Att ändra den är en separat process.',
+  'verify.pending':
+    'Den här adressen är inte verifierad än: öppna länken i mejlet som vi skickar till dig.',
+  'verify.send': 'Skicka länken igen',
+  'verify.sent': 'Länken har skickats. Öppna den i den brevlådan och ladda om sidan.',
+  'verify.failed': 'Länken kunde inte skickas. Försök igen senare.',
+  'verify.unknown': 'Vi vet inte om länken skickades. Titta i din inkorg innan du ber om en ny.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Ditt kontaktkort',
+  'card.hint': 'En fil med ditt namn, din titel och din e-postadress, att ge till vem du vill.',
+  'card.phone': 'Ta med mitt mobilnummer: {phone}',
+  'card.download': 'Ladda ner .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Beskär fotot',
+  'crop.hint': 'Dra fotot eller använd reglagen, som också flyttas med piltangenterna.',
+  'crop.zoom': 'Förstoring',
+  'crop.x': 'Horisontell position',
+  'crop.y': 'Vertikal position',
+  'crop.use': 'Använd fotot',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Dina organisationer',
+  'orgs.hint': 'Att gå med i eller lämna en organisation sköts av dess administration.',
+  'orgs.in_use': 'Används',
+  'orgs.not_active': 'Inte aktiv',
+  'orgs.personal': 'Personligt konto',
+  'orgs.switch': 'Byt',
+  'orgs.switch_named': 'Byt till {org}',
+  'orgs.switch_failed': 'Det gick inte att byta organisation. Försök igen.',
+  'orgs.failed': 'Dina organisationer kunde inte läsas in.',
+  'orgs.empty': 'Det här kontot tillhör ingen organisation.',
+  'orgs.role.owner': 'Ägare',
+  'orgs.role.admin': 'Administratör',
+  'orgs.role.member': 'Medlem',
+  'orgs.role.billing': 'Fakturering',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Lagring',
+  'storage.org_hint': 'Utrymmet tillhör hela organisationen och sköts av dess administration.',
+  'storage.failed': 'Det använda utrymmet kunde inte läsas in.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Detaljer',
+  'sessions.close_rest': 'Avsluta de andra sessionerna',
+  'sessions.close_rest_confirm': 'Öppna sessioner: {total}. Alla avslutas utom den du använder nu.',
+  'sessions.close_rest_done': 'Klart: de andra sessionerna är avslutade.',
+  'sessions.close_rest_failed':
+    'De avslutades inte. Andra sessioner som fortfarande är öppna: {count}',
+  'sessions.maybe_this': 'Verkar vara den här webbläsaren',
+  'sessions.how': 'Inloggad med',
+  'sessions.amr.org': 'Din organisation',
+  'sessions.expires': 'Upphör',
+  'sessions.browser': 'Webbläsare',
+  'devices.first_seen': 'Sågs först',
+  'devices.last_seen': 'Sågs senast',
+  'devices.forget_old': 'Glöm de som inte setts på 90 dagar',
+  'devices.forget_old_confirm':
+    'Enheter som glöms: {count}. De är inte längre betrodda och kommer att begära tvåstegsverifiering igen.',
+  'devices.forget_old_kept': 'Behålls eftersom de liknar den här webbläsaren: {device}',
+  'cleanup.working': 'Pågår: {done} av {total}',
+  'cleanup.done': 'Borttagna: {done}',
+  'cleanup.partial': 'Borttagna: {done}. Kvar: {left}.',
+  'cleanup.wait': 'För många förfrågningar i rad: du kan fortsätta om {seconds} s.',
+  'cleanup.unknown': 'Inget svar kom, så vi vet inte om det blev gjort.',
+  'cleanup.check': 'Kontrollera igen',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Återkalla de som varit oanvända i 90 dagar',
+  'app_passwords.revoke_old_confirm':
+    'Lösenord som återkallas: {count}. Apparna som använder dem kan inte längre ansluta.',
+  'connect.title': 'Anslutningsuppgifter',
+  'connect.hint':
+    'Det som appen frågar efter utöver det lösenordet. Båda e-postservrarna använder SSL/TLS.',
+  'connect.failed': 'Anslutningsuppgifterna kunde inte läsas in.',
+  'connect.user': 'Din adress (användarnamn)',
+  'connect.imap_host': 'Server för inkommande e-post (IMAP)',
+  'connect.imap_port': 'Port för inkommande e-post',
+  'connect.smtp_host': 'Server för utgående e-post (SMTP)',
+  'connect.smtp_port': 'Port för utgående e-post',
+  'connect.caldav': 'Kalender (CalDAV)',
+  'connect.carddav': 'Kontakter (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Återställningskoder kvar: {count}',
+  'security.codes.low': 'Be om nya innan de tar slut.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrera efter typ',
+  'activity.filter.all': 'Allt',
+  'activity.new_ip': 'IP-adress som inte setts tidigare i listan',
+  'activity.export_hint': 'Rader: {count}, med datum, händelse och IP-adress.',
+  'activity.csv.date': 'Datum',
+  'activity.csv.event': 'Händelse',
+  'activity.export': 'Ladda ner .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Det var inte jag',
+  'notme.sessions': 'Börja här: den som tagit sig in loggas ut och bara din session är kvar.',
+  'notme.devices':
+    'Markera de du inte känner igen: en betrodd enhet hoppar över tvåstegsverifieringen.',
+  'notme.apps':
+    'Markera de du inte känner igen: de öppnar din e-post utan tvåstegsverifiering, och ett lösenordsbyte återkallar dem inte.',
+  'notme.second': 'Kontrollera att tvåstegsverifieringen är på och att allt som visas här är ditt.',
+  'notme.elsewhere':
+    'Att ta bort eller ändra något gör du i respektive avsnitt. När du kommer tillbaka fortsätter du från det här steget.',
+  'notme.password': 'Spara det till sist: ett byte avslutar alla sessioner, även den här.',
+  'notme.remove': 'Ta bort markerade',
 };

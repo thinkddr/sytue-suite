@@ -34,7 +34,7 @@ func (o *odsStyles) estiloDatos(spec numFmtSpec) string {
 	if spec.ID == "general" {
 		return ""
 	}
-	clave := spec.ID + ":" + strconv.Itoa(fmtDecimals(spec))
+	clave := spec.ID + ":" + strconv.Itoa(fmtDecimals(spec)) + ":" + spec.Mask
 	if n, ok := o.datos[clave]; ok {
 		return n
 	}
@@ -44,6 +44,9 @@ func (o *odsStyles) estiloDatos(spec numFmtSpec) string {
 	o.defs.WriteString(odfDataStyle(n, spec))
 	return n
 }
+
+// sangriaPt es un nivel de sangría de Calc (un «Aumentar sangría» son 10 pt).
+const sangriaPt = 10.0
 
 // ladoODS es un borde de celda de ODF: su grosor y su estilo por el trazo del editor (los de
 // Calc para fino, medio y grueso), y su color, negro si no dice otro.
@@ -85,6 +88,12 @@ func (o *odsStyles) styleFor(c cellVal) string {
 	if st.Wrap {
 		celdaP.WriteString(` fo:wrap-option="wrap"`)
 	}
+	if st.Rot != 0 { // ODF gira en sentido antihorario, de 0 a 359
+		celdaP.WriteString(` style:rotation-angle="` + strconv.Itoa((st.Rot+360)%360) + `"`)
+	}
+	if st.Shrink {
+		celdaP.WriteString(` style:shrink-to-fit="true"`)
+	}
 	switch {
 	case st.desbloqueada() && st.Hidden:
 		celdaP.WriteString(` style:cell-protect="formula-hidden"`)
@@ -93,11 +102,16 @@ func (o *odsStyles) styleFor(c cellVal) string {
 	case st.Hidden:
 		celdaP.WriteString(` style:cell-protect="hidden-and-protected"`)
 	}
-	switch c.alinear {
-	case "center":
+	switch {
+	case c.alinear == "center":
 		parrafoP.WriteString(` fo:text-align="center"`)
-	case "right":
+	case c.alinear == "right":
 		parrafoP.WriteString(` fo:text-align="end"`)
+	case st.Indent > 0:
+		parrafoP.WriteString(` fo:text-align="start"`) // Calc solo sangra una alineación explícita
+	}
+	if st.Indent > 0 {
+		parrafoP.WriteString(` fo:margin-left="` + strconv.FormatFloat(float64(st.Indent)*sangriaPt, 'f', -1, 64) + `pt"`)
 	}
 	if c.negrita {
 		textoP.WriteString(` fo:font-weight="bold"`)
@@ -192,7 +206,12 @@ var opODS = map[string]string{"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq"
 // condicionValidacionODS es el `table:condition` de una validación; "" si no se puede.
 func condicionValidacionODS(v dataValidation) string {
 	switch v.Type {
+	case "checkbox":
+		return `of:cell-content-is-in-list("TRUE";"FALSE")`
 	case "", "list":
+		if f := strings.TrimPrefix(strings.TrimSpace(v.Formula), "="); f != "" {
+			return "of:cell-content-is-in-list(" + a1AODF(f, true) + ")"
+		}
 		if len(v.Values) == 0 {
 			return ""
 		}
@@ -269,6 +288,9 @@ func (v *validacionesODS) registrar(sd sheetData, hoja string) map[string]string
 		v.xml.WriteString(`<table:content-validation table:name="` + nombre + `" table:condition="` + xmlEscape(cond) +
 			`" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="` +
 			xmlEscape(rango{c1: rg.c1, r1: rg.r1, c2: rg.c1, r2: rg.r1}.refODS(hoja)) + `">`)
+		if t, m := strings.TrimSpace(dv.PromptTitle), strings.TrimSpace(dv.Prompt); t != "" || m != "" {
+			v.xml.WriteString(`<table:help-message table:title="` + xmlEscape(t) + `" table:display="true"><text:p>` + xmlEscape(m) + `</text:p></table:help-message>`)
+		}
 		if e := strings.TrimSpace(dv.Error); e != "" {
 			v.xml.WriteString(`<table:error-message table:message-type="` + aviso + `" table:display="true"><text:p>` + xmlEscape(e) + `</text:p></table:error-message>`)
 		} else {
@@ -349,6 +371,15 @@ func reglaODS(r condRule, rg rango, hoja string, styles *odsStyles) string {
 			unidad = "percent"
 		}
 		return cond(r.Kind + "-" + unidad + "(" + strconv.Itoa(r.Rank) + ")")
+	case "above", "below":
+		return cond(r.Kind + "-average")
+	case "date":
+		p := periodos[r.Value].ods
+		col, tinta := colorHex(r.Fill), colorHex(r.TextColor)
+		if p == "" || col == "" && tinta == "" {
+			return ""
+		}
+		return `<calcext:date-is calcext:style="` + styles.estiloCondicional(col, tinta) + `" calcext:date="` + p + `"/>`
 	case "dup":
 		return cond("duplicate")
 	case "unique":
@@ -419,20 +450,23 @@ func (o *odsStyles) documentoEstilos() string {
 }
 
 // atributoPestana es el estilo de tabla de una hoja con el color de su pestaña
-// (`tableooo:tab-color`, el que escribe y lee LibreOffice), como atributo de `table:table`;
-// "" si la hoja no lo lleva.
-func (o *odsStyles) atributoPestana(pestana string) string {
+// (`tableooo:tab-color`, el que escribe y lee LibreOffice) y si está oculta, como atributo de
+// `table:table`; "" si la hoja no lleva ninguno de los dos.
+func (o *odsStyles) atributoPestana(pestana string, oculta bool) string {
 	c := strings.ToLower(colorHex(pestana))
-	if c == "" {
+	if c == "" && !oculta {
 		return ""
 	}
-	clave := "ta:" + c
+	clave := "ta:" + c + ":" + unoOCero(oculta)
+	if c != "" {
+		c = ` tableooo:tab-color="` + c + `"`
+	}
 	n, ok := o.seen[clave]
 	if !ok {
 		o.n++
 		n = "ta" + strconv.Itoa(o.n)
 		o.seen[clave] = n
-		o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table"><style:table-properties table:display="true" tableooo:tab-color="` + c + `"/></style:style>`)
+		o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table"><style:table-properties table:display="` + strconv.FormatBool(!oculta) + `"` + c + `/></style:style>`)
 	}
 	return ` table:style-name="` + n + `"`
 }

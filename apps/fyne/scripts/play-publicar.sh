@@ -116,7 +116,20 @@ elif [ -n "$tag$estado" ]; then
   exit 2
 fi
 
-command -v python3 >/dev/null || { echo "::error::falta python3" >&2; exit 1; }
+# Contar caracteres (al validar la ficha) y leer las huellas de Play es de
+# tools/play-publicar, en Go: se compila una vez por ejecución, solo en los modos que lo
+# usan, y se borra al salir.
+herramienta=""
+quitar_herramienta() { [ -z "$herramienta" ] || rm -rf "${herramienta%/*}"; }
+case "$modo" in
+seco | publicar | huellas)
+  command -v go >/dev/null || { echo "::error::falta go" >&2; exit 1; }
+  herramienta="$(mktemp -d "${RUNNER_TEMP:-/tmp}/play-go-XXXXXX")/play-publicar"
+  trap quitar_herramienta EXIT
+  env -u GOOS -u GOARCH GOFLAGS=-mod=readonly GOWORK=off CGO_ENABLED=0 \
+    go -C "$AQUI/../../.." build -o "$herramienta" ./tools/play-publicar
+  ;;
+esac
 error() { echo "::error::$*" >&2; fallos=$((fallos + 1)); }
 fallos=0
 
@@ -131,7 +144,7 @@ png_medida() {
 }
 
 # largo en caracteres (no en bytes): Play cuenta caracteres.
-largo() { python3 -c 'import sys; print(len(open(sys.argv[1], encoding="utf-8").read().rstrip("\n")), end="")' "$1"; }
+largo() { "$herramienta" largo "$1"; }
 
 validar() {
   local app="$1" d="$PLAY/$1" idioma n f m
@@ -182,6 +195,7 @@ limpiar() {
     [ -z "$e" ] || api DELETE "$e" >/dev/null || true
   done
   rm -rf "$TMP"
+  quitar_herramienta
   exit "$resultado"
 }
 trap limpiar EXIT
@@ -320,7 +334,7 @@ if [ "$modo" = interno ]; then
 fi
 
 # Países (decisión del titular el 2026-11-01): todos los que ofrece Play salvo los
-# excluidos de paises.json, el mismo fichero que usa appstore-publicar.py. La API no deja
+# excluidos de paises.json, el mismo fichero que usa tools/appstore-publicar. La API no deja
 # escribirlos (countryAvailability solo se lee): los marca el dueño en la consola y este
 # modo comprueba el resultado. Abre ediciones temporales que el trap borra; no cambia nada.
 if [ "$modo" = paises ]; then
@@ -369,30 +383,7 @@ if [ "$modo" = huellas ]; then
       malas+=("$app")
       continue
     fi
-    python3 - "$TMP/huellas.json" "$paquete" "$version_esperada" <<'PY' || malas+=("$app")
-import base64, binascii, json, re, sys
-def huella(valor):
-    if not isinstance(valor, str):
-        raise ValueError('falta la huella')
-    if re.fullmatch(r'[a-fA-F0-9]{64}|(?:[a-fA-F0-9]{2}:){31}[a-fA-F0-9]{2}', valor):
-        datos = bytes.fromhex(valor.replace(':', ''))
-    elif re.fullmatch(r'[A-Za-z0-9+/_-]{43}=?', valor):
-        datos = base64.b64decode(valor.rstrip('=').translate(str.maketrans('-_', '+/')) + '=', validate=True)
-    else:
-        raise ValueError('formato de huella no admitido')
-    if len(datos) != 32:
-        raise ValueError('la huella no tiene 32 bytes')
-    return datos.hex()
-try:
-    with open(sys.argv[1]) as archivo:
-        grupos = json.load(archivo)['generatedApks']
-    if not isinstance(grupos, list) or not grupos:
-        raise ValueError('Play no ha generado APK de esta versión')
-    certificados = sorted({huella(g['certificateSha256Hash']) for g in grupos})
-except (OSError, ValueError, KeyError, TypeError, binascii.Error) as error:
-    sys.exit('play-publicar: certificados finales inválidos para ' + sys.argv[2] + ': ' + str(error))
-print(json.dumps({'package_name':sys.argv[2], 'version_code':int(sys.argv[3]), 'certificate_sha256':certificados}, separators=(',', ':')))
-PY
+    "$herramienta" huellas "$TMP/huellas.json" "$paquete" "$version_esperada" || malas+=("$app")
   done
   [ ${#malas[@]} -eq 0 ] || { echo "::error::catálogo incompleto; faltan certificados finales de: ${malas[*]}" >&2; exit 1; }
   exit 0

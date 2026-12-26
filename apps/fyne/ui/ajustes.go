@@ -22,7 +22,7 @@ import (
 // 1280 la caja empieza en x = 213 y mide 854 (`max-w-5xl` de 896 menos el `sm:px-6`); a
 // 390, en x = 14 y mide 362 (`px-4`). El título (24,5/31,5, 700) cae 21 por debajo del
 // borde de arriba, la entrada 5,25 por debajo del título y la primera sección 21 más
-// abajo. Cada sección es una `Card` con `shadow-sm`: 1 de borde, 14 de relleno y el `h2`
+// abajo. Cada sección es una `Card` con `shadow-xs`: 1 de borde, 14 de relleno y el `h2`
 // de 15,75/22,75 arriba, con `gap-4` (14) hasta lo de dentro.
 const (
 	// AnchoMarcoAjustes es el `max-w-5xl`: 64rem, 1024 px.
@@ -85,15 +85,32 @@ func InteriorSeccionAjustes(ancho float32) float32 {
 // ---- La cabecera, común al marco y a la sección ----
 
 // cabeceraAjustes es el `flex flex-wrap items-start` de las dos cabeceras: el título y
-// su descripción en una columna `min-w-0 flex-1` y las acciones a la derecha
-// (`shrink-0 items-center gap-2`). Como la columna es `flex-1` con base 0, nunca obliga
-// a partir la fila: las acciones se quedan siempre a la derecha.
+// su descripción en una columna `min-w-0 grow basis-*` y las acciones a la derecha
+// (`shrink-0 items-center gap-2`). La columna pide su base y, si con ella no caben las
+// acciones, la fila salta: las acciones bajan a su renglón, a la izquierda y a un
+// `gap` del texto, y la columna se queda con todo el ancho (2026-12-20; antes era
+// `flex-1` con base 0 y en el teléfono el título acababa en una columna de 160 px).
 type cabeceraAjustes struct {
 	titulo, desc *Parrafo
 	acciones     []fyne.CanvasObject
-	// hueco es el `gap` entre la columna y las acciones; margen, el `mt-*` de la
-	// descripción.
-	hueco, margen float32
+	// hueco es el `gap` entre la columna y las acciones (también entre renglones);
+	// margen, el `mt-*` de la descripción; base, el `basis-*` de la columna.
+	hueco, margen, base float32
+}
+
+// Las bases de la columna de texto: `basis-64` en la página y `basis-48` en la sección.
+const (
+	BaseTituloMarcoAjustes   float32 = 64 * 0.25 * tema.Rem
+	BaseTituloSeccionAjustes float32 = 48 * 0.25 * tema.Rem
+)
+
+// partida dice si las acciones bajan a su renglón: no caben al lado de la base.
+func (c *cabeceraAjustes) partida(ancho float32) bool {
+	if len(c.acciones) == 0 {
+		return false
+	}
+	w, _ := c.anchoAcciones()
+	return c.base+c.hueco+w > ancho
 }
 
 func (c *cabeceraAjustes) anchoAcciones() (w, h float32) {
@@ -109,7 +126,7 @@ func (c *cabeceraAjustes) anchoAcciones() (w, h float32) {
 }
 
 func (c *cabeceraAjustes) columna(ancho float32) float32 {
-	if len(c.acciones) == 0 {
+	if len(c.acciones) == 0 || c.partida(ancho) {
 		return ancho
 	}
 	w, _ := c.anchoAcciones()
@@ -126,6 +143,9 @@ func (c *cabeceraAjustes) altoTexto(col float32) float32 {
 
 func (c *cabeceraAjustes) alto(ancho float32) float32 {
 	_, h := c.anchoAcciones()
+	if c.partida(ancho) {
+		return c.altoTexto(ancho) + c.hueco + h
+	}
 	return max(c.altoTexto(c.columna(ancho)), h)
 }
 
@@ -141,10 +161,13 @@ func (c *cabeceraAjustes) poner(x, y, ancho float32) float32 {
 		c.desc.Resize(fyne.NewSize(w, AltoParrafo(c.desc, w)))
 	}
 	wa, ha := c.anchoAcciones()
-	ax := x + ancho - wa
+	ax, ay := x+ancho-wa, y
+	if c.partida(ancho) {
+		ax, ay = x, y+c.altoTexto(ancho)+c.hueco
+	}
 	for _, a := range c.acciones {
 		m := a.MinSize()
-		a.Move(fyne.NewPos(ax, y+(ha-m.Height)/2))
+		a.Move(fyne.NewPos(ax, ay+(ha-m.Height)/2))
 		a.Resize(m)
 		ax += m.Width + HuecoAccionesAjustes
 	}
@@ -238,6 +261,7 @@ func (m *MarcoAjustes) cabecera() *cabeceraAjustes {
 			desc:   NuevoParrafo("", baseRelajada, Normal, "text-muted", v),
 			hueco:  HuecoCabeceraAjustes,
 			margen: MargenEntradaAjustes,
+			base:   BaseTituloMarcoAjustes,
 		}
 	}
 	m.cab.titulo.Texto, m.cab.desc.Texto, m.cab.acciones = m.Titulo, m.Descripcion, m.Acciones
@@ -317,7 +341,7 @@ func (r *marcoAjustesRenderer) Refresh() {
 
 // ---- La sección ----
 
-// SeccionAjustes es `SettingsSection`: una tarjeta (`Card` con `shadow-sm` y `CardBody`
+// SeccionAjustes es `SettingsSection`: una tarjeta (`Card` con `shadow-xs` y `CardBody`
 // `p-4 gap-4`) con el título de la sección (`sytue-h4`), una frase que dice qué hace
 // (`text-sm leading-relaxed`, `max-w-2xl`), sus acciones a la derecha —guardar por
 // sección, no un botón gigante al final— y lo de dentro debajo, a todo el ancho.
@@ -393,6 +417,7 @@ func (s *SeccionAjustes) cabecera() *cabeceraAjustes {
 			desc:   NuevoParrafo("", smRelajada, Normal, "text-muted", v),
 			hueco:  HuecoSeccionPlana,
 			margen: MargenDescSeccionAjustes,
+			base:   BaseTituloSeccionAjustes,
 		}
 	}
 	s.cab.titulo.Texto, s.cab.desc.Texto, s.cab.acciones = s.Titulo, s.Descripcion, s.Acciones
@@ -432,14 +457,14 @@ func (s *SeccionAjustes) colocar(x, y, ancho float32, mover bool) float32 {
 
 // CreateRenderer compone la sombra, la tarjeta, la cabecera y el cuerpo. Termina en
 // Refresh (regla 7).
+//
+// La tarjeta es la de `Tarjeta` sin tono, y no una parecida: `SettingsSection` es un
+// `Card` (`.sytue-card`: `border-subtle`, `surface`, `shadow-xs`). Llevaba `border`, y
+// medido en Chromium el canto sale (233,235,235) en claro y (47,51,53) en oscuro; con
+// `border` aquí salía (221,223,224) y (55,60,62).
 func (s *SeccionAjustes) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &seccionAjustesRenderer{
-		s: s,
-		// `shadow-xs`, la misma que llevan las tarjetas (`Card raised`).
-		sombra: NuevaSombra(tema.SombraXS, radioTarjeta()),
-		caja:   NuevaCaja(tema.Color("surface", v), tema.Color("border", v), radioTarjeta()),
-	}
+	r := &seccionAjustesRenderer{s: s, sombra: nuevaSombraPanel(), caja: nuevaCajaPanel(v)}
 	r.Refresh()
 	return r
 }
@@ -472,7 +497,10 @@ func (r *seccionAjustesRenderer) Layout(t fyne.Size) {
 func (r *seccionAjustesRenderer) Refresh() {
 	s := r.s
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.caja.Pintar(tema.Color("surface", v), tema.Color("border", v))
+	// El radio es de la forma, que puede cambiar con la app abierta (como en Tarjeta).
+	r.caja.CambiarRadio(radioTarjeta())
+	r.sombra.CambiarRadio(radioTarjeta())
+	r.caja.Pintar(tema.Color(fondoPanel, v), bordeDePanel(v))
 	cab := s.cabecera()
 	cab.pintar(s.Titulo, s.Descripcion, v)
 	r.objetos = nil

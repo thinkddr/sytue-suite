@@ -300,10 +300,11 @@ func run() error {
 	// defecto de 1 MiB y `domain.MaxPDFBytes` (100 MiB) no se alcanzaba nunca.
 	// Ver la nota de services/drive.
 	r := httpx.NewRouter(httpx.RouterOptions{
-		Logger:         logger,
-		RequestTimeout: 30 * time.Second,
-		MaxBodyBytes:   domain.MaxPDFBytes + (1 << 20),
-		Traza:          traza.Middleware(dochttp.ReglasDeTraza...),
+		Logger:            logger,
+		RequestTimeout:    30 * time.Second,
+		RequestTimeoutFor: dochttp.PlazoDe,
+		MaxBodyBytes:      domain.MaxPDFBytes + (1 << 20),
+		Traza:             traza.Middleware(dochttp.ReglasDeTraza...),
 	})
 	checkers := []httpx.Checker{
 		httpx.CheckerFunc{Label: "postgres", Fn: st.Healthz},

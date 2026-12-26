@@ -856,6 +856,69 @@ func TestElPuntoVaDetrasDeSuFila(t *testing.T) {
 	v.Ir(AInicio)
 }
 
+// TestElFocoNoSeCaeAlLlegarUnAviso: el Hub rehace sus pantallas cada vez que llega algo
+// —un aviso por el flujo, la agenda, una descarga— y el foco del teclado tiene que
+// seguir en la MISMA fila, rehecha, como en la web, donde Preact conserva el nodo por
+// su `key`. Antes se quedaba en la fila vieja, fuera de la ventana: Tab no llevaba a
+// ninguna parte, e Intro abría un aviso que ya no se veía.
+//
+// Visto en ROJO a mano el 2026-12-22: sin `foco.Devolver` en el Refresh de la bandeja,
+// el foco queda en la *FilaAviso vieja; y era lo que hacía fallar de tarde en tarde
+// TestElPuntoVaDetrasDeSuFila, cuando un repintado llegaba tras el de marcar.
+func TestElFocoNoSeCaeAlLlegarUnAviso(t *testing.T) {
+	d := &buzonDoble{items: avisosDePrueba(), flujo: make(chan api.HubNotification)}
+	v := NuevaVista(traductor(t), nil, time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)).ConBuzon(d)
+	ven := test.NewWindow(v.avisos)
+	t.Cleanup(ven.Close)
+	ven.Resize(fyne.NewSize(1280, 800))
+	c := ven.Canvas()
+	v.Ir(AAvisos)
+	esperar(t, "carga", func() bool {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		return v.avisos.Estado == Listo && len(v.avisos.Items) == 3
+	})
+	var r *avisosRenderer
+	fyne.DoAndWait(func() {
+		r = test.WidgetRenderer(v.avisos).(*avisosRenderer)
+		c.Focus(r.filas[2]) // «Recordatorio»
+	})
+	enfocada := func() string {
+		var id string
+		fyne.DoAndWait(func() {
+			for i, f := range r.filas {
+				if c.Focused() == fyne.Focusable(f) {
+					id = r.ids[i]
+				}
+			}
+		})
+		return id
+	}
+
+	d.flujo <- api.HubNotification{
+		ID: "9", Source: "rooms", Title: "Mensaje en #general",
+		CreatedAt: time.Date(2026, 9, 21, 11, 0, 0, 0, time.UTC),
+	}
+	esperar(t, "lo del flujo", func() bool {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		return len(v.avisos.Items) == 4
+	})
+	fyne.DoAndWait(func() {})
+	if id := enfocada(); id != "3" {
+		t.Errorf("con un aviso nuevo delante, el foco está en la fila %q (vacío: en ninguna de la "+
+			"pantalla) y tenía que seguir en la de «Recordatorio»", id)
+	}
+
+	// Un repintado sin nada nuevo tampoco lo mueve.
+	v.enUI(func() {})
+	fyne.DoAndWait(func() {})
+	if id := enfocada(); id != "3" {
+		t.Errorf("tras repintar sin cambios, el foco está en la fila %q", id)
+	}
+	v.Ir(AInicio)
+}
+
 // TestConSinLeerElFocoPasaAlVecino: con «Sin leer», el aviso marcado SALE de la lista con
 // su fila, y el foco pasa a la del siguiente —que ocupa ahora su puesto— o a la del
 // anterior si era el último. Como `MarcarLeido` en la web.

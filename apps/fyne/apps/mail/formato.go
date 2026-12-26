@@ -209,6 +209,11 @@ func nuevaBarraFormato(t *i18n.Translator, ed *notes.EditorNota, ventana float32
 	return b
 }
 
+// ladoBarraFormato es el alto de un renglón de la barra: el `h-7` de los botones y, con el
+// dedo, sus 44. Con 28 fijos, la tira del teléfono les recortaba el filete de arriba y el
+// de abajo a los desplegables, y en una tableta los renglones se montaban.
+func ladoBarraFormato() float32 { return ui.SueloTactil(editor.LadoBotonCinta) }
+
 // corteBarraMD es `md:` (768 de ventana): desde ahí la barra se parte en renglones.
 const corteBarraMD float32 = 768
 
@@ -223,8 +228,12 @@ type filaDeBarra struct {
 func nuevaFilaDeBarra(ventana, px float32, objs ...fyne.CanvasObject) filaDeBarra {
 	f := filaDeBarra{caja: container.New(&filaBarraFormato{px: px}, objs...), px: px}
 	if ventana > 0 && ventana < corteBarraMD {
-		f.tira = ui.NuevaTiraDeslizable(editor.LadoBotonCinta, huecoBarraFormato, objs...)
+		f.tira = ui.NuevaTiraDeslizable(ladoBarraFormato(), huecoBarraFormato, objs...)
 		f.tira.AnchoPropio = true
+		// En el teléfono el redactor es una hoja (`panel-surface`): lo que no cabe se funde
+		// en ella, como el `mascaraScrollX` de RichTextEditor.tsx, en vez de cortar
+		// «Estilo» a tijera en el canto.
+		f.tira.Difuminar = "panel-surface"
 		f.caja = container.New(ui.Margen{Izq: px, Der: px, Arr: pyBarraFormato, Abj: pyBarraFormato}, f.tira)
 	}
 	return f
@@ -233,7 +242,7 @@ func nuevaFilaDeBarra(ventana, px float32, objs ...fyne.CanvasObject) filaDeBarr
 // alto es lo que ocupa la fila a ese ancho, sin su pelo.
 func (f filaDeBarra) alto(ancho float32) float32 {
 	if f.tira != nil {
-		return editor.LadoBotonCinta + 2*pyBarraFormato
+		return ladoBarraFormato() + 2*pyBarraFormato
 	}
 	return (&filaBarraFormato{px: f.px}).colocar(f.caja.Objects, ancho, false)
 }
@@ -354,7 +363,7 @@ func (separadorBarra) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 type filaBarraFormato struct{ ancho, px float32 }
 
 func (f *filaBarraFormato) colocar(objs []fyne.CanvasObject, ancho float32, mover bool) float32 {
-	lado := editor.LadoBotonCinta
+	lado := ladoBarraFormato()
 	x, y := f.px, pyBarraFormato
 	for _, o := range objs {
 		m := o.MinSize()

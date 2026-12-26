@@ -550,6 +550,7 @@ func envUnset(args []string) error {
 	fs := flag.NewFlagSet("env unset", flag.ContinueOnError)
 	cfg := bindGlobals(fs)
 	proj := fs.String("project", "", "UUID del proyecto (requerido)")
+	scope := fs.String("scope", "", "all|production|preview; hace falta si la variable está en varios")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -576,15 +577,20 @@ func envUnset(args []string) error {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
 	}
-	id := ""
+	var id string
+	var scopes []string
 	for _, e := range out.Env {
-		if e.Key == key {
+		if e.Key == key && (*scope == "" || e.Scope == *scope) {
 			id = e.ID
-			break
+			scopes = append(scopes, e.Scope)
 		}
 	}
-	if id == "" {
+	switch len(scopes) {
+	case 0:
 		return fmt.Errorf("no existe la variable %q en el proyecto", key)
+	case 1:
+	default: // Borrar la primera que saliera podía llevarse la de producción.
+		return fmt.Errorf("la variable %q está en varios entornos (%s); elige uno con --scope", key, strings.Join(scopes, ", "))
 	}
 	if _, err := cl.request(ctx(), http.MethodDelete, "/api/v1/env/"+url.PathEscape(id), nil); err != nil {
 		return err
@@ -762,7 +768,7 @@ func servicesCreate(args []string) error {
 	fs := flag.NewFlagSet("services create", flag.ContinueOnError)
 	cfg := bindGlobals(fs)
 	proj := fs.String("project", "", "UUID del proyecto (requerido)")
-	kind := fs.String("kind", "", "postgres|storage|functions|cron|job|auth (requerido)")
+	kind := fs.String("kind", "", "postgres|storage|functions|cron|job|worker|auth|app (requerido)")
 	name := fs.String("name", "", "nombre del servicio")
 	config := kvFlags{}
 	fs.Var(config, "config", "config k=v (repetible; p. ej. --config schedule=@daily)")

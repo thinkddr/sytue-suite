@@ -111,8 +111,12 @@ func (r *botonFijarRenderer) Objects() []fyne.CanvasObject {
 }
 func (r *botonFijarRenderer) Destroy() {}
 func (r *botonFijarRenderer) Layout(t fyne.Size) {
-	r.b.fondo.Resize(t)
-	ui.ColocarTexto(r.b.texto, tema.TextoXS, MargenFijarX, MargenFijarY)
+	// La diana puede ser mayor que la pastilla (ui.ColocarDiana): se pinta en su centro.
+	m := MedidaBotonFijar(r.b.Rotulo)
+	x, y := (t.Width-m.Width)/2, (t.Height-m.Height)/2
+	r.b.fondo.Move(fyne.NewPos(x, y))
+	r.b.fondo.Resize(m)
+	ui.ColocarTexto(r.b.texto, tema.TextoXS, x+MargenFijarX, y+MargenFijarY)
 }
 
 func (r *botonFijarRenderer) Refresh() {

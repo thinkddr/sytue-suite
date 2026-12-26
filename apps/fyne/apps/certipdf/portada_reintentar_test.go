@@ -105,7 +105,7 @@ func TestLaPortadaReintentaLosRecientesTrasUnFallo(t *testing.T) {
 // estaba el primer molde.
 func TestLaPortadaCargaConEsqueletosDeTarjeta(t *testing.T) {
 	p := NuevaPantalla(traductorES(t))
-	p.AlCrear, p.AlElegir, p.AlEscanear = func() {}, func() {}, func() {}
+	p.AlCrear, p.AlElegir, p.AlEscanear, p.AlPegar = func() {}, func() {}, func() {}, func() {}
 	w := ventanaSinRelleno(p.Objeto())
 	defer w.Close()
 	w.Resize(fyne.NewSize(1280, 800))

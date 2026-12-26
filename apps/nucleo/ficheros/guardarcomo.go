@@ -4,8 +4,10 @@
 package ficheros
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -45,6 +47,23 @@ func GuardarComo(titulo, nombre string, extensiones ...string) (string, error) {
 		return "", err
 	}
 	return conExtension(filepath.Clean(ruta), extensiones), nil
+}
+
+// EscribirComo escribe `datos` donde diga [GuardarComo]; cancelar es "", nil. Sin selector
+// en este sistema, van a la carpeta de descargas sin pisar nada. BLOQUEA, como él.
+func EscribirComo(titulo, nombre string, datos []byte, extensiones ...string) (string, error) {
+	ruta, err := GuardarComo(titulo, nombre, extensiones...)
+	if errors.Is(err, ErrNoDisponible) {
+		carpeta, err := Carpeta()
+		if err != nil {
+			return "", err
+		}
+		return Guardar(carpeta, nombre, bytes.NewReader(datos))
+	}
+	if err != nil || ruta == "" {
+		return "", err
+	}
+	return ruta, os.WriteFile(ruta, datos, 0o600) //nolint:gosec // G703: la ruta la eligió la persona en el selector del sistema
 }
 
 func elegirDondeGuardar(titulo, nombre string, extensiones []string) (string, error) {
@@ -102,7 +121,7 @@ func conExtension(ruta string, extensiones []string) string {
 // guionGuardarWindows es el SaveFileDialog: el cuadro «Guardar como» del Explorador, que
 // pregunta él si pisa un fichero que ya existe. Título, nombre y filtro van en Base64
 // ([cadenaPowerShell], FYS-12).
-func guionGuardarWindows(titulo, nombre string, extensiones []string) string {
+func guionGuardarWindows(titulo, nombre string, extensiones []string) string { //nolint:unused // solo en guardarcomo_windows.go y en su prueba, que corre en Linux
 	patrones := make([]string, len(extensiones))
 	for i, e := range extensiones {
 		patrones[i] = titulo + " (*." + e + ")|*." + e

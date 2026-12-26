@@ -4,10 +4,13 @@
 package photos
 
 import (
+	"image/color"
+	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -50,5 +53,27 @@ func TestElCampoDelAlbumEsElDeAlbumsTsx(t *testing.T) {
 	a, _ := appDePrueba(t, &servicioFalso{fotos: fotosDelServicio(1), porPagina: 10})
 	if a.campoAlbum.Propia != nil || a.campoAlbum.Talla != ui.CampoMD {
 		t.Errorf("el campo del álbum es propio (%+v) o de talla %v y la web usa `Input` md", a.campoAlbum.Propia, a.campoAlbum.Talla)
+	}
+}
+
+// TestLaFotoDelEditorLlevaLaSombraDeUtilidad: la foto del editor lleva `shadow-sm`, la
+// UTILIDAD (Editor.tsx :540), que en oscuro Chromium 158 sigue calculando `rgba(14, 26,
+// 20, 0.06) 0px 1px 2px, rgba(14, 26, 20, 0.08) 0px 1px 3px`: con el alfa en un byte,
+// 0,06·255 = 15,3 → 15 y 0,08·255 = 20,4 → 20. Con `tema.SombraSM` salía el negro al 40 y
+// al 30 % del token. Lo que pintan esas capas lo vigila
+// `ui.TestLaSombraDeUtilidadNoCambiaConElTema`.
+//
+// VISTO EN ROJO (2026-12-14, `go test -overlay`) con `ui.NuevaSombra(tema.SombraSM, 0)`,
+// la de antes: en oscuro, alfas 102 y 77 de negro.
+func TestLaFotoDelEditorLlevaLaSombraDeUtilidad(t *testing.T) {
+	r := test.WidgetRenderer(NuevoLienzoEditor()).(*lienzoEditorRenderer)
+	want := []tema.CapaSombra{
+		{DesplY: 1, Desenfoque: 2, Color: color.NRGBA{R: 14, G: 26, B: 20, A: 15}},
+		{DesplY: 1, Desenfoque: 3, Color: color.NRGBA{R: 14, G: 26, B: 20, A: 20}},
+	}
+	for nombre, v := range map[string]tema.Variante{"claro": tema.Claro, "oscuro": tema.Oscuro} {
+		if got := r.sombra.Capas(v); !slices.Equal(got, want) {
+			t.Errorf("en %s la foto lleva %+v y la web, en los dos temas, %+v", nombre, got, want)
+		}
 	}
 }

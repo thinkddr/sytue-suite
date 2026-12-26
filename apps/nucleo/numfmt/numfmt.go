@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-// Package numfmt es el FORMATO DE NÚMERO de una celda de Sytue Sheets: los presets de
-// `sheets/format.ts` en es-ES y las máscaras personalizadas de `sheets/numfmt-mask.ts`.
+// Package numfmt es el FORMATO DE NÚMERO de una celda de Sytue Sheets en cada región: los
+// presets de `sheets/format.ts`, que son máscaras, y las personalizadas. El gemelo de la web
+// es packages/formula/src/formatos.ts.
 //
 // Vive en el núcleo, al lado del motor de fórmulas, porque lo necesitan dos sitios que
 // tienen que dar el MISMO texto: la celda que pinta Calcus y la hoja que descarga el
@@ -13,41 +14,71 @@ package numfmt
 import (
 	"math"
 	"math/big"
-	"strconv"
 	"strings"
-	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
-// Aplicar es `applyNumFmt` (más el color de `numFmtInnerHtml`): el número con el
-// formato `id` —general, number, thousands, currency, percent, date o custom—, con `d`
-// decimales y, en `custom`, la máscara. El color es el de un `[Rojo]` de máscara, o "".
-func Aplicar(id string, d int, mascara string, n float64) (texto, color string) {
-	if math.IsNaN(n) || math.IsInf(n, 0) {
-		return formula.FormatNumber(n), ""
+// ConMascara aplica un formato personalizado a un número, en español. El color es el de un
+// `[Rojo]` de la máscara, o "". Las máscaras las interpreta el motor de fórmulas, que las usa
+// en TEXT.
+func ConMascara(mascara string, n float64) (texto, color string) {
+	return formula.ConMascara(mascara, n, formula.RegionDe("es").Region)
+}
+
+// Mascara es la de un formato con nombre en una región, con `d` decimales; "" si es General.
+func Mascara(r *formula.RegionHoja, id string, d int, mascara string) string {
+	dec := ""
+	if d > 0 {
+		dec = "." + strings.Repeat("0", d)
 	}
 	switch id {
 	case "number":
-		return NumeroES(n, d, 0, false, 0), ""
+		return "0" + dec
 	case "thousands":
-		return NumeroES(n, d, 0, true, 1), ""
+		return "#,##0" + dec
 	case "currency":
-		return NumeroES(n, d, 0, true, 1) + "\u00a0€", ""
+		return strings.ReplaceAll(r.Euros, "#,##0", "#,##0"+dec)
 	case "percent":
-		// El estilo `percent` de Intl multiplica por 100 el valor EXACTO, no el float
-		// ya redondeado, y agrupa con el mínimo de es-ES (dos cifras): 1234 % sale
-		// junto y 12.345 % separado.
-		return NumeroES(n, d, 2, true, 2) + "\u00a0%", ""
+		return "0" + dec + r.Porcentaje + "%"
 	case "date":
-		return fechaSerial(n), ""
+		return r.Fecha
 	case "custom":
-		if mascara == "" {
-			return formula.FormatNumber(n), ""
-		}
-		return ConMascara(mascara, n)
+		return mascara
 	}
-	return formula.FormatNumber(n), "" // general
+	return ""
+}
+
+// Aplicar es AplicarEn en español, que es como salen las descargas.
+func Aplicar(id string, d int, mascara string, n float64) (texto, color string) {
+	return AplicarEn(formula.RegionDe("es"), id, d, mascara, n)
+}
+
+// AplicarEn es `verNumero`: el número con el formato `id` —general, number, thousands,
+// currency, percent, date o custom—, con `d` decimales y, en `custom`, la máscara. El color es
+// el de un `[Rojo]` de máscara, o "".
+func AplicarEn(r *formula.RegionHoja, id string, d int, mascara string, n float64) (texto, color string) {
+	m := Mascara(r, id, d, mascara)
+	fuera := id == "date" && (n < 1 || math.Floor(n) > maxSerialFecha)
+	if m == "" || fuera || math.IsNaN(n) || math.IsInf(n, 0) {
+		return Ver(r, n), ""
+	}
+	return formula.ConMascara(m, n, r.Region)
+}
+
+// Ver es `verValor`: un valor sin formato, como se lee en una celda en General.
+func Ver(r *formula.RegionHoja, v formula.Value) string {
+	switch v := v.(type) {
+	case float64:
+		return strings.Replace(formula.FormatNumber(v), ".", r.Decimal, 1)
+	case bool:
+		en := formula.Display(v)
+		if aqui := r.Funciones[en]; aqui != "" {
+			return aqui
+		}
+		return en
+	}
+	return formula.Display(v)
 }
 
 // NumeroES es `Intl.NumberFormat('es-ES')` con d decimales fijos: coma decimal, punto
@@ -98,6 +129,15 @@ func fijo(x float64, d, esc int) (ent, dec string) {
 	return s[:len(s)-d], s[len(s)-d:]
 }
 
+// RedondearJS es `Math.round`: la mitad va hacia +∞, no hacia el par ni lejos de cero.
+func RedondearJS(x float64) float64 {
+	f := math.Floor(x)
+	if x-f >= 0.5 {
+		return f + 1
+	}
+	return f
+}
+
 // millares mete el separador cada tres cifras desde la derecha.
 func millares(cifras, sep string) string {
 	var b strings.Builder
@@ -110,26 +150,4 @@ func millares(cifras, sep string) string {
 	return b.String()
 }
 
-// El sistema de fechas 1900 del motor: el serial 0 es el 31-12-1899 y el 60 es el
-// «29-2-1900» que no existió (el error histórico de Lotus que Excel conserva).
-var epocaFechas = time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)
-
 const maxSerialFecha = 2_958_465 // 9999-12-31
-
-// fechaSerial es `formatDateSerial`: la parte de día del serial en «d/m/aaaa», que es
-// lo que da `Intl.DateTimeFormat('es-ES')`. Fuera del sistema, el General.
-func fechaSerial(n float64) string {
-	dia := math.Trunc(n)
-	if dia < 1 || dia > maxSerialFecha {
-		return formula.FormatNumber(n)
-	}
-	if dia == 60 {
-		return "29/2/1900"
-	}
-	dias := int(dia)
-	if dias > 60 {
-		dias--
-	}
-	t := epocaFechas.AddDate(0, 0, dias)
-	return strconv.Itoa(t.Day()) + "/" + strconv.Itoa(int(t.Month())) + "/" + strconv.Itoa(t.Year())
-}

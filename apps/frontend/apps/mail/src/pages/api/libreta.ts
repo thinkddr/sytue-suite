@@ -5,7 +5,10 @@ import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 export const prerender = false;
 
 const env = serverEnv(import.meta.env);
-const CONTACTS_BASE_URL = env.SYTUE_CONTACTS_BASE_URL ?? 'https://contacts.sytue.eu';
+// Dentro del clúster se llama al servicio por su nombre: el dominio público no resuelve
+// desde un pod (`sytue-frontend/templates/_helpers.tpl`), y las sugerencias salían vacías.
+const CONTACTS_BASE_URL =
+  env.SYTUE_CONTACTS_INTERNAL_URL ?? env.SYTUE_CONTACTS_BASE_URL ?? 'https://contacts.sytue.eu';
 /** Tope por página del servicio (`/contacts/all`); más que eso no se recorre a mano. */
 const PAGINA = 500;
 

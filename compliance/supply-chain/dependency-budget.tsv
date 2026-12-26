@@ -2,20 +2,20 @@
 # Techos de dependencias y superficie de cadena de suministro (ratchet).
 # Superar un techo rompe el gate de security CI; bajar un valor permite apretar el techo.
 blocked_baseline_rows	162
-bun_overrides:apps/frontend/package.json	23
-bun_overrides:apps/mobile/rooms/package.json	11
-bun_overrides:apps/mobile/suite/package.json	11
-bun_overrides:tools/astro-fyne/package.json	9
-bun_overrides:tools/renovate/package.json	14
-bun_packages:apps/frontend/bun.lock	862
-bun_packages:apps/mobile/rooms/bun.lock	203
-bun_packages:apps/mobile/suite/bun.lock	199
+bun_overrides:apps/frontend/package.json	24	domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
+bun_overrides:apps/mobile/rooms/package.json	13	plist 5.2.2 (GHSA-rwwr-mcmf-whxp): Capacitor, native-run, trapeze y simple-plist siguen en ^3; domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
+bun_overrides:apps/mobile/suite/package.json	13	plist 5.2.2 (GHSA-rwwr-mcmf-whxp): Capacitor, native-run, trapeze y simple-plist siguen en ^3; domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
+bun_overrides:tools/astro-fyne/package.json	10	domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
+bun_overrides:tools/renovate/package.json	15	domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
+bun_packages:apps/frontend/bun.lock	866	matrix-js-sdk 45.4.0 (seguridad: crypto-wasm 19.3.1) trae re2js 2.11.0 (MIT, sin dependencias); domutils 4.1.2 trae sus domhandler 6, domelementtype 3 y dom-serializer 3 (GHSA-42h4-gpjh-8xhf)
+bun_packages:apps/mobile/rooms/bun.lock	206	domutils 4.1.2 trae sus domhandler 6, domelementtype 3 y dom-serializer 3 (GHSA-42h4-gpjh-8xhf)
+bun_packages:apps/mobile/suite/bun.lock	202	domutils 4.1.2 trae sus domhandler 6, domelementtype 3 y dom-serializer 3 (GHSA-42h4-gpjh-8xhf)
 bun_packages:test/e2e/bun.lock	29
-bun_packages:tools/astro-fyne/bun.lock	362
-bun_packages:tools/renovate/bun.lock	586
+bun_packages:tools/astro-fyne/bun.lock	366	domutils 4.1.2 trae sus domhandler 6, domelementtype 3 y dom-serializer 3 (GHSA-42h4-gpjh-8xhf)
+bun_packages:tools/renovate/bun.lock	590	domutils 4.1.2 trae sus domhandler 6, domelementtype 3 y dom-serializer 3 (GHSA-42h4-gpjh-8xhf)
 forbidden_js_runtime_calls	0
 frontend_non_catalog_duplicates	0
-go_direct:apps/fyne/go.mod	33
+go_direct:apps/fyne/go.mod	34	purego pasa de indirecta a directa: el corrector ortográfico de CertiPDF llama con ella a NSSpellChecker en macOS
 go_direct:apps/fyne/upstream/go.mod	4
 go_direct:apps/nucleo/go.mod	28
 go_direct:go.mod	37

@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateERP "git.sytue.eu/sytue/one/apps/nucleo/erp"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -64,8 +65,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// la que se pintan sus guardianes (`apps/erp`). conjunto.Solo la acaba de abrir a
 	// 1280×800 y aún no se ve, así que suelta esto es lo mismo que hacía el `main`.
 	// Dentro de un conjunto el apoderado no pasa Resize a la ventana de verdad: allí
-	// manda el anfitrión.
-	w.Resize(fyne.NewSize(1280, 744))
+	// manda el anfitrión. Y donde la persona la haya dejado, manda ella.
+	ventana.PorDefecto(w, fyne.NewSize(1280, 744))
 
 	var current *erp.Pantalla
 	var pendingURL *url.URL
@@ -97,6 +98,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		subject := resources.PrivateStorageScope().Subject
 		p.Yo = func() string { return subject }
 		cobrosTPV(s, p, subject, organization)
+		p.Recuerdos = s.PorPersona() // vistas guardadas, columnas elegidas… por persona
 		p.AbrirApp = func(producto, ruta string) { _ = api.AbrirEn(a, s.Apex(), producto, organization, ruta) }
 		p.PoliticaURL = ui.PoliticaDePrivacidad(s.Apex(), l)
 		p.Atajos(w.Canvas(), paleta())
@@ -191,7 +193,7 @@ func atenderURL(s *sesion.Suite, p *erp.Pantalla, u *url.URL) {
 	if m, ok := api.LeerPeticionERP(u); ok {
 		p.AtenderPeticion(m)
 	} else if v, ok := api.LeerVista(u); ok {
-		if slices.Contains([]string{erp.VistaTareas, erp.VistaAprobaciones, erp.VistaLibro, erp.VistaBalance, erp.VistaObligaciones, erp.VistaBanco}, v) {
+		if slices.Contains([]string{erp.VistaTareas, erp.VistaAprobaciones, erp.VistaLibro, erp.VistaBalance, erp.VistaResultados, erp.VistaObligaciones, erp.VistaBanco}, v) {
 			p.IrA(v)
 		}
 	} else if strings.Trim(strings.TrimPrefix(u.Path, "/erp"), "/") != "" || strings.Trim(u.Opaque, "/") != "" {
@@ -221,11 +223,13 @@ func ponerNombreDeCuenta(s *sesion.Suite, resources cifrado.Cuenta, p *erp.Panta
 
 // cobrosTPV guarda el cobro del punto de venta enviado y sin confirmar en el almacén sin
 // conexión de la suite, a nombre de esta cuenta: cerrar la app con un cobro incierto ya
-// no lo pierde (ERP-09). Sin almacén, vive lo que la pantalla, como antes.
+// no lo pierde (ERP-09). Sin almacén, vive lo que la pantalla, como antes. Las ventas
+// aparcadas van al mismo almacén, en su propio espacio.
 func cobrosTPV(s *sesion.Suite, p *erp.Pantalla, subject, organization string) {
 	if almacen, err := sesion.Almacen(); err == nil {
 		cuenta := sesion.IdentidadDeCuenta(s.URL("id"), subject, organization)
 		p.CobrosTPV = erp.AlmacenCobroTPVDe(almacen, func() string { return cuenta })
+		p.AparcadasTPV = erp.NuevasAparcadasTPV(almacen, func() string { return cuenta })
 	} else {
 		slog.Warn("erp: sin almacén para el cobro pendiente del punto de venta", "error", err)
 	}

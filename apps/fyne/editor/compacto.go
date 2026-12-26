@@ -116,6 +116,9 @@ func focoEnBanda(o fyne.CanvasObject, foco fyne.Focusable) bool {
 	if f, ok := o.(fyne.Focusable); ok && f == foco {
 		return true
 	}
+	if e, ok := o.(*ui.Entrada); ok && e.Enfocado() {
+		return true // el foco del lienzo lo tiene su editor de dentro
+	}
 	var hijos []fyne.CanvasObject
 	switch x := o.(type) {
 	case *fyne.Container:
@@ -218,6 +221,7 @@ func (c *Cinta) abrirPestanas() {
 func (r *cintaRenderer) colocarCompacta(t fyne.Size) {
 	c := r.c
 	c.tira.Hide()
+	c.avisoTira.Hide()
 	c.selector.Show()
 	c.sepMas.Hide()
 	c.mas.Hide()

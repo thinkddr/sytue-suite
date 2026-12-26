@@ -11,6 +11,8 @@ import {
   loadPimActivations,
   loadPimEligibilities,
   loadUsers,
+  paraElegir,
+  personasParaElegir,
 } from '../lib/admin.js';
 
 export const prerender = false;
@@ -31,8 +33,12 @@ const [myPim, eligibilities, activations, usersPage, roles] = await Promise.all(
   loadUsers(guard.session, undefined, { limit: 200 }),
   loadCustomRoles(guard.session),
 ]);
-const users = usersPage.data.items.map((u) => ({ id: u.id, email: u.email, name: u.fullName }));
-const roleRefs = roles.data.map((r) => ({ id: r.id, name: r.name }));
+const users = personasParaElegir(usersPage).map((u) => ({
+  id: u.id,
+  email: u.email,
+  name: u.fullName,
+}));
+const roleRefs = paraElegir(roles).map((r) => ({ id: r.id, name: r.name }));
 const live = myPim.live && eligibilities.live && activations.live;
 
 // El idioma lo negoció el middleware; la isla lo recibe por props (nunca lo detecta).

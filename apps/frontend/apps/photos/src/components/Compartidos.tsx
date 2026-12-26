@@ -126,7 +126,7 @@ function CompartidoConmigo({
             {abierto ? (
               <>
                 <span class="text-text-muted text-sm">
-                  {t('albums.count', { count: abierto.items.length })}
+                  {t('gallery.photoCount', { count: abierto.items.length })}
                 </span>
                 <span class="text-text-muted text-sm">{quien(abierto.album)}</span>
                 <Badge>{tc(editable ? 'sharePeople.write' : 'sharedWithMe.readOnly')}</Badge>
@@ -167,6 +167,17 @@ function CompartidoConmigo({
         ) : album ? (
           abierto === null ? (
             <EsqueletoFilas />
+          ) : abierto.items.length === 0 ? (
+            <EmptyState
+              class="flex-1"
+              title={t('album.empty')}
+              spot="emptyPhotos"
+              action={
+                <Button href={`${RUTA}shared`} variant="secondary">
+                  {tc('sharedWithMe.title')}
+                </Button>
+              }
+            />
           ) : (
             // Las mismas filas justificadas que la galería, y la misma tesela por
             // dentro: el recorte va en el botón para que su aro de foco se vea.
@@ -207,7 +218,7 @@ function CompartidoConmigo({
                   href={`${RUTA}shared?album=${encodeURIComponent(al.id)}`}
                   class="sytue-focus-ring block rounded-sm"
                 >
-                  <div class="bg-bg-subtle aspect-square overflow-hidden rounded-sm">
+                  <div class="bg-bg-subtle flex aspect-square items-center justify-center overflow-hidden rounded-sm">
                     {al.coverAssetId ? (
                       <img
                         src={urlDeVarianteCompartida(al.id, al.coverAssetId, 'miniatura')}
@@ -216,11 +227,13 @@ function CompartidoConmigo({
                         decoding="async"
                         class="h-full w-full object-cover"
                       />
-                    ) : null}
+                    ) : (
+                      <Icon name="album" size={32} class="text-text-subtle" />
+                    )}
                   </div>
                   <div class="mt-1 truncate text-sm font-medium">{al.title}</div>
                   <div class="text-text-muted truncate text-xs">
-                    {t('albums.count', { count: al.count })} · {quien(al)}
+                    {t('gallery.photoCount', { count: al.count })} · {quien(al)}
                   </div>
                 </a>
               </li>

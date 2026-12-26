@@ -28,6 +28,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/externo"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // # Escalar el escenario, que es LO específico de una presentación
@@ -82,7 +83,9 @@ var temas = map[string]Visuales{
 }
 
 // Visuales resuelve fondo y tinta de la diapositiva `i`: el fondo propio manda sobre
-// el del tema, la tinta viene del tema. Es `slideVisuals`.
+// el del tema, la tinta viene del tema. Sobre un fondo propio en el que la tinta del tema
+// no se lee, se invierte (model.TintaSobreFondoPropio); con imagen de fondo no, porque
+// tapa el color. Es `slideVisuals`.
 func (m *Modelo) Visuales(i int) Visuales {
 	v := Visuales{Fondo: papel, Tinta: tinta}
 	if t, ok := temas[m.Tema]; ok {
@@ -91,8 +94,14 @@ func (m *Modelo) Visuales(i int) Visuales {
 		v = t
 	}
 	if i >= 0 && i < len(m.Diapos) {
-		if f := m.Diapos[i].Fondo; f != "" && f != "transparent" {
+		d := m.Diapos[i]
+		if f := d.Fondo; f != "" && f != "transparent" {
 			if c, ok := editor.Hex(f); ok {
+				if FondoImagen(d) == "" {
+					if t, ok := editor.Hex(model.TintaSobreFondoPropio(hexDe(c), hexDe(v.Fondo), hexDe(v.Tinta))); ok {
+						v.Tinta = t
+					}
+				}
 				v.Fondo = c
 			}
 		}
@@ -192,6 +201,9 @@ type Lienzo struct {
 	// patrón (salvo SinPatron) y encima las formas y marcadores de ese diseño.
 	Patron bool
 	Diseno string
+	// Resaltes, si no es nil, da el HTML marcado de las cajas de una diapositiva en las que el
+	// panel «Buscar» ha encontrado algo. Solo lo lleva el escenario del editor.
+	Resaltes func(i int) map[string]string
 	// Conector es el conector elegido en el escenario, que lleva el halo del acento.
 	Conector string
 	// Saliendo son las cajas que hacen su salida ANIMADA en este paso: aún se pintan,
@@ -400,10 +412,15 @@ func (r *lienzoRenderer) rehacer(t fyne.Size) {
 	r.fondo.Move(o)
 
 	r.objetos = []fyne.CanvasObject{r.fondo}
+	r.imagenDeFondo(o, esc)
 	r.porCaja, r.centros, r.esquinas = map[string][]primitiva{}, map[string]fyne.Position{}, map[string]fyne.Position{}
 	// Las líneas de las formas del diseño van con el patrón: encima de sus cajas y debajo de
 	// las de la diapositiva, como la `ConnectorLayer` de `layoutConnectorsFor`.
 	visibles := r.l.cajasVisibles()
+	var resaltes map[string]string
+	if r.l.Resaltes != nil && !r.l.Patron {
+		resaltes = r.l.Resaltes(r.l.Indice)
+	}
 	patron := 0
 	if !r.l.Patron && r.l.Indice >= 0 && r.l.Indice < len(r.l.M.Diapos) {
 		patron = len(r.l.M.cajasPatron(r.l.Indice))
@@ -415,12 +432,12 @@ func (r *lienzoRenderer) rehacer(t fyne.Size) {
 		if c.ID == r.l.Oculta && r.l.Oculta != "" {
 			continue
 		}
+		if h, ok := resaltes[c.ID]; ok {
+			c.HTML = h
+		}
 		pos := o.AddXY(float32(c.X)/100*AnchoEscenario*k, float32(c.Y)/100*sh*k)
 		tam := fyne.NewSize(float32(c.W)/100*AnchoEscenario*k, float32(c.H)/100*sh*k)
-		objs := r.l.pintarCaja(c, pos, tam, k, v)
-		if g := GiroDe(c); g != 0 {
-			objs = girada(objs, pos, tam, g)
-		}
+		objs := conAspecto(r.l.pintarCaja(c, pos, tam, k, v), pos, tam, aspectoDe(c, k))
 		if r.l.ConPasos {
 			r.porCaja[c.ID] = primitivas(objs)
 			r.centros[c.ID] = pos.AddXY(tam.Width/2, tam.Height/2)
@@ -431,14 +448,36 @@ func (r *lienzoRenderer) rehacer(t fyne.Size) {
 	if patron > 0 && patron >= len(visibles) {
 		r.lineasDelDiseno(o, sh, esc, v) // una diapositiva sin cajas propias
 	}
-	// Los conectores van ENCIMA de las cajas y se calculan con las de la diapositiva
-	// (no las del patrón), también en la presentación, como `ConnectorLayer`.
-	if i := r.l.Indice; !r.l.Patron && i >= 0 && i < len(r.l.M.Diapos) {
-		d := r.l.M.Diapos[i]
-		if svg := svgConectores(d.Conectores, d.Cajas, float64(sh), hexDe(v.Tinta), r.l.Conector,
-			hexDe(tema.Color("primary", r.l.Variante))); svg != nil {
-			r.objetos = append(r.objetos, colocado(iconos.DeSVG(svg, esc), o))
-		}
+	r.conectores(o, sh, esc, v)
+}
+
+// imagenDeFondo cubre la diapositiva por encima de su color y por debajo de todo lo demás.
+func (r *lienzoRenderer) imagenDeFondo(o fyne.Position, esc fyne.Size) {
+	if r.l.Indice < 0 || r.l.Indice >= len(r.l.M.Diapos) {
+		return
+	}
+	img, ok := imagenDe(FondoImagen(r.l.M.Diapos[r.l.Indice]))
+	if !ok {
+		return
+	}
+	f := canvas.NewImageFromImage(img)
+	f.FillMode, f.CornerRadius = canvas.ImageFillCover, r.l.Radio
+	f.Resize(esc)
+	f.Move(o)
+	r.objetos = append(r.objetos, f)
+}
+
+// conectores van ENCIMA de las cajas y se calculan con las de la diapositiva (no las del
+// patrón), también en la presentación, como `ConnectorLayer`.
+func (r *lienzoRenderer) conectores(o fyne.Position, sh float32, esc fyne.Size, v Visuales) {
+	i := r.l.Indice
+	if r.l.Patron || i < 0 || i >= len(r.l.M.Diapos) {
+		return
+	}
+	d := r.l.M.Diapos[i]
+	if svg := svgConectores(d.Conectores, d.Cajas, float64(sh), hexDe(v.Tinta), r.l.Conector,
+		hexDe(tema.Color("primary", r.l.Variante))); svg != nil {
+		r.objetos = append(r.objetos, colocado(iconos.DeSVG(svg, esc), o))
 	}
 }
 
@@ -501,7 +540,7 @@ func (l *Lienzo) pintarCaja(c Caja, pos fyne.Position, tam fyne.Size, k float32,
 		if c.Grafico == nil {
 			return nil
 		}
-		return l.pintarGrafico(c.Grafico, vw, vh, pos, tam, k)
+		return l.pintarGrafico(c.Grafico, vw, vh, pos, tam, k, v)
 	case "smartart":
 		if c.Diagrama == nil {
 			return nil
@@ -511,6 +550,15 @@ func (l *Lienzo) pintarCaja(c Caja, pos fyne.Position, tam fyne.Size, k float32,
 		return l.pintarMedio(c, vw, vh, pos, tam, k, v)
 	case "image":
 		if img, ok := imagenDe(c.Src); ok {
+			if r := RecorteDe(c); r != nil {
+				b := img.Bounds()
+				ventana, _ := Encuadre(float64(b.Dx()), float64(b.Dy()), vw, vh, r)
+				i := canvas.NewImageFromImage(imagenRecortada(c.Src, img, *r))
+				i.FillMode = canvas.ImageFillStretch
+				i.Resize(fyne.NewSize(float32(ventana.W)*k, float32(ventana.H)*k))
+				i.Move(pos.AddXY(float32(ventana.X)*k, float32(ventana.Y)*k))
+				return []fyne.CanvasObject{i}
+			}
 			i := canvas.NewImageFromImage(img)
 			i.FillMode = canvas.ImageFillContain // `object-contain`
 			i.Resize(tam)
@@ -532,7 +580,7 @@ func colocado(d *iconos.Dibujo, pos fyne.Position) fyne.CanvasObject {
 // diapositiva y recortado a la caja, que es el `overflow-hidden` de la web: una línea que
 // no cabe entera se corta a mitad, no desaparece.
 func (l *Lienzo) pintarTexto(c Caja, pos fyne.Position, tam fyne.Size, k float32, v Visuales) []fyne.CanvasObject {
-	objs := docus.PintarCaja(c.HTML, cajaFolio(tam, k, hojaCaja(v.Tinta, v.Familia, l.AlinearDefecto)), fyne.NewPos(0, 0))
+	objs := docus.PintarCaja(c.HTML, cajaFolio(c, tam, k, hojaCaja(v.Tinta, v.Familia, l.AlinearDefecto)), fyne.NewPos(0, 0))
 	if len(objs) == 0 {
 		return nil
 	}
@@ -550,15 +598,15 @@ func recortada(objs []fyne.CanvasObject, pos fyne.Position, tam fyne.Size) fyne.
 
 // pintarGrafico es `SlideChartView`: las marcas en SVG y los rótulos encima; sin datos,
 // `slides.chart.noData` centrado en el gris del gráfico.
-func (l *Lienzo) pintarGrafico(g *Grafico, vw, vh float64, pos fyne.Position, tam fyne.Size, k float32) []fyne.CanvasObject {
-	gc := componerGrafico(g, vw, vh)
-	gris, _ := editor.Hex(apagadoGrafico)
-	if gc.vacio {
-		return l.textoCentrado(l.rotulo("slides.chart.noData"), float32(gc.letra+1), 1.5, gris, ui.Normal,
+func (l *Lienzo) pintarGrafico(g *Grafico, vw, vh float64, pos fyne.Position, tam fyne.Size, k float32, v Visuales) []fyne.CanvasObject {
+	escena := escenaDeGrafico(g, vw, vh)
+	if escena.vacia {
+		gris, _ := editor.Hex(apagadoGrafico)
+		return l.textoCentrado(l.rotulo("slides.chart.noData"), float32(escena.letra+1), 1.5, gris, ui.Normal,
 			pos, tam, k, 2*tema.Espacio(2))
 	}
-	fuera := []fyne.CanvasObject{colocado(iconos.DeSVG(gc.svg, tam), pos)}
-	for _, r := range gc.rotulos {
+	fuera := []fyne.CanvasObject{colocado(iconos.DeSVG(escena.svg(vw, vh), tam), pos)}
+	for _, r := range escena.rotulos(hexDe(v.Tinta)) {
 		c, _ := editor.Hex(r.Color)
 		fuera = append(fuera, editor.RotuloEnBase(r, pos, k, c, ui.Normal))
 	}
@@ -744,4 +792,37 @@ func imagenDe(src string) (image.Image, bool) {
 	imagenesDiapos.m[src] = img
 	imagenesDiapos.mu.Unlock()
 	return img, true
+}
+
+// claveRecorte es una imagen con lo que se le quita por cada lado.
+type claveRecorte struct {
+	src string
+	r   RecorteImagen
+}
+
+var recortesDiapos = struct {
+	mu sync.Mutex
+	m  map[claveRecorte]image.Image
+}{m: map[claveRecorte]image.Image{}}
+
+// imagenRecortada es el trozo de la imagen que se ve, en un mapa suyo: el pintor de Fyne no
+// mira el salto de fila de un `SubImage`. Se guarda, que un arrastre repinta en cada paso.
+func imagenRecortada(src string, img image.Image, r RecorteImagen) image.Image {
+	clave := claveRecorte{src, r}
+	recortesDiapos.mu.Lock()
+	defer recortesDiapos.mu.Unlock()
+	if hecha, ok := recortesDiapos.m[clave]; ok {
+		return hecha
+	}
+	b := img.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	x0, y0 := int(redondoJS(r.L*w)), int(redondoJS(r.T*h))
+	x1, y1 := max(x0+1, int(redondoJS((1-r.R)*w))), max(y0+1, int(redondoJS((1-r.B)*h)))
+	trozo := image.NewRGBA(image.Rect(0, 0, x1-x0, y1-y0))
+	draw.Draw(trozo, trozo.Bounds(), img, b.Min.Add(image.Pt(x0, y0)), draw.Src)
+	if len(recortesDiapos.m) > 64 {
+		recortesDiapos.m = map[claveRecorte]image.Image{}
+	}
+	recortesDiapos.m[clave] = trozo
+	return trozo
 }

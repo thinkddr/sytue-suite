@@ -1,0 +1,3193 @@
+From 7f44096b6b761668a5c4b36f65f7d1d9f29064dd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 22:48:13 +0000
+Subject: [PATCH 1/6] fix(gl,mobile): a transient shader build failure no
+ longer panics
+
+Release builds never read GL errors, so a stale one failed the link
+check of the shaders and Init panicked. Init now clears pending errors
+first, does not count failures while backgrounded (no context), and
+retries on the next frame; only repeated failures still panic.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FN1j3AJacihEF9JvCL
+---
+ internal/painter/gl/gl_gomobile.go           |  39 +++++-
+ internal/painter/gl/gl_gomobile_init_test.go | 130 +++++++++++++++++++
+ 2 files changed, 165 insertions(+), 4 deletions(-)
+ create mode 100644 internal/painter/gl/gl_gomobile_init_test.go
+
+diff --git a/internal/painter/gl/gl_gomobile.go b/internal/painter/gl/gl_gomobile.go
+index 2042e72..e9ba3e6 100644
+--- a/internal/painter/gl/gl_gomobile.go
++++ b/internal/painter/gl/gl_gomobile.go
+@@ -2,7 +2,11 @@
+ 
+ package gl
+ 
+-import "fyne.io/fyne/v2/internal/driver/mobile/gl"
++import (
++	"log"
++
++	"fyne.io/fyne/v2/internal/driver/mobile/gl"
++)
+ 
+ const (
+ 	arrayBuffer           = gl.ArrayBuffer
+@@ -53,8 +57,15 @@ type (
+ 	Uniform gl.Uniform
+ )
+ 
++// maxInitFailures is how many times in a row the shaders may fail to build before Init
++// gives up. A failure is nearly always transient on mobile (iOS moving to the background
++// or tearing the context down mid-Init): the next foreground paint retries. Only one
++// that keeps happening is a real fault, and only that one stops the app.
++const maxInitFailures = 3
++
+ var (
+ 	compiled          []programState // avoid multiple compilations with the re-used mobile GUI context
++	initFailures      int
+ 	noBuffer          = Buffer{}
+ 	noProgram         = Program{}
+ 	noShader          = Shader{}
+@@ -69,6 +80,16 @@ func resetCompiledPrograms() {
+ 	compiled = nil
+ }
+ 
++// clearGLErrors reads the error flags GL keeps until they are read. The loop is bounded:
++// a lost context can report an error forever.
++func clearGLErrors(ctx context) {
++	for range 8 {
++		if ctx.GetError() == 0 {
++			return
++		}
++	}
++}
++
+ func (p *painter) tryCompileMobilePrograms() ([]programState, error) {
+ 	specs := []struct {
+ 		name    string
+@@ -119,6 +140,9 @@ func (p *painter) Init() {
+ 	}
+ 	p.blurSnapTexValid = false   // reset on context recreation; old texture IDs are no longer valid
+ 	p.blurKernelTexValid = false // kernel texture must also be re-created
++	// Release builds never read GL errors (logError), so one left over from earlier
++	// calls on this context would make the link check below fail a good program.
++	clearGLErrors(p.ctx)
+ 	p.glctx().Disable(gl.DepthTest)
+ 	p.glctx().Enable(gl.Blend)
+ 	if compiled == nil {
+@@ -126,14 +150,21 @@ func (p *painter) Init() {
+ 		if err != nil {
+ 			// If iOS entered background mid-Init, GL calls return 0; abort cleanly
+ 			// so the next foreground paint retries Init instead of panicking.
+-			if p.ctx.GetInteger(maxTextureSizeParam) == 0 {
+-				p.ctx = nil
++			backgrounded := p.ctx.GetInteger(maxTextureSizeParam) == 0
++			p.ctx = nil
++			if backgrounded {
+ 				return
+ 			}
+-			panic(err)
++			initFailures++
++			if initFailures >= maxInitFailures {
++				panic(err)
++			}
++			log.Println("Fyne: the GL shaders failed to build, retrying on the next frame:", err)
++			return
+ 		}
+ 		compiled = progs
+ 	}
++	initFailures = 0
+ 
+ 	p.program = compiled[0]
+ 	p.blurProgram = compiled[1]
+diff --git a/internal/painter/gl/gl_gomobile_init_test.go b/internal/painter/gl/gl_gomobile_init_test.go
+new file mode 100644
+index 0000000..10da6d1
+--- /dev/null
++++ b/internal/painter/gl/gl_gomobile_init_test.go
+@@ -0,0 +1,130 @@
++//go:build (android || ios || mobile) && (!wasm || !test_web_driver)
++
++package gl
++
++import (
++	"testing"
++
++	"fyne.io/fyne/v2/internal/driver/mobile/gl"
++	"fyne.io/fyne/v2/test"
++)
++
++// fakeMobileGL answers the calls the mobile painter's Init makes. Any other call panics
++// through the nil embedded Context, which is how a test learns Init started drawing.
++type fakeMobileGL struct {
++	gl.Context
++
++	maxTexture    int
++	staleErrors   int  // errors left over from earlier calls, until read
++	failingLinks  int  // link checks to fail before they pass
++	dropOnFailure bool // the worker drops GL calls from a failed link on (iOS backgrounded)
++}
++
++func (f *fakeMobileGL) GetInteger(gl.Enum) int { return f.maxTexture }
++func (f *fakeMobileGL) GetError() gl.Enum {
++	if f.staleErrors > 0 {
++		f.staleErrors--
++		return 0x0502 // GL_INVALID_OPERATION
++	}
++	return 0
++}
++func (f *fakeMobileGL) Disable(gl.Enum)                     {}
++func (f *fakeMobileGL) Enable(gl.Enum)                      {}
++func (f *fakeMobileGL) CreateShader(gl.Enum) gl.Shader      { return gl.Shader{Value: 1} }
++func (f *fakeMobileGL) ShaderSource(gl.Shader, string)      {}
++func (f *fakeMobileGL) CompileShader(gl.Shader)             {}
++func (f *fakeMobileGL) GetShaderInfoLog(gl.Shader) string   { return "" }
++func (f *fakeMobileGL) GetShaderi(gl.Shader, gl.Enum) int   { return gl.True }
++func (f *fakeMobileGL) CreateProgram() gl.Program           { return gl.Program{Init: true, Value: 1} }
++func (f *fakeMobileGL) AttachShader(gl.Program, gl.Shader)  {}
++func (f *fakeMobileGL) LinkProgram(gl.Program)              {}
++func (f *fakeMobileGL) GetProgramInfoLog(gl.Program) string { return "" }
++func (f *fakeMobileGL) UseProgram(gl.Program)               {}
++func (f *fakeMobileGL) CreateBuffer() gl.Buffer             { return gl.Buffer{Value: 1} }
++func (f *fakeMobileGL) BindBuffer(gl.Enum, gl.Buffer)       {}
++func (f *fakeMobileGL) BufferData(gl.Enum, []byte, gl.Enum) {}
++func (f *fakeMobileGL) GetProgrami(gl.Program, gl.Enum) int {
++	if f.failingLinks > 0 {
++		f.failingLinks--
++		if f.dropOnFailure {
++			f.maxTexture = 0
++		}
++		return gl.False
++	}
++	return gl.True
++}
++
++type fakeContextProvider struct{ ctx gl.Context }
++
++func (f *fakeContextProvider) RunWithContext(fn func()) { fn() }
++func (f *fakeContextProvider) RescaleContext()          {}
++func (f *fakeContextProvider) Context() any             { return f.ctx }
++
++func newInitPainter(t *testing.T, ctx *fakeMobileGL) *painter {
++	t.Helper()
++	resetCompiledPrograms()
++	initFailures = 0
++	t.Cleanup(func() {
++		resetCompiledPrograms()
++		initFailures = 0
++	})
++	return NewPainter(test.NewCanvas(), &fakeContextProvider{ctx: ctx}).(*painter)
++}
++
++func TestMobileInit_StaleGLErrorsDoNotFailTheShaders(t *testing.T) {
++	ctx := &fakeMobileGL{maxTexture: 4096, staleErrors: 3}
++	p := newInitPainter(t, ctx)
++	p.Init()
++	if !p.IsInitialized() {
++		t.Fatal("an error left over from earlier GL calls failed the painter's Init")
++	}
++}
++
++func TestMobileInit_TransientShaderFailureRetriesInsteadOfPanicking(t *testing.T) {
++	ctx := &fakeMobileGL{maxTexture: 4096, failingLinks: 1}
++	p := newInitPainter(t, ctx)
++	p.Init()
++	if p.IsInitialized() {
++		t.Fatal("Init reported success with a program that failed to link")
++	}
++	p.Init()
++	if !p.IsInitialized() {
++		t.Fatal("the next Init did not build the shaders again")
++	}
++}
++
++func TestMobileInit_BackgroundedFailureIsNotCounted(t *testing.T) {
++	// iOS suspends the app in the middle of Init: the worker drops GL calls, so the
++	// link fails and GetInteger answers 0 from then on.
++	ctx := &fakeMobileGL{failingLinks: 100, dropOnFailure: true}
++	p := newInitPainter(t, ctx)
++	defer func() {
++		if r := recover(); r != nil {
++			t.Fatalf("a backgrounded Init panicked: %v", r)
++		}
++	}()
++	for range maxInitFailures + 2 {
++		ctx.maxTexture = 4096 // back in the foreground
++		p.Init()
++		if p.IsInitialized() {
++			t.Fatal("Init reported success with a program that failed to link")
++		}
++	}
++	if initFailures != 0 {
++		t.Fatalf("counted %d failures while backgrounded, want none", initFailures)
++	}
++}
++
++func TestMobileInit_PersistentShaderFailureStillPanics(t *testing.T) {
++	ctx := &fakeMobileGL{maxTexture: 4096, failingLinks: 1000}
++	p := newInitPainter(t, ctx)
++	for range maxInitFailures - 1 {
++		p.Init()
++	}
++	defer func() {
++		if recover() == nil {
++			t.Fatal("a shader that never builds did not stop the app")
++		}
++	}()
++	p.Init()
++}
+-- 
+2.43.0
+
+
+From 3a4319d314ff31d9275da2839a90ef5477b8e432 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 22:48:13 +0000
+Subject: [PATCH 2/6] fix(ios): NULL UTF8String and panicking handlers no
+ longer crash
+
+UTF8String returns NULL for strings it cannot encode and strdup(NULL)
+crashes, in the clipboard and the folder listing. A panic in the
+background refresh or remote notification handler now fails that task
+instead of killing the app.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FN1j3AJacihEF9JvCL
+---
+ internal/driver/mobile/app/background.go      | 23 ++++++++++++++++++-
+ internal/driver/mobile/app/background_test.go | 21 +++++++++++++++++
+ internal/driver/mobile/app/remote.go          |  5 +++-
+ internal/driver/mobile/app/remote_test.go     |  9 ++++++++
+ internal/driver/mobile/clipboard_ios.m        |  7 ++++--
+ internal/driver/mobile/folder_ios.m           |  3 ++-
+ 6 files changed, 63 insertions(+), 5 deletions(-)
+
+diff --git a/internal/driver/mobile/app/background.go b/internal/driver/mobile/app/background.go
+index 33c4498..5ee265f 100644
+--- a/internal/driver/mobile/app/background.go
++++ b/internal/driver/mobile/app/background.go
+@@ -5,6 +5,8 @@ package app
+ 
+ import (
+ 	"context"
++	"log"
++	"runtime/debug"
+ 	"sync"
+ 	"time"
+ )
+@@ -169,7 +171,11 @@ func (b *backgroundState) startRefresh(task uintptr) {
+ 	run.cancel = cancel
+ 	b.mu.Unlock()
+ 	go func() {
+-		ok, retry := f(ctx)
++		var ok bool
++		var retry time.Duration
++		if !runRecovered("background refresh", func() { ok, retry = f(ctx) }) {
++			ok, retry = false, 0
++		}
+ 		close(run.returned)
+ 		next := every
+ 		if retry > 0 {
+@@ -211,6 +217,21 @@ func (b *backgroundState) expireRefresh(task uintptr) {
+ 	}()
+ }
+ 
++// runRecovered runs a handler of the app on a goroutine of its own and reports whether it
++// returned. A panic there would end the whole process, in the background where nobody
++// sees it and with the system's task left unfinished: it is logged and counted as a
++// failure instead.
++func runRecovered(name string, f func()) (returned bool) {
++	defer func() {
++		if r := recover(); r != nil {
++			log.Printf("Fyne: the %s handler panicked: %v\n%s", name, r, debug.Stack())
++			returned = false
++		}
++	}()
++	f()
++	return true
++}
++
+ func (b *backgroundState) finishRefresh(task uintptr, ok bool, next time.Duration) {
+ 	b.mu.Lock()
+ 	run := b.running[task]
+diff --git a/internal/driver/mobile/app/background_test.go b/internal/driver/mobile/app/background_test.go
+index 14ee338..ee58c98 100644
+--- a/internal/driver/mobile/app/background_test.go
++++ b/internal/driver/mobile/app/background_test.go
+@@ -111,6 +111,27 @@ func TestRefreshCompletesWithTheHandlerResult(t *testing.T) {
+ 	}
+ }
+ 
++func TestRefreshHandlerPanicFailsInsteadOfCrashing(t *testing.T) {
++	b := &backgroundState{waitsForScene: true}
++	b.onBackgroundRefresh(30*time.Minute, func(context.Context) (bool, time.Duration) { panic("handler bug") })
++	got := make(chan completion, 2)
++	b.receiveRefresh(1, func(ok bool, next time.Duration) { got <- completion{ok, next} })
++	b.startRefresh(1)
++	select {
++	case c := <-got:
++		if c.ok || c.next != 30*time.Minute {
++			t.Fatalf("got %+v, want a failure with the regular interval", c)
++		}
++	case <-time.After(2 * time.Second):
++		t.Fatal("a panicking handler never completed the task")
++	}
++	select {
++	case c := <-got:
++		t.Fatalf("completed twice: %+v", c)
++	case <-time.After(50 * time.Millisecond):
++	}
++}
++
+ func TestExpiredRefreshCancelsAndCompletesOnce(t *testing.T) {
+ 	b := &backgroundState{waitsForScene: true}
+ 	started, released := make(chan struct{}), make(chan struct{})
+diff --git a/internal/driver/mobile/app/remote.go b/internal/driver/mobile/app/remote.go
+index f93b8d7..8134dfc 100644
+--- a/internal/driver/mobile/app/remote.go
++++ b/internal/driver/mobile/app/remote.go
+@@ -118,7 +118,10 @@ func (r *remoteState) receiveNotification(complete func(RemoteResult)) {
+ 	returned := make(chan struct{})
+ 	go func() {
+ 		defer cancel()
+-		newData, ok := f(ctx)
++		var newData, ok bool
++		if !runRecovered("remote notification", func() { newData, ok = f(ctx) }) {
++			newData, ok = false, false
++		}
+ 		close(returned)
+ 		switch {
+ 		case !ok || ctx.Err() != nil:
+diff --git a/internal/driver/mobile/app/remote_test.go b/internal/driver/mobile/app/remote_test.go
+index 50e9e5d..3e6e128 100644
+--- a/internal/driver/mobile/app/remote_test.go
++++ b/internal/driver/mobile/app/remote_test.go
+@@ -61,6 +61,15 @@ func TestRemoteNotificationReportsWhatTheHandlerReturned(t *testing.T) {
+ 	}
+ }
+ 
++func TestRemoteNotificationHandlerPanicFailsOnce(t *testing.T) {
++	r := &remoteState{handler: func(context.Context) (bool, bool) { panic("handler bug") }}
++	c := newCompletions()
++	r.receiveNotification(c.complete)
++	if got := c.wait(t); len(got) != 1 || got[0] != RemoteFailed {
++		t.Fatalf("a panicking handler completed %v, want once RemoteFailed", got)
++	}
++}
++
+ func TestRemoteNotificationWithoutHandlerFailsAtOnce(t *testing.T) {
+ 	c := newCompletions()
+ 	(&remoteState{}).receiveNotification(c.complete)
+diff --git a/internal/driver/mobile/clipboard_ios.m b/internal/driver/mobile/clipboard_ios.m
+index 31dd051..7a3061f 100644
+--- a/internal/driver/mobile/clipboard_ios.m
++++ b/internal/driver/mobile/clipboard_ios.m
+@@ -14,9 +14,12 @@ void setClipboardContent(char *content) {
+ char *getClipboardContent() {
+     @autoreleasepool {
+         NSString *str = [[UIPasteboard generalPasteboard] string];
+-        if (str == nil) {
++        // UTF8String is NULL for text that is not valid UTF-16 (a lone surrogate, as
++        // left by an emoji cut in half), and strdup(NULL) would crash the app.
++        const char *utf8 = str != nil ? [str UTF8String] : NULL;
++        if (utf8 == NULL) {
+             return NULL;
+         }
+-        return strdup([str UTF8String]);
++        return strdup(utf8);
+     }
+ }
+diff --git a/internal/driver/mobile/folder_ios.m b/internal/driver/mobile/folder_ios.m
+index 034a64b..87ed4d3 100644
+--- a/internal/driver/mobile/folder_ios.m
++++ b/internal/driver/mobile/folder_ios.m
+@@ -46,6 +46,7 @@ char* iosList(const char* url) {
+             return NULL;
+         }
+         NSString *joined = [children componentsJoinedByString:@"|"];
+-        return joined != nil ? strdup([joined UTF8String]) : NULL;
++        const char *utf8 = joined != nil ? [joined UTF8String] : NULL;
++        return utf8 != NULL ? strdup(utf8) : NULL;
+     }
+ }
+-- 
+2.43.0
+
+
+From e016643d1f3ab07b7ef1f8f77575e3e10cdfa1f7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 22:48:13 +0000
+Subject: [PATCH 3/6] fix(android): JNI exceptions, pickers and EGL errors no
+ longer crash
+
+- Clear every Java exception the content provider calls can throw
+  before the next JNI call (ART aborts otherwise), check NULL results,
+  and stop freeing a string literal in contentURIGetFileName.
+- A failed stream read is an error, not a silent EOF.
+- The file picker result runs off the UI thread (ANR) and user
+  callbacks are delivered on the Fyne main goroutine; null intents
+  are handled and a picker that cannot open reports a cancel.
+- Bound the redraw wait on the UI thread (ANR).
+- checkException releases the JVM string instead of freeing it, and
+  SetCurrentContext keeps the reference in use for the same activity.
+- EGL surface errors skip the frame instead of ending the app;
+  keyboard, picker and back errors are logged, not fatal.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FN1j3AJacihEF9JvCL
+---
+ internal/driver/mobile/android.c              | 296 +++++++++++++++---
+ .../driver/mobile/app/GoNativeActivity.java   |  22 +-
+ internal/driver/mobile/app/android.c          | 120 +++++--
+ internal/driver/mobile/app/android.go         |  82 +++--
+ internal/driver/mobile/app/android_redraw.go  |  25 ++
+ .../driver/mobile/app/android_redraw_test.go  |  34 ++
+ internal/driver/mobile/file.go                |  16 +
+ internal/driver/mobile/file_android.go        |  10 +
+ internal/driver/mobile/file_picker_test.go    |  38 +++
+ .../driver/mobile/mobileinit/ctx_android.go   |  75 ++++-
+ 10 files changed, 602 insertions(+), 116 deletions(-)
+ create mode 100644 internal/driver/mobile/app/android_redraw.go
+ create mode 100644 internal/driver/mobile/app/android_redraw_test.go
+ create mode 100644 internal/driver/mobile/file_picker_test.go
+
+diff --git a/internal/driver/mobile/android.c b/internal/driver/mobile/android.c
+index 9a03e2a..e174e7f 100644
+--- a/internal/driver/mobile/android.c
++++ b/internal/driver/mobile/android.c
+@@ -10,6 +10,19 @@
+ 
+ #define LOG_FATAL(...) __android_log_print(ANDROID_LOG_FATAL, "Fyne", __VA_ARGS__)
+ 
++// clear_exception clears a pending Java exception and reports whether there was one.
++// Any JNI call other than a release or a delete made with an exception pending aborts
++// the process, so every Java call that can throw (a content provider can throw
++// SecurityException, FileNotFoundException, IllegalArgumentException...) is followed
++// by this before the next JNI call.
++static bool clear_exception(JNIEnv *env) {
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionClear(env);
++		return true;
++	}
++	return false;
++}
++
+ static jclass find_class(JNIEnv *env, const char *class_name) {
+ 	jclass clazz = (*env)->FindClass(env, class_name);
+ 	if (clazz == NULL) {
+@@ -21,6 +34,9 @@ static jclass find_class(JNIEnv *env, const char *class_name) {
+ }
+ 
+ static jmethodID find_method(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
++	if (clazz == NULL) {
++		return 0;
++	}
+ 	jmethodID m = (*env)->GetMethodID(env, clazz, name, sig);
+ 	if (m == 0) {
+ 		(*env)->ExceptionClear(env);
+@@ -31,6 +47,9 @@ static jmethodID find_method(JNIEnv *env, jclass clazz, const char *name, const
+ }
+ 
+ static jmethodID find_static_method(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
++	if (clazz == NULL) {
++		return 0;
++	}
+ 	jmethodID m = (*env)->GetStaticMethodID(env, clazz, name, sig);
+ 	if (m == 0) {
+ 		(*env)->ExceptionClear(env);
+@@ -40,24 +59,45 @@ static jmethodID find_static_method(JNIEnv *env, jclass clazz, const char *name,
+ 	return m;
+ }
+ 
++// getString is a malloc'd copy of str for the caller to free, or NULL when str is NULL.
+ const char* getString(uintptr_t jni_env, uintptr_t ctx, jstring str) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
++	if (str == NULL) {
++		return NULL;
++	}
+ 
+ 	const char *chars = (*env)->GetStringUTFChars(env, str, NULL);
++	if (chars == NULL) { // out of memory, with an OutOfMemoryError pending
++		clear_exception(env);
++		return NULL;
++	}
+ 
+ 	const char *copy = strdup(chars);
+ 	(*env)->ReleaseStringUTFChars(env, str, chars);
+ 	return copy;
+ }
+ 
++// parseURI is the android.net.Uri of uriCstr, or NULL (with no exception pending) if it
++// cannot be made.
+ jobject parseURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 
+ 	jstring uriStr = (*env)->NewStringUTF(env, uriCstr);
++	if (uriStr == NULL) {
++		clear_exception(env);
++		return NULL;
++	}
+ 	jclass uriClass = find_class(env, "android/net/Uri");
+ 	jmethodID parse = find_static_method(env, uriClass, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
++	if (parse == NULL) {
++		return NULL;
++	}
+ 
+-	return (jobject)(*env)->CallStaticObjectMethod(env, uriClass, parse, uriStr);
++	jobject uri = (jobject)(*env)->CallStaticObjectMethod(env, uriClass, parse, uriStr);
++	if (clear_exception(env)) {
++		return NULL;
++	}
++	return uri;
+ }
+ 
+ // clipboard
+@@ -88,15 +128,24 @@ const char *getClipboardContent(uintptr_t java_vm, uintptr_t jni_env, uintptr_t
+ 
+ 	jclass mgrClass = (*env)->GetObjectClass(env, mgr);
+ 	jmethodID getText = find_method(env, mgrClass, "getText", "()Ljava/lang/CharSequence;");
++	if (getText == NULL) {
++		return NULL;
++	}
+ 
+ 	jobject content = (jstring)(*env)->CallObjectMethod(env, mgr, getText);
+-	if (content == NULL) {
++	if (clear_exception(env) || content == NULL) {
+ 		return NULL;
+ 	}
+ 
+ 	jclass clzCharSequence = (*env)->GetObjectClass(env, content);
+-	jmethodID toString = (*env)->GetMethodID(env, clzCharSequence, "toString", "()Ljava/lang/String;");
++	jmethodID toString = find_method(env, clzCharSequence, "toString", "()Ljava/lang/String;");
++	if (toString == NULL) {
++		return NULL;
++	}
+ 	jobject s = (*env)->CallObjectMethod(env, content, toString);
++	if (clear_exception(env)) {
++		return NULL;
++	}
+ 
+ 	return getString(jni_env, ctx, s);
+ }
+@@ -121,23 +170,33 @@ jobject getContentResolver(uintptr_t jni_env, uintptr_t ctx) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jclass ctxClass = (*env)->GetObjectClass(env, (jobject)ctx);
+ 	jmethodID getContentResolver = find_method(env, ctxClass, "getContentResolver", "()Landroid/content/ContentResolver;");
++	if (getContentResolver == NULL) {
++		return NULL;
++	}
+ 
+-	return (jobject)(*env)->CallObjectMethod(env, (jobject)ctx, getContentResolver);
++	jobject resolver = (jobject)(*env)->CallObjectMethod(env, (jobject)ctx, getContentResolver);
++	if (clear_exception(env)) {
++		return NULL;
++	}
++	return resolver;
+ }
+ 
+ void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
++	if (resolver == NULL) {
++		return NULL;
++	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID openInputStream = find_method(env, resolverClass, "openInputStream", "(Landroid/net/Uri;)Ljava/io/InputStream;");
+ 
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
++	if (openInputStream == NULL || uri == NULL) {
++		return NULL;
++	}
+ 	jobject stream = (jobject)(*env)->CallObjectMethod(env, resolver, openInputStream, uri);
+-	jthrowable loadErr = (*env)->ExceptionOccurred(env);
+-
+-	if (loadErr != NULL) {
+-		(*env)->ExceptionClear(env);
++	if (clear_exception(env) || stream == NULL) { // null when the provider crashed
+ 		return NULL;
+ 	}
+ 
+@@ -147,28 +206,39 @@ void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ void* saveStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, bool truncate) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
++	if (resolver == NULL) {
++		return NULL;
++	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID saveOutputStream = find_method(env, resolverClass, "openOutputStream", "(Landroid/net/Uri;Ljava/lang/String;)Ljava/io/OutputStream;");
+ 
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
++	if (saveOutputStream == NULL || uri == NULL) {
++		return NULL;
++	}
+ 	jstring modes = NULL;
+ 	if (truncate) {
+ 		modes = (*env)->NewStringUTF(env, "wt"); // truncate before write
+ 	} else {
+ 		modes = (*env)->NewStringUTF(env, "wa");
+ 	}
++	if (modes == NULL) {
++		clear_exception(env);
++		return NULL;
++	}
++	// A provider throws when it refuses the mode or the URI (FileNotFoundException, SecurityException).
+ 	jobject stream = (jobject)(*env)->CallObjectMethod(env, resolver, saveOutputStream, uri, modes);
+-	jthrowable loadErr = (*env)->ExceptionOccurred(env);
+-
+-	if (loadErr != NULL) {
+-		(*env)->ExceptionClear(env);
++	if (clear_exception(env) || stream == NULL) {
+ 		return NULL;
+ 	}
+ 
+ 	return (*env)->NewGlobalRef(env, stream);
+ }
+ 
++// readStream reads up to len bytes into a malloc'd buffer and sets total to their
++// count, -1 at the end of the stream or -2 when reading failed (an IOException, as
++// when a cloud provider loses its connection).
+ jbyte* readStream(uintptr_t jni_env, uintptr_t ctx, void* stream, int len, int* total) {
+ 	if (stream == NULL) {
+ 		*total = -1;
+@@ -177,17 +247,38 @@ jbyte* readStream(uintptr_t jni_env, uintptr_t ctx, void* stream, int len, int*
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jclass streamClass = (*env)->GetObjectClass(env, stream);
+ 	jmethodID read = find_method(env, streamClass, "read", "([BII)I");
++	if (read == NULL) {
++		*total = -2;
++		return NULL;
++	}
+ 
+ 	jbyteArray data = (*env)->NewByteArray(env, len);
++	if (data == NULL) {
++		clear_exception(env);
++		*total = -2;
++		return NULL;
++	}
+ 	int count = (int)(*env)->CallIntMethod(env, stream, read, data, 0, len);
++	if (clear_exception(env)) {
++		(*env)->DeleteLocalRef(env, data);
++		*total = -2;
++		return NULL;
++	}
+ 	*total = count;
+ 
+-	if (count == -1) {
++	if (count <= 0) {
++		(*env)->DeleteLocalRef(env, data);
+ 		return NULL;
+ 	}
+ 
+ 	jbyte* bytes = (jbyte*)malloc(sizeof(jbyte)*count);
++	if (bytes == NULL) {
++		(*env)->DeleteLocalRef(env, data);
++		*total = -2;
++		return NULL;
++	}
+ 	(*env)->GetByteArrayRegion(env, data, 0, count, bytes);
++	(*env)->DeleteLocalRef(env, data);
+ 	return bytes;
+ }
+ 
+@@ -202,10 +293,16 @@ void writeStream(uintptr_t jni_env, uintptr_t ctx, void* stream, jbyte* buf, int
+ 	jclass streamClass = (*env)->GetObjectClass(env, stream);
+ 	jmethodID write = find_method(env, streamClass, "write", "([BII)V");
+ 
+-	jbyteArray data = (*env)->NewByteArray(env, len);
++	jbyteArray data = write == NULL ? NULL : (*env)->NewByteArray(env, len);
++	if (data == NULL) {
++		free(buf);
++		return; // an OutOfMemoryError stays pending for RunOnJVM to report
++	}
+ 	(*env)->SetByteArrayRegion(env, data, 0, len, buf);
+ 
++	// An IOException stays pending for RunOnJVM to report: no JNI call follows.
+ 	(*env)->CallVoidMethod(env, stream, write, data, 0, len);
++	(*env)->DeleteLocalRef(env, data);
+ 
+ 	free(buf);
+ }
+@@ -217,7 +314,10 @@ void closeStream(uintptr_t jni_env, uintptr_t ctx, void* stream) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jclass streamClass = (*env)->GetObjectClass(env, stream);
+ 	jmethodID close = find_method(env, streamClass, "close", "()V");
+-	(*env)->CallVoidMethod(env, stream, close);
++	if (close != NULL) {
++		// An IOException stays pending for RunOnJVM to report: DeleteGlobalRef is safe with it.
++		(*env)->CallVoidMethod(env, stream, close);
++	}
+ 
+ 	(*env)->DeleteGlobalRef(env, stream);
+ }
+@@ -233,24 +333,27 @@ bool hasPrefix(char* string, char* prefix) {
+ 
+ bool isTreeURI(JNIEnv *env, jclass contractClass, jobject uri) {
+ 	jmethodID isTree = find_static_method(env, contractClass, "isTreeUri", "(Landroid/net/Uri;)Z");
++	if (isTree == NULL) {
++		return false;
++	}
+ 	jboolean tree = (*env)->CallStaticBooleanMethod(env, contractClass, isTree, uri);
+-	return tree == JNI_TRUE;
++	return !clear_exception(env) && tree == JNI_TRUE;
+ }
+ 
+ bool isDocumentURI(JNIEnv *env, uintptr_t ctx, jclass contractClass, jobject uri) {
+ 	jmethodID isDocument = find_static_method(env, contractClass, "isDocumentUri", "(Landroid/content/Context;Landroid/net/Uri;)Z");
++	if (isDocument == NULL) {
++		return false;
++	}
+ 	jboolean result = (*env)->CallStaticBooleanMethod(env, contractClass, isDocument, ctx, uri);
+-	return result == JNI_TRUE;
++	return !clear_exception(env) && result == JNI_TRUE;
+ }
+ 
+ bool canListContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
+-	jthrowable loadErr = (*env)->ExceptionOccurred(env);
+-
+-	if (loadErr != NULL) {
+-		(*env)->ExceptionClear(env);
++	if (resolver == NULL || uri == NULL) {
+ 		return false;
+ 	}
+ 
+@@ -267,21 +370,37 @@ bool canListContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 			return false;
+ 		}
+ 		jstring docID = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getDoc, uri);
++		if (clear_exception(env) || docID == NULL) { // IllegalArgumentException for a URI of another provider
++			return false;
++		}
+ 
+ 		jmethodID getTree = find_static_method(env, contractClass, "buildDocumentUriUsingTree", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;");
++		if (getTree == NULL) {
++			return false;
++		}
+ 		uri = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getTree, uri, docID);
++		if (clear_exception(env) || uri == NULL) {
++			return false;
++		}
+ 	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID getType = find_method(env, resolverClass, "getType", "(Landroid/net/Uri;)Ljava/lang/String;");
++	if (getType == NULL) {
++		return false;
++	}
+ 	jstring type = (jstring)(*env)->CallObjectMethod(env, resolver, getType, uri);
+-
+-	if (type == NULL) {
++	if (clear_exception(env) || type == NULL) {
+ 		return false;
+ 	}
+ 
+ 	const char *str = getString(jni_env, ctx, type);
+-	return strcmp(str, "vnd.android.document/directory") == 0;
++	if (str == NULL) {
++		return false;
++	}
++	bool dir = strcmp(str, "vnd.android.document/directory") == 0;
++	free((void*)str);
++	return dir;
+ }
+ 
+ bool canListFileURI(char* uriCstr) {
+@@ -331,36 +450,56 @@ bool createListableURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	return false;
+ }
+ 
++// contentURIGetFileName is OpenableColumns.DISPLAY_NAME of a content URI as a malloc'd
++// string for the caller to free, or NULL when the provider does not give one.
+ const char* contentURIGetFileName(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
+-	jthrowable loadErr = (*env)->ExceptionOccurred(env);
+-
+-	if (loadErr != NULL) {
+-		(*env)->ExceptionClear(env);
+-		return "";
++	if (resolver == NULL || uri == NULL) {
++		return NULL;
+ 	}
+ 
+ 	jclass stringClass = find_class(env, "java/lang/String");
+-	jobjectArray project = (*env)->NewObjectArray(env, 1, stringClass, (*env)->NewStringUTF(env, "_display_name"));
++	jstring column = (*env)->NewStringUTF(env, "_display_name");
++	jobjectArray project = column == NULL ? NULL : (*env)->NewObjectArray(env, 1, stringClass, column);
++	if (project == NULL) {
++		clear_exception(env);
++		return NULL;
++	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID query = find_method(env, resolverClass, "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
++	if (query == NULL) {
++		return NULL;
++	}
+ 
+ 	jobject cursor = (jobject)(*env)->CallObjectMethod(env, resolver, query, uri, project, NULL, NULL, NULL);
++	// A DocumentsProvider returns no cursor on FileNotFoundException, others throw.
++	if (clear_exception(env) || cursor == NULL) {
++		return NULL;
++	}
+ 	jclass cursorClass = (*env)->GetObjectClass(env, cursor);
+ 
+ 	jmethodID first = find_method(env, cursorClass, "moveToFirst", "()Z");
+ 	jmethodID get = find_method(env, cursorClass, "getString", "(I)Ljava/lang/String;");
++	jmethodID closeCursor = find_method(env, cursorClass, "close", "()V");
++	if (first == NULL || get == NULL || closeCursor == NULL) {
++		return NULL;
++	}
+ 
+-	if (((jboolean)(*env)->CallBooleanMethod(env, cursor, first)) == JNI_TRUE) {
++	const char *fname = NULL;
++	jboolean found = (*env)->CallBooleanMethod(env, cursor, first);
++	if (!clear_exception(env) && found == JNI_TRUE) {
+ 		jstring name = (jstring)(*env)->CallObjectMethod(env, cursor, get, 0);
+-		const char *fname = getString(jni_env, ctx, name);
+-		return fname;
++		if (!clear_exception(env)) {
++			fname = getString(jni_env, ctx, name); // NULL when the column is null
++		}
+ 	}
+ 
+-	return NULL;
++	(*env)->CallVoidMethod(env, cursor, closeCursor);
++	clear_exception(env);
++	return fname;
+ }
+ 
+ // contentURIGetSize is OpenableColumns.SIZE of a content URI, or -1 when the provider
+@@ -369,20 +508,26 @@ int64_t contentURIGetSize(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
+-	if ((*env)->ExceptionOccurred(env) != NULL) {
+-		(*env)->ExceptionClear(env);
++	if (resolver == NULL || uri == NULL) {
+ 		return -1;
+ 	}
+ 
+ 	jclass stringClass = find_class(env, "java/lang/String");
+-	jobjectArray project = (*env)->NewObjectArray(env, 1, stringClass, (*env)->NewStringUTF(env, "_size"));
++	jstring column = (*env)->NewStringUTF(env, "_size");
++	jobjectArray project = column == NULL ? NULL : (*env)->NewObjectArray(env, 1, stringClass, column);
++	if (project == NULL) {
++		clear_exception(env);
++		return -1;
++	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID query = find_method(env, resolverClass, "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
++	if (query == NULL) {
++		return -1;
++	}
+ 
+ 	jobject cursor = (jobject)(*env)->CallObjectMethod(env, resolver, query, uri, project, NULL, NULL, NULL);
+-	if ((*env)->ExceptionOccurred(env) != NULL || cursor == NULL) {
+-		(*env)->ExceptionClear(env);
++	if (clear_exception(env) || cursor == NULL) {
+ 		return -1;
+ 	}
+ 	jclass cursorClass = (*env)->GetObjectClass(env, cursor);
+@@ -390,13 +535,24 @@ int64_t contentURIGetSize(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	jmethodID isNull = find_method(env, cursorClass, "isNull", "(I)Z");
+ 	jmethodID getLong = find_method(env, cursorClass, "getLong", "(I)J");
+ 	jmethodID closeCursor = find_method(env, cursorClass, "close", "()V");
++	if (first == NULL || isNull == NULL || getLong == NULL || closeCursor == NULL) {
++		return -1;
++	}
+ 
+ 	int64_t size = -1;
+-	if ((*env)->CallBooleanMethod(env, cursor, first) == JNI_TRUE &&
+-		(*env)->CallBooleanMethod(env, cursor, isNull, 0) != JNI_TRUE) {
+-		size = (int64_t)(*env)->CallLongMethod(env, cursor, getLong, 0);
++	jboolean found = (*env)->CallBooleanMethod(env, cursor, first);
++	if (!clear_exception(env) && found == JNI_TRUE) {
++		jboolean null = (*env)->CallBooleanMethod(env, cursor, isNull, 0);
++		if (!clear_exception(env) && null != JNI_TRUE) {
++			// A provider can hold a size that is no number (NumberFormatException).
++			jlong value = (*env)->CallLongMethod(env, cursor, getLong, 0);
++			if (!clear_exception(env)) {
++				size = (int64_t)value;
++			}
++		}
+ 	}
+ 	(*env)->CallVoidMethod(env, cursor, closeCursor);
++	clear_exception(env);
+ 	return size;
+ }
+ 
+@@ -452,10 +608,7 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
+-	jthrowable loadErr = (*env)->ExceptionOccurred(env);
+-
+-	if (loadErr != NULL) {
+-		(*env)->ExceptionClear(env);
++	if (resolver == NULL || uri == NULL) {
+ 		return "ERROR: Cannot parse URI";
+ 	}
+ 
+@@ -475,12 +628,26 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 		return "ERROR: Cannot list content for URI";
+ 	}
+ 	jstring docID = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getDoc, uri);
++	if (clear_exception(env) || docID == NULL) { // IllegalArgumentException for a URI of another provider
++		return "ERROR: Cannot list content for URI";
++	}
+ 
+ 	jmethodID getChild = find_static_method(env, contractClass, "buildChildDocumentsUriUsingTree", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;");
++	if (getChild == NULL) {
++		return "ERROR: Cannot list content for URI";
++	}
+ 	jobject childrenUri = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getChild, uri, docID);
++	if (clear_exception(env) || childrenUri == NULL) {
++		return "ERROR: Cannot list content for URI";
++	}
+ 
+ 	jclass stringClass = find_class(env, "java/lang/String");
+-	jobjectArray project = (*env)->NewObjectArray(env, 1, stringClass, (*env)->NewStringUTF(env, "document_id"));
++	jstring column = (*env)->NewStringUTF(env, "document_id");
++	jobjectArray project = column == NULL ? NULL : (*env)->NewObjectArray(env, 1, stringClass, column);
++	if (project == NULL) {
++		clear_exception(env);
++		return "ERROR: Cannot list content for URI";
++	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID query = find_method(env, resolverClass, "query", "(Landroid/net/Uri;[Ljava/lang/String;Landroid/os/Bundle;Landroid/os/CancellationSignal;)Landroid/database/Cursor;");
+@@ -501,18 +668,44 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	jclass cursorClass = (*env)->GetObjectClass(env, cursor);
+ 	jmethodID next = find_method(env, cursorClass, "moveToNext", "()Z");
+ 	jmethodID get = find_method(env, cursorClass, "getString", "(I)Ljava/lang/String;");
++	jmethodID closeCursor = find_method(env, cursorClass, "close", "()V");
+ 	jmethodID getChildURI = find_static_method(env, contractClass, "buildDocumentUriUsingTree", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;");
++	jclass uriClass = find_class(env, "android/net/Uri");
++	jmethodID toString = find_method(env, uriClass, "toString", "()Ljava/lang/String;");
++	if (next == NULL || get == NULL || closeCursor == NULL || getChildURI == NULL || toString == NULL) {
++		return "ERROR: Cannot list content for URI";
++	}
+ 
+ 	char *ret = NULL;
+ 	int len = 0;
+-	while (((jboolean)(*env)->CallBooleanMethod(env, cursor, next)) == JNI_TRUE) {
++	while (true) {
++		jboolean more = (*env)->CallBooleanMethod(env, cursor, next);
++		if (clear_exception(env) || more != JNI_TRUE) {
++			break;
++		}
+ 		jstring childDocId = (jstring)(*env)->CallObjectMethod(env, cursor, get, 0);
++		if (clear_exception(env) || childDocId == NULL) {
++			continue;
++		}
+ 		jobject childUri = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getChildURI, uri, childDocId);
+-		jclass uriClass = (*env)->GetObjectClass(env, childUri);
+-		jmethodID toString = (*env)->GetMethodID(env, uriClass, "toString", "()Ljava/lang/String;");
++		(*env)->DeleteLocalRef(env, childDocId);
++		if (clear_exception(env) || childUri == NULL) {
++			continue;
++		}
+ 		jstring s = (jstring)(*env)->CallObjectMethod(env, childUri, toString);
++		(*env)->DeleteLocalRef(env, childUri);
++		if (clear_exception(env)) {
++			continue;
++		}
+ 
+ 		const char *uid = getString(jni_env, ctx, s);
++		if (s != NULL) {
++			// A big folder would overflow the local reference table (512 entries on old Android).
++			(*env)->DeleteLocalRef(env, s);
++		}
++		if (uid == NULL) {
++			continue;
++		}
+ 
+ 		// append
+ 		char *old = ret;
+@@ -526,7 +719,10 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 		}
+ 		strcat(ret, uid);
+ 		strcat(ret, "|");
++		free((void*)uid);
+ 	}
++	(*env)->CallVoidMethod(env, cursor, closeCursor);
++	clear_exception(env);
+ 
+ 	if (ret != NULL) {
+ 		ret[len-1] = '\0';
+diff --git a/internal/driver/mobile/app/GoNativeActivity.java b/internal/driver/mobile/app/GoNativeActivity.java
+index b4de8cb..53109d8 100644
+--- a/internal/driver/mobile/app/GoNativeActivity.java
++++ b/internal/driver/mobile/app/GoNativeActivity.java
+@@ -467,8 +467,8 @@ public class GoNativeActivity extends NativeActivity {
+             return;
+         }
+ 
+-        // dialog was cancelled
+-        if (resultCode != Activity.RESULT_OK) {
++        // dialog was cancelled, or a picker answered OK without saying what was picked
++        if (resultCode != Activity.RESULT_OK || data == null) {
+             filePickerReturned("");
+             return;
+         }
+@@ -479,17 +479,27 @@ public class GoNativeActivity extends NativeActivity {
+         if (clip != null && requestCode == FILE_OPEN_CODE) {
+             StringBuilder uris = new StringBuilder();
+             for (int i = 0; i < clip.getItemCount(); i++) {
+-                if (i > 0) {
++                Uri selected = clip.getItemAt(i).getUri();
++                if (selected == null) {
++                    continue; // an item of text or an intent, not a document
++                }
++                if (uris.length() > 0) {
+                     uris.append('\n');
+                 }
+-                Uri selected = clip.getItemAt(i).getUri();
+                 retainReadAccess(selected, data.getFlags());
+                 uris.append(selected.toString());
+             }
+-            filePickerReturned(uris.toString());
+-            return;
++            if (uris.length() > 0) {
++                filePickerReturned(uris.toString());
++                return;
++            }
++            // No document in the ClipData: fall back to getData.
+         }
+         Uri uri = data.getData();
++        if (uri == null) {
++            filePickerReturned("");
++            return;
++        }
+         retainReadAccess(uri, data.getFlags());
+         filePickerReturned(uri.toString());
+     }
+diff --git a/internal/driver/mobile/app/android.c b/internal/driver/mobile/app/android.c
+index ffc7358..eceef0a 100644
+--- a/internal/driver/mobile/app/android.c
++++ b/internal/driver/mobile/app/android.c
+@@ -66,6 +66,27 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
+ 
+ static int main_running = 0;
+ 
++// setenv_from_jstring sets the environment variable name to str, a Java call result.
++static void setenv_from_jstring(JNIEnv *env, const char *name, jstring str) {
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionClear(env);
++		str = NULL;
++	}
++	if (str == NULL) {
++		LOG_INFO("cannot read %s", name);
++		return;
++	}
++	const char *value = (*env)->GetStringUTFChars(env, str, NULL);
++	if (value == NULL) {
++		(*env)->ExceptionClear(env);
++		return;
++	}
++	if (setenv(name, value, 1) != 0) {
++		LOG_INFO("setenv(\"%s\", \"%s\", 1) failed: %d", name, value, errno);
++	}
++	(*env)->ReleaseStringUTFChars(env, str, value);
++}
++
+ // ensure we refresh context on resume in case something has changed...
+ void onResume(ANativeActivity *activity) {
+ 	JNIEnv* env = activity->env;
+@@ -100,26 +121,34 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void* savedState, size_
+ 
+ 		setCurrentContext(activity->vm, (*env)->NewGlobalRef(env, activity->clazz));
+ 
++		// Set FILESDIR. A failed lookup (a method stripped by a shrinker) or call is
++		// logged and skipped: a JNI call with a NULL method or object aborts.
+ 		jmethodID getfilesdir = find_method(env, current_class, "getFilesDir", "()Ljava/io/File;");
+-		jobject filesdirfile = (jobject)(*env)->CallObjectMethod(env, activity->clazz, getfilesdir, NULL);
+-		jclass file_class = (*env)->GetObjectClass(env, filesdirfile);
+-		jmethodID getabsolutepath = find_method(env, file_class, "getAbsolutePath", "()Ljava/lang/String;");
+-		jstring jpath = (jstring)(*env)->CallObjectMethod(env, filesdirfile, getabsolutepath, NULL);
+-		const char* filesdir = (*env)->GetStringUTFChars(env, jpath, NULL);
+-
+-		// Set FILESDIR
+-		if (setenv("FILESDIR", filesdir, 1) != 0) {
+-			LOG_INFO("setenv(\"FILESDIR\", \"%s\", 1) failed: %d", activity->internalDataPath, errno);
++		jobject filesdirfile = NULL;
++		if (getfilesdir != 0) {
++			filesdirfile = (jobject)(*env)->CallObjectMethod(env, activity->clazz, getfilesdir, NULL);
++			if ((*env)->ExceptionCheck(env)) {
++				(*env)->ExceptionClear(env);
++				filesdirfile = NULL;
++			}
++		}
++		jstring jpath = NULL;
++		if (filesdirfile != NULL) {
++			jclass file_class = (*env)->GetObjectClass(env, filesdirfile);
++			jmethodID getabsolutepath = find_method(env, file_class, "getAbsolutePath", "()Ljava/lang/String;");
++			if (getabsolutepath != 0) {
++				jpath = (jstring)(*env)->CallObjectMethod(env, filesdirfile, getabsolutepath, NULL);
++			}
+ 		}
++		setenv_from_jstring(env, "FILESDIR", jpath);
+ 
+ 		// Set TMPDIR.
+ 		jmethodID gettmpdir = find_method(env, current_class, "getTmpdir", "()Ljava/lang/String;");
+-		jpath = (jstring)(*env)->CallObjectMethod(env, activity->clazz, gettmpdir, NULL);
+-		const char* tmpdir = (*env)->GetStringUTFChars(env, jpath, NULL);
+-		if (setenv("TMPDIR", tmpdir, 1) != 0) {
+-			LOG_INFO("setenv(\"TMPDIR\", \"%s\", 1) failed: %d", tmpdir, errno);
++		jpath = NULL;
++		if (gettmpdir != 0) {
++			jpath = (jstring)(*env)->CallObjectMethod(env, activity->clazz, gettmpdir, NULL);
+ 		}
+-		(*env)->ReleaseStringUTFChars(env, jpath, tmpdir);
++		setenv_from_jstring(env, "TMPDIR", jpath);
+ 
+ 		// Call the Go main.main.
+ 		uintptr_t mainPC = (uintptr_t)dlsym(RTLD_DEFAULT, "main.main");
+@@ -173,6 +202,7 @@ EGLContext context = NULL;
+ static char* initEGLDisplay() {
+ 	display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+ 	if (!eglInitialize(display, 0, 0)) {
++		display = NULL; // initialise again on the next attempt
+ 		return "EGL initialize failed";
+ 	}
+ 	return NULL;
+@@ -209,6 +239,10 @@ char* createEGLSurface(ANativeWindow* window) {
+     if (context == NULL) {
+         const EGLint contextAttribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+         context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttribs);
++        if (context == EGL_NO_CONTEXT) {
++            context = NULL;
++            return "EGL create context failed";
++        }
+     }
+ 
+ 	if (eglMakeCurrent(display, surface, surface, context) == EGL_FALSE) {
+@@ -225,6 +259,9 @@ char* destroyEGLSurface() {
+ }
+ 
+ void finish(JNIEnv* env, jobject ctx) {
++    if (finish_method == 0) {
++        return;
++    }
+     (*env)->CallVoidMethod(
+         env,
+         ctx,
+@@ -232,7 +269,10 @@ void finish(JNIEnv* env, jobject ctx) {
+ }
+ 
+ int32_t getKeyRune(JNIEnv* env, AInputEvent* e) {
+-	return (int32_t)(*env)->CallStaticIntMethod(
++	if (key_rune_method == 0) {
++		return -1;
++	}
++	int32_t rune = (int32_t)(*env)->CallStaticIntMethod(
+ 		env,
+ 		current_class,
+ 		key_rune_method,
+@@ -240,9 +280,19 @@ int32_t getKeyRune(JNIEnv* env, AInputEvent* e) {
+ 		AKeyEvent_getKeyCode(e),
+ 		AKeyEvent_getMetaState(e)
+ 	);
++	// This runs on the input queue thread, which stays attached: a pending exception
++	// would abort its next JNI call.
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionClear(env);
++		return -1;
++	}
++	return rune;
+ }
+ 
+ void showKeyboard(JNIEnv* env, int keyboardType) {
++	if (show_keyboard_method == 0) {
++		return;
++	}
+ 	(*env)->CallStaticVoidMethod(
+ 		env,
+ 		current_class,
+@@ -252,6 +302,9 @@ void showKeyboard(JNIEnv* env, int keyboardType) {
+ }
+ 
+ void hideKeyboard(JNIEnv* env) {
++	if (hide_keyboard_method == 0) {
++		return;
++	}
+ 	(*env)->CallStaticVoidMethod(
+ 		env,
+ 		current_class,
+@@ -259,8 +312,15 @@ void hideKeyboard(JNIEnv* env) {
+ 	);
+ }
+ 
+-void showFileOpen(JNIEnv* env, char* mimes, int multiple) {
++// showFileOpen reports whether it could ask for the picker: no result comes otherwise.
++int showFileOpen(JNIEnv* env, char* mimes, int multiple) {
++    if (show_file_open_method == 0) {
++        return 0;
++    }
+     jstring mimesJString = (*env)->NewStringUTF(env, mimes);
++    if (mimesJString == NULL) {
++        return 0; // the OutOfMemoryError stays pending for RunOnJVM to report
++    }
+     (*env)->CallStaticVoidMethod(
+ 		env,
+ 		current_class,
+@@ -268,11 +328,19 @@ void showFileOpen(JNIEnv* env, char* mimes, int multiple) {
+ 		mimesJString,
+ 		(jboolean)(multiple != 0)
+ 	);
++    return 1;
+ }
+ 
+-void showFileSave(JNIEnv* env, char* mimes, char* filename) {
++// showFileSave reports whether it could ask for the picker: no result comes otherwise.
++int showFileSave(JNIEnv* env, char* mimes, char* filename) {
++    if (show_file_save_method == 0) {
++        return 0;
++    }
+     jstring mimesJString = (*env)->NewStringUTF(env, mimes);
+-    jstring filenameJString = (*env)->NewStringUTF(env, filename);
++    jstring filenameJString = mimesJString == NULL ? NULL : (*env)->NewStringUTF(env, filename);
++    if (filenameJString == NULL) {
++        return 0; // the OutOfMemoryError stays pending for RunOnJVM to report
++    }
+     (*env)->CallStaticVoidMethod(
+ 		env,
+ 		current_class,
+@@ -280,11 +348,18 @@ void showFileSave(JNIEnv* env, char* mimes, char* filename) {
+ 		mimesJString,
+ 		filenameJString
+ 	);
++    return 1;
+ }
+ 
+ void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass clazz, jstring str) {
+-    const char* cstr = (*env)->GetStringUTFChars(env, str, JNI_FALSE);
++    const char* cstr = str == NULL ? NULL : (*env)->GetStringUTFChars(env, str, JNI_FALSE);
++    if (cstr == NULL) {
++        (*env)->ExceptionClear(env);
++        filePickerReturned(""); // report a cancelled pick rather than none
++        return;
++    }
+ 	filePickerReturned((char*)cstr);
++	(*env)->ReleaseStringUTFChars(env, str, cstr);
+ }
+ 
+ void Java_org_golang_app_GoNativeActivity_urlOpened(JNIEnv *env, jclass clazz, jstring str) {
+@@ -298,8 +373,13 @@ void Java_org_golang_app_GoNativeActivity_insetsChanged(JNIEnv *env, jclass claz
+ }
+ 
+ void Java_org_golang_app_GoNativeActivity_keyboardTyped(JNIEnv *env, jclass clazz, jstring str) {
+-    const char* cstr = (*env)->GetStringUTFChars(env, str, JNI_FALSE);
++    const char* cstr = str == NULL ? NULL : (*env)->GetStringUTFChars(env, str, JNI_FALSE);
++    if (cstr == NULL) {
++        (*env)->ExceptionClear(env);
++        return;
++    }
+ 	keyboardTyped((char*)cstr);
++	(*env)->ReleaseStringUTFChars(env, str, cstr);
+ }
+ 
+ void Java_org_golang_app_GoNativeActivity_keyboardDelete(JNIEnv *env, jclass clazz) {
+diff --git a/internal/driver/mobile/app/android.go b/internal/driver/mobile/app/android.go
+index 8702718..118d6ab 100644
+--- a/internal/driver/mobile/app/android.go
++++ b/internal/driver/mobile/app/android.go
+@@ -45,8 +45,8 @@ int32_t getKeyRune(JNIEnv* env, AInputEvent* e);
+ 
+ void showKeyboard(JNIEnv* env, int keyboardType);
+ void hideKeyboard(JNIEnv* env);
+-void showFileOpen(JNIEnv* env, char* mimes, int multiple);
+-void showFileSave(JNIEnv* env, char* mimes, char* filename);
++int showFileOpen(JNIEnv* env, char* mimes, int multiple);
++int showFileSave(JNIEnv* env, char* mimes, char* filename);
+ void finish(JNIEnv* env, jobject ctx);
+ 
+ void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass clazz, jstring str);
+@@ -54,6 +54,7 @@ void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass
+ import "C"
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"log"
+ 	"mime"
+@@ -85,8 +86,8 @@ func GoBack() {
+ 		C.finish(env, C.jobject(ctx))
+ 		return nil
+ 	})
+-	if err != nil {
+-		log.Fatalf("app: %v", err)
++	if err != nil { // a Java exception, not worth ending the app for
++		log.Printf("app: %v", err)
+ 	}
+ }
+ 
+@@ -182,8 +183,12 @@ func onNativeWindowRedrawNeeded(activity *C.ANativeActivity, window *C.ANativeWi
+ 	// until a complete draw and buffer swap is completed.
+ 	// This is required by the redraw documentation to
+ 	// avoid bad draws.
++	//
++	// The wait is bounded: only a Publish ends it and the driver does not publish
++	// for every request (nothing to draw, no window or surface yet, a busy main
++	// goroutine), while blocking the Android UI thread ends in an ANR.
+ 	windowRedrawNeeded <- window
+-	<-windowRedrawDone
++	waitRedrawDone(windowRedrawDone, redrawTimeout)
+ }
+ 
+ //export onNativeWindowDestroyed
+@@ -328,14 +333,14 @@ func driverShowVirtualKeyboard(keyboard KeyboardType) {
+ 		return nil
+ 	})
+ 	if err != nil {
+-		log.Fatalf("app: %v", err)
++		log.Printf("app: cannot show the keyboard: %v", err)
+ 	}
+ }
+ 
+ // driverHideVirtualKeyboard requests the driver to hide any visible virtual keyboard
+ func driverHideVirtualKeyboard() {
+ 	if err := mobileinit.RunOnJVM(hideSoftInput); err != nil {
+-		log.Fatalf("app: %v", err)
++		log.Printf("app: cannot hide the keyboard: %v", err)
+ 	}
+ }
+ 
+@@ -347,14 +352,25 @@ func hideSoftInput(vm, jniEnv, ctx uintptr) error {
+ 
+ var fileCallback func(string, func())
+ 
++var errNoFilePicker = errors.New("the activity cannot show a file picker")
++
+ //export filePickerReturned
+ func filePickerReturned(str *C.char) {
+-	if fileCallback == nil {
++	returnFilePick(C.GoString(str))
++}
++
++// returnFilePick hands the picked URIs ("" when cancelled) to the waiting callback.
++// filePickerReturned is called on the Android UI thread, and the callback opens the
++// content streams (a cloud provider downloads the file first): it runs on a goroutine
++// of its own so that it cannot block the UI thread into an ANR.
++func returnFilePick(uris string) {
++	cb := fileCallback
++	fileCallback = nil
++	if cb == nil {
+ 		return
+ 	}
+ 
+-	fileCallback(C.GoString(str), nil)
+-	fileCallback = nil
++	go cb(uris, nil)
+ }
+ 
+ //export urlOpened
+@@ -414,12 +430,15 @@ func driverShowFileOpenPicker(callback func(string, func()), filter *FileFilter)
+ 		if filter.Multiple {
+ 			multiple = 1
+ 		}
+-		C.showFileOpen(env, mimeStr, multiple)
++		if C.showFileOpen(env, mimeStr, multiple) == 0 {
++			return errNoFilePicker
++		}
+ 		return nil
+ 	}
+ 
+ 	if err := mobileinit.RunOnJVM(open); err != nil {
+-		log.Fatalf("app: %v", err)
++		log.Printf("app: cannot show the file picker: %v", err)
++		returnFilePick("") // no result will come: report a cancelled pick
+ 	}
+ }
+ 
+@@ -434,12 +453,15 @@ func driverShowFileSavePicker(callback func(string, func()), filter *FileFilter,
+ 
+ 	save := func(vm, jniEnv, ctx uintptr) error {
+ 		env := (*C.JNIEnv)(unsafe.Pointer(jniEnv)) // not a Go heap pointer
+-		C.showFileSave(env, mimeStr, filenameStr)
++		if C.showFileSave(env, mimeStr, filenameStr) == 0 {
++			return errNoFilePicker
++		}
+ 		return nil
+ 	}
+ 
+ 	if err := mobileinit.RunOnJVM(save); err != nil {
+-		log.Fatalf("app: %v", err)
++		log.Printf("app: cannot show the file picker: %v", err)
++		returnFilePick("") // no result will come: report a cancelled pick
+ 	}
+ }
+ 
+@@ -461,21 +483,32 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 
+ 	var pixelsPerPt float32
+ 
++	// EGL fails transiently while Android tears a window down (EGL_BAD_NATIVE_WINDOW,
++	// EGL_BAD_ALLOC for a window still connected, EGL_BAD_SURFACE): such errors are
++	// logged and the frame skipped, the surface being made again on the next window
++	// event, instead of ending the app.
+ 	var currentWindow *C.ANativeWindow
++	destroySurface := func() {
++		if errStr := C.destroyEGLSurface(); errStr != nil {
++			log.Printf("app: %s (%s)", C.GoString(errStr), eglGetError())
++		}
++		C.surface = nil // unusable either way
++		currentWindow = nil
++	}
+ 	ensureSurface := func(w *C.ANativeWindow) error {
+ 		if C.surface != nil {
+ 			if currentWindow == w {
+ 				return nil
+ 			}
+-			if errStr := C.destroyEGLSurface(); errStr != nil {
+-				return fmt.Errorf("%s (%s)", C.GoString(errStr), eglGetError())
+-			}
+-			C.surface = nil
+-			currentWindow = nil
++			destroySurface()
+ 		}
+ 
+ 		if errStr := C.createEGLSurface(w); errStr != nil {
+-			return fmt.Errorf("%s (%s)", C.GoString(errStr), eglGetError())
++			err := fmt.Errorf("%s (%s)", C.GoString(errStr), eglGetError())
++			if C.surface != nil { // leave no half made surface: the next window event starts afresh
++				destroySurface()
++			}
++			return err
+ 		}
+ 		currentWindow = w
+ 		DisplayMetrics.WidthPx = int(C.ANativeWindow_getWidth(w))
+@@ -491,11 +524,12 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 			pixelsPerPt = cfg.pixelsPerPt
+ 		case w := <-windowCreated:
+ 			if err := ensureSurface(w); err != nil {
+-				return err
++				log.Printf("app: cannot make the window surface: %v", err)
+ 			}
+ 		case w := <-windowRedrawNeeded:
+ 			if err := ensureSurface(w); err != nil {
+-				return err
++				log.Printf("app: skipping a redraw, cannot make the window surface: %v", err)
++				continue // the UI thread stops waiting after redrawTimeout
+ 			}
+ 			theApp.sendLifecycle(lifecycle.StageFocused)
+ 			widthPx := int(C.ANativeWindow_getWidth(w))
+@@ -517,9 +551,7 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 			theApp.events.In() <- paint.Event{External: true, Window: uintptr(unsafe.Pointer(w))}
+ 		case <-windowDestroyed:
+ 			if C.surface != nil {
+-				if errStr := C.destroyEGLSurface(); errStr != nil {
+-					return fmt.Errorf("%s (%s)", C.GoString(errStr), eglGetError())
+-				}
++				destroySurface()
+ 			}
+ 			C.surface = nil
+ 			currentWindow = nil
+diff --git a/internal/driver/mobile/app/android_redraw.go b/internal/driver/mobile/app/android_redraw.go
+new file mode 100644
+index 0000000..9dac2aa
+--- /dev/null
++++ b/internal/driver/mobile/app/android_redraw.go
+@@ -0,0 +1,25 @@
++package app
++
++import "time"
++
++// This file builds on every platform so that the logic is tested on the desktop.
++
++// redrawTimeout bounds how long onNativeWindowRedrawNeeded holds the Android UI thread
++// waiting for a frame. A frame normally comes within a few vsyncs; Android reports an
++// ANR once the UI thread has been blocked for 5 seconds.
++const redrawTimeout = 600 * time.Millisecond
++
++// waitRedrawDone waits for a frame to be signalled on done for at most timeout and
++// reports whether it was. The sender must not block on done (see mainUI), so a frame
++// that comes after the timeout is dropped rather than held for the next wait.
++func waitRedrawDone(done <-chan struct{}, timeout time.Duration) bool {
++	t := time.NewTimer(timeout)
++	defer t.Stop()
++
++	select {
++	case <-done:
++		return true
++	case <-t.C:
++		return false
++	}
++}
+diff --git a/internal/driver/mobile/app/android_redraw_test.go b/internal/driver/mobile/app/android_redraw_test.go
+new file mode 100644
+index 0000000..a94829c
+--- /dev/null
++++ b/internal/driver/mobile/app/android_redraw_test.go
+@@ -0,0 +1,34 @@
++package app
++
++import (
++	"testing"
++	"time"
++)
++
++func TestWaitRedrawDone_Frame(t *testing.T) {
++	done := make(chan struct{})
++	go func() {
++		done <- struct{}{}
++	}()
++
++	if !waitRedrawDone(done, 5*time.Second) {
++		t.Fatal("a published frame was not reported")
++	}
++}
++
++// Without a frame (the driver skipped publishing) the Android UI thread must be let go
++// well before the 5 s ANR limit.
++func TestWaitRedrawDone_NoFrame(t *testing.T) {
++	done := make(chan struct{})
++	start := time.Now()
++
++	if waitRedrawDone(done, 20*time.Millisecond) {
++		t.Fatal("reported a frame that never came")
++	}
++	if waited := time.Since(start); waited > 2*time.Second {
++		t.Fatalf("waited %v for a frame that never came", waited)
++	}
++	if redrawTimeout >= 5*time.Second {
++		t.Fatalf("redrawTimeout %v does not keep the UI thread clear of an ANR", redrawTimeout)
++	}
++}
+diff --git a/internal/driver/mobile/file.go b/internal/driver/mobile/file.go
+index 5645267..090a040 100644
+--- a/internal/driver/mobile/file.go
++++ b/internal/driver/mobile/file.go
+@@ -43,12 +43,25 @@ func mobileFilter(filter storage.FileFilter) *app.FileFilter {
+ 	return mobile
+ }
+ 
++// onMain delivers a picker result on the Fyne main goroutine. The platform reports a
++// pick on a thread of its own (a goroutine on Android, so that opening a cloud
++// document does not block the UI thread; the UI thread on iOS) and callbacks update
++// widgets.
++func onMain[T any](callback func(T, error)) func(T, error) {
++	return func(result T, err error) {
++		fyne.Do(func() {
++			callback(result, err)
++		})
++	}
++}
++
+ type hasOpenPicker interface {
+ 	ShowFileOpenPicker(func(string, func()), *app.FileFilter)
+ }
+ 
+ // ShowFileOpenPicker loads the native file open dialog and returns the chosen file path via the callback func.
+ func ShowFileOpenPicker(callback func(fyne.URIReadCloser, error), filter storage.FileFilter) {
++	callback = onMain(callback)
+ 	drv := fyne.CurrentApp().Driver().(*driver)
+ 	if a, ok := drv.app.(hasOpenPicker); ok {
+ 		a.ShowFileOpenPicker(func(uri string, closer func()) {
+@@ -68,6 +81,7 @@ func ShowFileOpenPicker(callback func(fyne.URIReadCloser, error), filter storage
+ // ShowFileOpenPickerMultiple is ShowFileOpenPicker allowing several files. Where the
+ // system picker cannot (iOS today) it returns one. Cancelling calls back with nil.
+ func ShowFileOpenPickerMultiple(callback func([]fyne.URIReadCloser, error), filter storage.FileFilter) {
++	callback = onMain(callback)
+ 	drv := fyne.CurrentApp().Driver().(*driver)
+ 	a, ok := drv.app.(hasOpenPicker)
+ 	if !ok {
+@@ -102,6 +116,7 @@ func ShowFileOpenPickerMultiple(callback func([]fyne.URIReadCloser, error), filt
+ 
+ // ShowFolderOpenPicker loads the native folder open dialog and calls back the chosen directory path as a ListableURI.
+ func ShowFolderOpenPicker(callback func(fyne.ListableURI, error)) {
++	callback = onMain(callback)
+ 	filter := storage.NewMimeTypeFileFilter([]string{"application/x-directory"})
+ 	drv := fyne.CurrentApp().Driver().(*driver)
+ 	if a, ok := drv.app.(hasOpenPicker); ok {
+@@ -148,6 +163,7 @@ type hasSavePicker interface {
+ 
+ // ShowFileSavePicker loads the native file save dialog and returns the chosen file path via the callback func.
+ func ShowFileSavePicker(callback func(fyne.URIWriteCloser, error), filter storage.FileFilter, filename string) {
++	callback = onMain(callback)
+ 	drv := fyne.CurrentApp().Driver().(*driver)
+ 	if a, ok := drv.app.(hasSavePicker); ok {
+ 		a.ShowFileSavePicker(func(path string, closer func()) {
+diff --git a/internal/driver/mobile/file_android.go b/internal/driver/mobile/file_android.go
+index 2e49a94..6aa167d 100644
+--- a/internal/driver/mobile/file_android.go
++++ b/internal/driver/mobile/file_android.go
+@@ -43,6 +43,10 @@ var _ io.ReadCloser = (*javaStream)(nil)
+ // errStreamClosed is returned when attempting to use a closed stream
+ var errStreamClosed = errors.New("stream is closed")
+ 
++// errStreamRead is returned when the content provider fails to read, as when a cloud
++// provider loses its connection
++var errStreamRead = errors.New("cannot read from stream")
++
+ func (s *javaStream) Read(p []byte) (int, error) {
+ 	s.mu.Lock()
+ 	if s.closed || s.stream == nil {
+@@ -56,6 +60,12 @@ func (s *javaStream) Read(p []byte) (int, error) {
+ 	err := app.RunOnJVM(func(_, env, ctx uintptr) error {
+ 		cCount := C.int(0)
+ 		cBytes := unsafe.Pointer(C.readStream(C.uintptr_t(env), C.uintptr_t(ctx), stream, C.int(len(p)), &cCount))
++		if cCount == -2 {
++			return errStreamRead // not io.EOF: that would silently truncate the file
++		}
++		if cCount == 0 {
++			return nil // nothing read, as for an empty p
++		}
+ 		if cCount == -1 || cBytes == nil {
+ 			return io.EOF
+ 		}
+diff --git a/internal/driver/mobile/file_picker_test.go b/internal/driver/mobile/file_picker_test.go
+new file mode 100644
+index 0000000..6089b8c
+--- /dev/null
++++ b/internal/driver/mobile/file_picker_test.go
+@@ -0,0 +1,38 @@
++package mobile
++
++import (
++	"errors"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++
++	"fyne.io/fyne/v2/internal/async"
++)
++
++// Android reports a pick on a goroutine of its own (opening a cloud document there
++// keeps the UI thread clear of an ANR) and iOS on its UI thread: the callback, which
++// updates widgets, must still run on the Fyne main goroutine.
++func TestOnMain_DeliversOnMainGoroutine(t *testing.T) {
++	type delivery struct {
++		onMain bool
++		result string
++		err    error
++	}
++	delivered := make(chan delivery, 1)
++	errPick := errors.New("pick failed")
++	callback := onMain(func(result string, err error) {
++		delivered <- delivery{async.IsMainGoroutine(), result, err}
++	})
++
++	go callback("content://picked", errPick)
++
++	select {
++	case got := <-delivered:
++		assert.True(t, got.onMain, "the callback ran off the main goroutine")
++		assert.Equal(t, "content://picked", got.result)
++		assert.Equal(t, errPick, got.err)
++	case <-time.After(5 * time.Second):
++		t.Fatal("the callback was never delivered")
++	}
++}
+diff --git a/internal/driver/mobile/mobileinit/ctx_android.go b/internal/driver/mobile/mobileinit/ctx_android.go
+index ef11d7a..db27217 100644
+--- a/internal/driver/mobile/mobileinit/ctx_android.go
++++ b/internal/driver/mobile/mobileinit/ctx_android.go
+@@ -7,6 +7,7 @@ package mobileinit
+ /*
+ #include <jni.h>
+ #include <stdlib.h>
++#include <string.h>
+ 
+ static char* lockJNI(JavaVM *vm, uintptr_t* envp, int* attachedp) {
+ 	JNIEnv* env;
+@@ -35,6 +36,8 @@ static char* lockJNI(JavaVM *vm, uintptr_t* envp, int* attachedp) {
+ 	return NULL;
+ }
+ 
++// checkException clears a pending Java exception and returns its description as a
++// malloc'd string for the caller to free, or NULL when there was none.
+ static char* checkException(uintptr_t jnienv) {
+ 	jthrowable exc;
+ 	JNIEnv* env = (JNIEnv*)jnienv;
+@@ -46,10 +49,35 @@ static char* checkException(uintptr_t jnienv) {
+ 	exc = (*env)->ExceptionOccurred(env);
+ 	(*env)->ExceptionClear(env);
+ 
++	// GetStringUTFChars memory belongs to the JVM: it is copied and released, never
++	// freed. Each step can fail with an exception of its own, which is cleared too.
++	char* msg = NULL;
+ 	jclass clazz = (*env)->FindClass(env, "java/lang/Throwable");
+-	jmethodID toString = (*env)->GetMethodID(env, clazz, "toString", "()Ljava/lang/String;");
+-	jobject msgStr = (*env)->CallObjectMethod(env, exc, toString);
+-	return (char*)(*env)->GetStringUTFChars(env, msgStr, 0);
++	jmethodID toString = clazz == NULL ? NULL : (*env)->GetMethodID(env, clazz, "toString", "()Ljava/lang/String;");
++	jstring msgStr = toString == NULL ? NULL : (jstring)(*env)->CallObjectMethod(env, exc, toString);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionClear(env);
++	} else if (msgStr != NULL) {
++		const char* chars = (*env)->GetStringUTFChars(env, msgStr, NULL);
++		if (chars != NULL) {
++			msg = strdup(chars);
++			(*env)->ReleaseStringUTFChars(env, msgStr, chars);
++		} else {
++			(*env)->ExceptionClear(env);
++		}
++	}
++	if (msgStr != NULL) {
++		(*env)->DeleteLocalRef(env, msgStr);
++	}
++	if (clazz != NULL) {
++		(*env)->DeleteLocalRef(env, clazz);
++	}
++	(*env)->DeleteLocalRef(env, exc);
++
++	if (msg == NULL) {
++		msg = strdup("Java exception");
++	}
++	return msg;
+ }
+ 
+ static void unlockJNI(JavaVM *vm) {
+@@ -60,6 +88,10 @@ static void deletePrevCtx(JNIEnv* env,jobject ctx){
+     if (ctx == NULL) { return; }
+     (*env)->DeleteGlobalRef(env, ctx);
+ }
++
++static int isSameObject(JNIEnv* env, jobject a, jobject b) {
++    return (*env)->IsSameObject(env, a, b) == JNI_TRUE;
++}
+ */
+ import "C"
+ 
+@@ -82,14 +114,27 @@ var currentCtx C.jobject
+ 
+ // SetCurrentContext populates the global Context object with the specified
+ // current JavaVM instance (vm) and android.context.Context object (ctx).
+-// The android.context.Context object must be a global reference.
++// The android.context.Context object must be a global reference, which
++// SetCurrentContext takes ownership of.
+ func SetCurrentContext(vm unsafe.Pointer, ctx uintptr) {
+ 	currentVM = (*C.JavaVM)(vm)
+-	currentCtxPrev := currentCtx
+-	currentCtx = C.jobject(ctx)
+-	RunOnJVM(func(vm, jniEnv, ctx uintptr) error {
++	next := C.jobject(ctx)
++	prev := currentCtx
++	if prev == 0 || prev == next { // cgo makes JNI references uintptr
++		currentCtx = next
++		return
++	}
++	RunOnJVM(func(vm, jniEnv, _ uintptr) error {
+ 		env := (*C.JNIEnv)(unsafe.Pointer(jniEnv))
+-		C.deletePrevCtx(env, C.jobject(currentCtxPrev))
++		if C.isSameObject(env, prev, next) != 0 {
++			// Every resume of the activity passes a new reference to it: keep the one
++			// that a RunOnJVM on another goroutine may be using right now, as using a
++			// deleted global reference aborts the process.
++			C.deletePrevCtx(env, next)
++			return nil
++		}
++		currentCtx = next
++		C.deletePrevCtx(env, prev)
+ 		return nil
+ 	})
+ }
+@@ -124,17 +169,17 @@ func RunOnJVM(fn func(vm, env, ctx uintptr) error) error {
+ 		}
+ 
+ 		vm := uintptr(unsafe.Pointer(currentVM))
+-		if err := fn(vm, uintptr(env), uintptr(currentCtx)); err != nil {
+-			errch <- err
+-			return
+-		}
++		err := fn(vm, uintptr(env), uintptr(currentCtx))
+ 
++		// Clear an exception fn left pending even when it failed: on a thread that
++		// stays attached the next JNI call would abort the process.
+ 		if exc := C.checkException(env); exc != nil {
+-			errch <- errors.New(C.GoString(exc))
++			if err == nil {
++				err = errors.New(C.GoString(exc))
++			}
+ 			C.free(unsafe.Pointer(exc))
+-			return
+ 		}
+-		errch <- nil
++		errch <- err
+ 	}()
+ 	return <-errch
+ }
+-- 
+2.43.0
+
+
+From 3d6c3ddef5748672fed7e2d516ad64de9723f868 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 22:51:57 +0000
+Subject: [PATCH 4/6] fix(glfw): no display, no pixel format and shutdown races
+ no longer crash
+
+- A GLFW platform error (no Wayland or X11 display) leaves GLFW
+  uninitialised without an error from Init, and the next call panicked:
+  it is now detected and the app exits with a message. Init failures
+  always exit, instead of leaving an invisible process.
+- CreateWindow panics on FormatUnavailable and returns no window and no
+  error on a platform error: both are window creation errors.
+- fyne.Do racing with shutdown sent on a closed channel and could wait
+  forever: the queue is stopped under a lock and waiters are released.
+- Guard a missing monitor when centring, going full screen and looking
+  for a secondary display.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FN1j3AJacihEF9JvCL
+---
+ internal/driver/glfw/driver.go                | 13 +--
+ internal/driver/glfw/driver_desktop.go        |  2 +-
+ internal/driver/glfw/driver_test.go           | 11 +++
+ internal/driver/glfw/loop.go                  | 82 ++++++++++++-----
+ internal/driver/glfw/loop_desktop.go          | 27 +++++-
+ internal/driver/glfw/loop_test.go             | 88 +++++++++++++++++++
+ internal/driver/glfw/window_desktop.go        | 27 +++++-
+ internal/driver/glfw/window_desktop_test.go   | 50 +++++++++++
+ internal/driver/glfw/window_notdarwin.go      |  3 +
+ .../driver/glfw/window_notdarwin_notwasm.go   |  3 +
+ internal/driver/glfw/window_notdarwin_test.go | 21 +++++
+ internal/driver/glfw/window_test.go           |  4 +
+ 12 files changed, 296 insertions(+), 35 deletions(-)
+ create mode 100644 internal/driver/glfw/window_notdarwin_test.go
+
+diff --git a/internal/driver/glfw/driver.go b/internal/driver/glfw/driver.go
+index 51d7d48..4d9cd3a 100644
+--- a/internal/driver/glfw/driver.go
++++ b/internal/driver/glfw/driver.go
+@@ -26,6 +26,9 @@ import (
+ 
+ var curWindow *window
+ 
++// exitProcess ends the app when the driver cannot start, replaced in tests.
++var exitProcess = os.Exit
++
+ // Declare conformity with Driver
+ var _ fyne.Driver = (*gLDriver)(nil)
+ 
+@@ -177,14 +180,12 @@ func (d *gLDriver) windowList() []fyne.Window {
+ 	return d.windows
+ }
+ 
++// initFailed reports that GLFW or a window could not be set up and exits: the app
++// cannot show anything, and Quit cannot stop a loop that has not started yet, so
++// returning would leave it running invisibly.
+ func (d *gLDriver) initFailed(msg string, err error) {
+ 	fyne.LogError(msg, err)
+-
+-	if !running.Load() {
+-		d.Quit()
+-	} else {
+-		os.Exit(1)
+-	}
++	exitProcess(1)
+ }
+ 
+ func (d *gLDriver) Run() {
+diff --git a/internal/driver/glfw/driver_desktop.go b/internal/driver/glfw/driver_desktop.go
+index 7e4d3c7..5d7c01a 100644
+--- a/internal/driver/glfw/driver_desktop.go
++++ b/internal/driver/glfw/driver_desktop.go
+@@ -31,7 +31,7 @@ var (
+ 
+ func (d *gLDriver) HasSecondaryDisplay() bool {
+ 	monitors := glfw.GetMonitors()
+-	if len(monitors) == 1 {
++	if len(monitors) <= 1 {
+ 		return false
+ 	}
+ 
+diff --git a/internal/driver/glfw/driver_test.go b/internal/driver/glfw/driver_test.go
+index 549a0f8..aec9d8a 100644
+--- a/internal/driver/glfw/driver_test.go
++++ b/internal/driver/glfw/driver_test.go
+@@ -3,6 +3,8 @@
+ package glfw
+ 
+ import (
++	"errors"
++	"os"
+ 	"testing"
+ 
+ 	"fyne.io/fyne/v2"
+@@ -132,3 +134,12 @@ func Test_gLDriver_AbsolutePositionForObject(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestGLDriver_InitFailedExits(t *testing.T) {
++	code := -1
++	exitProcess = func(c int) { code = c }
++	defer func() { exitProcess = os.Exit }()
++
++	NewGLDriver().initFailed("test failure", errors.New("no display"))
++	assert.Equal(t, 1, code)
++}
+diff --git a/internal/driver/glfw/loop.go b/internal/driver/glfw/loop.go
+index c370d94..8a35b87 100644
+--- a/internal/driver/glfw/loop.go
++++ b/internal/driver/glfw/loop.go
+@@ -2,6 +2,7 @@ package glfw
+ 
+ import (
+ 	"runtime"
++	"sync"
+ 	"sync/atomic"
+ 	"time"
+ 
+@@ -23,6 +24,13 @@ type funcData struct {
+ var (
+ 	funcQueue        = async.NewUnboundedChan[funcData]()
+ 	running, drained atomic.Bool
++	// queueStopped is closed by shutdown when it sets drained: the functions still
++	// in funcQueue will not run, so the callers waiting for one return.
++	queueStopped = make(chan struct{})
++	// queueLock is held for reading to send to funcQueue or to wake the main loop,
++	// and for writing by shutdown to set drained and terminate GLFW: nothing is
++	// sent after drained is set and no wake-up reaches a terminated GLFW.
++	queueLock sync.RWMutex
+ 
+ 	// queuedFuncs counts the functions sent to funcQueue that the main loop has not
+ 	// picked up yet. funcQueue forwards through a goroutine, so its Out channel can
+@@ -47,7 +55,13 @@ const (
+ // wakeMainLoop interrupts the main loop if it is waiting for events. Safe to call
+ // from any goroutine; cheap when the loop is awake.
+ func wakeMainLoop() {
+-	if sleeping.Load() {
++	if !sleeping.Load() {
++		return
++	}
++
++	queueLock.RLock()
++	defer queueLock.RUnlock()
++	if !drained.Load() {
+ 		postEmptyEvent()
+ 	}
+ }
+@@ -66,27 +80,49 @@ func runOnMain(f func()) {
+ // force a function f to run on the main thread and specify if we should wait for it to return
+ func runOnMainWithWait(f func(), wait bool) {
+ 	// If we are on main before app run just execute - otherwise add it to the main queue and wait.
+-	// We also need to run it as-is if the app is in the process of shutting down as the queue will be stopped.
+-	if (!running.Load() && async.IsMainGoroutine()) || drained.Load() {
++	if !running.Load() && async.IsMainGoroutine() {
+ 		f()
+ 		return
+ 	}
+ 
++	if !wait {
++		if !queueOnMain(funcData{f: f}) {
++			f()
++		}
++		return
++	}
++
++	done := common.DonePool.Get()
++	defer common.DonePool.Put(done)
++	if !queueOnMain(funcData{f: f, done: done}) {
++		f()
++		return
++	}
++	select {
++	case <-done:
++	case <-queueStopped: // the app shut down before f could run
++	}
++}
++
++// queueOnMain sends a function to the main loop and wakes it up. It returns false
++// without sending once the app is shutting down, as the queue is stopped: the
++// caller then needs to run the function as-is.
++func queueOnMain(fn funcData) bool {
++	queueLock.RLock()
++	defer queueLock.RUnlock()
++	if drained.Load() {
++		return false
++	}
++
+ 	// Count the function BEFORE sending it and check `sleeping` after: with the loop
+ 	// setting `sleeping` before reading the counter, one of the two always sees the
+ 	// other and no function waits for the idle timeout.
+ 	queuedFuncs.Add(1)
+-	if wait {
+-		done := common.DonePool.Get()
+-		defer common.DonePool.Put(done)
+-
+-		funcQueue.In() <- funcData{f: f, done: done}
+-		wakeMainLoop()
+-		<-done
+-	} else {
+-		funcQueue.In() <- funcData{f: f}
+-		wakeMainLoop()
++	funcQueue.In() <- fn
++	if sleeping.Load() {
++		postEmptyEvent()
+ 	}
++	return true
+ }
+ 
+ func decideRepaint(visible, ready bool, checkDirtyAndClear func() bool) bool {
+@@ -249,22 +285,20 @@ func (d *gLDriver) runQueuedFuncs() (quit bool) {
+ }
+ 
+ func (d *gLDriver) shutdown() {
++	// Stop the queue while no function is being sent to it: the callers waiting for
++	// a queued function are released and later callers run their function as-is,
++	// once GLFW is terminated. funcQueue is not closed, as its goroutine would then
++	// spin to deliver what it holds to a loop that no longer reads it.
++	queueLock.Lock()
++	drained.Store(true)
++	close(queueStopped)
+ 	d.Terminate()
++	queueLock.Unlock()
++
+ 	l := fyne.CurrentApp().Lifecycle().(*app.Lifecycle)
+ 	if f := l.OnStopped(); f != nil {
+ 		l.QueueEvent(f)
+ 	}
+-
+-	// as we are shutting down make sure we drain the pending funcQueue and close it out.
+-	for len(funcQueue.Out()) > 0 {
+-		f := <-funcQueue.Out()
+-		queuedFuncs.Add(-1)
+-		if f.done != nil {
+-			f.done <- struct{}{}
+-		}
+-	}
+-	drained.Store(true)
+-	funcQueue.Close()
+ }
+ 
+ // nextWake is how long the loop may wait for events before it has to run again:
+diff --git a/internal/driver/glfw/loop_desktop.go b/internal/driver/glfw/loop_desktop.go
+index 8005f7d..4ae0075 100644
+--- a/internal/driver/glfw/loop_desktop.go
++++ b/internal/driver/glfw/loop_desktop.go
+@@ -5,7 +5,6 @@ package glfw
+ import (
+ 	"time"
+ 
+-	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/internal/build"
+ 
+ 	"github.com/go-gl/glfw/v3.4/glfw"
+@@ -26,18 +25,40 @@ func (d *gLDriver) initGLFW() {
+ 		glfw.InitHint(glfw.PlatformHint, int(glfw.PlatformWayland))
+ 	}
+ 
++	var platform glfw.Platform
+ 	err := glfw.Init()
++	if err == nil {
++		platform, err = initialisedPlatform()
++	}
+ 	if err != nil {
+-		fyne.LogError("failed to initialise GLFW", err)
++		d.initFailed("failed to initialise GLFW, check that a display is available", err)
+ 		return
+ 	}
+ 
+ 	initCursors()
+-	if glfw.GetPlatform() == glfw.PlatformWayland {
++	if platform == glfw.PlatformWayland {
+ 		build.IsWayland = true
+ 	}
+ }
+ 
++// initialisedPlatform returns the platform GLFW runs on, or an error if it is not
++// initialised: glfw.Init returns no error for a platform error (such as a Wayland
++// display that cannot be connected to), it only logs it, and every later GLFW call
++// would then panic.
++func initialisedPlatform() (platform glfw.Platform, err error) {
++	defer func() {
++		if r := recover(); r != nil {
++			glfwErr, ok := r.(*glfw.Error)
++			if !ok {
++				panic(r)
++			}
++			err = glfwErr
++		}
++	}()
++
++	return glfw.GetPlatform(), nil
++}
++
+ func (d *gLDriver) pollEvents() {
+ 	glfw.PollEvents() // This call blocks while window is being resized, which prevents freeDirtyTextures from being called
+ }
+diff --git a/internal/driver/glfw/loop_test.go b/internal/driver/glfw/loop_test.go
+index 6ee6260..fe4d3d3 100644
+--- a/internal/driver/glfw/loop_test.go
++++ b/internal/driver/glfw/loop_test.go
+@@ -3,12 +3,26 @@
+ package glfw
+ 
+ import (
++	"context"
++	"fmt"
++	"os"
++	"os/exec"
++	"sync"
++	"sync/atomic"
+ 	"testing"
+ 	"time"
+ 
++	"fyne.io/fyne/v2"
++	intapp "fyne.io/fyne/v2/internal/app"
++
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
+ )
+ 
++// testHelperEnv makes TestMain run the named scenario of runTestHelper instead of
++// the tests. Scenarios that shut the driver down or exit need their own process.
++const testHelperEnv = "FYNE_GLFW_TEST_HELPER"
++
+ // BenchmarkRunOnMain measures the cost of calling a function
+ // on the main thread.
+ func BenchmarkRunOnMain(b *testing.B) {
+@@ -101,3 +115,77 @@ func TestNextWake(t *testing.T) {
+ 	assert.Greater(t, soon, time.Duration(0))
+ 	assert.LessOrEqual(t, overdue, time.Duration(0), "an overdue frame is painted without waiting")
+ }
++
++// TestShutdownWithConcurrentDo quits a driver while goroutines keep sending it
++// functions: none of them may panic and every caller waiting for its function
++// must return.
++func TestShutdownWithConcurrentDo(t *testing.T) {
++	for range 3 {
++		out, err := startTestHelper(t, "shutdown")
++		require.NoError(t, err, out)
++	}
++}
++
++// startTestHelper runs a scenario of runTestHelper in a child process, with env
++// added to the environment of this process, and returns its output.
++func startTestHelper(t *testing.T, scenario string, env ...string) (string, error) {
++	t.Helper()
++	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
++	defer cancel()
++	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
++	cmd.Env = append(os.Environ(), testHelperEnv+"="+scenario)
++	cmd.Env = append(cmd.Env, env...)
++	out, err := cmd.CombinedOutput()
++	return string(out), err
++}
++
++// runTestHelper runs a scenario on the main goroutine of a child process started
++// by startTestHelper and returns the exit code of the process.
++func runTestHelper(scenario string) int {
++	switch scenario {
++	case "init":
++		d.init()
++		d.CreateWindow("No display").(*window).create()
++		return 0
++	case "shutdown":
++		return runShutdownWithConcurrentDo()
++	}
++	fmt.Fprintln(os.Stderr, "unknown test helper scenario", scenario)
++	return 2
++}
++
++func runShutdownWithConcurrentDo() int {
++	l := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
++	l.InitEventQueue()
++	go l.RunEventQueue(d.DoFromGoroutine)
++
++	var stop atomic.Bool
++	var senders sync.WaitGroup
++	for i := range 8 {
++		senders.Go(func() {
++			for !stop.Load() {
++				runOnMainWithWait(func() {}, i%2 == 0)
++			}
++		})
++	}
++
++	go func() {
++		time.Sleep(100 * time.Millisecond)
++		d.Quit()
++	}()
++	d.Run()
++
++	stop.Store(true)
++	returned := make(chan struct{})
++	go func() {
++		senders.Wait()
++		close(returned)
++	}()
++	select {
++	case <-returned:
++		return 0
++	case <-time.After(5 * time.Second):
++		fmt.Fprintln(os.Stderr, "a caller of runOnMainWithWait never returned after shutdown")
++		return 1
++	}
++}
+diff --git a/internal/driver/glfw/window_desktop.go b/internal/driver/glfw/window_desktop.go
+index fa8a7fd..a7367f5 100644
+--- a/internal/driver/glfw/window_desktop.go
++++ b/internal/driver/glfw/window_desktop.go
+@@ -5,6 +5,7 @@ package glfw
+ import (
+ 	"bytes"
+ 	"context"
++	"errors"
+ 	"image"
+ 	_ "image/png" // for the icon
+ 	"os"
+@@ -203,6 +204,9 @@ func (w *window) doCenterOnScreen() {
+ 
+ 	// get window dimensions in pixels
+ 	monitor := w.getMonitorForWindow()
++	if monitor == nil { // no monitor connected
++		return
++	}
+ 	monMode := monitor.GetVideoMode()
+ 	if monMode == nil { // monitor was disconnected
+ 		return
+@@ -850,7 +854,7 @@ func (w *window) create() {
+ 		pixHeight = 10
+ 	}
+ 
+-	win, err := glfw.CreateWindow(pixWidth, pixHeight, w.title, nil, nil)
++	win, err := createGLFWWindow(pixWidth, pixHeight, w.title)
+ 	if err != nil {
+ 		w.driver.initFailed("window creation error", err)
+ 		return
+@@ -925,6 +929,27 @@ func (w *window) create() {
+ 	w.initAccessibilityForWindow()
+ }
+ 
++// createGLFWWindow calls glfw.CreateWindow and returns an error for each way it can
++// fail: the binding panics if no pixel format matches (FormatUnavailable) and, for a
++// platform error, only logs it and returns no window and no error.
++func createGLFWWindow(width, height int, title string) (win *glfw.Window, err error) {
++	defer func() {
++		if r := recover(); r != nil {
++			glfwErr, ok := r.(*glfw.Error)
++			if !ok || glfwErr.Code != glfw.FormatUnavailable {
++				panic(r)
++			}
++			win, err = nil, glfwErr
++		}
++	}()
++
++	win, err = glfw.CreateWindow(width, height, title, nil, nil)
++	if err == nil && win == nil {
++		err = errors.New("platform error, see the log above")
++	}
++	return win, err
++}
++
+ func (w *window) view() *glfw.Window {
+ 	if w.closing {
+ 		return nil
+diff --git a/internal/driver/glfw/window_desktop_test.go b/internal/driver/glfw/window_desktop_test.go
+index 1b790dd..62418be 100644
+--- a/internal/driver/glfw/window_desktop_test.go
++++ b/internal/driver/glfw/window_desktop_test.go
+@@ -3,6 +3,8 @@
+ package glfw
+ 
+ import (
++	"os/exec"
++	"runtime"
+ 	"testing"
+ 
+ 	"fyne.io/fyne/v2"
+@@ -10,6 +12,7 @@ import (
+ 
+ 	"github.com/go-gl/glfw/v3.4/glfw"
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
+ )
+ 
+ var keyCodeMap = map[glfw.Key]fyne.KeyName{
+@@ -187,3 +190,50 @@ func TestIconifiedMovePreservesPosition(t *testing.T) {
+ 	assert.Equal(t, -1200, w.xpos)
+ 	assert.Equal(t, 100, w.ypos)
+ }
++
++// TestInitGLFW_NoDisplay starts the driver without a usable display: the process
++// must exit with a message rather than panic on the next GLFW call.
++func TestInitGLFW_NoDisplay(t *testing.T) {
++	if runtime.GOOS != "linux" {
++		t.Skip("the display is chosen through environment variables on Linux only")
++	}
++
++	noDisplay := []string{"DISPLAY=", "WAYLAND_DISPLAY=", "XDG_SESSION_TYPE=", "FYNE_PLATFORM="}
++	for name, env := range map[string][]string{
++		"no display": noDisplay,
++		// GLFW reports this as a platform error, which the binding only logs.
++		"unreachable Wayland": append(noDisplay, "FYNE_PLATFORM=wayland", "WAYLAND_DISPLAY=fyne-test-missing-display"),
++	} {
++		t.Run(name, func(t *testing.T) {
++			out, err := startTestHelper(t, "init", env...)
++			var exit *exec.ExitError
++			require.ErrorAs(t, err, &exit, out)
++			assert.Equal(t, 1, exit.ExitCode(), out)
++			assert.Contains(t, out, "failed to initialise GLFW")
++			assert.NotContains(t, out, "panic")
++		})
++	}
++}
++
++// TestCreateGLFWWindow_FormatUnavailable asks for a pixel format that the platform
++// does not offer: the binding panics for that, which must become an error.
++func TestCreateGLFWWindow_FormatUnavailable(t *testing.T) {
++	var win *glfw.Window
++	var err error
++	runOnMain(func() {
++		glfw.WindowHint(glfw.Stereo, glfw.True)
++		defer glfw.WindowHint(glfw.Stereo, glfw.False)
++
++		win, err = createGLFWWindow(10, 10, "Stereo")
++		if win != nil {
++			win.Destroy()
++		}
++	})
++	if win != nil {
++		t.Skip("this platform offers stereo rendering")
++	}
++
++	var glfwErr *glfw.Error
++	require.ErrorAs(t, err, &glfwErr)
++	assert.Equal(t, glfw.FormatUnavailable, glfwErr.Code)
++}
+diff --git a/internal/driver/glfw/window_notdarwin.go b/internal/driver/glfw/window_notdarwin.go
+index 5bb8d94..56d043d 100644
+--- a/internal/driver/glfw/window_notdarwin.go
++++ b/internal/driver/glfw/window_notdarwin.go
+@@ -24,6 +24,9 @@ func (w *window) doSetFullScreen2(full bool) {
+ 
+ func (w *window) doApplyFullScreen(monitor *monitor, full bool) {
+ 	if full {
++		if monitor == nil { // no monitor connected
++			return
++		}
+ 		mode := monitor.GetVideoMode()
+ 		if mode == nil { // monitor was disconnected
+ 			return
+diff --git a/internal/driver/glfw/window_notdarwin_notwasm.go b/internal/driver/glfw/window_notdarwin_notwasm.go
+index e14ff34..be4a132 100644
+--- a/internal/driver/glfw/window_notdarwin_notwasm.go
++++ b/internal/driver/glfw/window_notdarwin_notwasm.go
+@@ -8,6 +8,9 @@ type monitor = glfw.Monitor
+ 
+ func (w *window) getSecondaryMonitor() *monitor {
+ 	primary := glfw.GetPrimaryMonitor()
++	if primary == nil { // no monitor connected
++		return nil
++	}
+ 	for _, m := range glfw.GetMonitors() {
+ 		if m.GetName() != primary.GetName() {
+ 			return m
+diff --git a/internal/driver/glfw/window_notdarwin_test.go b/internal/driver/glfw/window_notdarwin_test.go
+new file mode 100644
+index 0000000..9dd7728
+--- /dev/null
++++ b/internal/driver/glfw/window_notdarwin_test.go
+@@ -0,0 +1,21 @@
++//go:build !no_glfw && !mobile && !darwin
++
++package glfw
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++func TestWindow_FullScreenWithoutMonitor(t *testing.T) {
++	w := createWindow("No monitor")
++	defer w.Close()
++
++	var fullScreenOn *monitor
++	runOnMain(func() {
++		w.doApplyFullScreen(nil, true) // getMonitorForWindow found no monitor
++		fullScreenOn = w.viewport.GetMonitor()
++	})
++	assert.Nil(t, fullScreenOn)
++}
+diff --git a/internal/driver/glfw/window_test.go b/internal/driver/glfw/window_test.go
+index 5b90e1b..3200be5 100644
+--- a/internal/driver/glfw/window_test.go
++++ b/internal/driver/glfw/window_test.go
+@@ -37,6 +37,10 @@ func init() {
+ // TestMain makes sure that our driver is running on the main thread.
+ // This must be done for some of our tests to function correctly.
+ func TestMain(m *testing.M) {
++	if scenario := os.Getenv(testHelperEnv); scenario != "" {
++		os.Exit(runTestHelper(scenario))
++	}
++
+ 	d.init()
+ 
+ 	waitForStart := make(chan struct{})
+-- 
+2.43.0
+
+
+From 337625f47c8776aed9f1e69dc3fa0cfcf00f92ff Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 22:56:50 +0000
+Subject: [PATCH 5/6] test(glfw): mark the helper subprocess for gosec
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FN1j3AJacihEF9JvCL
+---
+ internal/driver/glfw/loop_test.go | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/internal/driver/glfw/loop_test.go b/internal/driver/glfw/loop_test.go
+index fe4d3d3..a67b3ed 100644
+--- a/internal/driver/glfw/loop_test.go
++++ b/internal/driver/glfw/loop_test.go
+@@ -132,7 +132,7 @@ func startTestHelper(t *testing.T, scenario string, env ...string) (string, erro
+ 	t.Helper()
+ 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+ 	defer cancel()
+-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
++	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^$") //nolint:gosec // G204: re-runs this test binary's own helper
+ 	cmd.Env = append(os.Environ(), testHelperEnv+"="+scenario)
+ 	cmd.Env = append(cmd.Env, env...)
+ 	out, err := cmd.CombinedOutput()
+-- 
+2.43.0
+
+
+From 9702aad354e1bbe0e1e9f92a8ecf17d07bc96f23 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 06:39:00 +0000
+Subject: [PATCH 6/6] fix(android): keep-screen-on on the UI thread, file
+ callback race, listing leaks, stream close errors, EGL context loss
+
+- keepScreenOn changed window flags from the Go thread (CalledFromWrongThreadException
+  on some devices). It now uses ANativeActivity_setWindowFlags, which hands the change
+  to the UI thread, and re-applies it to activities created later.
+- The file picker callback is a mutex-guarded slot taken once, on Android and iOS
+  (data race between the picker goroutine and the UI thread).
+- listURI returned string literals for errors, so the Go side never freed the listing;
+  every result is malloc'd and freed now. listFileURI leaked a directory descriptor on
+  every file:// listing (closedir). A RunOnJVM error is reported instead of an empty
+  folder.
+- javaStream.Close reports a failed close (a provider that cannot save what was
+  written) instead of ignoring it.
+- EGL_CONTEXT_LOST destroys the context and surface, bumps the GL context generation
+  so the driver re-initialises the painter (as after an iOS scene reconnect) and makes
+  the surface again; a context lost while in the background gets a new one when the
+  surface is created.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FN1j3AJacihEF9JvCL
+---
+ internal/driver/mobile/android.c              | 64 +++++++---------
+ internal/driver/mobile/app/android.c          | 64 +++++++++++++++-
+ internal/driver/mobile/app/android.go         | 73 +++++++++++++++---
+ internal/driver/mobile/app/darwin_ios.go      |  9 +--
+ internal/driver/mobile/app/file_callback.go   | 30 ++++++++
+ .../driver/mobile/app/file_callback_test.go   | 74 +++++++++++++++++++
+ internal/driver/mobile/driver_android.go      | 18 +----
+ internal/driver/mobile/file_android.go        | 19 ++++-
+ internal/driver/mobile/folder_android.go      |  8 +-
+ 9 files changed, 287 insertions(+), 72 deletions(-)
+ create mode 100644 internal/driver/mobile/app/file_callback.go
+ create mode 100644 internal/driver/mobile/app/file_callback_test.go
+
+diff --git a/internal/driver/mobile/android.c b/internal/driver/mobile/android.c
+index e174e7f..d02043d 100644
+--- a/internal/driver/mobile/android.c
++++ b/internal/driver/mobile/android.c
+@@ -307,19 +307,24 @@ void writeStream(uintptr_t jni_env, uintptr_t ctx, void* stream, jbyte* buf, int
+ 	free(buf);
+ }
+ 
+-void closeStream(uintptr_t jni_env, uintptr_t ctx, void* stream) {
++// closeStream reports whether the stream closed cleanly: closing an output stream
++// writes what is buffered, and a provider can fail to save the file then.
++bool closeStream(uintptr_t jni_env, uintptr_t ctx, void* stream) {
+ 	if (stream == NULL) {
+-		return;
++		return true;
+ 	}
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jclass streamClass = (*env)->GetObjectClass(env, stream);
+ 	jmethodID close = find_method(env, streamClass, "close", "()V");
++	bool closed = false;
+ 	if (close != NULL) {
+ 		// An IOException stays pending for RunOnJVM to report: DeleteGlobalRef is safe with it.
+ 		(*env)->CallVoidMethod(env, stream, close);
++		closed = !(*env)->ExceptionCheck(env);
+ 	}
+ 
+ 	(*env)->DeleteGlobalRef(env, stream);
++	return closed;
+ }
+ 
+ bool hasPrefix(char* string, char* prefix) {
+@@ -604,17 +609,23 @@ bool existsURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	return false;
+ }
+ 
++// list_error is an error for the caller of listURI, malloc'd like a listing so that
++// either can be freed.
++static char* list_error(const char *msg) {
++	return strdup(msg);
++}
++
+ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	JNIEnv *env = (JNIEnv*)jni_env;
+ 	jobject resolver = getContentResolver(jni_env, ctx);
+ 	jobject uri = parseURI(jni_env, ctx, uriCstr);
+ 	if (resolver == NULL || uri == NULL) {
+-		return "ERROR: Cannot parse URI";
++		return list_error("ERROR: Cannot parse URI");
+ 	}
+ 
+ 	jclass contractClass = find_class(env, "android/provider/DocumentsContract");
+ 	if (contractClass == NULL) { // API 19
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 
+ 	bool tree = isTreeURI(env, contractClass, uri);
+@@ -625,20 +636,20 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	}
+ 	jmethodID getDoc = find_static_method(env, contractClass, methodName, "(Landroid/net/Uri;)Ljava/lang/String;");
+ 	if (getDoc == NULL) { // API 21
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 	jstring docID = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getDoc, uri);
+ 	if (clear_exception(env) || docID == NULL) { // IllegalArgumentException for a URI of another provider
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 
+ 	jmethodID getChild = find_static_method(env, contractClass, "buildChildDocumentsUriUsingTree", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;");
+ 	if (getChild == NULL) {
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 	jobject childrenUri = (jobject)(*env)->CallStaticObjectMethod(env, contractClass, getChild, uri, docID);
+ 	if (clear_exception(env) || childrenUri == NULL) {
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 
+ 	jclass stringClass = find_class(env, "java/lang/String");
+@@ -646,13 +657,13 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	jobjectArray project = column == NULL ? NULL : (*env)->NewObjectArray(env, 1, stringClass, column);
+ 	if (project == NULL) {
+ 		clear_exception(env);
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 
+ 	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+ 	jmethodID query = find_method(env, resolverClass, "query", "(Landroid/net/Uri;[Ljava/lang/String;Landroid/os/Bundle;Landroid/os/CancellationSignal;)Landroid/database/Cursor;");
+ 	if (query == NULL) { // API 26
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 
+ 	jobject cursor = (jobject)(*env)->CallObjectMethod(env, resolver, query, childrenUri, project, NULL, NULL);
+@@ -660,10 +671,10 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 		(*env)->ExceptionDescribe(env);
+ 		(*env)->ExceptionClear(env);
+ 		LOG_FATAL("cannot list content of uri: %s", uriCstr);
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 	if (cursor == NULL) {
+-		return "ERROR: Cannot list content for URI (NULL cursor)";
++		return list_error("ERROR: Cannot list content for URI (NULL cursor)");
+ 	}
+ 	jclass cursorClass = (*env)->GetObjectClass(env, cursor);
+ 	jmethodID next = find_method(env, cursorClass, "moveToNext", "()Z");
+@@ -673,7 +684,7 @@ char* listContentURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	jclass uriClass = find_class(env, "android/net/Uri");
+ 	jmethodID toString = find_method(env, uriClass, "toString", "()Ljava/lang/String;");
+ 	if (next == NULL || get == NULL || closeCursor == NULL || getChildURI == NULL || toString == NULL) {
+-		return "ERROR: Cannot list content for URI";
++		return list_error("ERROR: Cannot list content for URI");
+ 	}
+ 
+ 	char *ret = NULL;
+@@ -769,6 +780,7 @@ char* listFileURI(char* uriCstr) {
+ 			strcat(ret, dp->d_name);
+ 			strcat(ret, "|");
+ 		}
++		closedir(dfd); // each listing would leak a file descriptor
+ 		if (ret != NULL) {
+ 			ret[len-1] = '\0';
+ 		}
+@@ -779,6 +791,8 @@ char* listFileURI(char* uriCstr) {
+ 	return ret;
+ }
+ 
++// listURI is the URIs in a folder separated by '|', NULL for none, or an error that
++// starts with "ERROR: ". Both are malloc'd for the caller to free.
+ char* listURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 	if (hasPrefix(uriCstr, "file://")) {
+ 		return listFileURI(uriCstr);
+@@ -786,27 +800,5 @@ char* listURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+ 		return listContentURI(jni_env, ctx, uriCstr);
+ 	}
+ 	LOG_FATAL("Unrecognized scheme: %s", uriCstr);
+-	return "ERROR: Unrecognized scheme";
+-}
+-
+-void keepScreenOn(uintptr_t jni_env, uintptr_t ctx, bool disabled) {
+-	JNIEnv *env = (JNIEnv*)jni_env;
+-	jclass activityClass = find_class(env, "android/app/Activity");
+-	jmethodID getWindow = find_method(env, activityClass, "getWindow", "()Landroid/view/Window;");
+-
+-	jobject win = (*env)->CallObjectMethod(env, (jobject)ctx, getWindow);
+-	jclass windowClass = find_class(env, "android/view/Window");
+-
+-	jmethodID action = NULL;
+-	if (disabled) {
+-	    action = find_method(env, windowClass, "addFlags", "(I)V");
+-	} else {
+-	    action = find_method(env, windowClass, "clearFlags", "(I)V");
+-	}
+-
+-    jclass paramsClass = find_class(env, "android/view/WindowManager$LayoutParams" );
+-    jfieldID screenFlagField = (*env)->GetStaticFieldID(env, paramsClass, "FLAG_KEEP_SCREEN_ON", "I" );
+-    int screenFlag = (*env)->GetStaticIntField(env, paramsClass, screenFlagField);
+-
+-   	(*env)->CallVoidMethod(env, win, action, screenFlag);
++	return list_error("ERROR: Unrecognized scheme");
+ }
+diff --git a/internal/driver/mobile/app/android.c b/internal/driver/mobile/app/android.c
+index eceef0a..f16b8d8 100644
+--- a/internal/driver/mobile/app/android.c
++++ b/internal/driver/mobile/app/android.c
+@@ -5,9 +5,11 @@
+ //go:build android
+ 
+ #include <android/log.h>
++#include <android/window.h>
+ #include <dlfcn.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <pthread.h>
+ #include <stdint.h>
+ #include <stdbool.h>
+ #include <string.h>
+@@ -97,6 +99,42 @@ void onStart(ANativeActivity *activity) {}
+ void onPause(ANativeActivity *activity) {}
+ void onStop(ANativeActivity *activity) {}
+ 
++// The activity whose window setKeepScreenOn changes. It is cleared in onDestroy as
++// the activity is freed after it, while setKeepScreenOn runs on any thread.
++static pthread_mutex_t activity_lock = PTHREAD_MUTEX_INITIALIZER;
++static ANativeActivity *current_activity = NULL;
++static bool keep_screen_on = false;
++
++static void set_keep_screen_on(ANativeActivity *activity, bool on) {
++	if (on) {
++		ANativeActivity_setWindowFlags(activity, AWINDOW_FLAG_KEEP_SCREEN_ON, 0);
++	} else {
++		ANativeActivity_setWindowFlags(activity, 0, AWINDOW_FLAG_KEEP_SCREEN_ON);
++	}
++}
++
++// setKeepScreenOn adds or clears FLAG_KEEP_SCREEN_ON on the window of the current
++// activity and of those created later. Window flags may only change on the UI thread
++// (CalledFromWrongThreadException otherwise): ANativeActivity_setWindowFlags can be
++// called from any thread and hands the change to it.
++void setKeepScreenOn(bool on) {
++	pthread_mutex_lock(&activity_lock);
++	keep_screen_on = on;
++	if (current_activity != NULL) {
++		set_keep_screen_on(current_activity, on);
++	}
++	pthread_mutex_unlock(&activity_lock);
++}
++
++static void onDestroyActivity(ANativeActivity *activity) {
++	pthread_mutex_lock(&activity_lock);
++	if (current_activity == activity) {
++		current_activity = NULL;
++	}
++	pthread_mutex_unlock(&activity_lock);
++	onDestroy(activity);
++}
++
+ // Entry point from our subclassed NativeActivity.
+ //
+ // By here, the Go runtime has been initialized (as we are running in
+@@ -169,7 +207,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void* savedState, size_
+ 	activity->callbacks->onSaveInstanceState = onSaveInstanceState;
+ 	activity->callbacks->onPause = onPause;
+ 	activity->callbacks->onStop = onStop;
+-	activity->callbacks->onDestroy = onDestroy;
++	activity->callbacks->onDestroy = onDestroyActivity;
+ 	activity->callbacks->onWindowFocusChanged = onWindowFocusChanged;
+ 	activity->callbacks->onNativeWindowCreated = onNativeWindowCreated;
+ 	activity->callbacks->onNativeWindowRedrawNeeded = onNativeWindowRedrawNeeded;
+@@ -179,6 +217,13 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void* savedState, size_
+ 	activity->callbacks->onConfigurationChanged = onConfigurationChanged;
+ 	activity->callbacks->onLowMemory = onLowMemory;
+ 
++	pthread_mutex_lock(&activity_lock);
++	current_activity = activity;
++	if (keep_screen_on) { // a new activity has a new window
++		set_keep_screen_on(activity, true);
++	}
++	pthread_mutex_unlock(&activity_lock);
++
+ 	onCreate(activity);
+ }
+ 
+@@ -258,6 +303,23 @@ char* destroyEGLSurface() {
+ 	return NULL;
+ }
+ 
++// destroyEGLContext lets the context go with the surface after EGL_CONTEXT_LOST: a
++// power management event took every GL object, and EGL requires the lost context be
++// destroyed. The next createEGLSurface makes a new one.
++void destroyEGLContext() {
++	if (display != NULL) {
++		eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++		if (surface != NULL) {
++			eglDestroySurface(display, surface);
++		}
++		if (context != NULL) {
++			eglDestroyContext(display, context);
++		}
++	}
++	surface = NULL;
++	context = NULL;
++}
++
+ void finish(JNIEnv* env, jobject ctx) {
+     if (finish_method == 0) {
+         return;
+diff --git a/internal/driver/mobile/app/android.go b/internal/driver/mobile/app/android.go
+index 118d6ab..15b83a6 100644
+--- a/internal/driver/mobile/app/android.go
++++ b/internal/driver/mobile/app/android.go
+@@ -41,6 +41,7 @@ extern EGLSurface surface;
+ 
+ char* createEGLSurface(ANativeWindow* window);
+ char* destroyEGLSurface();
++void destroyEGLContext();
+ int32_t getKeyRune(JNIEnv* env, AInputEvent* e);
+ 
+ void showKeyboard(JNIEnv* env, int keyboardType);
+@@ -48,6 +49,7 @@ void hideKeyboard(JNIEnv* env);
+ int showFileOpen(JNIEnv* env, char* mimes, int multiple);
+ int showFileSave(JNIEnv* env, char* mimes, char* filename);
+ void finish(JNIEnv* env, jobject ctx);
++void setKeepScreenOn(bool on);
+ 
+ void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass clazz, jstring str);
+ */
+@@ -91,6 +93,13 @@ func GoBack() {
+ 	}
+ }
+ 
++// KeepScreenOn keeps the screen on while the app's window is visible, or lets it turn
++// off again. It can be called from any goroutine and holds for activities created
++// later.
++func KeepScreenOn(on bool) {
++	C.setKeepScreenOn(C.bool(on))
++}
++
+ // RunOnJVM runs fn on a new goroutine locked to an OS thread with a JNIEnv.
+ //
+ // RunOnJVM blocks until the call to fn is complete. Any Java
+@@ -350,7 +359,7 @@ func hideSoftInput(vm, jniEnv, ctx uintptr) error {
+ 	return nil
+ }
+ 
+-var fileCallback func(string, func())
++var fileCallback fileCallbackSlot
+ 
+ var errNoFilePicker = errors.New("the activity cannot show a file picker")
+ 
+@@ -364,8 +373,7 @@ func filePickerReturned(str *C.char) {
+ // content streams (a cloud provider downloads the file first): it runs on a goroutine
+ // of its own so that it cannot block the UI thread into an ANR.
+ func returnFilePick(uris string) {
+-	cb := fileCallback
+-	fileCallback = nil
++	cb := fileCallback.take()
+ 	if cb == nil {
+ 		return
+ 	}
+@@ -417,7 +425,7 @@ func mimeStringFromFilter(filter *FileFilter) string {
+ }
+ 
+ func driverShowFileOpenPicker(callback func(string, func()), filter *FileFilter) {
+-	fileCallback = callback
++	fileCallback.set(callback)
+ 
+ 	mimes := mimeStringFromFilter(filter)
+ 	mimeStr := C.CString(mimes)
+@@ -443,7 +451,7 @@ func driverShowFileOpenPicker(callback func(string, func()), filter *FileFilter)
+ }
+ 
+ func driverShowFileSavePicker(callback func(string, func()), filter *FileFilter, filename string) {
+-	fileCallback = callback
++	fileCallback.set(callback)
+ 
+ 	mimes := mimeStringFromFilter(filter)
+ 	mimeStr := C.CString(mimes)
+@@ -495,6 +503,30 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 		C.surface = nil // unusable either way
+ 		currentWindow = nil
+ 	}
++	// EGL_CONTEXT_LOST (a power management event) took every GL object with the
++	// context. The context goes with the surface and the next surface gets a new one;
++	// a new GL context generation makes the driver drop its textures and shaders and
++	// initialise the painter again, as after an iOS scene reconnect.
++	loseContext := func() {
++		C.destroyEGLContext()
++		currentWindow = nil
++		theApp.glContextGen.Add(1)
++	}
++	createSurface := func(w *C.ANativeWindow) error {
++		errStr := C.createEGLSurface(w)
++		if errStr == nil {
++			return nil
++		}
++		errNum := C.eglGetError()
++		if errNum == C.EGL_CONTEXT_LOST { // lost while there was no surface: try a new context
++			loseContext()
++			if errStr = C.createEGLSurface(w); errStr == nil {
++				return nil
++			}
++			errNum = C.eglGetError()
++		}
++		return fmt.Errorf("%s (%s)", C.GoString(errStr), eglErrorString(errNum))
++	}
+ 	ensureSurface := func(w *C.ANativeWindow) error {
+ 		if C.surface != nil {
+ 			if currentWindow == w {
+@@ -503,8 +535,7 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 			destroySurface()
+ 		}
+ 
+-		if errStr := C.createEGLSurface(w); errStr != nil {
+-			err := fmt.Errorf("%s (%s)", C.GoString(errStr), eglGetError())
++		if err := createSurface(w); err != nil {
+ 			if C.surface != nil { // leave no half made surface: the next window event starts afresh
+ 				destroySurface()
+ 			}
+@@ -515,6 +546,22 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 		DisplayMetrics.HeightPx = int(C.ANativeWindow_getHeight(w))
+ 		return nil
+ 	}
++	// recoverContext makes the context and surface again after EGL_CONTEXT_LOST while
++	// drawing, before Publish returns so that the driver's next frame sees the new
++	// generation. Without a surface the driver stops drawing, as when the window is
++	// destroyed, until the next window event makes one.
++	recoverContext := func() {
++		w := currentWindow
++		loseContext()
++		if w != nil {
++			err := ensureSurface(w)
++			if err == nil {
++				return // the driver's next frame initialises the painter again
++			}
++			log.Printf("app: cannot make the window surface again: %v", err)
++		}
++		theApp.sendLifecycle(lifecycle.StageAlive)
++	}
+ 
+ 	for {
+ 		select {
+@@ -565,7 +612,11 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 			if C.surface != nil {
+ 				// eglSwapBuffers blocks until vsync.
+ 				if C.eglSwapBuffers(C.display, C.surface) == C.EGL_FALSE {
+-					log.Printf("app: failed to swap buffers (%s)", eglGetError())
++					errNum := C.eglGetError()
++					log.Printf("app: failed to swap buffers (%s)", eglErrorString(errNum))
++					if errNum == C.EGL_CONTEXT_LOST {
++						recoverContext()
++					}
+ 				}
+ 			}
+ 			select {
+@@ -703,7 +754,11 @@ func keyEditsText(k key.Event) bool {
+ }
+ 
+ func eglGetError() string {
+-	switch errNum := C.eglGetError(); errNum {
++	return eglErrorString(C.eglGetError())
++}
++
++func eglErrorString(errNum C.EGLint) string {
++	switch errNum {
+ 	case C.EGL_SUCCESS:
+ 		return "EGL_SUCCESS"
+ 	case C.EGL_NOT_INITIALIZED:
+diff --git a/internal/driver/mobile/app/darwin_ios.go b/internal/driver/mobile/app/darwin_ios.go
+index 17b3886..febc7dd 100644
+--- a/internal/driver/mobile/app/darwin_ios.go
++++ b/internal/driver/mobile/app/darwin_ios.go
+@@ -418,12 +418,11 @@ func driverHideVirtualKeyboard() {
+ 	C.hideKeyboard()
+ }
+ 
+-var fileCallback func(string, func())
++var fileCallback fileCallbackSlot
+ 
+ //export filePickerReturned
+ func filePickerReturned(str *C.char, urlPtr unsafe.Pointer) {
+-	cb := fileCallback
+-	fileCallback = nil
++	cb := fileCallback.take()
+ 	if cb == nil {
+ 		if urlPtr != nil {
+ 			C.closeFileResource(urlPtr)
+@@ -440,7 +439,7 @@ func filePickerReturned(str *C.char, urlPtr unsafe.Pointer) {
+ }
+ 
+ func driverShowFileOpenPicker(callback func(string, func()), filter *FileFilter) {
+-	fileCallback = callback
++	fileCallback.set(callback)
+ 
+ 	mimeStr, extStr := cStringsForFilter(filter)
+ 	defer C.free(unsafe.Pointer(mimeStr))
+@@ -450,7 +449,7 @@ func driverShowFileOpenPicker(callback func(string, func()), filter *FileFilter)
+ }
+ 
+ func driverShowFileSavePicker(callback func(string, func()), filter *FileFilter, filename string) {
+-	fileCallback = callback
++	fileCallback.set(callback)
+ 
+ 	mimeStr, extStr := cStringsForFilter(filter)
+ 	defer C.free(unsafe.Pointer(mimeStr))
+diff --git a/internal/driver/mobile/app/file_callback.go b/internal/driver/mobile/app/file_callback.go
+new file mode 100644
+index 0000000..4471883
+--- /dev/null
++++ b/internal/driver/mobile/app/file_callback.go
+@@ -0,0 +1,30 @@
++package app
++
++import "sync"
++
++// This file builds on every platform so that the logic is tested on the desktop.
++
++// fileCallbackSlot holds the callback of the file picker being shown. It is set on
++// the goroutine that shows the picker and taken on the platform UI thread that
++// reports the result.
++type fileCallbackSlot struct {
++	mu sync.Mutex
++	cb func(string, func())
++}
++
++// set replaces the waiting callback.
++func (s *fileCallbackSlot) set(cb func(string, func())) {
++	s.mu.Lock()
++	s.cb = cb
++	s.mu.Unlock()
++}
++
++// take returns the waiting callback, or nil, and clears it so that a result is
++// delivered once.
++func (s *fileCallbackSlot) take() func(string, func()) {
++	s.mu.Lock()
++	cb := s.cb
++	s.cb = nil
++	s.mu.Unlock()
++	return cb
++}
+diff --git a/internal/driver/mobile/app/file_callback_test.go b/internal/driver/mobile/app/file_callback_test.go
+new file mode 100644
+index 0000000..ac03a72
+--- /dev/null
++++ b/internal/driver/mobile/app/file_callback_test.go
+@@ -0,0 +1,74 @@
++package app
++
++import (
++	"sync"
++	"sync/atomic"
++	"testing"
++)
++
++func TestFileCallbackSlot_TakeOnce(t *testing.T) {
++	var s fileCallbackSlot
++	if s.take() != nil {
++		t.Fatal("an empty slot gave a callback")
++	}
++
++	called := 0
++	s.set(func(string, func()) { called++ })
++	cb := s.take()
++	if cb == nil {
++		t.Fatal("the callback was not given")
++	}
++	cb("", nil)
++	if called != 1 {
++		t.Fatalf("callback ran %d times, want 1", called)
++	}
++	if s.take() != nil {
++		t.Fatal("a callback was given twice")
++	}
++}
++
++func TestFileCallbackSlot_SetReplaces(t *testing.T) {
++	var s fileCallbackSlot
++	got := ""
++	s.set(func(string, func()) { got = "first" })
++	s.set(func(string, func()) { got = "second" })
++	s.take()("", nil)
++	if got != "second" {
++		t.Fatalf("ran the %s callback, want the second", got)
++	}
++}
++
++// The picker is shown from a goroutine and its result comes on the UI thread: every
++// callback set must run at most once, whatever the interleaving. Run with -race.
++func TestFileCallbackSlot_Concurrent(t *testing.T) {
++	var s fileCallbackSlot
++	const n = 200
++	var runs [n]atomic.Int32
++
++	var wg sync.WaitGroup
++	wg.Add(2)
++	go func() {
++		defer wg.Done()
++		for i := 0; i < n; i++ {
++			s.set(func(string, func()) { runs[i].Add(1) })
++		}
++	}()
++	go func() {
++		defer wg.Done()
++		for i := 0; i < n; i++ {
++			if cb := s.take(); cb != nil {
++				cb("", nil)
++			}
++		}
++	}()
++	wg.Wait()
++	if cb := s.take(); cb != nil {
++		cb("", nil)
++	}
++
++	for i := range runs {
++		if c := runs[i].Load(); c > 1 {
++			t.Fatalf("callback %d ran %d times", i, c)
++		}
++	}
++}
+diff --git a/internal/driver/mobile/driver_android.go b/internal/driver/mobile/driver_android.go
+index da28d4c..18c20a4 100644
+--- a/internal/driver/mobile/driver_android.go
++++ b/internal/driver/mobile/driver_android.go
+@@ -2,22 +2,8 @@
+ 
+ package mobile
+ 
+-import driverDefs "fyne.io/fyne/v2/driver"
+-
+-/*
+-#include <stdbool.h>
+-#include <stdlib.h>
+-
+-void keepScreenOn(uintptr_t jni_env, uintptr_t ctx, bool disabled);
+-*/
+-import "C"
++import "fyne.io/fyne/v2/internal/driver/mobile/app"
+ 
+ func setDisableScreenBlank(disable bool) {
+-	driverDefs.RunNative(func(ctx any) error {
+-		ac := ctx.(*driverDefs.AndroidContext)
+-
+-		C.keepScreenOn(C.uintptr_t(ac.Env), C.uintptr_t(ac.Ctx), C.bool(disable))
+-
+-		return nil
+-	})
++	app.KeepScreenOn(disable)
+ }
+diff --git a/internal/driver/mobile/file_android.go b/internal/driver/mobile/file_android.go
+index 6aa167d..0d7000f 100644
+--- a/internal/driver/mobile/file_android.go
++++ b/internal/driver/mobile/file_android.go
+@@ -14,12 +14,13 @@ void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
+ char* readStream(uintptr_t jni_env, uintptr_t ctx, void* stream, int len, int* total);
+ void* saveStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, bool truncate);
+ void writeStream(uintptr_t jni_env, uintptr_t ctx, void* stream, char* data, int len);
+-void closeStream(uintptr_t jni_env, uintptr_t ctx, void* stream);
++bool closeStream(uintptr_t jni_env, uintptr_t ctx, void* stream);
+ */
+ import "C"
+ 
+ import (
+ 	"errors"
++	"fmt"
+ 	"io"
+ 	"os"
+ 	"sync"
+@@ -47,6 +48,10 @@ var errStreamClosed = errors.New("stream is closed")
+ // provider loses its connection
+ var errStreamRead = errors.New("cannot read from stream")
+ 
++// errStreamClose is returned when the content provider fails to close a stream, as when
++// it cannot save what was written: the file may be incomplete
++var errStreamClose = errors.New("cannot close stream")
++
+ func (s *javaStream) Read(p []byte) (int, error) {
+ 	s.mu.Lock()
+ 	if s.closed || s.stream == nil {
+@@ -93,11 +98,17 @@ func (s *javaStream) Close() error {
+ 	s.stream = nil
+ 	s.mu.Unlock()
+ 
+-	app.RunOnJVM(func(_, env, ctx uintptr) error {
+-		C.closeStream(C.uintptr_t(env), C.uintptr_t(ctx), stream)
++	closed := false
++	err := app.RunOnJVM(func(_, env, ctx uintptr) error {
++		closed = bool(C.closeStream(C.uintptr_t(env), C.uintptr_t(ctx), stream))
+ 		return nil
+ 	})
+-
++	if err != nil { // the Java exception close threw, or no JVM to run it
++		return fmt.Errorf("%w: %v", errStreamClose, err)
++	}
++	if !closed {
++		return errStreamClose
++	}
+ 	return nil
+ }
+ 
+diff --git a/internal/driver/mobile/folder_android.go b/internal/driver/mobile/folder_android.go
+index 8d4980a..6979f1b 100644
+--- a/internal/driver/mobile/folder_android.go
++++ b/internal/driver/mobile/folder_android.go
+@@ -58,10 +58,16 @@ func listURI(uri fyne.URI) ([]fyne.URI, error) {
+ 	defer C.free(unsafe.Pointer(uriStr))
+ 
+ 	var str *C.char
+-	app.RunOnJVM(func(_, env, ctx uintptr) error {
++	err := app.RunOnJVM(func(_, env, ctx uintptr) error {
+ 		str = C.listURI(C.uintptr_t(env), C.uintptr_t(ctx), uriStr)
+ 		return nil
+ 	})
++	if str != nil {
++		defer C.free(unsafe.Pointer(str)) // a listing or an error, malloc'd either way
++	}
++	if err != nil {
++		return nil, err
++	}
+ 
+ 	result := C.GoString(str)
+ 	if strings.HasPrefix(result, "ERROR: ") {
+-- 
+2.43.0
+

@@ -54,6 +54,22 @@ var pendientesDeParidad = map[string]string{
 	"tableRowBelow":   "web: ídem tableCellBg",
 	"tableSplitCell":  "web: ídem tableCellBg",
 
+	"tableHeader": "web: ídem tableCellBg",
+	"tableSort":   "web: ídem tableCellBg",
+	"tableToText": "web: ídem tableCellBg",
+
+	// Lo que las dos llevan dentro de un desplegable, que la medida no abre.
+	"allCaps":          "web: en el desplegable de «Aa», con las transformaciones de mayúsculas",
+	"smallCaps":        "web: ídem allCaps",
+	"letterSpacing":    "web: ídem allCaps",
+	"listStart":        "web: en el desplegable de los estilos de lista",
+	"paragraphBorder":  "web: en Ajustes y en el desplegable de bordes del párrafo",
+	"paragraphShading": "web: ídem paragraphBorder",
+	"paragraphStyle":   "web: Título y Subtítulo son fichas de la galería de Estilos, como heading",
+	"editLink":         "web: «Insertar enlace» pasa a editarlo con el cursor en uno",
+	"removeLink":       "web: ídem editLink",
+	"moveSection":      "web: los botones de subir y bajar están en el panel Esquema",
+
 	// La brecha de verdad de la cinta nativa.
 	"bibSources": "el botón existe («Fuentes»), pero la web lo encuentra por su `title` («Gestionar fuentes bibliográficas») y los botones de la cinta nativa aún no tienen pista con un texto distinto de su nombre accesible",
 	// D-DOCU-04: el folio nativo ya entiende y pinta las listas de casillas, pero la cinta no los tiene aún.

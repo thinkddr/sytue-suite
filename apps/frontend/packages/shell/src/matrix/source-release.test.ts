@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test } from 'bun:test';
-import { isSourceReleaseProduct, sourceReleaseClient } from './source-release.js';
+import {
+  isSourceReleaseProduct,
+  mailSourceRetired,
+  sourceReleaseClient,
+} from './source-release.js';
 
 const actor = '11111111-1111-4111-8111-111111111111';
 const epoch = '0d3f5a1e-6b2c-4c1d-9e8f-7a6b5c4d3e2f';
@@ -87,4 +91,48 @@ test('soltar durante una fusión de la organización tiene su propio resultado',
   expect(await client.release(epoch)).toBe('failed');
   answers.push({ status: 409, code: 'private_storage_admission_closed' });
   expect(await client.release(epoch)).toBe('failed');
+});
+
+// Vaciar la bóveda del correo lo devuelve mientras el servidor guarde su copia, y lo pierde
+// para siempre cuando ya la retiró. Lo dice el estado de la fuente, y si no se puede leer
+// (el 503 de Mail cuando no puede comprobarlo, otra sesión) se da por retirada.
+test('la copia del correo en el servidor se da por retirada si lo dice o si no se sabe', async () => {
+  const urls: string[] = [];
+  const retirada = (estado: () => Response, dueño = actor) =>
+    mailSourceRetired({
+      basePath: '/mail',
+      actor,
+      tenant: 'acme',
+      fetchImpl: async (input) => {
+        urls.push(input);
+        return input.endsWith('/auth/session')
+          ? Response.json({
+              owner: {
+                v: 1,
+                actor: dueño,
+                tenant: 'acme',
+                client_id: 'sytue-mail',
+                generation: 'a'.repeat(64),
+              },
+            })
+          : estado();
+      },
+    });
+  const dia = '2026-12-29T10:00:00Z';
+  // La guarda todavía: sin plazo, con el plazo corriendo, o sin haber importado nada.
+  for (const estado of [
+    { mode: 'private', epoch },
+    { mode: 'private', epoch, source_retires_at: dia },
+    { mode: 'legacy' },
+  ])
+    expect(await retirada(() => Response.json(estado))).toBe(false);
+  expect(urls).toContain('/mail/api/private-storage/migration');
+  expect(
+    await retirada(() => Response.json({ mode: 'private', epoch, source_retired_at: dia })),
+  ).toBe(true);
+  // No se sabe.
+  expect(await retirada(() => Response.json({}))).toBe(true);
+  expect(await retirada(() => Response.json({ mode: 'private' }, { status: 503 }))).toBe(true);
+  expect(await retirada(() => new Response('<html>'))).toBe(true);
+  expect(await retirada(() => Response.json({ mode: 'private' }), 'otra')).toBe(true);
 });

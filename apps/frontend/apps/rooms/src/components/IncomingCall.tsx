@@ -45,7 +45,7 @@ export function IncomingCall({
           ? t('call.incomingDirect', { name: label })
           : t('call.incomingChannel', { name: label })
       }
-      class="sytue-popover-surface border-border fixed top-[max(1rem,var(--sytue-safe-top,0px))] right-[max(1rem,var(--sytue-safe-right,0px))] z-50 w-72 rounded-lg border p-3 shadow-[var(--shadow-lg)]"
+      class="sytue-popover-surface border-border rounded-card fixed top-[max(1rem,var(--sytue-safe-top,0px))] right-[max(1rem,var(--sytue-safe-right,0px))] z-50 w-72 border p-3 shadow-[var(--shadow-lg)]"
     >
       <p class="text-text truncate text-sm font-semibold" title={label}>
         {label}

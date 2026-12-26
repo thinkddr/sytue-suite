@@ -110,10 +110,18 @@ func TestLasBarrasYLaFichaSolaDelMes(t *testing.T) {
 		t.Errorf("la segunda línea empieza en %v y la hora en %v", pr.resto.Position().X, pr.hora.Position().X)
 	}
 	// Con una barra en su semana también va en dos líneas si cabe bajo ella (desde el
-	// 2026-11-25, como `fichasEnDosLineas` de la web), sin salirse de su celda.
+	// 2026-11-25, como `fichasEnDosLineas` de la web), sin salirse de su celda. Y
+	// «09:00 Revisión» cabe entero en la primera: mide lo de una línea, como en la web,
+	// donde la ficha mide su contenido (con `min-h` de 24) y solo crece si el título
+	// baja. Medía 38 con la segunda línea vacía, y junto a una celda con dos fichas de
+	// una línea el mes se veía con fichas de alturas distintas para lo mismo.
 	conBarra, celdaBarra := pildoraDel(16)
-	if !conBarra.dosLineas || conBarra.Size().Height != AltoPildoraDosLineas {
-		t.Errorf("con una barra en la semana la píldora mide %v (dos líneas: %v)", conBarra.Size().Height, conBarra.dosLineas)
+	if !conBarra.dosLineas || conBarra.Size().Height != AltoPildora {
+		t.Errorf("con una barra en la semana la píldora mide %v (dos líneas: %v); con el título en una línea tocaban %v",
+			conBarra.Size().Height, conBarra.dosLineas, AltoPildora)
+	}
+	if r := test.WidgetRenderer(conBarra).(*pildoraRenderer); r.resto.Visible() && r.resto.Text != "" {
+		t.Errorf("con el título en una línea la segunda dice «%s»", r.resto.Text)
 	}
 	if fin := conBarra.Position().Y + conBarra.Size().Height; fin > celdaBarra.Size().Height-RellenoCelda {
 		t.Errorf("la píldora bajo la barra acaba en %v y la celda en %v", fin, celdaBarra.Size().Height)

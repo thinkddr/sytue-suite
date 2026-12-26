@@ -121,8 +121,12 @@ func TestLaHojaDiceLosAtajosDelMarco(t *testing.T) {
 }
 
 // TestLaHojaDeDocusDiceGuardarYBuscar: el folio de Docus atiende Ctrl/Cmd+S y Ctrl/Cmd+F
-// (`docus/escribir.go`), así que su hoja los enseña; Calcus y Diapos no los tienen.
+// (`docus/escribir.go`), así que su hoja los enseña; Diapos solo Ctrl/Cmd+F
+// (`diapos/seleccion.go`), y Calcus ninguno.
 func TestLaHojaDeDocusDiceGuardarYBuscar(t *testing.T) {
+	if caso := "a.KeyName == fyne.KeyF"; !strings.Contains(webref.Read(t, "apps/fyne/diapos/seleccion.go"), caso) {
+		t.Fatalf("el escenario de Diapos ya no atiende %q: quítalo de AtajosDeDiapos", caso)
+	}
 	fuente := webref.Read(t, "apps/fyne/editor/docus/escribir.go")
 	for _, caso := range []string{"s.KeyName == fyne.KeyS", "s.KeyName == fyne.KeyF"} {
 		if !strings.Contains(fuente, caso) {
@@ -149,10 +153,12 @@ func TestLaHojaDeDocusDiceGuardarYBuscar(t *testing.T) {
 			t.Errorf("%v: la hoja promete el recuento y nadie lo atiende", tipo)
 		}
 	}
-	for _, tipo := range []Tipo{Hoja, Presentacion} {
-		if got := teclas(tipo); slices.Contains(got, "Ctrl+S") || slices.Contains(got, "Ctrl+F") {
-			t.Errorf("%v: la hoja promete Ctrl+S o Ctrl+F y nadie los atiende: %v", tipo, got)
-		}
+	if got := teclas(Hoja); slices.Contains(got, "Ctrl+S") || slices.Contains(got, "Ctrl+F") {
+		t.Errorf("Calcus: la hoja promete Ctrl+S o Ctrl+F y nadie los atiende: %v", got)
+	}
+	// Diapos busca en toda la presentación; guardar ya, solo Docus.
+	if got := teclas(Presentacion); slices.Contains(got, "Ctrl+S") || !slices.Contains(got, "Ctrl+F") {
+		t.Errorf("Diapos: la hoja tiene que decir Ctrl+F y no Ctrl+S: %v", got)
 	}
 }
 

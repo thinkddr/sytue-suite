@@ -43,10 +43,8 @@ func EsOrdenAlbum(s string) bool { return slices.Contains(OrdenesAlbum, OrdenAlb
 // mayúsculas ni tildes y con los números como números («Viaje 2» antes que «Viaje
 // 10»), que es el `Intl.Collator(…, {sensitivity: 'base', numeric: true})` de la web.
 func OrdenarAlbumes(lista []api.Album, o OrdenAlbum, l i18n.Locale) []api.Album {
-	col := collate.New(l.Tag(), collate.Loose, collate.Numeric)
-	porTitulo := func(a, b api.Album) int {
-		return col.CompareString(strings.TrimSpace(a.Title), strings.TrimSpace(b.Title))
-	}
+	porTexto := comparadorDeTitulos(l)
+	porTitulo := func(a, b api.Album) int { return porTexto(a.Title, b.Title) }
 	porReciente := func(a, b api.Album) int { return b.UpdatedAt.Compare(a.UpdatedAt) }
 	var f func(a, b api.Album) int
 	switch o {
@@ -65,4 +63,11 @@ func OrdenarAlbumes(lista []api.Album, o OrdenAlbum, l i18n.Locale) []api.Album 
 	out := slices.Clone(lista)
 	slices.SortStableFunc(out, f)
 	return out
+}
+
+// comparadorDeTitulos es ese orden por texto, que también usan las fotos de un álbum por
+// nombre.
+func comparadorDeTitulos(l i18n.Locale) func(a, b string) int {
+	col := collate.New(l.Tag(), collate.Loose, collate.Numeric)
+	return func(a, b string) int { return col.CompareString(strings.TrimSpace(a), strings.TrimSpace(b)) }
 }

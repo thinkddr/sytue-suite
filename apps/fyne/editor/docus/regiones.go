@@ -91,12 +91,14 @@ func (f *Folio) primeraDistinta() {
 	f.reestructurado()
 }
 
-// campoPagina es «Número de página» (`insertPageField`), en el cursor.
+// campoPagina es «Número de página» (`insertPageField`), en el cursor y con el formato de los
+// que ya haya: el documento numera sus páginas de una sola manera.
 func (f *Folio) campoPagina(texto string) {
 	f.antesDeCambiar(false)
 	f.borrarSeleccion()
 	e := f.edicion(f.cur.b)
-	e.InsertarCampoPagina(f.cur.p, texto)
+	formato, _ := f.doc.FormatoDePagina()
+	e.InsertarCampoPagina(f.cur.p, texto, formato)
 	f.irA(e.Lugar, f.cur.p+1)
 	f.reestructurado()
 }
@@ -123,7 +125,10 @@ func (f *Folio) regiones(c editor.Comando, valor string) bool {
 var soloEnLinea = map[editor.Comando]bool{
 	editor.InsertarTexto: true, editor.InsertarImagen: true, editor.InsertarEnlace: true,
 	editor.InsertarNumeroPagina: true, editor.InsertarEncabezado: true, editor.InsertarPie: true,
-	editor.PrimeraPaginaDistinta: true,
+	editor.PrimeraPaginaDistinta: true, editor.FormatoNumeroPagina: true,
+	editor.Versalitas: true, editor.TodoMayusculas: true, editor.EspaciadoLetras: true,
+	editor.EditarEnlace: true, editor.QuitarEnlace: true, editor.QuitarMarcador: true,
+	editor.EstiloCita: true, editor.MoverSeccion: true,
 	// Las de la imagen seleccionada: no meten nada nuevo.
 	cmdAjusteImagen: true, cmdAlinearImagen: true, cmdAltImagen: true, cmdSinRecorte: true, cmdEliminarImagen: true,
 	// Una cita va en la línea; las fuentes son datos del folio.

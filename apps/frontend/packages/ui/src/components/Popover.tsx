@@ -104,8 +104,13 @@ export function Popover({
   // cambia de antepasados en toda su vida— y no leyendo la ref en el render, donde en
   // el primer pase aún está vacía.
   const [dialogo, setDialogo] = useState<HTMLDialogElement | null>(null);
+  // El panel sale del árbol y con ello de la zona `data-suelo-tactil` de su disparador
+  // (styles.css): los controles de un popover de la cinta de un editor volvían a medir 25 px
+  // con el dedo. Se busca a la vez y por lo mismo que el diálogo.
+  const [sueloTactil, setSueloTactil] = useState(false);
   useLayoutEffect(() => {
     setDialogo(triggerRef.current?.closest('dialog') ?? null);
+    setSueloTactil(!!triggerRef.current?.closest('[data-suelo-tactil]'));
   }, []);
 
   useLayoutEffect(() => {
@@ -228,6 +233,7 @@ export function Popover({
       ref={panelRef}
       role="dialog"
       aria-label={label}
+      data-suelo-tactil={sueloTactil ? '' : undefined}
       tabIndex={-1}
       class={cx(
         // Elevación nivel 2 (popover): superficie elevada, hairline 1px, sombra
@@ -235,7 +241,7 @@ export function Popover({
         // `absolute`: la caja ya va en coordenadas de ventana.
         'sytue-pop-in sytue-popover-surface border-border fixed w-max max-w-[calc(100vw-16px)]',
         'max-h-[calc(var(--sytue-vvh,100dvh)-16px)] overflow-y-auto overscroll-contain',
-        'rounded-lg border p-4 shadow-[var(--shadow-md)] focus-visible:outline-none',
+        'rounded-card border p-4 shadow-[var(--shadow-md)] focus-visible:outline-none',
         // La orientación del volteo solo decide de qué lado CAE y desde dónde
         // escala la animación; la posición exacta la da `caja`.
         placement.side === 'bottom' ? 'origin-top' : 'origin-bottom',

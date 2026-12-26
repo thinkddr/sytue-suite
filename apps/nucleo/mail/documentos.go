@@ -78,6 +78,19 @@ func (d *documentos) guardar(clave claveDocumento, dato []byte) {
 	d.bytes += largo
 }
 
+// quitar olvida los documentos de unos objetos que se eliminaron del todo.
+func (d *documentos) quitar(objetos map[string]bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for clave, dato := range d.datos {
+		if objetos[clave.objeto] {
+			d.bytes -= int64(len(dato))
+			clear(dato)
+			delete(d.datos, clave)
+		}
+	}
+}
+
 // vaciar borra lo recordado, bytes incluidos.
 func (d *documentos) vaciar() {
 	d.mu.Lock()

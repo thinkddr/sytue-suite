@@ -9,6 +9,7 @@ package pdf
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -188,5 +189,28 @@ func TestReparaNoSeAtasca(t *testing.T) {
 	case <-hecho:
 	case <-timeoutCorto():
 		t.Fatal("la reconstrucción se colgó")
+	}
+}
+
+// Con el árbol de páginas y el contenido corridos dos bytes en la tabla, la página se
+// encontraba barriendo objetos pero salía en blanco: el índice que no lleva a ninguna
+// página se rehace entero, como hace PDFium (forcepoint16.pdf de LibreOffice).
+func TestArbolSinPaginasRehaceElIndice(t *testing.T) {
+	t.Parallel()
+	pdf := pdfConContenido(t, "BT /F1 6 Tf 5 50 Td (aqui) Tj ET", "/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>")
+	for _, num := range []string{"2 0 obj", "4 0 obj"} {
+		donde := bytes.Index(pdf, []byte("\n"+num)) + 1
+		bien := fmt.Appendf(nil, "%010d 00000 n", donde)
+		if bytes.Count(pdf, bien) != 1 {
+			t.Fatalf("no está en la tabla el objeto %q", num)
+		}
+		pdf = bytes.Replace(pdf, bien, fmt.Appendf(nil, "%010d 00000 n", donde+2), 1)
+	}
+	d, err := LeerPDF(pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if txt, _ := d.TextoPlano(0); d.NumPaginas() != 1 || strings.TrimSpace(txt) != "aqui" {
+		t.Errorf("%d páginas y dice %q", d.NumPaginas(), txt)
 	}
 }

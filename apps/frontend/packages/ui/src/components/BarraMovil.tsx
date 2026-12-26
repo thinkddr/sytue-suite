@@ -93,13 +93,42 @@ export interface BarraMovilProps {
    */
   soloEnLaTopbar?: boolean;
   /**
-   * Estilo circular minimalista para la cabecera móvil (Mail estilo Proton): botón
+   * Estilo circular minimalista para la cabecera móvil (estilos modernized): botón
    * redondo con superficie elevada y borde sutil, título limpio a 19 px y sin filete.
    */
   estiloCircular?: boolean | undefined;
   /** Icono alternativo para el botón de menú cuando `estiloCircular` está activo. */
   menuIcon?: ComponentChildren;
 }
+
+/**
+ * El disco de 40 de la cabecera móvil limpia (estilos modernized): superficie elevada,
+ * borde sutil y redondo. Es la caja del botón de menú/volver, del selector de apps, de
+ * la cuenta y del aviso «sin conexión» de SytueShell, que antes copiaban cada uno la
+ * cadena entera.
+ */
+export const CLASE_DISCO_LIMPIO =
+  'bg-surface-raised border-border-subtle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border';
+
+/**
+ * El disco de 40 como BOTÓN. `activo` es el estado abierto del menú que despliega: va EN
+ * LUGAR del fondo de reposo y no detrás. Quién gana entre dos utilidades de fondo lo
+ * decide el orden de la hoja, no el de la cadena, y `bg-surface-raised` va detrás de
+ * `bg-selected`: con las dos, el selector y la cuenta abiertos se veían cerrados.
+ * Paridad con `botonAvatar` y `botonMarca` circulares de Fyne.
+ */
+export function claseBotonCircular(activo = false): string {
+  return cx(
+    'sytue-focus-ring border-border-subtle text-text inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border',
+    'transition-colors duration-150 focus-visible:outline-none active:bg-selected',
+    'pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]',
+    activo ? 'bg-selected' : 'bg-surface-raised hover:bg-bg-subtle',
+  );
+}
+
+/** El título de la cabecera móvil limpia: 19 px seminegra (`tallaTituloModernized` en Fyne). */
+export const CLASE_TITULO_LIMPIO =
+  'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]';
 
 /** Pone `data-apretado` en el centro de la barra si su contenido no cabe en su talla. */
 function medirCentro(centro: HTMLElement): void {
@@ -115,17 +144,18 @@ export function BarraMovil({
   centro,
   acciones,
   soloEnLaTopbar = false,
-  estiloCircular = false,
+  estiloCircular,
   menuIcon,
 }: BarraMovilProps): JSX.Element | null {
   const unica = useContext(BarraUnicaContext);
+  const circular = estiloCircular ?? Boolean(unica);
   const t = useT();
-  const claseCircular =
-    'sytue-focus-ring bg-surface-raised border-border-subtle text-text hover:bg-bg-subtle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]';
+  const claseCircular = claseBotonCircular();
   // El mismo botón en las tres barras que había (AppShell, AdminShell y la cabecera de
-  // Rooms, que lo pintaba a 32 con un glifo de 16): el `ghost sm` de 18.
+  // Rooms, que lo pintaba a 32 con un glifo de 16): el `ghost sm` de 18, o el botón
+  // circular de 40 con el glifo corto de dos barras dentro de la cabecera móvil limpia.
   const inicio = volver ? (
-    estiloCircular ? (
+    circular ? (
       <button type="button" aria-label={t('ui.backToList')} onClick={volver} class={claseCircular}>
         <Icon name="chevronLeft" size={20} />
       </button>
@@ -135,7 +165,7 @@ export function BarraMovil({
       </Button>
     )
   ) : menu ? (
-    estiloCircular ? (
+    circular ? (
       <button
         id={menu.id}
         type="button"
@@ -147,7 +177,7 @@ export function BarraMovil({
         onClick={menu.alPulsar}
         class={cx(claseCircular, menu.aviso && 'relative')}
       >
-        {menuIcon ?? <Icon name="menu" size={20} />}
+        {menuIcon ?? <Icon name="menuShort" size={20} />}
         {menu.aviso ? (
           <span
             aria-hidden="true"
@@ -235,13 +265,7 @@ export function BarraMovil({
             )
           : titulo
             ? createPortal(
-                <span
-                  class={
-                    estiloCircular
-                      ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
-                      : 'text-md truncate font-semibold'
-                  }
-                >
+                <span class={circular ? CLASE_TITULO_LIMPIO : 'text-md truncate font-semibold'}>
                   {titulo}
                 </span>,
                 d.medio,
@@ -265,7 +289,7 @@ export function BarraMovil({
   return (
     <div
       class={
-        estiloCircular
+        circular
           ? 'sytue-mobilebar bg-surface text-text flex h-14 shrink-0 items-center gap-3 px-4 md:hidden'
           : centro === undefined
             ? 'sytue-mobilebar border-border bg-surface flex h-11 shrink-0 items-center gap-1.5 border-b px-4 md:hidden'
@@ -278,13 +302,7 @@ export function BarraMovil({
           {centro}
         </div>
       ) : titulo ? (
-        <span
-          class={
-            estiloCircular
-              ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
-              : 'truncate text-sm font-semibold'
-          }
-        >
+        <span class={circular ? CLASE_TITULO_LIMPIO : 'truncate text-sm font-semibold'}>
           {titulo}
         </span>
       ) : null}

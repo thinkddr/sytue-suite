@@ -155,6 +155,9 @@ export function SegmentedControl<T extends string>({
       class={cx(
         'bg-bg-subtle rounded-md p-0.5',
         'ring-border-subtle ring-1 ring-inset',
+        // En Marco, la esquina de un control también en fila: fue una píldora hasta el
+        // 2026-12-20 (docs/design.md §4.3), como `Segmentado.radios` en Fyne.
+        'marco:rounded-control',
         columnas
           ? 'grid w-full gap-0.5'
           : size === 'sm'
@@ -186,6 +189,7 @@ export function SegmentedControl<T extends string>({
               // el ancho de la ventana). En escritorio manda el alto de la talla.
               'pointer-coarse:min-h-[max(44px,2.75rem)]',
               talla.boton,
+              'marco:rounded-control',
               talla.texto,
               // En la rejilla el ancho lo pone la columna y el botón trunca antes que
               // desbordar. Es `block` y no `flex` porque un `text-overflow` no recorta el

@@ -14,7 +14,7 @@ export const et: AppCatalog<typeof en> = {
   'gestion.acceso.ver': 'Näita',
   'gestion.acceso.error': 'Tegelikku juurdepääsu ei õnnestunud laadida.',
   'gestion.acceso.ayuda':
-    'Arvutab Sytue ID sama reegliga, millega ta lubab. Iga õigus näitab, kust see tuleb; kui eemaldad selle allika, vaata üle ka teised siin loetletud.',
+    'Arvutab Sytue ID sama reegliga, millega ta lubab. Iga õigus näitab, kust see tuleb; kui eemaldate selle allika, vaadake üle ka teised siin loetletud.',
   'gestion.acceso.sinPermisos': 'Haldusõigusi pole.',
   'gestion.acceso.fuente.integrado': 'Sisseehitatud roll: {role}',
   'gestion.acceso.fuente.rol': 'Roll: {name}',
@@ -42,13 +42,13 @@ export const et: AppCatalog<typeof en> = {
   'gestion.bajas.restaurar': 'Taasta',
   'gestion.bajas.confirmarTitulo': 'Kas taastada {name}?',
   'gestion.bajas.confirmar':
-    'Konto tuleb tagasi peatatuna, koos andmetega. Keegi ei saa sellega sisse logida, kuni sa selle uuesti aktiveerid.',
+    'Konto tuleb tagasi peatatuna, koos andmetega. Keegi ei saa sellega sisse logida, kuni te selle uuesti aktiveerite.',
   'gestion.bajas.restaurada': '{name} taastatud',
   'gestion.bajas.reactivar': 'See on peatatud: juurdepääsu tagastamiseks aktiveeri see kataloogis.',
   'gestion.bajas.fallo': 'Kontot ei õnnestunud taastada',
   'gestion.retenidas.titulo': 'Lahkunud inimeste kinni hoitud rakendused',
   'gestion.retenidas.ayuda':
-    'Kui keegi teisaldas rakenduse oma privaatsesse seifi, külmutati tema andmete serverikoopia selles. Kui teda pole enam siin, et see vabastada, saad selle serveri andmetele tagasi viia. Maili ei vabastata siit kunagi.',
+    'Kui keegi teisaldas rakenduse oma privaatsesse seifi, külmutati tema andmete serverikoopia selles. Kui teda pole enam siin, et see vabastada, saate selle serveri andmetele tagasi viia. Maili ei vabastata siit kunagi.',
   'gestion.retenidas.personales':
     '{drive} ja {hub} kuuluvad inimesele: neid saab siin vabastada alles siis, kui konto ei saa enam tagasi tulla.',
   'gestion.retenidas.situacion.former_member': 'Pole enam liige',
@@ -75,11 +75,11 @@ export const et: AppCatalog<typeof en> = {
     'Muutunud pärast loendi laadimist; midagi ei tehtud: {products}',
   'gestion.retenidas.resultado.not_releasable': 'Selle konto jaoks ei saa vabastada: {products}',
   'gestion.retenidas.resultado.merging':
-    'Organisatsiooni ühendatakse; midagi ei vabastatud. Proovi uuesti, kui see on lõppenud: {products}',
-  'gestion.retenidas.resultado.error': 'Vabastamine ebaõnnestus; proovi uuesti: {products}',
+    'Organisatsiooni ühendatakse; midagi ei vabastatud. Proovige uuesti, kui see on lõppenud: {products}',
+  'gestion.retenidas.resultado.error': 'Vabastamine ebaõnnestus; proovige uuesti: {products}',
   'gestion.retenidas.nada': 'Sellel inimesel pole siin enam midagi kinni hoitud',
   'gestion.retenidas.esMiembro': 'Ta on jälle liige: oma rakendusi saab vabastada ainult tema ise',
-  'gestion.retenidas.fallo': 'Vabastamine ei lõppenud: vaata loendist, mis on veel kinni hoitud.',
+  'gestion.retenidas.fallo': 'Vabastamine ei lõppenud: vaadake loendist, mis on veel kinni hoitud.',
   'gestion.directorio.exportar': 'Ekspordi CSV',
   'gestion.dispositivos.buscar': 'Otsi isikut, seadet või IP-d',
   'gestion.dispositivos.confianza': 'Filtreeri usalduse järgi',
@@ -108,14 +108,16 @@ export const et: AppCatalog<typeof en> = {
   'gestion.lote.fallos': 'Ei rakendatud',
   'gestion.lote.cerrar': 'Sulge',
   'gestion.lote.codigo.not_found': 'ei kuulu sellesse organisatsiooni',
-  'gestion.lote.codigo.self': 'see oled sina',
+  'gestion.lote.codigo.self': 'see olete teie',
   'gestion.lote.codigo.forbidden': 'omanikku saab muuta ainult omanik',
   'gestion.lote.codigo.deleted': 'konto on suletud',
   'gestion.lote.codigo.last_owner': 'organisatsiooni viimane omanik',
   'gestion.lote.codigo.last_admin': 'organisatsiooni viimane administraator',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
-    'Rooms ei kinnitanud seda; midagi ei muudetud, proovi uuesti, kui Rooms on tagasi',
-  'gestion.lote.codigo.error': 'ootamatu viga; proovi uuesti',
+    'Rooms ei kinnitanud seda; midagi ei muudetud, proovige uuesti, kui Rooms on tagasi',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue blokeeris selle konto; blokeeringu saab tühistada ainult Sytue',
+  'gestion.lote.codigo.error': 'ootamatu viga; proovige uuesti',
   'gestion.lote.seleccionarVisibles': 'Vali kõik nähtavad ({count})',
   'gestion.lote.recortado':
     'Hulgitoiming hõlmab kuni {max} inimest: valitud on esimesed {max} nähtavat.',

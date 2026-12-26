@@ -61,11 +61,12 @@ func con2(f func(a, b float64) Value) fn {
 
 // eachNumber recorre los números de los argumentos con el criterio de Excel: el texto y los
 // blancos de un rango (o de lo que devuelve una función) se ignoran, un booleano cuenta solo
-// como argumento escalar directo, un texto ESCRITO como argumento («2») se convierte a número
+// como argumento de un solo valor que no sale de una celda (suelto), un texto ESCRITO como argumento («2») se convierte a número
 // (#VALUE! si no lo es), y el primer #error corta.
 func eachNumber(args []*Arg, cb func(n float64)) Error {
 	for _, a := range args {
-		esRango, literal := a.Ref() != nil, a.Literal()
+		suelto := a.suelto()
+		literal := suelto && a.Literal()
 		for _, fila := range a.Matrix() {
 			for _, v := range fila {
 				switch x := v.(type) {
@@ -74,7 +75,7 @@ func eachNumber(args []*Arg, cb func(n float64)) Error {
 				case float64:
 					cb(x)
 				case bool:
-					if !esRango {
+					if suelto {
 						cb(b2f(x))
 					}
 				case string:

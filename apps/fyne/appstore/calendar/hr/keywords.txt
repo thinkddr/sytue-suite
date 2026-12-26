@@ -1,1 +1,1 @@
-CalDAV,ICS,Kalendar
+CalDAV,ICS,Događaji,podsjetnici,pozivnice

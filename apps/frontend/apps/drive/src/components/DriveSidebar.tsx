@@ -19,6 +19,7 @@ import { useT, type T } from '../i18n';
 import { Glyph } from './glyphs';
 import { CloudsSidebar, type Cloud } from './PersonalClouds';
 import type { GlyphName } from './glyphs';
+import { useFijadas } from '../lib/fijadas.js';
 
 /**
  * Asistente «Conectar tus dispositivos» del portal: ya trae la dirección WebDAV con
@@ -140,6 +141,7 @@ export function DriveSidebar({
   locale,
   cloud,
   onCloud,
+  onFijada,
 }: {
   active: Section;
   onSelect: (s: Section) => void;
@@ -147,8 +149,11 @@ export function DriveSidebar({
   /** La nube personal abierta, si hay una: entonces ninguna sección va activa. */
   cloud: string | null;
   onCloud: (c: Cloud) => void;
+  /** Abre una carpeta fijada, por su id. */
+  onFijada: (id: string) => void;
 }) {
   const t = useT(locale);
+  const fijadas = useFijadas();
   const [quotaRevision, setQuotaRevision] = useState(0);
   const refreshQuota = useCallback(() => setQuotaRevision((revision) => revision + 1), []);
   return (
@@ -197,6 +202,19 @@ export function DriveSidebar({
           />
         ))}
       </SidebarSection>
+      {/* Las carpetas fijadas: con la bóveda cerrada no hay nombres que enseñar y no salen. */}
+      {fijadas.length > 0 ? (
+        <SidebarSection title={t('nav.pinned')}>
+          {fijadas.map((f) => (
+            <SidebarItem
+              key={f.id}
+              label={f.nombre}
+              icon={<Glyph name="folder" size={18} />}
+              onClick={() => onFijada(f.id)}
+            />
+          ))}
+        </SidebarSection>
+      ) : null}
       {/* Nubes personales, almacén de la organización y la ÚNICA entrada «Añadir
           almacenamiento» (antes había además un enlace aparte en el pie). */}
       <CloudsSidebar t={t} active={cloud} onSelect={onCloud} onStorageChange={refreshQuota} />

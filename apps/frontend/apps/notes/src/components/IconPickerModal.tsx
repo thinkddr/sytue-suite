@@ -57,7 +57,9 @@ export function IconPickerModal({
 
   return (
     <Modal open={nota !== null} onClose={onClose} title={t('note.setIcon')} size="sm">
-      <div class="grid grid-cols-3 gap-2 p-1 sm:grid-cols-4">
+      {/* Tres columnas en todos los anchos y `px-1.5` en cada casilla: con cuatro y
+          `p-3`, el diálogo `sm` dejaba 56 px al rótulo y «Destacada» salía «Destac…». */}
+      <div class="grid grid-cols-3 gap-2 p-1">
         {ICONOS_PREDEFINIDOS.map((item) => {
           const seleccionado = actual === item.id;
           return (
@@ -66,7 +68,7 @@ export function IconPickerModal({
               type="button"
               onClick={() => onPick(item.id)}
               class={cx(
-                'sytue-focus-ring flex flex-col items-center justify-center gap-1.5 rounded-lg border p-3 text-sm transition-colors',
+                'sytue-focus-ring flex flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 py-3 text-sm transition-colors',
                 seleccionado
                   ? 'border-primary bg-primary/10 text-primary-text ring-primary font-medium ring-1'
                   : 'border-border bg-surface text-text hover:bg-bg-subtle',
@@ -75,7 +77,9 @@ export function IconPickerModal({
               {item.glyph ? (
                 <Glyph name={item.glyph} size={22} class="shrink-0" />
               ) : (
-                <span class="text-text-muted text-xs">—</span>
+                // En la caja de un glifo de 22: con su línea de `text-xs`, «Sin icono»
+                // quedaba más alto que los rótulos de al lado.
+                <span class="text-text-muted flex h-[22px] items-center text-xs">—</span>
               )}
               <span class="truncate">{rotuloIcono(t, item.id)}</span>
             </button>

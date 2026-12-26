@@ -296,13 +296,18 @@ func TestAbrirUneLoQueUnImportadorAtrasadoPublicoDespues(t *testing.T) {
 		t.Fatalf("no abrió: %v (motivo %q)", err, fallo.Motivo(err))
 	}
 	f.buzonDeLaFuente(t)
-	// Y lo que no es lo mismo no se toca: sigue siendo un conflicto de quien edita.
+	// Y lo que se cambió de verdad en otro dispositivo también queda en una sola versión, con
+	// ese cambio (a_la_vez.go).
 	f.otroPublica(t, f.cabezaDe(t, "mailbox", "inbox"), []byte(`{"id":"inbox","name":"Otra","role":"inbox"}`))
-	if err := f.reopen(t).ImportRetainedSource(t.Context(), f.source); err != nil {
+	repo := f.reopen(t)
+	if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatalf("abrir no debe fallar por un conflicto de edición: %v", err)
 	}
-	if f.cabezas(t, "mailbox", "inbox") != 2 {
-		t.Fatal("unió dos versiones distintas de un buzón")
+	if _, err := repo.Mailboxes(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f.cabezas(t, "mailbox", "inbox") != 1 {
+		t.Fatal("dejó dos versiones distintas de un buzón, y así no se lista")
 	}
 }
 
@@ -323,7 +328,7 @@ func TestUnirDosVecesPublicaLoMismo(t *testing.T) {
 	antes := len(f.crypto.records)
 	for range 2 {
 		// Las dos veces con la misma foto, de antes de unir: como dos dispositivos.
-		if err := f.repo.unirCabezas(t.Context(), snapshot.Binding.Target, versions, nil); err != nil {
+		if err := f.repo.unirCabezas(t.Context(), snapshot.Binding.Target, versions, union{}); err != nil {
 			t.Fatal(err)
 		}
 	}

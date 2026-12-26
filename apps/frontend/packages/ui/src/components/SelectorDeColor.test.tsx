@@ -38,6 +38,21 @@ function tecla(el: HTMLElement, key: string, extra: KeyboardEventInit = {}): Key
   return ev;
 }
 
+test('con el dedo las muestras no se separan', () => {
+  for (const tamano of ['sm', 'md'] as const) {
+    const host = mount(
+      <SelectorDeColor
+        colores={PALETA}
+        valor=""
+        onChange={() => {}}
+        aria-label="Color"
+        tamano={tamano}
+      />,
+    );
+    expect(host.querySelector('[role="radiogroup"]')!.className).not.toContain('coarse:gap');
+  }
+});
+
 test('es un radiogroup con nombre y cada tono se anuncia por su nombre', () => {
   const host = mount(
     <SelectorDeColor colores={PALETA} valor="#16794A" onChange={() => {}} aria-label="Color" />,

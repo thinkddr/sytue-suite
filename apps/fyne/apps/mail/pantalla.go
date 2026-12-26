@@ -44,7 +44,7 @@ type Pantalla struct {
 	Acciones *Acciones
 	// Avisos es el `ToastProvider`: HERMANO del armazón, no capa (ver `ui.PilaAvisos`).
 	Avisos *ui.PilaAvisos
-	// Movil es la barra de AppShell por debajo de 768: cabecera circular estilo Proton
+	// Movil es la barra de AppShell por debajo de 768: cabecera circular estilo modernized
 	// con botón de menú (o volver en el lector) y el título de la carpeta activa.
 	Movil              *ui.BarraMovil
 	AlVolver           func()
@@ -57,7 +57,9 @@ type Pantalla struct {
 	pildoraNoLeidos  *pildoraNoLeidos
 	btnBuscarMovil   *botonFlotanteCircular
 	btnRedactarMovil *botonFlotanteCircular
-	accionVaciar     *ui.BotonIcono
+	// minimizado es la pestaña del redactor a un lado, vacía si no lo hay.
+	minimizado   *fyne.Container
+	accionVaciar *ui.BotonIcono
 }
 
 // NuevaPantalla monta las tres columnas con su traductor.
@@ -83,7 +85,6 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 	p.Movil = ui.NuevaBarraMovil()
 	p.Movil.EstiloCircular = true
 	p.Movil.TituloEnLista = true
-	p.Movil.GlifoMenu = Glifo(MenuCortoD, 20, "text", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	p.Movil.RotuloAbrir, p.Movil.RotuloCerrar, p.Movil.RotuloVolver =
 		t.T("ui.openNav", nil), t.T("ui.closeNav", nil), t.T("ui.backToList", nil)
 	p.Movil.AlMenu = func() { p.ponerCajon(!p.armazon.CajonAbierto) }
@@ -107,7 +108,7 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 		}
 	}
 	// En escritorio (≥768) «Redactar» es el «+» flotante; en móvil (<768) vive en la
-	// barra inferior flotante estilo Proton junto a «No leídos» y la lupa.
+	// barra inferior flotante estilo modernized junto a «No leídos» y la lupa.
 	fab := ui.NuevoBotonFlotante(t.T("nav.compose", nil), func() {
 		if p.Menu.AlRedactar != nil {
 			p.Menu.AlRedactar()
@@ -141,6 +142,7 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			p.capaFlotante.Refresh()
 		}
 	}
+	p.minimizado = container.NewWithoutLayout()
 	p.capaFlotante = container.New(
 		&capaFlotanteMail{
 			p:        p,
@@ -149,7 +151,7 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			buscar:   p.btnBuscarMovil,
 			redactar: p.btnRedactarMovil,
 		},
-		fab, p.pildoraNoLeidos, p.btnBuscarMovil, p.btnRedactarMovil,
+		fab, p.pildoraNoLeidos, p.btnBuscarMovil, p.btnRedactarMovil, p.minimizado,
 	)
 	p.armazon.AlMedir = func(ancho float32) {
 		movil := ancho > 0 && ancho < ui.Estrecho

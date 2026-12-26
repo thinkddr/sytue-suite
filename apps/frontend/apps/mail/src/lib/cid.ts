@@ -101,3 +101,20 @@ export function imagenesEnLinea<T extends { type: string; inline?: boolean | und
       ([a]) => a.inline === true && IMAGEN_SEGURA.test(a.type.split(';')[0]!.trim().toLowerCase()),
     );
 }
+
+/**
+ * ¿Qué partes se ven ya dentro del cuerpo? Las que el HTML cita con `cid:` y, sin HTML, las
+ * imágenes en línea. En una lista de adjuntos sobran.
+ */
+export function partesALaVista(
+  html: string | undefined,
+  partes: readonly { type: string; inline?: boolean | undefined; cid?: string | undefined }[],
+): ReadonlySet<number> {
+  if (!html?.trim()) return new Set(imagenesEnLinea(partes).map(([, i]) => i));
+  const vistas = new Set<number>();
+  resolverCidsEnLinea(html, partes, (i) => {
+    vistas.add(i);
+    return null;
+  });
+  return vistas;
+}

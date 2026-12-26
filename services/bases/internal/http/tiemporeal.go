@@ -44,6 +44,9 @@ import (
 //	PUT  /bases/{id}/presence      latido: {conn, table_id?, record_id?, field_id?}
 //	PUT  /records/{rid}/cells/{fid} operación de celda: {value | links, expected?},
 //	       con `Idempotency-Key: <uuid>`. Contesta {record, conflict, replayed}.
+//	       Con `?on_conflict=reject`, si la celda ya no es `expected` no se escribe:
+//	       contesta conflict y rejected, y en `record` lo que hay. Va en la consulta y no
+//	       en el cuerpo para que un servicio anterior lo ignore en vez de rechazarlo.
 //	GET  /records/{rid}            el registro que el flujo dice que ha cambiado
 //
 // Por el flujo NO viajan datos: solo qué ha cambiado. El valor se pide por la API, que
@@ -350,6 +353,14 @@ func (h *Handlers) escribirCelda(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := store.Celda{FieldID: fid, Value: in.Value, Links: in.Links, Expected: in.Expected}
+	switch r.URL.Query().Get("on_conflict") {
+	case "":
+	case "reject":
+		c.SoloSiIgual = true
+	default:
+		httpx.Fail(w, r, errorAPI(domain.ErrInvalido))
+		return
+	}
 	if k := r.Header.Get("Idempotency-Key"); k != "" {
 		u, err := uuid.Parse(k)
 		if err != nil {

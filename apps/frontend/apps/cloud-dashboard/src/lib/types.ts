@@ -10,7 +10,9 @@
  */
 export type DeployStatus = 'building' | 'ready' | 'error' | 'queued' | 'canceled' | 'retired';
 export type DeployTarget = 'production' | 'preview';
-export type Framework = 'astro' | 'next' | 'preact' | 'static' | 'node' | 'sveltekit';
+/** Los de `domain.Framework`: lo que entiende el constructor (lo fija test/nuevo-proyecto.test.ts). */
+export const FRAMEWORKS = ['auto', 'astro', 'static', 'node', 'go', 'docker'] as const;
+export type Framework = (typeof FRAMEWORKS)[number];
 export type Region = 'fr-par' | 'nl-ams';
 export type ServiceKind =
   | 'postgres'
@@ -38,6 +40,13 @@ export interface Project {
   /** Repositorio Git conectado (estilo Vercel). */
   repo: string;
   /**
+   * La dirección completa del repositorio. `repo` va recortado para leerlo
+   * (`org/repo`); editarlo o enlazar un commit necesita la URL entera.
+   */
+  repoUrl?: string;
+  /** Ajustes de compilación; ausentes en los datos de demostración. */
+  build?: BuildSettings;
+  /**
    * Rama (o etiqueta) que se despliega a producción. El control-plane la
    * resuelve a `main` cuando no se fijó, así que aquí nunca llega vacía.
    */
@@ -59,6 +68,8 @@ export interface Project {
    * la contraseña en claro se enseña una vez al activarla y no se guarda.
    */
   previewProtected?: boolean;
+  /** Si el repositorio se lee con la aplicación de GitHub. */
+  githubConnected?: boolean;
   /**
    * Proyecto apagado sin borrar: cero réplicas y cero factura de cómputo. Todo lo
    * demás —dominio, TLS, variables, base de datos— sigue en su sitio.
@@ -97,6 +108,25 @@ export interface ProjectRuntime {
    * paso de release, que es el caso por defecto.
    */
   releaseCommand: string;
+  /** Techo del autoescalado; 0 o ausente = automático (5 × las instancias). */
+  autoscaleMaxCount?: number;
+  /** % de CPU al que se añade una instancia; 0 o ausente = 75. */
+  autoscaleCpuTarget?: number;
+}
+
+/**
+ * Cómo se compila el proyecto, con los valores CRUDOS del control-plane.
+ *
+ * `Project.framework` no sirve para editar: lo que el panel no sabe dibujar
+ * (`go`, `docker`) lo enseña como «static», y guardar desde ahí cambiaría el tipo
+ * de la aplicación sin que nadie lo hubiera pedido.
+ */
+export interface BuildSettings {
+  framework: string;
+  rootDir: string;
+  installCommand: string;
+  buildCommand: string;
+  outputDir: string;
 }
 
 export interface Deployment {
@@ -108,6 +138,11 @@ export interface Deployment {
   /** Numero de PR si es preview por pull request. */
   pr?: number;
   commitSha: string;
+  /**
+   * El SHA ENTERO, cuando se conoce. `commitSha` va recortado para leerlo; volver a
+   * compilar ese commit necesita los 40 caracteres (`git fetch` no resuelve cortos).
+   */
+  commit?: string;
   commitMessage: string;
   author: string;
   url: string;
@@ -171,6 +206,8 @@ export interface DomainCheckResult {
 }
 
 export interface EnvVar {
+  /** La misma clave puede estar una vez por ámbito: la identifica esto, no su nombre. */
+  id: string;
   key: string;
   /** Valor enmascarado (los secretos nunca se devuelven en claro). */
   preview: string;
@@ -197,7 +234,7 @@ export interface UsageMetric {
   metric?: string;
   /** Cantidad numérica consumida en el período (para estimar coste). */
   quantity?: number;
-  /** Unidad de display de la cantidad (min, GB·h, GB). */
+  /** Unidad de display de la cantidad (min, GB·h, GB·mes). */
   unit?: string;
 }
 
@@ -222,7 +259,9 @@ export interface ManagedService {
   id?: string;
   kind: ServiceKind;
   name: string;
-  status: 'running' | 'provisioning' | 'paused';
+  /** `failed`: no se ha podido aprovisionar, y `problem` dice por qué. Se sigue intentando. */
+  status: 'running' | 'provisioning' | 'failed' | 'deleting';
+  problem?: string;
   /**
    * URL pública de una función gestionada (`https://<proyecto>-<fn>.fn.<dominio>`,
    * la compone el control-plane al aprovisionar). Es lo único que convierte una
@@ -231,10 +270,16 @@ export interface ManagedService {
   url?: string;
   /** Programación de un cron (expresión de 5 campos o macro `@daily`). */
   schedule?: string;
+  /** Cuándo se hace la copia diaria de una base. Sin ella, la hora por defecto (3:00). */
+  backupSchedule?: string;
+  /** Una base cuya API REST contesta desde Internet, y no solo a los despliegues. */
+  publicRest?: boolean;
   /** Imagen OCI con la que corre la función/cron/job (referencia por digest). */
   image?: string;
   /** URL que invoca un cron de tipo HTTP (el caso sin imagen). */
   targetUrl?: string;
+  /** Comando con el que arranca la imagen, si se escribió uno. */
+  command?: string;
   /**
    * Entrada del catálogo, solo con kind='app'. Es lo que permite saber QUÉ hay
    * levantado: el nombre lo escribe el usuario, así que «buscador» no dice si
@@ -314,6 +359,8 @@ export interface DbTable {
   columns: DbColumn[];
   /** Si PostgREST expone la tabla en la API REST automatica. */
   apiExposed: boolean;
+  /** Lo que esa API deja hacer sin firmar (lo concedido a `web_anon`). Nada si falta. */
+  publicAccess?: 'read' | 'write';
 }
 
 export interface DbRows {
@@ -331,6 +378,10 @@ export interface SqlResult {
   elapsedMs: number;
   /** Mensaje (p.ej. "UPDATE 3") para sentencias sin filas. */
   notice?: string;
+  /** Hay más filas de las que devuelve el servidor de una vez. */
+  truncated?: boolean;
+  /** La cortó el límite de tiempo de la plataforma. */
+  timedOut?: boolean;
   error?: string;
 }
 
@@ -338,8 +389,9 @@ export interface DbApiInfo {
   /** Endpoint REST automatico (PostgREST). */
   restUrl: string;
   /** Cabeceras de ejemplo (clave anon enmascarada). */
-  anonKeyPreview: string;
-  serviceKeyPreview: string;
   /** Cadena de conexion Postgres con credenciales enmascaradas. */
   connectionString: string;
 }
+
+/** Nombre y correo por identificador (`sub`) de las personas que se enseñan en una pantalla. */
+export type Caras = Record<string, { name: string; email: string }>;

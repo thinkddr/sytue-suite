@@ -66,25 +66,34 @@ export function SuitePicker({ t, origen, onClose, onPick }: Props): JSX.Element 
   const [q, setQ] = useState('');
   const [items, setItems] = useState<Elegible[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState(false);
+  // `mas` es el de «Cargar más»: lo ya cargado se queda y se dice debajo.
+  const [error, setError] = useState<'todo' | 'mas' | null>(null);
+  const [cargandoMas, setCargandoMas] = useState(false);
+  // Una página de otra carpeta, o de otra búsqueda, que llegue tarde no se mezcla.
+  const pedidoRef = useRef(0);
   // El término se consulta con retardo: escribir «informe» son siete pulsaciones
   // y siete viajes al servicio para seis resultados que nadie llegó a leer.
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const cargar = useCallback(
     async (opts: { path?: string; q?: string; cursor?: string; anadir?: boolean }) => {
+      const pedido = ++pedidoRef.current;
       if (!opts.anadir) setItems(null);
-      setError(false);
+      setCargandoMas(Boolean(opts.anadir));
+      setError(null);
       try {
         const page = await listarDeLaSuite(origen, {
           ...(opts.path ? { path: opts.path } : {}),
           ...(opts.q ? { q: opts.q } : {}),
           ...(opts.cursor ? { cursor: opts.cursor } : {}),
         });
+        if (pedido !== pedidoRef.current) return;
         setItems((prev) => (opts.anadir ? [...(prev ?? []), ...page.items] : page.items));
         setCursor(page.nextCursor);
       } catch {
-        setError(true);
+        if (pedido === pedidoRef.current) setError(opts.anadir ? 'mas' : 'todo');
+      } finally {
+        if (pedido === pedidoRef.current) setCargandoMas(false);
       }
     },
     [origen],
@@ -128,7 +137,7 @@ export function SuitePicker({ t, origen, onClose, onPick }: Props): JSX.Element 
           </button>
           {migas.map((c) => (
             <span key={c.path} class="flex min-w-0 items-center gap-0.5">
-              <Icon name="chevronRight" size={14} class="text-text-subtle shrink-0" />
+              <Icon name="chevronRight" size={16} class="text-text-subtle shrink-0" />
               <button
                 type="button"
                 onClick={() => setPath(c.path)}
@@ -158,7 +167,7 @@ export function SuitePicker({ t, origen, onClose, onPick }: Props): JSX.Element 
           <div class="grid h-full place-items-center" aria-busy="true">
             <Spinner size={20} />
           </div>
-        ) : error ? (
+        ) : error === 'todo' ? (
           <div class="grid h-full place-items-center p-4 text-center">
             <EmptyState
               compact
@@ -197,7 +206,7 @@ export function SuitePicker({ t, origen, onClose, onPick }: Props): JSX.Element 
                       {it.name}
                     </span>
                     {it.isDirectory ? (
-                      <Icon name="chevronRight" size={14} class="text-text-subtle shrink-0" />
+                      <Icon name="chevronRight" size={16} class="text-text-subtle shrink-0" />
                     ) : it.meta ? (
                       <span class="sytue-meta max-w-32 shrink-0 truncate">{it.meta}</span>
                     ) : null}
@@ -206,13 +215,20 @@ export function SuitePicker({ t, origen, onClose, onPick }: Props): JSX.Element 
               ))}
             </ul>
             {cursor ? (
-              <div class="flex justify-center py-3">
+              <div class="flex flex-wrap items-center justify-center gap-2 px-3 py-3">
+                {error === 'mas' ? (
+                  <p role="alert" class="text-danger-text text-sm">
+                    {t('picker.failed')}
+                  </p>
+                ) : null}
+                {/* El mismo botón en los dos casos: al fallar no se pierde el foco. */}
                 <Button
                   variant="secondary"
                   size="sm"
+                  loading={cargandoMas}
                   onClick={() => void cargar({ path, q, cursor, anadir: true })}
                 >
-                  {t('picker.loadMore')}
+                  {t(error === 'mas' ? 'common.retry' : 'picker.loadMore')}
                 </Button>
               </div>
             ) : null}

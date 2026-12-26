@@ -129,6 +129,7 @@ func (a *App) programarEn(scope cargaContacts, f func(cargaContacts)) {
 // that requested them, even if the presenter is cleared before a task starts.
 func (a *App) IniciarCarga() {
 	a.restaurarOrden()
+	a.restaurarRecuerdos()
 	a.programar(a.cargarEn)
 }
 

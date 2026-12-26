@@ -435,7 +435,7 @@ func TestA1FormulaToODF(t *testing.T) {
 		"SUM(A1:B2)":      "of:=SUM([.A1:.B2])",
 		"A1*2":            "of:=[.A1]*2",
 		"IF(A1>0;A1;0)":   "of:=IF([.A1]>0;[.A1];0)",
-		`CONCAT("A1";B2)`: `of:=CONCAT("A1";[.B2])`, // "A1" dentro de cadena no se toca
+		`CONCAT("A1";B2)`: `of:=COM.MICROSOFT.CONCAT("A1";[.B2])`, // "A1" dentro de cadena no se toca
 		"Hoja2!C3":        "of:=[Hoja2.C3]",
 		"'Mi hoja'!C3":    "of:=['Mi hoja'.C3]", // la comilla se queda: sin ella no es ODF
 		"AB1_x+1":         "of:=AB1_x+1",        // un nombre con forma de celda al principio

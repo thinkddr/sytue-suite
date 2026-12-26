@@ -20,13 +20,14 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 		Dir:         hubdb.MigrationsDir,
 		Paquetes:    []string{"."},
 		Excepciones: map[string]string{
-			"notifications.go:DeLaPersona":      "cuenta los avisos de UNA persona en todas sus organizaciones para el tope por destinatario (ADR 0053); solo devuelve un número",
-			"notifications.go:PrefsDeLaPersona": "lee las reglas de silencio de UNA persona en todas sus organizaciones para decidir si se le entrega un aviso (ADR 0053); no sale hacia fuera",
-			"notifications.go:OlvidarBuzon":     "Sytue ID retira una dirección y sus avisos se borran en todas las organizaciones; ruta interna, en transacción de mantenimiento",
-			"notifications.go:PurgeReadBefore":  "retención: purga los avisos leídos antiguos de todas las organizaciones, en segundo plano",
-			"presence.go:PurgeStalePresence":    "retención: purga la presencia caducada de todas las organizaciones, en segundo plano",
-			"aparatos.go:BarrerPendientes":      "el despertador reserva en segundo plano los despertares pendientes de todas las organizaciones; devuelve cada fila con su organización y no sale hacia fuera",
-			"aparatos.go:PurgarAparatos":        "retención: purga los aparatos de iOS que llevan un mes sin registrarse, en todas las organizaciones, en segundo plano",
+			"notifications.go:DeLaPersona":         "cuenta los avisos de UNA persona en todas sus organizaciones para el tope por destinatario (ADR 0053); solo devuelve un número",
+			"notifications.go:PrefsDeLaPersona":    "lee las reglas de silencio de UNA persona en todas sus organizaciones para decidir si se le entrega un aviso (ADR 0053); no sale hacia fuera",
+			"notifications.go:OlvidarBuzon":        "Sytue ID retira una dirección y sus avisos se borran en todas las organizaciones; ruta interna, en transacción de mantenimiento",
+			"notifications.go:PurgeReadBefore":     "retención: purga los avisos leídos antiguos de todas las organizaciones, en segundo plano",
+			"notifications.go:PurgarCorreoSinLeer": "retención: purga los avisos de correo sin leer antiguos de todas las organizaciones, en segundo plano",
+			"presence.go:PurgeStalePresence":       "retención: purga la presencia caducada de todas las organizaciones, en segundo plano",
+			"aparatos.go:BarrerPendientes":         "el despertador reserva en segundo plano los despertares pendientes de todas las organizaciones; devuelve cada fila con su organización y no sale hacia fuera",
+			"aparatos.go:PurgarAparatos":           "retención: purga los aparatos de iOS que llevan un mes sin registrarse, en todas las organizaciones, en segundo plano",
 		},
 	})
 }

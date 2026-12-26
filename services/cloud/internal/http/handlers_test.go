@@ -10,17 +10,21 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/commerce"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
@@ -56,10 +60,10 @@ type fakeSvc struct {
 	ghInstallID    int64
 	ghDisconnected bool
 	ghErr          error
-	ghOwnInstall   int64
-	ghOwnCode      string
-	ghOwnErr       error
-	ghState        string
+	ghReturn       service.GitHubReturn
+	ghReturnSub    string
+	ghConnection   service.GitHubConnection
+	ghEnabled      bool
 	execAudits     []time.Duration
 
 	dep        domain.Deployment
@@ -160,6 +164,7 @@ type fakeSvc struct {
 	addMemberSub  string
 	addMemberRole domain.Role
 	rmMemberErr   error
+	effMu         sync.Mutex
 	effRole       domain.Role
 	effFromMember bool
 	effErr        error
@@ -193,7 +198,6 @@ func (f *fakeSvc) ProjectWebhookSecret(context.Context, uuid.UUID) (string, erro
 	return f.webhookSecret, f.projSecretErr
 }
 func (f *fakeSvc) WebhookURL() string { return "https://cloud.sytue.localhost/webhooks/git" }
-func (f *fakeSvc) PublicURL() string  { return "https://cloud.sytue.localhost" }
 
 func (f *fakeSvc) AppCatalog() (domain.AppCatalog, error) { return domain.AppCatalog{}, nil }
 
@@ -229,22 +233,16 @@ func (f *fakeSvc) ConnectGitHubApp(_ context.Context, _ uuid.UUID, installationI
 	return f.ghErr
 }
 
-func (f *fakeSvc) ConnectGitHubAppWithOwnership(_ context.Context, _ uuid.UUID, installationID int64, code string) error {
-	f.ghOwnInstall = installationID
-	f.ghOwnCode = code
-	return f.ghOwnErr
-}
-
 func (f *fakeSvc) StartGitHubInstall(context.Context, uuid.UUID, string) (string, error) {
-	return "estado", f.ghErr
+	return "https://github.com/login/oauth/authorize?state=emitido", f.ghErr
 }
 
-func (f *fakeSvc) ConsumeGitHubInstall(_ context.Context, state, sub string) (uuid.UUID, error) {
-	if state != f.ghState || sub != "user-1" {
-		return uuid.Nil, domain.ErrInvalidInput
-	}
-	return uuid.MustParse(validUUID), nil
+func (f *fakeSvc) FinishGitHubInstall(_ context.Context, in service.GitHubReturn, sub string) (service.GitHubConnection, error) {
+	f.ghReturn, f.ghReturnSub = in, sub
+	return f.ghConnection, f.ghErr
 }
+
+func (f *fakeSvc) GitHubEnabled() bool { return f.ghEnabled }
 
 func (f *fakeSvc) AuditExec(_ context.Context, _, _ uuid.UUID, d time.Duration) {
 	f.execAudits = append(f.execAudits, d)
@@ -343,8 +341,8 @@ func (f *fakeSvc) SearchLogs(_ context.Context, projectID uuid.UUID, flt store.R
 	return f.logPage, f.logErr
 }
 
-func (f *fakeSvc) ListStorageObjects(context.Context, uuid.UUID, string) ([]service.StorageObject, error) {
-	return nil, nil
+func (f *fakeSvc) ListStorageObjects(context.Context, uuid.UUID, string) ([]service.StorageObject, bool, error) {
+	return nil, false, nil
 }
 
 func (f *fakeSvc) PresignStorageURL(context.Context, uuid.UUID, string, string, time.Duration) (string, error) {
@@ -463,6 +461,10 @@ func (f *fakeSvc) UsageSummary(context.Context, time.Time, time.Time) ([]store.U
 	return f.usageAgg, f.usageErr
 }
 
+func (f *fakeSvc) UsageByProject(context.Context, time.Time, time.Time) ([]store.UsageAggregate, error) {
+	return []store.UsageAggregate{{ProjectID: new(uuid.New()), Metric: "build_minutes", Total: 3, Unit: "minutes"}}, nil
+}
+
 func (f *fakeSvc) UsageDetail(context.Context, time.Time, time.Time, int) ([]domain.UsageRecord, error) {
 	return f.usageDet, f.usageErr
 }
@@ -543,7 +545,15 @@ func (f *fakeSvc) AcceptPendingMember(_ context.Context, sub, email string) (boo
 	return f.acceptPending, f.acceptErr
 }
 
+func (f *fakeSvc) setEffRole(r domain.Role) {
+	f.effMu.Lock()
+	f.effRole = r
+	f.effMu.Unlock()
+}
+
 func (f *fakeSvc) EffectiveRole(_ context.Context, sub string) (domain.Role, bool, error) {
+	f.effMu.Lock()
+	defer f.effMu.Unlock()
 	if r, ok := f.rolesBySub[sub]; ok {
 		return r, true, f.effErr
 	}
@@ -637,17 +647,20 @@ func TestToAPIError(t *testing.T) {
 		name string
 		in   error
 		want int
+		code string
 	}{
-		{"nil", nil, 0},
-		{"not_found", domain.ErrNotFound, http.StatusNotFound},
-		{"conflict", domain.ErrConflict, http.StatusConflict},
-		{"domain_taken", domain.ErrDomainTaken, http.StatusConflict},
-		{"invalid_input", domain.ErrInvalidInput, http.StatusBadRequest},
-		{"invalid_state", domain.ErrInvalidState, http.StatusConflict},
-		{"quota", domain.ErrQuotaExceeded, http.StatusPaymentRequired},
-		{"permission", domain.ErrPermission, http.StatusForbidden},
-		{"signature", domain.ErrSignatureInvalid, http.StatusUnauthorized},
-		{"other", errors.New("x"), http.StatusInternalServerError},
+		{"nil", nil, 0, ""},
+		{"not_found", domain.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"conflict", domain.ErrConflict, http.StatusConflict, "conflict"},
+		{"domain_taken", domain.ErrDomainTaken, http.StatusConflict, "domain_taken"},
+		{"invalid_input", domain.ErrInvalidInput, http.StatusBadRequest, "bad_request"},
+		{"invalid_state", domain.ErrInvalidState, http.StatusConflict, "invalid_state"},
+		{"quota", domain.ErrQuotaExceeded, http.StatusPaymentRequired, "quota_exceeded"},
+		{"permission", domain.ErrPermission, http.StatusForbidden, "forbidden"},
+		{"signature", domain.ErrSignatureInvalid, http.StatusUnauthorized, "unauthorized"},
+		{"suite", domain.ErrSuiteRequired, http.StatusPaymentRequired, "suite_subscription_required"},
+		{"texto con un byte NUL", fmt.Errorf("guardar: %w", &pgconn.PgError{Code: "22021"}), http.StatusBadRequest, "bad_request"},
+		{"other", errors.New("x"), http.StatusInternalServerError, "internal"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -664,6 +677,14 @@ func TestToAPIError(t *testing.T) {
 			httpx.Fail(rr, r, apiErr)
 			if rr.Code != tc.want {
 				t.Fatalf("status=%d, want %d", rr.Code, tc.want)
+			}
+			// El panel traduce por el código: dos fallos con el mismo no se distinguen.
+			if !strings.Contains(rr.Body.String(), `"code":"`+tc.code+`"`) {
+				t.Errorf("cuerpo %s, quiero el código %q", rr.Body.String(), tc.code)
+			}
+			// El precio es el que se factura: decía 6 € cuando el asiento cuesta 5.
+			if precio := fmt.Sprintf("€%d.00 per user", commerce.ProSeatPriceCents/100); tc.name == "suite" && !strings.Contains(rr.Body.String(), precio) {
+				t.Errorf("cuerpo %s, quiero %q", rr.Body.String(), precio)
 			}
 		})
 	}
@@ -1614,16 +1635,24 @@ func TestGitWebhookRepoNotConnected(t *testing.T) {
 // --- Helpers de query ---
 
 func TestQueryLimitAndPeriod(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/?limit=7&from=2026-01-01T00:00:00Z&to=bad", http.NoBody)
+	r := httptest.NewRequest(http.MethodGet, "/?limit=7&from=2026-01-01T00:00:00Z", http.NoBody)
 	if got := queryLimit(r); got != 7 {
 		t.Fatalf("queryLimit=%d", got)
 	}
-	from, to := periodFromQuery(r)
-	if from.IsZero() {
-		t.Fatalf("from debía parsearse")
+	from, to, err := periodFromQuery(r)
+	if err != nil || from.Month() != time.January || time.Since(to) > time.Minute {
+		t.Fatalf("periodo = %v, %v, %v", from, to, err)
 	}
-	if !to.IsZero() {
-		t.Fatalf("to inválido debe quedar cero")
+	h := newHandlers(&fakeSvc{})
+	for url, want := range map[string]int{
+		"/usage?to=2026-02-01": http.StatusBadRequest, "/usage?group_by=metrica": http.StatusBadRequest,
+		"/usage?group_by=project": http.StatusOK,
+	} {
+		rr := httptest.NewRecorder()
+		h.GetUsage(rr, req(http.MethodGet, url, "", ""))
+		if rr.Code != want || (want == http.StatusOK && !strings.Contains(rr.Body.String(), `"project_id"`)) {
+			t.Errorf("%s: %d %s", url, rr.Code, rr.Body)
+		}
 	}
 }
 
@@ -1648,46 +1677,50 @@ func TestWebhookHeaders(t *testing.T) {
 	}
 }
 
-func TestGitHubAppCallback(t *testing.T) {
-	cb := func(f *fakeSvc, q string) *httptest.ResponseRecorder {
+// Lo que el navegador trae de GitHub llega por el panel, en el cuerpo y con la sesión de la
+// persona; la instalación que diga el navegador no se mira.
+func TestGitHubCallback(t *testing.T) {
+	vuelve := func(f *fakeSvc, cuerpo string) *httptest.ResponseRecorder {
 		rr := httptest.NewRecorder()
-		r := req(http.MethodGet, "/github/callback?"+q, "", "")
-		newHandlers(f).GitHubAppCallback(rr, r)
+		newHandlers(f).GitHubCallback(rr, req(http.MethodPost, "/github/callback", "", cuerpo))
 		return rr
 	}
 
-	// OK: state emitido por el servidor + installation_id + code.
-	f := &fakeSvc{ghState: "emitido"}
-	rr := cb(f, "state=emitido&installation_id=999&code=abc")
-	if rr.Code != http.StatusOK {
+	f := &fakeSvc{ghConnection: service.GitHubConnection{Status: service.GitHubConnected, ProjectSlug: "web"}}
+	rr := vuelve(f, `{"state":"emitido","code":"abc"}`)
+	if rr.Code != http.StatusOK || strings.TrimSpace(rr.Body.String()) != `{"status":"connected","project":"web"}` {
 		t.Fatalf("code=%d body=%s", rr.Code, rr.Body.String())
 	}
-	if f.ghOwnInstall != 999 || f.ghOwnCode != "abc" {
-		t.Fatalf("service recibió install=%d code=%q", f.ghOwnInstall, f.ghOwnCode)
+	if f.ghReturn != (service.GitHubReturn{State: "emitido", Code: "abc"}) || f.ghReturnSub != "user-1" {
+		t.Fatalf("al servicio le llega %+v de %q", f.ghReturn, f.ghReturnSub)
 	}
 
-	// CLOUD-18: el id del proyecto como state ya no liga nada.
-	f = &fakeSvc{ghState: "emitido"}
-	if rr = cb(f, "state="+validUUID+"&installation_id=1&code=abc"); rr.Code != http.StatusBadRequest || f.ghOwnInstall != 0 {
-		t.Fatalf("state = id de proyecto: code=%d install=%d", rr.Code, f.ghOwnInstall)
+	f = &fakeSvc{ghConnection: service.GitHubConnection{
+		Status: service.GitHubInstall, ProjectSlug: "web", InstallURL: "https://github.com/apps/x/installations/new?state=y",
+	}}
+	if rr = vuelve(f, `{"state":"emitido","code":"abc"}`); !strings.Contains(rr.Body.String(), `"install_url":"https://github.com/apps/x/`) {
+		t.Fatalf("no dice dónde se instala: %s", rr.Body.String())
 	}
 
-	// installation_id ausente/<=0 → 400.
-	f = &fakeSvc{ghState: "emitido"}
-	if rr = cb(f, "state=emitido&installation_id=0&code=abc"); rr.Code != http.StatusBadRequest || f.ghOwnInstall != 0 {
-		t.Fatalf("installation_id inválido: code=%d", rr.Code)
+	f = &fakeSvc{}
+	vuelve(f, `{"state":"emitido","setup_action":"request"}`)
+	if !f.ghReturn.Requested {
+		t.Fatal("una petición a quien administra la organización se toma por un «no»")
 	}
 
-	// code ausente → 400.
-	f = &fakeSvc{ghState: "emitido"}
-	if rr = cb(f, "state=emitido&installation_id=5"); rr.Code != http.StatusBadRequest || f.ghOwnInstall != 0 {
-		t.Fatalf("code ausente: code=%d", rr.Code)
+	if rr = vuelve(&fakeSvc{ghErr: domain.ErrPermission}, `{"state":"de-otra-persona","code":"abc"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("el state de otra persona: %d", rr.Code)
 	}
+	if rr = vuelve(&fakeSvc{}, `{"state":"emitido","code":"abc","installation_id":999}`); rr.Code != http.StatusBadRequest {
+		t.Fatalf("una instalación elegida por el navegador: %d", rr.Code)
+	}
+}
 
-	// Error de dominio del service (ErrPermission) → 403.
-	f = &fakeSvc{ghState: "emitido", ghOwnErr: domain.ErrPermission}
-	if rr = cb(f, "state=emitido&installation_id=5&code=abc"); rr.Code != http.StatusForbidden {
-		t.Fatalf("ErrPermission debe ser 403: %d", rr.Code)
+func TestStartGitHubInstall(t *testing.T) {
+	rr := httptest.NewRecorder()
+	newHandlers(&fakeSvc{}).StartGitHubInstall(rr, req(http.MethodPost, "/", validUUID, ""))
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"authorize_url":"https://github.com/login/oauth/authorize`) {
+		t.Fatalf("code=%d body=%s", rr.Code, rr.Body.String())
 	}
 }
 

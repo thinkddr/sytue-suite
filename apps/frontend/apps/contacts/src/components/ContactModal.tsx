@@ -29,12 +29,14 @@ import {
   removePhoto,
   cleanUid,
   photoUrl,
+  type Contact,
   type ContactInput,
   type TypedValue,
   type PostalAddress,
 } from '../client/contactsApi.js';
 import { normalizeWebsite, parseVcardDetails, roleLine, structuredNameFor } from '../lib/vcard.js';
 import { hasEmbeddedPhoto } from '../client/vcard.js';
+import { yaGuardado } from '../client/entorno.js';
 import { AsistenteFicha } from './AsistenteFicha.js';
 import { avisarPapelera } from './avisoPapelera.js';
 import type { FichaPropuesta } from '../lib/ai.js';
@@ -66,6 +68,10 @@ interface Props {
   open: boolean;
   addressBookUrl: string | null;
   editing: EditingContact | null;
+  /** La libreta cargada: para avisar de que ese correo o teléfono ya está guardado. */
+  libreta?: readonly Contact[];
+  /** Abre la ficha que ya lo tenía, en vez de crear otra. */
+  onAbrir?: ((contact: Contact) => void) | undefined;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -178,6 +184,8 @@ export function ContactModal({
   open,
   addressBookUrl,
   editing,
+  libreta = [],
+  onAbrir,
   onClose,
   onSaved,
 }: Props): JSX.Element | null {
@@ -314,6 +322,15 @@ export function ContactModal({
   }, [open, editing]);
 
   const isEdit = Boolean(editing?.href);
+  // «Ya existe»: solo al crear. Al editar, dos fichas con el mismo teléfono son cosa de
+  // «Revisar duplicados», que sabe juntarlas.
+  const repetido = isEdit
+    ? null
+    : yaGuardado(
+        emails.map((e) => e.value),
+        phones.map((p) => p.value),
+        libreta,
+      );
 
   async function handleSave(): Promise<void> {
     if (!addressBookUrl) {
@@ -543,6 +560,22 @@ export function ContactModal({
         {/* El asistente va ARRIBA porque es el atajo a la ficha entera: se pega
             la firma, se rellenan los campos y se revisa hacia abajo. */}
         <AsistenteFicha t={t} onPropuesta={aplicarPropuesta} />
+
+        {repetido ? (
+          <div
+            role="status"
+            class="border-border bg-bg-subtle flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+          >
+            <span class="text-text min-w-0 break-words">
+              {t('form.alreadyExists', { name: repetido.fullName })}
+            </span>
+            {onAbrir ? (
+              <Button variant="ghost" size="sm" onClick={() => onAbrir(repetido)}>
+                {t('form.openExisting')}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Identidad y trabajo: justo bajo la vista previa para reflejar cambios al instante. */}
         <div class="flex flex-col gap-3">
@@ -813,7 +846,9 @@ function ValueList({
               ))}
             </Select>
           </div>
-          <div class="min-w-0 grow basis-48">
+          {/* En el teléfono los tres no caben en una línea y el aspa caía sola a otra: el
+              valor va debajo, a todo el ancho, y el aspa a la derecha de su etiqueta. */}
+          <div class="min-w-0 grow basis-48 max-sm:order-last max-sm:basis-full">
             <Input
               id={`${idPrefix}-${i}`}
               type={inputType}
@@ -838,7 +873,7 @@ function ValueList({
             variant="ghost"
             size="sm"
             iconOnly
-            class="shrink-0"
+            class="shrink-0 max-sm:ml-auto"
             aria-label={t(removeLabelKey, { index: i + 1 })}
             leadingIcon={<Icon name="close" size={16} />}
             onClick={() => remove(i)}

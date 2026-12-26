@@ -125,7 +125,7 @@ export const hu: AppCatalog<typeof en> = {
   'product.cast.blurb':
     'Igény szerinti videó és élő közvetítés: feltöltés, adás és megosztás, az EU-ban.',
   'product.pages.blurb':
-    'Weboldalak és webáruházak a vállalkozásod számára, az igényeid szerint megtervezve és az EU-ban közzétéve.',
+    'Weboldalak és webáruházak a vállalkozása számára, az igényei szerint megtervezve és az EU-ban közzétéve.',
   'product.bases.blurb':
     'Közös relációs táblák ügyfelekhez, rendelésekhez vagy készlethez, az EU-ban.',
   'product.cloud.blurb': 'Telepítési és felügyelt adatplatform az EU-ban.',
@@ -468,13 +468,13 @@ export const hu: AppCatalog<typeof en> = {
   'product.cast.f11':
     '„Feltöltés a Castba” a Sytue Drive-ból: a videó másolata a Castba kerül, a fájl a Drive-ban marad.',
   'product.pages.tagline':
-    'A céged weboldala és webáruháza, vizuális szerkesztőben megtervezve és Európából kilépés nélkül közzétéve.',
+    'A cége weboldala és webáruháza, vizuális szerkesztőben megtervezve és Európából kilépés nélkül közzétéve.',
   'product.pages.standard':
     'Statikus, akadálymentes HTML és CSS harmadik féltől származó sütik nélkül; Astro-exportálás',
   'product.pages.p1':
     'Vizuális szerkesztő keretekkel, amelyek maguktól alkalmazkodnak az asztali géphez, a táblagéphez és a mobilhoz.',
   'product.pages.p2': 'Tíz ágazati sablon valódi szövegekkel és közkincs fotókkal.',
-  'product.pages.p3': 'Webáruház katalógussal, kosárral és a céged számlájára érkező fizetéssel.',
+  'product.pages.p3': 'Webáruház katalógussal, kosárral és a cége számlájára érkező fizetéssel.',
   'product.pages.p4': 'Saját domain automatikus tanúsítvánnyal, vagy cím a sites.sytue.eu alatt.',
   'product.pages.f1':
     'Keretalapú vizuális szerkesztő automatikus elrendezéssel, újrahasználható összetevőkkel és kész szakaszokkal.',
@@ -484,13 +484,13 @@ export const hu: AppCatalog<typeof en> = {
   'product.pages.f4':
     'Többnyelvű weboldalak nyelvenkénti címekkel, hreflanggal és a Sytue AI által segített fordítással.',
   'product.pages.f5':
-    'Képek a számítógépedről, a Sytue Drive-ról vagy a Sytue Photosból, a beszúráskor bekért alternatív szöveggel.',
+    'Képek a számítógépéről, a Sytue Drive-ról vagy a Sytue Photosból, a beszúráskor bekért alternatív szöveggel.',
   'product.pages.f6':
     'Webáruház változatokkal, készlettel, termékenkénti áfával és fizetéssel a Mollie, az Adyen, a Redsys vagy a Stripe segítségével.',
   'product.pages.f7':
     'Rendelések a Sytue ERP által kiállított egyszerűsített számlával, és elállás magáról a weboldalról.',
   'product.pages.f8':
-    'Hozzájárulással ellátott űrlapok, üzenet-postaláda és értesítések a szervezeted tagjainak.',
+    'Hozzájárulással ellátott űrlapok, üzenet-postaláda és értesítések a szervezete tagjainak.',
   'product.pages.f9':
     'Elnevezett verziók, előnézet titkos hivatkozás mögött és visszatérés bármely korábbi közzétételhez.',
   'product.pages.f10':
@@ -500,13 +500,13 @@ export const hu: AppCatalog<typeof en> = {
   'product.bases.standard': 'Nyílt CSV és JSON; a sémát és a kapcsolatokat maga az adatbázis védi',
   'product.bases.p1':
     'Ügyfelek, rendelések vagy készlet összekapcsolt táblákban, adatbázis-ismeret nélkül.',
-  'product.bases.p2': 'Oszd meg a szervezeteddel az általad választott szereppel.',
+  'product.bases.p2': 'Ossza meg a szervezetével az Ön által választott szereppel.',
   'product.bases.p3': 'Minden változás naplózva van: ki végezte, és mi volt korábban.',
-  'product.bases.p4': 'Az adataid az EU-ban maradnak, és bármikor exportálhatod őket.',
+  'product.bases.p4': 'Az adatai az EU-ban maradnak, és bármikor exportálhatja őket.',
   'product.bases.f1':
     'Táblák szöveg-, szám-, dátum-, jelölőnégyzet-, egyszeres és többszörös választású mezőkkel.',
   'product.bases.f2':
-    'Kapcsolatok a táblák között: kösd a rendelést az ügyfeléhez, és az adatbázis nem engedi megszakítani a kapcsolatot.',
+    'Kapcsolatok a táblák között: kösse a rendelést az ügyfeléhez, és az adatbázis nem engedi megszakítani a kapcsolatot.',
   'product.bases.f3':
     'Billentyűzettel szerkeszthető rács, képernyőolvasóval olvasható és telefonon is használható.',
   'product.bases.f4':
@@ -725,7 +725,7 @@ export const hu: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'hozzáférési naplók és kapcsolati adatok, amelyek a biztonsághoz, a visszaélések megelőzéséhez és a szolgáltatás működtetéséhez szükségesek.',
   'privacy.data.note':
-    'Nem értékesítünk adatokat, és nem használjuk őket hirdetési célokra. A Sytue által kezelt infrastruktúra és adattárolás az Európai Unióban található (Scaleway, fr-par és nl-ams régiók, valamint helyszíni infrastruktúra Madridban), átvitel közbeni (TLS 1.3) és tárolási titkosítással. A külső szolgáltatásokhoz való kapcsolatok az általad engedélyezett adatokat a szolgáltatójuknak továbbítják, annak helye és feltételei szerint.',
+    'Nem értékesítünk adatokat, és nem használjuk őket hirdetési célokra. A Sytue által kezelt infrastruktúra és adattárolás az Európai Unióban található (Scaleway, fr-par és nl-ams régiók, valamint helyszíni infrastruktúra Madridban), átvitel közbeni (TLS 1.3) és tárolási titkosítással. A külső szolgáltatásokhoz való kapcsolatok az Ön által engedélyezett adatokat a szolgáltatójuknak továbbítják, annak helye és feltételei szerint.',
   'privacy.basis.title': 'Jogalap',
   'privacy.basis.body':
     'Az adatkezelés a GDPR 6. cikkében meghatározott jogalapokon nyugszik: a szervezetével kötött szolgáltatási szerződés teljesítése, a biztonsághoz és a visszaélések megelőzéséhez fűződő jogos érdekünk, a jogi kötelezettségek teljesítése, és ahol kifejezetten kérik, az Ön hozzájárulása. A jogalaponkénti és adatkezelésenkénti részletek a végleges szöveg részei lesznek.',

@@ -43,12 +43,15 @@ static OSStatus sytueSalida(void *ref, AudioUnitRenderActionFlags *flags, const 
 // sytueVozAbrir arranca la VoiceProcessingIO a 48 kHz mono de 16 bits en los dos
 // sentidos: la misma unidad reproduce y graba, y por eso sabe qué restar del micro.
 static OSStatus sytueVozAbrir(void) {
+	// Una sola: abrir encima pisaba sytueAU y sytueBuf con la primera aún sonando, y su
+	// retrollamada grababa en un búfer ya liberado.
+	if (sytueAU != NULL) return -2;
 	AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_VoiceProcessingIO,
 		kAudioUnitManufacturer_Apple, 0, 0};
 	AudioComponent c = AudioComponentFindNext(NULL, &d);
 	if (c == NULL) return -1;
 	OSStatus r = AudioComponentInstanceNew(c, &sytueAU);
-	if (r != noErr) return r;
+	if (r != noErr) { sytueAU = NULL; return r; }
 	UInt32 uno = 1;
 	AudioUnitSetProperty(sytueAU, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &uno, sizeof uno);
 	AudioUnitSetProperty(sytueAU, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &uno, sizeof uno);
@@ -66,14 +69,18 @@ static OSStatus sytueVozAbrir(void) {
 	AURenderCallbackStruct en = {sytueEntrada, NULL}, sa = {sytueSalida, NULL};
 	if ((r = AudioUnitSetProperty(sytueAU, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 1, &en, sizeof en)) != noErr) goto mal;
 	if ((r = AudioUnitSetProperty(sytueAU, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &sa, sizeof sa)) != noErr) goto mal;
+	sytueBuf = malloc(8192 * 2);
+	if (sytueBuf == NULL) { r = -1; goto mal; }
 	sytueBufCap = 8192;
-	sytueBuf = malloc(sytueBufCap * 2);
 	if ((r = AudioUnitInitialize(sytueAU)) != noErr) goto mal;
 	if ((r = AudioOutputUnitStart(sytueAU)) != noErr) goto mal;
 	return noErr;
 mal:
 	AudioComponentInstanceDispose(sytueAU);
 	sytueAU = NULL;
+	free(sytueBuf);
+	sytueBuf = NULL;
+	sytueBufCap = 0;
 	return r;
 }
 
@@ -85,11 +92,13 @@ static void sytueVozCerrar(void) {
 	sytueAU = NULL;
 	free(sytueBuf);
 	sytueBuf = NULL;
+	sytueBufCap = 0;
 }
 */
 import "C"
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"unsafe"
@@ -104,6 +113,11 @@ import (
 var (
 	vozMu     sync.Mutex
 	vozTrozos *trozos
+	// vozVida hace de uno en uno abrir y cerrar la unidad, que es UNA (sytueAU), y
+	// vozAbierta dice si lo está. Va aparte de vozMu: cerrar espera a las retrollamadas,
+	// que toman vozMu.
+	vozVida    sync.Mutex
+	vozAbierta bool
 )
 
 //export sytueVozEntrada
@@ -137,7 +151,13 @@ func abrirSistema(capturado, reproducir func([]int16)) (func(), error) {
 }
 
 // abrirVoz arranca la VoiceProcessingIO. Una a la vez, como la llamada.
+// Con otra abierta no se abre (abrirSistema cae a miniaudio): pisarla tumbaba la app.
 func abrirVoz(capturado, reproducir func([]int16)) (func(), error) {
+	vozVida.Lock()
+	defer vozVida.Unlock()
+	if vozAbierta {
+		return nil, errors.New("altavoz: VoiceProcessingIO ya está abierta")
+	}
 	vozMu.Lock()
 	vozTrozos = &trozos{capturado: capturado, reproducir: reproducir}
 	vozMu.Unlock()
@@ -147,10 +167,17 @@ func abrirVoz(capturado, reproducir func([]int16)) (func(), error) {
 		vozMu.Unlock()
 		return nil, fmt.Errorf("altavoz: VoiceProcessingIO no arranca (OSStatus %d)", int32(r))
 	}
+	vozAbierta = true
+	var una sync.Once
 	return func() {
-		C.sytueVozCerrar()
-		vozMu.Lock()
-		vozTrozos = nil
-		vozMu.Unlock()
+		una.Do(func() {
+			vozVida.Lock()
+			defer vozVida.Unlock()
+			C.sytueVozCerrar()
+			vozAbierta = false
+			vozMu.Lock()
+			vozTrozos = nil
+			vozMu.Unlock()
+		})
 	}, nil
 }

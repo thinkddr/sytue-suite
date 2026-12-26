@@ -56,9 +56,9 @@ const PERMITIDAS: Record<string, { n: number; porque: string }> = {
     n: 1,
     porque: `${NO_ES_UNA_CAJA}: el paso hecho de la lista de progreso`,
   },
-  'packages/office/src/pdf/PdfApp.tsx': {
+  'packages/office/src/pdf/Censura.tsx': {
     n: 1,
-    porque: `${NO_ES_UNA_CAJA}: un botón destructivo de la barra`,
+    porque: `${NO_ES_UNA_CAJA}: el botón destructivo de su franja`,
   },
   'packages/office/src/pdf/CompararVisual.tsx': { n: 4, porque: PDF_DENSO },
   // 1 de las 9 es la etiqueta de estado de una anotación (no es una caja).

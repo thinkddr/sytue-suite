@@ -187,7 +187,7 @@ export function Banco({
       </header>
 
       <details class="border-border rounded-card border">
-        <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium">
+        <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
           {t('bank.howTo')}
         </summary>
         <p class="text-text-muted max-w-prose px-4 pb-4 text-sm">{t('bank.howToBody')}</p>
@@ -233,7 +233,7 @@ export function Banco({
 
       {datos && datos.hechas.length > 0 ? (
         <details class="border-border rounded-card border">
-          <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium">
+          <summary class="sytue-focus-ring text-text-muted hover:text-text rounded-card cursor-pointer px-4 py-3 text-sm font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
             {t('bank.done')}
           </summary>
           <ul class="divide-border divide-y px-4 pb-2">
@@ -474,7 +474,7 @@ function Tarea({
               id={`motivo-${tarea.id}`}
               value={motivo}
               onChange={(e) => setMotivo((e.target as HTMLSelectElement).value)}
-              class="sytue-focus-ring border-border bg-bg text-text min-w-0 flex-1 rounded-md border px-3 py-2 text-sm"
+              class="sytue-focus-ring border-border bg-bg text-text min-w-0 flex-1 rounded-md border px-3 py-2 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
             >
               <option value="" disabled>
                 {t('relation.choose')}
@@ -688,7 +688,7 @@ function FacturaDeMovimiento({
             value={nombre}
             autocomplete="off"
             onInput={(e) => setNombre((e.target as HTMLInputElement).value)}
-            class="sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm"
+            class="sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
           />
           <datalist id="factura-tercero-lista">
             {sugeridos.map((c) => (
@@ -707,7 +707,7 @@ function FacturaDeMovimiento({
               type="date"
               value={fechaFactura}
               onInput={(e) => setFechaFactura((e.target as HTMLInputElement).value)}
-              class="sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm"
+              class="sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
           </div>
           <fieldset class="space-y-1">
@@ -720,7 +720,7 @@ function FacturaDeMovimiento({
                   aria-pressed={tipo === x}
                   onClick={() => setTipo(x)}
                   class={cx(
-                    'sytue-focus-ring rounded-control border px-3 py-1 text-sm',
+                    'sytue-focus-ring rounded-control border px-3 py-1 text-sm pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
                     tipo === x
                       ? 'border-border-strong bg-selected text-text font-semibold'
                       : 'border-border text-text-muted hover:text-text',
@@ -744,7 +744,7 @@ function FacturaDeMovimiento({
             type="file"
             accept={ACEPTA_DOCUMENTOS}
             onChange={(e) => setPdf((e.target as HTMLInputElement).files?.[0] ?? null)}
-            class="text-text-muted block w-full text-sm"
+            class="text-text-muted block w-full text-sm pointer-coarse:py-[11px]"
           />
           <p class="text-text-subtle text-xs">
             {pdf ? t('bank.invoiceHint') : t('bank.invoiceFileHint')}

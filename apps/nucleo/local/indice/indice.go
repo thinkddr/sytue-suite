@@ -539,7 +539,7 @@ func carpetaVista(raiz, ruta string) string {
 // `cmd-local/<app>/FyneApp.toml` (`[Development] extensiones`).
 var extensiones = map[string]string{
 	"docx": "docs", "dotx": "docs", "odt": "docs", "ott": "docs", "pages": "docs", "txt": "docs", "md": "docs", "html": "docs",
-	"xlsx": "sheets", "xltx": "sheets", "ods": "sheets", "ots": "sheets", "numbers": "sheets", "csv": "sheets", "tsv": "sheets",
+	"xlsx": "sheets", "xlsm": "sheets", "xltx": "sheets", "ods": "sheets", "ots": "sheets", "numbers": "sheets", "csv": "sheets", "tsv": "sheets",
 	"pptx": "slides", "potx": "slides", "odp": "slides", "otp": "slides", "key": "slides",
 	"docus": "docs", "calcus": "sheets", "diapos": "slides", // los nativos de Sytue Office
 	"pdf": "pdf",

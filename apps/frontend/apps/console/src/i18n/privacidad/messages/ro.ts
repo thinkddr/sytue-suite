@@ -11,7 +11,7 @@ import type { en } from './en.js';
 export const ro: AppCatalog<typeof en> = {
   'privacidad.titulo': 'Cereri privind confidențialitatea',
   'privacidad.descripcion':
-    'Ce solicită persoanele organizației tale cu privire la datele lor personale (GDPR, articolele 15–21). Înregistrează fiecare cerere, răspunde în termen de o lună și, dacă este o ștergere, efectueaz-o aici.',
+    'Ce solicită persoanele organizației dumneavoastră cu privire la datele lor personale (GDPR, articolele 15–21). Înregistrați fiecare cerere, răspundeți în termen de o lună și, dacă este o ștergere, efectuați-o aici.',
   'privacidad.registrar': 'Înregistrează o cerere',
   'privacidad.filtro': 'Afișează',
   'privacidad.filtro.abiertas': 'Deschise',
@@ -59,7 +59,7 @@ export const ro: AppCatalog<typeof en> = {
   'privacidad.alta.metodo': 'Cum a fost verificată',
   'privacidad.alta.notas': 'Note',
   'privacidad.alta.error.subject': 'Precizează cine face cererea.',
-  'privacidad.alta.error.email': 'Introdu o adresă de e-mail validă.',
+  'privacidad.alta.error.email': 'Introduceți o adresă de e-mail validă.',
   'privacidad.alta.error.date': 'Data trebuie să fie din ultimul an și nu poate fi în viitor.',
   'privacidad.alta.error.upstream': 'Cererea nu a putut fi înregistrată.',
   'privacidad.alta.hecha': 'Cerere înregistrată.',
@@ -72,7 +72,7 @@ export const ro: AppCatalog<typeof en> = {
   'privacidad.detalle.cerrada': 'Această cerere este închisă și nu mai poate fi modificată.',
   'privacidad.detalle.prorroga': 'Prelungește cu două luni',
   'privacidad.detalle.prorrogaAyuda':
-    'O singură dată și înainte de expirarea termenului. Persoanei trebuie să i se spună motivul: scrie-l aici.',
+    'O singură dată și înainte de expirarea termenului. Persoanei trebuie să i se spună motivul: scrieți-l aici.',
   'privacidad.detalle.prorrogar': 'Prelungește',
   'privacidad.detalle.historia': 'Istoric',
   'privacidad.evento.created': 'Înregistrată',
@@ -86,7 +86,7 @@ export const ro: AppCatalog<typeof en> = {
   'privacidad.copia.pedir': 'Cere-i copia',
   'privacidad.copia.pedida': 'E-mail trimis: persoana își poate genera acum copia.',
   'privacidad.copia.sinCuenta':
-    'Persoana aceasta nu are cont în organizația ta: pregătește copia manual și scrie în rezoluție ce i s-a predat.',
+    'Persoana aceasta nu are cont în organizația dumneavoastră: pregătiți copia manual și scrieți în rezoluție ce i s-a predat.',
   'privacidad.evento.copyRequested': 'I s-a cerut să-și genereze copia',
   'privacidad.evento.copyExported': 'Și-a generat copia',
   'privacidad.supresion.titulo': 'Șterge contul',

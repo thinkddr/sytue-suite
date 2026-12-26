@@ -12,7 +12,6 @@ package drivehttp
 
 import (
 	"errors"
-	"io"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -371,15 +370,7 @@ func (h *Handlers) DownloadTeamDriveFile(w http.ResponseWriter, r *http.Request)
 	}
 	defer rc.Close()
 
-	w.Header().Set("Content-Type", f.ContentType)
-	w.Header().Set("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(f.Name))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if f.Checksum != "" {
-		w.Header().Set("ETag", `"`+f.Checksum+`"`)
-	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, rc)
+	servirContenido(w, r, f, rc)
 }
 
 // DeleteTeamDriveFolder envía a la papelera de la unidad una carpeta (editor+).
@@ -418,4 +409,59 @@ func (h *Handlers) DeleteTeamDriveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.NoContent(w)
+}
+
+// ListTeamDriveTrash responde GET /api/v1/team-drives/{id}/trash (editor+).
+func (h *Handlers) ListTeamDriveTrash(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	folders, files, err := h.svc.TeamListTrash(r.Context(), id, subFromCtx(r))
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	h.darPapelera(w, r, folders, files)
+}
+
+// RestoreTeamDriveFile saca un fichero de la papelera de la unidad (editor+).
+func (h *Handlers) RestoreTeamDriveFile(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	fileID, err := parseNamedID(r, "fileID")
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	f, err := h.svc.TeamRestoreFile(r.Context(), id, subFromCtx(r), fileID)
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, f)
+}
+
+// RestoreTeamDriveFolder saca una carpeta de la papelera de la unidad (editor+).
+func (h *Handlers) RestoreTeamDriveFolder(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	folderID, err := parseNamedID(r, "folderID")
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	f, err := h.svc.TeamRestoreFolder(r.Context(), id, subFromCtx(r), folderID)
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, f)
 }

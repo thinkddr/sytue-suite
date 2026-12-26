@@ -5,23 +5,39 @@
 
 package escritorio
 
-import "github.com/godbus/dbus/v5"
+import (
+	"sync"
 
-// insignia emite LauncherEntry.Update. Va por la conexión COMPARTIDA del proceso y no por
-// una propia a propósito: Plasma borra el número cuando desaparece quien lo emitió, así
+	"github.com/godbus/dbus/v5"
+)
+
+var (
+	lanzadorMu sync.Mutex
+	// enLanzador es lo último que enseña el icono de cada app.
+	enLanzador = map[string]lanzador{}
+)
+
+func insignia(id string, n int) error {
+	return pintarLanzador(id, func(l lanzador) lanzador { return l.conNumero(n) })
+}
+
+// pintarLanzador emite LauncherEntry.Update. Va por la conexión COMPARTIDA del proceso y no
+// por una propia a propósito: Plasma borra el número cuando desaparece quien lo emitió, así
 // que una conexión que se cierra al volver dejaría la insignia puesta un instante.
 //
 // La app se nombra por su .desktop, que `fyne package` llama como el identificador.
-func insignia(id string, n int) error {
+func pintarLanzador(id string, cambio func(lanzador) lanzador) error {
 	conn, err := dbus.SessionBus()
 	if err != nil {
 		return err // sin bus de sesión no hay lanzador que lo lea; quien llama lo ignora
 	}
+	// Con el cerrojo hasta emitir: el último en llegar al lanzador tiene que ser el último.
+	lanzadorMu.Lock()
+	defer lanzadorMu.Unlock()
+	l := cambio(enLanzador[id])
+	enLanzador[id] = l
 	return conn.Emit("/eu/sytue/insignia", "com.canonical.Unity.LauncherEntry.Update",
-		"application://"+id+".desktop", map[string]dbus.Variant{
-			"count":         dbus.MakeVariant(int64(n)),
-			"count-visible": dbus.MakeVariant(n > 0),
-		})
+		"application://"+id+".desktop", variantes(l.propiedades()))
 }
 
 // hayBandeja pregunta si está el StatusNotifierWatcher, que es quien recoge los iconos de
@@ -32,8 +48,4 @@ func hayBandeja() bool {
 	return err == nil && hayBandejaEn(conn)
 }
 
-func hayBandejaEn(conn *dbus.Conn) bool {
-	var tiene bool
-	err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, "org.kde.StatusNotifierWatcher").Store(&tiene)
-	return err == nil && tiene
-}
+func hayBandejaEn(conn *dbus.Conn) bool { return tieneDueno(conn, "org.kde.StatusNotifierWatcher") }

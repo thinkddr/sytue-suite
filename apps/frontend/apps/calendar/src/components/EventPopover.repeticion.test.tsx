@@ -84,21 +84,35 @@ const rotulos = (): string[] =>
 
 describe('repeticionDe', () => {
   test('llama a la regla como su opción del formulario', () => {
-    expect(repeticionDe(t, ics())).toBeNull();
-    expect(repeticionDe(t, undefined)).toBeNull();
-    expect(repeticionDe(t, ics('FREQ=DAILY;COUNT=5'))).toBe('Diariamente');
-    expect(repeticionDe(t, ics('FREQ=WEEKLY;BYDAY=MO,WE'))).toBe('Semanalmente');
-    expect(repeticionDe(t, ics('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'))).toBe(
+    expect(repeticionDe(t, 'es', ics())).toBeNull();
+    expect(repeticionDe(t, 'es', undefined)).toBeNull();
+    expect(repeticionDe(t, 'es', ics('FREQ=DAILY;COUNT=5'))).toBe('Diariamente');
+    expect(repeticionDe(t, 'es', ics('FREQ=WEEKLY;BYDAY=MO,WE'))).toBe('Semanalmente');
+    expect(repeticionDe(t, 'es', ics('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'))).toBe(
       'Cada día laborable (de lunes a viernes)',
     );
-    expect(repeticionDe(t, ics('FREQ=MONTHLY'))).toBe('Mensualmente');
-    expect(repeticionDe(t, ics('FREQ=YEARLY;UNTIL=20301231T235959Z'))).toBe('Anualmente');
+    expect(repeticionDe(t, 'es', ics('FREQ=MONTHLY'))).toBe('Mensualmente');
+    expect(repeticionDe(t, 'es', ics('FREQ=YEARLY;UNTIL=20301231T235959Z'))).toBe('Anualmente');
   });
 
   test('lo que no es una opción del formulario es una pauta personalizada, no «Semanalmente»', () => {
-    for (const regla of ['FREQ=WEEKLY;INTERVAL=2', 'FREQ=MONTHLY;BYDAY=2MO', 'FREQ=HOURLY']) {
-      expect(repeticionDe(t, ics(regla))).toBe('Se repite con una pauta personalizada');
+    for (const regla of [
+      'FREQ=MONTHLY;BYDAY=1MO,3MO',
+      'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1',
+      'FREQ=HOURLY',
+    ]) {
+      expect(repeticionDe(t, 'es', ics(regla))).toBe('Se repite con una pauta personalizada');
     }
+  });
+
+  test('cada cuántas y en qué posición del mes, como en el formulario', () => {
+    expect(repeticionDe(t, 'es', ics('FREQ=WEEKLY;INTERVAL=2'))).toBe('Cada 2 semanas');
+    expect(repeticionDe(t, 'es', ics('FREQ=MONTHLY;BYDAY=2MO'))).toBe(
+      'Mensualmente · 2.º lunes del mes',
+    );
+    expect(repeticionDe(t, 'es', ics('FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=-1'))).toBe(
+      'Cada 3 meses · Último día del mes',
+    );
   });
 });
 
@@ -124,7 +138,7 @@ test('en la hoja del teléfono dice lo mismo', async () => {
     addEventListener() {},
     removeEventListener() {},
   })) as unknown as typeof matchMedia;
-  await pintar(evento('FREQ=WEEKLY;INTERVAL=2'), 'Personal');
+  await pintar(evento('FREQ=MONTHLY;BYDAY=1MO,3MO'), 'Personal');
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   expect(linea('repeticion')).toBe('Se repite con una pauta personalizada');
   expect(linea('calendario')).toBe('Personal');

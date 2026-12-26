@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -386,11 +387,13 @@ func (c *controlador) lanzarConversion(h conversor.Herramientas, e videoteca.Ent
 		defer cancelar()
 		total := time.Duration(e.DuracionMS) * time.Millisecond
 		err := h.Convertir(ctx, e.Ruta, sal, d.Formato, total, func(p conversor.Progreso) {
+			ventana.Progreso("convertir", p.Fraccion())
 			fyne.Do(func() {
 				barra.SetValue(p.Fraccion())
 				detalle.SetText(strings.TrimSpace(fmt.Sprintf("%s / %s  %s", p.Hecho.Truncate(time.Second), total.Truncate(time.Second), p.Velocidad)))
 			})
 		})
+		ventana.Progreso("convertir", -1)
 		//nolint:contextcheck // lo que ofrece el aviso de «listo» lo pulsa la persona después, ya sin la conversión
 		fyne.Do(func() {
 			prog.Cerrar()

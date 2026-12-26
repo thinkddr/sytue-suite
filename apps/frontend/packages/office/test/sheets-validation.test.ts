@@ -237,3 +237,9 @@ test('validationMessage y validationLabel por criterio', () => {
     'Fórmula: =A1>0',
   );
 });
+
+test('sanitizeDataValidation: la coma es del valor, no separa', () => {
+  expect(
+    sanitizeDataValidation({ range: 'A1', values: ['1,5', ' Pérez, Ana ', '', '1,5'] }),
+  ).toEqual({ range: 'A1', values: ['1,5', 'Pérez, Ana'] });
+});

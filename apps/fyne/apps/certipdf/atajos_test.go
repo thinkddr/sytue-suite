@@ -30,7 +30,9 @@ func TestLaHojaDeAtajosEsLoEnganchado(t *testing.T) {
 	var enLaHoja []fyne.KeyName
 	for _, g := range gruposDelVisor {
 		for _, f := range g.filas {
-			enLaHoja = append(enLaHoja, f.ctrl...)
+			if f.hay() {
+				enLaHoja = append(enLaHoja, f.ctrl...)
+			}
 		}
 	}
 	enganchados := make([]fyne.KeyName, 0, len(p.atajos))

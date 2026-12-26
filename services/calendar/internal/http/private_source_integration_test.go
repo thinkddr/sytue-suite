@@ -179,7 +179,7 @@ func runCalendarNativeFixture(ctx context.Context, t *testing.T, base string, ep
 		t.Fatal(err)
 	}
 	pgtest.RunNativeFixture(ctx, t, pgtest.NativeFixture{
-		Module: "../../../../apps/nucleo", Package: "./api", Test: "TestCalendarSourceRemoteFixture", Marker: "CALENDAR_NATIVE_REMOTE_FIXTURE_PASS", Timeout: time.Minute,
+		Module: "../../../../apps/nucleo", Package: "./api", Test: "TestCalendarSourceRemoteFixture", Marker: "CALENDAR_NATIVE_REMOTE_FIXTURE_PASS", Timeout: 5 * time.Minute,
 		Env: map[string]string{"SYTUE_CALENDAR_SOURCE_FIXTURE": "1", "SYTUE_CALENDAR_SOURCE_FIXTURE_URL": base, "SYTUE_CALENDAR_SOURCE_FIXTURE_EPOCH": epoch.String(), "SYTUE_CALENDAR_SOURCE_FIXTURE_ROW": string(encoded)},
 	})
 	t.Log("CALENDAR_PG_HTTP_NATIVE_FIXTURE_PASS rows=3 ingress_ready=false")

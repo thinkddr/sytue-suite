@@ -79,12 +79,12 @@ func nuevaMuestraEtiqueta(token, nombre string, alPulsar func()) *muestraEtiquet
 	return m
 }
 
-// celdaMuestraEtiqueta es la caja de una muestra: el punto de 24 y, con el dedo, un
-// blanco de 44 con el punto en su centro y sin hueco entre blancos (la web: el
-// `after:-inset-2.5` y `gap-5`, el mismo paso de 44).
+// celdaMuestraEtiqueta es la caja de una muestra: el punto de 24 y, con el dedo, el hueco
+// repartido entre los blancos, que se tocan sin separar los puntos (la web: el
+// `pointer-coarse:after:-inset-0.75`), 30 de paso.
 func celdaMuestraEtiqueta() float32 {
 	if ui.EsTactil() {
-		return ui.SueloTactilBarra
+		return ladoMuestraEtiqueta + huecoMuestras
 	}
 	return ladoMuestraEtiqueta
 }
@@ -126,7 +126,7 @@ func (r *muestraRenderer) MinSize() fyne.Size           { return r.m.MinSize() }
 func (r *muestraRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *muestraRenderer) Destroy()                     {}
 func (r *muestraRenderer) Layout(celda fyne.Size) {
-	// El punto es de 24 en el centro de su celda (44 con el dedo).
+	// El punto es de 24 en el centro de su celda (30 con el dedo).
 	o := fyne.NewPos((celda.Width-ladoMuestraEtiqueta)/2, (celda.Height-ladoMuestraEtiqueta)/2)
 	t := fyne.NewSize(ladoMuestraEtiqueta, ladoMuestraEtiqueta)
 	r.aro.ColocarEn(o, t)
@@ -182,10 +182,20 @@ type gestorEtiquetas struct {
 }
 
 // verEtiquetas abre «Etiquetas».
-func (b *Buzon) verEtiquetas() {
+func (b *Buzon) verEtiquetas() { b.abrirEtiquetas() }
+
+// crearEtiqueta es «Crear una etiqueta»: el mismo diálogo, con el cursor en el nombre.
+func (b *Buzon) crearEtiqueta() {
+	if g := b.abrirEtiquetas(); g != nil {
+		b.P.CerrarCajon()
+		b.P.Lienzo().Focus(g.nombre)
+	}
+}
+
+func (b *Buzon) abrirEtiquetas() *gestorEtiquetas {
 	lienzo := b.P.Lienzo()
 	if lienzo == nil {
-		return
+		return nil
 	}
 	t := b.P.T
 	g := &gestorEtiquetas{b: b, ancho: AnchoCuerpoDialogo(ui.DialogoLG, lienzo.Size().Width), color: colorNuevaEtiqueta}
@@ -206,6 +216,7 @@ func (b *Buzon) verEtiquetas() {
 	g.d.RotuloCerrar = t.T("ui.close", nil)
 	g.d.Mostrar(lienzo)
 	g.cargar()
+	return g
 }
 
 func (g *gestorEtiquetas) cargar() {
@@ -239,9 +250,12 @@ func (g *gestorEtiquetas) duplicada() bool {
 // `text-sm text-muted leading-relaxed` y el contenido a `gap-3`.
 func seccion(titulo, descripcion string, ancho float32, dentro ...fyne.CanvasObject) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cabeza := container.New(ui.Columna{Hueco: tema.Espacio(1)},
-		ui.NuevoRotulo(titulo, tema.TextoLG, ui.SemiNegrita, "text"),
-		ui.NuevoParrafo(descripcion, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text-muted", v).A(ancho))
+	var cabeza fyne.CanvasObject = ui.NuevoRotulo(titulo, tema.TextoLG, ui.SemiNegrita, "text")
+	// Sin descripción, el título solo (el `description` opcional de `SettingsSection`).
+	if descripcion != "" {
+		cabeza = container.New(ui.Columna{Hueco: tema.Espacio(1)}, cabeza,
+			ui.NuevoParrafo(descripcion, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text-muted", v).A(ancho))
+	}
 	return container.New(ui.Columna{Hueco: huecoDentroSeccion}, append([]fyne.CanvasObject{cabeza}, dentro...)...)
 }
 
@@ -256,12 +270,10 @@ func (g *gestorEtiquetas) pintar() {
 	case g.estado == Cargando:
 		rueda := ui.NuevaRueda(16, "text-subtle", v)
 		rueda.Rotulo = t.T("labels.loading", nil)
-		tuyas = container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+		tuyas = container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 			ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle"))
 	case g.estado == Error:
-		tuyas = container.New(ui.Columna{Hueco: tema.Espacio(2)},
-			ui.NuevoRotulo(t.T("labels.loadError", nil), tema.TextoSM, ui.Normal, "text"),
-			ui.NuevoBoton(t.T("common.retry", nil), g.cargar).Con(ui.Secundario, ui.TallaSM))
+		tuyas = errorConReintento(t.T("labels.loadError", nil), t.T("common.retry", nil), g.cargar, tema.Espacio(2), g.ancho, v)
 	case len(g.lista) == 0:
 		vacio := ui.NuevoVacio(t.T("labels.emptyTitle", nil), t.T("labels.emptyDescription", nil))
 		vacio.Ilustracion = iconos.Trazo(iconos.Cubo, 32, "text-subtle", v).Objeto()

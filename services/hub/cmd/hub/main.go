@@ -245,8 +245,8 @@ func run() error {
 // OlvidoAparatos es cuánto se guarda un aparato de iOS que no se vuelve a registrar.
 const OlvidoAparatos = 30 * 24 * time.Hour
 
-// runMaintenance purga periódicamente notificaciones leídas antiguas y presencia
-// obsoleta (retención/limpieza). Se ejecuta hasta que se cancela el contexto.
+// runMaintenance purga periódicamente notificaciones leídas antiguas, avisos de correo
+// sin leer caducados y presencia obsoleta (retención/limpieza). Se ejecuta hasta que se cancela el contexto.
 func runMaintenance(ctx context.Context, st *store.Store, cfg config.Config) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
@@ -259,6 +259,14 @@ func runMaintenance(ctx context.Context, st *store.Store, cfg config.Config) {
 				log.From(ctx).Warn("purga de notificaciones falló", "error", err)
 			} else if n > 0 {
 				log.From(ctx).Info("notificaciones purgadas", "count", n)
+			}
+			// Los de correo sin leer: llevan el remitente y el asunto.
+			if plazo := cfg.NotifyMailUnreadRetention; plazo > 0 {
+				if n, err := st.PurgarCorreoSinLeer(ctx, time.Now().Add(-plazo)); err != nil {
+					log.From(ctx).Warn("purga de avisos de correo sin leer falló", "error", err)
+				} else if n > 0 {
+					log.From(ctx).Info("avisos de correo sin leer purgados", "count", n)
+				}
 			}
 			// Presencia: borra filas sin heartbeat en mucho tiempo (24x la TTL).
 			if _, err := st.PurgeStalePresence(ctx, time.Now().Add(-24*cfg.PresenceTTL)); err != nil {

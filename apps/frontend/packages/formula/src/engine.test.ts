@@ -200,6 +200,7 @@ test('evaluate: calcula sin ocupar celda ni estirar el rango usado (ni los A:A)'
   expect(e.evaluate('Hoja1', '=A1>3')).toBe(true);
   expect(e.evaluate('Hoja1', '=ROW()', 0, 41)).toBe(42); // se evalúa «como si» estuviera ahí
   expect((e.evaluate('Hoja1', '=(') as FormulaError).code).toBe('#NAME?'); // no parsea
+  expect(e.evaluateMatrix('Hoja1', '=INDIRECT("A1:A3")')).toEqual([[5], [7], ['']]);
   // La celda de apoyo de antes (ZZ1000) estiraba lo usado y con ello cada A:A.
   expect(e.usedRange('Hoja1')).toEqual({ maxCol: 1, maxRow: 1 });
   expect(e.getValue('Hoja1', 'B1')).toBe(12);

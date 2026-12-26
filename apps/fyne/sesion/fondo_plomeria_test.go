@@ -348,7 +348,13 @@ func permitidoAntesDeLaEscena(metodo string) bool {
 		"Traductor", "Widget", "Barra",
 		// la barra de la suite (ui.BarraSuite) y sus opciones
 		"Montar", "Objeto", "Atajos", "Avisos", "Desplazable", "ClaveTitulo",
-		"CederAtajoSi", "CallarAvisosSi",
+		"CederAtajoSi", "CallarAvisosSi", "AlActuarEnAviso",
+		// ui.BarraSuite.PonerMenu: la barra de menús de macOS, que no pide nada; en el iPhone, que
+		// es quien lanza sin escena, no hace nada
+		"PonerMenu",
+		// cifrado.DriveOficina: pone su franja, vacía, encima de la app. El Drive de la bóveda
+		// no se abre hasta que alguien pulsa «Guardar en Drive»
+		"Envolver",
 		// enganches de cada producto, sin red: guardan lo que se les da
 		"Portada", "PonerAbrir", "ImportarAlAbrir", "Conexion", "CambiarSesion",
 		// la bandeja del Hub: lee lo ya cargado y apunta receptores; Refresh repinta el menú

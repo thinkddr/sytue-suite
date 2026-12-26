@@ -20,6 +20,13 @@ func brokerFixture() (pedidoTrabajoBroker, AccesoSesion) {
 	return pedidoTrabajoBroker{Version: 1, Cuenta: "sesion-" + strings.Repeat("2", 32), Acceso: &access, Ambito: &scope}, access
 }
 
+func kernelRequest(exclusive bool) pedidoTrabajoBroker {
+	p, _ := brokerFixture()
+	p.Ambito = nil
+	p.Exclusiva = &exclusive
+	return p
+}
+
 func brokerResponse(t *testing.T, accion string, p pedidoTrabajoBroker, access AccesoSesion, work *registroTrabajoBroker) string {
 	t.Helper()
 	raw, err := json.Marshal(access)

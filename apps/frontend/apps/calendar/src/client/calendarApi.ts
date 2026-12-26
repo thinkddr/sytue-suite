@@ -121,6 +121,8 @@ export interface Reminder {
   dtstart: string;
   trigger_at: string;
   action: string;
+  /** La videollamada del evento, si tiene: la pone el cliente (`getEventConference`). */
+  conferenceUrl?: string;
 }
 
 /** Alcance de una edición/borrado de una instancia de serie recurrente. */
@@ -196,7 +198,8 @@ async function sendJson<T>(method: string, url: string, body: unknown): Promise<
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
+  // Con su estado también al escribir: importar distingue «ya estaba» (409/412) de un fallo.
+  if (!res.ok) throw new HttpError(res.status, res.statusText, url);
   return (await res.json()) as T;
 }
 
@@ -376,6 +379,11 @@ export function listInvitations(pendingOnly = true): Promise<{ invitations: Invi
 /** Responde una invitacion (Aceptar/Rechazar/Quizas). */
 export function respondInvitation(id: string, status: InvitationResponse): Promise<Invitation> {
   return sendJson('POST', '/api/invitations', { id, status });
+}
+
+/** La videollamada de un evento por su id; '' si no tiene. */
+export function getEventConference(eventId: string): Promise<{ url: string }> {
+  return getJson(`/api/conference?event=${encodeURIComponent(eventId)}`);
 }
 
 /** Lista los recordatorios vencidos del usuario (entrega in-app), keyset. */
@@ -559,4 +567,22 @@ export function calendarIcsUrl(calendarId: string): string {
     import.meta.env.BASE_URL,
     `/api/calendar-export?id=${encodeURIComponent(calendarId)}`,
   );
+}
+
+/** Alguien de la libreta de Contactos, para invitarlo. */
+export interface ContactSuggestion {
+  name: string;
+  email: string;
+}
+
+/** Busca en Contactos; sin servicio o sin red, vacío (el campo admite texto libre). */
+export async function searchContacts(q: string): Promise<ContactSuggestion[]> {
+  try {
+    const { contacts } = await getJson<{ contacts?: ContactSuggestion[] }>(
+      `/api/contacts?q=${encodeURIComponent(q)}`,
+    );
+    return contacts ?? [];
+  } catch {
+    return [];
+  }
 }

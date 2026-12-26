@@ -129,7 +129,12 @@ func hoyDePrueba(t *testing.T, ahora time.Time) string {
 	falla(err)
 	h, _, err := hojas.CreateDocumentFromSource(ctx, api.DocSheet, "Gastos", "")
 	falla(err)
-	_, err = hojas.SaveDocumentContent(ctx, h.ID, api.DocContentKey(api.DocSheet), imp.Content, api.DocDot{}, 1, false, 0)
+	// Lo que en un CSV empieza por «=» entra como texto: la fórmula se escribe después.
+	conFormula := strings.Replace(imp.Content, `"'=B2*2"`, `"=B2*2"`, 1)
+	if conFormula == imp.Content {
+		t.Fatal("la hoja importada no trae la celda que se cambia: ", imp.Content)
+	}
+	_, err = hojas.SaveDocumentContent(ctx, h.ID, api.DocContentKey(api.DocSheet), conFormula, api.DocDot{}, 1, false, 0)
 	falla(err)
 
 	// Una foto en el álbum «Bilbao 2024».

@@ -121,6 +121,8 @@ export const ga: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'an riarthóir deireanach den eagraíocht',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'níor dheimhnigh Rooms é; níor athraíodh aon rud, bain triail eile as nuair a bheidh Rooms ar ais',
+  'gestion.lote.codigo.platform_blocked':
+    'Chuir Sytue bac ar an gcuntas seo; ní féidir ach le Sytue an bac a bhaint de',
   'gestion.lote.codigo.error': 'earráid gan choinne; bain triail eile as',
   'gestion.lote.seleccionarVisibles': 'Roghnaigh gach ceann infheicthe ({count})',
   'gestion.lote.recortado':

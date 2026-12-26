@@ -1,0 +1,218 @@
+{
+  "billetes": [
+    { "total": 0, "billetes": [] },
+    { "total": 1, "billetes": [1000, 2000, 5000] },
+    { "total": 999, "billetes": [1000, 2000, 5000] },
+    { "total": 1000, "billetes": [2000, 5000] },
+    { "total": 1001, "billetes": [2000, 5000] },
+    { "total": 4999, "billetes": [5000] },
+    { "total": 5000, "billetes": [] },
+    { "total": 12345, "billetes": [] }
+  ],
+  "cambios": [
+    { "recibido": 5000, "total": 1234, "cambio": 3766 },
+    { "recibido": 1234, "total": 1234, "cambio": 0 },
+    { "recibido": 1233, "total": 1234, "cambio": null },
+    { "recibido": 1999, "total": 1990, "cambio": 9 }
+  ],
+  "descuadres": [
+    { "contado": 25000, "fondo": 10000, "efectivo": 15000, "descuadre": 0 },
+    { "contado": 24999, "fondo": 10000, "efectivo": 15000, "descuadre": -1 },
+    { "contado": 25010, "fondo": 10000, "efectivo": 15000, "descuadre": 10 },
+    { "contado": 0, "fondo": 0, "efectivo": 750, "descuadre": -750 },
+    { "contado": 500, "fondo": 1000, "efectivo": -500, "descuadre": 0 }
+  ],
+  "tramos": [
+    { "hoy": "2026-11-25", "vencimiento": "2026-11-26", "fecha": "2026-01-01", "tramo": "al_dia" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-11-25", "fecha": "2026-01-01", "tramo": "al_dia" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-11-24", "fecha": "2026-01-01", "tramo": "1_30" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-10-26", "fecha": "", "tramo": "1_30" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-10-25", "fecha": "", "tramo": "31_60" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-09-26", "fecha": "", "tramo": "31_60" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-09-25", "fecha": "", "tramo": "61_90" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-08-27", "fecha": "", "tramo": "61_90" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-08-26", "fecha": "", "tramo": "mas_90" },
+    { "hoy": "2026-11-25", "vencimiento": "", "fecha": "2026-11-20", "tramo": "1_30" },
+    { "hoy": "2026-11-25", "vencimiento": "2026-02-30", "fecha": "2026-11-30", "tramo": "al_dia" },
+    { "hoy": "2026-11-25", "vencimiento": "", "fecha": "", "tramo": "al_dia" },
+    { "hoy": "2026-03-30", "vencimiento": "2026-02-28", "fecha": "", "tramo": "1_30" }
+  ],
+  "prevision": [
+    {
+      "nombre": "miércoles, con un cambio de hora y un cambio de año por medio",
+      "hoy": "2026-11-25",
+      "cobros": [
+        { "vencimiento": "2026-11-24", "fecha": "2026-10-24", "total": 10000 },
+        { "vencimiento": "2026-11-25", "fecha": "2026-10-25", "total": 2001 },
+        { "vencimiento": "2026-11-29", "fecha": "", "total": 1 },
+        { "vencimiento": "2026-11-30", "fecha": "", "total": 500 },
+        { "vencimiento": "2027-01-17", "fecha": "", "total": 70 },
+        { "vencimiento": "2027-01-18", "fecha": "", "total": 80 },
+        { "vencimiento": "2026-12-01", "fecha": "", "total": -300 }
+      ],
+      "pagos": [
+        { "vencimiento": "", "fecha": "2026-11-01", "total": 4000 },
+        { "vencimiento": "2026-12-06", "fecha": "", "total": 1200 }
+      ],
+      "filas": [
+        { "tramo": "vencido", "desde": "", "cobros": 10000, "pagos": 4000, "neto": 6000, "acumulado": 6000 },
+        { "tramo": "semana", "desde": "2026-11-25", "cobros": 2002, "pagos": 0, "neto": 2002, "acumulado": 8002 },
+        { "tramo": "semana", "desde": "2026-11-30", "cobros": 200, "pagos": 1200, "neto": -1000, "acumulado": 7002 },
+        { "tramo": "semana", "desde": "2026-12-07", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 7002 },
+        { "tramo": "semana", "desde": "2026-12-14", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 7002 },
+        { "tramo": "semana", "desde": "2026-12-21", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 7002 },
+        { "tramo": "semana", "desde": "2026-12-28", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 7002 },
+        { "tramo": "semana", "desde": "2027-01-04", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 7002 },
+        { "tramo": "semana", "desde": "2027-01-11", "cobros": 70, "pagos": 0, "neto": 70, "acumulado": 7072 },
+        { "tramo": "despues", "desde": "", "cobros": 80, "pagos": 0, "neto": 80, "acumulado": 7152 }
+      ]
+    },
+    {
+      "nombre": "domingo: la semana que corre es solo hoy",
+      "hoy": "2026-11-29",
+      "cobros": [
+        { "vencimiento": "2026-11-29", "fecha": "", "total": 5 },
+        { "vencimiento": "2026-11-30", "fecha": "", "total": 7 }
+      ],
+      "pagos": [],
+      "filas": [
+        { "tramo": "vencido", "desde": "", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 0 },
+        { "tramo": "semana", "desde": "2026-11-29", "cobros": 5, "pagos": 0, "neto": 5, "acumulado": 5 },
+        { "tramo": "semana", "desde": "2026-11-30", "cobros": 7, "pagos": 0, "neto": 7, "acumulado": 12 },
+        { "tramo": "semana", "desde": "2026-12-07", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 },
+        { "tramo": "semana", "desde": "2026-12-14", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 },
+        { "tramo": "semana", "desde": "2026-12-21", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 },
+        { "tramo": "semana", "desde": "2026-12-28", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 },
+        { "tramo": "semana", "desde": "2027-01-04", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 },
+        { "tramo": "semana", "desde": "2027-01-11", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 },
+        { "tramo": "despues", "desde": "", "cobros": 0, "pagos": 0, "neto": 0, "acumulado": 12 }
+      ]
+    }
+  ],
+  "grupos": [
+    {
+      "nombre": "un trimestre corriente: IVA, cliente, proveedor, inmovilizado amortizado",
+      "saldos": [
+        { "cuenta": "100000", "debe": 0, "haber": 300000, "saldo": -300000 },
+        { "cuenta": "217000", "debe": 120000, "haber": 0, "saldo": 120000 },
+        { "cuenta": "281700", "debe": 0, "haber": 20000, "saldo": -20000 },
+        { "cuenta": "400000", "debe": 5000, "haber": 17100, "saldo": -12100 },
+        { "cuenta": "430000", "debe": 24200, "haber": 0, "saldo": 24200 },
+        { "cuenta": "472000", "debe": 2100, "haber": 0, "saldo": 2100 },
+        { "cuenta": "477000", "debe": 0, "haber": 4200, "saldo": -4200 },
+        { "cuenta": "572000", "debe": 200000, "haber": 25000, "saldo": 175000 },
+        { "cuenta": "600000", "debe": 10000, "haber": 0, "saldo": 10000 },
+        { "cuenta": "640000", "debe": 5000, "haber": 0, "saldo": 5000 },
+        { "cuenta": "681000", "debe": 20000, "haber": 0, "saldo": 20000 },
+        { "cuenta": "700000", "debe": 0, "haber": 20000, "saldo": -20000 },
+        { "cuenta": "708000", "debe": 0, "haber": 0, "saldo": 0 }
+      ],
+      "resultados": {
+        "ingresos": { "grupo": "7", "importe": 20000, "cuentas": [{ "cuenta": "700000", "importe": 20000 }] },
+        "gastos": {
+          "grupo": "6",
+          "importe": 35000,
+          "cuentas": [
+            { "cuenta": "600000", "importe": 10000 },
+            { "cuenta": "640000", "importe": 5000 },
+            { "cuenta": "681000", "importe": 20000 }
+          ]
+        },
+        "resultado": -15000,
+        "regularizado": false
+      },
+      "situacion": {
+        "activo": [
+          {
+            "grupo": "2",
+            "importe": 100000,
+            "cuentas": [
+              { "cuenta": "217000", "importe": 120000 },
+              { "cuenta": "281700", "importe": -20000 }
+            ]
+          },
+          {
+            "grupo": "4",
+            "importe": 26300,
+            "cuentas": [
+              { "cuenta": "430000", "importe": 24200 },
+              { "cuenta": "472000", "importe": 2100 }
+            ]
+          },
+          { "grupo": "5", "importe": 175000, "cuentas": [{ "cuenta": "572000", "importe": 175000 }] }
+        ],
+        "pasivo": [
+          { "grupo": "1", "importe": 300000, "cuentas": [{ "cuenta": "100000", "importe": 300000 }] },
+          {
+            "grupo": "4",
+            "importe": 16300,
+            "cuentas": [
+              { "cuenta": "400000", "importe": 12100 },
+              { "cuenta": "477000", "importe": 4200 }
+            ]
+          }
+        ],
+        "total_activo": 301300,
+        "total_pasivo": 301300,
+        "resultado": -15000
+      }
+    },
+    {
+      "nombre": "regularizado: el resultado ya está en la 129 y los grupos 6 y 7 a cero",
+      "saldos": [
+        { "cuenta": "129000", "debe": 0, "haber": 500, "saldo": -500 },
+        { "cuenta": "572000", "debe": 500, "haber": 0, "saldo": 500 },
+        { "cuenta": "600000", "debe": 300, "haber": 300, "saldo": 0 },
+        { "cuenta": "700000", "debe": 800, "haber": 800, "saldo": 0 }
+      ],
+      "resultados": { "ingresos": null, "gastos": null, "resultado": 0, "regularizado": true },
+      "situacion": {
+        "activo": [{ "grupo": "5", "importe": 500, "cuentas": [{ "cuenta": "572000", "importe": 500 }] }],
+        "pasivo": [{ "grupo": "1", "importe": 500, "cuentas": [{ "cuenta": "129000", "importe": 500 }] }],
+        "total_activo": 500,
+        "total_pasivo": 500,
+        "resultado": 0
+      }
+    },
+    {
+      "nombre": "abonos: unas ventas en negativo y una cuenta fuera del plan",
+      "saldos": [
+        { "cuenta": "430000", "debe": 0, "haber": 1210, "saldo": -1210 },
+        { "cuenta": "700000", "debe": 1000, "haber": 0, "saldo": 1000 },
+        { "cuenta": "X1", "debe": 210, "haber": 0, "saldo": 210 }
+      ],
+      "resultados": {
+        "ingresos": { "grupo": "7", "importe": -1000, "cuentas": [{ "cuenta": "700000", "importe": -1000 }] },
+        "gastos": null,
+        "resultado": -1000,
+        "regularizado": false
+      },
+      "situacion": {
+        "activo": [{ "grupo": "otros", "importe": 210, "cuentas": [{ "cuenta": "X1", "importe": 210 }] }],
+        "pasivo": [{ "grupo": "4", "importe": 1210, "cuentas": [{ "cuenta": "430000", "importe": 1210 }] }],
+        "total_activo": 210,
+        "total_pasivo": 210,
+        "resultado": -1000
+      }
+    },
+    {
+      "nombre": "libro vacío",
+      "saldos": [],
+      "resultados": { "ingresos": null, "gastos": null, "resultado": 0, "regularizado": false },
+      "situacion": { "activo": [], "pasivo": [], "total_activo": 0, "total_pasivo": 0, "resultado": 0 }
+    }
+  ],
+  "formas": [
+    { "campo": "nif", "escrito": " b-12.345.678 ", "pais": "ES", "formas": ["b-12.345.678", "B12345678", "ESB12345678"] },
+    { "campo": "nif", "escrito": "ESB12345678", "pais": "ES", "formas": ["ESB12345678", "B12345678"] },
+    { "campo": "nif", "escrito": "es b12345678", "pais": "", "formas": ["es b12345678", "ESB12345678", "B12345678"] },
+    { "campo": "nif", "escrito": "12345678Z", "pais": "", "formas": ["12345678Z"] },
+    { "campo": "nif", "escrito": "123456789", "pais": "GR", "formas": ["123456789", "EL123456789"] },
+    { "campo": "nif", "escrito": "B1234", "pais": "ES", "formas": [] },
+    { "campo": "nif", "escrito": "  ", "pais": "ES", "formas": [] },
+    { "campo": "correo", "escrito": " Ana@Acme.EU ", "pais": "ES", "formas": ["Ana@Acme.EU", "ana@acme.eu"] },
+    { "campo": "correo", "escrito": "ana@acme.eu", "pais": "", "formas": ["ana@acme.eu"] },
+    { "campo": "correo", "escrito": "ana@", "pais": "", "formas": [] },
+    { "campo": "correo", "escrito": "ana", "pais": "", "formas": [] }
+  ]
+}

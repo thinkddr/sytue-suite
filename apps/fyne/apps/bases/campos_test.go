@@ -92,13 +92,13 @@ func TestElPropietarioGestionaUnCampoDesdeSuCabecera(t *testing.T) {
 	}
 	test.Tap(b)
 	opciones, menu := opcionesAbiertas(w)
-	if !slices.Equal(opciones, []string{"Renombrar…", "Valor por defecto…", "Mover a la izquierda", "Mover a la derecha", "Eliminar campo"}) || menu == nil || menu.AccessibilityLabel() != "Opciones del campo Edad" {
+	if !slices.Equal(opciones, []string{"Renombrar…", "Valor por defecto…", "Mover a la izquierda", "Mover a la derecha", "Más ancha", "Más estrecha", "Eliminar campo"}) || menu == nil || menu.AccessibilityLabel() != "Opciones del campo Edad" {
 		t.Errorf("el menú de un número ofrece %v (%v)", opciones, menu)
 	}
 	menu.Cerrar()
 	test.Tap(menuDeCampo(w, "Doble"))
 	opciones, menu = opcionesAbiertas(w)
-	if !slices.Equal(opciones, []string{"Renombrar…", "Editar fórmula…", "Mover a la izquierda", "Mover a la derecha", "Eliminar campo"}) {
+	if !slices.Equal(opciones, []string{"Renombrar…", "Editar fórmula…", "Mover a la izquierda", "Mover a la derecha", "Más ancha", "Más estrecha", "Eliminar campo"}) {
 		t.Errorf("el menú de una fórmula ofrece %v", opciones)
 	}
 	capturar(t, w, "menu-campo")
@@ -197,20 +197,28 @@ func TestLaCabeceraEnteraAbreElMenu(t *testing.T) {
 	}
 }
 
-// TestSinEsquemaNoHayMenuDeCampo: quien edita registros pero no el esquema no ve el ▾,
-// la cabecera mide su texto y tocarla no abre nada.
-func TestSinEsquemaNoHayMenuDeCampo(t *testing.T) {
+// TestSinEsquemaElMenuDeCampoSoloEsDeAspecto: quien no manda en el esquema tiene en el ▾ lo
+// que solo cambia cómo la ve (su ancho, el color de las filas), y nada que toque el campo.
+func TestSinEsquemaElMenuDeCampoSoloEsDeAspecto(t *testing.T) {
 	for _, rol := range []string{"editor", "viewer"} {
 		f := nuevoFalso(1)
 		f.rol = rol
 		p, w := abrir(t, f)
-		g := p.abierta.rejilla
-		if menuDeCampo(w, "Edad") != nil || g.AlCampo != nil || g.altoCab() != altoCabeza {
-			t.Errorf("%s: hay menú de campo en la cabecera", rol)
+		if p.abierta.rejilla.AlCampo != nil {
+			t.Errorf("%s: puede tocar el esquema", rol)
 		}
-		g.TappedSecondary(&fyne.PointEvent{Position: fyne.NewPos(g.r.ancho0+2, 2)})
-		if _, menu := opcionesAbiertas(w); menu != nil {
-			t.Errorf("%s: la cabecera abre un menú", rol)
+		for campo, quiero := range map[string][]string{
+			"Edad":  {"Más ancha", "Más estrecha"},
+			"Nivel": {"Colorear las filas por este campo", "Más ancha", "Más estrecha"},
+		} {
+			test.Tap(menuDeCampo(w, campo))
+			opciones, menu := opcionesAbiertas(w)
+			if !slices.Equal(opciones, quiero) {
+				t.Errorf("%s: el menú de %s ofrece %v", rol, campo, opciones)
+			}
+			if menu != nil {
+				menu.Cerrar()
+			}
 		}
 	}
 }

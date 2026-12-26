@@ -6,6 +6,6 @@
 import { rutaBovedaPq } from '@sytue/auth/server';
 import { bff } from '../../../lib/bff.js';
 export const prerender = false;
-export const GET = rutaBovedaPq({ bff, env: import.meta.env, product: 'mail' });
+export const GET = rutaBovedaPq({ bff, env: import.meta.env, product: 'mail', borrar: true });
 export const PUT = GET;
 export const POST = GET;

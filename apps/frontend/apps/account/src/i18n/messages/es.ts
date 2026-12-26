@@ -367,4 +367,140 @@ export const es: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Opciones de recuperación cambiadas',
   'activity.kind.username_changed': '@usuario cambiado',
   'activity.kind.other': 'Cambio en la cuenta',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Correctos: {ok} de {total}',
+  'checkup.unknown': 'No se ha podido comprobar: {what}',
+  'checkup.ok.recuperacion': 'Puedes volver a entrar si olvidas la contraseña',
+  'checkup.ok.sesiones': 'Sin sesiones en otros dispositivos',
+  'checkup.ok.contrasenas_app': 'Ninguna contraseña de aplicación lleva 90 días sin uso',
+  'checkup.ok.dispositivos': 'Ningún dispositivo de confianza lleva 90 días sin verse',
+
+  // --- Buscador del índice ---
+  'search.label': 'Buscar un ajuste',
+  'search.empty': 'Ningún ajuste coincide.',
+  'search.results': 'Ajustes encontrados: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Mostrar: {field}',
+  'password.caps': 'Bloq Mayús está activado.',
+  'password.unset':
+    'Esta cuenta no tiene contraseña: entras con una clave de acceso o a través de tu organización.',
+  'password.unknown':
+    'No sabemos si la contraseña ha cambiado. Prueba a entrar con la nueva antes de repetirlo.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Cambios sin guardar',
+  'profile.discard': 'Descartar los cambios',
+  'profile.email.hint_plain': 'Cambiarla es otro proceso.',
+  'verify.pending':
+    'Esta dirección aún no está verificada: abre el enlace del correo que te enviamos.',
+  'verify.send': 'Volver a enviar el enlace',
+  'verify.sent': 'Enlace enviado. Ábrelo desde ese buzón y recarga esta página.',
+  'verify.failed': 'No se ha podido enviar el enlace. Inténtalo más tarde.',
+  'verify.unknown': 'No sabemos si el enlace se ha enviado. Mira tu correo antes de pedir otro.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Tu tarjeta de contacto',
+  'card.hint': 'Un fichero con tu nombre, tu puesto y tu correo, para dárselo a quien quieras.',
+  'card.phone': 'Incluir mi móvil: {phone}',
+  'card.download': 'Descargar .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Encuadra tu foto',
+  'crop.hint':
+    'Arrastra la foto o usa los deslizadores, que también se mueven con las flechas del teclado.',
+  'crop.zoom': 'Ampliación',
+  'crop.x': 'Posición horizontal',
+  'crop.y': 'Posición vertical',
+  'crop.use': 'Usar la foto',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Tus organizaciones',
+  'orgs.hint': 'Entrar en una o dejarla lo gestiona su administración.',
+  'orgs.in_use': 'En uso',
+  'orgs.not_active': 'No activa',
+  'orgs.personal': 'Cuenta personal',
+  'orgs.switch': 'Cambiar',
+  'orgs.switch_named': 'Cambiar a {org}',
+  'orgs.switch_failed': 'No se ha podido cambiar de organización. Inténtalo de nuevo.',
+  'orgs.failed': 'No se han podido cargar tus organizaciones.',
+  'orgs.empty': 'Esta cuenta no pertenece a ninguna organización.',
+  'orgs.role.owner': 'Propietario',
+  'orgs.role.admin': 'Administrador',
+  'orgs.role.member': 'Miembro',
+  'orgs.role.billing': 'Facturación',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Almacenamiento',
+  'storage.org_hint': 'Este espacio es de toda la organización y lo gestiona su administración.',
+  'storage.failed': 'No se ha podido cargar el espacio usado.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Detalles',
+  'sessions.close_rest': 'Cerrar las demás sesiones',
+  'sessions.close_rest_confirm':
+    'Sesiones abiertas: {total}. Se cierran todas menos la que estás usando ahora.',
+  'sessions.close_rest_done': 'Hecho: las demás sesiones están cerradas.',
+  'sessions.close_rest_failed': 'No se han cerrado. Otras sesiones que siguen abiertas: {count}',
+  'sessions.maybe_this': 'Parece este navegador',
+  'sessions.how': 'Se entró con',
+  'sessions.amr.org': 'Tu organización',
+  'sessions.expires': 'Caduca',
+  'sessions.browser': 'Navegador',
+  'devices.first_seen': 'Visto por primera vez',
+  'devices.last_seen': 'Visto por última vez',
+  'devices.forget_old': 'Olvidar los que llevan 90 días sin verse',
+  'devices.forget_old_confirm':
+    'Dispositivos que se van a olvidar: {count}. Dejan de ser de confianza y volverán a pedir la verificación en dos pasos.',
+  'devices.forget_old_kept': 'Se conservan porque se parecen a este navegador: {device}',
+  'cleanup.working': 'En marcha: {done} de {total}',
+  'cleanup.done': 'Quitados: {done}',
+  'cleanup.partial': 'Quitados: {done}. Sin hacer: {left}.',
+  'cleanup.wait': 'Demasiadas peticiones seguidas: podrás continuar dentro de {seconds} s.',
+  'cleanup.unknown': 'No ha llegado respuesta y no sabemos si se ha hecho.',
+  'cleanup.check': 'Volver a mirar',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Revocar las que llevan 90 días sin uso',
+  'app_passwords.revoke_old_confirm':
+    'Contraseñas que se van a revocar: {count}. Los programas que las usan dejarán de conectarse.',
+  'connect.title': 'Datos de conexión',
+  'connect.hint':
+    'Lo que pide el programa además de esa contraseña. Los dos servidores de correo usan SSL/TLS.',
+  'connect.failed': 'No se han podido cargar los datos de conexión.',
+  'connect.user': 'Tu dirección (usuario)',
+  'connect.imap_host': 'Servidor de entrada (IMAP)',
+  'connect.imap_port': 'Puerto de entrada',
+  'connect.smtp_host': 'Servidor de salida (SMTP)',
+  'connect.smtp_port': 'Puerto de salida',
+  'connect.caldav': 'Calendario (CalDAV)',
+  'connect.carddav': 'Contactos (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Códigos de recuperación que quedan: {count}',
+  'security.codes.low': 'Pide otros nuevos antes de quedarte sin ninguno.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrar por tipo',
+  'activity.filter.all': 'Todo',
+  'activity.new_ip': 'Dirección IP no vista antes en esta lista',
+  'activity.export_hint': 'Filas: {count}, con la fecha, el suceso y la dirección IP.',
+  'activity.csv.date': 'Fecha',
+  'activity.csv.event': 'Suceso',
+  'activity.export': 'Descargar .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'No he sido yo',
+  'notme.sessions': 'Empieza por aquí: echa a quien haya entrado y te deja solo a ti dentro.',
+  'notme.devices':
+    'Marca los que no reconozcas: un dispositivo de confianza se salta la verificación en dos pasos.',
+  'notme.apps':
+    'Marca las que no reconozcas: abren tu correo sin la verificación en dos pasos, y cambiar la contraseña no las revoca.',
+  'notme.second':
+    'Comprueba que la verificación en dos pasos está activada y que todo lo que sale aquí es tuyo.',
+  'notme.elsewhere':
+    'Quitar o cambiar algo se hace en su sección. Al volver, sigues por este paso.',
+  'notme.password': 'Déjala para el final: cambiarla cierra todas las sesiones, también esta.',
+  'notme.remove': 'Quitar lo marcado',
 };

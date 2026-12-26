@@ -17,6 +17,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -118,6 +119,9 @@ func (a *App) rondaCopia() {
 		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		p, err := a.Copia.Ronda(vida, cuenta, d, func(p ProgresoCopia) {
+			if p.Total > 0 {
+				ventana.Progreso("photos-copia", float64(p.Hechas)/float64(p.Total))
+			}
 			fyne.Do(func() {
 				if a.identidad == cuenta && a.cop.progreso != nil {
 					*a.cop.progreso = p
@@ -125,6 +129,7 @@ func (a *App) rondaCopia() {
 				}
 			})
 		})
+		ventana.Progreso("photos-copia", -1)
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		fyne.Do(func() { a.finRondaCopia(cuenta, p, err) })
 	})
@@ -150,7 +155,7 @@ func (a *App) finRondaCopia(cuenta string, p ProgresoCopia, err error) {
 		a.avisar(ui.AvisoExito, a.v.T.T("backup.done", i18n.Vars{"count": p.Subidas}), "")
 		// Las nuevas caen donde les toque por fecha. Solo si no se está haciendo otra
 		// cosa con la galería, para no quitarle a nadie lo que mira.
-		if a.ruta == RutaFotos && a.g.subida == nil && a.g.seleccion == nil && a.vis == nil && a.ed == nil && a.g.texto == "" {
+		if a.ruta == RutaFotos && a.sub == nil && a.g.seleccion == nil && a.vis == nil && a.ed == nil && a.g.texto == "" {
 			a.gen++
 			a.g = estadoGaleria{}
 			a.cargarMas()
@@ -220,6 +225,8 @@ func (a *App) textoCopia() string {
 		return a.v.Traduce("backup.noPermission")
 	case errors.Is(a.cop.fallo, ErrCopiaEsperaWifi):
 		return a.v.Traduce("backup.waitingWifi")
+	case errors.Is(a.cop.fallo, ErrCopiaEsperaEnergia):
+		return a.v.Traduce("shell.os.waitingPower")
 	case a.cop.fallo != nil:
 		return a.v.Traduce("backup.paused")
 	case a.Galeria.Permiso() == carrete.Limitado:
@@ -331,7 +338,10 @@ type destinoDrive struct {
 	carpeta string
 	// nombres es lo que ya hay en «/Fotos» de un Drive privado, para no pisar nada:
 	// ahí subir con un nombre que ya está crea una versión nueva de ese fichero, y no
-	// hay `keep_both` que lo evite. Se lee una vez por destino.
+	// hay `keep_both` que lo evite. Se lee una vez por destino, y es la MISMA lectura con
+	// la que la copia decide qué falta: si lo que un corte dejó a medias llega entre las
+	// dos, el Drive privado reconoce que es lo mismo y no lo repite; con una lectura
+	// posterior, aquí se le habría puesto « (2)».
 	nombres map[string]bool
 	// cifrada es la galería cifrada del Drive privado (ADR 0086), donde se apunta cada
 	// foto que se sube ahí. Se crea con la primera.
@@ -379,14 +389,15 @@ func (d *destinoDrive) carpetaFotos(vida context.Context) (string, error) {
 	return id, err
 }
 
-// Contenido lee «/Fotos» entera: las sumas para no subir dos veces y los nombres para no
-// pisar ninguno. Solo la primera ronda y una vez al día (RefrescoContenidoCopia).
-func (d *destinoDrive) Contenido(vida context.Context) (map[string]bool, map[string]bool, error) {
+// Contenido lee «/Fotos» entera: las sumas para no subir dos veces, con el fichero que
+// tiene cada una, y los nombres para no pisar ninguno. Solo la primera ronda, una vez al
+// día (RefrescoContenidoCopia) y tras un corte.
+func (d *destinoDrive) Contenido(vida context.Context) (map[string]string, map[string]bool, error) {
 	carpeta, err := d.carpetaFotos(vida)
 	if err != nil {
 		return nil, nil, err
 	}
-	sumas, nombres := map[string]bool{}, map[string]bool{}
+	sumas, nombres := map[string]string{}, map[string]bool{}
 	for cursor := ""; ; {
 		c, fin := ctx(vida)
 		hijos, err := d.drive.Children(c, carpeta, cursor)
@@ -397,13 +408,16 @@ func (d *destinoDrive) Contenido(vida context.Context) (map[string]bool, map[str
 		for _, f := range hijos.Files {
 			nombres[f.Name] = true
 			if f.Checksum != "" {
-				sumas[f.Checksum] = true
+				sumas[f.Checksum] = f.ID
 			}
 		}
 		for _, f := range hijos.Folders {
 			nombres[f.Name] = true
 		}
 		if cursor = hijos.NextCursor; cursor == "" {
+			if d.privado() {
+				d.nombres = nombres
+			}
 			return sumas, nombres, nil
 		}
 	}
@@ -436,7 +450,7 @@ func (d *destinoDrive) Subir(vida context.Context, ruta, nombre, tipo string) (S
 	}
 	if d.privado() {
 		if d.nombres == nil {
-			if _, d.nombres, err = d.Contenido(vida); err != nil {
+			if _, _, err = d.Contenido(vida); err != nil {
 				return Subido{}, err
 			}
 		}
@@ -476,20 +490,27 @@ func (d *destinoDrive) indexarCifrada(ctx context.Context, ruta string, fichero 
 
 // Indexar apunta en la galería lo subido. Un 400 es que syphotos no sabe medirlo.
 func (d *destinoDrive) Indexar(vida context.Context, id string) error {
+	_, err := d.apuntar(vida, id)
+	return err
+}
+
+// apuntar es Indexar, y da el id de la foto en la galería, que no es el del fichero: hace
+// falta para meter en un álbum lo que se acaba de subir.
+func (d *destinoDrive) apuntar(vida context.Context, id string) (string, error) {
 	if d.fotos != nil && d.fotos.CanImportPrivatePhotos() {
-		return nil
+		return id, nil // Subir ya devolvió el de la foto
 	}
 	if d.privado() {
 		// El id es del Drive privado: syphotos no puede leer el fichero.
-		return errors.Join(ErrNoIndexable, ErrEnBoveda)
+		return "", errors.Join(ErrNoIndexable, ErrEnBoveda)
 	}
 	c, fin := ctx(vida)
 	defer fin()
-	_, err := d.fotos.Indexar(c, id)
+	foto, err := d.fotos.Indexar(c, id)
 	if e := (*api.Error)(nil); errors.As(err, &e) && e.Status == http.StatusBadRequest {
-		return errors.Join(ErrNoIndexable, err)
+		return "", errors.Join(ErrNoIndexable, err)
 	}
-	return err
+	return foto.ID, err
 }
 
 // PlazoSubida es lo que se espera a una subida de `bytes`: diez minutos como poco, y a

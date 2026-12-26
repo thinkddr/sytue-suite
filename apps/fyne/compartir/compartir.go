@@ -17,6 +17,7 @@ package compartir
 import (
 	"context"
 	"errors"
+	"image/color"
 	"maps"
 	"net/http"
 	"strings"
@@ -31,7 +32,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // Medidas de CompartirConPersonas.tsx (las mismas que la parte de personas del
@@ -285,8 +285,8 @@ func (d *Dialogo) pintar() {
 func (d *Dialogo) lista(v tema.Variante) fyne.CanvasObject {
 	switch {
 	case d.personas == nil && !d.falloLista:
-		borde := ui.NuevaCaja(transparente, tema.Color("border", v), tema.RadioMD)
-		return container.New(&altoFijo{alto: tema.Espacio(16)}, append(borde.Objetos(), container.NewCenter(ui.NuevaRueda(18, "text", v)))...)
+		borde := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
+		return ui.DentroDeCaja(borde, ui.Margen{}, container.New(ui.AltoFijo(tema.Espacio(16)), container.NewCenter(ui.NuevaRueda(18, "text", v))))
 	case d.falloLista:
 		fondo := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
 		texto := enLinea(ui.Texto(d.t("sharePeople.loadFailed"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
@@ -295,17 +295,31 @@ func (d *Dialogo) lista(v tema.Variante) fyne.CanvasObject {
 			d.pintar()
 			d.o.Lanzar(d.cargar)
 		}).Con(ui.Secundario, ui.TallaSM)
-		return container.New(&margen{x: tema.Espacio(3), y: tema.Espacio(2)},
-			append(fondo.Objetos(), container.NewBorder(nil, nil, texto, reintentar))...)
+		// `border px-3 py-2`: el relleno empieza dentro del borde. Contado desde el canto,
+		// la caja salía 2 px más baja que la web (48 y no 50) y lo de dentro, uno antes.
+		return ui.DentroDeCaja(fondo, ui.MargenXY(tema.Borde+tema.Espacio(3), tema.Borde+tema.Espacio(2)),
+			container.NewBorder(nil, nil, texto, reintentar))
 	case len(d.personas) == 0:
 		return enLinea(ui.Texto(d.t("sharePeople.empty"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
 	}
-	borde := ui.NuevaCaja(transparente, tema.Color("border", v), tema.RadioMD)
+	borde := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
 	filas := make([]fyne.CanvasObject, 0, len(d.personas))
 	for i, p := range d.personas {
 		filas = append(filas, d.fila(p, i > 0, v))
 	}
-	return container.New(&margen{x: tema.Borde, y: tema.Borde}, append(borde.Objetos(), container.New(ui.Columna{}, filas...))...)
+	return ui.DentroDeCaja(borde, ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
+}
+
+// fondoLista es lo que se ve dentro de la caja de la lista y de la de carga: la web no
+// les pone fondo (`border-border rounded-md border`) y dejan ver el del Modal. Las cajas
+// son huecas (ConTrazo); el filete de entre filas se compone sobre este fondo.
+const fondoLista = "panel-surface"
+
+// fileteLista es `divide-border/60` sobre el fondo de la caja. Partía del borde ya
+// aplanado sobre `surface`, y en oscuro, sobre el panel, salía tres niveles más oscuro
+// que la web.
+func fileteLista(v tema.Variante) color.NRGBA {
+	return ui.BordeConOpacidad("border", 0.6, tema.Color(fondoLista, v), v)
 }
 
 // fila es una persona: `px-3 py-2 gap-3`, el glifo, quién, el nivel (y su correo si se
@@ -324,8 +338,9 @@ func (d *Dialogo) fila(p api.PersonaCompartida, filete bool, v tema.Variante) fy
 		nombre: ui.Texto(d.nombre(p), tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		meta:   ui.Texto(meta, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 		quitar: quitar,
-		linea:  canvas.NewRectangle(tokens.ConAlfa(tema.Color("border", v), 0.6)),
+		linea:  canvas.NewRectangle(fileteLista(v)),
 	}
+	f.completoNombre, f.completoMeta = f.nombre.Text, meta
 	f.linea.Hidden = !filete
 	return container.New(f, f.linea, f.glifo.Objeto(), f.nombre, f.meta, quitar)
 }

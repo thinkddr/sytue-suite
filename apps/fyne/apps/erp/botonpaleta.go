@@ -84,9 +84,17 @@ func NuevoBotonPaleta(rotulo, atajo, nombre string, alPulsar func()) *BotonPalet
 // MedidaBotonPaleta es rótulo + tecla con su `px-3`, por los 31,75 de alto.
 func MedidaBotonPaleta(b *BotonPaleta) fyne.Size {
 	ancho := ui.Medir(b.Rotulo, tema.TextoSM, ui.Normal).Width +
-		ui.MedidaTecla(teclaPaleta(b.Atajo)).Width +
+		b.medidaTecla().Width +
 		2*BotonPaletaPX + tema.Espacio(2)
 	return fyne.NewSize(ancho, AltoBotonPaleta)
+}
+
+// medidaTecla es lo que ocupa la tecla; sin atajo que enseñar, nada.
+func (b *BotonPaleta) medidaTecla() fyne.Size {
+	if b.Atajo == "" {
+		return fyne.Size{}
+	}
+	return ui.MedidaTecla(teclaPaleta(b.Atajo))
 }
 
 // teclaPaleta es la tecla del cromo posada sobre el botón: lo que se ve por dentro es
@@ -108,7 +116,10 @@ func (b *BotonPaleta) CreateRenderer() fyne.WidgetRenderer {
 		tecla: teclaPaleta(b.Atajo),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.texto, r.tecla)
+	r.objetos = append(r.objetos, r.texto)
+	if b.Atajo != "" {
+		r.objetos = append(r.objetos, r.tecla)
+	}
 	r.Refresh()
 	return r
 }
@@ -129,7 +140,7 @@ func (r *botonPaletaRenderer) Destroy()                     {}
 func (r *botonPaletaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	k := ui.MedidaTecla(r.tecla)
+	k := r.b.medidaTecla()
 	r.tecla.Resize(k)
 	r.tecla.Move(fyne.NewPos(t.Width-BotonPaletaPX-k.Width, (t.Height-k.Height)/2))
 	cabe := max(t.Width-2*BotonPaletaPX-k.Width-tema.Espacio(2), 0)

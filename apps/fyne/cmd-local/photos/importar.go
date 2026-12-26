@@ -86,9 +86,10 @@ func dentroDe(carpetas []string, ruta string) bool {
 	return false
 }
 
-// Contenido son las huellas de lo que ya está en la fototeca. Los nombres no cuentan:
-// en la fototeca dos fotos pueden llamarse igual.
-func (d *destinoLocal) Contenido(ctx context.Context) (map[string]bool, map[string]bool, error) {
+// Contenido son las huellas de lo que ya está en la fototeca, sin su ID: aquí no hay nada
+// que indexar después. Los nombres no cuentan: en la fototeca dos fotos pueden llamarse
+// igual.
+func (d *destinoLocal) Contenido(ctx context.Context) (map[string]string, map[string]bool, error) {
 	hs, err := d.repo.HuellasConocidas(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -96,7 +97,11 @@ func (d *destinoLocal) Contenido(ctx context.Context) (map[string]bool, map[stri
 	d.mu.Lock()
 	d.conocidas = hs
 	d.mu.Unlock()
-	return hs, map[string]bool{}, nil
+	sumas := make(map[string]string, len(hs))
+	for h := range hs {
+		sumas[h] = ""
+	}
+	return sumas, map[string]bool{}, nil
 }
 
 // Subir importa el fichero. Si su contenido ya está (importado a mano desde la última

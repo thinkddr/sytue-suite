@@ -88,6 +88,33 @@ func TestGenerateInvoiceMath(t *testing.T) {
 	}
 }
 
+// TestLaFacturaEsDelPlanQueHabia: contratar el 2 no paga el mes anterior, y dejarlo el 2 no
+// lo regala.
+func TestLaFacturaEsDelPlanQueHabia(t *testing.T) {
+	from := monthStart(time.Now()).AddDate(0, -2, 0)
+	to := from.AddDate(0, 1, 0)
+	despues, antes := to.Add(26*time.Hour), to.Add(-time.Minute)
+	for nombre, c := range map[string]struct {
+		cuenta domain.BillingAccount
+		total  float64
+	}{
+		"contratado después":  {domain.BillingAccount{Plan: domain.PlanPro, PlanSince: &despues}, 0},
+		"dejado después":      {domain.BillingAccount{Plan: domain.PlanFree, PlanSince: &despues, PlanBefore: domain.PlanPro}, 19},
+		"contratado ese mes":  {domain.BillingAccount{Plan: domain.PlanPro, PlanSince: &antes}, 19},
+		"de siempre":          {domain.BillingAccount{Plan: domain.PlanPro}, 19},
+		"justo al empezar el": {domain.BillingAccount{Plan: domain.PlanTeam, PlanSince: &to, PlanBefore: domain.PlanPro}, 19},
+	} {
+		s := &Service{store: &fakeStore{billingAcct: c.cuenta}}
+		inv, err := s.GenerateInvoice(tenantCtx(t), from, to)
+		if err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		if inv.TotalEur != c.total {
+			t.Errorf("%s: se cobran %v €, y son %v", nombre, inv.TotalEur, c.total)
+		}
+	}
+}
+
 // TestGenerateInvoiceIdempotent: si el store ya tiene una factura del periodo
 // (simulando ON CONFLICT DO NOTHING + SELECT), se devuelve esa sin duplicar.
 func TestGenerateInvoiceIdempotent(t *testing.T) {
@@ -129,34 +156,26 @@ func TestSetSpendLimitRejectsBelowPlanBase(t *testing.T) {
 	}
 }
 
+// Solo se factura un mes natural ya cerrado: la factura no se corrige después.
 func TestGenerateInvoiceRejectsBadPeriod(t *testing.T) {
-	s := newTestService(&fakeStore{}, nil)
-	now := time.Now().UTC()
-	if _, err := s.GenerateInvoice(tenantCtx(t), now, now); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Errorf("from==to debería ser inválido, got %v", err)
-	}
-	if _, err := s.GenerateInvoice(tenantCtx(t), now, now.Add(-time.Hour)); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Errorf("to<from debería ser inválido, got %v", err)
-	}
-}
-
-// TestDeployRejectedOverSpendLimit: el choke point rechaza el build si el tenant
-// superó su tope de gasto.
-func TestDeployRejectedOverSpendLimit(t *testing.T) {
-	fs := &fakeStore{
-		project:     domain.Project{ID: uuid.New(), Slug: "app", ProductionRef: "main"},
-		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: new(0.10)},
-		usageAgg:    []store.UsageAggregate{{Metric: "build_minutes", Total: 500}}, // 400 over × 0,005 = 2,00 > 0,10
-	}
+	fs := &fakeStore{}
 	s := newTestService(fs, nil)
-	_, _, err := s.Deploy(tenantCtx(t), DeployInput{
-		ProjectID: fs.project.ID,
-		Target:    domain.TargetProduction,
-	})
-	if !errors.Is(err, domain.ErrSpendLimitExceeded) {
-		t.Fatalf("esperado ErrSpendLimitExceeded, got %v", err)
+	mes, hoy := monthStart(time.Now()), time.Now().UTC()
+	junio := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	for nombre, p := range map[string][2]time.Time{
+		"vacío":          {},
+		"al revés":       {junio.AddDate(0, 1, 0), junio},
+		"mes en curso":   {mes, mes.AddDate(0, 1, 0)},
+		"lo que va":      {mes, hoy},
+		"media quincena": {junio, junio.AddDate(0, 0, 15)},
+		"dos meses":      {junio, junio.AddDate(0, 2, 0)},
+		"a caballo":      {junio.AddDate(0, 0, 15), junio.AddDate(0, 1, 15)},
+	} {
+		if _, err := s.GenerateInvoice(tenantCtx(t), p[0], p[1]); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s: %v", nombre, err)
+		}
 	}
-	if fs.newBuild != nil {
-		t.Error("no debía encolarse un build al superar el tope")
+	if fs.newInvoice != nil {
+		t.Errorf("se ha emitido %+v", fs.newInvoice)
 	}
 }

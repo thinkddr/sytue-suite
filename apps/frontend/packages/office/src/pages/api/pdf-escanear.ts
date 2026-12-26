@@ -2,9 +2,12 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * POST /api/pdf-escanear   { imagenes: [dataURL…], nombre?: string }
+ * POST /api/pdf-escanear   { imagenes: [dataURL…] | texto: string, nombre?: string }
+ *                          { …, suelto: true }  → el PDF, sin guardarlo en Drive
  *
- * Escanear con la cámara: varias fotos → UN PDF de varias páginas.
+ * Escanear con la cámara: varias fotos → UN PDF de varias páginas. Y lo copiado en el
+ * portapapeles, que es una imagen o un texto; `incompleto` dice que algún carácter del texto no
+ * se ha podido escribir.
  *
  * Es la última herramienta de iLovePDF que faltaba, y en la web no hace falta
  * más que esto: `<input capture>` abre la cámara del teléfono y devuelve las
@@ -23,7 +26,7 @@
  */
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
-import { DriveClient, bearer } from '@sytue/api-clients';
+import { DriveClient, bearer, cuerpoDeError } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl, driveBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -51,18 +54,22 @@ export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
   if (!session) return respuestaSinSesion();
 
-  let cuerpo: { imagenes?: unknown; nombre?: unknown };
+  let cuerpo: { imagenes?: unknown; texto?: unknown; nombre?: unknown; suelto?: unknown };
   try {
     cuerpo = (await ctx.request.json()) as typeof cuerpo;
   } catch {
     return json({ error: 'invalid_json' }, 400);
   }
 
-  const crudas = Array.isArray(cuerpo.imagenes) ? cuerpo.imagenes : [];
-  if (crudas.length === 0) return json({ error: 'sin_imagenes' }, 400);
+  const deTexto = typeof cuerpo.texto === 'string';
+  const crudas = !deTexto && Array.isArray(cuerpo.imagenes) ? cuerpo.imagenes : [];
+  if (crudas.length === 0 && !deTexto) return json({ error: 'sin_imagenes' }, 400);
   if (crudas.length > MAX_HOJAS) return json({ error: 'demasiadas' }, 413);
 
   const form = new FormData();
+  if (typeof cuerpo.texto === 'string') {
+    form.append('file', new Blob([cuerpo.texto], { type: 'text/plain' }), 'texto.txt');
+  }
   let total = 0;
   for (const [i, cruda] of crudas.entries()) {
     const img = deDataURL(typeof cruda === 'string' ? cruda : '');
@@ -74,7 +81,7 @@ export const POST: APIRoute = async (ctx) => {
     if (total > MAX_BYTES) return json({ error: 'too_large' }, 413);
     form.append('file', new Blob([img.datos], { type: img.tipo }), `hoja-${i + 1}`);
   }
-  form.append('op', 'imagenes-a-pdf');
+  form.append('op', deTexto ? 'texto-a-pdf' : 'imagenes-a-pdf');
 
   let hecho: Response;
   try {
@@ -86,8 +93,21 @@ export const POST: APIRoute = async (ctx) => {
   } catch {
     return json({ error: 'docs_unreachable' }, 502);
   }
-  if (!hecho.ok) return json({ error: 'scan_failed' }, hecho.status === 413 ? 413 : 400);
+  if (!hecho.ok) {
+    const { code } = cuerpoDeError(await hecho.text().catch(() => ''));
+    return json({ error: (deTexto && code) || 'scan_failed' }, hecho.status === 413 ? 413 : 400);
+  }
   const pdf = await hecho.blob();
+  const incompleto = hecho.headers.has('X-Sytue-Letras-Perdidas');
+  if (cuerpo.suelto === true) {
+    return new Response(pdf, {
+      headers: {
+        'content-type': 'application/pdf',
+        'cache-control': 'no-store',
+        ...(incompleto ? { 'x-sytue-letras-perdidas': 'true' } : {}),
+      },
+    });
+  }
 
   const client = new DriveClient({
     baseUrl: driveBaseUrl(),
@@ -97,7 +117,7 @@ export const POST: APIRoute = async (ctx) => {
     await client.createFolder(CARPETA).catch(() => undefined);
     const destino = await rutaLibre(client, nombreSeguro(cuerpo.nombre));
     const recurso = await client.upload(destino, pdf, 'application/pdf');
-    return json({ path: destino, resource: recurso, paginas: crudas.length }, 201);
+    return json({ path: destino, resource: recurso, paginas: crudas.length, incompleto }, 201);
   } catch {
     return json({ error: 'upload_failed' }, 502);
   }

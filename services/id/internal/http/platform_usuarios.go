@@ -146,8 +146,12 @@ func (s *Server) handlePlatformAssignOwner(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	actual := domain.Role("")
-	mem, err := s.store.GetMembership(ctx, org.ID, u.ID)
+	mem, err := s.store.MembresiaAunSuspendida(ctx, org.ID, u.ID)
 	switch {
+	case err == nil && mem.Suspended:
+		httpx.Fail(w, r, httpx.ErrConflict.WithCode("account_inactive").WithMessage(
+			"That account is suspended in this organisation: unblock it before making it an owner."))
+		return
 	case err == nil:
 		actual = mem.Role
 	case !errors.Is(err, domain.ErrNotFound):
@@ -248,7 +252,7 @@ func (s *Server) miembroDePlataforma(w http.ResponseWriter, r *http.Request) (do
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return org, domain.User{}, false
 	}
-	if _, err := s.store.GetMembership(ctx, org.ID, uid); err != nil {
+	if _, err := s.store.MembresiaAunSuspendida(ctx, org.ID, uid); err != nil {
 		httpx.Fail(w, r, mapDomainErr(err))
 		return org, domain.User{}, false
 	}
@@ -391,7 +395,8 @@ func (s *Server) handlePlatformResetPassword(w http.ResponseWriter, r *http.Requ
 //
 // Bloquear es SUSPENDER: el estado que ya miran el login, el refresh y cada
 // access token (cuentaNoActiva), y que arrastra sesiones y refresh tokens
-// (revokeIfInactive). Se deshace desbloqueando.
+// (revokeIfInactive). Solo se deshace desbloqueando desde aquí: ni el directorio de su
+// empresa ni quien administra la organización pueden (store.BloquearDesdeLaPlataforma).
 func (s *Server) handlePlatformBlockUser(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Reason string `json:"reason"`
@@ -423,7 +428,7 @@ func (s *Server) handlePlatformBlockUser(w http.ResponseWriter, r *http.Request)
 		if revocadas, e = s.store.CountLiveSessions(ctx, q, u.ID); e != nil {
 			return e
 		}
-		cambiada, e = s.store.SetUserStatus(ctx, q, u.ID, domain.StatusSuspended)
+		cambiada, e = s.store.BloquearDesdeLaPlataforma(ctx, q, u.ID)
 		return e
 	})
 	switch {
@@ -462,13 +467,23 @@ func (s *Server) handlePlatformUnblockUser(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	cambiada, err := s.store.SetUserStatus(r.Context(), nil, u.ID, domain.StatusActive)
+	ctx := r.Context()
+	var cambiada bool
+	err := s.store.InTx(ctx, func(q pg.Querier) (e error) {
+		cambiada, e = s.store.DesbloquearDesdeLaPlataforma(ctx, q, u.ID)
+		return e
+	})
 	switch {
 	case err != nil:
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	case !cambiada:
 		httpx.Fail(w, r, httpx.ErrConflict.WithMessage("This account has been closed."))
+		return
+	}
+	// La lista enseña bloqueada también a quien solo lo está en esta organización.
+	if _, err := s.store.ReactivarMembresia(ctx, nil, org.ID, u.ID); err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
 	s.auditPlatform(r, "platform.user.unblocked", org.ID, u.Email+": "+in.Reason)

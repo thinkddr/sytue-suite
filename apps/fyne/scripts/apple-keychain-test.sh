@@ -26,14 +26,10 @@ for pair in a:hub b:rooms; do
  slot="${pair%%:*}";product="${pair#*:}";bundle="$qa/$slot.app"
  mkdir -p "$bundle/Contents/MacOS"
  cp "$qa/probe" "$bundle/Contents/MacOS/probe"
- python3 - "$RAIZ/apps/fyne/cmd/$product/FyneApp.toml" "$bundle/Contents/Info.plist" <<'PY'
-import pathlib,plistlib,sys,tomllib
-metadata=tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
-with open(sys.argv[2],'wb') as out:
- plistlib.dump({'CFBundleIdentifier':metadata['Details']['ID'],'CFBundleExecutable':'probe',
-  'CFBundleName':'Sytue Keychain QA','CFBundlePackageType':'APPL',
-  'CFBundleURLTypes':[{'CFBundleURLSchemes':[metadata['Development']['esquema']]}]},out)
-PY
+ # El Info.plist de la sonda con el ID y el esquema de esa app (tools/apple-guion, que
+ # apple-keychain-ci.sh deja compilada en SYTUE_APPLE_HERRAMIENTAS).
+ "${SYTUE_APPLE_HERRAMIENTAS:?apple-keychain-ci.sh compila las herramientas Go}/apple-guion" info-sonda \
+  "$RAIZ/apps/fyne/cmd/$product/FyneApp.toml" "$bundle/Contents/Info.plist"
  appid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Contents/Info.plist")"
  team="$(sed -n 's/^const GrupoSuite = "\([^.]*\)\..*/\1/p' "$RAIZ/apps/nucleo/ajustes/grupo_apple.go")"
  bash "$AQUI/empaquetar.sh" derechos-sesion "$product" "$team" developerid >"$qa/$slot.plist"

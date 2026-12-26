@@ -98,6 +98,78 @@ func TestDispositivosSegurosSirveLosSieteClientesConDatosDeLaCuenta(t *testing.T
 	}
 }
 
+// Con el correo en la bóveda el servidor rechaza IMAP y SMTP: la pantalla lo dice y no da
+// ni sus servidores ni la comprobación del correo. El calendario, los contactos, Drive y
+// las APIs siguen igual, como en la web (ConnectDevices.test.tsx).
+func TestDispositivosSegurosConElCorreoEnLaBovedaNoDaServidoresDeCorreo(t *testing.T) {
+	for _, caso := range []struct {
+		plataforma    Plataforma
+		dav, avisa    bool
+		comprobadas   int
+		sinContraseña bool
+	}{
+		{IPhone, true, true, 2, false},
+		{Mac, true, true, 2, false},
+		{Outlook, false, true, 0, true},
+		{Thunderbird, true, true, 1, false},
+		{Android, true, true, 1, false},
+		{UnidadDrive, false, false, 2, false},
+		{APIs, false, false, 1, false},
+	} {
+		t.Run(string(caso.plataforma), func(t *testing.T) {
+			for _, sin := range []bool{true, false} {
+				d := NuevosClientesExternos(castellano(t))
+				d.Estado, d.Coordenadas, d.Correo, d.Apex = Listo, coordenadasExternas(), "ana@empresa.example", "empresa.example"
+				d.SinClientesDeCorreo = sin
+				creadas := 0
+				d.AlConfigurarCliente = func(Plataforma) { creadas++ }
+				r := test.WidgetRenderer(d).(*clientesExternosRenderer)
+				r.opciones[slices.Index(Plataformas, caso.plataforma)].Tapped(nil)
+				r.siguiente.Tapped(nil)
+				aviso, servidores, dav, botones := false, false, false, 0
+				for _, o := range r.cuerpo.objetos() {
+					if a, ok := o.(*ui.AyudaEnLinea); ok && a.Cuerpo == d.T.T("vault.mailClientsUnavailable", nil) {
+						aviso = true
+					}
+					if _, ok := o.(*Accion); ok {
+						botones++
+					}
+				}
+				for _, f := range filasExternas(r.cuerpo.objetos()) {
+					servidores = servidores || f.Valor == d.Coordenadas.IMAP.Host || f.Valor == d.Coordenadas.SMTP.Host
+					dav = dav || f.Valor == d.Coordenadas.CalDAVURL
+				}
+				if aviso != (sin && caso.avisa) || servidores != (!sin && caso.avisa) || dav != caso.dav {
+					t.Errorf("sin clientes de correo %v: aviso %v, servidores %v, calendario %v", sin, aviso, servidores, dav)
+				}
+				if sin && caso.sinContraseña && botones != 0 {
+					t.Error("ofrece crear una contraseña que no sirve para nada")
+				}
+				if n := len(r.comprobaciones(caso.plataforma)); sin && n != caso.comprobadas {
+					t.Errorf("pide comprobar %d cosas, quería %d", n, caso.comprobadas)
+				}
+			}
+		})
+	}
+}
+
+// Se pregunta al abrir la pantalla; sin pregunta que hacer, se queda como estaba.
+func TestDispositivosSegurosPreguntaSiElCorreoEstaEnLaBoveda(t *testing.T) {
+	v, _ := clientesPreparados(t, nil, nil, nil)
+	if v.controlClientes.pantalla.SinClientesDeCorreo {
+		t.Fatal("sin saberlo, da los clientes de correo por cortados")
+	}
+	for _, cortado := range []bool{true, false} {
+		v.ConCorreoEnBoveda(func(context.Context) bool { return cortado })
+		v.RefrescarClientesExternos()
+		esperar(t, "saber si el correo está en la bóveda", func() bool {
+			v.mu.Lock()
+			defer v.mu.Unlock()
+			return v.controlClientes.pantalla.Estado == Listo && v.controlClientes.pantalla.SinClientesDeCorreo == cortado
+		})
+	}
+}
+
 func clientesPreparados(t *testing.T, crear, perfil func(context.Context, string) (string, error), identidad func() auth.IdentitySnapshot) (*Vista, fyne.Clipboard) {
 	t.Helper()
 	v := NuevaVista(castellano(t), nil, time.Now()).ConCuenta(cuentaDoble{auth.Reclamos{Sub: "ana", Email: "ana@empresa.example"}})

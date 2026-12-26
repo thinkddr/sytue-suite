@@ -19,13 +19,15 @@ import {
   ToastProvider,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { postBff, notifyDemoIfNeeded, demoDesc, motivoDelFallo } from '../lib/bff-client.js';
 import { useT } from '../i18n/index.js';
 import { formatEur } from '../lib/format.js';
 
 interface Props {
   currentSpendEur: number;
   spendLimitEur: number | null;
+  /** La cuota del plan: un límite por debajo no dejaría desplegar nada. */
+  planBaseEur: number;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
 }
@@ -38,7 +40,7 @@ export default function SpendLimitForm(props: Props) {
   );
 }
 
-function Inner({ currentSpendEur, spendLimitEur, locale }: Props) {
+function Inner({ currentSpendEur, spendLimitEur, planBaseEur, locale }: Props) {
   const t = useT(locale);
   const toast = useToast();
   const [limit, setLimit] = useState<number | null>(spendLimitEur);
@@ -58,19 +60,36 @@ function Inner({ currentSpendEur, spendLimitEur, locale }: Props) {
       toast.notify({ tone: 'danger', title: t('spend.invalid') });
       return;
     }
+    // «0 = sin límite», y vacío también. A la API se le dice con `null`: el 0 lo leía como un
+    // tope de cero euros, lo rechazaba, y un límite puesto ya no se podía quitar.
+    const tope = value > 0 ? value : null;
+    if (tope !== null && tope < planBaseEur) {
+      setError(t('spend.belowPlan', { base: formatEur(locale, planBaseEur) }));
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
-      const { live } = await postBff('/api/billing/spend-limit', { spend_limit_eur: value });
-      setLimit(value);
+      const { live } = await postBff('/api/billing/spend-limit', { spend_limit_eur: tope });
+      setLimit(tope);
       toast.notify({
         tone: 'success',
         title: t('spend.saved'),
-        ...demoDesc(t, live, t('spend.saved.desc', { limit: formatEur(locale, value) })),
+        ...demoDesc(
+          t,
+          live,
+          tope === null
+            ? t('spend.noLimitSet')
+            : t('spend.saved.desc', { limit: formatEur(locale, tope) }),
+        ),
       });
       notifyDemoIfNeeded(t, toast, live);
-    } catch {
-      toast.notify({ tone: 'danger', title: t('spend.save.fail') });
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title: t('spend.save.fail'),
+        description: motivoDelFallo(t, err),
+      });
     } finally {
       setBusy(false);
     }
@@ -109,7 +128,7 @@ function Inner({ currentSpendEur, spendLimitEur, locale }: Props) {
           </span>
         ) : null}
 
-        <form class="flex items-end gap-2" onSubmit={(e) => void save(e)}>
+        <form class="cloud-fila" onSubmit={(e) => void save(e)}>
           <FieldGroup
             label={t('spend.field')}
             htmlFor="spend-limit"

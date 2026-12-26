@@ -249,6 +249,11 @@ type Documento struct {
 	// quien aloja el editor: Sytue Mail la saca de las partes `cid:` del mensaje. Sin él,
 	// las imágenes se pintan como un hueco.
 	Imagenes func(src string) image.Image
+	// Pie es el pie que se lee debajo de una imagen con ese `alt`, o vacío; sin él no se
+	// pinta ninguno. franjaCodigo deja en cada bloque de código sitio para su botón de copiar.
+	// Los dos son de LEER la nota (lectura.go): la copia que se edita no los lleva.
+	Pie          func(alt string) string
+	franjaCodigo bool
 
 	original  string
 	fiel      bool

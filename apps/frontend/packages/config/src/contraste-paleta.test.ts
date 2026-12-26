@@ -162,6 +162,11 @@ function medidas(t: Paleta, lienzo: Color, masContraste = false): [string, numbe
   const tarjeta = Math.min(
     ...TARJETAS.map((n) => razon(t(`on-card-solid-${n}`), sobre(t(`card-solid-${n}`), sup))),
   );
+  // La tesela de color (`CardIcon`) contra la tarjeta en la que va. No se le pide 3:1:
+  // en claro el ámbar y la lima se separan del blanco por el tono, a 1,7:1. Se le pide que
+  // no se FUNDA: la pizarra en oscuro era #202832 sobre #1d2224, 1,08:1, y la tesela de
+  // «Café de la esquina» en Sytue Bases era un glifo blanco flotando sobre nada.
+  const tesela = Math.min(...TARJETAS.map((n) => razon(sobre(t(`card-solid-${n}`), sup), sup)));
   return [
     ['Texto sobre superficie', 4.5, razon(t('text'), sup)],
     ['Texto atenuado sobre superficie', 4.5, razon(t('text-muted'), sup)],
@@ -240,6 +245,7 @@ function medidas(t: Paleta, lienzo: Color, masContraste = false): [string, numbe
     ['Barra superior: texto', 4.5, razon(sobre(t('topbar-fg'), barra), barra)],
     ['Barra superior: marca de agua del buscador', 4.5, razon(t('text-subtle'), campo)],
     ['Tarjeta: rótulo sobre su color', 4.5, tarjeta],
+    ['Tarjeta: la tesela se distingue de la superficie', 1.5, tesela],
     ['Contorno de control', 3, razon(sobre(t('border-strong'), sup), sup)],
     ['Anillo de foco', 3, razon(t('focus-ring'), sup)],
     ['Indicador «estás aquí» fuera del carril', 3, razon(t('indicator'), sup)],

@@ -53,7 +53,7 @@ func TestNingunGlifoPropioRepiteUnNombreDelComun(t *testing.T) {
 			t.Errorf("%q es un icono del catálogo compartido: se pinta con su ruta, no con una propia", clave)
 		}
 	}
-	for _, clave := range []string{"trash", "link", "image", "quote", "table", "upload", "download", "undo", "redo"} {
+	for _, clave := range []string{"trash", "link", "image", "quote", "table", "upload", "download", "undo", "redo", "pin"} {
 		i, _ := iconos.Comun(clave)
 		if got := notes.GlifoPorNombre(clave); got == "" || got != i.Ruta() {
 			t.Errorf("una nota con el icono %q pinta %q, y es el %q del catálogo compartido", clave, got, i.Ruta())

@@ -380,6 +380,39 @@ func (s *Store) ListarProductos(ctx context.Context, tenant string, siteID uuid.
 	return productos, nil
 }
 
+// PreciosMinimos30Dias devuelve, por variante, el precio más bajo de los 30 días anteriores
+// al último cambio de precio: el que hay que enseñar junto a una rebaja (Directiva Ómnibus).
+// La variante que nunca ha cambiado de precio no sale: su mínimo es su propio precio.
+func (s *Store) PreciosMinimos30Dias(ctx context.Context, tenant string, siteID uuid.UUID) (map[uuid.UUID]int, error) {
+	minimos := make(map[uuid.UUID]int)
+	err := s.enSitio(ctx, tenant, siteID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT p.variant_id, min(p.price_cents)
+			  FROM (SELECT h.variant_id, h.price_cents, h.since,
+			               lead(h.since) OVER (PARTITION BY h.variant_id ORDER BY h.since) AS hasta,
+			               max(h.since) OVER (PARTITION BY h.variant_id) AS actual
+			          FROM price_history h
+			          JOIN variants v ON v.id = h.variant_id AND v.tenant = h.tenant
+			         WHERE v.site_id = $1 AND h.tenant = $2) p
+			 WHERE p.since < p.actual AND p.hasta > p.actual - interval '30 days'
+			 GROUP BY p.variant_id`, siteID, tenant)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id uuid.UUID
+			var centimos int
+			if err := rows.Scan(&id, &centimos); err != nil {
+				return err
+			}
+			minimos[id] = centimos
+		}
+		return rows.Err()
+	})
+	return minimos, err
+}
+
 func escanearFilaProducto(rows pgx.Rows) (domain.Product, error) {
 	var p domain.Product
 	var slugRaw, nameRaw, descRaw, optsRaw, gpsrRaw, foodRaw []byte

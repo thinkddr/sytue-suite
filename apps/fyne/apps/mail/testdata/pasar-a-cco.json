@@ -1,0 +1,38 @@
+[
+  {
+    "nombre": "todas a CCO y la propia en Para",
+    "para": "luis@otra.eu, Eva <eva@otra.eu>",
+    "cc": "pau@otra.eu",
+    "cco": "",
+    "propia": "ana@acme.eu",
+    "sale": {
+      "para": "ana@acme.eu",
+      "cc": "",
+      "cco": "luis@otra.eu, Eva <eva@otra.eu>, pau@otra.eu"
+    }
+  },
+  {
+    "nombre": "las que ya estaban en CCO van delante",
+    "para": "luis@otra.eu",
+    "cc": "",
+    "cco": "eva@otra.eu",
+    "propia": "ana@acme.eu",
+    "sale": {
+      "para": "ana@acme.eu",
+      "cc": "",
+      "cco": "eva@otra.eu, luis@otra.eu"
+    }
+  },
+  {
+    "nombre": "sin repetir, y sin la propia",
+    "para": "luis@otra.eu, ana@acme.eu",
+    "cc": "LUIS@otra.eu",
+    "cco": "eva@otra.eu",
+    "propia": "ana@acme.eu",
+    "sale": {
+      "para": "ana@acme.eu",
+      "cc": "",
+      "cco": "eva@otra.eu, luis@otra.eu"
+    }
+  }
+]

@@ -93,7 +93,7 @@ func TestLoQueNoSeEntiendeSeLeeYNoSeToca(t *testing.T) {
 		`<p>a<br style="clear: both;"></p>`:  "br[style]",
 		`<p>a</p><script>x</script>`:         "<script>",
 		// Lo que la web escribe en el folio y aquí no se modela (venían de documento_test).
-		`<p id="h-1">x</p>`:                          "p[id]",
+		`<p lang="fr">x</p>`:                         "p[lang]",
 		`<nav><p>Índice</p></nav>`:                   "<nav>",
 		`<section><p>n</p></section>`:                "<section>",
 		`<p><span data-formfield="date"></span></p>`: "span[data-formfield]", // un tipo que la web no tiene
@@ -790,7 +790,7 @@ func TestElAnclaDeUnComentario(t *testing.T) {
 // títulos acababan con `h-1`.
 func TestElIndiceYLasNotasComoLaWeb(t *testing.T) {
 	d := Parse(`<h1>Uno</h1><p>a</p><h2>Dos</h2><h3 id="h-1">Tres</h3>`)
-	if _, ok := d.InsertarIndice(d.Bloques(), 1, 1, "Índice"); !ok {
+	if _, ok := d.InsertarIndice(d.Bloques(), 1, 1, TablaIndice{Titulo: "Índice"}); !ok {
 		t.Fatal("no se ha insertado el índice")
 	}
 	nav := `<nav data-toc=""><p><b>Índice</b></p><ol>` +
@@ -808,7 +808,7 @@ func TestElIndiceYLasNotasComoLaWeb(t *testing.T) {
 		t.Errorf("los bloques del índice: %v", enNav)
 	}
 	abrir(t, d, 0).Sustituir(0, 3, "Primero")
-	if !d.ActualizarIndice("Índice") {
+	if !d.ActualizarIndice(TablaIndice{Titulo: "Índice"}) {
 		t.Fatal("con índice, «Actualizar» lo rehace")
 	}
 	if got := d.HTML(); !strings.Contains(got, `<a href="#h-2">Primero</a>`) || strings.Count(got, "<nav") != 1 {
@@ -845,7 +845,7 @@ func TestLoImportadoDeUnDocx(t *testing.T) {
 	if !d.Editable() {
 		t.Fatalf("no se edita: %v", d.NoEntendido())
 	}
-	for _, p := range []string{"style: border", "style: padding", "style: width", "style: letter-spacing", "style: text-transform", "style: margin-left"} {
+	for _, p := range []string{"style: border", "style: padding", "style: width", "style: margin-left"} {
 		if !slices.Contains(d.Ignorado(), p) {
 			t.Errorf("falta %q en lo ignorado: %v", p, d.Ignorado())
 		}

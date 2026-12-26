@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -55,6 +57,10 @@ type sesionEdicion struct {
 	bloqueoBorrador bool
 	durable         *notas.DraftReceipt
 	esperaDurable   bool
+	// enCurso son los guardados de esta sesión que todavía no han vuelto (trasGuardar).
+	enCurso sync.WaitGroup
+	// fallido es que el último guardado no ha llegado.
+	fallido atomic.Bool
 }
 
 // agendaMenciones es la gente a la que se menciona con «@»: se pide UNA vez por sesión, a
@@ -67,6 +73,8 @@ func (p *Pantalla) agendaMenciones() *ui.AgendaMenciones {
 }
 
 // abrirEditor abre una nota para escribir, cerrando (y guardando) la que hubiera.
+//
+//nolint:gocyclo // Enchufa el editor de una vez: cada pieza depende de si el cuaderno es cifrado y de lo que haya montado.
 func (p *Pantalla) abrirEditor(n Nota) {
 	if !p.vigente() {
 		return
@@ -122,6 +130,10 @@ func (p *Pantalla) abrirEditor(n Nota) {
 		actual, _ := p.nota(n.ID)
 		return actual.Adjuntos
 	})
+	ed.NombreDeImagen = func(src string) string {
+		a, _ := p.adjuntoDeEnlace(src)
+		return a.Name
+	}
 	// «[[» busca como la herramienta, sin Drive; «@», la gente de la organización, salvo
 	// en un cuaderno cifrado: el servicio no lee su texto y la mención no avisaría a nadie.
 	ed.enlaces = p.nuevaBusquedaEnlaces(false)
@@ -129,8 +141,29 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	if !p.activo.Cifrado && p.Directorio != nil {
 		ed.gente = func(listo func()) []api.Miembro { return p.agendaMenciones().Gente(p.Directorio, nil, listo) }
 	}
+	ed.hashtags = p.hashtagsDelEditor()
+	if !p.activo.Cifrado && p.AppURL != nil {
+		cuaderno := p.activo.ID
+		ed.URLPropia = func(slug string) string { return p.urlDeNota(cuaderno, n.ID, slug) }
+		ed.AlCopiarTitulo = func(slug string) {
+			p.guardarEdicion(s) // el enlace lleva al título que está guardado
+			p.copiarNota(ed.URLPropia(slug), "note.linkCopied")
+		}
+	}
+	ed.EsPlantilla = func() bool {
+		actual, _ := p.nota(n.ID)
+		return marcada(actual.Datos, clavePlantilla)
+	}
+	ed.AlAvisar = p.avisoSuelto
+	ed.ponerTamano(factorTexto(p.recuerdos.texto))
+	ed.ponerObjetivo(objetivoPalabras(n.Datos))
+	ed.AlObjetivo = func() { p.dialogoObjetivo(n.ID, ed) }
 	ed.AlCrecer = p.recolocarLienzo
-	ed.AlIrA = p.abrirIrA
+	ed.AlIrA, ed.AlConcentrarse = p.abrirIrA, p.alternarConcentracion
+	ed.AlCopiar = p.copiarNota
+	if p.AppURL != nil {
+		ed.AlNotaNueva = func(html string, listo func(url, rotulo string)) { p.llevarANotaNueva(n.ID, html, listo) }
+	}
 	// En la hoja del árbol, «Ancho completo» en las herramientas: lo mismo que el «…»
 	// (ancho_lectura.go), encendido mientras la hoja va a todo el panel.
 	if p.lienzo.Llenar {
@@ -223,7 +256,7 @@ func (p *Pantalla) guardarEdicion(s *sesionEdicion) {
 	if s.html == s.guardado {
 		return
 	}
-	html := s.html
+	html, antes := s.html, s.guardado
 	s.guardado, s.sucioDesde = html, time.Time{}
 	pa := Parche{Contenido: &html}
 	if s.compartida {
@@ -240,7 +273,7 @@ func (p *Pantalla) guardarEdicion(s *sesionEdicion) {
 	nota, fusion := s.nota, s.fusion
 	if p.Almacen != nil && s.borradorID != "" {
 		id := s.borradorID
-		p.lanzar(func() error {
+		p.guardarEnCurso(s, antes, func() error {
 			ctx, cancel := p.ctx()
 			defer cancel()
 			return p.enviarEdicionConfirmada(ctx, id, func(ctx context.Context, d borradorEdicion, acknowledge func(context.Context, api.Note) error) (api.Note, error) {
@@ -250,7 +283,67 @@ func (p *Pantalla) guardarEdicion(s *sesionEdicion) {
 		})
 		return
 	}
-	p.lanzar(func() error { return p.editarCon(nota, pa, true, fusion) })
+	p.guardarEnCurso(s, antes, func() error { return p.editarCon(nota, pa, true, fusion) })
+}
+
+// guardarEnCurso lanza un guardado de la sesión, contado mientras no vuelve. Si falla, lo
+// guardado vuelve a ser lo de `antes`: así lo reintentan la tecla siguiente y el cierre del
+// editor, que si no lo darían por mandado.
+func (p *Pantalla) guardarEnCurso(s *sesionEdicion, antes string, f func() error) {
+	mandado := s.guardado
+	s.enCurso.Add(1)
+	if !p.iniciar(func() {
+		defer s.enCurso.Done()
+		err := f()
+		s.fallido.Store(err != nil)
+		if err != nil {
+			p.enHilo(func() {
+				if s.guardado == mandado && p.conflicto == nil {
+					s.guardado = antes
+				}
+			})
+		}
+	}) {
+		s.enCurso.Done()
+	}
+}
+
+// trasGuardar cierra el editor y hace `f`, fuera del hilo, cuando lo que se estaba escribiendo ya
+// está guardado: lo que parte del texto de una nota no puede partir de uno viejo, ni dejar que un
+// guardado de camino le pase por encima. Si no se ha podido guardar, no lo hace: ya se ha dicho.
+func (p *Pantalla) trasGuardar(f func() error) {
+	s := p.edicion
+	p.cerrarEditor()
+	if p.edicion != nil {
+		return
+	}
+	p.lanzar(func() error {
+		if s == nil {
+			return f()
+		}
+		if !p.esperarGuardado(s) {
+			return errSinConfirmar
+		}
+		return f()
+	})
+}
+
+// esperarGuardado espera a que lo mandado de una sesión vuelva, y dice si lo escrito ya está
+// guardado. Fuera del hilo.
+func (p *Pantalla) esperarGuardado(s *sesionEdicion) bool {
+	if s.durable != nil {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		select {
+		case <-s.durable.Done():
+		case <-ctx.Done():
+		}
+		p.enHiloEsperar(func() { p.guardarEdicion(s) })
+	}
+	s.enCurso.Wait()
+	guardada := false
+	p.enHiloEsperar(func() { guardada = s.html == s.guardado && !s.fallido.Load() && p.conflicto == nil })
+	return guardada
 }
 
 // cerrarEditor guarda lo pendiente y vuelve a la lectura.
@@ -355,7 +448,8 @@ func enlacesSincronizados(n api.Note, d *Documento, appURL func(string) string) 
 	for _, b := range d.Bloques {
 		var href, rotulo string
 		cerrar := func() {
-			if _, nota, _, ok := destinoInterno(href, appURL); ok && !vistos[nota] {
+			// Un índice de la propia nota no es algo que la apunte.
+			if _, nota, _, ok := destinoInterno(href, appURL); ok && nota != n.ID && !vistos[nota] {
 				vistos[nota] = true
 				out = append(out, api.NoteLink{TargetKind: "note", TargetID: nota, Label: strings.TrimSpace(rotulo), URL: href})
 			}
@@ -658,7 +752,7 @@ func (p *Pantalla) filasEnlace(opciones []opcionEnlace, activa int, buscando boo
 		default:
 			texto = lineaTok(o.nota, tema.TextoBase, ui.Normal, "text", v)
 		}
-		piezas := []fyne.CanvasObject{Glifo(glifo, 14, "text-subtle", v), texto}
+		piezas := []fyne.CanvasObject{Glifo(glifo, GlifoLista, "text-subtle", v), texto}
 		if o.cuaderno != "" {
 			piezas = append(piezas, lineaTok(o.cuaderno, tema.TextoXS, ui.Normal, "text-subtle", v))
 		}
@@ -678,7 +772,7 @@ func (p *Pantalla) filasEnlace(opciones []opcionEnlace, activa int, buscando boo
 		filas = append(filas, fila(lineaTok(t("editor.linkNoResults", nil), tema.TextoBase, ui.Normal, "text-muted", v)))
 	}
 	if buscando {
-		filas = append(filas, fila(ui.NuevaRueda(14, "text-subtle", v),
+		filas = append(filas, fila(ui.NuevaRueda(GlifoAccion, "text-subtle", v),
 			lineaTok(t("editor.linkSearching", nil), tema.TextoXS, ui.Normal, "text-subtle", v)))
 	}
 	return container.New(ui.Columna{}, filas...)

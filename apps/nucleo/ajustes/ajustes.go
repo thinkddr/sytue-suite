@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -192,8 +193,14 @@ func leerAjustesSiLegible(dir string) (Ajustes, bool) {
 		}
 		return Ajustes{}, false
 	}
-	if json.Unmarshal(crudo, &a) != nil {
-		return Ajustes{}, false
+	// Un ajustes.json que no es JSON no es «ilegible» (eso es el EPERM pasajero de iOS
+	// con el teléfono bloqueado): se escribe siempre con temporal y Rename, así que está
+	// roto para siempre. Como ilegible, Leer perdía también la sesión y la época, y quien
+	// vigila no veía ya ningún cambio. Valen los ajustes por defecto, y el siguiente
+	// Cambiar lo reescribe entero.
+	if err := json.Unmarshal(crudo, &a); err != nil {
+		slog.Warn("ajustes: ajustes.json no es JSON; se usan los de por defecto", "error", err)
+		return Ajustes{Tema: "claro"}, true
 	}
 	return a, true
 }
@@ -434,25 +441,29 @@ func CerrojoFicheroCompartido(ctx context.Context, f *os.File) (func(), error) {
 	return cerrojoFichero(ctx, f, true)
 }
 
+// cerrojoFichero es por donde pasan todos: en iOS, ninguno se queda tomado con la app
+// suspendida (sostener.go).
 func cerrojoFichero(ctx context.Context, f *os.File, compartido bool) (func(), error) {
-	for {
+	if sostenidos.vigila(f) {
+		// Una sola tarea de fondo para toda la espera, y no una por intento.
+		defer sostenidos.interesar()()
+	}
+	for vuelta := 1; ; vuelta++ {
 		if err := ctx.Err(); err != nil {
 			_ = f.Close()
 			return nil, err
 		}
-		libre, err := intentarCerrojo(f, compartido)
+		soltar, libre, err := sostenidos.intentar(ctx, f, compartido)
 		if err != nil {
 			_ = f.Close()
 			return nil, err
 		}
 		if libre {
-			return func() { _ = f.Close() }, nil
+			return soltar, nil
 		}
-		select {
-		case <-ctx.Done():
+		if err := sostenidos.otraVuelta(ctx, vuelta); err != nil {
 			_ = f.Close()
-			return nil, ctx.Err()
-		case <-time.After(20 * time.Millisecond):
+			return nil, err
 		}
 	}
 }

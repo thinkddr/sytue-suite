@@ -33,6 +33,7 @@ type pqVaultStore interface {
 	ClaimPQVaultCopy(context.Context, string, store.PQVaultCopyClaim) (store.PQVaultState, error)
 	ReleasePQVaultCopy(context.Context, string, string) (store.PQVaultState, error)
 	AppendPQVaultRecord(context.Context, string, string, string, json.RawMessage) (store.PQVaultRecord, error)
+	ErasePQVault(context.Context, string, store.PQVaultErase) (store.PQVaultErased, error)
 	GetPQVaultRecord(context.Context, string, string, string) (store.PQVaultRecord, error)
 	ListPQVaultRecords(context.Context, string, string, int64, int) (store.PQVaultRecordPage, error)
 	FindPQVaultRecord(context.Context, string, string, string) (store.PQVaultRecord, error)
@@ -47,6 +48,8 @@ type (
 	PQVaultExpect     = store.PQVaultExpect
 	PQVaultRelease    = store.PQVaultRelease
 	PQVaultCopyClaim  = store.PQVaultCopyClaim
+	PQVaultErase      = store.PQVaultErase
+	PQVaultErased     = store.PQVaultErased
 )
 
 const (
@@ -89,6 +92,11 @@ func (s *Service) PutPQVaultKey(ctx context.Context, product string, wrapper rec
 	if reset != nil && reset.Release != nil && (product != "drive" || reset.Unchecked || !s.PrivateStorageAvailable()) {
 		return PQVaultState{}, domain.ErrInvalidName
 	}
+	if reset != nil {
+		if err := s.vaciable(ctx, product); err != nil {
+			return PQVaultState{}, err
+		}
+	}
 	return s.pqVault.PutPQVaultKey(ctx, product, wrapper, setActive, reset)
 }
 
@@ -123,20 +131,26 @@ func (s *Service) AppendPQVaultRecord(ctx context.Context, product, vaultID, tra
 	if s.pqVault == nil || store.OwnerFrom(ctx) == "" {
 		return PQVaultRecord{}, domain.ErrPermission
 	}
-	if !storage.Product(product) || !pqVaultIDPattern.MatchString(vaultID) ||
-		transactionID == "" || len(transactionID) > maxPQTransactionLen ||
-		len(payload) == 0 || len(payload) > MaxPQVaultRecordBytes {
-		return PQVaultRecord{}, domain.ErrInvalidName
-	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &obj); err != nil {
-		return PQVaultRecord{}, domain.ErrInvalidName
-	}
-	// Solo se aceptan paquetes cifrados `org.sytue.storage_pq`: jamás datos en claro.
-	if _, ok := obj["org.sytue.storage_pq"]; !ok {
+	if !storage.Product(product) || !pqVaultIDPattern.MatchString(vaultID) || !registroPQ(transactionID, payload) {
 		return PQVaultRecord{}, domain.ErrInvalidName
 	}
 	return s.pqVault.AppendPQVaultRecord(ctx, product, vaultID, transactionID, payload)
+}
+
+// registroPQ dice si algo se puede publicar en la bóveda: con su transacción, dentro
+// del tope y cifrado. Solo se aceptan paquetes `org.sytue.storage_pq`: jamás datos en
+// claro.
+func registroPQ(transactionID string, payload json.RawMessage) bool {
+	if transactionID == "" || len(transactionID) > maxPQTransactionLen ||
+		len(payload) == 0 || len(payload) > MaxPQVaultRecordBytes {
+		return false
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(payload, &obj) != nil {
+		return false
+	}
+	_, ok := obj["org.sytue.storage_pq"]
+	return ok
 }
 
 // GetPQVaultRecord lee un registro cifrado concreto por `eventID`.

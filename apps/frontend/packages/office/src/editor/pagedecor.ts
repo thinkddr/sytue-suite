@@ -22,7 +22,7 @@
  * Ejecutar el self-test: cd apps/frontend && bun test packages/office/test/pagedecor.test.ts
  */
 import { isLocale } from '@sytue/i18n';
-import type { DocsKey } from '../i18n';
+import type { DocsKey, DocsT } from '../i18n';
 import { PAGE_W, PAGE_H } from './canvas/metrics';
 import type { PageSetup } from './types';
 
@@ -34,15 +34,29 @@ import type { PageSetup } from './types';
  * documento y no de quien lo abre, y el folio lo lleva como `lang` para que el corrector
  * del navegador use ese diccionario. Sin él, el folio va en el idioma de la interfaz. */
 
-export type PageSizeId = 'a4' | 'carta' | 'legal';
+export type PageSizeId = 'a4' | 'a3' | 'a5' | 'b5' | 'carta' | 'legal';
 
 /** «A4» y «Legal» son nombres de formato: no se traducen (§13.1). «Carta»/«Letter»
  *  sí, porque cada lengua tiene el suyo. */
-export const PAGE_SIZES: Record<PageSizeId, { labelKey: DocsKey; w: number; h: number }> = {
+export const PAGE_SIZES: Record<PageSizeId, { labelKey?: DocsKey; w: number; h: number }> = {
   a4: { labelKey: 'layout.size.a4', w: PAGE_W, h: PAGE_H }, // 210 × 297 mm (el nativo del lienzo)
+  a3: { w: 1123, h: 1587 }, // 297 × 420 mm
+  a5: { w: 559, h: 794 }, // 148 × 210 mm
+  b5: { w: 665, h: 945 }, // 176 × 250 mm
   carta: { labelKey: 'layout.size.letter', w: 816, h: 1056 }, // 8,5 × 11 in
   legal: { labelKey: 'layout.size.legal', w: 816, h: 1344 }, // 8,5 × 14 in
 };
+
+/** El rótulo de un tamaño: su nombre traducido o, los ISO, el suyo («A5»). */
+export const rotuloDePapel = (id: PageSizeId, t: DocsT): string => {
+  const k = PAGE_SIZES[id].labelKey;
+  return k ? t(k) : id.toUpperCase();
+};
+
+/** Lo que mide un milímetro en el folio (96 px por pulgada). */
+export const PX_POR_MM = 96 / 25.4;
+/** El papel a medida, en milímetros: de una tarjeta a un A2; el folio no pinta más. */
+export const PAPEL_MM = { min: 50, max: 600 } as const;
 
 /** Con todas las claves: setPageSetup MEZCLA, y una que falte dejaría la de antes. */
 export const PAGINA_POR_DEFECTO: PageSetup = {

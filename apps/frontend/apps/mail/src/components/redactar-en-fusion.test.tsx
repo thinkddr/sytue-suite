@@ -31,7 +31,7 @@ const { I18nProvider } = await import('@sytue/i18n/preact');
 const { catalogs } = await import('@sytue/i18n');
 const { ToastProvider } = await import('@sytue/ui');
 const { ComposeModal } = await import('./ComposeModal.js');
-const { CorreoEnBovedaContext, PrivateMailApiContext } =
+const { CorreoEnBovedaContext, EnvioCancelado, PrivateMailApiContext } =
   await import('../client/privateMailApi.js');
 const { PqVaultError } = await import('@sytue/offline/vault');
 const { es } = await import('../i18n/messages/es.js');
@@ -45,9 +45,15 @@ type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provid
 const FUSION = catalogs.es['vault.releaseMerging'];
 
 const espías: { mockRestore: () => void }[] = [];
-const hosts: HTMLElement[] = [];
+/**
+ * Donde se pintó cada redactor. Hay que desmontarlos uno a uno: `render(null,
+ * document.body)` no desmonta lo pintado en un hijo, y el redactor de una prueba seguía
+ * vivo en la siguiente, con su salvaguarda en el dispositivo escribiendo en el hueco
+ * espiado de otra.
+ */
+const pintados: HTMLElement[] = [];
 afterEach(() => {
-  for (const h of hosts.splice(0)) render(null, h);
+  for (const host of pintados.splice(0)) render(null, host);
   render(null, document.body);
   document.body.innerHTML = '';
   for (const e of espías.splice(0)) e.mockRestore();
@@ -87,6 +93,8 @@ async function redactar(
   enviarCon?: (input: unknown, intent?: { operation: string }) => Promise<unknown>,
   /** Lo demás del API que cambie la prueba (cancelar, guardar…). */
   resto: Partial<Record<keyof PrivateMailApi, unknown>> = {},
+  /** Lo demás del redactor que cambie la prueba (un borrador reabierto…). */
+  props: Partial<Parameters<typeof ComposeModal>[0]> = {},
 ): Promise<{ cerrado: () => boolean; pedidas: string[]; cerrar: () => Promise<void> }> {
   let cerrado = false;
   const pedidas: string[] = [];
@@ -105,8 +113,8 @@ async function redactar(
     ...resto,
   } as unknown as PrivateMailApi;
   const host = document.createElement('div');
-  hosts.push(host);
   document.body.appendChild(host);
+  pintados.push(host);
   // Como lo monta MailApp: cerrar no lo desmonta, lo vuelve a pintar con `open` en falso.
   const pintar = (abierto: boolean) =>
     render(
@@ -121,6 +129,7 @@ async function redactar(
                 initial={{ to: 'luis@example.com', subject: 'Presupuesto', body: 'Qué tal' }}
                 draftMailboxId="drafts"
                 onClose={() => (cerrado = true)}
+                {...props}
               />
             </PrivateMailApiContext.Provider>
           </CorreoEnBovedaContext.Provider>
@@ -137,6 +146,13 @@ function botón(etiqueta: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (b) => b.getAttribute('aria-label') === etiqueta || b.textContent?.trim() === etiqueta,
   );
+}
+
+/** Un rechazo del núcleo como lo da el puerto: `crypto_rejected` y su motivo aparte. */
+function rechazo(motivo: string): Error {
+  const e = new Error('crypto_rejected');
+  Object.defineProperty(e, 'coreReason', { value: motivo });
+  return e;
 }
 
 const avisos = (tono: string): string[] =>
@@ -509,6 +525,11 @@ test('descartar con algo preparado sin confirmar lo cancela antes de cerrar', as
 //
 // VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «expect(received).not.toBe
 // (expected)» con la misma operación tras corregir el asunto.
+//
+// La de antes, antes de soltarla, se cancela (ver «respuesta perdida al preparar»): aquí
+// el núcleo no la conoce (`no_encontrado`), así que nunca llegó a prepararse y se sigue.
+// VISTO EN ROJO (2026-12-14), sin seguir ante `no_encontrado`: «la condición no se
+// cumplió a tiempo» esperando el tercer aviso.
 test('reintentar tras un fallo usa la misma operación, y otra si se corrigió', async () => {
   const intentos: (string | undefined)[] = [];
   const soltados: string[] = [];
@@ -519,7 +540,10 @@ test('reintentar tras un fallo usa la misma operación, y otra si se corrigió',
       intentos.push(intent?.operation);
       return Promise.reject(new Error('crypto_rejected'));
     },
-    { forgetSend: (intent: { operation: string }) => soltados.push(intent.operation) },
+    {
+      forgetSend: (intent: { operation: string }) => soltados.push(intent.operation),
+      cancelScheduled: () => Promise.reject(rechazo('mail.no_encontrado')),
+    },
   );
   await act(async () => botón(es['compose.send'])?.click());
   await hasta(() => avisos('danger').length === 1);
@@ -541,6 +565,9 @@ test('reintentar tras un fallo usa la misma operación, y otra si se corrigió',
 //
 // VISTO EN ROJO (2026-12-14), sin soltarlo al cerrar: «expect(received).toEqual(expected)»
 // con `[]` donde se esperaba la operación.
+//
+// Con un fallo del API (`MailHttpError`), que dice lo que pasó: uno sin código al preparar
+// es dudoso, y cerrar lo cancela antes (ver «cerrar con un intento dudoso…»).
 test('cerrar el redactor suelta lo que el API guardaba de un envío que no salió', async () => {
   const intentos: string[] = [];
   const soltados: string[] = [];
@@ -549,7 +576,7 @@ test('cerrar el redactor suelta lo que el API guardaba de un envío que no sali�
     undefined,
     (_input, intent) => {
       intentos.push(intent!.operation);
-      return Promise.reject(new Error('crypto_rejected'));
+      return Promise.reject(new MailHttpError(500));
     },
     {
       forgetSend: (intent: { operation: string }) => soltados.push(intent.operation),
@@ -609,4 +636,496 @@ test('Escape en pleno envío no cierra', async () => {
   await hasta(() => avisos('danger').some((x) => x.includes(es['compose.sendFailed'])));
   expect(r.cerrado()).toBe(false);
   expect(asunto().value).toBe('Presupuesto');
+});
+
+// Se perdió la respuesta de preparar (`outbound.prepare` falló sin decir si llegó a
+// quedar en el diario) y se corrigió el texto: el redactor usaba otra operación y el
+// núcleo enviaba también la vieja por su cuenta (`RunOutbound`): salían dos. Ahora,
+// antes de pedir la corregida, cancela la de antes; el mensaje que el núcleo devuelve a
+// Borradores pasa a ser el borrador de este redactor, que se quita al enviarse.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior y sin cancelar lo dudoso:
+// «expect(received).toEqual(expected)» con `["enviar 1", "enviar 2"]`, sin «cancelar 1».
+//
+// La copia devuelta es la versión de ANTES de corregir; lo corregido está en pantalla y
+// se guarda en ella antes de seguir, o hasta la siguiente tecla solo quedaba la vieja.
+// VISTO EN ROJO (2026-12-14), adoptándola sin guardar: «expect(received).toEqual
+// (expected)» sin «guardar en la devuelta: Presupuesto corregido».
+test('respuesta perdida al preparar y corregido: cancela la de antes antes de enviar la corregida', async () => {
+  const pasos: string[] = [];
+  const ops: string[] = [];
+  const quitados: string[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    (_input, intent) => {
+      ops.push(intent!.operation);
+      pasos.push(`enviar ${ops.length}`);
+      return ops.length === 1
+        ? Promise.reject(new Error('crypto_rejected'))
+        : Promise.resolve({ ok: true, id: intent?.operation, releaseAt: '0001-01-01T00:00:00Z' });
+    },
+    {
+      cancelScheduled: (id: string) => {
+        pasos.push(id === ops[0] ? 'cancelar 1' : `cancelar ${id}`);
+        return Promise.resolve({ canceled: true, draftId: `outgoing_${id}` });
+      },
+      saveDraft: (input: { id?: string; subject: string }) => {
+        pasos.push(
+          input.id === `outgoing_${ops[0]}`
+            ? `guardar en la devuelta: ${input.subject}`
+            : `guardar en ${input.id}`,
+        );
+        return Promise.resolve({ id: input.id ?? 'nuevo' });
+      },
+      deleteDraft: (id: string) => {
+        quitados.push(id);
+        return Promise.resolve();
+      },
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').length === 1);
+  await escribirAsunto('Presupuesto corregido');
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => r.cerrado());
+  expect(pasos).toEqual([
+    'enviar 1',
+    'cancelar 1',
+    'guardar en la devuelta: Presupuesto corregido',
+    'enviar 2',
+  ]);
+  expect(ops[1]).not.toBe(ops[0]);
+  expect(quitados).toEqual([`outgoing_${ops[0]}`]);
+});
+
+// Si la de antes ya salió (el núcleo dice `demasiado_tarde`), la corregida no se envía
+// sola: se dice que la anterior puede haber salido, y enviar otra vez es decidir que
+// salgan las dos (otra operación, sin volver a cancelar).
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior y sin cancelar lo dudoso: «la
+// condición no se cumplió a tiempo» esperando el aviso de que la versión anterior puede
+// haber salido.
+test('respuesta perdida y la de antes ya salió: no envía la corregida sin decirlo', async () => {
+  const ops: string[] = [];
+  const cancelados: string[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    (_input, intent) => {
+      ops.push(intent!.operation);
+      return ops.length === 1
+        ? Promise.reject(new Error('crypto_rejected'))
+        : Promise.resolve({ ok: true, id: intent?.operation, releaseAt: '0001-01-01T00:00:00Z' });
+    },
+    {
+      cancelScheduled: (id: string) => {
+        cancelados.push(id);
+        return Promise.reject(rechazo('mail.demasiado_tarde'));
+      },
+      deleteDraft: () => Promise.resolve(),
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').length === 1);
+  await escribirAsunto('Presupuesto corregido');
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('warning').some((x) => x.includes(es['compose.previousSentBody'])));
+  expect(avisos('warning').join()).toContain(es['compose.previousSent']);
+  expect(ops).toHaveLength(1);
+  expect(r.cerrado()).toBe(false);
+
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => r.cerrado());
+  expect(ops).toHaveLength(2);
+  expect(ops[1]).not.toBe(ops[0]);
+  expect(cancelados).toEqual([ops[0]!]);
+});
+
+// Rechazado tal cual y cancelado, el núcleo devuelve el mensaje entero a Borradores
+// (`outgoing_<operación>`), y el redactor tenía además el suyo: quedaban dos copias. Ahora
+// adopta la devuelta y quita la suya; al enviar la corregida, se quita la adoptada.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «expect(received).toEqual
+// (expected)» con `[]` donde se esperaba `["b1"]`: el borrador del redactor se quedaba
+// junto a la copia devuelta.
+//
+// La copia devuelta es lo que se compuso para ENVIAR, y eso no lleva la CCO (eml.Componer
+// solo escribe `Bcc` en un borrador): adoptarla y quitar la suya sin más dejaba en
+// Borradores el mensaje sin la copia oculta, y reenviarlo no llegaba a esas direcciones.
+// Lo de la pantalla se guarda en la devuelta, y solo entonces se quita la suya.
+// VISTO EN ROJO (2026-12-14), adoptándola sin guardar: «expect(received).toEqual
+// (expected)» con `["quitar b1"]` donde se esperaba guardar antes en la devuelta con la
+// CCO.
+test('rechazado y cancelado: adopta la copia que volvió a Borradores', async () => {
+  const ops: string[] = [];
+  const pasos: string[] = [];
+  const quitados: string[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    (_input, intent) => {
+      ops.push(intent!.operation);
+      return ops.length === 1
+        ? Promise.reject(new MailHttpError(403, SEND_REJECTED))
+        : Promise.resolve({ ok: true, id: intent?.operation, releaseAt: '0001-01-01T00:00:00Z' });
+    },
+    {
+      cancelScheduled: (id: string) =>
+        Promise.resolve({ canceled: true, draftId: `outgoing_${id}` }),
+      saveDraft: (input: { id?: string; bcc?: { email: string }[] }) => {
+        const cco = (input.bcc ?? []).map((d) => d.email).join();
+        pasos.push(
+          input.id === `outgoing_${ops[0]}` ? `guardar en la devuelta, CCO ${cco}` : 'guardar',
+        );
+        return Promise.resolve({ id: input.id ?? 'nuevo' });
+      },
+      deleteDraft: (id: string) => {
+        pasos.push(`quitar ${id}`);
+        quitados.push(id);
+        return Promise.resolve();
+      },
+    },
+    {
+      draftId: 'b1',
+      initial: {
+        to: 'luis@example.com',
+        bcc: 'oculta@example.com',
+        subject: 'Presupuesto',
+        body: 'Qué tal',
+      },
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').some((x) => x.includes(es['compose.sendForbidden'])));
+  expect(pasos).toEqual(['guardar en la devuelta, CCO oculta@example.com', 'quitar b1']);
+  await escribirAsunto('Presupuesto corregido');
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => r.cerrado());
+  expect(quitados).toEqual(['b1', `outgoing_${ops[0]}`]);
+});
+
+// Si no se puede guardar en la copia devuelta (un 500, la fusión), la suya se queda y
+// sigue siendo el borrador del redactor: es la que tiene lo de la pantalla. Quedan las
+// dos, como antes de adoptar (en la duda no se borra).
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «expect(received).toEqual
+// (expected)» con `["b1"]` donde se esperaba `[]`: quitaba la suya sin guardar nada.
+test('si no se puede guardar en la copia devuelta, el borrador del redactor se queda', async () => {
+  const guardados: (string | undefined)[] = [];
+  const quitados: string[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    () => Promise.reject(new MailHttpError(403, SEND_REJECTED)),
+    {
+      cancelScheduled: (id: string) =>
+        Promise.resolve({ canceled: true, draftId: `outgoing_${id}` }),
+      saveDraft: (input: { id?: string }) => {
+        guardados.push(input.id);
+        return guardados.length === 1
+          ? Promise.reject(new Error('HTTP 500'))
+          : Promise.resolve({ id: input.id ?? 'nuevo' });
+      },
+      deleteDraft: (id: string) => {
+        quitados.push(id);
+        return Promise.resolve();
+      },
+    },
+    { draftId: 'b1' },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').some((x) => x.includes(es['compose.sendForbidden'])));
+  expect(quitados).toEqual([]);
+  await escape();
+  await hasta(() => r.cerrado());
+  expect(guardados[0]).toStartWith('outgoing_');
+  expect(guardados.slice(1)).toEqual(['b1']);
+  expect(quitados).toEqual([]);
+});
+
+// Cancelado mientras tanto (desde «Programados» u otro dispositivo), lo mismo: el
+// borrador al que volvió es el de este redactor, y lo que se guarde después va ahí.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «expect(received).toEqual
+// (expected)» con `[undefined]` donde se esperaba guardar sobre `outgoing_op`.
+test('cancelado mientras tanto: lo que se guarde después va a la copia devuelta', async () => {
+  let n = 0;
+  const guardados: (string | undefined)[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    () =>
+      Promise.reject(
+        ++n === 1 ? new MailHttpError(202, SEND_UNCONFIRMED) : new EnvioCancelado('outgoing_op'),
+      ),
+    {
+      saveDraft: (input: { id?: string }) => {
+        guardados.push(input.id);
+        return Promise.resolve({ id: input.id ?? 'nuevo' });
+      },
+      deleteDraft: () => Promise.resolve(),
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('warning').length === 1);
+  await act(async () => botón(es['common.retry'])?.click());
+  await hasta(() => avisos('info').some((x) => x.includes(es['scheduled.canceled'])));
+  await escape();
+  await hasta(() => r.cerrado());
+  // El primero, al adoptarla (lo de la pantalla, que la devuelta puede no tener); el
+  // segundo, al cerrar.
+  expect(guardados).toEqual(['outgoing_op', 'outgoing_op']);
+});
+
+// Descartar con algo preparado que no se puede cancelar (el núcleo no lo acepta, el
+// relevo contesta un 5xx): antes el redactor se quedaba abierto para siempre, con
+// «Reintentar» y la X, y solo recargar lo liberaba. Ahora se cierra conservando el
+// mensaje en Borradores y diciendo que el envío no está confirmado. No se tira nada.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «la condición no se cumplió a
+// tiempo» esperando a que se cerrara.
+test('descartar sin poder cancelar: cierra conservando el borrador y dice que no está confirmado', async () => {
+  const guardados: unknown[] = [];
+  const quitados: string[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    () => Promise.reject(new MailHttpError(202, SEND_UNCONFIRMED)),
+    {
+      cancelScheduled: () => Promise.reject(rechazo('mail.registro_correo')),
+      saveDraft: (input: unknown) => {
+        guardados.push(input);
+        return Promise.resolve({ id: 'b1' });
+      },
+      deleteDraft: (id: string) => {
+        quitados.push(id);
+        return Promise.resolve();
+      },
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('warning').length === 1);
+  await act(async () => botón(catalogs.es['ui.close'])?.click());
+  await hasta(() => confirmarDescartar() !== undefined);
+  await act(async () => confirmarDescartar()?.click());
+  await hasta(() => r.cerrado());
+  expect(guardados).toHaveLength(1);
+  expect(quitados).toEqual([]);
+  expect(avisos('warning').join()).toContain(es['compose.unconfirmedKeptDraft']);
+  expect(avisos('danger')).toEqual([]);
+});
+
+// Lo mismo con la papelera, y si cancelar dice que ya empezó a salir: se cierra sin
+// guardar otra copia y se dice que ya no se puede cancelar. Se tira como cualquier
+// descarte: también la copia del dispositivo, que si no rellenaba el siguiente
+// «Redactar» con el correo que acababa de salir, como si no se hubiera enviado. Y el
+// aviso no afirma que haya salido: `demasiado_tarde` también es un recibo dudoso
+// (`uncertain`) o en curso, que puede no haber llegado.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «la condición no se cumplió a
+// tiempo» esperando a que se cerrara. Y sobre el de la primera vuelta, que cerraba sin
+// tirarla: «expect(received).toBeNull()» con la copia del dispositivo todavía escrita.
+test('la papelera con lo que ya salió cierra sin guardar otra copia', async () => {
+  const copia = conCopiaLocal();
+  let guardados = 0;
+  const r = await redactar(
+    undefined,
+    undefined,
+    () => Promise.reject(new MailHttpError(202, SEND_UNCONFIRMED)),
+    {
+      cancelScheduled: () => Promise.reject(rechazo('mail.demasiado_tarde')),
+      saveDraft: () => {
+        guardados++;
+        return Promise.resolve({ id: 'b1' });
+      },
+    },
+  );
+  await hasta(() => copia.escrito() !== null);
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('warning').length === 1);
+  const papelera = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.getAttribute('aria-label') === es['compose.discard'],
+  );
+  await act(async () => papelera?.click());
+  // La papelera pregunta lo mismo que la X.
+  await hasta(() => confirmarDescartar() !== undefined);
+  await act(async () => confirmarDescartar()?.click());
+  await hasta(() => r.cerrado());
+  expect(guardados).toBe(0);
+  expect(copia.escrito()).toBeNull();
+  expect(avisos('warning').join()).toContain(es['compose.cancelTooLate']);
+  expect(avisos('warning').join()).not.toContain(es['error.undoSendGone']);
+});
+
+// Con la X y «Descartar», igual, y además se quita el borrador del redactor: lo pidió
+// tirar, y el mensaje está en el núcleo (Programados o Enviados), así que no se pierde.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor de la primera vuelta: «expect(received)
+// .toEqual(expected)» con `[]` donde se esperaba `["b1"]`.
+test('descartar lo que ya salió quita el borrador y la copia del dispositivo', async () => {
+  const copia = conCopiaLocal();
+  const quitados: string[] = [];
+  const r = await redactar(
+    undefined,
+    undefined,
+    () => Promise.reject(new MailHttpError(202, SEND_UNCONFIRMED)),
+    {
+      cancelScheduled: () => Promise.reject(rechazo('mail.demasiado_tarde')),
+      deleteDraft: (id: string) => {
+        quitados.push(id);
+        return Promise.resolve();
+      },
+    },
+    { draftId: 'b1' },
+  );
+  await hasta(() => copia.escrito() !== null);
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('warning').length === 1);
+  await act(async () => botón(catalogs.es['ui.close'])?.click());
+  await hasta(() => confirmarDescartar() !== undefined);
+  await act(async () => confirmarDescartar()?.click());
+  await hasta(() => r.cerrado());
+  expect(quitados).toEqual(['b1']);
+  expect(copia.escrito()).toBeNull();
+  expect(avisos('warning').join()).toContain(es['compose.cancelTooLate']);
+});
+
+// Un intento dudoso (preparar falló sin decir si llegó a quedar en el diario) puede estar
+// preparado entero, y entonces `RunOutbound` lo envía por su cuenta. Descartarlo solo
+// tiraba el borrador: salía un correo que la persona había tirado y creía no enviado.
+// Ahora se cancela antes, como lo preparado.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «expect(received).toEqual
+// (expected)» con ninguna cancelación (`[]`).
+test('descartar con un intento dudoso lo cancela antes de cerrar', async () => {
+  const cancelados: string[] = [];
+  const quitados: string[] = [];
+  let operacion: string | undefined;
+  const r = await redactar(
+    undefined,
+    undefined,
+    (_input, intent) => {
+      operacion = intent?.operation;
+      return Promise.reject(new Error('crypto_rejected'));
+    },
+    {
+      cancelScheduled: (id: string) => {
+        cancelados.push(id);
+        return Promise.resolve({ canceled: true, draftId: `outgoing_${id}` });
+      },
+      saveDraft: (input: { id?: string }) => Promise.resolve({ id: input.id ?? 'nuevo' }),
+      deleteDraft: (id: string) => {
+        quitados.push(id);
+        return Promise.resolve();
+      },
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').length === 1);
+  await act(async () => botón(catalogs.es['ui.close'])?.click());
+  await hasta(() => confirmarDescartar() !== undefined);
+  await act(async () => confirmarDescartar()?.click());
+  await hasta(() => r.cerrado());
+  expect(cancelados).toEqual([operacion!]);
+  expect(quitados).toEqual([`outgoing_${operacion}`]);
+});
+
+// Lo mismo al cerrar con Escape (o «Guardar borrador»): se guardaba el borrador y la
+// versión dudosa salía sola, y reenviar el borrador la mandaba dos veces. Se cancela, y lo
+// de la pantalla queda en la copia que el núcleo devuelve a Borradores. Si ya no se puede
+// cancelar, se cierra igual guardándolo y se dice que puede que salga o haya salido.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «expect(received).toEqual
+// (expected)» con ninguna cancelación (`[]`).
+test('cerrar con un intento dudoso lo cancela y guarda lo escrito en la copia devuelta', async () => {
+  const cancelados: string[] = [];
+  const guardados: (string | undefined)[] = [];
+  let operacion: string | undefined;
+  let yaSalio = false;
+  const r = await redactar(
+    undefined,
+    undefined,
+    (_input, intent) => {
+      operacion = intent?.operation;
+      return Promise.reject(new Error('crypto_rejected'));
+    },
+    {
+      cancelScheduled: (id: string) => {
+        cancelados.push(id);
+        return yaSalio
+          ? Promise.reject(rechazo('mail.demasiado_tarde'))
+          : Promise.resolve({ canceled: true, draftId: `outgoing_${id}` });
+      },
+      saveDraft: (input: { id?: string }) => {
+        guardados.push(input.id);
+        return Promise.resolve({ id: input.id ?? 'nuevo' });
+      },
+      deleteDraft: () => Promise.resolve(),
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').length === 1);
+  await escape();
+  await hasta(() => r.cerrado());
+  expect(cancelados).toEqual([operacion!]);
+  expect(guardados.length).toBeGreaterThan(0);
+  expect(guardados.every((id) => id === `outgoing_${operacion}`)).toBe(true);
+  expect(avisos('warning')).toEqual([]);
+
+  // Otra vez, y ahora ya no se puede cancelar: se guarda, se cierra y se dice.
+  render(null, document.body);
+  document.body.innerHTML = '';
+  yaSalio = true;
+  cancelados.length = 0;
+  const otro = await redactar(
+    undefined,
+    undefined,
+    (_input, intent) => {
+      operacion = intent?.operation;
+      return Promise.reject(new Error('crypto_rejected'));
+    },
+    {
+      cancelScheduled: (id: string) => {
+        cancelados.push(id);
+        return Promise.reject(rechazo('mail.demasiado_tarde'));
+      },
+      saveDraft: () => Promise.resolve({ id: 'b2' }),
+      deleteDraft: () => Promise.resolve(),
+    },
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('danger').length === 1);
+  await escape();
+  await hasta(() => otro.cerrado());
+  expect(cancelados).toEqual([operacion!]);
+  expect(avisos('warning').join()).toContain(es['compose.unconfirmedKeptDraft']);
+});
+
+// Salió, pero no a todas las direcciones: antes «Correo enviado» en verde, y nadie sabía
+// que a parte de ellas no había llegado. Ahora se dice en ámbar, con cuáles rechazó el
+// servidor de destino y de cuáles no consta la entrega.
+//
+// VISTO EN ROJO (2026-12-14), sobre el redactor anterior: «la condición no se cumplió a
+// tiempo» esperando el aviso de entrega parcial.
+test('entrega parcial: se dice en ámbar con las direcciones que fallaron', async () => {
+  const r = await redactar(undefined, undefined, (_input, intent) =>
+    Promise.resolve({
+      ok: true,
+      id: intent?.operation,
+      releaseAt: '0001-01-01T00:00:00Z',
+      parcial: {
+        rechazados: ['marta@example.com'],
+        sinConfirmar: ['sol@example.com'],
+        algunaSalio: true,
+      },
+    }),
+  );
+  await act(async () => botón(es['compose.send'])?.click());
+  await hasta(() => avisos('warning').some((x) => x.includes(es['compose.sentPartial'])));
+  const aviso = avisos('warning').join();
+  expect(aviso).toContain('marta@example.com');
+  expect(aviso).toContain('sol@example.com');
+  expect(avisos('success')).toEqual([]);
+  expect(r.cerrado()).toBe(true);
 });

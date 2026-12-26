@@ -198,7 +198,9 @@ test('DATEVALUE', () => {
   expect(num('=DATEVALUE("12/31/2007")')).toBe(39447);
   expect(num('=DATEVALUE("2008-01-01 13:30")')).toBe(39448); // ignora la hora
   expect(disp('=DATEVALUE("2008-13-01")')).toBe('#VALUE!'); // mes inválido
-  expect(disp('=DATEVALUE("13:30")')).toBe('#VALUE!'); // solo hora
+  expect(num('=DATEVALUE("13:30")')).toBe(0); // solo hora: sin fecha
+  expect(num('=DATEVALUE("5 Jan 2008")')).toBe(39452);
+  expect(num('=DATEVALUE("January 5, 2008")')).toBe(39452);
   expect(disp('=DATEVALUE("basura")')).toBe('#VALUE!');
 });
 
@@ -209,7 +211,7 @@ test('TIMEVALUE', () => {
   expect(num('=TIMEVALUE("12:00 AM")')).toBe(0); // medianoche
   expect(num('=TIMEVALUE("12:00 PM")')).toBe(0.5); // mediodía
   expect(num('=TIMEVALUE("2008-01-01 06:00")')).toBe(0.25); // ignora la fecha
-  expect(disp('=TIMEVALUE("25:00")')).toBe('#VALUE!');
+  expect(num('=TIMEVALUE("25:00")')).toBeCloseTo(1 / 24, 12); // da la vuelta
   expect(disp('=TIMEVALUE("nope")')).toBe('#VALUE!');
 });
 

@@ -18,3 +18,13 @@ test('ninguna isla importa valores de lib/cloud.ts ni de lib/auth.ts', () => {
     .filter((f) => valorDeServidor.test(readFileSync(join(dir, f), 'utf8')));
   expect(malos).toEqual([]);
 });
+
+test('las islas con un «Copiar» llevan el idioma: el servidor lo pintaba en inglés', () => {
+  const malos = readdirSync(dir)
+    .filter((f) => f.endsWith('.tsx'))
+    .filter((f) => {
+      const s = readFileSync(join(dir, f), 'utf8');
+      return s.includes('<CopyField') && s.includes('<ToastProvider>');
+    });
+  expect(malos).toEqual([]);
+});

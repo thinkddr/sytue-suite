@@ -14,8 +14,9 @@ import type { JSX } from 'preact';
 import { MatrixRoomsGate } from './MatrixRoomsGate.js';
 import { sendMessage } from '../client/chatApi.js';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { SytueShell } from '@sytue/shell';
-import { Avatar, Button, EmptyState, Icon, Input, Spinner, Textarea, useToast } from '@sytue/ui';
+import { AvisoDeSesion, SytueShell } from '@sytue/shell';
+import { Avatar, Button, EmptyState, Icon, Input, Spinner, Textarea } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import { orgActual, rutaConOrg } from '@sytue/config';
@@ -48,7 +49,7 @@ const MAX_BODY = 8000;
 
 export function ShareLanding({ user, hubBaseUrl, locale }: Props): JSX.Element {
   const t = roomsT(locale);
-  const toast = useToast();
+  const toast = useToastConSesion();
   const [params] = useState(() => new URLSearchParams(window.location.search));
   const source = params.get('share_source') ?? '';
   const [message, setMessage] = useState(() => (params.get('text') ?? '').slice(0, MAX_BODY));
@@ -113,6 +114,8 @@ export function ShareLanding({ user, hubBaseUrl, locale }: Props): JSX.Element {
       locale={locale}
     >
       <div class="mx-auto flex h-[calc(100dvh-var(--spacing-topbar))] w-full max-w-xl flex-col gap-4 overflow-y-auto p-6">
+        {/* Con la sesión caída, compartir no es «No se pudo»: lo dice este aviso. */}
+        <AvisoDeSesion locale={locale} />
         <div>
           <h1 class="sytue-h3 text-text">{t('share.title')}</h1>
           <p class="text-text-muted mt-1 text-base">

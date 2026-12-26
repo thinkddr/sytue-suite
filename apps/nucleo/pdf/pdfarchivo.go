@@ -12,18 +12,19 @@
 // recorrerlo en el orden correcto y decir qué es cada cosa.
 //
 // LO QUE AQUÍ SE HACE Y LO QUE NO. Se COMPRUEBA (qué falta para cumplir) y se
-// DECLARA (marcar el fichero y añadir lo que se puede añadir sin inventar:
-// metadatos XMP, el identificador de conformidad, el idioma, el marcado). Lo que
-// NO se hace es incrustar fuentes que el documento no traía ni etiquetar una
-// estructura que nadie escribió: eso sería adivinar el orden de lectura de una
-// maquetación, y equivocarse ahí produce un documento que dice ser accesible y
-// se lee al revés — peor que uno que no lo promete.
+// DECLARA (marcar el fichero y añadir metadatos XMP, el identificador de
+// conformidad, el idioma, el marcado). Lo que en el documento no cumple lo arregla
+// la copia sin que cambie lo que se ve: las fuentes (pdfincrustar.go,
+// pdfrehacerfuente.go) y lo demás (pdfarchivar.go). Las etiquetas de uno
+// que no las tiene se ponen aparte (pdfetiquetar.go), cuando alguien lo pide y para
+// que las revise: un documento etiquetado solo no se declara nunca PDF/UA, porque
+// si el orden de lectura estuviera mal diría que es accesible sin serlo.
 package pdf
 
 import (
-	"bytes"
-	"compress/zlib"
+	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -38,12 +39,16 @@ type IncumplimientoArchivo struct {
 	Detalle string `json:"detalle,omitempty"`
 	// Bloqueante distingue lo que impide cumplir de lo que solo lo empeora.
 	Bloqueante bool `json:"bloqueante"`
+	// Arreglable es lo que la copia de archivo resuelve sola (PrepararArchivoPDF).
+	Arreglable bool `json:"arreglable,omitempty"`
 }
 
 // InformeArchivo es el resultado de comprobar un documento.
 type InformeArchivo struct {
 	CumplePDFA  bool `json:"cumple_pdfa"`
 	CumplePDFUA bool `json:"cumple_pdfua"`
+	// SePuede dice que se puede hacer una copia PDF/A, aunque el documento no lo sea.
+	SePuede bool `json:"se_puede"`
 	// DeclaraPDFUA dice que el fichero se identifica como PDF/UA-1 como pide la norma (XMP
 	// con pdfuaid:part=1, MarkInfo/Marked y DisplayDocTitle). Es lo que escribe el exportador
 	// accesible de Docus; CumplePDFUA, en cambio, solo mira que haya estructura e idioma.
@@ -72,39 +77,19 @@ func (d *PDFDoc) ComprobarArchivo() InformeArchivo {
 
 	// 2. Fuentes sin incrustar: es LA razón por la que un PDF se ve distinto en
 	// otra máquina, y por la que existe PDF/A.
-	if faltan := d.fuentesSinIncrustar(); len(faltan) > 0 {
+	faltan, sinRemedio := d.fuentesSinIncrustar()
+	if len(sinRemedio) > 0 {
+		faltan = sinRemedio
+	}
+	if len(faltan) > 0 {
 		out.Problemas = append(out.Problemas, IncumplimientoArchivo{
-			Codigo: "fuenteSinIncrustar", Detalle: strings.Join(faltan, ", "), Bloqueante: true,
+			Codigo: "fuenteSinIncrustar", Detalle: strings.Join(faltan, ", "), Bloqueante: true, Arreglable: len(sinRemedio) == 0,
 		})
 	}
 
-	// 3. Contenido que depende de fuera o se ejecuta.
+	// 3. Contenido que depende de fuera o se ejecuta, y 4. metadatos.
 	if raiz != nil {
-		if nombres, ok := d.resolver(raiz["Names"]).(pdfDict); ok {
-			if _, hay := nombres["JavaScript"]; hay {
-				out.Problemas = append(out.Problemas, IncumplimientoArchivo{
-					Codigo: "conJavaScript", Bloqueante: true,
-				})
-			}
-			if _, hay := nombres["EmbeddedFiles"]; hay {
-				// PDF/A-3 sí los permite; A-1 y A-2 no. Se marca sin bloquear.
-				out.Problemas = append(out.Problemas, IncumplimientoArchivo{
-					Codigo: "conAdjuntos", Bloqueante: false,
-				})
-			}
-		}
-		if _, hay := raiz["OpenAction"]; hay {
-			out.Problemas = append(out.Problemas, IncumplimientoArchivo{
-				Codigo: "conAccionDeApertura", Bloqueante: false,
-			})
-		}
-		// 4. Metadatos XMP: PDF/A los exige, y ahí va el identificador que declara
-		// la conformidad.
-		if _, hay := raiz["Metadata"]; !hay {
-			out.Problemas = append(out.Problemas, IncumplimientoArchivo{
-				Codigo: "sinMetadatosXMP", Bloqueante: true,
-			})
-		}
+		out.Problemas = append(out.Problemas, d.loQueLlevaElCatalogo(raiz)...)
 	}
 
 	// 5. Lo de PDF/UA: estructura etiquetada, idioma y títulos.
@@ -133,6 +118,7 @@ func (d *PDFDoc) ComprobarArchivo() InformeArchivo {
 	}
 
 	bloqueaA, bloqueaUA := false, false
+	out.SePuede = true
 	for _, p := range out.Problemas {
 		if !p.Bloqueante {
 			continue
@@ -142,11 +128,33 @@ func (d *PDFDoc) ComprobarArchivo() InformeArchivo {
 			bloqueaUA = true
 		default:
 			bloqueaA = true
+			out.SePuede = out.SePuede && p.Arreglable
 		}
 	}
 	out.CumplePDFA = !bloqueaA
 	out.CumplePDFUA = !bloqueaUA && !sinEtiquetas && !sinIdioma
 	out.DeclaraPDFUA = d.declaraPDFUA(raiz, out.CumplePDFUA)
+	return out
+}
+
+// loQueLlevaElCatalogo mira lo que un documento de archivo no puede llevar, y lo que tiene que
+// llevar, en el catálogo.
+func (d *PDFDoc) loQueLlevaElCatalogo(raiz pdfDict) (out []IncumplimientoArchivo) {
+	nombres, _ := d.resolver(raiz["Names"]).(pdfDict)
+	if _, hay := nombres["JavaScript"]; hay {
+		out = append(out, IncumplimientoArchivo{Codigo: "conJavaScript", Bloqueante: true, Arreglable: true})
+	}
+	if _, hay := nombres["EmbeddedFiles"]; hay {
+		// PDF/A-3 sí los permite; A-1 y A-2 no. Se marca sin bloquear.
+		out = append(out, IncumplimientoArchivo{Codigo: "conAdjuntos", Arreglable: true})
+	}
+	if _, hay := raiz["OpenAction"]; hay {
+		out = append(out, IncumplimientoArchivo{Codigo: "conAccionDeApertura", Arreglable: true})
+	}
+	// PDF/A exige metadatos XMP, y ahí va el identificador que declara la conformidad.
+	if _, hay := raiz["Metadata"]; !hay {
+		out = append(out, IncumplimientoArchivo{Codigo: "sinMetadatosXMP", Bloqueante: true, Arreglable: true})
+	}
 	return out
 }
 
@@ -174,37 +182,20 @@ func (d *PDFDoc) declaraPDFUA(raiz pdfDict, cumple bool) bool {
 	return err == nil && reDeclaraPDFUA.Match(xmp)
 }
 
-// fuentesSinIncrustar recorre las páginas buscando fuentes cuyo descriptor no
-// traiga el fichero de la tipografía. Devuelve sus nombres, sin repetir.
-func (d *PDFDoc) fuentesSinIncrustar() []string {
-	vistas := map[string]bool{}
-	var out []string
-	for i := 0; i < d.NumPaginas() && i < 200; i++ {
-		p, err := d.Pagina(i)
-		if err != nil {
-			continue
-		}
-		recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
-		cat, _ := d.resolver(recursos["Font"]).(pdfDict)
-		for _, k := range clavesOrdenadas(cat) {
-			fd, ok := d.resolver(cat[k]).(pdfDict)
-			if !ok {
-				continue
-			}
-			nombre := ""
-			if b, ok := d.resolver(fd["BaseFont"]).(pdfName); ok {
-				nombre = string(b)
-			}
-			if nombre == "" || vistas[nombre] {
-				continue
-			}
-			vistas[nombre] = true
-			if !d.fuenteTieneFichero(fd) {
-				out = append(out, nombre)
+// fuentesSinIncrustar da los nombres de las fuentes que no van en el fichero, y los de las que
+// la copia no puede completar (pdfincrustar.go).
+func (d *PDFDoc) fuentesSinIncrustar() (faltan, sinRemedio []string) {
+	letras := nuevasLetrasQueFaltan()
+	fuera := map[string]bool{}
+	d.cadaFuente(func(fd pdfDict) {
+		if nombre, falta := d.fuenteQueFalta(fd); falta {
+			fuera[nombre] = true
+			if !letras.faltan[nombre] {
+				letras.tieneRemedio(d, fd)
 			}
 		}
-	}
-	return out
+	})
+	return slices.Sorted(maps.Keys(fuera)), slices.Sorted(maps.Keys(letras.faltan))
 }
 
 func (d *PDFDoc) fuenteTieneFichero(fd pdfDict) bool {
@@ -228,9 +219,18 @@ func (d *PDFDoc) fuenteTieneFichero(fd pdfDict) bool {
 	return false
 }
 
-// imagenesSinAlternativo cuenta las imágenes que no llevan texto alternativo.
+// imagenesSinAlternativo cuenta las que no dicen qué enseñan. En uno sin etiquetas no lo dice
+// ninguna: son todas las que se dibujan.
 func (d *PDFDoc) imagenesSinAlternativo() int {
 	n := 0
+	if raiz := d.estructura(); raiz != nil {
+		raiz.recorrer(func(e *elementoLeido) {
+			if e.tipo == etFigura && len(e.hijos) > 0 && textoDeObjeto(d, e.dict["Alt"]) == "" && textoDeObjeto(d, e.dict["ActualText"]) == "" {
+				n++
+			}
+		})
+		return n
+	}
 	for i := 0; i < d.NumPaginas() && i < 200; i++ {
 		p, err := d.Pagina(i)
 		if err != nil {
@@ -239,18 +239,11 @@ func (d *PDFDoc) imagenesSinAlternativo() int {
 		recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 		cat, _ := d.resolver(recursos["XObject"]).(pdfDict)
 		for _, k := range clavesOrdenadas(cat) {
-			st, ok := d.resolver(cat[k]).(*pdfStream)
-			if !ok {
-				continue
+			if st, ok := d.resolver(cat[k]).(*pdfStream); ok {
+				if sub, _ := d.resolver(st.Dict["Subtype"]).(pdfName); sub == "Image" {
+					n++
+				}
 			}
-			if sub, _ := d.resolver(st.Dict["Subtype"]).(pdfName); sub != "Image" {
-				continue
-			}
-			// El alternativo de una imagen vive en su elemento de estructura, no en
-			// el XObject; sin árbol de estructura no hay ninguno, y eso ya lo dice
-			// el problema «sinEstructura». Aquí solo se cuentan para poder decir
-			// CUÁNTAS harían falta.
-			n++
 		}
 	}
 	return n
@@ -282,56 +275,67 @@ type OpcionesArchivo struct {
 	Fecha time.Time
 }
 
+// errFuentesDeArchivo dice cuáles impiden la copia: no van dentro, o les faltan letras que se usan.
+func errFuentesDeArchivo(nombres []string) error {
+	v := strings.Join(nombres, ", ")
+	return &OperationFailure{Status: 422, Code: "pdf_archive_fonts", Message: "These fonts lack letters that the document uses, so it cannot be saved as PDF/A: " + v + ".", Params: map[string]string{"fuentes": v}}
+}
+
 // PrepararArchivoPDF escribe una copia con la declaración de archivo y los
 // metadatos que exige.
 //
-// Se NIEGA a declarar lo que no puede cumplir: sin fuentes incrustadas no hay
-// PDF/A, y marcar el fichero igualmente produciría un documento que MIENTE — que
-// es peor que uno honesto que no lo promete, porque quien lo archive creerá que
+// Las fuentes que falten se completan (pdfincrustar.go) y lo que la norma no admite —guiones,
+// adjuntos, acciones al abrir— no viaja. Se NIEGA a declarar lo que no puede cumplir: sin
+// fuentes incrustadas no hay PDF/A, y marcar el fichero igualmente produciría un documento que
+// MIENTE — que es peor que uno honesto que no lo promete, porque quien lo archive creerá que
 // está a salvo.
 func PrepararArchivoPDF(doc *PDFDoc, opts OpcionesArchivo) ([]byte, error) {
-	informe := doc.ComprobarArchivo()
-	for _, p := range informe.Problemas {
-		if p.Codigo == "fuenteSinIncrustar" {
-			return nil, fmt.Errorf(
-				"pdf: no se puede declarar PDF/A porque estas fuentes no van dentro del fichero: %s",
-				p.Detalle,
-			)
-		}
-		if p.Codigo == "cifrado" {
-			return nil, fmt.Errorf("pdf: un documento cifrado no se puede archivar; quítale la protección antes")
-		}
-		if p.Codigo == "conJavaScript" {
-			return nil, fmt.Errorf("pdf: este documento ejecuta JavaScript al abrirse y eso no se puede archivar")
-		}
+	if doc.EstaCifrado() {
+		return nil, fmt.Errorf("pdf: un documento cifrado no se puede archivar; quítale la protección antes")
 	}
-	if opts.Nivel == PDFA2A && !informe.CumplePDFUA {
+	if opts.Nivel == PDFA2A && !doc.ComprobarArchivo().CumplePDFUA {
 		return nil, fmt.Errorf("pdf: el nivel 2A exige estructura etiquetada e idioma, y este documento no los tiene")
 	}
 	if opts.Nivel == "" {
 		opts.Nivel = PDFA2B
+	}
+	if opts.Titulo == "" {
+		info, _ := doc.resolver(doc.trailer["Info"]).(pdfDict)
+		opts.Titulo = textoDeObjeto(doc, info["Title"])
 	}
 	if opts.Fecha.IsZero() {
 		opts.Fecha = time.Now().UTC()
 	}
 
 	e := NuevoEnsambladorPDF()
+	e.enClaro = true // PDF/A prohíbe el cifrado (6.1.3 / 6.1.4)
 	// PDF/A prohíbe parte de lo que un catálogo puede llevar (JavaScript,
 	// adjuntos que no son PDF/A, capas en la parte 1): aquí se conserva solo la
 	// lista de abajo, no el catálogo entero.
 	e.sinCatalogo = true
 	e.filtrosDeArchivo = true
-	for i := 0; i < doc.NumPaginas(); i++ {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
+	e.letras = nuevasLetrasQueFaltan()
+	e.letras.queCasen = true
+	e.archivo = nuevoArchivador(e, doc)
+	err := e.archivo.paginas(doc)
+	if err != nil {
+		return nil, err
+	}
+	if faltan := slices.Sorted(maps.Keys(e.letras.faltan)); len(faltan) > 0 {
+		return nil, errFuentesDeArchivo(faltan)
+	}
+	e.conservarFormulario(doc, "XFA", "NeedAppearances", "SigFlags")
+
+	xmp := xmpDeArchivo(opts)
+	if q := doc.quedan(); q.Productor != "" {
+		// Lo corregido en Propiedades también se archiva; lo que se pide aquí, manda.
+		q.Titulo, q.Autor = opts.Titulo, cmp.Or(opts.Autor, q.Autor)
+		if xmp, err = q.enXMP(xmp); err != nil {
 			return nil, err
 		}
+		e.propiedades = q
 	}
-	e.ConservarFormulario(doc)
-
-	if e.extrasCatalogo == nil {
-		e.extrasCatalogo = pdfDict{}
-	}
-	e.extrasCatalogo["Metadata"] = e.flujoXMP(xmpDeArchivo(opts))
+	e.ponerEnCatalogo("Metadata", e.flujoXMP(xmp))
 
 	if opts.Idioma != "" {
 		e.extrasCatalogo["Lang"] = cadenaUTF16(opts.Idioma)
@@ -344,8 +348,97 @@ func PrepararArchivoPDF(doc *PDFDoc, opts OpcionesArchivo) ([]byte, error) {
 				e.extrasCatalogo[k] = e.copiarValor(doc, v)
 			}
 		}
+		if capas := e.capasDeArchivo(doc, raiz["OCProperties"]); capas != nil {
+			e.extrasCatalogo["OCProperties"] = capas
+		}
+		e.ponerArticulos(e.extrasCatalogo, doc)
 	}
+	intencion, err := e.archivo.rematar(doc)
+	if err != nil {
+		return nil, err
+	}
+	e.extrasCatalogo["OutputIntents"] = pdfArray{intencion}
 	return e.Bytes()
+}
+
+// capasDeArchivo copia las capas (/OCProperties) como las admite PDF/A-2 (ISO
+// 19005-2, §6.9): cada configuración con un /Name que no repite otra, sin /AS y,
+// si lleva /Order, con todas las capas en él. Sin ellas, lo que el documento
+// tiene apagado se veía en la copia de archivo, que es justo lo que no puede
+// cambiar al archivar. La parte 1 no admite capas, pero aquí se escribe la 2.
+func (e *PDFEnsamblador) capasDeArchivo(doc *PDFDoc, v pdfObj) pdfDict {
+	props, _ := doc.resolver(v).(pdfDict)
+	if props == nil {
+		return nil
+	}
+	ocgs, _ := doc.resolver(props["OCGs"]).(pdfArray)
+	out := pdfDict{}
+	for _, k := range clavesOrdenadas(props) {
+		if k != "D" && k != "Configs" {
+			out[k] = e.copiarValor(doc, props[k])
+		}
+	}
+	usados := map[string]bool{}
+	config := func(c pdfObj, nombre string) pdfDict {
+		d, _ := doc.resolver(c).(pdfDict)
+		copia := pdfDict{}
+		for _, k := range clavesOrdenadas(d) {
+			if k != "AS" && k != "Name" && k != "Order" {
+				copia[k] = e.copiarValor(doc, d[k])
+			}
+		}
+		if s, ok := doc.resolver(d["Name"]).(pdfString); ok && decodificarTextoPDF(s) != "" {
+			nombre = decodificarTextoPDF(s)
+		}
+		unico := nombre
+		for i := 2; usados[unico]; i++ {
+			unico = fmt.Sprintf("%s (%d)", nombre, i)
+		}
+		usados[unico] = true
+		copia["Name"] = cadenaUTF16(unico)
+		if orden, ok := doc.resolver(d["Order"]).(pdfArray); ok {
+			vistas := map[int]bool{}
+			doc.capasDelOrden(orden, vistas, 0)
+			completo, _ := e.copiarValor(doc, orden).(pdfArray)
+			for _, g := range ocgs {
+				if r, ok := g.(pdfRef); ok && !vistas[r.Num] {
+					completo = append(completo, e.copiarValor(doc, r))
+					vistas[r.Num] = true
+				}
+			}
+			copia["Order"] = completo
+		}
+		return copia
+	}
+	out["D"] = config(props["D"], "Predeterminada")
+	if lista, ok := doc.resolver(props["Configs"]).(pdfArray); ok {
+		configs := make(pdfArray, 0, len(lista))
+		for i, c := range lista {
+			configs = append(configs, config(c, fmt.Sprintf("Configuración %d", i+1)))
+		}
+		out["Configs"] = configs
+	}
+	return out
+}
+
+// capasDelOrden marca las capas que nombra un /Order, que anida listas (los
+// grupos del panel de capas) y lleva cadenas como rótulos.
+func (d *PDFDoc) capasDelOrden(orden pdfArray, vistas map[int]bool, nivel int) {
+	if nivel > 32 {
+		return
+	}
+	for _, x := range orden {
+		switch v := x.(type) {
+		case pdfRef:
+			if sub, ok := d.resolver(v).(pdfArray); ok {
+				d.capasDelOrden(sub, vistas, nivel+1)
+			} else {
+				vistas[v.Num] = true
+			}
+		case pdfArray:
+			d.capasDelOrden(v, vistas, nivel+1)
+		}
+	}
 }
 
 // flujoXMP escribe el XMP como flujo /Metadata y devuelve su referencia.
@@ -425,34 +518,38 @@ func xmpPDFA(dec declaracionPDFA, opts OpcionesArchivo) string {
 		b.WriteString(`<pdfaid:rev>` + dec.revision + `</pdfaid:rev>` + "\n")
 	}
 	b.WriteString(`</rdf:Description>` + "\n")
-	if opts.Fecha.IsZero() {
-		b.WriteString(`</rdf:RDF>` + "\n</x:xmpmeta>\n")
-		b.WriteString(strings.Repeat(strings.Repeat(" ", 99)+"\n", 4))
-		b.WriteString(`<?xpacket end="w"?>`)
-		return b.String()
+	if !opts.Fecha.IsZero() {
+		fecha := opts.Fecha.UTC().Format(time.RFC3339)
+		b.WriteString(`<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">` + "\n")
+		b.WriteString(`<xmp:CreateDate>` + fecha + `</xmp:CreateDate>` + "\n")
+		b.WriteString(`<xmp:ModifyDate>` + fecha + `</xmp:ModifyDate>` + "\n")
+		b.WriteString(`<xmp:CreatorTool>Sytue PDF</xmp:CreatorTool>` + "\n")
+		b.WriteString(`</rdf:Description>` + "\n")
 	}
-	fecha := opts.Fecha.UTC().Format(time.RFC3339)
-	b.WriteString(`<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">` + "\n")
-	b.WriteString(`<xmp:CreateDate>` + fecha + `</xmp:CreateDate>` + "\n")
-	b.WriteString(`<xmp:ModifyDate>` + fecha + `</xmp:ModifyDate>` + "\n")
-	b.WriteString(`<xmp:CreatorTool>Sytue PDF</xmp:CreatorTool>` + "\n")
-	b.WriteString(`</rdf:Description>` + "\n")
-	b.WriteString(`<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">` + "\n")
-	if opts.Titulo != "" {
-		b.WriteString(`<dc:title><rdf:Alt><rdf:li xml:lang="x-default">` +
-			escaparXML(opts.Titulo) + `</rdf:li></rdf:Alt></dc:title>` + "\n")
+	if opts.Titulo != "" || opts.Autor != "" {
+		b.WriteString(`<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">` + "\n")
+		if opts.Titulo != "" {
+			b.WriteString(`<dc:title><rdf:Alt><rdf:li xml:lang="x-default">` +
+				escaparXML(recortarMetadato(opts.Titulo)) + `</rdf:li></rdf:Alt></dc:title>` + "\n")
+		}
+		if opts.Autor != "" {
+			b.WriteString(`<dc:creator><rdf:Seq><rdf:li>` +
+				escaparXML(recortarMetadato(opts.Autor)) + `</rdf:li></rdf:Seq></dc:creator>` + "\n")
+		}
+		b.WriteString(`</rdf:Description>` + "\n")
 	}
-	if opts.Autor != "" {
-		b.WriteString(`<dc:creator><rdf:Seq><rdf:li>` +
-			escaparXML(opts.Autor) + `</rdf:li></rdf:Seq></dc:creator>` + "\n")
-	}
-	b.WriteString(`</rdf:Description>` + "\n")
 	b.WriteString(`</rdf:RDF>` + "\n</x:xmpmeta>\n")
 	// El relleno final lo pide la especificación de XMP: deja sitio para que una
 	// herramienta reescriba los metadatos sin mover el resto del fichero.
 	b.WriteString(strings.Repeat(strings.Repeat(" ", 99)+"\n", 4))
 	b.WriteString(`<?xpacket end="w"?>`)
 	return b.String()
+}
+
+// filtrosEnteros son los nombres de los que en una imagen en línea se pueden acortar.
+var filtrosEnteros = map[pdfName]pdfName{
+	"AHx": "ASCIIHexDecode", "A85": "ASCII85Decode", "Fl": "FlateDecode", "RL": "RunLengthDecode",
+	"CCF": "CCITTFaxDecode", "DCT": "DCTDecode",
 }
 
 // filtroSinArchivo dice si PDF/A prohíbe el filtro: LZWDecode expresamente, y todo lo
@@ -474,6 +571,17 @@ func filtroSinArchivo(f pdfName) bool {
 func (e *PDFEnsamblador) filtrosParaArchivo(doc *PDFDoc, st *pdfStream, dict pdfDict, datos []byte) []byte {
 	filtros := doc.listaDeNombres(st.Dict["Filter"])
 	if !slices.ContainsFunc(filtros, filtroSinArchivo) {
+		if d := doc.resolver(st.Dict["Filter"]); d != nil && len(filtros) > 0 {
+			// Con su nombre entero: los cortos son de las imágenes en línea.
+			enteros := make(pdfArray, len(filtros))
+			for i, f := range filtros {
+				enteros[i] = cmp.Or(filtrosEnteros[filtroCanonico(f)], filtroCanonico(f))
+			}
+			dict["Filter"] = enteros
+			if len(enteros) == 1 {
+				dict["Filter"] = enteros[0]
+			}
+		}
 		return datos
 	}
 	claro, terminal, err := doc.datosDeFlujoHasta(st)
@@ -483,23 +591,20 @@ func (e *PDFEnsamblador) filtrosParaArchivo(doc *PDFDoc, st *pdfStream, dict pdf
 		}
 		return datos
 	}
-	var z bytes.Buffer
-	zw, _ := zlib.NewWriterLevel(&z, zlib.BestCompression)
-	_, _ = zw.Write(claro)
-	_ = zw.Close()
+	z := comprimirFlateAlMaximo(claro)
 
 	delete(dict, "DP")
 	delete(dict, "DecodeParms")
 	dict["Filter"] = pdfName("FlateDecode")
 	if terminal == "" {
-		return z.Bytes()
+		return z
 	}
 	i := slices.IndexFunc(filtros, func(f pdfName) bool { return filtroCanonico(f) == terminal })
 	nombres := pdfArray{pdfName("FlateDecode")}
 	parms := pdfArray{pdfNull{}}
 	conParms := false
 	for j := i; j < len(filtros); j++ {
-		nombres = append(nombres, filtroCanonico(filtros[j]))
+		nombres = append(nombres, cmp.Or(filtrosEnteros[filtroCanonico(filtros[j])], filtroCanonico(filtros[j])))
 		if p := doc.parmsDeFiltro(st, j); p != nil {
 			parms = append(parms, e.copiarValor(doc, p))
 			conParms = true
@@ -511,5 +616,5 @@ func (e *PDFEnsamblador) filtrosParaArchivo(doc *PDFDoc, st *pdfStream, dict pdf
 	if conParms {
 		dict["DecodeParms"] = parms
 	}
-	return z.Bytes()
+	return z
 }

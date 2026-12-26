@@ -20,6 +20,10 @@ import (
 // hace, no el del producto, que ya lo lee la marca.
 type botonMarca struct {
 	pulsable
+	circular bool
+	// disco es el aro de 40 sobre el que va en la cabecera móvil limpia: en `circular`
+	// el estado se pinta en él (ver pintarDiscoCircular). Lo pone la barra.
+	disco *canvas.Rectangle
 }
 
 var (
@@ -108,18 +112,32 @@ func (r *botonMarcaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	radio := tema.Forma("radius-control")
 	velo := color.NRGBA{}
-	switch {
-	case r.b.pulsado:
-		if tema.EsPapel() {
-			velo = tema.Color("sidebar-hover-bg", v)
-		} else {
-			velo = tema.Color("sidebar-active-bg", v)
+	aroToken := "sidebar-focus"
+	if r.b.circular {
+		lado := r.b.Size().Width
+		if lado <= 0 {
+			lado = max(LadoControlBarra(), discoCuentaMovil)
 		}
-	case r.b.encima:
-		velo = tema.Color("sidebar-hover-bg", v)
+		radio = lado / 2
+		aroToken = "focus-ring"
+		// Sin velo propio: este botón va ENCIMA del icono de la app, y un velo opaco
+		// (`chrome-hover` es #eceeef en claro) lo tapaba al pasar el puntero.
+		pintarDiscoCircular(r.b.disco, v, r.b.encima, r.b.pulsado)
+	} else {
+		switch {
+		case r.b.pulsado:
+			if tema.EsPapel() {
+				velo = tema.Color("sidebar-hover-bg", v)
+			} else {
+				velo = tema.Color("sidebar-active-bg", v)
+			}
+		case r.b.encima:
+			velo = tema.Color("sidebar-hover-bg", v)
+		}
 	}
 	r.velo.CambiarRadio(radio)
 	r.velo.Pintar(velo, color.NRGBA{})
+	r.aro.CambiarToken(aroToken)
 	r.aro.CambiarRadio(radio)
 	r.aro.Ver(r.b.enfocado)
 	r.aro.Pintar(v)

@@ -1088,6 +1088,37 @@ describe('«no leído» y «marcar todas» de un producto (la bandeja del portal
     avisos.cerrar();
   });
 
+  it('marcarVarios: lo que falla vuelve a como estaba y se devuelve; repetir no hace daño', async () => {
+    const muchos = Array.from({ length: 14 }, (_, i) => aviso(`v${i}`));
+    const d = hubDoble([...muchos, aviso('leido', { read: true })], 14);
+    const pedidos: string[] = [];
+    let aLaVez = 0;
+    let pico = 0;
+    const hub: FuenteAvisos = {
+      ...d.hub,
+      markRead: async (id) => {
+        pedidos.push(id);
+        pico = Math.max(pico, ++aLaVez);
+        await Promise.resolve();
+        aLaVez--;
+        if (id === 'v3' || id === 'v9') throw new Error('no guardado');
+        await d.hub.markRead(id);
+      },
+    };
+    let e: EstadoAvisos | undefined;
+    const avisos = conectarAvisos(hub, (x) => (e = x), { limite: 30 });
+    await tick();
+    const ids = [...muchos.map((n) => n.id), 'leido', 'no-esta'];
+    expect(await avisos.marcarVarios(ids, true)).toEqual(['v3', 'v9']);
+    await tick();
+    // Los dos que fallaron siguen sin leer; el que ya estaba leído no se pide.
+    expect(e?.items.filter((n) => !n.read).map((n) => n.id)).toEqual(['v3', 'v9']);
+    expect(e?.sinLeer).toBe(2);
+    expect(pedidos).toHaveLength(14);
+    expect(pico).toBeLessThanOrEqual(6);
+    avisos.cerrar();
+  });
+
   it('con un producto, «marcar todas» solo apaga los suyos y se lo dice al Hub', async () => {
     const d = hubDoble([aviso('a', { source: 'drive' }), aviso('m', { source: 'mail' })], 2);
     let e: EstadoAvisos | undefined;

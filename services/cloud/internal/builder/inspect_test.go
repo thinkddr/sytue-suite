@@ -54,7 +54,7 @@ func TestQueSeDeduceDeUnRepositorio(t *testing.T) {
 			},
 			quiero: Detected{
 				Framework: domain.FrameworkAstro, BuildStrategy: domain.BuildStrategyDockerfile,
-				InstallCmd: "bun install --frozen-lockfile", BuildCmd: "npm run build",
+				InstallCmd: "bun install --frozen-lockfile", BuildCmd: "bun run build",
 				OutputDir: "dist", Confident: true, Evidence: "astro.config.mjs",
 			},
 		},
@@ -78,7 +78,7 @@ func TestQueSeDeduceDeUnRepositorio(t *testing.T) {
 			},
 			quiero: Detected{
 				Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyDockerfile,
-				InstallCmd: "pnpm install --frozen-lockfile", BuildCmd: "npm run build",
+				InstallCmd: "pnpm install --frozen-lockfile", BuildCmd: "pnpm run build",
 				OutputDir: "dist", Confident: true, Evidence: "package.json → vite",
 			},
 		},
@@ -112,7 +112,7 @@ func TestQueSeDeduceDeUnRepositorio(t *testing.T) {
 			},
 			quiero: Detected{
 				Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyBuildpacks,
-				InstallCmd: "yarn install --frozen-lockfile", BuildCmd: "npm run build",
+				InstallCmd: "yarn install --frozen-lockfile", BuildCmd: "yarn run build",
 				Evidence: "package.json → next",
 			},
 		},
@@ -125,10 +125,57 @@ func TestQueSeDeduceDeUnRepositorio(t *testing.T) {
 			},
 		},
 		{
-			// Python: aquí no se mira, pero buildpacks sí sabe. No se marca seguro
-			// porque no se ha visto nada que lo respalde.
-			nombre: "lo que no se reconoce cae en buildpacks y NO se da por seguro",
+			// Python lo construyen los buildpacks, pero sin Procfile no se sabe cómo
+			// arranca: hay que mirarlo.
+			nombre: "Python sin Procfile NO se da por seguro",
 			layout: RepoLayout{Files: []string{"requirements.txt", "app.py"}},
+			quiero: Detected{
+				Framework: domain.FrameworkDetect, BuildStrategy: domain.BuildStrategyBuildpacks,
+				Evidence: "requirements.txt → Python",
+			},
+		},
+		{
+			nombre: "PHP con Procfile",
+			layout: RepoLayout{Files: []string{"composer.json", "Procfile", "index.php"}},
+			quiero: Detected{
+				Framework: domain.FrameworkDetect, BuildStrategy: domain.BuildStrategyBuildpacks,
+				Confident: true, Evidence: "composer.json → PHP",
+			},
+		},
+		{
+			// Una API en Express no tiene carpeta de salida: servida como estática
+			// daba una web vacía.
+			nombre: "Express es un servidor",
+			layout: RepoLayout{
+				Files: []string{"package.json", "package-lock.json", "server.js"},
+				PackageJSON: pkgJSON(t, map[string]any{
+					"scripts":      map[string]string{"start": "node server.js"},
+					"dependencies": map[string]string{"express": "5.0.0"},
+				}),
+			},
+			quiero: Detected{
+				Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyBuildpacks,
+				InstallCmd: "npm ci", Evidence: "package.json → scripts.start",
+			},
+		},
+		{
+			nombre: "Astro con adaptador de Node es un servidor",
+			layout: RepoLayout{
+				Files: []string{"astro.config.mjs", "package.json"},
+				PackageJSON: pkgJSON(t, map[string]any{
+					"packageManager": "pnpm@10.0.0",
+					"scripts":        map[string]string{"build": "astro build"},
+					"dependencies":   map[string]string{"astro": "6.0.0", "@astrojs/node": "10.0.0"},
+				}),
+			},
+			quiero: Detected{
+				Framework: domain.FrameworkNode, BuildStrategy: domain.BuildStrategyBuildpacks,
+				InstallCmd: "pnpm install", BuildCmd: "pnpm run build", Evidence: "package.json → @astrojs/node",
+			},
+		},
+		{
+			nombre: "lo que no se reconoce cae en buildpacks y NO se da por seguro",
+			layout: RepoLayout{Files: []string{"LEEME.txt"}},
 			quiero: Detected{
 				Framework: domain.FrameworkDetect, BuildStrategy: domain.BuildStrategyBuildpacks,
 			},

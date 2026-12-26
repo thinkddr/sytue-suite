@@ -2,9 +2,12 @@
  * Table — tabla densa con cabeceras, orden y seleccion de filas (sin paginacion:
  * el consumidor pagina/virtualiza; ver VirtualList para listas grandes).
  * Semantica `table`, scope en cabeceras, orden anunciado (aria-sort).
+ * Si no cabe a lo ancho se desplaza dentro de su marco, y entonces el marco entra en el
+ * recorrido del tabulador: con el teclado no había forma de ver las últimas columnas.
  * docs/design.md §9.
  */
 import type { ComponentChildren, JSX } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';
 import { Icon } from './Icon.js';
@@ -66,13 +69,31 @@ export function Table<Row>({
   const t = useT();
   const selectable = Boolean(onToggleRow);
   const colCount = columns.length + (selectable ? 1 : 0);
+  const marcoRef = useRef<HTMLDivElement>(null);
+  const [desborda, setDesborda] = useState(false);
+  useLayoutEffect(() => {
+    const marco = marcoRef.current;
+    if (!marco) return;
+    // Un píxel de holgura: con zoom, los anchos en reposo no siempre cuadran.
+    const medir = () => setDesborda(marco.scrollWidth > marco.clientWidth + 1);
+    medir();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(marco);
+    if (marco.firstElementChild) ro.observe(marco.firstElementChild);
+    return () => ro.disconnect();
+  }, []);
 
   return (
     <div
+      ref={marcoRef}
+      tabIndex={desborda ? 0 : undefined}
+      role={desborda && caption ? 'region' : undefined}
+      aria-label={desborda ? caption : undefined}
       class={cx(
         // Plana: un filete fino y la esquina de tarjeta, sin sombra. La tabla es un
         // listado dentro de la hoja, no una tarjeta flotando sobre ella (ADR 0092).
-        'border-border-subtle bg-surface overflow-x-auto rounded-lg border',
+        'border-border-subtle bg-surface sytue-focus-ring overflow-x-auto rounded-lg border',
         cls,
       )}
     >

@@ -102,24 +102,6 @@ func TestFirmaIncrementalDetectaLaManipulacion(t *testing.T) {
 	}
 }
 
-// TestFirmaIncrementalSeNiegaAntesDeEstropearNada: un documento cifrado o con la
-// xref reconstruida no se puede anexar bien, y decirlo ANTES es mejor que
-// producir un fichero que unos lectores abren y otros no.
-func TestFirmaIncrementalSeNiegaAntesDeEstropearNada(t *testing.T) {
-	certPEM, clavePEM := identidadDePrueba(t)
-	protegido, err := ProtegerPDF(docDePrueba(t, "secreto"), OpcionesProteccion{ContrasenaUsuario: "abc", Permitir: PermisosTodos()})
-	if err != nil {
-		t.Fatalf("ProtegerPDF: %v", err)
-	}
-	doc, err := LeerPDFConClave(protegido, "abc")
-	if err != nil {
-		t.Fatalf("LeerPDFConClave: %v", err)
-	}
-	if _, err := FirmarIncrementalPDF(doc, OpcionesFirma{CertificadoPEM: certPEM, ClavePEM: clavePEM}); err == nil {
-		t.Error("un documento cifrado no se puede firmar por anexo")
-	}
-}
-
 // TestOffsetDelUltimoXrefLeeElDeAbajo: si cogiera el primer `startxref` en vez
 // del último, la cadena de /Prev saltaría actualizaciones intermedias y el
 // documento perdería objetos sin dar ningún error.

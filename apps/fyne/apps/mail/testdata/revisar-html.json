@@ -1,0 +1,68 @@
+[
+  {
+    "nombre": "el texto dice un banco y lleva a otro sitio",
+    "html": "<p>Entra en <a href=\"https://banco-es.malo.example/entrar\">www.banco.es</a></p>",
+    "enganosos": [{ "dice": "banco.es", "lleva": "banco-es.malo.example" }],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "subdominio de la misma casa",
+    "html": "<a href=\"https://click.acme.eu/x?u=1\">https://acme.eu/ofertas</a>",
+    "enganosos": [],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "la misma dirección",
+    "html": "<a href=\"https://www.sytue.eu/precios\">sytue.eu/precios</a>",
+    "enganosos": [],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "sufijo de dos niveles: dos empresas distintas",
+    "html": "<a href=\"https://otra.co.uk\">tienda.co.uk</a>",
+    "enganosos": [{ "dice": "tienda.co.uk", "lleva": "otra.co.uk" }],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "el dominio delante de la arroba no es la máquina",
+    "html": "<a href=\"https://banco.es@malo.example/\"><b>banco</b>.es</a>",
+    "enganosos": [{ "dice": "banco.es", "lleva": "malo.example" }],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "lleva a una IP",
+    "html": "<a href=\"http://203.0.113.7/entrar\">https://correos.es/envio</a>",
+    "enganosos": [{ "dice": "correos.es", "lleva": "203.0.113.7" }],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "un texto cualquiera no dice ninguna dirección",
+    "html": "<a href=\"https://malo.example\">Restablece tu contraseña en banco.es</a>",
+    "enganosos": [],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "un nombre de fichero no es un dominio",
+    "html": "<a href=\"https://drive.example/f/1\">Informe.pdf</a> <a href=\"https://drive.example/f/2\">notas.md</a>",
+    "enganosos": [],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "ni un correo ni un mailto cuentan",
+    "html": "<a href=\"https://malo.example\">ana@banco.es</a> <a href=\"mailto:ana@malo.example\">banco.es</a>",
+    "enganosos": [],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "el mismo engaño repetido se dice una vez",
+    "html": "<a href=\"https://malo.example/1\">banco.es</a><a href=\"https://malo.example/2\">BANCO.ES</a>",
+    "enganosos": [{ "dice": "banco.es", "lleva": "malo.example" }],
+    "rastreadores": 0
+  },
+  {
+    "nombre": "píxeles de seguimiento: por atributo, por estilo y escondidos",
+    "html": "<img src=\"https://t.example/a.gif\" width=\"1\" height=\"1\"><img src=\"http://t.example/b.gif\" style=\"width:0px; height: 1px !important\"><img src=\"https://t.example/c.gif\" style=\"display:none\"><img src=\"https://t.example/foto.jpg\" width=\"600\" height=\"1\"><img src=\"cid:logo\" width=\"1\" height=\"1\">",
+    "enganosos": [],
+    "rastreadores": 3
+  }
+]

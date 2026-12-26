@@ -4,6 +4,7 @@
 package bases
 
 import (
+	"image/color"
 	"strings"
 	"unicode/utf8"
 
@@ -232,12 +233,28 @@ func (c *panelComentarios) comentario(x api.BasesComment, esRaiz bool, v tema.Va
 	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, hijos...)
 }
 
-// recuadro es `border-border rounded-md border p-3`.
+// recuadro es `border-border rounded-md border p-3`, sin fondo: dentro del Modal lateral
+// se ve su `panel-surface`, con el borde compuesto encima. Era un `canvas.Rectangle` de
+// `surface` con trazo, que en oscuro pintaba #1d2224 dentro de un panel #24292b, y el
+// trazo de Fyne va centrado en el contorno y sale a media fuerza (ver `ui.Caja`).
 func recuadro(v tema.Variante, dentro fyne.CanvasObject) fyne.CanvasObject {
-	caja := canvas.NewRectangle(tema.Color("surface", v))
-	caja.StrokeColor, caja.StrokeWidth, caja.CornerRadius = tema.Color("border", v), tema.Borde, tema.RadioMD
-	m := tema.Espacio(3)
-	return container.NewStack(caja, container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m}, dentro))
+	caja := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
+	return ui.DentroDeCaja(caja, ui.MargenXY(margenRecuadro(), margenRecuadro()), dentro)
+}
+
+// fondoComentarios es lo que hay detrás de los hilos: el panel del diálogo lateral.
+const fondoComentarios = "panel-surface"
+
+// margenRecuadro es el borde y el `p-3`: donde empieza lo de dentro.
+func margenRecuadro() float32 { return tema.Borde + tema.Espacio(3) }
+
+// respuesta es una respuesta del hilo: `border-border border-l-2 pl-3`, sangrada tras una
+// raya del color del borde compuesto sobre el panel (la del borde aplanado sobre `surface`
+// salía, en oscuro, seis niveles más oscura que la web).
+func respuesta(v tema.Variante, dentro fyne.CanvasObject) fyne.CanvasObject {
+	raya := canvas.NewRectangle(ui.BordeSobre("border", fondoComentarios, v))
+	raya.SetMinSize(fyne.NewSize(2, 1))
+	return container.NewBorder(nil, nil, container.New(ui.Margen{Der: tema.Espacio(3)}, raya), nil, dentro)
 }
 
 // rehacer vuelve a armar el cuerpo y el pie con el estado de ahora.
@@ -252,17 +269,11 @@ func (c *panelComentarios) rehacer() {
 	case len(c.lista) == 0:
 		hijos = append(hijos, ui.NuevoRotulo(p.t("comments.empty"), tema.TextoSM, ui.Normal, "text-muted"))
 	default:
-		dentro := ancho - 2*tema.Espacio(3)
+		dentro := ancho - 2*margenRecuadro()
 		for _, h := range hilosDe(c.lista) {
 			partes := []fyne.CanvasObject{c.comentario(h.raiz, true, v, dentro)}
 			for _, r := range h.respuestas {
-				// `border-l-2 pl-3`: las respuestas, sangradas tras una raya.
-				raya := canvas.NewRectangle(tema.Color("border", v))
-				raya.SetMinSize(fyne.NewSize(2, 1))
-				fila := container.NewBorder(nil, nil,
-					container.New(ui.Margen{Der: tema.Espacio(3)}, raya),
-					nil, c.comentario(r, false, v, dentro-tema.Espacio(3)-2))
-				partes = append(partes, fila)
+				partes = append(partes, respuesta(v, c.comentario(r, false, v, dentro-tema.Espacio(3)-2)))
 			}
 			hijos = append(hijos, recuadro(v, container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)))
 		}

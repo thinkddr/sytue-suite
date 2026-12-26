@@ -35,6 +35,9 @@ var (
 	mdBloque = []*regexp.Regexp{mdTitulo, mdTarea, mdVineta, mdNumero, mdCita, mdRegla, mdValla}
 )
 
+// mdEscapable son los signos que una barra delante deja en letras.
+const mdEscapable = "\\`*_[]<>#+-.)~"
+
 // marcasMinimas son las marcas de bloque que hacen falta para tratar un pegado como
 // Markdown: una frase con un asterisco o un «#etiqueta» suelto no lo es.
 const marcasMinimas = 2
@@ -90,7 +93,7 @@ func cierreMd(s string, i int, d string) int {
 		j := desde + k
 		desde = j + 1
 		previo, _ := utf8.DecodeLastRuneInString(s[:j])
-		if unicode.IsSpace(previo) {
+		if unicode.IsSpace(previo) || previo == '\\' {
 			continue
 		}
 		if len(d) == 1 && (s[j-1] == d[0] || (j+1 < len(s) && s[j+1] == d[0])) {
@@ -115,6 +118,12 @@ func enLineaMd(s string) string {
 sigue:
 	for i < len(s) {
 		c := s[i]
+		// Una marca con la barra delante es esa letra («\*»): así la escribe htmlAMarkdown.
+		if c == '\\' && i+1 < len(s) && strings.IndexByte(mdEscapable, s[i+1]) >= 0 {
+			out.WriteString(escaparMd(s[i+1 : i+2]))
+			i += 2
+			continue
+		}
 		if c == '`' {
 			if j := strings.IndexByte(s[i+1:], '`'); j > 0 {
 				out.WriteString("<code>" + escaparMd(s[i+1:i+1+j]) + "</code>")

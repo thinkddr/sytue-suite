@@ -32,8 +32,16 @@ function mount(children: VNode): HTMLElement {
   return host;
 }
 
-/** Preact re-renderiza en el siguiente tick, no dentro del propio evento. */
-const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
+/**
+ * Preact re-renderiza en el siguiente tick, no dentro del propio evento, y sus efectos esperan
+ * además al siguiente cuadro. Se espera a que pase, no un rato fijo: 20 ms no bastaban en el CI.
+ */
+const hasta = async (listo: () => boolean): Promise<void> => {
+  for (let i = 0; i < 200 && !listo(); i++) await new Promise((r) => setTimeout(r, 10));
+};
+
+/** Un booleano, y no el nodo: al fallar, `expect(nodo)` vuelca el DOM entero (300 MB de registro). */
+const hayFoto = (host: HTMLElement): boolean => host.querySelector('img') !== null;
 
 /** Las iniciales que se ven: van en `data-iniciales` y las pinta el `::before`. */
 const iniciales = (host: HTMLElement): string | null =>
@@ -56,12 +64,12 @@ test('las iniciales no son texto del DOM y la persona se anuncia por su nombre',
 
 test('una foto que no carga cae a las iniciales, no deja un cuadro vacío', async () => {
   const host = mount(<Avatar name="Daniel Delgado" src="https://x.invalido/f.jpg" size="sm" />);
-  expect(host.querySelector('img')).not.toBeNull();
+  expect(hayFoto(host)).toBe(true);
 
   host.querySelector('img')!.dispatchEvent(new Event('error'));
-  await tick();
+  await hasta(() => !hayFoto(host));
 
-  expect(host.querySelector('img')).toBeNull();
+  expect(hayFoto(host)).toBe(false);
   expect(iniciales(host)).toBe('DD');
 });
 
@@ -73,8 +81,8 @@ test('una foto que ya falló antes de montar también cae a las iniciales', asyn
   yaFallo = true;
   try {
     const host = mount(<Avatar name="Daniel Delgado" src="https://x.invalido/g.jpg" size="sm" />);
-    await tick();
-    expect(host.querySelector('img')).toBeNull();
+    await hasta(() => !hayFoto(host));
+    expect(hayFoto(host)).toBe(false);
     expect(iniciales(host)).toBe('DD');
   } finally {
     yaFallo = false;
@@ -84,11 +92,11 @@ test('una foto que ya falló antes de montar también cae a las iniciales', asyn
 test('cambiar de foto vuelve a intentarlo: el fallo es de UNA url, no del avatar', async () => {
   const host = mount(<Avatar name="Ana Soto" src="https://x.invalido/1.jpg" size="sm" />);
   host.querySelector('img')!.dispatchEvent(new Event('error'));
-  await tick();
+  await hasta(() => iniciales(host) !== null);
   expect(iniciales(host)).toBe('AS');
 
   render(<Avatar name="Ana Soto" src="https://x.valido/2.jpg" size="sm" />, host);
-  await tick();
+  await hasta(() => hayFoto(host));
   expect(host.querySelector('img')?.getAttribute('src')).toBe('https://x.valido/2.jpg');
 });
 
@@ -132,5 +140,27 @@ test('fija medidas en px explícitos (Preact 11 no añade sufijo automático)', 
   const punto = host.querySelector('[data-presencia]') as HTMLElement;
   expect(punto.style.width).toBe('11px');
   expect(punto.style.height).toBe('11px');
+  render(null, host);
+});
+
+// Paridad con Fyne (`ui/avatar.go`): en squircle, una sola inicial al 0,44 del lado;
+// en círculo, dos al 0,4. Con `squircle="mobile"` la forma la decide el CSS (el teléfono
+// y Marco), así que las iniciales y su tamaño también: las dos van en atributos y en
+// variables, y las variantes eligen. VISTO EN ROJO (2026-12-20): con la forma por CSS, el
+// squircle del teléfono seguía con dos iniciales al 0,4.
+test('con squircle="mobile" la inicial sola y su tamaño van con la forma', () => {
+  const host = mount(<Avatar name="Daniel Delgado" size="sm" squircle="mobile" />);
+  const ini = host.querySelector('[data-iniciales]') as HTMLElement;
+  expect(ini.getAttribute('data-iniciales')).toBe('DD');
+  expect(ini.getAttribute('data-inicial')).toBe('D');
+  const clases = ini.className.split(/\s+/);
+  expect(clases).toContain('before:content-[attr(data-iniciales)]');
+  expect(clases).toContain('marco:before:content-[attr(data-inicial)]');
+  expect(clases).toContain('max-md:before:content-[attr(data-inicial)]');
+  expect(ini.style.fontSize).toBe('');
+  expect(ini.style.getPropertyValue('--avatar-iniciales')).toBe('13px');
+  expect(ini.style.getPropertyValue('--avatar-inicial')).toBe('14px');
+  expect(clases).toContain('marco:text-[length:var(--avatar-inicial)]');
+  expect(clases).toContain('max-md:text-[length:var(--avatar-inicial)]');
   render(null, host);
 });

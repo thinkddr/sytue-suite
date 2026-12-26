@@ -140,11 +140,11 @@ func TestLaMarcaDelConjuntoSePulsaEnElTelefono(t *testing.T) {
 	if pulsada != 1 {
 		t.Fatal("pulsar la marca no hace nada")
 	}
-	if !b.marca.Visible() || !bm.Visible() || b.cerrarSuite.Visible() || !b.buscador.campo.Visible() {
-		t.Fatal("en el teléfono el conjunto debe mostrar directamente el selector y el buscador sin ✕")
+	if !b.marca.Visible() || !bm.Visible() || !b.marca.circular || b.cerrarSuite.Visible() || b.buscador.campo.Visible() {
+		t.Fatal("en el teléfono el conjunto debe mostrar el selector circular con icono de app sin buscador ni ✕")
 	}
-	if b.buscador.campo.Position().X <= bm.Position().X+bm.Size().Width {
-		t.Fatal("el buscador debe ir a la derecha del selector")
+	if b.cuenta.boton.Position().X <= bm.Position().X+bm.Size().Width {
+		t.Fatal("el selector circular de apps debe ir a la izquierda del avatar de cuenta")
 	}
 	recolocarVentana(w, 1280)
 	if bm.Visible() {
@@ -153,8 +153,8 @@ func TestLaMarcaDelConjuntoSePulsaEnElTelefono(t *testing.T) {
 }
 
 // TestLaMarcaEnBarraSePulsaEnTodosLosAnchos: con AlPulsarMarcaEnBarra la marca es un
-// selector compacto (sin nombre y con galón) visible y pulsable tanto en el teléfono
-// (390 táctil, >=44×44) como en escritorio (1280), sin carril ni pestañas aparte.
+// botón circular con el icono de la app en el teléfono (390 táctil, Opción A junto al
+// avatar de cuenta, >=44×44) y un selector compacto con galón en escritorio (1280).
 func TestLaMarcaEnBarraSePulsaEnTodosLosAnchos(t *testing.T) {
 	restaurarTactil := TactilDePrueba(true)
 	t.Cleanup(restaurarTactil)
@@ -175,20 +175,21 @@ func TestLaMarcaEnBarraSePulsaEnTodosLosAnchos(t *testing.T) {
 	if s := bm.Size(); s.Width < 44 || s.Height < 44 {
 		t.Fatalf("a 390 táctil el botón de la marca mide %v: menos que el suelo táctil", s)
 	}
-	if b.marca.conNombre || !b.marca.conGalon {
-		t.Fatalf("a 390: conNombre=%v conGalon=%v; quiero false y true", b.marca.conNombre, b.marca.conGalon)
+	if b.marca.conNombre || b.marca.conGalon || !b.marca.circular {
+		t.Fatalf("a 390 en cabecera limpia: conNombre=%v conGalon=%v circular=%v; quiero false, false y true",
+			b.marca.conNombre, b.marca.conGalon, b.marca.circular)
 	}
 	mr := test.WidgetRenderer(b.marca).(*marcaBarraRenderer)
-	if !mr.galon.Objeto().Visible() || mr.nombre.Visible() {
-		t.Fatalf("a 390: galón visible=%v nombre visible=%v", mr.galon.Objeto().Visible(), mr.nombre.Visible())
+	if mr.galon.Objeto().Visible() || mr.nombre.Visible() {
+		t.Fatalf("a 390 circular: galón visible=%v nombre visible=%v", mr.galon.Objeto().Visible(), mr.nombre.Visible())
 	}
 	if b.marca.Position().X < bm.Position().X ||
 		b.marca.Position().X+b.marca.Size().Width > bm.Position().X+bm.Size().Width {
 		t.Fatalf("a 390 la marca (%v, %v) se sale de su botón (%v, %v)",
 			b.marca.Position(), b.marca.Size(), bm.Position(), bm.Size())
 	}
-	if b.buscador.campo.Position().X <= bm.Position().X+bm.Size().Width {
-		t.Fatal("a 390 el buscador se solapa con el selector de la marca")
+	if b.cuenta.boton.Position().X <= bm.Position().X+bm.Size().Width {
+		t.Fatal("a 390 el selector circular de apps se solapa con el avatar de cuenta")
 	}
 	if got, want := medidaMarcaBarra(iconos.Mail, false, true).Width-MedidaMarcaBarra(iconos.Mail, false).Width, HuecoGalonMarca+TamGalonMarca; got != want {
 		t.Fatalf("el galón añade %v al ancho de la marca; quiero %v", got, want)

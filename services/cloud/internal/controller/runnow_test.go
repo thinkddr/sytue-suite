@@ -68,51 +68,40 @@ func TestRunServiceNowClonaLaPlantillaDelCron(t *testing.T) {
 	}
 }
 
-// Un Job ya materializado trae selector y etiquetas puestas por el controlador de
-// batch. Copiarlas haría que los pods nuevos dijeran pertenecer al Job viejo: el
-// API server lo rechaza, y esa es la diferencia entre «ejecutar otra vez» y un
-// error que solo aparece con tareas puntuales.
-func TestRunServiceNowLimpiaElSelectorDelJob(t *testing.T) {
+// «Ejecutar otra vez» un job corre lo que tiene configurado AHORA. Clonar el Job del
+// alta fallaba de dos formas: editar la tarea no cambiaba nada, y pasadas 24 h de
+// terminar —cuando Kubernetes lo recoge— decía que no existía.
+func TestRunServiceNowCorreLaTareaComoEstaConfigurada(t *testing.T) {
 	t.Parallel()
 	svc := cronServicio()
 	svc.Kind = domain.ServiceJob
-	name := svcResourceName(svc)
-	prev := &batchv1.Job{
-		Name: name + "-job", Namespace: "tenant-acme",
-		Spec: batchv1.JobSpec{
-			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"controller-uid": "vieja"}},
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{
-					"controller-uid": "vieja", "job-name": name + "-job", "sytue.eu/service-id": svc.ID.String(),
-				}},
-				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "task", Image: "img:1"}}},
-			},
-		},
+	svc.Config = map[string]string{"image": "img:1", "command": "node viejo.js"}
+	cs := fake.NewSimpleClientset()
+	p := newKubeProvisionerFor(cs, testCfg(), nil, nil)
+	ctx := context.Background()
+	if _, err := p.Provision(ctx, svc); err != nil {
+		t.Fatalf("Provision: %v", err)
 	}
-	cs := fake.NewSimpleClientset(prev)
-	p := &KubeProvisioner{cs: cs}
+	jobs := cs.BatchV1().Jobs("tenant-acme")
 
-	if err := p.RunServiceNow(context.Background(), svc); err != nil {
+	svc.Config = map[string]string{"image": "img:2", "command": "node nuevo.js", "parallelism": "3"}
+	if err := jobs.Delete(ctx, svcResourceName(svc)+"-job", metav1.DeleteOptions{}); err != nil {
+		t.Fatalf("recoger el Job terminado: %v", err)
+	}
+	if err := p.RunServiceNow(ctx, svc); err != nil {
 		t.Fatalf("RunServiceNow: %v", err)
 	}
-	jobs, _ := cs.BatchV1().Jobs("tenant-acme").List(context.Background(), metav1.ListOptions{})
-	var nuevo *batchv1.Job
-	for i := range jobs.Items {
-		if strings.Contains(jobs.Items[i].Name, "-run-") {
-			nuevo = &jobs.Items[i]
-		}
+	lista, _ := jobs.List(ctx, metav1.ListOptions{})
+	if len(lista.Items) != 1 || !strings.Contains(lista.Items[0].Name, "-run-") {
+		t.Fatalf("Jobs = %d; se esperaba solo la ejecución manual", len(lista.Items))
 	}
-	if nuevo == nil {
-		t.Fatal("no se creó la ejecución manual")
+	j := lista.Items[0]
+	c := j.Spec.Template.Spec.Containers[0]
+	if c.Image != "img:2" || c.Command[len(c.Command)-1] != "node nuevo.js" || *j.Spec.Parallelism != 3 {
+		t.Errorf("corrió %q %v; se esperaba lo editado", c.Image, c.Command)
 	}
-	if nuevo.Spec.Selector != nil {
-		t.Error("el selector del Job anterior viajó al nuevo")
-	}
-	if _, sigue := nuevo.Spec.Template.Labels["controller-uid"]; sigue {
-		t.Error("controller-uid del Job anterior sigue en la plantilla de pod")
-	}
-	if nuevo.Spec.Template.Labels["sytue.eu/service-id"] != svc.ID.String() {
-		t.Error("se perdió la etiqueta del servicio al limpiar")
+	if j.Labels["sytue.eu/service-id"] != svc.ID.String() || j.Spec.Template.Labels["sytue.eu/service-id"] != svc.ID.String() {
+		t.Error("sin la etiqueta del servicio, el visor no encuentra su registro")
 	}
 }
 

@@ -57,12 +57,33 @@ func TestPrivatePDFFormsRoundTripXFDFAndFlattenWithoutTransport(t *testing.T) {
 	if err = json.Unmarshal(read.Datos, &summary); err != nil || len(summary.Campos) != 1 || summary.Campos[0].Valor != values["FullName"] {
 		t.Fatal("private imported form did not recover exact value", err)
 	}
+	note := []byte(`<xfdf><annots><text page="0" name="n1" rect="10,10,28,28" title="Eva"><contents>visto</contents></text></annots></xfdf>`)
+	commented := run(map[string]string{"op": "importar-comentarios"}, []PDFParte{{Campo: "datos", Nombre: "a.xfdf", Datos: note}}, created.Datos)
+	if commented.Cabecera.Get("X-Sytue-Comentarios") != `{"nuevos":1,"actualizados":0,"iguales":0,"omitidos":0}` {
+		t.Fatal("private comment import outcome lost", commented.Cabecera)
+	}
+	comments := run(map[string]string{"op": "exportar-comentarios", "formato": "fdf"}, nil, commented.Datos)
+	if !localpdf.EsFDF(comments.Datos) {
+		t.Fatal("private comment export lost its format")
+	}
 	detected := run(map[string]string{"op": "detectar", "pagina": "1"}, nil, created.Datos)
 	if !json.Valid(detected.Datos) {
 		t.Fatal("private field detection lost JSON contract")
 	}
-	flattened := run(map[string]string{"op": "aplanar"}, nil, imported.Datos)
-	doc, err := localpdf.LeerPDF(flattened.Datos)
+	changed := run(map[string]string{"op": "cambiar", "campos": `[{"nombre":"FullName","sitio":0,"nuevo_nombre":"Name","rect":[30,30,250,55]}]`}, nil, imported.Datos)
+	doc, err := localpdf.LeerPDF(changed.Datos)
+	if err != nil || len(doc.CamposDelFormulario()) != 1 || doc.CamposDelFormulario()[0].Nombre != "Name" || doc.CamposDelFormulario()[0].Valor != values["FullName"] {
+		t.Fatal("private field change lost its name or value", err)
+	}
+	// Lo que no hay con qué dibujar no se aplana, y se dice por qué.
+	var failure *Error
+	if out, err := private.Motor(t.Context(), "/pdf/form", map[string]string{"op": "aplanar"}, nil, PDFFichero{Nombre: "Form.pdf", Datos: imported.Datos}); !errors.As(err, &failure) ||
+		failure.Status != http.StatusUnprocessableEntity || failure.Code() != "pdf_flatten_letters" || len(out.Datos) != 0 {
+		t.Fatal("private flatten accepted text it cannot draw", err)
+	}
+	latin := run(map[string]string{"op": "rellenar", "valores": `{"FullName":"Ana & José — Łódź"}`}, nil, imported.Datos)
+	flattened := run(map[string]string{"op": "aplanar"}, nil, latin.Datos)
+	doc, err = localpdf.LeerPDF(flattened.Datos)
 	if err != nil || len(doc.CamposDelFormulario()) != 0 {
 		t.Fatal("private flatten left active form fields", err)
 	}
@@ -105,6 +126,42 @@ func TestPrivatePDFFormsRejectMalformedRequestsAndRevokedResults(t *testing.T) {
 	data.rootFailureAt = data.roots + 2
 	if out, err := private.Motor(t.Context(), "/pdf/form", map[string]string{"op": "leer"}, nil, doc); err == nil || len(out.Datos) != 0 {
 		t.Fatal("revoked form returned private contents", err)
+	}
+}
+
+// Los datos de varios formularios en una hoja, y al revés, sin salir del dispositivo.
+func TestPrivatePDFFormSheetsStayOnTheDevice(t *testing.T) {
+	data := &privatePDFDataFixture{}
+	private, err := NewPDF("https://unused.invalid", "https://unused.invalid", nil, nil).WithPrivateDrive(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(fields map[string]string, sheet string, docs ...PDFFichero) (PDFRespuesta, error) {
+		var parts []PDFParte
+		if sheet != "" {
+			parts = []PDFParte{{Campo: "datos", Nombre: "hoja.csv", Datos: []byte(sheet)}}
+		}
+		return private.Motor(t.Context(), "/pdf/form", fields, parts, docs...)
+	}
+	form, err := run(map[string]string{"op": "crear", "campos": `[{"tipo":"texto","nombre":"Name","pagina":0,"rect":[20,20,240,45]}]`}, "", PDFFichero{Datos: PDFEnBlanco()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := PDFFichero{Nombre: "/home/ana/one.pdf", Datos: form.Datos}
+	out, err := run(map[string]string{"op": "reunir"}, "", one, PDFFichero{Nombre: "blank.pdf", Datos: PDFEnBlanco()})
+	if err != nil || string(out.Datos) != "\ufeffFile,Name\none.pdf,\n" || out.Cabecera.Get("X-Sytue-Informe") != `{"documentos":1,"campos":1,"omitidos":[{"nombre":"blank.pdf","motivo":"pdf_no_fields"}]}` {
+		t.Fatalf("sheet = %q %v %v", out.Datos, out.Cabecera, err)
+	}
+	out, err = run(map[string]string{"op": "repartir", "unir": "1"}, "Name\nAna\nEva\n", one)
+	if err != nil || out.Cabecera.Get("Content-Type") != "application/pdf" || !strings.Contains(out.Cabecera.Get("X-Sytue-Informe"), `"documentos":2`) {
+		t.Fatalf("filled = %v %v", out.Cabecera, err)
+	}
+	if _, err = run(map[string]string{"op": "repartir"}, "", one); err == nil {
+		t.Fatal("a missing sheet is accepted")
+	}
+	data.rootFailureAt = data.roots + 2
+	if out, err := run(map[string]string{"op": "reunir"}, "", one); err == nil || len(out.Datos) != 0 {
+		t.Fatal("a revoked device gets the data", err)
 	}
 }
 

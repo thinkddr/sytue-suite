@@ -779,7 +779,7 @@ export const fr: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'journaux d’accès et données de connexion nécessaires à la sécurité, à la prévention des abus et au fonctionnement du service.',
   'privacy.data.note':
-    'Nous ne vendons pas les données et ne les utilisons pas à des fins publicitaires. L’infrastructure et le stockage gérés par Sytue se trouvent dans l’Union européenne (Scaleway, régions fr-par et nl-ams, et une zone sur site à Madrid), avec chiffrement en transit (TLS 1.3) et au repos. Les connexions aux services externes transmettent les données que tu autorises à leur fournisseur, selon sa localisation et ses conditions.',
+    'Nous ne vendons pas les données et ne les utilisons pas à des fins publicitaires. L’infrastructure et le stockage gérés par Sytue se trouvent dans l’Union européenne (Scaleway, régions fr-par et nl-ams, et une zone sur site à Madrid), avec chiffrement en transit (TLS 1.3) et au repos. Les connexions aux services externes transmettent les données que vous autorisez à leur fournisseur, selon sa localisation et ses conditions.',
   'privacy.basis.title': 'Base légale',
   'privacy.basis.body':
     'Les traitements reposent sur les bases de l’article 6 du RGPD : l’exécution du contrat de service conclu avec votre organisation, l’intérêt légitime à la sécurité et à la prévention des abus, le respect d’obligations légales et, lorsqu’il est expressément recueilli, votre consentement. Le détail base par base, traitement par traitement, fera partie du texte définitif.',

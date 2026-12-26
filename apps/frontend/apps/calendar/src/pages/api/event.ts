@@ -42,7 +42,9 @@ export const POST: APIRoute = async (ctx) => {
 
   const body = (await ctx.request.json().catch(() => ({}))) as PostPayload;
   const calendarUrl = rutaDav(body.calendarUrl);
-  if (!calendarUrl || !body.eventInput?.summary || !body.eventInput.start) {
+  // El título puede venir VACÍO: el formulario lo pide, pero un evento de otro cliente
+  // puede no tenerlo y también se mueve, se copia y cambia de color.
+  if (!calendarUrl || typeof body.eventInput?.summary !== 'string' || !body.eventInput.start) {
     return json({ error: 'invalid_payload' }, 400);
   }
   // Un `href` propio también tiene que ser del servicio (o no venir): si no, el
@@ -106,6 +108,11 @@ export const POST: APIRoute = async (ctx) => {
     ...(rruleRaw ? { rruleRaw } : {}),
     ...(body.eventInput.recurrenceUnchanged === true ? { recurrenceUnchanged: true } : {}),
     ...(color ? { color } : {}),
+    // La videollamada. `buildVevent` solo admite http(s) sin separadores de iCalendar; sin
+    // ella, guardar o mover un evento le quitaba el enlace de la reunión.
+    ...(typeof body.eventInput.conferenceUrl === 'string'
+      ? { conferenceUrl: body.eventInput.conferenceUrl }
+      : {}),
     // «Mostrar como»: solo los dos valores del RFC; otra cosa no viaja y el TRANSP
     // guardado se queda como estaba.
     ...(body.eventInput.transp === 'OPAQUE' || body.eventInput.transp === 'TRANSPARENT'

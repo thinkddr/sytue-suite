@@ -69,6 +69,11 @@ var (
 	// y al 35 % (`color-mix(in srgb, var(--sytue-primary) N%, transparent)`).
 	FondoRellenar = conAlfa(tokens.Color("primary", tokens.Light), 0.06)
 	BordeRellenar = conAlfa(tokens.Color("primary", tokens.Light), 0.35)
+	// BordeCasilla y BordeCasillaRellenar son el borde de la casilla, que no tiene texto
+	// que la anuncie y pide 3:1 sobre el papel: el #6e7379 del marcador (4,8:1) y,
+	// rellenando, el `--sytue-primary-700` de su `✓`.
+	BordeCasilla         = tintaHecha
+	BordeCasillaRellenar = tintaEnlace
 )
 
 // tipoCampo es el tipo de un campo de formulario, o "" si n no lo es. La web lo lee sin

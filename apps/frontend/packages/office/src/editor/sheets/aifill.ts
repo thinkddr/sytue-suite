@@ -205,9 +205,9 @@ export function celdasARellenar(r: Relleno): { dc: number; dr: number; formula: 
       const dc = c - r.rect.c1;
       const dr = f - r.rect.r1;
       const desplazada = r.desplazar(formula, dc, dr);
-      // El desplazador devuelve `#…` cuando la referencia se sale de la rejilla:
-      // esa celda se deja sin tocar en vez de escribirle un #¡REF!.
-      if (desplazada.startsWith('#')) continue;
+      // El desplazador escribe `#REF!` donde una referencia se sale de la rejilla:
+      // esa celda se deja sin tocar en vez de escribirle un #REF!.
+      if (desplazada.includes('#REF!') && !formula.includes('#REF!')) continue;
       salida.push({ dc, dr, formula: desplazada });
     }
   }

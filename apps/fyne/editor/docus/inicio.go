@@ -127,13 +127,6 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 	if titulo == "" {
 		titulo = "p" // EMPTY_FORMAT: sin cursor, «Normal» sale pulsado
 	}
-	estilos := make([]fyne.CanvasObject, 0, len(estilosGaleria))
-	for _, e := range estilosGaleria {
-		chip := nuevaFichaEstilo(e, c.Traducir(e.clave), c.Traducir("style.apply", i18n.Vars{"name": c.Traducir(e.clave)}),
-			titulo == e.valor, func() { c.Mandar(editor.Titulo, e.valor) })
-		chip.Inerte = c.SoloLectura
-		estilos = append(estilos, chip)
-	}
 	grupos := []fyne.CanvasObject{
 		editor.NuevoGrupo(c.Traducir("group.clipboard"), deshacer, rehacer),
 		editor.SeparadorGrupos(),
@@ -161,13 +154,14 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 			boton(iconos.EdJustificar, "align.justify", f.Alineacion == editor.Justificado, editor.Justificar),
 			boton(iconos.EdListaPuntos, "list.bullet", f.Puntos, editor.ListaPuntos),
 			boton(iconos.EdListaNumeros, "list.number", f.Numeros, editor.ListaNumero),
+			botonCuerpo(c, iconos.EdChevronAbajo, "list.style", cuerpoLista),
 			boton(iconos.EdMenosSangria, "indent.decrease", false, editor.MenosSangria),
 			boton(iconos.EdMasSangria, "indent.increase", false, editor.MasSangria),
 			botonOrdenar(c),
 			selInterl,
 		),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.styles"), container.New(ui.Fila{Hueco: tema.Espacio(0.5)}, estilos...)),
+		editor.NuevoGrupo(c.Traducir("group.styles"), galeriaEstilos(c, titulo)),
 	}
 	// «Asistente» abre el panel del carril, y solo si hay Sytue AI detrás
 	// (`ctx.aiEnabled`): sin ella, el botón sería un simulacro.
@@ -200,28 +194,20 @@ var rotulosMayusculas = map[rico.ModoMayusculas]string{
 	rico.Mayusculas: "format.case.upper", rico.CadaPalabra: "format.case.title",
 }
 
-// botonMayusculas es el botón «Aa» con su menú de cuatro transformaciones
-// (`CambiarMayusculasMenu` de la web).
+// botonMayusculas es el botón «Aa» (`CambiarMayusculasMenu` de la web): las cuatro
+// transformaciones, que reescriben el texto, y debajo las marcas que solo lo pintan de otra
+// manera —versalitas, mayúsculas y espaciado—.
 func botonMayusculas(c *editor.Contexto) *editor.BotonCinta {
-	b := c.Boton(iconos.EdMayusculas, "format.changeCase", false, editor.Mayusculas)
-	var menu *ui.Menu
-	b.AlPulsar = func() {
-		if menu != nil && menu.Abierto() {
-			menu.Cerrar()
-			return
-		}
-		elems := make([]fyne.CanvasObject, 0, len(rico.ModosMayusculas))
-		for _, m := range rico.ModosMayusculas {
-			e := ui.NuevoElementoMenu(c.Traducir(rotulosMayusculas[m]), iconos.Ninguno,
-				func() { c.Mandar(editor.Mayusculas, string(m)) })
-			e.Denso = true
-			elems = append(elems, e)
-		}
-		menu = ui.NuevoMenu(elems...)
-		menu.Rotulo = b.Rotulo
-		menu.Mostrar(b)
+	return botonCuerpo(c, iconos.EdMayusculas, "format.changeCase", cuerpoMayusculas)
+}
+
+func cuerpoMayusculas(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject {
+	filas := make([]fyne.CanvasObject, len(rico.ModosMayusculas))
+	for i, m := range rico.ModosMayusculas {
+		filas[i] = filaDeAccion(c.Traducir(rotulosMayusculas[m]), func() { cerrar(); c.Mandar(editor.Mayusculas, string(m)) })
 	}
-	return b
+	o, _ := formulario(container.New(ui.Columna{}, filas...), rayaDeCuerpo(), cuerpoAspecto(c, f, cerrar))
+	return o
 }
 
 func contiene(s []string, x string) bool {
@@ -240,14 +226,55 @@ type estiloGaleria struct {
 	token        string
 }
 
-// estilosGaleria son los cinco de `STYLE_ITEMS`, con `leading-none` (la caja de línea es
-// la letra).
+// estilosGaleria son los de `STYLE_ITEMS_DOC`, con `leading-none` (la caja de línea es la
+// letra).
 var estilosGaleria = []estiloGaleria{
 	{"p", "style.normal", sinInterlineado(tema.TextoXS), ui.Normal, false, "text"},
+	{"title", "slides.layout.title", sinInterlineado(tema.TextoLG), ui.Negrita, false, "text"},
+	{"subtitle", "style.subtitle", sinInterlineado(tema.TextoSM), ui.Normal, false, "text-muted"},
 	{"h1", "style.h1", sinInterlineado(tema.TextoBase), ui.Negrita, false, "text"},
 	{"h2", "style.h2", sinInterlineado(tema.TextoSM), ui.SemiNegrita, false, "text"},
 	{"h3", "style.h3", sinInterlineado(tema.TextoXS), ui.SemiNegrita, false, "text"},
+	{"h4", "style.h4", sinInterlineado(tema.TextoXS), ui.SemiNegrita, false, "text"},
+	{"h5", "style.h5", sinInterlineado(tema.TextoXS), ui.Medio, false, "text"},
+	{"h6", "style.h6", sinInterlineado(tema.TextoXS), ui.Medio, false, "text-muted"},
 	{"blockquote", "style.quote", sinInterlineado(tema.TextoXS), ui.Normal, true, "text-muted"},
+}
+
+// AnchoGaleria es su `max-w-[23rem]`: cinco fichas a la vista, y las demás al desplazarla.
+const AnchoGaleria = 23 * tema.Rem
+
+// galeriaEstilos es la tira de fichas, con la del cursor a la vista. El título y el subtítulo
+// van por `paragraphStyle`: `heading` lo comparte Diapos, que no los tiene.
+func galeriaEstilos(c *editor.Contexto, titulo string) fyne.CanvasObject {
+	hueco := tema.Espacio(0.5)
+	fichas := make([]fyne.CanvasObject, len(estilosGaleria))
+	tira := container.NewHScroll(nil)
+	ver := func(i int) {
+		x := float32(i) * (AnchoFichaEstilo + hueco)
+		if d := tira.Offset.X; x < d || x+AnchoFichaEstilo > d+AnchoGaleria {
+			tira.Offset.X = max(x+AnchoFichaEstilo-AnchoGaleria, 0)
+			tira.Refresh()
+		}
+	}
+	for i, e := range estilosGaleria {
+		orden := editor.Titulo
+		if e.valor == "title" || e.valor == "subtitle" {
+			orden = editor.EstiloParrafo
+		}
+		nombre := c.Traducir(e.clave)
+		ficha := nuevaFichaEstilo(e, nombre, c.Traducir("style.apply", i18n.Vars{"name": nombre}),
+			titulo == e.valor, func() { c.Mandar(orden, e.valor) })
+		ficha.Inerte, ficha.alEnfocar = c.SoloLectura, func() { ver(i) }
+		fichas[i] = ficha
+	}
+	tira.Content = container.New(ui.Fila{Hueco: hueco}, fichas...)
+	tira.SetMinSize(fyne.NewSize(AnchoGaleria, AltoFichaEstilo))
+	tira.Resize(tira.MinSize())
+	if i := slices.IndexFunc(estilosGaleria, func(e estiloGaleria) bool { return e.valor == titulo }); i >= 0 {
+		ver(i)
+	}
+	return tira
 }
 
 func sinInterlineado(e tema.Escalon) tema.Escalon { return tema.Escalon{Tam: e.Tam, Linea: e.Tam} }
@@ -264,9 +291,18 @@ var (
 // `sytue-meta` truncado.
 type fichaEstilo struct {
 	botonPequeno
-	e      estiloGaleria
-	nombre string
-	activa bool
+	e         estiloGaleria
+	nombre    string
+	activa    bool
+	alEnfocar func()
+}
+
+// FocusGained trae a la vista la ficha a la que llega el tabulador.
+func (f *fichaEstilo) FocusGained() {
+	f.botonPequeno.FocusGained()
+	if f.alEnfocar != nil {
+		f.alEnfocar()
+	}
 }
 
 func nuevaFichaEstilo(e estiloGaleria, nombre, rotulo string, activa bool, alPulsar func()) *fichaEstilo {
@@ -393,13 +429,7 @@ func (in *inicio) cuerpoDisposicion(c *editor.Contexto) fyne.CanvasObject {
 	apaisada := editor.NuevoBotonCinta(iconos.EdApaisada, c.Traducir("layout.orientation.landscape"),
 		func() { poner(func(p *Pagina) { orientar(p, true) }) })
 	apaisada.Activo = pag.Apaisada
-	// «A4» y «Legal» son nombres de formato; «Carta» se traduce.
-	tamanos := []editor.Opcion{
-		{Valor: "a4", Rotulo: c.Traducir("layout.size.a4")},
-		{Valor: "carta", Rotulo: c.Traducir("layout.size.letter")},
-		{Valor: "legal", Rotulo: c.Traducir("layout.size.legal")},
-	}
-	selTamano := editor.NuevoSelectorCinta(c.Traducir("layout.size.label"), AnchoSelectorTamano, tamanos, pag.Tamano,
+	selTamano := editor.NuevoSelectorCinta(c.Traducir("layout.size.label"), AnchoSelectorTamano, tamanosDePapel(c), pag.Tamano,
 		func(v string) { poner(func(p *Pagina) { p.Tamano, p.Ancho, p.Alto = v, 0, 0 }) })
 	actual := "transparent"
 	if pag.Papel.A > 0 {
@@ -426,7 +456,7 @@ func (in *inicio) cuerpoDisposicion(c *editor.Contexto) fyne.CanvasObject {
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("layout.orientation"), vertical, apaisada),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("layout.size"), selTamano),
+		editor.NuevoGrupo(c.Traducir("layout.size"), selTamano, botonCuerpo(c, iconos.EdTamanoPagina, "layout.custom", cuerpoPapel)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("layout.pageColor"), papel),
 		editor.SeparadorGrupos(),
@@ -451,7 +481,19 @@ func (in *inicio) cuerpoDisposicion(c *editor.Contexto) fyne.CanvasObject {
 	)...)
 }
 
-// hexDe escribe un color como `#RRGGBB`, que es como lo guarda la paleta.
+// tamanosDePapel son los del selector. Los ISO y «Legal» son nombres de formato; «Carta» se
+// traduce.
+func tamanosDePapel(c *editor.Contexto) []editor.Opcion {
+	return []editor.Opcion{
+		{Valor: "a4", Rotulo: c.Traducir("layout.size.a4")},
+		{Valor: "carta", Rotulo: c.Traducir("layout.size.letter")},
+		{Valor: "legal", Rotulo: c.Traducir("layout.size.legal")},
+		{Valor: "a3", Rotulo: "A3"},
+		{Valor: "a5", Rotulo: "A5"},
+		{Valor: "b5", Rotulo: "B5"},
+	}
+}
+
 // orientar pone la página vertical o apaisada; la de un documento con su propio tamaño se gira.
 func orientar(p *Pagina, apaisada bool) {
 	if p.Ancho > 0 && (p.Ancho > p.Alto) != apaisada {
@@ -460,6 +502,7 @@ func orientar(p *Pagina, apaisada bool) {
 	p.Apaisada = apaisada
 }
 
+// hexDe escribe un color como `#RRGGBB`, que es como lo guarda la paleta.
 func hexDe(c color.NRGBA) string {
 	const cifras = "0123456789ABCDEF"
 	b := []byte{'#', 0, 0, 0, 0, 0, 0}

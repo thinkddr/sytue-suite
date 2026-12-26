@@ -68,7 +68,7 @@ func TestLosEmojiDeLaOrganizacion(t *testing.T) {
 	}
 
 	// El cuerpo.
-	m := maquetadorDe("hola :loro: y :nope: :smile:", "", nil, 800)
+	m := maquetadorDe("hola :loro: y :nope: :smile:", "", nil, nil, 800)
 	var propios, textos []string
 	for _, p := range m.piezas {
 		if p.estilo == estEmojiPropio {
@@ -83,7 +83,7 @@ func TestLosEmojiDeLaOrganizacion(t *testing.T) {
 	if !slices.Equal(propios, []string{":loro:"}) || !slices.Contains(textos, ":nope:") || !slices.Contains(textos, "😄") {
 		t.Errorf("en línea: %v · %v", propios, textos)
 	}
-	solo := maquetadorDe(" :baile: ", "", nil, 800)
+	solo := maquetadorDe(" :baile: ", "", nil, nil, 800)
 	if solo.solo != "f2" || solo.tamSolo.Width != 40 || solo.tamSolo.Height != 20 {
 		t.Errorf("solo: %q %v", solo.solo, solo.tamSolo)
 	}

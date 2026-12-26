@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/catalogo"
 	domain "git.sytue.eu/sytue/one/apps/nucleo/erp/dominio"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/obligaciones"
+	"git.sytue.eu/sytue/one/apps/nucleo/erp/tpv"
 	"git.sytue.eu/sytue/one/platform/pkg/asistente"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
@@ -64,6 +66,10 @@ var (
 		"This model does not post to the ledger.")
 	errYaAsentado = httpx.NewError(http.StatusConflict, "ya_asentado",
 		"This document has already been posted to the ledger.")
+	errCajaCerrada = httpx.NewError(http.StatusConflict, "caja_cerrada",
+		"This register is already closed.")
+	errCajaCambiada = httpx.NewError(http.StatusConflict, "caja_cambiada",
+		"The register has changed since the cash was counted. Count it again.")
 	errRefDuplicada = httpx.NewError(http.StatusConflict, "referencia_duplicada",
 		"A document with that reference already exists.")
 	errAccionInvalida = httpx.NewError(http.StatusBadRequest, "accion_invalida",
@@ -289,12 +295,18 @@ func filtroDe(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo) (store
 	// Filtro por campo declarado. Se comprueba contra el modelo ANTES de llegar
 	// al store: así el parámetro que entra en la consulta solo puede ser una de
 	// las claves del catálogo.
-	if campo := q.Get("campo"); campo != "" {
-		if !tieneCampo(m, campo) {
-			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("unknown field: "+campo))
+	if clave := q.Get("campo"); clave != "" {
+		campo, ok := campoDe(m, clave)
+		if !ok {
+			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("unknown field: "+clave))
 			return f, false
 		}
-		f.Campo, f.Valor = campo, q.Get("valor")
+		valor, ok := domain.ValorDeFiltro(campo, q.Get("valor"))
+		if !ok {
+			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("invalid value for field: "+clave))
+			return f, false
+		}
+		f.Campo, f.Valor = clave, valor
 	}
 	// Orden. Se resuelve contra el MODELO, y lo que llega al store es la clave
 	// del catálogo más el tipo que ese catálogo declara: el store no recibe nunca
@@ -650,7 +662,12 @@ func (h *Handlers) Libro(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limite, _ := strconv.Atoi(q.Get("limite"))
-	as, err := h.store.Libro(r.Context(), desde, hasta, limite)
+	tras := q.Get("tras")
+	if tras != "" && uuid.Validate(tras) != nil {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("tras: an entry id"))
+		return
+	}
+	as, err := h.store.Libro(r.Context(), desde, hasta, limite, tras)
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
@@ -776,11 +793,6 @@ func (h *Handlers) Duplicar(w http.ResponseWriter, r *http.Request) {
 
 // --- Ayudas -----------------------------------------------------------------
 
-func tieneCampo(m *catalogo.Modelo, clave string) bool {
-	_, ok := campoDe(m, clave)
-	return ok
-}
-
 // campoDe busca un campo declarado por su clave.
 func campoDe(m *catalogo.Modelo, clave string) (catalogo.Campo, bool) {
 	for _, f := range m.Campos {
@@ -872,6 +884,10 @@ func errorDeEscritura(err error) error {
 		return errRefDuplicada
 	case errors.Is(err, store.ErrYaAsentado):
 		return errYaAsentado
+	case errors.Is(err, tpv.ErrCajaCerrada):
+		return errCajaCerrada
+	case errors.Is(err, tpv.ErrCajaCambiada):
+		return errCajaCambiada
 	case errors.Is(err, domain.ErrDatos), errors.Is(err, verifactu.ErrDatos):
 		return httpx.ErrUnprocessable.Wrap(err).WithMessage(err.Error())
 	case errors.Is(err, store.ErrFacturaEmitida):

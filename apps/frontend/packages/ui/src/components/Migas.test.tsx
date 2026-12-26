@@ -182,6 +182,10 @@ test('una ruta de dos niveles no lleva copia de medida ni cambia su marcado', as
   expect(h.querySelector('nav')!.classList.contains('relative')).toBe(false);
   const actual = h.querySelector('nav button[aria-current="page"]')!.parentElement!;
   expect(actual.classList.contains('min-w-0')).toBe(true);
+  // Con el dedo, 44 de alto devolviendo en margen lo que gana: la línea mide lo mismo.
+  const segmento = h.querySelector('nav button')!;
+  expect(segmento.classList.contains('pointer-coarse:py-[11px]')).toBe(true);
+  expect(segmento.classList.contains('pointer-coarse:-my-[7px]')).toBe(true);
 });
 
 // VISTO EN ROJO (2026-12-05) quitando el `Math.min(padre, suelo)`: con un padre más corto

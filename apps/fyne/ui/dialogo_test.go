@@ -807,3 +807,40 @@ func TestElDialogoRespetaElAreaSeguraDesdeLaApertura(t *testing.T) {
 		d.Cerrar()
 	}
 }
+
+// TestElAvisoDelPieVaEncimaDeLasAcciones: lo que ha fallado ocupa el ancho del pie y deja
+// las acciones como estaban —a la derecha, o a partes iguales en la hoja del teléfono—; sin
+// acciones va él solo.
+func TestElAvisoDelPieVaEncimaDeLasAcciones(t *testing.T) {
+	for _, ancho := range []float32{360, 1280} {
+		w := test.NewTempWindow(t, fcanvas.NewRectangle(color.NRGBA{}))
+		w.Resize(fyne.NewSize(ancho, 800))
+		cancelar, aplicar := NuevoBoton("Cancelar", nil), NuevoBoton("Aplicar", nil)
+		botones := func() fyne.CanvasObject { return container.New(Fila{Hueco: HuecoPieDialogo}, cancelar, aplicar) }
+		d := NuevoDialogo("Proteger", cuerpoDe(40)).Con(DialogoMD, botones())
+		d.Mostrar(w.Canvas())
+		alto, xAplicar, anchoAplicar := d.Size().Height, aplicar.Position().X, aplicar.Size()
+
+		aviso := NuevaAyudaEnLinea("No se ha podido aplicar el cambio, y se dice con una frase que en un teléfono no cabe en un renglón.")
+		pie := PieConAviso(aviso.ConTono(AyudaPeligro), botones())
+		d.CambiarPie(pie)
+		if aviso.Size().Width != pie.Size().Width || aviso.Size().Height != AltoAyudaEnLinea(aviso, pie.Size().Width) {
+			t.Errorf("a %v, el aviso mide %v en un pie de %v", ancho, aviso.Size(), pie.Size())
+		}
+		if got, quiero := d.Size().Height, alto+aviso.Size().Height+HuecoPieDialogo; got != quiero {
+			t.Errorf("a %v, el panel mide %v y son %v", ancho, got, quiero)
+		}
+		if y := pie.Objects[1].Position().Y; y != aviso.Size().Height+HuecoPieDialogo {
+			t.Errorf("a %v, las acciones empiezan en %v", ancho, y)
+		}
+		if aplicar.Position().X != xAplicar || aplicar.Size() != anchoAplicar {
+			t.Errorf("a %v, «Aplicar» pasa de %v %v a %v %v", ancho, xAplicar, anchoAplicar, aplicar.Position().X, aplicar.Size())
+		}
+		solo := PieConAviso(aviso, nil)
+		d.CambiarPie(solo)
+		if len(solo.Objects) != 1 || solo.Size().Height != aviso.Size().Height {
+			t.Errorf("a %v, el aviso solo mide %v en un pie de %v", ancho, aviso.Size(), solo.Size())
+		}
+		d.Cerrar()
+	}
+}

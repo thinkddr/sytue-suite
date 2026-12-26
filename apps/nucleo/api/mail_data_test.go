@@ -50,6 +50,10 @@ func (p *privateMailFixture) CreateFilter(_ context.Context, f MailFilter) (Mail
 
 func (p *privateMailFixture) UpdateFilter(context.Context, MailFilter) error { p.calls++; return nil }
 
+func (p *privateMailFixture) ApplyFilter(context.Context, string) (MailFilterApplied, error) {
+	p.calls++
+	return MailFilterApplied{}, nil
+}
 func (p *privateMailFixture) DeleteFilter(context.Context, string) error { p.calls++; return nil }
 
 func (p *privateMailFixture) Vacation(context.Context) (MailVacation, error) {

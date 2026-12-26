@@ -6,9 +6,13 @@
  * httpOnly de dominio .sytue.eu (sesion unica de la suite). El secreto del
  * client jamas llega al navegador. docs/CONVENTIONS.md §4, §8.
  */
-import { createBff, resolveOidcConfig, resolveSessionSecret, serverEnv } from '@sytue/auth/server';
-import type { APIContext } from 'astro';
-import type { BffContext } from '@sytue/auth/server';
+import {
+  cookiesSeguras,
+  createBff,
+  resolveOidcConfig,
+  resolveSessionSecret,
+  serverEnv,
+} from '@sytue/auth/server';
 
 // serverEnv y no import.meta.env a secas: en el SSR COMPILADO el env de build
 // queda congelado y las SYTUE_OIDC_* del contenedor solo viven en process.env
@@ -30,12 +34,13 @@ export function getBff(): ReturnType<typeof createBff> {
     // el valor del build a secas, el guard de platform.sytue.eu redirigía a
     // `/admin/auth/login`, que ahí no existe: 404 al intentar entrar.
     basePath: env.SYTUE_BASE_PATH ?? import.meta.env.BASE_URL,
-    secureCookies: env.SYTUE_COOKIES_SECURE !== 'false',
+    // Cloud lo dice con `SYTUE_COOKIES_SECURE`, no con la `SYTUE_SECURE_COOKIES` del resto,
+    // y no puede cambiar de variable: en el compose de desarrollo pasaría a no ser `Secure`
+    // y cambiaría el nombre de la cookie (lo fija `test/cookie-segura.test.ts`).
+    secureCookies: cookiesSeguras(env, 'SYTUE_COOKIES_SECURE'),
   });
   return cached;
 }
 
-/** Adapta un APIContext de Astro al BffContext estandar (Request/cookies/URL). */
-export function toBffContext(ctx: APIContext): BffContext {
-  return { request: ctx.request, cookies: ctx.cookies, url: ctx.url };
-}
+/** La de `@sytue/auth/server`, con la URL de Astro, como la copia que había aquí (D25). */
+export { toBffContext } from '@sytue/auth/server';

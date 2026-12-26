@@ -305,8 +305,8 @@ func (a *Asistente) colocar(ancho float32, mover bool) float32 {
 		}
 	}
 	y := float32(0)
-	poner(a.progreso, y, ancho, AltoPasos)
-	y += AltoPasos + HuecoAsistente
+	poner(a.progreso, y, ancho, AltoPasos())
+	y += AltoPasos() + HuecoAsistente
 
 	h := AltoParrafo(a.encabezado.p, ancho)
 	poner(a.encabezado, y, ancho, h)

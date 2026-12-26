@@ -12,7 +12,8 @@
 // (`ApplyAnnotationOperation`, `ApplyFormOperation`, `ApplyPageOperation`,
 // `ApplyLayerOperation`, `ApplyToolOperation`, `ApplyProtectionOperation`,
 // `ApplyEditOperation`, `ApplyCompareOperation`, `RenderView`, `Summary`, el texto,
-// la verificación, los adjuntos y abrir con certificado) y devuelve bytes. Cifrar y guardar el
+// la verificación, los adjuntos, abrir con certificado y dibujar el recuadro de una
+// firma) y devuelve bytes. Cifrar y guardar el
 // resultado es cosa del host (la bóveda), nunca de este módulo.
 package main
 
@@ -20,21 +21,23 @@ import (
 	"context"
 	"syscall/js"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/webport"
+	"git.sytue.eu/sytue/one/apps/nucleo/webport/rpc"
 )
 
 func main() {
 	docs := newDocumentos()
-	webport.Serve(webport.Module{
+	rpc.Serve(rpc.Module{
 		ID:      "pdf",
 		Version: 1,
-		Execute: func(string, js.Value) (any, error) { return nil, webport.ErrRejected },
+		Execute: func(string, js.Value) (any, error) { return nil, rpc.ErrRejected },
 		Async: map[string]func(context.Context, js.Value) (any, error){
 			"pdf.abrir":       docs.abrirJS,
 			"pdf.cerrar":      docs.cerrarJS,
 			"pdf.render":      docs.renderJS,
 			"pdf.anotar":      docs.anotarJS,
 			"pdf.formulario":  docs.formularioJS,
+			"pdf.hoja":        docs.hojaJS,
+			"pdf.crear":       docs.crearJS,
 			"pdf.paginas":     docs.paginasJS,
 			"pdf.herramienta": docs.herramientaJS,
 			"pdf.proteger":    docs.protegerJS,
@@ -44,6 +47,7 @@ func main() {
 			"pdf.verificar":   docs.verificarJS,
 			"pdf.adjunto":     docs.adjuntoJS,
 			"pdf.certificado": docs.certificadoJS,
+			"pdf.firma":       firmaJS,
 		},
 	})
 }

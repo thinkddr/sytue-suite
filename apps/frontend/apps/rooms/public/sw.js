@@ -72,7 +72,7 @@ const OFFLINE_TEXTS = {
   de: [
     'Keine Verbindung · Sytue Rooms',
     'Keine Verbindung',
-    'Sytue Rooms benötigt eine Verbindung zum Laden. Versuche es erneut, sobald du wieder online bist.',
+    'Sytue Rooms benötigt eine Verbindung zum Laden. Versuchen Sie es erneut, sobald Sie wieder online sind.',
   ],
   it: [
     'Nessuna connessione · Sytue Rooms',

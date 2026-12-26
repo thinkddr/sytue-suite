@@ -11,9 +11,8 @@ jobs:
       matrix:
         include:
           - {os: macos-26, app: cmd-local/notes, tags: "goolm,edicionlocal"}
-          - {os: macos-26, app: cmd-local/calcus, tags: "goolm,edicionlocal"}
           - {os: macos-26, app: cmd/notes, tags: goolm}
-          - {os: macos-15, app: cmd/drive, tags: goolm}
+          - {os: macos-15, app: cmd/notes, tags: goolm}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -45,20 +44,31 @@ jobs:
           tras('void _glfwSetWindowSizeCocoa(', 'fprintf(stderr, "GLFW %.0f SetSize %dx%d (frame %.0fx%.0f)\\n", [NSDate timeIntervalSinceReferenceDate]*1000, width, height, [window->ns.object frame].size.width, [window->ns.object frame].size.height);')
           tras('void _glfwSetWindowSizeLimitsCocoa(', 'fprintf(stderr, "GLFW %.0f Limits %dx%d..%dx%d\\n", [NSDate timeIntervalSinceReferenceDate]*1000, minwidth, minheight, maxwidth, maxheight);')
           tras('- (void)windowDidResize:(NSNotification *)notification', 'fprintf(stderr, "GLFW %.0f didResize %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, [window->ns.object frame].size.width, [window->ns.object frame].size.height);')
+          s = s.replace('@implementation GLFWWindow\n', '''@implementation GLFWWindow
+          - (void)zoom:(id)q { fprintf(stderr, "GLFW %.0f zoom> %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, self.frame.size.width, self.frame.size.height); [super zoom:q]; fprintf(stderr, "GLFW %.0f zoom< %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, self.frame.size.width, self.frame.size.height); }
+          - (void)sendEvent:(NSEvent *)e { BOOL r = e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeLeftMouseUp; if (r) fprintf(stderr, "GLFW %.0f event %d clicks=%d at %.0f,%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, (int)e.type, (int)e.clickCount, e.locationInWindow.x, e.locationInWindow.y); [super sendEvent:e]; if (r) fprintf(stderr, "GLFW %.0f event done\\n", [NSDate timeIntervalSinceReferenceDate]*1000); }
+          ''')
+          assert 'zoom>' in s
           open('cocoa_window.m', 'w').write(s)
           PY
           cd "$GITHUB_WORKSPACE/apps/fyne"
           go mod edit -replace "github.com/go-gl/glfw/v3.4/glfw=$RUNNER_TEMP/glfw"
           go build -tags "$TAGS" -o "$RUNNER_TEMP/app" "./$APP"
           swiftc -O -o "$RUNNER_TEMP/clic" "$GITHUB_WORKSPACE/sonda/clic.swift"
+          swiftc -O -o "$RUNNER_TEMP/plana" "$GITHUB_WORKSPACE/sonda/plana.swift"
       - name: Sonda
         run: |
-          mkdir -p shots
+          mkdir -p shots plana
+          echo "##### control"
+          "$RUNNER_TEMP/plana" & control=$!
+          "$RUNNER_TEMP/clic" "$control" plana || echo "exit $?"
+          kill "$control"; sleep 1
+          echo "##### app"
           "$RUNNER_TEMP/app" 2>app.log &
           pid=$!
           "$RUNNER_TEMP/clic" "$pid" shots || echo "exit $?"
           kill "$pid" || true
-          echo "##### app log"; tail -n 150 app.log
+          echo "##### app log"; tail -n 400 app.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:

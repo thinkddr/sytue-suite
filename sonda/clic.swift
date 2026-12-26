@@ -53,15 +53,20 @@ NSRunningApplication(processIdentifier: pid)?.activate(options: [])
 print("screen", NSScreen.main!.frame, "visible", NSScreen.main!.visibleFrame, "initial", marco() ?? .null)
 captura("0-inicio")
 ax(CGSize(width: 860, height: 520), CGPoint(x: 60, y: 60)); sleep(1)
-for (nombre, dy) in [("franja", 12.0), ("barra", 52.0)] {
+func ahora() -> Double { Date().timeIntervalSinceReferenceDate * 1000 }
+func probar(_ nombre: String, _ dx: CGFloat, _ dy: CGFloat) {
     for vez in 1...2 {
         guard let a = marco() else { print("no window"); exit(1) }
-        for x in nombre == "franja" ? [0.5] : [0.33] {
-            print("== \(nombre) \(vez) x=\(x) antes=\(a)")
-            doble(CGPoint(x: a.minX + a.width * x, y: a.minY + dy))
-            print("  ", seguir(2.5))
-        }
-        captura("\(nombre)-\(vez)")
+        let x = dx < 0 ? a.maxX + dx : (dx < 1 ? a.minX + a.width * dx : a.minX + dx)
+        doble(CGPoint(x: x, y: a.minY + dy))
+        let t = ahora()
+        print(String(format: "== %@ %d fin-del-clic=%.0f antes=%.0fx%.0f", nombre, vez, t, a.width, a.height))
+        print("  ", seguir(2.2))
     }
-    ax(CGSize(width: 860, height: 520), CGPoint(x: 60, y: 60)); sleep(1)
+    ax(CGSize(width: 860, height: 520), CGPoint(x: 60, y: 60)); usleep(700_000)
 }
+probar("franja", 0.5, 12)
+probar("franja-izq", 200, 20)
+probar("barra-marca", 120, 58)
+probar("barra-hueco", -113, 58)
+probar("barra-borde", 0.5, 35)

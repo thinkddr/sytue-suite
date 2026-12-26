@@ -26,14 +26,22 @@
 #   SYTUE_EXTRA        opciones extra para ./sytue-deploy (p. ej. "--sin-erp --sin-devx")
 # Todo lo que hay que conservar (imágenes, bases de datos, .env, certificados)
 # vive en /datos: borrar el contenedor no borra la suite; borrar el volumen, sí.
+
+# mkcert (certificados internos), compilado aquí y no de Alpine: el paquete no está en
+# todas sus versiones, y al cambiar la de docker:29-dind esta imagen dejó de construirse
+# («mkcert (no such package)», 2026-12-26). El mismo Go que los servicios.
+FROM golang:1.27.5@sha256:ccd523e6cd65ed286bca5101102192dae1e801ee758c6a9cc4fe2555664e460c AS mkcert
+RUN CGO_ENABLED=0 GOBIN=/out go install -trimpath -ldflags="-s -w" filippo.io/mkcert@v1.4.4
+
 FROM docker:29-dind
 
-RUN apk add --no-cache bash coreutils curl findutils grep make mkcert nss-tools openssl perl python3 sed tini
+RUN apk add --no-cache bash coreutils curl findutils grep make nss-tools openssl perl python3 sed tini
+COPY --from=mkcert /out/mkcert /usr/local/bin/mkcert
 
 WORKDIR /opt/sytue-suite
 COPY . .
 COPY deploy/todo-en-uno/arranque.sh /usr/local/bin/sytue-arranque
-RUN chmod 755 /usr/local/bin/sytue-arranque sytue-deploy
+RUN chmod 755 /usr/local/bin/sytue-arranque sytue-deploy && mkcert -version
 
 VOLUME /datos
 EXPOSE 80 443 7881 50000-50100/udp

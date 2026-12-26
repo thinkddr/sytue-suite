@@ -256,6 +256,29 @@ then the `owner` role keeps Sytue Admin closed. Email (SMTP/IMAP) uses the
 Mail starts: replace it with your domain's wildcard certificate. The
 Dragonfly image (`ghcr.io/thinkddr/upstream-dragonfly`) is not built by `publicar-imagenes.sh`.
 
+<a id="imagenes-de-cada-release"></a>
+
+#### Images of each release
+
+From v1.0.0 on, [`.github/workflows/imagenes.yml`](../.github/workflows/imagenes.yml) publishes the
+images that work for any domain when a release is published, for x86-64 and ARM64, in
+`ghcr.io/thinkddr/sytue-suite/` and with the version without the «v» (`:1.0.0`):
+
+| Images                      | What they are                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| `sytue-<service>` (22)      | The Go services of the chart.                                                   |
+| `sytue-todo-en-uno`         | The suite in a single container ([`deploy/todo-en-uno`](../deploy/todo-en-uno/Dockerfile)). |
+
+**The 20 web apps are not there**: their domain is compiled into them, so an image built for one
+domain would send the links and the sign-in of any other installation to it. Build them for yours
+with `publicar-imagenes.sh`, as above, or in your fork with _Actions → imagenes → Run workflow_ and
+`dominio`: they go, together with the rest, to your fork's `ghcr.io`. The chart takes every image
+from the same `global.imageRegistry`, so use a registry that holds all 42.
+
+`publicar-imagenes.sh --listar` prints the images; it is the only list, the workflow reads it too. A
+pull request that changes the workflow, that script or `deploy/todo-en-uno` builds the images without
+publishing them. To repeat a release that failed halfway: _Run workflow_ with its tag.
+
 ---
 
 <a id="14-migraciones-de-postgresql-por-servicio-go"></a>

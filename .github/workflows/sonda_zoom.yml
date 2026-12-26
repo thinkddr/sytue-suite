@@ -66,12 +66,15 @@ jobs:
             echo "--- log"; grep -E 'GLFW .*(zoom|SetSize|didResize)' app.log | tail -n 40
             echo "--- saved"; grep -rhoE '"ventana_[a-z]+":"[^}]*}"' "$HOME/Library/Preferences/fyne" 2>/dev/null || true
           }
-          for modo in "1344 756" "1600 900" "1920 1080"; do
+          for modo in "1024 768" "1344 756" "1920 1080"; do
             echo "########## $modo"
             "$RUNNER_TEMP/clic" modo $modo
             rm -rf "$HOME/Library/Preferences/fyne"
             vez "first start" 3
             vez "reopened" 2
+            find "$HOME/Library/Preferences/fyne" -name preferences.json -exec perl -pi -e 's/("ventana_principal":").*?\}"/$1\{\\"x\\":0,\\"y\\":63,\\"situada\\":true,\\"ancho\\":1004,\\"alto\\":625,\\"maximizada\\":false}"/' {} \;
+            echo "--- old saved state"; grep -rhoE '"ventana_[a-z]+":"[^}]*}"' "$HOME/Library/Preferences/fyne" || true
+            vez "with the state saved by the old version" 2
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()

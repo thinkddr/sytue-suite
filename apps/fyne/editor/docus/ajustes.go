@@ -107,6 +107,7 @@ type panelAjustes struct {
 	pasos                      []*pasoAjuste
 	bordes, cabecera, anchoAut *ui.Conmutador
 	parrafo, tabla             fyne.CanvasObject
+	borde                      func() // relee el borde y el fondo del párrafo
 	pista                      *ui.Rotulo
 	cuerpo                     *fyne.Container
 	objeto                     fyne.CanvasObject
@@ -145,6 +146,13 @@ func nuevoPanelAjustes(f *Folio, t func(string, i18n.Vars) string) *panelAjustes
 	p.pista = ui.NuevoRotulo(p.tr("settings.paragraph.hint"), tema.TextoXS, ui.Normal, "text-muted")
 	p.pista.Truncar = true
 	filas = append(filas, container.New(layout.NewCustomPaddedLayout(tema.Espacio(2), 0, tema.Espacio(3), tema.Espacio(3)), p.pista))
+	p.borde = func() {}
+	if f.ctx != nil {
+		mandos := container.New(ui.Columna{Hueco: tema.Espacio(2)})
+		p.borde = mandosDeBorde(f.ctx, f, mandos)
+		filas = append(filas, titulo("paragraph.borders"),
+			container.New(layout.NewCustomPaddedLayout(0, 0, tema.Espacio(3), tema.Espacio(3)), mandos))
+	}
 	p.parrafo = container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, filas...)
 
 	conmutador := func(clave string, poner func(*rico.Tabla, bool)) *ui.Conmutador {
@@ -265,6 +273,7 @@ func (p *panelAjustes) refrescar() {
 	} else {
 		p.pista.Show()
 	}
+	p.borde()
 	estado := map[*ui.Conmutador]bool{p.bordes: t.Bordes(), p.cabecera: t.CabeceraAlternada(), p.anchoAut: t.AnchoAuto()}
 	for c, v := range estado {
 		c.Encendido = v

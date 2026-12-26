@@ -230,6 +230,12 @@ type Config struct {
 	// CalendarURL es la raíz interna de Sytue Calendar, a donde se pasan los REPLY de
 	// las invitaciones que contestan por correo (iMIP). Vacía: se quedan en el buzón.
 	CalendarURL string
+	// DriveURL es la raíz interna de Sytue Drive, a quien se le pregunta por la bóveda
+	// antes de retirar la copia antigua del correo. Vacía: no se retira nada.
+	DriveURL string
+	// SourceRetirementGrace es lo que se espera, con todo cumplido, antes de retirar esa
+	// copia (ADR 0097). 0 lo apaga.
+	SourceRetirementGrace time.Duration
 	// AliasSistema son los alias de la suite que no son de ninguna persona, como
 	// «alias=buzón» (MAIL_SYSTEM_ALIASES, separados por comas): el arranque los deja
 	// entregando a ese buzón. Sin ellos, el remitente de Calendar devolvía 550.
@@ -335,6 +341,8 @@ func Load() (Config, error) {
 		RoomsURL:              l.Get("ROOMS_URL"),
 		RoomsInternalSecret:   l.Get("ROOMS_INTERNAL_SECRET"),
 		CalendarURL:           l.Get("CALENDAR_INTERNAL_URL"),
+		DriveURL:              l.Get("DRIVE_INTERNAL_URL"),
+		SourceRetirementGrace: l.GetDurationDefault("MAIL_SOURCE_RETIREMENT_GRACE", 7*24*time.Hour),
 		AliasSistema:          l.GetCSV("MAIL_SYSTEM_ALIASES"),
 		MaxInboundPerMinPerIP: l.GetIntDefault("MAX_INBOUND_PER_MIN_PER_IP", 60),
 
@@ -407,6 +415,9 @@ func (c Config) validate() error {
 	}
 	if c.QueueMaxRecoveries < 0 {
 		return fmt.Errorf("config: QUEUE_MAX_RECOVERIES no puede ser negativo (0 = sin tope)")
+	}
+	if c.SourceRetirementGrace < 0 {
+		return fmt.Errorf("config: MAIL_SOURCE_RETIREMENT_GRACE no puede ser negativo (0 = no se retira nada)")
 	}
 	if c.Hostname == "" {
 		return fmt.Errorf("config: MAIL_HOSTNAME es obligatorio")

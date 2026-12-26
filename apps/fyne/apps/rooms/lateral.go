@@ -5,11 +5,14 @@ package rooms
 
 import (
 	"image/color"
+	"slices"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -46,7 +49,8 @@ var (
 	CajaIconoFila float32 = 1.5 * tema.Rem
 	// GlifoFila es el `size={16}` del icono dentro de esa caja. MEDIDO.
 	GlifoFila = iconos.TallaSM
-	// AltoIrACanal es el `h-8` del botón de «Ir a un canal…». HOJA.
+	// AltoIrACanal es el `h-8` del botón de «Ir a un canal…». HOJA. Con el dedo,
+	// altoIrACanal.
 	AltoIrACanal = tema.Espacio(8)
 	// MargenIrACanal es su `mx-2.5`, y AireIrACanal su `mb-2`. HOJA.
 	MargenIrACanal = tema.Espacio(2.5)
@@ -79,6 +83,13 @@ type Lateral struct {
 	Borradores int
 	// HilosSinLeer es la pastilla de «Hilos».
 	HilosSinLeer int
+	// Recordatorios es cuántos hay pendientes; con cero, sin su fila.
+	Recordatorios int
+	// SoloSinLeer es el filtro del carril, y AlSoloSinLeer lo pone o lo quita. Con él se
+	// queda lo que tiene algo pendiente y el canal abierto, que al leerse desaparecería de
+	// debajo del puntero.
+	SoloSinLeer   bool
+	AlSoloSinLeer func(bool)
 	// PuedeGestionarApps enseña «Apps e integraciones». Solo para quien las
 	// administra, como `canManageIntegrations`.
 	PuedeGestionarApps  bool
@@ -106,6 +117,8 @@ type Lateral struct {
 	// EstadoPersonal es el texto de estado que la persona escribió («En una
 	// reunión»): cuando lo hay, se lee EN LUGAR del nombre del estado.
 	EstadoPersonal string
+	// EstadoCaduca es cuándo se quita solo; el cero, si no lo hace.
+	EstadoCaduca time.Time
 
 	AlElegirCanal func(Canal)
 	AlFavorito    func(Canal)
@@ -205,6 +218,9 @@ const (
 	PanelIntegracion = "integrations"
 	PanelCifrado     = "matrix"
 	PanelExternas    = "external-conversations"
+	PanelMenciones   = "mentions"
+
+	PanelRecordatorios = "reminders"
 )
 
 // Construir devuelve el `ui.Lateral` ya montado.
@@ -236,9 +252,7 @@ func (l *Lateral) Construir() *ui.Lateral {
 // 2026-09-09). En nativo la marca está en el título de la ventana, que es donde el
 // sistema la enseña.
 //
-// El disparador va con el `px-2.5` de su `div` delante: se monta en una fila con un
-// hueco transparente de 8,75, que es lo que cabe en `ui.Lateral.Cabecera` sin tocar
-// la pieza de las seis apps.
+// El disparador va con el `px-2.5` de su `div` delante (sitioEstado).
 func (l *Lateral) cabecera() fyne.CanvasObject {
 	t := l.T
 	p := l.Presencia
@@ -251,15 +265,25 @@ func (l *Lateral) cabecera() fyne.CanvasObject {
 		texto = l.EstadoPersonal
 		nombre = t.T("status.yoursWithCustom", i18n.Vars{"state": estado, "status": l.EstadoPersonal})
 	}
-	hueco := canvas.NewRectangle(color.NRGBA{})
-	hueco.SetMinSize(fyne.NewSize(SangriaEstado, 0))
 	var disparador *EstadoPropio
 	disparador = NuevoEstadoPropio(p, texto, nombre, func() {
 		if l.AlCambiarEstado != nil {
 			l.AlCambiarEstado(disparador)
 		}
 	})
-	return container.New(ui.Fila{}, hueco, disparador)
+	return container.New(sitioEstado{}, disparador)
+}
+
+// sitioEstado pone tu estado tras su `px-2.5`. Con el dedo la diana es de 44 a costa del
+// `py-3` de la cabecera, que sigue en 48: el `pointer-coarse:-my-2.5` de la web.
+type sitioEstado struct{}
+
+func (sitioEstado) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return objs[0].MinSize().AddWidthHeight(SangriaEstado, 0)
+}
+
+func (sitioEstado) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
+	ui.ColocarDiana(objs[0], fyne.NewPos(SangriaEstado, 0), objs[0].MinSize())
 }
 
 // clavePresencia es la etiqueta de tu estado, con las claves de `presence.*`.
@@ -282,11 +306,94 @@ func clavePresencia(p ui.Presencia) string {
 func (l *Lateral) irACanal() fyne.CanvasObject {
 	rotulo := l.T.T("switcher.open", nil)
 	b := NuevoBotonIrACanal(rotulo, rotulo+" ("+ui.AtajoDelSistema("Ctrl+G")+")", l.AlIrACanal)
+	fila := []fyne.CanvasObject{b}
+	if l.AlSoloSinLeer != nil {
+		b.Cede = altoIrACanal() + HuecoFiltroCarril
+		fila = append(fila, l.botonSoloSinLeer())
+	}
 	izq := canvas.NewRectangle(color.NRGBA{})
 	izq.SetMinSize(fyne.NewSize(MargenIrACanal, 0))
 	abajo := canvas.NewRectangle(color.NRGBA{})
 	abajo.SetMinSize(fyne.NewSize(0, AireIrACanal))
-	return container.New(ui.Columna{}, container.New(ui.Fila{}, izq, b), abajo)
+	return container.New(ui.Columna{}, container.New(ui.Fila{}, izq, container.New(ui.Fila{Hueco: HuecoFiltroCarril}, fila...)), abajo)
+}
+
+// HuecoFiltroCarril es el `gap-1.5` entre «Ir a un canal…» y el filtro.
+var HuecoFiltroCarril = tema.Espacio(1.5)
+
+// glifoFiltro son tres rayas cada vez más cortas (el `d` de ChatApp.tsx).
+const glifoFiltro = `<path d="M4 6h16M7 12h10M10 18h4" />`
+
+// glifoArroba es el de «Menciones» en el carril.
+const glifoArroba = `<path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1" />`
+
+// altoIrACanal es lo que miden de alto «Ir a un canal…» y el filtro de su lado: su `h-8`,
+// y `pointer-coarse:h-11` con el dedo.
+func altoIrACanal() float32 { return ui.SueloTactil(AltoIrACanal) }
+
+// botonSoloSinLeer conmuta «Solo sin leer», con el mismo filete que la caja de al lado.
+func (l *Lateral) botonSoloSinLeer() fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	b := ui.NuevoBotonIcono(iconos.Ninguno, l.T.T("sidebar.unreadOnly", nil), func() { l.AlSoloSinLeer(!l.SoloSinLeer) })
+	b.Glifo = dibujo(glifoFiltro, GlifoFila, "sidebar-fg-muted", v)
+	b.Lado, b.TamIcono, b.Radio = AltoIrACanal, GlifoFila, tema.Forma("radius-control")
+	b.Trazo, b.TrazoEncima = "sidebar-fg-muted", "sidebar-fg"
+	b.FondoEncima, b.FondoActivo, b.FondoPulsado = "sidebar-hover-bg", "sidebar-hover-bg", "sidebar-hover-bg"
+	b.TokenAro, b.Pulsado = "chrome-focus", l.SoloSinLeer
+	if l.SoloSinLeer {
+		b.Trazo = "sidebar-fg"
+	}
+	c := &cajaFiltro{puesto: l.SoloSinLeer}
+	c.ExtendBaseWidget(c)
+	return container.NewStack(c, b)
+}
+
+// cajaFiltro es el filete del filtro: un widget, para repintarse al cambiar de tema.
+type cajaFiltro struct {
+	widget.BaseWidget
+
+	puesto bool
+	caja   *ui.Caja
+}
+
+func (c *cajaFiltro) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	c.caja = ui.NuevaCaja(ui.FondoCarril(v), filetesIrACanal(v), tema.Forma("radius-control"))
+	r := &cajaFiltroRenderer{c}
+	r.Refresh()
+	return r
+}
+
+type cajaFiltroRenderer struct{ c *cajaFiltro }
+
+func (r *cajaFiltroRenderer) MinSize() fyne.Size           { return fyne.Size{} }
+func (r *cajaFiltroRenderer) Layout(t fyne.Size)           { r.c.caja.Redimensionar(t) }
+func (r *cajaFiltroRenderer) Objects() []fyne.CanvasObject { return r.c.caja.Objetos() }
+func (r *cajaFiltroRenderer) Destroy()                     {}
+func (r *cajaFiltroRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	filete := filetesIrACanal(v)
+	if r.c.puesto {
+		filete = tema.Color("sidebar-fg", v)
+	}
+	r.c.caja.Pintar(ui.FondoCarril(v), filete)
+}
+
+// grupos son las secciones del carril tal como se ven: con el filtro, sin lo leído ni las
+// secciones que se quedan sin nada.
+func (l *Lateral) grupos() []Seccion {
+	todas := AgruparCanales(l.Canales, l.Categorias)
+	if !l.SoloSinLeer {
+		return todas
+	}
+	var out []Seccion
+	for _, s := range todas {
+		s.Canales = slices.DeleteFunc(slices.Clone(s.Canales), func(c Canal) bool { return c.ID != l.CanalID && pendientesDe(c) == 0 })
+		if len(s.Canales) > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // seccionPaneles es el bloque de arriba: Hilos, Reuniones, Borradores y Apps. Son
@@ -296,7 +403,11 @@ func (l *Lateral) seccionPaneles(v tema.Variante) *ui.SeccionLateral {
 	t := l.T
 	s := ui.NuevaSeccionLateral("")
 	s.Filas = append(s.Filas,
-		l.filaPanel(PanelHilos, t.T("sidebar.threads", nil), glifoHilos, Contador(l.HilosSinLeer), l.HilosSinLeer > 0, v))
+		l.filaPanel(PanelHilos, t.T("sidebar.threads", nil), glifoHilos, Contador(l.HilosSinLeer), l.HilosSinLeer > 0, v),
+		l.filaPanel(PanelMenciones, t.T("mentions.title", nil), glifoArroba, "", false, v))
+	if l.Recordatorios > 0 {
+		s.Filas = append(s.Filas, l.filaPanel(PanelRecordatorios, t.T("remind.list", nil), glifoReloj, Contador(l.Recordatorios), true, v))
+	}
 	if !l.SinReuniones {
 		s.Filas = append(s.Filas, l.filaPanel(PanelReuniones, t.T("meetings.open", nil), glifoVideo, "", false, v))
 	}
@@ -377,7 +488,16 @@ func (l *Lateral) seccionesDeCanales(v tema.Variante) []fyne.CanvasObject {
 
 	var out []fyne.CanvasObject
 	l.dianas = l.dianas[:0]
-	for _, s := range AgruparCanales(l.Canales, l.Categorias) {
+	if l.SoloSinLeer && !slices.ContainsFunc(l.Canales, func(c Canal) bool { return c.ID != l.CanalID && pendientesDe(c) > 0 }) {
+		// Una lista vacía sin explicación parece un fallo: se dice, y se ofrece la salida.
+		s := ui.NuevaSeccionLateral("")
+		s.Filas = []fyne.CanvasObject{
+			ui.NuevoRotulo(t.T("sidebar.allRead", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted"),
+			l.accion("sidebar.showAll", iconos.Ojo, func() { l.AlSoloSinLeer(false) }, v),
+		}
+		out = append(out, s)
+	}
+	for _, s := range l.grupos() {
 		sec, o := l.seccion(s, v)
 		l.dianas = append(l.dianas, diana{s, sec, o})
 		out = append(out, o)
@@ -459,7 +579,7 @@ func (l *Lateral) seccion(s Seccion, v tema.Variante) (*ui.SeccionLateral, fyne.
 			ui.NuevoRotulo(t.T("sidebar.noChannelsYet", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted"))
 	case len(s.Canales) == 0 && s.Categoria != nil:
 		sec.Filas = append(sec.Filas,
-			ui.NuevoRotulo(t.T("sidebar.dropHint", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted"))
+			ui.NuevoParrafo(t.T("sidebar.dropHint", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted", v).A(ui.AnchoUtilMenu))
 	}
 	switch s.Clave {
 	case ClaveCanales:
@@ -638,7 +758,7 @@ func pendientesDe(c Canal) int {
 
 // Vecino es el canal al que lleva la flecha en el carril tal como está pintado.
 func (l *Lateral) Vecino(paso int, soloPendientes bool) (Canal, bool) {
-	orden := OrdenVisible(AgruparCanales(l.Canales, l.Categorias), l.plegada)
+	orden := OrdenVisible(l.grupos(), l.plegada)
 	return CanalVecino(orden, l.CanalID, paso, soloPendientes)
 }
 

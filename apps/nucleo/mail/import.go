@@ -391,7 +391,7 @@ func (r *Repository) ImportRetainedSource(parent context.Context, source Source)
 			// suite) esperaba aquí con la foto de antes de que el primero publicara, y
 			// al entrar volvía a publicar lo mismo con otra revisión. Eso son dos
 			// cabezas, y la importación no terminaba nunca (ver duplicados.go).
-			s, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+			s, err := r.cargar(ctx)
 			if err != nil {
 				return err
 			}
@@ -778,7 +778,7 @@ func (r *Repository) importArchive(ctx context.Context, source Source, s storage
 	if err := r.publishImportArchive(ctx, s, owner, key, work, item); err != nil {
 		return s, err
 	}
-	s, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
+	s, err := r.cargar(ctx)
 	if err != nil {
 		return s, err
 	}
@@ -1025,7 +1025,7 @@ func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatal
 		if iguales == len(versions) {
 			payload = nil
 		}
-		if err := r.unirCabezas(ctx, work.Target, versions, payload); err != nil {
+		if err := r.unirCabezas(ctx, work.Target, versions, union{payload: payload}); err != nil {
 			return s, false, fallo.En("contenido", fallo.En("unir", err))
 		}
 	default:
@@ -1033,7 +1033,7 @@ func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatal
 			return s, false, err
 		}
 	}
-	s, err = storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
+	s, err = r.cargar(ctx)
 	if err != nil {
 		return s, false, err
 	}
@@ -1132,7 +1132,13 @@ func (r *Repository) validateSourceReceipt(ctx context.Context, s storage.Atomic
 	if len(mailboxes) == 0 {
 		return ErrNotReady
 	}
+	faltan := sinContenido(s, "")
 	for _, item := range receipt.Sources {
+		// Lo que se importó y después se eliminó del todo no tiene ya qué comprobar: ni su
+		// archivo ni su proyección.
+		if faltan[item.Archive] || item.Projection != nil && faltan[*item.Projection] {
+			continue
+		}
 		if err := r.validateSourceMapping(ctx, s, item, mimes, sizes, refs, mailboxes); err != nil {
 			return err
 		}

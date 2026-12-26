@@ -97,6 +97,8 @@ const (
 	VistaCompartidas
 	// VistaTareas son las tareas de todos los cuadernos (tareas.go).
 	VistaTareas
+	// VistaRecordatorios son los míos, de todos los cuadernos, por cuándo tocan (recordadas.go).
+	VistaRecordatorios
 	// VistaFijadas y VistaArchivo son las de archivo.go.
 	VistaFijadas
 	VistaArchivo
@@ -265,6 +267,7 @@ func DeNota(n api.Note) Nota {
 	o.Doc = Leer(o.Contenido)
 	adjuntos := o.Adjuntos
 	o.Doc.Imagenes = imagenesDeAdjuntos(func() []Adjunto { return adjuntos })
+	o.Doc.Pie = pieDe(adjuntos)
 	return o
 }
 
@@ -359,7 +362,7 @@ func (n Nota) Rotulo(tr *i18n.Translator) string {
 // web deja editar texto y tareas (`note.kind === 'text' || 'todo'`), aquí además hace
 // falta que el HTML vuelva a salir entero. `Doc.Fiel()` es lo que lo dice.
 func (n Nota) Editable(soloLectura, bloqueado bool) bool {
-	if soloLectura || bloqueado || n.Cifrada {
+	if soloLectura || bloqueado || n.Cifrada || n.Protegida() {
 		return false
 	}
 	if n.Tipo != "text" && n.Tipo != "todo" {

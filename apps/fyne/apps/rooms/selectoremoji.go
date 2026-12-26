@@ -76,11 +76,13 @@ func BuscarEmoji(q string) []EntradaEmoji {
 
 // Las medidas del selector. HOJA.
 var (
-	// ColumnasEmoji es `COLS`; LadoCeldaEmoji, el `h-8 w-8` de cada una, y
+	// ColumnasEmoji son las ocho del `grid-cols-8` y ColumnasEmojiDedo las siete del
+	// `pointer-coarse:grid-cols-7`; LadoCeldaEmoji, el `h-8 w-8` de cada celda, y
 	// HuecoCeldaEmoji su `gap-0.5`.
-	ColumnasEmoji   = 8
-	LadoCeldaEmoji  = tema.Espacio(8)
-	HuecoCeldaEmoji = tema.Espacio(0.5)
+	ColumnasEmoji     = 8
+	ColumnasEmojiDedo = 7
+	LadoCeldaEmoji    = tema.Espacio(8)
+	HuecoCeldaEmoji   = tema.Espacio(0.5)
 	// AltoRejillaEmoji es el `max-h-56` de la rejilla.
 	AltoRejillaEmoji = tema.Espacio(56)
 	// El driver de pruebas es de escritorio; el guardián simula el puntero
@@ -95,6 +97,9 @@ type SelectorEmoji struct {
 	T *i18n.Translator
 	// AlElegir recibe el emoji elegido: el glifo, o `:nombre:` si es de la organización.
 	AlElegir func(string)
+	// Recientes son los usados hace poco: van arriba, solo sin buscar (buscando, lo que se
+	// quiere es el resultado).
+	Recientes []string
 	// EnHoja: va en la hoja del teléfono; la rejilla no lleva tope de alto.
 	EnHoja bool
 	// AlElegirImagen abre el selector del sistema y da la ruta elegida; AlSubir sube un
@@ -167,7 +172,9 @@ func (s *SelectorEmoji) Buscar(q string) {
 
 // montar pone la caja, la rejilla (o «Sin resultados») y el nombre del activo.
 func (s *SelectorEmoji) montar() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cosas := []fyne.CanvasObject{s.caja, hueco(tema.Espacio(2))} // `mb-2`
+	cosas = append(cosas, s.seccionRecientes(v)...)
 	// La rejilla, a su alto hasta el `max-h-56`: `container.Scroll` pide muy poco.
 	// En la hoja, sin tope (`max-md:max-h-none`): la desplaza el diálogo entero, no un
 	// segundo desplazador dentro.
@@ -175,13 +182,17 @@ func (s *SelectorEmoji) montar() {
 	if s.EnHoja {
 		tope = rejillaEmoji{}.MinSize(s.rejilla.Objects).Height
 	}
-	s.desplaza.SetMinSize(fyne.NewSize(0, min(rejillaEmoji{}.MinSize(s.rejilla.Objects).Height, tope)))
+	// Colgado de su botón, en una tableta, el panel mide lo que sus columnas de 44.
+	ancho := float32(0)
+	if tactilEnEmojis() && !s.EnHoja {
+		ancho = float32(columnasEmoji()) * altoCeldaEmoji()
+	}
+	s.desplaza.SetMinSize(fyne.NewSize(ancho, min(rejillaEmoji{}.MinSize(s.rejilla.Objects).Height, tope)))
 	if len(s.resultados) == 0 {
 		cosas = append(cosas, s.vacio)
 	} else {
 		cosas = append(cosas, s.desplaza, hueco(tema.Espacio(1)), s.nombre) // `mt-1`
 	}
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cosas = append(cosas, s.seccionPropios(v)...)
 	if s.AlSubir != nil {
 		cosas = append(cosas, s.seccionSubir(v)...)
@@ -191,6 +202,29 @@ func (s *SelectorEmoji) montar() {
 	s.columna.Refresh()
 	s.Refresh()
 }
+
+// seccionRecientes es una fila con los usados hace poco y su filete debajo.
+func (s *SelectorEmoji) seccionRecientes(v tema.Variante) []fyne.CanvasObject {
+	if s.caja.Texto() != "" || len(s.Recientes) == 0 {
+		return nil
+	}
+	fila := container.New(&rejillaEmoji{})
+	for _, e := range s.Recientes[:min(len(s.Recientes), columnasEmoji())] {
+		c := &celdaEmoji{s: s, i: fueraDeLaRejilla, glifo: e}
+		c.ExtendBaseWidget(c)
+		fila.Add(c)
+	}
+	filete := canvas.NewRectangle(tema.Color("border", v))
+	filete.SetMinSize(fyne.NewSize(0, tema.Borde))
+	return []fyne.CanvasObject{
+		container.NewBorder(nil, nil, sangria(tema.Espacio(1)), nil,
+			ui.NuevoRotulo(s.T.T("emoji.recent", nil), escalonMeta, ui.Medio, "text-subtle")),
+		hueco(tema.Espacio(1)), fila, hueco(tema.Espacio(2)), filete, hueco(tema.Espacio(2)),
+	}
+}
+
+// fueraDeLaRejilla es el índice de una celda que no recorren las flechas.
+const fueraDeLaRejilla = -1
 
 // pintarActivo es el `bg-selected` del activo y su «:nombre:» debajo.
 func (s *SelectorEmoji) pintarActivo() {
@@ -212,7 +246,7 @@ func (s *SelectorEmoji) Activar(i int) {
 		return
 	}
 	s.activo = min(max(i, 0), len(s.resultados)-1)
-	fila := float32(s.activo / ColumnasEmoji)
+	fila := float32(s.activo / columnasEmoji())
 	y := fila * (altoCeldaEmoji() + HuecoCeldaEmoji)
 	desplaza := s.desplaza
 	if s.r != nil && s.r.recortado {
@@ -247,9 +281,9 @@ func (s *SelectorEmoji) tecla(k *fyne.KeyEvent) bool {
 	case fyne.KeyLeft:
 		s.Activar(s.activo - 1)
 	case fyne.KeyDown:
-		s.Activar(s.activo + ColumnasEmoji)
+		s.Activar(s.activo + columnasEmoji())
 	case fyne.KeyUp:
-		s.Activar(s.activo - ColumnasEmoji)
+		s.Activar(s.activo - columnasEmoji())
 	default:
 		return false
 	}
@@ -326,6 +360,23 @@ func (r *selectorEmojiRenderer) Refresh() { r.Layout(r.s.Size()) }
 // rejillaEmoji es el `grid grid-cols-8 gap-0.5`.
 type rejillaEmoji struct{}
 
+// columnasEmoji y huecoColumnasEmoji: con el dedo, siete y pegadas
+// (`pointer-coarse:grid-cols-7 pointer-coarse:gap-x-0`), que son 44 de ancho hasta en un
+// teléfono de 360. Con ocho no llegaban en ninguno.
+func columnasEmoji() int {
+	if tactilEnEmojis() {
+		return ColumnasEmojiDedo
+	}
+	return ColumnasEmoji
+}
+
+func huecoColumnasEmoji() float32 {
+	if tactilEnEmojis() {
+		return 0
+	}
+	return HuecoCeldaEmoji
+}
+
 // altoCeldaEmoji es el `h-8` de una celda; con el dedo, `pointer-coarse:h-11`.
 func altoCeldaEmoji() float32 {
 	if tactilEnEmojis() {
@@ -335,19 +386,21 @@ func altoCeldaEmoji() float32 {
 }
 
 func (rejillaEmoji) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	filas := (len(objs) + ColumnasEmoji - 1) / ColumnasEmoji
-	return fyne.NewSize(float32(ColumnasEmoji)*LadoCeldaEmoji+float32(ColumnasEmoji-1)*HuecoCeldaEmoji,
+	n := columnasEmoji()
+	filas := (len(objs) + n - 1) / n
+	return fyne.NewSize(float32(n)*LadoCeldaEmoji+float32(n-1)*huecoColumnasEmoji(),
 		float32(filas)*altoCeldaEmoji()+float32(max(filas-1, 0))*HuecoCeldaEmoji)
 }
 
-// Layout es `grid grid-cols-8 w-full`: las ocho columnas se reparten el ancho que haya
-// (en la hoja del teléfono, el del diálogo entero).
+// Layout es `w-full`: las columnas se reparten el ancho que haya (en la hoja del teléfono,
+// el del diálogo entero).
 func (rejillaEmoji) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	ancho := max(LadoCeldaEmoji, (t.Width-float32(ColumnasEmoji-1)*HuecoCeldaEmoji)/float32(ColumnasEmoji))
+	n, sep := columnasEmoji(), huecoColumnasEmoji()
+	ancho := max(LadoCeldaEmoji, (t.Width-float32(n-1)*sep)/float32(n))
 	alto := altoCeldaEmoji()
 	for i, o := range objs {
-		col, fila := i%ColumnasEmoji, i/ColumnasEmoji
-		o.Move(fyne.NewPos(float32(col)*(ancho+HuecoCeldaEmoji), float32(fila)*(alto+HuecoCeldaEmoji)))
+		col, fila := i%n, i/n
+		o.Move(fyne.NewPos(float32(col)*(ancho+sep), float32(fila)*(alto+HuecoCeldaEmoji)))
 		o.Resize(fyne.NewSize(ancho, alto))
 	}
 }
@@ -369,14 +422,27 @@ var (
 )
 
 func (c *celdaEmoji) AccessibilityLabel() string {
+	if c.i == fueraDeLaRejilla {
+		return c.glifo
+	}
 	return c.s.resultados[c.i].Nombres[0]
 }
 func (c *celdaEmoji) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
-func (c *celdaEmoji) Tapped(*fyne.PointEvent) { c.s.Elegir(c.i) }
+func (c *celdaEmoji) Tapped(*fyne.PointEvent) {
+	if c.i != fueraDeLaRejilla {
+		c.s.Elegir(c.i)
+	} else if c.s.AlElegir != nil {
+		c.s.AlElegir(c.glifo)
+	}
+}
 
 func (c *celdaEmoji) MouseIn(*desktop.MouseEvent) {
 	c.encima = true
+	if c.i == fueraDeLaRejilla {
+		c.Refresh()
+		return
+	}
 	c.s.activo = c.i // `onMouseEnter={() => setActive(i)}`
 	c.s.pintarActivo()
 }
@@ -445,8 +511,10 @@ func (sa *Sala) AbrirEmojis(disparador fyne.CanvasObject, al func(string)) {
 		} else {
 			m.Cerrar()
 		}
+		sa.anotarEmoji(e)
 		al(e)
 	})
+	s.Recientes = sa.extras.Recientes
 	if _, ok := sa.S.(EmojiPropio); ok && sa.ElegirFicheros != nil {
 		s.AlSubir = sa.subirEmojiOrg
 		s.AlElegirImagen = func(al func(string)) {

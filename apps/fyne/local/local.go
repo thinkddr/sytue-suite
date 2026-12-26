@@ -38,6 +38,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -84,8 +85,11 @@ type App struct {
 	pendientes  []api.Apertura
 	alCambiarIA []func()
 	alFallar    func(error)
-	exportar    func() (string, []byte, error)
-	cerrar      []func()
+	// alReciente apunta un fichero en los documentos recientes del sistema. Es de cada app y
+	// no una variable del paquete: se llama desde otra gorrutina, después de abrir.
+	alReciente func(ruta, tipo string) error
+	exportar   func() (string, []byte, error)
+	cerrar     []func()
 	// Lo que la app añade a Ajustes (ajustes_apps.go).
 	secciones    []seccionApp
 	gestores     map[string]GestorCuentas
@@ -124,14 +128,17 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 		return nil, fmt.Errorf("local: no se pudo abrir la carpeta de Sytue Office: %w", err)
 	}
 	s := secretos.Nuevo(espacio.ServicioLlavero, filepath.Join(e.Rutas.Ajustes, "secretos"))
-	l := &App{A: a, Producto: producto, Espacio: e, Secretos: s, IA: asistente.Abrir(e, s), Nube: nube.Abrir(e, s)}
+	l := &App{A: a, Producto: producto, Espacio: e, Secretos: s, IA: asistente.Abrir(e, s), Nube: nube.Abrir(e, s), alReciente: escritorio.ApuntarReciente}
 	// `.docus`, `.calcus` y `.diapos` son de la suite desde aquí (api.AppQueAbre).
 	api.FormatosOffice = true
 	l.instalarPortero()
 	l.prepararVuelta(raiz != "")
 	l.prepararCopia()
 	l.prepararAvisos()
+	l.seguirSuspension()
 	l.aplicarApariencia()
+	// El tamaño de texto del sistema se pone ya, antes de que nadie cree una ventana.
+	ventana.SeguirAjustes(a, l.aplicarApariencia)
 	// Las apps de la edición no usan SetOnStarted: es de la cáscara (alArrancar).
 	a.Lifecycle().SetOnStarted(l.alArrancar)
 	if runtime.GOOS == "ios" {
@@ -183,8 +190,9 @@ func (l *App) Traductor(catalogos ...fs.FS) (*i18n.Translator, error) {
 }
 
 func (l *App) aplicarApariencia() {
-	l.A.Settings().SetTheme(tema.Sytue{})
 	tema.Elegir(l.Espacio.Perfil.Tema)
+	tema.ElegirMasContraste(sistema.MasContraste())
+	l.A.Settings().SetTheme(tema.Sytue{})
 }
 
 // Biblioteca abre la biblioteca de documentos de un producto de la ofimática.
@@ -325,8 +333,22 @@ func (l *App) entregar(ap api.Apertura) {
 			if alFallar != nil {
 				fyne.Do(func() { alFallar(err) })
 			}
+			return
 		}
+		l.apuntarReciente(ap)
 	}()
+}
+
+// apuntarReciente deja un fichero del equipo que se ha abierto en los documentos recientes
+// del sistema. No pasa por aquí nada más: lo que la app guarda en su biblioteca se abre
+// desde ella.
+func (l *App) apuntarReciente(ap api.Apertura) {
+	if l.alReciente == nil {
+		return // una app montada a mano en una prueba
+	}
+	if uri, err := storage.ParseURI(ap.Local); err == nil && uri.Scheme() == "file" {
+		_ = l.alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
+	}
 }
 
 // esquemasExtra son los esquemas de más que la app registra al empaquetarse

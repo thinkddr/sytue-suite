@@ -11,9 +11,9 @@
  *   4. Guardar manda la receta ENTERA; el servidor devuelve la huella y con ella
  *      se nombran las derivadas nuevas. La galería la verá al recargar.
  *
- * Los deslizadores son `<input type="range">` nativos: teclado, lector de
- * pantalla y táctil vienen de serie. Cada deslizador es UN paso de su tipo en la
- * receta (el último gana); giro y espejo AÑADEN pasos, y deshacer quita el último.
+ * Los mandos (`PanelDeAjustes`) son los del editor de una foto cifrada. Cada
+ * deslizador es UN paso de su tipo en la receta (el último gana); giro y espejo
+ * AÑADEN pasos, deshacer quita el último y rehacer lo devuelve.
  */
 import type { JSX } from 'preact';
 import { driveFolderUrl, orgActual } from '@sytue/config';
@@ -23,14 +23,16 @@ import {
   Button,
   cx,
   Icon,
-  IconButton,
   InlineHelp,
-  MASCARA_SCROLL_X,
+  FlechasTira,
+  mascaraScrollX,
   Spinner,
-  usePointerDrag,
+  useAvisoAlSalir,
+  useConfirm,
   useScrollRestante,
+  useTablist,
 } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { intlTag, type Locale } from '@sytue/i18n';
 import {
   ErrorDeFotos,
   foto as pedirFoto,
@@ -39,7 +41,7 @@ import {
   urlDeVarianteCon,
   type Foto,
 } from '../client/photosApi.js';
-import { PROPORCIONES, conProporcion } from '../editor/proporcion.js';
+import { conValor, DESLIZADORES } from '../editor/ajustes.js';
 import type { AjustesIA, RecorteIA } from '../lib/edicionIA.js';
 import {
   obtenerFondoLienzo,
@@ -50,46 +52,32 @@ import {
 } from '../lib/fondoLienzo.js';
 import { MuestraFondo } from './MuestraFondo.js';
 
-/** Rótulo de cada proporción; el texto es el mismo en los cinco idiomas. */
-const ETIQUETA_PROPORCION: Record<string, string> = {
-  '1': '1:1',
-  [String(4 / 3)]: '4:3',
-  [String(3 / 2)]: '3:2',
-  [String(16 / 9)]: '16:9',
-};
+import {
+  ETIQUETA,
+  MandosDeHistorial,
+  PanelDeAjustes,
+  useAtajosDeEdicion,
+  useHistorial,
+} from './PanelDeAjustes.js';
+import { Cortina, MandosDeComparar, useComparacion } from './Comparacion.js';
+import { SobreElLienzo, useRecorte } from './MarcoDelRecorte.js';
+import { rutaDeVueltaAlAlbum, rutaDeVueltaALaGaleria } from '../lib/ruta.js';
+import { CAMPO_TACTIL } from '../lib/tactil.js';
 import { useT } from '../i18n/index.js';
-import { FalloDeCarga } from './Fallo.js';
-import {
-  RANGOS,
-  huella,
-  recetaVacia,
-  type Paso,
-  type Receta,
-  type TipoPaso,
-} from '../editor/receta.js';
-import {
-  MotorGL,
-  aplicarColorCPU,
-  aplicarGeometria,
-  esDeColor,
-  esDeGeometria,
-} from '../editor/motor.js';
+import { conAvisos, FalloDeCarga } from './Fallo.js';
+import { huella, recetaVacia, type Receta } from '../editor/receta.js';
+import { MotorGL, aplicarColorCPU, aplicarGeometria, esDeGeometria } from '../editor/motor.js';
 
 interface Props {
   locale: Locale;
   id: string;
+  /** De quién son los filtros propios. */
+  persona: string;
   /** Carpeta de Drive desde la que se abrió la foto, si vino de allí. */
   volverA?: string | undefined;
+  /** Álbum del que se vino; si además se vino de Drive, manda Drive. */
+  album?: string | undefined;
 }
-
-type Deslizador = Extract<TipoPaso, 'exposicion' | 'contraste' | 'saturacion' | 'temperatura'>;
-const DESLIZADORES: Deslizador[] = ['exposicion', 'contraste', 'saturacion', 'temperatura'];
-const ETIQUETA = {
-  exposicion: 'editor.exposure',
-  contraste: 'editor.contrast',
-  saturacion: 'editor.saturation',
-  temperatura: 'editor.temperature',
-} as const;
 
 /** Preajustes rápidos de edición compleja atendidos por Sytue AI. */
 const PREAJUSTES_IA = [
@@ -103,25 +91,16 @@ const PREAJUSTES_IA = [
   { id: 'noche', labelKey: 'editor.aiPresetNight' },
 ] as const;
 
-/** El valor vigente de un deslizador: el ÚLTIMO paso de su tipo, o 0. */
-function valorDe(r: Receta, tipo: Deslizador): number {
-  for (let i = r.pasos.length - 1; i >= 0; i--) {
-    if (r.pasos[i]!.tipo === tipo) return r.pasos[i]!.params?.valor ?? 0;
-  }
-  return 0;
-}
+/** Con avisos: quitar un filtro propio se deshace desde uno. */
+export const Editor = conAvisos(EditorDeFoto);
 
-/** Sustituye (o añade) el paso de ese deslizador. A 0 se quita: no ensucia la receta. */
-function conValor(r: Receta, tipo: Deslizador, valor: number): Receta {
-  const pasos = r.pasos.filter((p) => p.tipo !== tipo);
-  if (valor !== 0) pasos.push({ tipo, params: { valor } });
-  return { ...r, pasos };
-}
+const PESTANAS = ['ajustes', 'ia'] as const;
 
-export function Editor({ locale, id, volverA }: Props): JSX.Element {
+function EditorDeFoto({ locale, id, persona, volverA, album }: Props): JSX.Element {
   const t = useT(locale);
   const [foto, setFoto] = useState<Foto | null>(null);
-  const [receta, setReceta] = useState<Receta>(recetaVacia());
+  const h = useHistorial();
+  const { receta, cambiar, abrir } = h;
   const [guardada, setGuardada] = useState<Receta>(recetaVacia());
   const [estado, setEstado] = useState<'cargando' | 'lista' | 'guardando'>('cargando');
   const [aviso, setAviso] = useState('');
@@ -133,11 +112,11 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
   const lienzo = useRef<HTMLCanvasElement | null>(null);
   const gl = useRef<MotorGL | null>(null);
   const [motor, setMotor] = useState<'gpu' | 'cpu' | null>(null);
-  const [pestana, setPestana] = useState<'ajustes' | 'ia'>('ajustes');
-  // «Comparar con el original»: el lienzo enseña la foto con su geometría y SIN los
-  // ajustes de color, que es lo que se compara en un revelado. Se queda puesto hasta
-  // volver a pulsarlo (o la «\»), y no se pierde nada: la receta no cambia.
-  const [comparar, setComparar] = useState(false);
+  // Mientras se endereza, el lienzo enseña una cuadrícula contra la que alinear.
+  const [enderezando, setEnderezando] = useState(false);
+  const [pestana, setPestana] = useState<(typeof PESTANAS)[number]>('ajustes');
+  const pestanas = useTablist(PESTANAS, pestana, setPestana);
+  const { confirmar, dialogo: dialogoConfirmar } = useConfirm();
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiCargando, setAiCargando] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -149,7 +128,8 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
   // La cabecera es una fila que NO envuelve; en un teléfono estrecho se desplaza
   // de lado antes que quedarse sin el botón de guardar (ver scrollX.ts).
   const cabecera = useScrollRestante<HTMLElement>();
-  // Relación de aspecto del lienzo TRAS la geometría (recorte/giro incluidos).
+  // La fuente como estado, para lo que se pinta con ella (la cortina, el histograma).
+  // Y su relación de aspecto, la del lienzo TRAS la geometría (recorte/giro incluidos).
   // Se necesita como CSS `aspect-ratio` del contenedor: sin ella, un lienzo
   // dentro de una caja centrada (`items-center`) que no lo estira no tiene
   // una altura DEFINIDA de la que `max-height:100%` pueda partir —el límite
@@ -157,7 +137,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
   // es la propia especificación de CSS) y el lienzo se pinta a su tamaño
   // natural aunque no quepa. Medido en un iPhone: el lienzo se salía casi
   // 150px por debajo de su propio contenedor y tapaba los controles.
-  const [proporcionLienzo, setProporcionLienzo] = useState<[number, number] | null>(null);
+  const [fuenteVista, setFuenteVista] = useState<HTMLCanvasElement | null>(null);
   const [fondo, setFondo] = useState<FondoLienzo>(obtenerFondoLienzo);
   const cambiarFondo = useCallback((f: FondoLienzo) => {
     setFondo(f);
@@ -197,7 +177,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
         });
 
         // Aplicar los ajustes calculados por Sytue AI a la receta
-        setReceta((prevReceta) => {
+        cambiar((prevReceta) => {
           let nueva = prevReceta;
           if (data.recorte) {
             nueva = {
@@ -231,7 +211,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
         setAiCargando(false);
       }
     },
-    [id, aiPrompt, t],
+    [id, aiPrompt, cambiar, t],
   );
 
   // 1. Foto, receta guardada y previa, en paralelo.
@@ -261,7 +241,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
       if (!viva) return;
       bitmap.current = bm;
       setFoto(f);
-      setReceta(r.recipe);
+      abrir(r.recipe);
       setGuardada(r.recipe);
       setEstado('lista');
     })().catch((e: unknown) => {
@@ -273,7 +253,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
       viva = false;
       bitmap.current?.close();
     };
-  }, [id, vuelta]);
+  }, [id, vuelta, abrir]);
 
   // 2. La fuente (geometría) se rehace solo cuando cambian los pasos de geometría.
   const claveGeometria = useMemo(
@@ -285,7 +265,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
     if (!bm || estado === 'cargando') return;
     fuente.current = aplicarGeometria(bm, bm.width, bm.height, receta);
     gl.current?.cargar(fuente.current);
-    setProporcionLienzo([fuente.current.width, fuente.current.height]);
+    setFuenteVista(fuente.current);
     // `receta` entera queda fuera de las dependencias A PROPÓSITO: la clave ya
     // resume los pasos de GEOMETRÍA, que son los únicos que `aplicarGeometria`
     // mira. Añadirla haría rehacer la geometría —y recargar la textura— en cada
@@ -295,9 +275,16 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claveGeometria, estado]);
 
+  const recorte = useRecorte(lienzo, fuenteVista, cambiar);
+  const { recortando } = recorte;
+  // Comparar no toca la receta: solo cambia lo que enseña el lienzo.
+  const comparacion = useComparacion(receta, recortando);
+  const original = comparacion.modo === 'original';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `vista` solo mira el modo
+  const vista = useMemo(() => comparacion.vista(receta), [receta, original]);
+
   // 3. El color, en cada cambio de receta; WebGL si hay, CPU si no.
   useEffect(() => {
-    const vista = comparar ? { ...receta, pasos: receta.pasos.filter(esDeGeometria) } : receta;
     const src = fuente.current;
     const c = lienzo.current;
     if (!src || !c || estado === 'cargando') return;
@@ -320,13 +307,12 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
       aplicarColorCPU(img, vista);
       ctx.putImageData(img, 0, 0);
     }
-  }, [receta, motor, claveGeometria, estado, comparar]);
+  }, [vista, motor, claveGeometria, estado]);
 
-  const anyadir = useCallback(
-    (p: Paso) => setReceta((r) => ({ ...r, pasos: [...r.pasos, p] })),
-    [],
+  const conSigno = useMemo(
+    () => new Intl.NumberFormat(intlTag(locale), { signDisplay: 'exceptZero' }),
+    [locale],
   );
-  const deshacer = useCallback(() => setReceta((r) => ({ ...r, pasos: r.pasos.slice(0, -1) })), []);
   const sucia = JSON.stringify(receta) !== JSON.stringify(guardada);
 
   const guardar = useCallback(async () => {
@@ -335,103 +321,60 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
       await guardarReceta(id, receta);
       setGuardada(receta);
       setAviso(t('editor.saved'));
-    } catch {
-      setAviso(t('editor.saveFailed'));
+    } catch (e) {
+      // Un servicio sin actualizar no conoce el paso de enderezar y rechaza la receta
+      // entera (400): se dice qué paso es, y la edición sigue aquí para guardarla sin él.
+      const noEndereza =
+        e instanceof ErrorDeFotos &&
+        e.status === 400 &&
+        receta.pasos.some((p) => p.tipo === 'enderezar');
+      setAviso(t(noEndereza ? 'editor.straightenUnsupported' : 'editor.saveFailed'));
     } finally {
       setEstado('lista');
     }
   }, [id, receta, t]);
 
-  // ── Recorte por arrastre. El marco se guarda en FRACCIONES del lienzo
-  // (0..1), que es lo que la receta espera y lo que sobrevive a cualquier
-  // tamaño de pantalla.
-  const [recortando, setRecortando] = useState(false);
-  const [marco, setMarco] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  // Proporción fija del recorte (null = libre). Se conserva entre recortes.
-  const [proporcion, setProporcion] = useState<number | null>(null);
-  const origen = useRef<{ x: number; y: number } | null>(null);
-  const medidas = useRef<{ ancho: number; alto: number }>({ ancho: 0, alto: 0 });
-  const fraccion = (e: PointerEvent) => {
-    const r = lienzo.current!.getBoundingClientRect();
-    medidas.current = { ancho: r.width, alto: r.height };
-    return {
-      x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-      y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
-    };
-  };
-  const empezarRecorte = (e: PointerEvent) => {
-    if (!recortando) return;
-    if (!gestoRecorte.iniciarArrastre(e, marco)) return;
-    origen.current = fraccion(e);
-    setMarco({ ...origen.current, w: 0, h: 0 });
-  };
-  const moverRecorte = (e: PointerEvent) => {
-    if (!recortando || !origen.current) return;
-    const p = fraccion(e);
-    const bruto = {
-      x: Math.min(origen.current.x, p.x),
-      y: Math.min(origen.current.y, p.y),
-      w: Math.abs(p.x - origen.current.x),
-      h: Math.abs(p.y - origen.current.y),
-    };
-    setMarco(
-      proporcion === null
-        ? bruto
-        : conProporcion(bruto, proporcion, medidas.current, origen.current),
-    );
-  };
-  const soltarRecorte = () => {
-    origen.current = null;
-  };
-  const gestoRecorte = usePointerDrag<typeof marco>({
-    onMove: (_, e) => moverRecorte(e),
-    onEnd: soltarRecorte,
-    onCancel: (anterior) => {
-      origen.current = null;
-      setMarco(anterior);
+  useAtajosDeEdicion(h, recorte, {
+    guardar: () => {
+      if (sucia && estado === 'lista') void guardar();
     },
+    comparar: () => comparacion.alternar('original'),
   });
-  const aplicarRecorte = () => {
-    if (marco && marco.w > 0.01 && marco.h > 0.01) {
-      anyadir({
-        tipo: 'recorte',
-        params: { x: marco.x, y: marco.y, ancho: marco.w, alto: marco.h },
-      });
-    }
-    setMarco(null);
-    setRecortando(false);
-  };
-  const cancelarRecorte = () => {
-    setMarco(null);
-    setRecortando(false);
-  };
 
-  // Atajos de teclado: los de siempre, sin robar nada a los campos de texto.
+  // La salida devuelve A DONDE SE ENTRÓ. Quien abre una foto desde su carpeta de Drive o
+  // desde un álbum no venía de la galería, y mandarlo allí le obliga a rehacer a mano el
+  // camino. Se calcula ya en el navegador: la org va en la URL (ADR 0056) y en SSR no la
+  // hay; el enlace de antes de eso lo completa el middleware con un salto.
+  const [rutaDeVuelta, setRutaDeVuelta] = useState(
+    volverA || !album ? './' : rutaDeVueltaAlAlbum(album, id),
+  );
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        deshacer();
-      } else if (mod && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        if (sucia && estado === 'lista') void guardar();
-      } else if (!mod && e.key.toLowerCase() === 'r') {
-        anyadir({ tipo: 'giro', params: { grados: 90 } });
-      } else if (!mod && e.key.toLowerCase() === 'c') {
-        setRecortando((v) => !v);
-        setMarco(null);
-      } else if (!mod && e.key === '\\') {
-        setComparar((v) => !v);
-      } else if (e.key === 'Escape' && recortando) {
-        cancelarRecorte();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [deshacer, guardar, anyadir, sucia, estado, recortando]);
+    setRutaDeVuelta(
+      volverA
+        ? driveFolderUrl(volverA, orgActual(import.meta.env.BASE_URL))
+        : album
+          ? rutaDeVueltaAlAlbum(album, id)
+          : rutaDeVueltaALaGaleria(document.referrer),
+    );
+  }, [volverA, album, id]);
+  // Cambios sin guardar: se pregunta al salir, y el navegador al cerrar o recargar.
+  const [saliendo, setSaliendo] = useState(false);
+  useAvisoAlSalir(sucia && !saliendo);
+  useEffect(() => {
+    if (saliendo) window.location.assign(rutaDeVuelta);
+  }, [saliendo, rutaDeVuelta]);
+  const alVolver = (e: MouseEvent) => {
+    // En otra pestaña no se pierde nada de esta.
+    if (!sucia || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    void confirmar({
+      mensaje: t('editor.leaveConfirm'),
+      confirmLabel: t('editor.leave'),
+      tone: 'danger',
+    }).then((si) => {
+      if (si) setSaliendo(true);
+    });
+  };
 
   return (
     <div class="sytue-safe-fullscreen bg-bg text-text flex h-dvh min-h-0 flex-col">
@@ -439,64 +382,65 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
             y cinco mandos en un teléfono— se desplaza de lado, con la máscara
             avisando de que queda contenido. Sin scroll, «Guardar» se salía de la
             pantalla y no había forma de alcanzarlo. */}
-      <header
-        data-scroll-x
-        ref={cabecera.ref}
-        class={cx(
-          'border-border flex items-center gap-2 overflow-x-auto border-b px-3 py-2 [&>*]:shrink-0',
-          cabecera.queda && MASCARA_SCROLL_X,
-        )}
-      >
-        {/* La salida devuelve A DONDE SE ENTRÓ. Quien abre una foto desde su
-            carpeta de Drive no venía de la galería, y mandarlo allí le obliga a
-            rehacer a mano el camino hasta la carpeta. Con la org de la URL actual
-            (ADR 0056) la vuelta sale canónica, sin el 302 del middleware de
-            Drive; sin org —p. ej. en SSR— la añade ese salto igualmente. */}
-        {/* El `Button` de la casa y no un enlace de texto: medía 18 px de alto, por
+      <div class="relative">
+        <header
+          data-scroll-x
+          ref={cabecera.ref}
+          class={cx(
+            'border-border relative flex items-center gap-2 overflow-x-auto border-b px-3 py-2 [&>*]:shrink-0',
+            mascaraScrollX(cabecera.antes, cabecera.queda),
+          )}
+        >
+          {/* El `Button` de la casa y no un enlace de texto: medía 18 px de alto, por
             debajo de los 24 de WCAG 2.5.8 y de los 44 del dedo. */}
-        <Button
-          href={volverA ? driveFolderUrl(volverA, orgActual(import.meta.env.BASE_URL)) : './'}
-          variant="ghost"
-          size="sm"
-          leadingIcon={<Icon name="chevronLeft" />}
-        >
-          {volverA ? t('editor.backToDrive') : t('editor.back')}
-        </Button>
-        <span class="truncate text-sm font-medium">{foto?.name ?? ''}</span>
-        {/* Solo los pasos: «GPU»/«CPU» era un dato del motor, no de la foto, y en una
-            cabecera de edición es ruido. Quien lo necesita lo tiene en el `title`. */}
-        <span
-          class="text-text-muted ml-auto text-xs tabular-nums"
-          title={motor === 'gpu' ? 'WebGL2' : motor === 'cpu' ? 'ImageData' : undefined}
-        >
-          {t('editor.steps', { count: receta.pasos.length })}
-        </span>
-        <IconButton
-          label={t('editor.compare')}
-          pressed={comparar}
-          aria-keyshortcuts={'\\'}
-          onClick={() => setComparar((v) => !v)}
-          disabled={!receta.pasos.some(esDeColor)}
-        >
-          <Icon name="ojo" />
-        </IconButton>
-        <IconButton
-          label={t('editor.undo')}
-          onClick={deshacer}
-          disabled={receta.pasos.length === 0}
-        >
-          <Icon name="undo" />
-        </IconButton>
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => void guardar()}
-          loading={estado === 'guardando'}
-          disabled={!sucia}
-        >
-          {t('editor.save')}
-        </Button>
-      </header>
+          <Button
+            href={rutaDeVuelta}
+            onClick={alVolver}
+            variant="ghost"
+            size="sm"
+            leadingIcon={<Icon name="chevronLeft" />}
+          >
+            {/* En un teléfono, solo el galón, y el nombre es lo que encoge: entre los dos
+              echaban «Guardar» fuera de la pantalla. */}
+            <span class="max-md:sr-only">
+              {volverA
+                ? t('editor.backToDrive')
+                : album
+                  ? t('editor.backToAlbum')
+                  : t('editor.back')}
+            </span>
+          </Button>
+          <span class="min-w-0 shrink! truncate text-sm font-medium max-md:flex-1">
+            {foto?.name ?? ''}
+          </span>
+          {/* Solo los pasos: «GPU»/«CPU» era un dato del motor, no de la foto, y en una
+            cabecera de edición es ruido. Quien lo necesita lo tiene en el `title`. En un
+            teléfono no se pintan: con los dos botones de comparar, «Guardar» no cabía. */}
+          <span
+            class="text-text-muted ml-auto text-xs tabular-nums max-md:sr-only"
+            title={motor === 'gpu' ? 'WebGL2' : motor === 'cpu' ? 'ImageData' : undefined}
+          >
+            {t('editor.steps', { count: receta.pasos.length })}
+          </span>
+          <MandosDeComparar t={t} c={comparacion} />
+          <MandosDeHistorial t={t} h={h} />
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => void guardar()}
+            loading={estado === 'guardando'}
+            disabled={!sucia}
+          >
+            {t('editor.save')}
+          </Button>
+        </header>
+        <FlechasTira
+          tira={cabecera.ref}
+          antes={cabecera.antes}
+          queda={cabecera.queda}
+          fondo="bg-bg"
+        />
+      </div>
 
       <div class="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* El lienzo ocupa lo que quede; la imagen se ajusta dentro sin deformarse. */}
@@ -514,59 +458,55 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
           {/* El contenedor mide EXACTAMENTE lo que el lienzo (inline-block +
               relative), así la capa de recorte y el lienzo comparten geometría. */}
           <div
-            class={`relative inline-block max-h-full max-w-full rounded-xs ${recortando ? 'cursor-crosshair select-none' : ''}`}
+            class={`relative inline-block max-h-full max-w-full rounded-xs ${recortando ? 'cursor-crosshair touch-none select-none' : ''}`}
             style={{
               display: estado === 'cargando' ? 'none' : 'inline-block',
               // Sin esto, un `inline-block` que se centra (no se estira) no tiene
               // una altura DEFINIDA hasta saber la de su contenido —el lienzo—, y el
               // lienzo a su vez necesita la del contenedor para su `max-height:100%`:
               // circular, y CSS lo resuelve ignorando ese límite (ver el comentario
-              // de `proporcionLienzo`). Fijar aquí la proporción real rompe el
+              // de `fuenteVista`). Fijar aquí la proporción real rompe el
               // círculo: el contenedor ya sabe su tamaño por el ancho disponible, sin
               // esperar al lienzo.
-              ...(proporcionLienzo
-                ? { aspectRatio: `${proporcionLienzo[0]} / ${proporcionLienzo[1]}` }
+              ...(fuenteVista
+                ? { aspectRatio: `${fuenteVista.width} / ${fuenteVista.height}` }
                 : {}),
               ...estiloFondo.style,
             }}
-            onPointerDown={empezarRecorte}
-            onPointerMove={gestoRecorte.onPointerMove}
-            onPointerUp={gestoRecorte.onPointerUp}
-            onPointerCancel={gestoRecorte.onPointerCancel}
-            onLostPointerCapture={gestoRecorte.onLostPointerCapture}
+            {...recorte.gestos}
           >
             <canvas
               ref={lienzo}
               class="block max-h-full max-w-full object-contain shadow-sm"
               style={estiloFondo.style}
             />
-            {recortando && marco ? (
-              <div
-                aria-hidden="true"
-                class="pointer-events-none absolute border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]"
-                style={{
-                  left: `${marco.x * 100}%`,
-                  top: `${marco.y * 100}%`,
-                  width: `${marco.w * 100}%`,
-                  height: `${marco.h * 100}%`,
-                }}
-              />
-            ) : null}
+            <Cortina t={t} c={comparacion} fuente={fuenteVista} />
+            <SobreElLienzo t={t} recorte={recorte} cuadricula={enderezando} />
           </div>
         </div>
 
+        {/* Hasta que llega la foto, apagado: al llegar se abre su receta guardada, y lo que
+            se hubiera tocado antes se perdía sin avisar. */}
         <aside
-          class={
-            'border-border flex w-full flex-col gap-4 border-t p-4 max-md:shrink ' +
-            'max-md:min-h-0 max-md:overflow-y-auto md:w-80 md:shrink-0 md:border-t-0 md:border-l'
-          }
+          inert={!recorte.hayFoto}
+          class={cx(
+            'border-border flex w-full flex-col gap-4 border-t p-4 max-md:shrink',
+            'max-md:min-h-0 max-md:overflow-y-auto md:w-80 md:shrink-0 md:border-t-0 md:border-l',
+            !recorte.hayFoto && 'opacity-50',
+          )}
         >
           {/* Selector de pestañas: Ajustes manuales y Sytue AI */}
-          <div class="border-border -mx-4 -mt-4 mb-1 flex border-b">
+          {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- la parada de Tab es la pestaña activa, no la tira */}
+          <div
+            role="tablist"
+            onKeyDown={pestanas.onKeyDown}
+            class="border-border -mx-4 -mt-4 mb-1 flex border-b"
+          >
             <button
               type="button"
-              onClick={() => setPestana('ajustes')}
+              {...pestanas.tab('ajustes')}
               class={cx(
+                CAMPO_TACTIL,
                 'sytue-focus-ring flex-1 border-b-2 py-2.5 text-center text-xs font-medium transition-colors',
                 pestana === 'ajustes'
                   ? 'border-primary text-text font-semibold'
@@ -577,8 +517,9 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
             </button>
             <button
               type="button"
-              onClick={() => setPestana('ia')}
+              {...pestanas.tab('ia')}
               class={cx(
+                CAMPO_TACTIL,
                 'sytue-focus-ring flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2.5 text-center text-xs font-medium transition-colors',
                 pestana === 'ia'
                   ? 'border-primary text-text font-semibold'
@@ -591,136 +532,17 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
           </div>
 
           {pestana === 'ajustes' ? (
-            <>
-              {DESLIZADORES.map((tipo) => {
-                const [min, max] = RANGOS[tipo].valor!;
-                const v = valorDe(receta, tipo);
-                // Bipolar: el tramo lleno va del 0 al valor. Con el relleno desde la
-                // izquierda de un `range` nativo, a 0 la barra salía medio llena y no
-                // decía hacia qué lado iba el ajuste.
-                const cero = ((0 - min) / (max - min)) * 100;
-                const aqui = ((v - min) / (max - min)) * 100;
-                return (
-                  // El rótulo va con `htmlFor` y no envolviendo al deslizador: con el texto
-                  // dos niveles por debajo, el linter (y algún lector de pantalla) no lo
-                  // asociaba al control.
-                  <div key={tipo} class="flex flex-col gap-1 text-sm">
-                    <span class="flex justify-between">
-                      <label htmlFor={`ajuste-${tipo}`}>{t(ETIQUETA[tipo])}</label>
-                      <output class="text-text-muted tabular-nums">
-                        {v > 0 ? '+' : ''}
-                        {v.toFixed(2)}
-                      </output>
-                    </span>
-                    <input
-                      id={`ajuste-${tipo}`}
-                      type="range"
-                      min={min}
-                      max={max}
-                      step={0.01}
-                      value={v}
-                      onInput={(e) =>
-                        setReceta((r) =>
-                          conValor(r, tipo, Number((e.target as HTMLInputElement).value)),
-                        )
-                      }
-                      onDblClick={() => setReceta((r) => conValor(r, tipo, 0))}
-                      class="deslizador-ajuste w-full"
-                      style={{
-                        '--desde': `${Math.min(cero, aqui)}%`,
-                        '--hasta': `${Math.max(cero, aqui)}%`,
-                      }}
-                    />
-                  </div>
-                );
-              })}
-
-              {recortando ? (
-                <div
-                  class="bg-bg-subtle flex flex-col gap-2 rounded-sm p-2 text-sm"
-                  role="group"
-                  aria-label={t('editor.crop')}
-                >
-                  <p class="text-text-muted text-xs">{t('editor.cropHint')}</p>
-                  {/* Proporciones fijas: lo que pide un avatar (1:1) o una portada
-                      (16:9). El cálculo va en píxeles, no en fracciones del lienzo. */}
-                  <div class="flex flex-wrap gap-1" role="group" aria-label={t('editor.cropRatio')}>
-                    {PROPORCIONES.map((p) => (
-                      <button
-                        key={String(p)}
-                        type="button"
-                        aria-pressed={proporcion === p}
-                        onClick={() => {
-                          setProporcion(p);
-                          if (p !== null && marco && origen.current === null) {
-                            setMarco(
-                              conProporcion(marco, p, medidas.current, { x: marco.x, y: marco.y }),
-                            );
-                          }
-                        }}
-                        class={cx(
-                          'sytue-focus-ring rounded-sm border px-2 py-0.5 text-xs transition-colors duration-150',
-                          proporcion === p
-                            ? 'border-primary bg-selected text-primary-text'
-                            : 'border-border text-text-muted hover:bg-bg-subtle',
-                        )}
-                      >
-                        {p === null ? t('editor.cropFree') : ETIQUETA_PROPORCION[String(p)]}
-                      </button>
-                    ))}
-                  </div>
-                  <div class="flex gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={aplicarRecorte}
-                      disabled={!marco || marco.w < 0.01}
-                    >
-                      {t('editor.cropApply')}
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={cancelarRecorte}>
-                      {t('editor.cropCancel')}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div class="flex flex-wrap gap-2">
-                <IconButton
-                  label={t('editor.crop')}
-                  onClick={() => setRecortando((v) => !v)}
-                  aria-pressed={recortando}
-                  class={recortando ? 'bg-bg-subtle ring-primary ring-2' : undefined}
-                >
-                  <Icon name="recorte" />
-                </IconButton>
-                <IconButton
-                  label={t('editor.rotate')}
-                  onClick={() => anyadir({ tipo: 'giro', params: { grados: 90 } })}
-                >
-                  <Icon name="rotate" />
-                </IconButton>
-                <IconButton
-                  label={t('editor.flipH')}
-                  onClick={() => anyadir({ tipo: 'espejo', eje: 'h' })}
-                >
-                  <Icon name="flipH" />
-                </IconButton>
-                <IconButton
-                  label={t('editor.flipV')}
-                  onClick={() => anyadir({ tipo: 'espejo', eje: 'v' })}
-                >
-                  <Icon name="flipV" />
-                </IconButton>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setReceta(recetaVacia())}
-                  disabled={receta.pasos.length === 0}
-                >
-                  {t('editor.reset')}
-                </Button>
-              </div>
+            <div {...pestanas.panel} class="flex flex-col gap-4">
+              <PanelDeAjustes
+                t={t}
+                locale={locale}
+                persona={persona}
+                h={h}
+                recorte={recorte}
+                fuente={fuenteVista}
+                vista={vista}
+                alEnderezar={setEnderezando}
+              />
 
               {/* Selector de fondo del lienzo */}
               <div class="border-border flex flex-col gap-1.5 border-t pt-3 text-xs font-medium">
@@ -740,6 +562,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
                       aria-pressed={fondo === opcion}
                       onClick={() => cambiarFondo(opcion)}
                       class={cx(
+                        CAMPO_TACTIL,
                         'sytue-focus-ring rounded-control flex items-center gap-2 border px-2.5 py-1.5 text-xs transition-colors',
                         fondo === opcion
                           ? 'border-primary bg-selected text-primary-text font-semibold'
@@ -752,9 +575,9 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
                   ))}
                 </div>
               </div>
-            </>
+            </div>
           ) : (
-            <div class="flex flex-col gap-4">
+            <div {...pestanas.panel} class="flex flex-col gap-4">
               <div>
                 <h3 class="text-text flex items-center gap-1.5 text-sm font-semibold">
                   <Icon name="ai" size={14} />
@@ -796,6 +619,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
                       disabled={aiCargando}
                       onClick={() => void ejecutarEdicionIA(p.id)}
                       class={cx(
+                        CAMPO_TACTIL,
                         'sytue-focus-ring border-border bg-surface text-text flex items-center justify-start rounded-sm border px-2.5 py-2 text-left text-xs transition-colors',
                         'hover:bg-bg-subtle disabled:pointer-events-none disabled:opacity-40',
                       )}
@@ -820,7 +644,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
               {/* Tarjeta de resultado con explicación de la IA */}
               {aiResultado ? (
                 <div class="bg-bg-subtle border-border flex flex-col gap-2 rounded-sm border p-3 text-xs">
-                  <div class="text-text flex items-center justify-between font-medium">
+                  <div class="text-text flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                     <span class="flex items-center gap-1">
                       <Icon name="ai" size={12} />
                       <span>{t('editor.aiResultTitle')}</span>
@@ -828,49 +652,27 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setPestana('ajustes')}
-                      class="sytue-focus-ring text-primary hover:underline"
+                      class={cx(
+                        CAMPO_TACTIL,
+                        'sytue-focus-ring text-primary ml-auto hover:underline pointer-coarse:px-2',
+                      )}
                     >
                       {t('editor.aiViewManual')} →
                     </button>
                   </div>
                   <p class="text-text-muted leading-relaxed italic">«{aiResultado.explicacion}»</p>
                   <div class="flex flex-wrap gap-1 pt-1">
-                    {aiResultado.ajustes.exposicion !== undefined &&
-                    aiResultado.ajustes.exposicion !== 0 ? (
-                      <span class="bg-surface border-border rounded border px-1.5 py-0.5 text-[11px] tabular-nums">
-                        Exp:{' '}
-                        {aiResultado.ajustes.exposicion > 0
-                          ? `+${aiResultado.ajustes.exposicion}`
-                          : aiResultado.ajustes.exposicion}
-                      </span>
-                    ) : null}
-                    {aiResultado.ajustes.contraste !== undefined &&
-                    aiResultado.ajustes.contraste !== 0 ? (
-                      <span class="bg-surface border-border rounded border px-1.5 py-0.5 text-[11px] tabular-nums">
-                        Cont:{' '}
-                        {aiResultado.ajustes.contraste > 0
-                          ? `+${aiResultado.ajustes.contraste}`
-                          : aiResultado.ajustes.contraste}
-                      </span>
-                    ) : null}
-                    {aiResultado.ajustes.saturacion !== undefined &&
-                    aiResultado.ajustes.saturacion !== 0 ? (
-                      <span class="bg-surface border-border rounded border px-1.5 py-0.5 text-[11px] tabular-nums">
-                        Sat:{' '}
-                        {aiResultado.ajustes.saturacion > 0
-                          ? `+${aiResultado.ajustes.saturacion}`
-                          : aiResultado.ajustes.saturacion}
-                      </span>
-                    ) : null}
-                    {aiResultado.ajustes.temperatura !== undefined &&
-                    aiResultado.ajustes.temperatura !== 0 ? (
-                      <span class="bg-surface border-border rounded border px-1.5 py-0.5 text-[11px] tabular-nums">
-                        Temp:{' '}
-                        {aiResultado.ajustes.temperatura > 0
-                          ? `+${aiResultado.ajustes.temperatura}`
-                          : aiResultado.ajustes.temperatura}
-                      </span>
-                    ) : null}
+                    {DESLIZADORES.map((d) => {
+                      const v = aiResultado.ajustes[d];
+                      return v ? (
+                        <span
+                          key={d}
+                          class="bg-surface border-border rounded border px-1.5 py-0.5 text-[11px] tabular-nums"
+                        >
+                          {t(ETIQUETA[d])} {conSigno.format(v)}
+                        </span>
+                      ) : null;
+                    })}
                     {aiResultado.recorte ? (
                       <span class="bg-surface border-border rounded border px-1.5 py-0.5 text-[11px]">
                         {t('editor.crop')}
@@ -885,9 +687,13 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
           <p role="status" aria-live="polite" class="text-text-muted min-h-5 text-xs">
             {aviso}
           </p>
-          <p class="text-text-muted mt-auto text-xs">{atajoDelSistema(t('editor.shortcuts'))}</p>
+          <p class="text-text-muted mt-auto text-xs">
+            {atajoDelSistema(t('editor.shortcuts'))} · {atajoDelSistema('Ctrl+Y')}{' '}
+            {t('editor.redo').toLocaleLowerCase(locale)}
+          </p>
         </aside>
       </div>
+      {dialogoConfirmar}
     </div>
   );
 }

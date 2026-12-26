@@ -12,6 +12,7 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
+	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/hub/internal/domain"
 )
@@ -242,5 +243,33 @@ func (h *Handlers) OlvidarBuzonInterno(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
+	httpx.NoContent(w)
+}
+
+// RetirarAvisosDeCorreo atiende POST /internal/notifications/mail-retired {tenant,
+// subject, at}: Mail ha retirado la copia antigua del correo de esa persona
+// (hubnotify.EventoCorreoRetirado) y se borran sus avisos con remitente y asunto hasta la
+// fecha del evento. 204 aunque no hubiera ninguno: el evento puede repetirse.
+func (h *Handlers) RetirarAvisosDeCorreo(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Tenant  string    `json:"tenant"`
+		Subject string    `json:"subject"`
+		At      time.Time `json:"at"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	t, err := tenancy.New(strings.TrimSpace(req.Tenant))
+	if err != nil || strings.TrimSpace(req.Subject) == "" || req.At.IsZero() {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("tenant, subject and at are required"))
+		return
+	}
+	n, err := h.store.RetirarAvisosDeCorreo(tenancy.Into(r.Context(), t), req.Subject, req.At)
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	log.From(r.Context()).Info("avisos de correo retirados", "tenant", t.Slug, "count", n)
 	httpx.NoContent(w)
 }

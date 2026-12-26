@@ -294,7 +294,7 @@ func conLiteral(aridadMin, aridadMax, i int, v Value, destino fn) fn {
 		if len(args) < aridadMin || len(args) > aridadMax {
 			return ErrValue
 		}
-		nuevos := append(append(append([]*Arg(nil), args[:i]...), scalarArg(v)), args[i:]...)
+		nuevos := append(append(append([]*Arg(nil), args[:i]...), matrizArg(uno(v))), args[i:]...)
 		return destino(c, nuevos)
 	}
 }

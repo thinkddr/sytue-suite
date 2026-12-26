@@ -426,13 +426,7 @@ func (s *Store) TeamCreateFolder(ctx context.Context, driveID, parentID uuid.UUI
 	var f domain.Folder
 	err := s.inTeamDriveTx(ctx, driveID, func(tx pgx.Tx) error {
 		// Padre debe existir y estar vivo DENTRO de la unidad (RLS acota el ámbito).
-		var ok bool
-		if err := tx.QueryRow(ctx,
-			`SELECT true FROM folders WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NULL`,
-			t.Slug, parentID).Scan(&ok); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrInvalidParent
-			}
+		if err := ponerEnArbol(ctx, tx, t.Slug, parentID); err != nil {
 			return err
 		}
 		row := tx.QueryRow(ctx,
@@ -518,14 +512,8 @@ func (s *Store) TeamRestoreFile(ctx context.Context, driveID, fileID uuid.UUID) 
 	t := tenancy.MustFrom(ctx)
 	var f domain.File
 	err := s.inTeamDriveTx(ctx, driveID, func(tx pgx.Tx) error {
-		row := tx.QueryRow(ctx,
-			`UPDATE files SET deleted_at=NULL, updated_at=now()
-			 WHERE tenant=$1 AND `+ambitoSQL+` AND id=$2 AND deleted_at IS NOT NULL RETURNING `+fileCols, t.Slug, fileID)
 		var e error
-		f, e = scanFile(row, t.Slug)
-		if uniqueViolation(e) {
-			return domain.ErrConflict
-		}
+		f, e = restoreFileTx(ctx, tx, t.Slug, fileID)
 		return e
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -571,7 +559,10 @@ func (s *Store) TeamPurgeFolder(ctx context.Context, driveID, folderID uuid.UUID
 	t := tenancy.MustFrom(ctx)
 	var deleted []DeletedFile
 	err := s.inTeamDriveTx(ctx, driveID, func(tx pgx.Tx) error {
-		var e error
+		e := cambiarArbol(ctx, tx, t.Slug)
+		if e != nil {
+			return e
+		}
 		deleted, e = purgeFolderTx(ctx, tx, t.Slug, folderID)
 		return e
 	})

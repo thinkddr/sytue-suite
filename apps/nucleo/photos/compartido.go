@@ -71,7 +71,7 @@ func LeerCursorDeLinea(scope storage.Scope, cursor string, desdeFecha bool) (fec
 // CursorDesde es el cursor de TimelineDesde: el de la primera foto del periodo `desde`
 // (`2019`, `2019-07` o `2019-07-14`) y hacia atrás.
 func CursorDesde(scope storage.Scope, desde string) (string, error) {
-	limite, err := limiteDeFecha(desde)
+	limite, err := model.LimiteDeFecha(desde)
 	if err != nil {
 		return "", err
 	}

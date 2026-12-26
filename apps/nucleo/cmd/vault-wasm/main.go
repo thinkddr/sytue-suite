@@ -8,7 +8,7 @@
 //
 // Lo demás (Matrix, recursos, búsqueda de Rooms, puertos del anfitrión) sigue en el
 // núcleo completo `core` (cmd/pqc-wasm), que solo descarga quien lo usa
-// (docs/decisions.md#0086). El tamaño lo vigila TestElNucleoDeBovedaCabeEnSuPresupuesto.
+// (docs/decisions.md#0086). El tamaño lo vigila TestLosNucleosCabenEnSuPresupuesto.
 package main
 
 import (

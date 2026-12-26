@@ -26,6 +26,7 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 			"blobs.go:soltarBlobs":                          "un mismo mensaje guardado lo comparten buzones de varias organizaciones: antes de borrar el objeto se mira si lo referencia alguno, de cualquiera",
 			"objetos_de_supresiones.go:soltarClavePropia":   "antes de borrar del almacén una clave propia sin mensajes, el trabajador mira si la usa un envío de la cola de salida de cualquier organización: en la duda no se borra",
 			"objetos_de_supresiones.go:retencionDeLaCuenta": "la cuenta de una clave propia se busca por su id sin la organización: una fusión pudo moverla, y su retención legal de ahora también cuenta",
+			"retirada_fuente.go:ReclamarRetiradas":          "el barrido de la copia antigua reparte entre réplicas las cuentas de todas las organizaciones; cada una se retira después en la transacción de su persona",
 			"queue.go:ClaimDue":                             "el trabajador de la cola de salida reclama los envíos pendientes de todas las organizaciones",
 			"queue.go:MarkSent":                             "el trabajador de la cola marca por id el envío que acaba de reclamar",
 			"queue.go:MarkDeferred":                         "el trabajador de la cola marca por id el envío que acaba de reclamar",

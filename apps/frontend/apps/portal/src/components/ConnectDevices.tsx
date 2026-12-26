@@ -20,7 +20,7 @@
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Locale } from '@sytue/i18n';
+import { translate, type Locale } from '@sytue/i18n';
 import {
   Button,
   ChoiceCard,
@@ -72,6 +72,12 @@ interface Props {
    * por la URL a la que vuelve su BFF.
    */
   volverAEntrar?: boolean;
+  /**
+   * El correo está en la bóveda y el servidor rechaza IMAP y SMTP: se dice, y no se dan ni
+   * sus servidores ni los pasos de configurar el correo. El calendario y los contactos
+   * siguen igual.
+   */
+  sinClientesDeCorreo?: boolean;
 }
 
 export type Platform = 'iphone' | 'mac' | 'outlook' | 'thunderbird' | 'android' | 'drive' | 'apis';
@@ -132,7 +138,14 @@ export function ConnectDevices(props: Props): JSX.Element {
   );
 }
 
-function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): JSX.Element {
+function Inner({
+  email,
+  endpoints,
+  locale,
+  plataforma,
+  volverAEntrar,
+  sinClientesDeCorreo = false,
+}: Props): JSX.Element {
   const t = useT(locale);
   const [step, setStep] = useState(plataforma ? 1 : 0);
   const [platform, setPlatform] = useState<Platform | null>(plataforma ?? null);
@@ -315,7 +328,7 @@ function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): 
 
   // --- Bloques de valores reutilizados por varias plataformas ---
 
-  const mailValues = (
+  const mailValues = sinClientesDeCorreo ? null : (
     <div class="flex flex-col gap-2">
       <CopyField label={t('devices.mail.address')} value={email} />
       <CopyField label={t('devices.mail.imapHost')} value={imap.host} />
@@ -334,6 +347,10 @@ function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): 
       <CopyField label={t('devices.dav.user')} value={email} />
     </div>
   );
+
+  /** Lo que de verdad se sincroniza: sin el correo cuando está en la bóveda. */
+  const seSincroniza = (p: Platform): DataCategory[] =>
+    sinClientesDeCorreo ? SYNCS[p].filter((c) => c !== 'mail') : SYNCS[p];
 
   // --- Instrucciones por plataforma ---
 
@@ -392,29 +409,34 @@ function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): 
       case 'thunderbird':
         return (
           <div class="flex flex-col gap-5">
-            {oneClick(p)}
-            <ol class="flex flex-col gap-3">
-              <Step n={1} title={t('devices.desktop.step1.title')}>
-                {p === 'outlook'
-                  ? t('devices.desktop.step1.outlook')
-                  : t('devices.desktop.step1.thunderbird')}
-              </Step>
-              <Step n={2} title={t('devices.desktop.step2.title')}>
-                {p === 'outlook'
-                  ? t('devices.desktop.step2.outlook')
-                  : t('devices.desktop.step2.thunderbird')}
-              </Step>
-              <Step n={3} title={t('devices.desktop.step3.title')}>
-                {t('devices.desktop.step3.body')}
-              </Step>
-            </ol>
-            <div class="flex flex-col gap-2">
-              <CopyField label={t('devices.desktop.emailLabel')} value={email} />
-            </div>
-            <InlineHelp tone="warning" title={t('devices.desktop.notFoundTitle')}>
-              {t('devices.desktop.notFoundBody')}
-            </InlineHelp>
-            <Details summary={t('devices.manualValues')}>{mailValues}</Details>
+            {/* Outlook solo lleva el correo: sin él no hay contraseña que crear. */}
+            {sinClientesDeCorreo && p === 'outlook' ? null : oneClick(p)}
+            {sinClientesDeCorreo ? null : (
+              <>
+                <ol class="flex flex-col gap-3">
+                  <Step n={1} title={t('devices.desktop.step1.title')}>
+                    {p === 'outlook'
+                      ? t('devices.desktop.step1.outlook')
+                      : t('devices.desktop.step1.thunderbird')}
+                  </Step>
+                  <Step n={2} title={t('devices.desktop.step2.title')}>
+                    {p === 'outlook'
+                      ? t('devices.desktop.step2.outlook')
+                      : t('devices.desktop.step2.thunderbird')}
+                  </Step>
+                  <Step n={3} title={t('devices.desktop.step3.title')}>
+                    {t('devices.desktop.step3.body')}
+                  </Step>
+                </ol>
+                <div class="flex flex-col gap-2">
+                  <CopyField label={t('devices.desktop.emailLabel')} value={email} />
+                </div>
+                <InlineHelp tone="warning" title={t('devices.desktop.notFoundTitle')}>
+                  {t('devices.desktop.notFoundBody')}
+                </InlineHelp>
+                <Details summary={t('devices.manualValues')}>{mailValues}</Details>
+              </>
+            )}
             {p === 'thunderbird' ? (
               <SettingsSection
                 title={t('devices.thunderbird.davTitle')}
@@ -434,20 +456,22 @@ function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): 
         return (
           <div class="flex flex-col gap-5">
             {oneClick(p)}
-            <SettingsSection
-              title={t('devices.android.mailTitle')}
-              description={t('devices.android.mailBody')}
-            >
-              <ol class="mb-3 flex flex-col gap-3">
-                <Step n={1} title={t('devices.android.mail1.title')}>
-                  {t('devices.android.mail1.body')}
-                </Step>
-                <Step n={2} title={t('devices.android.mail2.title')}>
-                  {t('devices.android.mail2.body')}
-                </Step>
-              </ol>
-              {mailValues}
-            </SettingsSection>
+            {sinClientesDeCorreo ? null : (
+              <SettingsSection
+                title={t('devices.android.mailTitle')}
+                description={t('devices.android.mailBody')}
+              >
+                <ol class="mb-3 flex flex-col gap-3">
+                  <Step n={1} title={t('devices.android.mail1.title')}>
+                    {t('devices.android.mail1.body')}
+                  </Step>
+                  <Step n={2} title={t('devices.android.mail2.title')}>
+                    {t('devices.android.mail2.body')}
+                  </Step>
+                </ol>
+                {mailValues}
+              </SettingsSection>
+            )}
             <SettingsSection
               title={t('devices.android.davTitle')}
               description={t('devices.android.davBody')}
@@ -524,22 +548,24 @@ function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): 
   // --- Cómo comprobar que ha funcionado ---
 
   function checks(p: Platform): { label: string; value: string }[] {
-    const mail = { label: t('devices.check.mail.label'), value: t('devices.check.mail.value') };
+    const mail = sinClientesDeCorreo
+      ? []
+      : [{ label: t('devices.check.mail.label'), value: t('devices.check.mail.value') }];
     const dav = { label: t('devices.check.dav.label'), value: t('devices.check.dav.value') };
     switch (p) {
       case 'iphone':
       case 'mac':
         return [
           { label: t('devices.check.profile.label'), value: t('devices.check.profile.value') },
-          mail,
+          ...mail,
           dav,
         ];
       case 'thunderbird':
-        return [mail, dav];
+        return [...mail, dav];
       case 'outlook':
-        return [mail];
+        return mail;
       case 'android':
-        return [mail, dav];
+        return [...mail, dav];
       case 'drive':
         return [
           { label: t('devices.check.drive.label'), value: t('devices.check.drive.value') },
@@ -592,7 +618,16 @@ function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): 
         <div class="flex max-w-3xl flex-col gap-4">
           {platform ? (
             <>
-              <DataFlow compact incoming={SYNCS[platform]} outgoing={SYNCS[platform]} />
+              {sinClientesDeCorreo && SYNCS[platform].includes('mail') ? (
+                <InlineHelp tone="warning">
+                  {translate(locale, 'vault.mailClientsUnavailable')}
+                </InlineHelp>
+              ) : null}
+              <DataFlow
+                compact
+                incoming={seSincroniza(platform)}
+                outgoing={seSincroniza(platform)}
+              />
               {instructions(platform)}
             </>
           ) : null}
@@ -683,7 +718,9 @@ function Details({
 }): JSX.Element {
   return (
     <details class="border-border bg-bg-subtle rounded-md border">
-      <summary class="text-text cursor-pointer px-3 py-2 text-sm font-medium">{summary}</summary>
+      <summary class="text-text cursor-pointer px-3 py-2 text-sm font-medium pointer-coarse:py-3.25">
+        {summary}
+      </summary>
       <div class="px-3 pt-1 pb-3">{children}</div>
     </details>
   );

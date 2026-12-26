@@ -593,7 +593,7 @@ func TestPrivateLogoutDoesNotPassActiveCleanupOrEraseConcurrentLogin(t *testing.
 	go func() { result <- s.SalirConError() }()
 	select {
 	case <-job.Done():
-	case <-time.After(time.Second):
+	case <-time.After(plazoCuelgue):
 		t.Fatal("shutdown did not cancel active IO")
 	}
 	select {

@@ -20,7 +20,7 @@
  */
 import { withBase } from '@sytue/ui';
 import { ERROR_DRIVE_CIFRADO } from '../lib/unidadCifrada.js';
-import { motivoDriveCifrado, type MotivoDriveCifrado } from './driveCifrado.js';
+import { FotoEnElDiario, motivoDriveCifrado, type MotivoDriveCifrado } from './driveCifrado.js';
 import { ErrorDeFotos, indexar, type Foto } from './photosApi.js';
 
 /** Carpeta del Drive donde van los originales que se suben desde aquí. */
@@ -77,6 +77,8 @@ export interface ResultadoSubida {
   fotos: Foto[];
   /** Nombres de los ficheros que no se pudieron subir o indexar. */
   fallos: string[];
+  /** Se paró antes de acabar: lo que quedaba no se ha intentado. */
+  parada?: true;
   /** Nombres de las que quedaron cifradas en el Drive de la bóveda (no van al índice). */
   cifradas: string[];
   /**
@@ -88,11 +90,16 @@ export interface ResultadoSubida {
   /**
    * Las que esperan a que acabe la fusión, sin contar como fallos; la galería las
    * nombra (`avisoDeEspera`) para que se vuelvan a subir esas y no todas. La que se
-   * estaba subiendo queda además en el diario de la bóveda y se publica sola al volver
-   * a abrirla: subirla otra vez antes completa la misma entrada (misma carpeta y
-   * nombre), pero después ya tiene el nombre cogido y sale como «x (2).jpg».
+   * estaba subiendo, si quedó en el diario de la bóveda, no está aquí sino en
+   * `enDiario`: la publica la próxima reanudación, y volver a soltarla después la
+   * duplicaría como «x (2).jpg».
    */
   enEspera?: string[];
+  /**
+   * La que chocó con la fusión y quedó en el diario de Drive (`FotoEnElDiario`). La
+   * galería reanuda el diario para que su franja la nombre (`FranjaDelDiarioDeDrive`).
+   */
+  enDiario?: string;
 }
 
 export async function subirFotos(
@@ -101,6 +108,10 @@ export async function subirFotos(
   opciones: {
     /** Abre (una vez) el destino cifrado. Sin él, la bóveda cuenta como fallo. */
     cifrado?: () => Promise<DestinoCifrado>;
+    /** Se pregunta antes de cada una: con `false` acaba la que va y no empieza otra. */
+    seguir?: () => boolean;
+    /** Cada fichero que cuenta como fallo, para poder reintentar solo esos. */
+    alFallar?: (fichero: File) => void;
   } = {},
 ): Promise<ResultadoSubida> {
   const resultado: ResultadoSubida = { fotos: [], fallos: [], cifradas: [] };
@@ -110,6 +121,10 @@ export async function subirFotos(
   let destino: Promise<DestinoCifrado> | undefined;
   let hechas = 0;
   for (const [i, f] of ficheros.entries()) {
+    if (opciones.seguir?.() === false) {
+      resultado.parada = true;
+      break;
+    }
     try {
       if (modo === 'servidor') {
         try {
@@ -133,16 +148,21 @@ export async function subirFotos(
           await abierto.subir(f);
         } catch (e) {
           if (motivoDriveCifrado(e) === 'fusion') resultado.motivoCifrado = 'fusion';
+          if (e instanceof FotoEnElDiario) resultado.enDiario = f.name;
           throw e;
         }
         resultado.cifradas.push(f.name);
       }
     } catch {
       if (resultado.motivoCifrado === 'fusion') {
-        resultado.enEspera = ficheros.slice(i).map((x) => x.name);
+        // Cada foto en un solo sitio: la del diario no espera también aquí.
+        resultado.enEspera = ficheros
+          .slice(resultado.enDiario === undefined ? i : i + 1)
+          .map((x) => x.name);
         break;
       }
       resultado.fallos.push(f.name);
+      opciones.alFallar?.(f);
     }
     onProgreso(++hechas, ficheros.length);
   }

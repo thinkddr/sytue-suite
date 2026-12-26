@@ -18,24 +18,36 @@ import (
 // el servicio y el estudio del navegador, en local y sin red.
 
 // localLayer superpone una capa de `/pdf/pages` (`marca-agua`, `fondo`, `numerar`,
-// `bates`, `encabezado`, `pie`) a un único documento.
-func (p *PDF) localLayer(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
+// `bates`, `encabezado`, `pie`) a un único documento. En parts va, si se hace con una imagen
+// o un PDF, ese fichero.
+func (p *PDF) localLayer(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
+	var file []byte
+	if len(parts) > 0 {
+		if len(parts) != 1 || parts[0].Campo != localpdf.LayerFile {
+			return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", "Send only the file this operation takes.")
+		}
+		file = parts[0].Datos
+	}
 	return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
-		out, err := localpdf.ApplyLayerOperation(fields["op"], doc, fields)
-		return localPDFResponse("application/pdf", out), err
+		out, err := localpdf.ApplyLayerOperation(fields["op"], doc, fields, file)
+		response := localPDFResponse("application/pdf", out)
+		if next := localpdf.SiguienteBates(fields["op"], doc, fields); next != "" {
+			response.Cabecera.Set("X-Sytue-Siguiente", next)
+		}
+		return response, err
 	}, docs...)
 }
 
-// localCompare compara dos documentos (`/pdf/compare`) por texto o por píxeles.
+// localCompare compara dos documentos (`/pdf/compare`), o uno con lo que se firmó (`firma`).
 func (p *PDF) localCompare(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
-	if len(docs) != 2 {
+	if len(docs) != 2 && (len(docs) != 1 || fields["firma"] == "") {
 		return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", "Comparing needs exactly two PDFs.")
 	}
 	parsed, err := p.readLocalPDFs(ctx, fields["clave"], docs...)
 	if err != nil {
 		return PDFRespuesta{}, err
 	}
-	out, err := localpdf.ApplyCompareOperation(ctx, parsed[0], parsed[1], fields)
+	out, err := localpdf.ApplyCompareOperation(ctx, parsed[0], parsed[len(parsed)-1], fields)
 	if err != nil {
 		if cancelled := ctx.Err(); cancelled != nil {
 			return PDFRespuesta{}, cancelled

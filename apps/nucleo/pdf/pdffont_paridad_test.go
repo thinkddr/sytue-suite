@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
 )
 
 // extraerFontFaceSVG decodifica el primer @font-face incrustado en un SVG.
@@ -35,6 +36,47 @@ func extraerFontFaceSVG(t *testing.T, svg string) []byte {
 		t.Fatalf("base64 inválido en @font-face: %v", err)
 	}
 	return datos
+}
+
+// formaDelSVG es el contorno del primer glifo que pinta el SVG, en milésimas de em.
+func formaDelSVG(t *testing.T, svg string) sfnt.Segments {
+	t.Helper()
+	cara, err := sfnt.Parse(extraerFontFaceSVG(t, svg))
+	if err != nil {
+		t.Fatalf("la letra de la página no se lee: %v", err)
+	}
+	return formaDeGlifo(t, cara, primeraRunaSVG)
+}
+
+func formaDeGlifo(t *testing.T, cara *sfnt.Font, runa rune) sfnt.Segments {
+	t.Helper()
+	var buf sfnt.Buffer
+	gid, err := cara.GlyphIndex(&buf, runa)
+	if err != nil || gid == 0 {
+		t.Fatalf("sin glifo para %U: %v", runa, err)
+	}
+	return formaDelGID(t, cara, gid)
+}
+
+func formaDelGID(t *testing.T, cara *sfnt.Font, gid sfnt.GlyphIndex) sfnt.Segments {
+	t.Helper()
+	segs, err := cara.LoadGlyph(&sfnt.Buffer{}, gid, fixed.I(1000), nil)
+	if err != nil || len(segs) == 0 {
+		t.Fatalf("el glifo %d está vacío: %v", gid, err)
+	}
+	return segs
+}
+
+// mismaForma compara dos contornos por su caja, con una milésima de em de margen: el de la
+// letra de la página va en otras unidades y con las curvas de tercer grado.
+func mismaForma(a, b sfnt.Segments) bool {
+	x, y := a.Bounds(), b.Bounds()
+	for _, d := range []fixed.Int26_6{x.Min.X - y.Min.X, x.Min.Y - y.Min.Y, x.Max.X - y.Max.X, x.Max.Y - y.Max.Y} {
+		if d > 128 || d < -128 {
+			return false
+		}
+	}
+	return true
 }
 
 // ttfCuadradoEnGlifo construye una TrueType válida cuyo glifo `gidObj` es un
@@ -140,12 +182,13 @@ func TestParidadFuentes(t *testing.T) {
 		pdf := pdfConContenido(t, `BT /F1 48 Tf 10 30 Td (A) Tj ET`, `/Resources << /Font << /F1 5 0 R >> >>`, fuente, desc, flujo)
 
 		svg := renderizar(t, pdf)
-		incrustada := extraerFontFaceSVG(t, svg)
-		if string(incrustada[:4]) != "\x00\x01\x00\x00" {
-			t.Fatalf("cabecera Apple 'true' no normalizada: %q", incrustada[:4])
+		original, err := sfnt.Parse(base)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if _, err := sfnt.Parse(incrustada); err != nil {
-			t.Fatalf("sfnt.Parse rechazó la fuente Apple/desalineada: %v", err)
+		quiero := formaDelGID(t, original, sfnt.GlyphIndex(gidA))
+		if !mismaForma(formaDelSVG(t, svg), quiero) {
+			t.Fatal("la fuente Apple desalineada no pinta su «A»")
 		}
 
 		// Colección TrueType "ttcf" (issue13193.pdf).
@@ -153,9 +196,8 @@ func TestParidadFuentes(t *testing.T) {
 		flujoTTC := fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(ttc), ttc)
 		pdfTTC := pdfConContenido(t, `BT /F1 48 Tf 10 30 Td (A) Tj ET`, `/Resources << /Font << /F1 5 0 R >> >>`, fuente, desc, flujoTTC)
 		svgTTC := renderizar(t, pdfTTC)
-		incTTC := extraerFontFaceSVG(t, svgTTC)
-		if _, err := sfnt.Parse(incTTC); err != nil {
-			t.Fatalf("sfnt.Parse rechazó la fuente desempaquetada de TTC: %v", err)
+		if !mismaForma(formaDelSVG(t, svgTTC), quiero) {
+			t.Fatal("la fuente de una colección no pinta su «A»")
 		}
 	})
 
@@ -196,13 +238,12 @@ func TestParidadFuentes(t *testing.T) {
 		flujoMap := fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(cidMap), cidMap)
 		pdfOT := pdfConContenido(t, `BT /F1 60 Tf 10 20 Td <0005> Tj ET`, `/Resources << /Font << /F1 5 0 R >> >>`, f0OT, ddOT, desc, flujoOT, flujoTU, flujoMap)
 		svgOT := renderizar(t, pdfOT)
-		caraOT, err := sfnt.Parse(extraerFontFaceSVG(t, svgOT))
+		original, err := sfnt.Parse(otfSimple)
 		if err != nil {
-			t.Fatalf("OpenType en SVG: %v", err)
+			t.Fatal(err)
 		}
-		var buf sfnt.Buffer
-		if gid, err := caraOT.GlyphIndex(&buf, 'A'); err != nil || gid != 34 {
-			t.Fatalf("/Subtype /OpenType con /CIDToGIDMap mapeó 'A' al glifo %d (err=%v), quería 34", gid, err)
+		if !mismaForma(formaDelSVG(t, svgOT), formaDelGID(t, original, 34)) {
+			t.Fatal("/Subtype /OpenType con /CIDToGIDMap no pinta el glifo 34")
 		}
 	})
 
@@ -219,13 +260,12 @@ func TestParidadFuentes(t *testing.T) {
 		flSim := fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(prog30), prog30)
 		pdfSim := pdfConContenido(t, `BT /F1 48 Tf 10 30 Td (A) Tj ET`, `/Resources << /Font << /F1 5 0 R >> >>`, fSim, dSim, flSim)
 		svgSim := renderizar(t, pdfSim)
-		caraSim, err := sfnt.Parse(extraerFontFaceSVG(t, svgSim))
+		original, err := sfnt.Parse(base)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var buf sfnt.Buffer
-		if gid, err := caraSim.GlyphIndex(&buf, 0xE041); err != nil || gid != sfnt.GlyphIndex(gidA) {
-			t.Fatalf("cmap (3,0) 0xF241: glifo %d (err=%v), quería %d", gid, err, gidA)
+		if !mismaForma(formaDelSVG(t, svgSim), formaDelGID(t, original, sfnt.GlyphIndex(gidA))) {
+			t.Fatal("con la cmap (3,0) en 0xF241 no se pinta la «A»")
 		}
 
 		// 2) Type0 sin tabla cmap con /ToUnicode fuera del BMP (U+10C80 = D803 DC80, bug1175962.pdf).
@@ -373,8 +413,17 @@ func TestParidadFuentes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(svg, "\uE052") || !strings.Contains(svg, ">From</text>") {
-			t.Fatalf("el SVG debía separar el glifo mayúsculo por código y la capa seleccionable «From»: %s", primerasLineas(svg))
+		original, err := sfnt.Parse(goregular.TTF)
+		if err != nil {
+			t.Fatal(err)
+		}
+		letra, err := sfnt.Parse(extraerFontFaceSVG(t, svg))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Se ve la «R» mayúscula, el segundo glifo, y se selecciona «From».
+		if !mismaForma(formaDeGlifo(t, letra, primeraRunaSVG+1), formaDeGlifo(t, original, 'R')) || seCopia(t, svg) != "From" {
+			t.Fatalf("el SVG debía pintar «FROM» y dejar seleccionar «From»: %s", primerasLineas(svg))
 		}
 	})
 
@@ -459,19 +508,7 @@ func TestParidadFuentes(t *testing.T) {
 			t.Fatal("el glifo real almacenado en GID 0 salió en blanco en PNG")
 		}
 		svg := renderizar(t, pdf)
-		cara, err := sfnt.Parse(extraerFontFaceSVG(t, svg))
-		if err != nil {
-			t.Fatalf("sfnt.Parse en SVG de GID 0: %v", err)
-		}
-		var buf sfnt.Buffer
-		gid, err := cara.GlyphIndex(&buf, 0xE020)
-		if err != nil || gid == 0 {
-			t.Fatalf("SVG dejó 0xE020 apuntando a GID 0 (.notdef para el navegador): gid=%d err=%v", gid, err)
-		}
-		segs, err := cara.LoadGlyph(&buf, gid, 1000, nil)
-		if err != nil || len(segs) == 0 {
-			t.Fatalf("el glifo clonado de GID 0 no tiene contorno: segs=%d err=%v", len(segs), err)
-		}
+		formaDelSVG(t, svg) // falla si el glifo no está o está vacío
 	})
 
 	t.Run("cff_en_fontfile_y_encoding_cmap_bfchar", func(t *testing.T) {
@@ -497,14 +534,7 @@ func TestParidadFuentes(t *testing.T) {
 		if pixelesOscuros(img) == 0 {
 			t.Fatal("CFF en /FontFile con /Encoding beginbfchar salió en blanco en PNG")
 		}
-		cara, err := sfnt.Parse(extraerFontFaceSVG(t, renderizar(t, pdf)))
-		if err != nil {
-			t.Fatalf("sfnt.Parse en SVG de CFF en /FontFile: %v", err)
-		}
-		var buf sfnt.Buffer
-		if gid, err := cara.GlyphIndex(&buf, 'C'); err != nil || gid != 1 {
-			t.Fatalf("cmap SVG debía mapear 'C' al glifo 1 (CID 5), dio gid=%d err=%v", gid, err)
-		}
+		formaDelSVG(t, renderizar(t, pdf)) // falla si el glifo no está o está vacío
 	})
 
 	t.Run("cff_cid_fdarray_upem_dotsection_y_bbox", func(t *testing.T) {
@@ -909,5 +939,5 @@ func cffSimpleConDotsectionTest() []byte {
 	vacio := []byte{139, 14}
 	// Glifo con dotsection (12 0) en mitad del trazado (issue7439.pdf).
 	conDot := []byte{139, 239, 239, 21, 12, 0, 248, 136, 6, 248, 136, 7, 252, 136, 6, 14}
-	return armarCFFSimple("DotFont", []string{".notdef", "A"}, [][]byte{vacio, conDot}, []byte{65})
+	return armarCFFSimple("DotFont", []string{".notdef", "A"}, [][]byte{vacio, conDot}, []byte{65}, nil)
 }

@@ -7,9 +7,11 @@ package bases
 // Es un helper, no una pantalla ni una pieza del inventario de paridad.
 
 import (
+	"image/color"
 	"slices"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
@@ -59,6 +61,25 @@ func tonoDeOpcion(campo api.BasesField, valor string) ui.Tono {
 		return ui.InsigniaNeutra
 	}
 	return tonosDeOpcion[i%len(tonosDeOpcion)]
+}
+
+// fondosDeFila es el fondo de una fila coloreada por una opción (`FONDO_DE_FILA`): el de la
+// insignia de ese tono a medio gas, que detrás de una línea entera el tono pleno manda más
+// que lo escrito. Una opción retirada (neutro) no colorea.
+var fondosDeFila = map[ui.Tono]string{
+	ui.InsigniaPrimaria: "selected", ui.InsigniaExito: "success-bg", ui.InsigniaAviso: "warning-bg",
+	ui.InsigniaAcento: "violet-bg", ui.InsigniaInfo: "info-bg", ui.InsigniaPeligro: "danger-bg",
+}
+
+// fondoDeFila es `color-mix(in srgb, <tono> 55%, surface)`: la fila va sobre `surface`.
+func fondoDeFila(tono ui.Tono, v tema.Variante) color.NRGBA {
+	token, hay := fondosDeFila[tono]
+	if !hay {
+		return color.NRGBA{}
+	}
+	c := tema.Color(token, v)
+	c.A = uint8(float32(c.A) * 0.55)
+	return c
 }
 
 // tonoDeBase mantiene el color de una base al cambiar el orden de la lista.

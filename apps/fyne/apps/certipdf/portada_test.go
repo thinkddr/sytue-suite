@@ -40,7 +40,7 @@ func recientesDePrueba() []api.File {
 func portadaMontada(t *testing.T, tam fyne.Size) (*Pantalla, fyne.Window) {
 	t.Helper()
 	p := NuevaPantalla(traductorES(t))
-	p.AlCrear, p.AlElegir, p.AlEscanear = func() {}, func() {}, func() {}
+	p.AlCrear, p.AlElegir, p.AlEscanear, p.AlPegar = func() {}, func() {}, func() {}, func() {}
 	w := ventanaSinRelleno(p.Objeto())
 	w.Resize(tam)
 	p.MostrarPortada(nil, "es")
@@ -54,7 +54,7 @@ func portadaMontada(t *testing.T, tam fyne.Size) (*Pantalla, fyne.Window) {
 // TestLaPortadaSeColocaComoEnLaWeb: PortadaPdf y AbrirPdf reales, medidos en Chromium
 // con Figtree cargada, CSS1Compat y raíz de 16 px. A 1280, px-6 deja 1232 px y la
 // rejilla 1fr/2fr tiene un gap-3 de 12 px. A 360, el texto de soltar ocupa dos líneas
-// de 18 px y la zona de abrir mide 248 px; el filtro sigue max-w-[60%]. Las tarjetas,
+// de 18 px y la zona de abrir mide 296 px; el filtro sigue max-w-[60%]. Las tarjetas,
 // medidas de nuevo el 2026-11-29 con el nombre en dos líneas (`line-clamp-2`): 186 en
 // fila a 1280 (`min-[424px]:min-h-[2lh]`) y 164 en la columna única a 360, donde cada
 // una mide lo que su nombre.
@@ -66,8 +66,8 @@ func TestLaPortadaSeColocaComoEnLaWeb(t *testing.T) {
 		tarjeta0, tarjeta1          [2]float32
 		anchoTarjeta, altoTarjeta   float32
 	}{
-		{1280, [4]float32{24, 154, 406.65625, 78}, [4]float32{442.65625, 154, 813.34375, 230}, 424, 1000, 256, [2]float32{24, 472}, [2]float32{232, 472}, 192, 186},
-		{360, [4]float32{24, 176, 312, 78}, [4]float32{24, 266, 312, 248}, 554, 148.8125, 187.1875, [2]float32{24, 602}, [2]float32{24, 782}, 312, 164},
+		{1280, [4]float32{24, 154, 406.65625, 78}, [4]float32{442.65625, 154, 813.34375, 278}, 472, 1000, 256, [2]float32{24, 520}, [2]float32{232, 520}, 192, 186},
+		{360, [4]float32{24, 176, 312, 78}, [4]float32{24, 266, 312, 296}, 602, 148.8125, 187.1875, [2]float32{24, 650}, [2]float32{24, 830}, 312, 164},
 	} {
 		p, w := portadaMontada(t, fyne.NewSize(c.ancho, 800))
 		m := p.Portada.marco

@@ -121,12 +121,16 @@ func (s *Store) BorrarRecurso(ctx context.Context, siteID, assetID uuid.UUID, co
 			return err
 		}
 
-		// Comprobar si el archivo está referenciado en el borrador del sitio.
+		// El diseño nombra el recurso por su id (`{"asset": …}`, `{"file": …}`), no por el
+		// nombre del fichero: buscando solo este, borrar una foto en uso nunca avisaba. Los
+		// productos lo guardan aparte.
 		var enUso bool
 		err = tx.QueryRow(ctx, `
-			SELECT draft::text LIKE '%' || $1 || '%'
-			  FROM sites
-			 WHERE id = $2 AND tenant = $3 AND deleted_at IS NULL`, rec.File, siteID, tenant.Slug).Scan(&enUso)
+			SELECT s.draft::text LIKE '%' || $1 || '%' OR s.draft::text LIKE '%' || $4 || '%'
+			       OR EXISTS (SELECT 1 FROM products p WHERE p.site_id = s.id AND p.tenant = s.tenant AND $5 = ANY(p.images))
+			  FROM sites s
+			 WHERE s.id = $2 AND s.tenant = $3 AND s.deleted_at IS NULL`,
+			rec.File, siteID, tenant.Slug, assetID.String(), assetID).Scan(&enUso)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -141,8 +145,9 @@ func (s *Store) BorrarRecurso(ctx context.Context, siteID, assetID uuid.UUID, co
 					  FROM sites s
 					  JOIN publications p ON p.site_id = s.id AND p.tenant = s.tenant AND p.kind = 'live' AND p.number = s.published_number
 					  JOIN site_versions v ON v.id = p.version_id AND v.tenant = s.tenant
-					 WHERE s.id = $2 AND s.tenant = $3 AND v.ir::text LIKE '%' || $1 || '%')`,
-				rec.File, siteID, tenant.Slug).Scan(&publicado); err != nil {
+					 WHERE s.id = $2 AND s.tenant = $3
+					   AND (v.ir::text LIKE '%' || $1 || '%' OR v.ir::text LIKE '%' || $4 || '%'))`,
+				rec.File, siteID, tenant.Slug, assetID.String()).Scan(&publicado); err != nil {
 				return err
 			}
 			if publicado {

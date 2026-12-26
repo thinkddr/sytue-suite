@@ -15,6 +15,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/fototeca"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 )
@@ -79,6 +80,10 @@ var textos = map[string][2]string{ // clave: {es, en}
 		"¿Borrar esta foto para siempre? Se quita de la fototeca; si estaba enlazada, el fichero se queda en su carpeta.",
 		"Delete this photo for ever? It is removed from the library; if it was linked, the file stays in its folder.",
 	},
+	"vista.purgarVarias": {
+		"¿Borrar para siempre las fotos marcadas ({count})? Se quitan de la fototeca; los ficheros enlazados se quedan en su carpeta.",
+		"Delete the selected photos ({count}) for ever? They are removed from the library; linked files stay in their folder.",
+	},
 	"vista.soloFotosYVideos": {"Solo se pueden añadir fotos y vídeos.", "Only photos and videos can be added."},
 
 	"original.falta":    {"El original ya no está en su carpeta", "The original is no longer in its folder"},
@@ -126,12 +131,14 @@ func exportarFototeca(l *local.App, w fyne.Window, repo *fototeca.Fototeca) {
 		espera.Mostrar(w.Canvas())
 		go func() {
 			resumen, err := repo.ExportarFototeca(context.Background(), dir, func(hechas, total int) {
+				ventana.Progreso("exportar", float64(hechas)/float64(max(total, 1)))
 				fyne.Do(func() {
 					barra.SetValue(float64(hechas) / float64(max(total, 1)))
 					barra.TextFormatter = func() string { return fmt.Sprintf(texto(l, "exportar.avance"), hechas, total) }
 					barra.Refresh()
 				})
 			})
+			ventana.Progreso("exportar", -1)
 			fyne.Do(func() {
 				espera.Cerrar()
 				if err != nil {

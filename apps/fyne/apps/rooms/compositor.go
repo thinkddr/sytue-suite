@@ -152,8 +152,16 @@ type Compositor struct {
 	// de servidor de la organización, para el de «/».
 	Miembros []Miembro
 	Remotos  []api.RoomsCommand
+	// Suyas es lo que completa y no viene del canal ni del servicio: los canales que
+	// `#` puede nombrar y las respuestas guardadas de este dispositivo.
+	Suyas Propias
+	// ConCtrl es «Enviar con Ctrl/⌘+Intro»: Intro solo parte la línea.
+	ConCtrl bool
 
 	AlEnviar func(string)
+	// AlVoz graba un mensaje de voz; nil (sin micrófono, o en un hilo, que no lleva
+	// adjuntos), sin su botón.
+	AlVoz func()
 	// AlEditarUltimo es `onEditLast`: ↑ con la caja vacía abre en edición el último
 	// mensaje propio del canal. Devuelve false si no hay ninguno, y entonces la flecha
 	// hace lo de siempre. Nil en el compositor del hilo.
@@ -171,6 +179,9 @@ type Compositor struct {
 	// AlMas abre el menú «+» (`composer.messageActions`) colgando de su botón.
 	AlMas   func(disparador fyne.CanvasObject)
 	AlEmoji func()
+	// AlPegarFicheros ve lo que se pega y dice si se lo queda, por ser ficheros. Si más tarde
+	// resulta que no, llama a pegar, que pega el texto.
+	AlPegarFicheros func(texto string, pegar func()) bool
 	// AlFormato avisa de que la barra de formato se enseña o se esconde, para guardarlo.
 	AlFormato func(visible bool)
 	// AlCambiarAlto avisa a quien la contiene de que la franja ha cambiado de alto:
@@ -207,6 +218,8 @@ type Compositor struct {
 	// fallidos; objPendientes son sus fichas, que se parten al ancho recibido.
 	Pendientes    []Pendiente
 	objPendientes []fyne.CanvasObject
+	// objPanel va encima de la caja, a lo ancho: la grabación de voz en curso.
+	objPanel fyne.CanvasObject
 	// aviso es `cmdNotice`: el comando que no existe o no está disponible aquí.
 	aviso    string
 	objAviso []fyne.CanvasObject
@@ -255,7 +268,8 @@ func (c *Compositor) marcaDeAgua() string {
 }
 
 // tecla es el `onKeyDown` del `textarea`: Intro envía y Mayús+Intro parte la línea,
-// que es lo que hace cualquier chat. Con la caja vacía Intro no hace nada —no envía un
+// que es lo que hace cualquier chat —o al revés, si quien escribe lo ha pedido (ConCtrl;
+// Ctrl+Intro llega por `atajo`)—. Con la caja vacía Intro no hace nada —no envía un
 // mensaje en blanco ni mete una línea vacía—.
 func (c *Compositor) tecla(k *fyne.KeyEvent) bool {
 	if c.SugerenciasAbiertas() {
@@ -284,7 +298,7 @@ func (c *Compositor) tecla(k *fyne.KeyEvent) bool {
 		c.AlEditarUltimo != nil && flechasFiables() && c.AlEditarUltimo() {
 		return true
 	}
-	if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter || c.area.Mayus() {
+	if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter || !EnviaLaTecla(c.area.Mayus(), false, c.ConCtrl) {
 		return false
 	}
 	c.Someter()
@@ -311,6 +325,12 @@ func (c *Compositor) Someter() {
 	}
 	switch tipo {
 	case ComandoDesconocido:
+		// Con el nombre de una respuesta guardada, su texto entra en la caja: se puede
+		// retocar, y sale con el siguiente Intro.
+		if i := slices.IndexFunc(c.Suyas.Respuestas, func(r Respuesta) bool { return strings.EqualFold(r.Nombre, nombre) }); i >= 0 {
+			c.PonerTexto(c.Suyas.Respuestas[i].Texto)
+			return
+		}
 		c.PonerAvisoComando(c.T.T("command.unknown", i18n.Vars{"name": nombre}))
 		return
 	case ComandoRemoto:
@@ -452,7 +472,7 @@ func (c *Compositor) recalcular() {
 		return
 	}
 	c.disparo, c.consulta = Disparador(c.area.Texto(), c.area.CursorTextOffset())
-	items := SugerenciasPara(c.disparo, c.consulta, c.Miembros, c.Remotos)
+	items := SugerenciasPara(c.disparo, c.consulta, c.Miembros, c.Remotos, c.Suyas)
 	if c.sug == nil {
 		if len(items) == 0 {
 			return
@@ -463,6 +483,7 @@ func (c *Compositor) recalcular() {
 	c.sug.Items, c.sug.Elegida = items, 0
 	c.sug.Rotulo = c.T.T(map[TipoDisparador]string{
 		DisparaComando: "composer.commands", DisparaEmoji: "composer.emojiToInsert",
+		DisparaCanal: "composer.channelSuggestions",
 	}[c.disparo], nil)
 	if c.disparo == DisparaMencion {
 		c.sug.Rotulo = c.T.T("composer.mentionSuggestions", nil)
@@ -586,6 +607,12 @@ func (c *Compositor) Insertar(s string) {
 	c.enfocar()
 }
 
+// PonerPanel pone algo encima de la caja, a lo ancho, o lo quita con nil.
+func (c *Compositor) PonerPanel(o fyne.CanvasObject) {
+	c.objPanel = o
+	c.cambiaArriba(-1) // el panel es el mismo y ya ha cambiado por dentro: no hay un antes
+}
+
 // AltoCompositor es lo que ocupa la caja con el área a su alto mínimo. Es la única
 // cuenta: 1 + 3,5 + 35 + 1,75 + 28 + 5,25 + 1 = **75,5**.
 func AltoCompositor(altoArea float32) float32 {
@@ -646,6 +673,9 @@ func (c *Compositor) altoArribaPara(ancho float32) float32 {
 	}
 	if c.aviso != "" {
 		alto += tema.TextoXS.Linea + AireFichas
+	}
+	if c.objPanel != nil {
+		alto += ui.AltoA(c.objPanel, anchoAdjuntos(ancho)) + AireFichas
 	}
 	return alto
 }
@@ -729,6 +759,9 @@ func (c *Compositor) montarBarra() {
 	}
 	c.barraLado = ui.NuevaTiraDeslizable(ladoBotonesCompositor(), HuecoBarra, acciones...)
 	c.barraLado.AnchoPropio = true
+	// Sobre la caja (`surface`), como el MASCARA_SCROLL_X de Composer.tsx: en el teléfono
+	// el icono del canto salía cortado a tijera.
+	c.barraLado.Difuminar = "surface"
 	c.barraLado.HuecoEntre = func(anterior, actual fyne.CanvasObject) float32 {
 		if c.formatos[anterior] && c.formatos[actual] {
 			return HuecoFormato
@@ -743,6 +776,9 @@ func (c *Compositor) montarBarra() {
 // «!» colgando de uno que ya no está en la ventana.
 func (c *Compositor) montarObjetos() {
 	c.objetos = []fyne.CanvasObject{c.filete}
+	if c.objPanel != nil {
+		c.objetos = append(c.objetos, c.objPanel)
+	}
 	c.objetos = append(c.objetos, c.objPendientes...)
 	c.objetos = append(c.objetos, c.objAviso...)
 	c.objetos = append(c.objetos, c.objFichas...)
@@ -770,6 +806,9 @@ func (c *Compositor) cuantosBotones() int {
 	}
 	if !c.Sencillo {
 		n += 2
+	}
+	if c.AlVoz != nil {
+		n++
 	}
 	return n
 }
@@ -815,6 +854,12 @@ func (c *Compositor) barra() []fyne.CanvasObject {
 		}
 	})
 	out := []fyne.CanvasObject{mas, c.emoji}
+	if c.AlVoz != nil {
+		voz := ui.NuevoBotonIcono(iconos.Microfono, t.T("voice.record", nil), c.AlVoz)
+		voz.Lado, voz.TamIcono, voz.Radio = ladoBotonesCompositor(), GlifoBarra, tema.Forma("radius-control")
+		voz.Inerte = c.Inerte || c.objPanel != nil
+		out = append(out, voz)
+	}
 	c.formatos = map[fyne.CanvasObject]bool{}
 	if !c.SinFormato {
 		out = append(out, texto)
@@ -867,6 +912,9 @@ func (c *Compositor) rotuloEnviar() string {
 	if !c.ProgramarA.IsZero() {
 		return c.T.T("composer.schedule", nil)
 	}
+	if c.ConCtrl {
+		return c.T.T("composer.send", nil) + " (" + ui.AtajoDelSistema("Ctrl+"+c.T.T("key.enter", nil)) + ")"
+	}
 	return c.T.T("composer.send", nil)
 }
 
@@ -901,6 +949,13 @@ func (r *compositorRenderer) Layout(t fyne.Size) {
 		alto := MedidaListaSugerencias(len(c.sug.Items))
 		c.sug.Move(fyne.NewPos(x0, -AireSugerencias-alto))
 		c.sug.Resize(fyne.NewSize(max(t.Width-2*x0, 0), alto))
+	}
+	if p := c.objPanel; p != nil {
+		ancho := anchoAdjuntos(t.Width)
+		alto := ui.AltoA(p, ancho)
+		p.Move(fyne.NewPos(x0, y0))
+		p.Resize(fyne.NewSize(ancho, alto))
+		y0 += alto + AireFichas
 	}
 	// Los adjuntos, en su fila que parte línea (`mb-2 flex flex-wrap gap-2`).
 	if len(c.objPendientes) > 0 {

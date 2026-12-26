@@ -205,13 +205,18 @@ func (s *Service) CreateUptimeCheck(ctx context.Context, in CreateUptimeCheckInp
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
-	return s.pstore.CreateUptimeCheck(ctx, store.NewUptimeCheckRecord{
+	c, err := s.pstore.CreateUptimeCheck(ctx, store.NewUptimeCheckRecord{
 		ProjectID:       in.ProjectID,
 		Name:            name,
 		TargetURL:       target,
 		IntervalSeconds: domain.NormalizeInterval(in.IntervalSeconds),
 		Enabled:         enabled,
 	})
+	if err != nil {
+		return domain.UptimeCheck{}, err
+	}
+	s.audit(ctx, "uptime.create", c.ID.String(), map[string]any{"project_id": in.ProjectID, "name": name})
+	return c, nil
 }
 
 // ListUptimeChecks lista los checks de un proyecto.
@@ -244,12 +249,21 @@ func (s *Service) UpdateUptimeCheck(ctx context.Context, id uuid.UUID, upd store
 		v := domain.NormalizeInterval(*upd.IntervalSeconds)
 		upd.IntervalSeconds = &v
 	}
-	return s.pstore.UpdateUptimeCheck(ctx, id, upd)
+	c, err := s.pstore.UpdateUptimeCheck(ctx, id, upd)
+	if err != nil {
+		return domain.UptimeCheck{}, err
+	}
+	s.audit(ctx, "uptime.update", id.String(), map[string]any{"fields": changedFields(upd)})
+	return c, nil
 }
 
 // DeleteUptimeCheck elimina un check.
 func (s *Service) DeleteUptimeCheck(ctx context.Context, id uuid.UUID) error {
-	return s.pstore.DeleteUptimeCheck(ctx, id)
+	if err := s.pstore.DeleteUptimeCheck(ctx, id); err != nil {
+		return err
+	}
+	s.audit(ctx, "uptime.delete", id.String(), nil)
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -303,6 +317,9 @@ func (s *Service) CreateAlertPolicy(ctx context.Context, in CreateAlertPolicyInp
 	if err != nil {
 		return domain.AlertPolicy{}, err
 	}
+	// Quién quita un aviso importa tanto como quién lo pone. El canal no se escribe: la URL
+	// de un webhook lleva dentro su secreto.
+	s.audit(ctx, "alert.create", pol.ID.String(), map[string]any{"event": pol.Event})
 	if isMail {
 		s.sendAlertConfirmEmail(ctx, addr, in.Event, rawTok)
 	}
@@ -343,6 +360,7 @@ func (s *Service) UpdateAlertPolicy(ctx context.Context, id uuid.UUID, upd store
 	if err != nil {
 		return domain.AlertPolicy{}, err
 	}
+	s.audit(ctx, "alert.update", id.String(), map[string]any{"event": pol.Event, "enabled": pol.Enabled})
 	if mailAddr != "" {
 		s.sendAlertConfirmEmail(ctx, mailAddr, pol.Event, rawTok)
 	}
@@ -351,7 +369,11 @@ func (s *Service) UpdateAlertPolicy(ctx context.Context, id uuid.UUID, upd store
 
 // DeleteAlertPolicy elimina una policy.
 func (s *Service) DeleteAlertPolicy(ctx context.Context, id uuid.UUID) error {
-	return s.pstore.DeleteAlertPolicy(ctx, id)
+	if err := s.pstore.DeleteAlertPolicy(ctx, id); err != nil {
+		return err
+	}
+	s.audit(ctx, "alert.delete", id.String(), nil)
+	return nil
 }
 
 // ConfirmAlertPolicy confirma una alerta de correo a partir del token en claro
@@ -377,15 +399,9 @@ func newAlertConfirmToken() (rawToken, tokenHash string, err error) {
 }
 
 func (s *Service) sendAlertConfirmEmail(ctx context.Context, to, event, rawToken string) {
-	base := strings.TrimRight(strings.TrimSpace(s.cfg.PublicURL), "/")
-	if base == "" {
-		base = "https://cloud.sytue.eu/cloud"
-	} else if !strings.HasSuffix(base, "/cloud") {
-		base += "/cloud"
-	}
-	link := base + "/confirm-alert?token=" + url.QueryEscape(rawToken)
-	subject := "[Sytue Cloud] Confirma la recepción de alertas (" + event + ")"
-	body := "Alguien ha configurado esta dirección (" + to + ") como destinataria de alertas de Sytue Cloud para el evento «" + event + "».\n\n" +
+	link := s.cfg.PanelURL() + "/confirm-alert?token=" + url.QueryEscape(rawToken)
+	subject := "[Sytue DevX] Confirma la recepción de alertas (" + event + ")"
+	body := "Alguien ha configurado esta dirección (" + to + ") como destinataria de alertas de Sytue DevX para el evento «" + event + "».\n\n" +
 		"Para activar el envío de alertas a este buzón, confirma la suscripción visitando el siguiente enlace:\n\n" +
 		"  " + link + "\n\n" +
 		"Si no has solicitado estas alertas, ignora este mensaje: no se enviará ningún aviso mientras no confirmes el enlace."

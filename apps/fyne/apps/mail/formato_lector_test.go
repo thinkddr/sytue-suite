@@ -8,14 +8,18 @@ import (
 	"context"
 	"encoding/base64"
 	"image"
+	"image/color"
 	pngenc "image/png"
 	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 )
@@ -132,6 +136,77 @@ func TestLaTarjetaDeInvitacion(t *testing.T) {
 	l.AlContestar(m, "ACCEPTED")
 	if dicho != "ACCEPTED" || c.conFormato() == f {
 		t.Fatalf("contestar: %q", dicho)
+	}
+}
+
+// TestLaCajaDeLaInvitacionComponeSuBorde: InvitacionCalendario.tsx (:89) es
+// `border-border bg-surface-raised rounded-lg border p-4`; el borde se pinta sobre el
+// propio `surface-raised`. A mano, desde colors.css, source-over en sRGB con el alfa del
+// borde en un byte (.14 → 36/255 = .1412):
+//
+//	claro   relleno surface-raised (255,255,255); Chromium (255,255,255)
+//	        borde   255 − .1412·(240,226,223) = (221,12 223,09 223,52) → (221,223,224);
+//	                Chromium (221,223,224)
+//	oscuro  relleno surface-raised #24292b (36,41,43); Chromium (36,41,43)
+//	        borde   (36,41,43) + .1412·(193,194,193) = (63,25 68,39 70,25) → (63,68,70);
+//	                Chromium (62,68,69)
+//
+// Medido en Chromium 158 (Playwright, deviceScaleFactor 1) con esas clases compiladas
+// contra theme.css de este árbol, en el canto izquierdo a media altura y en el de arriba.
+// Tolerancia, 4 sumando los tres canales.
+//
+// VISTO EN ROJO (2026-12-14, `go test -overlay` con el `canvas.Rectangle` y su trazo de
+// antes): los cantos salen (238,239,240) y (46,51,53), el trazo centrado en el canto y a
+// media fuerza, y a 8 del canto ya hay texto: el relleno era el `Padding` del tema y no
+// el `p-4`.
+func TestLaCajaDeLaInvitacionComponeSuBorde(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, caso := range []struct {
+		tema           string
+		relleno, borde [3]uint8
+	}{
+		{"claro", [3]uint8{255, 255, 255}, [3]uint8{221, 223, 224}},
+		{"oscuro", [3]uint8{36, 41, 43}, [3]uint8{63, 68, 70}},
+	} {
+		tema.Elegir(caso.tema)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		l := NuevoLector(traductor(t), "es")
+		m := MensajeDe(api.MailMessage{ID: "m1", From: "luis@ejemplo.eu"})
+		l.Cuerpo = func(string) (Cuerpo, bool) { return Cuerpo{Texto: "Te invito."}, true }
+		inv := &ResumenInvitacion{Resumen: "Revisión", Organizador: "luis@ejemplo.eu"}
+		l.Invitacion = func(Mensaje) (*ResumenInvitacion, string, bool, string) { return inv, "", false, "" }
+		f := nuevaTarjetaMensaje(l, m, true).conFormato()
+		if f == nil || f.invitacion == nil {
+			t.Fatal("sin invitación")
+		}
+		tam := fyne.NewSize(400, f.invitacion.MinSize().Height)
+		// Detrás, el `surface` de la tarjeta del mensaje, que es lo que dejaría ver un
+		// trazo a medias.
+		w := test.NewWindow(container.NewStack(canvas.NewRectangle(tema.Color("surface", v)), container.NewWithoutLayout(f.invitacion)))
+		w.SetPadded(false)
+		w.Resize(tam)
+		f.invitacion.Move(fyne.NewPos(0, 0))
+		f.invitacion.Resize(tam)
+		img := w.Canvas().Capture()
+		w.Close()
+		escala := float32(img.Bounds().Dx()) / tam.Width
+		for _, p := range []struct {
+			que  string
+			x, y float32
+			rgb  [3]uint8
+		}{
+			{"el relleno", 8, tam.Height / 2, caso.relleno}, // dentro del `p-4`, sin texto
+			{"el canto izquierdo", 0, tam.Height / 2, caso.borde},
+			{"el canto de arriba", tam.Width / 2, 0, caso.borde},
+		} {
+			c := color.NRGBAModel.Convert(img.At(int(p.x*escala), int(p.y*escala))).(color.NRGBA)
+			dif := func(a, b uint8) int { return max(int(a), int(b)) - min(int(a), int(b)) }
+			if dif(c.R, p.rgb[0])+dif(c.G, p.rgb[1])+dif(c.B, p.rgb[2]) > 4 {
+				t.Errorf("%s: %s en (%g,%g) pinta (%d,%d,%d); la web (%d,%d,%d)", caso.tema, p.que, p.x, p.y, c.R, c.G, c.B, p.rgb[0], p.rgb[1], p.rgb[2])
+			}
+		}
 	}
 }
 

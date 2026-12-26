@@ -4,7 +4,9 @@
 package diapos
 
 import (
+	"image"
 	"image/color"
+	"image/draw"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -87,5 +89,26 @@ func TestCapturaDeCajasGiradas(t *testing.T) {
 	guarda(t, "diapos-cajas-giradas.png", img)
 	if cuentaTinta(img, color.NRGBA{R: 255, G: 255, B: 255, A: 255}) == 0 {
 		t.Fatal("no se pintó nada")
+	}
+}
+
+// TestLaSombraSeDifuminaPorDebajo: el `drop-shadow` de la web asoma por debajo de la caja, se
+// apaga al alejarse y no tapa lo de alrededor.
+//
+// VISTO EN ROJO (2026-12-22): el desenfoque de `ui` es de imágenes opacas y la sombra salía
+// como un marco negro macizo.
+func TestLaSombraSeDifuminaPorDebajo(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 80, 80))
+	draw.Draw(img, image.Rect(20, 20, 60, 60), image.NewUniform(color.NRGBA{R: 255, A: 255}), image.Point{}, draw.Src)
+	s := conSombra(img, 1)
+	alfa := func(x, y int) uint8 { return s.NRGBAAt(x, y).A }
+	if c := s.NRGBAAt(40, 40); c != (color.NRGBA{R: 255, A: 255}) {
+		t.Errorf("la caja se pinta encima, y es %v", c)
+	}
+	if a, b, c := alfa(40, 62), alfa(40, 68), alfa(40, 78); a <= b || b == 0 || a > sombraAlfa || c != 0 {
+		t.Errorf("hacia abajo la sombra va %d, %d, %d", a, b, c)
+	}
+	if alfa(40, 62) <= alfa(40, 17) || alfa(2, 2) != 0 {
+		t.Errorf("abajo %d, arriba %d, en la esquina %d", alfa(40, 62), alfa(40, 17), alfa(2, 2))
 	}
 }

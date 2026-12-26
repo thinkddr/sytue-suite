@@ -9,6 +9,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // # Pegar con formato
@@ -160,6 +162,11 @@ func (r *reductor) bloques(fuente, destino *html.Node, prof int, enCelda bool) {
 				etiqueta = "p"
 			}
 			p := conEstilo(elemento(etiqueta), h, true)
+			if x := h.FirstChild; h.DataAtom == atom.P && x != nil && x == h.LastChild && x.DataAtom == atom.Br {
+				p.AppendChild(elemento("br")) // un renglón en blanco; un `<p>` vacío no lo es
+				destino.AppendChild(p)
+				continue
+			}
 			r.enLinea(h, p, prof+1, h.DataAtom == atom.Pre, false)
 			if !sinContenido(p) {
 				destino.AppendChild(p)
@@ -227,6 +234,9 @@ func (r *reductor) lista(fuente, destino *html.Node, prof int) {
 		return
 	}
 	l := elemento(fuente.Data)
+	if id := numeracionCSS(atributo(fuente, "style")); id != "" && fuente.DataAtom == atom.Ol { // «a)», «i.»
+		ponerDeclaracion(l, "list-style-type", numeracion.CSS(id))
+	}
 	var li *html.Node
 	nuevo := func() *html.Node {
 		li = elemento("li")
@@ -237,6 +247,9 @@ func (r *reductor) lista(fuente, destino *html.Node, prof int) {
 		switch {
 		case h.Type == html.ElementNode && h.DataAtom == atom.Li:
 			r.elementoDeLista(h, nuevo(), prof+1)
+			if fuente.DataAtom == atom.Ol {
+				copiarComienzo(h, li)
+			}
 		case h.Type == html.ElementNode && (h.DataAtom == atom.Ul || h.DataAtom == atom.Ol):
 			if li == nil {
 				nuevo()
@@ -259,6 +272,13 @@ func (r *reductor) lista(fuente, destino *html.Node, prof int) {
 	}
 	if l.FirstChild != nil {
 		destino.AppendChild(l)
+	}
+}
+
+// copiarComienzo lleva el número en que empieza la numeración, si dice uno.
+func copiarComienzo(fuente, li *html.Node) {
+	if v, err := strconv.Atoi(atributo(fuente, "value")); err == nil && v > 0 && v <= 9999 {
+		ponerAtributo(li, "value", strconv.Itoa(v))
 	}
 }
 
@@ -475,10 +495,15 @@ func imagenPegada(n *html.Node) *html.Node {
 	return img
 }
 
+// neutras son las propiedades de letra cuyo valor de fábrica no dice nada.
+var neutras = map[string]string{"font-variant": "normal", "text-transform": "none", "letter-spacing": "normal"}
+
 // conEstilo le pone a `nuevo` las declaraciones del `style` de `fuente` que se entienden y
 // se pintan; las demás (`mso-*`, márgenes, lo que solo se ignora) se quedan fuera.
 func conEstilo(nuevo, fuente *html.Node, bloque bool) *html.Node {
 	var quedan []string
+	var caja Caja
+	enmarcado := llevaCaja[nuevo.DataAtom] && nuevo.DataAtom != atom.Blockquote && len(caja.leer(atributo(fuente, "style"), estiloBase.Tamano)) == 0 && caja.Bordes != [4]Borde{}
 	for decl := range strings.SplitSeq(atributo(fuente, "style"), ";") {
 		prop, valor, ok := strings.Cut(decl, ":")
 		prop, valor = strings.ToLower(strings.TrimSpace(prop)), strings.TrimSpace(valor)
@@ -486,7 +511,10 @@ func conEstilo(nuevo, fuente *html.Node, bloque bool) *html.Node {
 			continue
 		}
 		prueba := estiloBase
-		if len(prueba.declarar(prop+": "+valor, bloque)) == 0 {
+		if neutras[prop] == valor {
+			continue // lo que Chrome escribe en cada elemento sin que diga nada
+		}
+		if deCaja(prop) && enmarcado || len(prueba.declarar(prop+": "+valor, bloque)) == 0 {
 			quedan = append(quedan, prop+": "+valor)
 		}
 	}

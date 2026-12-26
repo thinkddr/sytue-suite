@@ -18,7 +18,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,15 +45,18 @@ const reactiveDebounce = 300 * time.Millisecond
 // el bucle sin PostgreSQL.
 type storeAPI interface {
 	ListPendingServices(ctx context.Context, limit int) ([]domain.ManagedService, error)
-	MarkServiceReady(ctx context.Context, tenant string, id uuid.UUID, config map[string]string, credsEnc []byte) error
+	MarkServiceReady(ctx context.Context, tenant string, id uuid.UUID, seen time.Time, config map[string]string, credsEnc []byte) error
 	FinalizeServiceDeletion(ctx context.Context, tenant string, id uuid.UUID) error
 	ListPendingDeployments(ctx context.Context, limit int) ([]store.PendingDeployment, error)
 	ListRetirableDeployments(ctx context.Context, limit int) ([]store.RetirableDeployment, error)
 	ListReadyProductions(ctx context.Context, since time.Time, limit int) ([]store.PendingDeployment, error)
 	GetBuild(ctx context.Context, id uuid.UUID) (domain.Build, error)
 	SetDeploymentStatus(ctx context.Context, tenant string, id uuid.UUID, status domain.DeployStatus, url, errMsg string) error
+	TouchDeployment(ctx context.Context, tenant string, id uuid.UUID) error
 	MarkDeploymentTornDown(ctx context.Context, tenant string, id uuid.UUID) error
-	Promote(ctx context.Context, id uuid.UUID) (domain.Deployment, error)
+	PromoteBuilt(ctx context.Context, id uuid.UUID) (domain.Deployment, error)
+	GetActiveProduction(ctx context.Context, projectID uuid.UUID) (domain.Deployment, error)
+	SetServiceError(ctx context.Context, tenant string, id uuid.UUID, msg string) error
 	ResolveEnvForDeploy(ctx context.Context, tenant string, projectID uuid.UUID, target domain.DeployTarget) ([]store.ResolvedEnvVar, error)
 	ResolveServiceCreds(ctx context.Context, tenant string, projectID uuid.UUID, target domain.DeployTarget) (map[string][]byte, error)
 	PreviewWithheld(ctx context.Context, tenant string, projectID uuid.UUID) (store.PreviewWithheld, error)
@@ -60,6 +66,8 @@ type storeAPI interface {
 	GetOrganizationPlanByTenant(ctx context.Context, tenant string) (domain.Plan, error)
 	ClaimComputeUsage(ctx context.Context, now time.Time, minWindow, maxWindow time.Duration, limit int) ([]store.ComputeUsage, error)
 	RecordUsage(ctx context.Context, in store.UsageInput) error
+	ListBucketsToMeter(ctx context.Context, cutoff time.Time) ([]store.StorageBucket, error)
+	RecordStorageUsage(ctx context.Context, b store.StorageBucket, now time.Time, tramos []store.StorageWindow) (bool, error)
 	RecordResourceSamples(ctx context.Context, in []store.ResourceSampleInput) error
 	PurgeResourceSamples(ctx context.Context, before time.Time) (int64, error)
 	CollectCohortUsage(ctx context.Context, since time.Time) ([]domain.ProjectUsage, error)
@@ -228,44 +236,7 @@ func (c *Controller) reconcileServices(ctx context.Context) error {
 		l := log.From(ctx).With("service_id", m.ID, "kind", string(m.Kind), "tenant", m.Tenant)
 		switch m.Status { //nolint:exhaustive // Ready/Failed son estados terminales: no se reconcilian.
 		case domain.ServiceProvisioning:
-			// El namespace del tenant (con ResourceQuota/LimitRange) debe existir
-			// ANTES de aprovisionar: si el proyecto pide Postgres/Storage antes de que
-			// un deployment cree tenant-<slug>, los Secret/PVC nacerían sin cuota.
-			tnt, err := tenancy.New(m.Tenant)
-			if err != nil {
-				l.Warn("tenant inválido en servicio", "error", err)
-				continue
-			}
-			if err := c.platform.EnsureNamespace(ctx, tnt.Namespace(), m.Tenant, c.tenantQuota(ctx, m.Tenant)); err != nil {
-				l.Warn("asegurar namespace antes de aprovisionar", "error", err)
-				continue
-			}
-			// Contención POR SERVICIO: el aprovisionador parsea configuración del
-			// cliente (pvc_size, etc.). Un valor que haga pánico falla ESTE servicio
-			// y el bucle sigue con el resto; sin esto se llevaba por delante todo el
-			// paso, ciclo tras ciclo.
-			var res ProvisionResult
-			if err := guard(func() (perr error) { res, perr = c.provider.Provision(ctx, m); return perr }); err != nil {
-				l.Warn("aprovisionar servicio fallido", "error", err)
-				continue
-			}
-			// Cifra las credenciales en reposo antes de persistirlas. Sin credenciales
-			// (cron/job/functions) => creds_enc NULL: Seal(nil) NO es no-op (daría un
-			// blob no-nulo que ResolveServiceCreds inyectaría como secreto vacío en las
-			// apps del proyecto).
-			var credsEnc []byte
-			if len(res.Credentials) > 0 {
-				credsEnc, err = c.sealer.Seal(res.Credentials)
-				if err != nil {
-					l.Warn("cifrar credenciales de servicio", "error", err)
-					continue
-				}
-			}
-			if err := c.store.MarkServiceReady(ctx, m.Tenant, m.ID, res.Config, credsEnc); err != nil {
-				l.Warn("marcar servicio ready", "error", err)
-				continue
-			}
-			l.Info("servicio gestionado aprovisionado")
+			c.provisionService(ctx, l, m)
 		case domain.ServiceDeleting:
 			if err := guard(func() error { return c.provider.Deprovision(ctx, m) }); err != nil {
 				l.Warn("desaprovisionar servicio", "error", err)
@@ -279,6 +250,65 @@ func (c *Controller) reconcileServices(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// provisionService materializa UN servicio y lo deja en marcha, o anota por qué no.
+func (c *Controller) provisionService(ctx context.Context, l *slog.Logger, m domain.ManagedService) {
+	// El namespace del tenant (con ResourceQuota/LimitRange) debe existir
+	// ANTES de aprovisionar: si el proyecto pide Postgres/Storage antes de que
+	// un deployment cree tenant-<slug>, los Secret/PVC nacerían sin cuota.
+	tnt, err := tenancy.New(m.Tenant)
+	if err != nil {
+		l.Warn("tenant inválido en servicio", "error", err)
+		return
+	}
+	if err := c.platform.EnsureNamespace(ctx, tnt.Namespace(), m.Tenant, c.tenantQuota(ctx, m.Tenant)); err != nil {
+		l.Warn("asegurar namespace antes de aprovisionar", "error", err)
+		_ = c.store.SetServiceError(ctx, m.Tenant, m.ID, serviceFault(err))
+		return
+	}
+	// Contención POR SERVICIO: el aprovisionador parsea configuración del
+	// cliente (pvc_size, etc.). Un valor que haga pánico falla ESTE servicio
+	// y el bucle sigue con el resto; sin esto se llevaba por delante todo el
+	// paso, ciclo tras ciclo.
+	var res ProvisionResult
+	if err := guard(func() (perr error) { res, perr = c.provider.Provision(ctx, m); return perr }); err != nil {
+		l.Warn("aprovisionar servicio fallido", "error", err)
+		_ = c.store.SetServiceError(ctx, m.Tenant, m.ID, serviceFault(err))
+		return
+	}
+	// Cifra las credenciales en reposo antes de persistirlas. Sin credenciales
+	// (cron/job/functions) => creds_enc NULL: Seal(nil) NO es no-op (daría un
+	// blob no-nulo que ResolveServiceCreds inyectaría como secreto vacío en las
+	// apps del proyecto).
+	var credsEnc []byte
+	if len(res.Credentials) > 0 {
+		credsEnc, err = c.sealer.Seal(res.Credentials)
+		if err != nil {
+			l.Warn("cifrar credenciales de servicio", "error", err)
+			return
+		}
+	}
+	if err := c.store.MarkServiceReady(ctx, m.Tenant, m.ID, m.UpdatedAt, res.Config, credsEnc); err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			l.Info("el servicio cambió mientras se aprovisionaba: se repite con lo nuevo")
+			return
+		}
+		l.Warn("marcar servicio ready", "error", err)
+		return
+	}
+	l.Info("servicio gestionado aprovisionado")
+}
+
+// serviceFault es lo que ve quien pidió el servicio: por qué no acaba, que se sigue
+// intentando. La traza de un pánico contenido y las direcciones internas a las que no se ha
+// podido llegar se quedan en nuestro registro.
+func serviceFault(err error) string {
+	if _, ok := errors.AsType[net.Error](err); ok {
+		return "la plataforma no responde ahora mismo; se vuelve a intentar"
+	}
+	msg, _, _ := strings.Cut(err.Error(), "\n")
+	return msg
 }
 
 // reconcileDeployments lleva los deployments no terminales a 'ready' (o 'error').

@@ -58,7 +58,11 @@ func (s *Service) SetSpendLimit(ctx context.Context, limitEur *float64) (domain.
 	if err != nil {
 		return domain.BillingAccount{}, err
 	}
-	s.audit(ctx, "billing.set_spend_limit", fmt.Sprint(limitEur != nil), nil)
+	quedo := "none"
+	if limitEur != nil {
+		quedo = fmt.Sprintf("%.2f EUR", *limitEur)
+	}
+	s.audit(ctx, "billing.set_spend_limit", quedo, nil)
 	return acct, nil
 }
 
@@ -66,10 +70,17 @@ func (s *Service) SetSpendLimit(ctx context.Context, limitEur *float64) (domain.
 // [from, to): lee el uso agregado, aplica el plan (cuota incluida + overage al
 // precio de PricingTable + base), redondea a céntimos y persiste de forma
 // IDEMPOTENTE (UNIQUE por periodo → re-ejecutar no duplica, devuelve la existente).
-// Lo dispara un CronJob mensual vía POST /billing/invoices:generate.
+// Lo dispara RunInvoicer; POST /billing/invoices:generate es para un mes que se quedó atrás.
 func (s *Service) GenerateInvoice(ctx context.Context, from, to time.Time) (domain.Invoice, error) {
-	if from.IsZero() || to.IsZero() || !from.Before(to) {
-		return domain.Invoice{}, fmt.Errorf("%w: periodo de facturación inválido", domain.ErrInvalidInput)
+	from, to = from.UTC(), to.UTC()
+	// Solo meses naturales ya cerrados. La factura no se corrige: pedir la del mes en curso
+	// el día 1 la congelaba con el consumo de un día y el resto del mes salía gratis, y
+	// pedir la de medio mes cobraba dos veces lo que después cobra la del mes entero.
+	if from.IsZero() || !from.Equal(monthStart(from)) || !to.Equal(from.AddDate(0, 1, 0)) {
+		return domain.Invoice{}, fmt.Errorf("%w: el periodo tiene que ser un mes natural (UTC)", domain.ErrInvalidInput)
+	}
+	if time.Now().Before(to.Add(invoiceGrace)) {
+		return domain.Invoice{}, fmt.Errorf("%w: ese mes aún no está cerrado", domain.ErrInvalidInput)
 	}
 	acct, err := s.store.GetOrCreateBillingAccount(ctx)
 	if err != nil {
@@ -81,7 +92,7 @@ func (s *Service) GenerateInvoice(ctx context.Context, from, to time.Time) (doma
 	}
 	// La suscripción de la suite ya se cobra en Sytue ID mediante Mollie. Esta
 	// factura contiene exclusivamente el plan y el consumo propios de Cloud.
-	lines, subtotal, total := domain.BuildInvoiceLines(acct.Plan, usageMap(agg))
+	lines, subtotal, total := domain.BuildInvoiceLines(acct.PlanAtClose(to), usageMap(agg))
 	now := time.Now().UTC()
 	out, created, err := s.store.CreateInvoice(ctx, domain.Invoice{
 		PeriodFrom:  from,

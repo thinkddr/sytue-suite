@@ -187,7 +187,7 @@ export function Aprobaciones({
                   <button
                     type="button"
                     onClick={() => onAbrir(a.modelo, a.registro_id)}
-                    class="sytue-focus-ring hover:text-text rounded-sm underline"
+                    class="sytue-focus-ring hover:text-text rounded-sm underline pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-[12px] pointer-coarse:after:content-['']"
                   >
                     {rotuloModelo(a.modelo)}
                   </button>

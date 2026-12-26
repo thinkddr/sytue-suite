@@ -108,3 +108,54 @@ func TestLaPantallaDeVerdad(t *testing.T) {
 		t.Fatalf("solo %d capturas", n)
 	}
 }
+
+// camaraFalsa hace de la cámara nativa única (macOS, Windows, Android): abrir suelta la
+// que hubiera y cerrar cierra la que haya, sea de quien sea.
+type camaraFalsa struct {
+	abierta, n int
+}
+
+type fuenteFalsa struct {
+	c  *camaraFalsa
+	id int
+}
+
+func (f fuenteFalsa) Leer() (*image.YCbCr, bool) { return I420(2, 2), f.c.abierta == f.id }
+func (f fuenteFalsa) Cerrar()                    { f.c.abierta = 0 }
+
+func (c *camaraFalsa) abrir(Pedido) (Fuente, error) {
+	c.n++
+	c.abierta = c.n
+	return fuenteFalsa{c: c, id: c.n}, nil
+}
+
+// Apagar y encender seguidos: el Cerrar atrasado de la vieja llega después del Abrir de
+// la nueva y no la toca (en Windows era doble Release del lector y la app caía).
+func TestElCerrarAtrasadoNoCierraLaNueva(t *testing.T) {
+	var (
+		tt  turnos
+		cam camaraFalsa
+	)
+	vieja, _ := tt.abrir(cam.abrir, PedidoPorOmision, true)
+	nueva, _ := tt.abrir(cam.abrir, PedidoPorOmision, true)
+	vieja.Cerrar()
+	if cam.abierta != 2 {
+		t.Fatalf("el Cerrar de la vieja ha cerrado la nueva (abierta %d)", cam.abierta)
+	}
+	if _, ok := vieja.Leer(); ok {
+		t.Error("la vieja lee fotogramas de la nueva")
+	}
+	if _, ok := nueva.Leer(); !ok {
+		t.Error("la nueva no lee")
+	}
+	nueva.Cerrar()
+	if cam.abierta != 0 {
+		t.Errorf("la nueva no se cierra (abierta %d)", cam.abierta)
+	}
+	// Sin cámara única (V4L2) cada fuente es suya y Cerrar siempre cierra.
+	cam = camaraFalsa{}
+	a, _ := tt.abrir(cam.abrir, PedidoPorOmision, false)
+	if _, ok := a.(fuenteFalsa); !ok {
+		t.Fatalf("sin cámara única se envuelve: %T", a)
+	}
+}

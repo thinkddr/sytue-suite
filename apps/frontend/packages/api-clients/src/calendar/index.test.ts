@@ -77,9 +77,9 @@ test('createEvent crea DENTRO del calendario, que es la única ruta que existe',
   expect(ev.calendarId).toBe('c1');
 });
 
-test('una fecha sin zona se rechaza aquí y no con un 400 del servicio', () => {
+test('una fecha sin zona se rechaza aquí y no con un 400 del servicio', async () => {
   const { cliente } = clienteQueApunta({});
-  expect(
+  await expect(
     cliente.createEvent({ calendarId: 'c1', summary: 'x', start: '2026-09-09T10:00:00' }),
   ).rejects.toThrow(/zona horaria/);
 });

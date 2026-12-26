@@ -37,12 +37,14 @@ const (
 
 // Las medidas de los paneles que cuelgan de la cinta (`POPOVER_SHELL` con su ancho).
 var (
-	anchoPanelCelda   = tema.Espacio(56) // w-56
-	anchoPanelMascara = tema.Espacio(72) // w-72
-	anchoPanelTexto   = tema.Espacio(48) // w-48
-	rellenoPanel      = tema.Espacio(2)  // p-2
-	huecoPanel        = tema.Espacio(1)  // gap-1
-	margenBloque      = tema.Espacio(2)  // mb-2 entre bloques
+	anchoPanelCelda   = tema.Espacio(56)       // w-56
+	anchoPanelBordes  = tema.Espacio(64)       // w-64
+	altoPanelLargo    = float32(34 * tema.Rem) // max-h-[34rem]
+	anchoPanelMascara = tema.Espacio(72)       // w-72
+	anchoPanelTexto   = tema.Espacio(48)       // w-48
+	rellenoPanel      = tema.Espacio(2)        // p-2
+	huecoPanel        = tema.Espacio(1)        // gap-1
+	margenBloque      = tema.Espacio(2)        // mb-2 entre bloques
 )
 
 // campoCinta es FIELD_CLASS: el campo de texto de la cinta, `h-7` en `text-xs`.
@@ -132,6 +134,8 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 	celda.Inerte, mascara.Inerte = ro, ro
 
 	grupos := []fyne.CanvasObject{
+		lz.grupoPortapapeles(c),
+		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.font"),
 			selFuente, selTamano,
 			boton(iconos.EdNegrita, "format.bold", f.Negrita, editor.Negrita, ""),
@@ -158,7 +162,7 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 			mascara,
 		),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.styles"), lz.botonCondicional(c)),
+		editor.NuevoGrupo(c.Traducir("group.styles"), lz.botonEstilosCelda(c), lz.botonCondicional(c)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.merge"),
 			boton(iconos.EdCombinar, "sheet.merge.center", false, CmdCombinar, "center"), lz.botonMasCombinar(c)),
@@ -277,21 +281,12 @@ func abrirEmergente(disparador *editor.BotonCinta, contenido fyne.CanvasObject) 
 	return em
 }
 
-// abrirCelda es `CellFormatMenu`: bordes, alineación vertical y ajuste de texto.
+// abrirCelda es `CellFormatMenu`: bordes, alineación vertical, giro, sangría y ajuste de texto.
 func (lz *Lienzo) abrirCelda(c *editor.Contexto, disparador *editor.BotonCinta) {
 	e := lz.Estado().Estilo
 	var em *ui.Emergente
 	mandar := func(cmd editor.Comando, valor string) func() {
 		return func() { c.Mandar(cmd, valor); em.Cerrar() }
-	}
-	bordes := make([]fyne.CanvasObject, 0, 4)
-	for _, b := range []struct{ valor, clave string }{
-		{"all", "sheet.border.all"},
-		{"outer", "sheet.border.outer"},
-		{"bottom", "sheet.border.bottom"},
-		{"none", "sheet.border.none"},
-	} {
-		bordes = append(bordes, botonPop(c.Traducir(b.clave), false, mandar(CmdBordes, b.valor)))
 	}
 	verticales := make([]fyne.CanvasObject, 0, 3)
 	for _, v := range []struct{ valor, clave string }{
@@ -303,20 +298,19 @@ func (lz *Lienzo) abrirCelda(c *editor.Contexto, disparador *editor.BotonCinta) 
 		}
 		verticales = append(verticales, botonPop(c.Traducir(v.clave), e.Vertical == v.valor, mandar(CmdEstilo, parche)))
 	}
+	// Ajustar y reducir se excluyen: al marcar uno, el otro se apaga y el panel se rehace.
+	rehacer := func() { em.Cerrar(); lz.abrirCelda(c, disparador) }
 	ajustar := nuevaCasillaXS(c.Traducir("sheet.wrapText"), e.Ajustar, tema.Espacio(1.5), func(si bool) {
-		if si {
-			c.Mandar(CmdEstilo, `{"wrap":true}`)
-		} else {
-			c.Mandar(CmdEstilo, `{"wrap":null}`)
-		}
+		c.Mandar(CmdEstilo, ajustarTexto(si))
+		rehacer()
 	})
-	em = abrirEmergente(disparador, panel{ancho: anchoPanelCelda, hueco: huecoPanel, filas: []fyne.CanvasObject{
-		overline(c.Traducir("sheet.borders.heading")),
-		conMargen(rejillaBotones(2, bordes...)),
+	em = abrirEmergente(disparador, conTopeVivo(altoPanelLargo, panel{ancho: anchoPanelBordes, hueco: huecoPanel, filas: []fyne.CanvasObject{
+		conMargen(bordesDeCelda(c)),
 		overline(c.Traducir("sheet.valignLabel")),
 		conMargen(rejillaBotones(3, verticales...)),
+		conMargen(lz.giroYSangria(c, rehacer)),
 		ajustar,
-	}}.objeto())
+	}}.objeto()))
 }
 
 // conMargen añade el `mb-2` de un bloque.
@@ -477,7 +471,9 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 	autofiltro.Activo = lz.Estado().Autofiltro
 
 	herramientas := []fyne.CanvasObject{
-		boton(iconos.EdPapelera, "data.removeDuplicates", CmdDuplicados, ""), textoCols, lz.botonLimpiarTexto(c), lz.botonValidacion(c),
+		boton(iconos.EdPapelera, "data.removeDuplicates", CmdDuplicados, ""),
+		botonMandar(c, iconos.EdSerie, "sheet.series", CmdSerie), botonMandar(c, iconos.EdCasilla, "sheet.checkbox", CmdCasilla),
+		lz.botonMirar(c, iconos.EdEstadisticas, "sheet.colStats", CmdEstadisticas), textoCols, lz.botonLimpiarTexto(c), lz.botonValidacion(c),
 	}
 
 	return editor.Grupos(
@@ -489,6 +485,7 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 		editor.NuevoGrupo(c.Traducir("group.sortFilter"),
 			boton(iconos.EdOrdenAsc, "data.sortAsc", CmdOrdenar, "asc"),
 			boton(iconos.EdOrdenDesc, "data.sortDesc", CmdOrdenar, "desc"),
+			botonMandar(c, iconos.EdOrdenVarias, "sheet.sortMulti", CmdOrdenVarias),
 			autofiltro, lz.botonSegmentacion(c),
 		),
 		editor.SeparadorGrupos(),
@@ -539,10 +536,12 @@ func (lz *Lienzo) cuerpoFormulas(c *editor.Contexto) fyne.CanvasObject {
 			editor.SeparadorGrupos(),
 			funciones,
 			editor.SeparadorGrupos(),
+			lz.grupoAuditoria(c),
+			editor.SeparadorGrupos(),
 			hipotesis,
 		)
 	}
-	return editor.Grupos(funciones, editor.SeparadorGrupos(), hipotesis)
+	return editor.Grupos(funciones, editor.SeparadorGrupos(), lz.grupoAuditoria(c), editor.SeparadorGrupos(), hipotesis)
 }
 
 // alternarFijar es `toggleFreeze`: si hay algo inmovilizado lo suelta; si no, inmoviliza

@@ -133,6 +133,14 @@ static int sytueVentanaMaximizada(uintptr_t w) {
 	return r;
 }
 
+static double sytueAnchoVentanaPrueba(uintptr_t w) {
+	__block double r;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		r = ((NSWindow *)w).frame.size.width;
+	});
+	return r;
+}
+
 static void sytueCerrarVentanaPrueba(uintptr_t w) {
 	dispatch_sync(dispatch_get_main_queue(), ^{
 		[((NSWindow *)w) close];
@@ -157,13 +165,15 @@ func alternarMaximizarVentana(w uintptr) {
 }
 
 // ventanaPrueba, ventanaRedimensionablePrueba, hayPantalla, tituloOculto,
-// ventanaMaximizada, cerrarVentanaPrueba y bucleprincipal solo las usa el guardián
-// (barratitulo_darwin_test.go).
-func ventanaPrueba() uintptr                { return uintptr(C.sytueVentanaPrueba()) }
+// ventanaMaximizada, anchoVentanaPrueba, cerrarVentanaPrueba y bucleprincipal solo las usa
+// el guardián (barratitulo_darwin_test.go).
+func ventanaPrueba() uintptr { return uintptr(C.sytueVentanaPrueba()) }
+
 func ventanaRedimensionablePrueba() uintptr { return uintptr(C.sytueVentanaRedimensionablePrueba()) }
 func hayPantalla() bool                     { return C.sytueHayPantalla() != 0 }
 func tituloOculto(w uintptr) bool           { return C.sytueTituloOculto(C.uintptr_t(w)) != 0 }
 func ventanaMaximizada(w uintptr) bool      { return C.sytueVentanaMaximizada(C.uintptr_t(w)) != 0 }
+func anchoVentanaPrueba(w uintptr) float64  { return float64(C.sytueAnchoVentanaPrueba(C.uintptr_t(w))) }
 func cerrarVentanaPrueba(w uintptr)         { C.sytueCerrarVentanaPrueba(C.uintptr_t(w)) }
 func bucleprincipal()                       { C.CFRunLoopRun() }
 

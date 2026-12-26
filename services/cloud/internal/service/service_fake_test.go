@@ -20,6 +20,7 @@ import (
 // lógica del Service sin PostgreSQL. Cada campo *Err fuerza un error concreto y
 // los *Rec capturan la última entrada recibida para las aserciones.
 type fakeStore struct {
+	forgotten []string // entregas de webhook olvidadas
 	// audited son los eventos de auditoría registrados durante el test.
 	audited []store.AuditEntry
 	// memberCount son los miembros de la org: de ahí salen los puestos de suite.
@@ -34,6 +35,7 @@ type fakeStore struct {
 	newProj       *store.NewProjectRecord
 	clonedFrom    uuid.UUID
 	clonedTo      uuid.UUID
+	deletedProj   uuid.UUID
 	clonedEnv     int
 	clonedEnvErr  error
 	maxPerOrg     int
@@ -57,6 +59,7 @@ type fakeStore struct {
 	// Cancelación de la compilación asociada al despliegue.
 	canceledBuild  *uuid.UUID
 	cancelBuildErr error
+	canceled       bool
 
 	dom      domain.Domain
 	domErr   error
@@ -169,7 +172,7 @@ func (f *fakeStore) GetProject(_ context.Context, _ uuid.UUID) (domain.Project, 
 	return f.project, f.projectErr
 }
 
-func (f *fakeStore) CloneEnvVars(_ context.Context, from, to uuid.UUID) (int, error) {
+func (f *fakeStore) CloneProjectSettings(_ context.Context, from, to uuid.UUID) (int, error) {
 	f.clonedFrom, f.clonedTo = from, to
 	return f.clonedEnv, f.clonedEnvErr
 }
@@ -182,8 +185,13 @@ func (f *fakeStore) UpdateProject(_ context.Context, _ uuid.UUID, upd store.Upda
 	f.updProj = &upd
 	return f.project, f.updProjErr
 }
-func (f *fakeStore) DeleteProject(context.Context, uuid.UUID) error { return f.delProjErr }
-func (f *fakeStore) SetProjectInstallation(_ context.Context, _ uuid.UUID, installationID int64) error {
+
+func (f *fakeStore) DeleteProject(_ context.Context, id uuid.UUID) error {
+	f.deletedProj = id
+	return f.delProjErr
+}
+
+func (f *fakeStore) SetProjectInstallation(_ context.Context, _ uuid.UUID, installationID int64, _ string) error {
 	f.setInstallID = installationID
 	return f.setInstallErr
 }
@@ -191,6 +199,16 @@ func (f *fakeStore) SetProjectInstallation(_ context.Context, _ uuid.UUID, insta
 func (f *fakeStore) EnqueueBuild(_ context.Context, rec store.NewBuildRecord) (domain.Build, error) {
 	f.newBuild = &rec
 	return f.build, f.buildErr
+}
+
+func (f *fakeStore) EnqueueDeployment(ctx context.Context, b store.NewBuildRecord, d store.NewDeploymentRecord) (domain.Build, domain.Deployment, error) {
+	build, err := f.EnqueueBuild(ctx, b)
+	if err != nil {
+		return domain.Build{}, domain.Deployment{}, err
+	}
+	d.BuildID = &build.ID
+	dep, err := f.CreateDeployment(ctx, d)
+	return build, dep, err
 }
 
 func (f *fakeStore) GetBuild(context.Context, uuid.UUID) (domain.Build, error) {
@@ -230,7 +248,12 @@ func (f *fakeStore) GetActivePreview(_ context.Context, _ uuid.UUID, pr int) (do
 func (f *fakeStore) Promote(context.Context, uuid.UUID) (domain.Deployment, error) {
 	return f.promote, f.promErr
 }
-func (f *fakeStore) CancelDeployment(context.Context, uuid.UUID) error { return f.cancelErr }
+
+func (f *fakeStore) CancelDeployment(context.Context, uuid.UUID) error {
+	f.canceled = f.cancelErr == nil
+	return f.cancelErr
+}
+
 func (f *fakeStore) AddDomain(_ context.Context, _ uuid.UUID, hostname, verifyToken string) (domain.Domain, error) {
 	f.domHost = hostname
 	f.domToken = verifyToken
@@ -291,7 +314,11 @@ func (f *fakeStore) UpsertEnvVar(_ context.Context, rec store.EnvVarRecord) (dom
 func (f *fakeStore) ListEnvVars(context.Context, uuid.UUID) ([]domain.EnvVar, error) {
 	return f.envs, f.envErr
 }
-func (f *fakeStore) DeleteEnvVar(context.Context, uuid.UUID) error { return f.delEnvErr }
+
+func (f *fakeStore) DeleteEnvVar(context.Context, uuid.UUID) (domain.EnvVar, error) {
+	return f.env, f.delEnvErr
+}
+
 func (f *fakeStore) ActiveWork(context.Context, uuid.UUID, *int) (int, int, error) {
 	return f.activeBuilds, f.activePreviews, nil
 }
@@ -330,6 +357,10 @@ func (f *fakeStore) ReprovisionServices(_ context.Context, ids []uuid.UUID) erro
 
 func (f *fakeStore) SummarizeUsage(context.Context, time.Time, time.Time) ([]store.UsageAggregate, error) {
 	return f.usageAgg, f.usageErr
+}
+
+func (f *fakeStore) SummarizeUsageByProject(context.Context, time.Time, time.Time) ([]store.UsageAggregate, error) {
+	return f.usageAgg, nil
 }
 
 func (f *fakeStore) ListUsage(context.Context, time.Time, time.Time, int) ([]domain.UsageRecord, error) {
@@ -384,6 +415,11 @@ func (f *fakeStore) ResolveRepos(context.Context, string) ([]store.ResolvedRepo,
 	return []store.ResolvedRepo{f.resolved}, nil
 }
 
+func (f *fakeStore) ForgetWebhook(_ context.Context, _, _, deliveryID string) error {
+	f.forgotten = append(f.forgotten, deliveryID)
+	return nil
+}
+
 func (f *fakeStore) RecordWebhook(_ context.Context, _ string, projectID uuid.UUID, _, _, _ string, _ []byte) (bool, error) {
 	f.webhookRepo = projectID
 	return f.webhookDup, f.webhookErr
@@ -401,7 +437,11 @@ func (f *fakeStore) CreateAPIToken(_ context.Context, rec store.NewAPITokenRecor
 func (f *fakeStore) ListAPITokens(context.Context) ([]domain.APIToken, error) {
 	return f.apiToks, f.apiTokErr
 }
-func (f *fakeStore) DeleteAPIToken(context.Context, uuid.UUID) error { return f.delTokErr }
+
+func (f *fakeStore) DeleteAPIToken(context.Context, uuid.UUID) (string, error) {
+	return f.apiTok.Name, f.delTokErr
+}
+
 func (f *fakeStore) ResolveAPIToken(context.Context, string) (store.ResolvedToken, error) {
 	return f.resolvedTok, f.resolveTokErr
 }

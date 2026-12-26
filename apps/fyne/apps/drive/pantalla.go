@@ -6,6 +6,7 @@ package drive
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 
 	// Los tres formatos de miniatura que el servicio sirve (JPEG, PNG y GIF).
@@ -13,8 +14,10 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,7 +27,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/peticion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
@@ -123,6 +128,16 @@ type Pantalla struct {
 	// taxonomia son las etiquetas de sensibilidad de la organización, pedidas la primera
 	// vez que se clasifica algo; nil, todavía no. Solo se toca en la rutina de la interfaz.
 	taxonomia []api.EtiquetaDrive
+	// enCurso son las transferencias y los lotes con franja; se ve la última. Solo se toca
+	// en la rutina de la interfaz.
+	enCurso []*Progreso
+	// pendientes es lo que no se ha podido subir (espera.go), en la rutina de la interfaz;
+	// subiendo, el turno de subir.
+	pendientes []loteEnEspera
+	subiendo   sync.Mutex
+	// busquedaEntera: lo encontrado sale de recorrer el árbol, no de la lista que el
+	// servicio corta.
+	busquedaEntera bool
 	// ocupado es el `busy` de la web: una mutación a la vez.
 	ocupado atomic.Bool
 	// aparte lanza trabajo fuera de la rutina de la interfaz; nil es `go f()`. El
@@ -174,6 +189,9 @@ type Pantalla struct {
 	// EnEquipo, si no es nil, es Sytue Office: Drive sobre las carpetas del disco, sin
 	// compartir, equipos ni nubes (enequipo.go). nil es la edición conectada.
 	EnEquipo *EnEquipo
+	// Almacen guarda las carpetas fijadas en el menú (fijadas.go). Lo pone el `main`; nil,
+	// no se puede fijar ninguna.
+	Almacen Almacen
 	// pdf es el cliente de PDF para «Combinar PDF» en la barra de selección. Lo pone el
 	// `main` con `ConPDF`; nil, la acción no se ofrece.
 	pdf *api.PDF
@@ -237,6 +255,7 @@ func NuevaPantalla(tr *i18n.Translator, svc *api.Drive, red *offline.Monitor, wi
 	p.lateral = NuevoLateral(tr, MiUnidad, p.irA)
 	p.lateral.AlAbrirExterno = func() { p.gestionarExterno() }
 	p.lateral.AlAnadirAlmacen = func() { p.pedirExterno() }
+	p.lateral.AlElegirFijada = p.abrirCarpetaLejana
 	p.enganchar()
 	p.montarSecciones()
 	p.montarEquipos()
@@ -282,7 +301,7 @@ func (p *Pantalla) Cerrar() {
 	if p.win != nil {
 		ui.OlvidarSuperposiciones(p.win.Canvas())
 	}
-	p.explor.Elementos, p.papelera.Elementos = nil, nil
+	p.explor.Elementos, p.papelera.Elementos, p.lateral.Fijadas = nil, nil, nil
 	p.sec.recientes.Elementos, p.sec.destacados.Elementos = nil, nil
 	clear(p.favoritos)
 	clear(p.pidiendo)
@@ -424,6 +443,10 @@ func (p *Pantalla) vista(v tema.Variante) fyne.CanvasObject {
 	var o fyne.CanvasObject
 	switch p.seccion {
 	case Papelera:
+		p.papelera.Franja = nil
+		if p.explor.Subida != nil {
+			p.papelera.Franja = p.explor.barraSubida
+		}
 		o = p.papelera.Objeto(v)
 	case MiUnidad:
 		o = p.explor.Objeto(v)
@@ -478,10 +501,11 @@ func (p *Pantalla) Repintar() {
 	p.arm.Refresh()
 	p.raiz.Refresh()
 	ui.RecolocarBarraSuite(p.raiz)
-	// Se conservan, además del árbol, el desplazador y la lista del explorador, que se
-	// reutilizan al volver a su sección.
+	// Se conservan, además del árbol, lo que se reutiliza al volver a su sección: el
+	// desplazador y la lista del explorador, y los dos buscadores. Un buscador suelto
+	// volvería con el mismo tamaño y sin colocar por dentro, o sea sin su caja.
 	e := p.explor
-	soltarArboles(viejos, p.raiz, e.desplazable, e.filasObj, e.listaFranja)
+	soltarArboles(viejos, p.raiz, e.desplazable, e.filasObj, e.listaFranja, e.buscador, p.papelera.buscador)
 }
 
 // soltarArboles es `ui.SoltarArboles`; el guardián de la memoria retenida lo cambia para
@@ -523,12 +547,16 @@ func (p *Pantalla) enSegundoPlano(f func()) {
 // rutina para no congelar la ventana.
 func enHilo(f func()) { fyne.Do(f) }
 
-func (p *Pantalla) ctx() (context.Context, context.CancelFunc) {
-	vida := p.Vida
-	if vida == nil {
-		vida = context.Background()
+// vida es el contexto de la sesión: lo que tarda más que una petición cuelga de él.
+func (p *Pantalla) vida() context.Context {
+	if p.Vida == nil {
+		return context.Background()
 	}
-	return context.WithTimeout(vida, p.Plazo)
+	return p.Vida
+}
+
+func (p *Pantalla) ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(p.vida(), p.Plazo)
 }
 
 // hayRed dice si el monitor de conectividad ve red. Sin monitor se asume que sí: no
@@ -606,6 +634,7 @@ func (p *Pantalla) Arrancar(dentro bool) {
 	go p.cargarCarpeta(p.carpetaActual())
 	go p.cargarCuota()
 	go p.cargarFavoritos()
+	go p.cargarFijadas()
 	// En el equipo no hay almacén de la organización, nubes de Sytue ni «Traer mis datos».
 	if !p.enEquipo() {
 		p.cargarPie()
@@ -638,12 +667,13 @@ func (p *Pantalla) Sesion(dentro bool) {
 		return
 	}
 	if !dentro {
-		p.lateral.Cuota, p.lateral.Externo, p.lateral.Nubes = nil, nil, nil
+		p.lateral.Cuota, p.lateral.Externo, p.lateral.Nubes, p.lateral.Fijadas = nil, nil, nil, nil
 		p.Arrancar(false)
 		return
 	}
 	p.dentro = true
 	p.Recargar()
+	go p.cargarFijadas()
 	p.cargarPie()
 }
 
@@ -819,15 +849,20 @@ func (p *Pantalla) enganchar() {
 	}
 	e.AlOrdenar = p.ordenarPor
 	e.AlFiltrar = p.filtrarPorTipo
+	e.AlAfinar = p.afinarBusqueda
+	e.AlMas = p.menuMas
+	e.AlMasLote = p.menuMasLote
 	e.AlBuscar = p.buscar
 	e.AlSeleccionar = p.marcar
+	e.AlAmpliar = p.ampliar
 	e.AlSeleccionarTodo = p.marcarTodo
 	e.AlNuevaCarpeta = p.pedirCarpeta
 	e.AlPapeleraLote = p.papeleraLote
 	e.AlDescargarLote = p.descargarLote
 	e.AlMoverLote = p.pedirMoverLote
 	e.AlMover = p.pedirMover
-	e.AlMoverA = func(origenes []Elemento, destino Elemento) { go p.moverArrastrando(origenes, destino) }
+	e.AlMoverA = func(origenes []Elemento, destino Elemento) { p.moverArrastrando(origenes, destino) }
+	e.AlSacar = p.sacar
 	e.Miniaturas = map[string]image.Image{}
 	e.AlMiniatura = p.pedirMiniatura
 	e.AlSubir = p.elegirYSubir
@@ -844,8 +879,11 @@ func (p *Pantalla) enganchar() {
 		go p.cargarPapelera()
 	}
 	t.AlRestaurar = func(el Elemento) { go p.restaurar(el) }
+	t.AlRestaurarVarios = func(els []Elemento) { p.enSegundoPlano(func() { p.restaurarVarios(els) }) }
+	t.AlRepintar = p.Repintar
 	t.AlEliminar = p.pedirPurga
 	t.AlVaciar = p.pedirVaciar
+	t.SinPurga = !p.svc.PuedePurgar()
 }
 
 // abrir entra en una carpeta, abre el fichero en SU aplicación, o lo descarga.
@@ -1021,6 +1059,9 @@ func (p *Pantalla) buscar(texto string) {
 func (p *Pantalla) ejecutarBusqueda(q string) {
 	epoca := p.epoca.Add(1)
 	enHilo(func() {
+		if !p.explor.EnBusqueda {
+			p.explor.Afinado = FiltroBusqueda{} // una búsqueda nueva empieza sin filtros
+		}
 		p.explor.Fase, p.explor.EnBusqueda = Cargando, true
 		p.explor.HayMas, p.explor.CargandoMas = false, false
 		p.explor.AlPrincipio()
@@ -1033,14 +1074,73 @@ func (p *Pantalla) ejecutarBusqueda(q string) {
 	defer cancelar()
 	res, err := p.svc.Search(ctx, q)
 	elementos := DeHijos(res)
+	aqui := p.rutaDeBusqueda(ctx)
 	enHilo(func() {
 		if p.epoca.Load() != epoca {
 			return
 		}
+		p.explor.RutaAqui, p.busquedaEntera = aqui, false
 		p.explor.Elementos = elementos
 		p.explor.Fase = FaseDe(err, p.hayRed(), len(elementos))
 		p.Repintar()
 	})
+}
+
+// topeBusqueda son los resultados que da el servicio de la bóveda, los más recientes.
+const topeBusqueda = 50
+
+// afinarBusqueda pone los filtros de una búsqueda. La selección se suelta, como al
+// filtrar por tipo. Si el servicio cortó la lista, se busca en el árbol entero: afinar
+// sobre los cincuenta primeros diría «nada» de un fichero que sí está.
+func (p *Pantalla) afinarBusqueda(f FiltroBusqueda) {
+	e := p.explor
+	e.Afinado = f
+	clear(e.Seleccion)
+	p.ancla = -1
+	e.AlPrincipio()
+	if f.Puesto() && !p.busquedaEntera && len(e.Elementos) >= topeBusqueda && !p.enEquipo() && p.svc != nil {
+		q := strings.TrimSpace(e.Consulta)
+		e.Fase = Cargando
+		p.enSegundoPlano(func() { p.buscarEnTodo(q) })
+	}
+	p.Repintar()
+}
+
+// buscarEnTodo recorre el árbol entero buscando por el nombre.
+func (p *Pantalla) buscarEnTodo(q string) {
+	epoca := p.epoca.Add(1)
+	ctx, cancelar := context.WithTimeout(p.vida(), 5*time.Minute)
+	defer cancelar()
+	raiz, err := p.idCarpeta(ctx, "")
+	var todo []Elemento
+	if err == nil {
+		todo, err = p.recorrerArbol(ctx, raiz, "")
+	}
+	todo = slices.DeleteFunc(todo, func(el Elemento) bool { return !buscar.Contiene(el.Nombre, q) })
+	slices.SortStableFunc(todo, func(a, b Elemento) int { return b.Modificado.Compare(a.Modificado) })
+	enHilo(func() {
+		if p.epoca.Load() != epoca {
+			return
+		}
+		p.busquedaEntera = err == nil
+		p.explor.Elementos = todo
+		p.explor.Fase = FaseDe(err, p.hayRed(), len(todo))
+		p.Repintar()
+	})
+}
+
+// rutaDeBusqueda es la de la carpeta abierta como la da la búsqueda en cada elemento: la
+// de las migas en la conectada, la del disco en Sytue Office. «/» es la raíz.
+func (p *Pantalla) rutaDeBusqueda(ctx context.Context) string {
+	id, ruta := "", "/"
+	fyne.DoAndWait(func() { id, ruta = p.carpetaActual(), p.rutaAqui() })
+	if id == "" || !p.enEquipo() {
+		return ruta
+	}
+	if f, err := p.svc.Folder(ctx, id); err == nil && f.Path != "" {
+		return filepath.ToSlash(f.Path)
+	}
+	return "/"
 }
 
 // reintentar es el botón de los estados de error: vuelve a entrar si la sesión
@@ -1087,6 +1187,33 @@ func (p *Pantalla) marcar(id string) {
 		e.Seleccion[id] = !e.Seleccion[id]
 		p.ancla = i
 	}
+	p.repintarMarcas()
+}
+
+// ampliar es Mayús + flecha: marca los dos, y al volver sobre lo marcado suelta el que se
+// deja (`marcarAlPasar` en FileList). En la cuadrícula, que salta filas, marca el tramo.
+func (p *Pantalla) ampliar(de, a Elemento) {
+	e := p.explor
+	enOrden := e.EnOrden()
+	i, j := indiceDe(enOrden, de.ID), indiceDe(enOrden, a.ID)
+	if de.ID == "" || a.ID == "" || i < 0 || j < 0 {
+		return
+	}
+	switch vecinas := i-j == 1 || j-i == 1; {
+	case !e.Seleccion[de.ID] || !vecinas:
+		ui.MarcarRango(e.Seleccion, enOrden, idDe, i, j)
+	case e.Seleccion[a.ID]:
+		delete(e.Seleccion, de.ID)
+	default:
+		e.Seleccion[a.ID] = true
+	}
+	p.ancla = j
+	p.repintarMarcas()
+}
+
+// repintarMarcas enseña la selección tal como está.
+func (p *Pantalla) repintarMarcas() {
+	e := p.explor
 	// En su sitio, si lo que está en pantalla es el explorador: marcar no cambia nada
 	// más (ni el menú, ni las carpetas, ni lo que se ve de la rejilla).
 	if p.seccion == MiUnidad && p.arm != nil && p.arm.Contenido != nil && e.ActualizarSeleccion(p.variante()) {
@@ -1131,6 +1258,18 @@ func (p *Pantalla) seleccionados() []Elemento {
 	return out
 }
 
+// paraLaTecla es sobre lo que actúan Supr y F2: lo marcado y, sin nada marcado, lo que
+// tiene el foco. Con las flechas se llega a un fichero y la tecla no hacía nada.
+func (p *Pantalla) paraLaTecla() []Elemento {
+	if sel := p.seleccionados(); len(sel) > 0 {
+		return sel
+	}
+	if el, ok := p.explor.conFoco(); ok && el.ID != "" {
+		return []Elemento{el}
+	}
+	return nil
+}
+
 // pedirCarpeta abre el diálogo de «Nueva carpeta».
 // Es el Modal de talla md de la web, con la etiqueta encima del campo; antes era la
 // confirmación estrecha (sm) y sin etiqueta.
@@ -1147,27 +1286,32 @@ func (p *Pantalla) pedirCarpeta() {
 
 // crearCarpeta crea la carpeta y dice si salió bien. Corre fuera de la interfaz.
 func (p *Pantalla) crearCarpeta(padre, nombre string) bool {
-	if !p.ocupar() {
-		return false
-	}
-	defer p.soltar()
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	if padre == "" {
-		raiz, err := p.svc.Root(ctx)
-		if err != nil {
-			p.avisar(ui.AvisoPeligro, p.tr.T("files.newFolder.failed", nil), "")
-			return false
-		}
-		padre = raiz.ID
-	}
-	if _, err := p.svc.CreateFolder(ctx, padre, nombre); err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("files.newFolder.failed", nil), "")
+	if _, ok := p.crearCarpetaEn(padre, nombre); !ok {
 		return false
 	}
 	p.avisar(ui.AvisoExito, p.tr.T("files.newFolder.created", i18n.Vars{"name": nombre}), "")
 	go p.recargarVista()
 	return true
+}
+
+// crearCarpetaEn la crea y da su id; si no se puede, avisa del fallo.
+func (p *Pantalla) crearCarpetaEn(padre, nombre string) (string, bool) {
+	if !p.ocupar() {
+		return "", false
+	}
+	defer p.soltar()
+	ctx, cancelar := p.ctx()
+	defer cancelar()
+	var nueva api.Folder
+	padre, err := p.idCarpeta(ctx, padre)
+	if err == nil {
+		nueva, err = p.svc.CreateFolder(ctx, padre, nombre)
+	}
+	if err != nil {
+		p.avisar(ui.AvisoPeligro, p.tr.T("files.newFolder.failed", nil), "")
+		return "", false
+	}
+	return nueva.ID, true
 }
 
 // papeleraLote manda la selección a la papelera, con su confirmación: es reversible,
@@ -1187,19 +1331,9 @@ func (p *Pantalla) papeleraLote() {
 	d.Mostrar(p.win.Canvas())
 }
 
-func (p *Pantalla) mandarAPapelera(sel []Elemento) {
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	ficheros, carpetas := partir(sel)
-	lote, err := p.svc.BatchTrash(ctx, ficheros, carpetas)
-	if err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("files.batch.trashFailed", nil), motivo(err))
-		return
-	}
-	devolver := slices.DeleteFunc(conID(sel), p.esRemoto) // lo de una nube, en la papelera del proveedor
-	enHilo(func() { p.avisos.Notificar(p.avisoLoteEnPapelera(lote.Total(), devolver)) })
-	p.cargarCarpeta(p.carpetaActual())
-}
+// PlazoEliminar es cuánto se espera a un borrado definitivo: con el Drive cifrado hay que
+// abrir antes lo que se borra, y una carpeta o la papelera entera son muchos registros.
+const PlazoEliminar = 10 * time.Minute
 
 // pedirPurga confirma el borrado definitivo, que es irreversible.
 func (p *Pantalla) pedirPurga(el Elemento) {
@@ -1216,12 +1350,19 @@ func (p *Pantalla) pedirPurga(el Elemento) {
 func (p *Pantalla) purgar(el Elemento) {
 	p.papeleraOcupada(true)
 	defer p.papeleraOcupada(false)
-	ctx, cancelar := p.ctx()
+	ctx, cancelar := context.WithTimeout(p.vida(), PlazoEliminar)
 	defer cancelar()
 	if err := p.svc.Purge(ctx, claseDe(el), el.ID); err != nil {
 		// El servicio puede negarse con un motivo (hoy: retención legal). Decirlo es
 		// la diferencia entre «reintenta en vano» y «esto no depende de ti».
-		if m := motivo(err); m != "" {
+		m := motivo(err)
+		switch {
+		case errors.Is(err, api.ErrPQVaultEraseUnavailable): // El servidor aún no sabe.
+			m = p.tr.T("details.unavailable", nil)
+		case api.IsPQVaultCode(err, api.CodePQVaultChanged), api.IsPQVaultCode(err, api.CodePQVaultCopyInProgress):
+			m = "" // Pasajero: aquí reintentar sí sirve.
+		}
+		if m != "" {
 			p.avisar(ui.AvisoPeligro, p.tr.T("trash.purgeDenied", i18n.Vars{"name": el.Nombre}), m)
 			return
 		}
@@ -1245,23 +1386,37 @@ func (p *Pantalla) pedirVaciar() {
 	d.Mostrar(p.win.Canvas())
 }
 
-// vaciarPapelera purga cada elemento por su id, en tandas (`lote.go`): el servicio no
-// tiene «vaciar», y cada purga pasa por su autorización. Lo que se niega (hoy, la
-// retención legal) se queda y se dice cuántos. Corre en su propia rutina.
+// vaciarPapelera purga lo que se confirmó y dice cuántos se quedan. Corre en su propia
+// rutina.
 func (p *Pantalla) vaciarPapelera(todo []Elemento) {
 	p.papeleraOcupada(true)
 	defer p.papeleraOcupada(false)
-	_, fallidos := ui.EnTandas(conID(todo), func(el Elemento) error {
+	if quedan := p.purgarTodo(conID(todo)); quedan == 0 {
+		p.avisar(ui.AvisoExito, p.tr.T("trash.emptiedAll", nil), "")
+	} else {
+		p.avisar(ui.AvisoPeligro, p.tr.T("trash.emptyAllPartial", i18n.Vars{"count": quedan}), "")
+	}
+	p.cargarPapelera()
+}
+
+// purgarTodo purga esos elementos y da cuántos no pudo. Con el Drive cifrado, en una sola
+// operación. El servicio no tiene «vaciar»: cada uno por su id, en tandas (`lote.go`), y
+// cada purga pasa por su autorización; lo que se niega (hoy, la retención legal) se queda.
+func (p *Pantalla) purgarTodo(todo []Elemento) int {
+	if p.svc.PuedePurgarEnLote() {
+		ctx, cancelar := context.WithTimeout(p.vida(), PlazoEliminar)
+		defer cancelar()
+		ficheros, carpetas := partir(todo)
+		// El error no trae nada que no diga ya el recuento.
+		hecho, _ := p.svc.BatchPurge(ctx, ficheros, carpetas)
+		return len(todo) - hecho.Total()
+	}
+	_, fallidos := ui.EnTandas(todo, func(el Elemento) error {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
 		return p.svc.Purge(ctx, claseDe(el), el.ID)
 	}, ui.EnParalelo)
-	if len(fallidos) == 0 {
-		p.avisar(ui.AvisoExito, p.tr.T("trash.emptiedAll", nil), "")
-	} else {
-		p.avisar(ui.AvisoPeligro, p.tr.T("trash.emptyAllPartial", i18n.Vars{"count": len(fallidos)}), "")
-	}
-	p.cargarPapelera()
+	return len(fallidos)
 }
 
 // papeleraOcupada apaga los botones de la papelera mientras hay una operación en
@@ -1284,7 +1439,39 @@ func (p *Pantalla) restaurar(el Elemento) {
 		p.avisar(ui.AvisoPeligro, p.tr.T(clave, i18n.Vars{"name": el.Nombre}), "")
 		return
 	}
-	p.avisar(ui.AvisoExito, p.tr.T("trash.restored", i18n.Vars{"name": el.Nombre}), "")
+	p.avisar(ui.AvisoExito, p.dicho(ctx, el), "")
+	p.cargarPapelera()
+}
+
+// dicho es lo que se dice de algo restaurado: si volvió a otra carpeta (la suya ya no
+// está) o con otro nombre (el suyo tiene ya otro), cuál.
+func (p *Pantalla) dicho(ctx context.Context, el Elemento) string {
+	nombre, carpeta, err := p.dondeEsta(ctx, el)
+	if err == nil && (nombre != el.Nombre || el.Padre != "" && carpeta != el.Padre) {
+		if f, err := p.svc.Folder(ctx, carpeta); err == nil {
+			donde := f.Name
+			if f.IsRoot {
+				donde = p.tr.T("nav.myDrive", nil)
+			}
+			return p.tr.T("trash.restoredAs", i18n.Vars{"name": nombre, "folder": donde})
+		}
+	}
+	return p.tr.T("trash.restored", i18n.Vars{"name": el.Nombre})
+}
+
+// restaurarVarios devuelve a su sitio lo marcado en la papelera; se puede parar, y lo que
+// no salga se dice y sigue ahí. Corre fuera de la interfaz.
+func (p *Pantalla) restaurarVarios(els []Elemento) {
+	p.papeleraOcupada(true)
+	r, ok := porLotes(p, conID(els), func(ctx context.Context, el Elemento) error {
+		return p.svc.Restore(ctx, claseDe(el), el.ID)
+	})
+	p.papeleraOcupada(false)
+	if !ok {
+		return
+	}
+	p.avisarRestaurados(r)
+	enHilo(func() { clear(p.papelera.Marcados) })
 	p.cargarPapelera()
 }
 
@@ -1297,16 +1484,15 @@ func (p *Pantalla) descargar(el Elemento) {
 	prog := NuevoProgreso(1)
 	prog.Bajada = true
 	prog.Empezar(0, el.Nombre)
-	enHilo(func() { p.explor.Subida = prog; p.Repintar() })
-	// Un reloj que refresca la barra mientras la transferencia avanza. El estado que
-	// toca vive tras el cerrojo de `Progreso`, que es por lo que esto no es carrera.
-	parar := p.latido()
-	defer parar()
-
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), el.Tamano)
 	defer cancelar()
+	prog.Cancelar = cancelar
+	quitar := p.conFranja(prog)
 	ruta, err := Descargar(ctx, p.svc, el, prog)
-	enHilo(func() { p.explor.Subida = nil; p.Repintar() })
+	quitar()
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -1321,14 +1507,15 @@ func (p *Pantalla) reproducir(el Elemento) {
 	prog := NuevoProgreso(1)
 	prog.Bajada = true
 	prog.Empezar(0, el.Nombre)
-	enHilo(func() { p.explor.Subida = prog; p.Repintar() })
-	parar := p.latido()
-	defer parar()
-
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), el.Tamano)
 	defer cancelar()
+	prog.Cancelar = cancelar
+	quitar := p.conFranja(prog)
 	ruta, err := Descargar(ctx, p.svc, el, prog)
-	enHilo(func() { p.explor.Subida = nil; p.Repintar() })
+	quitar()
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -1380,18 +1567,15 @@ func (p *Pantalla) bajarZip(ficheros, carpetas []string, nombre string) {
 	prog := NuevoProgreso(1)
 	prog.Bajada = true
 	prog.Empezar(0, NombreZip(nombre))
-	enHilo(func() { p.explor.Subida = prog; p.Repintar() })
-	parar := p.latido()
-	defer parar()
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), -1)
 	defer cancelar()
+	prog.Cancelar = cancelar
+	quitar := p.conFranja(prog)
 	ruta, err := DescargarZip(ctx, p.svc, ficheros, carpetas, nombre, prog)
-	enHilo(func() {
-		if p.explor.Subida == prog {
-			p.explor.Subida = nil
-			p.Repintar()
-		}
-	})
+	quitar()
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -1444,9 +1628,12 @@ func (p *Pantalla) SubirEntradas(elegidas []Entrada) {
 		return
 	}
 	carpeta := p.carpetaActual()
-	// En una unidad de la nube, un nombre que ya está se pregunta (homonimos.go).
-	preguntar := p.EnUnidad() && p.EnEquipo != nil && p.EnEquipo.Homonimos != nil
-	go func() {
+	// Un nombre que ya está se pregunta antes de subir: en una unidad de la nube, cuál de
+	// los que se llaman igual (homonimos.go); en lo demás, versión nueva o los dos.
+	enNube := p.EnUnidad() && p.EnEquipo != nil && p.EnEquipo.Homonimos != nil
+	svc := p.svc
+	p.enSegundoPlano(func() {
+		defer p.turnoDeSubir()()
 		var entradas []Entrada
 		var rutas []string
 		for _, e := range elegidas {
@@ -1456,26 +1643,78 @@ func (p *Pantalla) SubirEntradas(elegidas []Entrada) {
 				rutas = append(rutas, e.Ruta)
 			}
 		}
-		entradas = append(entradas, EntradasDe(rutas)...)
-		if preguntar {
+		delDisco, ilegibles := EntradasDe(rutas)
+		if len(ilegibles) > 0 {
+			p.avisar(ui.AvisoPeligro, p.tr.T("files.waiting.failed", nil), primerosNombres(p.tr, ilegibles))
+		}
+		entradas = append(entradas, delDisco...)
+		if enNube {
 			entradas = p.decidirHomonimos(carpeta, entradas)
+		} else {
+			var err error
+			if entradas, err = p.decidirRepetidos(carpeta, entradas); err != nil {
+				p.avisar(ui.AvisoPeligro, p.tr.T("shared.uploadFailed", nil), motivo(err))
+				return
+			}
 		}
-		if len(entradas) == 0 {
-			return
-		}
-		prog := NuevoProgreso(len(entradas))
-		enHilo(func() { p.explor.Subida = prog; p.Repintar() })
-		parar := p.latido()
-		ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
-		defer cancelar()
-		subidos, err := SubirArbol(ctx, p.svc, carpeta, entradas, prog)
+		p.subirA(svc, carpeta, entradas)
+	})
+}
+
+// subirYa sube lo ya decidido, esperando su turno. Corre fuera de la interfaz.
+func (p *Pantalla) subirYa(carpeta string, entradas []Entrada) {
+	defer p.turnoDeSubir()()
+	p.subirA(p.svc, carpeta, entradas)
+}
+
+// subirA sube lo ya decidido, con su franja y su «Cancelar»; lo que falla queda en espera
+// (espera.go). Corre fuera de la interfaz y con el turno cogido.
+func (p *Pantalla) subirA(svc *api.Drive, carpeta string, entradas []Entrada) {
+	if len(entradas) == 0 {
+		return
+	}
+	ctx, cancelar := context.WithCancel(context.Background())
+	defer cancelar()
+	prog := NuevoProgreso(len(entradas))
+	prog.Cancelar = cancelar
+	quitar := p.conFranja(prog)
+	s := SubirArbol(ctx, svc, carpeta, entradas, prog)
+	quitar()
+	switch {
+	case errors.Is(s.Err, context.Canceled):
+		// Cancelada no es un fallo: se dice hasta dónde llegó.
+		p.avisar(ui.AvisoInfo, p.tr.T("files.upload.canceled", i18n.Vars{"count": s.Subidos}), "")
+	case s.Total > 0 || s.Err != nil:
+		tono, titulo := resumenSubida(p.tr, s.Subidos, s.Total, s.Err)
+		p.avisar(tono, titulo, primerosNombres(p.tr, append(nombresDeEntradas(s.Faltan), s.Perdidos...)))
+		p.dejarEnEspera(loteEnEspera{svc: svc, carpeta: carpeta, entradas: s.Faltan, motivo: motivoDe(s.Err)})
+	}
+	go p.cargarCuota()
+	p.recargarVista()
+}
+
+// conFranja enseña la franja de un trabajo hasta que se llama a lo que devuelve. Con dos a
+// la vez se ve el último, y al acabar, el que quede. Se llama fuera de la interfaz.
+func (p *Pantalla) conFranja(prog *Progreso) (quitar func()) {
+	enHilo(func() {
+		p.enCurso = append(p.enCurso, prog)
+		p.explor.Subida = prog
+		p.Repintar()
+	})
+	// Un reloj que refresca la barra mientras el trabajo avanza. El estado que toca vive
+	// tras el cerrojo de `Progreso`, que es por lo que esto no es carrera.
+	parar := p.latido(prog)
+	return func() {
 		parar()
-		enHilo(func() { p.explor.Subida = nil; p.Repintar() })
-		tono, titulo := resumenSubida(p.tr, subidos, len(entradas), err)
-		p.avisar(tono, titulo, "")
-		go p.cargarCuota()
-		p.cargarCarpeta(carpeta)
-	}()
+		enHilo(func() {
+			p.enCurso = slices.DeleteFunc(p.enCurso, func(x *Progreso) bool { return x == prog })
+			p.explor.Subida = nil
+			if n := len(p.enCurso); n > 0 {
+				p.explor.Subida = p.enCurso[n-1]
+			}
+			p.Repintar()
+		})
+	}
 }
 
 // resumenSubida es el aviso del final, con el criterio de la web: todo bien es un
@@ -1495,12 +1734,15 @@ func resumenSubida(tr *i18n.Translator, subidos, total int, err error) (ui.TonoA
 	})
 }
 
-// latido refresca la barra de progreso cuatro veces por segundo y devuelve cómo
-// pararlo. Cuatro y no sesenta: la barra no se lee más rápido y cada repintado rehace
+// latido refresca la barra de progreso —y la del icono de la app— cuatro veces por segundo
+// y devuelve cómo pararlo. Cuatro y no sesenta: la barra no se lee más rápido y cada repintado rehace
 // el árbol de la pantalla.
-func (p *Pantalla) latido() func() {
+func (p *Pantalla) latido(prog *Progreso) func() {
 	fin := make(chan struct{})
+	clave := fmt.Sprintf("drive-%p", prog)
 	go func() {
+		// Aquí y no en quien para: así ninguna vuelta a medias deja el icono con barra.
+		defer ventana.Progreso(clave, -1)
 		reloj := time.NewTicker(250 * time.Millisecond)
 		defer reloj.Stop()
 		for {
@@ -1508,12 +1750,22 @@ func (p *Pantalla) latido() func() {
 			case <-fin:
 				return
 			case <-reloj.C:
+				ventana.Progreso(clave, float64(prog.Instantanea().Fraccion()))
 				enHilo(p.Repintar)
 			}
 		}
 	}()
 	return func() { close(fin) }
 }
+
+// AvisarMovido dice que lo que se acaba de poner en una carpeta que otro dispositivo quitó
+// ha quedado en «Mi unidad».
+func (p *Pantalla) AvisarMovido() {
+	p.avisar(ui.AvisoAdvertencia, p.tr.T("files.upload.moved", i18n.Vars{"folder": p.tr.T("nav.myDrive", nil)}), "")
+}
+
+// AvisarApartado dice que hay algo que esta versión no puede enseñar.
+func (p *Pantalla) AvisarApartado() { p.avisar(ui.AvisoAdvertencia, p.tr.T("files.aside", nil), "") }
 
 // avisar apila un aviso desde cualquier rutina.
 func (p *Pantalla) avisar(tono ui.TonoAviso, titulo, descripcion string) {

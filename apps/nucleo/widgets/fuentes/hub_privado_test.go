@@ -109,8 +109,8 @@ func TestElWidgetDeOneNoEnseñaLaAgendaCongelada(t *testing.T) {
 		t.Fatal("One no tiene Fuente sobre el calendario que abre")
 	}
 	var p Privada
-	p.Respaldar(fabrica(c, url, sesionDe{yo: ana}))
-	soltar := p.Montar(f)
+	p.Respaldar(fabrica(c, url, sesionDe{yo: ana}), nil)
+	soltar := p.Montar(f, nil)
 	d, err := p.Fuente()(ctx)
 	if err != nil || len(d.Items) != 1 || d.Items[0].Title != "Nuevo" || !d.SoloConLaApp {
 		t.Fatalf("con el calendario abierto: %+v, %v", d, err)

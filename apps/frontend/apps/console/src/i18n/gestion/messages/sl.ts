@@ -115,6 +115,8 @@ export const sl: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'zadnji skrbnik organizacije',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms tega ni potrdil; nič ni spremenjeno, poskusite znova, ko bo Rooms spet na voljo',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue je blokiral ta račun; odblokira ga lahko samo Sytue',
   'gestion.lote.codigo.error': 'nepričakovana napaka; poskusite znova',
   'gestion.lote.seleccionarVisibles': 'Izberi vse vidne ({count})',
   'gestion.lote.recortado':

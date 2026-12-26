@@ -7,11 +7,15 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/lienzo"
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
@@ -214,5 +218,79 @@ func TestElWidgetDeOneLeeElCalendarioQueAbre(t *testing.T) {
 	reloj.Avanzar(2 * time.Second)
 	if snap, err := widgets.Read("eu.sytue.one"); err != nil || len(snap.Items) != 1 {
 		t.Fatalf("al cerrar el calendario se perdió lo publicado: %+v, %v", snap, err)
+	}
+}
+
+// notasPrivadasDePrueba es el repositorio de Notes de Ana, ya en Matrix, con una tarea.
+type notasPrivadasDePrueba struct {
+	api.NotesData
+	hecha bool
+}
+
+func (*notasPrivadasDePrueba) PrivateStorageScope() storage.Scope {
+	return storage.Scope{Tenant: "org", Subject: "ana", Product: "notes"}
+}
+
+func (*notasPrivadasDePrueba) ListNotebooks(context.Context) ([]api.Notebook, error) {
+	return []api.Notebook{{ID: "nb", Title: "Diario"}}, nil
+}
+
+func (n *notasPrivadasDePrueba) ListNotes(context.Context, string) ([]api.Note, error) {
+	return []api.Note{{ID: "t1", Kind: "task", Title: "Llamar", Checked: n.hecha}}, nil
+}
+
+func (n *notasPrivadasDePrueba) UpdateNote(_ context.Context, _, _ string, in api.NoteInput) (api.Note, error) {
+	n.hecha = in.Checked != nil && *in.Checked
+	return api.Note{}, nil
+}
+
+// TestCompletarDesdeElWidgetConLaAppAbierta: el widget de Notes sale con su casilla y su
+// lienzo; lo que se pide desde él lo hace la app en su repositorio en menos de medio
+// minuto, y lo publica.
+func TestCompletarDesdeElWidgetConLaAppAbierta(t *testing.T) {
+	const id = "eu.sytue.notes"
+	t.Cleanup(widgets.SimularLector(true))
+	lienzo.Encendido = true
+	t.Cleanup(func() { lienzo.Encendido = false })
+	aparte(t)
+	app := test.NewApp()
+	defer app.Quit()
+	s := suiteConSesion(t, appDeWidget{App: app, id: id, esquema: "sytue-notes"}, "ana")
+	reloj := widgets.NuevoRelojDePrueba(time.Now())
+	s.ProbarWidgetsCon(reloj.Opciones(widgets.OpcionesPublicador{}))
+	if s.PublicadorWidget(s.FuenteWidget(nil)) == nil {
+		t.Fatal("Notes sin publicador")
+	}
+	if err := widgets.PedirSuperficies(id, "", widgets.Superficie{Familia: "small", Ancho: 158, Alto: 158, Escala: 1}); err != nil {
+		t.Fatal(err)
+	}
+	repositorio := &notasPrivadasDePrueba{}
+	fachada, err := api.NewNotes("http://127.0.0.1:9", nil, nil).WithPrivateData(repositorio)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WidgetDesdeRegistrosPrivados(t.Context(), nil, fachada)
+	reloj.Avanzar(2 * time.Second)
+	snap, err := widgets.Read(id)
+	if err != nil || len(snap.Items) != 1 || snap.Items[0].Ref != "t1" || snap.Items[0].Action != widgets.AccionCompletar {
+		t.Fatalf("la tarea sale sin casilla: %+v, %v", snap.Items, err)
+	}
+	dir, err := ajustes.Carpeta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "widgets", "lienzos", id, "small.dark.png")); err != nil {
+		t.Fatalf("Notes se diseña con Fyne y no hay lienzo: %v", err)
+	}
+
+	if err := widgets.PedirAccion(id, "", widgets.Accion{Ref: "t1", Action: widgets.AccionCompletar, At: time.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	reloj.Avanzar(widgets.VigiaAccionesWidget + 2*time.Second)
+	if !repositorio.hecha {
+		t.Fatal("lo pedido desde el widget no se ha hecho")
+	}
+	if snap, err := widgets.Read(id); err != nil || snap.Items[0].Badge != "✓" || snap.Items[0].Action != "" {
+		t.Fatalf("no se ha publicado: %+v, %v", snap.Items, err)
 	}
 }

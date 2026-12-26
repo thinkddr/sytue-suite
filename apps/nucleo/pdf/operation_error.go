@@ -23,11 +23,8 @@ func (e *OperationFailure) Error() string { return e.Message }
 
 // DescribeOperationError retains the explicit confirmation required to invalidate signatures.
 func DescribeOperationError(err error) OperationFailure {
-	if known, ok := errors.AsType[*OperationFailure](err); ok {
-		return *known
-	}
-	if rechazo, ok := errors.AsType[*CampoRechazado](err); ok {
-		return campoRechazado(rechazo)
+	if known, ok := explicado(err); ok {
+		return known
 	}
 	failure := OperationFailure{Status: 400, Code: "bad_request", Message: err.Error()}
 	switch {
@@ -55,6 +52,10 @@ func DescribeOperationError(err error) OperationFailure {
 	case errors.Is(err, ErrCertificarFirmado):
 		failure.Code = "pdf_certify_signed"
 		failure.Message = "Only the first signature can certify the document."
+	case errors.Is(err, ErrCampoDeFirma):
+		failure.Status = 422
+		failure.Code = "pdf_signature_field"
+		failure.Message = "The document cannot be signed in that field: " + err.Error()
 	case errors.Is(err, ErrFirmaNoCabe):
 		failure.Code = "pdf_signature_too_large"
 		failure.Message = "The certificate chain is too long for the reserved signature space."
@@ -94,6 +95,30 @@ func DescribeOperationError(err error) OperationFailure {
 		failure.Message = "The password is not correct."
 	}
 	return failure
+}
+
+// explicado es el fallo que ya dice él mismo qué pasa.
+func explicado(err error) (OperationFailure, bool) {
+	if known, ok := errors.AsType[*OperationFailure](err); ok {
+		return *known, true
+	}
+	if rechazo, ok := errors.AsType[*CampoRechazado](err); ok {
+		return campoRechazado(rechazo), true
+	}
+	// Firmar en un campo que pide algo que esta firma no cumple: qué, para que la
+	// pantalla lo diga en su idioma (pdffirmaencampo.go).
+	if semilla, ok := errors.AsType[*SemillaIncumplida](err); ok {
+		return OperationFailure{
+			Status:  422,
+			Code:    "pdf_signature_field_requirement",
+			Message: "The signature field requires something this signature does not meet: " + semilla.Detalle,
+			Params:  map[string]string{"requirement": semilla.Que},
+		}, true
+	}
+	if input, ok := errors.AsType[*InputError](err); ok && input.Code != "" {
+		return OperationFailure{Status: 400, Code: input.Code, Message: input.Message, Params: input.Params}, true
+	}
+	return OperationFailure{}, false
 }
 
 // campoRechazado names the field a form script refuses, with the form's own

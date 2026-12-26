@@ -16,7 +16,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, EmptyState, Icon, usePrompt } from '@sytue/ui';
+import { Button, EmptyState, Icon, usePrompt, useToast } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import {
@@ -32,10 +32,10 @@ import {
 import { RUTA } from '../lib/ruta.js';
 import { tituloSugerido } from '../lib/tituloAlbum.js';
 import { useT } from '../i18n/index.js';
-import { posicionVisor } from '../lib/posicionVisor.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
+import { avisoDeAnyadidas } from './Lote.js';
 import { Marco, PAGINA } from './Marco.js';
-import { alTeclearEnGaleria, Miniatura, Visor } from './PhotosApp.js';
+import { RejillaConVisor } from './RejillaConVisor.js';
 import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
@@ -55,12 +55,11 @@ function Parecidas({
   const t = useT(locale);
   const [referencias, setReferencias] = useState<Foto[]>([]);
   const [fotos, setFotos] = useState<Foto[] | null>(null);
-  const [abierta, setAbierta] = useState<number | null>(null);
   const [fallo, setFallo] = useState<unknown>(null);
   // Reintentar vuelve a lanzar la misma consulta: el efecto depende de esta vuelta.
   const [vuelta, setVuelta] = useState(0);
   const avisarFallo = useAvisoDeFallo(locale);
-  const [aviso, setAviso] = useState('');
+  const toast = useToast();
   const { preguntar, dialogo: dialogoPreguntar } = usePrompt();
 
   /**
@@ -86,7 +85,7 @@ function Parecidas({
         album.id,
         fotos.map((f) => f.id),
       );
-      setAviso(t('gallery.addedToAlbum', { count: fotos.length, title: album.title }));
+      toast.notify(avisoDeAnyadidas(t, fotos.length, album));
     } catch (e) {
       avisarFallo(e);
     }
@@ -136,7 +135,7 @@ function Parecidas({
           <h1 class="truncate text-lg font-semibold">{titulo}</h1>
           {fotos ? (
             <span class="text-text-muted text-sm">
-              {t('similar.count', { count: fotos.length })}
+              {t('gallery.photoCount', { count: fotos.length })}
             </span>
           ) : null}
           {fotos && fotos.length > 0 ? (
@@ -151,12 +150,6 @@ function Parecidas({
             </Button>
           ) : null}
         </header>
-        {aviso ? (
-          <p class="text-text-muted mb-4 text-sm" role="status" aria-live="polite">
-            {aviso}
-          </p>
-        ) : null}
-
         {fallo !== null ? (
           <FalloDeCarga
             locale={locale}
@@ -176,27 +169,14 @@ function Parecidas({
             spot="emptyPhotos"
           />
         ) : (
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- las teselas son los botones y las paradas de Tab; la lista solo recoge sus flechas
-          <ul class="filas" onKeyDown={alTeclearEnGaleria}>
-            {fotos.map((f, i) => (
-              <Miniatura key={f.id} foto={f} t={t} onOpen={() => setAbierta(i)} />
-            ))}
-          </ul>
-        )}
-
-        {abierta !== null && fotos?.[abierta] ? (
-          <Visor
-            foto={fotos[abierta]}
+          <RejillaConVisor
             t={t}
             locale={locale}
-            onClose={() => setAbierta(null)}
-            vecinas={[fotos[abierta - 1], fotos[abierta + 1]]}
-            posicion={posicionVisor(abierta, fotos.length)}
-            onIr={setAbierta}
-            onPrev={abierta > 0 ? () => setAbierta(abierta - 1) : undefined}
-            onNext={abierta < fotos.length - 1 ? () => setAbierta(abierta + 1) : undefined}
+            persona={user.id}
+            fotos={fotos}
+            alCambiar={(cambio) => setFotos((l) => l && cambio(l))}
           />
-        ) : null}
+        )}
         {dialogoPreguntar}
       </div>
     </Marco>

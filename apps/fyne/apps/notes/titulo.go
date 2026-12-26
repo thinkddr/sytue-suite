@@ -65,7 +65,7 @@ func NuevoCampoEnLinea(texto, marca string, py float32, fondo string, tope int) 
 			c.confirmar()
 		}
 	})
-	c.ed.PlaceHolder = marca
+	c.ed.PonerMarca(marca)
 	c.ed.PonerTexto(texto)
 	if tope > 0 {
 		c.ed.AlCambiar(func(s string) {
@@ -266,6 +266,26 @@ func (r *botonTituloRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(ui.Medir(r.b.Texto, e, peso).Width, e.Linea)
 }
 
+// colocar pone el botón con el texto en x, y. Con el dedo su diana llega a 44 sin que la
+// línea en la que va crezca (`pointer-coarse:-my-[11px]`): a lo alto sobresale por igual, y
+// a lo ancho solo hacia la derecha, que el texto va pegado a la izquierda.
+func (b *BotonTitulo) colocar(x, y, ancho, alto, cabe float32) {
+	diana := ui.SueloTactil(alto)
+	b.Move(fyne.NewPos(x, y-(diana-alto)/2))
+	b.Resize(fyne.NewSize(max(ancho, min(ui.SueloTactil(ancho), cabe)), diana))
+}
+
+// tituloDeFila es el sitio del título en una fila de Tareas o de Recordatorios.
+type tituloDeFila struct{}
+
+func (tituloDeFila) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
+
+func (tituloDeFila) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if b, ok := objs[0].(*BotonTitulo); ok {
+		b.colocar(0, 0, t.Width, t.Height, t.Width)
+	}
+}
+
 func (r *botonTituloRenderer) Objects() []fyne.CanvasObject {
 	if r.parrafo != nil {
 		return append(r.aro.Antes(r.fondo), r.parrafo)
@@ -281,8 +301,10 @@ func (r *botonTituloRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(tam)
 	r.aro.ColocarEn(pos, tam)
 	if r.parrafo != nil {
-		r.parrafo.Move(fyne.NewPos(0, 0))
-		r.parrafo.Resize(fyne.NewSize(t.Width, ui.AltoParrafo(r.parrafo, t.Width)))
+		// Centrado: con el dedo la caja es más alta que sus líneas.
+		alto := ui.AltoParrafo(r.parrafo, t.Width)
+		r.parrafo.Move(fyne.NewPos(0, max((t.Height-alto)/2, 0)))
+		r.parrafo.Resize(fyne.NewSize(t.Width, alto))
 		return
 	}
 	e, peso := r.b.letra()

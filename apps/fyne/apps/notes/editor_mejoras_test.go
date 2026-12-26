@@ -38,6 +38,7 @@ func tecla(z *zonaEdicion, k fyne.KeyName) { z.TypedKey(&fyne.KeyEvent{Name: k})
 // VISTO EN ROJO (2026-11-24): sin «Sin resultados», «/zz» cerraba el menú en silencio.
 func TestElMenuDeLaBarraFiltraSeRecorreEInserta(t *testing.T) {
 	ed := editorNotas(t, "")
+	ed.Resize(fyne.NewSize(600, 400)) // sin ancho no se coloca nada
 	teclear(ed.zona, "/")
 	if got := rotulos(ed); len(got) < 15 || ed.menu.panel.rotulo != ed.tr.T("editor.slashMenu", nil) {
 		t.Fatalf("«/» ofrece %d: %v", len(got), got)

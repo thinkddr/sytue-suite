@@ -90,6 +90,10 @@ export async function loadConnections(env: Entorno): Promise<ConnectionsData> {
         headers: { authorization: `Bearer ${token}` },
       });
       const data: unknown = await res.json().catch(() => ({}));
+      // El 401 de la superficie de operador es que rechaza el TOKEN: el mismo 503 que
+      // el token que falta, porque es la misma avería del despliegue. Con su 401 la
+      // pantalla decía «solo para la administración de la plataforma» a quien ya lo es.
+      if (res.status === 401) return { ok: false, status: 503, data };
       return { ok: res.ok, status: res.status, data };
     } catch {
       // El servicio no responde. 503 y no 500: es indisponibilidad, y la vista

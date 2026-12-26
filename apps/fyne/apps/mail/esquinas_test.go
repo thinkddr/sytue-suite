@@ -6,6 +6,7 @@ package mail
 import (
 	"testing"
 
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -29,8 +30,8 @@ func TestLosFiltrosDelCorreoLlevanEsquina(t *testing.T) {
 		chip.Resize(chip.MinSize())
 		r := test.WidgetRenderer(chip).(*chipCategoriaRenderer)
 		r.Layout(chip.Size())
-		if r.fondo.CornerRadius != control {
-			t.Errorf("%s: el chip de categoría tiene radio %v; quiero %v", forma, r.fondo.CornerRadius, control)
+		if radio := r.fondo.Objetos()[0].(*canvas.Rectangle).CornerRadius; radio != control {
+			t.Errorf("%s: el chip de categoría tiene radio %v; quiero %v", forma, radio, control)
 		}
 	}
 }

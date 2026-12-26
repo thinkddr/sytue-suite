@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -99,7 +98,7 @@ func (p *pildora) resumen() string {
 // hora es la de inicio en la zona de visualización: «08:00», con la convención del
 // idioma (`timeLabel`).
 func (p *pildora) hora() string {
-	return i18n.FormatTimeDigits(p.m.Locale, p.o.Start.In(p.m.zona()))
+	return textoHora(p.m.Locale, p.o.Start.In(p.m.zona()))
 }
 
 // estrecha dice si la ventana está por debajo de `sm:` (640), que es el teléfono en
@@ -171,6 +170,32 @@ func (r *pildoraRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(ancho, AltoPildora)
 }
 
+// AltoPara es el alto a un ancho dado. En dos líneas, el de una si el título cabe
+// entero en la primera: la ficha de la web mide su contenido (`min-h` de 24) y solo
+// `line-clamp-2` la deja crecer cuando el título baja. Medía siempre 38, con la segunda
+// línea vacía bajo «10:00 Reunión».
+func (p *pildora) AltoPara(ancho float32) float32 {
+	if !p.dosLineas {
+		return AltoPildora
+	}
+	if _, resto := partirEnDos(p.resumen(), p.cabePrimera(ancho)); resto == "" {
+		return AltoPildora
+	}
+	return AltoPildoraDosLineas
+}
+
+// cabePrimera es lo que queda para el título en la primera línea de una píldora en dos
+// líneas de `ancho`: tras el punto y, si va, la hora.
+func (p *pildora) cabePrimera(ancho float32) float32 {
+	x := espacio1p5 + tema.Borde + LadoPunto + tema.Espacio(1.5)
+	cabe := max(ancho-x-espacio1p5-tema.Borde, 0)
+	primera := x
+	if p.conHora() {
+		primera += ui.Medir(p.hora(), tema.TextoXS, ui.Medio).Width + tema.Espacio(1.5)
+	}
+	return max(x+cabe-primera, 0)
+}
+
 func (r *pildoraRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *pildoraRenderer) Destroy()                     {}
 
@@ -220,9 +245,15 @@ func (r *pildoraRenderer) dosLineas(t fyne.Size) {
 	} else {
 		r.hora.Hide()
 	}
-	linea1, linea2 := partirEnDos(r.p.resumen(), max(x+cabe-primera, 0))
-	ui.Truncar(r.texto, linea1, tema.TextoXS, ui.Normal, max(x+cabe-primera, 0))
+	// El mismo reparto con el que AltoPara decide si hay segunda línea.
+	enPrimera := r.p.cabePrimera(t.Width)
+	linea1, linea2 := partirEnDos(r.p.resumen(), enPrimera)
+	ui.Truncar(r.texto, linea1, tema.TextoXS, ui.Normal, enPrimera)
 	ui.ColocarTexto(r.texto, tema.TextoXS, primera, arriba)
+	if linea2 == "" {
+		r.resto.Hide()
+		return
+	}
 	r.resto.Show()
 	ui.Truncar(r.resto, linea2, tema.TextoXS, ui.Normal, cabe)
 	ui.ColocarTexto(r.resto, tema.TextoXS, x, arriba+tema.TextoXS.Linea)

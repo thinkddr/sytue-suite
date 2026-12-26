@@ -18,11 +18,14 @@
 import type { ViewMode } from '../components/dates.js';
 import { miRespuesta } from './ical.js';
 
-const VISTAS: readonly ViewMode[] = ['month', 'week', 'day', 'agenda'];
+const VISTAS: readonly ViewMode[] = ['month', 'week', 'days', 'day', 'agenda'];
 /** Tope de URLs ocultas guardadas: las de calendarios borrados no deben crecer sin fin. */
 const MAX_OCULTOS = 200;
 
-function clave(userId: string, nombre: 'vista' | 'ocultos' | 'ajustes'): string {
+function clave(
+  userId: string,
+  nombre: 'vista' | 'ocultos' | 'ajustes' | 'conjuntos' | 'plantillas',
+): string {
   return `sytue.calendar.${userId}.${nombre}`;
 }
 
@@ -134,7 +137,24 @@ export interface AjustesCalendario {
    * agenda (siguen guardados, y en la búsqueda). Por defecto se ven, como hasta ahora.
    */
   rechazados: boolean;
+  /** «09:00» o «9:00 a. m.»; con 'auto', la costumbre del idioma. */
+  formatoHora: FormatoHora;
+  /** Primer día de la semana, como `Date.getDay()`: 1 lunes, 0 domingo, 6 sábado. */
+  primerDia: PrimerDia;
+  /** Zona IANA de la segunda columna de horas de la semana y el día; '' sin ella. */
+  zonaExtra: string;
+  /** Cuántos días enseña la vista de «varios días» (2–6). */
+  diasVista: number;
+  /**
+   * El `id` del calendario donde nacen los eventos nuevos; '' deja el del servicio. Es
+   * de este dispositivo porque el servicio fija `is_default` al crear la cuenta y no
+   * deja cambiarlo.
+   */
+  calendario: string;
 }
+
+export type FormatoHora = 'auto' | '24' | '12';
+export type PrimerDia = 0 | 1 | 6;
 
 /** Lo de siempre: una hora, sin recordatorio, de 9 a 18, la semana entera, sin número y
  * con los rechazados a la vista. */
@@ -146,10 +166,23 @@ export const AJUSTES_POR_DEFECTO: Readonly<AjustesCalendario> = {
   finesDeSemana: true,
   numeroSemana: false,
   rechazados: true,
+  formatoHora: 'auto',
+  primerDia: 1,
+  zonaExtra: '',
+  diasVista: 3,
+  calendario: '',
 };
+
+export const FORMATOS_HORA: readonly FormatoHora[] = ['auto', '24', '12'];
+/** Lunes, domingo y sábado: los tres comienzos de semana que se usan en el mundo. */
+export const PRIMEROS_DIAS: readonly PrimerDia[] = [1, 0, 6];
+/** Los anchos de la vista de varios días: con 1 ya está el día y con 7 la semana. */
+export const DIAS_VISTA: readonly number[] = [2, 3, 4, 5, 6];
 
 /** Las duraciones que se ofrecen; una guardada que no esté aquí vuelve a la de siempre. */
 export const DURACIONES: readonly number[] = [15, 30, 45, 60, 90, 120];
+/** Los botones de duración del formulario: las mismas menos las dos horas, que no caben. */
+export const DURACIONES_RAPIDAS: readonly number[] = [15, 30, 45, 60, 90];
 /** Los recordatorios que se ofrecen (minutos antes), los mismos atajos que el editor. */
 export const RECORDATORIOS: readonly number[] = [0, 5, 10, 15, 30, 60, 1440];
 
@@ -183,7 +216,33 @@ export function normalizarAjustes(datos: unknown): AjustesCalendario {
       typeof d['finesDeSemana'] === 'boolean' ? d['finesDeSemana'] : base.finesDeSemana,
     numeroSemana: typeof d['numeroSemana'] === 'boolean' ? d['numeroSemana'] : base.numeroSemana,
     rechazados: typeof d['rechazados'] === 'boolean' ? d['rechazados'] : base.rechazados,
+    formatoHora: FORMATOS_HORA.includes(d['formatoHora'] as FormatoHora)
+      ? (d['formatoHora'] as FormatoHora)
+      : base.formatoHora,
+    primerDia: PRIMEROS_DIAS.includes(d['primerDia'] as PrimerDia)
+      ? (d['primerDia'] as PrimerDia)
+      : base.primerDia,
+    zonaExtra: zonaValida(d['zonaExtra']) ? d['zonaExtra'] : base.zonaExtra,
+    diasVista: DIAS_VISTA.includes(d['diasVista'] as number)
+      ? (d['diasVista'] as number)
+      : base.diasVista,
+    calendario: textoCorto(d['calendario'], 200),
   };
+}
+
+/** Una zona que `Intl` conoce: pedirle otra lanza, y la rejilla entera no se pintaría. */
+function zonaValida(v: unknown): v is string {
+  if (typeof v !== 'string' || !v) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: v });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function textoCorto(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.slice(0, max) : '';
 }
 
 /** Los ajustes de esta persona; sin nada guardado (o ilegible), los de siempre. */
@@ -211,4 +270,109 @@ export function ocultoPorRechazo(
   correo: string | undefined,
 ): boolean {
   return !ajustes.rechazados && miRespuesta(ical, correo) === 'declined';
+}
+
+// --- Conjuntos de calendarios ---------------------------------------------------
+
+/**
+ * Una selección de calendarios con nombre («Trabajo», «Familia») para encender esos y
+ * apagar el resto de una vez. Guarda los `id` del servicio y no las URLs, para que el
+ * JSON sea el mismo que en Fyne (`apps/fyne/calendario/conjuntos.go`).
+ */
+export interface Conjunto {
+  nombre: string;
+  calendarios: string[];
+}
+
+export const MAX_CONJUNTOS = 20;
+/** Lo que cabe en una fila de la barra lateral; el campo lo corta al escribir. */
+export const MAX_NOMBRE = 60;
+
+function leerLista(userId: string, nombre: 'conjuntos' | 'plantillas'): Record<string, unknown>[] {
+  if (!userId) return [];
+  try {
+    const datos: unknown = JSON.parse(leer(clave(userId, nombre)) ?? '[]');
+    return Array.isArray(datos)
+      ? datos.filter((d): d is Record<string, unknown> => !!d && typeof d === 'object')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function textos(v: unknown, max: number): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : [];
+}
+
+/** Los conjuntos guardados; lo que no tenga nombre o calendarios se descarta. */
+export function leerConjuntos(userId: string): Conjunto[] {
+  return leerLista(userId, 'conjuntos')
+    .map((d) => ({
+      nombre: textoCorto(d['nombre'], MAX_NOMBRE).trim(),
+      calendarios: textos(d['calendarios'], MAX_OCULTOS),
+    }))
+    .filter((c) => c.nombre && c.calendarios.length)
+    .slice(0, MAX_CONJUNTOS);
+}
+
+export function guardarConjuntos(userId: string, lista: readonly Conjunto[]): void {
+  if (userId) escribir(clave(userId, 'conjuntos'), lista.length ? JSON.stringify(lista) : null);
+}
+
+/**
+ * La lista con `nuevo` puesto. Con el mismo nombre (sin mirar mayúsculas) sustituye al
+ * que había, en su sitio: guardar dos veces «Trabajo» es corregirlo, no duplicarlo. Con
+ * la lista llena el nuevo no entra, y quien llama lo dice.
+ */
+export function conNombre<X extends { nombre: string }>(
+  lista: readonly X[],
+  nuevo: X,
+  max: number,
+): X[] {
+  const igual = (x: X) => x.nombre.toLowerCase() === nuevo.nombre.toLowerCase();
+  if (lista.some(igual)) return lista.map((x) => (igual(x) ? nuevo : x));
+  return lista.length < max ? [...lista, nuevo] : [...lista];
+}
+
+// --- Plantillas de evento ---------------------------------------------------------
+
+/** Un evento que se repite sin fecha fija («Entrevista», «Clase»), para no teclearlo. */
+export interface Plantilla {
+  nombre: string;
+  titulo: string;
+  /** Minutos; en una de día completo, 1440 por día. */
+  duracion: number;
+  todoElDia: boolean;
+  lugar: string;
+  descripcion: string;
+  invitados: string[];
+  /** Minutos antes de cada recordatorio. */
+  recordatorios: number[];
+}
+
+export const MAX_PLANTILLAS = 20;
+
+export function leerPlantillas(userId: string): Plantilla[] {
+  return leerLista(userId, 'plantillas')
+    .map((d) => ({
+      nombre: textoCorto(d['nombre'], MAX_NOMBRE).trim(),
+      titulo: textoCorto(d['titulo'], 500),
+      duracion:
+        typeof d['duracion'] === 'number' && d['duracion'] >= 0 && d['duracion'] <= 43_200
+          ? Math.round(d['duracion'])
+          : AJUSTES_POR_DEFECTO.duracion,
+      todoElDia: d['todoElDia'] === true,
+      lugar: textoCorto(d['lugar'], 1000),
+      descripcion: textoCorto(d['descripcion'], 10_000),
+      invitados: textos(d['invitados'], 100),
+      recordatorios: Array.isArray(d['recordatorios'])
+        ? d['recordatorios'].filter((n): n is number => horaValida(n, 0, 40_320)).slice(0, 10)
+        : [],
+    }))
+    .filter((p) => p.nombre)
+    .slice(0, MAX_PLANTILLAS);
+}
+
+export function guardarPlantillas(userId: string, lista: readonly Plantilla[]): void {
+  if (userId) escribir(clave(userId, 'plantillas'), lista.length ? JSON.stringify(lista) : null);
 }

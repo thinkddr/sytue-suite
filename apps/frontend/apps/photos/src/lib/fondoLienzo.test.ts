@@ -100,7 +100,7 @@ describe('fondoLienzo', () => {
   });
 
   it('la muestra no se copia en el visor ni en el editor', () => {
-    for (const fichero of ['../components/PhotosApp.tsx', '../components/Editor.tsx']) {
+    for (const fichero of ['../components/Visor.tsx', '../components/Editor.tsx']) {
       const fuente = readFileSync(new URL(fichero, import.meta.url), 'utf8');
       expect(fuente).not.toMatch(/#faf9f6|#131619|#d8d3c6|#cbd5e1/i);
       expect(fuente).not.toContain("['crema', 'blanco', 'oscuro', 'damero']");

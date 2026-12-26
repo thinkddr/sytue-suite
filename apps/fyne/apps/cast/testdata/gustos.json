@@ -1,0 +1,81 @@
+{
+  "_": "Lo recordado del reproductor de un vídeo a otro: validar() y calidadPara() en apps/frontend/apps/cast/src/lib/gustos.ts, y ValidarGustos() y CalidadPara() en apps/fyne/apps/cast/gustos.go. `crudo` es lo que hay en el almacén.",
+  "validar": [
+    {
+      "crudo": "",
+      "velocidad": 1,
+      "volumen": 1,
+      "silencio": false,
+      "calidad": 0
+    },
+    {
+      "crudo": "[]",
+      "velocidad": 1,
+      "volumen": 1,
+      "silencio": false,
+      "calidad": 0
+    },
+    {
+      "crudo": "{\"velocidad\":1.5,\"volumen\":0.25,\"silencio\":true,\"calidad\":720}",
+      "velocidad": 1.5,
+      "volumen": 0.25,
+      "silencio": true,
+      "calidad": 720
+    },
+    {
+      "crudo": "{\"velocidad\":16,\"volumen\":7,\"calidad\":-3}",
+      "velocidad": 1,
+      "volumen": 1,
+      "silencio": false,
+      "calidad": 0
+    },
+    {
+      "crudo": "{\"volumen\":0}",
+      "velocidad": 1,
+      "volumen": 0,
+      "silencio": false,
+      "calidad": 0
+    }
+  ],
+  "calidad": [
+    {
+      "gusto": 0,
+      "alturas": [
+        1080,
+        720,
+        360
+      ],
+      "da": 0
+    },
+    {
+      "gusto": 720,
+      "alturas": [
+        1080,
+        720,
+        360
+      ],
+      "da": 720
+    },
+    {
+      "gusto": 1080,
+      "alturas": [
+        720,
+        360
+      ],
+      "da": 720
+    },
+    {
+      "gusto": 360,
+      "alturas": [
+        1080,
+        720
+      ],
+      "da": 720
+    },
+    {
+      "gusto": 720,
+      "alturas": [],
+      "da": 0
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"cmp"
 	"encoding/json"
 	"iter"
 	"maps"
@@ -21,8 +22,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Autofiltro es `SheetAutoFilter`: la fila de cabecera con los desplegables, las
@@ -103,21 +106,30 @@ func (l *Libro) AlternarAutofiltro(c1, f1, c2, f2 int) bool {
 	return true
 }
 
-// Filtrar es `filterset`: esconde (o vuelve a enseñar) las filas con ese valor en esa
+// Filtrar es `filterset`: esconde (o vuelve a enseñar) las filas con esos valores en esa
 // columna. Una columna sin exclusiones deja de estar en el mapa.
-func (l *Libro) Filtrar(col int, valor string, oculto bool) bool {
+func (l *Libro) Filtrar(col int, valores []string, oculto bool) bool {
 	af := l.h().filtro
 	if af == nil || col < af.C1 || col > af.C2 {
 		return false
 	}
-	lista := slices.DeleteFunc(slices.Clone(af.Excl[strconv.Itoa(col)]), func(v string) bool { return v == valor })
+	son := conjuntoDe(valores)
+	lista := slices.DeleteFunc(slices.Clone(af.Excl[strconv.Itoa(col)]), func(v string) bool { return son[v] })
 	if oculto {
-		lista = append(lista, valor)
+		lista = append(lista, valores...)
 	}
 	nuevo := af.conExcluidos(col, lista)
 	l.anotar()
 	l.h().filtro = nuevo
 	return true
+}
+
+func conjuntoDe(textos []string) map[string]bool {
+	out := make(map[string]bool, len(textos))
+	for _, s := range textos {
+		out[s] = true
+	}
+	return out
 }
 
 // OrdenarFiltro es `filtersort`, el «Ordenar» del desplegable: ordena el cuerpo del
@@ -192,7 +204,7 @@ func (l *Libro) filasOcultasSinCache() []bool {
 		return nil
 	}
 	_, ultima := l.Usado()
-	n := max(fin, finFiltro(ultima))
+	n := max(fin, min(ultima+1, MaxFilas))
 	if len(marcadas) > 0 {
 		n = max(n, slices.Max(marcadas)+1)
 	}
@@ -230,30 +242,12 @@ func (l *Libro) filtradasDe(i int) []int {
 			ocultas[f] = true
 		}
 	}
-	// Los valores excluidos se miran hasta el final de la rejilla (lo usado más la
-	// holgura mínima, `finFiltro`; no el millón de filas de Excel), que es lo que este
-	// lienzo hacía y lo que fija `TestLaTablaCreceYSeGestionaDesdeLosComandos`: excluir
-	// «(Vacías)» se lleva también las filas en blanco de debajo de los datos.
-	//
-	// Las condiciones, hasta la última fila usada, como la web (`filteredRows`): debajo
-	// todo está vacío, y «mayor que 15» escondería todas las filas en blanco hasta el final.
-	//
-	// ponytail: son dos topes distintos. La web usa el de la última fila usada para los
-	// dos; igualar el de los valores excluidos cambia lo que hoy se ve al excluir
-	// «(Vacías)» y es decisión de producto, no de este arreglo.
+	// Hasta la última fila usada, como la web y Excel: excluir «(Vacías)» no se lleva las filas
+	// en blanco de debajo de los datos.
 	_, ultima := usadoDe(h)
-	l.ocultarExcluidas(h, af, finFiltro(ultima), ocultar)
+	l.ocultarExcluidas(h, af, min(ultima+1, MaxFilas), ocultar)
 	l.ocultarPorCondicion(h, af, min(ultima+1, MaxFilas), ocultar)
 	return slices.Sorted(maps.Keys(ocultas))
-}
-
-// finFiltro es hasta dónde mira el autofiltro los valores excluidos: la rejilla que se
-// recorre sin desplazarse más allá de lo usado (`extension`), que deja debajo de los
-// datos las mismas filas en blanco que la rejilla fija de 26×100 de antes. Recorrer el
-// millón de filas de Excel serían un millón de lecturas del motor por cada filtrado.
-func finFiltro(ultima int) int {
-	_, filas := extension(-1, ultima, 0, 0, Vista{}, AnchoCelda, AltoCelda)
-	return filas
 }
 
 // ocultarExcluidas marca las filas del cuerpo cuyo valor en una columna está excluido.
@@ -263,8 +257,9 @@ func (l *Libro) ocultarExcluidas(h *hojaLibro, af *Autofiltro, fin int, ocultar 
 		if err != nil || len(lista) == 0 || c < af.C1 || c > af.C2 {
 			continue
 		}
+		fuera := conjuntoDe(lista)
 		for f := af.Row + 1; f < fin; f++ {
-			if slices.Contains(lista, formula.Display(l.motor.ValueAt(h.nombre, c, f))) {
+			if fuera[formula.Display(l.motor.ValueAt(h.nombre, c, f))] {
 				ocultar(f)
 			}
 		}
@@ -315,14 +310,21 @@ func (l *Libro) ValoresFiltro(col int) []EntradaFiltro {
 	}
 	excl := af.Excl[strconv.Itoa(col)]
 	var out []EntradaFiltro
-	vistos := map[string]bool{}
+	ocultos, vistos := conjuntoDe(excl), map[string]bool{}
 	_, ultima := l.Usado()
-	for f := af.Row + 1; f < finFiltro(ultima); f++ {
-		t := l.textoFiltro(col, f)
-		if !vistos[t] {
-			vistos[t] = true
-			out = append(out, EntradaFiltro{Valor: t, Oculto: slices.Contains(excl, t)})
+	for f := af.Row + 1; f <= min(ultima, MaxFilas-1); f++ {
+		v := l.Valor(col, f)
+		t := formula.Display(v)
+		if vistos[t] {
+			continue
 		}
+		vistos[t] = true
+		en := EntradaFiltro{Valor: t, Oculto: ocultos[t]}
+		// Se agrupan por su valor y se leen como en la hoja: una fecha, como fecha.
+		if visto, _ := textoConFormato(v, l.formatoDe(Celda{C: col, F: f})); t != "" && visto != t {
+			en.Rotulo = visto
+		}
+		out = append(out, en)
 	}
 	slices.SortStableFunc(out, func(a, b EntradaFiltro) int {
 		switch {
@@ -360,9 +362,13 @@ func (r *Rejilla) filtroEn(p fyne.Position) (int, bool) {
 	}
 	for c := af.C1; c <= af.C2; c++ {
 		pos, tam, _ := r.botonFiltro(c)
+		if esMovil() { // con el dedo, medio rótulo, como en la web
+			extra := tema.Espacio(7.5) * r.z()
+			pos.X, tam.Width = pos.X-extra, tam.Width+extra
+		}
 		// Lo que cae bajo las cabeceras está tapado por ellas.
-		cx, cy := r.canal()
-		if dentro(p, pos, tam) && p.Y >= (AltoCelda+cy)*r.z() && p.X >= (AnchoCabecera+cx)*r.z() {
+		ox, oy := r.origen()
+		if dentro(p, pos, tam) && p.Y >= oy*r.z() && p.X >= ox*r.z() {
 			return c, true
 		}
 	}
@@ -378,18 +384,6 @@ func (c *Lienzo) abrirFiltro(col int) {
 	pos, tam, ok := c.Rejilla.botonFiltro(col)
 	if !ok {
 		return
-	}
-	entradas := c.Libro.ValoresFiltro(col)
-	filas := make([]fyne.CanvasObject, 0, len(entradas))
-	for _, en := range entradas {
-		rotulo := en.Valor
-		if rotulo == "" {
-			rotulo = c.t("slicer.blanks", nil)
-		}
-		filas = append(filas, filaFiltro(rotulo, !en.Oculto, func(visible bool) {
-			b, _ := json.Marshal(map[string]any{"col": col, "value": en.Valor, "hidden": !visible})
-			c.Mandar(CmdFiltrar, string(b))
-		}))
 	}
 	// Antes de los valores, ordenar por esta columna: `<div role="menu" class="px-1">`
 	// con dos `MenuItem size="sm"` y un `MenuSeparator`, que llega de borde a borde.
@@ -418,10 +412,10 @@ func (c *Lienzo) abrirFiltro(col int) {
 	menu := px1(ordenar(iconos.EdOrdenAsc, "data.sortAsc", "asc"), ordenar(iconos.EdOrdenDesc, "data.sortDesc", "desc"))
 	lista := container.New(ui.Columna{}, append([]fyne.CanvasObject{
 		menu, ui.NuevoSeparadorMenu(), px1(porCond), ui.NuevoSeparadorMenu(),
-	}, filas...)...)
+	}, c.valoresDelFiltro(col)...)...)
 	medida := lista.MinSize()
 	medida.Width = max(medida.Width, tema.Espacio(32))
-	medida.Height = min(medida.Height+2*tema.Espacio(1), tema.Espacio(56))
+	medida.Height = min(medida.Height+2*tema.Espacio(1), tema.Espacio(96))
 	desp := desplazable(container.New(ui.Margen{Arr: tema.Espacio(1), Abj: tema.Espacio(1)}, lista), medida)
 
 	// El panel se cuelga de un ancla del ancho del panel que arranca en el borde
@@ -435,6 +429,67 @@ func (c *Lienzo) abrirFiltro(col int) {
 	emergente = ui.MostrarEmergente(c.anclaFiltro, desp, 0)
 }
 
+// maxFiltroALaVista son los valores que se pintan, y paraBuscarFiltro, con cuántos sale el
+// buscador: los de `FiltroValores.tsx`.
+const (
+	maxFiltroALaVista = 500
+	paraBuscarFiltro  = 8
+)
+
+// valoresDelFiltro es `<FiltroValores>`: buscar, «(Seleccionar todo)» —los que se ven, si se
+// está buscando— y las casillas de los valores.
+func (c *Lienzo) valoresDelFiltro(col int) []fyne.CanvasObject {
+	filas, q := container.New(ui.Columna{}), ""
+	var pintar func()
+	poner := func(valores []string, oculto bool) {
+		b, _ := json.Marshal(map[string]any{"col": col, "value": valores, "hidden": oculto})
+		c.Mandar(CmdFiltrar, string(b))
+		pintar()
+	}
+	rotulo := func(en EntradaFiltro) string { return cmp.Or(en.Rotulo, en.Valor, c.t("slicer.blanks", nil)) }
+	pintar = func() {
+		var objs []fyne.CanvasObject
+		var salen []string
+		ocultos := 0
+		for _, en := range c.Libro.ValoresFiltro(col) {
+			if q != "" && !strings.Contains(buscar.Plegar(rotulo(en)), q) {
+				continue
+			}
+			salen = append(salen, en.Valor)
+			if en.Oculto {
+				ocultos++
+			}
+			if len(salen) <= maxFiltroALaVista {
+				objs = append(objs, filaFiltro(rotulo(en), !en.Oculto, func(visible bool) { poner([]string{en.Valor}, !visible) }))
+			}
+		}
+		if len(salen) > 1 {
+			todo := nuevaCasillaXS(c.t("sheet.filter.all", nil), ocultos == 0, tema.Espacio(2), func(bool) { poner(salen, ocultos == 0) })
+			todo.Alto = ui.SueloTactil(0)
+			todo.casilla.Parcial = ocultos > 0 && ocultos < len(salen)
+			objs = slices.Insert(objs, 0, enFilaFiltro(todo))
+		}
+		if len(salen) > maxFiltroALaVista {
+			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+			objs = append(objs, enFilaFiltro(ui.NuevoParrafo(c.t("sheet.filter.more", i18n.Vars{"count": maxFiltroALaVista}), tema.Texto2XS, ui.Normal, "text-muted", v)))
+		}
+		filas.Objects = objs
+		filas.Refresh()
+	}
+	pintar()
+	if len(c.Libro.ValoresFiltro(col)) <= paraBuscarFiltro {
+		return []fyne.CanvasObject{filas}
+	}
+	campo := ui.NuevaEntrada(c.t("find.placeholder", nil)).ConPropia(campoCinta)
+	campo.AlCambiar(func(s string) {
+		q = buscar.Plegar(strings.TrimSpace(s))
+		pintar()
+	})
+	return []fyne.CanvasObject{
+		container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(1), Abj: tema.Espacio(1)}, campo), filas,
+	}
+}
+
 // casillaXS es la casilla de los paneles de la cinta, que en la web es un
 // `<input type="checkbox">` suelto dentro de su etiqueta:
 //
@@ -446,13 +501,25 @@ type casillaXS struct {
 	widget.BaseWidget
 	casilla *ui.Eleccion
 	fila    fyne.CanvasObject
+	// Alto es su alto mínimo; cero es el de su texto.
+	Alto float32
+}
+
+// MinSize es la de la fila, y al menos Alto.
+func (f *casillaXS) MinSize() fyne.Size {
+	f.ExtendBaseWidget(f)
+	m := f.fila.MinSize()
+	return fyne.NewSize(m.Width, max(m.Height, f.Alto))
 }
 
 func nuevaCasillaXS(rotulo string, marcada bool, hueco float32, alCambiar func(bool)) *casillaXS {
 	f := &casillaXS{casilla: ui.NuevaCasilla(rotulo, alCambiar)}
 	f.casilla.Marcada, f.casilla.SinEtiqueta = marcada, true
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	f.fila = container.New(ui.Fila{Hueco: hueco}, f.casilla, ui.NuevoParrafo(rotulo, tema.TextoXS, ui.Normal, "text", v))
+	// En un renglón y con el ancho que quede: en una `ui.Fila` el párrafo medía cero, su alto
+	// era el de una palabra por línea y el panel dejaba ese hueco debajo.
+	f.fila = container.New(fila{hueco: hueco, elastico: 1}, f.casilla,
+		ui.NuevoParrafo(rotulo, tema.TextoXS, ui.Normal, "text", v).Recortado(1))
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -470,6 +537,11 @@ func (f *casillaXS) Inerte() { f.casilla.Disable() }
 
 // filaFiltro es una fila del desplegable del autofiltro, con su `px-2 py-0.5 gap-2`.
 func filaFiltro(rotulo string, marcada bool, alCambiar func(bool)) fyne.CanvasObject {
-	return container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)},
-		nuevaCasillaXS(rotulo, marcada, tema.Espacio(2), alCambiar))
+	f := nuevaCasillaXS(rotulo, marcada, tema.Espacio(2), alCambiar)
+	f.Alto = ui.SueloTactil(0)
+	return enFilaFiltro(f)
+}
+
+func enFilaFiltro(o fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)}, o)
 }

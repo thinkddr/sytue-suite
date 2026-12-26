@@ -16,6 +16,11 @@ import (
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 )
 
+const billingCols = `tenant, plan, spend_limit_eur, created_at, updated_at, plan_since, coalesce(plan_before, '')`
+
+// planAlCerrarSQL es domain.BillingAccount.PlanAtClose($2), para elegir a quién facturar.
+const planAlCerrarSQL = `CASE WHEN plan_since IS NULL OR plan_since < $2 THEN plan ELSE coalesce(plan_before, 'free') END`
+
 // GetOrCreateBillingAccount devuelve la cuenta de cobro del tenant, creándola
 // (plan 'free', sin tope) si es la primera vez. Upsert idempotente bajo RLS.
 func (s *Store) GetOrCreateBillingAccount(ctx context.Context) (domain.BillingAccount, error) {
@@ -25,21 +30,27 @@ func (s *Store) GetOrCreateBillingAccount(ctx context.Context) (domain.BillingAc
 		return scanBillingAccount(tx.QueryRow(ctx, `
 			INSERT INTO billing_accounts (tenant) VALUES ($1)
 			ON CONFLICT (tenant) DO UPDATE SET updated_at = billing_accounts.updated_at
-			RETURNING tenant, plan, spend_limit_eur, created_at, updated_at`,
+			RETURNING `+billingCols,
 			t.Slug), &a)
 	})
 	return a, err
 }
 
-// SetPlan cambia el plan de cobro del tenant (crea la cuenta si no existe).
+// SetPlan cambia el plan de cobro del tenant (crea la cuenta si no existe), y apunta desde
+// cuándo rige y cuál había al empezar el mes: con ese se factura el mes que acaba de cerrar.
 func (s *Store) SetPlan(ctx context.Context, plan domain.Plan) (domain.BillingAccount, error) {
 	t := tenancy.MustFrom(ctx)
 	var a domain.BillingAccount
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		return scanBillingAccount(tx.QueryRow(ctx, `
-			INSERT INTO billing_accounts (tenant, plan) VALUES ($1, $2)
-			ON CONFLICT (tenant) DO UPDATE SET plan = excluded.plan, updated_at = now()
-			RETURNING tenant, plan, spend_limit_eur, created_at, updated_at`,
+			INSERT INTO billing_accounts AS a (tenant, plan, plan_since) VALUES ($1, $2, now())
+			ON CONFLICT (tenant) DO UPDATE SET plan = excluded.plan, updated_at = now(),
+				plan_since  = CASE WHEN a.plan = excluded.plan THEN a.plan_since ELSE now() END,
+				plan_before = CASE
+					WHEN a.plan = excluded.plan
+					  OR a.plan_since >= date_trunc('month', now(), 'UTC') THEN a.plan_before
+					ELSE a.plan END
+			RETURNING `+billingCols,
 			t.Slug, string(plan)), &a)
 	})
 	return a, err
@@ -53,7 +64,7 @@ func (s *Store) SetSpendLimit(ctx context.Context, limitEur *float64) (domain.Bi
 		return scanBillingAccount(tx.QueryRow(ctx, `
 			INSERT INTO billing_accounts (tenant, spend_limit_eur) VALUES ($1, $2)
 			ON CONFLICT (tenant) DO UPDATE SET spend_limit_eur = excluded.spend_limit_eur, updated_at = now()
-			RETURNING tenant, plan, spend_limit_eur, created_at, updated_at`,
+			RETURNING `+billingCols,
 			t.Slug, limitEur), &a)
 	})
 	return a, err
@@ -159,7 +170,9 @@ func (s *Store) ListInvoices(ctx context.Context, afterPeriod time.Time, afterID
 //     idempotente por el UNIQUE de periodo).
 //   - El «plan de pago O uso en el periodo» evita emitir una factura de 0,00 €
 //     cada mes a cada organización del plan gratuito que un día abrió la pestaña
-//     de facturación (GetOrCreateBillingAccount crea la cuenta al mirarla).
+//     de facturación (GetOrCreateBillingAccount crea la cuenta al mirarla). El uso
+//     manda aunque no haya cuenta: quien solo tenía servicios y nunca abrió la
+//     facturación no salía aquí, y su consumo no se cobraba.
 func (s *Store) ListTenantsToInvoice(ctx context.Context, from, to time.Time, limit int) ([]string, error) {
 	if limit <= 0 || limit > 5000 {
 		limit = 1000
@@ -167,16 +180,15 @@ func (s *Store) ListTenantsToInvoice(ctx context.Context, from, to time.Time, li
 	var out []string
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT b.tenant
-			FROM billing_accounts b
+			SELECT t.tenant
+			FROM (SELECT tenant FROM billing_accounts WHERE `+planAlCerrarSQL+` <> 'free'
+			      UNION
+			      SELECT u.tenant FROM usage_records u
+			      WHERE u.period_from >= $1 AND u.period_from < $2 AND `+sinVisitasSQL+`) t
 			WHERE NOT EXISTS (
 			          SELECT 1 FROM invoices i
-			          WHERE i.tenant = b.tenant AND i.period_from = $1 AND i.period_to = $2)
-			  AND (b.plan <> 'free'
-			       OR EXISTS (
-			              SELECT 1 FROM usage_records u
-			              WHERE u.tenant = b.tenant AND u.period_from >= $1 AND u.period_from < $2))
-			ORDER BY b.tenant
+			          WHERE i.tenant = t.tenant AND i.period_from = $1 AND i.period_to = $2)
+			ORDER BY t.tenant
 			LIMIT $3`, from, to, limit)
 		if err != nil {
 			return fmtErr("listar tenants a facturar", err)
@@ -200,7 +212,8 @@ type scanner interface {
 }
 
 func scanBillingAccount(row scanner, a *domain.BillingAccount) error {
-	if err := row.Scan(&a.Tenant, &a.Plan, &a.SpendLimitEur, &a.CreatedAt, &a.UpdatedAt); err != nil {
+	if err := row.Scan(&a.Tenant, &a.Plan, &a.SpendLimitEur, &a.CreatedAt, &a.UpdatedAt,
+		&a.PlanSince, &a.PlanBefore); err != nil {
 		return err
 	}
 	return nil

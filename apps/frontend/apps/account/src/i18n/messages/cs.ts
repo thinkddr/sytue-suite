@@ -348,4 +348,140 @@ export const cs: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Možnosti obnovení změněny',
   'activity.kind.username_changed': 'Uživatelské jméno změněno',
   'activity.kind.other': 'Změna účtu',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'V pořádku: {ok} z {total}',
+  'checkup.unknown': 'Nepodařilo se zkontrolovat: {what}',
+  'checkup.ok.recuperacion': 'Když zapomenete heslo, dostanete se zpět',
+  'checkup.ok.sesiones': 'Žádné relace na jiných zařízeních',
+  'checkup.ok.contrasenas_app': 'Žádná hesla aplikací nepoužitá 90 dní',
+  'checkup.ok.dispositivos': 'Žádná důvěryhodná zařízení neviděná 90 dní',
+
+  // --- Buscador del índice ---
+  'search.label': 'Najít nastavení',
+  'search.empty': 'Žádné nastavení neodpovídá.',
+  'search.results': 'Nalezená nastavení: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Zobrazit: {field}',
+  'password.caps': 'Je zapnutý Caps Lock.',
+  'password.unset':
+    'Tento účet nemá heslo: přihlašujete se přístupovým klíčem nebo přes svou organizaci.',
+  'password.unknown':
+    'Nevíme, zda se heslo změnilo. Než to zkusíte znovu, vyzkoušejte přihlášení s novým.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Neuložené změny',
+  'profile.discard': 'Zahodit změny',
+  'profile.email.hint_plain': 'Změna je samostatný proces.',
+  'verify.pending': 'Tato adresa ještě není ověřená: otevřete odkaz v e-mailu, který vám posíláme.',
+  'verify.send': 'Poslat odkaz znovu',
+  'verify.sent': 'Odkaz byl odeslán. Otevřete ho v dané schránce a načtěte tuto stránku znovu.',
+  'verify.failed': 'Odkaz se nepodařilo odeslat. Zkuste to později.',
+  'verify.unknown': 'Nevíme, zda byl odkaz odeslán. Než požádáte o další, podívejte se do pošty.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Vaše vizitka',
+  'card.hint': 'Soubor s vaším jménem, pracovní pozicí a e-mailem, který můžete dát, komu chcete.',
+  'card.phone': 'Zahrnout moje mobilní číslo: {phone}',
+  'card.download': 'Stáhnout .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Oříznout fotku',
+  'crop.hint':
+    'Přetáhněte fotku nebo použijte posuvníky, které se ovládají i šipkami na klávesnici.',
+  'crop.zoom': 'Zvětšení',
+  'crop.x': 'Vodorovná poloha',
+  'crop.y': 'Svislá poloha',
+  'crop.use': 'Použít fotku',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Vaše organizace',
+  'orgs.hint': 'Vstup do organizace i odchod z ní řeší její správa.',
+  'orgs.in_use': 'Používá se',
+  'orgs.not_active': 'Neaktivní',
+  'orgs.personal': 'Osobní účet',
+  'orgs.switch': 'Přepnout',
+  'orgs.switch_named': 'Přepnout na {org}',
+  'orgs.switch_failed': 'Organizaci se nepodařilo přepnout. Zkuste to znovu.',
+  'orgs.failed': 'Vaše organizace se nepodařilo načíst.',
+  'orgs.empty': 'Tento účet nepatří do žádné organizace.',
+  'orgs.role.owner': 'Vlastník',
+  'orgs.role.admin': 'Správce',
+  'orgs.role.member': 'Člen',
+  'orgs.role.billing': 'Fakturace',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Úložiště',
+  'storage.org_hint': 'Tento prostor patří celé organizaci a spravuje ho její správa.',
+  'storage.failed': 'Využité místo se nepodařilo načíst.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Podrobnosti',
+  'sessions.close_rest': 'Ukončit ostatní relace',
+  'sessions.close_rest_confirm':
+    'Otevřené relace: {total}. Ukončí se všechny kromě té, kterou právě používáte.',
+  'sessions.close_rest_done': 'Hotovo: ostatní relace jsou ukončené.',
+  'sessions.close_rest_failed': 'Nebyly ukončeny. Další stále otevřené relace: {count}',
+  'sessions.maybe_this': 'Vypadá to na tento prohlížeč',
+  'sessions.how': 'Přihlášení pomocí',
+  'sessions.amr.org': 'Vaše organizace',
+  'sessions.expires': 'Platnost do',
+  'sessions.browser': 'Prohlížeč',
+  'devices.first_seen': 'Poprvé viděno',
+  'devices.last_seen': 'Naposledy viděno',
+  'devices.forget_old': 'Zapomenout ta, která 90 dní nebyla vidět',
+  'devices.forget_old_confirm':
+    'Zařízení, která budou zapomenuta: {count}. Přestanou být důvěryhodná a znovu si vyžádají dvoufázové ověření.',
+  'devices.forget_old_kept': 'Zůstávají, protože se podobají tomuto prohlížeči: {device}',
+  'cleanup.working': 'Probíhá: {done} z {total}',
+  'cleanup.done': 'Odebráno: {done}',
+  'cleanup.partial': 'Odebráno: {done}. Zbývá: {left}.',
+  'cleanup.wait': 'Příliš mnoho požadavků za sebou: pokračovat můžete za {seconds} s.',
+  'cleanup.unknown': 'Nepřišla odpověď a nevíme, zda se to provedlo.',
+  'cleanup.check': 'Zkontrolovat znovu',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Zneplatnit nepoužitá 90 dní',
+  'app_passwords.revoke_old_confirm':
+    'Hesla, která budou zneplatněna: {count}. Aplikace, které je používají, se přestanou připojovat.',
+  'connect.title': 'Údaje pro připojení',
+  'connect.hint':
+    'Co aplikace vyžaduje kromě tohoto hesla. Oba poštovní servery používají SSL/TLS.',
+  'connect.failed': 'Údaje pro připojení se nepodařilo načíst.',
+  'connect.user': 'Vaše adresa (uživatelské jméno)',
+  'connect.imap_host': 'Server příchozí pošty (IMAP)',
+  'connect.imap_port': 'Port příchozí pošty',
+  'connect.smtp_host': 'Server odchozí pošty (SMTP)',
+  'connect.smtp_port': 'Port odchozí pošty',
+  'connect.caldav': 'Kalendář (CalDAV)',
+  'connect.carddav': 'Kontakty (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Zbývající kódy pro obnovení: {count}',
+  'security.codes.low': 'Vyžádejte si nové, než vám dojdou.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrovat podle typu',
+  'activity.filter.all': 'Vše',
+  'activity.new_ip': 'IP adresa, která se v tomto seznamu dříve neobjevila',
+  'activity.export_hint': 'Řádky: {count}, s datem, událostí a IP adresou.',
+  'activity.csv.date': 'Datum',
+  'activity.csv.event': 'Událost',
+  'activity.export': 'Stáhnout .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Tohle nejsem já',
+  'notme.sessions':
+    'Začněte tady: odhlásí se každý, kdo se dostal dovnitř, a otevřená zůstane jen vaše relace.',
+  'notme.devices':
+    'Označte ta, která nepoznáváte: důvěryhodné zařízení přeskakuje dvoufázové ověření.',
+  'notme.apps':
+    'Označte ta, která nepoznáváte: otevírají vaši poštu bez dvoufázového ověření a změna hesla je nezneplatní.',
+  'notme.second':
+    'Zkontrolujte, zda je dvoufázové ověření zapnuté a zda je vše, co tu vidíte, vaše.',
+  'notme.elsewhere':
+    'Odebrat nebo změnit něco můžete v příslušné části. Po návratu budete pokračovat tímto krokem.',
+  'notme.password': 'Nechte to na konec: změna ukončí všechny relace, včetně této.',
+  'notme.remove': 'Odebrat označené',
 };

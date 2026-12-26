@@ -84,12 +84,19 @@ func (s *Storage) callBytesOwned(ctx context.Context, method Method, raw []byte)
 	return response, nil
 }
 
+// unreadable es lo que contesta el anfitrión al leer algo que no se va a poder leer nunca
+// (storage-port.ts, `reading`). Lo demás llega como un rechazo sin motivo, y no lo es.
+var unreadable = []byte(`{"error":"unreadable"}`)
+
 func (s *Storage) call(ctx context.Context, method Method, input, out any) error {
 	response, err := s.callOwned(ctx, method, input)
 	if err != nil {
 		return err
 	}
 	defer clear(response)
+	if bytes.Equal(response, unreadable) {
+		return storage.ErrRecord
+	}
 	if out != nil && json.Unmarshal(response, out) != nil {
 		return errors.Join(ErrRejected, discardHostReply(ctx, s.port, s.identity.Scope, method, response))
 	}

@@ -159,12 +159,7 @@ export function FoldersModal({
           )}
         </SettingsSection>
 
-        <SettingsSection
-          plain
-          title={t('folders.newTitle')}
-          description={t('folders.newDescription')}
-          class="border-border border-t pt-5"
-        >
+        <SettingsSection plain title={t('folders.newTitle')} class="border-border border-t pt-5">
           <FieldGroup label={t('common.name')} htmlFor="fld-name">
             <Input
               id="fld-name"
@@ -285,8 +280,9 @@ function FolderRow({
         }}
       />
       {/* El recuento explica por qué el borrado puede negarse: una carpeta con
-          correo dentro no se borra hasta vaciarla. */}
-      <span class="text-text-subtle shrink-0 text-xs tabular-nums">
+          correo dentro no se borra hasta vaciarla. En el teléfono va debajo del
+          nombre, que al lado se quedaba en cien píxeles. */}
+      <span class="text-text-subtle shrink-0 text-xs tabular-nums max-md:order-last max-md:basis-full max-md:pl-7">
         {t('folders.messageCount', { count: folder.totalEmails })}
       </span>
       {confirming ? (

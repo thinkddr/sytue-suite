@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -118,6 +120,68 @@ func TestCompartirConUnaPersonaYConUnEnlace(t *testing.T) {
 		t.Errorf("al servicio ha llegado\n%s\ny se esperaba\n%s", strings.Join(s.escrituras, "\n"), strings.Join(quiero, "\n"))
 	}
 	p.win.Canvas().Capture()
+}
+
+// TestEnElTelefonoLaPistaDelCorreoNoPisaElAcceso: a 360 «Lo abre con su sesión iniciada:
+// sin enlace y sin contraseña.» no cabe en una línea. La pista medía una línea (su
+// mínimo) y pintaba dos: la segunda, «contraseña.», caía encima del rótulo «Acceso».
+//
+// Visto en ROJO a mano el 2026-12-22: la pista mide 16,5 (una línea) y pinta dos, hasta
+// y=243, y «Acceso» empieza en y=234.
+func TestEnElTelefonoLaPistaDelCorreoNoPisaElAcceso(t *testing.T) {
+	s := &servicioCompartir{}
+	p := pantallaDePrueba(t, s.servidor(t))
+	p.win.SetContent(p.Objeto())
+	p.win.Resize(fyne.NewSize(360, 740))
+	p.explor.Ventana = 360
+	c := p.pedirCompartir(Elemento{ID: "f1", Nombre: "acta.odt"})
+	if c == nil {
+		t.Fatal("no se abre el diálogo")
+	}
+	d := fyne.CurrentApp().Driver()
+	var pista *ui.PistaCampo
+	var acceso fyne.CanvasObject
+	rotulo := p.tr.T("share.person.access", nil)
+	var andar func(o fyne.CanvasObject)
+	andar = func(o fyne.CanvasObject) {
+		switch x := o.(type) {
+		case *ui.PistaCampo:
+			if pista == nil && x.Texto == p.tr.T("share.person.hint", nil) {
+				pista = x
+			}
+		case *canvas.Text:
+			if acceso == nil && x.Text == rotulo {
+				acceso = x
+			}
+		case *fyne.Container:
+			for _, h := range x.Objects {
+				andar(h)
+			}
+		case *container.Scroll:
+			andar(x.Content)
+		case fyne.Widget:
+			for _, h := range test.WidgetRenderer(x).Objects() {
+				andar(h)
+			}
+		}
+	}
+	andar(p.win.Canvas().Overlays().Top())
+	if pista == nil || acceso == nil {
+		t.Fatalf("no están la pista (%v) y el rótulo «%s» (%v)", pista != nil, rotulo, acceso != nil)
+	}
+	// Lo que PINTA, no lo que dice medir: el texto se reparte al ancho que tiene.
+	ajustado := tema.Escalon{Tam: tema.TextoXS.Tam, Linea: 1.375 * tema.TextoXS.Tam}
+	lineas := len(ui.Repartir(pista.Texto, ajustado, ui.Normal, pista.Size().Width))
+	fin := d.AbsolutePositionForObject(pista).Y + float32(lineas)*ajustado.Linea
+	if lineas < 2 {
+		t.Fatalf("a 360 la pista cabe en %d línea en %v de ancho: el caso ya no se da", lineas, pista.Size().Width)
+	}
+	if pista.Size().Height < float32(lineas)*ajustado.Linea-0.5 {
+		t.Errorf("la pista pinta %d líneas y mide %v de alto", lineas, pista.Size().Height)
+	}
+	if y := d.AbsolutePositionForObject(acceso).Y; y < fin {
+		t.Errorf("la pista (%d líneas, %v de alto) acaba en y=%v y «%s» empieza en %v", lineas, pista.Size().Height, fin, rotulo, y)
+	}
 }
 
 // TestLaEtiquetaQueBloqueaSeDiceAlAbrir: la web dice que no se puede compartir fuera AL

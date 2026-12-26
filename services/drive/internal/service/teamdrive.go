@@ -258,7 +258,7 @@ func (s *Service) TeamUploadFile(ctx context.Context, driveID uuid.UUID, subject
 	counter := &countingReader{r: io.TeeReader(limited, hasher)}
 	if err := s.blobs.Put(ctx, t, storageKey, counter, -1, objectstore.PutOptions{
 		ContentType: contentType,
-		Metadata:    map[string]string{"original-name": name, "owner": subject},
+		Metadata:    map[string]string{"owner": subject},
 	}); err != nil {
 		return domain.File{}, fmt.Errorf("service: subir blob de unidad: %w", err)
 	}
@@ -330,4 +330,41 @@ func (s *Service) TeamDeleteFile(ctx context.Context, driveID uuid.UUID, subject
 	}
 	s.publish(ctx, "drive.team_drive.file_deleted", map[string]any{"team_drive_id": driveID, "file_id": fileID})
 	return nil
+}
+
+// TeamListTrash lista la papelera de la unidad (editor+): quien solo lee no ve lo que se
+// ha quitado.
+func (s *Service) TeamListTrash(ctx context.Context, driveID uuid.UUID, subject string) ([]domain.Folder, []domain.File, error) {
+	if _, err := s.teamAccess(ctx, driveID, subject, domain.TeamEditor); err != nil {
+		return nil, nil, err
+	}
+	return s.team.TeamListTrash(ctx, driveID)
+}
+
+// TeamRestoreFile saca un fichero de la papelera de la unidad (editor+). Sin su carpeta,
+// queda en la raíz de la unidad.
+func (s *Service) TeamRestoreFile(ctx context.Context, driveID uuid.UUID, subject string, fileID uuid.UUID) (domain.File, error) {
+	if _, err := s.teamAccess(ctx, driveID, subject, domain.TeamEditor); err != nil {
+		return domain.File{}, err
+	}
+	f, err := s.team.TeamRestoreFile(ctx, driveID, fileID)
+	if err != nil {
+		return domain.File{}, err
+	}
+	s.publish(ctx, "drive.team_drive.file_restored", map[string]any{"team_drive_id": driveID, "file_id": f.ID})
+	return f, nil
+}
+
+// TeamRestoreFolder saca una carpeta y lo que tenía dentro de la papelera de la unidad
+// (editor+).
+func (s *Service) TeamRestoreFolder(ctx context.Context, driveID uuid.UUID, subject string, folderID uuid.UUID) (domain.Folder, error) {
+	if _, err := s.teamAccess(ctx, driveID, subject, domain.TeamEditor); err != nil {
+		return domain.Folder{}, err
+	}
+	f, err := s.team.TeamRestoreFolder(ctx, driveID, folderID)
+	if err != nil {
+		return domain.Folder{}, err
+	}
+	s.publish(ctx, "drive.team_drive.folder_restored", map[string]any{"team_drive_id": driveID, "folder_id": f.ID})
+	return f, nil
 }

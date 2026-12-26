@@ -14,6 +14,6 @@ Private, europäische E-Mail über JMAP — ohne Tracker und Werbung.
 • Externe Inhalte standardmäßig blockiert: niemand erfährt, wann Sie eine E-Mail öffnen.
 • Signierte Post (PGP und S/MIME) wird erkannt und markiert; TLS beim Transport.
 • Zugriff auch aus Thunderbird, Outlook, Apple Mail oder vom Handy, mit App-Passwörtern.
-• Adressen als Chips mit dem Adressbuch aus Contacts einen Klick entfernt, und Hinweis, wenn du «Anhang» schreibst, ohne etwas anzuhängen.
+• Adressen als Chips mit dem Adressbuch aus Contacts einen Klick entfernt, und Hinweis, wenn Sie «Anhang» schreiben, ohne etwas anzuhängen.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

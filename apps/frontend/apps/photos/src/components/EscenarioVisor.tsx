@@ -4,7 +4,7 @@
  *
  * El ESCENARIO de un visor de fotos: el hueco donde va la foto, con «anterior» y
  * «siguiente» a los lados y el deslizamiento con el dedo. Lo comparten el visor de la
- * galería (`Visor`, en PhotosApp.tsx) y el de un álbum compartido conmigo
+ * galería (`Visor`, en Visor.tsx) y el de un álbum compartido conmigo
  * (`VisorCompartido`), que antes tenían cada uno sus flechas y ninguna se veía bien.
  *
  * LAS FLECHAS. Medido el 2026-10-16 en el arnés de capturas con fotos reales: eran

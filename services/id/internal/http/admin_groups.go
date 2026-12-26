@@ -294,7 +294,7 @@ func (s *Server) handleAdminAddGroupMember(w http.ResponseWriter, r *http.Reques
 	}
 	// El usuario debe ser miembro de ESTA org (aislamiento + integridad): si no
 	// tiene membresía, no existe para este tenant ⇒ 400 sin revelar nada más.
-	if _, err := s.store.GetMembership(r.Context(), org.ID, req.UserID); err != nil {
+	if _, err := s.store.MembresiaAunSuspendida(r.Context(), org.ID, req.UserID); err != nil {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("That user does not belong to the organisation."))
 		return
 	}

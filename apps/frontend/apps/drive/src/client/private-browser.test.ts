@@ -247,3 +247,32 @@ test('an unnamed legacy root opens normally while unnamed children remain invali
     await f.close();
   }
 });
+
+test('lo que se pone en una carpeta que otro equipo quita dice la ruta donde ha quedado', async () => {
+  const { f, data, close } = await fixture(),
+    otro = f.open(undefined, undefined, f.device('otro'));
+  await otro.initialize(f.state);
+  /** La próxima vez que se publique algo de esa clase, el otro equipo tira «Viaje». */
+  const alPublicar = async (kind: 'file' | 'folder') => {
+    const { id } = (await data.api.createFolder('/Viaje')).resource!;
+    await otro.refresh();
+    f.hooks.recordAck = async ({ role }) => {
+      const dentro = JSON.stringify(f.sends.at(-1)!.payload);
+      if (role !== 'content' || !dentro.includes(`"source_kind":"${kind}"`)) return;
+      delete f.hooks.recordAck;
+      await otro.delete('folder', id!);
+    };
+  };
+  try {
+    await alPublicar('file');
+    const file = new File(['algo'], 'a.txt', { type: 'text/plain' }),
+      { resource } = await data.api.upload('/Viaje/a.txt', file);
+    expect(resource!.path).toBe('/a.txt');
+    expect(await (await data.blob(await data.resolve(resource!.path))).text()).toBe('algo');
+    await alPublicar('folder');
+    expect((await data.api.createFolder('/Viaje/Fotos')).resource!.path).toBe('/Fotos');
+  } finally {
+    await otro.close();
+    await close();
+  }
+});

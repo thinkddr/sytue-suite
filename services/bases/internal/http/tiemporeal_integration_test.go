@@ -208,6 +208,14 @@ func TestTiempoRealPorHTTP(t *testing.T) {
 		t.Errorf("último escritor con aviso: %d %s", w.Code, w.Body)
 	}
 	ultimo := bea.cambio(`"record.update"`)
+	// Y si pide que no se pise, no se escribe: se le contesta lo que hay.
+	if w := llamar(t, h, "ana", "acme", "PUT", "/records/"+reg+"/cells/"+campo+"?on_conflict=reject", `{"value":"cuatro","expected":"uno"}`); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), `"rejected":true`) || !strings.Contains(w.Body.String(), `"tres"`) {
+		t.Errorf("sin pisar: %d %s", w.Code, w.Body)
+	}
+	if c := llamar(t, h, "ana", "acme", "PUT", "/records/"+reg+"/cells/"+campo+"?on_conflict=otra", `{"value":"x","expected":"tres"}`).Code; c != 422 {
+		t.Errorf("on_conflict desconocido: %d", c)
+	}
 	// Una lectora no escribe celdas; una clave de idempotencia que no es un UUID no vale; otra versión, tampoco.
 	if c := celda("bea", `{"value":"x"}`, "").Code; c != 403 {
 		t.Errorf("la lectora escribe una celda: %d", c)

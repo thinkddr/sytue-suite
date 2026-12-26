@@ -144,3 +144,22 @@ func (p *S3BucketProvisioner) DeleteBucket(ctx context.Context, name, _ string) 
 	}
 	return nil
 }
+
+// BucketSize implementa BucketMeter: la suma de todos los objetos, también los que están
+// dentro de carpetas. Un error a mitad no devuelve lo contado hasta ahí: sería cobrar de
+// menos y dar esa ventana por medida.
+func (p *S3BucketProvisioner) BucketSize(ctx context.Context, name string) (int64, error) {
+	mc, err := p.minioClient()
+	if err != nil {
+		return 0, fmt.Errorf("controller: cliente S3: %w", err)
+	}
+	var total int64
+	for obj := range mc.ListObjects(ctx, name, minio.ListObjectsOptions{Recursive: true}) {
+		if obj.Err != nil {
+			return 0, fmt.Errorf("controller: medir bucket %q: %w", name, obj.Err)
+		}
+		total += obj.Size
+	}
+	// minio cierra el canal sin error al cancelarse el contexto.
+	return total, ctx.Err()
+}

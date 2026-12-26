@@ -8,31 +8,31 @@ export const hu: Catalog = {
   'matrix.reset': 'Nincs másik készülékem',
   'matrix.resetAction': 'Titkosítás visszaállítása',
   'matrix.resetBody':
-    'A fiókod titkosítása visszaáll. A korábbi titkosított üzenetek csak azokon a készülékeken lesznek olvashatók, amelyeken már megvannak, és újra ellenőrizned kell a többi készülékedet és a partnereidet.',
+    'A fiókja titkosítása visszaáll. A korábbi titkosított üzenetek csak azokon a készülékeken lesznek olvashatók, amelyeken már megvannak, és újra ellenőriznie kell a többi készülékét és a partnereit.',
   'matrix.resetUnderstood':
     'Tudomásul veszem, hogy elveszíthetem a hozzáférést a korábbi titkosított üzenetekhez',
   'matrix.unknownKey':
-    'Ezt a fiókot még azelőtt titkosították, hogy a Sytue a kulcsát a bejelentkezéseddel védte volna. Ellenőrizd ezt a készüléket egy másikról, amelyen már be vagy jelentkezve.',
-  'matrix.unlocking': 'Titkosított adataid feloldása…',
+    'Ezt a fiókot még azelőtt titkosították, hogy a Sytue a kulcsát az Ön bejelentkezésével védte volna. Ellenőrizze ezt a készüléket egy másikról, amelyen már be van jelentkezve.',
+  'matrix.unlocking': 'Titkosított adatai feloldása…',
   'vault.working': 'Még dolgozik: beolvasott elemek: {read}, mentett: {written}.',
   'matrix.signIn': 'Bejelentkezés a Sytue ID-be',
   'matrix.signInBody':
-    'A Sytue ID-be való bejelentkezés feloldja a titkosított adataidat ezen az eszközön. Jelentkezz be újra a jelszavaddal vagy hozzáférési kulcsoddal, hogy itt megnyisd őket.',
+    'A Sytue ID-be való bejelentkezés feloldja a titkosított adatait ezen az eszközön. Jelentkezzen be újra a jelszavával vagy hozzáférési kulcsával, hogy itt megnyissa őket.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Titkosított feldolgozás engedélyezése',
   'matrix.allowStorageBody':
     'Engedélyezze ennek az ellenőrzött eszköznek az alkalmazás új titkosított adatainak feldolgozását.',
   'matrix.allowStorageAction': 'Eszköz engedélyezése',
-  'matrix.choosePerson': 'Válassz valakit ebből a csatornából',
+  'matrix.choosePerson': 'Válasszon valakit ebből a csatornából',
   'matrix.notices': 'Harmadik felek licencei',
   'action.cancel': 'Mégse',
   'action.done': 'Kész',
-  'matrix.auth': 'Erősítsd meg a személyazonosságodat',
+  'matrix.auth': 'Erősítse meg a személyazonosságát',
   'matrix.authContinue': 'Bejelentkeztem',
-  'matrix.compare': 'Hasonlítsd össze ezeket az emodzsikat a két készüléken.',
+  'matrix.compare': 'Hasonlítsa össze ezeket az emodzsikat a két készüléken.',
   'matrix.connect': 'Készülék beállítása',
-  'matrix.devices': 'Készülékeid',
-  'matrix.failed': 'Nem sikerült beállítani a titkosítást. Próbáld újra.',
+  'matrix.devices': 'Készülékei',
+  'matrix.failed': 'Nem sikerült beállítani a titkosítást. Próbálja újra.',
   'vault.wrongKey':
     'Az alkalmazás titkosított adatait egy másik Sytue ID feloldókulccsal zárták le, mint ami ebben a böngészőben van. Jelentkezzen be újra a Sytue ID-be, hogy idehozza az aktuális kulcsot. Ha a korábbi kulcs elveszett, kiürítheti az alkalmazás titkosított adatait, és újrakezdheti.',
   'vault.wrongKeyDevice':
@@ -56,22 +56,22 @@ export const hu: Catalog = {
     'Az alkalmazás adatainak titkosítása egy másik eszközön kezdődött el, és még nem fejeződött be. Próbálja újra később.',
   'vault.moveTitle': 'A Drive áthelyezése a titkosított széfbe',
   'vault.moveOffer':
-    'A Drive-od még a korábbi titkosításban van tárolva. Helyezd át abba a széfbe, amelyet a web és a többi eszközöd használ.',
+    'A Drive-ja még a korábbi titkosításban van tárolva. Helyezze át abba a széfbe, amelyet a web és a többi eszköze használ.',
   'vault.moveAction': 'Áthelyezés a széfbe',
   'vault.moveBody':
-    'Minden fájlod és mappád a verzióikkal együtt a titkosított széfbe másolódik, és egyenként ellenőrizzük őket. A korábbi titkosításból semmi sem törlődik. Hagyd nyitva az alkalmazást, amíg be nem fejeződik; ha megszakad, onnan folytatja, ahol abbahagyta.',
+    'Minden fájlja és mappája a verzióikkal együtt a titkosított széfbe másolódik, és egyenként ellenőrizzük őket. A korábbi titkosításból semmi sem törlődik. Hagyja nyitva az alkalmazást, amíg be nem fejeződik; ha megszakad, onnan folytatja, ahol abbahagyta.',
   'vault.moveUnderstood':
     'Tudomásul veszem, hogy a befejezés után ezt a Drive-ot a széfből használom',
-  'vault.moveCopying': 'A fájljaid másolása és ellenőrzése…',
-  'vault.moveDone': 'Kész. A Drive-od most már a titkosított széfben van.',
+  'vault.moveCopying': 'A fájljai másolása és ellenőrzése…',
+  'vault.moveDone': 'Kész. A Drive-ja most már a titkosított széfben van.',
   'vault.moveFailed':
-    'A másolást nem sikerült befejezni. A fájljaid továbbra is a korábbi titkosításban vannak. Próbáld újra.',
+    'A másolást nem sikerült befejezni. A fájljai továbbra is a korábbi titkosításban vannak. Próbálja újra.',
   'vault.movePending':
-    'Ezen az eszközön még vannak elküldendő módosítások. Várd meg, amíg befejeződnek, és próbáld újra.',
+    'Ezen az eszközön még vannak elküldendő módosítások. Várja meg, amíg befejeződnek, és próbálja újra.',
   'vault.copyInProgress':
-    'Egy másik eszköz éppen áthelyezi a Drive-odat a titkosított széfbe. Várd meg, amíg befejeződik, és próbáld újra.',
+    'Egy másik eszköz éppen áthelyezi a Drive-ját a titkosított széfbe. Várja meg, amíg befejeződik, és próbálja újra.',
   'vault.copyCancel': 'Másolás megszakítása',
-  'vault.copyCancelHint': 'Ha a másolás elakadt, megszakíthatod: semmi sem törlődik.',
+  'vault.copyCancelHint': 'Ha a másolás elakadt, megszakíthatja: semmi sem törlődik.',
   'vault.releaseNotice':
     'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból, és az alkalmazások már nem használják ezt a titkosítást. Itt az a másolat látható, amelyet a szerver akkor megőrzött. Ahhoz, hogy módosíthassa, térjen vissza a szerveren lévő adatokhoz.',
   'notifications.kind.security.storage.released': '{name}: visszatérés a szerveren lévő adataihoz',
@@ -90,6 +90,11 @@ export const hu: Catalog = {
     'Az alkalmazás titkosított levelei törlődnek a Sytue-ból, és új kulcs jön létre. A Mail attól a másolattól indul újra, amelyet a szerver megőrzött, amikor a levelezése titkosításra váltott; ha kezdettől titkosított volt, üresen indul. Elvész, ami csak a széfben van: a széfbe kerülés óta kapott levelek, az elküldöttek másolata és az, amit módosított (mappák, piszkozatok, aláírások és szűrők). A még el nem ment ütemezett küldések nem mennek el. Az eszköz beállításai és a fiókja többi része nem változik. Ez nem vonható vissza.',
   'vault.emptyMailUnderstood':
     'Megértettem, hogy törlődnek a kapott levelek és a Mailben végzett módosítások a széfbe kerülés óta',
+  'vault.emptyMailLostBody':
+    'Az alkalmazás titkosított levelei törlődnek a Sytue-ból, és új kulcs jön létre. A szerver már nem őriz másolatot az üzeneteiről: a széfben lévők végleg elvesznek, a piszkozatokkal, az aláírásokkal és a mappákban és szűrőkben végzett módosításaival együtt. A még el nem ment ütemezett küldések nem mennek el. Az eszköz beállításai és a fiókja többi része nem változik. Ez nem vonható vissza.',
+  'vault.emptyMailLostUnderstood': 'Megértettem, hogy az összes levelem végleg elvész',
+  'vault.mailClientsUnavailable':
+    'A levelezőprogramok (IMAP és SMTP) nem érhetők el: a levelei a széfben vannak, és csak a Sytue Mailben nyithatók meg.',
   'vault.failed':
     'A titkosított adatokat nem sikerült megnyitni. Próbálja újra, vagy jelentkezzen be újra a Sytue ID-be. Ha a kulcs elveszett, kiürítheti az alkalmazás titkosított adatait.',
   'vault.failedMail':
@@ -97,20 +102,31 @@ export const hu: Catalog = {
   'vault.accessDenied':
     'A fiókja jelenleg nem fér hozzá a titkosított adataihoz ebben a szervezetben. Ha úgy gondolja, hogy ez hiba, forduljon a szervezete adminisztrációjához.',
   'vault.moreInfo': 'További információ',
-  'vault.attention': 'A titkosított adataid figyelmet igényelnek',
+  'vault.attention': 'A titkosított adatai figyelmet igényelnek',
+  'vault.gateTitle': 'Oldja fel az adatait',
+  'vault.gateOpeningBody':
+    'Visszafejtésük ezen az eszközön történik. Ez általában néhány másodperc.',
+  'vault.gateSlow': 'A szokásosnál tovább tart, de a munka folyamatban van. Nincs teendője.',
+  'vault.gateBrowser': 'Fejezze be a böngészőben',
+  'vault.gateBrowserBody':
+    'Jelentkezzen be a Sytue ID-be a jelszavával vagy hozzáférési kulcsával. Amikor visszatér ide, az adatai maguktól megnyílnak.',
+  'vault.gateWrongKey': 'A jelenlegi kulcsára van szükség',
+  'vault.gateLater': 'Térjen vissza kicsit később',
+  'vault.gateNote': 'Az adatai az Ön eszközein titkosítódnak és nyílnak meg.',
+  'vault.gateShow': 'Jelszó megjelenítése',
   'matrix.incoming': 'Készülék ellenőrzése',
   'matrix.match': 'Egyeznek',
   'matrix.mismatch': 'Nem egyeznek',
   'matrix.revoke': 'Készülék kijelentkeztetése',
   'matrix.subtitle':
-    'Az üzenetek és fájlok a készülékeiden lesznek titkosítva. Csak ellenőrzött készülékek olvashatják őket.',
+    'Az üzenetek és fájlok a készülékein lesznek titkosítva. Csak ellenőrzött készülékek olvashatják őket.',
   'matrix.tab':
-    'A Rooms egy másik lapon van megnyitva. Zárd be, hogy itt használhasd ezt a készüléket.',
+    'A Rooms egy másik lapon van megnyitva. Zárja be, hogy itt használhassa ezt a készüléket.',
   'matrix.title': 'Végpontok közötti titkosítás',
   'matrix.trusted': 'Ellenőrzött készülék',
   'matrix.verify': 'Ellenőrzés másik készülékkel',
   'matrix.verifyPeopleFirst':
-    'Az első üzenet elküldése előtt ellenőrizd a beszélgetés résztvevőit.',
+    'Az első üzenet elküldése előtt ellenőrizze a beszélgetés résztvevőit.',
   'matrix.verifyPerson': 'Személy ellenőrzése',
   'matrix.waiting': 'Várakozás a másik készülékre…',
   'state.loading': 'Betöltés…',
@@ -167,6 +183,43 @@ export const hu: Catalog = {
   'shell.shortcuts.contextMenu': 'Helyi menü megnyitása',
   'shell.shortcuts.key.shift': 'Shift',
   'shell.launchAtLogin': 'Megnyitás bejelentkezéskor',
+  'shell.os.markRead': 'Megjelölés olvasottként',
+  'shell.os.snooze': 'Halasztás',
+  'shell.os.archive': 'Archiválás',
+  'shell.os.reply': 'Válasz',
+  'shell.os.replyHint': 'Írjon választ',
+  'shell.os.join': 'Csatlakozás',
+  'shell.os.about': 'A(z) {app} névjegye',
+  'shell.os.quit': 'Kilépés: {app}',
+  'shell.os.hide': '{app} elrejtése',
+  'shell.os.services': 'Szolgáltatások',
+  'shell.os.hideOthers': 'Többi elrejtése',
+  'shell.os.showAll': 'Összes megjelenítése',
+  'shell.os.settings': 'Beállítások…',
+  'shell.os.file': 'Fájl',
+  'shell.os.edit': 'Szerkesztés',
+  'shell.os.window': 'Ablak',
+  'shell.os.help': 'Súgó',
+  'shell.os.closeWindow': 'Ablak bezárása',
+  'shell.os.minimize': 'Kis méret',
+  'shell.os.zoom': 'Nagyítás',
+  'shell.os.bringAll': 'Összes előtérbe hozása',
+  'shell.os.fullscreen': 'Teljes képernyős mód',
+  'shell.os.undo': 'Visszavonás',
+  'shell.os.redo': 'Újra',
+  'shell.os.cut': 'Kivágás',
+  'shell.os.paste': 'Beillesztés',
+  'shell.os.selectAll': 'Összes kijelölése',
+  'shell.os.recent': 'Legutóbbi megnyitása',
+  'shell.os.clearRecent': 'Menü törlése',
+  'shell.os.share': 'Megosztás…',
+  'shell.os.preview': 'Előnézet',
+  'shell.os.serviceNote': 'Új jegyzet a Sytue Notepadsben',
+  'shell.os.serviceMail': 'E-mail írása a Sytue Maillel',
+  'shell.os.sendMail': 'Küldés a Sytue Maillel',
+  'shell.os.uploadDrive': 'Feltöltés a Sytue Drive-ba',
+  'shell.os.waitingPower': 'Szünetel az energiatakarékosság idejére',
+  'shell.os.mailLinks': 'A Sytue Mail használata az e-mail-hivatkozásokhoz',
   'shell.mountDrive': 'A Drive csatlakoztatása ehhez a számítógéphez',
   'shell.update.check': 'Frissítések keresése',
   'shell.update.install': 'Frissítés a(z) {version} verzióra',
@@ -178,32 +231,32 @@ export const hu: Catalog = {
   'shell.update.failedBody': 'Próbálja újra később, vagy töltse le a portálról.',
   'shell.keyring.missing': 'Ezen a számítógépen nincs kulcstartó',
   'shell.keyring.missingBody':
-    'A Sytue-munkamenetedet titkosítva, egy csak általad elérhető fájlban tároljuk. A jobb védelemhez kapcsold be a KWalletet vagy a GNOME Keyringet.',
+    'A Sytue-munkamenetét titkosítva, egy csak Ön által elérhető fájlban tároljuk. A jobb védelemhez kapcsolja be a KWalletet vagy a GNOME Keyringet.',
   'shell.lock.toggle': '{metodo} kérése megnyitáskor',
   'shell.lock.devicePassword': 'a számítógép jelszava',
   'shell.lock.reason': 'a Sytue-munkamenet feloldása',
-  'shell.lock.signInTitle': 'Jelentkezz be a Sytue-fiókoddal',
+  'shell.lock.signInTitle': 'Jelentkezzen be a Sytue-fiókjával',
   'shell.lock.signInBody':
-    'Ez az eszköz nem tudja ujjlenyomattal, arccal vagy jelszóval megerősíteni, hogy te vagy az. Az alkalmazás bekapcsolt zárral való megnyitásához jelentkezz be a Sytue-fiókoddal.',
+    'Ez az eszköz nem tudja ujjlenyomattal, arccal vagy jelszóval megerősíteni, hogy Ön az. Az alkalmazás bekapcsolt zárral való megnyitásához jelentkezzen be a Sytue-fiókjával.',
   'shell.lock.rememberNotebook': 'Megjegyzés ezen az eszközön ezzel: {metodo}',
-  'shell.documentsProvider.openApp': 'Nyisd meg a Sytue Drive-ot, hogy itt lásd a fájljaidat.',
+  'shell.documentsProvider.openApp': 'Nyissa meg a Sytue Drive-ot, hogy itt lássa a fájljait.',
   'shell.crash.notice': 'Legutóbb a(z) {app} alkalmazás hiba miatt bezárult.',
   'shell.crash.copy': 'Jelentés másolása',
   'shell.graphics.unsupported':
-    'Ennek az alkalmazásnak OpenGL 2.1 kell, de a számítógép grafikus illesztőprogramja nem kínálja ({detalle}). Telepítsd vagy frissítsd a videokártya illesztőprogramját. Videokártya nélkül (távoli asztal vagy virtuális gép) nem nyitható meg.',
-  'shell.lock.reasonNotebook': 'a titkosított jegyzetfüzeted megnyitása',
+    'Ennek az alkalmazásnak OpenGL 2.1 kell, de a számítógép grafikus illesztőprogramja nem kínálja ({detalle}). Telepítse vagy frissítse a videokártya illesztőprogramját. Videokártya nélkül (távoli asztal vagy virtuális gép) nem nyitható meg.',
+  'shell.lock.reasonNotebook': 'a titkosított jegyzetfüzete megnyitása',
   'shell.lock.faceIdUsage':
-    'A Sytue a Face ID segítségével oldja fel a munkamenetedet, amikor megnyitod az appot.',
+    'A Sytue a Face ID segítségével oldja fel a munkamenetét, amikor megnyitja az appot.',
   'shell.photos.libraryUsage':
     'A Sytue beolvassa az eszköz fotóit és videóit, hogy biztonsági mentést készítsen róluk a Sytue Drive-ra.',
   'shell.photos.libraryAddUsage': 'A Sytue a letöltött fotókat a fotókönyvtárába menti.',
   'shell.widgets.wake': 'Widgetek frissítése bezárt alkalmazás mellett',
   'shell.widgets.wakeHelp':
-    'Ha valami megváltozik nálad, a Sytue egy üres Apple-értesítéssel felébreszti az alkalmazást, hogy frissítse a widgetjét. Az Apple azt látja, melyik alkalmazásról van szó és mikor, azt soha, hogy mi változott.',
+    'Ha valami megváltozik Önnél, a Sytue egy üres Apple-értesítéssel felébreszti az alkalmazást, hogy frissítse a widgetjét. Az Apple azt látja, melyik alkalmazásról van szó és mikor, azt soha, hogy mi változott.',
   'shell.call.microphoneUsage':
-    'A Sytue Rooms csak hívás közben használja a mikrofont, és csak akkor, ha bekapcsolod.',
+    'A Sytue Rooms csak hívás közben használja a mikrofont, és csak akkor, ha bekapcsolja.',
   'shell.call.cameraUsage':
-    'A Sytue Rooms csak hívás közben használja a kamerát, és csak akkor, ha bekapcsolod.',
+    'A Sytue Rooms csak hívás közben használja a kamerát, és csak akkor, ha bekapcsolja.',
   'offline.status': 'Offline',
   'offline.description':
     'Az ezen az eszközön mentett tartalom látható. A kapcsolatot igénylő műveletek az újracsatlakozás után lesznek elérhetők.',
@@ -220,6 +273,16 @@ export const hu: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Bejelentkezés újra',
+  'session.signInNewTab': 'Bejelentkezés új lapon',
+  'session.ended': 'A munkamenete lejárt. A folytatáshoz jelentkezzen be újra.',
+  'session.endedKeepWork':
+    'A munkamenete lejárt. Jelentkezzen be egy új lapon, majd térjen vissza ide, és próbálja újra. A beírt szöveg megmarad.',
+  'session.endedNative':
+    'A munkamenete lejárt. Újbóli bejelentkezéskor ez az oldal újratöltődik, és ami nincs mentve, elvész: ha szüksége van rá, előbb másolja ki.',
+  'session.otherAccount':
+    'Másik fiókkal vagy másik szervezetbe jelentkezett be újra. Ez az oldal az előző bejelentkezéshez tartozik, ezért semmi sem lett elküldve: másolja ki, amire szüksége van, és töltse újra az oldalt, vagy jelentkezzen be újra úgy, mint korábban.',
+  'session.reload': 'Oldal újratöltése',
 
   'notFound.overline': '404-es hiba',
   'notFound.title': 'Ez az oldal nem található',
@@ -253,6 +316,7 @@ export const hu: Catalog = {
   'suitePalette.input': 'Keresés vagy ugrás',
   'suitePalette.placeholder': 'Keresés a Sytue One-ban vagy ugrás…',
   'suitePalette.typeToSearch': 'Gépeljen a teljes Sytue One-ban való kereséshez',
+  'suitePalette.calculator': 'Számológép',
   'suitePalette.hint.move': 'mozgatás',
   'suitePalette.hint.open': 'megnyitás',
   'suitePalette.hint.close': 'bezárás',
@@ -277,7 +341,7 @@ export const hu: Catalog = {
   'notifications.markAllRead': 'Az összes megjelölése olvasottként',
   'notifications.kind.mail.message.received': 'Új e-mail tőle: {from}',
   'notifications.kind.mail.inbound.deferred':
-    'Az új leveleid várakoznak: nyisd meg a Mail alkalmazást, és helyezd át őket a széfbe. Különben néhány nap múlva visszakerülnek a feladókhoz.',
+    'Az új levelei várakoznak: nyissa meg a Mail alkalmazást, és helyezze át őket a széfbe. Különben néhány nap múlva visszakerülnek a feladókhoz.',
   'notifications.kind.calendar.invitation': '{actor} meghívta: „{title}”',
   'notifications.kind.calendar.reminder.due': 'Emlékeztető: {title}',
   'notifications.kind.notes.reminder.due': 'Emlékeztető: {title}',
@@ -300,7 +364,7 @@ export const hu: Catalog = {
   'notifications.kind.bases.mention': '{actor} megemlítette Önt itt: „{name}”',
   'notifications.kind.bases.transferred': '{actor} átadta Önnek a(z) „{name}” bázist',
   'notifications.kind.docs.access.requested': '{actor} szerkesztési jogot kér ehhez: „{name}”',
-  'notifications.kind.docs.signature.requested': '{actor} az aláírásodat kéri ehhez: „{name}”',
+  'notifications.kind.docs.signature.requested': '{actor} az Ön aláírását kéri ehhez: „{name}”',
   'notifications.kind.docs.signature.completed': '{actor} aláírta ezt: „{name}”',
   'notifications.kind.docs.signature.declined': '{actor} elutasította ennek aláírását: „{name}”',
   'notifications.kind.docs.signature.expired': 'Lejárt a(z) „{name}” aláírására vonatkozó kérés',
@@ -309,14 +373,14 @@ export const hu: Catalog = {
   'notifications.kind.docs.access.granted':
     '{actor} szerkesztési jogot adott Önnek ehhez: „{name}”',
   'notifications.kind.erp.task.assigned': '{actor} Önhöz rendelte: „{title}”',
-  'notifications.kind.security.signin.new': 'Új bejelentkezés a fiókodba: {device}',
-  'notifications.kind.security.password.changed': 'Megváltozott a fiókod jelszava',
-  'notifications.kind.security.mfa.enabled': 'A kétlépcsős azonosítás bekapcsolva',
-  'notifications.kind.security.mfa.disabled': 'A kétlépcsős azonosítás kikapcsolva',
-  'notifications.kind.security.passkey.added': 'Új hozzáférési kulcs került a fiókodba',
+  'notifications.kind.security.signin.new': 'Új bejelentkezés a fiókjába: {device}',
+  'notifications.kind.security.password.changed': 'Megváltozott a fiókja jelszava',
+  'notifications.kind.security.mfa.enabled': 'A kétlépcsős ellenőrzés bekapcsolva',
+  'notifications.kind.security.mfa.disabled': 'A kétlépcsős ellenőrzés kikapcsolva',
+  'notifications.kind.security.passkey.added': 'Új hozzáférési kulcs került a fiókjába',
   'notifications.kind.security.passkey.removed':
-    'Egy hozzáférési kulcsot eltávolítottak a fiókodból',
-  'notifications.kind.drive.quota.warning': 'A tárhelyed {percent}%-ban megtelt',
+    'Egy hozzáférési kulcsot eltávolítottak a fiókjából',
+  'notifications.kind.drive.quota.warning': 'A tárhelye {percent}%-ban megtelt',
   'notifications.kind.pages.order.paid': 'Új rendelés érkezett: {number} ({site})',
   'notifications.kind.pages.order.oversold':
     'A(z) {site} webhelyen a(z) {number} rendelést készlet nélkül fizették ki',
@@ -326,9 +390,9 @@ export const hu: Catalog = {
     'Elállást kértek a(z) {site} webhely {number} rendelésére',
   'notifications.kind.pages.form.received': 'Új űrlapüzenet érkezett a(z) {site} webhelyről',
   'notifications.kind.pages.domain.active':
-    'A(z) {domain} aktív: tedd közzé újra, hogy ez legyen a fő cím',
+    'A(z) {domain} aktív: tegye közzé újra, hogy ez legyen a fő cím',
   'notifications.kind.pages.domain.failed':
-    'A(z) {domain} domain nem működik a(z) {site} webhelyen: ellenőrizd a beállításait',
+    'A(z) {domain} domain nem működik a(z) {site} webhelyen: ellenőrizze a beállításait',
   'notifications.kind.pages.erp.failed':
     'A(z) {site} webhely {number} rendelése nem jutott el a Sytue ERP-be',
   'notifications.kind.pages.settings.changed': '{actor} módosította a Sytue Webs egyik beállítását',
@@ -344,6 +408,16 @@ export const hu: Catalog = {
   'account.presence': 'Jelenlét',
   'account.presenceActive': ' (aktív)',
   'account.presenceFailed': 'A jelenlétét nem sikerült módosítani',
+  'account.status': 'Egyéni állapot',
+  'account.status.placeholder': 'Mivel foglalkozik éppen?',
+  'account.status.clearAfter': 'Törlés ennyi idő után',
+  'account.status.clear': 'Kiürítés',
+  'account.status.expiry.never': 'Ne törlődjön',
+  'account.status.expiry.30m': '30 perc',
+  'account.status.expiry.1h': '1 óra',
+  'account.status.expiry.today': 'Ma',
+  'account.status.expiry.week': 'Ezen a héten',
+  'account.status.until': 'Eddig: {when}',
   'account.appearance': 'Megjelenés',
   'account.appearance.system': 'Rendszer',
   'account.appearance.light': 'Világos',
@@ -378,7 +452,7 @@ export const hu: Catalog = {
   'account.signedOutDescription': 'Jelentkezzen be Sytue One-fiókjával, hogy itt lássa az adatait.',
   'account.signOut': 'Kijelentkezés',
   'account.signOutFailed':
-    'Nem sikerült kijelentkezni ezen az eszközön. A Drive még csatlakoztatva lehet. Próbáld újra.',
+    'Nem sikerült kijelentkezni ezen az eszközön. A Drive még csatlakoztatva lehet. Próbálja újra.',
   'account.signOutPending.title': 'Fel nem töltött jegyzetek',
   'account.signOutPending.titleMixed': 'El nem küldött változások',
   'account.signOutPending.body':
@@ -392,10 +466,10 @@ export const hu: Catalog = {
   'presence.dnd': 'Ne zavarjanak',
   'presence.offline': 'Offline',
   'app.one.description': 'A csomag portálja és indítója',
-  'app.mail.description': 'E-mail',
+  'app.mail.description': 'E-mail, címkék és szűrők',
   'app.drive.description': 'Fájlok és együttműködés',
-  'app.calendar.description': 'Naptár',
-  'app.contacts.description': 'Névjegyek',
+  'app.calendar.description': 'Események, emlékeztetők és meghívók',
+  'app.contacts.description': 'Személyek, csoportok és címjegyzékek',
   'app.docs.description': 'Szöveges dokumentumok',
   'app.notes.description': 'Jegyzetek, jegyzetfüzetek és ötletek',
   'app.photos.description': 'Fotók, albumok és szerkesztés',
@@ -404,7 +478,7 @@ export const hu: Catalog = {
   'app.meet.description': 'Videohívások és megbeszélések',
   'app.rooms.description': 'Csatornák, üzenetek és hívások',
   'app.cast.description': 'Igény szerinti videó és élő közvetítés',
-  'app.pages.description': 'Weboldalak és webáruházak a vállalkozásod számára',
+  'app.pages.description': 'Weboldalak és webáruházak a vállalkozása számára',
   'app.bases.description': 'Közös relációs táblák',
   'app.cloud.description': 'Alkalmazásplatform (PaaS)',
   'app.console.description': 'Adminisztráció és szervezetek',
@@ -456,6 +530,7 @@ export const hu: Catalog = {
   'dataflow.item.files': 'Fájlok',
   'dataflow.item.events': 'Naptár',
   'dataflow.item.contacts': 'Névjegyek',
+  'dataflow.item.notes': 'Jegyzetek',
   'dataflow.item.messages': 'Üzenetek',
   'dataflow.item.records': 'Alkalmazásadatok',
   'dataflow.item.documents': 'Dokumentumok',
@@ -538,6 +613,7 @@ export const hu: Catalog = {
   'widgets.episodes': 'Epizódok',
   'widgets.apps': 'Alkalmazások',
   'widgets.compose': 'Levélírás',
+  'widgets.complete': 'Kész',
   'widgets.storage': 'Tárhely',
   'widgets.create': 'Esemény létrehozása',
   'widgets.newNote': 'Új jegyzet',
@@ -564,26 +640,32 @@ export const hu: Catalog = {
 
   'linkedServices.services': 'Szolgáltatások',
   'linkedServices.changed':
-    'Ez az elem megváltozott a szolgáltatónál. Frissítsd, mielőtt újra szerkeszted.',
+    'Ez az elem megváltozott a szolgáltatónál. Frissítse, mielőtt újra szerkeszti.',
   'linkedServices.choose':
-    'Válaszd ki, mit szeretnél csatlakoztatni. A szolgáltató a kiválasztott szolgáltatásokhoz kér engedélyeket.',
+    'Válassza ki, mit szeretne csatlakoztatni. A szolgáltató a kiválasztott szolgáltatásokhoz kér engedélyeket.',
   'linkedServices.notSupported': 'Ez a szolgáltató nem kínálja ezt a szolgáltatást.',
   'linkedServices.keepAdmin':
     'A Google Keep a Google Workspace adminisztrációja által jóváhagyott beállítást igényel. Személyes Gmail-fiókokkal nem csatlakoztatható.',
   'linkedServices.notGranted':
-    'Ehhez a szolgáltatáshoz nem kaptál hozzáférést. Csatlakoztasd újra a fiókot az engedélyek kiválasztásához.',
+    'Ehhez a szolgáltatáshoz nem kapott hozzáférést. Csatlakoztassa újra a fiókot az engedélyek kiválasztásához.',
   'linkedServices.connected': 'Csatlakoztatott szolgáltatások',
   'linkedServices.exists': 'Ez a fiók már csatlakoztatva volt, és most meg van nyitva.',
   'linkedServices.providerData': 'A módosításokat a szolgáltató menti.',
   'linkedServices.writeUnknown':
-    'A szolgáltató nem erősítette meg a mentést. Frissíts és ellenőrizd, mielőtt újra próbálkozol.',
-  'linkedServices.unavailable': 'A szolgáltatóhoz való csatlakozás nem érhető el a fiókodhoz.',
+    'A szolgáltató nem erősítette meg a mentést. Frissítsen és ellenőrizze, mielőtt újra próbálkozik.',
+  'linkedServices.unavailable': 'A szolgáltatóhoz való csatlakozás nem érhető el az Ön fiókjához.',
   'localFile.confirmUpload.title': 'Fájl megnyitása erről az eszközről',
   'localFile.confirmUpload.body':
-    'A(z) „{name}” megnyitásához a fájlt feltöltjük a Sytue One-fiókodba.',
+    'A(z) „{name}” megnyitásához a fájlt feltöltjük a Sytue One-fiókjába.',
   'localFile.confirmUpload.remember': 'Választásom megjegyzése ezen az eszközön',
   'localFile.confirmUpload.confirm': 'Feltöltés és megnyitás',
   'action.back': 'Vissza',
   'action.close': 'Bezárás',
   'action.copy': 'Másolás',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Elrejtés',
+  'vault.driveUploadsPending': 'Még nincs feltöltve a Drive-ra: {names}',
+  'vault.driveUploadFailed': 'Nem sikerült feltölteni a Drive-ra.',
+  'vault.driveEarlierUploadFailed':
+    'Egy korábbi feltöltés a Drive-ra erről az eszközről nem fejeződött be: a Drive-ban újra megpróbálható.',
 };

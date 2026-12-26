@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -44,9 +45,9 @@ const (
 	HuecoBarra       = 2 * 0.25 * tema.Rem
 	// AnchoFiltro es `max-w-52` (13 rem): 182 medidos.
 	AnchoFiltro = 52 * 0.25 * tema.Rem
-	// GlifoBarra es el `size={14}` de los glifos de los desplegables, y GlifoAccion el
+	// GlifoBarra es el `size={16}` de los glifos de los desplegables, y GlifoAccion el
 	// `size={16}` de los botones de icono.
-	GlifoBarra  = 14
+	GlifoBarra  = 16
 	GlifoAccion = 16
 )
 
@@ -64,6 +65,8 @@ type Barra struct {
 	// pinta cuando hay alguna, y FiltroEstado es el estado por el que se filtra.
 	Etiquetas    []api.Tag
 	FiltroEstado string
+	// AlaVista y Total son cuántas notas deja el filtro y cuántas hay sin él.
+	AlaVista, Total int
 	// Bloqueado es el cuaderno cifrado y cerrado; SinRed desactiva lo que escribe.
 	Bloqueado bool
 	SinRed    bool
@@ -96,6 +99,21 @@ type Barra struct {
 	// AlMoverCuaderno es «Mover cuaderno a…» del abierto. Nil: no sale (sin red, de
 	// lectura, un día del diario o sin permiso para cambiarlo de padre).
 	AlMoverCuaderno func()
+	// Atras y Adelante son adónde llevan (recorrido.go), vacíos si no hay; AlIrA abre «Ir a».
+	Atras, Adelante     string
+	AlAtras, AlAdelante func()
+	AlIrA               func()
+	// ConSeleccion, ConTablero y ConDuplicar dicen si el «…» ofrece elegir varias notas
+	// (seleccion.go), ver el cuaderno como tablero (tablero.go) y duplicarlo (duplicar.go).
+	ConSeleccion, ConTablero, ConDuplicar bool
+	AlSeleccionar, AlTablero, AlDuplicar  func()
+	// Las que solo salen si están puestas: reemplazar en el cuaderno (reemplazar_cuaderno.go),
+	// sus archivos (archivos.go), el tamaño del texto (tamano_texto.go), el modo concentración
+	// (concentracion.go) y el bloqueo por inactividad (autobloqueo.go).
+	AlReemplazar, AlArchivos, AlTamano, AlConcentrarse, AlAutobloqueo func()
+	// AlFavorito lo pone o lo quita de favoritos, y Favorito dice si ya lo es.
+	AlFavorito func()
+	Favorito   bool
 	// AlImagenLocal es «Añadir una imagen del equipo…» (Sytue Office, N-06), con su
 	// rótulo. Nil: no sale.
 	AlImagenLocal     func()
@@ -122,6 +140,8 @@ type Barra struct {
 	// cada letra, y un campo nuevo en cada repintado perdía el foco al teclear la
 	// primera.
 	filtro *ui.Entrada
+	// lupa es el botón que abre el filtro, para devolverle el foco al cerrarlo.
+	lupa *ui.BotonIcono
 	// Filtrando es la lupa de una página abierta: con algo escrito el campo se queda
 	// aunque se cierre, o no se sabría por qué faltan notas.
 	Filtrando bool
@@ -175,7 +195,7 @@ func (b *Barra) Objeto(v tema.Variante) fyne.CanvasObject {
 	}
 
 	nueva := ui.NuevoBoton(t("note.new", nil), func() { llamar0(b.AlNuevaNota) })
-	nueva.Talla, nueva.Icono, nueva.TamIcono = ui.TallaSM, iconos.Mas, 15
+	nueva.Talla, nueva.Icono, nueva.TamIcono = ui.TallaSM, iconos.Mas, GlifoBarra
 	nueva.Inerte = b.Bloqueado || b.SinRed
 	nueva.AlEnfocar = func() { b.foco = nueva }
 
@@ -191,12 +211,15 @@ func (b *Barra) Objeto(v tema.Variante) fyne.CanvasObject {
 	}
 	fondo := canvas.NewRectangle(tema.Color("surface", v))
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v))
-	px := float32(MargenBarraAncha)
+	px, py := float32(MargenBarraAncha), float32(RellenoBarra)
 	if b.Estrecha {
 		px = MargenBarra
 	}
+	if b.RepiteLaBarra {
+		py = tema.Espacio(2) // `max-md:py-2`: sin título, solo quedan las acciones
+	}
 	flex := &barraFlex{
-		entera: entera, px: px, py: RellenoBarra, hueco: HuecoBarra,
+		entera: entera, px: px, py: py, hueco: HuecoBarra,
 		minAlto: AltoBarra, auto: true,
 	}
 	return container.New(flex, append([]fyne.CanvasObject{fondo, filete}, items...)...)
@@ -211,6 +234,18 @@ func (b *Barra) campoFiltro() *ui.Entrada {
 		b.filtro.Ancho, b.filtro.Busqueda = AnchoFiltro, true
 		b.filtro.PonerTexto(b.Filtro)
 		b.filtro.AlCambiar(func(s string) { llamar1(b.AlFiltrar, s) })
+		// Escape lo vacía y lo cierra, y el foco vuelve a la lupa que lo abrió.
+		b.filtro.AlTeclear = func(k *fyne.KeyEvent) bool {
+			if k.Name != fyne.KeyEscape {
+				return false
+			}
+			c := fyne.CurrentApp().Driver().CanvasForObject(b.filtro)
+			b.cerrarFiltro()
+			if c != nil && b.lupa != nil {
+				c.Focus(b.lupa)
+			}
+			return true
+		}
 	}
 	return b.filtro
 }
@@ -253,26 +288,32 @@ func (b *Barra) accionesConFiltro() ([]fyne.CanvasObject, fyne.CanvasObject) {
 	var (
 		out         []fyne.CanvasObject
 		grupoFiltro fyne.CanvasObject
+		cuantas     fyne.CanvasObject
 	)
+	if strings.TrimSpace(b.Filtro) != "" || b.FiltroEstado != "" {
+		cuantas = container.New(ui.Fila{}, lineaTok(t("filter.shown", i18n.Vars{"count": b.AlaVista, "total": b.Total}),
+			tema.TextoXS, ui.Normal, "text-muted", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	}
 	switch {
 	case b.Filtrando || b.Filtro != "":
-		cerrar := ui.NuevoBotonIcono(iconos.Cerrar, t("common.close", nil), func() {
-			if b.AlCerrarFiltro != nil {
-				b.AlCerrarFiltro()
-				return
-			}
-			b.VaciarFiltro()
-			llamar1(b.AlFiltrar, "")
-		})
+		cerrar := ui.NuevoBotonIcono(iconos.Cerrar, t("common.close", nil), b.cerrarFiltro)
 		cerrar.Lado, cerrar.TamIcono = ui.LadoIconoSM, GlifoAccion
 		cerrar.AlEnfocar = func() { b.foco = cerrar }
 		grupoFiltro = container.New(&filaElastica{hueco: tema.Espacio(1), elastico: 1}, cerrar, b.campoFiltro())
+		if cuantas != nil && b.Estrecha { // en el teléfono, debajo del campo
+			grupoFiltro = container.New(ui.Columna{Hueco: tema.Espacio(1)}, grupoFiltro, cuantas)
+			cuantas = nil
+		}
 		out = append(out, grupoFiltro)
 	case b.Cuaderno.Crudo.DailyDate == "":
 		lupa := ui.NuevoBotonIcono(iconos.Buscar, t("filter.placeholder", nil), func() { llamar0(b.AlAbrirFiltro) })
 		lupa.Lado, lupa.TamIcono = ui.LadoIconoSM, GlifoAccion
 		lupa.AlEnfocar = func() { b.foco = lupa }
+		b.lupa = lupa
 		out = append(out, lupa)
+	}
+	if cuantas != nil {
+		out = append(out, container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)}, cuantas))
 	}
 	out = append(out, b.menuIcono(BajarD, t("export.label", nil), b.menuExportar))
 	var mas *ui.BotonIcono
@@ -283,11 +324,78 @@ func (b *Barra) accionesConFiltro() ([]fyne.CanvasObject, fyne.CanvasObject) {
 	})
 	mas.Lado, mas.TamIcono = ui.LadoIconoSM, GlifoAccion
 	mas.AlEnfocar = func() { b.foco = mas }
+	if e := b.nombreFiltrado(); e != "" {
+		// Con el menú cerrado no se ve que hay un estado filtrando: lo dice un punto, y el nombre.
+		mas.Rotulo = t("common.more", nil) + ". " + t("tags.filterBy", nil) + ": " + e
+		return append(out, container.New(puntoEnEsquina{}, mas,
+			punto(ladoPuntoFiltro, tema.Color("primary", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))))), grupoFiltro
+	}
 	return append(out, mas), grupoFiltro
+}
+
+// nombreFiltrado es el nombre del estado por el que se filtra, o vacío.
+func (b *Barra) nombreFiltrado() string {
+	for _, tag := range b.Etiquetas {
+		for _, st := range tag.States {
+			if b.FiltroEstado != "" && st.ID == b.FiltroEstado {
+				return st.Name
+			}
+		}
+	}
+	return ""
+}
+
+// cerrarFiltro vacía el filtro de texto y esconde el campo.
+func (b *Barra) cerrarFiltro() {
+	if b.AlCerrarFiltro != nil {
+		b.AlCerrarFiltro()
+		return
+	}
+	b.VaciarFiltro()
+	llamar1(b.AlFiltrar, "")
+}
+
+// ladoPuntoFiltro es el punto del «…» que avisa de un filtro.
+const ladoPuntoFiltro = 6
+
+// puntoEnEsquina pone el segundo objeto en la esquina de arriba a la derecha del primero, que
+// es quien da la medida.
+type puntoEnEsquina struct{}
+
+func (puntoEnEsquina) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
+func (puntoEnEsquina) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	m := objs[1].MinSize()
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
+	objs[1].Move(fyne.NewPos(t.Width-m.Width-tema.Espacio(1), (t.Height-objs[0].MinSize().Height)/2+tema.Espacio(1)))
+	objs[1].Resize(m)
+}
+
+// entradasDeEtiquetas son las del «…» que filtran por el estado de una etiqueta, tras su raya.
+func (b *Barra) entradasDeEtiquetas() []fyne.CanvasObject {
+	if len(b.Etiquetas) == 0 {
+		return nil
+	}
+	t := b.tr.T
+	es := []fyne.CanvasObject{
+		ui.NuevoSeparadorMenu(),
+		ui.NuevoElementoMenu(t("tags.filterBy", nil)+": "+t("filter.all", nil), iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, "") }),
+	}
+	for _, tag := range b.Etiquetas {
+		for _, st := range tag.States {
+			e := ui.NuevoElementoMenu(tag.Name+": "+st.Name, iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, st.ID) })
+			e.Marcada = b.FiltroEstado == st.ID
+			e.PuntoColor, e.TamIcono = tonoO(st.Color, color.NRGBA{}), ui.LadoPuntoMenu
+			es = append(es, e)
+		}
+	}
+	return es
 }
 
 // menuMas es el «…» de una página: deshacer y rehacer si los hay, el orden, las etiquetas
 // si existen, compartir y los ajustes.
+//
+//nolint:gocyclo // Las entradas del menú en su orden, cada una con su condición.
 func (b *Barra) menuMas() *ui.Menu {
 	t := b.tr.T
 	var es []fyne.CanvasObject
@@ -300,25 +408,46 @@ func (b *Barra) menuMas() *ui.Menu {
 	if len(es) > 0 {
 		es = append(es, ui.NuevoSeparadorMenu())
 	}
+	entrada := func(rotulo string, f func()) {
+		es = append(es, ui.NuevoElementoMenu(rotulo, iconos.Ninguno, func() { llamar0(f) }))
+	}
+	if b.Atras != "" {
+		entrada(t("nav.back", nil)+": "+recortado(b.Atras, 40), b.AlAtras)
+	}
+	if b.Adelante != "" {
+		entrada(t("nav.forward", nil)+": "+recortado(b.Adelante, 40), b.AlAdelante)
+	}
+	if b.AlIrA != nil {
+		entrada(t("quickOpen.title", nil), b.AlIrA)
+		es = append(es, ui.NuevoSeparadorMenu())
+	}
+	if b.ConSeleccion {
+		entrada(t("select.start", nil), b.AlSeleccionar)
+	}
+	if b.ConTablero {
+		entrada(t("board.open", nil), b.AlTablero)
+	}
+	opcional := func(clave string, f func()) {
+		if f != nil {
+			entrada(t(clave, nil), f)
+		}
+	}
+	opcional("replaceAll.title", b.AlReemplazar)
+	opcional("notebook.files", b.AlArchivos)
+	if b.ConSeleccion || b.ConTablero || b.AlReemplazar != nil || b.AlArchivos != nil {
+		es = append(es, ui.NuevoSeparadorMenu())
+	}
 	for _, o := range Ordenes {
 		e := ui.NuevoElementoMenu(t(o.ClaveI18n(), nil), iconos.Ninguno, func() { llamar1(b.AlOrdenar, o) })
 		e.Marcada = b.Orden == o
 		es = append(es, e)
 	}
-	if len(b.Etiquetas) > 0 {
+	es = append(append(es, b.entradasDeEtiquetas()...), ui.NuevoSeparadorMenu())
+	opcional("note.textSize", b.AlTamano)
+	opcional("note.focusMode", b.AlConcentrarse)
+	if b.AlTamano != nil || b.AlConcentrarse != nil {
 		es = append(es, ui.NuevoSeparadorMenu())
-		todas := ui.NuevoElementoMenu(t("tags.filterBy", nil)+": "+t("filter.all", nil), iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, "") })
-		es = append(es, todas)
-		for _, tag := range b.Etiquetas {
-			for _, st := range tag.States {
-				e := ui.NuevoElementoMenu(tag.Name+": "+st.Name, iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, st.ID) })
-				e.Marcada = b.FiltroEstado == st.ID
-				e.PuntoColor, e.TamIcono = tonoO(st.Color, color.NRGBA{}), ui.LadoPuntoMenu
-				es = append(es, e)
-			}
-		}
 	}
-	es = append(es, ui.NuevoSeparadorMenu())
 	if b.AlImagenLocal != nil {
 		es = append(es, ui.NuevoElementoMenu(b.RotuloImagenLocal, iconos.Ninguno, func() { llamar0(b.AlImagenLocal) }))
 	}
@@ -331,12 +460,25 @@ func (b *Barra) menuMas() *ui.Menu {
 	if b.AlMoverCuaderno != nil {
 		es = append(es, ui.NuevoElementoMenu(t("notebook.moveTo", nil), iconos.Ninguno, func() { llamar0(b.AlMoverCuaderno) }))
 	}
+	if b.ConDuplicar {
+		entrada(t("notebook.duplicate", nil), b.AlDuplicar)
+	}
+	opcional(claveFavorito(b.Favorito), b.AlFavorito)
+	opcional("crypto.autoLock", b.AlAutobloqueo)
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar0(b.AlAjustes) }))
 	// La hoja de «?», también a la vista: quien no sabe que «?» la abre no la encuentra.
 	if b.AlAtajos != nil && !ui.EsTactil() {
 		es = append(es, ui.NuevoSeparadorMenu(), ui.NuevoElementoMenu(t("editor.shortcuts", nil), iconos.Ninguno, b.AlAtajos))
 	}
 	return ui.NuevoMenu(es...)
+}
+
+// recortado es `s` en `n` letras como mucho, con su «…».
+func recortado(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
 }
 
 // accionPropia es un botón de icono de 24 con un glifo de esta app.

@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
 // Importador OOXML PresentationML (.pptx) -> SlidesModel -> doc:slides. Reverso
@@ -331,7 +333,7 @@ func relsPath(part string) string {
 func parseSlide(id string, raw []byte, dir string, rels map[string]string, files map[string][]byte, wEMU, hEMU float64, pt *pptxTheme, master bool) slideT {
 	sl := slideT{ID: id, Boxes: []slideBox{}}
 	dec := pt.presupuesto.decodificador(raw)
-	p := &pptxDec{dec: dec, rels: rels, files: files, dir: dir, wEMU: wEMU, hEMU: hEMU, theme: pt, master: master, idioma: idiomaDeTexto(raw)}
+	p := &pptxDec{dec: dec, rels: rels, files: files, dir: dir, wEMU: wEMU, hEMU: hEMU, theme: pt, master: master, idioma: idiomaDeTexto(raw), crudo: raw, lector: pt.presupuesto.lectorDe(dec)}
 	p.colores(raw)
 	fondoImg := ""
 	spidBox := map[string]int{}
@@ -382,6 +384,7 @@ func parseSlide(id string, raw []byte, dir string, rels map[string]string, files
 			}
 			continue
 		case "transition":
+			sl.ponerTiempos(se)
 			sl.Transition = cmp.Or(morphSiYa(sl.Transition), p.readTransition())
 			continue
 		case "timing":
@@ -397,8 +400,8 @@ func parseSlide(id string, raw []byte, dir string, rels map[string]string, files
 			sl.poner(box, spid, grupos, spidBox, wEMU, hEMU)
 		}
 	}
-	if sl.Transition == "none" {
-		sl.Transition = ""
+	if cmp.Or(sl.Transition, "none") == "none" {
+		sl.Transition, sl.TransitionMS = "", 0
 	}
 	p.pistasSueltas(&sl)
 	// Los conectores, al final: sus extremos apuntan a cajas por su id de forma.
@@ -418,9 +421,7 @@ func parseSlide(id string, raw []byte, dir string, rels map[string]string, files
 		c.c.From, c.c.To = end(c.from, c.a), end(c.to, c.b)
 		sl.Connectors = append(sl.Connectors, c.c)
 	}
-	// Una imagen de fondo: el modelo solo tiene fondo de color, así que va como imagen a
-	// sangre debajo de todo (al final: las animaciones y los conectores ya tienen sus cajas).
-	ponerImagenDeFondo(&sl, fondoImg)
+	ponerImagenDeFondo(&sl, fondoImg, master)
 	return sl
 }
 
@@ -442,9 +443,15 @@ func (sl *slideT) ponerTodas(cajas []slideBox, spid string, grupos []*grupoDML, 
 	}
 }
 
-// ponerImagenDeFondo pone debajo de todo la imagen de fondo de la diapositiva, si tiene.
-func ponerImagenDeFondo(sl *slideT, src string) {
-	if src != "" {
+// ponerImagenDeFondo pone la imagen de fondo de la diapositiva, si tiene. La del patrón, y la
+// que no se puede pintar de fondo (un SVG), va como imagen a sangre debajo de todo: el patrón
+// del modelo no tiene fondo de imagen.
+func ponerImagenDeFondo(sl *slideT, src string, patron bool) {
+	switch {
+	case src == "":
+	case !patron && reImagenIncrustada.MatchString(src):
+		sl.BgImage = src
+	default:
 		sl.Boxes = append([]slideBox{imagenDeFondo(sl.ID+"bg", src)}, sl.Boxes...)
 	}
 }
@@ -484,12 +491,12 @@ func fondoQueHereda(diseno string, files map[string][]byte, pt *pptxTheme, otro 
 // heredarFondo da a una diapositiva sin fondo propio el de su diseño: su imagen, o su color si
 // no es el del patrón (ese ya es el del tema de la presentación).
 func heredarFondo(sl *slideT, color, imagen, fondoPatron string) {
-	if sl.Bg != "" || len(sl.Boxes) > 0 && sl.Boxes[0].ID == sl.ID+"bg" {
+	if sl.Bg != "" || sl.BgImage != "" || len(sl.Boxes) > 0 && sl.Boxes[0].ID == sl.ID+"bg" {
 		return
 	}
 	switch {
 	case imagen != "":
-		ponerImagenDeFondo(sl, imagen)
+		ponerImagenDeFondo(sl, imagen, false)
 	case color != "" && color != fondoPatron:
 		sl.Bg = "#" + color
 	}
@@ -561,6 +568,14 @@ type pptxDec struct {
 	theme      *pptxTheme
 	master     bool
 	idioma     string // idioma del texto de la diapositiva (subtítulos sin idioma)
+	// crudo es la parte que se lee y lector, quien sabe por dónde va (opacidadDeSp).
+	crudo  []byte
+	lector *xml.Decoder
+	// opaca es que la forma que se lee tiene una opacidad de caja: sus colores van sin mezclar
+	// con el fondo.
+	opaca bool
+	// cuerpo es el `a:bodyPr` del último texto leído.
+	cuerpo cuerpoDML
 	// tintaForma es el color de letra del estilo de la forma que se lee (`fontRef`).
 	tintaForma string
 	vtt        map[string]bool // relaciones de subtítulos ya reclamadas por un medio
@@ -650,6 +665,9 @@ func (p *pptxDec) rellenoDeRef(lista [][]byte, idx int, ph rgbDML) (pinturaDML, 
 // noFill) hasta su cierre, con los colores del esquema de la diapositiva.
 func (p *pptxDec) relleno(se xml.StartElement) pinturaDML {
 	r := rellenoDML(p.dec, se, p.esquema)
+	if p.opaca {
+		r.color.a = 1
+	}
 	if r.hay && r.color.a < 0.01 {
 		return pinturaDML{nada: true} // del todo transparente: no tiene relleno
 	}
@@ -741,6 +759,8 @@ func (p *pptxDec) readCxnSp() (c slideConnector, from, to struct{ spid, idx stri
 	var rot float64
 	var flipH, flipV bool
 	var trazoEstilo pinturaDML
+	var linea lineaDML
+	defer func() { c.StrokeWidth, c.Dash = linea.poner(p.wEMU) }()
 	trazoDicho := false
 	for {
 		tok, err := p.dec.Token()
@@ -768,7 +788,10 @@ func (p *pptxDec) readCxnSp() (c slideConnector, from, to struct{ spid, idx stri
 					c.Kind = "curved"
 				}
 			case "ln":
-				continue // descender: color y puntas
+				linea.w = coordenada(attrLocal(t, "w"))
+				continue // descender: color, tipo de trazo y puntas
+			case "prstDash":
+				linea.raya = rayaDeDML(attrLocal(t, "val"))
 			case "solidFill", "gradFill", "pattFill":
 				// La tinta del tema es el trazo por defecto del editor (currentColor): no se fija.
 				if hx := p.hexRelleno(p.relleno(t)); hx != "" && hx != p.esquema("tx1") {
@@ -807,6 +830,17 @@ func (p *pptxDec) readCxnSp() (c slideConnector, from, to struct{ spid, idx stri
 // también su id de forma (lo que usan animaciones y conectores). En el patrón, un
 // marcador de posición no cuenta.
 func (p *pptxDec) readSp() (slideBox, string, bool) {
+	opacidad := p.opacidadDeSp()
+	p.opaca, p.cuerpo = opacidad < 1, cuerpoDML{}
+	defer func() { p.opaca = false }()
+	b, id, ok := p.leerSp()
+	if ok && opacidad < 1 {
+		b.Opacity = &opacidad
+	}
+	return b, id, ok
+}
+
+func (p *pptxDec) leerSp() (slideBox, string, bool) {
 	var nv nvProps
 	sp := spPrLeido{prst: "rect"}
 	var boxHTML string
@@ -865,8 +899,17 @@ func (p *pptxDec) pintarSp(nv nvProps, sp spPrLeido, rellenoEstilo, trazoEstilo 
 		stroke = "transparent"
 	}
 	b, id, ok := p.closeSp(nv, sp.pos, sp.prst, p.hexRelleno(relleno), stroke, boxHTML, relleno.nada)
+	b.Link, b.Shadow = nv.enlace, sp.sombra
+	if b.Kind == "text" {
+		p.cuerpo.poner(&b, p.wEMU)
+	} else {
+		b.FlipH, b.FlipV = sp.pos.flipH, sp.pos.flipV
+		if b.Stroke != "" && b.Stroke != "transparent" {
+			b.StrokeWidth, b.Dash = sp.linea.poner(p.wEMU)
+		}
+	}
 	if src := p.dataURLFor(relleno.imagen); ok && src != "" && strings.TrimSpace(stripHTML(boxHTML)) == "" {
-		b = slideBox{X: b.X, Y: b.Y, W: b.W, H: b.H, Kind: "image", Src: src}
+		b = slideBox{X: b.X, Y: b.Y, W: b.W, H: b.H, Kind: "image", Src: src, Link: b.Link, Shadow: b.Shadow, FlipH: b.FlipH, FlipV: b.FlipV}
 	}
 	return b, id, ok
 }
@@ -971,9 +1014,11 @@ func buildShapeBox(pos xfrmPos, txBox bool, prst, fill, stroke, boxHTML string, 
 // readPic lee un <p:pic>: geometría e imagen embebida (a dataURL base64) o, si lleva
 // un vídeo o un audio, la caja de medio con su fichero y su póster.
 func (p *pptxDec) readPic() (slideBox, string, bool) {
-	var pos xfrmPos
+	var sp spPrLeido
 	var embed string
 	var nv nvProps
+	opacidad := 1.0
+	var recorte *slideCrop
 	for {
 		tok, err := p.dec.Token()
 		if err != nil {
@@ -986,17 +1031,30 @@ func (p *pptxDec) readPic() (slideBox, string, bool) {
 				nv = p.readNv("nvPicPr")
 			case "blip":
 				embed = attrLocal(t, "embed")
+				// Descender: su opacidad va dentro.
+			case "alphaModFix":
+				opacidad = acotar(redondeo(milesimas(cmp.Or(attrLocal(t, "amt"), "100000")), 3), 0, 1)
+				_ = p.dec.Skip()
+			case "srcRect":
+				recorte = recorteDeDML(t)
 				_ = p.dec.Skip()
 			case "blipFill":
 				// Descender (contiene <a:blip>); NO saltar el subárbol.
 			case "spPr":
-				pos = p.readSpPr().pos
+				sp = p.readSpPr()
 			default:
 				_ = p.dec.Skip()
 			}
 		case xml.EndElement:
 			if t.Name.Local == "pic" {
-				b, ok := p.picBox(pos, embed, nv)
+				b, ok := p.picBox(sp.pos, embed, nv)
+				b.Link, b.Shadow = nv.enlace, sp.sombra
+				if opacidad < 1 {
+					b.Opacity = &opacidad
+				}
+				if b.Kind == "image" {
+					b.Crop, b.FlipH, b.FlipV = recorte, sp.pos.flipH, sp.pos.flipV
+				}
 				return b, nv.id, ok
 			}
 		}
@@ -1099,6 +1157,7 @@ type nvProps struct {
 	media                 string // video, audio
 	mediaLink, mediaEmbed string
 	tracks                []pptxTrackRef // subtítulos del medio (pptx_subtitulos.go)
+	enlace                string         // la web o el correo que se abre al pulsarla
 }
 
 // readNv lee <p:nvSpPr>/<p:nvPicPr> hasta su cierre.
@@ -1121,17 +1180,21 @@ func (p *pptxDec) readNv(end string) nvProps {
 				}
 			}
 			switch t.Name.Local {
+			case "nvPr", "extLst", "ext":
+				continue // descender
 			case "cNvPr":
 				nv.id, nv.oculta = attrLocal(t, "id"), verdadero(attrLocal(t, "hidden"))
 				nv.descr = cmp.Or(attrLocal(t, "descr"), attrLocal(t, "title"))
+				continue // descender: su enlace
+			case "hlinkClick":
+				// Un salto a otra diapositiva o una acción de PowerPoint no pasan el filtro.
+				nv.enlace = htmltext.EnlaceWeb(p.rels[attrLocal(t, "id")])
 			case "cNvSpPr":
 				nv.txBox = attrLocal(t, "txBox") == "1"
 			case "ph":
 				nv.ph, nv.phType, nv.phIdx = true, attrLocal(t, "type"), attrLocal(t, "idx")
-			case "videoFile":
-				nv.media, nv.mediaLink = "video", attrLocal(t, "link")
-			case "audioFile":
-				nv.media, nv.mediaLink = "audio", attrLocal(t, "link")
+			case "videoFile", "audioFile":
+				nv.media, nv.mediaLink = strings.TrimSuffix(t.Name.Local, "File"), attrLocal(t, "link")
 			case "media":
 				nv.mediaEmbed = attrLocal(t, "embed")
 			case "track":
@@ -1139,8 +1202,6 @@ func (p *pptxDec) readNv(end string) nvProps {
 					lang: attrLocal(t, "lang"), label: attrLocal(t, "label"),
 					def: attrLocal(t, "default") == "1", rid: attrLocal(t, "id"),
 				})
-			case "nvPr", "extLst", "ext":
-				continue // descender
 			}
 			_ = p.dec.Skip()
 		case xml.EndElement:
@@ -1153,7 +1214,10 @@ func (p *pptxDec) readNv(end string) nvProps {
 
 // xfrmPos son las coordenadas EMU de un <a:xfrm> (offset y extensión).
 // rot es el giro en grados (sentido horario), del atributo `rot`.
-type xfrmPos struct{ x, y, cx, cy, rot float64 }
+type xfrmPos struct {
+	x, y, cx, cy, rot float64
+	flipH, flipV      bool
+}
 
 // spPrLeido es lo que cuenta de un <p:spPr>: geometría, forma, relleno y trazo, y si los dice
 // (una forma que no los dice toma los de su estilo).
@@ -1162,6 +1226,8 @@ type spPrLeido struct {
 	prst                     string
 	relleno, trazo           pinturaDML
 	rellenoDicho, trazoDicho bool
+	linea                    lineaDML
+	sombra                   bool
 }
 
 // readSpPr lee <p:spPr>. El relleno de nivel spPr es el de la forma; el de dentro de <a:ln>
@@ -1179,13 +1245,20 @@ func (p *pptxDec) readSpPr() spPrLeido {
 			case t.Name.Local == "xfrm":
 				r.pos = p.readXfrm()
 				r.pos.rot = giroDML(attrLocal(t, "rot"))
+				r.pos.flipH, r.pos.flipV = verdadero(attrLocal(t, "flipH")), verdadero(attrLocal(t, "flipV"))
 			case t.Name.Local == "prstGeom":
 				r.prst = attrLocal(t, "prst")
 				_ = p.dec.Skip()
 			case esRellenoDML(t.Name.Local):
 				r.relleno, r.rellenoDicho = p.relleno(t), true
 			case t.Name.Local == "ln":
-				r.trazo, r.trazoDicho = p.readLn()
+				r.linea.w = coordenada(attrLocal(t, "w"))
+				r.trazo, r.trazoDicho = p.readLn(&r.linea)
+			case t.Name.Local == "effectLst":
+				continue // descender: su sombra
+			case t.Name.Local == "outerShdw":
+				r.sombra = true
+				_ = p.dec.Skip()
 			default:
 				_ = p.dec.Skip()
 			}
@@ -1320,7 +1393,8 @@ func (p *pptxDec) readXfrm() xfrmPos {
 }
 
 // readLn lee un <a:ln> hasta su cierre: su relleno (un <a:noFill> es «sin trazo») y si lo dice.
-func (p *pptxDec) readLn() (pinturaDML, bool) {
+// Deja en `linea` su tipo de trazo.
+func (p *pptxDec) readLn(linea *lineaDML) (pinturaDML, bool) {
 	var r pinturaDML
 	dicho := false
 	for {
@@ -1332,9 +1406,12 @@ func (p *pptxDec) readLn() (pinturaDML, bool) {
 		case xml.StartElement:
 			if esRellenoDML(t.Name.Local) {
 				r, dicho = p.relleno(t), true
-			} else {
-				_ = p.dec.Skip()
+				continue
 			}
+			if t.Name.Local == "prstDash" {
+				linea.raya = rayaDeDML(attrLocal(t, "val"))
+			}
+			_ = p.dec.Skip()
 		case xml.EndElement:
 			if t.Name.Local == "ln" {
 				return r, dicho
@@ -1364,8 +1441,11 @@ func (p *pptxDec) readTxBody() string {
 				}
 			case "bodyPr":
 				var n xnode
-				if p.dec.DecodeElement(&n, &t) == nil && n.kid("normAutofit") != nil {
-					p.escalaFuente = atoiDefault(n.kid("normAutofit").attr("fontScale"), 0)
+				if p.dec.DecodeElement(&n, &t) == nil {
+					p.cuerpo = leerCuerpoDML(&n)
+					if fit := n.kid("normAutofit"); fit != nil {
+						p.escalaFuente = atoiDefault(fit.attr("fontScale"), 0)
+					}
 				}
 			default:
 				_ = p.dec.Skip()
@@ -1566,6 +1646,13 @@ func paraTodaNegrita(para *xpara) bool {
 func (p *pptxDec) readDrawPPr(para *xpara, se xml.StartElement) {
 	para.align = drawAlign(attrLocal(se, "algn"))
 	para.level = atoiDefault(attrLocal(se, "lvl"), 0) // sublistas: a:pPr lvl="N"
+	defer func() {
+		// La sangría de un párrafo sin viñeta. Con la primera línea hacia fuera es la de una viñeta
+		// que hereda, y esa la pone la lista.
+		if m := coordenada(attrLocal(se, "marL")); para.list == "" && m > 0 && coordenada(attrLocal(se, "indent")) >= 0 {
+			para.css = conDeclaracion(para.css, "margin-left", numeroXML(redondeo(m/emuPorPunto*escalaTexto(p.wEMU), 1))+"px")
+		}
+	}()
 	for {
 		tok, err := p.dec.Token()
 		if err != nil {
@@ -1648,6 +1735,12 @@ func (p *pptxDec) readDrawRPr(r *xrun, se xml.StartElement) {
 	if s := attrLocal(se, "strike"); s != "" && s != "noStrike" {
 		r.strike = true
 	}
+	switch b := milesimas(attrLocal(se, "baseline")); {
+	case b > 0:
+		r.vert = "sup"
+	case b < 0:
+		r.vert = "sub"
+	}
 	for {
 		tok, err := p.dec.Token()
 		if err != nil {
@@ -1657,7 +1750,9 @@ func (p *pptxDec) readDrawRPr(r *xrun, se xml.StartElement) {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "solidFill", "gradFill", "pattFill":
-				if c := p.hexRelleno(p.relleno(t)); c != "" {
+				// En una caja con opacidad, la tinta del tema va escrita solo para llevar su
+				// transparencia: no es un color puesto por nadie.
+				if c := p.hexRelleno(p.relleno(t)); c != "" && (!p.opaca || c != p.esquema("tx1")) {
 					r.color = c
 				}
 			case "highlight":

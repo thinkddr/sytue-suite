@@ -148,6 +148,8 @@ type API struct {
 	// pendientes cierra lo que la cola aún no ha entregado antes de congelar el
 	// correo de una cuenta (private_storage.go). Nil: no se cierra nada.
 	pendientes entregasPendientes
+	// retirada dice qué queda de la fuente ya importada (private_storage.go).
+	retirada   vistaDeRetirada
 	cfg        config.Config
 	store      dataStore
 	compliance complianceStore // legal hold + eDiscovery (admin/owner de la org)
@@ -250,6 +252,8 @@ func (a *API) Mount(r chi.Router, verifier *authn.Verifier) {
 
 	// Los dominios de correo de la suite, para Calendar: de servicio a servicio.
 	r.With(httpx.SecretoInterno(a.cfg.HubInternalSecret)).Get(RutaDominios, a.listarDominios)
+	// Si una retención legal de Mail alcanza a alguien, para Drive: de servicio a servicio.
+	r.With(httpx.SoloDesdeDentro(a.cfg.HubInternalSecret)).Post(RutaRetencion, a.retencionDeSujeto)
 
 	apiLimiter := httpx.NewTokenBucket(50, 100)
 

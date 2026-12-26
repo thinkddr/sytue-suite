@@ -111,10 +111,40 @@ type PDFDoc struct {
 	// reparado marca que la tabla de referencias estaba rota y hubo que
 	// reconstruirla barriendo el fichero. Ver pdfrepair.go.
 	reparado bool
+	// barrido marca que el índice ya se rehízo barriendo el fichero entero: no
+	// tiene sentido volver a hacerlo. reparado puede estar sin barrido, cuando
+	// solo se añadió una revisión sin tabla (revisionSinIndice).
+	barrido bool
+	// ramasPerdidas cuenta las ramas del árbol de páginas que no llevan a ningún
+	// diccionario: un /Kids, o el propio /Pages del catálogo. Ver
+	// LeerPDFConClave.
+	ramasPerdidas int
+	// nodosDePaginas cuenta los nodos /Pages abiertos (maxNodosArbol).
+	nodosDePaginas int
+	// delante son los bytes que había antes de «%PDF-» y que no están en buf. Ver
+	// cambiosTras.
+	delante int
+	// colaSinIndice marca que detrás del último startxref hay objetos que no
+	// alcanza ninguna tabla. Ver cargarXref.
+	colaSinIndice bool
+	// mayorFlujoXref es el número de objeto más alto de sus flujos de xref, que la propia
+	// tabla puede no contar. Ver maxObjeto.
+	mayorFlujoXref int
+	// indiceTolerado: algún tráiler no se cerraba o no traía /Size, y se leyó
+	// igual. Ver estructuraSana.
+	indiceTolerado bool
+	// flujosXref son los offsets de las secciones que son flujos de referencias.
+	flujosXref []int
 	// invalidarFirmas autoriza a reescribir aunque haya firmas. Ver pdfanexo.go.
 	invalidarFirmas bool
 	// flujosAbiertos son los últimos ObjStm descomprimidos. Ver flujoDeObjetos.
 	flujosAbiertos []*flujoDeObjetosAbierto
+	// espaciosICC son los /ICCBased ya leídos, por su flujo: el perfil de un
+	// CMYK de imprenta pesa medio mega y se pinta en todas las páginas.
+	espaciosICC map[*pdfStream]*espacioColor
+	// macStyles es lo que dice de su estilo cada TrueType incrustada: para dos bits hay que
+	// descomprimirla entera, y se usa en todas las páginas. Ver estiloDelPrograma.
+	macStyles map[*pdfStream]byte
 	// La vista de un XFA dinámico, con sus páginas maquetadas. Ver Vista.
 	vistaPDF
 }
@@ -133,15 +163,20 @@ type xrefEntrada struct {
 //
 //nolint:revive // Preserve the existing public PDF model used by backend compatibility aliases.
 type PDFPagina struct {
-	// Ancho y Alto en puntos (1/72 de pulgada), ya normalizados desde MediaBox.
+	// Ancho y Alto en puntos (1/72 de pulgada): los de Caja, ya con /Rotate.
 	Ancho, Alto float64
 	// Rotacion en grados (0, 90, 180, 270), tal cual la declara /Rotate.
 	Rotacion int
-	// Caja es el MediaBox ordenado [x0 y0 x1 y1]. El ORIGEN importa: una página
-	// con caja [10 10 622 802] mide lo mismo que una [0 0 612 792] pero su
-	// contenido está desplazado, y sin restar la esquina el render sale corrido.
+	// Caja es lo que se ve de la página, ordenado [x0 y0 x1 y1]: la /CropBox
+	// recortada a la /MediaBox, o la /MediaBox si no hay. El ORIGEN importa:
+	// una página con caja [10 10 622 802] mide lo mismo que una [0 0 612 792]
+	// pero su contenido está desplazado, y sin restar la esquina el render sale
+	// corrido.
 	Caja [4]float64
-	dict pdfDict
+	// media es la /MediaBox ordenada: el papel entero, que es lo que hay que
+	// limpiar al censurar aunque la /CropBox esconda una parte.
+	media [4]float64
+	dict  pdfDict
 	// num es el objeto que ES esta página en el fichero de origen (0 si no se
 	// supo). Lo necesita la actualización incremental para reescribir SOLO ese
 	// objeto —añadirle el widget de la firma— sin tocar el resto del fichero.
@@ -173,9 +208,48 @@ func LeerPDF(datos []byte) (*PDFDoc, error) { return LeerPDFConClave(datos, "") 
 // LeerPDFConClave abre un PDF protegido. Sirve tanto la contraseña de usuario
 // como la de dueño; con esta última no aplican los permisos del documento.
 func LeerPDFConClave(datos []byte, contrasena string) (*PDFDoc, error) {
+	d, err := abrirPDF(datos, contrasena, false)
+	if err != nil {
+		return nil, err
+	}
+	// La tabla se leyó y salen páginas, pero alguna rama del árbol lleva a nada: un
+	// flujo de referencias con /Size de menos o con los datos dañados deja fuera
+	// objetos que siguen en el fichero. PDFium reconstruye y enseña todas; aquí
+	// se reconstruye también y se queda lo que dé más páginas. Un hijo que no
+	// existe en ningún sitio no gana nada, y se queda lo leído por la tabla.
+	if d.ramasPerdidas > 0 && !d.barrido {
+		if r, err := abrirPDF(datos, contrasena, true); err == nil && len(r.paginas) > len(d.paginas) {
+			return r, nil
+		}
+	}
+	return d, nil
+}
+
+// abrirPDF hace LeerPDFConClave una vez: con la tabla del fichero o, con
+// barrer, reconstruida.
+func abrirPDF(datos []byte, contrasena string, barrer bool) (doc *PDFDoc, err error) {
+	// Un PDF mal formado de una forma que el lector no previó es un fichero ilegible,
+	// no un pánico que tumbe la app que lo abre.
+	defer func() {
+		if e := recover(); e != nil {
+			doc, err = nil, fmt.Errorf("%w: %v", ErrPDFCorrupto, e)
+		}
+	}()
 	d, sinCabecera, err := leerEstructura(datos)
 	if err != nil {
 		return nil, err
+	}
+	if barrer && !d.barrido && !d.reconstruirXref() {
+		return nil, fmt.Errorf("%w: no hay objetos que reconstruir", ErrPDFCorrupto)
+	}
+	// Un /Encrypt que no se lee es un índice que miente, no un cifrado que no se
+	// sabe abrir: con la tabla a ceros o corrida unos bytes, la referencia no
+	// llega a su objeto. Se reconstruye antes de pedir la contraseña, como hace
+	// PDFium, que sí abre esos ficheros.
+	if ref, ok := d.trailer["Encrypt"].(pdfRef); ok && !d.barrido {
+		if _, ok := d.resolver(ref).(pdfDict); !ok {
+			d.reconstruirXref()
+		}
 	}
 	if err := d.prepararCripto(contrasena); err != nil {
 		return nil, err
@@ -185,13 +259,17 @@ func LeerPDFConClave(datos []byte, contrasena string) (*PDFDoc, error) {
 	// el catálogo ilegible y el documento «no tiene páginas».
 	if d.cripto != nil {
 		d.objs, d.flujosAbiertos = map[int]pdfObj{}, nil
+		// Los /ObjStm de un fichero reconstruido no se pudieron abrir sin la clave.
+		if d.reparado {
+			d.indexarFlujosDeObjetos(0)
+		}
 	}
 	if err := d.cargarPaginas(); err != nil {
 		// El índice se leyó, pero el árbol de páginas no sale. Pasa cuando los
 		// desplazamientos apuntan a sitios plausibles pero equivocados —una
 		// descarga cortada y recompuesta—, y ahí el barrido sí acierta porque no
 		// se fía de ningún número del fichero.
-		if d.reparado || !d.reconstruirXref() {
+		if d.barrido || !d.reconstruirXref() {
 			return nil, err
 		}
 		if err := d.cargarPaginas(); err != nil {
@@ -204,17 +282,28 @@ func LeerPDFConClave(datos []byte, contrasena string) (*PDFDoc, error) {
 	return d, nil
 }
 
+// maxBytesPDF es lo más que puede medir un PDF: la tabla de referencias escribe cada
+// posición con diez cifras (ISO 32000-2, §7.5.4). Donde un entero no llega, lo que quepa.
+const maxBytesPDF = min(9_999_999_999, math.MaxInt)
+
 // leerEstructura localiza el índice del fichero (o lo reconstruye) sin descifrar
 // nada todavía: lo justo para leer el /Encrypt y saber cómo se abre.
 func leerEstructura(datos []byte) (*PDFDoc, bool, error) {
-	sinCabecera := false
+	if len(datos) > maxBytesPDF {
+		return nil, false, fmt.Errorf("%w: pasa de los 10 GB del formato", ErrPDFCorrupto)
+	}
+	return leerEstructuraAcotada(datos)
+}
+
+func leerEstructuraAcotada(datos []byte) (*PDFDoc, bool, error) {
+	sinCabecera, delante := false, 0
 	if len(datos) < 8 || !bytes.HasPrefix(datos, []byte("%PDF-")) {
 		// Algunos ficheros traen basura delante de la cabecera; la especificación
 		// pide que el lector la tolere si aparece dentro del primer kilobyte.
 		i := bytes.Index(datos, []byte("%PDF-"))
 		switch {
 		case i >= 0 && i <= 1024:
-			datos = datos[i:]
+			datos, delante = datos[i:], i
 		case len(datos) >= 8 && bytes.Contains(datos, []byte(" obj")) && bytes.Contains(datos, []byte("startxref")):
 			// Y otros no la traen: el resto está y se lee, pero si no sale un
 			// documento, lo que se dice es que no es un PDF.
@@ -223,7 +312,7 @@ func leerEstructura(datos []byte) (*PDFDoc, bool, error) {
 			return nil, false, ErrPDFNoEsPDF
 		}
 	}
-	d := &PDFDoc{buf: datos, objs: map[int]pdfObj{}, xref: map[int]xrefEntrada{}}
+	d := &PDFDoc{buf: datos, objs: map[int]pdfObj{}, xref: map[int]xrefEntrada{}, delante: delante}
 	if err := d.cargarXref(); err != nil {
 		// El índice está roto. Los objetos siguen en el fichero con su cabecera
 		// delante, así que se barre y se reconstruye en vez de rendirse: es la
@@ -241,13 +330,32 @@ func leerEstructura(datos []byte) (*PDFDoc, bool, error) {
 // cargarXref localiza `startxref` al final del fichero y sigue la cadena de
 // tablas (/Prev) hasta agotarla. La PRIMERA definición de cada objeto gana: se
 // recorre de la más reciente a la más antigua, que es como se resuelven las
-// actualizaciones incrementales.
+// actualizaciones incrementales. Y gana también si es una entrada libre: una
+// revisión que marca libre un objeto lo borra (ISO 32000-1, §7.5.4), como lo leen
+// Acrobat, PDFium y pdf.js. Si no, se pintaría lo que los demás ya no pintan, y
+// la verificación no vería ese borrado como un cambio.
 func (d *PDFDoc) cargarXref() error {
+	// La ventana es la de PDFium, medida añadiendo espacios detrás del %%EOF:
+	// encuentra la palabra mientras empiece en los últimos 4104 bytes, y con
+	// uno más reconstruye. Dentro de ella, lo que haya después del startxref no
+	// cuenta: una revisión con tabla pero sin startxref (noStartxref.pdf de
+	// iText) se ignora, y PDFium pinta la anterior.
 	cola := d.buf
-	if len(cola) > 2048 {
-		cola = cola[len(cola)-2048:]
+	if len(cola) > ventanaStartxref {
+		cola = cola[len(cola)-ventanaStartxref:]
 	}
 	i := bytes.LastIndex(cola, []byte("startxref"))
+	lejos := false
+	if i < 0 {
+		// Lo normal es que esté al final, pero hay ficheros con basura detrás del
+		// %%EOF: el relleno de una descarga, un adjunto de correo mal cortado.
+		// PDFium reconstruye; aquí se sigue la tabla, porque una reconstrucción
+		// no sabe qué revisión borró qué, y lo que venga después se superpone
+		// (revisionSinIndice), que es lo que PDFium acaba pintando.
+		cola = d.buf
+		i = bytes.LastIndex(cola, []byte("startxref"))
+		lejos = true
+	}
 	if i < 0 {
 		return fmt.Errorf("%w: falta startxref", ErrPDFCorrupto)
 	}
@@ -258,12 +366,13 @@ func (d *PDFDoc) cargarXref() error {
 	}
 
 	vistos := map[int64]bool{}
+	libres := map[int]bool{}
 	for off > 0 && off < int64(len(d.buf)) {
 		if vistos[off] {
 			break // /Prev circular: un PDF malformado no debe colgar el proceso
 		}
 		vistos[off] = true
-		siguiente, err := d.cargarSeccionXref(off)
+		siguiente, err := d.cargarSeccionXref(off, libres)
 		if err != nil {
 			return err
 		}
@@ -272,13 +381,29 @@ func (d *PDFDoc) cargarXref() error {
 	if len(d.xref) == 0 {
 		return fmt.Errorf("%w: tabla de referencias vacía", ErrPDFCorrupto)
 	}
+	pos := len(d.buf) - len(cola) + i + len("startxref")
+	if lejos {
+		d.revisionSinIndice(pos)
+		return nil
+	}
+	// Dentro de la ventana, los objetos que vengan detrás no se pintan, como en
+	// PDFium; pero un lector que repare el fichero sí los vería, y la
+	// verificación los cuenta como cambio (cambiosTras).
+	ocultos := map[int]xrefEntrada{}
+	d.barrerCabeceras(pos, ocultos)
+	d.colaSinIndice = len(ocultos) > 0
 	return nil
 }
 
+// ventanaStartxref son los bytes del final en los que se busca `startxref`. Ver
+// cargarXref.
+const ventanaStartxref = 4104
+
 // cargarSeccionXref lee una sección en `off`, sea tabla clásica («xref») o flujo
 // de referencias («/Type /XRef», PDF 1.5+). Devuelve el offset de la anterior
-// (/Prev) o 0 si es la última.
-func (d *PDFDoc) cargarSeccionXref(off int64) (int64, error) {
+// (/Prev) o 0 si es la última. `libres` son los objetos que una sección más
+// reciente marcó libres: los que ya no se definen.
+func (d *PDFDoc) cargarSeccionXref(off int64, libres map[int]bool) (int64, error) {
 	pos, ok := intDesdeInt64(off)
 	if !ok || pos < 0 || pos >= len(d.buf) {
 		return 0, fmt.Errorf("%w: offset xref fuera del fichero", ErrPDFCorrupto)
@@ -287,10 +412,11 @@ func (d *PDFDoc) cargarSeccionXref(off int64) (int64, error) {
 	lx.saltarEspacios()
 
 	if lx.aceptaPalabra("xref") {
-		return d.cargarTablaClasica(lx)
+		return d.cargarTablaClasica(lx, libres)
 	}
 	// Flujo de referencias: «n g obj << ... >> stream».
-	obj, err := d.parsearObjetoIndirectoEn(pos)
+	d.flujosXref = append(d.flujosXref, pos)
+	obj, err := d.parsearObjetoIndirectoEn(pos, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -298,12 +424,13 @@ func (d *PDFDoc) cargarSeccionXref(off int64) (int64, error) {
 	if !ok {
 		return 0, fmt.Errorf("%w: en %d no hay ni tabla xref ni flujo xref", ErrPDFCorrupto, off)
 	}
-	return d.cargarFlujoXref(st)
+	return d.cargarFlujoXref(st, libres)
 }
 
 // cargarTablaClasica lee las subsecciones «inicio cantidad» seguidas de entradas
 // de 20 bytes, y después el trailer.
-func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer) (int64, error) {
+func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer, libres map[int]bool) (int64, error) {
+	var pendientes []int
 	for {
 		lx.saltarEspacios()
 		if lx.aceptaPalabra("trailer") {
@@ -317,25 +444,12 @@ func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer) (int64, error) {
 		if !ok {
 			return 0, fmt.Errorf("%w: subsección xref sin cantidad", ErrPDFCorrupto)
 		}
-		for k := range cantidad {
-			lx.saltarEspacios()
-			offset, ok1 := lx.entero()
-			_, ok2 := lx.entero() // generación: no se usa, solo la más reciente
-			lx.saltarEspacios()
-			tipo := lx.byteActual()
-			lx.pos++
-			if !ok1 || !ok2 {
-				return 0, fmt.Errorf("%w: entrada xref ilegible", ErrPDFCorrupto)
-			}
-			num := int(inicio + k)
-			// 'n' = en uso, 'f' = libre. La primera definición gana (la más reciente).
-			if tipo == 'n' {
-				if _, ya := d.xref[num]; !ya {
-					d.xref[num] = xrefEntrada{offset: offset}
-				}
-			}
+		var err error
+		if pendientes, err = d.leerSubseccionXref(lx, inicio, cantidad, libres, pendientes); err != nil {
+			return 0, err
 		}
 	}
+	antes := lx.anomalias
 	tr, err := d.parsearObjeto(lx)
 	if err != nil {
 		return 0, err
@@ -344,6 +458,9 @@ func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer) (int64, error) {
 	if !ok {
 		return 0, fmt.Errorf("%w: trailer no es un diccionario", ErrPDFCorrupto)
 	}
+	if _, conSize := comoEntero(dict["Size"]); lx.anomalias > antes || !conSize {
+		d.indiceTolerado = true
+	}
 	d.fusionarTrailer(dict)
 
 	// Un fichero híbrido apunta con /XRefStm a un flujo con los objetos que la
@@ -351,8 +468,14 @@ func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer) (int64, error) {
 	// para ser compatibles con lectores viejos.
 	if x, ok := dict["XRefStm"]; ok {
 		if pos, ok := comoEntero(x); ok {
-			_, _ = d.cargarSeccionXref(pos)
+			_, _ = d.cargarSeccionXref(pos, libres)
 		}
+	}
+	// Las libres de esta tabla borran lo de las secciones anteriores, pero no lo
+	// que define su /XRefStm: un fichero híbrido marca libres en la tabla justo
+	// los objetos que van en el flujo, para que un lector viejo no los busque.
+	for _, num := range pendientes {
+		libres[num] = true
 	}
 	if p, ok := dict["Prev"]; ok {
 		if prev, ok := comoEntero(p); ok {
@@ -362,9 +485,50 @@ func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer) (int64, error) {
 	return 0, nil
 }
 
+// leerSubseccionXref lee las `cantidad` entradas de una subsección que empieza
+// en el objeto `inicio`, y devuelve `pendientes` con las libres añadidas.
+func (d *PDFDoc) leerSubseccionXref(lx *pdfLexer, inicio, cantidad int64, libres map[int]bool, pendientes []int) ([]int, error) {
+	for k := int64(0); k < cantidad; k++ {
+		lx.saltarEspacios()
+		offset, ok1 := lx.entero()
+		gen, ok2 := lx.entero() // la generación solo sirve para lo de abajo: vale la más reciente
+		lx.saltarEspacios()
+		tipo := lx.byteActual()
+		if lx.pos < len(lx.buf) { // en una tabla cortada no hay tipo que saltar
+			lx.pos++
+		}
+		if !ok1 || !ok2 {
+			return nil, fmt.Errorf("%w: entrada xref ilegible", ErrPDFCorrupto)
+		}
+		// «1 7» seguido de la entrada del objeto 0 («0000000000 65535 f»): el
+		// escritor contó desde 1 lo que empieza en 0, y cada objeto apuntaría al
+		// anterior. Es lo que corrigen pdf.js y Poppler; sin corregirlo,
+		// issue7229.pdf perdía su primera página y en la otra pintaba la foto
+		// equivocada.
+		if k == 0 && inicio == 1 && offset == 0 && gen == 65535 && tipo == 'f' {
+			inicio = 0
+		}
+		num := int(inicio + k)
+		// 'n' = en uso, 'f' = libre. La primera definición gana (la más reciente).
+		if _, ya := d.xref[num]; ya || libres[num] {
+			continue
+		}
+		switch tipo {
+		case 'n':
+			d.xref[num] = xrefEntrada{offset: offset}
+		case 'f':
+			pendientes = append(pendientes, num)
+		}
+	}
+	return pendientes, nil
+}
+
 // cargarFlujoXref decodifica un /Type /XRef: una matriz binaria de campos cuyos
 // anchos declara /W, opcionalmente troceada por /Index.
-func (d *PDFDoc) cargarFlujoXref(st *pdfStream) (int64, error) {
+func (d *PDFDoc) cargarFlujoXref(st *pdfStream, libres map[int]bool) (int64, error) {
+	if st.Num < maxObjetosAnexo {
+		d.mayorFlujoXref = max(d.mayorFlujoXref, st.Num)
+	}
 	datos, err := d.datosDeFlujo(st)
 	if err != nil {
 		return 0, err
@@ -389,16 +553,17 @@ func (d *PDFDoc) cargarFlujoXref(st *pdfStream) (int64, error) {
 			pos += ancho
 
 			num := int(inicio + k)
-			if _, ya := d.xref[num]; ya {
-				continue // la definición más reciente ya ganó
+			if _, ya := d.xref[num]; ya || libres[num] {
+				continue // la definición más reciente ya ganó, en uso o libre
 			}
 			switch tipo {
+			case 0: // libre
+				libres[num] = true
 			case 1: // suelto en el fichero
 				d.xref[num] = xrefEntrada{offset: f2}
 			case 2: // dentro de un object stream
 				d.xref[num] = xrefEntrada{enFlujo: true, flujoNum: int(f2), flujoIdx: int(f3)}
 			}
-			// tipo 0 = libre: se ignora.
 		}
 	}
 	d.fusionarTrailer(st.Dict)
@@ -515,7 +680,7 @@ func (d *PDFDoc) objeto(num int) (pdfObj, error) {
 		// número de objeto, no por índice. Ver objetoDeFlujo.
 		o, err = d.objetoDeFlujo(e.flujoNum, num)
 	} else {
-		o, err = d.parsearObjetoIndirectoEn(int(e.offset))
+		o, err = d.parsearObjetoIndirectoEn(int(e.offset), num)
 	}
 	if err != nil {
 		return pdfNull{}, err
@@ -609,7 +774,14 @@ func (d *PDFDoc) flujoDeObjetos(flujoNum int) (*flujoDeObjetosAbierto, error) {
 }
 
 // parsearObjetoIndirectoEn lee «n g obj … endobj» en un offset del fichero.
-func (d *PDFDoc) parsearObjetoIndirectoEn(off int) (pdfObj, error) {
+//
+// Con esperado > 0, el objeto que haya ahí tiene que ser ese. Una tabla con los
+// desplazamientos mal apunta a OTRO objeto, que se leía sin error: con la tabla a
+// ceros, todos eran el primero del fichero, y el /Encrypt de un documento cifrado
+// salía «contraseña incorrecta». Ahora no resuelve: si eso deja sin /Encrypt o
+// sin árbol de páginas, se reconstruye (abrirPDF, LeerPDFConClave); si solo
+// falta un contenido, la hoja sale en blanco, como en PDFium.
+func (d *PDFDoc) parsearObjetoIndirectoEn(off, esperado int) (pdfObj, error) {
 	if off < 0 || off >= len(d.buf) {
 		return nil, fmt.Errorf("%w: offset %d fuera del fichero", ErrPDFCorrupto, off)
 	}
@@ -617,6 +789,9 @@ func (d *PDFDoc) parsearObjetoIndirectoEn(off int) (pdfObj, error) {
 	num, ok := lx.entero() // número de objeto
 	if !ok {
 		return nil, fmt.Errorf("%w: se esperaba un número de objeto en %d", ErrPDFCorrupto, off)
+	}
+	if esperado > 0 && num != int64(esperado) {
+		return nil, fmt.Errorf("%w: en %d está el objeto %d y no el %d", ErrPDFCorrupto, off, num, esperado)
 	}
 	gen, ok := lx.entero() // generación
 	if !ok {
@@ -637,7 +812,18 @@ func (d *PDFDoc) parsearObjetoIndirectoEn(off int) (pdfObj, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: 'stream' sin diccionario delante", ErrPDFCorrupto)
 		}
-		// Tras «stream» va CRLF o LF, nunca CR solo (§7.3.8.1).
+		// Tras «stream» va CRLF o LF, nunca CR solo (§7.3.8.1). Hay generadores
+		// que dejan espacios antes del salto («stream \r\n», with_invalid_stream_EOL
+		// de pdf-lib): se saltan si detrás viene el salto, y si no, ya son datos.
+		// Sin saltarlos iban al principio del flujo, Flate no lo abría y PDFium
+		// pinta la página.
+		blancos := lx.pos
+		for blancos < len(lx.buf) && (lx.buf[blancos] == ' ' || lx.buf[blancos] == '\t') {
+			blancos++
+		}
+		if blancos < len(lx.buf) && (lx.buf[blancos] == '\r' || lx.buf[blancos] == '\n') {
+			lx.pos = blancos
+		}
 		if lx.byteActual() == '\r' {
 			lx.pos++
 		}
@@ -645,20 +831,9 @@ func (d *PDFDoc) parsearObjetoIndirectoEn(off int) (pdfObj, error) {
 			lx.pos++
 		}
 		inicio := lx.pos
-		long, tieneLong := comoEntero(d.resolver(dict["Length"]))
-		fin := inicio + int(long)
-		// /Length puede mentir o ser una referencia rota; en ese caso se busca
-		// «endstream», que es lo que hacen los lectores reales.
-		if !tieneLong || fin > len(d.buf) || fin < inicio || !d.pareceEndstream(fin) {
-			rel := bytes.Index(d.buf[inicio:], []byte("endstream"))
-			if rel < 0 {
-				return nil, fmt.Errorf("%w: stream sin endstream", ErrPDFCorrupto)
-			}
-			fin = inicio + rel
-			// Quitar el salto de línea que precede a «endstream».
-			for fin > inicio && (d.buf[fin-1] == '\n' || d.buf[fin-1] == '\r') {
-				fin--
-			}
+		fin, err := d.finDeFlujo(dict, inicio)
+		if err != nil {
+			return nil, err
 		}
 		tipo, _ := d.resolver(dict["Type"]).(pdfName)
 		st := &pdfStream{
@@ -670,6 +845,71 @@ func (d *PDFDoc) parsearObjetoIndirectoEn(off int) (pdfObj, error) {
 		return d.descifrarObjeto(st, int(num), int(gen), 0), nil
 	}
 	return d.descifrarObjeto(o, int(num), int(gen), 0), nil
+}
+
+// finDeFlujo devuelve dónde acaban los datos de un flujo que empiezan en
+// inicio. /Length puede mentir o ser una referencia rota; en ese caso se busca
+// «endstream», que es lo que hacen los lectores reales.
+//
+// Pero solo dentro de su objeto: si antes del primer «endstream» viene un
+// «endobj», ese «endstream» es del objeto siguiente y el flujo acaba en el
+// «endobj». Es lo que hace PDFium, medido con un /Length exacto, corto, largo y
+// a cero, y con la palabra mal escrita («endstre\xa7m», xref-compressed-in-
+// compressed de qpdf): la página tenía su texto y el de la siguiente.
+//
+// Si lo único que hay entre el /Length y ese «endobj» es una palabra —la de
+// cierre mal escrita, como en bad24 de qpdf («enxstream»)—, vale el /Length, que
+// es exacto; sin él la página salía en blanco y PDFium la pinta.
+func (d *PDFDoc) finDeFlujo(dict pdfDict, inicio int) (int, error) {
+	long, tieneLong := comoEntero(d.resolver(dict["Length"]))
+	fin := inicio + int(long)
+	longValida := tieneLong && fin <= len(d.buf) && fin >= inicio
+	if longValida && d.pareceEndstream(fin) {
+		return fin, nil
+	}
+	resto := d.buf[inicio:]
+	rel := bytes.Index(resto, []byte("endstream"))
+	obj := bytes.Index(resto, []byte("endobj"))
+	if obj >= 0 && (rel < 0 || obj < rel) {
+		corte := inicio + obj
+		if longValida && fin <= corte && esUnaPalabra(d.buf[fin:corte]) {
+			return fin, nil
+		}
+		rel = obj
+	}
+	if rel < 0 {
+		if !longValida {
+			return 0, fmt.Errorf("%w: stream sin endstream", ErrPDFCorrupto)
+		}
+		return fin, nil
+	}
+	fin = inicio + rel
+	// Quitar el salto de línea que precede a «endstream» o «endobj».
+	for fin > inicio && (d.buf[fin-1] == '\n' || d.buf[fin-1] == '\r') {
+		fin--
+	}
+	return fin, nil
+}
+
+// esUnaPalabra dice si b, sin los espacios de los extremos, es una sola palabra
+// corta: lo que deja un «endstream» mal escrito.
+func esUnaPalabra(b []byte) bool {
+	ini, fin := 0, len(b)
+	for ini < fin && esEspacioPDF(b[ini]) {
+		ini++
+	}
+	for fin > ini && esEspacioPDF(b[fin-1]) {
+		fin--
+	}
+	if fin-ini > len("endstream")+4 {
+		return false
+	}
+	for _, c := range b[ini:fin] {
+		if esEspacioPDF(c) {
+			return false
+		}
+	}
+	return true
 }
 
 // pareceEndstream comprueba que en `pos` (saltando espacios) viene «endstream»,
@@ -724,7 +964,11 @@ func (d *PDFDoc) datosDeFlujoHasta(st *pdfStream) (datos []byte, terminal pdfNam
 		}
 		switch f {
 		case "FlateDecode", "Fl":
-			datos, err = inflar(datos)
+			previsto := 0
+			if i == len(filtros)-1 {
+				previsto = d.bytesDeMuestras(st, i)
+			}
+			datos, err = inflarPrevisto(datos, previsto)
 			if err != nil {
 				return nil, "", err
 			}
@@ -826,6 +1070,76 @@ func (d *PDFDoc) parmsDeFiltro(st *pdfStream, i int) pdfDict {
 	return nil
 }
 
+// bytesDeMuestras es lo que ocupan sin comprimir las muestras de una imagen,
+// con el byte de cada fila si el filtro número `filtro` lleva un predictor PNG,
+// o 0 si no es una imagen o no se sabe cuántos componentes tiene. Solo sirve de
+// previsión: lo que salga del flujo no depende de ella.
+func (d *PDFDoc) bytesDeMuestras(st *pdfStream, filtro int) int {
+	ancho, okA := comoInt(d.resolver(primeroDe(st.Dict, "Width", "W")))
+	alto, okH := comoInt(d.resolver(primeroDe(st.Dict, "Height", "H")))
+	if !okA || !okH || !imagenDentroDelLimite(ancho, alto) {
+		return 0
+	}
+	bpc := 8
+	if v, ok := comoInt(d.resolver(primeroDe(st.Dict, "BitsPerComponent", "BPC"))); ok && v > 0 && v <= 16 {
+		bpc = v
+	}
+	nc := 1
+	if m, _ := d.resolver(primeroDe(st.Dict, "ImageMask", "IM")).(bool); m {
+		bpc = 1
+	} else {
+		nc = d.componentesDeEspacio(primeroDe(st.Dict, "ColorSpace", "CS"))
+	}
+	if nc == 0 {
+		return 0
+	}
+	fila := (ancho*nc*bpc + 7) / 8
+	if predictor, _, _, _ := d.parametrosPredictor(st, filtro); predictor >= 10 {
+		fila++
+	}
+	return fila * alto
+}
+
+// componentesDeEspacio cuenta los componentes de un espacio de color sin
+// recursos a mano: 0 si es un nombre de recurso o no se sabe.
+func (d *PDFDoc) componentesDeEspacio(o pdfObj) int {
+	o = d.resolver(o)
+	if a, ok := o.(pdfArray); ok && len(a) > 0 {
+		switch nombre, _ := d.resolver(a[0]).(pdfName); nombre {
+		case "ICCBased":
+			if len(a) > 1 {
+				if st, ok := d.resolver(a[1]).(*pdfStream); ok {
+					if n, ok := comoInt(d.resolver(st.Dict["N"])); ok && n > 0 && n <= 4 {
+						return n
+					}
+				}
+			}
+			return 0
+		case "Indexed", "I", "Separation", "CalGray":
+			return 1
+		case "CalRGB", "Lab":
+			return 3
+		case "DeviceN":
+			if len(a) > 1 {
+				if tintas, ok := d.resolver(a[1]).(pdfArray); ok {
+					return len(tintas)
+				}
+			}
+			return 0
+		}
+		o = d.resolver(a[0])
+	}
+	switch o {
+	case pdfName("DeviceGray"), pdfName("G"):
+		return 1
+	case pdfName("DeviceRGB"), pdfName("RGB"):
+		return 3
+	case pdfName("DeviceCMYK"), pdfName("CMYK"):
+		return 4
+	}
+	return 0
+}
+
 // parametrosPredictor extrae /DecodeParms para el predictor PNG, que usan casi
 // todos los flujos xref comprimidos.
 func (d *PDFDoc) parametrosPredictor(st *pdfStream, i int) (predictor, columnas, colores, bpc int) {
@@ -874,29 +1188,47 @@ var errFlujoDemasiadoGrande = fmt.Errorf("%w: un flujo se descomprime a más de 
 
 // leerAcotado lee todo, pero no más de maxFlujoInflado.
 func leerAcotado(r io.Reader) ([]byte, error) {
+	return leerAcotadoPrevisto(r, 0)
+}
+
+// leerAcotadoPrevisto es leerAcotado empezando con sitio para `previsto` bytes:
+// las muestras de una foto de 12 Mpx son 36 MiB, y llegar a ellas duplicando
+// desde 32 KiB copiaba otro tanto y reservaba 64.
+func leerAcotadoPrevisto(r io.Reader, previsto int) ([]byte, error) {
 	// ReadAll crece geométricamente sin acotar la capacidad: para rechazar 128 MiB
 	// llegó a asignar 537 MiB. Duplicar hasta el tope consume menos del doble del
-	// límite en asignaciones; el byte de exceso se comprueba sin crecer otra vez.
-	out := make([]byte, 0, 32<<10)
+	// límite en asignaciones.
+	//
+	// Sabiendo lo que sale, se empieza por ahí y no por 32 KiB: el glifo de una
+	// fuente Type 3 de mapa de bits son unas decenas de bytes, y hay miles.
+	inicial := 32 << 10
+	if previsto > 0 {
+		inicial = previsto
+	}
+	out := make([]byte, 0, min(inicial, maxFlujoInflado))
 	for {
 		if len(out) == cap(out) {
-			if len(out) == maxFlujoInflado {
-				var extra [1]byte
-				n, err := r.Read(extra[:])
-				if n > 0 {
+			// Lleno: antes de crecer se mira si queda algo. Leído justo lo
+			// previsto, el final llega aquí sin reservar el doble para verlo; y en
+			// el tope, un byte más es un flujo demasiado grande.
+			var extra [1]byte
+			n, err := r.Read(extra[:])
+			if n > 0 {
+				if len(out) == maxFlujoInflado {
 					return nil, errFlujoDemasiadoGrande
 				}
-				if errors.Is(err, io.EOF) {
-					return out, nil
-				}
-				if err != nil {
-					return out, err
-				}
-				continue
+				nuevo := make([]byte, len(out), min(2*cap(out), maxFlujoInflado))
+				copy(nuevo, out)
+				nuevo = append(nuevo, extra[0])
+				out = nuevo
 			}
-			nuevo := make([]byte, len(out), min(2*cap(out), maxFlujoInflado))
-			copy(nuevo, out)
-			out = nuevo
+			if errors.Is(err, io.EOF) {
+				return out, nil
+			}
+			if err != nil {
+				return out, err
+			}
+			continue
 		}
 		n, err := r.Read(out[len(out):cap(out)])
 		out = out[:len(out)+n]
@@ -913,12 +1245,23 @@ func leerAcotado(r io.Reader) ([]byte, error) {
 // normal, y si no cuadra como deflate crudo: hay generadores que omiten la
 // cabecera y un lector estricto los rechazaría sin motivo.
 func inflar(datos []byte) ([]byte, error) {
+	return inflarPrevisto(datos, 0)
+}
+
+// inflarPrevisto es inflar sabiendo cuánto suele salir (bytesDeMuestras). Lo
+// previsto se acota a lo más que puede dar deflate, 1032 veces lo comprimido:
+// una imagen que se declara enorme con cuatro bytes no reserva nada por ello.
+func inflarPrevisto(datos []byte, previsto int) ([]byte, error) {
 	if len(datos) == 0 {
 		return nil, nil
 	}
-	if r, err := zlib.NewReader(bytes.NewReader(datos)); err == nil {
-		out, err := leerAcotado(r)
-		_ = r.Close()
+	if len(datos) < maxFlujoInflado/1032 {
+		previsto = min(previsto, 1032*len(datos))
+	}
+	var parcial []byte
+	if l, err := abrirZlib(datos); err == nil {
+		out, err := leerAcotadoPrevisto(l.z, previsto)
+		l.cerrar()
 		if errors.Is(err, errFlujoDemasiadoGrande) {
 			return nil, err // no se reintenta: sería gastar lo mismo otra vez
 		}
@@ -929,9 +1272,17 @@ func inflar(datos []byte) ([]byte, error) {
 		if err == nil || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, zlib.ErrChecksum) {
 			return out, nil
 		}
+		parcial = out
 	}
 	out, err := inflarCrudo(datos)
 	if err != nil {
+		// Dañado a mitad (una distancia que apunta antes del principio): vale lo
+		// que salió antes del daño, como en PDFium, que pinta esas filas de la
+		// imagen y deja el resto en negro. Sin esto la imagen entera se perdía
+		// (damaged-inline-image.pdf de qpdf, tres filas y media de cincuenta y seis).
+		if len(parcial) > 0 {
+			return parcial, nil
+		}
 		return nil, fmt.Errorf("pdf: FlateDecode: %w", err)
 	}
 	return out, nil
@@ -960,6 +1311,46 @@ func descomprimirBrotli(datos []byte) ([]byte, error) {
 	return nil, fmt.Errorf("pdf: BrotliDecode: %w", err)
 }
 
+// lectorZlib es un lector de zlib con el bytes.Reader que lee. Se guardan para
+// volver a usarlos (lectoresZlib): cada uno lleva una ventana de 32 KiB y sus
+// tablas, y una página con miles de imágenes en línea pequeñas —los glifos de
+// una fuente Type 3 de mapa de bits— reservaba uno por imagen.
+type lectorZlib struct {
+	datos *bytes.Reader
+	z     io.ReadCloser
+}
+
+var lectoresZlib sync.Pool
+
+// abrirZlib es zlib.NewReader sobre datos, con un lector ya usado si lo hay.
+// Hay que devolverlo con cerrar.
+func abrirZlib(datos []byte) (*lectorZlib, error) {
+	if l, _ := lectoresZlib.Get().(*lectorZlib); l != nil {
+		if r, ok := l.z.(zlib.Resetter); ok {
+			l.datos.Reset(datos)
+			if err := r.Reset(l.datos, nil); err != nil {
+				l.cerrar()
+				return nil, err
+			}
+			return l, nil
+		}
+	}
+	br := bytes.NewReader(datos)
+	z, err := zlib.NewReader(br)
+	if err != nil {
+		return nil, err
+	}
+	return &lectorZlib{datos: br, z: z}, nil
+}
+
+// cerrar devuelve el lector para el siguiente, sin los datos: guardado no los
+// retiene.
+func (l *lectorZlib) cerrar() {
+	_ = l.z.Close()
+	l.datos.Reset(nil)
+	lectoresZlib.Put(l)
+}
+
 // inflarCrudo descomprime deflate SIN cabecera zlib. Es el plan B de `inflar`.
 func inflarCrudo(datos []byte) ([]byte, error) {
 	r := flate.NewReader(bytes.NewReader(datos))
@@ -984,7 +1375,7 @@ func aplicarPredictor(datos []byte, predictor, columnas, colores, bpc int) []byt
 	muestra := max(
 		// bytes por píxel, mínimo 1
 		(colores*bpc+7)/8, 1)
-	fila := columnas * colores * bpc / 8
+	fila := (columnas*colores*bpc + 7) / 8 // una fila acaba en un byte entero
 	if fila < 1 {
 		return datos
 	}
@@ -1299,6 +1690,7 @@ func (d *PDFDoc) cargarPaginas() error {
 	if !ok {
 		return fmt.Errorf("%w: el trailer no tiene /Root", ErrPDFCorrupto)
 	}
+	d.ramasPerdidas, d.nodosDePaginas = 0, 0
 	nodo, ok := d.resolver(raiz["Pages"]).(pdfDict)
 	if ok {
 		numRaiz := 0
@@ -1306,6 +1698,13 @@ func (d *PDFDoc) cargarPaginas() error {
 			numRaiz = r.Num
 		}
 		d.recorrerPaginas(nodo, pdfDict{}, 0, numRaiz, map[int]bool{})
+	} else {
+		d.ramasPerdidas++
+	}
+	if len(d.paginas) == 0 && !d.barrido && d.reconstruirXref() {
+		// Un árbol que no lleva a ninguna página es un índice que miente: se rehace,
+		// como PDFium. Buscar las páginas con él encontraba la hoja y no su contenido.
+		return d.cargarPaginas()
 	}
 	if len(d.paginas) == 0 {
 		// El árbol falta o no lleva a ninguna página, pero las páginas pueden
@@ -1363,14 +1762,17 @@ func (d *PDFDoc) paginasPorBarrido() {
 const (
 	maxPaginasArbol     = 20000
 	maxProfArbolPaginas = 1024
+	// maxNodosArbol acota los nodos /Pages que se abren: uno repetido vale por dos, y veinte
+	// niveles de nodos con el mismo hijo dos veces son un millón.
+	maxNodosArbol = 100000
 )
 
 // atributosHeredables son los que un nodo /Pages pasa a sus hijos (§7.7.3.4). Un
 // PDF real declara el MediaBox una vez en la raíz y las páginas no lo repiten.
 var atributosHeredables = []pdfName{"MediaBox", "CropBox", "Resources", "Rotate"}
 
-func (d *PDFDoc) recorrerPaginas(nodo, heredado pdfDict, prof, num int, vistos map[int]bool) {
-	// Un árbol circular se corta por los nodos ya vistos; uno absurdamente hondo,
+func (d *PDFDoc) recorrerPaginas(nodo, heredado pdfDict, prof, num int, abiertos map[int]bool) {
+	// Un árbol circular se corta por los nodos que ya están abiertos; uno absurdamente hondo,
 	// por la profundidad. 64 se quedaba corto: hay generadores que encadenan un
 	// /Pages por página (deep-pages de qpdf, más de cien niveles).
 	if prof > maxProfArbolPaginas || len(d.paginas) > maxPaginasArbol {
@@ -1392,58 +1794,82 @@ func (d *PDFDoc) recorrerPaginas(nodo, heredado pdfDict, prof, num int, vistos m
 		d.paginas = append(d.paginas, p)
 		return
 	}
-	// Solo los nodos intermedios: una misma página repetida en /Kids se enseña
-	// dos veces, como hacen los lectores.
+	// Una página o una rama repetida en /Kids se enseña dos veces, como hacen los
+	// lectores (no_page_count.pdf de PDFium); lo que no se abre es la que lleva hasta aquí.
+	d.nodosDePaginas++
+	if abiertos[num] || d.nodosDePaginas > maxNodosArbol {
+		return
+	}
 	if num > 0 {
-		if vistos[num] {
-			return
-		}
-		vistos[num] = true
+		abiertos[num] = true
+		defer delete(abiertos, num)
 	}
 	for _, h := range hijos {
-		if hd, ok := d.resolver(h).(pdfDict); ok {
-			hijo := 0
-			if r, ok := h.(pdfRef); ok {
-				hijo = r.Num
-			}
-			d.recorrerPaginas(hd, efectivo, prof+1, hijo, vistos)
+		hd, ok := d.resolver(h).(pdfDict)
+		if !ok {
+			d.ramasPerdidas++
+			continue
 		}
+		hijo := 0
+		if r, ok := h.(pdfRef); ok {
+			hijo = r.Num
+		}
+		d.recorrerPaginas(hd, efectivo, prof+1, hijo, abiertos)
 	}
 }
 
-// construirPagina calcula el tamaño desde MediaBox, aplicando la rotación: una
+// construirPagina calcula el tamaño de lo que se ve, aplicando la rotación: una
 // página apaisada por /Rotate 90 mide al revés de lo que dice su caja.
 func (d *PDFDoc) construirPagina(nodo, heredado pdfDict) PDFPagina {
 	completo := pdfDict{}
 	maps.Copy(completo, heredado)
 	maps.Copy(completo, nodo)
 
-	p := PDFPagina{Ancho: 612, Alto: 792, Caja: [4]float64{0, 0, 612, 792}, dict: completo} // Letter, por defecto
-	if caja, ok := d.resolver(completo["MediaBox"]).(pdfArray); ok && len(caja) >= 4 {
-		var v [4]float64
-		for i := range 4 {
-			v[i] = comoReal(d.resolver(caja[i]))
-		}
-		// Las esquinas pueden venir en cualquier orden; el tamaño es la distancia.
-		ancho, alto := v[2]-v[0], v[3]-v[1]
-		if ancho < 0 {
-			ancho = -ancho
-		}
-		if alto < 0 {
-			alto = -alto
-		}
-		if ancho > 0 && alto > 0 {
-			p.Ancho, p.Alto = ancho, alto
-			p.Caja = [4]float64{min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3])}
+	p := PDFPagina{dict: completo}
+	p.media = [4]float64{0, 0, 612, 792} // Letter, por defecto
+	if caja, ok := d.cajaOrdenada(completo["MediaBox"]); ok {
+		p.media = caja
+	}
+	// Lo que se enseña es la /CropBox, recortada al papel: es lo que pintan
+	// Acrobat, Foxit y PDFium, y pintar la /MediaBox entera sacaba a la vista
+	// las marcas de imprenta y el margen que el documento esconde. Una que no
+	// toca el papel no recorta nada, como en PDFium.
+	p.Caja = p.media
+	if caja, ok := d.cajaOrdenada(completo["CropBox"]); ok {
+		x0, y0 := max(caja[0], p.media[0]), max(caja[1], p.media[1])
+		x1, y1 := min(caja[2], p.media[2]), min(caja[3], p.media[3])
+		if x1 > x0 && y1 > y0 {
+			p.Caja = [4]float64{x0, y0, x1, y1}
 		}
 	}
+	p.Ancho, p.Alto = p.Caja[2]-p.Caja[0], p.Caja[3]-p.Caja[1]
 	if r, ok := comoEntero(d.resolver(completo["Rotate"])); ok {
-		p.Rotacion = ((int(r) % 360) + 360) % 360
+		// En cuartos de vuelta: uno que no lo es (/Rotate 100) se queda en el
+		// anterior, como en PDFium.
+		p.Rotacion = ((int(r)/90)%4 + 4) % 4 * 90
 		if p.Rotacion == 90 || p.Rotacion == 270 {
 			p.Ancho, p.Alto = p.Alto, p.Ancho
 		}
 	}
 	return p
+}
+
+// cajaOrdenada lee un rectángulo de página (/MediaBox, /CropBox) con las
+// esquinas en cualquier orden, como [x0 y0 x1 y1]. Uno sin superficie no vale.
+func (d *PDFDoc) cajaOrdenada(o pdfObj) ([4]float64, bool) {
+	caja, ok := d.resolver(o).(pdfArray)
+	if !ok || len(caja) < 4 {
+		return [4]float64{}, false
+	}
+	var v [4]float64
+	for i := range v {
+		v[i] = comoReal(d.resolver(caja[i]))
+		if math.Abs(v[i]) > math.MaxUint32 {
+			v[i] = 0 // como PDFium: no hay papel de ese tamaño
+		}
+	}
+	r := [4]float64{min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3])}
+	return r, r[2] > r[0] && r[3] > r[1]
 }
 
 // contenidoDePagina concatena los flujos de contenido de una página. /Contents
@@ -1481,7 +1907,10 @@ func comoEntero(o pdfObj) (int64, bool) {
 	case int64:
 		return v, true
 	case float64:
-		return int64(v), true
+		// Uno que no cabe no se convierte: lo que saldría depende de la máquina.
+		if math.Abs(v) < math.MaxInt64 {
+			return int64(v), true
+		}
 	}
 	return 0, false
 }
@@ -1524,6 +1953,11 @@ type pdfLexer struct {
 	pos int
 	// prof es cuántos arrays y diccionarios hay abiertos ahora mismo.
 	prof int
+	// anomalias cuenta lo que se toleró: un delimitador suelto, un byte que no
+	// es nada, una clave que no es un nombre, un diccionario o un array sin
+	// cerrar. Leer sigue igual; lo mira quien necesita saber si el fichero lo
+	// leería también un lector estricto (estructuraSana).
+	anomalias int
 }
 
 func esEspacioPDF(c byte) bool {
@@ -1594,11 +2028,31 @@ func (lx *pdfLexer) entero() (int64, bool) {
 		lx.pos = inicio
 		return 0, false
 	}
-	v, err := strconv.ParseInt(string(lx.buf[inicio:lx.pos]), 10, 0)
-	if err != nil {
-		return 0, false
+	return enteroEscrito(lx.buf[inicio:lx.pos])
+}
+
+// enteroEscrito es el valor de un signo opcional seguido de cifras; falso si no cabe en un int.
+//
+// Un PDF es casi todo números, y así no se copia cada uno a un texto para leerlo. Además CodeQL
+// no distingue los números de una lista de los bytes de un texto, y con strconv.ParseInt seguía
+// los del fichero hasta cualquier conversión de un byte: cincuenta avisos falsos.
+func enteroEscrito(b []byte) (int64, bool) {
+	negativo := b[0] == '-'
+	if negativo || b[0] == '+' {
+		b = b[1:]
 	}
-	return v, true
+	var v int64 // en negativo, que llega uno más lejos
+	for _, c := range b {
+		cifra := int64(c - '0')
+		if v < (math.MinInt+cifra)/10 {
+			return 0, false
+		}
+		v = v*10 - cifra
+	}
+	if negativo {
+		return v, true
+	}
+	return -v, v != math.MinInt
 }
 
 // --- Análisis sintáctico -----------------------------------------------------
@@ -1622,6 +2076,7 @@ func (d *PDFDoc) parsearObjeto(lx *pdfLexer) (pdfObj, error) {
 		return d.parsearArray(lx)
 	case c == ']' || c == '>' || c == '}':
 		lx.pos++ // delimitador suelto: se consume para no atascar el bucle
+		lx.anomalias++
 		return pdfNull{}, nil
 	case lx.aceptaPalabra("true"):
 		return true, nil
@@ -1642,6 +2097,7 @@ func (d *PDFDoc) parsearNumeroOReferencia(lx *pdfLexer) (pdfObj, error) {
 	num, esReal, ok := lx.numero()
 	if !ok {
 		lx.pos = inicio + 1 // byte no reconocido: avanzar para no colgarse
+		lx.anomalias++
 		return pdfNull{}, nil
 	}
 	// Solo un ENTERO puede ser el principio de «12 0 R». La aserción se comprueba
@@ -1688,19 +2144,19 @@ func (lx *pdfLexer) numero() (pdfObj, bool, bool) {
 		lx.pos = inicio
 		return nil, false, false
 	}
-	txt := string(lx.buf[inicio:lx.pos])
-	if hayPunto {
-		v, err := strconv.ParseFloat(txt, 64)
-		if err != nil {
-			return nil, false, false
+	if !hayPunto {
+		if v, cabe := enteroEscrito(lx.buf[inicio:lx.pos]); cabe {
+			return v, false, true
 		}
-		return v, true, true
 	}
-	v, err := strconv.ParseInt(txt, 10, 0)
-	if err != nil {
+	// Un entero que no cabe (el alto de una /BBox de veinticuatro cifras) es un real enorme.
+	// Sin él se leían sus cifras una a una, y lo que iba detrás en la lista se corría.
+	v, err := strconv.ParseFloat(string(lx.buf[inicio:lx.pos]), 64)
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		return nil, false, false
 	}
-	return v, false, true
+	// El mayor real que pide la norma (ISO 32000-1, anexo C).
+	return min(max(v, -math.MaxFloat32), math.MaxFloat32), true, true
 }
 
 // nombre lee /Nombre, deshaciendo los escapes «#xx».
@@ -1830,6 +2286,7 @@ func (d *PDFDoc) parsearArray(lx *pdfLexer) (pdfObj, error) {
 	for {
 		lx.saltarEspacios()
 		if lx.pos >= len(lx.buf) {
+			lx.anomalias++
 			return out, nil // array sin cerrar: se devuelve lo leído
 		}
 		if lx.buf[lx.pos] == ']' {
@@ -1846,6 +2303,7 @@ func (d *PDFDoc) parsearArray(lx *pdfLexer) (pdfObj, error) {
 			// el corte de arriba. La condición mira el error CONCRETO en vez de
 			// «err != nil» para que cualquier fallo nuevo que aparezca aquí salga
 			// hacia arriba en lugar de perderse en silencio.
+			lx.anomalias++
 			return out, nil
 		}
 		if err != nil {
@@ -1853,6 +2311,7 @@ func (d *PDFDoc) parsearArray(lx *pdfLexer) (pdfObj, error) {
 		}
 		if lx.pos == antes { // sin avance: cortar para no girar en vacío
 			lx.pos++
+			lx.anomalias++
 			continue
 		}
 		out = append(out, o)
@@ -1870,18 +2329,29 @@ func (d *PDFDoc) parsearDiccionario(lx *pdfLexer) (pdfObj, error) {
 	for {
 		lx.saltarEspacios()
 		if lx.pos >= len(lx.buf) {
+			lx.anomalias++
 			return out, nil
 		}
 		if lx.buf[lx.pos] == '>' {
 			lx.pos++
 			if lx.byteActual() == '>' {
 				lx.pos++
+			} else {
+				lx.anomalias++
 			}
 			return out, nil
+		}
+		if bytes.HasPrefix(lx.buf[lx.pos:], []byte("<<")) {
+			// Un `<<` de más (`<< << /Type …`): sobra el signo, no lo que trae dentro.
+			// PDFium y Poppler lo leen así.
+			lx.anomalias++
+			lx.pos += 2
+			continue
 		}
 		if lx.buf[lx.pos] != '/' {
 			// Clave que no es un nombre: el diccionario está mal formado. Se salta
 			// el valor y se sigue, que es preferible a perder el objeto entero.
+			lx.anomalias++
 			antes := lx.pos
 			_, err := d.parsearObjeto(lx)
 			if errors.Is(err, errAnidadoDemasiado) {
@@ -1901,6 +2371,7 @@ func (d *PDFDoc) parsearDiccionario(lx *pdfLexer) (pdfObj, error) {
 			// Mismo criterio que en parsearArray: el fichero se acabó a mitad del
 			// diccionario y se devuelven las claves que sí se leyeron. Cualquier
 			// otro error se propaga en vez de tragarse.
+			lx.anomalias++
 			return out, nil
 		}
 		if err != nil {

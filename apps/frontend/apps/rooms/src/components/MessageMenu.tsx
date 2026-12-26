@@ -35,7 +35,7 @@ const MENU_W = 232;
 /** Clases por defecto del disparador «…» (histórico, tema claro). El sidebar pasa
  *  las suyas vía triggerClass para contrastar sobre el fondo oscuro. */
 const DEFAULT_TRIGGER =
-  'flex h-7 w-7 items-center justify-center rounded text-text-muted transition-colors duration-150 hover:bg-bg-subtle hover:text-text sytue-focus-ring';
+  'flex h-7 w-7 items-center justify-center rounded text-text-muted transition-colors duration-150 hover:bg-bg-subtle hover:text-text sytue-focus-ring pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]';
 
 export function MessageMenu({
   label,

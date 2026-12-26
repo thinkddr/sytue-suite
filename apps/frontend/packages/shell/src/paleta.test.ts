@@ -53,6 +53,14 @@ test('el tope es por capa y se aplica después de filtrar', () => {
   expect(comandosQueCasan([muchos, secciones], '')).toHaveLength(15);
 });
 
+test('los comandos que da una función se piden cada vez', () => {
+  let hay = [c('a', 'Firmar', 'Documento')];
+  const capa: CapaDePaleta = { comandos: () => hay };
+  expect(comandosQueCasan([capa], 'firmar').map((x) => x.id)).toEqual(['a']);
+  hay = [c('b', 'Firmar', 'Documento', { yaFiltrado: true })];
+  expect(comandosQueCasan([capa], 'nada').map((x) => x.id)).toEqual(['b']);
+});
+
 test('lo que ya viene buscado del servidor no vuelve a filtrarse', () => {
   const personas: CapaDePaleta = {
     comandos: [

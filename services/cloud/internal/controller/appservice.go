@@ -137,9 +137,10 @@ func (p *KubeProvisioner) provisionApp(ctx context.Context, svc domain.ManagedSe
 	// La URL pública se conoce AQUÍ y no en el catálogo: depende del proyecto.
 	// Vacía cuando la app no se publica, que es lo que hace que el marcador
 	// desaparezca en vez de dejar un `{web_url}` literal dentro del contenedor.
+	webHost := appWebHost(app, svc, p.cfg.AppsDomain)
 	webURL := ""
-	if app.WebPort > 0 && svc.Config["web_host"] != "" {
-		webURL = "https://" + svc.Config["web_host"]
+	if webHost != "" {
+		webURL = "https://" + webHost
 	}
 	// Los marcadores que puede usar el manifiesto. `{web_url}` siempre; los
 	// `{db_*}` solo si la app declaró `needs: postgres` — y entonces el Postgres
@@ -198,8 +199,8 @@ func (p *KubeProvisioner) provisionApp(ctx context.Context, svc domain.ManagedSe
 	// servicio creado antes de que la app fuera publicable no tiene ninguno, y
 	// montar el Ingress con un host vacío daría una regla que captura TODO el
 	// tráfico que llegue sin Host reconocido.
-	if app.WebPort > 0 && svc.Config["web_host"] != "" {
-		if err := p.applyAppIngress(ctx, namespace, name, svc.Config["web_host"], app, labels); err != nil {
+	if webHost != "" {
+		if err := p.applyAppIngress(ctx, namespace, name, webHost, app, labels); err != nil {
 			return ProvisionResult{}, err
 		}
 	}
@@ -212,19 +213,28 @@ func (p *KubeProvisioner) provisionApp(ctx context.Context, svc domain.ManagedSe
 	}
 	return ProvisionResult{
 		Config: map[string]string{
-			"app_id":  app.ID,
-			"version": app.Version,
-			"license": app.License,
-			"host":    host,
-			"port":    fmt.Sprint(app.Ports[0].Port),
-			// Se devuelve aunque venga de la entrada: MarkServiceReady REEMPLAZA la
-			// configuración entera, así que lo que no se repita aquí desaparece — y con
-			// ello la URL que el panel enseña.
-			"web_host": svc.Config["web_host"],
+			"app_id":   app.ID,
+			"version":  app.Version,
+			"license":  app.License,
+			"host":     host,
+			"port":     fmt.Sprint(app.Ports[0].Port),
+			"web_host": webHost,
 			"web_url":  publicURL,
 		},
 		Credentials: raw,
 	}, nil
+}
+
+// appWebHost es la dirección pública de una app del catálogo, o "" si no se publica.
+//
+// `web_host` en la configuración solo dice SI se publica (el alta lo pone cuando la app
+// tiene web); la dirección se deriva siempre del proyecto y de la app. Leerla de ahí dejaba
+// publicar en el host de otra organización a quien pudiera editarla.
+func appWebHost(app domain.CatalogApp, svc domain.ManagedService, appsDomain string) string {
+	if app.WebPort <= 0 || svc.Config["web_host"] == "" {
+		return ""
+	}
+	return domain.HostnameDeApp(svc.ProjectID, app.ID, appsDomain)
 }
 
 // applyAppIngress publica una app del catálogo en su propio hostname, con TLS de
@@ -661,19 +671,20 @@ func appService(name, namespace string, labels map[string]string, app domain.Cat
 // deprovisionApp retira todo lo que creó provisionApp, incluido el disco: un
 // servicio borrado que deja el PVC detrás sigue costando dinero al cliente.
 func (p *KubeProvisioner) deprovisionApp(ctx context.Context, namespace, name string) error {
+	var r retirada
 	bg := metav1.DeletePropagationBackground
 	opts := metav1.DeleteOptions{PropagationPolicy: &bg}
-	_ = p.cs.AppsV1().Deployments(namespace).Delete(ctx, name+"-app", opts)
-	_ = p.cs.CoreV1().Services(namespace).Delete(ctx, name+"-app", opts)
+	r.borra("deployment", name, p.cs.AppsV1().Deployments(namespace).Delete(ctx, name+"-app", opts))
+	r.borra("service", name, p.cs.CoreV1().Services(namespace).Delete(ctx, name+"-app", opts))
 	// Sin condicionar a que la app fuera publicable: aquí ya no se sabe qué había, y
 	// borrar un Ingress que no existe no cuesta nada. Dejarlo vivo sí: el hostname
 	// seguiría resolviendo hacia un backend que ya no está.
-	_ = p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name+"-app", opts)
-	_ = p.cs.CoreV1().Secrets(namespace).Delete(ctx, name+"-app-env", opts)
+	r.borra("ingress", name, p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name+"-app", opts))
+	r.borra("secret", name, p.cs.CoreV1().Secrets(namespace).Delete(ctx, name+"-app-env", opts))
 	// Mismo criterio que el Ingress: se borra sin preguntar si la entrada tenía
 	// configuración. Uno huérfano no rompe nada, pero se queda ocupando el nombre
 	// que usaría la próxima app con el mismo id.
-	_ = p.cs.CoreV1().ConfigMaps(namespace).Delete(ctx, name+"-app-config", opts)
-	_ = p.cs.CoreV1().PersistentVolumeClaims(namespace).Delete(ctx, name+"-app-data", opts)
-	return nil
+	r.borra("configmap", name, p.cs.CoreV1().ConfigMaps(namespace).Delete(ctx, name+"-app-config", opts))
+	r.borra("pvc", name, p.cs.CoreV1().PersistentVolumeClaims(namespace).Delete(ctx, name+"-app-data", opts))
+	return r.err()
 }

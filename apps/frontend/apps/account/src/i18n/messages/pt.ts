@@ -272,10 +272,10 @@ export const pt: AppCatalog<typeof en> = {
   'recovery.wrong_password': 'A palavra-passe não está correta.',
   'recovery.failed': 'Não foi possível guardar. Tente de novo daqui a pouco.',
   'recovery.password.hint':
-    'Para qualquer alteração neste cartão é precisa a tua palavra-passe atual.',
+    'Para qualquer alteração neste cartão é precisa a sua palavra-passe atual.',
   'recovery.username.new': 'Novo nome de utilizador',
   'recovery.username.hint':
-    'O que deixas fica reservado para ti durante 30 dias, e podes mudá-lo uma vez a cada 30 dias.',
+    'O que deixar fica reservado para a sua conta durante 30 dias, e pode mudá-lo uma vez a cada 30 dias.',
   'recovery.username.change': 'Mudar o nome de utilizador',
   'recovery.username.changed': 'Nome de utilizador alterado.',
   'recovery.username.invalid':
@@ -283,12 +283,12 @@ export const pt: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Esse nome de utilizador não está disponível.',
   'recovery.username.recent': 'Mudaste o nome de utilizador há menos de 30 dias.',
   'recovery.username.is_address':
-    'O teu nome de utilizador é o teu endereço Sytue e não foi possível mudar a sua caixa de correio, por isso nada mudou.',
+    'O seu nome de utilizador é o seu endereço Sytue e não foi possível mudar a caixa de correio, por isso nada mudou.',
   'recovery.username.address_hint':
-    'O teu nome de utilizador é o teu endereço Sytue: alterá-lo altera o teu endereço. O anterior continua a receber o teu correio e mais ninguém o poderá usar. Podes alterá-lo uma vez a cada 30 dias.',
+    'O seu nome de utilizador é o seu endereço Sytue: alterá-lo altera o seu endereço. O anterior continua a receber o seu correio e mais ninguém o poderá usar. Pode alterá-lo uma vez a cada 30 dias.',
   'recovery.username.address_changed':
-    'O teu endereço passa a ser {address}. O correio enviado para o anterior continua a chegar-te.',
-  'recovery.phone.none': 'Ainda não tens telemóvel: adiciona um para entrares também com ele.',
+    'O seu endereço passa a ser {address}. O correio enviado para o anterior continua a chegar-lhe.',
+  'recovery.phone.none': 'Ainda não tem telemóvel: adicione um para entrar também com ele.',
   'recovery.phone.new': 'Novo telemóvel',
   'recovery.phone.format': 'Com o indicativo do país, por exemplo +351 910 000 000.',
   'recovery.phone.send': 'Enviar código',
@@ -297,13 +297,13 @@ export const pt: AppCatalog<typeof en> = {
   'recovery.phone.confirm': 'Confirmar',
   'recovery.phone.changed': 'Telemóvel guardado.',
   'recovery.phone.invalid': 'Esse número não é válido: escreve-o com o indicativo do país.',
-  'recovery.phone.same': 'Esse já é o teu telemóvel.',
-  'recovery.phone.wait': 'Espera um minuto antes de pedires outro código.',
-  'recovery.phone.limit': 'Foram pedidos demasiados códigos. Tenta mais tarde.',
+  'recovery.phone.same': 'Esse já é o seu telemóvel.',
+  'recovery.phone.wait': 'Aguarde um minuto antes de pedir outro código.',
+  'recovery.phone.limit': 'Foram pedidos demasiados códigos. Tente mais tarde.',
   'recovery.phone.code_wrong': 'O código não está correto.',
-  'recovery.phone.code_expired': 'O código expirou. Pede outro.',
+  'recovery.phone.code_expired': 'O código expirou. Peça outro.',
   'recovery.phone.has_account': 'Esse telemóvel já pertence a outra conta.',
-  'recovery.phone.unavailable': 'Neste momento não é possível enviar SMS. Tenta mais tarde.',
+  'recovery.phone.unavailable': 'Neste momento não é possível enviar SMS. Tente mais tarde.',
   'delete.title': 'Eliminar a minha conta',
   'delete.hint':
     'São eliminados os seus dados de acesso e tudo o que é só seu; o que pertence à sua organização fica nela. Durante 30 dias, a conta pode ser recuperada.',
@@ -349,4 +349,142 @@ export const pt: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Opções de recuperação alteradas',
   'activity.kind.username_changed': 'Nome de utilizador mudado',
   'activity.kind.other': 'Alteração na conta',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Corretos: {ok} de {total}',
+  'checkup.unknown': 'Não foi possível verificar: {what}',
+  'checkup.ok.recuperacion': 'Pode voltar a entrar se se esquecer da palavra-passe',
+  'checkup.ok.sesiones': 'Sem sessões noutros dispositivos',
+  'checkup.ok.contrasenas_app': 'Sem palavras-passe de aplicação por usar há 90 dias',
+  'checkup.ok.dispositivos': 'Sem dispositivos de confiança por ver há 90 dias',
+
+  // --- Buscador del índice ---
+  'search.label': 'Procurar uma definição',
+  'search.empty': 'Nenhuma definição corresponde.',
+  'search.results': 'Definições encontradas: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Mostrar: {field}',
+  'password.caps': 'O Caps Lock está ativado.',
+  'password.unset':
+    'Esta conta não tem palavra-passe: entra com uma chave de acesso ou através da sua organização.',
+  'password.unknown':
+    'Não sabemos se a palavra-passe foi alterada. Experimente entrar com a nova antes de tentar outra vez.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Alterações por guardar',
+  'profile.discard': 'Descartar as alterações',
+  'profile.email.hint_plain': 'Alterá-lo é um processo à parte.',
+  'verify.pending':
+    'Este endereço ainda não está verificado: abra a ligação do e-mail que lhe enviamos.',
+  'verify.send': 'Enviar a ligação novamente',
+  'verify.sent': 'Ligação enviada. Abra-a nessa caixa de correio e recarregue esta página.',
+  'verify.failed': 'Não foi possível enviar a ligação. Tente mais tarde.',
+  'verify.unknown':
+    'Não sabemos se a ligação foi enviada. Veja o seu correio antes de pedir outra.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'O seu cartão de contacto',
+  'card.hint': 'Um ficheiro com o seu nome, a sua função e o seu e-mail, para dar a quem quiser.',
+  'card.phone': 'Incluir o meu telemóvel: {phone}',
+  'card.download': 'Transferir .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Enquadrar a fotografia',
+  'crop.hint':
+    'Arraste a fotografia ou use os controlos deslizantes, que também se movem com as teclas de seta.',
+  'crop.zoom': 'Ampliação',
+  'crop.x': 'Posição horizontal',
+  'crop.y': 'Posição vertical',
+  'crop.use': 'Usar a fotografia',
+
+  // --- Organizaciones ---
+  'orgs.title': 'As suas organizações',
+  'orgs.hint': 'Entrar numa organização ou sair dela é tratado pela respetiva administração.',
+  'orgs.in_use': 'Em uso',
+  'orgs.not_active': 'Não ativa',
+  'orgs.personal': 'Conta pessoal',
+  'orgs.switch': 'Mudar',
+  'orgs.switch_named': 'Mudar para {org}',
+  'orgs.switch_failed': 'Não foi possível mudar de organização. Tente novamente.',
+  'orgs.failed': 'Não foi possível carregar as suas organizações.',
+  'orgs.empty': 'Esta conta não pertence a nenhuma organização.',
+  'orgs.role.owner': 'Proprietário',
+  'orgs.role.admin': 'Administrador',
+  'orgs.role.member': 'Membro',
+  'orgs.role.billing': 'Faturação',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Armazenamento',
+  'storage.org_hint': 'Este espaço é de toda a organização e é gerido pela sua administração.',
+  'storage.failed': 'Não foi possível carregar o espaço usado.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Detalhes',
+  'sessions.close_rest': 'Fechar as outras sessões',
+  'sessions.close_rest_confirm':
+    'Sessões abertas: {total}. Fecham-se todas, exceto a que está a usar agora.',
+  'sessions.close_rest_done': 'Feito: as outras sessões estão fechadas.',
+  'sessions.close_rest_failed': 'Não foram fechadas. Outras sessões ainda abertas: {count}',
+  'sessions.maybe_this': 'Parece ser este navegador',
+  'sessions.how': 'Entrada com',
+  'sessions.amr.org': 'A sua organização',
+  'sessions.expires': 'Expira',
+  'sessions.browser': 'Navegador',
+  'devices.first_seen': 'Visto pela primeira vez',
+  'devices.last_seen': 'Visto pela última vez',
+  'devices.forget_old': 'Esquecer os que não são vistos há 90 dias',
+  'devices.forget_old_confirm':
+    'Dispositivos que serão esquecidos: {count}. Deixam de ser de confiança e voltarão a pedir a verificação em dois passos.',
+  'devices.forget_old_kept': 'Mantidos porque se parecem com este navegador: {device}',
+  'cleanup.working': 'Em curso: {done} de {total}',
+  'cleanup.done': 'Removidos: {done}',
+  'cleanup.partial': 'Removidos: {done}. Por fazer: {left}.',
+  'cleanup.wait': 'Demasiados pedidos seguidos: poderá continuar dentro de {seconds} s.',
+  'cleanup.unknown': 'Não chegou resposta e não sabemos se a operação foi feita.',
+  'cleanup.check': 'Verificar novamente',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Revogar as que não são usadas há 90 dias',
+  'app_passwords.revoke_old_confirm':
+    'Palavras-passe que serão revogadas: {count}. As aplicações que as usam deixarão de se ligar.',
+  'connect.title': 'Dados de ligação',
+  'connect.hint':
+    'O que a aplicação pede além dessa palavra-passe. Os dois servidores de correio usam SSL/TLS.',
+  'connect.failed': 'Não foi possível carregar os dados de ligação.',
+  'connect.user': 'O seu endereço (nome de utilizador)',
+  'connect.imap_host': 'Servidor de entrada (IMAP)',
+  'connect.imap_port': 'Porta de entrada',
+  'connect.smtp_host': 'Servidor de saída (SMTP)',
+  'connect.smtp_port': 'Porta de saída',
+  'connect.caldav': 'Calendário (CalDAV)',
+  'connect.carddav': 'Contactos (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Códigos de recuperação restantes: {count}',
+  'security.codes.low': 'Peça novos antes de ficar sem nenhum.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrar por tipo',
+  'activity.filter.all': 'Tudo',
+  'activity.new_ip': 'Endereço IP não visto antes nesta lista',
+  'activity.export_hint': 'Linhas: {count}, com a data, o evento e o endereço IP.',
+  'activity.csv.date': 'Data',
+  'activity.csv.event': 'Evento',
+  'activity.export': 'Transferir .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Não fui eu',
+  'notme.sessions':
+    'Comece por aqui: termina a sessão de quem tenha entrado e deixa aberta apenas a sua.',
+  'notme.devices':
+    'Assinale os que não reconhece: um dispositivo de confiança dispensa a verificação em dois passos.',
+  'notme.apps':
+    'Assinale as que não reconhece: abrem o seu correio sem a verificação em dois passos, e mudar a palavra-passe não as revoga.',
+  'notme.second':
+    'Confirme que a verificação em dois passos está ativada e que tudo o que aparece aqui é seu.',
+  'notme.elsewhere':
+    'Remover ou alterar algo faz-se na respetiva secção. Quando voltar, continua neste passo.',
+  'notme.password': 'Deixe-a para o fim: alterá-la fecha todas as sessões, incluindo esta.',
+  'notme.remove': 'Remover os assinalados',
 };

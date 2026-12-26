@@ -21,12 +21,13 @@ import {
   resultadosDeSoltar,
   type AccesoEfectivo,
   type CuentaCerrada,
-  type FilaDirectorio,
+  type DireccionDeCorreo,
   type PersonaConFuentes,
   type PeticionSoltarFuentes,
   type ResultadoSoltarFuente,
   type TrabajoLote,
 } from './gestion.js';
+import type { SamlAttr } from './saml-sp.js';
 
 /**
  * ¿Ha CONTESTADO el backend? Un 4xx es una respuesta —«no puedes» o «no hay»— y
@@ -77,6 +78,17 @@ export interface Sourced<T> {
   live: boolean;
   data: T;
 }
+
+/**
+ * Las personas, grupos o roles entre los que elegir. Sin Sytue ID vivo las lecturas
+ * devuelven los de demostración, y en un selector pasarían por personas de verdad: se
+ * podría abrir una retención legal sobre alguien que no existe. Mejor ninguno.
+ */
+export const paraElegir = <T>(fuente: Sourced<T[]>): T[] => (fuente.live ? fuente.data : []);
+
+/** Lo mismo, para la primera página del directorio. */
+export const personasParaElegir = ({ live, data }: Sourced<UsersPage>): DirectoryUser[] =>
+  paraElegir({ live, data: data.items });
 
 /**
  * Código HTTP a devolver por el BFF cuando una acción admin contra Sytue ID
@@ -287,6 +299,8 @@ interface AdminUserWire {
   name: string;
   mfa_enabled: boolean;
   status: 'active' | 'suspended' | 'deleted';
+  /** Ausente mientras el servicio desplegado sea anterior a la mig 0137. */
+  suspended_here?: boolean;
   role: string;
   created_at: string;
   department?: string;
@@ -304,6 +318,7 @@ function toDirectoryUser(w: AdminUserWire, tenant: string): DirectoryUser {
     email: w.email,
     fullName: w.name || w.email,
     enabled: w.status === 'active',
+    suspendedHere: w.suspended_here === true,
     emailVerified: w.email_verified,
     roles: [SYTUE_ROLES.includes(w.role as SytueRole) ? (w.role as SytueRole) : 'member'],
     groups: tenant ? [`org/${tenant}`] : [],
@@ -824,6 +839,8 @@ export interface PendingInvitation {
   email: string;
   role: SytueRole;
   expires_at: string;
+  /** El buzón que se eligió al invitar; reenviarla sin él lo perdería. '' = automático. */
+  mailbox_local?: string;
 }
 
 /**
@@ -1087,10 +1104,20 @@ export interface AuditSink {
 
 /** null = no hay destino configurado (404 del servicio), que no es un error. */
 export async function loadAuditSink(session: SytueSession): Promise<AuditSink | null> {
+  return (await loadAuditSinkSourced(session)).data;
+}
+
+/** Como `loadAuditSink`, sin confundir «no hay envío» (404) con «no lo sabemos». */
+export async function loadAuditSinkSourced(
+  session: SytueSession,
+): Promise<Sourced<AuditSink | null>> {
   try {
-    return await adminHttp(session).json<AuditSink>({ path: '/audit/sink' });
-  } catch {
-    return null;
+    return {
+      live: true,
+      data: await adminHttp(session).json<AuditSink>({ path: '/audit/sink' }),
+    };
+  } catch (e) {
+    return { live: e instanceof HttpError && e.status === 404, data: null };
   }
 }
 
@@ -1511,8 +1538,11 @@ interface SamlSpWire {
   name: string;
   entity_id: string;
   acs_url: string;
+  cert_pem?: string;
   name_id_format?: string;
+  attribute_mapping?: Partial<Record<SamlAttr, string>> | null;
   idp_initiated?: boolean;
+  relay_state_default?: string;
   enabled?: boolean;
   configured?: boolean;
   created_at: string;
@@ -1529,8 +1559,11 @@ function toSamlSp(w: SamlSpWire): SamlSp {
     name: w.name,
     entityId: w.entity_id,
     acsUrl: w.acs_url,
+    certPem: w.cert_pem ?? '',
     nameIdFormat: w.name_id_format ?? '',
+    attrs: w.attribute_mapping ?? {},
     idpInitiated: Boolean(w.idp_initiated),
+    relayState: w.relay_state_default ?? '',
     enabled: Boolean(w.enabled),
     configured: Boolean(w.configured),
     createdAt: w.created_at,
@@ -1641,18 +1674,18 @@ export async function createSamlSp(session: SytueSession, input: SamlSpInput): P
   return toSamlSp(await adminHttp(session).postJson<SamlSpWire>('/apps/saml-sps', input));
 }
 
-/** Enciende/apaga la federación con ese SP sin borrar su configuración. */
-export async function setSamlSpEnabled(
+/** Cambia un SP: solo los campos que se mandan; los demás se quedan como están. */
+export async function updateSamlSp(
   session: SytueSession,
   id: string,
-  enabled: boolean,
+  cambios: Partial<SamlSpInput>,
 ): Promise<SamlSp> {
   return toSamlSp(
     await adminHttp(session).json<SamlSpWire>({
       method: 'PATCH',
       path: `/apps/saml-sps/${encodeURIComponent(id)}`,
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled }),
+      body: JSON.stringify(cambios),
     }),
   );
 }
@@ -2432,6 +2465,18 @@ export async function loadClosedUsers(
 }
 
 /**
+ * Da de baja una cuenta: corta el acceso en toda la suite y guarda sus datos hasta
+ * `restorable_until`. Sytue ID exige motivo y haberse autenticado hace poco.
+ */
+export function closeUser(
+  session: SytueSession,
+  userId: string,
+  reason: string,
+): Promise<{ id: string; status: string; restorable_until: string }> {
+  return adminHttp(session).postJson(`/users/${encodeURIComponent(userId)}/close`, { reason });
+}
+
+/**
  * Restaura una cuenta cerrada. Vuelve SUSPENDIDA: restaurar devuelve los datos,
  * reactivar devuelve el acceso, y son dos decisiones. Sytue ID exige haberse
  * autenticado hace poco (step-up): su 401 viaja tal cual con su `code`.
@@ -2493,6 +2538,20 @@ export function loadBulkJob(session: SytueSession, jobId: string): Promise<Traba
   return adminHttp(session).json<TrabajoLote>({ path: `/jobs/${encodeURIComponent(jobId)}` });
 }
 
+/**
+ * Pide parar un lote. Se para antes de la siguiente persona: las que ya pasaron se
+ * quedan como quedaron. 409 si ya no estaba corriendo.
+ */
+export function cancelBulkJob(
+  session: SytueSession,
+  jobId: string,
+): Promise<{ id: string; cancel_requested: boolean }> {
+  return adminHttp(session).json({
+    method: 'POST',
+    path: `/jobs/${encodeURIComponent(jobId)}/cancel`,
+  });
+}
+
 /** Tope de páginas del export: 50 × 200 = 10 000 personas por fichero. */
 const EXPORT_MAX_PAGINAS = 50;
 
@@ -2506,7 +2565,16 @@ export async function exportDirectoryCsv(
   session: SytueSession,
   opts: { q?: string; filter?: FiltroUsuarios | '' } = {},
 ): Promise<{ csv: string; truncated: boolean }> {
-  const filas: FilaDirectorio[] = [];
+  const { filas, truncated } = await recorrerDirectorio(session, opts);
+  return { csv: csvDirectorio(filas, csvCell), truncated };
+}
+
+/** Las filas del directorio, página a página, hasta el tope del export. */
+async function recorrerDirectorio(
+  session: SytueSession,
+  opts: { q?: string; filter?: FiltroUsuarios | '' } = {},
+): Promise<{ filas: AdminUserWire[]; truncated: boolean }> {
+  const filas: AdminUserWire[] = [];
   let cursor = '';
   for (let pagina = 0; pagina < EXPORT_MAX_PAGINAS; pagina++) {
     const page = await adminHttp(session).consulta<{ items: AdminUserWire[]; nextCursor?: string }>(
@@ -2523,7 +2591,32 @@ export async function exportDirectoryCsv(
     if (!Array.isArray(page?.items)) throw new Error('bad_shape');
     filas.push(...page.items);
     cursor = typeof page.nextCursor === 'string' ? page.nextCursor : '';
-    if (!cursor) return { csv: csvDirectorio(filas, csvCell), truncated: false };
+    if (!cursor) return { filas, truncated: false };
   }
-  return { csv: csvDirectorio(filas, csvCell), truncated: true };
+  return { filas, truncated: true };
+}
+
+/**
+ * Todas las direcciones de la organización —la principal y los alias— con la persona a
+ * la que entregan. El servicio da las direcciones con el id de la persona; el nombre y
+ * el correo de acceso salen del directorio. Quien pase del tope de páginas sale sin
+ * nombre: la dirección no se calla nunca.
+ */
+export async function loadMailboxDirectory(session: SytueSession): Promise<DireccionDeCorreo[]> {
+  const [{ mailboxes }, { filas }] = await Promise.all([
+    listMailboxes(session),
+    recorrerDirectorio(session),
+  ]);
+  if (!Array.isArray(mailboxes)) throw new Error('bad_shape');
+  const personas = new Map(filas.map((u) => [u.id, u]));
+  return mailboxes.map((m) => {
+    const u = personas.get(m.user_id);
+    return {
+      address: m.address,
+      primary: m.primary,
+      userId: m.user_id,
+      name: u?.name ?? '',
+      email: u?.email ?? '',
+    };
+  });
 }

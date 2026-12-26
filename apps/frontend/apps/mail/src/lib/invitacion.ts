@@ -15,6 +15,7 @@
  * las líneas y se interpretan las fechas.
  */
 import { parseVevent } from '@sytue/api-clients';
+import { instantFromZonedWallClock, tzidDe } from '@sytue/api-clients/zonas';
 
 export interface ResumenInvitacion {
   uid: string;
@@ -49,23 +50,27 @@ function texto(v: string | undefined): string | undefined {
 }
 
 /**
- * Fecha iCalendar → Date. `…Z` es UTC; sin Z (con o sin TZID) se toma como hora local,
- * y `AAAAMMDD` es un día entero.
- *
- * ponytail: un TZID distinto de la zona de quien lee se pinta en la hora local sin
- * convertir. Lo exacto lo guarda Calendar con el ICS entero; si importara aquí, se
- * resolvería el VTIMEZONE con `Intl`.
+ * Fecha iCalendar → Date. `…Z` es UTC; con `zona` (su TZID), esa hora EN esa zona; sin
+ * nada, la hora local; y `AAAAMMDD` es un día entero.
  */
-function fecha(v: string | undefined): { d: Date | null; dia: boolean } {
+function fecha(v: string | undefined, zona: string | null): { d: Date | null; dia: boolean } {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v?.trim() ?? '');
   if (!m) return { d: null, dia: false };
   const [, a, mes, dia, h, min, s, z] = m;
   const n = (x: string | undefined): number => Number(x ?? 0);
   if (h === undefined) return { d: new Date(n(a), n(mes) - 1, n(dia)), dia: true };
-  const d = z
-    ? new Date(Date.UTC(n(a), n(mes) - 1, n(dia), n(h), n(min), n(s)))
-    : new Date(n(a), n(mes) - 1, n(dia), n(h), n(min), n(s));
-  return { d, dia: false };
+  if (z) return { d: new Date(Date.UTC(n(a), n(mes) - 1, n(dia), n(h), n(min), n(s))), dia: false };
+  if (zona) {
+    try {
+      return {
+        d: instantFromZonedWallClock(n(a), n(mes), n(dia), n(h), n(min), n(s), zona),
+        dia: false,
+      };
+    } catch {
+      // Una zona inventada («Customized Time Zone»): `Intl` lanza. Queda la hora escrita.
+    }
+  }
+  return { d: new Date(n(a), n(mes) - 1, n(dia), n(h), n(min), n(s)), dia: false };
 }
 
 /**
@@ -87,8 +92,8 @@ export function leerInvitacion(ics: string | undefined): ResumenInvitacion | nul
   if (!ev.uid || !organizer) return null;
   const cn = /;CN=(?:"([^"]*)"|([^;:]*))/i.exec(org?.[1] ?? '');
   const organizerName = (cn?.[1] ?? cn?.[2] ?? '').trim();
-  const ini = fecha(ev.start);
-  const fin = fecha(ev.end);
+  const ini = fecha(ev.start, tzidDe(sinAlarmas, 'DTSTART'));
+  const fin = fecha(ev.end, tzidDe(sinAlarmas, 'DTEND'));
   const location = texto(ev.location)?.trim();
   return {
     uid: ev.uid,

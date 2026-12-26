@@ -20,7 +20,7 @@ import (
 // empieza en x = 213 y mide 854 (`max-w-5xl` de 896 menos el `sm:px-6`); a 390, en
 // x = 14 y mide 362 (`px-4`). El título (24,5/31,5, 700) cae 21 por debajo de la
 // topbar, la entrada 5,25 por debajo del título y la primera sección 21 más abajo.
-// Cada sección es una `Card` con `shadow-sm`: 1 de borde, 14 de relleno y el `h2` de
+// Cada sección es una `Card` con `shadow-xs`: 1 de borde, 14 de relleno y el `h2` de
 // 15,75/22,75 arriba, con `gap-4` (14) hasta lo de dentro.
 //
 // El marco y las secciones son `ui.MarcoAjustes` y `ui.SeccionAjustes` (§2.8: la

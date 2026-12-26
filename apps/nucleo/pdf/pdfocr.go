@@ -17,10 +17,18 @@
 package pdf
 
 import (
+	"bytes"
 	"fmt"
-	"maps"
-	"sort"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"math"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
 // TextoReconocido es una palabra o línea localizada sobre la página, en
@@ -30,6 +38,9 @@ type TextoReconocido struct {
 	// Rect es la caja que ocupa [x0 y0 x1 y1]. De ahí sale el tamaño de letra y
 	// cuánto hay que estirar el texto para que la selección caiga encima.
 	Rect [4]float64 `json:"rect"`
+	// Confianza (0–100) es lo seguro que está el reconocedor; 0, si no lo dice. Las
+	// palabras dudosas se apuntan en la capa para repasarlas (pdfocrrevisar.go).
+	Confianza float64 `json:"confianza,omitempty"`
 }
 
 // maxTextosPorPagina acota la capa. Una página de periódico tiene miles de
@@ -40,7 +51,9 @@ const maxTextosPorPagina = 20000
 // documento resultante.
 //
 // La clave del mapa es el índice de página (0-based). Las páginas que no
-// aparezcan se copian sin tocar.
+// aparezcan se copian sin tocar. Una que ya lleva una capa nuestra la cambia por
+// la nueva: con el idioma equivocado sale un texto plausible y mal, y lo que hace
+// falta es volver a reconocer, no dos capas.
 func CapaDeTextoPDF(doc *PDFDoc, porPagina map[int][]TextoReconocido) ([]byte, error) {
 	if len(porPagina) == 0 {
 		return nil, fmt.Errorf("pdf: no se ha indicado ningún texto")
@@ -56,55 +69,112 @@ func CapaDeTextoPDF(doc *PDFDoc, porPagina map[int][]TextoReconocido) ([]byte, e
 	}
 
 	e := NuevoEnsambladorPDF()
+	capa := &capaOCR{fuente: e.reservar()}
 	for i := 0; i < doc.NumPaginas(); i++ {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
+		textos := porPagina[i]
+		var opts opcionesPagina
+		if len(textos) > 0 {
+			opts.contents, _ = doc.sinCapaDeTexto(doc.paginas[i])
+		}
+		if err := e.anadirPagina(doc, i, 0, opts); err != nil {
 			return nil, err
 		}
-		textos := porPagina[i]
 		if len(textos) == 0 {
 			continue
 		}
-		if err := e.anadirCapaDeTexto(textos); err != nil {
+		if err := e.anadirCapaDeTexto(capa, doc.paginas[i], textos); err != nil {
 			return nil, err
 		}
 	}
+	// La fuente va en el objeto que ya nombran las páginas, y no en el suyo.
+	ultimo := capa.letra.Escribir(escritorDeFuente{e})
+	e.cuerpos[capa.fuente-1] = e.cuerpos[ultimo-1]
+	e.cuerpos = e.cuerpos[:ultimo-1]
 	e.ConservarFormulario(doc)
 	return e.Bytes()
 }
 
+// comienzoDeCapa es como empieza el flujo de una capa de texto nuestra.
+const comienzoDeCapa = "q BT 3 Tr\n/SytueOCR "
+
+// sinCapaDeTexto devuelve los flujos de /Contents que no son una capa de texto
+// nuestra, y si había alguna.
+func (d *PDFDoc) sinCapaDeTexto(p PDFPagina) (quedan pdfArray, habia bool) {
+	flujos, ok := d.resolver(p.dict["Contents"]).(pdfArray)
+	if !ok {
+		return nil, false
+	}
+	quedan = make(pdfArray, 0, len(flujos))
+	for _, f := range flujos {
+		if st, ok := d.resolver(f).(*pdfStream); ok {
+			if datos, err := d.datosDeFlujo(st); err == nil && bytes.HasPrefix(datos, []byte(comienzoDeCapa)) {
+				habia = true
+				continue
+			}
+		}
+		quedan = append(quedan, f)
+	}
+	return quedan, habia
+}
+
+// PaginasReconocidas dice qué páginas llevan una capa de texto puesta aquí, que son
+// las que se pueden volver a reconocer.
+func (d *PDFDoc) PaginasReconocidas() []int {
+	var out []int
+	for i, p := range d.paginas {
+		if _, habia := d.sinCapaDeTexto(p); habia {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// capaOCR es lo que comparten las capas de todas las páginas: la letra sin dibujo
+// y el objeto donde se escribe al final, cuando ya se sabe qué se usó de ella.
+type capaOCR struct {
+	letra  pdffuente.SinDibujo
+	fuente int
+}
+
 // anadirCapaDeTexto cuelga el flujo invisible de la última página añadida.
-func (e *PDFEnsamblador) anadirCapaDeTexto(textos []TextoReconocido) error {
+//
+// Se escribe por LÍNEAS, derechas como se ve la hoja: con las palabras sueltas,
+// cada una con su alto y su base, «Umowa najmu» se leía «Umowanajmu», y en una
+// página girada la capa iba atravesada. Cada palabra ocupa exactamente su caja.
+func (e *PDFEnsamblador) anadirCapaDeTexto(capa *capaOCR, p PDFPagina, textos []TextoReconocido) error {
 	pp := e.ultimaPendiente()
 	if pp == nil {
 		return fmt.Errorf("pdf: no hay página donde poner la capa de texto")
 	}
+	vista := aSuVista(p)
+	vista = vista.por(enderezado(vista, textos))
+	papel, ok := vista.inversa()
+	if !ok {
+		return fmt.Errorf("pdf: la caja de la página no es válida")
+	}
 
 	var b strings.Builder
 	// 3 Tr = invisible. Es lo que hace que el documento no cambie de aspecto.
-	b.WriteString("q BT 3 Tr\n")
-	for _, t := range textos {
-		txt := strings.TrimSpace(t.Texto)
-		if txt == "" {
-			continue
+	b.WriteString("q BT 3 Tr\n") // y lo que sigue, comienzoDeCapa
+	for _, linea := range lineasReconocidas(vista, textos) {
+		y, alto := bandaDeLinea(linea)
+		for i, w := range linea {
+			x, base := puntoEn(papel, w.caja[0], y)
+			natural := float64(utf8.RuneCountInString(w.texto)) * alto * pdffuente.AvanceSinDibujo
+			txt := ordenLogico(w.texto)
+			if i+1 < len(linea) {
+				// El espacio va con su palabra: suelto, o sin él, PDFium parte el
+				// renglón en una hoja girada 270 grados.
+				txt += " "
+			}
+			dice := "<" + capa.letra.Hex(txt) + "> Tj"
+			if w.confianza > 0 && w.confianza < confianzaDudosa {
+				dice = fmt.Sprintf("/%s << /C %d >> BDC %s EMC", marcaDeDuda, max(int(w.confianza), 1), dice)
+			}
+			fmt.Fprintf(&b, "/SytueOCR %s Tf %s Tz %s %s %s %s %s %s Tm %s\n",
+				numPDF(alto), numPDF(100*(w.caja[2]-w.caja[0])/natural),
+				numPDF(papel[0]), numPDF(papel[1]), numPDF(papel[2]), numPDF(papel[3]), numPDF(x), numPDF(base), dice)
 		}
-		ancho := t.Rect[2] - t.Rect[0]
-		alto := t.Rect[3] - t.Rect[1]
-		if ancho <= 0 || alto <= 0 {
-			continue
-		}
-		// El tamaño sale de la ALTURA de la caja; la anchura se ajusta con la
-		// escala horizontal (Tz). Sin ese ajuste, la selección con el ratón
-		// marcaría un trozo distinto del que se ve, que es peor que no tener capa.
-		// Con espaciado entre letras (Tc), como se hacía antes, un lector que vea
-		// el hueco entre letras parte la palabra («a n e x o»).
-		tam := alto * 0.86
-		if tam < 1 {
-			tam = 1
-		}
-		anchoNatural := float64(len([]rune(txt))) * tam * 0.5
-		fmt.Fprintf(&b, "/SytueOCR %s Tf %s Tz 1 0 0 1 %s %s Tm (%s) Tj\n",
-			numPDF(tam), numPDF(100*ancho/anchoNatural), numPDF(t.Rect[0]), numPDF(t.Rect[1]),
-			escaparCadenaContenido(txt))
 	}
 	b.WriteString("ET Q\n")
 
@@ -113,59 +183,108 @@ func (e *PDFEnsamblador) anadirCapaDeTexto(textos []TextoReconocido) error {
 
 	// La capa va DETRÁS del contenido: se dibuja encima de la imagen escaneada,
 	// que es lo que hace que la selección caiga sobre las letras que se ven.
-	switch actual := pp.dict["Contents"].(type) {
-	case pdfArray:
-		pp.dict["Contents"] = append(append(pdfArray{}, actual...), pdfRef{Num: numFlujo})
-	case nil:
-		pp.dict["Contents"] = pdfArray{pdfRef{Num: numFlujo}}
-	default:
-		pp.dict["Contents"] = pdfArray{actual, pdfRef{Num: numFlujo}}
-	}
-
-	numFuente := e.reservar()
-	e.cuerpos[numFuente-1] = objetoSalida{valor: pdfDict{
-		"Type":     pdfName("Font"),
-		"Subtype":  pdfName("Type1"),
-		"BaseFont": pdfName("Helvetica"),
-		"Encoding": pdfName("WinAnsiEncoding"),
-	}}
-	pp.dict["Resources"] = e.recursosConFuente(pp, "SytueOCR", pdfRef{Num: numFuente})
+	e.anadirAlContenido(pp, pdfRef{Num: numFlujo}, false)
+	pp.dict["Resources"] = e.recursosConFuente(pp, "SytueOCR", pdfRef{Num: capa.fuente})
 	e.reserializarPendiente(pp)
 	return nil
+}
+
+// palabraOCR es una palabra con su caja en la hoja como se ve.
+type palabraOCR struct {
+	texto     string
+	caja      [4]float64
+	confianza float64
+}
+
+// enderezado es lo que hay que girar la hoja como se ve para leer sus renglones de
+// izquierda a derecha: un papel que entró de lado en el escáner. El reconocedor no
+// dice hacia dónde va el texto, pero sí da las palabras en orden de lectura: manda
+// hacia dónde queda cada una de la anterior.
+func enderezado(vista matriz, textos []TextoReconocido) matriz {
+	giros := [4]matriz{identidad, {0, -1, 1, 0, 0, 0}, {-1, 0, 0, -1, 0, 0}, {0, 1, -1, 0, 0, 0}}
+	var votos [4]int
+	var a [4]float64
+	for i, t := range textos {
+		b := rectEn(vista, t.Rect)
+		if i > 0 {
+			for k, g := range giros {
+				if sigueEnLaLinea(rectEn(g, a), rectEn(g, b)) {
+					votos[k]++
+				}
+			}
+		}
+		a = b
+	}
+	mejor := 0
+	for k, n := range votos {
+		if n > votos[mejor] {
+			mejor = k
+		}
+	}
+	return giros[mejor]
+}
+
+// lineasReconocidas junta las palabras seguidas que van en el mismo renglón. El
+// reconocedor las da en orden de lectura, así que basta con mirar la anterior.
+func lineasReconocidas(vista matriz, textos []TextoReconocido) [][]palabraOCR {
+	var lineas [][]palabraOCR
+	for _, t := range textos {
+		w := palabraOCR{texto: comoSeBusca(strings.TrimSpace(t.Texto)), caja: rectEn(vista, t.Rect), confianza: t.Confianza}
+		if w.texto == "" || w.caja[2]-w.caja[0] <= 0 || w.caja[3]-w.caja[1] <= 0 {
+			continue
+		}
+		if n := len(lineas); n > 0 && sigueEnLaLinea(lineas[n-1][len(lineas[n-1])-1].caja, w.caja) {
+			lineas[n-1] = append(lineas[n-1], w)
+			continue
+		}
+		lineas = append(lineas, []palabraOCR{w})
+	}
+	return lineas
+}
+
+// comoSeBusca deja la palabra con las letras que teclea quien la busca: sin
+// ligaduras («oﬁcina») y con la mu griega, que Tesseract escribe con el signo de
+// micro. En «25 µm» se queda como está.
+func comoSeBusca(s string) string {
+	s = sinFormasDePresentacion(s)
+	if !strings.ContainsRune(s, 'µ') || !strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Greek, r) }) {
+		return s
+	}
+	return strings.ReplaceAll(s, "µ", "μ")
+}
+
+// sigueEnLaLinea dice si la caja `b` va detrás de `a` en su renglón: a su derecha,
+// sin un hueco de columna y con la mitad del alto en común.
+func sigueEnLaLinea(a, b [4]float64) bool {
+	menor, mayor := min(a[3]-a[1], b[3]-b[1]), max(a[3]-a[1], b[3]-b[1])
+	comun := min(a[3], b[3]) - max(a[1], b[1])
+	return comun >= menor/2 && b[0] >= a[2]-menor/2 && b[0]-a[2] <= 4*mayor
+}
+
+// bandaDeLinea es la base y el alto con que se escribe una línea entera: los de sus
+// palabras juntas, sin contar las que son mucho más altas que las demás (una raya
+// de la tabla leída como «|»).
+func bandaDeLinea(linea []palabraOCR) (base, alto float64) {
+	altos := make([]float64, len(linea))
+	for i, w := range linea {
+		altos[i] = w.caja[3] - w.caja[1]
+	}
+	slices.Sort(altos)
+	tope := 1.6 * altos[len(altos)/2]
+	y0, y1 := math.Inf(1), math.Inf(-1)
+	for _, w := range linea {
+		if w.caja[3]-w.caja[1] <= tope {
+			y0, y1 = min(y0, w.caja[1]), max(y1, w.caja[3])
+		}
+	}
+	return y0, max(y1-y0, 1)
 }
 
 // recursosConFuente añade una fuente al /Resources de la página sin perder las
 // que ya tenía. El nombre es propio para no pisar el /F1 del documento, que
 // cambiaría la tipografía del texto ORIGINAL.
 func (e *PDFEnsamblador) recursosConFuente(pp *paginaPendiente, nombre pdfName, ref pdfObj) pdfDict {
-	rec := pdfDict{}
-	switch v := pp.dict["Resources"].(type) {
-	case pdfDict:
-		maps.Copy(rec, v)
-	case pdfRef:
-		if orig, ok := pp.origen.resolver(pp.p.dict["Resources"]).(pdfDict); ok {
-			for _, k := range clavesOrdenadas(orig) {
-				rec[k] = e.copiarValor(pp.origen, orig[k])
-			}
-		}
-	}
-	fuentes := pdfDict{}
-	switch ya := rec["Font"].(type) {
-	case pdfDict:
-		maps.Copy(fuentes, ya)
-	case pdfRef:
-		// `ya` ya está numerado en el DESTINO —lo dejó así copiarValor—, así que
-		// se lee de lo copiado. Resolverlo en el documento de origen leía OTRO
-		// objeto con ese número, y la página se quedaba sin sus fuentes.
-		if n := ya.Num; n >= 1 && n <= len(e.cuerpos) {
-			if copiado, ok := e.cuerpos[n-1].valor.(pdfDict); ok {
-				maps.Copy(fuentes, copiado)
-			}
-		}
-	}
-	fuentes[nombre] = ref
-	rec["Font"] = fuentes
-	return rec
+	return e.recursosCon(pp, map[pdfName]pdfDict{"Font": {nombre: ref}})
 }
 
 // PaginasSinTexto dice qué páginas NO tienen ni una palabra, que es la señal de
@@ -185,25 +304,23 @@ func (d *PDFDoc) PaginasSinTexto() []int {
 	return out
 }
 
-// --- La imagen de una página escaneada ---------------------------------------
+// --- La imagen que se reconoce -----------------------------------------------
 
-// ImagenColocada es una imagen de la página junto con DÓNDE está colocada, que
-// es lo que permite traducir lo que reconoce el OCR a coordenadas del PDF.
+// ImagenColocada es una imagen junto con DÓNDE está colocada en la página, que es
+// lo que permite traducir lo que reconoce el OCR a coordenadas del PDF.
 type ImagenColocada struct {
 	// ID es el nombre del recurso XObject dentro de la página.
 	ID string
 	// Ancho y Alto en píxeles de la propia imagen.
 	Ancho, Alto int
-	// Datos son los bytes listos para mandar al reconocedor, y Tipo su MIME.
+	// Datos son los bytes listos para mandar al reconocedor, y Tipo su MIME. Solo
+	// los trae PaginaParaOCR.
 	Datos []byte
 	Tipo  string
 	// ctm coloca el cuadrado unidad de la imagen en el espacio del PDF.
-	ctm matriz
+	ctm   matriz
+	flujo *pdfStream
 }
-
-// Pixeles es cuántos tiene la imagen. Sirve para quedarse con la más grande de
-// la página, que en un escaneo ES la página.
-func (im ImagenColocada) Pixeles() int { return im.Ancho * im.Alto }
 
 // RectDePDF traduce una caja en PÍXELES de la imagen —origen arriba-izquierda,
 // que es como las da un OCR— al rectángulo equivalente en el PDF.
@@ -228,8 +345,8 @@ func (im ImagenColocada) RectDePDF(x, y, ancho, alto int) [4]float64 {
 	}
 	var xs, ys []float64
 	for _, c := range esquinas {
-		xs = append(xs, im.ctm[0]*c[0]+im.ctm[2]*c[1]+im.ctm[4])
-		ys = append(ys, im.ctm[1]*c[0]+im.ctm[3]*c[1]+im.ctm[5])
+		px, py := puntoEn(im.ctm, c[0], c[1])
+		xs, ys = append(xs, px), append(ys, py)
 	}
 	return [4]float64{minimo(xs), minimo(ys), maximo(xs), maximo(ys)}
 }
@@ -248,7 +365,7 @@ func (d *PDFDoc) ImagenesColocadas(pagina int) ([]ImagenColocada, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}, recolectando: true}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, recolectando: true, conImagenes: true}
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 	// La matriz base NO se aplica: se quieren las coordenadas del PDF, no las del
 	// SVG. La capa de texto se escribe en el flujo de contenido, que vive en el
@@ -257,95 +374,115 @@ func (d *PDFDoc) ImagenesColocadas(pagina int) ([]ImagenColocada, error) {
 	return l.imagenes, nil
 }
 
-// ImagenDeEscaneo devuelve la imagen que ES la página, o `false` si esa página
-// no parece un escaneo.
+// pppOCR es la resolución a la que se pinta la página que se reconoce: la que
+// recomienda Tesseract, y más si el escaneo la trae, hasta pppOCRMaximo. Uno de
+// poca resolución se amplía como mucho al doble: con más no mejora (medido de 50 a
+// 200 ppp) y las letras de un cartel se salen de lo que reconoce.
+const pppOCR, pppOCRMaximo = 300, 400
+
+// PaginaParaOCR devuelve la página como se ve, en una imagen lista para mandar al
+// reconocedor, o `false` si no hay nada que reconocer en ella.
 //
-// El criterio: la imagen más grande que cubre al menos el 60 % del papel. Una
-// página con un logotipo y texto tiene imágenes, pero ninguna la cubre; una
-// escaneada tiene UNA que la ocupa entera. Mandar un logotipo al OCR gastaría un
-// segundo de CPU para reconocer el nombre de la empresa por décima vez.
-func (d *PDFDoc) ImagenDeEscaneo(pagina int) (ImagenColocada, bool) {
+// Un escaneo corriente —un JPEG derecho que es la hoja— se manda TAL CUAL. Todo lo
+// demás se PINTA: antes se mandaba la imagen incrustada, y un escaneo girado por
+// /Rotate salía tumbado y se leía basura, uno partido en fondo y texto (MRC) se
+// reconocía por el fondo, y un plano con las letras en trazos no se reconocía. Si
+// la página ya tiene texto propio, ese no se pinta: solo haría leerlo dos veces.
+func (d *PDFDoc) PaginaParaOCR(pagina int) (ImagenColocada, bool) {
 	p, err := d.Pagina(pagina)
 	if err != nil {
 		return ImagenColocada{}, false
 	}
+	base := matrizBase(p)
+	inversa, ok := base.inversa()
+	if !ok {
+		return ImagenColocada{}, false
+	}
 	imagenes, err := d.ImagenesColocadas(pagina)
-	if err != nil || len(imagenes) == 0 {
+	if err != nil {
 		return ImagenColocada{}, false
 	}
-	areaPagina := p.Ancho * p.Alto
-	mejor, mejorArea := ImagenColocada{}, 0.0
-	for _, im := range imagenes {
-		if len(im.Datos) == 0 {
-			continue
-		}
-		r := im.RectDePDF(0, 0, im.Ancho, im.Alto)
-		area := (r[2] - r[0]) * (r[3] - r[1])
-		if area > mejorArea {
-			mejor, mejorArea = im, area
+	if len(imagenes) == 1 {
+		if im, ok := d.escaneoTalCual(p, imagenes[0]); ok {
+			return im, true
 		}
 	}
-	if mejorArea <= 0 || areaPagina <= 0 || mejorArea < areaPagina*0.6 {
+	texto, _ := d.TextoDelContenido(pagina)
+	pintada, err := d.RenderizarPaginaRGBA(pagina, OpcionesRender{
+		Escala: escalaParaOCR(p, imagenes), SinAnotaciones: true, SinTexto: strings.TrimSpace(texto) != "",
+	})
+	if err != nil {
 		return ImagenColocada{}, false
 	}
-	return mejor, true
+	gris, enBlanco := aGris(pintada)
+	if enBlanco {
+		return ImagenColocada{}, false
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, gris, &jpeg.Options{Quality: 92}); err != nil {
+		return ImagenColocada{}, false
+	}
+	return ImagenColocada{
+		Ancho: gris.Rect.Dx(), Alto: gris.Rect.Dy(), Datos: buf.Bytes(), Tipo: "image/jpeg",
+		ctm: (matriz{p.Ancho, 0, 0, -p.Alto, 0, p.Alto}).por(inversa),
+	}, true
 }
 
-// minAreaOCR es la fracción de la página por debajo de la cual una imagen no se
-// manda al reconocedor. Un 8 % deja fuera logotipos, firmas escaneadas y viñetas
-// —cuyo texto, si lo tienen, ya está en el documento— y deja dentro una banda de
-// un escaneo por tiras, que es lo que esto viene a rescatar.
-const minAreaOCR = 0.08
-
-// ImagenesParaOCR devuelve TODAS las imágenes de la página que vale la pena
-// reconocer, de mayor a menor.
-//
-// Existe porque `ImagenDeEscaneo` solo acepta una imagen que cubra el 60 % del
-// papel, y hay escaneos legítimos que no lo cumplen: los que llegan partidos en
-// bandas horizontales —lo normal en un TIFF de gran formato convertido a PDF— y
-// los que traen márgenes generosos. Con el criterio de una sola imagen, esas
-// páginas se contaban como «sin imagen» y NO se reconocían nunca; ni un error,
-// ni una forma de forzarlo.
-//
-// El resultado se ordena por área descendente para que, si hay que recortar por
-// presupuesto, se quede con lo que más texto puede tener.
-func (d *PDFDoc) ImagenesParaOCR(pagina int) []ImagenColocada {
-	p, err := d.Pagina(pagina)
-	if err != nil {
-		return nil
-	}
-	imagenes, err := d.ImagenesColocadas(pagina)
-	if err != nil || len(imagenes) == 0 {
-		return nil
-	}
-	areaPagina := p.Ancho * p.Alto
-	if areaPagina <= 0 {
-		return nil
-	}
-
-	type conArea struct {
-		im   ImagenColocada
-		area float64
-	}
-	utiles := make([]conArea, 0, len(imagenes))
+// escalaParaOCR es a cuánto se pinta la hoja, según la resolución de lo que la
+// ocupa. Un logotipo no cuenta.
+func escalaParaOCR(p PDFPagina, imagenes []ImagenColocada) float64 {
+	traida := 0.0
 	for _, im := range imagenes {
-		if len(im.Datos) == 0 {
-			continue
-		}
 		r := im.RectDePDF(0, 0, im.Ancho, im.Alto)
-		area := (r[2] - r[0]) * (r[3] - r[1])
-		if area < areaPagina*minAreaOCR {
-			continue
+		if area := (r[2] - r[0]) * (r[3] - r[1]); area >= p.Ancho*p.Alto/4 {
+			traida = max(traida, 72*math.Sqrt(float64(im.Ancho)*float64(im.Alto)/area))
 		}
-		utiles = append(utiles, conArea{im, area})
 	}
-	sort.Slice(utiles, func(i, j int) bool { return utiles[i].area > utiles[j].area })
+	if traida == 0 {
+		return pppOCR / 72.0
+	}
+	return min(max(min(2*traida, pppOCR), traida), pppOCRMaximo) / 72
+}
 
-	out := make([]ImagenColocada, 0, len(utiles))
-	for _, u := range utiles {
-		out = append(out, u.im)
+// escaneoTalCual devuelve la imagen con sus bytes si es un JPEG corriente que se ve
+// derecho y cubre la hoja con resolución bastante: decodificarlo y volver a
+// codificarlo no mejora nada.
+func (d *PDFDoc) escaneoTalCual(p PDFPagina, im ImagenColocada) (ImagenColocada, bool) {
+	m := im.ctm.por(aSuVista(p))
+	derecha := m[0] > 0 && m[3] > 0 && math.Abs(m[1]) < m[0]/100 && math.Abs(m[2]) < m[3]/100
+	if !derecha || m[0]*m[3] < p.Ancho*p.Alto*0.6 || float64(im.Ancho)*72/m[0] < 100 {
+		return ImagenColocada{}, false
 	}
-	return out
+	for _, clave := range []pdfName{"Decode", "Mask", "SMask", "OC"} {
+		if im.flujo.Dict[clave] != nil {
+			return ImagenColocada{}, false
+		}
+	}
+	datos, terminal, err := d.datosDeFlujoHasta(im.flujo)
+	if err != nil || (terminal != "DCTDecode" && terminal != "DCT") {
+		return ImagenColocada{}, false
+	}
+	// Uno en CMYK o dañado se ve bien pintado, no en crudo.
+	if conf, err := jpeg.DecodeConfig(bytes.NewReader(datos)); err != nil || conf.ColorModel == color.CMYKModel {
+		return ImagenColocada{}, false
+	}
+	im.Datos, im.Tipo = datos, "image/jpeg"
+	return im, true
+}
+
+// aGris pasa lo pintado a grises y dice si la hoja está en blanco.
+func aGris(img *image.RGBA) (gris *image.Gray, enBlanco bool) {
+	gris, enBlanco = image.NewGray(img.Rect), true
+	for i := range gris.Pix {
+		gris.Pix[i] = luz(img.Pix[4*i], img.Pix[4*i+1], img.Pix[4*i+2])
+		enBlanco = enBlanco && gris.Pix[i] >= 250
+	}
+	return gris, enBlanco
+}
+
+// luz es el gris de un color (Rec. 601).
+func luz(r, g, b byte) byte {
+	return byte((299*int(r) + 587*int(g) + 114*int(b)) / 1000) //nolint:gosec // G115: media ponderada de tres bytes.
 }
 
 // apuntarImagen registra una imagen con la CTM que la coloca, sin dibujarla.
@@ -354,36 +491,8 @@ func (l *lienzo) apuntarImagen(e *ejecucion, st *pdfStream, nombre string) {
 		return // una página con cientos de imágenes no es un escaneo
 	}
 	ancho, alto := l.tamanoImagen(st.Dict)
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesImagen {
+	if !imagenDentroDelLimite(ancho, alto) {
 		return
 	}
-	im := ImagenColocada{ID: nombre, Ancho: ancho, Alto: alto, ctm: e.estado.ctm}
-	im.Datos, im.Tipo = l.bytesParaReconocer(st)
-	l.imagenes = append(l.imagenes, im)
-}
-
-// bytesParaReconocer devuelve la imagen en un formato que el reconocedor
-// entienda.
-//
-// Un JPEG se manda TAL CUAL: decodificarlo y volver a codificarlo a PNG no
-// mejora el reconocimiento y multiplica por diez lo que viaja por la red. Todo
-// lo demás —incluido el fax CCITT, que es el caso mayoritario de un escaneo— se
-// decodifica y se empaqueta en PNG.
-func (l *lienzo) bytesParaReconocer(st *pdfStream) ([]byte, string) {
-	datos, terminal, err := l.d.datosDeFlujoHasta(st)
-	if err != nil {
-		return nil, ""
-	}
-	if terminal == "DCTDecode" || terminal == "DCT" {
-		return datos, "image/jpeg"
-	}
-	img, ok := l.decodificarImagen(st)
-	if !ok {
-		return nil, ""
-	}
-	png, ok := bytesPNG(img)
-	if !ok {
-		return nil, ""
-	}
-	return png, "image/png"
+	l.imagenes = append(l.imagenes, ImagenColocada{ID: nombre, Ancho: ancho, Alto: alto, ctm: e.estado.ctm, flujo: st})
 }

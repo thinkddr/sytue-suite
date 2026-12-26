@@ -14,7 +14,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/documentos"
-	"git.sytue.eu/sytue/one/apps/nucleo/notas"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -738,7 +737,7 @@ func (s *Suite) discardPrivateOwner(ctx context.Context, identity auth.IdentityS
 			}
 		}
 		if moved {
-			if err := offline.DiscardDirectoryOwnerContext(ctx, dir.ruta, identity.Subject+"/"+identity.Organization, notas.EspacioCapturas, notas.EspacioBorradores); err != nil {
+			if err := offline.DiscardDirectoryOwnerContext(ctx, dir.ruta, identity.Subject+"/"+identity.Organization, espaciosConTrozos...); err != nil {
 				return err
 			}
 		}

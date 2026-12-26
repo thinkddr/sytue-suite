@@ -1,0 +1,96 @@
+[
+  {
+    "nombre": "una columna de una hoja de cálculo",
+    "texto": "ana@acme.eu\r\nluis@otra.eu\n\neva@otra.eu\n",
+    "fichas": [
+      "ana@acme.eu",
+      "luis@otra.eu",
+      "eva@otra.eu"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "con tabuladores",
+    "texto": "ana@acme.eu\tluis@otra.eu",
+    "fichas": [
+      "ana@acme.eu",
+      "luis@otra.eu"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "coma y punto y coma",
+    "texto": "ana@acme.eu; luis@otra.eu, eva@otra.eu",
+    "fichas": [
+      "ana@acme.eu",
+      "luis@otra.eu",
+      "eva@otra.eu"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "espacios entre direcciones",
+    "texto": "ana@acme.eu luis@otra.eu  eva@otra.eu",
+    "fichas": [
+      "ana@acme.eu",
+      "luis@otra.eu",
+      "eva@otra.eu"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "un nombre con espacios no se parte",
+    "texto": "Ana Ruiz <ana@acme.eu>",
+    "fichas": [
+      "Ana Ruiz <ana@acme.eu>"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "una coma entre comillas no separa",
+    "texto": "\"Pérez, Ana\" <ana@acme.eu>, luis@otra.eu",
+    "fichas": [
+      "\"Pérez, Ana\" <ana@acme.eu>",
+      "luis@otra.eu"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "una comilla suelta no se lo come todo",
+    "texto": "\"Ana <ana@acme.eu>, luis@otra.eu",
+    "fichas": [
+      "\"Ana <ana@acme.eu>",
+      "luis@otra.eu"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "lo que no es una dirección se conserva",
+    "texto": "ana@acme.eu\nsin arroba",
+    "fichas": [
+      "ana@acme.eu",
+      "sin arroba"
+    ],
+    "repetidas": []
+  },
+  {
+    "nombre": "la misma con otro nombre está repetida",
+    "texto": "ana@acme.eu\nAna <ANA@acme.eu>\nluis@otra.eu\nluis@otra.eu",
+    "fichas": [
+      "ana@acme.eu",
+      "Ana <ANA@acme.eu>",
+      "luis@otra.eu",
+      "luis@otra.eu"
+    ],
+    "repetidas": [
+      1,
+      3
+    ]
+  },
+  {
+    "nombre": "nada",
+    "texto": " \n ",
+    "fichas": [],
+    "repetidas": []
+  }
+]

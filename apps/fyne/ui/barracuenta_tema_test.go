@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
@@ -108,6 +109,37 @@ func otrosCambios(antes, despues ajustes.Estado) []string {
 		campos = append(campos, "la marca de sesión o su época")
 	}
 	return campos
+}
+
+// anchoPreferenciasCuenta es lo que le queda a una fila en el menú de escritorio: el
+// `w-68` menos su `px-2.5`.
+const anchoPreferenciasCuenta float32 = AnchoCuenta - 2*MargenPreferencias
+
+// TestLaHojaDeCuentaUsaElAnchoDelTelefono: abierto en un teléfono, el menú es una hoja a
+// todo el ancho y sus filas se reparten en él. La apariencia cabe junto a su rótulo y el
+// color, que en 252 bajaba a dos filas, va en una.
+//
+// ROJO DEDUCIDO con el ancho fijo de escritorio: el color en dos filas a media hoja.
+func TestLaHojaDeCuentaUsaElAnchoDelTelefono(t *testing.T) {
+	c := nuevaCuentaBarra(traductorPrueba(t), nil)
+	w := test.NewWindow(c.boton)
+	defer w.Close()
+	for _, ancho := range []float32{360, 393} {
+		w.Resize(fyne.NewSize(ancho, 800))
+		c.abrir()
+		if quiero := ancho - 2*(tema.Borde+rellenoHojaMenu); c.anchoContenido() != quiero {
+			t.Errorf("a %v, el contenido mide %v y son %v", ancho, c.anchoContenido(), quiero)
+		}
+		if g := c.fila("account.color", c.color(estadoSesion{})).(*fyne.Container).Objects[1].MinSize(); g.Height != AltoSegmento+2*RellenoSegmentado {
+			t.Errorf("a %v, el grupo del color mide %v de alto: no va en una línea", ancho, g.Height)
+		}
+		c.menu.Cerrar()
+	}
+	w.Resize(fyne.NewSize(1280, 800))
+	c.abrir()
+	if got := c.anchoContenido(); got != AnchoCuenta {
+		t.Errorf("en escritorio el contenido mide %v y son %v", got, AnchoCuenta)
+	}
 }
 
 func TestLasAparienciasTraducidasCabenEnElMenuDeCuenta(t *testing.T) {

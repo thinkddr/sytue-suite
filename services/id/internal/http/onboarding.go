@@ -1001,7 +1001,7 @@ func (s *Server) inviteToOrg(ctx context.Context, org domain.Organization, email
 	// ¿Ya es miembro de ESTA org? Para cambiarle el rol está la acción de rol, no
 	// una invitación nueva. Un usuario existente que NO es miembro sí se invita.
 	if u, uerr := s.store.GetUserByEmail(ctx, email); uerr == nil {
-		if _, merr := s.store.GetMembership(ctx, org.ID, u.ID); merr == nil {
+		if _, merr := s.store.MembresiaAunSuspendida(ctx, org.ID, u.ID); merr == nil {
 			return time.Time{}, domain.ErrConflict
 		}
 	}

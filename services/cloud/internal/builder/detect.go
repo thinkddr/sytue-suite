@@ -4,7 +4,9 @@
 package builder
 
 import (
+	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
@@ -94,40 +96,183 @@ func DockerfileFor(fw domain.Framework, p domain.Project) string {
 // GenerateDockerfile produce un Dockerfile estándar para el framework dado. Son
 // plantillas propias (clean-room) con imágenes base permisivas y contenedor
 // final rootless/distroless o nginx estático.
-func GenerateDockerfile(fw domain.Framework, p domain.Project) (string, error) {
+//
+// `vars` son los nombres de las variables del proyecto que la compilación puede leer: sin
+// declararlas, un `VITE_API_URL` valía en la app en marcha y quedaba vacío en la web ya
+// compilada, que es donde se usa.
+func GenerateDockerfile(fw domain.Framework, p domain.Project, vars ...string) (string, error) {
+	args, late := "", ""
+	for _, v := range vars {
+		if v == "NODE_ENV" {
+			// Después de instalar: con NODE_ENV=production npm y pnpm se dejan fuera las
+			// dependencias de desarrollo, que es donde está el compilador del sitio.
+			late = "ARG NODE_ENV\n"
+			continue
+		}
+		args += "ARG " + v + "\n"
+	}
 	build := firstNonEmpty(p.BuildCommand, defaultBuildCmd(fw))
 	install := firstNonEmpty(p.InstallCmd, defaultInstallCmd(fw))
 	out := firstNonEmpty(p.OutputDir, defaultOutputDir(fw))
 
 	switch fw {
 	case domain.FrameworkAstro, domain.FrameworkStatic, domain.FrameworkNode:
-		// SSG/estático: build con Bun y se sirve con un servidor estático mínimo.
-		return fmt.Sprintf(`# Generado por Sytue Cloud — NO editar
-FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
-WORKDIR /app
-COPY . .
-RUN %s
-RUN %s
-%s
+		// SSG/estático: se compila con las herramientas que pide el proyecto y se sirve
+		// con un servidor estático mínimo. `.git` y nuestra receta se quitan al final: una
+		// web cuya salida es la propia raíz los publicaba, con el historial entero dentro.
+		dir := "/app/" + strings.Trim(out, "/")
+		origen, err := json.Marshal([]string{dir, "/usr/share/nginx/html"})
+		if err != nil {
+			return "", fmt.Errorf("builder: directorio de salida: %w", err)
+		}
+		return fmt.Sprintf(`# Generado por Sytue DevX — NO editar
+%sWORKDIR /app
+%sCOPY . .
+%s%s%s%s
+RUN rm -rf /app/.git /app/%s
 FROM nginxinc/nginx-unprivileged:stable AS run
-COPY --from=build /app/%s /usr/share/nginx/html
-EXPOSE 8080
-`, install, build, analyticsInjectStep("/app/"+strings.Trim(out, "/")), strings.TrimLeft(out, "/")), nil
+COPY <<'SITIO' /etc/nginx/conf.d/default.conf
+%sSITIO
+COPY --from=build %s
+EXPOSE %d
+CMD ["sh", "-c", %q]
+`, nodeToolchain(install+"\n"+build), args, runStep(install), late, runStep(build), analyticsInjectStep(dir), generatedDockerfileName,
+			siteConf(fw == domain.FrameworkNode), origen, p.EffectiveAppPort(), siteStart), nil
 	case domain.FrameworkGo:
-		return `# Generado por Sytue Cloud — NO editar
+		return fmt.Sprintf(`# Generado por Sytue DevX — NO editar
 FROM golang:1.27.5@sha256:ccd523e6cd65ed286bca5101102192dae1e801ee758c6a9cc4fe2555664e460c AS build
 WORKDIR /src
-COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/app ./...
-FROM gcr.io/distroless/static:nonroot
+%s%sCOPY . .
+%sFROM gcr.io/distroless/static:nonroot
 COPY --from=build /out/app /app
 USER nonroot:nonroot
-EXPOSE 8080
+EXPOSE %d
 ENTRYPOINT ["/app"]
-`, nil
+`, args, late, runStep(goBuildCmd(p.BuildCommand)), p.EffectiveAppPort()), nil
 	default:
 		return "", fmt.Errorf("builder: sin plantilla de Dockerfile para framework %q", fw)
 	}
+}
+
+// runStep es la instrucción que corre una orden del proyecto. Una de varias líneas —pegada
+// tal cual del README— va como un guion que para al primer fallo: puesta en un RUN
+// corriente, la segunda línea se leía como otra instrucción del Dockerfile.
+func runStep(cmd string) string {
+	cmd = strings.TrimSpace(strings.ReplaceAll(cmd, "\r\n", "\n"))
+	if !strings.Contains(cmd, "\n") {
+		return "RUN " + cmd + "\n"
+	}
+	return "RUN <<'ORDEN'\nset -e\n" + cmd + "\nORDEN\n"
+}
+
+const (
+	bunImage = "oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8"
+	// nodeImage es Node 24, la última línea que trae corepack: con él salen pnpm y yarn en
+	// la versión que fija el `packageManager` del proyecto.
+	nodeImage = "node:24-bookworm@sha256:64af3819f9275802414d7cdc38c27e9d82bd564dec4d4da87d008255d36c63b4"
+)
+
+// toolRe reconoce los programas que un comando llama por su nombre.
+var toolRe = regexp.MustCompile(`(^|[\s;&|(])(node|npm|npx|pnpm|pnpx|yarn|corepack|bun|bunx)([\s;&|)]|$)`)
+
+// nodeToolchain es el principio del Dockerfile de un proyecto de Node: la imagen que trae
+// lo que sus comandos usan. Con la de Bun para todos, el `npm ci` que ponemos nosotros
+// mismos al ver un package-lock.json acababa en «npm: not found».
+func nodeToolchain(cmds string) string {
+	uses := map[string]bool{}
+	for _, m := range toolRe.FindAllStringSubmatch(strings.ReplaceAll(cmds, " ", "  "), -1) {
+		uses[strings.TrimSuffix(m[2], "x")] = true
+	}
+	bun := uses["bun"]
+	delete(uses, "bun")
+	if len(uses) == 0 {
+		return "FROM " + bunImage + " AS build\n"
+	}
+	head := "FROM " + nodeImage + " AS build\n"
+	if bun {
+		head += "COPY --from=" + bunImage + " /usr/local/bin/bun /usr/local/bin/bun\n"
+	}
+	return head + "ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0\nRUN corepack enable\n"
+}
+
+// siteStart arranca nginx en el puerto que tenga el proyecto AHORA. Escrito al construir,
+// cambiar el puerto en los ajustes o volver a una versión anterior al cambio dejaba el sitio
+// escuchando en otro, y las copias nuevas no llegaban a estar listas. Solo se escribe en
+// /tmp: el resto del disco es de solo lectura.
+const siteStart = `echo "listen ${PORT:-8080};" > /tmp/listen.conf && exec nginx -g 'daemon off;'`
+
+// siteConf es la configuración de nginx de un sitio estático. El puerto lo pone siteStart.
+//
+//   - absolute_redirect off: detrás del enrutador, `/precios` contestaba con una
+//     redirección a `http://<sitio>:8080/precios/`, que desde fuera no existe.
+//   - `/precios` sirve también `precios.html`, y lo que no existe, el 404.html del sitio.
+//   - spa: una aplicación de una sola página sin 404.html contesta su index a cualquier
+//     dirección suya, que es lo que hace que recargar en `/pedidos/12` funcione. Lo que
+//     lleva extensión sigue dando 404: un script que falta no puede volver como HTML.
+func siteConf(spa bool) string {
+	rest := "=404"
+	extra := ""
+	if spa {
+		rest = "@app"
+		extra = `
+  location ~ \.[A-Za-z0-9]+$ {
+    try_files $uri =404;
+  }
+  location @app {
+    error_page 404 /404.html;
+    error_page 418 = @index;
+    if (!-f $document_root/404.html) {
+      return 418;
+    }
+    return 404;
+  }
+  location @index {
+    try_files /index.html =404;
+  }`
+	}
+	return fmt.Sprintf(`server {
+  include /tmp/listen.conf;
+  root /usr/share/nginx/html;
+  index index.html;
+  absolute_redirect off;
+  server_tokens off;
+  gzip on;
+  gzip_vary on;
+  gzip_proxied any;
+  gzip_types text/css text/plain text/xml application/javascript application/json application/manifest+json application/xml image/svg+xml;
+  error_page 404 /404.html;
+  location / {
+    try_files $uri $uri.html $uri/ %s;
+  }%s
+}
+`, rest, extra)
+}
+
+// goBuildCmd compila el programa de un proyecto de Go en /out/app.
+//
+// `go build -o /out/app ./...` falla en cuanto el proyecto tiene más de un paquete, que
+// son casi todos. Se busca el programa: el de la raíz o, si no, el único que haya. Con
+// varios no se elige por nadie: se dice cuáles hay y cómo escoger. Un comando propio manda,
+// y se recoge lo que deje.
+func goBuildCmd(custom string) string {
+	if custom = strings.TrimSpace(custom); custom != "" {
+		// Una de varias líneas va suelta y no dentro de una lista con &&, donde `set -e` no
+		// para al fallar la primera.
+		then := " && "
+		if strings.Contains(custom, "\n") {
+			then = "\n"
+		}
+		return strings.Join([]string{
+			`mkdir -p /out && touch /tmp/antes && export CGO_ENABLED=0`, custom,
+			`{ [ -f /out/app ] || mv "$(find . -type f -perm -u+x -newer /tmp/antes -not -path './.git/*' | head -n 1)" /out/app; }`,
+		}, then)
+	}
+	return `mkdir -p /out && p="$(go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' ./... | sed '/^$/d')" && ` +
+		`r="$(go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' . 2>/dev/null || true)" && p="${r:-$p}" && ` +
+		`if [ "$(printf '%s\n' "$p" | grep -c .)" -ne 1 ]; then ` +
+		`echo "No se sabe que programa desplegar. Hay:" >&2; printf '%s\n' "$p" >&2; ` +
+		`echo "Elige uno con el comando de build, por ejemplo: go build -o /out/app ./cmd/web" >&2; exit 1; fi && ` +
+		`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/app "$p"`
 }
 
 // AnalyticsTag es la etiqueta que mide un sitio con Sytue Analytics. Se sirve

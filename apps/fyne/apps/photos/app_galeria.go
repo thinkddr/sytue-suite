@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -23,114 +25,7 @@ import (
 // Lo que la galería hace además de enseñar fotos: la selección múltiple y sus acciones
 // en lote, la subida, los recuerdos y los atajos a «parecidas».
 
-// ---- La selección ----
-
-// entrarEnSeleccion es «Seleccionar». La lista de álbumes del selector se pide aquí y
-// no al pulsar el selector: `ui.Selector` no avisa de que se va a abrir.
-func (a *App) entrarEnSeleccion() {
-	a.g.seleccion, a.g.ancla = map[string]bool{}, ""
-	a.pintar()
-	a.conAlbumes(func([]api.Album) { a.pintar() })
-}
-
-// empezarSeleccion es mantener pulsada una tesela (en el escritorio, el clic derecho):
-// entra en el modo selección con esa foto ya marcada y de ancla, sin abrir el visor.
-// Es el gesto de Google Photos en el móvil, donde «Seleccionar» queda lejos del dedo.
-func (a *App) empezarSeleccion(f api.Photo) {
-	if EsCifrada(f.ID) {
-		return // las cifradas no van en lote (ADR 0086)
-	}
-	if a.g.seleccion != nil {
-		a.alternar(f)
-		return
-	}
-	a.g.seleccion, a.g.ancla = map[string]bool{f.ID: true}, f.ID
-	a.pintar()
-	a.conAlbumes(func([]api.Album) { a.pintar() })
-}
-
-func (a *App) salirDeSeleccion() {
-	a.g.seleccion, a.g.ancla = nil, ""
-	a.pintar()
-}
-
-// mayusPulsada es `ui.Mayus`, en variable para que las pruebas pulsen Mayús sin un
-// driver de escritorio.
-var mayusPulsada = ui.Mayus
-
-// alternar marca o desmarca una foto; con Mayús, añade el tramo desde el ancla. El tramo
-// se cuenta sobre `fotos`, el orden en que se ven (los meses la parten, no la reordenan).
-func (a *App) alternar(f api.Photo) {
-	if a.g.seleccion == nil {
-		return
-	}
-	if EsCifrada(f.ID) {
-		// Lo que se hace en lote pasa por el servidor, que no ve las cifradas: se dice
-		// en vez de no hacer nada.
-		a.avisar(ui.AvisoInfo, a.v.Traduce("gallery.encrypted.notSelectable"), "")
-		return
-	}
-	desde := -1
-	if a.g.ancla != "" {
-		desde = a.posicionDe(a.g.ancla)
-	}
-	if i := ui.MarcarConTramo(a.g.seleccion, a.g.fotos, idDeFoto, a.posicionDe(f.ID), desde, mayusPulsada()); i >= 0 {
-		a.g.ancla = a.g.fotos[i].ID
-	}
-	a.pintar()
-}
-
-func idDeFoto(f api.Photo) string { return f.ID }
-
-// posicionDe es el índice de la foto en la línea de tiempo cargada; -1 si no está.
-func (a *App) posicionDe(id string) int {
-	for i, f := range a.g.fotos {
-		if f.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-// alternarMes marca las fotos de un mes o, si ya estaban todas, las desmarca.
-func (a *App) alternarMes(fotos []api.Photo) {
-	fotos = sinCifradas(fotos)
-	todas := true
-	for _, f := range fotos {
-		todas = todas && a.g.seleccion[f.ID]
-	}
-	for _, f := range fotos {
-		if todas {
-			delete(a.g.seleccion, f.ID)
-		} else {
-			a.g.seleccion[f.ID] = true
-		}
-	}
-	a.pintar()
-}
-
-// sinCifradas son las fotos del servidor de una lista de la línea: las cifradas no se
-// seleccionan.
-func sinCifradas(fotos []api.Photo) []api.Photo {
-	out := make([]api.Photo, 0, len(fotos))
-	for _, f := range fotos {
-		if !EsCifrada(f.ID) {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// seleccionadas son las fotos marcadas, en el orden de la línea de tiempo.
-func (a *App) seleccionadas() []api.Photo {
-	var out []api.Photo
-	for _, f := range a.g.fotos {
-		if a.g.seleccion[f.ID] {
-			out = append(out, f)
-		}
-	}
-	return out
-}
+// ---- Lo que se hace con la selección (ver seleccion.go y app_lote.go) ----
 
 // albumDeLaSeleccion crea un álbum con lo marcado.
 func (a *App) albumDeLaSeleccion() {
@@ -138,6 +33,9 @@ func (a *App) albumDeLaSeleccion() {
 	if len(fotos) == 0 {
 		return
 	}
+	// Una foto cifrada no cabe en un álbum del servidor: se queda marcada, para llevarla
+	// a uno cifrado.
+	cifradas := idsDe(soloCifradas(a.marcadas()))
 	a.preguntar(a.v.Traduce("gallery.newAlbumTitle"), a.v.T.T("gallery.newAlbumPrompt", i18n.Vars{"count": len(fotos)}),
 		a.v.Traduce("gallery.newAlbumCreate"), TituloSugerido(fotos), func(titulo string) {
 			a.crearCon(titulo, idsDe(fotos), func(al api.Album, err error) {
@@ -145,15 +43,15 @@ func (a *App) albumDeLaSeleccion() {
 					a.g.error = a.textoDeFallo(err)
 					return
 				}
-				a.avisar(ui.AvisoExito, a.v.T.T("gallery.addedToAlbum", i18n.Vars{"count": len(fotos), "title": al.Title}), "")
-				a.g.seleccion = nil
+				a.avisarAnyadidas(len(fotos), al)
+				a.dejarMarcadas(cifradas)
 			})
 		})
 }
 
 // anyadirSeleccionA mete lo marcado en un álbum que ya existe.
 func (a *App) anyadirSeleccionA(al api.Album) {
-	ids := idsDe(a.seleccionadas())
+	ids, cifradas := idsDe(a.seleccionadas()), idsDe(soloCifradas(a.marcadas()))
 	if len(ids) == 0 {
 		return
 	}
@@ -162,75 +60,80 @@ func (a *App) anyadirSeleccionA(al api.Album) {
 			a.g.error = a.textoDeFallo(err)
 			return
 		}
-		a.avisar(ui.AvisoExito, a.v.T.T("gallery.addedToAlbum", i18n.Vars{"count": len(ids), "title": al.Title}), "")
-		a.g.seleccion = nil
+		a.avisarAnyadidas(len(ids), al)
+		a.dejarMarcadas(cifradas)
 	})
 }
 
 // parecidasALaSeleccion es «Más como estas».
-func (a *App) parecidasALaSeleccion() { a.AbrirParecidas(idsDe(a.seleccionadas())) }
+func (a *App) parecidasALaSeleccion() {
+	a.avisarCifradasFuera()
+	a.AbrirParecidas(idsDe(a.seleccionadas()))
+}
 
 // parecidasALosResultados es «Y las que se parecen»: los aciertos de una búsqueda como
 // punto de partida para llegar a las que nadie describió.
 func (a *App) parecidasALosResultados() { a.AbrirParecidas(idsDe(a.g.fotos)) }
 
 // guardarSeleccionEnSistema deja lo marcado en la galería del sistema (guardarEnSistema).
-func (a *App) guardarSeleccionEnSistema() { a.guardarEnSistema(a.seleccionadas()) }
+func (a *App) guardarSeleccionEnSistema() {
+	a.avisarCifradasFuera()
+	a.guardarEnSistema(a.seleccionadas())
+}
 
-// descargarSeleccion exporta en JPEG lo marcado, una a una.
-func (a *App) descargarSeleccion() { a.descargarFotos(a.seleccionadas()) }
+// descargarSeleccion exporta en JPEG lo marcado, una a una: las cifradas se descifran
+// enteras en memoria. Las que no salen se quedan marcadas, para repetirlo.
+func (a *App) descargarSeleccion() { a.descargarFotos(a.marcadas(), true) }
 
 // descargarAlbum baja el álbum abierto entero, como «Descargar el álbum» de la web: ahí
 // va en un ZIP; aquí cada foto a la carpeta de descargas, como la selección.
-func (a *App) descargarAlbum() { a.descargarFotos(a.uno.fotos) }
+func (a *App) descargarAlbum() { a.descargarFotos(a.uno.fotos, false) }
 
 // descargarFotos exporta en JPEG esas fotos, una a una, a la carpeta de descargas.
-func (a *App) descargarFotos(fotos []api.Photo) {
+func (a *App) descargarFotos(fotos []api.Photo, deLaSeleccion bool) {
 	if len(fotos) == 0 || a.cli == nil || a.Guardar == nil {
 		return
 	}
-	a.g.aviso = a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": len(fotos)})
-	a.pintar()
-	gen := a.gen
-	a.enSesion(func(vida context.Context) {
-		fallidas := 0
-		for _, f := range fotos {
-			if vida.Err() != nil {
-				return
-			}
-			if a.bajar(vida, f, "jpeg") != nil {
-				fallidas++
-			}
+	aviso := &a.g.aviso
+	if a.ruta == RutaAlbum {
+		aviso = &a.uno.aviso
+	}
+	bajando := a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": len(fotos)})
+	*aviso = bajando
+	fuentes := make(map[string]fuenteVisor, len(fotos))
+	for _, f := range fotos {
+		fuentes[f.ID] = a.fuenteDe(f)
+	}
+	var ultima atomic.Value // la ruta de la última: todas van a la misma carpeta
+	// De una en una: cada original entra entero en memoria.
+	a.enLote("descargar", fotos, 1, func(c context.Context, f api.Photo) error {
+		ruta, err := a.bajarDe(c, fuentes[f.ID], f, "jpeg")
+		if err == nil {
+			ultima.Store(ruta)
 		}
-		if fallidas > 0 {
-			//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-			a.hilo(gen, func() {
-				a.g.error = a.v.Traduce("error.connection")
-				a.pintar()
-			})
+		return err
+	}, func(hechas, fallidas []api.Photo, fallo error, misma bool) {
+		if *aviso == bajando {
+			*aviso = "" // ya no: lo dice el aviso, con la carpeta
 		}
-	})
-}
-
-// tirarSeleccion manda lo marcado a la papelera SIN preguntar: es reversible y lo
-// deshace el aviso (ver deshacer.go). Lo que el servicio no acepta se dice aparte.
-func (a *App) tirarSeleccion() {
-	lista, gen, ruta := a.g.fotos, a.gen, a.ruta
-	a.tirarSinRepetir(idsDe(a.seleccionadas()), func(nuevas, hechas []string, _ error, misma bool) {
-		t := a.nuevaTirada(lista, hechas, gen, ruta)
-		// Lo tirado sale de la lista que se vea; la selección y el error son de la
-		// galería de cuando se tiró.
-		for _, id := range hechas {
-			a.g.fotos = quitarFoto(a.g.fotos, id)
+		if ruta, ok := ultima.Load().(string); ok {
+			a.avisar(ui.AvisoExito, a.textoGuardadas(len(hechas), ruta), "")
 		}
-		if misma {
-			a.g.seleccion = nil
-			if len(hechas) < len(nuevas) {
-				a.g.error = a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(nuevas) - len(hechas)})
-			}
+		if deLaSeleccion && misma {
+			a.dejarMarcadas(idsDe(fallidas))
 		}
-		a.avisarTirada(t)
-		a.pintar()
+		if len(fallidas) == 0 {
+			return
+		}
+		detalle := ""
+		if deLaSeleccion && misma {
+			detalle = a.v.Traduce("gallery.batchRetry")
+		}
+		titulo := a.textoDeFallo(fallo)
+		if n := len(soloCifradas(fallidas)); n > 0 {
+			titulo = a.v.T.T("gallery.encrypted.downloadFailed", i18n.Vars{"count": n})
+		}
+		a.avisar(ui.AvisoPeligro, titulo, detalle)
 	})
 }
 
@@ -290,41 +193,6 @@ func conFavoritas(fotos []api.Photo, hechas []string, valor, soloFavoritas bool)
 	return out
 }
 
-// favoritasDeLaSeleccion es el corazón de la barra de selección: una llamada por foto
-// que cambia (el servicio no tiene lote), y la lista cambia con las que volvieron bien.
-// Mientras corre, otra pulsación no hace nada: con un doble clic el plan se calculaba
-// dos veces y cada foto se pedía dos veces.
-func (a *App) favoritasDeLaSeleccion() {
-	if len(a.g.seleccion) == 0 || a.g.marcandoFavoritas || a.cli == nil {
-		return
-	}
-	valor, ids := planFavoritas(a.g.fotos, a.g.seleccion)
-	solo := a.soloFavoritas()
-	a.g.marcandoFavoritas = true
-	a.pintar()
-	pedir(a, func(x context.Context, c *api.Photos) ([]string, error) {
-		var hechas []string
-		for _, id := range ids {
-			if c.SetFavorite(x, id, valor) == nil {
-				hechas = append(hechas, id)
-			}
-		}
-		return hechas, nil
-	}, func(hechas []string, _ error) {
-		a.g.marcandoFavoritas = false
-		a.g.fotos = conFavoritas(a.g.fotos, hechas, valor, solo)
-		a.g.seleccion = nil
-		clave := "gallery.unfavorited"
-		if valor {
-			clave = "gallery.favorited"
-		}
-		a.avisar(ui.AvisoExito, a.v.T.T(clave, i18n.Vars{"count": len(hechas)}), "")
-		if len(hechas) < len(ids) {
-			a.g.error = a.v.T.T("gallery.favoriteFailed", i18n.Vars{"count": len(ids) - len(hechas)})
-		}
-	})
-}
-
 // ---- La subida ----
 
 // CarpetaFotos es `CARPETA_FOTOS`: los originales van a «/Fotos» del Drive de la
@@ -347,36 +215,53 @@ func (a *App) AnyadirFotos() {
 
 // elegirFicheros es «Añadir fotos»: el selector de ficheros DEL SISTEMA, con varios a
 // la vez, como el `<input type="file" multiple accept="image/*">` de la web.
+//
+// En un álbum abierto es «Subir a este álbum»: lo elegido entra en él.
 func (a *App) elegirFicheros() {
-	if a.Elegir == nil || a.g.subida != nil {
+	if a.Elegir == nil || a.sub != nil {
 		return
 	}
-	gen := a.gen
+	gen, album := a.gen, a.albumDeSubida()
 	go func() {
 		rutas, err := a.Elegir()
 		if err == nil && len(rutas) > 0 {
-			a.hilo(gen, func() { a.subir(rutas) })
+			a.hilo(gen, func() { a.subirA(encargoSubida{rutas: rutas, album: album}) })
 		}
 	}()
+}
+
+// albumDeSubida es el álbum abierto, a donde va lo que se sube, se suelta o se pega en su
+// página; en las demás, ninguno.
+func (a *App) albumDeSubida() api.Album {
+	if a.ruta != RutaAlbum {
+		return api.Album{}
+	}
+	return a.albumAbierto()
+}
+
+// admiteSubir dice si la pantalla abierta recibe ficheros: la galería, y un álbum propio en
+// cuanto se han leído sus fotos.
+func (a *App) admiteSubir() bool {
+	return a.enLineaDeTiempo() || a.ruta == RutaAlbum && a.uno.fotos != nil
 }
 
 // Arrastrando es el `dragover`/`dragleave` de la zona de soltar de la web: con ficheros
 // arrastrándose por encima de la ventana (true) la galería dice «Suelta para añadir», y
 // deja de decirlo al salir, al cancelar o al soltar. Lo conecta el `main` con
-// `soltar.AlArrastrar`. Solo se ve en «Fotos» y «Favoritas», donde se puede soltar.
+// `soltar.AlArrastrar`. Solo se ve donde se puede soltar: la galería y un álbum.
 func (a *App) Arrastrando(encima bool) {
 	if a.arrastrando == encima {
 		return
 	}
 	a.arrastrando = encima
-	if a.ruta == RutaFotos || a.ruta == RutaFavoritas {
+	if a.admiteSubir() {
 		a.pintar()
 	}
 }
 
 // soltado recibe los ficheros soltados sobre la ventana: la zona de soltar de la web.
 func (a *App) soltado(_ fyne.Position, uris []fyne.URI) {
-	if a.ruta != RutaFotos && a.ruta != RutaFavoritas {
+	if !a.admiteSubir() {
 		return
 	}
 	rutas := make([]string, 0, len(uris))
@@ -385,7 +270,7 @@ func (a *App) soltado(_ fyne.Position, uris []fyne.URI) {
 			rutas = append(rutas, u.Path())
 		}
 	}
-	a.subir(rutas)
+	a.subirA(encargoSubida{rutas: rutas, album: a.albumDeSubida()})
 }
 
 // esImagen es `f.type.startsWith('image/')`, con el tipo sacado de la extensión.
@@ -409,119 +294,327 @@ func tipoDe(ruta string) string {
 	}
 }
 
-// subir deja cada foto en «/Fotos» de Drive y la indexa, DE UNA EN UNA: así el progreso
+// subidaEnCurso es lo que se está subiendo. Vive FUERA de la galería: buscar, saltar de
+// año o cambiar de sección no puede llevarse ni su progreso ni cómo acaba.
+type subidaEnCurso struct {
+	hechas, total int
+	// parar deja acabar la foto en curso y no empieza otra. Lo lee quien sube.
+	parar atomic.Bool
+}
+
+// encargoSubida es lo que se pide subir.
+type encargoSubida struct {
+	rutas []string
+	// album es en cuál entra lo subido; sin id, se queda en la galería.
+	album api.Album
+	// alAcabar corre al terminar, salga como salga: borra el temporal de lo pegado.
+	alAcabar func()
+	// deNuevo es lo que hace «Reintentar»; nil, subir otra vez las que fallaron.
+	deNuevo func()
+}
+
+// subir sube esas rutas a la galería.
+func (a *App) subir(rutas []string) { a.subirA(encargoSubida{rutas: rutas}) }
+
+// subirA deja cada foto en «/Fotos» de Drive y la indexa, DE UNA EN UNA: así el progreso
 // es de verdad y una que falla no se lleva a las demás.
-func (a *App) subir(rutas []string) {
+func (a *App) subirA(e encargoSubida) {
+	empieza := false
+	defer func() {
+		if !empieza && e.alAcabar != nil {
+			e.alAcabar()
+		}
+	}()
+	fotos := a.fotosDeSubida(e.rutas)
+	if len(fotos) == 0 {
+		return
+	}
+	if a.cli == nil || (!a.cli.CanImportPrivatePhotos() && a.Drive == nil) || a.sub != nil || a.reanudandoImportaciones || a.vida.Err() != nil {
+		return
+	}
+	if fuera := len(e.rutas) - len(fotos); fuera > 0 {
+		a.avisar(ui.AvisoInfo, a.v.T.T("gallery.skippedFiles", i18n.Vars{"count": fuera}), "")
+	}
+	s := &subidaEnCurso{total: len(fotos)}
+	a.g.aviso, a.sub = "", s
+	a.pintar()
+	empieza = true
+	a.enSesion(func(vida context.Context) {
+		defer ventana.Progreso("photos-subida", -1)
+		var res resultadoSubida
+		var ids []string
+		if e.album.ID != "" && a.driveEnBoveda(vida) {
+			res.motivo = ErrDriveCifradoCerrado // un álbum del servidor no admite cifradas
+		} else {
+			ids = a.subirCadaUna(vida, s, fotos, &res)
+		}
+		if e.alAcabar != nil {
+			e.alAcabar()
+		}
+		// No va por la generación de la pantalla: cómo acabó se dice estés donde estés.
+		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
+		fyne.Do(func() {
+			if a.cerrada || vida.Err() != nil || a.sub != s {
+				return
+			}
+			a.sub = nil
+			a.subidaAcabada(e, s, res, ids)
+			a.pintar()
+		})
+	})
+}
+
+// fotosDeSubida son las rutas que la galería admite; si no hay ninguna, lo dice.
+func (a *App) fotosDeSubida(rutas []string) []string {
 	var fotos []string
 	for _, r := range rutas {
 		if esImagen(r) || a.admiteVideo(r) {
 			fotos = append(fotos, r)
 		}
 	}
-	if len(fotos) == 0 {
+	if len(fotos) > 0 {
+		return fotos
+	}
+	if a.ruta == RutaAlbum {
+		a.avisar(ui.AvisoInfo, a.v.Traduce("gallery.onlyImages"), "")
+	} else {
 		a.g.aviso = a.v.Traduce("gallery.onlyImages")
-		a.pintar()
-		return
 	}
-	if a.cli == nil || (!a.cli.CanImportPrivatePhotos() && a.Drive == nil) || a.g.subida != nil || a.reanudandoImportaciones {
-		return
-	}
-	a.g.aviso, a.g.subida = "", &[2]int{0, len(fotos)}
 	a.pintar()
-	gen := a.gen
-	a.enSesion(func(vida context.Context) {
-		d, err := a.destinoSubida(vida)
-		if err == nil {
-			_, err = d.carpetaFotos(vida)
+	return nil
+}
+
+// subirCadaUna sube esas fotos y devuelve los ids de las que han entrado en la galería.
+// Corre fuera del hilo de la interfaz.
+func (a *App) subirCadaUna(vida context.Context, s *subidaEnCurso, fotos []string, res *resultadoSubida) []string {
+	d, err := a.destinoSubida(vida)
+	if err == nil {
+		_, err = d.carpetaFotos(vida)
+	}
+	var ids []string
+	for i, r := range fotos {
+		if vida.Err() != nil || s.parar.Load() {
+			break
 		}
-		var res resultadoSubida
-		for i, r := range fotos {
-			if vida.Err() != nil {
-				return
-			}
-			e := err
-			switch {
-			case e != nil:
-			case a.admiteVideo(r):
-				e = a.ImportarVideo(vida, r)
-			default:
-				e = a.subirUna(vida, d, r)
-			}
-			res.anotar(filepath.Base(r), e)
-			//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-			a.hilo(gen, func() {
-				a.g.subida = &[2]int{i + 1, len(fotos)}
-				a.pintar()
-			})
+		id, e := "", err
+		ventana.Progreso("photos-subida", float64(i)/float64(len(fotos)))
+		switch {
+		case e != nil:
+		case a.admiteVideo(r):
+			id, e = a.ImportarVideo(vida, r)
+		default:
+			id, e = a.subirUna(vida, d, r)
+		}
+		res.anotar(r, e)
+		if e == nil && id != "" {
+			ids = append(ids, id)
 		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-		a.hilo(gen, func() {
-			a.g.subida = nil
-			hechas := a.avisarSubida(len(fotos), res)
-			if len(res.cifradas) > 0 {
-				// Ya están en el índice cifrado: la sección las vuelve a leer.
-				a.cargarCifradas(false)
+		fyne.Do(func() {
+			if a.cerrada || a.sub != s {
+				return
 			}
-			if hechas > 0 {
-				// La línea de tiempo se vuelve a pedir desde el principio: las nuevas
-				// caen donde les toque por fecha, no arriba por haber llegado las
-				// últimas.
-				a.gen++
-				// En el año al que se había saltado: subir no tiene por qué mover la
-				// vista. Y la barra se vuelve a pedir, que las subidas pueden ser de un
-				// año que aún no tenía (como la web).
-				a.g = estadoGaleria{texto: a.g.texto, anyo: a.g.anyo}
-				a.cerrarVisor()
-				a.cargarMas()
-				a.pedirAnyos()
+			s.hechas = i + 1
+			if a.admiteSubir() { // donde se ve el progreso
+				a.pintar()
+			}
+		})
+	}
+	return ids
+}
+
+// driveEnBoveda dice si lo que se suba ahora iría cifrado: la galería del servidor no lo
+// puede indexar, así que tampoco cabe en uno de sus álbumes.
+func (a *App) driveEnBoveda(vida context.Context) bool {
+	if a.DriveDeSubida == nil || a.cli.CanImportPrivatePhotos() {
+		return false
+	}
+	drive, err := a.DriveDeSubida(vida)
+	return motivoSubida(err) != "" || err == nil && nuevoDestinoDrive(drive, a.cli).privado()
+}
+
+// pararSubida es «Parar»: acaba la foto en curso y no empieza otra. Lo subido se queda.
+func (a *App) pararSubida() {
+	if a.sub != nil {
+		a.sub.parar.Store(true)
+		a.pintar()
+	}
+}
+
+// progresoSubida es lo que se pinta de la subida en marcha; nil, no hay.
+func (a *App) progresoSubida() *ProgresoSubida {
+	if a.sub == nil {
+		return nil
+	}
+	p := &ProgresoSubida{
+		Texto:    a.v.T.T("gallery.uploading", i18n.Vars{"done": a.sub.hechas, "total": a.sub.total}),
+		Fraccion: float64(a.sub.hechas) / float64(a.sub.total),
+	}
+	if !a.sub.parar.Load() {
+		p.AlParar = a.pararSubida
+	}
+	return p
+}
+
+// subidaAcabada dice cómo fue, mete en el álbum lo que iba a uno y vuelve a pedir la línea
+// si es lo que se está mirando.
+func (a *App) subidaAcabada(e encargoSubida, s *subidaEnCurso, res resultadoSubida, ids []string) {
+	if len(res.fallos) > 0 && res.motivo == nil {
+		res.deNuevo = e.deNuevo
+		if res.deNuevo == nil {
+			res.deNuevo = func() { a.subirA(encargoSubida{rutas: res.fallos, album: e.album}) }
+		}
+	}
+	res.album = e.album.ID != ""
+	if s.parar.Load() && s.hechas < s.total {
+		a.avisar(ui.AvisoInfo, a.v.T.T("gallery.uploadStopped", i18n.Vars{"done": s.hechas, "total": s.total}), "")
+		if len(res.fallos)+len(res.sinGaleria)+len(res.cifradas) > 0 {
+			a.avisarSubida(s.hechas, res)
+		}
+	} else {
+		a.avisarSubida(s.total, res)
+	}
+	if len(res.cifradas) > 0 {
+		// Ya están en el índice cifrado: la sección las vuelve a leer.
+		a.cargarCifradas(false)
+	}
+	if e.album.ID != "" && len(ids) > 0 {
+		a.meterSubidas(e.album, ids)
+	}
+	hechas := s.hechas - len(res.fallos) - len(res.sinGaleria) - len(res.cifradas)
+	if hechas <= 0 || !a.enLineaDeTiempo() || a.g.texto != "" {
+		return // al volver a la galería, o al borrar la búsqueda, se pide entera
+	}
+	// La línea de tiempo se vuelve a pedir desde el principio: las nuevas caen donde les
+	// toque por fecha, no arriba por haber llegado las últimas. En la fecha a la que se
+	// había saltado y con lo marcado marcado: subir no tiene por qué mover la vista. Y la
+	// barra se vuelve a pedir, que las subidas pueden ser de un año que aún no tenía (como
+	// la web).
+	a.gen++
+	a.g = estadoGaleria{desde: a.g.desde, marcas: a.g.marcas}
+	a.cerrarVisor()
+	a.cargarMas()
+	a.pedirAnyos()
+}
+
+// meterSubidas añade al álbum lo que se acaba de subir. Si no entra, las fotos ya están en
+// la galería: «Reintentar» repite solo el añadir.
+func (a *App) meterSubidas(album api.Album, ids []string) {
+	a.enSesion(func(vida context.Context) {
+		c, fin := a.ctxAlbum(vida)
+		defer fin()
+		quedan, err := meterDeCienEnCien(c, a.cli, album.ID, ids)
+		var fotos []api.Photo
+		if len(quedan) < len(ids) {
+			fotos, _ = a.cli.AlbumPhotos(c, album.ID) // el álbum sabe el orden; sin él, sale al volver a entrar
+		}
+		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
+		fyne.Do(func() {
+			if a.cerrada || vida.Err() != nil {
+				return
+			}
+			if fotos != nil && a.ruta == RutaAlbum && a.uno.id == album.ID {
+				a.uno.fotos = fotos
+			}
+			if n := len(ids) - len(quedan); n > 0 {
+				a.avisarAnyadidas(n, album)
+			}
+			if err != nil {
+				a.avisarCon(ui.AvisoPeligro, a.v.Traduce("album.uploadedNotAdded"), "", "action.retry",
+					func() { a.meterSubidas(album, quedan) })
 			}
 			a.pintar()
 		})
 	})
 }
 
+// meterDeCienEnCien añade esas fotos al álbum y devuelve las que no han entrado.
+func meterDeCienEnCien(c context.Context, cli *api.Photos, album string, ids []string) (quedan []string, err error) {
+	for len(ids) > 0 {
+		n := min(porLlamada, len(ids))
+		if _, err := cli.AddToAlbum(c, album, ids[:n]); err != nil {
+			return ids, err
+		}
+		ids = ids[n:]
+	}
+	return nil, nil
+}
+
+// avisarAnyadidas dice cuántas han entrado en un álbum y lleva a él, si no se está ya ahí.
+func (a *App) avisarAnyadidas(n int, album api.Album) {
+	titulo := a.v.T.T("gallery.addedToAlbum", i18n.Vars{"count": n, "title": album.Title})
+	if a.ruta == RutaAlbum && a.uno.id == album.ID || album.CompartidoPor != "" {
+		a.avisar(ui.AvisoExito, titulo, "")
+		return
+	}
+	a.avisarCon(ui.AvisoExito, titulo, "", "gallery.viewAlbum", func() { a.AbrirAlbum(album.ID) })
+}
+
 // resultadoSubida es cómo acabó cada foto de una subida.
 type resultadoSubida struct {
+	// Las rutas de las que no entraron.
 	fallos, sinGaleria, cifradas []string
+	// deNuevo es «Reintentar» con los fallos; album, que iban a uno (y entonces cuántas
+	// han entrado lo dice el álbum).
+	deNuevo func()
+	album   bool
 	// motivo es un fallo con su propio mensaje ([motivoSubida]): qué hacer, no un
 	// «no se pudo» a secas.
 	motivo error
 }
 
-func (r *resultadoSubida) anotar(nombre string, err error) {
+func (r *resultadoSubida) anotar(ruta string, err error) {
 	switch {
 	case err == nil:
 	case errors.Is(err, ErrEnBoveda):
-		r.cifradas = append(r.cifradas, nombre)
+		r.cifradas = append(r.cifradas, ruta)
 	case errors.Is(err, ErrNoIndexable):
-		r.sinGaleria = append(r.sinGaleria, nombre)
+		r.sinGaleria = append(r.sinGaleria, ruta)
 	default:
 		if motivoSubida(err) != "" {
 			r.motivo = err
 		}
-		r.fallos = append(r.fallos, nombre)
+		r.fallos = append(r.fallos, ruta)
 	}
 }
 
-// avisarSubida dice cómo acabó una subida de `total` fotos y devuelve cuántas entraron
-// en la galería. El progreso va en línea; cómo acabó, en el aviso. Lo que está en
+// nombresDeRutas son los tres primeros, y «…» si hay más.
+func nombresDeRutas(rutas []string) string {
+	nombres := make([]string, 0, 3)
+	for _, r := range rutas[:min(len(rutas), 3)] {
+		nombres = append(nombres, filepath.Base(r))
+	}
+	texto := strings.Join(nombres, ", ")
+	if len(rutas) > len(nombres) {
+		texto += "…"
+	}
+	return texto
+}
+
+// avisarSubida dice cómo acabó una subida de `total` fotos. El progreso va en línea; cómo acabó, en el aviso. Lo que está en
 // Drive pero la galería no sabe enseñar NO es un fallo: volver a subirlo no lo
 // arreglaría; y lo que quedó cifrado en el Drive privado tampoco.
-func (a *App) avisarSubida(total int, r resultadoSubida) int {
-	hechas := total - len(r.fallos) - len(r.sinGaleria) - len(r.cifradas)
+func (a *App) avisarSubida(total int, r resultadoSubida) {
 	switch {
+	case r.motivo != nil && r.album:
+		a.avisar(ui.AvisoPeligro, a.v.Traduce("album.uploadEncrypted"), "")
 	case r.motivo != nil:
 		a.avisar(ui.AvisoPeligro, a.v.Traduce(motivoSubida(r.motivo)), "")
 	case len(r.cifradas) > 0 && len(r.fallos) == 0:
 		a.avisar(ui.AvisoExito, a.v.T.T("gallery.uploadedEncrypted", i18n.Vars{"count": len(r.cifradas)}), "")
 	case len(r.fallos) > 0:
-		a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.uploadFailed", i18n.Vars{"name": strings.Join(r.fallos, ", ")}), "")
+		titulo, nombres := a.v.T.T("gallery.uploadFailedCount", i18n.Vars{"count": len(r.fallos)}), nombresDeRutas(r.fallos)
+		if r.deNuevo == nil {
+			a.avisar(ui.AvisoPeligro, titulo, nombres)
+		} else {
+			a.avisarCon(ui.AvisoPeligro, titulo, nombres, "action.retry", r.deNuevo)
+		}
 	case len(r.sinGaleria) > 0:
-		a.avisar(ui.AvisoAdvertencia, a.v.T.T("gallery.uploadedNotShown", i18n.Vars{"name": strings.Join(r.sinGaleria, ", ")}), "")
-	default:
-		a.avisar(ui.AvisoExito, a.v.T.T("gallery.uploaded", i18n.Vars{"count": hechas}), "")
+		a.avisar(ui.AvisoAdvertencia, a.v.T.T("gallery.uploadedNotShown", i18n.Vars{"name": nombresDeRutas(r.sinGaleria)}), "")
+	case r.album: // lo dice el álbum en cuanto entran
+	default: // sin fallos, sin apartadas y sin cifradas: entraron todas
+		a.avisar(ui.AvisoExito, a.v.T.T("gallery.uploaded", i18n.Vars{"count": total}), "")
 	}
-	return hechas
 }
 
 // motivoSubida es la clave del mensaje propio de un fallo de subida con el Drive en
@@ -586,11 +679,10 @@ func carpetaFotosEn(vida context.Context, drive *api.Drive) (string, error) {
 // indexa. Lo que la galería no sabe enseñar (HEIC, WebP, AVIF) se pasa antes a JPEG con
 // sus metadatos donde el sistema sabe hacerlo, como en la copia de seguridad; si no, sube
 // tal cual y queda en Drive ([ErrNoIndexable]).
-func (a *App) subirUna(vida context.Context, d *destinoDrive, ruta string) error {
+func (a *App) subirUna(vida context.Context, d *destinoDrive, ruta string) (id string, err error) {
 	if d == nil {
-		var err error
 		if d, err = a.destinoSubida(vida); err != nil {
-			return err
+			return "", err
 		}
 	}
 	nombre, tipo := filepath.Base(ruta), tipoDe(ruta)
@@ -604,9 +696,9 @@ func (a *App) subirUna(vida context.Context, d *destinoDrive, ruta string) error
 	}
 	s, err := d.Subir(vida, ruta, nombre, tipo)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return d.Indexar(vida, s.ID)
+	return d.apuntar(vida, s.ID)
 }
 
 // ---- Los recuerdos ----
@@ -651,13 +743,64 @@ func (a *App) ocultarRecuerdos() {
 	a.pintar()
 }
 
-// abrirRecuerdo abre la foto si ya está en la página cargada; si no —un recuerdo de
-// 2019 puede estar tres mil filas más abajo—, va a su pantalla de parecidas, que la
-// enseña sin arrastrar la línea de tiempo entera.
-func (a *App) abrirRecuerdo(id string) {
-	if i := posicion(a.lineaMezclada(), id); i >= 0 {
-		a.abrirVisor(desdeGaleria, i)
+// fotosDelRecuerdo son las de ese año; ponerRecuerdo las cambia.
+func (a *App) fotosDelRecuerdo(anyo int) []api.Photo {
+	for _, r := range a.rec.lista {
+		if r.Year == anyo {
+			return r.Items
+		}
+	}
+	return nil
+}
+
+func (a *App) ponerRecuerdo(anyo int, fotos []api.Photo) {
+	for i := range a.rec.lista {
+		if a.rec.lista[i].Year == anyo {
+			a.rec.lista[i].Items = fotos
+		}
+	}
+}
+
+// listasDeRecuerdos son las listas de todos los años, para tenerlas al día.
+func (a *App) listasDeRecuerdos() [][]api.Photo {
+	out := make([][]api.Photo, 0, len(a.rec.lista)+4)
+	for _, r := range a.rec.lista {
+		out = append(out, r.Items)
+	}
+	return out
+}
+
+// abrirRecuerdo abre la foto en el visor, que pasa por las de ese año: un recuerdo de 2019
+// puede estar tres mil filas más abajo en la línea de tiempo.
+func (a *App) abrirRecuerdo(anyo int, id string) {
+	if i := posicion(a.fotosDelRecuerdo(anyo), id); i >= 0 {
+		a.rec.abierto = anyo
+		a.abrirVisor(desdeRecuerdo, i)
+	}
+}
+
+// pasarRecuerdo es «Ver como presentación»: las de ese año, pasando desde la primera.
+func (a *App) pasarRecuerdo(anyo int) {
+	if fotos := a.fotosDelRecuerdo(anyo); len(fotos) > 1 {
+		a.abrirRecuerdo(anyo, fotos[0].ID)
+		a.alternarPase()
+	}
+}
+
+// guardarRecuerdo es «Guardar como álbum», con la fecha de la primera de nombre propuesto.
+func (a *App) guardarRecuerdo(anyo int) {
+	fotos := a.fotosDelRecuerdo(anyo)
+	if len(fotos) == 0 {
 		return
 	}
-	a.AbrirParecidas([]string{id})
+	a.preguntar(a.v.Traduce("similar.saveAlbum"), a.v.T.T("gallery.newAlbumPrompt", i18n.Vars{"count": len(fotos)}),
+		a.v.Traduce("gallery.newAlbumCreate"), i18n.FormatDateLong(a.v.T.Locale(), fotos[0].TakenAt.Local()), func(titulo string) {
+			a.crearCon(titulo, idsDe(fotos), func(al api.Album, err error) {
+				if err != nil {
+					a.g.error = a.textoDeFallo(err)
+					return
+				}
+				a.avisarAnyadidas(len(fotos), al)
+			})
+		})
 }

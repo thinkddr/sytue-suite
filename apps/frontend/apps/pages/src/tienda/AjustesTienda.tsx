@@ -43,6 +43,17 @@ export function AjustesTienda({
       shipping: settings.shipping.map((m, i) => (i === idx ? { ...m, ...cambios } : m)),
     });
 
+  /** Sin importe no hay envío gratis: la clave se quita, porque un 0 sería «siempre gratis». */
+  const quitarGratisDesde = (idx: number) =>
+    onChange({
+      ...settings,
+      shipping: settings.shipping.map((m, i) => {
+        if (i !== idx) return m;
+        const { free_over_cents: _, ...resto } = m;
+        return resto;
+      }),
+    });
+
   const añadirEnvio = () =>
     onChange({
       ...settings,
@@ -59,7 +70,9 @@ export function AjustesTienda({
       ],
     });
 
-  const hayImporteInvalido = settings.shipping.some((m) => Number.isNaN(m.price_cents));
+  const hayImporteInvalido = settings.shipping.some(
+    (m) => Number.isNaN(m.price_cents) || Number.isNaN(m.free_over_cents),
+  );
 
   const guardar = async () => {
     setGuardando(true);
@@ -157,7 +170,7 @@ export function AjustesTienda({
                 return (
                   <li
                     key={m.id}
-                    class="border-border grid grid-cols-1 items-start gap-4 rounded-lg border p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
+                    class="border-border grid grid-cols-1 items-start gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]"
                   >
                     <FieldGroup label={t('store.shipping_name')} htmlFor={`${m.id}-nombre`}>
                       <Input
@@ -181,14 +194,31 @@ export function AjustesTienda({
                         moneda={settings.currency}
                       />
                     </FieldGroup>
-                    <div class="sm:pt-7">
+                    <FieldGroup
+                      label={t('store.free_over')}
+                      htmlFor={`${m.id}-gratis`}
+                      help={t('store.free_over_help')}
+                      {...(Number.isNaN(m.free_over_cents)
+                        ? { error: t('store.price_invalid') }
+                        : {})}
+                    >
+                      <CampoImporte
+                        id={`${m.id}-gratis`}
+                        locale={locale}
+                        cents={m.free_over_cents}
+                        onChange={(cents) => actualizarEnvio(idx, { free_over_cents: cents })}
+                        onVacio={() => quitarGratisDesde(idx)}
+                        moneda={settings.currency}
+                      />
+                    </FieldGroup>
+                    <div class="lg:pt-7">
                       <Checkbox
                         label={t('store.shipping_pickup')}
                         checked={m.pickup}
                         onChange={(e) => actualizarEnvio(idx, { pickup: e.currentTarget.checked })}
                       />
                     </div>
-                    <div class="sm:pt-6">
+                    <div class="lg:pt-6">
                       <Button
                         variant="ghost"
                         size="sm"

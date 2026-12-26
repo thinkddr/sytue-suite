@@ -22,7 +22,10 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import { translate } from '@sytue/i18n';
+import { confirmarEnEditor, DialogosDelEditor } from '@sytue/ui';
 import type { PrivateDriveRepository } from '@sytue/offline/matrix';
+import type { DiarioDeDrive } from '@sytue/offline/vault/drive';
 import { privateDriveWriteFixture } from '../../../offline/src/matrix/private-drive-fixture.js';
 import { docsT } from '../i18n';
 import {
@@ -42,6 +45,7 @@ import type { EdicionLocal, MotorPdf } from './dispositivo/motorPdf';
 import { ErrorPDF, type Contenido } from './api';
 
 import { EstudioBoveda, EstudioPdf, type CrearMotor } from './EstudioBoveda';
+import { DialogoFirmar, FirmarEnDispositivo } from './FirmarEnDispositivo';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -54,8 +58,15 @@ const latin1 = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).j
 const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
 async function hasta(cond: () => boolean, ms = 4000): Promise<void> {
   const fin = Date.now() + ms;
-  while (!cond() && Date.now() < fin) await act(() => tick(5));
+  while (!cond()) {
+    if (Date.now() > fin) throw new Error(`no llega: ${cond}`);
+    await act(() => tick(5));
+  }
 }
+
+/** Las dos páginas en el lienzo; las miniaturas llevan el mismo dibujo. */
+const dibujadas = () =>
+  host.querySelectorAll('[data-herramienta] [data-pagina-motor]').length === 2;
 
 /** Un token RFC 3161 que sella `huella` (la autoridad de prueba del BFF). */
 function token(huella: Uint8Array): Uint8Array {
@@ -192,7 +203,10 @@ function motorFalso(registro: { abierto: number; llamadas: string[] }): CrearMot
           throw new ErrorPDF('pdf_certificate_password', 'pdf_certificate_password');
         return FICHA;
       },
-      async render(_doc, paginas) {
+      firma: () => Promise.reject(new Error('aquí no se dibuja')),
+      async render(_doc, paginas, _escala, { anotaciones, lineas } = {}) {
+        const como = [anotaciones, lineas].filter(Boolean).join(' ');
+        if (como) registro.llamadas.push(`render ${paginas} ${como}`);
         const [a, b] = paginas.split('-').map(Number);
         const out: Record<number, string> = {};
         for (let i = a!; i <= (b ?? a)!; i++)
@@ -202,8 +216,31 @@ function motorFalso(registro: { abierto: number; llamadas: string[] }): CrearMot
       },
       anotar: async (doc, campos) => editar(doc, 'anotar', campos),
       formulario: async (doc, campos) => editar(doc, 'formulario', campos),
+      crear: async (op) => ({
+        datos: new TextEncoder().encode(`%PDF ${op}`),
+        tipo: 'application/pdf',
+      }),
+      hoja: async (doc, campos) => editar(doc, 'hoja', campos),
       paginas: async (ds, campos) => editar(ds[0]!, `paginas-${ds.length}`, campos),
-      herramienta: async (doc, campos) => editar(doc, 'herramienta', campos),
+      async herramienta(doc, campos) {
+        if (campos.op === 'comprobar-archivo') {
+          const problemas = [
+            { codigo: 'fuenteSinIncrustar', detalle: 'Arial', bloqueante: true, arreglable: true },
+            { codigo: 'sinEstructura', bloqueante: true },
+          ];
+          const informe = { cumple_pdfa: false, se_puede: true, cumple_pdfua: false, problemas };
+          return {
+            datos: new TextEncoder().encode(JSON.stringify(informe)),
+            tipo: 'application/json',
+          };
+        }
+        return {
+          ...editar(doc, 'herramienta', campos),
+          ...(campos.op === 'escaneos'
+            ? { escaneos: { enderezadas: '1', limpias: '1-2' }, letrasComoTexto: 3 }
+            : { conColor: '2' }),
+        };
+      },
       async proteger(doc, campos) {
         if (campos.op !== 'desproteger') return editar(doc, 'proteger', campos);
         registro.llamadas.push(`desproteger ${doc}`);
@@ -213,14 +250,35 @@ function motorFalso(registro: { abierto: number; llamadas: string[] }): CrearMot
         };
       },
       async editar(doc, campos) {
+        if (campos.op === 'acciones') {
+          const acciones = latin1(docs.get(doc)!).includes('quitar-acciones')
+            ? []
+            : [{ id: 'c1', tipo: 'JavaScript', donde: 'documento', evento: 'abrir', pagina: -1 }];
+          const lista = { acciones, total: acciones.length, saltos: 0 };
+          return { datos: new TextEncoder().encode(JSON.stringify(lista)), tipo: '' };
+        }
         if (campos.op !== 'analizar') return editar(doc, 'editar', campos);
-        const vacio = { fragmentos: [], imagenes: [], capas: [], avisos: [] };
+        const vacio = { fragmentos: [], num_imagenes: 0, capas: [], avisos: [] };
         return { datos: new TextEncoder().encode(JSON.stringify(vacio)), tipo: 'application/json' };
       },
       async comparar(a, b, campos) {
         registro.llamadas.push(`comparar ${a} ${b} ${JSON.stringify(campos)}`);
+        const sitios = [{ pagina: 1, zonas: [[10, 700, 60, 712]] }];
         return {
-          diferencias: [{ pagina: 1, anadido: ['precio nuevo'], quitado: [], solo_en_uno: false }],
+          paginas_a: 2,
+          paginas_b: 2,
+          filas: [
+            { a: 1, b: 1, cambios: 1 },
+            { a: 2, b: 2 },
+          ],
+          cambios: [
+            {
+              tipo: 'texto',
+              hace: 'cambiado',
+              a: { texto: 'precio viejo', sitios },
+              b: { texto: 'precio nuevo', sitios },
+            },
+          ],
           iguales: false,
         };
       },
@@ -230,6 +288,7 @@ function motorFalso(registro: { abierto: number; llamadas: string[] }): CrearMot
       },
       verificar: async () => ({ firmas: [], anclas: false }),
       adjunto: async () => new Uint8Array(),
+      multimedia: async () => new Uint8Array(),
       cerrar: async (doc) => {
         docs.delete(doc);
       },
@@ -299,8 +358,16 @@ function control<T extends HTMLElement>(rotulo: string): T {
   return document.getElementById(label.htmlFor) as T;
 }
 
+/** Un diario de Drive sin nada pendiente: lo que deja la reanudación de abrir. */
+const diarioVacio = (): DiarioDeDrive => ({
+  pendientes: [],
+  uploadFailed: false,
+  events: new EventTarget(),
+  resume: () => Promise.resolve(),
+});
+
 /** Una bóveda de verdad con `/Contratos/Acta.pdf`. */
-async function bovedaConActa() {
+async function bovedaConActa(diario: DiarioDeDrive = diarioVacio()) {
   const f = await privateDriveWriteFixture();
   const repositorio: PrivateDriveRepository = f.open();
   await repositorio.initialize(f.state);
@@ -318,7 +385,13 @@ async function bovedaConActa() {
   const abrirDrive = async () => {
     abierta++;
     const vida = new AbortController();
-    return { repository: repositorio, signal: vida.signal, close: async () => vida.abort() };
+    return {
+      repository: repositorio,
+      signal: vida.signal,
+      diario,
+      reanudado: Promise.resolve(),
+      close: async () => vida.abort(),
+    };
   };
 
   return { f, repositorio, carpeta, pdf, abrirDrive, abiertas: () => abierta };
@@ -399,7 +472,7 @@ test('abre el PDF de la bóveda en memoria, lo dibuja el motor del dispositivo, 
     expect(motores).toBe(0);
     act(() => boton(t('pdf.device.open'))!.click());
     // Las dos páginas, dibujadas por el motor en el lienzo del estudio (no un iframe).
-    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    await hasta(dibujadas);
     expect(motores).toBe(1);
     expect(host.querySelector('[data-lienzo-boveda]')).not.toBeNull();
     expect(host.querySelector('[data-visor-boveda]')).toBeNull();
@@ -493,6 +566,7 @@ test('abre el PDF de la bóveda en memoria, lo dibuja el motor del dispositivo, 
     expect(v).toMatchObject({ integra: true, cubreTodo: true });
     expect(v!.sello?.cubreFirma).toBe(true);
     expect(latin1(bytes)).toContain('(Firmado por EMPRESA DE PRUEBAS SL) Tj');
+    expect(latin1(bytes)).not.toContain('/Subtype /Stamp');
 
     // Al almacén (el servidor) solo le llega texto cifrado.
     const enClaro = ['%PDF-', 'ETSI.CAdES', 'EMPRESA DE PRUEBAS', 'Acta (firmado)', 'Firmado por'];
@@ -506,6 +580,129 @@ test('abre el PDF de la bóveda en memoria, lo dibuja el motor del dispositivo, 
     await f.close();
   }
 }, 30_000);
+
+test('en la portada, la pregunta sale en su cuadro y no en el del navegador', async () => {
+  act(() => render(<FirmarEnDispositivo t={t} locale="es" actor="owner" tenant="acme" />, host));
+  await act(() => tick(20));
+  let dicho: boolean | null = null;
+  act(
+    () =>
+      void confirmarEnEditor({ mensaje: '¿Seguro?', confirmLabel: 'Sí' }).then((v) => (dicho = v)),
+  );
+  await hasta(() => (document.body.textContent ?? '').includes('¿Seguro?'));
+  act(() => boton('Sí')!.click());
+  await hasta(() => dicho === true);
+  act(() => render(null, host));
+});
+
+test('en varias páginas firma una vez, y repetirlo sobre un documento firmado se pregunta antes', async () => {
+  selloConfigurado = false;
+  const idioma = document.documentElement.lang;
+  document.documentElement.lang = 'es';
+  const { f, repositorio, carpeta } = await bovedaConActa();
+  const { collectPrivateDriveFile } = await import('@sytue/offline/vault/drive');
+  const fila = async (nombre: string) =>
+    (await repositorio.children(carpeta)).files.find((x) => x.name === nombre);
+  const bytes = async (nombre: string) => {
+    const una = (await fila(nombre))!;
+    const blob = await collectPrivateDriveFile({
+      size: una.size_bytes,
+      maximum: 1 << 24,
+      type: 'application/pdf',
+      run: (sink) => repositorio.download(String(una.id), sink),
+    });
+    return new Uint8Array(await blob.arrayBuffer());
+  };
+  const firmar = () => boton(t('pdf.device.sign'))!;
+  const paginas = () => document.querySelector<HTMLInputElement>('input[placeholder="1,3,5-8"]');
+  const escribir = (el: HTMLInputElement, valor: string) =>
+    act(() => {
+      el.value = valor;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  /** El diálogo sobre un PDF de la carpeta, con su .p12, visible y en varias páginas. */
+  const abrir = async (nombre: string, hecho: (n: string) => void) => {
+    const id = String((await fila(nombre))!.id);
+    act(() => render(null, host));
+    act(() =>
+      render(
+        <>
+          <DialogosDelEditor />
+          <DialogoFirmar
+            t={t}
+            pdf={{ id, nombre, ruta: `/Contratos/${nombre}`, modificado: null }}
+            drive={{ repository: repositorio, signal: new AbortController().signal }}
+            paginas={2}
+            onCerrar={() => undefined}
+            onFirmado={(x) => hecho(x.nombre)}
+          />
+        </>,
+        host,
+      ),
+    );
+    await hasta(() => document.querySelector('[data-sello="no"]') !== null);
+    const p12 = control<HTMLInputElement>(t('pdf.dialog.firmar.p12'));
+    Object.defineProperty(p12, 'files', {
+      value: [new File([await leer(P12, 'moderno.p12')], 'yo.p12')],
+    });
+    act(() => void p12.dispatchEvent(new Event('change', { bubbles: true })));
+    escribir(control<HTMLInputElement>(t('pdf.dialog.firmar.p12Clave')), 'secreta');
+    await hasta(() => !firmar().disabled);
+    act(() => boton(t('pdf.device.appearance.visible'))!.click());
+    expect(paginas()).toBeNull();
+    act(() => document.querySelector<HTMLInputElement>('[data-varias-paginas]')!.click());
+    expect(document.body.textContent).toContain(t('pdf.dialog.firmar.somePagesCert'));
+  };
+  try {
+    let nombre = '';
+    await abrir('Acta.pdf', (n) => (nombre = n));
+    // Con una página que no hay no se firma; vacío, en todas.
+    escribir(paginas()!, '3');
+    expect(firmar().disabled).toBe(true);
+    // Lo que quedara escrito ahí no cuenta si se vuelve a una sola.
+    act(() => document.querySelector<HTMLInputElement>('[data-varias-paginas]')!.click());
+    expect(firmar().disabled).toBe(false);
+    act(() => document.querySelector<HTMLInputElement>('[data-varias-paginas]')!.click());
+    expect(firmar().disabled).toBe(true);
+    escribir(paginas()!, '');
+    act(() => firmar().click());
+    await hasta(() => nombre !== '');
+    expect(nombre).toBe('Acta (firmado).pdf');
+    const una = await bytes(nombre);
+    expect(await verificarFirmas(una)).toHaveLength(1);
+    expect(latin1(una).split('/Subtype /Stamp')).toHaveLength(2);
+
+    // Otra vez, sobre el firmado: se pregunta; con un no, no se escribe nada y sigue abierto.
+    let otra = '';
+    await abrir('Acta (firmado).pdf', (n) => (otra = n));
+    const pregunta = t('pdf.signatures.invalidate.confirm');
+    const preguntado = () => (document.body.textContent ?? '').includes(pregunta);
+    act(() => firmar().click());
+    await hasta(preguntado);
+    const cuadro = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].find(
+      (d) => d.textContent?.includes(pregunta) && !d.querySelector('[data-firma-visible]'),
+    )!;
+    const no = [...cuadro.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === t('pdf.cancel'),
+    )!;
+    act(() => no.click());
+    await hasta(() => !preguntado());
+    expect(otra).toBe('');
+    expect((await repositorio.children(carpeta)).files).toHaveLength(2);
+    expect(firmar().disabled).toBe(false);
+    act(() => firmar().click());
+    await hasta(preguntado);
+    act(() => boton(t('pdf.signatures.invalidate.apply'))!.click());
+    await hasta(() => otra !== '');
+    const dos = await verificarFirmas(await bytes(otra));
+    expect(dos.map((v) => v.integra)).toEqual([true, true]);
+  } finally {
+    document.documentElement.lang = idioma;
+    act(() => render(null, host));
+    await repositorio.close();
+    await f.close();
+  }
+}, 60_000);
 
 test('sin motor, el visor del navegador (verlo, bajarlo y firmarlo); y sin autoridad de sellado, lo dice antes de firmar', async () => {
   selloConfigurado = false;
@@ -550,6 +747,114 @@ test('sin motor, el visor del navegador (verlo, bajarlo y firmarlo); y sin autor
   }
 }, 30_000);
 
+// Abrir el Drive de la bóveda reanuda el diario de Drive del dispositivo, y CertiPDF no
+// decía nada de lo que dejaba sin subir. Ahora el estudio lo dice con la franja de Drive.
+// VISTO EN ROJO (2026-12-14), sobre el estudio anterior: «Expected: "Por subir a Drive:
+// Anexo.pdf" Received: undefined».
+test('lo que el diario de Drive deja sin subir sale en el estudio de la bóveda, y «Reintentar» lo reanuda', async () => {
+  let reanudaciones = 0;
+  const events = new EventTarget();
+  const diario: DiarioDeDrive = {
+    pendientes: [{ nombre: 'Anexo.pdf', tamano: 4, fusion: true }],
+    uploadFailed: false,
+    events,
+    resume: () => {
+      reanudaciones++;
+      diario.pendientes = [];
+      events.dispatchEvent(new Event('change'));
+      return Promise.resolve();
+    },
+  };
+  const { f, repositorio, abrirDrive } = await bovedaConActa(diario);
+  try {
+    act(() => {
+      render(
+        <EstudioBoveda
+          path="/Contratos/Acta.pdf"
+          locale="es"
+          actor="owner"
+          tenant="acme"
+          abrirDrive={abrirDrive}
+          crearMotor={() => Promise.reject(new Error('crypto_runtime_unavailable'))}
+        />,
+        host,
+      );
+    });
+    act(() => boton(t('pdf.device.open'))!.click());
+    await hasta(() => host.querySelector('[data-visor-boveda]') !== null);
+    expect(host.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe(
+      translate('es', 'vault.driveUploadsPending', { names: 'Anexo.pdf' }),
+    );
+    const reintentar = [...host.querySelectorAll('[data-drive-en-espera] button')].find(
+      (b) => b.textContent?.trim() === 'Reintentar',
+    )!;
+    act(() => (reintentar as HTMLButtonElement).click());
+    await hasta(() => host.querySelector('[data-drive-en-espera]') === null);
+    expect(reanudaciones).toBe(1);
+    expect(host.querySelector('[data-drive-en-espera]')).toBeNull();
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+}, 30_000);
+
+// Con el motor del navegador, que es lo normal, el estudio es `PdfApp` y la cabecera del
+// estudio de la bóveda se quita: la franja iba dentro de ella, asomaba un instante al
+// abrir y desaparecía antes de que nadie la leyera. La prueba de arriba solo veía el
+// visor sin motor. Ahora la franja va fuera de la cabecera y sigue encima del estudio,
+// sin perder lo ocultado.
+// VISTO EN ROJO (2026-12-14), con la franja dentro de la cabecera: «Expected: "Por subir
+// a Drive: Anexo.pdf" Received: undefined» con el estudio ya pintado.
+test('con el motor del dispositivo, la franja del diario de Drive sigue encima del estudio', async () => {
+  let reanudaciones = 0;
+  const events = new EventTarget();
+  const diario: DiarioDeDrive = {
+    pendientes: [{ nombre: 'Anexo.pdf', tamano: 4, fusion: true }],
+    uploadFailed: false,
+    events,
+    resume: () => {
+      reanudaciones++;
+      diario.pendientes = [];
+      events.dispatchEvent(new Event('change'));
+      return Promise.resolve();
+    },
+  };
+  const { f, repositorio, abrirDrive } = await bovedaConActa(diario);
+  const motor = { abierto: 0, llamadas: [] as string[] };
+  try {
+    act(() => {
+      render(
+        <EstudioBoveda
+          path="/Contratos/Acta.pdf"
+          locale="es"
+          actor="owner"
+          tenant="acme"
+          abrirDrive={abrirDrive}
+          crearMotor={motorFalso(motor)}
+        />,
+        host,
+      );
+    });
+    act(() => boton(t('pdf.device.open'))!.click());
+    await hasta(dibujadas);
+    expect(host.querySelector('[data-lienzo-boveda]')).not.toBeNull();
+    expect(host.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe(
+      translate('es', 'vault.driveUploadsPending', { names: 'Anexo.pdf' }),
+    );
+    const reintentar = [...host.querySelectorAll('[data-drive-en-espera] button')].find(
+      (b) => b.textContent?.trim() === 'Reintentar',
+    )!;
+    act(() => (reintentar as HTMLButtonElement).click());
+    await hasta(() => host.querySelector('[data-drive-en-espera]') === null);
+    expect(reanudaciones).toBe(1);
+    // El estudio sigue abierto: reanudar el diario no lo cierra.
+    expect(host.querySelector('[data-lienzo-boveda]')).not.toBeNull();
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+}, 30_000);
+
 test('anota, rellena y organiza en el dispositivo: versión nueva o fichero nuevo, cifrados, y el PDF no sale', async () => {
   const { f, repositorio, pdf, abrirDrive } = await bovedaConActa();
   const motor = { abierto: 0, llamadas: [] as string[] };
@@ -569,7 +874,7 @@ test('anota, rellena y organiza en el dispositivo: versión nueva o fichero nuev
       );
     });
     act(() => boton(t('pdf.device.open'))!.click());
-    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    await hasta(dibujadas);
     const carpeta = String(
       (await repositorio.children(String((await repositorio.root()).id))).folders[0]!.id,
     );
@@ -645,6 +950,49 @@ test('anota, rellena y organiza en el dispositivo: versión nueva o fichero nuev
     await hasta(() => (host.textContent ?? '').includes(t('pdf.saved.annotated')));
     expect(await leerDeBoveda(await acta())).toContain('%anotar {"op":"poner"');
 
+    const sinMedir = (await acta()).size_bytes;
+    // MEDIR: un área por puntos, a la escala escrita en la cinta. La primera esquina se
+    // pulsa nada más coger la herramienta, sin esperar a que la pantalla se asiente.
+    const escala = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('pdf.measure.scale')}"]`,
+    )!;
+    act(() => {
+      escala.value = '50';
+      escala.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    host.querySelector<HTMLButtonElement>(`[aria-label="${t('pdf.tool.area')}"]`)!.click();
+    await Promise.resolve();
+    const lienzo = () =>
+      host.querySelector<SVGSVGElement>(
+        '[data-pagina="1"] svg[aria-hidden="true"]:not([data-por-puntos])',
+      )!;
+    lienzo().dispatchEvent(puntero('pointerdown', 10, 10));
+    lienzo().dispatchEvent(puntero('pointerup', 10, 10));
+    await tick(40);
+    for (const [x, y] of [
+      [90, 10],
+      [90, 70],
+    ] as const) {
+      act(() => {
+        lienzo().dispatchEvent(puntero('pointerdown', x, y));
+        lienzo().dispatchEvent(puntero('pointerup', x, y));
+      });
+    }
+    expect(host.querySelectorAll('[data-por-puntos] circle')).toHaveLength(3);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await hasta(() => motor.llamadas.some((l) => l.includes('\\"tipo\\":\\"area\\"')));
+    const medida = motor.llamadas.find((l) => l.includes('\\"tipo\\":\\"area\\"'))!;
+    expect(medida).toContain('\\"escala\\":50');
+    expect(medida).not.toContain('etiqueta');
+    // Solo se descarga con la medida ya guardada: con el guardado a medias, la fila leída
+    // antes dice un tamaño y lo que se descarga es la versión siguiente, más larga.
+    for (let i = 0; i < 200 && (await acta()).size_bytes === sinMedir; i++)
+      await act(() => tick(20));
+    expect(await leerDeBoveda(await acta())).toContain('area');
+    await act(() => tick(40)); // el estudio vuelve a abrir lo guardado
+
     // ORGANIZAR: el diálogo del estudio; girar deja un fichero NUEVO a su lado.
     act(() => pestana(t('pdf.menu.organize')).click());
     const organizar = [...host.querySelectorAll('button')].filter(
@@ -682,6 +1030,39 @@ test('anota, rellena y organiza en el dispositivo: versión nueva o fichero nuev
     expect(decodeURIComponent(abrirCopia.getAttribute('href') ?? '')).toContain(
       '/pdf?path=/Contratos/Acta (girado).pdf',
     );
+    // EN GRISES: otro fichero, y se dice en qué páginas queda color.
+    act(() => boton(t('pdf.menu.tools'))!.click());
+    await hasta(() => boton(t('pdf.tools.gray.run')) !== undefined);
+    act(() => boton(t('pdf.tools.gray.run'))!.click());
+    const quedaColor = t('pdf.saved.stillColor', { pages: '2' });
+    await hasta(() => (host.textContent ?? '').includes(quedaColor));
+    expect(host.textContent).toContain(quedaColor);
+    expect(
+      (await repositorio.children(carpeta)).files.some((x) => x.name === 'Acta (en grises).pdf'),
+    ).toBe(true);
+    // Y MEJORAR ESCANEOS. Reconocer el texto no se hace aquí, así que repasarlo no se ofrece.
+    act(() => boton(t('pdf.menu.tools'))!.click());
+    await hasta(() => boton(t('pdf.tools.scans')) !== undefined);
+    expect(boton(t('pdf.ocr.review'))).toBeUndefined();
+    act(() => boton(t('pdf.tools.scans'))!.click());
+    const enderezadas = t('pdf.saved.straightened', { pages: '1' });
+    await hasta(() => (host.textContent ?? '').includes(enderezadas));
+    expect(host.textContent).toContain(t('pdf.saved.whitened', { pages: '1-2' }));
+    // Lo que el motor cuente se dice, sea cual sea la operación.
+    expect(host.textContent).toContain(t('pdf.saved.lettersKept', { count: 3 }));
+    expect(
+      (await repositorio.children(carpeta)).files.some((x) => x.name === 'Acta (mejorado).pdf'),
+    ).toBe(true);
+    // LA COPIA PDF/A se ofrece aunque el documento no cumpla, si al hacerla se arregla.
+    act(() => boton(t('pdf.menu.tools'))!.click());
+    await hasta(() => boton(t('pdf.tools.archive.check')) !== undefined);
+    expect(boton(t('pdf.tools.archive.run'))).toBeUndefined();
+    act(() => boton(t('pdf.tools.archive.check'))!.click());
+    await hasta(() => boton(t('pdf.tools.archive.run')) !== undefined);
+    const informe = host.ownerDocument.body.textContent;
+    expect(informe).toContain(t('pdf.tools.archive.fixable'));
+    expect(informe).toContain(`\u2713 ${t('pdf.archive.fontLookalike')} (Arial)`);
+    expect(informe).toContain(`\u2022 ${t('pdf.archive.noStructure')}`);
     // El original sigue con su nombre: girar no lo tocó.
     expect(await leerDeBoveda(await acta())).not.toContain('%paginas');
 
@@ -809,12 +1190,17 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
       );
     });
     act(() => boton(t('pdf.device.open'))!.click());
-    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
-    // Solo lo que de verdad necesita al servidor sigue apagado: pedir firma y el OCR.
+    await hasta(dibujadas);
+    // Solo lo que de verdad necesita al servidor sigue apagado: pedir firma, crear una
+    // cartera con ficheros de Drive y el OCR.
     const apagados = [...host.querySelectorAll('[data-solo-servidor] button')].map(
       (b) => b.textContent,
     );
-    expect(apagados).toEqual([t('pdf.menu.requestSignature'), t('pdf.tools.ocr')]);
+    expect(apagados).toEqual([
+      t('pdf.menu.requestSignature'),
+      t('pdf.menu.portfolio'),
+      t('pdf.tools.ocr'),
+    ]);
     // Y el asistente (le mandaría el texto al servidor) ni aparece.
     expect(pestana(t('pdf.ai.tab'))).toBeUndefined();
 
@@ -840,6 +1226,12 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
     );
     await arrastrarEnLaPagina1();
     await hasta(() => (host.textContent ?? '').includes(t('pdf.redact.pending', { count: 1 })));
+    // Antes, la marca se puede dejar en el propio documento: la anota el motor de aquí.
+    act(() => boton(t('pdf.redact.save'))!.click());
+    await hasta(() => (host.textContent ?? '').includes(t('pdf.saved.redactMarks')));
+    expect(motor.llamadas.find((l) => l.includes('"op":"censura"'))).toMatch(
+      /^anotar .*"anotaciones":"\[\{\\"pagina\\":0,\\"rect\\":\[/,
+    );
     act(() => boton(t('pdf.redact.apply'))!.click());
     await hasta(
       () =>
@@ -876,26 +1268,22 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
     // COMPARAR con otro PDF de la bóveda, por su ruta: descifrado aquí y comparado aquí.
     act(() => pestana(t('pdf.menu.organize')).click());
     act(() => botonDeAccion(t('pdf.menu.compare'))!.click());
-    const otra = await (async () => {
-      await hasta(
-        () => document.querySelector(`[aria-label="${t('pdf.dialog.comparar.path')}"]`) !== null,
-      );
-      return document.querySelector<HTMLInputElement>(
-        `[aria-label="${t('pdf.dialog.comparar.path')}"]`,
-      )!;
-    })();
-    act(() => {
-      otra.value = `/Contratos/${nombreCensurado}`;
-      otra.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await hasta(() => (document.body.textContent ?? '').includes(t('pdf.dialog.comparar.path')));
+    escribirEn(t('pdf.dialog.comparar.path'), `/Contratos/${nombreCensurado}`);
     await act(async () => {
-      otra.form!.requestSubmit();
+      document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
       await tick(10);
     });
-    await hasta(() => (document.body.textContent ?? '').includes('+ precio nuevo'));
-    expect(document.body.textContent).not.toContain(t('pdf.dialog.comparar.error'));
-
-    expect(motor.llamadas.some((l) => l.startsWith('comparar '))).toBe(true);
+    await hasta(() => (document.body.textContent ?? '').includes('precio viejo → precio nuevo'));
+    expect(document.body.textContent).toContain('precio viejo → precio nuevo');
+    expect(motor.llamadas.find((l) => l.startsWith('comparar '))).toEndWith('{"modo":"lado"}');
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    });
+    await hasta(() => !(document.body.textContent ?? '').includes('precio nuevo'));
+    expect(document.body.textContent).not.toContain('precio nuevo');
 
     // LEER EN VOZ ALTA: el texto lo da el motor; IMPRIMIR: las hojas del motor, al papel.
     act(() => pestana(t('ribbon.tab.view')).click());
@@ -910,6 +1298,18 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
     act(() => imprimir.click());
     await hasta(() => impresiones === 1);
     expect(document.querySelectorAll('[data-hoja-impresa]').length).toBe(2);
+    window.dispatchEvent(new Event('afterprint'));
+    act(() => botonDeAccion(t('pdf.print.some'))!.click());
+    const que = document.querySelector<HTMLSelectElement>(
+      '[role="dialog"] select:has(option[value="sin-comentarios"])',
+    )!;
+    act(() => {
+      que.value = 'sin-comentarios';
+      que.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    act(() => que.form!.requestSubmit());
+    await hasta(() => impresiones === 2);
+    expect(motor.llamadas).toContain('render 1-1 sin-comentarios');
     window.dispatchEvent(new Event('afterprint'));
 
     // VERSIONES: el historial del repositorio cifrado; abrir una la descifra en un `blob:`.
@@ -992,7 +1392,7 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
       clavePdf.dispatchEvent(new Event('input', { bubbles: true }));
     });
     act(() => boton(t('pdf.password.open'))!.click());
-    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    await hasta(dibujadas);
     act(() => pestana(t('pdf.menu.sign')).click());
     await act(async () => {
       botonDeAccion(t('pdf.menu.sign'))!.click();
@@ -1094,7 +1494,7 @@ test('un PDF cifrado para un certificado pide el .p12, se abre en el dispositivo
 
     escribir('secreta');
     act(() => boton(t('pdf.password.open'))!.click());
-    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    await hasta(dibujadas);
     expect(motor.llamadas.filter((l) => l === `certificado ${p12.length}`)).toHaveLength(2);
 
     // Ni el `.p12` ni su contraseña salieron del dispositivo.
@@ -1128,7 +1528,7 @@ test('proteger con certificado: los destinatarios en PEM (un .cer en DER tambié
       );
     });
     act(() => boton(t('pdf.device.open'))!.click());
-    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    await hasta(dibujadas);
     act(() => pestana(t('pdf.menu.sign')).click());
     act(() => botonDeAccion(t('pdf.menu.protect'))!.click());
     await hasta(() => document.querySelector('#pdf-herramienta') !== null);
@@ -1176,6 +1576,42 @@ test('proteger con certificado: los destinatarios en PEM (un .cer en DER tambié
     expect(campos.certificados?.match(/BEGIN CERTIFICATE/g)).toHaveLength(1);
     expect(campos.usuario).toBeUndefined();
     expect(campos.permisos).toBe('imprimir,copiar,modificar,anotar,rellenar,ensamblar');
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+}, 30_000);
+
+test('las acciones del documento se leen y se quitan en el dispositivo', async () => {
+  const { f, repositorio, abrirDrive } = await bovedaConActa();
+  const motor = { abierto: 0, llamadas: [] as string[] };
+  try {
+    act(() => {
+      render(
+        <EstudioBoveda
+          path="/Contratos/Acta.pdf"
+          locale="es"
+          actor="owner"
+          tenant="acme"
+          abrirDrive={abrirDrive}
+          crearMotor={motorFalso(motor)}
+        />,
+        host,
+      );
+    });
+    act(() => boton(t('pdf.device.open'))!.click());
+    await hasta(dibujadas);
+    act(() => pestana(t('pdf.menu.organize')).click());
+    act(() => botonDeAccion(t('pdf.menu.tools'))!.click());
+    await hasta(() => boton(t('pdf.actions.doc.open')) !== undefined);
+    act(() => boton(t('pdf.actions.doc.open'))!.click());
+    await hasta(() => boton(t('pdf.actions.doc.removeJs')) !== undefined);
+    act(() => boton(t('pdf.actions.doc.removeJs'))!.click());
+    await hasta(() => (host.textContent ?? '').includes(t('pdf.actions.doc.empty')));
+    expect(motor.llamadas).toContain(
+      'editar {"op":"quitar-acciones","cambio":"{\\"tipos\\":[\\"JavaScript\\"]}"}',
+    );
+    expect(enviado.some((x) => x.cuerpo.includes('%PDF'))).toBe(false);
   } finally {
     await repositorio.close();
     await f.close();

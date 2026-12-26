@@ -3,8 +3,10 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Lo que la interfaz hace con las vistas guardadas: agrupar para el tablero, armar la
- * configuración de una vista nueva y volver a abrir una guardada para editarla. El servidor valida y ejecuta los filtros y el orden
- * (no se evalúa nada aquí); esto solo decide cómo se PINTA.
+ * configuración de una vista nueva y volver a abrir una guardada para editarla. El servidor
+ * valida y ejecuta los filtros y el orden (no se evalúa nada aquí); esto solo decide cómo se
+ * PINTA. Fyne hace lo mismo (`apps/fyne/apps/bases/vistas.go`) y las dos pasan los casos de
+ * `apps/fyne/apps/bases/testdata/vistas.json`.
  */
 import type {
   BasesAttachment,
@@ -76,56 +78,140 @@ export function camposDeFormulario(campos: readonly BasesField[]): BasesField[] 
   return campos.filter((c) => c.kind !== 'link' && c.kind !== 'formula' && c.kind !== 'attachment');
 }
 
+/** Los topes del servicio (`domain.MaxFiltros` y `domain.MaxOrden`). */
+export const MAX_FILTROS = 10;
+export const MAX_ORDEN = 3;
+
+/** Una condición como se lleva escrita en el diálogo; sin `campo`, aún no filtra. */
+export interface FiltroBorrador {
+  campo: string;
+  op: string;
+  valor: string;
+}
+
+/** Un criterio de orden del diálogo; sin `campo`, aún no ordena. */
+export interface OrdenBorrador {
+  campo: string;
+  dir: 'asc' | 'desc';
+}
+
 export interface BorradorVista {
   nombre: string;
   tipo: BasesViewKind;
-  /** Kanban: id del campo de selección. */
+  /** El campo de selección por el que se agrupa: obligatorio en un tablero, opcional en el resto. */
   agrupar: string;
-  /** Formulario: ids de los campos incluidos, en orden. */
+  /**
+   * Los campos que enseña la vista, en orden. En un formulario, los que se piden; en las
+   * demás, vacío quiere decir «todos, en el orden de la tabla», también los que se añadan.
+   */
   campos: string[];
   /** Formulario: los incluidos que hay que rellenar para enviarlo. */
   obligatorios?: string[];
-  filtroCampo: string;
-  filtroOp: string;
-  filtroValor: string;
-  ordenCampo: string;
-  ordenDir: 'asc' | 'desc';
-  /**
-   * Al editar: los filtros y órdenes que la vista ya tenía después del primero. El diálogo
-   * solo enseña uno de cada (la API admite más), y editar una vista no debe perder lo que
-   * no se ve; se reenvían tal cual detrás del primero.
-   */
-  restoFiltros?: BasesFilter[];
-  restoOrden?: { field: string; dir: 'asc' | 'desc' }[];
+  /** Las condiciones: un registro sale si las cumple TODAS. */
+  filtros: FiltroBorrador[];
+  /** Los criterios de orden, el primero manda. */
+  orden: OrdenBorrador[];
 }
 
 /** El borrador de una vista guardada, para abrirla en el diálogo y editarla. */
 export function borradorDeVista(v: BasesView, campos: readonly BasesField[]): BorradorVista {
-  const [filtro, ...restoFiltros] = v.config.filters ?? [];
-  const [orden, ...restoOrden] = v.config.sort ?? [];
-  const valor = filtro?.value;
+  // Lo de un campo borrado no se abre ni se reenvía: el servicio rechazaría la vista entera.
+  const existe = (id: string): boolean => campos.some((c) => c.id === id);
+  const primera = campos.find((c) => efectivo(c).kind === 'select')?.id ?? '';
+  const guardado = v.config.group_by && existe(v.config.group_by) ? v.config.group_by : '';
   return {
     nombre: v.name,
     tipo: v.kind,
-    agrupar: v.config.group_by ?? campos.find((c) => efectivo(c).kind === 'select')?.id ?? '',
+    // Solo el tablero necesita uno: proponerlo en una rejilla la agruparía al guardarla.
+    agrupar: guardado || (v.kind === 'kanban' ? primera : ''),
     // Un formulario sin lista pide todos los que admite: se abre con todos marcados, que
     // es lo mismo que guardarlo así.
     campos:
       v.kind === 'form' && (v.config.fields ?? []).length === 0
         ? camposDeFormulario(campos).map((c) => c.id)
-        : [...(v.config.fields ?? [])],
+        : (v.config.fields ?? []).filter(existe),
     obligatorios: [...(v.config.required ?? [])],
-    filtroCampo: filtro?.field ?? '',
-    filtroOp: filtro?.op ?? 'eq',
-    filtroValor:
-      typeof valor === 'string' || typeof valor === 'number' || typeof valor === 'boolean'
-        ? String(valor)
-        : '',
-    ordenCampo: orden?.field ?? '',
-    ordenDir: orden?.dir ?? 'asc',
-    restoFiltros,
-    restoOrden,
+    filtros: (v.config.filters ?? [])
+      .filter((f) => existe(f.field))
+      .map((f) => ({
+        campo: f.field,
+        op: f.op,
+        valor:
+          typeof f.value === 'string' || typeof f.value === 'number' || typeof f.value === 'boolean'
+            ? String(f.value)
+            : '',
+      })),
+    orden: (v.config.sort ?? [])
+      .filter((o) => existe(o.field))
+      .map((o) => ({ campo: o.field, dir: o.dir })),
   };
+}
+
+/**
+ * Los campos que enseña una vista, en su orden. Sin lista (o con una en la que ya no queda
+ * ninguno), todos los de la tabla. El servicio devuelve siempre el registro entero:
+ * ocultar una columna es cosa de la interfaz, no un permiso.
+ */
+export function camposVisibles(
+  campos: readonly BasesField[],
+  ids: readonly string[] | undefined,
+): BasesField[] {
+  const elegidos = (ids ?? [])
+    .map((id) => campos.find((c) => c.id === id))
+    .filter((c): c is BasesField => c !== undefined);
+  return elegidos.length > 0 ? elegidos : [...campos];
+}
+
+/** «Todos y en el orden de la tabla» se guarda vacío: un campo nuevo saldrá solo. */
+function comoLista(campos: readonly BasesField[], ids: readonly string[]): string[] {
+  const todos = ids.length === campos.length && ids.every((id, i) => campos[i]?.id === id);
+  return todos ? [] : [...ids];
+}
+
+/**
+ * Enseña u oculta un campo de la vista. El que vuelve se pone tras el que le precede en la
+ * tabla, así que ocultar y enseñar deja la vista como estaba. El último no se oculta: una
+ * vista sin columnas no enseña nada.
+ */
+export function alternarVisible(
+  campos: readonly BasesField[],
+  ids: readonly string[],
+  id: string,
+): string[] {
+  const vistos = camposVisibles(campos, ids).map((c) => c.id);
+  if (vistos.includes(id)) {
+    return vistos.length === 1
+      ? [...ids]
+      : comoLista(
+          campos,
+          vistos.filter((x) => x !== id),
+        );
+  }
+  const donde = campos.findIndex((c) => c.id === id);
+  if (donde < 0) return [...ids];
+  const previos = new Set(campos.slice(0, donde).map((c) => c.id));
+  let tras = -1;
+  vistos.forEach((x, i) => {
+    if (previos.has(x)) tras = i;
+  });
+  vistos.splice(tras + 1, 0, id);
+  return comoLista(campos, vistos);
+}
+
+/** Mueve un campo visible un puesto (-1 antes, 1 después); en el borde se queda. */
+export function moverVisible(
+  campos: readonly BasesField[],
+  ids: readonly string[],
+  id: string,
+  paso: -1 | 1,
+): string[] {
+  const vistos = camposVisibles(campos, ids).map((c) => c.id);
+  const de = vistos.indexOf(id);
+  const a = de + paso;
+  if (de < 0 || a < 0 || a >= vistos.length) return [...ids];
+  vistos.splice(de, 1);
+  vistos.splice(a, 0, id);
+  return comoLista(campos, vistos);
 }
 
 /** Operadores por tipo de campo, espejo de `domain.operadores` del servicio. */
@@ -191,16 +277,37 @@ export function operadoresDe(campo: BasesField): readonly Operador[] {
   return k in OPERADORES ? OPERADORES[k as keyof typeof OPERADORES] : [];
 }
 
-/** La configuración que se envía al servicio, o `null` si el borrador no es válido todavía. */
+/** Con qué compara una condición, en el tipo del campo; `undefined`, lo escrito no vale. */
+function valorDeFiltro(
+  f: BasesField,
+  op: string,
+  texto: string,
+): string | number | boolean | null | undefined {
+  const t = texto.trim();
+  if (OPS_CON_DIAS.includes(op)) {
+    const n = Number(t);
+    return t === '' || !Number.isInteger(n) || n < 1 || n > MAX_DIAS ? undefined : n;
+  }
+  if (OPS_SIN_VALOR.includes(op)) return null;
+  if (f.kind === 'number') {
+    const n = Number(t.replace(',', '.'));
+    return t === '' || !Number.isFinite(n) ? undefined : n;
+  }
+  if (f.kind === 'checkbox') return texto === 'true';
+  return t === '' ? undefined : texto;
+}
+
+/**
+ * La configuración que se envía al servicio, o `null` si el borrador no es válido todavía.
+ * Lo que la vista lleva y su tipo admite viaja SIEMPRE: el servicio guarda la configuración
+ * entera, así que lo que aquí se calle se pierde (pasaba con `fields` y `group_by` de una
+ * rejilla, que se iban al editarle el filtro).
+ */
 export function configDeBorrador(
   b: BorradorVista,
   campos: readonly BasesField[],
 ): BasesViewConfig | null {
   const cfg: BasesViewConfig = {};
-  if (b.tipo === 'kanban') {
-    if (!b.agrupar) return null;
-    cfg.group_by = b.agrupar;
-  }
   if (b.tipo === 'form') {
     if (b.campos.length === 0) return null;
     cfg.fields = b.campos;
@@ -210,39 +317,27 @@ export function configDeBorrador(
     if (obligatorios.length > 0) cfg.required = obligatorios;
     return cfg;
   }
-  const elegido = campos.find((c) => c.id === b.filtroCampo);
-  const f = elegido && efectivo(elegido);
-  if (f) {
-    if (!(operadoresDe(f) as readonly string[]).includes(b.filtroOp)) return null;
-    const sinValor = OPS_SIN_VALOR.includes(b.filtroOp);
-    let valor: string | number | boolean | undefined;
-    if (OPS_CON_DIAS.includes(b.filtroOp)) {
-      const n = Number(b.filtroValor.trim());
-      if (b.filtroValor.trim() === '' || !Number.isInteger(n) || n < 1 || n > MAX_DIAS) return null;
-      valor = n;
-    } else if (!sinValor) {
-      if (f.kind === 'number') {
-        const n = Number(b.filtroValor.replace(',', '.'));
-        if (b.filtroValor.trim() === '' || !Number.isFinite(n)) return null;
-        valor = n;
-      } else if (f.kind === 'checkbox') {
-        valor = b.filtroValor === 'true';
-      } else {
-        if (b.filtroValor.trim() === '') return null;
-        valor = b.filtroValor;
-      }
-    }
-    cfg.filters = [
-      { field: f.id, op: b.filtroOp, ...(valor === undefined ? {} : { value: valor }) },
-    ];
+  const campoDe = (id: string): BasesField | undefined => campos.find((c) => c.id === id);
+  if (campoDe(b.agrupar)?.kind === 'select') cfg.group_by = b.agrupar;
+  else if (b.tipo === 'kanban') return null;
+  const visibles = b.campos.filter((id) => campoDe(id));
+  if (visibles.length > 0) cfg.fields = visibles;
+  const filtros: BasesFilter[] = [];
+  for (const x of b.filtros) {
+    const elegido = campoDe(x.campo);
+    if (!elegido) continue;
+    const f = efectivo(elegido);
+    if (!(operadoresDe(f) as readonly string[]).includes(x.op)) return null;
+    const valor = valorDeFiltro(f, x.op, x.valor);
+    if (valor === undefined) return null;
+    filtros.push({ field: f.id, op: x.op, ...(valor === null ? {} : { value: valor }) });
   }
-  // Lo que se conserva de la vista editada, salvo lo de campos que ya no existen: el
-  // servidor rechazaría la vista entera por un filtro sobre un campo borrado.
-  const existe = (id: string): boolean => campos.some((c) => c.id === id);
-  const restoFiltros = (b.restoFiltros ?? []).filter((x) => existe(x.field));
-  if (restoFiltros.length > 0) cfg.filters = [...(cfg.filters ?? []), ...restoFiltros];
-  if (b.ordenCampo) cfg.sort = [{ field: b.ordenCampo, dir: b.ordenDir }];
-  const restoOrden = (b.restoOrden ?? []).filter((x) => existe(x.field));
-  if (restoOrden.length > 0) cfg.sort = [...(cfg.sort ?? []), ...restoOrden];
+  if (filtros.length > 0) cfg.filters = filtros.slice(0, MAX_FILTROS);
+  // Ordenar dos veces por el mismo campo no dice nada: manda la primera.
+  const orden = b.orden.filter(
+    (o, i, todos) => campoDe(o.campo) && todos.findIndex((x) => x.campo === o.campo) === i,
+  );
+  if (orden.length > 0)
+    cfg.sort = orden.slice(0, MAX_ORDEN).map((o) => ({ field: o.campo, dir: o.dir }));
   return cfg;
 }

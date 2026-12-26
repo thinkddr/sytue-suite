@@ -44,8 +44,19 @@ var catalogoDeEjemplo = api.HubDescargas{Version: "v3.6.0", Instaladores: []api.
 // Visto en ROJO a mano (en el frontal): con el `px-4` de escritorio cambiado por el
 // `px-6` de las pantallas de ajustes (`CajaAjustes`), todo sale 7 px a la derecha y
 // 14 más estrecho.
+//
+// «Descargar» es un `Button` desde el 2026-12-22: primario en la tarjeta y fantasma en
+// la fila. Antes eran dos clases `sy-btn` que no estaban en ninguna hoja, y el navegador
+// lo pintaba como texto suelto (72,25 × 22): la única acción de la página no parecía
+// una. Lo que cambia con el botón sale de `ui.MedidaBoton`, que tiene su propio guardián
+// contra el navegador: la tarjeta crece lo que el botón mide de más que la línea de
+// texto, y todo lo de debajo baja otro tanto; la fila no cambia, porque sus dos líneas
+// (44) miden más que el botón (36) y `items-center` lo centra.
 func TestDescargasMideLoQueMideLaWeb(t *testing.T) {
 	type caja struct{ x, y, w, h float32 }
+	boton := ui.MedidaBoton("Descargar", ui.TallaMD, 0)
+	bw, bh := boton.Width, boton.Height
+	crece := bh - 22 // lo que la tarjeta mide de más que con la línea de texto
 	casos := []struct {
 		ventana                        float32
 		titulo, entrada, version       caja
@@ -57,19 +68,20 @@ func TestDescargasMideLoQueMideLaWeb(t *testing.T) {
 			ventana: 1280,
 			titulo:  caja{144, 32, 992, 42}, entrada: caja{144, 78, 992, 22}, version: caja{144, 104, 992, 16},
 			destacadas: caja{144, 144, 992, 30},
-			tarjeta0:   caja{144, 186, 322.65625, 106}, tarjeta1: caja{478.65625, 186, 322.671875, 106},
-			enlace0: caja{161, 253, 72.25, 22},
-			resto:   caja{144, 316, 992, 30}, lista: caja{144, 358, 992, 208},
-			enlaceFila0: caja{1046.75, 382, 72.25, 22}, nombreFila1: caja{161, 440, 75.75, 22},
+			tarjeta0:   caja{144, 186, 322.65625, 106 + crece}, tarjeta1: caja{478.65625, 186, 322.671875, 106 + crece},
+			enlace0: caja{161, 253, bw, bh},
+			resto:   caja{144, 316 + crece, 992, 30}, lista: caja{144, 358 + crece, 992, 208},
+			// La fila: 1119 es su borde derecho de contenido; mide 68 y el botón va centrado.
+			enlaceFila0: caja{1119 - bw, 358 + crece + 1 + (68-bh)/2, bw, bh}, nombreFila1: caja{161, 440 + crece, 75.75, 22},
 		},
 		{
 			ventana: 360,
 			titulo:  caja{16, 32, 328, 84}, entrada: caja{16, 120, 328, 88}, version: caja{16, 212, 328, 16},
 			destacadas: caja{16, 252, 328, 30},
-			tarjeta0:   caja{16, 294, 328, 106}, tarjeta1: caja{16, 412, 328, 106},
-			enlace0: caja{33, 361, 72.25, 22},
-			resto:   caja{16, 542, 328, 30}, lista: caja{16, 584, 328, 208},
-			enlaceFila0: caja{254.75, 608, 72.25, 22}, nombreFila1: caja{33, 666, 75.75, 22},
+			tarjeta0:   caja{16, 294, 328, 106 + crece}, tarjeta1: caja{16, 412 + crece, 328, 106 + crece},
+			enlace0: caja{33, 361, bw, bh},
+			resto:   caja{16, 542 + 2*crece, 328, 30}, lista: caja{16, 584 + 2*crece, 328, 208},
+			enlaceFila0: caja{327 - bw, 584 + 2*crece + 1 + (68-bh)/2, bw, bh}, nombreFila1: caja{33, 666 + 2*crece, 75.75, 22},
 		},
 	}
 	// Los anchos de rótulo salen a ≤0,17 del navegador (ADR 0048 §texto); la geometría
@@ -109,8 +121,14 @@ func TestDescargasMideLoQueMideLaWeb(t *testing.T) {
 			t.Errorf("a %v, el nombre de la segunda fila está en x = %v y mide %v; en la web %v y %v",
 				c.ventana, p.X, s.Width, c.nombreFila1.x, c.nombreFila1.w)
 		}
-		if quiero := map[float32]float32{1280: 598, 360: 824}[c.ventana]; !cerca(r.alto(c.ventana), quiero, 0.1) {
+		if quiero := map[float32]float32{1280: 598 + crece, 360: 824 + 2*crece}[c.ventana]; !cerca(r.alto(c.ventana), quiero, 0.1) {
 			t.Errorf("a %v la página mide %v de alto; en la web %v", c.ventana, r.alto(c.ventana), quiero)
+		}
+		if b, ok := any(r.tarjetas[0].enlace).(*ui.Boton); !ok || b.Variante != ui.Primario {
+			t.Errorf("a %v, «Descargar» de la tarjeta no es un botón primario: %T", c.ventana, r.tarjetas[0].enlace)
+		}
+		if b, ok := any(r.filas[0].enlace).(*ui.Boton); !ok || b.Variante != ui.Fantasma {
+			t.Errorf("a %v, «Descargar» de la fila no es un botón fantasma: %T", c.ventana, r.filas[0].enlace)
 		}
 		ven.Close()
 	}

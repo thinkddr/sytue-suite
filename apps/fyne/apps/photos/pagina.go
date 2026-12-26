@@ -226,10 +226,15 @@ func Nav(v Vista, activa Seccion, alIr func(Seccion)) *fyne.Container {
 	}
 	tira := ui.NuevaTiraDeslizable(ui.SueloTactil(AltoPestanaNav), HuecoNav, hijos...)
 	tira.AnchoPropio = true
-	tira.Difuminar = "bg"
+	tira.Difuminar = ui.FondoHojaEn(v.Variante)
 	for _, o := range hijos {
 		if p, ok := o.(*PestanaNav); ok {
 			p.AlEnfocar = func() { tira.Mostrar(p) }
+			if p.Activa {
+				// En Papelera o Repetidas, la pestaña de la sección en que se está quedaba
+				// fuera, al otro lado del difuminado: nada decía dónde se estaba.
+				tira.Elegido = p
+			}
 		}
 	}
 	return container.New(tiraMinimo{tira}, tira)
@@ -299,31 +304,7 @@ func recuadroCon(fondo, borde color.NRGBA, radio float32, m ui.Margen, hijo fyne
 		// empieza un píxel más adentro por cada lado que lleve borde.
 		m.Izq, m.Der, m.Arr, m.Abj = m.Izq+tema.Borde, m.Der+tema.Borde, m.Arr+tema.Borde, m.Abj+tema.Borde
 	}
-	return container.New(&recuadroLayout{caja: caja, m: m}, append(caja.Objetos(), hijo)...)
-}
-
-type recuadroLayout struct {
-	caja *ui.Caja
-	m    ui.Margen
-}
-
-func (r *recuadroLayout) hijo(objs []fyne.CanvasObject) fyne.CanvasObject { return objs[len(objs)-1] }
-
-func (r *recuadroLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	h := r.hijo(objs).MinSize()
-	return fyne.NewSize(h.Width+r.m.Izq+r.m.Der, h.Height+r.m.Arr+r.m.Abj)
-}
-
-// AltoCon: el del hijo al ancho que le deja el relleno.
-func (r *recuadroLayout) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return ui.AltoA(r.hijo(objs), ancho-r.m.Izq-r.m.Der) + r.m.Arr + r.m.Abj
-}
-
-func (r *recuadroLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	r.caja.Redimensionar(t)
-	h := r.hijo(objs)
-	h.Move(fyne.NewPos(r.m.Izq, r.m.Arr))
-	h.Resize(fyne.NewSize(max(t.Width-r.m.Izq-r.m.Der, 0), max(t.Height-r.m.Arr-r.m.Abj, 0)))
+	return ui.DentroDeCaja(caja, m, hijo)
 }
 
 // Pagina es el marco de las nueve páginas con sesión: fondo, la caja centrada con su

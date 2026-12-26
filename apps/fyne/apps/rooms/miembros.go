@@ -159,8 +159,11 @@ type PanelRoster struct {
 	cabecera *CabeceraPanel
 	arriba   *fyne.Container
 	estado   *canvas.Text
-	cuerpo   fyne.CanvasObject
-	objetos  []fyne.CanvasObject
+	// estadoCompleto es el texto entero del estado: Layout recorta desde él y no desde lo
+	// que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	estadoCompleto string
+	cuerpo         fyne.CanvasObject
+	objetos        []fyne.CanvasObject
 }
 
 var _ fyne.Widget = (*PanelRoster)(nil)
@@ -262,7 +265,8 @@ func (p *PanelRoster) construirArriba() *fyne.Container {
 		b.Inerte = p.Buscando || p.Ocupado != ""
 		hijos = append(hijos, b)
 		if p.ErrorBuscar != "" {
-			hijos = append(hijos, ui.NuevoRotulo(p.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text"))
+			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+			hijos = append(hijos, ui.NuevoParrafo(p.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text", v))
 		}
 	}
 	p.anadir = nil
@@ -414,14 +418,15 @@ func (r *panelRosterRenderer) Layout(t fyne.Size) {
 		p.anadir.Ancho = max(ancho-2*MargenCajaBusqueda, 0) // `w-full`
 		p.anadir.Refresh()
 	}
-	m := p.arriba.MinSize()
+	m := fyne.NewSize(max(ancho-2*MargenCajaBusqueda, 0), 0)
+	m.Height = ui.AltoA(p.arriba, m.Width)
 	p.arriba.Move(fyne.NewPos(x+MargenCajaBusqueda, y))
-	p.arriba.Resize(fyne.NewSize(max(ancho-2*MargenCajaBusqueda, 0), m.Height))
+	p.arriba.Resize(m)
 	y += m.Height + MargenCajaBusqueda
 	p.sep.Move(fyne.NewPos(x, y))
 	p.sep.Resize(fyne.NewSize(ancho, tema.Borde))
 	y += tema.Borde
-	ui.Truncar(p.estado, p.estado.Text, tema.TextoXS, ui.Normal, max(ancho-2*CanalonFilaHilo, 0))
+	ui.Truncar(p.estado, p.estadoCompleto, tema.TextoXS, ui.Normal, max(ancho-2*CanalonFilaHilo, 0))
 	ui.ColocarTexto(p.estado, tema.TextoXS, x+CanalonFilaHilo, y+tema.Espacio(1.5))
 	y += AltoEstadoBusqueda
 	p.cuerpo.Move(fyne.NewPos(x, y))
@@ -442,6 +447,7 @@ func (r *panelRosterRenderer) Refresh() {
 	}
 	p.arriba = p.construirArriba()
 	texto, esError := p.textoEstado()
+	p.estadoCompleto = texto
 	p.estado.Text, p.estado.Color = texto, tema.Color("text-muted", v)
 	if esError {
 		p.estado.Color = tema.Color("danger-text", v)
@@ -550,9 +556,10 @@ func (r *filaMiembroRenderer) Layout(t fyne.Size) {
 	x += m.Width + tema.Espacio(3)
 	der := t.Width - CanalonFilaHilo
 	if f.mas != nil {
-		der -= LadoBotonMensaje
-		f.mas.Move(fyne.NewPos(der, (t.Height-LadoBotonMensaje)/2))
-		f.mas.Resize(fyne.NewSize(LadoBotonMensaje, LadoBotonMensaje))
+		m := f.mas.MinSize() // 28, y 44 con el dedo
+		der -= m.Width
+		f.mas.Move(fyne.NewPos(der, (t.Height-m.Height)/2))
+		f.mas.Resize(m)
 		der -= tema.Espacio(3)
 	}
 	if f.Cola != "" {

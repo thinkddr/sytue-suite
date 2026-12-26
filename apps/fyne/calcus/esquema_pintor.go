@@ -186,6 +186,9 @@ type usoCanal struct {
 	crecio     bool
 }
 
+// linea es el tramo `bg-border-strong` de un grupo. Va dentro de la celda del canalón,
+// que es `bg-bg-subtle` (se pinta con `cabecera`): el `rgba` del token se compone sobre
+// ese fondo y no sobre `surface`, que es sobre el que lo da `tema.Color`.
 func (u *usoCanal) linea() *canvas.Rectangle {
 	if u.nl == len(u.k.lineas) {
 		u.k.lineas, u.crecio = append(u.k.lineas, canvas.NewRectangle(Papel)), true
@@ -263,7 +266,7 @@ func (rr *rejillaRenderer) pintarCanalFilas(u *usoCanal, vw vista, fils []int, g
 						valorEsquema("row", "toggle", g, 0),
 					})
 				} else if enGrupo(gf, f, l+1) {
-					caja(u.linea(), tema.Color("border-strong", v), x+(paso-b)/2, y, b, alto-b)
+					caja(u.linea(), ui.BordeSobre("border-strong", "bg-subtle", v), x+(paso-b)/2, y, b, alto-b)
 				}
 			}
 		}
@@ -295,7 +298,7 @@ func (rr *rejillaRenderer) pintarCanalCols(u *usoCanal, vw vista, cols []int, gc
 						valorEsquema("col", "toggle", g, 0),
 					})
 				} else if enGrupo(gc, c, l+1) {
-					caja(u.linea(), tema.Color("border-strong", v), x, y+(paso-b)/2, ancho-b, b)
+					caja(u.linea(), ui.BordeSobre("border-strong", "bg-subtle", v), x, y+(paso-b)/2, ancho-b, b)
 				}
 			}
 		}
@@ -328,8 +331,8 @@ func (rr *rejillaRenderer) pintarNiveles(u *usoCanal, vw vista, nf, nc int) {
 			x += ln + hueco
 		}
 	}
-	if nf > 0 {
-		barra("row", nf, vw.cy*z, AltoCelda*z)
+	if nf > 0 && vw.cabH > 0 { // va en la esquina: sin encabezados no tiene dónde, como en la web
+		barra("row", nf, vw.cy*z, vw.cabH*z)
 	}
 	if nc > 0 {
 		barra("col", nc, 0, vw.cy*z)

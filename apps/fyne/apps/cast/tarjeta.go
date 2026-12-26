@@ -66,6 +66,11 @@ type Tarjeta struct {
 	// Visto es lo que lleva visto quien está dentro (de 0 a 1): una barra fina al pie
 	// del póster. Un directo no la lleva: no hay dónde seguir.
 	Visto float64
+	// AlOlvidar es el aspa de «Seguir viendo», en el sitio de «Ver después».
+	AlOlvidar func()
+	// Eligiendo pone la casilla de la selección múltiple; Elegida, marcada. Pulsar la
+	// tarjeta la marca en vez de abrirla.
+	Eligiendo, Elegida bool
 
 	v    Vista
 	cols atomic.Uint32 // ancho de CSS del póster, para el radio en píxeles de dispositivo
@@ -93,6 +98,9 @@ func (t *Tarjeta) AccessibilityRole() fyne.AccessibleRole { return fyne.Accessib
 // AccessibilityLabel es el título y los datos, como los lee la web.
 // Con algo visto, lo dice también (la barra no se ve con un lector de pantalla).
 func (t *Tarjeta) AccessibilityLabel() string {
+	if t.Eligiendo {
+		return t.v.Traduce("select.video", i18n.Vars{"title": t.Video.Title})
+	}
 	etiqueta := t.Video.Title + ". " + t.datos()
 	if t.Visto > 0 {
 		etiqueta += ". " + t.v.Traduce("card.watched", i18n.Vars{"percent": t.porcentaje()})
@@ -132,6 +140,27 @@ func (t *Tarjeta) resumen() string {
 
 // datos conserva toda la información para el nombre accesible del enlace.
 func (t *Tarjeta) datos() string { return t.autor() + " · " + t.resumen() }
+
+type tarjetaRenderer struct {
+	t        *Tarjeta
+	aro      *ui.Aro
+	fondo    *ui.Caja
+	marco    *canvas.Rectangle
+	glifo    *iconos.Dibujo
+	poster   *canvas.Raster
+	marca    *ui.Insignia
+	pildora  *ui.Caja
+	duracion *canvas.Text
+	pista    *ui.Caja
+	visto    *ui.Caja
+	titulo   *ui.Parrafo
+	autor    *canvas.Text
+	datos    *canvas.Text
+	placa    *ui.Caja
+	boton    *ui.BotonIcono
+	tic      *iconos.Dibujo
+	objetos  []fyne.CanvasObject
+}
 
 // CreateRenderer arma la tarjeta.
 func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
@@ -183,27 +212,72 @@ func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
 	}
 	if !t.SinPie {
 		r.objetos = append(r.objetos, r.titulo, r.autor, r.datos)
+		r.accesorios()
 	}
 	r.Refresh()
 	return r
 }
 
-type tarjetaRenderer struct {
-	t        *Tarjeta
-	aro      *ui.Aro
-	fondo    *ui.Caja
-	marco    *canvas.Rectangle
-	glifo    *iconos.Dibujo
-	poster   *canvas.Raster
-	marca    *ui.Insignia
-	pildora  *ui.Caja
-	duracion *canvas.Text
-	pista    *ui.Caja
-	visto    *ui.Caja
-	titulo   *ui.Parrafo
-	autor    *canvas.Text
-	datos    *canvas.Text
-	objetos  []fyne.CanvasObject
+// accesorios es lo de la esquina de arriba a la derecha: la casilla mientras se elige, el
+// aspa de «Seguir viendo» o el reloj de «Ver después».
+func (r *tarjetaRenderer) accesorios() {
+	t, v := r.t, r.t.v.Variante
+	if t.Eligiendo {
+		blanco := color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+		relleno, borde := blanco, tema.Color("border-strong", v)
+		if t.Elegida {
+			relleno, borde = tema.Color("primary", v), blanco
+		}
+		r.placa = ui.NuevaCaja(relleno, borde, tema.RadioSM)
+		r.objetos = append(r.objetos, r.placa.Objetos()...)
+		if t.Elegida {
+			r.tic = iconos.TrazoConTinta(iconos.Tic, ladoCasilla-6, tema.Color("on-primary", v))
+			r.objetos = append(r.objetos, r.tic.Objeto())
+		}
+		return
+	}
+	titulo := i18n.Vars{"title": t.Video.Title}
+	switch {
+	case t.AlOlvidar != nil:
+		r.boton = ui.NuevoBotonIcono(iconos.Cerrar, t.v.Traduce("home.forget", titulo), t.AlOlvidar)
+	case t.v.AlDespues != nil && t.Video.Status == api.CastStatusReady:
+		icono, clave := iconos.Reloj, "later.add"
+		if t.v.EnDespues(t.Video.ID) {
+			icono, clave = iconos.Tic, "later.remove"
+		}
+		r.boton = ui.NuevoBotonIcono(icono, t.v.Traduce(clave, titulo), func() { t.v.AlDespues(t.Video) })
+	default:
+		return
+	}
+	r.boton.Lado = max(ui.LadoIconoSM, ui.SueloTactil(ui.LadoIconoSM))
+	// Placa propia: sobre un póster cualquiera, un glifo suelto no se ve.
+	r.placa = ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.Forma("radius-control"))
+	r.objetos = append(r.objetos, r.placa.Objetos()...)
+	r.objetos = append(r.objetos, r.boton)
+}
+
+// ladoCasilla es el de la casilla de la tarjeta: más grande que la de un formulario,
+// porque va sobre una imagen.
+const ladoCasilla float32 = 24
+
+// colocarAccesorios los pone en su esquina.
+func (r *tarjetaRenderer) colocarAccesorios(ancho float32) {
+	if r.placa == nil {
+		return
+	}
+	lado := ladoCasilla
+	if r.boton != nil {
+		lado = r.boton.Lado
+	}
+	p := fyne.NewPos(ancho-margenMarcas-lado, margenMarcas)
+	ui.MoverCaja(r.placa, p, fyne.NewSize(lado, lado))
+	if r.boton != nil {
+		r.boton.Move(p)
+		r.boton.Resize(fyne.NewSize(lado, lado))
+	}
+	if r.tic != nil {
+		r.tic.Colocar(p.X+3, p.Y+3, lado-6)
+	}
 }
 
 // generar pide el póster a la caché: aquí solo hay un acierto o un hueco, el trabajo
@@ -246,6 +320,7 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 		r.marca.Move(fyne.NewPos(margenMarcas, margenMarcas))
 		r.marca.Resize(m)
 	}
+	r.colocarAccesorios(t.Width)
 	if r.pildora != nil {
 		m := ui.Medir(r.duracion.Text, tema.TextoXS, ui.Medio)
 		w, h := m.Width+2*tema.Espacio(1.5), tema.TextoXS.Linea+tema.Espacio(0.5)
@@ -292,6 +367,9 @@ func (r *tarjetaRenderer) Refresh() {
 	} else {
 		r.marco.StrokeColor = tema.Color("border-subtle", v)
 		r.titulo.Tinta = tema.Color("text", v)
+	}
+	if r.t.Elegida {
+		r.marco.StrokeColor, r.marco.StrokeWidth = tema.Color("primary", v), 3
 	}
 	r.marco.Refresh()
 	r.titulo.Escalon, r.titulo.Peso = escalonTituloTarjeta(), ui.PesoTitulo(4)
@@ -390,10 +468,15 @@ func (r *rejilla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 }
 
 // Tarjetas es la rejilla de una lista de vídeos.
-func Tarjetas(v Vista, videos []api.CastVideo, propias bool, alAbrir func(api.CastVideo)) *fyne.Container {
+// `retocar` cambia cada una antes de pintarla (la casilla, el aspa de «Seguir viendo»).
+func Tarjetas(v Vista, videos []api.CastVideo, propias bool, alAbrir func(api.CastVideo), retocar ...func(*Tarjeta)) *fyne.Container {
 	hijos := make([]fyne.CanvasObject, len(videos))
 	for i, vid := range videos {
-		hijos[i] = NuevaTarjeta(v, vid, propias, alAbrir)
+		t := NuevaTarjeta(v, vid, propias, alAbrir)
+		for _, f := range retocar {
+			f(t)
+		}
+		hijos[i] = t
 	}
 	return Rejilla(v, hijos...)
 }

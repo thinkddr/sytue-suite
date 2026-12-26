@@ -26,7 +26,6 @@ import {
   encontrarNodo,
   envolverEnMarco,
   insertarNodo,
-  insertarSeccionEnPagina,
   moverNodo,
   ocultarNodo,
   redimensionarNodo,
@@ -508,7 +507,7 @@ describe('Historial del editor (tope 100)', () => {
     expect(ir.seo.site_name.en).toBe('My Website');
   });
 
-  it('crea e inserta bloques predefinidos de varios tipos', () => {
+  it('crea bloques predefinidos de varios tipos', () => {
     const tipos = [
       'texto',
       'imagen',
@@ -527,15 +526,10 @@ describe('Historial del editor (tope 100)', () => {
     ] as const;
 
     for (const t of tipos) {
-      const nodo = crearNodoPorTipo(t, 'es');
+      const nodo = crearNodoPorTipo(t, 'es', crearSitioPrueba().pages);
       expect(nodo.id).toBeDefined();
       expect(nodo.name).toBeDefined();
     }
-
-    let ir = crearSitioPrueba();
-    const sec = ir.pages[0]!.sections[0]!;
-    ir = insertarSeccionEnPagina(ir, 'pag0000001', sec);
-    expect(ir.pages[0]!.sections.length).toBe(2);
   });
 
   it('actualiza contenido de nodos texto y boton', () => {

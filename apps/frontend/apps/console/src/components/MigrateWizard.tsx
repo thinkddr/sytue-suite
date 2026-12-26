@@ -25,6 +25,7 @@ import {
   ReviewSummary,
   Wizard,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { DataCategory, ReviewItem, WizardStep } from '@sytue/ui';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
 import type { MigrationJob } from '../lib/gateway.js';
@@ -164,6 +165,9 @@ export default function MigrateWizard({
   const [targets, setTargets] = useState<Target[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Con la sesión caída, autorizar o lanzar no es «No se pudo»: es volver a entrar, en otra
+  // pestaña para no perder las personas y las cuentas de origen escritas (useSesionCaida).
+  const sesion = useSesionCaida();
   const [step, setStep] = useState(0);
 
   // Directorio de la organización (para elegir a quién). Se carga por páginas: no
@@ -232,7 +236,7 @@ export default function MigrateWizard({
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         `/api/admin/apps/instances/${encodeURIComponent(chosen.instanceId)}/oauth-start`,
         {
           method: 'POST',
@@ -240,6 +244,10 @@ export default function MigrateWizard({
           body: JSON.stringify({ return_to: 'migrations', purpose: 'out' }),
         },
       );
+      if (!res) {
+        setBusy(false);
+        return;
+      }
       const start = (res.ok ? await res.json() : {}) as { authorize_url?: string };
       if (!start.authorize_url) throw new Error(String(res.status));
       window.location.assign(start.authorize_url);
@@ -255,12 +263,12 @@ export default function MigrateWizard({
     setError('');
     try {
       const res = self
-        ? await fetch('/api/admin/migrations/self-out', {
+        ? await sesion.mandar('/api/admin/migrations/self-out', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ instance_id: chosen.instanceId, domains: own }),
           })
-        : await fetch('/api/admin/migrations', {
+        : await sesion.mandar('/api/admin/migrations', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
@@ -274,6 +282,7 @@ export default function MigrateWizard({
               direction,
             }),
           });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const out = (await res.json()) as { migrations?: MigrationJob[] };
       onLaunched(out.migrations ?? []);
@@ -362,6 +371,7 @@ export default function MigrateWizard({
               >
                 {t('wizard.migrate.out.authBody', { provider: SOURCE_LABEL[chosen.source] })}
               </InlineHelp>
+              {sesion.aviso}
               {error ? (
                 <p class="text-danger-text mt-2 text-sm" role="alert">
                   {error}
@@ -635,6 +645,7 @@ export default function MigrateWizard({
           outgoing={outbound ? crosses : []}
         />
         <ReviewSummary items={summary} />
+        {sesion.aviso}
         {error ? (
           <InlineHelp tone="danger" title={t('wizard.migrate.review.failedTitle')}>
             {error}

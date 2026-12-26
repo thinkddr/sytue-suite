@@ -15,7 +15,7 @@
  * Es el espejo de `apps/fyne/apps/bases/actividad.go`: las dos plataformas cuentan la
  * misma entrada con la misma frase.
  */
-import { contiene } from '@sytue/i18n';
+import { contiene, plegar } from '@sytue/i18n';
 import type {
   BasesAuditEntry,
   BasesBase,
@@ -23,6 +23,7 @@ import type {
   BasesTable,
 } from '@sytue/api-clients/bases';
 import type { BasesMessageKey, T } from '../i18n/index.js';
+import type { OrdenBases } from './recuerdos.js';
 
 /** Cuántas entradas se piden cada vez («Cargar más» pide las siguientes). */
 export const PAGINA_ACTIVIDAD = 50;
@@ -150,6 +151,25 @@ export function filtrarBases(bases: readonly BasesBase[], q: string): BasesBase[
   const limpio = q.trim();
   if (!limpio) return [...bases];
   return bases.filter((b) => contiene(b.name, limpio) || contiene(b.description ?? '', limpio));
+}
+
+/**
+ * «Mis bases» en el orden elegido, con las favoritas siempre delante. Por fecha es lo
+ * último cambiado primero; por nombre, sin mirar tildes ni mayúsculas.
+ */
+export function ordenarBases(
+  bases: readonly BasesBase[],
+  favoritas: readonly string[],
+  orden: OrdenBases,
+): BasesBase[] {
+  const menor = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return [...bases].sort(
+    (a, b) =>
+      Number(favoritas.includes(b.id)) - Number(favoritas.includes(a.id)) ||
+      (orden === 'nombre'
+        ? menor(plegar(a.name), plegar(b.name))
+        : menor(b.updated_at, a.updated_at)),
+  );
 }
 
 /** El tope de la descripción de una base: el mismo que el servicio. */

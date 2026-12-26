@@ -166,9 +166,10 @@ func PantallaDesdeDrive(v Vista, d DesdeDrive) *fyne.Container {
 func esqueletoDrive(v Vista) fyne.CanvasObject {
 	carga := ui.NuevosBloquesEsqueleto()
 	barra := func(alto float32) fyne.CanvasObject {
-		return container.New(&altoFijo{alto: alto}, carga.Bloque(0, 0))
+		return container.New(ui.AltoFijo(alto), carga.Bloque(0, 0))
 	}
-	tarjeta := Recuadro(v, "", ui.PilaBloques(
+	// `<Card class="flex flex-col gap-4 p-4">` de DesdeDrive.tsx.
+	tarjeta := RecuadroCon(v, tema.Espacio(4), 0, "", ui.PilaBloques(
 		ui.Bloque{Obj: barra(1.25 * tema.Rem), Margen: tema.Espacio(4)},
 		ui.Bloque{Obj: barra(2.25 * tema.Rem), Margen: tema.Espacio(4)},
 		ui.Bloque{Obj: barra(0.75 * tema.Rem)},
@@ -206,9 +207,11 @@ func formularioDrive(v Vista, d DesdeDrive) fyne.CanvasObject {
 	}
 	if d.ErrorEnvio != "" {
 		caja := ui.NuevaCaja(tema.Color("danger-bg", v.Variante), transparente(), tema.RadioMD)
-		alerta := container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), Parrafo(v, d.ErrorEnvio, tema.TextoSM, ui.Normal, "danger-text"))...)
+		alerta := recuadroFino(caja, Parrafo(v, d.ErrorEnvio, tema.TextoSM, ui.Normal, "danger-text"))
 		bloques = append(bloques, ui.Bloque{Obj: alerta, Margen: tema.Espacio(5)})
 	}
 	bloques = append(bloques, ui.Bloque{Obj: Fila(subir)})
-	return enDosDrive(v, Recuadro(v, "", ui.PilaBloques(bloques...)), SelectorVisibilidad(v, d.Visibilidad, d.AlVisibilidad))
+	// `<Card class="flex min-w-0 flex-col gap-5 p-4 sm:p-6">`.
+	tarjeta := RecuadroCon(v, rellenoDesdeSM(v, tema.Espacio(4), tema.Espacio(6)), 0, "", ui.PilaBloques(bloques...))
+	return enDosDrive(v, tarjeta, SelectorVisibilidad(v, "", d.Visibilidad, d.AlVisibilidad))
 }

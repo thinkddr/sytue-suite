@@ -82,7 +82,7 @@ func TestDuplicarYRecorrerDesdeLaFicha(t *testing.T) {
 	p.abrirRegistro(p.abierta.rejilla.Registros[0], false)
 	campoDeDialogo(t, w, "Nombre").PonerTexto("Ana")
 	p.ficha.ir(1)
-	if !f.vio(`PUT /records/r001/cells/nom?v=1 {"expected":"Persona 1","value":"Ana"}`) || p.ficha == nil || p.ficha.r.ID != "r002" {
+	if !f.vio(`PUT /records/r001/cells/nom?on_conflict=reject&v=1 {"expected":"Persona 1","value":"Ana"}`) || p.ficha == nil || p.ficha.r.ID != "r002" {
 		t.Fatalf("la flecha no guarda lo cambiado o no pasa al siguiente: %v", f.peticiones("PUT"))
 	}
 	p.ficha.ir(-1)
@@ -181,7 +181,7 @@ func TestFormulariosConObligatoriosYFiltrosRelativos(t *testing.T) {
 		t.Fatalf("obligatorios: %+v", cfg)
 	}
 	con := func(op, valor string) (api.BasesViewConfig, bool) {
-		return configDeBorrador(borradorVista{tipo: api.BasesGrid, filtroCampo: "f", filtroOp: op, filtroValor: valor}, campos)
+		return configDeBorrador(borradorVista{tipo: api.BasesGrid, filtros: []filtroBorrador{{"f", op, valor}}}, campos)
 	}
 	if cfg, ok := con("past_days", "7"); !ok || cfg.Filters[0].Value != 7 {
 		t.Fatalf("últimos 7 días: %+v", cfg)
@@ -211,17 +211,17 @@ func TestElPieDeColumna(t *testing.T) {
 		}
 		return tr.T(k, x)
 	}
-	texto, detalle, ok := pieDeColumna(api.BasesField{Kind: api.BasesKindNumber}, &api.BasesFieldSummary{Filled: 2, Sum: f(1234.5), Avg: f(617.25), Min: f(4.5), Max: f(1230)}, tt, "es")
+	texto, detalle, ok := pieDeColumna(api.BasesField{Kind: api.BasesKindNumber}, &api.BasesFieldSummary{Filled: 2, Sum: f(1234.5), Avg: f(617.25), Min: f(4.5), Max: f(1230)}, tt, "es", "")
 	if !ok || texto != "Suma: 1234,5" || detalle != "Media 617,25 · Mínimo 4,5 · Máximo 1230" {
 		t.Errorf("número: %q %q", texto, detalle)
 	}
-	if texto, _, _ := pieDeColumna(api.BasesField{Kind: api.BasesKindRating}, &api.BasesFieldSummary{Filled: 2, Sum: f(9), Avg: f(4.5)}, tt, "es"); texto != "Media: 4,5" {
+	if texto, _, _ := pieDeColumna(api.BasesField{Kind: api.BasesKindRating}, &api.BasesFieldSummary{Filled: 2, Sum: f(9), Avg: f(4.5)}, tt, "es", ""); texto != "Media: 4,5" {
 		t.Errorf("valoración: %q", texto)
 	}
-	if texto, _, _ := pieDeColumna(api.BasesField{Kind: api.BasesKindCheckbox}, &api.BasesFieldSummary{Filled: 3}, tt, "es"); texto != "Marcadas: 3" {
+	if texto, _, _ := pieDeColumna(api.BasesField{Kind: api.BasesKindCheckbox}, &api.BasesFieldSummary{Filled: 3}, tt, "es", ""); texto != "Marcadas: 3" {
 		t.Errorf("casilla: %q", texto)
 	}
-	if _, _, ok := pieDeColumna(api.BasesField{Kind: api.BasesKindText}, &api.BasesFieldSummary{}, tt, "es"); ok {
+	if _, _, ok := pieDeColumna(api.BasesField{Kind: api.BasesKindText}, &api.BasesFieldSummary{}, tt, "es", ""); ok {
 		t.Error("una columna sin valores dice algo")
 	}
 }

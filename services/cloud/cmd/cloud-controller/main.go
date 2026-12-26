@@ -20,7 +20,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -28,7 +27,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
 	"git.sytue.eu/sytue/one/platform/pkg/events"
@@ -107,6 +105,7 @@ func run() error {
 	// kp y buckets también los usa la purga de tenants (abajo); nil en el modo stub.
 	var kp *controller.KubePlatform
 	var buckets controller.BucketProvisioner
+	var medidor controller.BucketMeter
 	if cfg.UseKubeRunner() {
 		var perr error
 		kp, perr = controller.NewKubePlatform(cfg)
@@ -118,7 +117,7 @@ func run() error {
 		if verr != nil {
 			return fmt.Errorf("provisioner Kapsule: %w", verr)
 		}
-		platform, provisioner, buckets = kp, prov, s3b
+		platform, provisioner, buckets, medidor = kp, prov, s3b, s3b
 		logger.Info("controller en modo Kapsule (client-go)")
 	} else {
 		platform = controller.NewStubPlatform()
@@ -157,9 +156,12 @@ func run() error {
 	// dispara una tormenta de reconciles; el poll periódico sigue de red de seguridad.
 	sub := events.NewSubscriber(pool, func(nctx context.Context, ch events.Channel, n events.Notification) {
 		log.From(nctx).Debug("evento recibido; reconciliación reactiva", "type", n.Type)
-		manejarEvento(nctx, pool, st, platform, provisioner, n)
 		ctrl.Wake()
 	}, service.EventChannel)
+	// Lo que hay que HACER, no solo despertar: por el outbox, que sobrevive a un reinicio.
+	orders := events.NewDispatcher(pool,
+		controller.Orders{Services: st, Platform: platform, Provisioner: provisioner}.Handle,
+		events.DispatcherConfig{Channels: []events.Channel{service.EventChannel}, Types: service.OrderEvents})
 
 	r := httpx.NewRouter(httpx.RouterOptions{RequestTimeout: 5 * time.Second})
 	httpx.MountHealth(r, cfg.Version, 3*time.Second, httpx.CheckerFunc{Label: "postgres", Fn: pool.Healthz})
@@ -170,7 +172,11 @@ func run() error {
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return ctrl.Run(gctx) })
+	if medidor != nil { // el modo stub no tiene buckets que medir
+		g.Go(func() error { return ctrl.RunStorageMeter(gctx, medidor) })
+	}
 	g.Go(func() error { return sub.Run(gctx) })
+	g.Go(func() error { return orders.Run(gctx) })
 	g.Go(func() error { return srv.Run(gctx) })
 	return g.Wait()
 }
@@ -197,77 +203,4 @@ func runHealthcheck() int {
 		return 1
 	}
 	return 0
-}
-
-// manejarEvento ejecuta el efecto lateral que pide un evento del bus antes de
-// despertar al reconciliador.
-//
-// Vive fuera de run() porque cada evento nuevo le añadía una rama y la función de
-// arranque acabó midiendo más complejidad que ningún otro sitio del servicio: lo
-// que tiene que leerse ahí es el orden en que se levantan las piezas, no el
-// despiece de cada payload.
-//
-// Un fallo aquí se REGISTRA y no se propaga: el suscriptor es best-effort —el
-// barrido periódico del reconciliador vuelve a pasar—, y devolver error solo
-// serviría para tirar la suscripción entera por un evento suelto.
-func manejarEvento(
-	ctx context.Context,
-	pool *pg.Pool,
-	st *store.Store,
-	platform controller.Platform,
-	provisioner controller.ServiceProvisioner,
-	n events.Notification,
-) {
-	switch n.Type {
-	case service.EventDomainRemoved:
-		if ev, ok, err := events.GetByID(ctx, pool, n.ID); ok && err == nil {
-			var payload struct {
-				Hostname string `json:"hostname"`
-			}
-			_ = json.Unmarshal(ev.Payload, &payload)
-			if payload.Hostname != "" {
-				if err := platform.RemoveDomainTLS(ctx, ev.Tenant, payload.Hostname); err != nil {
-					log.From(ctx).Warn("eliminar TLS de dominio", "error", err, "hostname", payload.Hostname)
-				}
-			}
-		}
-	case service.EventServiceBackup:
-		// Copia a demanda: mismo camino que el restore, con el servicio resuelto
-		// bajo el tenant del evento (RLS).
-		if ev, ok, err := events.GetByID(ctx, pool, n.ID); ok && err == nil {
-			var payload struct {
-				ServiceID uuid.UUID `json:"service_id"`
-			}
-			_ = json.Unmarshal(ev.Payload, &payload)
-			if err := controller.DispatchServiceBackup(ctx, st, provisioner, ev.Tenant, payload.ServiceID); err != nil {
-				log.From(ctx).Warn("copia de servicio", "error", err, "service_id", payload.ServiceID)
-			}
-		}
-	case service.EventServiceRun:
-		// Ejecutar una tarea a mano: clona la plantilla del cron (o la spec del job
-		// puntual) en un Job nuevo, sin tocar lo que el usuario tenga configurado.
-		if ev, ok, err := events.GetByID(ctx, pool, n.ID); ok && err == nil {
-			var payload struct {
-				ServiceID uuid.UUID `json:"service_id"`
-			}
-			_ = json.Unmarshal(ev.Payload, &payload)
-			if err := controller.DispatchServiceRun(ctx, st, provisioner, ev.Tenant, payload.ServiceID); err != nil {
-				log.From(ctx).Warn("ejecución manual de tarea", "error", err, "service_id", payload.ServiceID)
-			}
-		}
-	case service.EventServiceRestore:
-		// Restore self-service (Wave 15): el servicio emite el evento con el id del
-		// servicio + nombre de backup ya validado; aquí se resuelve bajo el tenant
-		// del evento y se dispara el Job de restore en su namespace.
-		if ev, ok, err := events.GetByID(ctx, pool, n.ID); ok && err == nil {
-			var payload struct {
-				ServiceID uuid.UUID `json:"service_id"`
-				Backup    string    `json:"backup"`
-			}
-			_ = json.Unmarshal(ev.Payload, &payload)
-			if err := controller.DispatchServiceRestore(ctx, st, provisioner, ev.Tenant, payload.ServiceID, payload.Backup); err != nil {
-				log.From(ctx).Warn("restore de servicio", "error", err, "service_id", payload.ServiceID)
-			}
-		}
-	}
 }

@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
+	nucleodrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -26,6 +27,14 @@ type repositorioPrivado interface {
 	ResumeUploads(context.Context) ([]api.File, error)
 	Close()
 }
+
+// avisadorPrivado es lo que la bóveda tiene que decir sin que nadie se lo pregunte.
+type avisadorPrivado interface {
+	OnDisplaced(func())
+	SetAside(context.Context) (int, error)
+}
+
+var _ avisadorPrivado = (*nucleodrive.Repository)(nil)
 
 // One immutable presenter and repository per identity. UI callbacks always retain
 // their original screen; they never acquire the next account's data service.
@@ -282,6 +291,16 @@ func (d *drivePrivado) avisarCarga(err error) {
 func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.Pantalla) {
 	d.pantalla = p
 	p.RefrescarDatos = func(listo func()) { d.refrescar(c, listo) }
+	avisa, _ := repo.(avisadorPrivado)
+	if avisa != nil {
+		avisa.OnDisplaced(func() {
+			d.alHilo(func() {
+				if d.vigente(c) {
+					p.AvisarMovido()
+				}
+			})
+		})
+	}
 	pendientes := c.pendientes
 	c.pendientes = nil
 	for _, fn := range pendientes {
@@ -295,9 +314,16 @@ func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.
 	}
 	c.jobs.Go(func() {
 		_, err := repo.ResumeUploads(c.ctx)
+		apartado := 0
+		if avisa != nil {
+			apartado, _ = avisa.SetAside(c.ctx)
+		}
 		d.alHilo(func() {
 			if !d.vigente(c) {
 				return
+			}
+			if apartado > 0 {
+				p.AvisarApartado()
 			}
 			if d.pantalla != nil {
 				d.pantalla.Recargar()

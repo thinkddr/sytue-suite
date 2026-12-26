@@ -194,7 +194,7 @@ func TestPrivateQueriesFoldNamesAndPageTiedTimestampsWithoutDependingOnCurrentCu
 	}
 }
 
-func TestPrivateQueryTreeHidesInheritedTrashAndRejectsMissingCyclesAndConflicts(t *testing.T) {
+func TestPrivateQueryTreeHidesInheritedTrashAndRejectsMissingAndConflicts(t *testing.T) {
 	r := queryFixture(t, 0)
 	now := time.Now().UTC()
 	root := "root"
@@ -224,12 +224,16 @@ func TestPrivateQueryTreeHidesInheritedTrashAndRejectsMissingCyclesAndConflicts(
 	}
 	addQueryRow(t, r, "file", "file", api.File{ID: "file", FolderID: child, Name: "Résumé.txt", Version: 1, UpdatedAt: now})
 	addQueryRow(t, r, "folder", parent, api.Folder{ID: parent, ParentID: &child, Name: "Parent", UpdatedAt: now})
-	if _, err := r.Search(t.Context(), "resume"); !errors.Is(err, ErrCycle) {
-		t.Fatal("private query traversed a folder cycle", err)
+	// Dos carpetas metidas una en otra a la vez no impiden buscar lo demás (toRoot las saca).
+	if found, err := r.Search(t.Context(), "resume"); err != nil || len(found.Files) != 0 {
+		t.Fatal("a folder cycle blocked the whole search", found, err)
 	}
 	delete(r.heads, objectID("folder", parent))
-	if _, err := r.Search(t.Context(), "resume"); !errors.Is(err, ErrSource) {
-		t.Fatal("incomplete ancestry looked like no results", err)
+	if found, err := r.Search(t.Context(), "resume"); err != nil || len(found.Files) != 0 {
+		t.Fatal("una carpeta que no se entiende cerró la búsqueda entera", found, err)
+	}
+	if n, err := r.SetAside(t.Context()); err != nil || n != 1 {
+		t.Fatal("lo que cuelga de ella no se ve y no se dice", n, err)
 	}
 	addQueryRow(t, r, "folder", parent, api.Folder{ID: parent, ParentID: &root, Name: "Parent", UpdatedAt: now})
 	index := r.heads[objectID("folder", child)][0]

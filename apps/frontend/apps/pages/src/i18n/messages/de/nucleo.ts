@@ -406,7 +406,7 @@ export const nucleo = {
     'Eine Prüfung des Entwurfs: Titel, Beschreibungen und Bilder, auf die Suchmaschinen und Screenreader angewiesen sind. Es sind Hinweise; sie verhindern das Veröffentlichen nicht.',
   'seo.open_editor': 'Editor öffnen',
   'seo.recheck': 'Erneut prüfen',
-  'seo.error': 'Die Prüfung konnte nicht geladen werden. Versuche es erneut.',
+  'seo.error': 'Die Prüfung konnte nicht geladen werden. Versuchen Sie es erneut.',
   'seo.all_good':
     'Alles in Ordnung: Jede Seite hat Titel und Beschreibung, und die Bilder haben Alternativtext.',
   'seo.summary': 'Hinweise: {count}',
@@ -421,9 +421,45 @@ export const nucleo = {
     'Die Seite hat keine Beschreibung: Die Suchmaschine zeigt einen beliebigen Textausschnitt.',
   'seo.description_long': 'Die Beschreibung hat {count} Zeichen; etwa 160 werden angezeigt.',
   'seo.image_alt_missing':
-    'Bilder ohne Alternativtext: {count}. Screenreader und Suchmaschinen wissen nicht, was sie zeigen; markiere sie als dekorativ, wenn sie nichts zeigen.',
+    'Bilder ohne Alternativtext: {count}. Screenreader und Suchmaschinen wissen nicht, was sie zeigen; markieren Sie sie als dekorativ, wenn sie nichts zeigen.',
   'seo.page_noindex': 'Diese Seite ist vor Suchmaschinen verborgen (noindex).',
   'seo.site_noindex': 'Die gesamte Website ist vor Suchmaschinen verborgen (noindex).',
   'seo.share_image_missing':
     'Die Website hat kein Teilen-Bild: Links in Nachrichten und sozialen Netzwerken erscheinen ohne Bild.',
+  'releases.title': 'Veröffentlichungen',
+  'releases.intro':
+    'Alles, was bisher veröffentlicht wurde. Eine Rückkehr ändert die Website, nicht den Entwurf.',
+  'releases.load_error': 'Die Veröffentlichungen konnten nicht geladen werden',
+  'releases.empty': 'Es wurde noch nichts veröffentlicht.',
+  'releases.number': 'Veröffentlichung {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Zu dieser zurückkehren',
+  'releases.restore_named': 'Zur Veröffentlichung {numero} zurückkehren',
+  'releases.confirm_title': 'Zur Veröffentlichung {numero} zurückkehren?',
+  'releases.confirm':
+    'Unter {direccion} erscheint die Website so, wie sie am {fecha} veröffentlicht wurde.',
+  'releases.confirm_extra':
+    'Dazu gehören auch die damaligen rechtlichen Texte und Produkte. Der Entwurf im Editor ändert sich nicht.',
+  'releases.done': 'Veröffentlichung {numero} ist online.',
+  'releases.error':
+    'Die Rückkehr zu dieser Veröffentlichung ist fehlgeschlagen. Versuchen Sie es erneut.',
+  'settings.unpublish': 'Website offline nehmen',
+  'settings.unpublish_desc': 'Die Website ist nicht mehr sichtbar. Es wird nichts gelöscht.',
+  'settings.unpublish_confirm':
+    '{direccion} zeigt die Website nicht mehr an: Wer sie aufruft, erfährt, dass es sie nicht gibt. Auch die Vorschauen funktionieren nicht mehr. Entwurf, Bestellungen und Antworten bleiben erhalten, und Sie können sie jederzeit wieder veröffentlichen.',
+  'settings.unpublished':
+    'Die Website ist nicht mehr sichtbar. Sie können sie jederzeit wieder veröffentlichen.',
+  'settings.unpublish_error':
+    'Die Website konnte nicht offline genommen werden. Versuchen Sie es erneut.',
+  'settings.unpublish_pending':
+    'Die Website ist möglicherweise noch sichtbar. Versuchen Sie es erneut, um den Vorgang abzuschließen.',
+  'analytics.period': 'Zeitraum',
+  'analytics.days': { one: '{count} Tag', other: '{count} Tage' },
+  'analytics.top_pages': 'Meistbesuchte Seiten',
+  'analytics.sources': 'Woher die Besuche kommen',
+  'analytics.sources_help':
+    'Websites mit einem Link, dem jemand gefolgt ist. Direkte Besuche werden nicht aufgeführt.',
+  'analytics.no_data': 'Nichts in diesem Zeitraum.',
+  'analytics.other': 'Sonstige',
+  'analytics.old_service': 'Derzeit gibt es nur die Summen der letzten 30 Tage.',
 };

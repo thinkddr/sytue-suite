@@ -711,7 +711,7 @@ export const sl: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'dnevniki dostopa in podatki o povezavah, potrebni za varnost, preprečevanje zlorab in delovanje storitve.',
   'privacy.data.note':
-    'Podatkov ne prodajamo in jih ne uporabljamo za oglaševanje. Infrastruktura in shramba, ki ju upravlja Sytue, sta v Evropski uniji (Scaleway, regiji fr-par in nl-ams ter lokalna infrastruktura v Madridu), s šifriranjem med prenosom (TLS 1.3) in hrambo. Povezave z zunanjimi storitvami pošiljajo podatke, ki jih odobriš, njihovemu ponudniku v skladu z njegovo lokacijo in pogoji.',
+    'Podatkov ne prodajamo in jih ne uporabljamo za oglaševanje. Infrastruktura in shramba, ki ju upravlja Sytue, sta v Evropski uniji (Scaleway, regiji fr-par in nl-ams ter lokalna infrastruktura v Madridu), s šifriranjem med prenosom (TLS 1.3) in hrambo. Povezave z zunanjimi storitvami pošiljajo podatke, ki jih odobrite, njihovemu ponudniku v skladu z njegovo lokacijo in pogoji.',
   'privacy.basis.title': 'Pravna podlaga',
   'privacy.basis.body':
     'Obdelava temelji na pravnih podlagah iz 6. člena GDPR: izvajanju pogodbe o storitvi z vašo organizacijo, našem zakonitem interesu za varnost in preprečevanje zlorab, izpolnjevanju zakonskih obveznosti in, kjer je to izrecno zahtevano, vaši privolitvi. Podrobnosti po posameznih podlagah in obdelavah bodo del končnega besedila.',

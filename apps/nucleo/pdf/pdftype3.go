@@ -21,6 +21,8 @@
 // intérprete que dibuja la página, que es lo que evita tener dos.
 package pdf
 
+import "math"
+
 // maxGlifosTipo3PorCadena acota cuántos glifos se dibujan de una sola cadena.
 // Cada uno es un flujo de contenido, así que una línea de mil caracteres son mil
 // ejecuciones: hay que poder pintar una fórmula, no un libro entero en tipo 3.
@@ -31,6 +33,8 @@ type type3 struct {
 	// matriz lleva del espacio del glifo al del texto. NO es 1/1000 como en las
 	// demás fuentes: la declara el documento y puede ser cualquier cosa.
 	matriz matriz
+	// alto es el de su /FontBBox, en unidades del glifo. 0 si no lo dice.
+	alto float64
 	// procs es el /CharProcs: nombre de glifo → flujo que lo dibuja.
 	procs pdfDict
 	// codificacion traduce el código del carácter al nombre de su glifo, que es
@@ -39,6 +43,39 @@ type type3 struct {
 	codificacion map[byte]pdfName
 	// recursos son los del glifo. Un glifo puede usar imágenes y otras fuentes.
 	recursos pdfDict
+	// leidos son los flujos de los glifos ya descomprimidos, hasta
+	// maxBytesGlifosLeidos entre todos: un texto en tipo 3 repite los mismos
+	// glifos cientos de veces, y cada vez se descomprimía su flujo otra vez.
+	leidos      map[pdfName]glifoLeido
+	bytesLeidos int
+}
+
+// glifoLeido es lo que dio descomprimir el flujo de un glifo.
+type glifoLeido struct {
+	datos []byte
+	err   error
+}
+
+// maxBytesGlifosLeidos acota lo que se guarda descomprimido de los glifos de una
+// fuente de tipo 3 mientras se pinta una página; lo que no cabe se descomprime
+// cada vez, como antes.
+const maxBytesGlifosLeidos = 8 << 20
+
+// contenido es el flujo descomprimido del glifo `nombre`, que es `flujo`: el
+// guardado si ya se leyó.
+func (t *type3) contenido(d *PDFDoc, nombre pdfName, flujo *pdfStream) ([]byte, error) {
+	if g, ok := t.leidos[nombre]; ok {
+		return g.datos, g.err
+	}
+	datos, err := d.datosParaPintar(flujo)
+	if t.bytesLeidos+len(datos) <= maxBytesGlifosLeidos {
+		if t.leidos == nil {
+			t.leidos = map[pdfName]glifoLeido{}
+		}
+		t.leidos[nombre] = glifoLeido{datos, err}
+		t.bytesLeidos += len(datos)
+	}
+	return datos, err
 }
 
 // leerType3 rellena los datos de la fuente si es de tipo 3; devuelve nil si no.
@@ -57,6 +94,9 @@ func (l *lienzo) leerType3(fd pdfDict) *type3 {
 		for i := range 6 {
 			t.matriz[i] = comoReal(l.d.resolver(fm[i]))
 		}
+	}
+	if caja, ok := l.d.resolver(fd["FontBBox"]).(pdfArray); ok && len(caja) >= 4 {
+		t.alto = math.Abs(comoReal(l.d.resolver(caja[3])) - comoReal(l.d.resolver(caja[1])))
 	}
 	t.procs, _ = l.d.resolver(fd["CharProcs"]).(pdfDict)
 	t.recursos, _ = l.d.resolver(fd["Resources"]).(pdfDict)
@@ -134,6 +174,8 @@ func (e *ejecucion) dibujarGlifosType3(f *fuentePDF, codigos pdfString) bool {
 		return false
 	}
 
+	defer func(finas bool) { e.l.opts.LineasFinas = finas }(e.l.opts.LineasFinas)
+	e.l.opts.LineasFinas = false // sus trazos son la letra
 	for i, codigo := range codigos {
 		if i >= maxGlifosTipo3PorCadena {
 			break
@@ -148,7 +190,7 @@ func (e *ejecucion) dibujarGlifosType3(f *fuentePDF, codigos pdfString) bool {
 			e.avanzarUnGlifo(f, codigo)
 			continue
 		}
-		contenido, err := e.l.d.datosDeFlujo(flujo)
+		contenido, err := t.contenido(e.l.d, nombre, flujo)
 		if err != nil {
 			e.avanzarUnGlifo(f, codigo)
 			continue
@@ -170,7 +212,13 @@ func (e *ejecucion) dibujarGlifosType3(f *fuentePDF, codigos pdfString) bool {
 			recursos = e.recursos // heredar los de la página, como un formulario
 		}
 		e.l.prof++
+		if e.l.r != nil {
+			e.l.r.enGlifoType3++
+		}
 		e.l.ejecutar(contenido, recursos, sub)
+		if e.l.r != nil {
+			e.l.r.enGlifoType3--
+		}
 		e.l.prof--
 
 		e.avanzarUnGlifo(f, codigo)
@@ -198,6 +246,11 @@ func nombreGlifoCodificacionBase(base pdfName, c byte) string {
 		}
 		if wr, ok := winAnsiEspecial[c]; ok {
 			return nombreGlifoPorRuna(wr)
+		}
+		for _, v := range vinetasWinAnsi {
+			if c == v {
+				return "bullet"
+			}
 		}
 	}
 	return ""

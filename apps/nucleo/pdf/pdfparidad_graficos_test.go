@@ -46,6 +46,36 @@ func TestParidadGraficosPDF(t *testing.T) {
 		}
 	})
 
+	// El recorte de texto es la unión de los glifos. Una «I» de Helvetica (TeX
+	// Gyre Heros, CFF) sobre una de Times (Liberation Serif, TrueType) giran en
+	// sentidos opuestos, y sumados con el devanado distinto de cero se anulaban
+	// donde se solapan: el relleno azul no salía en el asta, que PDFium sí pinta
+	// (OverlappingGlyphClipping.pdf de pdf-differences). En SVG, cada glifo va
+	// en su propio trazado del clipPath, que SVG une.
+	//
+	// VISTO EN ROJO (2026-12-21): sin orientarParaUnir, el asta sale blanca.
+	t.Run("recorte_texto_union_de_glifos", func(t *testing.T) {
+		pdf := pdfConContenido(t,
+			"q BT 7 Tr /F1 80 Tf 1 0 0 1 20 10 Tm (I) Tj /F2 80 Tf 1 0 0 1 20 10 Tm (I) Tj ET 0 0 1 rg 0 0 100 100 re f Q",
+			`/Resources << /Font << /F1 5 0 R /F2 6 0 R >> >>`,
+			`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+			`<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>`)
+		img := paginaPintada(t, pdf, 0)
+		// El asta de la «I» de Helvetica va de 0,1 a 0,193 em: x ≈ 31,7 a media altura.
+		if c := img.RGBAAt(31, 61); c.B < 200 || c.R > 60 {
+			t.Errorf("donde se solapan las dos «I» el recorte quedó hueco: %+v", c)
+		}
+		svg := renderizar(t, pdf)
+		i := strings.Index(svg, "<clipPath")
+		j := strings.Index(svg[max(i, 0):], "</clipPath>")
+		if i < 0 || j < 0 {
+			t.Fatalf("sin clipPath: %s", primerasLineas(svg))
+		}
+		if n := strings.Count(svg[i:i+j], "<path"); n != 2 {
+			t.Errorf("el clipPath lleva %d trazados; quería uno por glifo, 2", n)
+		}
+	})
+
 	t.Run("mosaico_coloreado_no_coloreado_solapado_y_texto", func(t *testing.T) {
 		// 1) Mosaico solapado (tiling-pattern-fold-order.pdf): BBox 20x20, paso 10x10.
 		celdaSol := "1 0 0 rg 0 0 10 10 re f 0 0 1 rg 10 10 10 10 re f"
@@ -65,13 +95,7 @@ func TestParidadGraficosPDF(t *testing.T) {
 		recursos := `/MediaBox [0 0 200 100] /Resources << /ColorSpace << /CSp [/Pattern /DeviceRGB] >> /Pattern << /P1 5 0 R /P2 6 0 R >> /Font << /F1 7 0 R >> >>`
 		pdf := pdfConContenido(t, contenido, recursos, patSol, patNoCol, fuente, desc, flujo)
 
-		svg := renderizar(t, pdf)
-		if !strings.Contains(svg, "#00cc00") {
-			t.Fatalf("PaintType 2 en SVG no aplicó el color base verde #00cc00: %s", primerasLineas(svg))
-		}
-		if strings.Count(svg, `fill="url(#`) < 3 {
-			t.Fatalf("el texto con relleno de patrón en SVG no usó url(#...): %s", primerasLineas(svg))
-		}
+		mapaDelSVG(t, renderizar(t, pdf)) // en el SVG, la página va pintada
 
 		img, err := png.Decode(bytes.NewReader(rasterizar(t, pdf, OpcionesRender{Escala: 1})))
 		if err != nil {

@@ -5,6 +5,7 @@ package certipdf
 
 import (
 	"image/color"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -48,6 +49,26 @@ func TestElPanelTraslucidoOcultaElDocumento(t *testing.T) {
 				t.Errorf("el PDF %v se mezcla con %s: %v; el papel opaco es %v", fondo, caso.nombre, got, want)
 			}
 			w.Close()
+		}
+	}
+}
+
+// TestLaSombraDelCajonEsLaUtilidad: en estrecho el panel es un cajón con
+// `max-lg:shadow-xl` (Paneles.tsx :847), la UTILIDAD: en oscuro Chromium 158 calcula
+// `rgba(14, 26, 20, 0.2) 0px 24px 48px` —alfa 0,2·255 = 51—, la del claro, y el token
+// `var(--shadow-xl)` pasaría al negro al 65 %. Diez px bajo una caja de 100 sobre `bg`
+// oscuro (22,27,29): con la utilidad (20,26,27), con el token (12,14,15).
+//
+// VISTO EN ROJO (2026-12-14, `go test -overlay`) con `ui.NuevaSombra(tema.SombraXL, 0)`,
+// la de antes: en oscuro, negro con alfa 166.
+func TestLaSombraDelCajonEsLaUtilidad(t *testing.T) {
+	p := NuevaPantalla(traductorES(t))
+	p.panel = NuevoPanelLateral(traductorES(t), &Contenido{})
+	p.panelCajon()
+	want := []tema.CapaSombra{{DesplY: 24, Desenfoque: 48, Color: color.NRGBA{R: 14, G: 26, B: 20, A: 51}}}
+	for nombre, v := range map[string]tema.Variante{"claro": tema.Claro, "oscuro": tema.Oscuro} {
+		if got := p.sombraCajon.Capas(v); !slices.Equal(got, want) {
+			t.Errorf("en %s el cajón lleva %+v y la web, en los dos temas, %+v", nombre, got, want)
 		}
 	}
 }

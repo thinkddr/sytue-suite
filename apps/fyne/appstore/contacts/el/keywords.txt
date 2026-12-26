@@ -1,1 +1,1 @@
-CardDAV,CSV,vCard,Επαφές
+CardDAV,CSV,vCard,Άτομα,ομάδες,βιβλία,διευθύνσεων

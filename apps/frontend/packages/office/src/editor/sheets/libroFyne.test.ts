@@ -6,7 +6,8 @@
  *
  * `libro_web.json` es un libro TAL COMO LO GUARDA ESTA WEB: hojas con su `id`, una fila y
  * una columna insertadas (que materializan `rowIds`/`colIds` con sus bases) y lo que las
- * acompaña —formatos, estilos, combinadas, anchos, inmovilizado, nombres—, todo movido
+ * acompaña —formatos, estilos, combinadas, anchos, inmovilizado, nombres, validaciones,
+ * formato condicional, gráficos y una hoja oculta sin cuadrícula—, todo movido
  * con las funciones de la web (anclas.ts, refshift.ts, nombres.ts), las mismas que usa el
  * menú «Insertar fila» de SheetCanvas. Este test lo vuelve a construir y exige que el
  * fichero sea ese: si la web cambia lo que guarda, el test de Fyne deja de mirar un libro
@@ -25,6 +26,7 @@ import { numToCol } from '@sytue/formula';
 import type { SheetData, SheetModel } from '../types';
 import { conEstructura } from './anclas';
 import { anclaDeCelda, celdaDeAncla } from './anclaCelda';
+import { conForma } from './forma';
 import { parseRangeRef } from './format';
 import { moverNombres, withNames } from './nombres';
 import {
@@ -118,17 +120,51 @@ function libroWeb(): SheetModel {
           B3: { id: 'currency' },
           B4: { id: 'currency', decimals: 0 },
         },
-        styles: { A1: { fill: '#E8F5E9' }, B4: { color: '#1B5E20' } },
+        styles: {
+          A1: { fill: '#E8F5E9', rot: 45 },
+          B1: { rot: 90, border: { b: true, bs: 'double', bc: '#1B5E20', t: true, ts: 'dotted' } },
+          A3: { indent: 2 },
+          B4: { color: '#1B5E20', shrink: true },
+        },
         freeze: { cols: 1, rows: 1 },
         colWidths: { '0': 140 },
         merges: ['A6:B6'],
+        condFormats: [
+          { range: 'B2:B3', kind: 'above', fill: '#FEF08A' },
+          { range: 'B2:B3', kind: 'below', textColor: '#DC2626' },
+          { range: 'C2:C9', kind: 'date', value: 'last7Days', fill: '#BBF7D0' },
+        ],
+        validations: [
+          { range: 'D2:D9', type: 'checkbox', strict: true },
+          {
+            range: 'A2:A3',
+            values: ['Enero', 'Febrero'],
+            formula: '=Listas!$A$1:$A$2',
+            strict: true,
+            promptTitle: 'Mes',
+            prompt: 'Elige uno de la lista.',
+          },
+          { range: 'E2:E9', values: ['80', '120'], formula: '=Ventas!$B$2:$B$3' },
+        ],
+        charts: [
+          { id: 'g1', type: 'line', range: 'A1:B3', x: 300, y: 40, trend: 'avg', trendPeriod: 3 },
+        ],
       },
       { id: 'b3d0e2f4-5a6c-4e8f-9b1a-7c2d3e4f5a6b', name: 'Resumen', cells: { A1: '=Ventas!B4' } },
+      {
+        id: 'd4a1f6b8-1c2e-4a3b-8d5f-9e0a1b2c3d4e',
+        name: 'Listas',
+        hidden: true,
+        hideGrid: true,
+        hideHeadings: true,
+        cells: { A1: 'Enero', A2: 'Febrero' },
+      },
     ],
     names: [{ name: 'Total', ref: 'Ventas!$B$4' }],
   };
   // Una fila encima de «Febrero» y una columna delante de «Importe», desde el menú.
-  return insertar(insertar(m, 'fila', 2), 'columna', 1);
+  // Y la marca que pone `apply` al guardar (forma.ts): «Ventas» lleva campos nuevos.
+  return conForma(insertar(insertar(m, 'fila', 2), 'columna', 1));
 }
 
 afterEach(() => {
@@ -144,9 +180,16 @@ describe('el libro de ida y vuelta con Calcus de Fyne', () => {
     expect(s.colIds?.length).toBeGreaterThan(0);
     expect(s.cells.C5).toBe('=SUM(C2:C4)');
     expect(libro.names?.[0]?.ref).toBe('Ventas!$C$5');
+    expect(libro.sheets.map((h) => h.forma)).toEqual([2, undefined, undefined]);
     // «Resumen» sigue mirando el total de «Ventas», que ha bajado una fila y se ha
     // corrido una columna; antes se quedaba en B4, que ya era otra celda.
     expect(libro.sheets[1]!.cells.A1).toBe('=Ventas!C5');
+    // Una lista que sale de un rango sigue a sus valores, en la columna y las filas nuevas.
+    expect(s.validations?.map((v) => v.formula)).toEqual([
+      undefined,
+      '=Listas!$A$1:$A$2',
+      '=Ventas!$C$2:$C$4',
+    ]);
     const texto = `${JSON.stringify(libro, null, 2)}\n`;
     if (process.env.SYTUE_ACTUALIZAR === '1') writeFileSync(LIBRO, texto);
     expect(readFileSync(LIBRO, 'utf8')).toBe(texto);
@@ -172,7 +215,7 @@ describe('el libro de ida y vuelta con Calcus de Fyne', () => {
     const { cells: celdasDespues, ...restoDespues } = despues.sheets[0]!;
     expect(restoDespues).toEqual(restoAntes);
     expect(celdasDespues).toEqual({ ...celdasAntes, B3: 'Marzo' });
-    expect(despues.sheets[1]).toEqual(antes.sheets[1]!);
+    expect(despues.sheets.slice(1)).toEqual(antes.sheets.slice(1));
     expect(despues.names).toEqual(antes.names);
     expect(despues.active).toBe(antes.active);
   });

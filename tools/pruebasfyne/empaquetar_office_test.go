@@ -24,7 +24,7 @@ func empaquetarOffice(t *testing.T, args ...string) guiontest.Resultado {
 }
 
 // --- 6c. UN SEGUNDO ESQUEMA (esquemas_extra) ---------------------------------------
-// Mail de Sytue Office se ofrece para `mailto:` en los cinco sistemas, como candidata y
+// Mail se ofrece para `mailto:` en los cinco sistemas, como candidata y
 // sin quitárselo a nadie: en Windows por Capabilities\URLAssociations, NUNCA escribiendo
 // `Classes\mailto`. Y un esquema que no lo es (o el de otra app de la suite) falla.
 // Visto en rojo quitando el bucle de plist_esquemas y poniendo `Classes\mailto`.
@@ -54,8 +54,15 @@ func TestEmpaquetarOfficeMailSeOfreceParaMailtoSinQuitarseloANadie(t *testing.T)
 	if regexp.MustCompile(`(?i)Classes\\mailto`).MatchString(reg) {
 		t.Error(`el instalador escribe Classes\mailto: le quitaría mailto al programa de correo de la persona`)
 	}
-	if got := empaquetarJunto(empaquetar(t, "esquemas", "linux", "mail")); got != "" {
-		t.Errorf("Mail de la edición conectada declara esquemas de más: %q", got)
+	// La Mail conectada también, y con las mismas reglas; las demás apps, ninguno.
+	if got := empaquetarJunto(empaquetar(t, "esquemas", "linux", "mail")); got != "x-scheme-handler/mailto" {
+		t.Errorf("Mail de la edición conectada declara %q", got)
+	}
+	if reg := empaquetarJunto(empaquetar(t, "esquemas", "windows", "mail")); !strings.Contains(reg, `"mailto"`) || regexp.MustCompile(`(?i)Classes\\mailto`).MatchString(reg) {
+		t.Error("la Mail conectada no se ofrece para mailto en Windows, o se lo quita a otra")
+	}
+	if got := empaquetarJunto(empaquetar(t, "esquemas", "linux", "drive")); got != "" {
+		t.Errorf("Drive declara esquemas de más: %q", got)
 	}
 	dir := t.TempDir()
 	for _, malo := range []string{"MailTo", "sytue-docs", "https", "mail to"} {
@@ -148,10 +155,10 @@ func TestEmpaquetarOfficeEnIOSSoloSuAppGroup(t *testing.T) {
 // de la rama de cmd-local.
 func TestEmpaquetarOfficeEnAndroidSinLaSesionDeLaSuite(t *testing.T) {
 	d := empaquetarDirs(t)
-	dex := strings.Join(empaquetarLineas(empaquetarLeer(d.guion), `android-sesion\.py" java|prueba_sesion`), "\n")
+	dex := strings.Join(empaquetarLineas(empaquetarLeer(d.guion), `herramienta_go android-sesion java|prueba_sesion`), "\n")
 	for _, l := range []string{
-		`android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --edicion local`,
-		`android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java"`,
+		`herramienta_go android-sesion java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --fyne "$FYNE" --edicion local`,
+		`herramienta_go android-sesion java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --fyne "$FYNE"`,
 		`if [ "$ARBOL" = cmd-local ]; then prueba_sesion=SesionLocalPrueba; fi`,
 	} {
 		if !empaquetarHay(dex, regexp.QuoteMeta(l)+`$`) {

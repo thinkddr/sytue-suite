@@ -16,12 +16,13 @@
  * ESTE MÓDULO NO CONSTRUYE EL BFF, LO RECIBE, y no es pereza: cada app lo cablea
  * distinto A PROPÓSITO y unificarlo aquí cambiaría en silencio qué cookie se
  * emite en producción. Tres diferencias reales, todas medidas en su día:
- *   - el flag de cookie segura se lee de tres variables distintas
- *     (`DEV`/`MODE`, `SYTUE_SECURE_COOKIES`, `SYTUE_COOKIES_SECURE`);
+ *   - el flag de cookie segura se lee de tres sitios distintos
+ *     (`DEV`/`MODE`, `SYTUE_SECURE_COOKIES`, `SYTUE_COOKIES_SECURE`); desde el
+ *     2026-12-14 cada app nombra el suyo a `cookiesSeguras` (`app-bff.ts`);
  *   - Cloud y Admin dejan que `SYTUE_BASE_PATH` anule el `base` del build,
  *     porque una misma imagen sirve `/admin` y la raíz de otro host;
  *   - Docs, Drive y Portal construyen la URL con `new URL(request.url)` en vez
- *     de `Astro.url`.
+ *     de `Astro.url` (`toBffContextConLaUrlRecibida`, en `app-bff.ts`).
  *
  * EL BFF ENTRA COMO GETTER (`() => Bff`) Y NO COMO VALOR porque Cloud y Admin lo
  * construyen de forma perezosa y cacheada: `resolveOidcConfig` lanza si falta

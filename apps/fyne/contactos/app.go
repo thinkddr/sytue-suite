@@ -20,7 +20,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
@@ -99,6 +98,8 @@ type App struct {
 	// «Organización» al entrar; nil, no se toca. Yo es el `sub` de quien mira.
 	Directorio *api.Directorio
 	Yo         func() string
+	// vistos y distintos son los de recuerdos.go, de quien está dentro.
+	vistos, distintos []string
 	// IA es quien rellena la ficha con el asistente «Rellenar» (Sytue AI o la IA de
 	// Sytue Office, `api.Asistente`); nil, no sale.
 	IA api.Asistente
@@ -318,8 +319,18 @@ func (a *App) enganchar() {
 	p.AlExportarCSV = a.exportarCSV
 	p.AlSoltarMarcados = func() { clear(a.marcados); p.Seleccionando = false; a.repintarPartes(ParteLista) }
 	p.AlCorreoATodos = a.correoATodos
-	p.AlCopiarCorreos = a.copiarCorreos
+	p.AlCopiarCorreos, p.AlCopiarTelefonos = a.copiarCorreos, a.copiarTelefonos
 	p.AlCambiarOrden = a.cambiarOrden
+	p.AlAgruparOrganizacion = func() { a.ponerOrden(ordenOrganizacion) }
+	p.AlDuplicar = func(c api.Contact) { a.abrirFormularioCon(&c, true) }
+	p.AlNota = a.guardarNota
+	p.AlVerOrganizacion = a.verOrganizacion
+	p.AlCrearEtiquetaPara = func(cs []api.Contact) { a.dialogoEtiqueta(nil, cs...) }
+	p.AlReunionATodos = func(sel []api.Contact) { a.reunirATodos(sel, "") }
+	p.AlReunionEtiqueta = func() {
+		g, cs := a.miembrosEtiquetaActiva()
+		a.reunirATodos(cs, g.Name)
+	}
 	p.AlExportarSeleccion = func(sel []api.Contact) { a.exportarContactos(p.t("io.exportFilename", nil), sel) }
 	p.AlCorreoEtiqueta = func() {
 		_, cs := a.miembrosEtiquetaActiva()
@@ -476,7 +487,12 @@ func (a *App) verAtajos(c fyne.Canvas) {
 
 // abrirFormulario abre `ContactModal` para crear (nil) o editar un contacto, y lo
 // devuelve (nil si no hay dónde abrirlo).
-func (a *App) abrirFormulario(c *api.Contact) *formulario {
+func (a *App) abrirFormulario(c *api.Contact) *formulario { return a.abrirFormularioCon(c, false) }
+
+// abrirFormularioCon es abrirFormulario; con `duplicar`, el de uno NUEVO con los datos de
+// `c`: se guarda aparte, con su propio UID, y se lleva lo que el formulario no enseña (el
+// tratamiento, la foto).
+func (a *App) abrirFormularioCon(c *api.Contact, duplicar bool) *formulario {
 	lienzo, p := a.lienzo(), a.Pantalla
 	if lienzo == nil || a.svc == nil || p.Activa == nil {
 		return nil
@@ -484,6 +500,8 @@ func (a *App) abrirFormulario(c *api.Contact) *formulario {
 	scope := a.capturar()
 	libreta := *p.Activa
 	f := p.nuevoFormulario(c)
+	f.duplicado = duplicar
+	f.alAbrirExistente = func(x api.Contact) { f.d.Cerrar(); a.elegir(x) }
 	if c != nil {
 		f.fotoActual = a.fotoDe(*c)
 	}
@@ -498,9 +516,19 @@ func (a *App) abrirFormulario(c *api.Contact) *formulario {
 	}
 	f.alGuardar = func(in api.ContactInput, listo func(error)) {
 		fotoNueva, quitarFoto := f.fotoNueva, f.fotoQuitada && f.fotoActual != nil
-		a.programarEn(scope, func(scope cargaContacts) { a.guardarContacto(scope, libreta, c, in, fotoNueva, quitarFoto, listo) })
+		if !duplicar {
+			a.programarEn(scope, func(scope cargaContacts) { a.guardarContacto(scope, libreta, c, in, fotoNueva, quitarFoto, listo) })
+			return
+		}
+		heredar := c.HasPhoto && fotoNueva == "" && !f.fotoQuitada
+		a.programarEn(scope, func(scope cargaContacts) {
+			if heredar {
+				fotoNueva = a.fotoParaCopiar(scope, *c)
+			}
+			a.guardarContacto(scope, libreta, nil, in, fotoNueva, false, listo)
+		})
 	}
-	if c != nil {
+	if c != nil && !duplicar {
 		f.alBorrar = func(listo func(error)) {
 			a.programarEn(scope, func(scope cargaContacts) { a.borrarContacto(scope, libreta, *c, listo) })
 		}
@@ -666,6 +694,37 @@ func (a *App) guardarContacto(scope cargaContacts, libreta api.AddressBook, c *a
 			a.recargarEn(scope, libreta)
 		}
 	})
+}
+
+// guardarNota guarda solo la nota (la «nota rápida» de la ficha): el resto va tal cual,
+// porque el PUT sustituye el contacto entero.
+func (a *App) guardarNota(c api.Contact, nota string, listo func(error)) {
+	p := a.Pantalla
+	if a.svc == nil || p.Activa == nil {
+		return
+	}
+	scope, libreta, in := a.capturar(), *p.Activa, c.Input()
+	in.Note = nota
+	a.peticion(scope, func(ctx context.Context) error {
+		_, err := a.svc.Update(ctx, c.ID, in, c.ETag)
+		return err
+	}, "detail.noteAdded", "form.saveFailed", "common.tryAgainSoon", func(err error) {
+		listo(err)
+		if err == nil {
+			a.recargarEn(scope, libreta)
+		}
+	})
+}
+
+// verOrganizacion es «Ver los N»: la lista, filtrada por la organización con el operador a
+// la vista. En el teléfono la ficha tapa la lista, así que se suelta.
+func (a *App) verOrganizacion(org string) {
+	p := a.Pantalla
+	p.Busqueda = `org:"` + strings.ReplaceAll(org, `"`, "") + `"`
+	if p.enHoja() {
+		p.Seleccionado, p.DetalleAbierto = nil, false
+	}
+	a.repintarPartes(ParteLista | ParteFicha)
 }
 
 // borrarContacto lo manda a la papelera. Bloquea: en segundo plano.
@@ -896,6 +955,7 @@ func (a *App) Vaciar() {
 	p.Seleccionando = false
 	clear(a.fotos)
 	clear(a.fotosPedidas)
+	a.vistos, a.distintos, p.notaRapida = nil, nil, nil
 	p.Libretas, p.Activa, p.Etiquetas, p.Seleccionado = nil, nil, nil, nil
 	p.Busqueda, p.EtiquetaActiva, p.SoloDestacados = "", "", false
 	p.ImportOcupado, p.Importando, p.LoteOcupado, p.EtiquetaOcupada = false, "", false, ""
@@ -1037,7 +1097,12 @@ func (a *App) cargarFavoritosEn(scope cargaContacts) {
 // volcar deriva la Pantalla del estado: lo filtrado, el total y los destacados.
 func (a *App) volcar() {
 	p := a.Pantalla
-	p.Total = len(a.todos)
+	p.Total, p.Libreta, p.Recientes = len(a.todos), a.todos, a.recientes()
+	// Sin servidor (la edición local) no hay dirección que copiar.
+	p.AlCopiarEnlace = nil
+	if a.Apex != "" {
+		p.AlCopiarEnlace = a.copiarEnlace
+	}
 	p.Destacados = a.favoritos
 	p.Marcados = a.marcados
 	p.Lote = nil // nuevo: los botones de la barra se quedan con el de antes
@@ -1054,10 +1119,13 @@ func (a *App) volcar() {
 			}
 		}
 	}
-	p.Contactos = filtrar(a.todos, p.Busqueda, miembros, p.EtiquetaActiva != "", p.SoloDestacados, a.favoritos)
+	p.Contactos = filtrar(a.todos, p.Busqueda, miembros, p.EtiquetaActiva != "", p.SoloDestacados, a.favoritos, p.Etiquetas)
 	// Sin filtro, la lista va por cabeceras A–Z y lo que no empieza por letra, al final:
 	// el cursor y j/k recorren lo que se ve, en el orden en que se ve.
-	if p.ConCabeceras() {
+	switch {
+	case p.PorOrganizacion:
+		p.Contactos = porOrganizacion(p.Contactos, p.locale())
+	case p.ConCabeceras():
 		p.Contactos = porInicial(p.Contactos, p.locale(), p.PorApellido)
 	}
 	// Los cumpleaños y los duplicados son de la libreta ENTERA y no del filtro: se
@@ -1083,7 +1151,7 @@ func (a *App) cuentasLibreta() (cumples, duplicados int) {
 	m := &a.cuentas
 	if !m.listas || m.primero != primero || m.n != len(a.todos) {
 		m.listas, m.primero, m.n = true, primero, len(a.todos)
-		m.duplicados = len(GruposDuplicados(a.todos))
+		m.duplicados = len(a.duplicados())
 		m.dia = time.Time{}
 	}
 	if !m.dia.Equal(dia) {
@@ -1092,18 +1160,18 @@ func (a *App) cuentasLibreta() (cumples, duplicados int) {
 	return m.cumples, m.duplicados
 }
 
-// filtrar es el `filtered` de la web: destacados, etiqueta y búsqueda a la vez.
-//
-// La búsqueda mira nombre, correos y organización, y el teléfono por DÍGITOS: nadie
-// teclea «+34 600 00 00 00» tal y como está guardado, y en una libreta importada
-// conviven los dos formatos. Desde tres dígitos: con menos, «1» devolvería media
-// libreta.
-func filtrar(todos []api.Contact, consulta string, miembros []string, porEtiqueta, soloDestacados bool, favoritos map[string]bool) []api.Contact {
-	q := buscar.Plegar(strings.TrimSpace(consulta))
-	digitos := soloDigitos(q)
-	porTelefono := len(digitos) >= 3
-	if q == "" && !porEtiqueta && !soloDestacados {
+// filtrar es el `filtered` de la web: destacados, etiqueta y búsqueda (consulta.go) a la
+// vez. `grupos` son las etiquetas de la libreta, para `label:` y `has:label`.
+func filtrar(todos []api.Contact, consulta string, miembros []string, porEtiqueta, soloDestacados bool,
+	favoritos map[string]bool, grupos []api.ContactGroup,
+) []api.Contact {
+	q := LeerConsulta(consulta)
+	if q.Vacia() && !porEtiqueta && !soloDestacados {
 		return todos
+	}
+	var etiquetas map[string][]string
+	if q.miraEtiquetas() {
+		etiquetas = etiquetasPorUID(grupos)
 	}
 	var fuera []api.Contact
 	for _, c := range todos {
@@ -1113,41 +1181,11 @@ func filtrar(todos []api.Contact, consulta string, miembros []string, porEtiquet
 		if porEtiqueta && !slices.Contains(miembros, c.UID) {
 			continue
 		}
-		if q != "" && !coincide(c, q, digitos, porTelefono) {
-			continue
+		if q.Casa(c, etiquetas[c.UID]) {
+			fuera = append(fuera, c)
 		}
-		fuera = append(fuera, c)
 	}
 	return fuera
-}
-
-func coincide(c api.Contact, q, digitos string, porTelefono bool) bool {
-	// Además del nombre y la organización, lo que la web saca de la vCard con
-	// `textoBuscable`: apodo, cargo, nota y la ciudad de sus direcciones («el de
-	// Zaragoza», «la abogada»).
-	for _, s := range []string{c.DisplayName(), c.Organization, c.Nickname, c.Title, c.Note} {
-		if strings.Contains(buscar.Plegar(s), q) {
-			return true
-		}
-	}
-	for _, d := range c.Addresses {
-		if strings.Contains(buscar.Plegar(d.Locality), q) {
-			return true
-		}
-	}
-	for _, e := range c.Emails {
-		if strings.Contains(buscar.Plegar(e.Email), q) {
-			return true
-		}
-	}
-	if porTelefono {
-		for _, t := range c.Phones {
-			if strings.Contains(soloDigitos(t.Phone), digitos) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func soloDigitos(s string) string {
@@ -1178,8 +1216,9 @@ func (a *App) elegir(c api.Contact) {
 		a.Pantalla.Cursor = i
 	}
 	a.Pantalla.DetalleAbierto = true
-	// La ficha y la fila abierta de la lista; el menú no depende del elegido.
-	a.repintarPartes(ParteLista | ParteFicha)
+	a.anotarVisto(c)
+	// La ficha, la fila abierta de la lista y «Vistos recientemente» en el menú.
+	a.repintarPartes(Todo)
 	a.traerFoto(c)
 }
 
@@ -1283,7 +1322,7 @@ func (a *App) copiar(valor, aviso string) {
 	a.avisar(ui.AvisoExito, aviso, "")
 }
 
-// abrirEnlace abre un `mailto:` o un `tel:` con lo que el sistema tenga para eso, que
+// abrirEnlace abre un `mailto:`, un `tel:` o un `sms:` con lo que el sistema tenga para eso, que
 // es lo que hace el navegador con el mismo enlace.
 //
 // El esquema lo pone la ficha y el valor es del contacto: se compone con sus piezas
@@ -1294,6 +1333,8 @@ func (a *App) abrirEnlace(destino string) {
 		err = api.AbrirCorreo(a.abridor(), correo, "", "")
 	} else if numero, ok := strings.CutPrefix(destino, "tel:"); ok {
 		err = api.AbrirTelefono(a.abridor(), numero)
+	} else if numero, ok := strings.CutPrefix(destino, "sms:"); ok {
+		err = api.AbrirSMS(a.abridor(), numero)
 	}
 	if err != nil {
 		slog.Warn("contactos: no se pudo abrir el enlace", "destino", destino, "error", err)

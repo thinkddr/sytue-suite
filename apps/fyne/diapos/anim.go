@@ -62,6 +62,12 @@ func AnimsDe(c Caja) []Anim {
 		if disparadores[a.Disparo] {
 			limpia.Disparo = a.Disparo
 		}
+		if d, ok := DuracionDe(a); ok {
+			limpia.Dur = puntero(float64(d))
+		}
+		if d := RetardoDe(a); d > 0 {
+			limpia.Retardo = puntero(float64(d))
+		}
 		// Los puntos solo valen en la trayectoria personalizada; las demás derivan su
 		// geometría del tipo.
 		if a.Tipo == "motion-custom" {
@@ -141,7 +147,8 @@ type Planeada struct {
 	Categoria Categoria
 	// Paso es el clic, 1..N, en que se dispara.
 	Paso int
-	// RetardoMS es el escalón de las 'after' dentro de su paso.
+	// RetardoMS es lo que espera desde el clic: el de las 'after', que se escalonan, y el
+	// suyo propio.
 	RetardoMS int
 }
 
@@ -150,7 +157,10 @@ type Planeada struct {
 func Plan(d Diapo) []Planeada {
 	entradas := entradasDe(d.Cajas)
 	fuera := make([]Planeada, len(entradas))
-	paso, tras := 0, 0
+	paso := 0
+	// Cuándo empieza el grupo en curso y cuánto dura, en ms desde el clic. Sin duración ni
+	// retardo propios un grupo dura el escalón, y quien no los usa ve lo de siempre.
+	inicio, dura := 0, 0
 	for i, e := range entradas {
 		disparo := e.anim.Disparo
 		if disparo == "" {
@@ -159,14 +169,19 @@ func Plan(d Diapo) []Planeada {
 		switch {
 		case i == 0 || disparo == "click":
 			paso++
-			tras = 0
+			inicio, dura = 0, 0
 		case disparo == "after":
-			tras++
+			inicio, dura = inicio+dura, 0
 		}
-		// 'with' hereda el paso y el retardo de la anterior: van juntas.
+		retardo, propia := RetardoDe(e.anim), escalonMS
+		if d, ok := DuracionDe(e.anim); ok {
+			propia = d
+		}
+		dura = max(dura, retardo+propia)
+		// 'with' hereda el paso y el inicio de la anterior: van juntas.
 		fuera[i] = Planeada{
 			Caja: e.caja, Indice: e.indice, Anim: e.anim,
-			Categoria: categoriaAnim[e.anim.Tipo], Paso: paso, RetardoMS: tras * escalonMS,
+			Categoria: categoriaAnim[e.anim.Tipo], Paso: paso, RetardoMS: inicio + retardo,
 		}
 	}
 	return fuera

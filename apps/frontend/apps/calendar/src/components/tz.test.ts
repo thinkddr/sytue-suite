@@ -12,7 +12,7 @@ import {
   zoneOffsetMinutes,
   zoneLabel,
   instantFromZonedWallClock,
-} from './tz.js';
+} from '@sytue/api-clients/zonas';
 import { parseTzid, eventInstant } from './dates.js';
 import { dayMinutes } from './timeLayout.js';
 
@@ -72,6 +72,13 @@ describe('parseTzid', () => {
     expect(parseTzid('BEGIN:VEVENT\r\nDTSTART;TZID=Europe/Madrid:20250331T090000\r\n')).toBe(
       'Europe/Madrid',
     );
+  });
+  test('el de Windows, con o sin comillas, sale con su nombre IANA', () => {
+    for (const tz of ['Romance Standard Time', '"Romance Standard Time"']) {
+      const ical = `BEGIN:VEVENT\r\nDTSTART;TZID=${tz}:20260715T100000\r\n`;
+      expect(parseTzid(ical)).toBe('Europe/Paris');
+    }
+    expect(parseTzid('DTSTART;TZID="Europe/Madrid":20250331T090000')).toBe('Europe/Madrid');
   });
   test('null si el DTSTART es UTC o de día completo', () => {
     expect(parseTzid('DTSTART:20250331T070000Z\r\n')).toBeNull();

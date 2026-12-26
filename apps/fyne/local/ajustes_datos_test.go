@@ -65,6 +65,17 @@ func TestAppsDeLaEdicionSonLasDeCmdLocal(t *testing.T) {
 	}
 }
 
+// temporal es t.TempDir() con los enlaces resueltos: en macOS /var apunta a /private/var, y
+// las rutas que se comparan son las de verdad.
+func temporal(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 // appConDatosDePrueba es una app de la edición con su carpeta de ajustes y de datos de prueba.
 func appConDatosDePrueba(t *testing.T) (*App, fyne.Window) {
 	t.Helper()
@@ -197,7 +208,7 @@ func TestMoverLaCarpetaDeDatos(t *testing.T) {
 	}
 	cerrado := false
 	l.AlCerrar(func() { cerrado = true })
-	destino := filepath.Join(t.TempDir(), "nueva")
+	destino := filepath.Join(temporal(t), "nueva")
 	var fases []traslado.Fase
 	moverCarpeta = func(ctx context.Context, o traslado.Opciones) (traslado.Informe, error) {
 		progreso := o.Progreso

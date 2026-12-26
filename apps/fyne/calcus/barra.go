@@ -7,9 +7,11 @@ import (
 	"image/color"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -48,7 +50,10 @@ type Barra struct {
 	boton     *editor.BotonCinta
 	cancelar  *editor.BotonCinta
 	confirmar *editor.BotonCinta
-	enfocado  bool
+	trayendo  bool // el texto que cambia lo pone Sincronizar, no quien escribe
+	// enfocado es que se está editando en la barra, y conFoco que el campo tiene el foco de
+	// verdad. Solo se separan con el dedo (ver aMedias).
+	enfocado, conFoco bool
 	// T traduce los rótulos del ▾; lo pone el lienzo, que es quien tiene el traductor.
 	T func(clave string) string
 	// AlCambiarAlto avisa de que la barra se ha desplegado o recogido: el lienzo coloca
@@ -61,6 +66,12 @@ type Barra struct {
 	campo fyne.Position
 	rend  *barraRenderer
 
+	// pendiente es la celda de lo que se está escribiendo aquí y aún no se ha guardado: hasta
+	// entonces nada lo pisa, y al salir de la barra va a esa celda aunque la elegida ya sea otra.
+	pendiente *Celda
+	// guardada es la versión del libro que dejó lo último que se guardó al salir de la barra.
+	guardada uint64
+
 	// nombre es el editor del cuadro de nombres. Sin el foco escribe en tinta
 	// transparente y lo que se ve es el rótulo centrado (el `text-center` del `<input>`
 	// de la web); con el foco, el rótulo se esconde y se escribe a la izquierda
@@ -71,7 +82,10 @@ type Barra struct {
 	AlIrA func(texto string) bool
 }
 
-var _ fyne.Widget = (*Barra)(nil)
+var (
+	_ fyne.Widget   = (*Barra)(nil)
+	_ fyne.Tappable = (*Barra)(nil)
+)
 
 // NuevaBarra la ata a su rejilla.
 func NuevaBarra(r *Rejilla) *Barra {
@@ -84,11 +98,13 @@ func NuevaBarra(r *Rejilla) *Barra {
 			if b.eds[i] != b.ed {
 				return
 			}
-			b.enfocado = f
-			if b.AlEnfocar != nil {
-				b.AlEnfocar(f)
+			b.conFoco = f
+			if f {
+				b.guardada = 0 // el ✕ ya no se refiere a lo de antes
 			}
-			b.Refresh()
+			if f || !b.aMedias() {
+				b.editar(f)
+			}
 		}
 	}
 	// Desplazable: una fórmula más larga que el campo corre como en el `<input>` de la
@@ -97,8 +113,8 @@ func NuevaBarra(r *Rejilla) *Barra {
 	b.eds[1] = ui.NuevoEditorPlanoMultilinea(EscalonFxDesplegada, alEnfocar(1))
 	for _, ed := range b.eds {
 		ed.Tecla = b.tecla
+		ed.Atajo = b.atajoDelCampo
 	}
-	b.eds[1].Atajo = b.atajoDesplegada
 	b.nombre = ui.NuevoEditorPlanoDesplazable(tema.TextoXS, b.alEnfocarNombre)
 	b.nombre.Tecla = b.teclaNombre
 	b.desplegada = fxDesplegadaRecordada()
@@ -120,6 +136,21 @@ func NuevaBarra(r *Rejilla) *Barra {
 	})
 	b.Sincronizar()
 	return b
+}
+
+// aMedias dice si, con el dedo, queda algo escrito sin guardar. Fyne le quita el foco al campo
+// en cuanto se toca fuera, ANTES de avisar del toque (no hay `mousedown` donde pararlo): con el
+// foco se iban la ✓ y la ✕ bajo el propio dedo —la pulsación no llegaba a nadie—, la lista de
+// funciones y el señalar celdas. Hasta que se guarda o se descarta, sigue en edición.
+func (b *Barra) aMedias() bool { return ui.EsTactil() && b.pendiente != nil }
+
+// editar empieza o acaba la edición en la barra.
+func (b *Barra) editar(si bool) {
+	b.enfocado = si
+	if b.AlEnfocar != nil {
+		b.AlEnfocar(si)
+	}
+	b.Refresh()
 }
 
 func (b *Barra) indice() int {
@@ -145,7 +176,7 @@ func (b *Barra) Desplegar(v bool) {
 	antes := b.ed
 	cursor := antes.CursorTextOffset()
 	lz := fyne.CurrentApp().Driver().CanvasForObject(b)
-	conFoco := lz != nil && lz.Focused() == antes
+	conFoco := lz != nil && (lz.Focused() == antes || b.enfocado)
 	b.desplegada = v
 	recordarFxDesplegada(v)
 	b.ed = b.eds[b.indice()]
@@ -168,7 +199,8 @@ func (b *Barra) Desplegar(v bool) {
 // (`max-md:min-h-[max(44px,2.75rem)] pointer-coarse:min-h-[max(44px,2.75rem)]`), o `h-8`.
 func (b *Barra) AltoEn(ancho float32) float32 {
 	if b.desplegada {
-		return AltoBarraDesplegada
+		// Con el dedo, su primera fila mide lo que la barra plegada (ver Layout).
+		return AltoBarraDesplegada + max((ui.SueloTactil(AltoRotulo)-AltoRotulo)/2-MargenBarraDesplegada, 0)
 	}
 	if ui.EsTactil() || (ancho > 0 && ancho < ui.CorteMD) {
 		return max(AltoBarra, editor.LadoBotonMovil+tema.Borde)
@@ -194,11 +226,45 @@ func (b *Barra) t(clave string) string {
 	return b.T(clave)
 }
 
+// escrita apunta que lo que hay en el campo lo ha tecleado alguien.
+func (b *Barra) escrita() {
+	if b.enfocado && !b.trayendo && b.pendiente == nil {
+		s := b.R.Seleccion()
+		b.pendiente = &s
+	}
+}
+
+// guardar pasa a su celda lo escrito y sin guardar, si lo hay.
+func (b *Barra) guardar() {
+	p := b.pendiente
+	if p == nil {
+		return
+	}
+	b.pendiente = nil
+	antes := b.R.L.version
+	b.R.escribirEn(*p, b.ed.Texto())
+	if b.guardada = b.R.L.version; b.guardada == antes {
+		b.guardada = 0
+	}
+	b.Sincronizar()
+}
+
 // Sincronizar trae a la barra lo que hay en la celda ancla. La llama la rejilla cada
 // vez que la selección se mueve o el contenido cambia.
 func (b *Barra) Sincronizar() {
 	s := b.R.Seleccion()
-	texto := b.R.L.Crudo(s.C, s.F)
+	if p := b.pendiente; p != nil {
+		if *p != s {
+			b.guardar()
+		}
+		return
+	}
+	if b.enfocado && !b.conFoco { // lo que quedó a medias se ha guardado o se descarta
+		b.editar(false)
+	}
+	b.trayendo = true
+	defer func() { b.trayendo = false }()
+	texto := b.R.L.Edicion(s.C, s.F)
 	if b.R.L.FormulaOculta(s.C, s.F) {
 		texto = "" // la fórmula oculta de una hoja protegida no se enseña
 	}
@@ -218,6 +284,22 @@ func (b *Barra) EnfocarCuadro() {
 	if lz := fyne.CurrentApp().Driver().CanvasForObject(b); lz != nil {
 		lz.Focus(b.nombre)
 	}
+}
+
+// Tapped lleva el foco al campo que queda a la altura del dedo. El editor de Fyne mide su
+// línea de letra, 16 px, y los `<input>` de la web 44 (`data-suelo-tactil`): tocar la barra
+// un poco por encima o por debajo del texto no hacía nada. Con el ratón se queda como está.
+func (b *Barra) Tapped(e *fyne.PointEvent) {
+	lz := fyne.CurrentApp().Driver().CanvasForObject(b)
+	if !ui.EsTactil() || lz == nil || b.rend == nil {
+		return
+	}
+	if ref := b.rend.refCaja; e.Position.X < ref.Position().X+ref.Size().Width+HuecoBarra/2 {
+		lz.Focus(b.nombre)
+		return
+	}
+	lz.Focus(b.ed)
+	b.ed.PonerCursor(utf8.RuneCountInString(b.ed.Texto()))
 }
 
 // CuadroEnfocado dice si se está escribiendo en el cuadro de nombres.
@@ -273,7 +355,9 @@ func (b *Barra) Rotulo() string {
 // Confirmar aplica lo escrito en la barra a la celda activa y baja una fila (Intro / ✓).
 func (b *Barra) Confirmar() {
 	s := b.R.Seleccion()
+	b.pendiente = nil
 	if !b.R.Escribir(b.ed.Texto()) && !b.R.SoloLectura {
+		b.Sincronizar() // lo rechazado no se queda en la barra
 		return
 	}
 	b.R.Seleccionar(s.C, s.F+1, false)
@@ -281,7 +365,14 @@ func (b *Barra) Confirmar() {
 }
 
 // Cancelar descarta lo escrito en la barra y restaura el valor de la celda (Esc / ✕).
+//
+// Si pulsar el botón ya le ha quitado el foco al campo, lo escrito se guardó: se deshace. Con el
+// dedo no pasa (ver aMedias).
 func (b *Barra) Cancelar() {
+	if b.pendiente == nil && b.guardada != 0 && b.guardada == b.R.L.version && b.R.L.Deshacer() && b.R.AlEditar != nil {
+		b.R.AlEditar()
+	}
+	b.pendiente, b.guardada = nil, 0
 	b.Sincronizar()
 	b.R.recuperarFoco()
 }
@@ -293,6 +384,7 @@ func (b *Barra) tecla(k *fyne.KeyEvent) bool {
 		b.Confirmar()
 		return true
 	case fyne.KeyEscape:
+		b.pendiente = nil
 		b.Sincronizar()
 		return true
 	case fyne.KeyTab:
@@ -312,21 +404,13 @@ func (b *Barra) tecla(k *fyne.KeyEvent) bool {
 	}
 }
 
-// atajoDesplegada pega en el campo desplegado sin saltos de línea, que una celda no
-// tiene: el de varias líneas los dejaría pasar y el de una línea los cambia por
-// espacios, así que se hace lo mismo para que desplegar no cambie lo que se escribe.
-func (b *Barra) atajoDesplegada(s fyne.Shortcut) bool {
-	p, ok := s.(*fyne.ShortcutPaste)
-	if !ok || p.Clipboard == nil {
-		return false
+// atajoDelCampo: Alt+Intro abre otra línea, que solo se ve desplegada, y lo que se pega entra
+// como texto (el campo de una línea cambia sus saltos por espacios).
+func (b *Barra) atajoDelCampo(s fyne.Shortcut) bool {
+	if a, ok := s.(*desktop.CustomShortcut); ok && a.Modifier == fyne.KeyModifierAlt && a.KeyName == fyne.KeyReturn {
+		b.Desplegar(true)
 	}
-	texto := p.Clipboard.Content()
-	if !strings.ContainsAny(texto, "\r\n") {
-		return false
-	}
-	texto = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(texto)
-	b.ed.Entry.TypedShortcut(&fyne.ShortcutPaste{Clipboard: portapapelesFijo(texto)})
-	return true
+	return altIntro(s, b.ed) || pegarTexto(s, b.ed)
 }
 
 // portapapelesFijo es un portapapeles que solo da ese texto: el de verdad, ya sin
@@ -372,7 +456,9 @@ func (b *Barra) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.refCaja.CornerRadius = tema.RadioSM
 	r.refCaja.StrokeWidth = tema.Borde
-	r.refCaja.StrokeColor = tema.Color("border", v)
+	// El cuadro de nombres es `border-border bg-bg-subtle`: su borde se ve sobre su propio
+	// fondo, `bg-subtle`, y no sobre el `surface` de la barra.
+	r.refCaja.StrokeColor = ui.BordeSobre("border", "bg-subtle", v)
 	r.fx.FontSource = tema.Cursiva
 	r.campo.CornerRadius = tema.RadioSM // `rounded-sm`
 	r.recorte = nuevoRecorte(nil)
@@ -442,7 +528,12 @@ func (r *barraRenderer) Layout(t fyne.Size) {
 	// mide lo que el campo de tres líneas. `centro` da la y de algo de ese alto.
 	contenido := t.Height - tema.Borde
 	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
-	if r.b.desplegada {
+	switch {
+	case r.b.desplegada && ui.EsTactil():
+		// El ▾ mide 44: pegado arriba con lo demás, quedaba 10 px por debajo del cuadro de
+		// nombres. La primera fila es la de la barra plegada, y desplegar no la mueve.
+		contenido = ui.SueloTactilBarra
+	case r.b.desplegada:
 		centro = func(float32) float32 { return MargenBarraDesplegada }
 	}
 	x := MargenBarra
@@ -495,7 +586,7 @@ func (r *barraRenderer) Layout(t fyne.Size) {
 
 	if r.b.desplegada {
 		// El `<textarea>`: `h-15` bajo su `mt-0.5`, con su `px-1` y su `leading-5`.
-		caja := fyne.NewPos(x, MargenBarraDesplegada+BajadaCampoDesplegado)
+		caja := fyne.NewPos(x, centro(AltoRotulo)+BajadaCampoDesplegado)
 		tam := fyne.NewSize(anchoCampo, AltoCampoDesplegado)
 		r.campo.Move(caja)
 		r.campo.Resize(tam)
@@ -584,7 +675,7 @@ func (r *barraRenderer) Refresh() {
 	r.aroNombre.Pintar(v)
 	r.aroNombre.Ver(r.b.nombreEnfocado)
 	r.refCaja.FillColor = tema.Color("bg-subtle", v)
-	r.refCaja.StrokeColor = tema.Color("border", v)
+	r.refCaja.StrokeColor = ui.BordeSobre("border", "bg-subtle", v)
 	r.fx.Color = tema.Color("text-subtle", v)
 	r.campo.FillColor = tema.Color("surface", v)
 	r.aro.Pintar(v)

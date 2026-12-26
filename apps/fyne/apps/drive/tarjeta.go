@@ -368,7 +368,7 @@ func (t *TarjetaDrive) CreateRenderer() fyne.WidgetRenderer {
 	}
 	if t.AlMarcar != nil {
 		r.casilla = ui.NuevaCasilla(t.rotuloCasilla(), func(bool) { t.AlMarcar() })
-		r.casilla.SinEtiqueta, r.casilla.Marcada = true, t.Seleccionada
+		r.casilla.SinEtiqueta, r.casilla.Marcada, r.casilla.LadoDedo = true, t.Seleccionada, ui.LadoEleccionDedo
 		r.casilla.SubeTeclas = true // los atajos del explorador tras marcar con un clic
 		r.objetos = append(r.objetos, r.casilla)
 	}
@@ -462,10 +462,11 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	if r.t.Asa != nil {
 		ma := r.t.Asa.MinSize()
 		pieAlto := max(t.Height-tema.Borde-pieTop, 0)
-		xAsa := max(x+cabe-ma.Width, x)
+		// En la columna del «⋯» (`-mr-1.5` del asa de la web), no en la del texto.
+		xAsa := max(t.Width-MargenEsquina-ma.Width, x)
 		r.t.Asa.Resize(ma)
 		r.t.Asa.Move(fyne.NewPos(xAsa, pieTop+(pieAlto-ma.Height)/2))
-		cabe = max(cabe-ma.Width-tema.Espacio(2), 0)
+		cabe = xAsa - x
 	}
 	y = pieTop + RellenoPieTarjeta
 	ui.Truncar(r.nombre, r.t.Nombre, tema.TextoBase, ui.Medio, cabe)

@@ -268,13 +268,17 @@ type BasesCell struct {
 	Value    any      `json:"value,omitempty"`
 	Links    []string `json:"links,omitempty"`
 	Expected any      `json:"expected,omitempty"`
+	// IfUnchanged: si la celda ya no es Expected, no se escribe.
+	IfUnchanged bool `json:"-"`
 }
 
-// BasesCellResult es lo que contesta una operación de celda. Conflict: se ha pisado un
-// valor que quien escribe no había visto (gana el último).
+// BasesCellResult es lo que contesta una operación de celda. Conflict: había un valor que
+// quien escribe no había visto. Se ha pisado (gana el último), salvo que Rejected diga que
+// no se ha escrito nada (IfUnchanged): Record es entonces lo que hay.
 type BasesCellResult struct {
 	Record   BasesRecord `json:"record"`
 	Conflict bool        `json:"conflict"`
+	Rejected bool        `json:"rejected"`
 	Replayed bool        `json:"replayed"`
 }
 
@@ -559,7 +563,7 @@ func (b *Bases) GetRecord(ctx context.Context, registro string) (BasesRecord, er
 
 // WriteCell escribe UN campo sin pedir la versión del registro: dos personas en celdas
 // distintas no se estorban; en la misma gana quien escribe después y `Conflict` lo
-// dice. `op` (UUID) hace la operación idempotente.
+// dice, o no se escribe si se pide `IfUnchanged`. `op` (UUID) hace la operación idempotente.
 func (b *Bases) WriteCell(ctx context.Context, registro, campo string, celda BasesCell, op string) (BasesCellResult, error) {
 	if b.private != nil {
 		return b.private.WriteCell(ctx, registro, campo, celda, op)
@@ -575,10 +579,14 @@ func (b *Bases) WriteCell(ctx context.Context, registro, campo string, celda Bas
 	if err != nil {
 		return BasesCellResult{}, err
 	}
+	consulta := url.Values{"v": {strconv.Itoa(BasesRealtimeVersion)}}
+	if celda.IfUnchanged {
+		consulta.Set("on_conflict", "reject")
+	}
 	return JSON[BasesCellResult](ctx, b.c, Request{
 		Method: http.MethodPut,
 		Path:   "/records/" + url.PathEscape(registro) + "/cells/" + url.PathEscape(campo),
-		Query:  url.Values{"v": {strconv.Itoa(BasesRealtimeVersion)}},
+		Query:  consulta,
 		Body:   datos,
 		Header: http.Header{"Content-Type": {"application/json"}, "Idempotency-Key": {op}},
 	})

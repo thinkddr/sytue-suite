@@ -369,4 +369,138 @@ export const en = {
   'activity.kind.recovery_changed': 'Recovery options changed',
   'activity.kind.username_changed': 'Username changed',
   'activity.kind.other': 'Account change',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Correct: {ok} of {total}',
+  'checkup.unknown': 'Could not be checked: {what}',
+  'checkup.ok.recuperacion': 'You can get back in if you forget your password',
+  'checkup.ok.sesiones': 'No sessions on other devices',
+  'checkup.ok.contrasenas_app': 'No app passwords unused for 90 days',
+  'checkup.ok.dispositivos': 'No trusted devices unseen for 90 days',
+
+  // --- Buscador del índice ---
+  'search.label': 'Find a setting',
+  'search.empty': 'No setting matches.',
+  'search.results': 'Settings found: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Show: {field}',
+  'password.caps': 'Caps Lock is on.',
+  'password.unset':
+    'This account has no password: you sign in with a passkey or through your organisation.',
+  'password.unknown':
+    'We don’t know whether the password was changed. Try signing in with the new one before trying again.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Unsaved changes',
+  'profile.discard': 'Discard changes',
+  'profile.email.hint_plain': 'Changing it is a separate process.',
+  'verify.pending': 'This address isn’t verified yet: open the link in the email we send you.',
+  'verify.send': 'Send the link again',
+  'verify.sent': 'Link sent. Open it from that mailbox and reload this page.',
+  'verify.failed': 'The link could not be sent. Try again later.',
+  'verify.unknown':
+    'We don’t know whether the link was sent. Check your inbox before asking for another.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Your contact card',
+  'card.hint': 'A file with your name, job title and email address, to give to whoever you like.',
+  'card.phone': 'Include my mobile number: {phone}',
+  'card.download': 'Download .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Frame your photo',
+  'crop.hint': 'Drag the photo or use the sliders, which also move with the arrow keys.',
+  'crop.zoom': 'Zoom',
+  'crop.x': 'Horizontal position',
+  'crop.y': 'Vertical position',
+  'crop.use': 'Use photo',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Your organisations',
+  'orgs.hint': 'Joining or leaving one is handled by its administration.',
+  'orgs.in_use': 'In use',
+  'orgs.not_active': 'Not active',
+  'orgs.personal': 'Personal account',
+  'orgs.switch': 'Switch',
+  'orgs.switch_named': 'Switch to {org}',
+  'orgs.switch_failed': 'Could not switch organisation. Try again.',
+  'orgs.failed': 'Could not load your organisations.',
+  'orgs.empty': 'This account doesn’t belong to any organisation.',
+  'orgs.role.owner': 'Owner',
+  'orgs.role.admin': 'Administrator',
+  'orgs.role.member': 'Member',
+  'orgs.role.billing': 'Billing',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Storage',
+  'storage.org_hint':
+    'This space is shared by the whole organisation, and its administration manages it.',
+  'storage.failed': 'Could not load the storage used.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Details',
+  'sessions.close_rest': 'Close the other sessions',
+  'sessions.close_rest_confirm':
+    'Open sessions: {total}. All of them are closed except the one you are using now.',
+  'sessions.close_rest_done': 'Done: the other sessions are closed.',
+  'sessions.close_rest_failed': 'They have not been closed. Other sessions still open: {count}',
+  'sessions.maybe_this': 'Looks like this browser',
+  'sessions.how': 'Signed in with',
+  'sessions.amr.org': 'Your organisation',
+  'sessions.expires': 'Expires',
+  'sessions.browser': 'Browser',
+  'devices.first_seen': 'First seen',
+  'devices.last_seen': 'Last seen',
+  'devices.forget_old': 'Forget the ones not seen for 90 days',
+  'devices.forget_old_confirm':
+    'Devices that will be forgotten: {count}. They stop being trusted and will ask for two-step verification again.',
+  'devices.forget_old_kept': 'Kept because they look like this browser: {device}',
+  'cleanup.working': 'Working: {done} of {total}',
+  'cleanup.done': 'Removed: {done}',
+  'cleanup.partial': 'Removed: {done}. Still to do: {left}.',
+  'cleanup.wait': 'Too many requests in a row: you can continue in {seconds} s.',
+  'cleanup.unknown': 'No answer arrived, so we don’t know whether it was done.',
+  'cleanup.check': 'Check again',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Revoke the ones unused for 90 days',
+  'app_passwords.revoke_old_confirm':
+    'Passwords that will be revoked: {count}. The apps that use them will stop connecting.',
+  'connect.title': 'Connection details',
+  'connect.hint': 'What the app asks for along with that password. Both mail servers use SSL/TLS.',
+  'connect.failed': 'Could not load the connection details.',
+  'connect.user': 'Your address (username)',
+  'connect.imap_host': 'Incoming server (IMAP)',
+  'connect.imap_port': 'Incoming port',
+  'connect.smtp_host': 'Outgoing server (SMTP)',
+  'connect.smtp_port': 'Outgoing port',
+  'connect.caldav': 'Calendar (CalDAV)',
+  'connect.carddav': 'Contacts (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Recovery codes left: {count}',
+  'security.codes.low': 'Ask for new ones before you run out.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filter by type',
+  'activity.filter.all': 'Everything',
+  'activity.new_ip': 'IP address not seen before in this list',
+  'activity.export_hint': 'Rows: {count}, with the date, the event and the IP address.',
+  'activity.csv.date': 'Date',
+  'activity.csv.event': 'Event',
+  'activity.export': 'Download .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'It wasn’t me',
+  'notme.sessions': 'Start here: this signs out whoever got in and leaves only you.',
+  'notme.devices':
+    'Tick the ones you don’t recognise: a trusted device skips two-step verification.',
+  'notme.apps':
+    'Tick the ones you don’t recognise: they open your mail without two-step verification, and changing your password does not revoke them.',
+  'notme.second': 'Check that two-step verification is on and that everything listed is yours.',
+  'notme.elsewhere':
+    'Removing or changing something is done in its section. When you come back, you carry on from this step.',
+  'notme.password': 'Leave this for last: changing it closes every session, including this one.',
+  'notme.remove': 'Remove the ticked ones',
 } as const;

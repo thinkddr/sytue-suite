@@ -20,7 +20,7 @@ import {
   Toolbar,
   VirtualList,
   cx,
-  ConfirmDialog,
+  Checkbox,
   Modal,
   Spinner,
   Glifo,
@@ -31,6 +31,7 @@ import { dayLabel } from '../lib/fechas.js';
 import { messageReaders, type ChatMessage, type MessageReader } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
 import { callEndedSeconds, formatCallDuration } from '../lib/call.js';
+import { TIRA_BAJO_EL_TEXTO } from '../lib/dianas.js';
 import { revelaPorToque } from '../lib/popover.js';
 import { ThreadsGlyph } from './glyphs.js';
 import { PersonCard, type TarjetaContexto } from './PersonCard.js';
@@ -47,7 +48,9 @@ import { CardView } from './CardView.js';
 import { IndicadorHilo, RespondioEnHilo } from './IndicadorHilo.js';
 import {
   AvisoDeEnvioFallido,
+  BorradoEnEspera,
   CajaDeEdicion,
+  CuerpoPlegable,
   FilaDeReacciones,
   ReaccionesRapidas,
   entradasDelMenu,
@@ -82,8 +85,20 @@ interface Props {
   onOpenThread?: (message: ChatMessage) => void;
   /** Guarda la edición del cuerpo de un mensaje propio. */
   onEdit?: (messageId: string, body: string) => void;
-  /** Borra un mensaje propio. */
+  /** Pide borrar un mensaje propio: espera unos segundos en `borrandose` antes de salir. */
   onDelete?: (messageId: string) => void;
+  /** Ids a la espera de borrarse; en su sitio se ofrece `onUndoDelete`. */
+  borrandose?: ReadonlySet<string>;
+  onUndoDelete?: (messageId: string) => void;
+  /** Lleva el mensaje citado a la caja del canal. */
+  onQuote?: (message: ChatMessage) => void;
+  /** Ids con un recordatorio puesto en este dispositivo. */
+  recordados?: ReadonlySet<string>;
+  onRemind?: (message: ChatMessage, recordado: boolean) => void;
+  /** Mensajes elegidos; null = no se está seleccionando. `onSelect` alterna uno, y con
+   *  null empieza por él. */
+  seleccion?: ReadonlySet<string> | null;
+  onSelect?: (message: ChatMessage) => void;
   /** Pide abrir la edición de un mensaje desde fuera (↑ en el compositor vacío).
    *  `n` cambia en cada pulsación para que la misma petición dos veces vuelva a abrirla. */
   editRequest?: { id: string; n: number } | null;
@@ -192,6 +207,7 @@ function unreadDivider(t: T): JSX.Element {
       class="my-3.5 flex items-center gap-3"
       role="separator"
       aria-label={t('message.newMessages')}
+      data-no-leidos=""
     >
       <span class="bg-primary h-px flex-1" />
       <span class="bg-primary inline-flex items-center gap-1.5 rounded-sm px-2.5 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]">
@@ -218,6 +234,13 @@ export function MessageView({
   onOpenThread,
   onEdit,
   onDelete,
+  borrandose,
+  onUndoDelete,
+  onQuote,
+  recordados,
+  onRemind,
+  seleccion = null,
+  onSelect,
   editRequest,
   pinnedIds,
   savedIds,
@@ -264,11 +287,17 @@ export function MessageView({
       onMarkUnread,
       onReaders: (msg) => void abrirLectores(msg.id),
       onEdit: onEdit ? startEdit : undefined,
-      onDelete: onDelete ? (msg) => confirmDelete(msg.id) : undefined,
+      onDelete: onDelete ? (msg) => onDelete(msg.id) : undefined,
+      onQuote,
+      recordado: recordados?.has(m.id) ?? false,
+      onRemind,
+      onSelectMany: onSelect,
       onReport,
       onToggleBlock,
     });
   }
+  // Mensajes largos desplegados con «Ver más».
+  const [desplegados, setDesplegados] = useState<ReadonlySet<string>>(new Set());
   // Mensajes de personas bloqueadas que se han abierto con «Mostrar».
   const [mostrados, setMostrados] = useState<ReadonlySet<string>>(new Set());
   // Quién ha visto un mensaje. Se pide al abrirlo y no con el histórico: en una
@@ -388,13 +417,6 @@ export function MessageView({
     if (body && body !== original) onEdit?.(editingId!, body);
     cancelEdit();
   }
-  // Borrar un mensaje se confirma con el diálogo de la casa, no con el del
-  // navegador: aquel pinta sus botones en el idioma del sistema operativo.
-  const [borrando, setBorrando] = useState<string | null>(null);
-  function confirmDelete(messageId: string): void {
-    setBorrando(messageId);
-  }
-
   // Sigue los mensajes nuevos si el usuario ya estaba abajo (umbral 160px del
   // handle, como la versión sin virtualizar: se evalúa tras pintar el mensaje).
   // Cubre también los appends con la lista capada (mismo count: el core no los
@@ -470,8 +492,9 @@ export function MessageView({
 
   // «Saltar a no leído»: índice del primer no leído (o -1). El botón flotante se
   // muestra mientras haya separador y no se haya usado; se reactiva al abrir otro
-  // canal (cambia unreadDividerId). ponytail: se oculta al pulsarlo, no al llegar
-  // el separador al viewport (haría falta rastrear la visibilidad de la fila).
+  // canal (cambia unreadDividerId). Ver el separador cuenta como usarlo: con
+  // «Nuevos mensajes» ya en pantalla —pocos sin leer, o subiendo a mano hasta él—
+  // el botón llevaría a lo que se ve y tapaba el principio de la lista.
   const [jumpUsed, setJumpUsed] = useState(false);
   useEffect(() => setJumpUsed(false), [unreadDividerId]);
   const unreadIndex = useMemo(
@@ -479,6 +502,21 @@ export function MessageView({
     [messages, unreadDividerId],
   );
   const showJump = unreadIndex >= 0 && !jumpUsed;
+  const listaRef = useRef<HTMLDivElement>(null);
+  function verNoLeidos(caja: HTMLElement | null): void {
+    if (jumpUsed || unreadIndex < 0 || !caja) return;
+    // La fila solo existe pintada: fuera de la ventana virtual no se ve.
+    const sep = caja.querySelector('[data-no-leidos]');
+    if (!sep) return;
+    const v = caja.getBoundingClientRect();
+    const r = sep.getBoundingClientRect();
+    if (v.height > 0 && r.bottom > v.top && r.top < v.bottom) setJumpUsed(true);
+  }
+  // Al abrir el canal, que se coloca por el final sin que haya por qué desplazarse.
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => verNoLeidos(listaRef.current));
+    return () => cancelAnimationFrame(raf);
+  });
   function jumpToUnread(): void {
     if (unreadIndex < 0) return;
     listHandle.current?.scrollToIndex(unreadIndex, { align: 'start' });
@@ -642,8 +680,17 @@ export function MessageView({
     // Una tarjeta de llamada NO ancla un grupo: es un aviso del sistema, sin
     // avatar ni nombre, y el mensaje que venía detrás del mismo autor salía
     // huérfano —solo el texto, sin quién ni cuándo— porque «continuaba» a la
-    // tarjeta.
-    const grouped = !showDay && prev?.author.id === m.author.id && prev?.type !== 'call';
+    // tarjeta. Y lo mismo tras «Nuevos mensajes»: el separador abre grupo, y el primer
+    // mensaje sin leer lleva su autor aunque el anterior fuera suyo.
+    const grouped =
+      !showDay &&
+      m.id !== unreadDividerId &&
+      prev?.author.id === m.author.id &&
+      prev?.type !== 'call';
+    const seBorra = borrandose?.has(m.id) ?? false;
+    // Lo que aún no ha salido o va a borrarse no se puede elegir.
+    const elegible = seleccion !== null && !m.pending && !m.failed && !seBorra;
+    const elegido = seleccion?.has(m.id) ?? false;
 
     return (
       // pt/pb sustituyen al py-3 del contenedor: dentro de la fila medida, el
@@ -665,14 +712,26 @@ export function MessageView({
             // Resalte transitorio del mensaje enlazado (permalink / búsqueda): anillo +
             // tinte, se desvanece cuando el padre limpia highlightId (~2,5 s).
             m.id === highlightId && 'bg-selected ring-primary ring-2',
+            elegido && 'bg-selected',
           )}
         >
+          {seleccion !== null ? (
+            <span class="flex w-6 shrink-0 items-start justify-center pt-1.5 pointer-coarse:w-11">
+              {elegible ? (
+                <Checkbox
+                  checked={elegido}
+                  aria-label={t('select.toggle', { name: m.author.name })}
+                  onChange={() => onSelect?.(m)}
+                />
+              ) : null}
+            </span>
+          ) : null}
           {m.id === highlightId ? <span class="sr-only">{t('message.fromLink')}</span> : null}
           {/* Barra de acciones al pasar el cursor: reacciones rapidas +
               responder en hilo. Visible tambien al foco por teclado (opacity,
               no display:none, para que los botones sigan siendo tabulables — AA)
               y, con el dedo, al tocar el mensaje (ver `tocado`). */}
-          {!m.pending && !m.failed ? (
+          {!m.pending && !m.failed && !seBorra && seleccion === null ? (
             <Toolbar
               // Desplegada por toque va en línea, bajo el mensaje; si no, flota en su
               // esquina. Dos cadenas enteras y no una con parches: así ninguna
@@ -740,6 +799,12 @@ export function MessageView({
               ultimoPuntero.current = e.pointerType;
             }}
             onClick={() => {
+              // Seleccionando, el mensaje entero alterna su casilla; arrastrar para
+              // seleccionar texto no cuenta.
+              if (seleccion !== null) {
+                if (elegible && !window.getSelection()?.toString()) onSelect?.(m);
+                return;
+              }
               if (!revelaPorToque(ultimoPuntero.current) || editingId === m.id) return;
               setTocado((prev) => (prev === m.id ? null : m.id));
             }}
@@ -778,7 +843,9 @@ export function MessageView({
                 </span>
               </div>
             ) : null}
-            {editingId === m.id ? (
+            {seBorra ? (
+              <BorradoEnEspera onDeshacer={() => onUndoDelete?.(m.id)} t={t} />
+            ) : editingId === m.id ? (
               <CajaDeEdicion
                 valor={draft}
                 onInput={setDraft}
@@ -811,25 +878,41 @@ export function MessageView({
                 <RespondioEnHilo m={m} {...(onOpenThread ? { onOpen: onOpenThread } : {})} t={t} />
                 {m.priority ? <div class="mb-0.5">{priorityBadge(t, m.priority)}</div> : null}
                 {m.body ? (
-                  <p
-                    class={cx(
-                      'text-base break-words whitespace-pre-wrap',
-                      m.pending ? 'text-text-muted' : 'text-text',
+                  <CuerpoPlegable
+                    cuerpo={m.body}
+                    desplegado={desplegados.has(m.id)}
+                    onAlternar={() =>
+                      setDesplegados((prev) => {
+                        const s = new Set(prev);
+                        if (!s.delete(m.id)) s.add(m.id);
+                        return s;
+                      })
+                    }
+                    pinta={(texto) => (
+                      <p
+                        class={cx(
+                          'text-base break-words whitespace-pre-wrap',
+                          m.pending ? 'text-text-muted' : 'text-text',
+                        )}
+                      >
+                        <MessageBody
+                          t={t}
+                          body={texto}
+                          authorName={m.author.name}
+                          mentionNames={(m.mentions ?? []).map((s) => memberNames?.[s] ?? s)}
+                        />
+                        {m.editedAt ? (
+                          <span class="sytue-meta ml-1" title={t('message.editedTitle')}>
+                            {t('message.edited')}
+                          </span>
+                        ) : null}
+                        {m.pending ? (
+                          <span class="sytue-meta ml-1">{t('message.sending')}</span>
+                        ) : null}
+                      </p>
                     )}
-                  >
-                    <MessageBody
-                      t={t}
-                      body={m.body}
-                      authorName={m.author.name}
-                      mentionNames={(m.mentions ?? []).map((s) => memberNames?.[s] ?? s)}
-                    />
-                    {m.editedAt ? (
-                      <span class="sytue-meta ml-1" title={t('message.editedTitle')}>
-                        {t('message.edited')}
-                      </span>
-                    ) : null}
-                    {m.pending ? <span class="sytue-meta ml-1">{t('message.sending')}</span> : null}
-                  </p>
+                    t={t}
+                  />
                 ) : null}
                 <Attachments
                   attachments={m.attachments}
@@ -873,7 +956,7 @@ export function MessageView({
             {(m.reactions && m.reactions.length > 0) ||
             (m.replyCount ?? 0) > 0 ||
             followedIds?.has(m.id) ? (
-              <div class="mt-1 flex flex-wrap items-center gap-1">
+              <div class={TIRA_BAJO_EL_TEXTO}>
                 <FilaDeReacciones
                   m={m}
                   onReact={onReact}
@@ -970,9 +1053,11 @@ export function MessageView({
         stickToBottom
         getItemKey={getItemKey}
         handleRef={listHandle}
+        ref={listaRef}
         class="min-h-0 flex-1 px-4"
         aria-label={t('message.listAria')}
         onScroll={(e) => {
+          verNoLeidos(e.currentTarget);
           // Cerca del principio: pide la pagina anterior (ChatApp la deduplica,
           // guarda el cursor `before` y evita vuelos concurrentes).
           if (e.currentTarget.scrollTop < LOAD_OLDER_PX) onLoadOlder?.();
@@ -1001,20 +1086,6 @@ export function MessageView({
           </Button>
         ) : null}
       </div>
-      <ConfirmDialog
-        open={borrando !== null}
-        onClose={() => setBorrando(null)}
-        onConfirm={() => {
-          if (borrando) onDelete?.(borrando);
-          setBorrando(null);
-        }}
-        title={t('action.delete')}
-        confirmLabel={t('action.delete')}
-        tone="danger"
-      >
-        <p class="text-text text-sm leading-relaxed">{t('message.confirmDelete')}</p>
-      </ConfirmDialog>
-
       {/* Quién ha visto este mensaje. Con el nombre de cada persona y la hora a la
           que llegó hasta aquí — «visto por 3» sin decir quiénes obliga a
           preguntarlo igual, que es justo lo que esto viene a evitar. */}

@@ -32,8 +32,11 @@ type pantallaDarwin struct {
 const PantallaDisponible = true
 
 func abrirPantalla() (Fuente, error) {
-	if C.sytuePantallaPermiso() == 0 {
+	switch C.sytuePantallaPermiso() {
+	case 0:
 		return nil, ErrSinPermiso
+	case -1:
+		return nil, ErrSinPantalla // macOS 13: sin SCScreenshotManager
 	}
 	return &pantallaDarwin{buf: make([]byte, 2560*1600*4)}, nil
 }

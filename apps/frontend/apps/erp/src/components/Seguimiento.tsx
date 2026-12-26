@@ -94,7 +94,7 @@ export function RequisitosDeFactura({
     ) : null;
   return (
     <details class="border-border rounded-md border px-3 py-2">
-      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium">
+      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium pointer-coarse:-my-2 pointer-coarse:py-[14px]">
         {t('docs.invoiceValid')}
       </summary>
       <div class="text-text-muted mt-2 space-y-2 text-xs">
@@ -220,12 +220,15 @@ export function DocumentosRegistro({
       ) : (
         <ul class="border-border divide-border divide-y rounded-md border">
           {lista.map((a) => (
-            <li key={a.id} class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+            <li
+              key={a.id}
+              class="flex items-center justify-between gap-2 px-3 py-2 text-sm pointer-coarse:py-0"
+            >
               <a
                 href={withBase(baseDeLaApp(), `/api/adjuntos/${a.id}?ver=1`)}
                 target="_blank"
                 rel="noopener"
-                class="sytue-focus-ring text-text hover:text-text-muted min-w-0 truncate rounded-sm underline"
+                class="sytue-focus-ring text-text hover:text-text-muted min-w-0 truncate rounded-sm underline pointer-coarse:py-[12px]"
               >
                 {a.nombre}
               </a>
@@ -275,6 +278,163 @@ export function rotuloTipo(tipo: Actividad['tipo'], t: Traducir): string {
   return t(claves[tipo]);
 }
 
+/**
+ * Planificar una tarea: qué, para cuándo y de quién. Sin `modelo` ni `registro` es una
+ * tarea SUELTA, la que se apunta desde la pantalla de Tareas y no cuelga de nada.
+ */
+export function FormularioTarea({
+  modelo = '',
+  registro = '',
+  t,
+  onCreada,
+}: {
+  modelo?: string;
+  registro?: string;
+  t: Traducir;
+  onCreada: () => void;
+}): JSX.Element {
+  const aviso = useToast();
+  const [guardando, setGuardando] = useState(false);
+  const [nueva, setNueva] = useState({
+    tipo: 'tarea' as Actividad['tipo'],
+    resumen: '',
+    vence: hoyISO(),
+    /** Vacío: quien la crea. A otra persona, le llega el aviso a su campana. */
+    responsable: '',
+  });
+  const [equipo, setEquipo] = useState<{ sub: string; nombre: string; correo: string }[]>([]);
+  /** Quien planifica: va primero como «Yo (su nombre)» y no se repite en la lista. */
+  const [yo, setYo] = useState('');
+  useEffect(() => {
+    let vivo = true;
+    api<{ personas: { sub: string; nombre: string; correo: string }[]; yo?: string }>('equipo')
+      .then((r) => {
+        if (!vivo) return;
+        setEquipo(r.personas ?? []);
+        setYo(r.yo ?? '');
+      })
+      .catch(() => undefined); // sin directorio, la tarea es de quien la crea, como antes
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const mio = equipo.find((p) => p.sub === yo);
+
+  async function planificar(): Promise<void> {
+    if (!nueva.resumen.trim() || !nueva.vence || guardando) return;
+    setGuardando(true);
+    try {
+      const { responsable, ...resto } = nueva;
+      const quien = equipo.find((p) => p.sub === responsable);
+      await api('actividades', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...resto,
+          modelo,
+          registro,
+          ...(quien
+            ? { responsable_sub: quien.sub, responsable_nombre: quien.nombre || quien.correo }
+            : {}),
+        }),
+      });
+      onCreada();
+    } catch (err) {
+      setGuardando(false);
+      aviso.notify({
+        tone: 'danger',
+        title: mensajeDeError(err, t),
+      });
+    }
+  }
+
+  // Dentro de la ficha, el editor vive en su formulario: Intro aquí guarda la tarea, no la ficha.
+  const alIntro = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    void planificar();
+  };
+
+  return (
+    <div class="border-border flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-end">
+      <label class="text-text-muted flex flex-col gap-1 text-xs">
+        {t('tasks.type')}
+        <select
+          value={nueva.tipo}
+          onChange={(e) =>
+            setNueva({
+              ...nueva,
+              tipo: (e.target as HTMLSelectElement).value as Actividad['tipo'],
+            })
+          }
+          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
+        >
+          {TIPOS.map((x) => (
+            <option key={x} value={x}>
+              {rotuloTipo(x, t)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label class="text-text-muted flex min-w-0 flex-1 flex-col gap-1 text-xs">
+        {t('tasks.summary')}
+        <input
+          type="text"
+          onKeyDown={alIntro}
+          value={nueva.resumen}
+          maxLength={300}
+          onInput={(e) => setNueva({ ...nueva, resumen: (e.target as HTMLInputElement).value })}
+          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
+        />
+      </label>
+      <label class="text-text-muted flex flex-col gap-1 text-xs">
+        {t('tasks.due')}
+        <input
+          type="date"
+          onKeyDown={alIntro}
+          value={nueva.vence}
+          onInput={(e) => setNueva({ ...nueva, vence: (e.target as HTMLInputElement).value })}
+          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
+        />
+      </label>
+      {equipo.length > 0 ? (
+        <label class="text-text-muted flex flex-col gap-1 text-xs">
+          {t('tasks.owner')}
+          <select
+            value={nueva.responsable}
+            onChange={(e) =>
+              setNueva({ ...nueva, responsable: (e.target as HTMLSelectElement).value })
+            }
+            class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
+          >
+            <option value="">
+              {mio
+                ? t('tasks.ownerMeNamed', { name: mio.nombre || mio.correo })
+                : t('tasks.ownerMe')}
+            </option>
+            {equipo
+              .filter((p) => p.sub !== yo)
+              .map((p) => (
+                <option key={p.sub} value={p.sub}>
+                  {p.nombre || p.correo}
+                </option>
+              ))}
+          </select>
+        </label>
+      ) : null}
+      <Button
+        size="sm"
+        variant="primary"
+        type="button"
+        loading={guardando}
+        disabled={!nueva.resumen.trim() || !nueva.vence}
+        onClick={() => void planificar()}
+      >
+        {t('action.save')}
+      </Button>
+    </div>
+  );
+}
+
 /** Las tareas de un registro: las pendientes, marcar hecha y planificar otra. */
 export function TareasRegistro({
   modelo,
@@ -295,26 +455,6 @@ export function TareasRegistro({
   const aviso = useToast();
   const [lista, setLista] = useState<Actividad[] | null>(null);
   const [abierta, setAbierta] = useState(false);
-  const [nueva, setNueva] = useState({
-    tipo: 'tarea' as Actividad['tipo'],
-    resumen: '',
-    vence: hoyISO(),
-    /** Vacío: quien la crea. A otra persona, le llega el aviso a su campana. */
-    responsable: '',
-  });
-  const [equipo, setEquipo] = useState<{ sub: string; nombre: string; correo: string }[]>([]);
-  /** Quien planifica: va primero como «Yo (su nombre)» y no se repite en la lista. */
-  const [yo, setYo] = useState('');
-  useEffect(() => {
-    if (!abierta || equipo.length > 0) return;
-    api<{ personas: { sub: string; nombre: string; correo: string }[]; yo?: string }>('equipo')
-      .then((r) => {
-        setEquipo(r.personas ?? []);
-        setYo(r.yo ?? '');
-      })
-      .catch(() => undefined); // sin directorio, la tarea es de quien la crea, como antes
-  }, [abierta, equipo.length]);
-  const mio = equipo.find((p) => p.sub === yo);
 
   const cargar = useCallback(() => {
     api<{ actividades: Actividad[] }>(
@@ -337,40 +477,6 @@ export function TareasRegistro({
     }
   }
 
-  async function planificar(): Promise<void> {
-    if (!nueva.resumen.trim()) return;
-    try {
-      const { responsable, ...resto } = nueva;
-      const quien = equipo.find((p) => p.sub === responsable);
-      await api('actividades', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...resto,
-          modelo,
-          registro,
-          ...(quien
-            ? { responsable_sub: quien.sub, responsable_nombre: quien.nombre || quien.correo }
-            : {}),
-        }),
-      });
-      setNueva({ tipo: 'tarea', resumen: '', vence: hoyISO(), responsable: '' });
-      setAbierta(false);
-      cargar();
-    } catch (err) {
-      aviso.notify({
-        tone: 'danger',
-        title: mensajeDeError(err, t),
-      });
-    }
-  }
-
-  // El editor vive dentro del formulario de la ficha: Intro aquí guarda la tarea, no la ficha.
-  const alIntro = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    void planificar();
-  };
-
   const hoy = hoyISO();
   return (
     <section class="space-y-2">
@@ -384,82 +490,15 @@ export function TareasRegistro({
         )}
       </div>
       {abierta ? (
-        <div class="border-border flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-end">
-          <label class="text-text-muted flex flex-col gap-1 text-xs">
-            {t('tasks.type')}
-            <select
-              value={nueva.tipo}
-              onChange={(e) =>
-                setNueva({
-                  ...nueva,
-                  tipo: (e.target as HTMLSelectElement).value as Actividad['tipo'],
-                })
-              }
-              class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
-            >
-              {TIPOS.map((x) => (
-                <option key={x} value={x}>
-                  {rotuloTipo(x, t)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label class="text-text-muted flex min-w-0 flex-1 flex-col gap-1 text-xs">
-            {t('tasks.summary')}
-            <input
-              type="text"
-              onKeyDown={alIntro}
-              value={nueva.resumen}
-              maxLength={300}
-              onInput={(e) => setNueva({ ...nueva, resumen: (e.target as HTMLInputElement).value })}
-              class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
-            />
-          </label>
-          <label class="text-text-muted flex flex-col gap-1 text-xs">
-            {t('tasks.due')}
-            <input
-              type="date"
-              onKeyDown={alIntro}
-              value={nueva.vence}
-              onInput={(e) => setNueva({ ...nueva, vence: (e.target as HTMLInputElement).value })}
-              class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
-            />
-          </label>
-          {equipo.length > 0 ? (
-            <label class="text-text-muted flex flex-col gap-1 text-xs">
-              {t('tasks.owner')}
-              <select
-                value={nueva.responsable}
-                onChange={(e) =>
-                  setNueva({ ...nueva, responsable: (e.target as HTMLSelectElement).value })
-                }
-                class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
-              >
-                <option value="">
-                  {mio
-                    ? t('tasks.ownerMeNamed', { name: mio.nombre || mio.correo })
-                    : t('tasks.ownerMe')}
-                </option>
-                {equipo
-                  .filter((p) => p.sub !== yo)
-                  .map((p) => (
-                    <option key={p.sub} value={p.sub}>
-                      {p.nombre || p.correo}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : null}
-          <Button
-            size="sm"
-            variant="primary"
-            type="button"
-            disabled={!nueva.resumen.trim()}
-            onClick={() => void planificar()}
-          >
-            {t('action.save')}
-          </Button>
-        </div>
+        <FormularioTarea
+          modelo={modelo}
+          registro={registro}
+          t={t}
+          onCreada={() => {
+            setAbierta(false);
+            cargar();
+          }}
+        />
       ) : null}
       {lista === null ? (
         <Spinner size={14} />

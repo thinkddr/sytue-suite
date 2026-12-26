@@ -1,0 +1,335 @@
+[
+  {
+    "nombre": "solo está el mensaje que se lee",
+    "encontrados": [
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": [
+          "yo@acme.eu"
+        ]
+      }
+    ],
+    "hilo": "T1",
+    "direccion": "ana@acme.eu",
+    "sale": true
+  },
+  {
+    "nombre": "ya había escrito en otro hilo",
+    "encontrados": [
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": [
+          "yo@acme.eu"
+        ]
+      },
+      {
+        "hilo": "T2",
+        "de": "Ana@ACME.eu",
+        "para": [
+          "yo@acme.eu"
+        ]
+      }
+    ],
+    "hilo": "T1",
+    "direccion": "ana@acme.eu",
+    "sale": false
+  },
+  {
+    "nombre": "se le había escrito",
+    "encontrados": [
+      {
+        "hilo": "T2",
+        "de": "yo@acme.eu",
+        "para": [
+          "luis@otra.eu",
+          " ANA@acme.eu "
+        ]
+      }
+    ],
+    "hilo": "T1",
+    "direccion": "ana@acme.eu",
+    "sale": false
+  },
+  {
+    "nombre": "una dirección que la contiene no es ella",
+    "encontrados": [
+      {
+        "hilo": "T2",
+        "de": "susana@acme.eu",
+        "para": [
+          "yo@acme.eu"
+        ]
+      }
+    ],
+    "hilo": "T1",
+    "direccion": "ana@acme.eu",
+    "sale": true
+  },
+  {
+    "nombre": "no se ha encontrado nada",
+    "encontrados": [],
+    "hilo": "T1",
+    "direccion": "ana@acme.eu",
+    "sale": true
+  },
+  {
+    "nombre": "cincuenta del mismo hilo: no se puede saber",
+    "encontrados": [
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      },
+      {
+        "hilo": "T1",
+        "de": "ana@acme.eu",
+        "para": []
+      }
+    ],
+    "hilo": "T1",
+    "direccion": "ana@acme.eu",
+    "sale": false
+  }
+]

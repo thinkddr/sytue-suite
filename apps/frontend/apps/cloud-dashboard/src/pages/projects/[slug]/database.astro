@@ -11,7 +11,7 @@ import {
   loadDbTables,
   loadDbRows,
   loadDbApiInfo,
-  loadPostgresService,
+  loadService,
 } from '../../../lib/cloud.js';
 
 import { useT } from '../../../i18n/index.js';
@@ -37,24 +37,27 @@ const projectSourced = slug ? await loadProject(session, slug) : undefined;
 if (!projectSourced) return new Response(t('common.notFound'), { status: 404 });
 const project = projectSourced.data;
 
-const [tablesSourced, apiSourced, pg] = await Promise.all([
-  loadDbTables(session, project.slug),
-  loadDbApiInfo(session, project.slug),
-  loadPostgresService(session, project.slug),
-]);
-const { data: dbTables, live: tablesLive } = tablesSourced;
-const { data: dbApiInfo, live: apiLive } = apiSourced;
-const live = tablesLive && apiLive;
+const pgSourced = await loadService(session, project.slug, 'postgres');
+const pg = pgSourced.data;
+
+// Sin una base en marcha no hay tablas que pedir: el control-plane contestaría que no existe,
+// y eso no es un fallo que enseñar sino la pantalla de crearla o de esperar a que arranque.
+const lista = pg?.status === 'running';
+const [tablesSourced, apiSourced] = lista
+  ? await Promise.all([loadDbTables(session, project.slug), loadDbApiInfo(session, project.slug)])
+  : [undefined, undefined];
+const dbTables = tablesSourced?.data ?? [];
 
 // Precalcular filas por tabla para la carga inicial (SSR); el resto se pide bajo
-// demanda desde el cliente contra /api/db/rows.
+// demanda desde el cliente contra /api/db/rows. Las que fallan también: allí se dice
+// qué ha pasado y se puede repetir.
 const rowsByTable: Record<string, DbRows> = {};
 const preload = dbTables.slice(0, 4);
 const loaded = await Promise.all(
   preload.map((t) => loadDbRows(session, project.slug, t.schema, t.name)),
 );
 preload.forEach((t, i) => {
-  rowsByTable[`${t.schema}.${t.name}`] = loaded[i]!.data;
+  if (!loaded[i]!.error) rowsByTable[`${t.schema}.${t.name}`] = loaded[i]!.data;
 });
 ---
 
@@ -67,15 +70,18 @@ preload.forEach((t, i) => {
   <DbStudio
     client:load
     project={project.slug}
-    tables={dbTables}
+    dueno={{ sujeto: session.user.id, proyecto: project.id ?? project.slug }}
+    {...(tablesSourced?.error ? {} : { tables: dbTables })}
     rowsByTable={rowsByTable}
-    api={dbApiInfo}
-    live={live}
-    serviceId={pg?.id ?? ''}
-    serviceName={pg?.name ?? project.name}
-    backupSchedule={pg?.backupSchedule ?? ''}
-    provisioned={project.services.includes('postgres')}
+    {...(apiSourced ? { api: apiSourced.data } : {})}
+    {...(pg ? { service: pg } : {})}
+    live={pgSourced.live && (tablesSourced?.live ?? true) && (apiSourced?.live ?? true)}
     locale={locale}
-    error={firstSourceError(projectSourced, tablesSourced, apiSourced)}
+    error={firstSourceError(
+      projectSourced,
+      pgSourced,
+      ...(tablesSourced ? [tablesSourced] : []),
+      ...(apiSourced ? [apiSourced] : []),
+    )}
   />
 </DashboardLayout>

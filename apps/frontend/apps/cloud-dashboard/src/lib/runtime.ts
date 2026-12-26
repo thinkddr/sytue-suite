@@ -7,7 +7,6 @@
  * ciegas. Nada de esto decide nada: el precio real lo factura el control-plane y
  * los recursos los fija su catálogo.
  */
-import type { Framework } from './types.js';
 import { METRICS, round2 } from './pricing.js';
 import { formatNumber, type Locale } from '@sytue/i18n';
 import { formatBytes } from '@sytue/ui';
@@ -28,6 +27,20 @@ export function monthlyComputeEur(memoryGiB: number, instances: number): number 
   const precio = METRICS.compute_gb_hours?.pricePerUnit;
   if (!(memoryGiB > 0) || !(instances > 0) || !precio) return 0;
   return round2(memoryGiB * instances * HOURS_PER_MONTH * precio);
+}
+
+/** Objetivo de CPU cuando no se ha elegido uno (domain.DefaultCPUTarget). */
+export const CPU_POR_DEFECTO = 75;
+/** Rango que admite el control-plane (domain.MinCPUTarget / MaxCPUTarget). */
+export const CPU_MIN = 10;
+export const CPU_MAX = 100;
+
+/**
+ * Hasta cuántas instancias puede llegar la app: `domain.EffectiveAutoscaleMax`. Sin techo
+ * elegido son cinco veces las deseadas, y nunca menos que las deseadas.
+ */
+export function techoEfectivo(instancias: number, maximo: number): number {
+  return maximo > 0 ? Math.max(maximo, instancias) : instancias * 5;
 }
 
 /**
@@ -59,26 +72,4 @@ function humanMemory(locale: Locale, limit: string): string {
   if (!Number.isFinite(value) || value <= 0) return '';
   const mb = m[2]?.startsWith('G') ? value * 1024 : value;
   return formatBytes(locale, mb * 1024 * 1024);
-}
-
-/**
- * Puerto en el que ESCUCHA por convención cada framework, para ofrecerlo de un
- * clic en vez de dejar que se adivine. Es una SUGERENCIA, no una verdad: la app
- * manda, y por eso el campo sigue siendo editable.
- *
- * Los frameworks que ya respetan `$PORT` —que la plataforma inyecta— no necesitan
- * sugerencia: cualquier puerto les vale, así que devuelven undefined y la interfaz
- * no ofrece nada. Sugerir ahí sería ruido.
- */
-export function typicalPortFor(framework: Framework): number | undefined {
-  switch (framework) {
-    case 'astro':
-      return 4321; // `astro preview`/adaptador de Node
-    case 'next':
-      return 3000;
-    case 'sveltekit':
-      return 3000; // adapter-node
-    default:
-      return undefined; // node/preact/static: respetan $PORT o los sirve el contenedor
-  }
 }

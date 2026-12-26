@@ -248,8 +248,8 @@ func TestLectorMovilMuelleConPosponerYTarjetasPlanas(t *testing.T) {
 	if r.barra.Visible() {
 		t.Error("por debajo de 768 px la barra superior debe estar oculta")
 	}
-	if r.dock == nil || !r.dock.Visible() || len(r.dock.Objects) != 5 {
-		t.Fatalf("muelle de pulgar: dock=%v hijos=%d (esperaba 5 con Posponer)", r.dock, len(r.dock.Objects))
+	if r.dock == nil || !r.dock.Visible() || len(r.dock.Objects) != 6 {
+		t.Fatalf("muelle de pulgar: dock=%v hijos=%d (esperaba 6 con Posponer y «Más acciones»)", r.dock, len(r.dock.Objects))
 	}
 	if r.dockFondo.Size().Height != AltoDockMovil {
 		t.Errorf("altura del muelle = %v, tocaba %v", r.dockFondo.Size().Height, AltoDockMovil)

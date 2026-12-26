@@ -5,13 +5,15 @@
  * props serializables (usuario, Hub) desde el layout SSR.
  */
 import type { ComponentChildren } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { SytueShell } from '@sytue/shell';
 import { MatrixStorageGate } from '@sytue/shell/vault';
 import { IndicadorRefrescoTactil, usePullToRefresh } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
-import { getAccessToken } from '@sytue/auth/client';
+import { getAccessToken, registerLogoutCleanup } from '@sytue/auth/client';
+import { olvidarBusquedas } from '../lib/personal.js';
+import { ComandosDelPortal } from './ComandosDelPortal.js';
 
 interface ShellProps {
   user: SytueUser;
@@ -20,12 +22,20 @@ interface ShellProps {
    *  notificaciones) se quedaba en inglés aunque el resto del portal estuviera
    *  en alemán: era la única app de la suite que no se lo pasaba al shell. */
   locale: Locale;
+  /** Si a esta persona se le ofrece Sytue Admin en ⌘K; lo decide el servidor. */
+  puedeAdmin: boolean;
   children?: ComponentChildren;
 }
 
-export function Shell({ user, hubBaseUrl, locale, children }: ShellProps) {
+export function Shell({ user, hubBaseUrl, locale, puedeAdmin, children }: ShellProps) {
   const mainRef = useRef<HTMLElement>(null);
   const refresco = usePullToRefresh(mainRef);
+  // Aquí y no en la búsqueda: quien entra después puede no pasar por ella, y salir se sale
+  // desde cualquier página.
+  useEffect(() => {
+    olvidarBusquedas({ sujeto: user.id });
+    return registerLogoutCleanup(() => Promise.resolve(olvidarBusquedas(null)));
+  }, [user.id]);
   return (
     <SytueShell
       currentApp="one"
@@ -34,6 +44,7 @@ export function Shell({ user, hubBaseUrl, locale, children }: ShellProps) {
       locale={locale}
       accessToken={getAccessToken}
     >
+      <ComandosDelPortal locale={locale} puedeAdmin={puedeAdmin} />
       {/* Landmark main + destino del skip-link de la shell. En la forma «Carril» los dos
           envoltorios son display:contents y no alteran el layout del lanzador; en
           «Marco» son el marco de color y la hoja que flota dentro

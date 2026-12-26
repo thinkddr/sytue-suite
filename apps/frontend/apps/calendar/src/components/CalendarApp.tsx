@@ -30,7 +30,8 @@ import {
   FILA_UNICA_EN_MOVIL,
   MenuItem,
   MenuSeparator,
-  MASCARA_SCROLL_X,
+  FlechasTira,
+  mascaraScrollX,
   Icon,
   Skeleton,
   EmptyState,
@@ -77,11 +78,14 @@ import {
   AGENDA_DAYS,
   addDays,
   addMonthsClamped,
+  ajustarFechas,
   compactTitle,
+  daysGrid,
+  diasDeVista,
+  enOrdenDeSemana,
   monthGrid,
   weekGrid,
   startOfDay,
-  startOfWeek,
   titleFor,
   toIcalUtc,
   toDatetimeLocal,
@@ -91,16 +95,27 @@ import {
   timeLabel,
   isToday,
   isSameDay,
+  dayMonthLabel,
   dayMonthYearLabel,
+  periodLabel,
   weekdayNarrowLabels,
   finInclusivo,
 } from './dates.js';
 import { accionDeTecla, gruposDeAtajos } from '../lib/atajos.js';
 import { entradaConHorario, horarioAnterior, puedeDeshacerBorrado } from '../lib/deshacer.js';
+import { copiaEnDia } from '../lib/copias.js';
+import { diasDelPeriodo, listaImpresa } from '../lib/listaImpresa.js';
+import { Conjuntos } from './Conjuntos.js';
+import { CreacionRapida, type Hueco } from './CreacionRapida.js';
+import { ImportarIcs } from './ImportarIcs.js';
 import { IrAFecha } from './IrAFecha.js';
+import { ListaImpresa, useImpresion } from './ListaImpresa.js';
+import { puntosPorDia } from './modeloMesCompacto.js';
+import { browserZone } from '@sytue/api-clients/zonas';
 import {
   guestPartstats,
   miRespuesta,
+  buildAlarm,
   parseAlarms,
   parseAttendees,
   parseColor,
@@ -109,7 +124,7 @@ import {
   rruleCruda,
   tieneRepeticion,
 } from '../lib/ical.js';
-import { CalendarGrid, DEFAULT_ACCENT, type GridEvent } from './CalendarGrid.js';
+import { CalendarGrid, DEFAULT_ACCENT, diasDeSemana, type GridEvent } from './CalendarGrid.js';
 import { EventModal, type EditingEvent } from './EventModal.js';
 import { EventPopover } from './EventPopover.js';
 import { CalendarModal, DeleteCalendarModal } from './CalendarModal.js';
@@ -164,6 +179,7 @@ function rangeFor(mode: ViewMode, cursor: Date, compacto = false): { start: stri
   let days: Date[];
   if (mode === 'month' || (mode === 'week' && compacto)) days = monthGrid(cursor);
   else if (mode === 'week') days = weekGrid(cursor);
+  else if (mode === 'days') days = daysGrid(cursor);
   // Dia: [00:00, 24:00) local, como mes/semana (sus grids ya van a medianoche).
   else days = [startOfDay(cursor)];
   const start = days[0]!;
@@ -176,7 +192,7 @@ function rangeFor(mode: ViewMode, cursor: Date, compacto = false): { start: stri
 // anillo de foco global (--sytue-focus-ring).
 const HEADER_FOCUS = 'sytue-focus-ring';
 const HEADER_ICON_BTN =
-  'grid h-8 w-8 place-items-center rounded-control text-text transition-colors duration-150 hover:bg-surface-sunken active:bg-surface-sunken';
+  'grid h-8 w-8 place-items-center rounded-control text-text transition-colors duration-150 hover:bg-surface-sunken active:bg-surface-sunken pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]';
 
 /**
  * Kebab (tres puntos) — no existe en el set de @sytue/ui; SVG local. Es el
@@ -186,6 +202,16 @@ const HEADER_ICON_BTN =
  */
 function KebabGlyph(): JSX.Element {
   return <Glifo d="M12 6h.01M12 12h.01M12 18h.01" size={16} />;
+}
+
+/** Impresora: la misma de «Imprimir» en Mail (`glyphs.tsx`). */
+function PrintGlyph(): JSX.Element {
+  return (
+    <Glifo
+      d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"
+      size={18}
+    />
+  );
 }
 
 /** Validación mínima de email para sanear los invitados del deep-link. */
@@ -298,6 +324,9 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Los ajustes de la persona (duración, recordatorio, jornada, fines de semana y
   // número de semana) y si su página ocupa ahora el sitio de la rejilla.
   const [ajustes, setAjustes] = useState<AjustesCalendario>(() => leerAjustes(user.id));
+  // Antes de pintar nada: el formato de la hora y el primer día de la semana los leen
+  // `timeLabel` y `startOfWeek` desde todas las piezas de abajo.
+  ajustarFechas(ajustes);
   const [ajustesOpen, setAjustesOpen] = useState(false);
   function cambiarAjustes(nuevos: AjustesCalendario): void {
     setAjustes(nuevos);
@@ -332,6 +361,10 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     open: false,
     editing: null,
   });
+  // El hueco pulsado, con su panel de creación rápida (CreacionRapida.tsx).
+  const [hueco, setHueco] = useState<Hueco | null>(null);
+  const [importarOpen, setImportarOpen] = useState(false);
+  const { imprimiendo, imprimir } = useImpresion();
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   // «Compartir mi disponibilidad» (Disponibilidad.tsx).
@@ -351,6 +384,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     event: GridEvent;
     start: Date;
     end: Date;
+    /** Se cambia el color desde la vista rápida, no la hora. '' lo quita. */
+    color?: string;
   } | null>(null);
   // Vista rápida (popover) del evento pulsado, anclada a su rectángulo.
   const [quickView, setQuickView] = useState<{ event: GridEvent; anchor: DOMRect } | null>(null);
@@ -429,6 +464,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     if (!offline) return;
     setModal({ open: false, editing: null });
     setCalModal({ open: false, editing: null });
+    setHueco(null);
+    setImportarOpen(false);
     setSubscribeOpen(false);
     setSharingCal(null);
     setResourcesOpen(false);
@@ -478,7 +515,12 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const range = useMemo(() => rangeFor(mode, cursor, compacto), [mode, cursor, compacto]);
+  const range = useMemo(
+    () => rangeFor(mode, cursor, compacto),
+    // El primer día y los días de la vista los lee `rangeFor` de `dates.ts`.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [mode, cursor, compacto, ajustes.primerDia, ajustes.diasVista],
+  );
   const rangeKey = `${range.start}..${range.end}`;
   const visibleKey = [...visible].sort().join(',');
 
@@ -493,6 +535,13 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     () => [...calendars, ...sharedCalendars.filter((c) => !c.readOnly)],
     [calendars, sharedCalendars],
   );
+  // En cuál nacen los eventos: el de Ajustes («Usar para eventos nuevos»), si sigue
+  // estando y se puede escribir; si no, el de siempre.
+  const escribibles = useMemo(() => eventTargets.filter((c) => !c.readOnly), [eventTargets]);
+  const calendarioNuevo =
+    escribibles.find((c) => c.id !== undefined && c.id === ajustes.calendario) ??
+    escribibles.find((c) => c.isDefault) ??
+    escribibles[0];
 
   // `sytue:app-ready`: el mes ya enseña sus eventos (o por qué no). Es lo que se
   // presupuesta en vez del LCP, y lo que espera la bóveda para abrirse detrás.
@@ -555,8 +604,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Lo que ya terminó va en tenue (`lib/apagados.ts`). `finVisto` cambia cuando termina
   // el próximo evento de la vista, no cada minuto: solo entonces se vuelve a marcar.
   const [finVisto, setFinVisto] = useState(0);
-  const shownEvents = useMemo<GridEvent[]>(() => {
-    const byCal = eventsByCal.range === rangeKey ? eventsByCal.byCal : {};
+  function fundir(byCal: Record<string, CalendarEvent[]>): GridEvent[] {
     const ahora = new Date();
     const merged: GridEvent[] = [];
     for (const c of allCalendars) {
@@ -583,9 +631,49 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
       }
     }
     return merged;
+  }
+  const shownEvents = useMemo<GridEvent[]>(
+    () => fundir(eventsByCal.range === rangeKey ? eventsByCal.byCal : {}),
     // `visible` se relee vía `visibleKey` (recomputa al cambiar la selección).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventsByCal, visibleKey, allCalendars, rangeKey, offline, ajustes.rechazados, finVisto]);
+    [eventsByCal, visibleKey, allCalendars, rangeKey, offline, ajustes.rechazados, finVisto],
+  );
+
+  // LOS PUNTOS DEL MINI-MES. Si la vista ya trae el mes entero son sus eventos; si no (la
+  // semana, el día, la agenda), se pide el mes aparte y una vez. Es un adorno del lateral:
+  // si falla, el mini-mes se queda sin puntos y no se avisa de nada.
+  const mesRango = useMemo(
+    () => rangeFor('month', cursor),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [cursor, ajustes.primerDia],
+  );
+  const mesKey = `${mesRango.start}..${mesRango.end}`;
+  const [mesPorCal, setMesPorCal] = useState<{
+    range: string;
+    byCal: Record<string, CalendarEvent[]>;
+  }>({ range: '', byCal: {} });
+  useEffect(() => {
+    if (mesKey === rangeKey) return;
+    const byCal = mesPorCal.range === mesKey ? mesPorCal.byCal : {};
+    const faltan = allCalendars.filter((c) => visible.has(c.url) && !(c.url in byCal));
+    if (faltan.length === 0) return;
+    let stale = false;
+    void listEventsOf(faltan, mesRango)
+      .then(({ byCal: loaded }) => {
+        if (!stale) setMesPorCal({ range: mesKey, byCal: { ...byCal, ...loaded } });
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mesKey, rangeKey, visibleKey, allCalendars, seq]);
+  const eventosDelMes = useMemo<GridEvent[]>(
+    () =>
+      mesKey === rangeKey ? shownEvents : fundir(mesPorCal.range === mesKey ? mesPorCal.byCal : {}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mesKey, rangeKey, shownEvents, mesPorCal, visibleKey, allCalendars, ajustes.rechazados],
+  );
 
   // Vuelve a marcar cuando termina el próximo evento de la vista. `setTimeout` no pasa de
   // 2^31 − 1 ms (24,8 días): más allá, se mira entonces y se vuelve a programar.
@@ -599,6 +687,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
   /** Invalida la cache y relanza la carga (tras guardar/borrar un evento). */
   function reload(): void {
     setEventsByCal({ range: '', byCal: {} });
+    setMesPorCal({ range: '', byCal: {} });
     setSeq((s) => s + 1);
   }
 
@@ -624,6 +713,15 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     setVisible(next);
   }
 
+  /** Pone un conjunto guardado: enciende los suyos y apaga los demás (`Conjuntos`). */
+  function ponerConjunto(ids: readonly string[]): void {
+    const next = new Set(
+      allCalendars.filter((c) => c.id !== undefined && ids.includes(c.id)).map((c) => c.url),
+    );
+    guardarOcultos(user.id, knownUrls.current, next);
+    setVisible(next);
+  }
+
   // En el mes del teléfono es el mismo paso que deslizar: en la semana (el mes plegado)
   // una semana, que es lo que se ve (`Pantalla.navegar` en Fyne).
   function navigate(delta: number): void {
@@ -632,7 +730,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         ? addMonthsClamped(c, delta)
         : mode === 'agenda'
           ? addDays(c, delta * AGENDA_DAYS)
-          : addDays(c, mode === 'week' ? delta * 7 : delta),
+          : addDays(c, delta * (mode === 'week' ? 7 : mode === 'days' ? diasDeVista() : 1)),
     );
   }
 
@@ -652,7 +750,13 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
       // La tabla de `lib/atajos.ts` es también la de la hoja de «?».
       const accion = accionDeTecla(e.key);
       if (accion === 'today') setCursor(new Date());
-      else if (accion === 'month' || accion === 'week' || accion === 'day' || accion === 'agenda')
+      else if (
+        accion === 'month' ||
+        accion === 'week' ||
+        accion === 'days' ||
+        accion === 'day' ||
+        accion === 'agenda'
+      )
         elegirVista(accion);
       else if (accion === 'next') navigate(1);
       else if (accion === 'prev') navigate(-1);
@@ -669,7 +773,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     // enlazar cuando cambia lo que leen del cierre (vista, cursor, conectividad y el
     // mes del teléfono).
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, cursor, offline, compacto]);
+  }, [mode, cursor, offline, compacto, ajustes]);
 
   // Moverse por el calendario (otra vista, otra fecha) es volver a él: la página de
   // ajustes no se queda tapando la rejilla que se acaba de pedir.
@@ -677,7 +781,11 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     setAjustesOpen(false);
   }, [mode, cursor]);
 
-  function openCreate(day: Date): void {
+  /**
+   * Crear en un día. Desde un hueco de la rejilla llega dónde está (`anchor`) y se abre la
+   * creación rápida; desde el «+», el teclado o el teléfono, el formulario.
+   */
+  function openCreate(day: Date, anchor?: DOMRect): void {
     if (offline) return;
     const start = new Date(day);
     // Mes/agenda no fijan hora al elegir día: por defecto, al comienzo de la jornada de
@@ -685,14 +793,39 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     if (mode === 'month' || mode === 'agenda' || compacto) {
       start.setHours(ajustes.inicioLaboral, 0, 0, 0);
     }
-    const end = new Date(start.getTime() + ajustes.duracion * 60_000);
-    setModal({ open: true, editing: { href: null, summary: '', start, end } });
+    openCreateRange(start, new Date(start.getTime() + ajustes.duracion * 60_000), anchor);
   }
 
-  /** Crear desde la rejilla horaria: el modal se abre con el rango pintado. */
-  function openCreateRange(start: Date, end: Date): void {
+  /** Crear con el rango ya puesto (el pintado en la rejilla horaria). */
+  function openCreateRange(start: Date, end: Date, anchor?: DOMRect): void {
     if (offline) return;
-    setModal({ open: true, editing: { href: null, summary: '', start, end } });
+    if (anchor && !estrecha) setHueco({ start, end, anchor });
+    else setModal({ open: true, editing: { href: null, summary: '', start, end } });
+  }
+
+  /** «Guardar» de la creación rápida. Rechaza si no se pudo: el panel sigue con lo escrito. */
+  async function guardarRapido(summary: string): Promise<void> {
+    if (!hueco || !calendarioNuevo) return;
+    try {
+      await saveEvent({
+        calendarUrl: calendarioNuevo.url,
+        eventInput: {
+          summary,
+          start: toDatetimeLocal(hueco.start),
+          end: toDatetimeLocal(hueco.end),
+          tzid: browserZone(),
+          ...(ajustes.recordatorio !== null
+            ? { alarms: [buildAlarm(ajustes.recordatorio, summary)] }
+            : {}),
+        },
+      });
+    } catch (e) {
+      toast.notify({ tone: 'danger', title: t('cal.error.saveEvent') });
+      throw e;
+    }
+    setHueco(null);
+    toast.notify({ tone: 'success', title: t('toast.eventCreated') });
+    reload();
   }
 
   /**
@@ -762,7 +895,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     const cal = allCalendars.find((c) => c.url === d.event.calendarUrl);
     const attendees = d.event.ical ? parseAttendees(d.event.ical) : [];
     const alarms = d.event.ical ? parseAlarms(d.event.ical) : [];
-    const color = d.event.ical ? parseColor(d.event.ical) : undefined;
+    const color = d.color ?? (d.event.ical ? parseColor(d.event.ical) : undefined);
     const rruleRaw = rruleCruda(d.event.ical);
     // Una serie de días completos arrastrada en el mes sigue siendo de días completos.
     const allDay = /^\d{8}$/.test(d.event.start);
@@ -873,8 +1006,64 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     });
   }
 
+  /**
+   * «Duplicar en otro día» de la vista rápida: la copia se guarda ya, sin formulario
+   * (`copiaEnDia`), y el aviso deja quitarla. No lleva invitados, así que ni crearla ni
+   * quitarla escribe a nadie.
+   */
+  function duplicarEn(event: GridEvent, dia: Date): void {
+    setQuickView(null);
+    if (offline) return;
+    const eventInput = copiaEnDia(event, dia);
+    const calendarUrl = event.readOnly ? calendarioNuevo?.url : event.calendarUrl;
+    if (!eventInput || !calendarUrl) return;
+    void saveEvent({ calendarUrl, eventInput })
+      .then(({ href }) => {
+        toast.notify({
+          tone: 'success',
+          title: t('toast.duplicated', { date: dayMonthLabel(locale, dia) }),
+          duration: DURACION_DESHACER,
+          action: {
+            label: t('common.undo'),
+            onClick: () =>
+              void deleteEvent(href)
+                .catch(() => toast.notify({ tone: 'danger', title: t('cal.error.deleteEvent') }))
+                .finally(reload),
+          },
+        });
+        reload();
+      })
+      .catch(() => toast.notify({ tone: 'danger', title: t('toast.duplicateFailed') }));
+  }
+
+  /** «Cambiar color» de la vista rápida: el evento donde está, con otro color. */
+  function cambiarColor(event: GridEvent, color: string): void {
+    setQuickView(null);
+    if (offline || event.readOnly || !event.calendarUrl || !event.href) return;
+    const start = parseIcalDate(event.start);
+    if (!start) return;
+    const end =
+      (event.end ? parseIcalDate(event.end) : null) ??
+      (/^\d{8}$/.test(event.start) ? addDays(start, 1) : start);
+    // De una serie, ¿esta, las siguientes o todas? El mismo diálogo que al arrastrarla.
+    if (tieneRepeticion(event.ical)) {
+      setDragScope({ event, start, end, color });
+      return;
+    }
+    const { color: _antes, ...entrada } = entradaConHorario(event, start, end);
+    void saveEvent({
+      calendarUrl: event.calendarUrl,
+      eventInput: color ? { ...entrada, color } : entrada,
+      href: event.href,
+      ...(event.etag ? { etag: event.etag } : {}),
+    })
+      .then(reload)
+      .catch(() => toast.notify({ tone: 'danger', title: t('cal.error.updateEvent') }));
+  }
+
   /** Clic en un evento (cualquier vista): abre la vista rápida junto a él. */
   function openQuickView(event: GridEvent, anchor: DOMRect): void {
+    setHueco(null);
     setQuickView({ event, anchor });
   }
 
@@ -1023,6 +1212,11 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
       .catch(() => toast.notify({ tone: 'danger', title: t('cal.error.updateSub') }));
   }
 
+  // Lo que se imprime: los días de la vista, sin los del mes vecino.
+  const periodo = imprimiendo
+    ? diasDelPeriodo(mode, cursor, diasDeSemana(cursor, ajustes.finesDeSemana))
+    : [];
+
   const sidebar = (
     <Sidebar
       // Sin «Crear evento» en la cabecera: es el «+» flotante, en todos los anchos (ver el
@@ -1071,6 +1265,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onShift={(delta) => setCursor((c) => addMonthsClamped(c, delta))}
         semana={mode === 'week'}
         finesDeSemana={ajustes.finesDeSemana}
+        events={eventosDelMes}
       />
       <ProximoEventoHoy
         t={t}
@@ -1132,7 +1327,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 key={c.url}
                 class="group hover:bg-sidebar-hover flex items-center gap-1 rounded-md pr-1 transition-colors duration-150"
               >
-                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium">
+                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
                   <Checkbox
                     ringClass="sytue-focus-ring-chrome"
                     checked={visible.has(c.url)}
@@ -1177,7 +1372,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                         aria-label={t('nav.calendarOptions', { name: c.displayName })}
                         title={t('cal.options')}
                         class={cx(
-                          'text-sidebar-fg-muted rounded-control grid h-6 w-6 shrink-0 place-items-center',
+                          'text-sidebar-fg-muted rounded-control grid h-6 w-6 shrink-0 place-items-center pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
                           'transition-[color,background-color,opacity] duration-150',
                           'hover:bg-sidebar-hover hover:text-sidebar-fg',
                           'sytue-focus-ring-chrome',
@@ -1203,6 +1398,26 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                         <MenuItem onClick={() => refreshNow(c)}>{t('cal.refresh')}</MenuItem>
                         <MenuSeparator />
                       </>
+                    ) : null}
+                    {/* El que ya lo es se dice con la marca, y no se puede quitar: siempre
+                        hay uno. */}
+                    {!c.readOnly && c.id ? (
+                      <MenuItem
+                        role="menuitemradio"
+                        aria-checked={c === calendarioNuevo}
+                        {...(c === calendarioNuevo
+                          ? { icon: <Icon name="check" size={16} /> }
+                          : {})}
+                        onClick={() => {
+                          cambiarAjustes({ ...ajustes, calendario: c.id ?? '' });
+                          toast.notify({
+                            tone: 'success',
+                            title: t('toast.defaultCalendarSet', { name: c.displayName }),
+                          });
+                        }}
+                      >
+                        {t('cal.useForNew')}
+                      </MenuItem>
                     ) : null}
                     <MenuItem onClick={() => setCalModal({ open: true, editing: c })}>
                       {t('nav.rename')}
@@ -1255,7 +1470,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 key={c.url}
                 class="hover:bg-sidebar-hover flex items-center gap-1 rounded-md pr-2 transition-colors duration-150"
               >
-                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium">
+                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
                   <Checkbox
                     ringClass="sytue-focus-ring-chrome"
                     checked={visible.has(c.url)}
@@ -1293,6 +1508,15 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
           </ul>
         </div>
       ) : null}
+      {/* Con un calendario no hay qué combinar. */}
+      {allCalendars.length > 1 ? (
+        <Conjuntos
+          t={t}
+          userId={user.id}
+          aLaVista={allCalendars.flatMap((c) => (c.id && visible.has(c.url) ? [c.id] : []))}
+          onPoner={ponerConjunto}
+        />
+      ) : null}
       {/* Una sola puerta a la página de ajustes, como en Mail (design.md §8.4). Encima,
           «Compartir mi disponibilidad»: es de leer tu agenda, así que vale sin red. */}
       <SidebarSection>
@@ -1300,6 +1524,20 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
           label={t('availability.open')}
           icon={<Icon name="clock" size={18} />}
           onClick={() => setDisponibilidadOpen(true)}
+        />
+        <SidebarItem
+          label={t('import.title')}
+          disabled={offline || escribibles.length === 0}
+          icon={<Icon name="upload" size={18} />}
+          onClick={() => setImportarOpen(true)}
+        />
+        <SidebarItem
+          label={t('print.action')}
+          icon={<PrintGlyph />}
+          onClick={() => {
+            setAjustesOpen(false);
+            imprimir();
+          }}
         />
         <SidebarItem
           label={t('nav.settings')}
@@ -1355,107 +1593,121 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
             }
           : {})}
       >
-        <div class="flex h-full flex-col">
+        {imprimiendo ? (
+          <ListaImpresa
+            t={t}
+            locale={locale}
+            titulo={
+              mode === 'agenda' ? periodLabel(locale, periodo) : titleFor(mode, cursor, locale)
+            }
+            dias={listaImpresa(periodo, shownEvents)}
+          />
+        ) : null}
+        <div class="sytue-no-print flex h-full flex-col">
           {/* En móvil la cabecera NO envuelve en dos filas: es UNA fila que se
               desplaza de lado (ver scrollX.ts en @sytue/ui). El salto de línea
               robaba media pantalla al calendario, que es lo caro en un teléfono. */}
           {compacto ? null : (
-            <header
-              data-scroll-x
-              ref={cabecera.ref}
-              class={cx(
-                'bg-surface text-text border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5',
-                FILA_UNICA_EN_MOVIL,
-                cabecera.queda && MASCARA_SCROLL_X,
-                // `useEstrecha` arranca en false para que la hidratación vea el árbol del
-                // servidor: en el mes, por debajo de 640, esta cabecera solo se pintaría
-                // ese primer instante, antes de saltar al mes compacto. Se oculta.
-                mode === 'month' && 'max-sm:hidden',
-              )}
-            >
-              <div class="border-border-strong divide-border rounded-control inline-flex items-center divide-x overflow-hidden border bg-[var(--sytue-surface)] shadow-[var(--shadow-xs)]">
-                {/* El atajo va en el `title`, no en el nombre accesible: un lector de
+            <div class="relative">
+              <header
+                data-scroll-x
+                ref={cabecera.ref}
+                class={cx(
+                  'bg-surface text-text border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5',
+                  FILA_UNICA_EN_MOVIL,
+                  mascaraScrollX(cabecera.antes, cabecera.queda),
+                  // `useEstrecha` arranca en false para que la hidratación vea el árbol del
+                  // servidor: en el mes, por debajo de 640, esta cabecera solo se pintaría
+                  // ese primer instante, antes de saltar al mes compacto. Se oculta.
+                  mode === 'month' && 'max-sm:hidden',
+                )}
+              >
+                <div class="border-border-strong divide-border rounded-control inline-flex items-center divide-x overflow-hidden border bg-[var(--sytue-surface)] shadow-[var(--shadow-xs)]">
+                  {/* El atajo va en el `title`, no en el nombre accesible: un lector de
                   pantalla no navega por teclas de una sola letra y leer «(T)» tras
                   cada botón sería ruido. */}
+                  <button
+                    type="button"
+                    title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
+                    onClick={() => setCursor(new Date())}
+                    class={cx(
+                      'text-text inline-flex h-8 items-center px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
+                      'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
+                      HEADER_FOCUS,
+                    )}
+                  >
+                    {t('header.today')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('nav.prev')}
+                    title={t('header.shortcut', { label: t('nav.prev'), key: 'P' })}
+                    onClick={() => navigate(-1)}
+                    class={cx(
+                      'text-text-muted hover:text-text hover:bg-surface-sunken grid h-8 w-8 place-items-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
+                      HEADER_FOCUS,
+                    )}
+                  >
+                    <Icon name="chevronLeft" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('nav.next')}
+                    title={t('header.shortcut', { label: t('nav.next'), key: 'N' })}
+                    onClick={() => navigate(1)}
+                    class={cx(
+                      'text-text-muted hover:text-text hover:bg-surface-sunken grid h-8 w-8 place-items-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
+                      HEADER_FOCUS,
+                    )}
+                  >
+                    <Icon name="chevronRight" size={16} />
+                  </button>
+                </div>
+                {/* `basis-48`: una fecha larga se recorta antes que partir la barra en dos filas. */}
+                <h1
+                  class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
+                  title={titleFor(mode, cursor, locale)}
+                >
+                  {titleFor(mode, cursor, locale)}
+                </h1>
                 <button
                   type="button"
-                  title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
-                  onClick={() => setCursor(new Date())}
+                  aria-label={t('search.events')}
+                  title={t('header.shortcut', { label: t('search.events'), key: '/' })}
+                  onClick={() => setSearchOpen(true)}
+                  class={cx('ml-auto', HEADER_ICON_BTN, HEADER_FOCUS)}
+                >
+                  <Icon name="search" size={18} />
+                </button>
+                <ReminderCenter t={t} locale={locale} estado={recordatorios} />
+                <button
+                  type="button"
+                  onClick={() => setInvitesOpen(true)}
                   class={cx(
-                    'text-text inline-flex h-8 items-center px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
+                    'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
                     'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
                     HEADER_FOCUS,
                   )}
                 >
-                  {t('header.today')}
-                </button>
-                <button
-                  type="button"
-                  aria-label={t('nav.prev')}
-                  title={t('header.shortcut', { label: t('nav.prev'), key: 'P' })}
-                  onClick={() => navigate(-1)}
-                  class={cx(
-                    'text-text-muted hover:text-text hover:bg-surface-sunken grid h-8 w-8 place-items-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
-                    HEADER_FOCUS,
-                  )}
-                >
-                  <Icon name="chevronLeft" size={16} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t('nav.next')}
-                  title={t('header.shortcut', { label: t('nav.next'), key: 'N' })}
-                  onClick={() => navigate(1)}
-                  class={cx(
-                    'text-text-muted hover:text-text hover:bg-surface-sunken grid h-8 w-8 place-items-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
-                    HEADER_FOCUS,
-                  )}
-                >
-                  <Icon name="chevronRight" size={16} />
-                </button>
-              </div>
-              <h1
-                class="sytue-h3 text-text min-w-0 truncate"
-                title={titleFor(mode, cursor, locale)}
-              >
-                {titleFor(mode, cursor, locale)}
-              </h1>
-              <button
-                type="button"
-                aria-label={t('search.events')}
-                title={t('header.shortcut', { label: t('search.events'), key: '/' })}
-                onClick={() => setSearchOpen(true)}
-                class={cx('ml-auto', HEADER_ICON_BTN, HEADER_FOCUS)}
-              >
-                <Icon name="search" size={18} />
-              </button>
-              <ReminderCenter t={t} locale={locale} estado={recordatorios} />
-              <button
-                type="button"
-                onClick={() => setInvitesOpen(true)}
-                class={cx(
-                  'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold',
-                  'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
-                  HEADER_FOCUS,
-                )}
-              >
-                {/* `users`, no `bell`: la campana ya es el centro de recordatorios,
+                  {/* `users`, no `bell`: la campana ya es el centro de recordatorios,
                   que vive justo a la izquierda — dos campanas seguidas con
                   significados distintos no distinguen nada. */}
-                <Icon name="users" size={16} />
-                {t('header.invitations')}
-                {pendingInvites > 0 ? (
-                  <Badge
-                    count
-                    class="ml-1"
-                    aria-label={t('header.pending', { count: pendingInvites })}
-                  >
-                    {pendingInvites}
-                  </Badge>
-                ) : null}
-              </button>
-              <SelectorVista t={t} mode={mode} onChange={elegirVista} />
-            </header>
+                  <Icon name="users" size={16} />
+                  {t('header.invitations')}
+                  {pendingInvites > 0 ? (
+                    <Badge
+                      count
+                      class="ml-1"
+                      aria-label={t('header.pending', { count: pendingInvites })}
+                    >
+                      {pendingInvites}
+                    </Badge>
+                  ) : null}
+                </button>
+                <SelectorVista t={t} mode={mode} onChange={elegirVista} />
+              </header>
+              <FlechasTira tira={cabecera.ref} antes={cabecera.antes} queda={cabecera.queda} />
+            </div>
           )}
           {/* La franja de solo lectura de cada calendario compartido de lector que está a
               la vista, con su «Pedir acceso de edición»; y, para el dueño que llega desde
@@ -1496,7 +1748,9 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
             {ajustesOpen ? (
               <CalendarSettings
                 t={t}
+                locale={locale}
                 ajustes={ajustes}
+                calendars={escribibles}
                 onChange={cambiarAjustes}
                 onClose={() => setAjustesOpen(false)}
               />
@@ -1599,6 +1853,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   onCreateRange={openCreateRange}
                   onMoveResize={moveResizeEvent}
                   vista={ajustes}
+                  borrador={hueco}
                 />
               </div>
             )}
@@ -1626,10 +1881,39 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         calendars={eventTargets}
         editing={modal.editing}
         recordatorioPorDefecto={ajustes.recordatorio}
+        calendarioPorDefecto={calendarioNuevo?.url}
+        userId={user.id}
         ocupados={shownEvents}
         miCorreo={user.email}
         onClose={() => setModal({ open: false, editing: null })}
         onSaved={reload}
+      />
+
+      {hueco ? (
+        <CreacionRapida
+          t={t}
+          locale={locale}
+          hueco={hueco}
+          calendario={escribibles.length > 1 ? calendarioNuevo?.displayName : undefined}
+          onGuardar={guardarRapido}
+          onMas={(summary) => {
+            setHueco(null);
+            setModal({
+              open: true,
+              editing: { href: null, summary, start: hueco.start, end: hueco.end },
+            });
+          }}
+          onClose={() => setHueco(null)}
+        />
+      ) : null}
+
+      <ImportarIcs
+        t={t}
+        open={importarOpen}
+        calendars={escribibles}
+        porDefecto={calendarioNuevo?.url}
+        onClose={() => setImportarOpen(false)}
+        onImported={reload}
       />
 
       <CalendarModal
@@ -1722,6 +2006,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onEdit={editFromQuickView}
         onDelete={deleteFromQuickView}
         onDuplicate={duplicateFromQuickView}
+        {...(offline ? {} : { onDuplicarEn: duplicarEn, onColor: cambiarColor })}
         calendario={calendarioVista}
         escribir={escribirVista}
         // Solo donde HAY invitación que contestar: si el evento no tiene
@@ -1774,6 +2059,9 @@ export function VerCalendarios({
  * Con `semana` (la vista de semana) une con una banda los días que enseña la rejilla —de
  * lunes a viernes sin fines de semana—, para ver de un vistazo qué semana del mes se mira.
  * La banda es UNA pieza detrás de los días, como en Fyne (`MiniMes.Semana`).
+ *
+ * Con `events`, los días que tienen algo llevan hasta tres puntos del color de sus
+ * calendarios, como el mes del teléfono (`puntosDelDia`).
  */
 export function MiniMonth({
   locale,
@@ -1782,6 +2070,7 @@ export function MiniMonth({
   onShift,
   semana = false,
   finesDeSemana = true,
+  events = [],
 }: {
   locale: Locale;
   cursor: Date;
@@ -1789,12 +2078,18 @@ export function MiniMonth({
   onShift: (delta: number) => void;
   semana?: boolean;
   finesDeSemana?: boolean;
+  events?: GridEvent[];
 }): JSX.Element {
   const t = useT(locale);
   const days = monthGrid(cursor);
-  const lunes = startOfWeek(cursor);
-  const desde = semana ? days.findIndex((d) => isSameDay(d, lunes)) : -1;
-  const largo = finesDeSemana ? 7 : 5;
+  const puntos = useMemo(
+    () => puntosPorDia(monthGrid(cursor), events, DEFAULT_ACCENT),
+    [cursor, events],
+  );
+  // Sin fines de semana la banda es de lunes a viernes, empiece la semana donde empiece.
+  const visibles = diasDeSemana(cursor, finesDeSemana);
+  const desde = semana ? days.findIndex((d) => isSameDay(d, visibles[0]!)) : -1;
+  const largo = visibles.length;
   const enFranja = (i: number): boolean => desde >= 0 && i >= desde && i < desde + largo;
   // El SSR calcula «hoy» con el reloj del servidor (UTC): si el día local del
   // navegador difiere (00:00–02:00 CEST), la hidratación de Preact no repara
@@ -1824,7 +2119,7 @@ export function MiniMonth({
         </div>
       </div>
       <div class="grid grid-cols-7" aria-hidden="true">
-        {weekdayNarrowLabels(locale).map((w, i) => (
+        {enOrdenDeSemana(weekdayNarrowLabels(locale)).map((w, i) => (
           <span
             key={i}
             class="text-sidebar-fg-muted text-2xs grid h-6 place-items-center font-semibold uppercase"
@@ -1833,6 +2128,8 @@ export function MiniMonth({
           </span>
         ))}
       </div>
+      {/* Las semanas van juntas también con el dedo: separarlas hasta los 44 deshacía el
+          bloque del mes. */}
       <div class="relative grid grid-cols-7" key={hydrated ? 'local' : 'ssr'}>
         {/* La banda va fuera de la rejilla (absoluta) y antes que los días: los botones,
             `relative`, se pintan encima. Las columnas son `1fr`, así que cinco días son
@@ -1841,8 +2138,9 @@ export function MiniMonth({
           <span
             aria-hidden="true"
             data-franja-semana=""
-            class="bg-sidebar-hover rounded-control absolute left-0 h-7"
+            class="bg-sidebar-hover rounded-control absolute h-7"
             style={{
+              left: `${((desde % 7) / 7) * 100}%`,
               top: `${Math.floor(desde / 7) * 1.75}rem`,
               width: `${(largo / 7) * 100}%`,
             }}
@@ -1875,6 +2173,19 @@ export function MiniMonth({
               )}
             >
               {day.getDate()}
+              {puntos[i]!.length ? (
+                <span aria-hidden="true" class="absolute bottom-0.5 flex gap-[2px]">
+                  {puntos[i]!.map((color, j) => (
+                    <span
+                      key={j}
+                      data-punto=""
+                      class="h-[3px] w-[3px] rounded-full"
+                      // Sobre el relleno de hoy, el color del calendario no se distingue.
+                      style={{ backgroundColor: today ? 'var(--sytue-on-primary)' : color }}
+                    />
+                  ))}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -2089,7 +2400,7 @@ export function GridSkeleton({
       </div>
     );
   }
-  const cols = mode === 'week' ? (finesDeSemana ? 7 : 5) : 1;
+  const cols = mode === 'week' ? (finesDeSemana ? 7 : 5) : mode === 'days' ? diasDeVista() : 1;
   const columnas = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
   return (
     <div

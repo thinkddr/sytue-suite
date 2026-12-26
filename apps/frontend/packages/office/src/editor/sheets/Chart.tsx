@@ -24,7 +24,7 @@ import { useRef, useState } from 'preact/hooks';
 import { numToCol } from '@sytue/formula/ligero';
 import { Input, Select, Checkbox } from '@sytue/ui';
 import type { CellValue, Engine } from '@sytue/formula/motor';
-import type { ChartLegend, ChartSpec } from '../types';
+import type { ChartLegend, ChartSpec, ChartTrend, SheetData } from '../types';
 import { useT } from '../context';
 import type { DocsKey } from '../../i18n';
 import { EditorIcon } from '../icons';
@@ -34,9 +34,12 @@ import {
   CHART_SIZE_MAX,
   CHART_SIZE_MIN,
   formatCellValue,
+  verCelda,
   parseRangeRef,
 } from './format';
+import { regionHoja } from './numfmt-mask';
 import type { RangeRect } from './format';
+import { TENDENCIAS, admiteTendencia, tendencia } from './tendencia';
 import { MAX_COLS, MAX_ROWS } from './rejilla';
 
 /* ---------- Paleta (solo hex ya permitidos: CONTENT/HIGHLIGHT_PALETTE) ---------- */
@@ -64,8 +67,11 @@ const GRID_LINE = HIGHLIGHT_PALETTE[6]; // #E2E8F0 hairlines de la retícula
 const FOCUS_RING = 'sytue-focus-ring';
 
 const NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-/** Número de un rótulo de eje o de dato: es-ES con hasta dos decimales. */
-export const fmtNum = (n: number): string => NUM.format(n);
+/** Número de un rótulo de eje o de dato: hasta dos decimales, con los separadores de aquí. */
+export const fmtNum = (n: number): string => {
+  const { decimal, miles } = regionHoja();
+  return NUM.format(n).replace(/[.,]/g, (x) => (x === ',' ? decimal : miles));
+};
 
 /* ---------- Medidas ---------- */
 
@@ -125,27 +131,32 @@ function oriented(
  * cabecera (nombra cada serie). Los valores no numéricos cuentan como 0. Sin columna
  * de rótulos se usa el número de fila; sin cabecera, la letra de columna. Con
  * `byRow` todo lo anterior vale cambiando filas por columnas.
+ *
+ * Con `headerRow` la primera fila ES la cabecera aunque traiga números: es la rejilla
+ * de datos de un gráfico de Docus o Diapos, que lo dice en su editor («1.ª fila:
+ * nombres de serie»). Con años («2025», «2026») la cabecera se pintaba como datos.
  */
 export function extractChartData(
   rect0: RangeRect,
   get0: (c: number, r: number) => CellValue,
   byRow = false,
+  headerRow = false,
+  ver0: (c: number, r: number) => string = (c, r) => formatCellValue(get0(c, r)),
 ): ChartData {
   const { rect, get } = oriented(rect0, get0, byRow);
+  const ver = (c: number, r: number): string => (byRow ? ver0(r, c) : ver0(c, r));
   const name = (i: number): string => (byRow ? String(i + 1) : numToCol(i));
   const isText = (v: CellValue): boolean => typeof v === 'string' && v !== '';
   const hasLabelCol = rect.c2 > rect.c1;
   const dataC1 = hasLabelCol ? rect.c1 + 1 : rect.c1;
   let header = rect.r2 > rect.r1;
-  for (let c = dataC1; header && c <= rect.c2; c++) {
+  for (let c = dataC1; header && !headerRow && c <= rect.c2; c++) {
     if (!isText(get(c, rect.r1))) header = false;
   }
   const dataR1 = header ? rect.r1 + 1 : rect.r1;
   const labels: string[] = [];
   for (let r = dataR1; r <= rect.r2; r++) {
-    labels.push(
-      hasLabelCol ? formatCellValue(get(rect.c1, r)) : byRow ? numToCol(r) : String(r + 1),
-    );
+    labels.push(hasLabelCol ? ver(rect.c1, r) : byRow ? numToCol(r) : String(r + 1));
   }
   const series: ChartSeries[] = [];
   for (let c = dataC1; c <= rect.c2; c++) {
@@ -154,7 +165,7 @@ export function extractChartData(
       const v = get(c, r);
       values.push(typeof v === 'number' && Number.isFinite(v) ? v : 0);
     }
-    series.push({ name: header ? formatCellValue(get(c, rect.r1)) : name(c), values });
+    series.push({ name: (header && ver(c, rect.r1)) || name(c), values });
   }
   return { labels, series };
 }
@@ -435,10 +446,91 @@ function categoryLabels(labels: string[], f: Frame, out: ChartMark[]): void {
   });
 }
 
+/* ---------- Línea de tendencia ---------- */
+
+/** «Tendencia de Ventas», en el idioma de la interfaz. */
+type RotuloTendencia = (serie: string) => string;
+
+type Punto = { x: number; y: number };
+
+/**
+ * Los puntos unidos a rayas, como datos de un trazo. Las rayas van en la geometría y no en
+ * `stroke-dasharray` porque la escena es la misma en la app nativa.
+ */
+export function discontinuo(pts: readonly Punto[], raya = 5, hueco = 3): string {
+  const primero = pts[0];
+  if (!primero) return '';
+  let { x, y } = primero;
+  let d = `M${px(x)} ${px(y)}`;
+  let pinta = true;
+  let queda = raya;
+  for (const p of pts.slice(1)) {
+    let tramo = Math.sqrt((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y));
+    while (tramo > queda) {
+      const f = queda / tramo;
+      x += (p.x - x) * f;
+      y += (p.y - y) * f;
+      tramo -= queda;
+      d += `${pinta ? 'L' : 'M'}${px(x)} ${px(y)}`;
+      pinta = !pinta;
+      queda = pinta ? raya : hueco;
+    }
+    ({ x, y } = p);
+    queda -= tramo;
+    if (pinta) d += `L${px(x)} ${px(y)}`;
+  }
+  return d;
+}
+
+/** La tendencia de cada serie sobre las categorías (1, 2, 3…, como Excel); [] sin ella. */
+const tendenciasDe = (spec: ChartSpec, series: readonly ChartSeries[]): (number | null)[][] => {
+  const { trend } = spec;
+  if (!trend || !admiteTendencia(spec)) return [];
+  return series.map(
+    (s) =>
+      tendencia(
+        s.values.map((_, i) => i + 1),
+        s.values,
+        trend,
+        spec.trendPeriod,
+      ) ?? [],
+  );
+};
+
+const numeros = (vs: readonly (number | null)[]): number[] => vs.filter((v) => v !== null);
+
+/** Las marcas de una tendencia. Sobre barras o áreas lleva un filete de papel debajo: del
+ *  color de su serie, encima de ella no se vería. */
+function marcasDeTendencia(
+  pts: readonly Punto[],
+  color: string,
+  title: string,
+  filete: boolean,
+): ChartMark[] {
+  if (pts.length < 2) return [];
+  const linea: ChartMark = {
+    k: 'path',
+    d: discontinuo(pts),
+    fill: 'none',
+    stroke: color,
+    sw: 2,
+    title,
+  };
+  if (!filete) return [linea];
+  const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(p.x)} ${px(p.y)}`).join('');
+  return [{ k: 'path', d, fill: 'none', stroke: PAPER, sw: 4 }, linea];
+}
+
 type CartMode = 'bar' | 'line' | 'area' | 'combo';
 
 /** Columnas / líneas / área / combinado, con eje secundario y apilado opcionales. */
-function cartesian(spec: ChartSpec, data: ChartData, w: number, h: number): ChartMark[] {
+function cartesian(
+  spec: ChartSpec,
+  data: ChartData,
+  w: number,
+  h: number,
+  rotulo: RotuloTendencia,
+): ChartMark[] {
   const mode = spec.type as CartMode;
   const out: ChartMark[] = [];
   const series = data.series.slice(0, SERIES_COLORS.length);
@@ -475,16 +567,22 @@ function cartesian(spec: ChartSpec, data: ChartData, w: number, h: number): Char
   }
 
   const baseZero = mode !== 'line';
+  // La tendencia entra en la escala: fuera de ella se saldría del gráfico.
+  const tend = tendenciasDe(spec, series);
+  const conTendencia = (s: ChartSeries, k: number): number[] => [
+    ...s.values,
+    ...numeros(tend[k] ?? []),
+  ];
   const scPri = scaleOf(
     stacked
       ? [...top.flat(), ...base.flat()]
-      : series.flatMap((s, k) => (onSec(k) ? [] : s.values)),
+      : series.flatMap((s, k) => (onSec(k) ? [] : conTendencia(s, k))),
     baseZero,
   );
   // ponytail: el eje 2º no fuerza cero (suele llevar la línea de otra magnitud).
   const scSec = hasSec
     ? scaleOf(
-        series.flatMap((s, k) => (onSec(k) ? s.values : [])),
+        series.flatMap((s, k) => (onSec(k) ? conTendencia(s, k) : [])),
         false,
       )
     : null;
@@ -603,6 +701,11 @@ function cartesian(spec: ChartSpec, data: ChartData, w: number, h: number): Char
         });
     });
   });
+  tend.forEach((vs, k) => {
+    const sc = scaleK(k);
+    const pts = vs.flatMap((v, i) => (v === null ? [] : [{ x: xc(i), y: yOf(f, sc, v) }]));
+    out.push(...marcasDeTendencia(pts, seriesColor(spec, k), rotulo(series[k]!.name), !isLine(k)));
+  });
   // Eje secundario (derecha): línea + marcas de su propia escala.
   if (scSec) {
     const x = px(f.W - PAD_R2);
@@ -624,7 +727,13 @@ function cartesian(spec: ChartSpec, data: ChartData, w: number, h: number): Char
 
 /** Barras horizontales: categorías en vertical (la primera abajo, como Excel y Calc)
  *  y valores en horizontal; agrupadas o apiladas. */
-function horizontalBars(spec: ChartSpec, data: ChartData, w: number, h: number): ChartMark[] {
+function horizontalBars(
+  spec: ChartSpec,
+  data: ChartData,
+  w: number,
+  h: number,
+  rotulo: RotuloTendencia,
+): ChartMark[] {
   const out: ChartMark[] = [];
   const series = data.series.slice(0, SERIES_COLORS.length);
   const n = Math.max(1, data.labels.length);
@@ -644,8 +753,11 @@ function horizontalBars(spec: ChartSpec, data: ChartData, w: number, h: number):
       }),
     );
   }
+  const tend = tendenciasDe(spec, series);
   const sc = scaleOf(
-    stacked ? [...top.flat(), ...base.flat()] : series.flatMap((s) => s.values),
+    stacked
+      ? [...top.flat(), ...base.flat()]
+      : [...series.flatMap((s) => s.values), ...tend.flatMap(numeros)],
     true,
   );
   const xOf = (v: number): number => project(v, sc.min, sc.max, f.l, f.W - f.r);
@@ -724,6 +836,12 @@ function horizontalBars(spec: ChartSpec, data: ChartData, w: number, h: number):
       }
     });
   });
+  tend.forEach((vs, k) => {
+    const pts = vs.flatMap((v, i) =>
+      v === null ? [] : [{ x: xOf(v), y: f.t + (n - 1 - i) * slot + slot / 2 }],
+    );
+    out.push(...marcasDeTendencia(pts, seriesColor(spec, k), rotulo(series[k]!.name), true));
+  });
   return [...out, ...labels];
 }
 
@@ -733,6 +851,7 @@ function scatter(
   labels0: string[],
   w: number,
   h: number,
+  rotulo: RotuloTendencia,
 ): ChartMark[] {
   const out: ChartMark[] = [];
   const f = frameFor(spec, w, h, PAD_R);
@@ -740,11 +859,20 @@ function scatter(
   const ySeries = xy.series.length > 0 ? xy.series : [{ name: labels0[0] ?? '', values: xy.x }];
   const xs = xy.series.length > 0 ? xy.x : xy.x.map((_, i) => i);
   const xsFin = xs.filter((v) => Number.isFinite(v));
-  const yFin = ySeries.flatMap((s) => s.values).filter((v) => Number.isFinite(v));
-  const xsc = niceTicks(
-    xsFin.length ? Math.min(...xsFin) : 0,
-    xsFin.length ? Math.max(...xsFin) : 1,
+  // La recta y la curva se dibujan por 25 puntos de lado a lado; la media móvil, por los suyos.
+  const x0 = xsFin.length ? Math.min(...xsFin) : 0;
+  const x1 = xsFin.length ? Math.max(...xsFin) : 1;
+  const { trend } = spec;
+  const en = trend === 'avg' ? xs : Array.from({ length: 25 }, (_, i) => x0 + ((x1 - x0) * i) / 24);
+  const tend = trend
+    ? ySeries
+        .slice(0, SERIES_COLORS.length)
+        .map((s) => tendencia(xs, s.values, trend, spec.trendPeriod, en) ?? [])
+    : [];
+  const yFin = [...ySeries.flatMap((s) => s.values), ...tend.flatMap(numeros)].filter((v) =>
+    Number.isFinite(v),
   );
+  const xsc = niceTicks(x0, x1);
   const ysc = niceTicks(
     yFin.length ? Math.min(0, ...yFin) : 0,
     yFin.length ? Math.max(0, ...yFin) : 1,
@@ -790,6 +918,15 @@ function scatter(
           anchor: 'middle',
         });
     });
+  });
+  tend.forEach((vs, k) => {
+    const pts = vs.flatMap((v, i) => {
+      const xv = en[i];
+      return v === null || xv === undefined || !Number.isFinite(xv)
+        ? []
+        : [{ x: xOf(xv), y: yOf(f, ysc, v) }];
+    });
+    out.push(...marcasDeTendencia(pts, seriesColor(spec, k), rotulo(ySeries[k]!.name), false));
   });
   return [...out, ...labels];
 }
@@ -943,6 +1080,9 @@ export function chartView(
   spec: ChartSpec,
   get: (c: number, r: number) => CellValue,
   otherLabel: string,
+  rotuloTendencia: RotuloTendencia = (serie) => serie,
+  /** Lo que se lee en una celda: una fecha de rótulo se ve como en la hoja. */
+  ver?: (c: number, r: number) => string,
 ): ChartView {
   const rect = parseRangeRef(spec.range);
   // Acotado a los límites de la hoja. Antes era A..Z × 1..100, y un gráfico sobre
@@ -958,7 +1098,7 @@ export function chartView(
       }
     : null;
   const byRow = spec.byRow === true;
-  const data = clamped ? extractChartData(clamped, get, byRow) : null;
+  const data = clamped ? extractChartData(clamped, get, byRow, false, ver) : null;
   const isPie = spec.type === 'pie' || spec.type === 'donut';
   const parts = isPie && data ? pieParts(spec, data, otherLabel) : null;
   const legend: LegendItem[] =
@@ -970,10 +1110,10 @@ export function chartView(
   const { w, h } = sceneSize(spec, legendVisible(spec, legend.length));
   let marks: ChartMark[] = [];
   if (!empty && data) {
-    if (CARTESIAN_TYPES.has(spec.type)) marks = cartesian(spec, data, w, h);
-    else if (spec.type === 'hbar') marks = horizontalBars(spec, data, w, h);
+    if (CARTESIAN_TYPES.has(spec.type)) marks = cartesian(spec, data, w, h, rotuloTendencia);
+    else if (spec.type === 'hbar') marks = horizontalBars(spec, data, w, h, rotuloTendencia);
     else if (spec.type === 'scatter' && clamped)
-      marks = scatter(spec, extractXY(clamped, get, byRow), data.labels, w, h);
+      marks = scatter(spec, extractXY(clamped, get, byRow), data.labels, w, h, rotuloTendencia);
     else if (spec.type === 'radar') marks = radar(spec, data, w, h);
     else if (parts) marks = pie(spec, parts, w, h);
   }
@@ -987,16 +1127,12 @@ export function chartView(
 
 /* ---------- Pintar la escena como SVG ---------- */
 
-function SceneSvg({ scene, label }: { scene: ChartScene; label: string }): JSX.Element {
+/** Las marcas de una escena como elementos de SVG: las pintan los gráficos de la hoja y los
+ *  de las diapositivas (`slides/grafico.ts`). */
+export function MarcasSvg({ marks }: { marks: readonly ChartMark[] }): JSX.Element {
   return (
-    <svg
-      viewBox={`0 0 ${scene.w} ${scene.h}`}
-      class="block w-full"
-      role="img"
-      aria-label={label}
-      style={{ height: `${px(scene.h * CHART_K)}px` }}
-    >
-      {scene.marks.map((m, i) => {
+    <>
+      {marks.map((m, i) => {
         switch (m.k) {
           case 'rect':
             return (
@@ -1063,6 +1199,20 @@ function SceneSvg({ scene, label }: { scene: ChartScene; label: string }): JSX.E
             );
         }
       })}
+    </>
+  );
+}
+
+function SceneSvg({ scene, label }: { scene: ChartScene; label: string }): JSX.Element {
+  return (
+    <svg
+      viewBox={`0 0 ${scene.w} ${scene.h}`}
+      class="block w-full"
+      role="img"
+      aria-label={label}
+      style={{ height: `${px(scene.h * CHART_K)}px` }}
+    >
+      <MarcasSvg marks={scene.marks} />
     </svg>
   );
 }
@@ -1091,6 +1241,21 @@ export const LEGEND_OPTIONS: { value: ChartLegend; labelKey: DocsKey }[] = [
   { value: 'none', labelKey: 'chart.legend.none' },
 ];
 
+const TENDENCIA_KEY: Record<ChartTrend, DocsKey> = {
+  linear: 'chart.trend.linear',
+  avg: 'chart.trend.avg',
+  exp: 'chart.trend.exp',
+};
+
+/** Lo que cambia en un gráfico; una clave a `undefined` se quita del modelo. */
+export type ParcheGrafico = { [K in keyof ChartSpec]?: ChartSpec[K] | undefined };
+
+/** La tarjeta vive dentro del lienzo (`data-sin-tactil`), así que sus controles traen aquí su
+ *  suelo táctil. Una casilla suelta mide 16 y la fila lleva dos: con el dedo, cada una tiene
+ *  su caja de 44. */
+const DIANA_DE_MARCA =
+  'grid place-items-center pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]';
+
 /** Editor del gráfico: datos (tipo, rango, filas/columnas), título y ejes, leyenda,
  *  etiquetas, retícula, apilado y, por serie, color, línea (combinado) y eje 2º.
  *  Ocupa el cuerpo de la tarjeta al pulsar el ajuste. */
@@ -1102,7 +1267,7 @@ function ChartEditor({
 }: {
   spec: ChartSpec;
   seriesNames: string[];
-  onApply: (patch: Partial<ChartSpec>) => void;
+  onApply: (patch: ParcheGrafico) => void;
   onCancel: () => void;
 }): JSX.Element {
   const t = useT();
@@ -1119,7 +1284,10 @@ function ChartEditor({
   const [colors, setColors] = useState<string[]>(spec.colors ?? []);
   const [lineSeries, setLineSeries] = useState<number[]>(spec.lineSeries ?? []);
   const [secondaryAxis, setSecondaryAxis] = useState<number[]>(spec.secondaryAxis ?? []);
+  const [trend, setTrend] = useState<ChartTrend | ''>(spec.trend ?? '');
+  const [periodo, setPeriodo] = useState(String(spec.trendPeriod ?? 2));
   const validRange = parseRangeRef(range) !== null;
+  const conTendencia = admiteTendencia({ type, stacked: STACKABLE_TYPES.has(type) && stacked });
 
   const toggle = (arr: number[], set: (v: number[]) => void, k: number): void =>
     set(arr.includes(k) ? arr.filter((x) => x !== k) : [...arr, k].sort((a, b) => a - b));
@@ -1140,6 +1308,8 @@ function ChartEditor({
       colors,
       lineSeries: type === 'combo' ? lineSeries : [], // se limpia al cambiar de tipo
       secondaryAxis: CARTESIAN_TYPES.has(type) && !stacked ? secondaryAxis : [],
+      trend: conTendencia && trend !== '' ? trend : undefined,
+      trendPeriod: conTendencia && trend === 'avg' ? Number(periodo) || 2 : undefined,
     });
   };
 
@@ -1153,8 +1323,8 @@ function ChartEditor({
     </label>
   );
   const check = (key: DocsKey, value: boolean, set: (v: boolean) => void): JSX.Element => (
-    <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-      <Checkbox class="accent-primary" checked={value} onChange={() => set(!value)} />
+    <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]">
+      <Checkbox checked={value} onChange={() => set(!value)} />
       {t(key)}
     </label>
   );
@@ -1232,6 +1402,37 @@ function ChartEditor({
         {AXIS_TYPES.has(type) && check('chart.grid', grid, setGrid)}
         {STACKABLE_TYPES.has(type) && check('chart.stacked', stacked, setStacked)}
       </div>
+      {conTendencia && (
+        <div class={trend === 'avg' ? 'grid grid-cols-2 gap-1.5' : undefined}>
+          {field(
+            'chart.trend',
+            <Select
+              size="sm"
+              value={trend}
+              onChange={(e) => setTrend(e.currentTarget.value as ChartTrend | '')}
+            >
+              <option value="">{t('chart.trend.none')}</option>
+              {TENDENCIAS.map((v) => (
+                <option key={v} value={v}>
+                  {t(TENDENCIA_KEY[v])}
+                </option>
+              ))}
+            </Select>,
+          )}
+          {trend === 'avg' &&
+            field(
+              'chart.trend.period',
+              <Input
+                size="sm"
+                type="number"
+                min={2}
+                max={99}
+                value={periodo}
+                onInput={(e) => setPeriodo(e.currentTarget.value)}
+              />,
+            )}
+        </div>
+      )}
       {seriesNames.length > 0 && (
         <div>
           <div class="text-2xs mb-0.5 flex items-center justify-between" style={{ color: MUTED }}>
@@ -1248,7 +1449,7 @@ function ChartEditor({
               <div key={k} class="text-text flex items-center justify-between gap-2 text-xs">
                 <span class="flex min-w-0 flex-1 items-center gap-1.5">
                   <select
-                    class={`h-5 w-9 shrink-0 rounded-sm border border-[var(--sytue-border)] bg-transparent text-xs ${FOCUS_RING}`}
+                    class={`h-5 w-9 shrink-0 rounded-sm border border-[var(--sytue-border)] bg-transparent text-xs pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:w-11 ${FOCUS_RING}`}
                     style={{ color: seriesColor({ colors }, k) }}
                     aria-label={t('chart.series.color', { name })}
                     value={colors[k] ?? ''}
@@ -1273,20 +1474,24 @@ function ChartEditor({
                 {showAxisSeries && (
                   <span class="flex items-center gap-2">
                     {type === 'combo' && (
-                      <Checkbox
-                        class="accent-primary"
-                        aria-label={t('chart.series.line.label', { name })}
-                        checked={lineSeries.includes(k)}
-                        onChange={() => toggle(lineSeries, setLineSeries, k)}
-                      />
+                      <label class={DIANA_DE_MARCA}>
+                        <Checkbox
+                          class="accent-primary"
+                          aria-label={t('chart.series.line.label', { name })}
+                          checked={lineSeries.includes(k)}
+                          onChange={() => toggle(lineSeries, setLineSeries, k)}
+                        />
+                      </label>
                     )}
                     {!stacked && (
-                      <Checkbox
-                        class="accent-primary"
-                        aria-label={t('chart.series.secondaryAxis.label', { name })}
-                        checked={secondaryAxis.includes(k)}
-                        onChange={() => toggle(secondaryAxis, setSecondaryAxis, k)}
-                      />
+                      <label class={DIANA_DE_MARCA}>
+                        <Checkbox
+                          class="accent-primary"
+                          aria-label={t('chart.series.secondaryAxis.label', { name })}
+                          checked={secondaryAxis.includes(k)}
+                          onChange={() => toggle(secondaryAxis, setSecondaryAxis, k)}
+                        />
+                      </label>
                     )}
                   </span>
                 )}
@@ -1298,7 +1503,7 @@ function ChartEditor({
       <div class="flex gap-1.5">
         <button
           type="button"
-          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs disabled:pointer-events-none disabled:opacity-40 ${FOCUS_RING}`}
+          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] ${FOCUS_RING}`}
           disabled={!validRange}
           onClick={apply}
         >
@@ -1306,7 +1511,7 @@ function ChartEditor({
         </button>
         <button
           type="button"
-          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs ${FOCUS_RING}`}
+          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs pointer-coarse:min-h-[max(44px,2.75rem)] ${FOCUS_RING}`}
           onClick={onCancel}
         >
           {t('action.cancel')}
@@ -1320,12 +1525,14 @@ export interface SheetChartProps {
   spec: ChartSpec;
   engine: Engine;
   sheetName: string;
+  /** Los formatos de la hoja: los rótulos se leen como en sus celdas. */
+  formats?: SheetData['formats'] | undefined;
   /** Factor del zoom CSS de la rejilla (ctx.ui.zoom/100): corrige los deltas del puntero. */
   zoom: number;
   onMove: (x: number, y: number) => void;
   onRemove: () => void;
   /** Aplica un parche al ChartSpec (tipo/título/rango/series/tamaño); el lienzo lo sanea. */
-  onEdit: (patch: Partial<ChartSpec>) => void;
+  onEdit: (patch: ParcheGrafico) => void;
 }
 
 /** Paso del teclado al cambiar el tamaño con el asa enfocada. */
@@ -1338,6 +1545,7 @@ export function SheetChart({
   spec,
   engine,
   sheetName,
+  formats,
   zoom,
   onMove,
   onRemove,
@@ -1417,7 +1625,15 @@ export function SheetChart({
   const shown: ChartSpec = size ? { ...spec, w: size.w, h: size.h } : spec;
   const get = (c: number, r: number): CellValue =>
     engine.getValue(sheetName, `${numToCol(c)}${r + 1}`);
-  const view = chartView(shown, get, t('chart.other'));
+  const ver = (c: number, r: number): string =>
+    verCelda(get(c, r), formats?.[`${numToCol(c)}${r + 1}`]);
+  const view = chartView(
+    shown,
+    get,
+    t('chart.other'),
+    (name) => t('chart.trend.of', { name }),
+    ver,
+  );
   const typeLabel = t(TYPE_KEY[spec.type]);
   const title = spec.title ?? t('chart.defaultTitle', { type: typeLabel, range: spec.range });
   const withLegend = legendVisible(shown, view.legend.length);

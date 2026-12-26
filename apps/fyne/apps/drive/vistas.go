@@ -158,7 +158,7 @@ func (p *VistaPlana) cuerpo(v tema.Variante, m metaSeccion) fyne.CanvasObject {
 // lista mete las filas en el `px-3 pb-6` desplazable, y pide la página siguiente al
 // acercarse al final: el `IntersectionObserver` de la web con su `rootMargin: 200px`.
 func (p *VistaPlana) lista(v tema.Variante, filas []fyne.CanvasObject) fyne.CanvasObject {
-	contenido := container.New(listaPlana{}, filas...)
+	contenido := container.New(listaPlana{ventana: p.Ventana}, filas...)
 	if p.desplazable == nil {
 		p.desplazable = container.NewVScroll(contenido)
 		p.desplazable.OnScrolled = func(pos fyne.Position) {
@@ -193,7 +193,9 @@ func (p *VistaPlana) fila(el Elemento) *FilaPlana {
 	estrella := BotonFila{Icono: iconos.DriveEstrella, Tinta: "text-subtle", Inerte: p.SinRed() || el.ID == ""}
 	estrella.Rotulo = p.tr.T("files.star.add", i18n.Vars{"name": el.Nombre})
 	if marcada {
-		estrella.Tinta = "primary-text"
+		// Y RELLENA (`filled={starred}`): con el mismo dibujo, la marcada y las apagadas
+		// solo se distinguían por el tono del filete.
+		estrella.Tinta, estrella.Lleno = "primary-text", true
 		estrella.Rotulo = p.tr.T("files.star.remove", i18n.Vars{"name": el.Nombre})
 	}
 	estrella.AlPulsar = func(fyne.CanvasObject) {
@@ -288,8 +290,8 @@ func pieCargarMas(tr *i18n.Translator, cargando bool, alPulsar func(), v tema.Va
 		container.NewCenter(dentro))
 }
 
-// listaPlana apila las filas dentro del `px-3 pb-6` de la lista.
-type listaPlana struct{}
+// listaPlana apila las filas dentro del `px-3 pb-6 max-sm:px-1` de la lista.
+type listaPlana struct{ ventana float32 }
 
 var _ fyne.Layout = listaPlana{}
 
@@ -301,12 +303,13 @@ func (listaPlana) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, alto)
 }
 
-func (listaPlana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+func (l listaPlana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	y := float32(0)
-	ancho := max(t.Width-2*CanalonLista, 0)
+	canalon := canalonLista(l.ventana)
+	ancho := max(t.Width-2*canalon, 0)
 	for _, o := range objs {
 		h := o.MinSize().Height
-		o.Move(fyne.NewPos(CanalonLista, y))
+		o.Move(fyne.NewPos(canalon, y))
 		o.Resize(fyne.NewSize(ancho, h))
 		y += h
 	}
@@ -409,7 +412,7 @@ func (d *VistaDocumentos) cabecera(v tema.Variante) fyne.CanvasObject {
 	glifo := iconos.Trazo(iconos.DriveFichero, ui.GlifoMenu, "text-muted", v)
 	titulo := ui.Texto(d.tr.T("docs.title", nil), tema.TextoBase, ui.SemiNegrita, tema.Color("text", v))
 	sub := ui.Texto(d.tr.T("docs.subtitle", nil), tema.TextoSM, ui.Normal, tema.Color("text-muted", v))
-	c := &cabeceraDocs{glifo: glifo, titulo: titulo, sub: sub, buscador: d.buscador, ventana: d.Ventana}
+	c := &cabeceraDocs{glifo: glifo, titulo: titulo, sub: sub, completoTitulo: titulo.Text, completoSub: sub.Text, buscador: d.buscador, ventana: d.Ventana}
 	return container.New(c, canvas.NewRectangle(tema.Color("border", v)), glifo.Objeto(), titulo, sub, d.buscador)
 }
 
@@ -418,8 +421,11 @@ func (d *VistaDocumentos) cabecera(v tema.Variante) fyne.CanvasObject {
 type cabeceraDocs struct {
 	glifo       *iconos.Dibujo
 	titulo, sub *canvas.Text
-	buscador    *ui.Entrada
-	ventana     float32
+	// completoTitulo y completoSub son los textos enteros: Layout recorta desde ellos y
+	// no desde lo que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completoTitulo, completoSub string
+	buscador                    *ui.Entrada
+	ventana                     float32
 }
 
 var _ fyne.Layout = (*cabeceraDocs)(nil)
@@ -458,9 +464,9 @@ func (c *cabeceraDocs) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	cabe := max(derecha-x, 0)
 	y := RellenoYDocs + (linea-texto)/2
-	ui.Truncar(c.titulo, c.titulo.Text, tema.TextoBase, ui.SemiNegrita, cabe)
+	ui.Truncar(c.titulo, c.completoTitulo, tema.TextoBase, ui.SemiNegrita, cabe)
 	ui.ColocarTexto(c.titulo, tema.TextoBase, x, y)
-	ui.Truncar(c.sub, c.sub.Text, tema.TextoSM, ui.Normal, cabe)
+	ui.Truncar(c.sub, c.completoSub, tema.TextoSM, ui.Normal, cabe)
 	ui.ColocarTexto(c.sub, tema.TextoSM, x, y+tema.TextoBase.Linea)
 }
 
@@ -511,7 +517,7 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 		}
 		filas = append(filas, f)
 	}
-	contenido := container.New(listaPlana{}, filas...)
+	contenido := container.New(listaPlana{ventana: d.Ventana}, filas...)
 	if d.desplazable == nil {
 		d.desplazable = container.NewVScroll(contenido)
 	} else {
@@ -526,6 +532,6 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 // raya, con el filete de cada fila, dentro del `px-3` de la lista.
 func (d *VistaDocumentos) esqueleto(v tema.Variante) fyne.CanvasObject {
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueletoDocs, ui.DelanteroTesela, 1)
-	filas.Margen, filas.Filete = CanalonLista, true
+	filas.Margen, filas.Filete = canalonLista(d.Ventana), true
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(filas))
 }

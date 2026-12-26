@@ -142,7 +142,7 @@ export function ResourcePicker({
                     aria-label={t('picker.remove', { name: r?.name ?? t('picker.fallbackName') })}
                     title={t('picker.removeTitle')}
                     onClick={() => remove(id)}
-                    class="text-text-muted hover:bg-danger-bg hover:text-danger-text sytue-focus-ring rounded-control grid h-6 w-6 shrink-0 place-items-center transition-colors"
+                    class="text-text-muted hover:bg-danger-bg hover:text-danger-text sytue-focus-ring rounded-control grid h-6 w-6 shrink-0 place-items-center transition-colors pointer-coarse:-my-2 pointer-coarse:-mr-2 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                   >
                     <Icon name="close" size={14} />
                   </button>

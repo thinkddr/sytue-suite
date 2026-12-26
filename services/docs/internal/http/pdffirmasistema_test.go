@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/pdf/pdftest"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/pdfsimple"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
@@ -242,6 +243,68 @@ func TestFirmaDelSistemaPorHTTP(t *testing.T) {
 	})
 }
 
+// Un campo cuyo /SV pide sello no se firma sin él: sin autoridad se dice al preparar
+// —antes del PIN— y «seguir sin sello» tras una caída tampoco vale.
+func TestUnCampoQueExigeSelloNoSeCompletaSinEl(t *testing.T) {
+	cert, clave := certificadoDeFirma(t)
+	formulario := pdftest.Minimo(t, `<< /Size 5 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Annots [4 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sellado) /Rect [40 40 200 100] /F 4 /P 3 0 R ` +
+			`/SV << /Type /SV /TimeStamp << /URL (http://127.0.0.1:1/tsa) /Ff 1 >> >> >>`,
+	})
+	pedir := func(h *Handler) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.pdfFirmaPreparar(rec, multipartFirma(t, "irati", "/api/v1/pdf/sign/prepare",
+			map[string]string{"firma": `{"Campo":"Sellado"}`}, formulario, cert.Raw))
+		return rec
+	}
+	requisito := func(rec *httptest.ResponseRecorder) string {
+		var e struct {
+			Error struct {
+				Params struct {
+					Requirement string `json:"requirement"`
+				} `json:"params"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &e)
+		return codigoDe(rec) + "/" + e.Error.Params.Requirement
+	}
+
+	firmas := &firmasEnMemoria{}
+	if rec := pedir(&Handler{firmas: firmas}); rec.Code != http.StatusUnprocessableEntity || requisito(rec) != "pdf_signature_field_requirement/timestamp" {
+		t.Fatalf("sin autoridad, preparar se niega: %d %s", rec.Code, rec.Body)
+	}
+	if len(firmas.filas) != 0 {
+		t.Error("una preparación que no se podrá completar no se guarda")
+	}
+
+	caida := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer caida.Close()
+	h := &Handler{firmas: firmas, sello: domain.OpcionesSello{URL: caida.URL, Timeout: time.Second}}
+	rec := pedir(h)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("con autoridad, se prepara: %d %s", rec.Code, rec.Body)
+	}
+	var p firmaPreparadaJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	firma, err := rsa.SignPKCS1v15(rand.Reader, clave, crypto.SHA256, p.Resumen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := completar(t, h, "irati", p, p.Preparado, firma, nil); codigoDe(rec) != "pdf_timestamp_unavailable" {
+		t.Errorf("la autoridad caída se dice: %d %s", rec.Code, rec.Body)
+	}
+	if rec := completar(t, h, "irati", p, p.Preparado, firma, map[string]string{"sin_sello": "1"}); requisito(rec) != "pdf_signature_field_requirement/timestamp" {
+		t.Errorf("seguir sin sello en un campo que lo exige: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestPrepararExigeUnCertificadoQueFirme(t *testing.T) {
 	h := &Handler{firmas: &firmasEnMemoria{}}
 	w := pdfsimple.Nuevo()
@@ -291,6 +354,10 @@ func TestPrepararDaConQueComprobarLoQueSeFirma(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Con el startxref apuntando a otra parte la tabla se reconstruye barriendo, y
+	// no hay una anterior a la que encadenar lo nuevo: se reescribe.
+	i := bytes.LastIndex(original, []byte("startxref"))
+	roto := append(bytes.Clone(original[:i]), []byte("startxref\n9\n%%EOF\n")...)
 
 	for _, c := range []struct {
 		nombre  string
@@ -299,7 +366,8 @@ func TestPrepararDaConQueComprobarLoQueSeFirma(t *testing.T) {
 		anexado bool
 	}{
 		{"documento que admite anexar", original, map[string]string{"firma": `{}`}, true},
-		{"documento cifrado, que se reescribe", cifrado, map[string]string{"firma": `{}`, "clave": "abc"}, false},
+		{"documento cifrado, que se anexa cifrado", cifrado, map[string]string{"firma": `{}`, "clave": "abc"}, true},
+		{"tabla de referencias rota, que se reescribe", roto, map[string]string{"firma": `{}`}, false},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			rec := httptest.NewRecorder()

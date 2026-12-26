@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -132,11 +133,6 @@ func TestLaSeccionPintaSuTarjetaYSusAcciones(t *testing.T) {
 	if got := s.cabecera().titulo.Size().Width; !igual(got, 600-34-mg.Width-12) {
 		t.Errorf("el título tiene %v de ancho: no le deja sitio a la acción", got)
 	}
-	img := pinta(t, 620, s.Size().Height+20, s)
-	// El borde de la tarjeta a media altura del lado izquierdo es del color del borde.
-	if got, quiero := px(img, 0, int(s.Size().Height/2*escala)), tema.Color("border", tema.Claro); !cercaDe(got, quiero, 2) {
-		t.Errorf("el borde de la tarjeta sale %v y el token `border` es %v", got, quiero)
-	}
 
 	s.Plana = true
 	s.Refresh()
@@ -147,6 +143,53 @@ func TestLaSeccionPintaSuTarjetaYSusAcciones(t *testing.T) {
 	desc := s.cabecera().desc
 	if got, quiero := cuerpo.Position().Y, desc.Position().Y+desc.Size().Height+12; !igual(got, quiero) {
 		t.Errorf("plana, el cuerpo empieza en %v y va con `gap-3` bajo la cabecera (%v)", got, quiero)
+	}
+}
+
+// TestLaSeccionTieneElCantoDeUnCard: `SettingsSection` es un `Card` (`.sytue-card`), así
+// que su canto es `border-subtle` compuesto sobre `surface`, como el de Tarjeta, y no
+// `border`. Cuentas a mano desde colors.css (source-over en sRGB, alfa guardado en un
+// byte: 0,09 → round(22,95) = 23 → a = 23/255 = 0,0902):
+//
+//	claro  rgba(15,29,32,.09) sobre #ffffff
+//	       R = 15·0,0902 + 255·0,9098 = 1,35 + 232,00 = 233,35 → 233
+//	       G = 29·0,0902 + 232,00 = 2,62 + 232,00 = 234,62 → 235
+//	       B = 32·0,0902 + 232,00 = 2,89 + 232,00 = 234,89 → 235   Chromium (233,235,235)
+//	oscuro rgba(229,235,236,.09) sobre #1d2224
+//	       R = 229·0,0902 + 29·0,9098 = 20,66 + 26,38 = 47,04 → 47
+//	       G = 235·0,0902 + 34·0,9098 = 21,20 + 30,93 = 52,13 → 52
+//	       B = 236·0,0902 + 36·0,9098 = 21,29 + 32,75 = 54,04 → 54   Chromium (47,51,53)
+//
+// Chromium medido a ×1 y ×2 (Playwright, SettingsSection de dist dentro de SettingsShell
+// sobre `bg-bg`). Con `border` —lo de antes— el canto salía (221,223,224) y (57,62,64).
+// La columna 0 es el canto a ×1 y las dos primeras a ×2; la siguiente, la superficie.
+//
+// VISTO EN ROJO con `border` en vez de `border-subtle` (los dos temas, las dos escalas).
+func TestLaSeccionTieneElCantoDeUnCard(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, caso := range []struct {
+		tema            string
+		canto, interior color.NRGBA
+	}{
+		{"claro", color.NRGBA{R: 233, G: 235, B: 235, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}},
+		{"oscuro", color.NRGBA{R: 47, G: 52, B: 54, A: 255}, color.NRGBA{R: 29, G: 34, B: 36, A: 255}},
+	} {
+		tema.Elegir(caso.tema)
+		for _, esc := range []float32{1, 2} {
+			s := NuevaSeccionAjustes("Notificaciones", "Qué te avisamos y cuándo.", NuevoBoton("Algo", nil))
+			test.WidgetRenderer(s)
+			s.Resize(MedidaSeccionAjustes(s, 600))
+			img := pintaA(t, esc, 620, s.Size().Height+20, s)
+			medio := int(s.Size().Height / 2 * esc)
+			for x := range int(esc) {
+				if got := px(img, x, medio); got != caso.canto {
+					t.Errorf("%s a ×%g: el canto (columna %d) sale %v y el de un Card es %v", caso.tema, esc, x, got, caso.canto)
+				}
+			}
+			if got := px(img, int(esc), medio); got != caso.interior {
+				t.Errorf("%s a ×%g: dentro del canto sale %v y la superficie es %v", caso.tema, esc, got, caso.interior)
+			}
+		}
 	}
 }
 
@@ -214,17 +257,16 @@ func TestElResumenEsElDeReviewSummary(t *testing.T) {
 		t.Error("pulsar «Editar» no ha devuelto a su paso")
 	}
 
-	// Por debajo de `sm:` la clave mide su texto.
+	// Por debajo de `sm:` la clave va encima y el valor ocupa la línea de debajo entera
+	// (ver TestElResumenSeApilaEnElTelefono).
 	r.Ventana = 390
 	r.Refresh()
 	r.Resize(MedidaResumen(r, 362))
-	w := Medir("Organización", tema.TextoSM, Normal).Width
-	if got := r.valores[0].Position().X; !igual(got, 13+w+12) {
-		t.Errorf("a 390 el valor empieza en %v y la clave mide su texto (%v)", got, 13+w+12)
+	if got := r.valores[0].Position(); !igual(got.X, 13) || !igual(got.Y, 11+tema.TextoSM.Linea+HuecoApiladoResumen) {
+		t.Errorf("a 390 el valor está en %v y va bajo la clave (13, %v)", got, 11+tema.TextoSM.Linea+HuecoApiladoResumen)
 	}
-	// Y en el `flex` la fila sin «Editar» no tiene tercer hijo ni hueco.
-	if got, quiero := r.valores[0].Size().Width, 362-26-w-12; !igual(got, quiero) {
-		t.Errorf("a 390 el valor de la fila sin «Editar» mide %v y en la web %v", got, quiero)
+	if got := r.valores[0].Size().Width; !igual(got, 362-26) {
+		t.Errorf("a 390 el valor de la fila sin «Editar» mide %v y en la web %v", got, 362-26)
 	}
 }
 

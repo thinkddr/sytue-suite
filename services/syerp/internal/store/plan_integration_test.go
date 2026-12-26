@@ -510,3 +510,31 @@ func TestPapeleraYRestaurar(t *testing.T) {
 		t.Fatalf("restaurar lo que no estaba borrado: err = %v", err)
 	}
 }
+
+// TestFiltroPorCampoCuadraConSuRecuento: la lista y su recuento acotan por el mismo campo,
+// con el valor en el tipo en que se guarda (un importe son céntimos, no el texto).
+func TestFiltroPorCampoCuadraConSuRecuento(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	c := cat(t)
+	ctx := tenantCtx("acme")
+	m := modelo(t, c, "producto")
+	crear(ctx, t, st, m, `{"nombre":"Café","tipo":"bien","codigo":"8410","precio":100}`)
+	crear(ctx, t, st, m, `{"nombre":"Té","tipo":"bien","codigo":"8411","precio":100}`)
+	crear(ctx, t, st, m, `{"nombre":"Mate","tipo":"bien","codigo":"8412","precio":90}`)
+	for _, x := range []struct {
+		campo string
+		valor any
+		n     int
+	}{{"codigo", "8410", 1}, {"codigo", "841", 0}, {"precio", int64(100), 2}, {"precio", "100", 0}} {
+		f := store.Filtro{Modelo: m.Clave, Campo: x.campo, Valor: x.valor}
+		pag, err := st.Listar(ctx, f)
+		if err != nil || len(pag.Registros) != x.n {
+			t.Errorf("%s=%v: %d filas, %v", x.campo, x.valor, len(pag.Registros), err)
+		}
+		est, err := st.EstadisticasDe(ctx, m, f)
+		if err != nil || est.Filtrados != x.n || est.Total != x.n {
+			t.Errorf("%s=%v: recuento %+v, %v", x.campo, x.valor, est, err)
+		}
+	}
+}

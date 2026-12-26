@@ -422,6 +422,17 @@ describe('fundirVevent: guardar no borra lo que el formulario no edita', () => {
     expect(ics).toContain('\r\nSEQUENCE:3\r\n');
   });
 
+  test('la de Outlook, con su zona de Windows, tampoco si no se mueve', () => {
+    const zona = 'Romance Standard Time';
+    const outlook = SERIE_APPLE.replace(/^(DTSTART|DTEND):(2026\d+T\d+)Z/gm, `$1;TZID=${zona}:$2`);
+    const ics = fundirVevent(
+      outlook,
+      formulario({ start: '2026-11-09T09:00', end: '2026-11-09T10:00', tzid: 'Europe/Paris' }),
+    );
+    expect(ics).toContain(`\r\nDTSTART;TZID=${zona}:20261109T090000\r\n`);
+    expect(ics).toContain('\r\nSEQUENCE:3\r\n');
+  });
+
   test('«No se repite» quita la RRULE (y sube SEQUENCE); otra regla la sustituye', () => {
     const sin = fundirVevent(
       SERIE_APPLE,
@@ -523,7 +534,8 @@ describe('reglas que el formulario no sabe editar', () => {
     `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261109T090000Z\r\nRRULE:${regla}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
 
   test('rruleCruda devuelve la regla tal cual solo si parseRecurrence no la entiende', () => {
-    expect(rruleCruda(con('FREQ=MONTHLY;BYDAY=2MO'))).toBe('FREQ=MONTHLY;BYDAY=2MO');
+    expect(rruleCruda(con('FREQ=MONTHLY;BYDAY=5MO'))).toBe('FREQ=MONTHLY;BYDAY=5MO');
+    expect(rruleCruda(con('FREQ=MONTHLY;BYDAY=2MO'))).toBeUndefined();
     expect(rruleCruda(con('FREQ=YEARLY;BYMONTH=3'))).toBe('FREQ=YEARLY;BYMONTH=3');
     expect(rruleCruda(con('FREQ=WEEKLY;INTERVAL=2'))).toBeUndefined();
     // Desde CAL-11 el formulario edita estas dos: ya no son «Personalizada».
@@ -601,7 +613,8 @@ describe('Repetir: cada año, cada día laborable y ciertos días (CAL-11)', () 
 
   test('lo que no sabe reescribir sin cambiarlo sigue siendo «Personalizada»', () => {
     for (const regla of [
-      'FREQ=MONTHLY;BYDAY=2MO',
+      'FREQ=MONTHLY;BYDAY=5MO',
+      'FREQ=MONTHLY;BYDAY=1MO,3MO',
       'FREQ=WEEKLY;BYDAY=1MO',
       'FREQ=WEEKLY;BYDAY=MO;BYMONTH=3',
       'FREQ=DAILY;BYDAY=MO,TU',

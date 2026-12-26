@@ -476,13 +476,13 @@ func TestElContratoDeLaPaletaEsElDeLaWeb(t *testing.T) {
 		{suite, "PaletaDeLaSuite.tsx", "<Kbd>esc</Kbd> {t('suitePalette.hint.close')}", "la tercera tecla del pie"},
 		{suite, "PaletaDeLaSuite.tsx", "useAtajo('Ctrl K')", "el atajo a la derecha del pie"},
 		{suite, "PaletaDeLaSuite.tsx", "if (!q) return t('suitePalette.typeToSearch');", "el vacío sin escribir"},
-		{suite, "PaletaDeLaSuite.tsx", "if (buscando || registro.capas().some((c) => c.buscando)) return t('search.busy');", "el «buscando» de cualquier capa"},
+		{suite, "PaletaDeLaSuite.tsx", "if (buscando || capas.some((c) => c.buscando)) return t('search.busy');", "el «buscando» de cualquier capa"},
 		{suite, "PaletaDeLaSuite.tsx", "if (fallo) return t('search.failedShort');", "el fallo del Hub"},
 		{suite, "PaletaDeLaSuite.tsx", "return t('search.emptyTitle', { query: q });", "el «sin resultados»"},
 		{suite, "PaletaDeLaSuite.tsx", "placeholder={t('suitePalette.placeholder')}", "la marca de agua del campo"},
 		{suite, "PaletaDeLaSuite.tsx", "cerrar();\n        if ('comando' in o)", "que la paleta se cierra ANTES de ejecutar"},
 		{capas, "paleta.ts", "keywords: [c.palabras, c.pista].filter(Boolean).join(' ')", "que la pista y las palabras se buscan"},
-		{capas, "paleta.ts", "...capa.comandos.filter((c) => c.yaFiltrado)", "que lo ya filtrado va detrás, tal cual"},
+		{capas, "paleta.ts", "...comandos.filter((c) => c.yaFiltrado)", "que lo ya filtrado va detrás, tal cual"},
 		{capas, "paleta.ts", "casan.slice(0, capa.limite)", "el tope por capa"},
 		{comandos, "PaletaDeComandos.tsx", "md:max-h-[70dvh] md:max-w-[560px]", "el tope de alto y el ancho (FraccionAltoPaleta, AnchoPaleta)"},
 		{comandos, "PaletaDeComandos.tsx", "md:pt-[12dvh]", "el 12 % de arriba (FraccionArribaPaleta)"},
@@ -500,5 +500,40 @@ func TestElContratoDeLaPaletaEsElDeLaWeb(t *testing.T) {
 		FraccionAltoPaleta != 0.70 || FraccionArribaPaleta != 0.12 {
 		t.Errorf("la paleta dice %v/%v/%v/%v/%v y la web 250 ms, 2, 560, 70 %% y 12 %%",
 			EsperaPaleta, MinimoBuscador, AnchoPaleta, FraccionAltoPaleta, FraccionArribaPaleta)
+	}
+}
+
+// TestLaPaletaHaceCuentas: el resultado es la primera fila, en el formato del idioma, y
+// elegirlo lo copia sin separadores de millar y sin cerrar la paleta. Lo que no es una
+// cuenta —una fecha, un teléfono, un rango— sigue siendo una búsqueda. Los casos del
+// analizador, los de la web, van en `nucleo/buscar`.
+func TestLaPaletaHaceCuentas(t *testing.T) {
+	portapapeles := fyne.CurrentApp().Clipboard()
+	p := NuevaPaletaDeLaSuite(traductorEs(t))
+	acciones, _ := capaDePrueba(new([]string))
+	p.PonerCapa("app", acciones)
+	p.Abrir()
+	p.Escribir("1250*1,21*10")
+	o := p.Opciones()
+	if len(o) != 1 || o[0].Rotulo != "= 15.125" || o[0].Pista != "Copiar" || o[0].Grupo != "Calculadora" {
+		t.Fatalf("la cuenta sale %+v", o)
+	}
+	if !p.Teclear(&fyne.KeyEvent{Name: fyne.KeyReturn}) || portapapeles.Content() != "15125" {
+		t.Errorf("Intro copia %q", portapapeles.Content())
+	}
+	if !p.Abierta() || p.Opciones()[0].Pista != "Copiado" {
+		t.Errorf("tras copiar: abierta %v, %+v", p.Abierta(), p.Opciones()[0])
+	}
+	p.Escribir("0,1+0,2")
+	if p.Opciones()[0].Rotulo != "= 0,3" || p.Opciones()[0].Pista != "Copiar" {
+		t.Errorf("otra cuenta sigue diciendo que está copiada: %+v", p.Opciones()[0])
+	}
+	for _, q := range []string{"2026-12-22", "24-7", "600 123 456", "22/12", "factura 118", "1/0", ""} {
+		p.Escribir(q)
+		for _, o := range p.Opciones() {
+			if o.Copia != "" {
+				t.Errorf("%q sale como cuenta: %+v", q, o)
+			}
+		}
 	}
 }

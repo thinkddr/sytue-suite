@@ -1,7 +1,7 @@
 # Árbol de com.google.mlkit:genai-prompt para la APK de Sytue Office, sin Gradle.
-# Lo escribe `android-mlkit.py resolver` (la más alta si hay dos versiones, como
-# Gradle) y lo lee `android-mlkit.py bajar`, que comprueba cada suma. Se revisa a mano:
-# las licencias son las que declara cada POM (ver «ML Kit GenAI» en docs/operations.md).
+# Lo escribe `go run ./tools/android-mlkit resolver` (la más alta si hay dos versiones,
+# como Gradle) y lo lee `tools/android-mlkit bajar`, que comprueba cada suma. Se revisa a
+# mano: las licencias son las que declara cada POM (ver «ML Kit GenAI» en docs/operations.md).
 # grupo:artefacto:versión	tipo	repositorio	sha256	licencia
 androidx.activity:activity:1.6.0	aar	google	7f08723ecabefba616d60c714b0e9a31301bd4d0792fcc7946c1479c57fd2d28	The Apache Software License, Version 2.0
 androidx.annotation:annotation:1.3.0	jar	google	97dc45afefe3a1e421da42b8b6e9f90491477c45fc6178203e3a5e8a05ee8553	The Apache Software License, Version 2.0

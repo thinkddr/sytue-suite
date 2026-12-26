@@ -55,8 +55,7 @@ func (p *Panel) cuerpoCuentas() []fyne.CanvasObject {
 }
 
 func (p *Panel) cuerpoProveedores() []fyne.CanvasObject {
-	service := map[string]string{"calendar": "dataflow.item.events", "contacts": "dataflow.item.contacts", "notes": "app.notes.description"}[p.servicio]
-	cuerpo := []fyne.CanvasObject{p.texto(p.t("linkedServices.choose")), p.texto(p.t("dataflow.item.mail") + " · " + p.t(service))}
+	cuerpo := []fyne.CanvasObject{p.texto(p.t("linkedServices.choose")), p.texto(p.t(api.ClaveServicioVinculado("mail")) + " · " + p.t(api.ClaveServicioVinculado(p.servicio)))}
 	for _, provider := range p.cuentas.Providers {
 		if provider.Authorization != "oauth2" {
 			continue
@@ -107,10 +106,9 @@ func (p *Panel) serviciosConsentir(provider, instance string) []string {
 }
 
 func (p *Panel) cuerpoConsentimiento() []fyne.CanvasObject {
-	keys := map[string]string{"mail": "dataflow.item.mail", "calendar": "dataflow.item.events", "contacts": "dataflow.item.contacts", "notes": "app.notes.description"}
 	cuerpo := []fyne.CanvasObject{p.texto(api.MailProviderNames[p.consentProvider]), p.texto(p.t("externalMail.oauthBody")), p.texto(p.t("linkedServices.services"))}
 	for _, service := range p.consentServices {
-		cuerpo = append(cuerpo, p.texto(p.t(keys[service])))
+		cuerpo = append(cuerpo, p.texto(p.t(api.ClaveServicioVinculado(service))))
 	}
 	return append(cuerpo, p.boton(p.t("externalMail.authorize"), func() { p.conectar(p.consentProvider, p.consentInstance) }))
 }

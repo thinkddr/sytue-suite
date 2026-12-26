@@ -109,7 +109,7 @@ export function OpcionDeMas({
       }}
     >
       <span class="min-w-0 flex-1 truncate">{rotulo}</span>
-      {marcada ? <Icon name="check" size={14} class="text-text-muted shrink-0" /> : null}
+      {marcada ? <Icon name="check" size={16} class="text-text-muted shrink-0" /> : null}
       {atajo ? (
         <span class="sytue-meta shrink-0 tabular-nums">{atajoDelSistema(atajo)}</span>
       ) : null}

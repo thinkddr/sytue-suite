@@ -35,9 +35,6 @@ func Traductor(l i18n.Locale) (*i18n.Translator, error) {
 
 // Pantalla es Sytue Bases entera: el carril, «Mis bases» y la base abierta.
 type Pantalla struct {
-	// conPie: los totales de la vista están encendidos (resumen.go). Es de la persona y
-	// dura lo que la ventana, como el resto de lo que se elige al mirar.
-	conPie  bool
 	tr      *i18n.Translator
 	svc     *api.Bases
 	ventana fyne.Window
@@ -54,6 +51,13 @@ type Pantalla struct {
 
 	// buscar es el campo de búsqueda de la lista, el MISMO entre repintados.
 	buscar *ui.Entrada
+	// plantilla es la elegida para la base que se va a crear; vacía, ninguna (plantillas.go).
+	plantilla string
+
+	// Almacen guarda lo que este dispositivo recuerda de quien ha entrado (recuerdos.go):
+	// favoritas, última tabla y vista, anchos… Nil: vale para esta ventana.
+	Almacen Almacen
+	general *recuerdosGenerales
 
 	// abierta es la base que se está mirando; nil, la lista.
 	abierta *Base
@@ -76,14 +80,21 @@ type Pantalla struct {
 	Elegir func(listo func(rutas []string))
 	// ficha es la ficha de registro abierta, si la hay: lo que se suelta va a ella.
 	ficha *fichaRegistro
+	// preguntas son los choques por contestar; el primero es el que se ve (choque.go).
+	preguntas []preguntaDeChoque
 
-	// Plazo es cuánto se espera a una petición.
-	Plazo time.Duration
-	raiz  *fyne.Container
+	// Plazo es cuánto se espera a una petición, y esperaFreno a repetir la que el
+	// servicio ha frenado por ir demasiadas seguidas (lote.go).
+	Plazo       time.Duration
+	esperaFreno time.Duration
+	raiz        *fyne.Container
 	// scroll es el desplazador del contenido. Es el MISMO entre repintados de una misma
 	// pantalla: repintar tras guardar una celda no puede devolver la rejilla arriba.
 	scroll  *container.Scroll
 	enLista bool
+	// capaLote va fija encima del contenido, abajo: el trabajo en marcha y su «Parar» se
+	// ven esté donde esté la página (lote.go).
+	capaLote *fyne.Container
 	// tam es el tamaño de la ventana: de él sale dónde parten las filas de botones.
 	tam fyne.Size
 	// fondo lanza lo que habla con la red. Es `go f()`; los guardianes lo cambian por
@@ -120,11 +131,12 @@ type Pantalla struct {
 func NuevaPantalla(tr *i18n.Translator, svc *api.Bases, w fyne.Window) *Pantalla {
 	p := &Pantalla{
 		tr: tr, svc: svc, ventana: w,
-		Cargando: true,
-		Plazo:    30 * time.Second,
-		fondo:    func(f func()) { go f() },
-		vivo:     func(f func()) { go f() },
-		conn:     idAleatorio(),
+		Cargando:    true,
+		Plazo:       30 * time.Second,
+		esperaFreno: time.Second,
+		fondo:       func(f func()) { go f() },
+		vivo:        func(f func()) { go f() },
+		conn:        idAleatorio(),
 
 		cadaLatido:    cadaLatido,
 		esperaRecarga: esperaRecarga,
@@ -190,6 +202,7 @@ func (p *Pantalla) Repintar() {
 	}
 	p.scroll.Content = p.contenido()
 	p.scroll.Refresh()
+	p.ponerLote()
 }
 
 func (p *Pantalla) contenido() fyne.CanvasObject {
@@ -226,7 +239,9 @@ func (p *Pantalla) marco() fyne.CanvasObject {
 		},
 		Actualizar: p.cargarLista,
 	})
-	arm := ui.NuevoArmazon(refresco)
+	p.capaLote = container.New(abajoAlCentro{Max: 28 * tema.Rem, Margen: tema.Espacio(4)})
+	p.ponerLote()
+	arm := ui.NuevoArmazon(container.NewStack(refresco, p.capaLote))
 	// Sin título en la barra móvil: la barra de la suite ya muestra la marca, como Marco.tsx.
 	tinta := "sidebar-fg-muted"
 	if p.enLista {

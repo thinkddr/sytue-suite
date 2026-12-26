@@ -424,7 +424,7 @@ func PropertyTime(props ical.Props, name string) (time.Time, bool, error) {
 
 // FechaDe es p.DateTime(time.UTC) de go-ical —el mismo resultado y el mismo error— con
 // la zona del TZID guardada (domain.CargarZona): go-ical la carga de la tzdata en cada
-// llamada.
+// llamada, y no conoce las de Windows.
 func FechaDe(p *ical.Prop) (time.Time, error) {
 	const horaLocal = "20060102T150405"
 	tipo := p.ValueType()
@@ -505,6 +505,11 @@ func tzidOf(props ical.Props, name string) string {
 		return "UTC"
 	}
 	if tz := p.Params.Get(ical.ParamTimezoneID); tz != "" {
+		// Con el nombre IANA: el de Windows de un evento de Outlook no lo entienden ni
+		// `Intl` ni las API que reciben esta zona.
+		if iana, ok := domain.ZonaDeWindows(tz); ok {
+			return iana
+		}
 		return tz
 	}
 	return "UTC"

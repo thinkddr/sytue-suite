@@ -4,11 +4,8 @@
 package domain
 
 import (
-	"strings"
-
 	"github.com/google/uuid"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 )
 
@@ -25,17 +22,7 @@ func (f Filter) Validate() error    { return model.Filter(f).Validate() }
 // Matches reporta si un mensaje satisface las condiciones (AND de las no vacías).
 // Sin ninguna condición devuelve false (defensivo: una regla así no debe existir).
 func (f Filter) Matches(m Message) bool {
-	if !f.HasCondition() {
-		return false
-	}
-	if s := strings.TrimSpace(f.MatchFrom); s != "" &&
-		!containsFold(m.FromAddr, s) && !containsFold(m.FromName, s) {
-		return false
-	}
-	if s := strings.TrimSpace(f.MatchSubject); s != "" && !containsFold(m.Subject, s) {
-		return false
-	}
-	return true
+	return model.Filter(f).Matches(m.FromAddr, m.FromName, m.Subject)
 }
 
 // ApplyInbound evalúa las reglas (ya ordenadas por prioridad) contra un mensaje
@@ -61,6 +48,3 @@ func ApplyInbound(filters []Filter, m *Message) *uuid.UUID {
 	}
 	return nil
 }
-
-// containsFold reporta si substr aparece en s sin mirar mayúsculas ni acentos.
-func containsFold(s, substr string) bool { return buscar.Contiene(s, substr) }

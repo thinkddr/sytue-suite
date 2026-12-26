@@ -52,59 +52,154 @@ func camposDeFormulario(campos []api.BasesField) []api.BasesField {
 	return out
 }
 
+// Los topes del servicio (`domain.MaxFiltros` y `domain.MaxOrden`).
+const (
+	maxFiltros = 10
+	maxOrden   = 3
+)
+
+// filtroBorrador es una condición como se lleva escrita en el diálogo; sin campo, aún no
+// filtra. ordenBorrador es un criterio de orden (`asc` o `desc`); sin campo, aún no ordena.
+type (
+	filtroBorrador struct{ campo, op, valor string }
+	ordenBorrador  struct{ campo, dir string }
+)
+
 // borradorVista es lo que se lleva escrito en el diálogo de «Añadir vista».
 type borradorVista struct {
 	nombre, tipo string
-	// agrupar es el campo de selección de un tablero; campos, los de un formulario, y
-	// obligatorios, los de ellos que hay que rellenar para enviarlo.
-	agrupar                            string
-	campos                             []string
-	obligatorios                       []string
-	filtroCampo, filtroOp, filtroValor string
-	ordenCampo, ordenDir               string
-	// Al editar: los filtros y órdenes que la vista ya tenía después del primero. El
-	// diálogo solo enseña uno de cada (la API admite más), y editar una vista no debe
-	// perder lo que no se ve; se reenvían tal cual detrás del primero.
-	restoFiltros []api.BasesFilter
-	restoOrden   []api.BasesSort
+	// agrupar es el campo de selección por el que se agrupa: obligatorio en un tablero,
+	// opcional en el resto.
+	agrupar string
+	// campos son los que enseña la vista, en orden. En un formulario, los que se piden; en
+	// las demás, vacío quiere decir «todos, en el orden de la tabla», también los que se
+	// añadan. obligatorios, los del formulario que hay que rellenar para enviarlo.
+	campos, obligatorios []string
+	// filtros: un registro sale si los cumple TODOS. orden: el primero manda.
+	filtros []filtroBorrador
+	orden   []ordenBorrador
+}
+
+func existeCampo(campos []api.BasesField, id string) bool { return indiceDe(campos, id) >= 0 }
+
+// textoDeFiltro es el valor guardado de una condición, como se escribe en el diálogo.
+func textoDeFiltro(valor any) string {
+	switch x := valor.(type) {
+	case string:
+		return x
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(x)
+	case bool:
+		return strconv.FormatBool(x)
+	}
+	return ""
 }
 
 // borradorDeVista es el borrador de una vista guardada, para abrirla en el diálogo y
-// editarla.
+// editarla. Lo de un campo borrado no se abre ni se reenvía: el servicio rechazaría la
+// vista entera.
 func borradorDeVista(v api.BasesView, campos []api.BasesField) borradorVista {
-	b := borradorVista{nombre: v.Name, tipo: v.Kind, agrupar: v.Config.GroupBy, filtroOp: "eq", ordenDir: "asc"}
-	if b.agrupar == "" {
+	b := borradorVista{nombre: v.Name, tipo: v.Kind, obligatorios: slices.Clone(v.Config.Required)}
+	if existeCampo(campos, v.Config.GroupBy) {
+		b.agrupar = v.Config.GroupBy
+	} else if v.Kind == api.BasesKanban {
+		// Solo el tablero necesita uno: proponerlo en una rejilla la agruparía al guardarla.
 		if i := slices.IndexFunc(campos, func(c api.BasesField) bool { return efectivo(c).Kind == api.BasesKindSelect }); i >= 0 {
 			b.agrupar = campos[i].ID
 		}
 	}
-	b.campos = slices.Clone(v.Config.Fields)
-	b.obligatorios = slices.Clone(v.Config.Required)
 	// Un formulario sin lista pide todos los que admite: se abre con todos marcados, que
 	// es lo mismo que guardarlo así.
-	if v.Kind == api.BasesForm && len(b.campos) == 0 {
+	if v.Kind == api.BasesForm && len(v.Config.Fields) == 0 {
 		for _, c := range camposDeFormulario(campos) {
 			b.campos = append(b.campos, c.ID)
 		}
 	}
-	if len(v.Config.Filters) > 0 {
-		f := v.Config.Filters[0]
-		b.filtroCampo, b.filtroOp = f.Field, f.Op
-		switch x := f.Value.(type) {
-		case string:
-			b.filtroValor = x
-		case float64:
-			b.filtroValor = strconv.FormatFloat(x, 'f', -1, 64)
-		case bool:
-			b.filtroValor = strconv.FormatBool(x)
+	for _, id := range v.Config.Fields {
+		if existeCampo(campos, id) {
+			b.campos = append(b.campos, id)
 		}
-		b.restoFiltros = slices.Clone(v.Config.Filters[1:])
 	}
-	if len(v.Config.Sort) > 0 {
-		b.ordenCampo, b.ordenDir = v.Config.Sort[0].Field, v.Config.Sort[0].Dir
-		b.restoOrden = slices.Clone(v.Config.Sort[1:])
+	for _, f := range v.Config.Filters {
+		if existeCampo(campos, f.Field) {
+			b.filtros = append(b.filtros, filtroBorrador{f.Field, f.Op, textoDeFiltro(f.Value)})
+		}
+	}
+	for _, o := range v.Config.Sort {
+		if existeCampo(campos, o.Field) {
+			b.orden = append(b.orden, ordenBorrador{o.Field, o.Dir})
+		}
 	}
 	return b
+}
+
+// camposVisibles son los campos que enseña una vista, en su orden. Sin lista (o con una en
+// la que ya no queda ninguno), todos los de la tabla. El servicio devuelve siempre el
+// registro entero: ocultar una columna es cosa de la interfaz, no un permiso.
+func camposVisibles(campos []api.BasesField, ids []string) []api.BasesField {
+	var out []api.BasesField
+	for _, id := range ids {
+		if i := indiceDe(campos, id); i >= 0 {
+			out = append(out, campos[i])
+		}
+	}
+	if len(out) == 0 {
+		return campos
+	}
+	return out
+}
+
+func idsDe(campos []api.BasesField) []string {
+	out := make([]string, len(campos))
+	for i, c := range campos {
+		out[i] = c.ID
+	}
+	return out
+}
+
+// comoLista: «todos y en el orden de la tabla» se guarda vacío, y un campo nuevo saldrá solo.
+func comoLista(campos []api.BasesField, ids []string) []string {
+	if slices.Equal(ids, idsDe(campos)) {
+		return nil
+	}
+	return ids
+}
+
+// alternarVisible enseña u oculta un campo de la vista. El que vuelve se pone tras el que
+// le precede en la tabla, así que ocultar y enseñar deja la vista como estaba. El último no
+// se oculta: una vista sin columnas no enseña nada.
+func alternarVisible(campos []api.BasesField, ids []string, id string) []string {
+	vistos := idsDe(camposVisibles(campos, ids))
+	if i := slices.Index(vistos, id); i >= 0 {
+		if len(vistos) == 1 {
+			return ids
+		}
+		return comoLista(campos, slices.Delete(vistos, i, i+1))
+	}
+	donde := indiceDe(campos, id)
+	if donde < 0 {
+		return ids
+	}
+	tras := 0
+	for i, x := range vistos {
+		if indiceDe(campos, x) < donde {
+			tras = i + 1
+		}
+	}
+	return comoLista(campos, slices.Insert(vistos, tras, id))
+}
+
+// moverVisible mueve un campo visible un puesto (-1 antes, 1 después); en el borde se queda.
+func moverVisible(campos []api.BasesField, ids []string, id string, paso int) []string {
+	vistos := idsDe(camposVisibles(campos, ids))
+	de := slices.Index(vistos, id)
+	a := de + paso
+	if de < 0 || a < 0 || a >= len(vistos) {
+		return ids
+	}
+	return comoLista(campos, slices.Insert(slices.Delete(vistos, de, de+1), a, id))
 }
 
 // valorDeFiltro es con qué compara un filtro: un número de días en los relativos, nada en
@@ -129,14 +224,10 @@ func valorDeFiltro(f api.BasesField, op, texto string) (valor any, ok bool) {
 }
 
 // configDeBorrador es la configuración que se envía al servicio; `ok` falso si el
-// borrador no vale todavía.
+// borrador no vale todavía. Lo que la vista lleva y su tipo admite viaja SIEMPRE: el
+// servicio guarda la configuración entera, así que lo que aquí se calle se pierde (pasaba
+// con `fields` y `group_by` de una rejilla, que se iban al editarle el filtro).
 func configDeBorrador(b borradorVista, campos []api.BasesField) (cfg api.BasesViewConfig, ok bool) {
-	if b.tipo == api.BasesKanban {
-		if b.agrupar == "" {
-			return cfg, false
-		}
-		cfg.GroupBy = b.agrupar
-	}
 	if b.tipo == api.BasesForm {
 		cfg.Fields = b.campos
 		// Obligatorio solo lo que el formulario enseña, en su orden: el servicio rechaza
@@ -148,33 +239,38 @@ func configDeBorrador(b borradorVista, campos []api.BasesField) (cfg api.BasesVi
 		}
 		return cfg, len(b.campos) > 0
 	}
-	if i := slices.IndexFunc(campos, func(c api.BasesField) bool { return c.ID == b.filtroCampo }); i >= 0 {
+	if i := indiceDe(campos, b.agrupar); i >= 0 && campos[i].Kind == api.BasesKindSelect {
+		cfg.GroupBy = b.agrupar
+	} else if b.tipo == api.BasesKanban {
+		return cfg, false
+	}
+	for _, id := range b.campos {
+		if existeCampo(campos, id) {
+			cfg.Fields = append(cfg.Fields, id)
+		}
+	}
+	for _, x := range b.filtros {
+		i := indiceDe(campos, x.campo)
+		if i < 0 {
+			continue
+		}
 		f := efectivo(campos[i])
-		if !slices.Contains(operadoresDe(f), b.filtroOp) {
+		if !slices.Contains(operadoresDe(f), x.op) {
 			return cfg, false
 		}
-		valor, vale := valorDeFiltro(f, b.filtroOp, b.filtroValor)
+		valor, vale := valorDeFiltro(f, x.op, x.valor)
 		if !vale {
 			return cfg, false
 		}
-		cfg.Filters = []api.BasesFilter{{Field: f.ID, Op: b.filtroOp, Value: valor}}
-	}
-	// Lo que se conserva de la vista editada, salvo lo de campos que ya no existen: el
-	// servicio rechazaría la vista entera por un filtro sobre un campo borrado.
-	existe := func(id string) bool {
-		return slices.ContainsFunc(campos, func(c api.BasesField) bool { return c.ID == id })
-	}
-	for _, x := range b.restoFiltros {
-		if existe(x.Field) {
-			cfg.Filters = append(cfg.Filters, x)
+		if len(cfg.Filters) < maxFiltros {
+			cfg.Filters = append(cfg.Filters, api.BasesFilter{Field: f.ID, Op: x.op, Value: valor})
 		}
 	}
-	if b.ordenCampo != "" {
-		cfg.Sort = []api.BasesSort{{Field: b.ordenCampo, Dir: b.ordenDir}}
-	}
-	for _, x := range b.restoOrden {
-		if existe(x.Field) {
-			cfg.Sort = append(cfg.Sort, x)
+	for _, o := range b.orden {
+		// Ordenar dos veces por el mismo campo no dice nada: manda la primera.
+		repetido := slices.ContainsFunc(cfg.Sort, func(x api.BasesSort) bool { return x.Field == o.campo })
+		if existeCampo(campos, o.campo) && !repetido && len(cfg.Sort) < maxOrden {
+			cfg.Sort = append(cfg.Sort, api.BasesSort{Field: o.campo, Dir: o.dir})
 		}
 	}
 	return cfg, true

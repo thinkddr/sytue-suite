@@ -65,6 +65,13 @@ func TestAbrirAlIniciarSesionSePoneYSeQuita(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("aquí la entrada de inicio no es un fichero")
 	}
+	if DeTienda {
+		// Tampoco: la pone el sistema, y a una prueba, que no es una app, le dice que no.
+		if err := AlIniciarSesion("eu.sytue.pruebas", "Sytue One", "/x", true); runtime.GOOS == "darwin" && !errors.Is(err, ErrNoDisponible) {
+			t.Errorf("sin paquete se apunta en los ítems de inicio de quien corre las pruebas (%v)", err)
+		}
+		return
+	}
 	casa := t.TempDir()
 	t.Setenv("HOME", casa)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(casa, ".config"))

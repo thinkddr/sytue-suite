@@ -42,6 +42,9 @@ export interface Detalles {
    * decir «no compartido» en ese caso sería mentir.
    */
   access: { links: number; people: number; groups: number } | null;
+  /** Solo la bóveda: la huella del contenido y lo que hay dentro de una carpeta. */
+  checksum?: string;
+  contenido?: { files: number; folders: number; bytes: number };
 }
 
 interface PersonaDirectorio {

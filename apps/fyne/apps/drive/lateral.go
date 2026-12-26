@@ -97,6 +97,10 @@ type Lateral struct {
 	Unidades       []UnidadEquipo
 	UnidadActiva   string
 	AlElegirUnidad func(UnidadEquipo)
+	// Fijadas son las carpetas que la persona ha puesto en el menú (fijadas.go). Sin
+	// ninguna, la sección no se pinta.
+	Fijadas        []Elemento
+	AlElegirFijada func(Elemento)
 }
 
 // enEquipo son las ubicaciones que tienen sentido en las carpetas del disco.
@@ -136,6 +140,9 @@ func (l *Lateral) Objeto(v tema.Variante) fyne.CanvasObject {
 		filas = append(filas, f)
 	}
 	var cuerpo fyne.CanvasObject = ui.NuevaSeccionLateral(l.t("nav.locations"), filas...)
+	if f := l.seccionFijadas(v); f != nil {
+		cuerpo = container.New(ui.Columna{}, cuerpo, f)
+	}
 	if l.SoloEquipo {
 		if us := l.seccionUnidades(v); us != nil {
 			cuerpo = container.New(ui.Columna{}, cuerpo, us)
@@ -152,6 +159,22 @@ func (l *Lateral) Objeto(v tema.Variante) fyne.CanvasObject {
 	lat := ui.NuevoLateral(l.t("nav.locations"), cuerpo)
 	lat.Pie = l.pie(v)
 	return lat
+}
+
+// seccionFijadas son las carpetas fijadas, cada una con su nombre.
+func (l *Lateral) seccionFijadas(v tema.Variante) fyne.CanvasObject {
+	if len(l.Fijadas) == 0 {
+		return nil
+	}
+	filas := make([]fyne.CanvasObject, 0, len(l.Fijadas))
+	for _, el := range l.Fijadas {
+		filas = append(filas, ui.NuevaFilaLateral(el.Nombre, l.icono(iconos.DriveCarpeta, false, v), func() {
+			if l.AlElegirFijada != nil {
+				l.AlElegirFijada(el)
+			}
+		}))
+	}
+	return ui.NuevaSeccionLateral(l.t("nav.pinned"), filas...)
 }
 
 // seccionNubes es «Tus nubes»: las nubes personales conectadas, el almacén de la

@@ -4,16 +4,23 @@
 package http
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/draw"
+	"image/png"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 	"git.sytue.eu/sytue/one/services/docs/internal/ocr"
 )
 
@@ -168,5 +175,72 @@ func TestErrorDeOCR_NoFiltraElFalloCrudo(t *testing.T) {
 	// `apiErr.Error()`, que arrastra la causa envuelta.
 	if !strings.Contains(api.Error(), crudo) {
 		t.Errorf("la causa se perdió por el camino: %q", api.Error())
+	}
+}
+
+// Una capa de texto se escribe con el documento entero: uno firmado se pregunta antes.
+func TestLaCapaDeTextoPreguntaSiEstaFirmado(t *testing.T) {
+	t.Parallel()
+	firmado, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "apps", "nucleo", "pdf", "testdata", "pdf", "certificacion-p1.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	campos := map[string]string{"op": "capa", "textos": `{"0":[{"texto":"x","rect":[10,10,100,30]}]}`}
+	for _, quiere := range []int{http.StatusConflict, http.StatusOK} {
+		res := httptest.NewRecorder()
+		(&Handler{}).pdfOCR(res, formOperationRequest(t, firmado, campos, nil))
+		if res.Code != quiere {
+			t.Fatalf("%v: %d %s", campos, res.Code, res.Body)
+		}
+		campos["invalidar_firmas"] = "1"
+	}
+}
+
+// Lo que el reconocedor no ve claro se queda apuntado en el documento, se repasa y se
+// corrige palabra a palabra.
+func TestLoDudosoDelOCRSeRepasa(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("content-type", "application/json")
+		_, _ = w.Write([]byte(`{"palabras":[{"texto":"Zaragqza","x":10,"y":10,"ancho":80,"alto":14,"confianza":41.2},
+			{"texto":"marzo","x":100,"y":10,"ancho":50,"alto":14,"confianza":96}]}`))
+	}))
+	defer srv.Close()
+	hoja := image.NewGray(image.Rect(0, 0, 200, 100))
+	draw.Draw(hoja, image.Rect(10, 10, 90, 24), image.White, image.Point{}, draw.Src)
+	var foto bytes.Buffer
+	if err := png.Encode(&foto, hoja); err != nil {
+		t.Fatal(err)
+	}
+	escaneo, err := domain.ImagenesAPDF([]domain.ImagenAPagina{{Datos: foto.Bytes(), Nombre: "s.png"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Handler{ocr: ocr.Nuevo(srv.URL, time.Second)}
+	pedir := func(raw []byte, campos map[string]string, quiere int) *httptest.ResponseRecorder {
+		t.Helper()
+		res := httptest.NewRecorder()
+		h.pdfOCR(res, formOperationRequest(t, raw, campos, nil))
+		if res.Code != quiere {
+			t.Fatalf("%v: %d %s", campos, res.Code, res.Body)
+		}
+		return res
+	}
+	leido := pedir(escaneo, map[string]string{"op": "reconocer"}, http.StatusOK).Body.Bytes()
+	if r := pedir(leido, map[string]string{"op": "repasar"}, http.StatusOK).Body.String(); !strings.Contains(r, `"n":0,"texto":"Zaragqza","confianza":41`) || strings.Contains(r, "marzo") {
+		t.Errorf("se repasa %s", r)
+	}
+	bien := pedir(leido, map[string]string{"op": "corregir", "cambios": `[{"pagina":0,"n":0,"era":"Zaragqza","texto":"Zaragoza"}]`}, http.StatusOK)
+	if bien.Header().Get("Content-Type") != "application/pdf" {
+		t.Error("corregir no da un PDF")
+	}
+	if r := pedir(bien.Body.Bytes(), map[string]string{"op": "repasar", "paginas": "1", "todas": "1"}, http.StatusOK).Body.String(); !strings.Contains(r, `"texto":"Zaragoza"`) || strings.Contains(r, "confianza") {
+		t.Errorf("tras corregir, %s", r)
+	}
+	if r := pedir(pedir(leido, map[string]string{"op": "corregir", "buenas": "1"}, http.StatusOK).Body.Bytes(), map[string]string{"op": "repasar"}, http.StatusOK).Body.String(); !strings.Contains(r, `"paginas":[]`) {
+		t.Errorf("tras darla por buena, %s", r)
+	}
+	if r := pedir(bien.Body.Bytes(), map[string]string{"op": "corregir", "cambios": `[{"pagina":0,"n":0,"era":"Zaragqza","texto":"x"}]`}, http.StatusConflict).Body.String(); !strings.Contains(r, "pdf_ocr_changed") {
+		t.Errorf("lo que ya no dice eso: %s", r)
 	}
 }

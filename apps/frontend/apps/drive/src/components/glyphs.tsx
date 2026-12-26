@@ -86,17 +86,20 @@ function esPropio(name: GlyphName): name is Propio {
 
 export interface GlyphProps {
   name: GlyphName;
+  /** Rellena la forma: la estrella de un favorito, como la de un correo destacado. */
+  filled?: boolean;
   /** Tamaño en px (cuadrado). Por defecto 20. */
   size?: number;
   class?: string;
 }
 
-export function Glyph({ name, size = 20, class: cls }: GlyphProps): JSX.Element {
+export function Glyph({ name, filled = false, size = 20, class: cls }: GlyphProps): JSX.Element {
+  const fill = filled ? 'currentColor' : undefined;
   return esPropio(name) ? (
-    <Glifo size={size} class={cls}>
+    <Glifo size={size} class={cls} fill={fill}>
       {GLYPHS[name]}
     </Glifo>
   ) : (
-    <Icon name={name} size={size} class={cls} />
+    <Icon name={name} size={size} class={cls} fill={fill} />
   );
 }

@@ -6,6 +6,7 @@
  * despliega sin la variable que falló. Ejecutar: `bun test`.
  */
 import { expect, test } from 'bun:test';
+import { FRAMEWORKS } from '../src/lib/types.js';
 import {
   INITIAL_PIPELINE,
   looksSecret,
@@ -204,4 +205,14 @@ test('origen: URL https del repositorio y nombre propuesto', () => {
   expect(repoName('https://github.com/acme/mi-tienda.git')).toBe('mi-tienda');
   expect(repoName('https://git.sytue.eu/acme/web/')).toBe('web');
   expect(toSlug('Mi Tienda Rápida')).toBe('mi-tienda-rapida');
+});
+
+test('los frameworks que se ofrecen son los que el control-plane admite', async () => {
+  // Se ofrecían Next.js, Preact y SvelteKit, que contestan 400, y faltaban Go y Docker.
+  const go = await Bun.file(
+    `${import.meta.dir}/../../../../../services/cloud/internal/domain/domain.go`,
+  ).text();
+  const admite = [...go.matchAll(/^\tFramework\w+\s+Framework = "(\w+)"/gm)].map((m) => m[1]);
+  expect(admite.length).toBeGreaterThan(3);
+  expect(new Set<string | undefined>(FRAMEWORKS)).toEqual(new Set(admite));
 });

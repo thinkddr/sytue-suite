@@ -70,9 +70,15 @@ export function Card({
         // Pixel 7 (412px): la rejilla medía por la fila más rígida de dentro.
         'rounded-card marco:max-md:rounded-2xl min-w-0 border',
         // Sobre el blanco con sombra la línea es la suave: la sombra ya dibuja el canto.
+        // Esos colores van en `.sytue-card` (styles.css, `@layer components`) y NO como
+        // utilidades: entre dos utilidades gana la que la hoja emite después, y Tailwind
+        // emite `.bg-surface` tras `.bg-selected` y `.border-border-subtle` tras
+        // `.border-border` y `.border-border-strong`. La tarjeta elegida del ERP y la
+        // destacada de www pedían su color y pintaban el de la casa. Desde una capa
+        // anterior, cualquier utilidad de quien llama gana (banco de menus-traslucidos).
         fill === 'solid'
           ? cx('border-border', solidClass[tone ?? 'blue'])
-          : cx('sytue-glass-surface border-border-subtle bg-surface text-text', recurso?.class),
+          : cx('sytue-card sytue-glass-surface', recurso?.class),
         // `raised={false}` significa PLANA. Antes daba `--shadow-xs` igualmente,
         // así que la prop mentía en los 11 sitios que la piden plana; y en tema
         // oscuro esa sombra es negro al 6 % sobre grafito: invisible, pero se

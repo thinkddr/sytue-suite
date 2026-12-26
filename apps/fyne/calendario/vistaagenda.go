@@ -275,7 +275,7 @@ func (p *Pantalla) anchoHoraAgenda(grupos []grupoDia) float32 {
 	l, zona := p.locale(), p.zona()
 	for _, g := range grupos {
 		for _, o := range g.dentro {
-			if o.Event.AllDay || utf8.RuneCountInString(i18n.FormatTimeDigits(l, o.Start.In(zona))) > 5 {
+			if o.Event.AllDay || utf8.RuneCountInString(textoHora(l, o.Start.In(zona))) > 5 {
 				return AnchoHoraAgenda
 			}
 		}
@@ -992,7 +992,7 @@ func (f *filaAgenda) hora() string {
 	if f.o.Event.AllDay {
 		return f.p.t("event.allDay", nil)
 	}
-	return i18n.FormatTimeDigits(f.p.locale(), f.o.Start.In(f.p.zona()))
+	return textoHora(f.p.locale(), f.o.Start.In(f.p.zona()))
 }
 
 // horaRango es el rango `inicio – fin` de `CalendarGrid.tsx:1082-1086` para las filas
@@ -1005,11 +1005,11 @@ func (f *filaAgenda) horaRango() string {
 	inicio := f.o.Start.In(zona)
 	if !f.o.End.IsZero() && f.o.End.After(f.o.Start) {
 		return f.p.t("when.timeRange", i18n.Vars{
-			"start": i18n.FormatTimeDigits(l, inicio),
-			"end":   i18n.FormatTimeDigits(l, f.o.End.In(zona)),
+			"start": textoHora(l, inicio),
+			"end":   textoHora(l, f.o.End.In(zona)),
 		})
 	}
-	return i18n.FormatTimeDigits(l, inicio)
+	return textoHora(l, inicio)
 }
 
 func (f *filaAgenda) CreateRenderer() fyne.WidgetRenderer {

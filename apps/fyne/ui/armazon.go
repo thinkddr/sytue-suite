@@ -136,7 +136,7 @@ type Armazon struct {
 	// armazón sin que el montaje se vuelva a colocar, se busca en el lienzo.
 	suite      *BarraSuite
 	anchoPanel float32
-	separador  *separadorPanel
+	separador  *Separador
 	// entrada es lo que le falta al cajón para llegar a su sitio (`<= 0`): `sytue-drawer-in`,
 	// de `translateX(-100%)` a cero en 180 ms, el cierre inverso y el arrastre táctil.
 	entrada          float32
@@ -218,7 +218,7 @@ func (a *Armazon) restablecerAnchoPanel() {
 	a.Refresh()
 }
 
-func (a *Armazon) separadorPanel() *separadorPanel {
+func (a *Armazon) separadorPanel() *Separador {
 	if a.separador == nil {
 		a.separador = nuevoSeparadorPanel(a)
 	}
@@ -676,7 +676,7 @@ type armazonRenderer struct {
 	// marco es la forma «Marco»: el color continuo detrás del menú y la hoja en la que
 	// van el panel y el contenido (ver marco.go). En Carril no se ve.
 	marco     *marco
-	separador *separadorPanel
+	separador *Separador
 	objetos   []fyne.CanvasObject
 }
 

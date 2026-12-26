@@ -337,16 +337,20 @@ func (s *Store) GetOrgCloudflare(ctx context.Context, orgID string) (zoneID, tok
 // PendingInvitation es una invitación VIGENTE de una organización (lo que el
 // resumen del alta enseña: a quién se invitó de verdad y con qué rol).
 type PendingInvitation struct {
-	Email     string
-	Role      string
-	ExpiresAt time.Time
+	Email string
+	Role  string
+	// MailboxLocal es la parte local del buzón que eligió quien invitó, o vacía.
+	// Hace falta para reenviar: reinvitar sustituye la fila entera, y sin ella el
+	// reenvío perdería la dirección elegida sin que nadie lo viera.
+	MailboxLocal string
+	ExpiresAt    time.Time
 }
 
 // ListPendingInvitations lista las invitaciones NO caducadas de la org. Las
 // aceptadas ya no están (ConsumeInvitation las borra): lo que sale de aquí es
 // exactamente «pendiente de aceptar».
 func (s *Store) ListPendingInvitations(ctx context.Context, orgID string) ([]PendingInvitation, error) {
-	const sql = `SELECT email, role, expires_at FROM org_invitations
+	const sql = `SELECT email, role, mailbox_local, expires_at FROM org_invitations
 		WHERE org_id = $1 AND expires_at > now() ORDER BY email`
 	rows, err := s.DB().Query(ctx, sql, orgID)
 	if err != nil {
@@ -356,7 +360,7 @@ func (s *Store) ListPendingInvitations(ctx context.Context, orgID string) ([]Pen
 	out := make([]PendingInvitation, 0, 8)
 	for rows.Next() {
 		var p PendingInvitation
-		if err := rows.Scan(&p.Email, &p.Role, &p.ExpiresAt); err != nil {
+		if err := rows.Scan(&p.Email, &p.Role, &p.MailboxLocal, &p.ExpiresAt); err != nil {
 			return nil, errf("ListPendingInvitations.scan", err)
 		}
 		out = append(out, p)

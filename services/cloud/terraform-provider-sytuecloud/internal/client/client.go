@@ -25,7 +25,7 @@ var ErrNotFound = errors.New("sytuecloud: not found")
 
 // Client talks to the Sytue Cloud REST API under <BaseURL>/api/v1.
 type Client struct {
-	BaseURL string // e.g. https://cloud-api.sytue.eu (no trailing slash, no /api/v1)
+	BaseURL string // e.g. https://cloud.sytue.eu (no trailing slash, no /api/v1)
 	Token   string
 	HTTP    *http.Client
 }
@@ -165,9 +165,11 @@ func (c *Client) GetProject(ctx context.Context, id string) (*Project, error) {
 	return &out, err
 }
 
-func (c *Client) UpdateProject(ctx context.Context, id string, p Project) (*Project, error) {
+// UpdateProject sends only the fields in changes. It takes a map and not a Project because
+// an empty string means something here: it clears the field.
+func (c *Client) UpdateProject(ctx context.Context, id string, changes map[string]string) (*Project, error) {
 	var out Project
-	err := c.do(ctx, http.MethodPatch, "/projects/"+id, p, &out)
+	err := c.do(ctx, http.MethodPatch, "/projects/"+id, changes, &out)
 	return &out, err
 }
 
@@ -225,7 +227,7 @@ func (c *Client) DeleteDomain(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, "/domains/"+id, nil, nil)
 }
 
-// --- Managed services (create + single GET + delete; no update) ---
+// --- Managed services ---
 
 func (c *Client) CreateService(ctx context.Context, projectID string, s ManagedService) (*ManagedService, error) {
 	var out ManagedService
@@ -236,6 +238,13 @@ func (c *Client) CreateService(ctx context.Context, projectID string, s ManagedS
 func (c *Client) GetService(ctx context.Context, id string) (*ManagedService, error) {
 	var out ManagedService
 	err := c.do(ctx, http.MethodGet, "/services/"+id, nil, &out)
+	return &out, err
+}
+
+// UpdateService changes the name and merges config; keys left out keep their value.
+func (c *Client) UpdateService(ctx context.Context, id string, s ManagedService) (*ManagedService, error) {
+	var out ManagedService
+	err := c.do(ctx, http.MethodPatch, "/services/"+id, s, &out)
 	return &out, err
 }
 

@@ -107,6 +107,16 @@ type cuentaBarra struct {
 	// pendientes cuenta lo que hay sin subir antes de salir; nil, PendientesSalida de
 	// la sesión. Lo cambian las pruebas, para hacerlo fallar.
 	pendientes func() (int, error)
+
+	// filaEstado y bloqueEstado son el mensaje de estado: su fila y el formulario que
+	// despliega. Son los mismos mientras dura el menú, para que un latido que llega no se
+	// lleve lo que se está escribiendo ni el foco.
+	filaEstado   *ElementoMenu
+	bloqueEstado *BloqueEstado
+	estadoFuera  bool // desplegado
+
+	// ancho es el del contenido cuando el menú se abre como hoja; cero, AnchoCuenta.
+	ancho float32
 }
 
 func nuevaCuentaBarra(t *i18n.Translator, s *suiteSesion) *cuentaBarra {
@@ -233,8 +243,7 @@ func (c *cuentaBarra) pintar() {
 		}
 		c.boton.Refresh()
 		if c.menu.Abierto() {
-			c.menu.Elementos = c.contenido()
-			c.menu.Refresh()
+			c.menu.Reemplazar(c.contenido()...)
 		}
 	})
 }
@@ -301,7 +310,7 @@ func (c *cuentaBarra) elegirPresencia(e api.EstadoPresencia) {
 	go func() {
 		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancelar()
-		_ = c.s.PonerPresencia(ctx, e, "")
+		_ = c.s.PonerPresencia(ctx, e)
 	}()
 }
 
@@ -311,6 +320,8 @@ func (c *cuentaBarra) abrir() {
 		c.boton.Refresh()
 		return
 	}
+	c.filaEstado, c.bloqueEstado, c.estadoFuera = nil, nil, false
+	c.ancho = anchoEnHoja(c.boton)
 	c.menu.Elementos = c.contenido()
 	c.menu.Mostrar(c.boton)
 	c.boton.Refresh()
@@ -337,16 +348,88 @@ func (c *cuentaBarra) contenido() []fyne.CanvasObject {
 		e.menu = c.menu
 		out = append(out, e)
 	}
+	if estado.Dentro() {
+		out = append(out, c.mensajeDeEstado(estado)...)
+	}
 	out = append(out, NuevoSeparadorMenu(), c.preferencias(estado), c.miCuenta(), c.borrarCuenta(),
 		NuevoSeparadorMenu(), c.entrarOSalir(estado))
 	return out
 }
 
-// AnchoDatosCuenta es lo que le queda al nombre y al correo dentro del menú: el ancho
-// del panel menos su marco, el relleno de la banda, el avatar y su hueco. Lo que no
-// quepa se recorta con puntos, que es el `truncate` de la web —sin él, «Organización:
-// corporate» se salía del panel, y se vio MIRANDO la captura—.
-var AnchoDatosCuenta = AnchoCuenta - 2*MargenCuentaX - pxAvatar[AvatarMD] - HuecoCabeceraCuenta
+// mensajeDeEstado es `MensajeDeEstado`: la fila con el mensaje vigente —o «Estado
+// personalizado»—, hasta cuándo vale y, desplegado, el formulario. Plegado de entrada: con
+// él siempre a la vista, «Cerrar sesión» se iba de la ventana a 1280×800.
+func (c *cuentaBarra) mensajeDeEstado(e estadoSesion) []fyne.CanvasObject {
+	if c.filaEstado == nil {
+		c.filaEstado = NuevoElementoMenu("", iconos.Lapiz, func() {
+			c.estadoFuera = !c.estadoFuera
+			c.menu.Reemplazar(c.contenido()...)
+		})
+		c.filaEstado.TamIcono = 18
+		c.filaEstado.MantieneAbierto = true
+		c.bloqueEstado = NuevoBloqueEstado(c.t, e.Mensaje, c.guardarEstado)
+	}
+	titulo := c.t.T("account.status", nil)
+	hasta := ""
+	if e.Mensaje != "" && !e.MensajeCaduca.IsZero() {
+		cuando := i18n.FormatDateTime(c.t.Locale(), e.MensajeCaduca)
+		if a, b := e.MensajeCaduca, time.Now(); a.YearDay() == b.YearDay() && a.Year() == b.Year() {
+			cuando = i18n.FormatTime(c.t.Locale(), a)
+		}
+		hasta = c.t.T("account.status.until", i18n.Vars{"when": cuando})
+	}
+	f := c.filaEstado
+	f.Texto, f.Rotulo = titulo, titulo
+	if e.Mensaje != "" {
+		f.Texto = recorta(e.Mensaje, tema.TextoSM, Normal, c.anchoContenido()-2*MargenCuentaX-18-huecoElemento)
+		f.Rotulo = titulo + ": " + e.Mensaje
+	}
+	f.menu = c.menu
+	f.Refresh()
+	out := append(make([]fyne.CanvasObject, 0, 3), f)
+	if hasta != "" {
+		out = append(out, container.New(sangria{X: MargenCuentaX + 18 + huecoElemento},
+			NuevoRotulo(hasta, tema.TextoXS, Normal, "text-subtle")))
+	}
+	if c.estadoFuera {
+		c.bloqueEstado.Poner(e.Mensaje)
+		out = append(out, c.bloqueEstado)
+	}
+	return out
+}
+
+// guardarEstado lo publica y pliega el formulario; si no se puede, lo escrito se queda y
+// se dice debajo.
+func (c *cuentaBarra) guardarEstado(texto string, plazo Caducidad) {
+	if c.s == nil {
+		return
+	}
+	b := c.bloqueEstado
+	b.PonerFallo("")
+	go func() {
+		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancelar()
+		err := c.s.PonerEstado(ctx, "", texto, CaducaEn(plazo, time.Now()))
+		fyne.Do(func() {
+			if err != nil {
+				b.PonerFallo(c.t.T("account.presenceFailed", nil))
+			} else {
+				c.estadoFuera = false
+			}
+			if c.menu.Abierto() {
+				c.menu.Reemplazar(c.contenido()...)
+			}
+		})
+	}()
+}
+
+// anchoContenido es de lo que dispone el menú: los 272 de escritorio y, en el teléfono,
+// donde es una hoja (`HOJA_MENU`), la pantalla entera menos su `p-2`. Con los 272 también
+// ahí, los grupos bajaban a media hoja y el correo se cortaba con sitio de sobra.
+func (c *cuentaBarra) anchoContenido() float32 { return max(c.ancho, AnchoCuenta) }
+
+// anchoPreferencias es lo que le queda a una fila de la banda, sin su `px-2.5`.
+func (c *cuentaBarra) anchoPreferencias() float32 { return c.anchoContenido() - 2*MargenPreferencias }
 
 // sangria es el relleno de una banda del menú que no es un `ElementoMenu` —la
 // cabecera, el rótulo de sección, las preferencias—: esos llevan su `px-3 py-2`
@@ -391,8 +474,11 @@ func (c *cuentaBarra) cabecera(nombre, correo, org string, foto image.Image, e e
 	avatar.Foto = foto
 	avatar.Presencia = puntoDe(e.Presencia)
 
+	// Lo que no quepa junto al avatar se recorta con puntos, que es el `truncate` de la
+	// web —sin él, «Organización: corporate» se salía del panel—.
+	cabe := c.anchoContenido() - 2*MargenCuentaX - pxAvatar[AvatarMD] - HuecoCabeceraCuenta
 	corta := func(texto string, esc tema.Escalon, p Peso) string {
-		return recorta(texto, esc, p, AnchoDatosCuenta)
+		return recorta(texto, esc, p, cabe)
 	}
 	datos := []fyne.CanvasObject{
 		NuevoRotulo(corta(nombre, tema.TextoBase, SemiNegrita), tema.TextoBase, SemiNegrita, "text"),
@@ -455,7 +541,7 @@ func (c *cuentaBarra) despertar(e estadoSesion) fyne.CanvasObject {
 	})
 	casilla.Marcada = c.s.DespertarEncendido()
 	ayuda := NuevoParrafo(c.t.T("shell.widgets.wakeHelp", nil), tema.TextoXS, Normal, "text-subtle",
-		tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(anchoPreferenciasCuenta)
+		tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(c.anchoPreferencias())
 	return container.New(Columna{Hueco: tema.Espacio(1)}, casilla, ayuda)
 }
 
@@ -463,28 +549,29 @@ func (c *cuentaBarra) despertar(e estadoSesion) fyne.CanvasObject {
 // izquierda y el grupo a la derecha, en la misma línea si caben; si no, el grupo baja a
 // la suya. Y el grupo, que también envuelve, reparte ahí sus opciones.
 func (c *cuentaBarra) fila(clave string, grupo *Segmentado) fyne.CanvasObject {
-	grupo.Ancho = anchoPreferenciasCuenta
+	ancho := c.anchoPreferencias()
+	grupo.Ancho = ancho
 	grupo.EnMenu = true
 	rotulo := NuevoRotulo(c.t.T(clave, nil), tema.TextoSM, Normal, "text")
-	return container.New(filaPreferencia{}, rotulo, grupo)
+	return container.New(filaPreferencia{ancho}, rotulo, grupo)
 }
 
 // filaPreferencia coloca [rótulo, control] a lo ancho de la banda.
-type filaPreferencia struct{}
+type filaPreferencia struct{ ancho float32 }
 
 var _ fyne.Layout = filaPreferencia{}
 
 // enLinea dice si el rótulo y el control caben uno al lado del otro.
-func (filaPreferencia) enLinea(objs []fyne.CanvasObject) bool {
-	return objs[0].MinSize().Width+HuecoFilaPreferencia+objs[1].MinSize().Width <= anchoPreferenciasCuenta
+func (f filaPreferencia) enLinea(objs []fyne.CanvasObject) bool {
+	return objs[0].MinSize().Width+HuecoFilaPreferencia+objs[1].MinSize().Width <= f.ancho
 }
 
 func (f filaPreferencia) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	r, g := objs[0].MinSize(), objs[1].MinSize()
 	if f.enLinea(objs) {
-		return fyne.NewSize(anchoPreferenciasCuenta, max(r.Height, g.Height))
+		return fyne.NewSize(f.ancho, max(r.Height, g.Height))
 	}
-	return fyne.NewSize(anchoPreferenciasCuenta, r.Height+SaltoFilaPreferencia+g.Height)
+	return fyne.NewSize(f.ancho, r.Height+SaltoFilaPreferencia+g.Height)
 }
 
 func (f filaPreferencia) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -581,9 +668,6 @@ var temasAjuste = []temaAjuste{
 	{"claro", "light"}, {"traslucido", "translucent"}, {"oscuro", "dark"}, {"", "system"},
 }
 
-// anchoPreferenciasCuenta es lo que le queda a una fila: el `w-68` menos su `px-2.5`.
-var anchoPreferenciasCuenta float32 = AnchoCuenta - 2*MargenPreferencias
-
 // apariencia es el grupo de las cuatro apariencias. Cambia el tema AL MOMENTO —aquí y en
 // las otras aplicaciones abiertas, que se enteran en menos de dos segundos—.
 func (c *cuentaBarra) apariencia(e estadoSesion) *Segmentado {
@@ -620,7 +704,7 @@ func (c *cuentaBarra) idioma(e estadoSesion) fyne.CanvasObject {
 	s.Rotulo = c.t.T("account.language", nil)
 	// Vacío (o desconocido) ya significa negociar con el SO al abrir la app.
 	s.Elegida = 1 + slices.Index(i18n.Locales, i18n.Locale(e.Idioma))
-	s.Ancho = min(AnchoIdiomaCuenta, TopeIdiomaCuenta*anchoPreferenciasCuenta)
+	s.Ancho = min(AnchoIdiomaCuenta, TopeIdiomaCuenta*c.anchoPreferencias())
 	s.AlElegir = func(i int) {
 		if c.s == nil || i < 0 || i > len(i18n.Locales) {
 			return
@@ -631,12 +715,12 @@ func (c *cuentaBarra) idioma(e estadoSesion) fyne.CanvasObject {
 		}
 		_ = c.s.Poner(func(a *ajustes.Ajustes) { a.Idioma = etiqueta })
 	}
-	fila := container.New(filaPreferencia{},
+	fila := container.New(filaPreferencia{c.anchoPreferencias()},
 		NuevoRotulo(c.t.T("account.language", nil), tema.TextoSM, Normal, "text"), s)
 	// El aviso es de aquí; la web recarga al cambiar de idioma y una app
 	// nativa lo aplica al volver a abrirse. Pegado a su fila: es su ayuda, no otro ajuste.
 	aviso := NuevoParrafo(c.t.T("account.languageRestart", nil), tema.TextoXS, Normal, "text-subtle",
-		tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(anchoPreferenciasCuenta)
+		tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(c.anchoPreferencias())
 	return container.New(Columna{Hueco: tema.Espacio(1)}, fila, aviso)
 }
 

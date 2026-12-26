@@ -23,9 +23,9 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
@@ -101,10 +101,17 @@ type PuertaBovedaConfig struct {
 	// AlRetener, si está, sabe en el hilo de la interfaz que la puerta se paró en la
 	// fuente retenida (quien espera a que abra deja de esperar).
 	AlRetener func()
+	// SinCopia, si está, pregunta al pulsar «Vaciar» si el servidor ya no guarda la copia
+	// de la que la app volvía a empezar (correoSinCopia: Mail). La confirmación espera la
+	// respuesta y dice lo que se pierde con ella.
+	SinCopia func(context.Context) bool
 	// SinVaciar: la puerta no vacía, ni con la clave que no abre ni ante un fallo: sin
 	// el botón «Vaciar», y Vaciar no hace nada. Para el Drive de paso (DriveOficina):
 	// vaciar su bóveda borra el Drive entero y se hace desde la app Drive (ADR 0091).
 	SinVaciar bool
+	// Franja: la puerta va encima de un editor o de una galería que siguen a la vista, y
+	// se pinta en horizontal y sin tarjeta (ui.Desbloqueo.Franja).
+	Franja bool
 	// SoloConBoton: no ir sola a Sytue ID sin clave (o con una que no abre); se
 	// enseña el botón desde el principio. Para las pruebas de los botones.
 	SoloConBoton bool
@@ -139,7 +146,9 @@ type PuertaBoveda struct {
 	estado      EstadoBoveda
 	ocupada     bool
 	confirmando bool
-	cerrada     bool
+	// preguntando: «Vaciar» espera a SinCopia; sinCopia es lo último que contestó.
+	preguntando, sinCopia bool
+	cerrada               bool
 	// vaciarAlEntrar: un «vaciar» confirmado pidió iniciar sesión antes de tocar la
 	// bóveda (sin la clave de desbloqueo no se puede sellar la nueva). Al volver a
 	// entrar se termina de vaciar en vez de abrir la bóveda de antes, que volvería a
@@ -157,6 +166,9 @@ type PuertaBoveda struct {
 	// cortó la persona.
 	dejarDeEsperar  context.CancelFunc
 	esperaCancelada bool
+	// anadiendo: lo que se espera del navegador es el alta de una passkey, y no un
+	// inicio de sesión. Solo cambia lo que dice la puerta mientras tanto.
+	anadiendo bool
 	// fallo es el código corto del último fallo genérico (CodigoFallo), para
 	// enseñarlo debajo del aviso.
 	fallo string
@@ -219,11 +231,16 @@ func NuevaPuertaBovedaDeSesion(suite *sesion.Suite, product string, translate fu
 	// Solo Mail firma acciones de entrada contra Sytue ID (ADR 0087, ADR 0095): para
 	// Drive y los demás productos no se consulta ni registra clave de firma en Sytue ID.
 	var registro pqvault.Registry
+	var sinCopia func(context.Context) bool
+	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product}
 	if product == "mail" {
 		registro = cuenta
+		correo := api.NewMail(suite.URL("mail"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil)
+		sinCopia = func(ctx context.Context) bool { return correoSinCopia(ctx, correo, scope) }
 	}
 	return NuevaPuertaBoveda(PuertaBovedaConfig{
-		Scope:    storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product},
+		Scope:    scope,
+		SinCopia: sinCopia,
 		Server:   api.NewDrive(suite.URL("drive"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil),
 		Registry: registro,
 		Clave: func() []byte {
@@ -288,6 +305,13 @@ func (s sesionBovedaDeCuenta) Invalidate(rechazado string) {
 // Objeto es la vista de la puerta.
 func (p *PuertaBoveda) Objeto() fyne.CanvasObject { return p.vista.raiz }
 
+// enFranja la pasa a la forma de lo que va encima de otra cosa (PuertaBovedaConfig.Franja).
+// Antes de Iniciar.
+func (p *PuertaBoveda) enFranja() {
+	p.cfg.Franja = true
+	p.vista = nuevaVistaBoveda(p)
+}
+
 // Scope es la bóveda de la puerta: la cuenta para la que se creó y su producto. Quien
 // va a arrancarla vaciando (IniciarVaciando) mira con él que es la de la cuenta que lo
 // confirmó, y no la de la sesión de ahora, que puede haber cambiado.
@@ -349,21 +373,25 @@ func (p *PuertaBoveda) NotificarClave() {
 
 // VolverAEntrar trae la clave de desbloqueo de Sytue ID y vuelve a abrir (o, si un
 // «vaciar» confirmado se quedó esperando la clave, termina de vaciar).
-func (p *PuertaBoveda) VolverAEntrar() { p.volverCon(p.cfg.Entrar) }
+func (p *PuertaBoveda) VolverAEntrar() { p.volverCon(p.cfg.Entrar, false) }
 
 // AnadirPasskey (D4) es VolverAEntrar por el alta de una passkey: la que crea la clave
 // de una cuenta sin contraseña de Sytue, que vuelve con ella como de un inicio de
 // sesión. Lo que haya pendiente (un vaciado esperando la clave) sigue igual.
 func (p *PuertaBoveda) AnadirPasskey() {
 	if p.cfg.AnadirPasskey != nil {
-		p.volverCon(p.cfg.AnadirPasskey)
+		p.volverCon(p.cfg.AnadirPasskey, true)
 	}
 }
 
 // volverCon va a Sytue ID con `entrar` a por la clave y vuelve a abrir, o termina el
-// vaciado que esperaba la clave.
-func (p *PuertaBoveda) volverCon(entrar func(context.Context) error) {
+// vaciado que esperaba la clave. `anadiendo` es lo que se hace allí: dar de alta una
+// passkey, o entrar.
+func (p *PuertaBoveda) volverCon(entrar func(context.Context) error, anadiendo bool) {
 	p.mu.Lock()
+	if !p.ocupada {
+		p.anadiendo = anadiendo
+	}
 	vaciar := p.vaciarAlEntrar
 	p.vaciarAlEntrar = false
 	p.mu.Unlock()
@@ -510,13 +538,30 @@ func (e errDelVaciado) Unwrap() error { return e.err }
 // hasta la próxima operación de la puerta, que la cierra (correr).
 func (p *PuertaBoveda) PedirVaciado() {
 	p.mu.Lock()
-	if !p.ofreceVaciar() {
+	if !p.ofreceVaciar() || p.preguntando {
 		p.mu.Unlock()
 		return
 	}
-	p.confirmando = true
+	life, preguntar := p.life, p.cfg.SinCopia
+	p.preguntando, p.confirmando = preguntar != nil, preguntar == nil
 	p.mu.Unlock()
 	p.vista.pintar()
+	if preguntar == nil {
+		return
+	}
+	go func() {
+		sinCopia := preguntar(life)
+		p.cfg.Dispatch(func() {
+			p.mu.Lock()
+			// Si entretanto se volvió a abrir, la pregunta ya no viene a cuento (correr).
+			if p.preguntando && p.ofreceVaciar() {
+				p.confirmando, p.sinCopia = true, sinCopia
+			}
+			p.preguntando = false
+			p.mu.Unlock()
+			p.vista.pintar()
+		})
+	}()
 }
 
 // CancelarVaciado la esconde.
@@ -704,7 +749,7 @@ func (p *PuertaBoveda) correr(vaciando, navegador bool, op func(life, espera con
 	// no lo vio nadie al marcarla, y un clic más no debe vaciarlo: «Vaciar» la pide
 	// otra vez, como en la web (PqVaultGate.tsx cierra la suya y desmarca las casillas
 	// al pulsar). Un vaciado pendiente de entrar no depende de ella (vaciarAlEntrar).
-	p.confirmando = false
+	p.confirmando, p.preguntando = false, false
 	life, espera := p.life, p.life
 	if navegador {
 		espera, p.dejarDeEsperar = context.WithCancel(life) //nolint:gosec // G118: lo llama op al volver, o CancelarEspera.
@@ -838,85 +883,61 @@ func (p *PuertaBoveda) ofreceVaciar() bool {
 	return p.estado == BovedaNoAbre || p.estado == BovedaFallo && p.vaciable
 }
 
-// vistaBoveda pinta la puerta: un texto y los botones que tocan en cada estado,
-// y la confirmación de vaciar con su casilla.
+// vistaBoveda pinta la puerta sobre la tarjeta común (ui.Desbloqueo): en cada estado, su
+// emblema, su título, su texto y los botones que tocan. Vaciar se confirma en la misma
+// tarjeta, que cambia de contenido: mientras se confirma no hay otra cosa que pulsar.
 type vistaBoveda struct {
-	p                          *PuertaBoveda
-	raiz                       *fyne.Container
-	mensaje                    *widget.Label
-	codigo                     *widget.Label
-	progreso                   *widget.ProgressBarInfinite
-	entrar, otraVez, reintenta *widget.Button
-	anadir                     *widget.Button
+	p        *PuertaBoveda
+	raiz     *fyne.Container
+	pantalla *ui.Desbloqueo
 	// dejarDeEsperar corta la espera al navegador (CancelarEspera).
-	dejarDeEsperar *widget.Button
-	vaciar         *widget.Button
-	confirmar      *fyne.Container
-	entiendo       *widget.Check
+	entrar, anadir, otraVez, reintenta, dejarDeEsperar *ui.Boton
+	vaciar, vaciarYa, cancelar                         *ui.Boton
+	entiendo                                           *ui.Eleccion
 	// suelta es la casilla de lo que se pierde al soltar la fuente, solo en las
 	// puertas cuyo vaciado la suelta (clavesVaciar: Drive); nil en las demás.
-	suelta             *widget.Check
-	vaciarYa, cancelar *widget.Button
-	// puerta es todo lo de arriba; retenida, la vista de la fuente retenida, que la
-	// sustituye mientras la puerta está parada en ella.
-	puerta, retenida *fyne.Container
+	suelta *ui.Eleccion
+	// retenida es la vista de la fuente retenida, que sustituye a la tarjeta mientras la
+	// puerta está parada en ella.
+	retenida *fyne.Container
 }
 
 func nuevaVistaBoveda(p *PuertaBoveda) *vistaBoveda {
 	t := p.cfg.Translate
-	v := &vistaBoveda{p: p}
-	titulo := widget.NewLabelWithStyle(t("matrix.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	v.mensaje = widget.NewLabel("")
-	v.mensaje.Wrapping = fyne.TextWrapWord
-	v.codigo = widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
-	v.codigo.Importance = widget.LowImportance
-	v.codigo.Wrapping = fyne.TextWrapBreak
-	v.progreso = widget.NewProgressBarInfinite()
-	v.entrar = widget.NewButton(t("matrix.signIn"), p.VolverAEntrar)
-	v.entrar.Importance = widget.HighImportance
-	v.anadir = widget.NewButton(t("vault.addPasskey"), p.AnadirPasskey)
-	v.anadir.Importance = widget.HighImportance
-	v.otraVez = widget.NewButton(t("vault.signInAgain"), p.VolverAEntrar)
-	v.otraVez.Importance = widget.HighImportance
-	v.reintenta = widget.NewButton(t("action.retry"), p.Reintentar)
-	v.vaciar = widget.NewButton(t("vault.empty"), p.PedirVaciado)
-	claves := clavesVaciar(p.cfg.Scope.Product)
-	cuerpo := widget.NewLabel(t(claves.cuerpo))
-	cuerpo.Wrapping = fyne.TextWrapWord
-	v.vaciarYa = widget.NewButton(t("vault.empty"), func() { p.Vaciar(v.confirmado()) })
-	v.vaciarYa.Importance = widget.DangerImportance
-	v.vaciarYa.Disable()
+	v := &vistaBoveda{p: p, pantalla: PantallaAbriendo(t, p.cfg.Scope.Product)}
+	boton := func(clave string, variante ui.Variante, hacer func()) *ui.Boton {
+		return botonDesbloqueo(t(clave), variante, p.cfg.Franja, hacer)
+	}
+	v.entrar = boton("matrix.signIn", ui.Primario, p.VolverAEntrar)
+	v.anadir = boton("vault.addPasskey", ui.Primario, p.AnadirPasskey)
+	v.otraVez = boton("vault.signInAgain", ui.Primario, p.VolverAEntrar)
+	v.reintenta = boton("action.retry", ui.Secundario, p.Reintentar)
+	v.dejarDeEsperar = boton("action.cancel", ui.Secundario, p.CancelarEspera)
+	v.vaciar = ui.NuevoBoton(t("vault.empty"), p.PedirVaciado).Con(ui.Fantasma, ui.TallaSM)
+	v.vaciarYa = boton("vault.empty", ui.Peligro, func() { p.Vaciar(v.confirmado()) })
+	v.cancelar = boton("action.cancel", ui.Secundario, p.CancelarVaciado)
 	cambiar := func(bool) {
-		if v.confirmado() {
-			v.vaciarYa.Enable()
-		} else {
-			v.vaciarYa.Disable()
-		}
+		v.vaciarYa.Inerte = !v.confirmado()
+		v.vaciarYa.Refresh()
 	}
-	v.entiendo = widget.NewCheck(t(claves.casilla), cambiar)
-	confirmar := []fyne.CanvasObject{
-		widget.NewLabelWithStyle(t("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		cuerpo, v.entiendo,
-	}
+	v.vaciarYa.Inerte = true
+	v.entiendo = casillaDesbloqueo("", cambiar) // pintar pone lo que dice ahora
 	// La puerta del Drive suelta la fuente al vaciar (AlVaciar): también la casilla
 	// de lo que se pierde al soltarla, como la web.
-	if claves.soltar != "" {
-		v.suelta = widget.NewCheck(t(claves.soltar), cambiar)
-		confirmar = append(confirmar, v.suelta)
+	if claves := clavesVaciar(p.cfg.Scope.Product, false); claves.soltar != "" {
+		v.suelta = casillaDesbloqueo(t(claves.soltar), cambiar)
 	}
-	v.cancelar = widget.NewButton(t("action.cancel"), p.CancelarVaciado)
-	v.dejarDeEsperar = widget.NewButton(t("action.cancel"), p.CancelarEspera)
-	v.confirmar = container.NewVBox(append(confirmar, container.NewHBox(v.cancelar, v.vaciarYa))...)
-	v.puerta = container.NewVBox(titulo, v.mensaje, v.codigo, v.progreso, container.NewHBox(v.entrar, v.anadir, v.otraVez, v.vaciar, v.reintenta, v.dejarDeEsperar), v.confirmar)
+	v.pantalla.Franja = p.cfg.Franja
+	v.pantalla.Discreta = v.vaciar
 	v.retenida = container.NewStack()
-	v.raiz = container.NewStack(v.puerta, v.retenida)
+	v.raiz = container.NewStack(v.pantalla, v.retenida)
 	v.pintar()
 	return v
 }
 
 // confirmado: todas las casillas de la confirmación de vaciar están marcadas.
 func (v *vistaBoveda) confirmado() bool {
-	return v.entiendo.Checked && (v.suelta == nil || v.suelta.Checked)
+	return v.entiendo.Marcada && (v.suelta == nil || v.suelta.Marcada)
 }
 
 // retener monta, con el modo de ahora, la vista de la fuente retenida. Cada parada
@@ -926,7 +947,7 @@ func (v *vistaBoveda) retener() {
 	p.mu.Lock()
 	modo, life := p.modo, p.life
 	p.mu.Unlock()
-	cfg := FuenteRetenidaConfig{Translate: p.cfg.Translate, Modo: modo, Reintentar: p.Reintentar, Contexto: life}
+	cfg := FuenteRetenidaConfig{Translate: p.cfg.Translate, Modo: modo, Reintentar: p.Reintentar, Contexto: life, Producto: p.cfg.Scope.Product, Franja: p.cfg.Franja}
 	if p.cfg.Soltar != nil {
 		cfg.Soltar = p.soltarRetenida
 	}
@@ -937,8 +958,6 @@ func (v *vistaBoveda) retener() {
 // mensajeDe es la clave del texto de la puerta en cada estado; vacía si no lleva.
 func (p *PuertaBoveda) mensajeDe(estado EstadoBoveda, salidas api.SalidasDelCandado, vaciar, fusion bool) string {
 	switch estado {
-	case BovedaAbriendo:
-		return "matrix.unlocking"
 	case BovedaEntrar:
 		if soloLaPasskey(salidas) {
 			return "vault.addPasskeyBody"
@@ -957,52 +976,103 @@ func (p *PuertaBoveda) mensajeDe(estado EstadoBoveda, salidas api.SalidasDelCand
 		case !vaciar:
 			return "matrix.failed"
 		}
-		return clavesVaciar(p.cfg.Scope.Product).fallo
+		return clavesVaciar(p.cfg.Scope.Product, false).fallo
 	default:
 		return ""
 	}
 }
 
+// pintar pone la tarjeta como toca ahora.
 func (v *vistaBoveda) pintar() {
 	p, t := v.p, v.p.cfg.Translate
 	p.mu.Lock()
-	estado, confirmando, fallo, vaciar, fusion := p.estado, p.confirmando, p.fallo, p.ofreceVaciar(), p.fusion
-	salidas := p.salidas
-	esperando := p.dejarDeEsperar != nil
+	estado, fallo, vaciar, fusion := p.estado, p.fallo, p.ofreceVaciar(), p.fusion
+	salidas, preguntando, anadiendo := p.salidas, p.preguntando, p.anadiendo
+	claves, confirmando := clavesVaciar(p.cfg.Scope.Product, p.sinCopia), vaciar && p.confirmando
+	esperando := estado == BovedaAbriendo && p.dejarDeEsperar != nil
 	p.mu.Unlock()
-	mostrar := func(o fyne.CanvasObject, si bool) {
-		if si {
-			o.Show()
-		} else {
-			o.Hide()
+
+	d := v.pantalla
+	d.Cuerpo, d.Acciones, d.Codigo = nil, nil, ""
+	d.Descripcion = p.mensajeDe(estado, salidas, vaciar, fusion)
+	switch {
+	case confirmando:
+		d.Estado, d.Titulo, d.Descripcion = ui.DesbloqueoBorrado, "vault.emptyTitle", claves.cuerpo
+		d.Cuerpo = objetosDe(v.casillas()...)
+		d.Con(v.vaciarYa, v.cancelar)
+	case esperando:
+		d.Estado, d.Titulo, d.Descripcion = ui.DesbloqueoNavegador, "vault.gateBrowser", "vault.gateBrowserBody"
+		if anadiendo {
+			d.Descripcion = "vault.addPasskeyBody"
 		}
+		d.Con(v.dejarDeEsperar)
+	case estado == BovedaEntrar:
+		// Con passkeys, «Iniciar sesión» sigue (entrar con la que tiene crea la clave) y
+		// «Añadir una passkey» va debajo, como en el aviso del puente.
+		d.Estado, d.Titulo = ui.DesbloqueoLlave, "vault.gateTitle"
+		v.anadir.Variante = ui.Primario
+		if !soloLaPasskey(salidas) {
+			d.Con(v.entrar)
+			v.anadir.Variante = ui.Secundario
+		}
+		if salidas.PasskeyCreaLaClave {
+			d.Acciones = append(d.Acciones, v.anadir)
+		}
+		v.reintenta.Variante = ui.Secundario
+		d.Acciones = append(d.Acciones, v.reintenta)
+	case estado == BovedaNoAbre:
+		d.Estado, d.Titulo = ui.DesbloqueoLlave, "vault.gateWrongKey"
+		v.otraVez.Variante, v.reintenta.Variante = ui.Primario, ui.Secundario
+		d.Con(v.otraVez, v.reintenta)
+	case estado == BovedaFallo && fusion:
+		// Durante una fusión, ni el código de un fallo ni «Volver a entrar», que no la
+		// acaba antes: «Reintentar» y, para cuando termine, «Vaciar».
+		d.Estado, d.Titulo = ui.DesbloqueoEspera, "vault.gateLater"
+		v.reintenta.Variante = ui.Primario
+		d.Con(v.reintenta)
+	case estado == BovedaFallo:
+		// Casi siempre es la red o el servidor: lo primero es volver a intentarlo.
+		d.Estado, d.Titulo, d.Codigo = ui.DesbloqueoFallo, "vault.attention", fallo
+		v.reintenta.Variante, v.otraVez.Variante = ui.Primario, ui.Secundario
+		d.Con(v.reintenta, v.otraVez)
+	case estado == BovedaAbriendo:
+		d.Estado, d.Titulo, d.Descripcion = ui.DesbloqueoAbriendo, "matrix.unlocking", "vault.gateOpeningBody"
+	default:
+		// Entregada o cerrada: quien la montó pone lo suyo en su lugar en este mismo turno.
+		d.Estado, d.Titulo = ui.DesbloqueoAbierto, "matrix.title"
 	}
-	mensaje := p.mensajeDe(estado, salidas, vaciar, fusion)
-	if mensaje != "" {
-		mensaje = t(mensaje)
+	d.Titulo = t(d.Titulo)
+	if d.Descripcion != "" {
+		d.Descripcion = t(d.Descripcion)
 	}
-	v.mensaje.SetText(mensaje)
-	salida := estado == BovedaNoAbre || estado == BovedaFallo
-	v.codigo.SetText(fallo)
-	// Durante una fusión, ni el código de un fallo ni «Volver a entrar», que no la
-	// acaba antes: «Reintentar» y, para cuando termine, «Vaciar».
-	mostrar(v.codigo, estado == BovedaFallo && fallo != "" && !fusion)
-	mostrar(v.progreso, estado == BovedaAbriendo)
-	mostrar(v.dejarDeEsperar, estado == BovedaAbriendo && esperando)
-	// Con passkeys, «Iniciar sesión» sigue (entrar con la que tiene crea la clave) y
-	// «Añadir una passkey» va al lado, como en el aviso del puente.
-	mostrar(v.entrar, estado == BovedaEntrar && !soloLaPasskey(salidas))
-	mostrar(v.anadir, estado == BovedaEntrar && salidas.PasskeyCreaLaClave)
-	mostrar(v.otraVez, salida && !fusion)
 	mostrar(v.vaciar, vaciar && !confirmando)
-	mostrar(v.reintenta, salida || estado == BovedaEntrar)
-	mostrar(v.confirmar, vaciar && confirmando)
+	v.vaciar.Cargando = preguntando
+	v.vaciar.Refresh()
+	v.entiendo.Etiqueta = t(claves.casilla)
 	if !confirmando {
-		v.entiendo.SetChecked(false)
-		if v.suelta != nil {
-			v.suelta.SetChecked(false)
+		for _, c := range v.casillas() {
+			c.Marcada = false
+			c.Refresh()
 		}
+		v.vaciarYa.Inerte = true
 	}
-	mostrar(v.puerta, estado != BovedaRetenida)
+	mostrar(d, estado != BovedaRetenida)
 	mostrar(v.retenida, estado == BovedaRetenida)
+	d.Refresh()
+}
+
+// casillas son las de la confirmación de vaciar.
+func (v *vistaBoveda) casillas() []*ui.Eleccion {
+	if v.suelta == nil {
+		return []*ui.Eleccion{v.entiendo}
+	}
+	return []*ui.Eleccion{v.entiendo, v.suelta}
+}
+
+func mostrar(o fyne.CanvasObject, si bool) {
+	if si {
+		o.Show()
+	} else {
+		o.Hide()
+	}
 }

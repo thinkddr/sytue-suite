@@ -1,0 +1,7 @@
+error: recurso Fyne nuevo que no se puede descartar: raw/important.txt
+AndroidManifest.xml f920407e9ccc95b005b9c10ffcfa7ea09cdfbbc283edc881c121f46b57180129
+apk/assets/existing.txt 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/classes.dex 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/lib/arm64-v8a/libSytue_Prueba.so 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/res/mipmap-xxxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd
+apk/res/raw/important.txt ec85499e87a7a5ef6fb65d96638c516d655ca90b3cdb779616fc0259e86389bb

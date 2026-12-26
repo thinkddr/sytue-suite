@@ -53,8 +53,12 @@ func (c *Lienzo) flotantes(vw vista) []fyne.CanvasObject {
 		t.Refresh()
 		out = append(out, t)
 	}
-	if chip := c.chipEnlace(vw); chip != nil {
+	chip := c.chipEnlace(vw)
+	if chip != nil {
 		out = append(out, chip)
+	}
+	if aviso := c.avisoEntrada(vw, chip != nil); aviso != nil {
+		out = append(out, aviso)
 	}
 	for id := range c.tarjetas {
 		if !vivos[id] {

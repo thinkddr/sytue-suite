@@ -155,7 +155,8 @@ describe('mes compacto: puntos y eventos del día', () => {
 });
 
 describe('mes compacto: cambios de hora (Europe/Madrid)', () => {
-  const tzAntes = process.env.TZ;
+  // No basta con borrar TZ al acabar: dejaría la zona del equipo a las pruebas de detrás.
+  const tzAntes = Intl.DateTimeFormat().resolvedOptions().timeZone;
   beforeAll(() => {
     process.env.TZ = 'Europe/Madrid';
     // Si la zona no cambió de verdad, estos vectores correrían en UTC y saldrían en
@@ -168,8 +169,7 @@ describe('mes compacto: cambios de hora (Europe/Madrid)', () => {
     }
   });
   afterAll(() => {
-    if (tzAntes === undefined) delete process.env.TZ;
-    else process.env.TZ = tzAntes;
+    process.env.TZ = tzAntes;
   });
 
   test('V10 cambio-hora-octubre', () => {

@@ -57,7 +57,9 @@ type Pantalla struct {
 	pildoraNoLeidos  *pildoraNoLeidos
 	btnBuscarMovil   *botonFlotanteCircular
 	btnRedactarMovil *botonFlotanteCircular
-	accionVaciar     *ui.BotonIcono
+	// minimizado es la pestaña del redactor a un lado, vacía si no lo hay.
+	minimizado   *fyne.Container
+	accionVaciar *ui.BotonIcono
 }
 
 // NuevaPantalla monta las tres columnas con su traductor.
@@ -140,6 +142,7 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			p.capaFlotante.Refresh()
 		}
 	}
+	p.minimizado = container.NewWithoutLayout()
 	p.capaFlotante = container.New(
 		&capaFlotanteMail{
 			p:        p,
@@ -148,7 +151,7 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			buscar:   p.btnBuscarMovil,
 			redactar: p.btnRedactarMovil,
 		},
-		fab, p.pildoraNoLeidos, p.btnBuscarMovil, p.btnRedactarMovil,
+		fab, p.pildoraNoLeidos, p.btnBuscarMovil, p.btnRedactarMovil, p.minimizado,
 	)
 	p.armazon.AlMedir = func(ancho float32) {
 		movil := ancho > 0 && ancho < ui.Estrecho

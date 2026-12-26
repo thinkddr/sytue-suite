@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>3</version></parent>
+  <groupId>org.example</groupId><artifactId>lib-a</artifactId><version>1.0</version>
+  <dependencies>
+    <dependency><groupId>org.example</groupId><artifactId>lib-b</artifactId><version>${lib.b.version}</version></dependency>
+    <dependency><groupId>org.example</groupId><artifactId>lib-c</artifactId></dependency>
+    <dependency><groupId>org.example</groupId><artifactId>lib-d</artifactId></dependency>
+    <dependency><groupId>org.example</groupId><artifactId>misma-version</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>con-grupo</artifactId><version>${project.parent.version}</version></dependency>
+  </dependencies>
+</project>

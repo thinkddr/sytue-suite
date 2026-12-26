@@ -118,6 +118,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// atiende al montar, como las props `notebookInicial`/`vinculoInicial` de la isla.
 	var current *notes.Pantalla
 	var pendiente *url.URL
+	// anotar es el texto que otra app mandó antes de montarse la pantalla (AlServicio).
+	var anotar string
 	// noEncontrado es la página «no encontrada» que se pidió cuando aún no había quien
 	// la pusiera. Suelta, la barra de la suite —que es quien la pone— se monta DESPUÉS
 	// de Montar (conjunto.Solo), y el enlace con el que se lanzó la app llega en cuanto
@@ -138,6 +140,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			pendiente = nil
 			p.AtenderEnlace(u)
 		}
+		p.Anotar(anotar)
+		anotar = ""
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {
@@ -184,6 +188,13 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	soltar.AlSoltar(w, func(x soltar.Soltado) {
 		if current != nil {
 			current.Soltar(x.Texto, x.URLs, x.Posicion)
+		}
+	})
+	// El bloqueo por inactividad se mira al volver: con el equipo en suspensión, o la app al
+	// fondo, sus relojes no corren.
+	s.AlVolver(func() {
+		if current != nil {
+			current.ComprobarInactividad()
 		}
 	})
 	// Los enlaces entrantes: `?notebook=&note=&h=` y `/notebooks/<id>` abren esa nota, y
@@ -236,6 +247,15 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		},
 		// Una edición cifrada que aún no ha llegado a su diario deja la ventana abierta;
 		// el siguiente gesto de cerrar vuelve a intentarlo.
+		// El menú Servicios de macOS: el texto elegido en otra app, a una nota.
+		AlServicio: func(_, texto string, _ []string) {
+			if current != nil {
+				current.Anotar(texto)
+				return
+			}
+			anotar = texto
+			private.Show()
+		},
 		AntesDeCerrar: func() bool { return current == nil || current.PrepararRetirada() },
 		Cerrar:        private.Close,
 	}, nil

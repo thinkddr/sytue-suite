@@ -125,6 +125,13 @@ type Diapo struct {
 	// Por puntero como SinPatron: la web solo escribe `true`, pero un `false` explícito
 	// se conserva y `Fiel` no deja el documento en solo lectura por él.
 	Oculta *bool `json:"hidden,omitempty"`
+	// ImagenFondo es `bgImage`: una imagen incrustada (`data:`) que cubre la diapositiva,
+	// encima del color y debajo del patrón (ver FondoImagen).
+	ImagenFondo string `json:"bgImage,omitempty"`
+	// TransicionMS es la duración propia de la transición; ausente = la de serie.
+	TransicionMS *float64 `json:"transitionMs,omitempty"`
+	// Avance son los segundos ensayados de la diapositiva para el avance automático.
+	Avance *float64 `json:"advance,omitempty"`
 }
 
 // Caja es `SlideBox`: x/y/w/h en % del lienzo (0..100).
@@ -173,6 +180,31 @@ type Caja struct {
 	// Giro en grados, en sentido horario y alrededor del centro (`rot`; girar.go). x/y/w/h
 	// son los de la caja sin girar.
 	Giro float64 `json:"rot,omitempty"`
+	// Enlace es `link`: una dirección web (o de correo) que se abre al pulsar la caja
+	// presentando. Solo vale lo que deja pasar EnlaceDe.
+	Enlace string `json:"link,omitempty"`
+	// VolteoH y VolteoV reflejan una imagen o una forma sobre su centro.
+	VolteoH *bool `json:"flipH,omitempty"`
+	VolteoV *bool `json:"flipV,omitempty"`
+	// Grosor (px del escenario) y Raya ('dash', 'dot', 'dashDot') del trazo de una forma.
+	Grosor *float64 `json:"strokeWidth,omitempty"`
+	Raya   string   `json:"dash,omitempty"`
+	// Vertical ('middle', 'bottom') y Margen (px) del texto dentro de su caja.
+	Vertical string   `json:"valign,omitempty"`
+	Margen   *float64 `json:"pad,omitempty"`
+	// Opacidad (0..1) y Sombra de la caja entera.
+	Opacidad *float64 `json:"opacity,omitempty"`
+	Sombra   *bool    `json:"shadow,omitempty"`
+	// Recorte es lo que se quita de cada lado de la imagen; el original se queda entero.
+	Recorte *RecorteImagen `json:"crop,omitempty"`
+}
+
+// RecorteImagen es `ImageCrop`: qué fracción de la imagen se quita por cada lado (0..0,9).
+type RecorteImagen struct {
+	T float64 `json:"t"`
+	R float64 `json:"r"`
+	B float64 `json:"b"`
+	L float64 `json:"l"`
 }
 
 // Pista es `SlideTrack`: un subtítulo WebVTT de un vídeo o un audio, con su idioma (BCP 47)
@@ -194,6 +226,9 @@ type Conector struct {
 	PuntaInicio *bool   `json:"startArrow,omitempty"`
 	PuntaFin    *bool   `json:"endArrow,omitempty"`
 	Trazo       string  `json:"stroke,omitempty"`
+	// Grosor y Raya, como los de una forma.
+	Grosor *float64 `json:"strokeWidth,omitempty"`
+	Raya   string   `json:"dash,omitempty"`
 }
 
 // Extremo es `ConnectorEnd`: anclado a una caja o punto libre en % del lienzo.
@@ -210,6 +245,9 @@ type Anim struct {
 	Orden   float64 `json:"order"`
 	Disparo string  `json:"trigger,omitempty"`
 	Puntos  []Punto `json:"points,omitempty"`
+	// Dur es la duración propia y Retardo lo que espera antes de empezar, en ms.
+	Dur     *float64 `json:"dur,omitempty"`
+	Retardo *float64 `json:"delay,omitempty"`
 }
 
 // Punto es `MotionPoint`: desfase en puntos porcentuales del lienzo.
@@ -234,6 +272,14 @@ type Elemento struct {
 type Grafico struct {
 	Tipo    string     `json:"type"`
 	Rejilla [][]string `json:"grid"`
+	// Variante es 'barh' (barras tumbadas), 'area' o 'doughnut' (anillo): un aspecto de su
+	// tipo, para que quien no la conozca pinte el tipo.
+	Variante string `json:"variant,omitempty"`
+	Titulo   string `json:"title,omitempty"`
+	// Leyenda es 'bottom' o 'right'; ausente = sin leyenda.
+	Leyenda   string   `json:"legend,omitempty"`
+	Etiquetas *bool    `json:"labels,omitempty"`
+	Colores   []string `json:"colors,omitempty"`
 }
 
 // Leer decodifica el contenido del registro `doc:slides`.

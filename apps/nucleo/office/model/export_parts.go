@@ -44,9 +44,9 @@ const contentTypesDocx = xmlHeader +
 	`</Types>`
 
 // docxStyles son los estilos del .docx exportado, y reflejan el folio del editor (editor.css):
-// texto de 12 pt (16 px) con interlineado 1,5 y medio renglón después de cada párrafo; títulos 1
-// a 3 en negrita, de 24, 18 y 14 pt, con su margen; de 4 a 6, como el texto; la cita en cursiva y
-// gris, y los elementos de lista sin espacio entre ellos. La letra es Calibri: la del editor no
+// texto de 12 pt (16 px) con interlineado 1,5 y medio renglón después de cada párrafo; Título y
+// Subtítulo con su letra (`firmas`); los títulos 1 a 6 en negrita, de 24, 18, 14, 12, 11 y 10 pt,
+// con su margen y el último en gris; la cita en cursiva y gris, y los elementos de lista sin espacio entre ellos. La letra es Calibri: la del editor no
 // tiene por qué estar en quien abre el fichero. Lo que el documento dice de cada párrafo va
 // directo en él y pisa esto. El importador reconoce estos estilos y no los aplica.
 var docxStyles = xmlHeader +
@@ -54,19 +54,33 @@ var docxStyles = xmlHeader +
 	`<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>` +
 	`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr></w:style>` +
 	`<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="56"/></w:rPr></w:style>` +
-	docxHeadingStyle(1, "322", "168", true, "48") +
-	docxHeadingStyle(2, "299", "126", true, "36") +
-	docxHeadingStyle(3, "281", "98", true, "28") +
-	docxHeadingStyle(4, "0", "0", false, "24") +
-	docxHeadingStyle(5, "0", "0", false, "24") +
-	docxHeadingStyle(6, "0", "0", false, "24") +
-	`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720" w:right="720"/></w:pPr><w:rPr><w:i/><w:color w:val="475569"/></w:rPr></w:style>` +
-	`<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr></w:style>` +
-	`</w:styles>`
+	`<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="140"/></w:pPr><w:rPr><w:color w:val="475569"/><w:sz w:val="28"/></w:rPr></w:style>` +
+	docxHeadingStyle(1, "322", "168", `<w:b/>`, "48") +
+	docxHeadingStyle(2, "299", "126", `<w:b/>`, "36") +
+	docxHeadingStyle(3, "281", "98", `<w:b/>`, "28") +
+	docxHeadingStyle(4, "240", "84", `<w:b/>`, "24") +
+	docxHeadingStyle(5, "221", "77", `<w:b/>`, "22") +
+	docxHeadingStyle(6, "204", "71", `<w:b/><w:color w:val="475569"/>`, "20") +
+	docxEstilosFijos + `</w:styles>`
+
+// docxEstilosFijos son la cita y el elemento de lista.
+const docxEstilosFijos = `<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720" w:right="720"/></w:pPr><w:rPr><w:i/><w:color w:val="475569"/></w:rPr></w:style>` +
+	`<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr></w:style>`
 
 // docxStylesAnteriores son los estilos que escribían versiones anteriores de la exportación: el
 // importador también los reconoce como suyos (parseDocxHoja).
 var docxStylesAnteriores = []string{xmlHeader +
+	`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+	`<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>` +
+	`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr></w:style>` +
+	`<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="56"/></w:rPr></w:style>` +
+	docxHeadingStyle(1, "322", "168", `<w:b/>`, "48") +
+	docxHeadingStyle(2, "299", "126", `<w:b/>`, "36") +
+	docxHeadingStyle(3, "281", "98", `<w:b/>`, "28") +
+	docxHeadingStyle(4, "0", "0", "", "24") +
+	docxHeadingStyle(5, "0", "0", "", "24") +
+	docxHeadingStyle(6, "0", "0", "", "24") +
+	docxEstilosFijos + `</w:styles>`, xmlHeader +
 	`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
 	`<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>` +
 	`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
@@ -80,17 +94,13 @@ var docxStylesAnteriores = []string{xmlHeader +
 	`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720" w:right="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>` +
 	`</w:styles>`}
 
-// docxHeadingStyle es el estilo del título n: su espacio antes y después (twips), si va en negrita
-// y su tamaño en medios puntos.
-func docxHeadingStyle(n int, antes, despues string, negrita bool, halfPt string) string {
+// docxHeadingStyle es el estilo del título n: su espacio antes y después (twips), su negrita y su
+// tinta, y su tamaño en medios puntos.
+func docxHeadingStyle(n int, antes, despues, letra, halfPt string) string {
 	id := "Heading" + strconv.Itoa(n)
-	b := ""
-	if negrita {
-		b = `<w:b/>`
-	}
 	return `<w:style w:type="paragraph" w:styleId="` + id + `"><w:name w:val="heading ` + strconv.Itoa(n) +
 		`"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="` + antes + `" w:after="` + despues +
-		`"/><w:outlineLvl w:val="` + strconv.Itoa(n-1) + `"/></w:pPr><w:rPr>` + b + `<w:sz w:val="` + halfPt + `"/></w:rPr></w:style>`
+		`"/><w:outlineLvl w:val="` + strconv.Itoa(n-1) + `"/></w:pPr><w:rPr>` + letra + `<w:sz w:val="` + halfPt + `"/></w:rPr></w:style>`
 }
 
 func docxHeadingStyleV1(n int, outline, halfPt string) string {
@@ -129,32 +139,6 @@ func buildDocxNumbering() string {
 	b.WriteString(`<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>`)
 	b.WriteString(`</w:numbering>`)
 	return b.String()
-}
-
-// numeracionDocx es numbering.xml con, además de las dos listas de siempre, una de viñetas por
-// cada viñeta propia (numId 3, 4…), con ese carácter en sus nueve niveles: en CSS la viñeta de
-// una lista la heredan las anidadas.
-func numeracionDocx(vinetas []string) string {
-	if len(vinetas) == 0 {
-		return docxNumbering
-	}
-	var b strings.Builder
-	for i, v := range vinetas {
-		b.WriteString(`<w:abstractNum w:abstractNumId="` + strconv.Itoa(i+2) + `">`)
-		for lvl := range 9 {
-			ind := strconv.Itoa(720 * (lvl + 1))
-			b.WriteString(`<w:lvl w:ilvl="` + strconv.Itoa(lvl) + `"><w:start w:val="1"/><w:numFmt w:val="bullet"/>` +
-				`<w:lvlText w:val="` + xmlEscape(v) + `"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="` + ind + `" w:hanging="360"/></w:pPr></w:lvl>`)
-		}
-		b.WriteString(`</w:abstractNum>`)
-	}
-	// Los abstractNum van todos antes que los num (CT_Numbering).
-	abstractos := strings.Replace(docxNumbering, `<w:num w:numId="1">`, b.String()+`<w:num w:numId="1">`, 1)
-	var nums strings.Builder
-	for i := range vinetas {
-		nums.WriteString(`<w:num w:numId="` + strconv.Itoa(i+3) + `"><w:abstractNumId w:val="` + strconv.Itoa(i+2) + `"/></w:num>`)
-	}
-	return strings.Replace(abstractos, `</w:numbering>`, nums.String()+`</w:numbering>`, 1)
 }
 
 // --- ODF: manifest ---

@@ -114,6 +114,48 @@ func TestLoginRecoveryCodeSingleUse(t *testing.T) {
 	}
 }
 
+// TestMeCuentaLosCodigosQueQuedan: /me da cuántos códigos le quedan a la propia persona,
+// solo el número, y leerlo ni los gasta ni los cambia. Quien no tiene segundo paso no
+// recibe el campo, tampoco si otra persona sí lo tiene.
+func TestMeCuentaLosCodigosQueQuedan(t *testing.T) {
+	l := newLiveServer(t)
+	u := l.mkUser(t, "rc-me@id.test", "a-password-123")
+	otra := l.mkUser(t, "rc-me-otra@id.test", "a-password-123")
+	tok := l.token(t, u.ID, "", nil)
+
+	_, out := l.do(t, http.MethodPost, "/api/v1/me/mfa/totp/enroll", tok, nil)
+	b32, _ := out["secret"].(string)
+	secret, err := totp.DecodeSecret(b32)
+	if err != nil {
+		t.Fatalf("DecodeSecret: %v", err)
+	}
+	_, out = l.do(t, http.MethodPost, "/api/v1/me/mfa/totp/confirm", tok,
+		map[string]string{"code": totp.Code(secret, time.Now())})
+	codes, _ := out["recovery_codes"].([]any)
+	if len(codes) != 10 {
+		t.Fatalf("recovery_codes = %d, quiero 10", len(codes))
+	}
+	uno, _ := codes[0].(string)
+	resumen := domain.HashToken(domain.NormalizeRecoveryCode(uno))
+	if gastado, err := l.st.ConsumeRecoveryCode(l.ctx, nil, u.ID, resumen); err != nil || !gastado {
+		t.Fatalf("ConsumeRecoveryCode = %v, %v", gastado, err)
+	}
+
+	for range 2 { // leerlo dos veces: el recuento no gasta nada
+		rr, me := l.do(t, http.MethodGet, "/api/v1/me", tok, nil)
+		if rr.Code != http.StatusOK || me["recovery_codes_left"] != float64(9) {
+			t.Fatalf("/me: status=%d recovery_codes_left=%v, quiero 9", rr.Code, me["recovery_codes_left"])
+		}
+		if strings.Contains(rr.Body.String(), uno) {
+			t.Fatal("/me enseña un código de recuperación")
+		}
+	}
+	_, me := l.do(t, http.MethodGet, "/api/v1/me", l.token(t, otra.ID, "", nil), nil)
+	if v, va := me["recovery_codes_left"]; va {
+		t.Fatalf("sin segundo paso /me trae recovery_codes_left=%v", v)
+	}
+}
+
 // loginStep1 postea las credenciales y devuelve la cookie de continuación MFA.
 func (l *liveServer) loginStep1(t *testing.T, email, password string) *http.Cookie {
 	t.Helper()

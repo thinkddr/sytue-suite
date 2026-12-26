@@ -1,0 +1,6 @@
+error: Sytue Office no declara eu.sytue.nativo.SesionProveedor (PLAN-EDICION-LOCAL §7.2)
+AndroidManifest.xml 60152accbe2c969e92e52d367d15acea3199c34d9b816cede870cab5bb72da8d
+apk/assets/existing.txt 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/classes.dex 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/lib/arm64-v8a/libSytue_Prueba.so 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/res/mipmap-xxxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd

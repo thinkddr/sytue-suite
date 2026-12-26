@@ -4,6 +4,7 @@
 package http
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
@@ -20,14 +23,19 @@ import (
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 )
 
-func formOperationRequest(t *testing.T, pdf []byte, fields map[string]string, aux []byte) *http.Request {
+func formOperationRequest(t *testing.T, pdf []byte, fields map[string]string, aux []byte, more ...[]byte) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	for _, part := range []struct {
+	type upload struct {
 		field, name string
 		data        []byte
-	}{{"file", "form.pdf", pdf}, {"datos", "data.xfdf", aux}} {
+	}
+	parts := append(make([]upload, 0, 2+len(more)), upload{"file", "form.pdf", pdf}, upload{"datos", "data.xfdf", aux})
+	for i, extra := range more {
+		parts = append(parts, upload{"file", "more " + strconv.Itoa(i+1) + ".pdf", extra})
+	}
+	for _, part := range parts {
 		if part.data == nil {
 			continue
 		}
@@ -80,9 +88,37 @@ func TestPDFFormHTTPRoundTripPreservesSharedContract(t *testing.T) {
 	if err := json.Unmarshal(read.Body.Bytes(), &fields); err != nil || len(fields.Campos) != 1 || fields.Campos[0].Valor != "Ana & José" {
 		t.Fatal("HTTP form data lost", err)
 	}
+	hidden := run(created.Body.Bytes(), map[string]string{"op": "rellenar", "valores": `{}`, "ocultar": `{"Name":true}`}, nil)
+	read = run(hidden.Body.Bytes(), map[string]string{"op": "leer"}, nil)
+	fields.Campos = nil
+	if err := json.Unmarshal(read.Body.Bytes(), &fields); err != nil || len(fields.Campos) != 1 || len(fields.Campos[0].Ocultos) != 1 {
+		t.Fatal("the hidden field is still shown", err)
+	}
 	run(created.Body.Bytes(), map[string]string{"op": "detectar", "pagina": "1"}, nil)
+	fdf := run(filled.Body.Bytes(), map[string]string{"op": "exportar-datos", "formato": "fdf"}, nil)
+	if fdf.Header().Get("Content-Type") != "application/vnd.fdf" {
+		t.Fatal("the requested FDF format is ignored")
+	}
+	commented := run(created.Body.Bytes(), map[string]string{"op": "importar-comentarios"},
+		[]byte(`<xfdf><annots><text page="0" name="n1" rect="10,10,28,28" title="Eva"><contents>visto</contents></text></annots></xfdf>`))
+	if commented.Header().Get("X-Sytue-Comentarios") != `{"nuevos":1,"actualizados":0,"iguales":0,"omitidos":0}` {
+		t.Fatal("comment import outcome lost", commented.Header())
+	}
+	comments := run(commented.Body.Bytes(), map[string]string{"op": "exportar-comentarios", "formato": "fdf"}, nil)
+	if comments.Header().Get("Content-Disposition") != `attachment; filename="comentarios.fdf"` {
+		t.Fatal("comment export lost its name", comments.Header())
+	}
+	again := run(commented.Body.Bytes(), map[string]string{"op": "importar-comentarios"}, comments.Body.Bytes())
+	if again.Header().Get("X-Sytue-Comentarios") != `{"nuevos":0,"actualizados":0,"iguales":1,"omitidos":0}` {
+		t.Fatal("the same comment is imported twice", again.Header())
+	}
+	changed := run(imported.Body.Bytes(), map[string]string{"op": "cambiar", "campos": `[{"nombre":"Name","sitio":0,"nuevo_nombre":"FullName"}]`}, nil)
+	parsed, err := domain.LeerPDF(changed.Body.Bytes())
+	if err != nil || len(parsed.CamposDelFormulario()) != 1 || parsed.CamposDelFormulario()[0].Nombre != "FullName" {
+		t.Fatal("HTTP field change lost", err)
+	}
 	flattened := run(imported.Body.Bytes(), map[string]string{"op": "aplanar"}, nil)
-	parsed, err := domain.LeerPDF(flattened.Body.Bytes())
+	parsed, err = domain.LeerPDF(flattened.Body.Bytes())
 	if err != nil || len(parsed.CamposDelFormulario()) != 0 {
 		t.Fatal("HTTP flatten retained form fields", err)
 	}
@@ -106,6 +142,43 @@ func TestPDFFormEditsRequireSignatureInvalidationConsent(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatal("explicitly confirmed form edit rejected", operation, response.Code)
 		}
+	}
+}
+
+// Los datos de varios formularios en una hoja, y la hoja de vuelta en formularios. El que no
+// se puede abrir se cuenta en el informe y no tumba a los demás.
+func TestPDFFormSheetTravelsBothWays(t *testing.T) {
+	writer := pdfsimple.Nuevo()
+	writer.Texto("form", "F1", 12)
+	run := func(raw []byte, fields map[string]string, aux []byte, more ...[]byte) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		(&Handler{}).pdfFormulario(response, formOperationRequest(t, raw, fields, aux, more...))
+		return response
+	}
+	form := run(writer.Bytes(), map[string]string{"op": "crear", "campos": `[{"tipo":"texto","nombre":"Name","pagina":0,"rect":[10,10,150,40]}]`}, nil).Body.Bytes()
+	filled := run(form, map[string]string{"op": "rellenar", "valores": `{"Name":"José"}`}, nil).Body.Bytes()
+
+	sheet := run(filled, map[string]string{"op": "reunir", "idioma": "es", "fichero": "Fichero"}, nil, []byte("not a PDF"))
+	if sheet.Code != http.StatusOK || sheet.Body.String() != "\ufeffFichero;Name\nform.pdf;José\n" {
+		t.Fatalf("sheet = %d %q", sheet.Code, sheet.Body)
+	}
+	if sheet.Header().Get("Content-Type") != "text/csv; charset=utf-8" || sheet.Header().Get("X-Sytue-Informe") != `{"documentos":1,"campos":1,"omitidos":[{"nombre":"more 1.pdf","motivo":"pdf_not_pdf"}]}` {
+		t.Fatal("sheet headers", sheet.Header())
+	}
+
+	zipped := run(form, map[string]string{"op": "repartir", "columna": "Name"}, []byte("Name,Other\nAna,1\nEva,2\n"))
+	archive, err := zip.NewReader(bytes.NewReader(zipped.Body.Bytes()), int64(zipped.Body.Len()))
+	if err != nil || len(archive.File) != 2 || archive.File[0].Name != "Ana.pdf" {
+		t.Fatal("filled forms lost", zipped.Code, err)
+	}
+	if zipped.Header().Get("X-Sytue-Informe") != `{"documentos":2,"campos":1,"filas":2,"sobrantes":["Other"]}` {
+		t.Fatal("report lost", zipped.Header())
+	}
+	if r := run(form, map[string]string{"op": "repartir"}, nil); r.Code != http.StatusBadRequest {
+		t.Fatal("a missing sheet is accepted", r.Code)
+	}
+	if r := run(form, map[string]string{"op": "repartir"}, []byte("Other\n1\n")); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "pdf_sheet_no_columns") {
+		t.Fatal("a sheet of another form", r.Code, r.Body)
 	}
 }
 

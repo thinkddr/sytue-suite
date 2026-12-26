@@ -86,7 +86,7 @@ func sembrarSecretos(ctx context.Context, t *testing.T, st *store.Store, tenant 
 	if err != nil {
 		t.Fatalf("ProvisionService: %v", err)
 	}
-	if err := st.MarkServiceReady(ctx, tenant, m.ID, map[string]string{"host": "db"}, sellar(s.credsSvc)); err != nil {
+	if err := st.MarkServiceReady(ctx, tenant, m.ID, m.UpdatedAt, map[string]string{"host": "db"}, sellar(s.credsSvc)); err != nil {
 		t.Fatalf("MarkServiceReady: %v", err)
 	}
 	return s

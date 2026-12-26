@@ -73,7 +73,8 @@ var (
 	// AltoPastilla es el `h-[18px] min-w-[18px]` y CanalonPastilla su `px-1`.
 	AltoPastilla    float32 = 18
 	CanalonPastilla         = tema.Espacio(1)
-	// LadoEstrella es el `h-6 w-6` de la estrella y GlifoEstrella su `size={16}`.
+	// LadoEstrella es el `h-6 w-6` de la estrella y del «…» (44 con el dedo: ver
+	// ladoCola), y GlifoEstrella su `size={16}`.
 	LadoEstrella  = tema.Espacio(6)
 	GlifoEstrella = iconos.TallaSM
 	// PuntoVivo es el `h-1.5 w-1.5` de «hay una llamada». GlifoFuera es el edificio
@@ -187,11 +188,11 @@ func (f *FilaCanal) anchoCola() float32 {
 		n++
 	}
 	if f.conEstrella() {
-		ancho += LadoEstrella
+		ancho += ladoCola()
 		n++
 	}
 	if f.conMenu() {
-		ancho += LadoEstrella
+		ancho += ladoCola()
 		n++
 	}
 	if n > 1 {
@@ -200,10 +201,15 @@ func (f *FilaCanal) anchoCola() float32 {
 	return ancho
 }
 
-// MedidaFilaCanal es lo que ocupa: 35 de alto (el icono de 21 manda sobre la caja de
-// línea de 19,25). De ancho se estira a lo que le den.
+// ladoCola es lo que mide cada botón de la cola: SIDEBAR_TRIGGER de ChannelRow.tsx, 24 y
+// 44 con el dedo, que es cuando el «…» está siempre a la vista.
+func ladoCola() float32 { return ui.SueloTactil(LadoEstrella) }
+
+// MedidaFilaCanal es lo que ocupa: el icono manda sobre la caja de línea, y con el dedo
+// 44 como las demás filas del carril (`pointer-coarse:min-h-[max(44px,2.75rem)]`). De
+// ancho se estira a lo que le den.
 func MedidaFilaCanal() fyne.Size {
-	return fyne.NewSize(0, CajaIconoFila+2*RellenoFilaCanal)
+	return fyne.NewSize(0, ui.SueloTactil(CajaIconoFila+2*RellenoFilaCanal))
 }
 
 // AnchoBotonFila es lo que mide el botón de la fila dentro de un ancho dado: lo que
@@ -278,9 +284,10 @@ func (r *filaCanalRenderer) Layout(t fyne.Size) {
 	}{{f.menu, f.conMenu()}, {f.estrella, f.conEstrella()}} {
 		b.boton.Hidden = !b.ver
 		if b.ver {
-			der -= LadoEstrella
-			b.boton.Move(fyne.NewPos(der, (t.Height-LadoEstrella)/2))
-			b.boton.Resize(fyne.NewSize(LadoEstrella, LadoEstrella))
+			lado := ladoCola()
+			der -= lado
+			b.boton.Move(fyne.NewPos(der, (t.Height-lado)/2))
+			b.boton.Resize(fyne.NewSquareSize(lado))
 			der -= HuecoCola
 		}
 	}
@@ -478,7 +485,7 @@ type estrellaRenderer struct {
 	objetos []fyne.CanvasObject
 }
 
-func (r *estrellaRenderer) MinSize() fyne.Size           { return fyne.NewSize(LadoEstrella, LadoEstrella) }
+func (r *estrellaRenderer) MinSize() fyne.Size           { return fyne.NewSquareSize(ladoCola()) }
 func (r *estrellaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *estrellaRenderer) Destroy()                     {}
 

@@ -154,361 +154,11 @@ func concatImpl(_ *FnCtx, args []*Arg) any {
 	return out.String()
 }
 
-/* ---------- Formato numérico y de fecha para TEXT ----------
- * ponytail (del original): patrones «0 # ? , . %», fecha y hora, y secciones «;». NO
- * soporta notación científica («0.00E+00»), fracciones («# ?/?») ni color ([Red]).
- */
-
-var (
-	mesesLargos = [...]string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
-	mesesCortos = [...]string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
-	diasLargos  = [...]string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
-	diasCortos  = [...]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
-)
-
-func pad2(n float64) string { return padStart(jsNumero(n), 2) }
-
-// roundDec redondea a `dec` decimales, que pueden ser negativos (decenas, centenas).
+// roundDec redondea a `dec` decimales, que pueden ser negativos (a decenas, a centenas). Solo
+// para DOLLAR y FIXED con decimales negativos: con dec ≥ 0 redondea la máscara.
 func roundDec(n, dec float64) float64 {
 	p := jsPow(10, dec)
 	return (jsSign(n) * jsRound(math.Abs(n)*p)) / p
-}
-
-type fechaHora struct {
-	ymd
-	h, min, seg, dow float64
-}
-
-// serialToDate es serial de hoja (base 1899-12-30) → componentes en UTC, redondeando a
-// segundos para limpiar el ruido de float64. Como el original, NO aplica el día fantasma.
-func serialToDate(serial float64) fechaHora {
-	segundos := jsRound((serial - 25569) * 86400)
-	dias := math.Floor(segundos / 86400)
-	resto := segundos - dias*86400
-	return fechaHora{
-		civilDe(dias), math.Floor(resto / 3600), math.Floor(math.Mod(resto, 3600) / 60), math.Mod(resto, 60),
-		math.Mod(math.Mod(dias+4, 7)+7, 7), // el 1970-01-01 fue jueves
-	}
-}
-
-// saltaLiteral consume una comilla o un escape en la posición i de un formato: devuelve
-// el literal y cuántos bytes ocupa, o 0 si en i no hay ninguno de los dos.
-func saltaLiteral(f string, i int) (string, int) {
-	switch f[i] {
-	case '"':
-		fin := strings.IndexByte(f[i+1:], '"')
-		if fin < 0 {
-			return f[i+1:], len(f) - i
-		}
-		return f[i+1 : i+1+fin], fin + 2
-	case '\\':
-		if i+1 < len(f) {
-			_, n := utf8.DecodeRuneInString(f[i+1:])
-			return f[i+1 : i+1+n], 1 + n
-		}
-		return "", 1
-	}
-	return "", 0
-}
-
-// splitSections divide un formato en secciones «;» respetando comillas y escapes.
-func splitSections(f string) []string {
-	var out []string
-	ini := 0
-	for i := 0; i < len(f); i++ {
-		if _, n := saltaLiteral(f, i); n > 0 {
-			i += n - 1
-		} else if f[i] == ';' {
-			out = append(out, f[ini:i])
-			ini = i + 1
-		}
-	}
-	return append(out, f[ini:])
-}
-
-// isDateFormat: ¿hay letras de fecha fuera de comillas?
-func isDateFormat(seccion string) bool {
-	for i := 0; i < len(seccion); i++ {
-		if _, n := saltaLiteral(seccion, i); n > 0 {
-			i += n - 1
-		} else if strings.IndexByte("yYdDhHsSmM", seccion[i]) >= 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// agrupar mete la coma de millares en una parte entera de solo dígitos.
-func agrupar(ip string) string {
-	if len(ip) <= 3 || strings.Trim(ip, "0123456789") != "" {
-		return ip
-	}
-	var out strings.Builder
-	for i, c := range ip {
-		if i > 0 && (len(ip)-i)%3 == 0 {
-			out.WriteByte(',')
-		}
-		out.WriteRune(c)
-	}
-	return out.String()
-}
-
-// applyPattern aplica un patrón numérico (solo «0#?», «.» y «,») a un número ≥ 0.
-func applyPattern(n float64, patron string) string {
-	intPat, fracPat, _ := strings.Cut(patron, ".")
-	minInt := strings.Count(intPat, "0")
-	var huecos []byte
-	for i := 0; i < len(fracPat); i++ {
-		if strings.IndexByte("0#?", fracPat[i]) >= 0 {
-			huecos = append(huecos, fracPat[i])
-		}
-	}
-	ip, fp, _ := strings.Cut(jsToFixed(n, min(len(huecos), 100)), ".")
-	if len(ip) < minInt {
-		ip = strings.Repeat("0", minInt-len(ip)) + ip
-	}
-	if minInt == 0 && ip == "0" {
-		ip = "" // «#» sin parte entera: se omite el 0
-	}
-	if strings.Contains(intPat, ",") {
-		ip = agrupar(ip)
-	}
-	// Recorta los ceros finales que caen sobre un «#» (opcional) de la fracción.
-	keep := len(huecos)
-	for k := len(huecos) - 1; k >= 0 && huecos[k] == '#' && k < len(fp) && fp[k] == '0'; k-- {
-		keep = k
-	}
-	if keep > 0 {
-		return ip + "." + fp[:min(keep, len(fp))]
-	}
-	return ip
-}
-
-// formatNumericSection formatea una sección numérica: literales + patrón + «%».
-func formatNumericSection(valor float64, seccion string) string {
-	var prefijo, sufijo, patron strings.Builder
-	porcientos := 0.0
-	for i := 0; i < len(seccion); i++ {
-		lit, n := saltaLiteral(seccion, i)
-		c := seccion[i]
-		switch {
-		case n > 0:
-			i += n - 1
-		case strings.IndexByte("0#?.,", c) >= 0:
-			patron.WriteByte(c)
-			continue
-		default:
-			lit = seccion[i : i+1]
-			if c == '%' {
-				porcientos++
-			}
-		}
-		if patron.Len() == 0 {
-			prefijo.WriteString(lit)
-		} else {
-			sufijo.WriteString(lit) // los literales tras el patrón (con su «%») son sufijo
-		}
-	}
-	if patron.Len() == 0 {
-		return prefijo.String() + sufijo.String()
-	}
-	return prefijo.String() + applyPattern(valor*jsPow(100, porcientos), patron.String()) + sufijo.String()
-}
-
-type tokFecha struct {
-	k     string
-	largo int
-	texto string
-}
-
-// marcasFecha, en el orden en que el original las prueba (las largas primero).
-var marcasFecha = []tokFecha{
-	{"ap", 5, "am/pm"},
-	{"ap", 3, "a/p"},
-	{"y", 4, "yyyy"},
-	{"y", 2, "yy"},
-	{"m", 5, "mmmmm"},
-	{"m", 4, "mmmm"},
-	{"m", 3, "mmm"},
-	{"m", 2, "mm"},
-	{"m", 1, "m"},
-	{"wd", 4, "dddd"},
-	{"wd", 3, "ddd"},
-	{"d", 2, "dd"},
-	{"d", 1, "d"},
-	{"h", 2, "hh"},
-	{"h", 1, "h"},
-	{"s", 2, "ss"},
-	{"s", 1, "s"},
-}
-
-func tokensFecha(f string) (toks []tokFecha, ampm bool) {
-	bajo := strings.Map(func(r rune) rune {
-		if r >= 'A' && r <= 'Z' {
-			return r + 32
-		}
-		return r
-	}, f)
-	for i := 0; i < len(f); {
-		if lit, n := saltaLiteral(f, i); n > 0 {
-			toks = append(toks, tokFecha{k: "lit", texto: lit})
-			i += n
-			continue
-		}
-		marca := tokFecha{k: "lit", largo: 1}
-		for _, m := range marcasFecha {
-			if strings.HasPrefix(bajo[i:], m.texto) {
-				marca = m
-				break
-			}
-		}
-		marca.texto = f[i : i+max(marca.largo, 1)]
-		if marca.k == "lit" {
-			marca.largo = 0
-		}
-		ampm = ampm || marca.k == "ap"
-		toks = append(toks, marca)
-		i += len(marca.texto)
-	}
-	// «m» y «mm» son minutos si van tras «h» o antes de «s»; si no, mes.
-	vecino := func(k, paso int) string {
-		for p := k + paso; p >= 0 && p < len(toks); p += paso {
-			if toks[p].k != "lit" {
-				return toks[p].k
-			}
-		}
-		return ""
-	}
-	for k := range toks {
-		if toks[k].k == "m" && (vecino(k, -1) == "h" || vecino(k, 1) == "s") {
-			toks[k].k = "mi"
-		}
-	}
-	return toks, ampm
-}
-
-func dosOUno(largo int, v float64) string {
-	if largo >= 2 {
-		return pad2(v)
-	}
-	return jsNumero(v)
-}
-
-// deTabla es `tabla[i]` con guarda: una fecha inválida no debe tirar la hoja.
-func deTabla(tabla []string, i float64) string {
-	if i >= 0 && int(i) < len(tabla) {
-		return tabla[int(i)]
-	}
-	return ""
-}
-
-// mesFormateado es el mes según cuántas «m» seguidas lleve el patrón: «mmmmm» es la
-// inicial, «mmmm» el nombre largo, «mmm» el corto, y menos, el número.
-func mesFormateado(largo int, m float64) string {
-	switch {
-	case largo >= 5:
-		return jsSlice(deTabla(mesesLargos[:], m-1), 0, 1)
-	case largo == 4:
-		return deTabla(mesesLargos[:], m-1)
-	case largo == 3:
-		return deTabla(mesesCortos[:], m-1)
-	}
-	return dosOUno(largo, m)
-}
-
-// horaFormateada pasa a reloj de 12 si el patrón lleva AM/PM (y las 0 h son las 12).
-func horaFormateada(h float64, ampm bool) float64 {
-	if !ampm {
-		return h
-	}
-	if h = math.Mod(h, 12); h == 0 {
-		return 12
-	}
-	return h
-}
-
-// marcaAMPM es «am»/«pm» con la caja y la longitud que pida el patrón («A/P» es de una).
-func marcaAMPM(h float64, patron string) string {
-	marca := "am"
-	if h >= 12 {
-		marca = "pm"
-	}
-	if strings.ToLower(patron) != patron { // alguna mayúscula
-		marca = strings.ToUpper(marca)
-	}
-	if len(patron) == 3 {
-		marca = marca[:1]
-	}
-	return marca
-}
-
-// formatDateSection formatea una sección de fecha y hora a partir de un serial.
-func formatDateSection(serial float64, seccion string) string {
-	t := serialToDate(serial)
-	toks, ampm := tokensFecha(seccion)
-	var out strings.Builder
-	for _, tk := range toks {
-		switch tk.k {
-		case "lit":
-			out.WriteString(tk.texto)
-		case "y":
-			if tk.largo <= 2 {
-				out.WriteString(pad2(math.Mod(t.y, 100)))
-			} else {
-				out.WriteString(jsNumero(t.y))
-			}
-		case "m":
-			out.WriteString(mesFormateado(tk.largo, t.m))
-		case "mi":
-			out.WriteString(dosOUno(tk.largo, t.min))
-		case "d":
-			out.WriteString(dosOUno(tk.largo, t.d))
-		case "wd":
-			if tk.largo >= 4 {
-				out.WriteString(deTabla(diasLargos[:], t.dow))
-			} else {
-				out.WriteString(deTabla(diasCortos[:], t.dow))
-			}
-		case "h":
-			out.WriteString(dosOUno(tk.largo, horaFormateada(t.h, ampm)))
-		case "s":
-			out.WriteString(dosOUno(tk.largo, t.seg))
-		case "ap":
-			out.WriteString(marcaAMPM(t.h, tk.texto))
-		}
-	}
-	return out.String()
-}
-
-var reGeneral = regexp.MustCompile(`(?i)^` + jsS + `*general` + jsS + `*$`)
-
-// formatWithPattern aplica un formato «TEXT» completo (secciones, signo, número o fecha).
-func formatWithPattern(valor float64, fmt string) string {
-	if fmt == "" || reGeneral.MatchString(fmt) {
-		return FormatNumber(valor)
-	}
-	secciones := splitSections(fmt)
-	seccion, signo := secciones[0], ""
-	switch {
-	case valor < 0:
-		valor = -valor
-		if len(secciones) > 1 && jsTrim(secciones[1]) != "" {
-			seccion = secciones[1]
-		} else {
-			signo = "-"
-		}
-	case valor == 0 && len(secciones) >= 3:
-		seccion = secciones[2]
-	}
-	if isDateFormat(seccion) {
-		return signo + formatDateSection(valor, seccion)
-	}
-	cuerpo := formatNumericSection(valor, seccion)
-	// Excel no imprime «-0»: sin ningún dígito significativo se omite el signo.
-	if signo != "" && strings.ContainsAny(cuerpo, "123456789") {
-		return signo + cuerpo
-	}
-	return cuerpo
 }
 
 /* ---------- Búsqueda con comodines para SEARCH ---------- */
@@ -749,6 +399,29 @@ func conDecimales(args []*Arg) (valor float64, cuerpo string, err Error) {
 	return n, cuerpo, ""
 }
 
+// enmascarar es TEXT ya con su formato. El texto que se lee como número o fecha se formatea
+// como tal; el que no, con la «@».
+func enmascarar(formato string, v Value) Value {
+	switch x := v.(type) {
+	case bool:
+		t, _ := CoerceText(x)
+		return t
+	case string:
+		n, ok := numeroDeTexto(x)
+		if !ok {
+			t, _ := TextoConMascara(formato, x)
+			return t
+		}
+		v = n
+	}
+	n, err := CoerceNumber(v)
+	if err != "" {
+		return err
+	}
+	t, _ := ConMascara(formato, n, RegionCanonica)
+	return t
+}
+
 // funcionesTexto es el registro de funciones de este fichero. Es un MAPA y no un init():
 // el cuerpo de cada función vive dentro del literal, y medido como UNA función
 // lo que sale es la suma de todos ellos, que no es una medida de nada.
@@ -868,7 +541,7 @@ var funcionesTexto = map[string]fn{
 		if len(args) != 2 {
 			return ErrValue
 		}
-		crudo := args[0].Value()
+		crudo := args[0].valor()
 		if IsError(crudo) {
 			return crudo
 		}
@@ -876,40 +549,28 @@ var funcionesTexto = map[string]fn{
 		if err != "" {
 			return err
 		}
-		n, err := CoerceNumber(crudo)
-		if err != "" {
-			return crudo // un valor de texto se devuelve tal cual
+		if formato == "" {
+			return ""
 		}
-		return formatWithPattern(n, formato)
+		return enmascarar(formato, crudo)
 	},
 	"VALUE": func(_ *FnCtx, args []*Arg) any {
 		if len(args) != 1 {
 			return ErrValue
 		}
-		var s string
-		switch x := args[0].Value().(type) {
+		switch x := args[0].valor().(type) {
+		case Vacia:
+			return 0.0
 		case Error:
 			return x
 		case float64:
 			return x
-		case bool:
-			return ErrValue // VALUE no acepta booleanos
 		case string:
-			s = jsTrim(x)
+			if n, ok := numeroDeTexto(x); ok {
+				return n
+			}
 		}
-		if s == "" {
-			return ErrValue // ponytail: VALUE("") es #VALUE!; la celda en blanco es otro caso
-		}
-		pct := 0.0
-		for ; strings.HasSuffix(s, "%"); pct++ {
-			s = jsTrim(s[:len(s)-1])
-		}
-		s = strings.TrimLeftFunc(s, func(r rune) bool { return jsEspacio(r) || strings.ContainsRune("$€£¥", r) })
-		s = strings.ReplaceAll(s, ",", "") // separadores de millares
-		if !reNumero.MatchString(s) {
-			return ErrValue
-		}
-		return jsNumber(s) / jsPow(100, pct)
+		return ErrValue // tampoco acepta booleanos
 	},
 	"NUMBERVALUE": func(_ *FnCtx, args []*Arg) any {
 		if len(args) < 1 || len(args) > 3 {
@@ -967,9 +628,14 @@ var funcionesTexto = map[string]fn{
 		if len(args) < 3 {
 			return ErrValue
 		}
-		delim, err := textArg(args, 0)
-		if err != "" {
-			return err
+		// Varios separadores se van turnando: `TEXTJOIN({", "," y "},…)`.
+		var separadores []string
+		for _, v := range flatten(args[0].Matrix()) {
+			t, err := CoerceText(v)
+			if err != "" {
+				return err
+			}
+			separadores = append(separadores, t)
 		}
 		sinVacios, err := CoerceBoolean(args[1].Value())
 		if err != "" {
@@ -989,7 +655,14 @@ var funcionesTexto = map[string]fn{
 				}
 			}
 		}
-		return strings.Join(partes, delim)
+		var out strings.Builder
+		for i, t := range partes {
+			if i > 0 && len(separadores) > 0 {
+				out.WriteString(separadores[(i-1)%len(separadores)])
+			}
+			out.WriteString(t)
+		}
+		return out.String()
 	},
 	"CHAR": func(_ *FnCtx, args []*Arg) any {
 		n, err := arg1(args)
@@ -1117,7 +790,8 @@ var funcionesTexto = map[string]fn{
 		if err != "" {
 			return err
 		}
-		return formatWithPattern(valor, `"$"#,##0`+cuerpo+`;("$"#,##0`+cuerpo+`)`)
+		s, _ := ConMascara(`"$"#,##0`+cuerpo+`;("$"#,##0`+cuerpo+`)`, valor, RegionCanonica)
+		return s
 	},
 	// FIXED(número, [decimales=2], [sin_comas=FALSE]).
 	"FIXED": func(_ *FnCtx, args []*Arg) any {
@@ -1138,7 +812,8 @@ var funcionesTexto = map[string]fn{
 				patron = "0"
 			}
 		}
-		return formatWithPattern(valor, patron+cuerpo)
+		s, _ := ConMascara(patron+cuerpo, valor, RegionCanonica)
+		return s
 	},
 	"REGEXTEST": func(_ *FnCtx, args []*Arg) any {
 		if len(args) < 2 || len(args) > 3 {

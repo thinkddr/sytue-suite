@@ -34,6 +34,8 @@ func (s *Service) PurgeExpiredTrash(ctx context.Context) (int, error) {
 	// Va en la misma ronda que la papelera aunque no sea papelera: es el único
 	// barrido periódico de Drive, y lo de las subidas no espera a una retención.
 	s.barrerSubidasCaducadas(ctx)
+	// Lo mismo con los trozos cifrados que la persona borró y no llegaron a irse.
+	s.barrerCifradosBorrados(ctx)
 	if s.cfg.TrashRetention <= 0 {
 		return 0, nil
 	}

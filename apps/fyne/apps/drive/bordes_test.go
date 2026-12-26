@@ -50,7 +50,7 @@ func TestLasCajasDeLosDialogosEnseñanSuBorde(t *testing.T) {
 
 	relleno := tema.Color("bg-subtle", v)
 	caja := ui.NuevaCaja(relleno, tema.Color("border", v), tema.RadioMD)
-	px := pintarSobre(t, dentroDeCaja(caja, tema.Espacio(3), canvas.NewRectangle(color.NRGBA{})), panel, tam)
+	px := pintarSobre(t, ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(3)), canvas.NewRectangle(color.NRGBA{})), panel, tam)
 	if p := px(0.5, 30); cercaColor(p, relleno) || cercaColor(p, panel) {
 		t.Errorf("la caja con relleno no enseña el borde: %v", p)
 	}
@@ -58,7 +58,7 @@ func TestLasCajasDeLosDialogosEnseñanSuBorde(t *testing.T) {
 		t.Errorf("dentro de la caja sale %v y no el relleno %v", p, relleno)
 	}
 
-	px = pintarSobre(t, dentroDeCaja(marcoLista(v, tema.RadioMD), tema.Borde, canvas.NewRectangle(color.NRGBA{})), panel, tam)
+	px = pintarSobre(t, ui.DentroDeCaja(marcoLista(v, tema.RadioMD), ui.MargenXY(tema.Borde, tema.Borde), canvas.NewRectangle(color.NRGBA{})), panel, tam)
 	if p := px(60, 30); !cercaColor(p, panel) {
 		t.Errorf("dentro del marco de la lista sale %v y no el panel %v", p, panel)
 	}

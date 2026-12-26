@@ -1,0 +1,117 @@
+[
+  {
+    "nombre": "los de la web, en orden y sin repetir",
+    "html": "<p><a href=\"https://www.acme.eu/a\">Ver\n   el informe</a> <a href=\"https://otra.eu/\">Otra</a> <a href=\"https://www.acme.eu/a\">otra vez</a></p>",
+    "texto": "",
+    "enlaces": [
+      {
+        "texto": "Ver el informe",
+        "url": "https://www.acme.eu/a",
+        "dominio": "acme.eu",
+        "limpia": "https://www.acme.eu/a"
+      },
+      {
+        "texto": "Otra",
+        "url": "https://otra.eu/",
+        "dominio": "otra.eu",
+        "limpia": "https://otra.eu/"
+      }
+    ]
+  },
+  {
+    "nombre": "un correo, un teléfono y un ancla no son de la web",
+    "html": "<a href=\"mailto:ana@acme.eu\">Ana</a><a href=\"tel:+34600000000\">Llamar</a><a href=\"#arriba\">Arriba</a><a name=\"x\">x</a>",
+    "texto": "https://no.example/",
+    "enlaces": []
+  },
+  {
+    "nombre": "una imagen enlazada no tiene texto",
+    "html": "<a href=\" https://acme.eu/oferta \"><img src=\"cid:1\"></a>",
+    "texto": "",
+    "enlaces": [
+      {
+        "texto": "",
+        "url": "https://acme.eu/oferta",
+        "dominio": "acme.eu",
+        "limpia": "https://acme.eu/oferta"
+      }
+    ]
+  },
+  {
+    "nombre": "sin HTML, los escritos en el texto, sin la puntuación del final",
+    "html": "",
+    "texto": "Mira https://acme.eu/a?b=1. O (https://otra.eu/x), o <https://tercera.eu>",
+    "enlaces": [
+      {
+        "texto": "",
+        "url": "https://acme.eu/a?b=1",
+        "dominio": "acme.eu",
+        "limpia": "https://acme.eu/a?b=1"
+      },
+      {
+        "texto": "",
+        "url": "https://otra.eu/x",
+        "dominio": "otra.eu",
+        "limpia": "https://otra.eu/x"
+      },
+      {
+        "texto": "",
+        "url": "https://tercera.eu",
+        "dominio": "tercera.eu",
+        "limpia": "https://tercera.eu"
+      }
+    ]
+  },
+  {
+    "nombre": "se quita el seguimiento y se deja lo demás tal cual",
+    "html": "<a href=\"https://acme.eu/p?id=7&amp;utm_source=boletin&amp;q=a%20b&amp;FBCLID=x#precio\">Precio</a>",
+    "texto": "",
+    "enlaces": [
+      {
+        "texto": "Precio",
+        "url": "https://acme.eu/p?id=7&utm_source=boletin&q=a%20b&FBCLID=x#precio",
+        "dominio": "acme.eu",
+        "limpia": "https://acme.eu/p?id=7&q=a%20b#precio"
+      }
+    ]
+  },
+  {
+    "nombre": "si todo era seguimiento se va también la interrogación",
+    "html": "<a href=\"https://acme.eu/p?utm_source=a&amp;gclid=b&amp;_hsenc=c\">Ir</a>",
+    "texto": "",
+    "enlaces": [
+      {
+        "texto": "Ir",
+        "url": "https://acme.eu/p?utm_source=a&gclid=b&_hsenc=c",
+        "dominio": "acme.eu",
+        "limpia": "https://acme.eu/p"
+      }
+    ]
+  },
+  {
+    "nombre": "un parámetro que solo se parece se queda",
+    "html": "<a href=\"https://acme.eu/?utmost=1&amp;gclid2=2\">Ir</a>",
+    "texto": "",
+    "enlaces": [
+      {
+        "texto": "Ir",
+        "url": "https://acme.eu/?utmost=1&gclid2=2",
+        "dominio": "acme.eu",
+        "limpia": "https://acme.eu/?utmost=1&gclid2=2"
+      }
+    ]
+  },
+  {
+    "nombre": "un texto largo se corta en 120",
+    "html": "<a href=\"https://acme.eu/\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</a>",
+    "texto": "",
+    "enlaces": [
+      {
+        "texto": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "url": "https://acme.eu/",
+        "dominio": "acme.eu",
+        "limpia": "https://acme.eu/"
+      }
+    ]
+  }
+]

@@ -52,14 +52,23 @@ func abrirConContexto(ctx context.Context, ruta string) error {
 	return lanzarConContexto(ctx, "open", abs)
 }
 
-// Imprimir entrega el fichero a la cadena de impresión del sistema.
-//
-// macOS no expone el diálogo de impresión a un proceso que no sea una app Cocoa con su
-// NSPrintOperation, así que el FALLBACK —y aquí es el camino normal— es abrirlo en el
-// visor asociado (Vista Previa para un PDF), donde ⌘P es el diálogo NATIVO con las
-// impresoras que la persona ya tiene. Mandarlo con `lp` a la impresora por defecto sin
-// preguntar sería peor: imprimir es irreversible y gasta papel de alguien.
-func Imprimir(ruta string) error { return Abrir(ruta) }
+// Imprimir enseña el panel de impresión del sistema sobre la ventana de la app
+// (imprimir_darwin.go). Lo que no sea un PDF que se pueda leer, o sin ventana, se abre en su
+// visor, donde ⌘P es ese mismo panel. Nunca `lp` a la impresora por defecto sin preguntar:
+// imprimir es irreversible y gasta papel de alguien.
+func Imprimir(ruta string) error {
+	abs, err := local(ruta)
+	if err != nil {
+		return err
+	}
+	if panelImprimir(abs) {
+		return nil
+	}
+	return enVisor(abs)
+}
+
+// enVisor es [Abrir]; las pruebas lo cambian para no abrir nada.
+var enVisor = Abrir
 
 // elegirApple es el `choose file` de AppleScript con selección múltiple: el panel de
 // abrir del Finder, el mismo que abre el navegador con `<input type="file" multiple>`.

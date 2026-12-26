@@ -16,22 +16,10 @@
  */
 import type { JSX } from 'preact';
 import { useId, useState } from 'preact/hooks';
-import {
-  Button,
-  Checkbox,
-  EmptyState,
-  FieldGroup,
-  Icon,
-  IconButton,
-  Input,
-  Modal,
-  Select,
-} from '@sytue/ui';
-import { contiene } from '@sytue/i18n';
+import { Button, Checkbox, FieldGroup, Icon, IconButton, Input, Modal, Select } from '@sytue/ui';
 import type { BasesField, BasesRecord, BasesValue } from '@sytue/api-clients/bases';
 import type { T } from '../i18n/index.js';
 import {
-  alternar,
   borradorDe,
   cambiosDeFicha,
   editableEnFicha,
@@ -43,14 +31,13 @@ import {
   estrellas,
   MAX_VALORACION,
   MODO_DE_ENTRADA,
+  nombresDeEnlace,
   textoVisible,
   TIPO_DE_INPUT,
 } from '../lib/valores.js';
 import type { OpcionEnlace } from './Rejilla.js';
 import { InsigniaOpcion } from './InsigniaOpcion.js';
-
-/** A partir de cuántas opciones una lista de varios lleva su búsqueda. */
-const UMBRAL_BUSQUEDA = 8;
+import { ListaDeVarios, type CrearEnlazado } from './ListaDeVarios.js';
 
 export interface FichaRegistroProps {
   t: T;
@@ -61,6 +48,8 @@ export interface FichaRegistroProps {
   actual: BasesRecord;
   /** El número de la fila (desde 1), que da nombre a la ficha. */
   n: number;
+  /** El nombre de la ficha cuando el registro no es una fila de la rejilla (uno enlazado). */
+  titulo?: string | undefined;
   /** Se acaba de añadir: el pie ofrece «Añadir registro» para rellenar seguido. */
   nuevo: boolean;
   puedeEditar: boolean;
@@ -92,6 +81,19 @@ export interface FichaRegistroProps {
   onAdjuntos: (campo: BasesField) => void;
   /** Abre los comentarios del registro. Sin ella no se pinta el botón. */
   onComentar?: () => void;
+  /** Copia el enlace al registro y dice si pudo. Sin ella no se pinta el botón. */
+  onCopiarEnlace?: () => Promise<boolean>;
+  /** Abre la ficha de un registro enlazado, guardando antes lo cambiado en esta. */
+  onAbrirEnlazado?: (
+    campo: BasesField,
+    id: string,
+    datos: Record<string, BasesValue>,
+    enlaces: Record<string, string[]>,
+  ) => void;
+  /** Con qué se crea un registro en la tabla que enlaza ese campo; nada si no se puede. */
+  crearEnlazado?: (campo: BasesField) => CrearEnlazado | undefined;
+  /** Por qué no se pudo hacer algo desde la ficha (abrir un enlazado). */
+  error?: string;
   onCerrar: () => void;
 }
 
@@ -102,7 +104,8 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
   // El borrador nace una vez: un cambio que llega en vivo no borra lo ya escrito.
   const [borrador, setBorrador] = useState<BorradorFicha>(() => borradorDe(campos, p.registro));
   const [invalidos, setInvalidos] = useState<string[]>([]);
-  const [busquedas, setBusquedas] = useState<Record<string, string>>({});
+  /** Cómo fue «Copiar enlace»: se dice en el propio botón. */
+  const [copiado, setCopiado] = useState<boolean | null>(null);
 
   function poner(c: BasesField, v: BorradorFicha[string]): void {
     setBorrador((b) => ({ ...b, [c.id]: v }));
@@ -146,75 +149,40 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
   function lectura(c: BasesField): string {
     if (c.kind === 'checkbox')
       return p.actual.data[c.id] === true ? t('view.checked') : t('view.unchecked');
-    if (c.kind === 'link') {
-      const mapa = p.etiquetas[c.link_table_id ?? ''];
-      return enlacesDe(p.actual, c)
-        .map((id) => mapa?.get(id) ?? id.slice(0, 8))
-        .join(', ');
-    }
+    if (c.kind === 'link') return nombresDeEnlace(p.actual, c, p.etiquetas).join(', ');
     return textoVisible(c, p.actual.data[c.id]);
   }
 
   function grupoVarios(c: BasesField, marcados: string[]): JSX.Element {
-    const opciones: OpcionEnlace[] =
-      c.kind === 'link'
-        ? (p.opciones[c.link_table_id ?? ''] ?? [])
-        : (c.choices ?? []).map((o) => ({ id: o, etiqueta: o }));
-    const orden = opciones.map((o) => o.id);
-    // Lo marcado que no está entre las opciones (un valor que ya no es opción, un enlace
-    // más allá de los que se cargan) se enseña también: se ve y se puede desmarcar.
     const mapa = p.etiquetas[c.link_table_id ?? ''];
-    const todas = [
-      ...opciones,
-      ...marcados
-        .filter((id) => !orden.includes(id))
-        .map((id) => ({
-          id,
-          etiqueta: mapa?.get(id) ?? (c.kind === 'link' ? id.slice(0, 8) : id),
-        })),
-    ];
-    const q = busquedas[c.id] ?? '';
-    const vistas = todas.filter((o) => contiene(o.etiqueta, q.trim()));
+    const abrir = p.onAbrirEnlazado;
     return (
       <fieldset key={c.id} class="flex min-w-0 flex-col gap-1.5">
         <legend class="text-text mb-1.5 text-sm font-semibold">{c.name}</legend>
-        {todas.length === 0 ? (
-          <EmptyState compact title={t('pick.none')} />
-        ) : (
-          <>
-            {todas.length > UMBRAL_BUSQUEDA ? (
-              <Input
-                type="search"
-                size="sm"
-                aria-label={t('record.search', { name: c.name })}
-                placeholder={t('record.search', { name: c.name })}
-                value={q}
-                onInput={(e) => {
-                  const v = e.currentTarget.value;
-                  setBusquedas((b) => ({ ...b, [c.id]: v }));
-                }}
-              />
-            ) : null}
-            <ul class="flex max-h-56 flex-col gap-1 overflow-y-auto">
-              {vistas.map((o) => (
-                <li key={o.id}>
-                  <Checkbox
-                    label={o.etiqueta}
-                    checked={marcados.includes(o.id)}
-                    onChange={(e) =>
-                      poner(c, alternar(marcados, o.id, e.currentTarget.checked, orden))
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-            {vistas.length === 0 ? (
-              <p class="text-text-muted text-sm" role="status">
-                {t('record.noMatches')}
-              </p>
-            ) : null}
-          </>
-        )}
+        {c.kind === 'link' && abrir && marcados.length > 0 ? (
+          <Enlazados
+            t={t}
+            ids={marcados}
+            nombreDe={(id) => mapa?.get(id) ?? id.slice(0, 8)}
+            onAbrir={(id) => {
+              const cambios = validos();
+              if (cambios) abrir(c, id, cambios.datos, cambios.enlaces);
+            }}
+          />
+        ) : null}
+        <ListaDeVarios
+          t={t}
+          nombre={c.name}
+          opciones={
+            c.kind === 'link'
+              ? (p.opciones[c.link_table_id ?? ''] ?? [])
+              : (c.choices ?? []).map((o) => ({ id: o, etiqueta: o }))
+          }
+          marcados={marcados}
+          etiquetaDe={(id) => mapa?.get(id) ?? (c.kind === 'link' ? id.slice(0, 8) : id)}
+          onMarcar={(ids) => poner(c, ids)}
+          onCrear={p.crearEnlazado?.(c)}
+        />
       </fieldset>
     );
   }
@@ -255,6 +223,8 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
               ? [valor]
               : []
           : null;
+      const abrir = p.onAbrirEnlazado;
+      const nombres = nombresDeEnlace(p.actual, c, p.etiquetas);
       return (
         <div key={c.id} class="flex flex-col gap-1.5">
           <span class="text-text text-sm font-semibold">{c.name}</span>
@@ -264,6 +234,13 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
                 <InsigniaOpcion key={o} t={t} campo={c} opcion={o} />
               ))}
             </span>
+          ) : c.kind === 'link' && abrir && nombres.length > 0 ? (
+            <Enlazados
+              t={t}
+              ids={enlacesDe(p.actual, c)}
+              nombreDe={(_, i) => nombres[i]!}
+              onAbrir={(id) => abrir(c, id, {}, {})}
+            />
           ) : (
             <p class="text-text text-sm break-words whitespace-pre-wrap">{texto || '—'}</p>
           )}
@@ -374,7 +351,13 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
   );
 
   return (
-    <Modal open onClose={p.onCerrar} title={t('grid.row', { n: p.n })} size="md" footer={pie}>
+    <Modal
+      open
+      onClose={p.onCerrar}
+      title={p.titulo ?? t('grid.row', { n: p.n })}
+      size="md"
+      footer={pie}
+    >
       <div class="flex flex-col gap-4">
         {p.onIr ? (
           <nav class="-mt-2 flex justify-end gap-1" aria-label={t('record.navigation')}>
@@ -398,8 +381,13 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
             </IconButton>
           </nav>
         ) : null}
+        {p.error ? (
+          <p role="alert" class="text-danger-text text-sm">
+            {p.error}
+          </p>
+        ) : null}
         {campos.map(grupo)}
-        {p.onComentar || (puedeEditar && !p.nuevo) ? (
+        {p.onComentar || p.onCopiarEnlace || (puedeEditar && !p.nuevo) ? (
           // Borrar va al final del cuerpo y no en el pie: ahí, junto a «Guardar», un
           // toque de más se lleva el registro.
           <div class="border-border flex flex-wrap items-center gap-2 border-t pt-4">
@@ -411,6 +399,22 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
                 onClick={p.onComentar}
               >
                 {t('record.comments')}
+              </Button>
+            ) : null}
+            {p.onCopiarEnlace ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Icon name={copiado ? 'check' : 'link'} size={14} />}
+                onClick={() => void p.onCopiarEnlace?.().then(setCopiado)}
+              >
+                <span role="status">
+                  {copiado === null
+                    ? t('record.copyLink')
+                    : copiado
+                      ? t('formlink.copied')
+                      : t('err.generic')}
+                </span>
               </Button>
             ) : null}
             {puedeEditar && !p.nuevo && p.onDuplicar ? (
@@ -431,12 +435,43 @@ export function FichaRegistro(p: FichaRegistroProps): JSX.Element {
                 leadingIcon={<Icon name="trash" size={14} />}
                 onClick={p.onBorrar}
               >
-                {t('grid.deleteRecord', { n: p.n })}
+                {p.titulo ? t('common.delete') : t('grid.deleteRecord', { n: p.n })}
               </Button>
             ) : null}
           </div>
         ) : null}
       </div>
     </Modal>
+  );
+}
+
+/** Los registros enlazados, cada uno con su botón que abre su ficha. */
+function Enlazados(p: {
+  t: T;
+  ids: string[];
+  nombreDe: (id: string, i: number) => string;
+  onAbrir: (id: string) => void;
+}): JSX.Element {
+  return (
+    <ul class="flex flex-wrap gap-1.5">
+      {p.ids.map((id, i) => {
+        const nombre = p.nombreDe(id, i);
+        return (
+          <li key={id} class="max-w-full">
+            <Button
+              variant="secondary"
+              size="sm"
+              class="max-w-full"
+              aria-label={p.t('record.openLinked', { name: nombre })}
+              title={p.t('record.openLinked', { name: nombre })}
+              trailingIcon={<Icon name="chevronRight" size={14} />}
+              onClick={() => p.onAbrir(id)}
+            >
+              <span class="truncate">{nombre}</span>
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

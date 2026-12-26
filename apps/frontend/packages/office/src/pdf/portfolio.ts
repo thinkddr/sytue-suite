@@ -100,3 +100,32 @@ export function esInicial(a: Adjunto, portfolio: Portfolio | null | undefined): 
     (portfolio.inicial_cual ?? 0) === (a.cual ?? 0)
   );
 }
+
+/** Lo que va en una cartera nueva, además del documento abierto. */
+export interface FicherosDeCartera {
+  /** Las rutas de Drive, en el orden escrito. */
+  rutas: string[];
+  /** La carpeta de la cartera de cada una, en paralelo; «» es la raíz. */
+  carpetas: string[];
+}
+
+/**
+ * Lee la lista de «Crear cartera»: una ruta de Drive por línea —empieza por «/»—, y una
+ * línea sin «/» delante abre una carpeta de la cartera («Facturas/2025») para las rutas
+ * que la siguen. Las de antes de la primera carpeta van en la raíz, con el documento
+ * abierto. Una carpeta sin rutas detrás no aparece: no hay a quién ponerle.
+ */
+export function ficherosDeCartera(texto: string): FicherosDeCartera {
+  const out: FicherosDeCartera = { rutas: [], carpetas: [] };
+  let carpeta = '';
+  for (const linea of texto.split('\n').map((l) => l.trim())) {
+    if (linea === '') continue;
+    if (linea.startsWith('/')) {
+      out.rutas.push(linea);
+      out.carpetas.push(carpeta);
+    } else {
+      carpeta = linea;
+    }
+  }
+  return out;
+}

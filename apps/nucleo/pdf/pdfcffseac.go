@@ -20,6 +20,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 
 	"golang.org/x/image/font/sfnt"
 )
@@ -30,6 +31,8 @@ type dictPrivCFF struct {
 	locales                    [][]byte
 	anchoDefecto, anchoNominal float64
 	escala                     [2]float64
+	// dondeLocales es dónde empieza en el CFF la INDEX de sus subrutinas.
+	dondeLocales int
 }
 
 // programasCFF son los charstrings de un CFF (simple o CID) con sus subrutinas,
@@ -41,6 +44,8 @@ type programasCFF struct {
 	fds       []dictPrivCFF
 	fdDeGlifo []int
 	top       map[int][]float64
+	// dondeGlobales es dónde empieza en el CFF la INDEX de las subrutinas de todos.
+	dondeGlobales int
 }
 
 func (p *programasCFF) fd(gid int) dictPrivCFF {
@@ -56,6 +61,12 @@ func (p *programasCFF) fd(gid int) dictPrivCFF {
 }
 
 func leerProgramasCFF(b []byte) (*programasCFF, error) {
+	return leerProgramasCFFEn(b, unidadesCFFDeType1)
+}
+
+// leerProgramasCFFEn lee los charstrings con las escalas referidas a esas
+// unidades por em: las 1000 de un CFF suelto o las de `head` en un OpenType.
+func leerProgramasCFFEn(b []byte, unidades float64) (*programasCFF, error) {
 	if len(b) < 4 || b[0] != 1 {
 		return nil, errCFF
 	}
@@ -71,7 +82,7 @@ func leerProgramasCFF(b []byte) (*programasCFF, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &programasCFF{nombre: string(nombres[0])}
+	p := &programasCFF{nombre: string(nombres[0]), dondeGlobales: pos}
 	if p.globales, _, err = indiceCFF(b, pos); err != nil {
 		return nil, err
 	}
@@ -83,17 +94,17 @@ func leerProgramasCFF(b []byte) (*programasCFF, error) {
 	if err != nil || len(p.glifos) == 0 {
 		return nil, errCFF
 	}
-	if err := cargarDiccionariosCFF(b, p, top); err != nil {
+	if err := cargarDiccionariosCFF(b, p, top, unidades); err != nil {
 		return nil, err
 	}
 	return p, nil
 }
 
-func cargarDiccionariosCFF(b []byte, p *programasCFF, top map[int][]float64) error {
+func cargarDiccionariosCFF(b []byte, p *programasCFF, top map[int][]float64, unidades float64) error {
 	escTop := [2]float64{1, 1}
 	tieneTopMat := false
 	if m := top[1207]; len(m) >= 4 && m[0] > 0 && m[3] != 0 {
-		escTop = [2]float64{m[0] * unidadesCFFDeType1, math.Abs(m[3]) * unidadesCFFDeType1}
+		escTop = [2]float64{m[0] * unidades, math.Abs(m[3]) * unidades}
 		tieneTopMat = true
 	}
 	if fda := top[1236]; len(fda) == 1 {
@@ -103,7 +114,7 @@ func cargarDiccionariosCFF(b []byte, p *programasCFF, top map[int][]float64) err
 		}
 		p.fds = make([]dictPrivCFF, len(rawFDs))
 		for i, fdb := range rawFDs {
-			fd, errP := leerPrivadoCFF(b, dictCFF(fdb), escTop, tieneTopMat, true)
+			fd, errP := leerPrivadoCFF(b, dictCFF(fdb), escTop, tieneTopMat, true, unidades)
 			if errP != nil {
 				return errP
 			}
@@ -114,7 +125,7 @@ func cargarDiccionariosCFF(b []byte, p *programasCFF, top map[int][]float64) err
 		}
 		return nil
 	}
-	fd0, err := leerPrivadoCFF(b, top, escTop, tieneTopMat, false)
+	fd0, err := leerPrivadoCFF(b, top, escTop, tieneTopMat, false, unidades)
 	if err != nil {
 		return err
 	}
@@ -122,7 +133,7 @@ func cargarDiccionariosCFF(b []byte, p *programasCFF, top map[int][]float64) err
 	return nil
 }
 
-func leerPrivadoCFF(b []byte, dic map[int][]float64, escTop [2]float64, tieneTopMat, esFD bool) (dictPrivCFF, error) {
+func leerPrivadoCFF(b []byte, dic map[int][]float64, escTop [2]float64, tieneTopMat, esFD bool, unidades float64) (dictPrivCFF, error) {
 	out := dictPrivCFF{escala: escTop}
 	if esFD {
 		if m := dic[1207]; len(m) >= 4 && m[0] > 0 && m[3] != 0 {
@@ -130,7 +141,7 @@ func leerPrivadoCFF(b []byte, dic map[int][]float64, escTop [2]float64, tieneTop
 			case tieneTopMat:
 				out.escala = [2]float64{escTop[0] * m[0], escTop[1] * math.Abs(m[3])}
 			case math.Round(1/m[0]) >= 16 && math.Round(1/m[0]) <= 16384:
-				out.escala = [2]float64{m[0] * unidadesCFFDeType1, math.Abs(m[3]) * unidadesCFFDeType1}
+				out.escala = [2]float64{m[0] * unidades, math.Abs(m[3]) * unidades}
 			default:
 				out.escala = [2]float64{m[0], math.Abs(m[3])}
 			}
@@ -153,7 +164,7 @@ func leerPrivadoCFF(b []byte, dic map[int][]float64, escTop [2]float64, tieneTop
 			if err != nil {
 				return out, err
 			}
-			out.locales = subrs
+			out.locales, out.dondeLocales = subrs, off+int(v[0])
 		}
 	}
 	return out, nil
@@ -218,6 +229,10 @@ type interpreteType2 struct {
 	anchoVisto  bool
 	hayAcento   bool
 	hayRaro     bool
+	// llama, si no es nil, apunta cada subrutina, por dónde está su INDEX; pinta, las letras de
+	// las que se compone un acentuado.
+	llama func(indice, n int)
+	pinta func(g int)
 }
 
 // anchoSi es el primer operador que vacía la pila: si trae un operando de más,
@@ -373,13 +388,16 @@ func (in *interpreteType2) correr(cs []byte, prof int) error {
 				h = !h
 			}
 		case 10, 29: // callsubr, callgsubr
-			subrs := in.fd.locales
+			subrs, donde := in.fd.locales, in.fd.dondeLocales
 			if op == 29 {
-				subrs = in.prog.globales
+				subrs, donde = in.prog.globales, in.prog.dondeGlobales
 			}
 			n := int(in.sacar()) + sesgoSubrs(len(subrs))
 			if n < 0 || n >= len(subrs) {
 				return errCFF
+			}
+			if in.llama != nil {
+				in.llama(donde, n)
 			}
 			if err := in.correr(subrs[n], prof+1); err != nil {
 				return err
@@ -513,7 +531,10 @@ func (in *interpreteType2) componer(adx, ady float64, base, acento int) error {
 		if !ok || !okg {
 			return errCFF
 		}
-		sub := &interpreteType2{prog: in.prog, fd: in.prog.fd(g), gidDeNombre: in.gidDeNombre, hayAcento: true}
+		if in.pinta != nil {
+			in.pinta(g)
+		}
+		sub := &interpreteType2{prog: in.prog, fd: in.prog.fd(g), gidDeNombre: in.gidDeNombre, hayAcento: true, llama: in.llama}
 		if err := sub.correr(in.prog.glifos[g], 0); err != nil {
 			return err
 		}
@@ -535,19 +556,24 @@ func (in *interpreteType2) componer(adx, ady float64, base, acento int) error {
 // `flex*`), `FontBBox` invertida o diccionarios no canónicos (`FDSelect` antes
 // de `ROS`, `Private` en Top DICT de un CIDFont).
 func aplanarSeacCFF(cff []byte) []byte {
-	return aplanarCFFModo(cff, false)
+	return aplanarCFFModo(cff, false, unidadesCFFDeType1)
 }
 
-func aplanarCFFEnSfnt(cff []byte) []byte {
-	return aplanarCFFModo(cff, true)
+// aplanarCFFEnSfnt aplana conservando el orden de los glifos y lleva los
+// contornos a esas unidades por em: las de `head` si el CFF va dentro de un
+// OpenType. Un OpenType de 2048 unidades con FontMatrix 1/2048 no se toca; en
+// 1/1000 salía a la mitad de tamaño (issue5084.pdf).
+func aplanarCFFEnSfnt(cff []byte, unidades float64) []byte {
+	return aplanarCFFModo(cff, true, unidades)
 }
 
-func aplanarCFFModo(cff []byte, ordenFijo bool) []byte {
+func aplanarCFFModo(cff []byte, ordenFijo bool, unidades float64) []byte {
+	cff = rellenarGlifosVaciosCFF(cff)
 	info, err := leerCFF(cff)
 	if err != nil || info.numGlifos == 0 || info.numGlifos > maxGlifosType1 {
 		return cff
 	}
-	prog, err := leerProgramasCFF(cff)
+	prog, err := leerProgramasCFFEn(cff, unidades)
 	if err != nil || len(prog.glifos) != info.numGlifos {
 		return cff
 	}
@@ -575,6 +601,106 @@ func aplanarCFFModo(cff []byte, ordenFijo bool) []byte {
 		return cff
 	}
 	return emitirCFFPlano(prog, info, trazos, gidDeNombre, nombresUnicos, ordenFijo)
+}
+
+// rellenarGlifosVaciosCFF pone `endchar` en los charstrings vacíos: un glifo
+// tiene que acabar en él (TN 5177 §4), y con más de 8192 glifos `sfnt` rechaza
+// la tabla entera si hay alguno vacío. issue5377.pdf, un CFF CID de 65 535
+// glifos casi todos vacíos, se pintaba con la de reserva. La CharStrings nueva
+// va al final y solo cambia su desplazamiento en el Top DICT, en el sitio, así
+// que tiene que venir en cinco bytes (operador 29), como lo escriben todos.
+func rellenarGlifosVaciosCFF(cff []byte) []byte {
+	if len(cff) < 4 {
+		return cff
+	}
+	_, pos, err := indiceCFF(cff, int(cff[2])) // nombres
+	if err != nil {
+		return cff
+	}
+	ini, fin, ok := primerElementoIndiceCFF(cff, pos)
+	if !ok {
+		return cff
+	}
+	cs := dictCFF(cff[ini:fin])[17]
+	donde := operandoLargoCFF(cff[ini:fin], 17)
+	if len(cs) != 1 || donde < 0 {
+		return cff
+	}
+	glifos, _, err := indiceCFF(cff, int(cs[0]))
+	if err != nil || !slices.ContainsFunc(glifos, func(g []byte) bool { return len(g) == 0 }) {
+		return cff
+	}
+	rellenos := make([][]byte, len(glifos))
+	for i, g := range glifos {
+		rellenos[i] = g
+		if len(g) == 0 {
+			rellenos[i] = []byte{14}
+		}
+	}
+	out := append(slices.Clone(cff), indiceCFF4(rellenos)...)
+	binary.BigEndian.PutUint32(out[ini+donde+1:], uint32(len(cff))) //nolint:gosec // G115: acotado por maxFuenteIncrustada
+	return out
+}
+
+// primerElementoIndiceCFF dice dónde empieza y acaba el primer elemento de la
+// INDEX que hay en pos: el Top DICT, si es la segunda del CFF.
+func primerElementoIndiceCFF(b []byte, pos int) (int, int, bool) {
+	if pos < 0 || pos+3 > len(b) {
+		return 0, 0, false
+	}
+	n, tam := int(binary.BigEndian.Uint16(b[pos:])), int(b[pos+2])
+	if n == 0 || tam < 1 || tam > 4 || pos+3+2*tam > len(b) {
+		return 0, 0, false
+	}
+	leer := func(i int) int {
+		v := 0
+		for _, c := range b[pos+3+i*tam : pos+3+(i+1)*tam] {
+			v = v<<8 | int(c)
+		}
+		return v
+	}
+	datos := pos + 3 + (n+1)*tam - 1
+	a, z := datos+leer(0), datos+leer(1)
+	if a <= datos || z < a || z > len(b) {
+		return 0, 0, false
+	}
+	return a, z, true
+}
+
+// operandoLargoCFF es dónde está, dentro del DICT, el operando de op si es un
+// entero de cinco bytes (29), o -1.
+func operandoLargoCFF(dict []byte, op int) int {
+	ultimo := -1
+	for i := 0; i < len(dict); {
+		c := int(dict[i])
+		paso := 1
+		switch {
+		case c <= 21:
+			o := c
+			if c == 12 && i+1 < len(dict) {
+				o, paso = 1200+int(dict[i+1]), 2
+			}
+			if o == op {
+				return ultimo
+			}
+			ultimo = -1
+		case c == 29:
+			ultimo, paso = i, 5
+		case c == 30:
+			_, n := realCFF(dict[i+1:])
+			ultimo, paso = -1, 1+n
+		case c == 28:
+			ultimo, paso = -1, 3
+		case c >= 247 && c <= 254:
+			ultimo, paso = -1, 2
+		case c >= 32:
+			ultimo = -1
+		default:
+			return -1
+		}
+		i += paso
+	}
+	return -1
 }
 
 func indexarNombresSimplesCFF(nombres []string, numGlifos int) (map[string]int, []string, bool) {
@@ -613,20 +739,25 @@ func nombreUnicoGlifoCFF(n string, g int, usados map[string]bool) string {
 	return n
 }
 
+// matrizDeEscala es la matriz de charstringT2 que solo escala cada eje.
+func matrizDeEscala(e [2]float64) [6]float64 {
+	return [6]float64{e[0], 0, 0, e[1], 0, 0}
+}
+
 func emitirCFFPlano(prog *programasCFF, info *infoCFF, trazos []*interpreteType2, gidDeNombre map[string]int, nombresUnicos []string, ordenFijo bool) []byte {
 	if info.cid {
 		cs := make([][]byte, len(trazos))
 		for g, tr := range trazos {
-			cs[g] = tr.charstringT2(prog.fd(g).escala)
+			cs[g] = tr.charstringT2(matrizDeEscala(prog.fd(g).escala))
 		}
 		return armarCFFCid(prog.nombre, info.cids, cs)
 	}
 	if ordenFijo {
 		cs := make([][]byte, len(trazos))
 		for g, tr := range trazos {
-			cs[g] = tr.charstringT2(prog.fd(g).escala)
+			cs[g] = tr.charstringT2(matrizDeEscala(prog.fd(g).escala))
 		}
-		return armarCFFSimple(prog.nombre, nombresUnicos, cs, nil)
+		return armarCFFSimple(prog.nombre, nombresUnicos, cs, nil, nil)
 	}
 	cod := make(map[byte]string, len(info.propia))
 	for c, g := range info.propia {
@@ -638,9 +769,9 @@ func emitirCFFPlano(prog *programasCFF, info *infoCFF, trazos []*interpreteType2
 	cs := make([][]byte, len(orden))
 	for i, n := range orden {
 		g := gidDeNombre[n]
-		cs[i] = trazos[g].charstringT2(prog.fd(g).escala)
+		cs[i] = trazos[g].charstringT2(matrizDeEscala(prog.fd(g).escala))
 	}
-	return armarCFFSimple(prog.nombre, orden, cs, codigos)
+	return armarCFFSimple(prog.nombre, orden, cs, codigos, nil)
 }
 
 func necesitaAplanarCFF(cff []byte, info *infoCFF, prog *programasCFF, especial bool) bool {

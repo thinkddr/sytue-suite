@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -52,6 +53,17 @@ type OpcionesPregunta struct {
 	// rojo— y que apaga aceptar, o "" si vale. Con el campo vacío no se llama: eso ya
 	// apaga aceptar. El nombre de una hoja que ya tiene otra.
 	Validar func(string) string
+	// PermitirVacio es el de PreguntaOpcional.
+	PermitirVacio bool
+	// Elegir es `elegir`: un desplegable bajo el campo con lo que ya hay. Lo que se elige se
+	// escribe en él. Sin opciones no sale.
+	Elegir EleccionPregunta
+}
+
+// EleccionPregunta es lo que se puede elegir en vez de escribirlo.
+type EleccionPregunta struct {
+	Rotulo   string
+	Opciones []string
 }
 
 // PreguntaCon es Pregunta con las opciones de PreguntarOpciones que no son de todos los
@@ -59,17 +71,17 @@ type OpcionesPregunta struct {
 func PreguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio string, o OpcionesPregunta,
 	alAceptar func(string),
 ) *Dialogo {
-	return preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio, false, o, alAceptar)
+	return preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio, o, alAceptar)
 }
 
 func pregunta(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio string, permitirVacio bool,
 	alAceptar func(string),
 ) *Dialogo {
-	return preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio, permitirVacio, OpcionesPregunta{}, alAceptar)
+	return preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio, OpcionesPregunta{PermitirVacio: permitirVacio}, alAceptar)
 }
 
-func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio string, permitirVacio bool,
-	o OpcionesPregunta, alAceptar func(string),
+func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio string, o OpcionesPregunta,
+	alAceptar func(string),
 ) *Dialogo {
 	mensaje = SinDosPuntos(mensaje)
 	titulo := mensaje
@@ -80,7 +92,7 @@ func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio stri
 	campo.PonerTexto(valor)
 	campo.Contrasena(o.Secreto)
 	var asterisco *asteriscoObligatorio
-	if !permitirVacio {
+	if !o.PermitirVacio {
 		asterisco = &asteriscoObligatorio{
 			Texto: "*", Escalon: tema.TextoSM, Peso: SemiNegrita, Token: "danger-text",
 			leido: obligatorio,
@@ -101,7 +113,7 @@ func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio stri
 		return o.Validar(s)
 	}
 	falta := func() bool {
-		return (!permitirVacio && strings.TrimSpace(campo.Texto()) == "") || errorDe() != ""
+		return (!o.PermitirVacio && strings.TrimSpace(campo.Texto()) == "") || errorDe() != ""
 	}
 	// avisar pinta (o quita) la línea de error bajo el campo, como el `error` de
 	// FieldGroup, y vuelve a medir el diálogo, que crece una línea.
@@ -131,12 +143,14 @@ func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio stri
 		d.Cerrar()
 		alAceptar(campo.Texto())
 	}
-	d, aceptar = confirmacion(titulo, rotuloCancelar, rotuloAceptar, false, cuerpo,
+	todo, desplegable := conDesplegable(cuerpo, campo, o)
+	d, aceptar = confirmacion(titulo, rotuloCancelar, rotuloAceptar, false, todo,
 		func() { d.Cerrar() }, enviar)
 	avisar()
 	aceptar.Inerte = falta()
 	campo.AlCambiar(func(string) {
 		avisar()
+		desplegable()
 		aceptar.Inerte = falta()
 		aceptar.Refresh()
 	})
@@ -150,6 +164,30 @@ func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio stri
 	d.Foco = campo
 	d.clase = clasePreguntar // la nueva cancela la pendiente, como usePrompt
 	return d
+}
+
+// conDesplegable pone bajo la pregunta el desplegable de lo que ya hay, y devuelve lo que lo
+// pone al día con lo escrito.
+func conDesplegable(pregunta fyne.CanvasObject, campo *Entrada, o OpcionesPregunta) (fyne.CanvasObject, func()) {
+	e := o.Elegir
+	if len(e.Opciones) == 0 {
+		return pregunta, func() {}
+	}
+	opciones := append([]string{""}, e.Opciones...)
+	s := NuevoSelector(opciones, nil)
+	alDia := func() {
+		s.Elegida = max(slices.Index(opciones, strings.TrimSpace(campo.Texto())), 0)
+		s.Refresh()
+	}
+	s.Rotulo, s.AlElegir = e.Rotulo, func(i int) {
+		if i > 0 {
+			campo.PonerTexto(opciones[i])
+		}
+		alDia()
+	}
+	alDia()
+	return container.New(Columna{Hueco: tema.Espacio(4)}, pregunta,
+		container.New(Columna{Hueco: tema.Espacio(1.5)}, etiquetaPregunta(e.Rotulo, nil, o.Lienzo), s)), alDia
 }
 
 // etiquetaPregunta es la `<label>` de FieldGroup: el rótulo y, si es obligatorio, el

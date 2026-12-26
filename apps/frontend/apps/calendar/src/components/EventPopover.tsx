@@ -22,19 +22,20 @@
  */
 import type { JSX } from 'preact';
 import type { Locale } from '@sytue/i18n';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import {
   Button,
   Icon,
   cx,
-  limitesViewport,
-  observarViewport,
   useMobileBack,
   useUltimo,
   Modal,
+  TextoEnlazado,
+  enlazarTexto,
   useEnHoja,
   useToast,
 } from '@sytue/ui';
+import { AccionesPlegadas } from './AccionesPlegadas.js';
 import { EventNotes } from './EventNotes.js';
 import { GuestList } from './GuestList.js';
 import {
@@ -43,12 +44,13 @@ import {
   parseRecurrence,
   parseTransp,
   tieneRepeticion,
-  WORKWEEK,
   type GuestStatus,
 } from '../lib/ical.js';
 import { descargarIcs } from '../lib/icsDescarga.js';
 import type { GridEvent } from './CalendarGrid.js';
 import { eventInstant, parseTzid } from './dates.js';
+import { etiquetaRegla } from './repeticion.js';
+import { useAnclado } from './useAnclado.js';
 import { formatWhen } from '../lib/search.js';
 import type { T } from '../i18n/index.js';
 
@@ -66,6 +68,13 @@ interface Props {
   onDelete: (event: GridEvent) => void;
   /** Duplicar: el mismo evento, sin identidad, en el modal de creación. */
   onDuplicate?: ((event: GridEvent) => void) | undefined;
+  /**
+   * Duplicar en otra fecha sin pasar por el formulario. La copia va sin las personas
+   * invitadas: guardarla con ellas les mandaría una invitación por un clic.
+   */
+  onDuplicarEn?: ((event: GridEvent, dia: Date) => void) | undefined;
+  /** Cambiar el color del evento aquí mismo; '' lo devuelve al del calendario. */
+  onColor?: ((event: GridEvent, color: string) => void) | undefined;
   /**
    * Responder a la invitación desde AQUÍ.
    *
@@ -99,28 +108,15 @@ interface Props {
 
 /**
  * La línea «se repite» de la vista rápida. Una regla de las que crea el formulario se
- * llama como su opción («Semanalmente», «Cada día laborable…»); cualquier otra —cada dos
- * semanas, el segundo lunes de cada mes— es «Se repite con una pauta personalizada»,
- * porque decir «Semanalmente» de algo que va cada dos semanas sería mentir. null: no se
+ * llama como en él («Semanalmente», «Cada 2 semanas», «Mensualmente · 2.º martes del
+ * mes»); cualquier otra es «Se repite con una pauta personalizada», porque decir
+ * «Mensualmente» de algo que va el primer y el tercer lunes sería mentir. null: no se
  * repite.
  */
-export function repeticionDe(t: T, ical: string | undefined): string | null {
+export function repeticionDe(t: T, locale: Locale, ical: string | undefined): string | null {
   if (!ical || !tieneRepeticion(ical)) return null;
   const rec = parseRecurrence(ical);
-  if (!rec || (rec.interval ?? 1) > 1) return t('popover.repeatsCustom');
-  if (rec.freq === 'WEEKLY' && (rec.byday ?? []).join(',') === WORKWEEK.join(',')) {
-    return t('event.repeatWeekdays');
-  }
-  switch (rec.freq) {
-    case 'DAILY':
-      return t('event.repeatDaily');
-    case 'WEEKLY':
-      return t('event.repeatWeekly');
-    case 'MONTHLY':
-      return t('event.repeatMonthly');
-    default:
-      return t('event.repeatYearly');
-  }
+  return rec ? etiquetaRegla(t, locale, rec) : t('popover.repeatsCustom');
 }
 
 /**
@@ -141,10 +137,6 @@ function aspectoRespuesta(
     leadingIcon: <Icon name="check" size={16} />,
   };
 }
-
-const MARGIN = 8; // margen mínimo al borde del viewport
-const GAP = 6; // separación evento↔popover
-const WIDTH = 320; // ancho fijo (w-80): base de medida para el volteo horizontal
 
 // Mismos focusables que el Modal/Popover de @sytue/ui: extremos del atrapado de Tab.
 const FOCUSABLE =
@@ -172,7 +164,7 @@ export function textoDetalles(t: T, locale: Locale, event: GridEvent): string {
   const cabeza = [
     event.summary || t('event.untitled'),
     whenLabel(t, locale, event),
-    repeticionDe(t, event.ical),
+    repeticionDe(t, locale, event.ical),
     event.location?.trim(),
     event.conferenceUrl?.trim(),
   ].filter((s): s is string => Boolean(s));
@@ -190,6 +182,8 @@ export function EventPopover({
   onEdit,
   onDelete,
   onDuplicate,
+  onDuplicarEn,
+  onColor,
   onResponder,
   respuesta,
   calendario,
@@ -204,7 +198,7 @@ export function EventPopover({
   // invoca el callback más reciente aunque el padre re-renderice.
   const onCloseRef = useUltimo(onClose);
 
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const pos = useAnclado(panelRef, event ? anchor : null);
   // En el teléfono, la hoja de los diálogos: el foco, Escape y el cierre los lleva `Modal`.
   const enHoja = useEnHoja();
   const toast = useToast();
@@ -216,43 +210,6 @@ export function EventPopover({
   const guests = useMemo(() => (ical ? parseGuests(ical) : []), [ical]);
   // «Atrás» cierra la vista rápida; en la hoja lo hace el `Modal`.
   useMobileBack(Boolean(event && anchor) && !enHoja, onClose);
-
-  // Coloca el panel: preferentemente bajo el evento y alineado a su izquierda;
-  // voltea arriba si no cabe y se acota al viewport. Mide el panel ya montado.
-  useLayoutEffect(() => {
-    if (!event || !anchor) {
-      setPos(null);
-      return;
-    }
-    const colocar = (): void => {
-      const panel = panelRef.current;
-      const v = limitesViewport(MARGIN);
-      if (panel) {
-        panel.style.maxWidth = `${v.width}px`;
-        panel.style.maxHeight = `${v.height}px`;
-      }
-      const h = panel?.offsetHeight ?? 0;
-      const w = panel?.offsetWidth ?? WIDTH;
-      const left = Math.max(v.left, Math.min(anchor.left, v.right - w));
-
-      let top = Math.max(v.top, anchor.bottom + GAP);
-      if (top + h > v.bottom) {
-        const above = anchor.top - GAP - h;
-        top = above >= v.top ? above : Math.max(v.top, v.bottom - h);
-      }
-      setPos({ top, left });
-    };
-    colocar();
-    // Las notas vinculadas llegan después de abrir: su carga puede aumentar la
-    // ficha y obliga a volver a encajarla, igual que un cambio de orientación.
-    const observer = new ResizeObserver(colocar);
-    if (panelRef.current) observer.observe(panelRef.current);
-    const dejarDeObservar = observarViewport(colocar);
-    return () => {
-      observer.disconnect();
-      dejarDeObservar();
-    };
-  }, [event, anchor]);
 
   // Foco de entrada, cierre por Esc/clic fuera/scroll, atrapado de Tab, flechas y
   // retorno de foco. Se re-arma con cada evento distinto (identidad de `event`).
@@ -287,6 +244,8 @@ export function EventPopover({
         }
         return;
       }
+      // En un campo o en las muestras de color, las flechas son suyas.
+      if ((e.target as Element | null)?.closest?.('input,[role="radiogroup"]')) return;
       // Flechas: navegación circular entre las acciones (accesibilidad de diálogo).
       if (
         e.key === 'ArrowDown' ||
@@ -342,7 +301,7 @@ export function EventPopover({
   // «Disponible»: se dice en el detalle, porque en la rejilla se ve igual que cualquier
   // otro y es lo que explica que nadie te lo cuente como ocupado.
   const libre = parseTransp(event.ical) === 'TRANSPARENT';
-  const repeticion = repeticionDe(t, event.ical);
+  const repeticion = repeticionDe(t, locale, event.ical);
   // Las dos líneas con glifo: la repetición, bajo el «cuándo» que matiza, y el
   // calendario, tras el lugar. El glifo dice qué es cada una sin rótulo a la vista
   // (el `<dt>` oculto lo dice al lector de pantalla) y va en la COLUMNA DEL PUNTO —el
@@ -369,6 +328,20 @@ export function EventPopover({
     </div>
   );
   const readOnly = Boolean(event.readOnly);
+  // «Duplicar en otro día» y «Cambiar color»: plegados, porque la vista rápida es para
+  // leer. Uno de solo lectura se copia, pero su color no es de quien mira.
+  const extras = (talla: 'sm' | undefined): JSX.Element | null =>
+    onDuplicarEn || (onColor && !readOnly) ? (
+      <AccionesPlegadas
+        key={event.href}
+        t={t}
+        locale={locale}
+        event={event}
+        talla={talla}
+        onDuplicarEn={onDuplicarEn}
+        onColor={readOnly ? undefined : onColor}
+      />
+    ) : null;
   const titulo = event.summary || t('event.untitled');
   // Llevarse el evento fuera (a otro calendario, a alguien de fuera de la organización):
   // el .ics tal cual lo guarda el servidor, también el de una suscripción de solo
@@ -484,7 +457,9 @@ export function EventPopover({
             {event.location ? (
               <div class="text-text-muted text-sm break-words">
                 <dt class="sr-only">{t('popover.location')}</dt>
-                <dd>{event.location}</dd>
+                <dd>
+                  <TextoEnlazado texto={event.location} />
+                </dd>
               </div>
             ) : null}
             {calendario
@@ -493,7 +468,9 @@ export function EventPopover({
             {event.description ? (
               <div class="text-text text-sm break-words">
                 <dt class="sr-only">{t('popover.description')}</dt>
-                <dd class="whitespace-pre-line">{event.description}</dd>
+                <dd class="whitespace-pre-line">
+                  <TextoEnlazado texto={event.description} />
+                </dd>
               </div>
             ) : null}
           </dl>
@@ -547,6 +524,7 @@ export function EventPopover({
             </div>
           ) : null}
           {readOnly ? <p class="sytue-meta">{t('popover.readOnly')}</p> : null}
+          {extras(undefined)}
           {/* Al final del cuerpo y a su ancho, como «Descargar .ics» en Fyne: está a
               mano sin competir con las acciones del pie. */}
           <div class="flex">
@@ -576,7 +554,7 @@ export function EventPopover({
         'rounded-xl border shadow-[var(--shadow-lg)] focus-visible:outline-none',
       )}
       style={{
-        top: `${pos?.top ?? anchor.bottom + GAP}px`,
+        top: `${pos?.top ?? anchor.bottom}px`,
         left: `${pos?.left ?? anchor.left}px`,
         zIndex: 'var(--z-popover)',
         // Invisible hasta medir/colocar (evita el salto), pero ya en el DOM para medir.
@@ -635,7 +613,7 @@ export function EventPopover({
             <div class="text-text-muted min-w-0 text-xs">
               <dt class="sr-only">{t('popover.location')}</dt>
               <dd class="truncate" title={event.location}>
-                {event.location}
+                <TextoEnlazado texto={event.location} />
               </dd>
             </div>
           ) : null}
@@ -663,7 +641,17 @@ export function EventPopover({
           {event.description ? (
             <div class="sytue-meta min-w-0">
               <dt class="sr-only">{t('popover.description')}</dt>
-              <dd class="line-clamp-3 break-words">{event.description}</dd>
+              {/* Con un enlace dentro, más líneas: el de la reunión suele ir al final. */}
+              <dd
+                class={cx(
+                  'break-words',
+                  enlazarTexto(event.description).some((tr) => tr.destino)
+                    ? 'line-clamp-[8] whitespace-pre-line'
+                    : 'line-clamp-3',
+                )}
+              >
+                <TextoEnlazado texto={event.description} />
+              </dd>
             </div>
           ) : null}
         </dl>
@@ -730,6 +718,8 @@ export function EventPopover({
             ))}
           </div>
         ) : null}
+
+        {extras('sm')}
 
         {readOnly ? (
           <div class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5">

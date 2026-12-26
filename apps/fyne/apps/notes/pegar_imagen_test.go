@@ -6,6 +6,7 @@ package notes
 import (
 	"context"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,7 +60,7 @@ func TestPegarUnaCapturaLaPoneEnElTexto(t *testing.T) {
 	}
 
 	pegar("")
-	esperar(t, func() bool { return len(falso.rutas()) > 0 })
+	esperar(t, func() bool { return slices.Contains(falso.rutas(), "PUT /notes/n1") })
 	datos, _ := falso.ultima(t, "PUT /notes/n1")["data"].(map[string]any)
 	lista, _ := datos["attachments"].([]any)
 	if len(lista) != 1 {

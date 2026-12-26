@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // La barra de hojas de SheetCanvas.tsx:
@@ -55,10 +56,11 @@ func MedidaAsaPestana() fyne.Size {
 }
 
 // MedidaPestanaHoja es lo que ocupa una pestaña: su nombre en `text-xs` (seminegrita
-// media si es la activa) con `px-2`, hasta el tope de `max-w-[12rem]`.
+// media si es la activa) con `px-2`, hasta el tope de `max-w-[12rem]`. Con el dedo, no menos
+// de 44: una hoja «Q1» medía 30.
 func MedidaPestanaHoja(nombre string, activa bool) fyne.Size {
 	ancho := ui.Medir(nombre, EscalonPestanas, pesoPestana(activa)).Width + 2*MargenPestana
-	return fyne.NewSize(min(ancho, AnchoMaxPestana), altoContenidoTira)
+	return fyne.NewSize(ui.SueloTactil(min(ancho, AnchoMaxPestana)), altoContenidoTira)
 }
 
 func pesoPestana(activa bool) ui.Peso {
@@ -160,8 +162,13 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 
 	alto := t.Height - tema.Borde
 	der := t.Width - MargenPestanas
+	enMovil := t.Width > 0 && t.Width < ui.CorteMD
 	if res := r.p.resumen; res.texto != "" {
 		tam := res.MinSize()
+		if enMovil {
+			// `max-md:max-w-[45%]`: con tres medidas se comía las hojas y echaba el «+» fuera.
+			tam.Width = min(tam.Width, 0.45*t.Width)
+		}
 		der -= tam.Width
 		res.Move(fyne.NewPos(der, tema.Borde+(alto-tam.Height)/2))
 		res.Resize(tam)
@@ -174,7 +181,6 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 	if ui.EsTactil() && alto >= ui.SueloTactil(editor.LadoBotonCinta) {
 		lado = ui.SueloTactil(editor.LadoBotonCinta)
 	}
-	enMovil := t.Width > 0 && t.Width < ui.CorteMD
 	botones := []*editor.BotonCinta{r.p.teclado, r.p.borrar, r.p.copiar, r.p.mas}
 	if enMovil {
 		r.p.teclado.Hide()
@@ -217,7 +223,7 @@ func (r *pestanasRenderer) Refresh() {
 	estructura := !lz.Rejilla.SoloLectura && lz.Libro.ProteccionLibro() == nil
 	r.p.mas.Inerte = !estructura
 	r.p.copiar.Inerte = !estructura
-	r.p.borrar.Inerte = !estructura || len(lz.Libro.Hojas()) <= 1
+	r.p.borrar.Inerte = !estructura || !lz.Libro.quedaOtraVisible(lz.Libro.Activa())
 	r.p.tira.sincronizar()
 	// Con el tamaño del WIDGET y no con el del último Layout: si el renderer nace
 	// después del Resize —que es lo normal—, Fyne no vuelve a colocarlo y todo se
@@ -261,6 +267,9 @@ type tiraHojas struct {
 	// sobrePulgar es el puntero sobre el pulgar; arrastrandoPulgar, que se le está
 	// arrastrando, y arrastreSuelto, un arrastre que no empezó en él.
 	sobrePulgar, arrastrandoPulgar, arrastreSuelto bool
+	// ultimoArrastre es dónde estaba el puntero en el último Dragged de escritorio: al
+	// soltar es lo único que dice si sigue sobre el pulgar (ver DragEnd).
+	ultimoArrastre fyne.Position
 }
 
 var (
@@ -321,33 +330,48 @@ const (
 // las dos en cualquier sistema.
 var barraClasica = runtime.GOOS == "linux" || runtime.GOOS == "windows"
 
-// clasica dice si la tira lleva ahora la barra clásica: la del sistema y que no quepa.
+// clasica dice si la tira lleva ahora la barra clásica: la del sistema y que no quepa. Con el
+// dedo, nunca: la tira se arrastra, y la barra dejaba las pestañas en 34 px y descentradas.
 func (t *tiraHojas) clasica() bool {
-	return barraClasica && t.Size().Width > 0 && t.anchoContenido() > t.Size().Width
+	return barraClasica && !ui.EsTactil() && t.Size().Width > 0 && t.anchoContenido() > t.Size().Width
 }
 
 // FraccionPagina es lo que corre un clic en la pista de la barra clásica, sobre lo que
 // se ve: `kFractionToStepWhenPaging` de Chromium.
 const FraccionPagina float32 = 0.875
 
-// PulgarEncima conserva el color de reposo, como la barra clásica de Chromium en
-// Linux: la captura con los tokens actuales del 2026-10-04 no cambia al pasar el
-// puntero. `scrollbar-color` solo recibe `border-strong` y una pista transparente.
+// PulgarEncima es el color del pulgar clásico con el puntero encima: el MISMO que al
+// arrastrarlo. Chromium de Linux lo cambia ya al pasar por encima (`kHovered`), y pulsar
+// no lo cambia más: medido con ventana, el pulgar pasa de #82898b a #515b5d en claro al
+// entrar el puntero y se queda ahí al pulsar y al arrastrar. Sin ventana —`--headless`—
+// las barras no reciben el puntero y el pulgar no cambia hasta pulsar, que es lo que
+// enseñaba la captura del 2026-10-04.
 func PulgarEncima(v tema.Variante) color.NRGBA {
+	return PulgarArrastrando(v)
+}
+
+// PulgarArrastrando es el color del pulgar clásico encendido —puntero encima, pulsado o
+// arrastrándose—, medido en Chromium de Linux. Ahí Chromium no compone el token: saca un
+// color opaco de su TINTA sola, sin el alfa ni el fondo (`GetContrastingColorForScrollbarPart`),
+// así que oscurece el claro, aclara el oscuro y solo hay que volver a medirlo cuando
+// cambia la tinta. Por eso va por tinta y no por variante: el traslúcido lleva la del
+// claro, y el color cobalto trae otra. Con una tinta sin medir se queda en el reposo,
+// y el guardián lo dice.
+func PulgarArrastrando(v tema.Variante) color.NRGBA {
+	t := tokens.Crudo("border-strong", v)
+	if c, ok := pulgarMedido[[3]uint8{t.R, t.G, t.B}]; ok {
+		return c
+	}
 	return tema.Color("border-strong", v)
 }
 
-// PulgarArrastrando es el color al pulsar el pulgar clásico, medido en Chromium
-// de Linux con el `border-strong` de la casa (#515b5d y #acb0b2). Ahí Chromium no
-// compone el token: saca un color opaco de su TINTA sola, sin el alfa ni el fondo,
-// así que oscurece el claro, aclara el oscuro y solo hay que volver a medirlo cuando
-// cambia la tinta. El guardián comprueba también los tokens de reposo para detectar
-// cambios de paleta.
-func PulgarArrastrando(v tema.Variante) color.NRGBA {
-	if v == tema.Oscuro {
-		return color.NRGBA{R: 172, G: 176, B: 178, A: 255}
-	}
-	return color.NRGBA{R: 81, G: 91, B: 93, A: 255}
+// pulgarMedido es el pulgar encendido de cada tinta de `border-strong`, medido con Chrome
+// 158 con ventana (xvfb), a escala 1 y con `scrollbar-color: <token> transparent`.
+var pulgarMedido = map[[3]uint8]color.NRGBA{
+	{15, 29, 32}:    {R: 0x51, G: 0x5b, B: 0x5d, A: 255}, // petróleo, claro y traslúcido
+	{229, 235, 236}: {R: 0xac, G: 0xb0, B: 0xb2, A: 255}, // petróleo, oscuro
+	{20, 26, 43}:    {R: 0x55, G: 0x59, B: 0x66, A: 255}, // cobalto, claro y traslúcido
+	{233, 236, 245}: {R: 0xaf, G: 0xb1, B: 0xb8, A: 255}, // cobalto, oscuro
 }
 
 // pulgar es dónde va el pulgar —x, y, largo—, o false si no se ve: en la
@@ -408,6 +432,7 @@ func (t *tiraHojas) Dragged(e *fyne.DragEvent) {
 		t.correr(-e.Dragged.DX)
 		return
 	}
+	t.ultimoArrastre = e.Position
 	if !t.arrastrandoPulgar {
 		if t.arrastreSuelto || !t.enPulgar(e.Position.SubtractXY(e.Dragged.DX, e.Dragged.DY)) {
 			t.arrastreSuelto = true
@@ -424,36 +449,46 @@ func (t *tiraHojas) Dragged(e *fyne.DragEvent) {
 	}
 }
 
-// DragEnd suelta el pulgar.
+// DragEnd suelta el pulgar. Mientras dura el arrastre Fyne no manda MouseMoved al que se
+// arrastra, así que `sobrePulgar` sigue como estaba al cogerlo; y al soltar solo manda
+// MouseOut si el puntero ya no está en la tira. Chromium, en cambio, vuelve a mirar qué
+// hay bajo el puntero al soltar y apaga el pulgar si se ha quedado fuera —encima de la
+// barra, o pasado el final con el pulgar ya en el tope—. Aquí se mira con la última posición
+// del arrastre.
 func (t *tiraHojas) DragEnd() {
+	if !ui.EsTactil() {
+		t.sobrePulgar = t.enPulgar(t.ultimoArrastre)
+	}
 	t.arrastrandoPulgar, t.arrastreSuelto = false, false
 	t.Refresh()
 }
 
-// sincronizar deja una pestaña por hoja, con su nombre y su estado.
+// sincronizar deja una pestaña por hoja a la vista, con su nombre y su estado. `i` es el
+// índice de la hoja en el libro, que con alguna oculta no es el puesto en la tira.
 func (t *tiraHojas) sincronizar() {
-	hojas := t.p.lz.Libro.Hojas()
-	for len(t.pestanas) < len(hojas) {
-		ph := &pestanaHoja{tira: t, i: len(t.pestanas)}
+	hojas, vistas := t.p.lz.Libro.Hojas(), t.p.lz.Libro.HojasVisibles()
+	for len(t.pestanas) < len(vistas) {
+		ph := &pestanaHoja{tira: t}
 		ph.ExtendBaseWidget(ph)
 		t.pestanas = append(t.pestanas, ph)
 	}
-	t.pestanas = t.pestanas[:len(hojas)]
-	for i, ph := range t.pestanas {
+	t.pestanas = t.pestanas[:len(vistas)]
+	for n, ph := range t.pestanas {
+		i := vistas[n]
 		ph.i = i
 		ph.nombre, ph.activa = hojas[i], i == t.p.lz.Libro.Activa()
 		ph.color = t.p.lz.Libro.ColorPestana(i)
 	}
-	if len(hojas) > 1 {
+	if len(vistas) > 1 {
 		inerte := t.p.lz.Rejilla.SoloLectura || t.p.lz.Libro.ProteccionLibro() != nil
-		for len(t.asas) < len(hojas) {
-			a := &asaPestana{tira: t, i: len(t.asas)}
+		for len(t.asas) < len(vistas) {
+			a := &asaPestana{tira: t}
 			a.ExtendBaseWidget(a)
 			t.asas = append(t.asas, a)
 		}
-		t.asas = t.asas[:len(hojas)]
-		for i, a := range t.asas {
-			a.i, a.nombre, a.inerte = i, hojas[i], inerte
+		t.asas = t.asas[:len(vistas)]
+		for n, a := range t.asas {
+			a.i, a.nombre, a.inerte = vistas[n], hojas[vistas[n]], inerte
 		}
 	} else {
 		t.asas = t.asas[:0]
@@ -615,7 +650,7 @@ func (t *tiraHojas) soltar() {
 			fin += t.chevron.Size().Width
 		}
 		if t.soltarX >= ini && t.soltarX < fin+HuecoPestanas {
-			t.p.lz.MoverHoja(de, i)
+			t.p.lz.MoverHoja(de, ph.i)
 			return
 		}
 	}
@@ -624,10 +659,10 @@ func (t *tiraHojas) soltar() {
 		primero = t.asas[0].Position().X
 	}
 	if t.soltarX < primero {
-		t.p.lz.MoverHoja(de, 0)
+		t.p.lz.MoverHoja(de, t.pestanas[0].i)
 		return
 	}
-	t.p.lz.MoverHoja(de, len(t.pestanas)-1)
+	t.p.lz.MoverHoja(de, t.pestanas[len(t.pestanas)-1].i)
 }
 
 // ---- asa de reordenar (`grip`) ----
@@ -672,13 +707,13 @@ func (a *asaPestana) TypedKey(e *fyne.KeyEvent) {
 	}
 	switch e.Name {
 	case fyne.KeyLeft:
-		a.tira.p.lz.MoverHoja(a.i, a.i-1)
+		a.tira.p.lz.MoverHoja(a.i, a.tira.p.lz.Libro.VecinaVisible(a.i, -1))
 	case fyne.KeyRight:
-		a.tira.p.lz.MoverHoja(a.i, a.i+1)
+		a.tira.p.lz.MoverHoja(a.i, a.tira.p.lz.Libro.VecinaVisible(a.i, 1))
 	case fyne.KeyHome:
-		a.tira.p.lz.MoverHoja(a.i, 0)
+		a.tira.p.lz.MoverHoja(a.i, a.tira.pestanas[0].i)
 	case fyne.KeyEnd:
-		a.tira.p.lz.MoverHoja(a.i, len(a.tira.pestanas)-1)
+		a.tira.p.lz.MoverHoja(a.i, a.tira.pestanas[len(a.tira.pestanas)-1].i)
 	default:
 	}
 }
@@ -922,8 +957,12 @@ func (r *pestanaHojaRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
 	peso := pesoPestana(r.ph.activa)
-	ui.Truncar(r.texto, r.ph.nombre, EscalonPestanas, peso, t.Width-2*MargenPestana)
-	ui.ColocarTexto(r.texto, EscalonPestanas, MargenPestana, (t.Height-EscalonPestanas.Linea)/2)
+	ancho := ui.Truncar(r.texto, r.ph.nombre, EscalonPestanas, peso, t.Width-2*MargenPestana)
+	x := MargenPestana
+	if ui.EsTactil() { // con el suelo de 44, un nombre corto va centrado, como en su `<button>`
+		x = max(x, (t.Width-ancho)/2)
+	}
+	ui.ColocarTexto(r.texto, EscalonPestanas, x, (t.Height-EscalonPestanas.Linea)/2)
 	r.indicador.Move(fyne.NewPos(0, 0))
 	r.indicador.Resize(fyne.NewSize(t.Width, GrosorIndicador))
 	r.banda.Move(fyne.NewPos(SangriaIndicador, t.Height-GrosorBandaColor))

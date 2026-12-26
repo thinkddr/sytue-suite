@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -237,6 +238,53 @@ func TestLaRuedaDeUnBotonQueEmpiezaACargarQuedaColocada(t *testing.T) {
 	// Y centrada en vertical, que es el `items-center`.
 	if quiero := (m.Height - lado) / 2; !aproximado(rueda.Position().Y, quiero) {
 		t.Errorf("la rueda está a y=%v y centrada en la caja de %v cae en %v", rueda.Position().Y, m.Height, quiero)
+	}
+}
+
+// TestUnBotonQueHaCargadoVuelveACentrarSuRotulo: la rueda se monta la primera vez que
+// el botón carga y se queda, escondida. Al acabar, el rótulo tiene que volver a su
+// sitio, centrado: el `Layout` le guardaba el hueco a la rueda (16 de lado y el `gap`)
+// aunque ya no estuviera, y el rótulo de «Enviar invitaciones» o «Continuar» se salía
+// del relleno por la derecha, en blanco sobre el fondo claro: invisible.
+//
+// Visto en ROJO a mano el 2026-12-22: el rótulo en x=44 en vez de 16, en el alta.
+func TestUnBotonQueHaCargadoVuelveACentrarSuRotulo(t *testing.T) {
+	for _, conIcono := range []bool{false, true} {
+		nuevo := func() *Boton {
+			b := &Boton{Texto: "Continuar"}
+			if conIcono {
+				b.Icono = iconos.Mas
+			}
+			b.ExtendBaseWidget(b)
+			return b
+		}
+		quieto, cargo := nuevo(), nuevo()
+		m := quieto.MinSize()
+		for _, b := range []*Boton{quieto, cargo} {
+			b.Resize(m)
+			pinta(t, m.Width+20, m.Height+20, b)
+		}
+		cargo.Cargando = true
+		cargo.Refresh()
+		cargo.Cargando = false
+		cargo.Refresh()
+		if got := cargo.MinSize(); got != m {
+			t.Errorf("icono=%v: tras cargar mide %v y antes %v", conIcono, got, m)
+		}
+		cargo.Resize(fyne.NewSize(m.Width+1, m.Height)) // un Layout de verdad tras cargar
+		quieto.Resize(fyne.NewSize(m.Width+1, m.Height))
+		x := func(b *Boton) float32 {
+			for _, o := range test.WidgetRenderer(b).Objects() {
+				if tx, ok := o.(*canvas.Text); ok {
+					return tx.Position().X
+				}
+			}
+			t.Fatal("el botón no tiene rótulo")
+			return 0
+		}
+		if a, b := x(cargo), x(quieto); !aproximado(a, b) {
+			t.Errorf("icono=%v: tras cargar el rótulo empieza en x=%v y en uno que no ha cargado en %v", conIcono, a, b)
+		}
 	}
 }
 

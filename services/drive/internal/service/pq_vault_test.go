@@ -26,6 +26,14 @@ type fakePQVaultStore struct {
 	records []store.PQVaultRecord
 	claims  []store.PQVaultCopyClaim
 	reset   *store.PQVaultExpect
+	borrado *store.PQVaultErase // lo último que llegó a ErasePQVault
+	erased  store.PQVaultErased // lo que contesta
+	err     error
+}
+
+func (f *fakePQVaultStore) ErasePQVault(_ context.Context, _ string, req store.PQVaultErase) (store.PQVaultErased, error) {
+	f.borrado = &req
+	return f.erased, f.err
 }
 
 func (f *fakePQVaultStore) GetPQVault(context.Context, string) (store.PQVaultState, error) {

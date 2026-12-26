@@ -5,11 +5,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,7 +19,70 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/conversor"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/videoteca"
 )
+
+// l.Cerrar es lo que corre al cerrar la ventana y, con la app aún abierta, antes de mover
+// la carpeta de datos o de restaurar una copia: al volver, la videoteca ya ha parado el
+// póster que estaba sacando y no pone nada más en marcha.
+//
+// VISTO EN ROJO (2026-12-21): sin el l.AlCerrar de cerrarConLaApp, «l.Cerrar volvió con
+// el póster aún en marcha»; sin el saliendo.Store, «se cierra y aún avisa a la pantalla».
+func TestLaVideotecaSeCierraConLoDemasDeLaApp(t *testing.T) {
+	raiz := t.TempDir()
+	carpeta := filepath.Join(raiz, "Vídeos")
+	if err := os.MkdirAll(carpeta, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(carpeta, "uno.mp4"), []byte("mp4"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var hayFFmpeg, parado, saliendo atomic.Bool
+	dentro := make(chan struct{})
+	teca, err := videoteca.Abrir(videoteca.Opciones{
+		Carpeta: carpeta, Datos: filepath.Join(raiz, "Datos", "cast"), Cache: filepath.Join(raiz, "cache"),
+		Herramientas: func() (conversor.Herramientas, error) {
+			if hayFFmpeg.Load() {
+				return conversor.Herramientas{}, nil
+			}
+			return conversor.Herramientas{}, conversor.ErrSinFFmpeg
+		},
+		Sondear: func(context.Context, string) (conversor.Info, error) {
+			return conversor.Info{Contenedor: "mov,mp4", Video: "h264", Audio: "aac", Duracion: 2 * time.Second}, nil
+		},
+		// El póster por defecto, a medias hasta que lo corten.
+		Fotograma: func(ctx context.Context, _ string, _ time.Duration) ([]byte, error) {
+			close(dentro)
+			<-ctx.Done()
+			parado.Store(true)
+			return nil, ctx.Err()
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(teca.Cerrar)
+	l := &local.App{}
+	cerrar := cerrarConLaApp(l, teca, &saliendo)
+	select {
+	case <-dentro:
+	case <-time.After(10 * time.Second):
+		t.Fatal("el póster por defecto no empezó")
+	}
+
+	l.Cerrar()
+	if !parado.Load() {
+		t.Fatal("l.Cerrar volvió con el póster aún en marcha")
+	}
+	if !saliendo.Load() {
+		t.Error("se cierra y aún avisa a la pantalla")
+	}
+	hayFFmpeg.Store(true)
+	if est := teca.Visionado(teca.Lista()[0].ID); !errors.Is(est.Fallo, videoteca.ErrCerrada) {
+		t.Errorf("cerrada, pone a convertir: %+v", est)
+	}
+	cerrar() // el de después de ShowAndRun, con todo ya cerrado
+}
 
 func TestSalidaLibreNoPisaNada(t *testing.T) {
 	dir := t.TempDir()

@@ -145,6 +145,17 @@ func EngancharAtajos(c fyne.Canvas, runas, teclas func(func(*Pantalla))) {
 	c.AddShortcut(&fyne.ShortcutSelectAll{}, marcar)
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyA, Modifier: fyne.KeyModifierControl}, marcar)
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyA, Modifier: fyne.KeyModifierSuper}, marcar)
+	// Copiar y pegar ficheros (portapapeles.go).
+	c.AddShortcut(&fyne.ShortcutPaste{}, func(fyne.Shortcut) {
+		if libre() {
+			teclas((*Pantalla).PegarFicheros)
+		}
+	})
+	c.AddShortcut(&fyne.ShortcutCopy{}, func(fyne.Shortcut) {
+		if libre() {
+			teclas(func(p *Pantalla) { p.copiarFicheros(p.seleccionados()) })
+		}
+	})
 }
 
 // Atajo atiende una letra suelta (fuera de un campo y sin nada superpuesto: eso lo
@@ -180,11 +191,14 @@ func (p *Pantalla) atajo(tecla string) bool {
 	case atajoPapelera:
 		return p.papeleraPorTecla()
 	case atajoRenombrar:
-		sel := p.seleccionados()
-		if len(sel) != 1 {
+		switch sel := p.paraLaTecla(); len(sel) {
+		case 0:
 			return false
+		case 1:
+			p.pedirRenombrar(sel[0])
+		default:
+			p.pedirRenombrarVarios(sel)
 		}
-		p.pedirRenombrar(sel[0])
 	case atajoMarcarTodo:
 		return p.marcarTodoPorTecla()
 	case atajoQuitarSeleccion:
@@ -211,9 +225,9 @@ func (p *Pantalla) atajo(tecla string) bool {
 	return true
 }
 
-// papeleraPorTecla es Supr: lo marcado, a la papelera.
+// papeleraPorTecla es Supr: lo marcado, o lo que tiene el foco, a la papelera.
 func (p *Pantalla) papeleraPorTecla() bool {
-	sel := p.seleccionados()
+	sel := p.paraLaTecla()
 	if len(sel) == 0 || p.explor.Ocupado {
 		return false
 	}
@@ -226,7 +240,11 @@ func (p *Pantalla) papeleraPorTecla() bool {
 	}
 	// Mantener la tecla la repite, y cada repetición encontraba el mismo elemento aún
 	// marcado: otra petición a la papelera y otro aviso de error. Se suelta ya; el
-	// aviso trae «Deshacer» si hacía falta.
+	// aviso trae «Deshacer» si hacía falta. Y si era el del foco, se suelta el foco: al
+	// quitarse la fila pasaría al siguiente, y mantener Supr los iría tirando todos.
+	if len(p.seleccionados()) == 0 && p.win != nil {
+		p.win.Canvas().Unfocus()
+	}
 	p.explor.limpiarSeleccion()
 	go p.mandarAPapelera(sel)
 	return true
@@ -294,5 +312,7 @@ func (p *Pantalla) verAtajos() {
 	if p.win == nil {
 		return
 	}
-	ui.MostrarHojaAtajos(p.win.Canvas(), p.tr.T("shortcuts.title", nil), p.tr.T("ui.close", nil), p.gruposDeAtajos(esMac()))
+	grupos := p.gruposDeAtajos(esMac())
+	grupos[0].Atajos = append(grupos[0].Atajos, p.atajosDelPortapapeles()...)
+	ui.MostrarHojaAtajos(p.win.Canvas(), p.tr.T("shortcuts.title", nil), p.tr.T("ui.close", nil), grupos)
 }

@@ -8,6 +8,7 @@
 // Es el doble de las pruebas, sacado de pq-vault.test.ts tal cual: sus `async` sin
 // `await` y los cuerpos de `fetch` que lee como texto son lo que imita.
 // oxlint-disable typescript/require-await, typescript/no-base-to-string
+import { createHash } from 'node:crypto';
 import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import type { PqcEnvelope, PqcRuntime } from '../pqc/runtime.js';
 import {
@@ -19,10 +20,33 @@ import type { PqVaultBridgePort, PqVaultCopyMarker } from './pq-vault.js';
 export const encoder = new TextEncoder();
 export const decoder = new TextDecoder('utf-8', { fatal: true });
 
+/** Lo que cabe en un mensaje y lo que lleva cada fragmento de uno que no cabe. */
+const messageBytes = 40 << 10;
+const fragmentBytes = 16 << 10;
+
 export function createMockCore(): PqcRuntime {
   let seq = 0;
   let closed = false;
   const identities = new Map<string, { key_id: string; recipient: string }>();
+  /** Un sobre de mentira para `recipient`, y lo que lleva dentro si es para esa identidad. */
+  const seal = (request: Record<string, unknown>, value: unknown): PqcEnvelope => {
+    const found = [...identities.values()].find((v) => v.recipient === request.recipient);
+    if (!found) throw new Error('unknown_recipient');
+    return {
+      v: 1,
+      profile: pqVaultProfile,
+      key_id: found.key_id,
+      ciphertext: encoder.encode(JSON.stringify(value)),
+    };
+  };
+  const unseal = (request: Record<string, unknown>): Record<string, unknown> => {
+    const info = identities.get(decoder.decode(request.identity as Uint8Array));
+    const env = request.envelope as PqcEnvelope;
+    if (!info || info.key_id !== env.key_id) throw new Error('wrong_key');
+    const parsed = JSON.parse(decoder.decode(env.ciphertext)) as Record<string, unknown>;
+    if (parsed.room !== request.room) throw new Error('wrong_room');
+    return parsed;
+  };
 
   return {
     invoke: async <T>(request: Record<string, unknown>): Promise<T> => {
@@ -67,7 +91,48 @@ export function createMockCore(): PqcRuntime {
         };
         return env as T;
       }
-      if (op === 'storage.message.fits') return true as T;
+      if (op === 'storage.message.fits') {
+        const env = request.envelope as PqcEnvelope;
+        return (Math.ceil(env.ciphertext.length / 3) * 4 + 512 <= messageBytes) as T;
+      }
+      if (op === 'storage.record.encode') {
+        const payload = (request.record as Uint8Array).slice();
+        return {
+          payload,
+          digest: createHash('sha256').update(payload).digest('hex'),
+          count: Math.ceil(payload.length / fragmentBytes),
+          fragment_bytes: fragmentBytes,
+        } as T;
+      }
+      if (op === 'storage.record.decode') return (request.payload as Uint8Array).slice() as T;
+      if (op === 'storage.fragment.seal')
+        return seal(request, {
+          room: request.room,
+          at: [request.digest, request.index, request.count],
+          part: Buffer.from(request.payload as Uint8Array).toString('base64'),
+        }) as T;
+      if (op === 'storage.fragment.open') {
+        const parsed = unseal(request);
+        if (
+          JSON.stringify(parsed.at) !==
+          JSON.stringify([request.digest, request.index, request.count])
+        )
+          throw new Error('wrong_fragment');
+        return new Uint8Array(Buffer.from(String(parsed.part), 'base64')) as T;
+      }
+      if (op === 'storage.fragment.root.seal') {
+        const root = request.root as { proof: Uint8Array };
+        return seal(request, {
+          room: request.room,
+          root: { ...root, proof: Buffer.from(root.proof).toString('base64') },
+        }) as T;
+      }
+      if (op === 'storage.fragment.root.open') {
+        const root = unseal(request).root as { proof: string };
+        return { ...root, proof: new Uint8Array(Buffer.from(root.proof, 'base64')) } as T;
+      }
+      if (op === 'storage.fragment.assemble')
+        return new Uint8Array(Buffer.concat(request.parts as Uint8Array[])) as T;
       if (op === 'storage.message.encode') {
         const env = request.envelope as PqcEnvelope;
         const wire = {
@@ -128,6 +193,16 @@ export function createMockCore(): PqcRuntime {
   } as unknown as PqcRuntime;
 }
 
+/** El cuerpo de `POST …/erase`, tal como lo manda el cliente. */
+export interface HarnessErase {
+  vault_id: string;
+  version: number;
+  commits: { transaction_id: string; payload: Record<string, unknown> }[];
+  records: string[];
+  blobs: string[];
+  source?: { kind: string; id: string }[];
+}
+
 export function createHarness(
   options: {
     disabled?: boolean;
@@ -171,6 +246,11 @@ export function createHarness(
   const conflict = (code: string) =>
     Response.json({ error: { code, message: code } }, { status: 409 });
   const wrappedSecrets = new Map<string, PqVaultSecret>();
+  // El `seq` crece siempre: tras eliminar registros no se repite ninguno.
+  let sequence = 0;
+  // Eliminar definitivamente: lo que se pidió, y lo que el servicio contesta si no es un sí.
+  const erases: HarnessErase[] = [];
+  let eraseAnswer: (() => Response) | null = null;
   const records: Array<{
     event_id: string;
     vault_id: string;
@@ -305,6 +385,32 @@ export function createHarness(
       if (body.set_active) activeKeyId = body.wrapper.key_id;
       return Response.json({ vault_id: vaultId, active_key_id: activeKeyId, keys: wrappers });
     }
+    if (url.pathname === '/drive/api/pq-vault/erase' && method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as HarnessErase;
+      if (eraseAnswer) return eraseAnswer();
+      if (body.vault_id !== vaultId || body.version !== version)
+        return conflict('pq_vault_changed');
+      if (copy?.active) return conflict('pq_vault_copy_in_progress');
+      if (admissionClosed) return merging();
+      const added = body.commits.map((commit) => ({
+        event_id: `$pqe_${++sequence}`,
+        vault_id: vaultId,
+        seq: sequence,
+        tx: commit.transaction_id,
+        payload: commit.payload,
+      }));
+      const before = records.length;
+      const kept = records.filter((r) => !body.records.includes(r.event_id));
+      records.splice(0, records.length, ...kept, ...added);
+      version++;
+      erases.push(body);
+      return Response.json({
+        version,
+        commits: added.map(({ tx: _tx, ...record }) => record),
+        records: before - kept.length,
+        blobs: body.blobs.length,
+      });
+    }
     if (url.pathname === '/drive/api/pq-vault/records' && method === 'POST') {
       const body = JSON.parse(String(init?.body)) as {
         vault_id: string;
@@ -328,7 +434,7 @@ export function createHarness(
           payload: existing.payload,
         });
       }
-      const seq = records.length + 1;
+      const seq = ++sequence;
       version++;
       const entry = {
         event_id: `$pqe_${seq}`,
@@ -409,11 +515,12 @@ export function createHarness(
     // Otro cliente publica (el recibo de una importación, por ejemplo).
     appendOther: () => {
       version++;
+      sequence++;
       records.push({
-        event_id: `$pqe_otro_${records.length + 1}`,
+        event_id: `$pqe_otro_${sequence}`,
         vault_id: vaultId,
-        seq: records.length + 1,
-        tx: `otro-${records.length + 1}`,
+        seq: sequence,
+        tx: `otro-${sequence}`,
         payload: {},
       });
     },
@@ -443,5 +550,9 @@ export function createHarness(
       admissionClosed = value;
     },
     releases,
+    erases,
+    setEraseAnswer: (answer: (() => Response) | null) => {
+      eraseAnswer = answer;
+    },
   };
 }

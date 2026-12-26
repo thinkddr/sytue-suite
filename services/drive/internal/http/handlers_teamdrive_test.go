@@ -13,7 +13,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -331,5 +333,30 @@ func TestDeleteTeamDriveFolderOK(t *testing.T) {
 	}))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("código = %d, quiero 204", rec.Code)
+	}
+}
+
+func TestPapeleraDeUnaUnidad(t *testing.T) {
+	ids := map[string]string{"id": uuid.NewString(), "fileID": uuid.NewString(), "folderID": uuid.NewString()}
+	h := newHandlers(&fakeSvc{})
+	h.cfg.TrashRetention = 30 * 24 * time.Hour
+	for quiero, atender := range map[string]http.HandlerFunc{
+		`"retention_seconds":2592000`: h.ListTeamDriveTrash,
+		ids["fileID"]:                 h.RestoreTeamDriveFile,
+		ids["folderID"]:               h.RestoreTeamDriveFolder,
+	} {
+		rec := httptest.NewRecorder()
+		atender(rec, mkReq(http.MethodPost, "/x", "", ids))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), quiero) {
+			t.Errorf("%d %s, quiero %s", rec.Code, rec.Body, quiero)
+		}
+	}
+	h = newHandlers(&fakeSvc{teamDelFileErr: domain.ErrPermission})
+	for _, atender := range []http.HandlerFunc{h.ListTeamDriveTrash, h.RestoreTeamDriveFile, h.RestoreTeamDriveFolder} {
+		rec := httptest.NewRecorder()
+		atender(rec, mkReq(http.MethodPost, "/x", "", ids))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("quien solo lee recibe %d, quiero 403", rec.Code)
+		}
 	}
 }

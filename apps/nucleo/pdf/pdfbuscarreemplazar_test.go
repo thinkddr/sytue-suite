@@ -117,6 +117,37 @@ func TestSustituirConservaLoQueHayAlrededor(t *testing.T) {
 	}
 }
 
+// TestSustituirConLaReglaDeBuscar: se busca como en el resto de la suite, sin
+// acentos ni mayúsculas, y un espacio de la aguja casa con cualquier tramo de
+// blancos, que en un PDF es hueco y no texto (los dos espacios tras un punto
+// de tantos documentos). Distinguiendo mayúsculas se compara tal cual, salvo
+// los blancos. Y una letra que cambia de largo al pasar a minúscula no corre
+// lo de alrededor.
+//
+// VISTO EN ROJO (2026-12-20): con el sustituir de antes, sobre strings.ToLower,
+// no casan «fin.  Sigue», «a\tb» ni «Reunión», y «ȺȺ acme» sale «ȺȺ acX».
+func TestSustituirConLaReglaDeBuscar(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		texto, aguja string
+		distinguir   bool
+		quiero       string
+	}{
+		{"Es el fin.  Sigue aquí", "fin. sigue", false, "Es el X aquí"},
+		{"a\tb", "a b", false, "X"},
+		{"La Reunión del lunes", "reunion", false, "La X del lunes"},
+		{"ȺȺ acme", "acme", false, "ȺȺ X"},
+		{"ACME y acme", "acme", true, "ACME y X"},
+		{"Fin.  Sigue", "Fin. Sigue", true, "X"},
+		{"Reunión", "Reunion", true, "Reunión"},
+	} {
+		got, _ := sustituir(c.texto, c.aguja, "X", c.distinguir)
+		if got != c.quiero {
+			t.Errorf("sustituir(%q, %q, distinguir=%v) = %q, quería %q", c.texto, c.aguja, c.distinguir, got, c.quiero)
+		}
+	}
+}
+
 // TestReemplazarSoloLoElegido: la lista se enseña para poder descartar las que
 // no interesan; si aplicara todas daría igual enseñarla.
 func TestReemplazarSoloLoElegido(t *testing.T) {
@@ -155,5 +186,61 @@ func TestBuscarRechazaLoImposible(t *testing.T) {
 	if _, _, err := ReemplazarEnDocumentoPDF(d,
 		BusquedaReemplazo{Buscar: "no-esta-en-el-documento", Reemplazar: "x"}, nil); err == nil {
 		t.Error("reemplazar algo que no está debería decirlo")
+	}
+}
+
+// Las ligaduras se buscan como las letras que son: el fragmento trae «oﬁcina»,
+// que es lo que dibuja el PDF, y buscar «oficina» no lo encontraba aunque el
+// visor sí. Lo que no se sustituye conserva su ligadura, y una que la
+// coincidencia parte se escribe en letras para no perder la otra mitad.
+//
+// VISTO EN ROJO (2026-12-21): con el sustituir de antes solo casa el que lleva
+// la «ﬁ» también en la aguja.
+func TestSustituirAtraviesaLigaduras(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		texto, aguja string
+		distinguir   bool
+		quiero       string
+	}{
+		{"La oﬁcina central", "oficina", false, "La X central"},
+		{"deﬁne", "ine", false, "defX"},
+		{"deﬁne", "def", false, "Xine"},
+		{"eﬃcient ﬁle", "file", false, "eﬃcient X"},
+		{"diﬀer and ﬂow", "ff", true, "diXer and ﬂow"},
+		{"La oﬁcina", "oﬁcina", false, "La X"},
+		{"ﬁ  ﬂ", "f", false, "Xi  Xl"},
+		{"ﬁn", "in", false, "fX"},
+		{"deﬁﬂ", "def", false, "Xiﬂ"},
+	} {
+		got, _ := sustituir(c.texto, c.aguja, "X", c.distinguir)
+		if got != c.quiero {
+			t.Errorf("sustituir(%q, %q, distinguir=%v) = %q, quería %q", c.texto, c.aguja, c.distinguir, got, c.quiero)
+		}
+	}
+}
+
+// De punta a punta: una Type 1 sin /Encoding usa la estándar, donde 0xAE es la
+// ligadura «fi». Buscar «oficina» la encuentra y el reemplazo llega al documento.
+func TestReemplazarAtraviesaUnaLigadura(t *testing.T) {
+	t.Parallel()
+	d := reabrir(t, pdfMinimo(t, "<< /Size 6 /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+		flujoDePrueba("", `BT /F1 12 Tf 10 50 Td (La o\256cina central) Tj ET`),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
+	}))
+	b := BusquedaReemplazo{Buscar: "oficina", Reemplazar: "sede"}
+	cs, err := d.BuscarParaReemplazar(b)
+	if err != nil || len(cs) != 1 || cs[0].Despues != "La sede central" {
+		t.Fatalf("coincidencias = %+v (%v); quería «La sede central»", cs, err)
+	}
+	salida, _, err := ReemplazarEnDocumentoPDF(d, b, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if texto, _ := reabrir(t, salida).TextoPlano(0); !strings.Contains(texto, "La sede central") {
+		t.Errorf("tras reemplazar dice %q", texto)
 	}
 }

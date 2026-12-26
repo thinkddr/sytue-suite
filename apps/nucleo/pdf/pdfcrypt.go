@@ -92,6 +92,14 @@ type criptoPDF struct {
 	// sinClave: solo los adjuntos van cifrados y no se dio su contraseña. El
 	// documento se lee; el adjunto, no (descifrarFlujo lo dice).
 	sinClave bool
+	// encrypt es el /Encrypt tal como está en el fichero, leído ANTES de tener la
+	// clave (con ella, el lector descifraría sus cadenas), e id0 el primer /ID:
+	// con los dos y la clave se guarda una copia con la misma protección
+	// (pdfprotegido.go). contrasena es lo que lo abrió —la contraseña, o la ficha
+	// de un certificado—, para leer lo guardado, que pide lo mismo.
+	encrypt    pdfDict
+	id0        []byte
+	contrasena string
 }
 
 // prepararCripto monta el descifrado desde el /Encrypt del trailer. Devuelve nil
@@ -118,7 +126,8 @@ func (d *PDFDoc) prepararCripto(contrasena string) error {
 		return ErrPDFCifrado
 	}
 
-	c := &criptoPDF{metadatos: true, version: 1, revision: 2}
+	c := &criptoPDF{metadatos: true, version: 1, revision: 2, contrasena: contrasena}
+	c.encrypt, _ = d.copiaDirecta(enc, 0).(pdfDict)
 	if v, ok := comoEntero(d.resolver(enc["V"])); ok {
 		c.version = int(v)
 	}
@@ -144,6 +153,7 @@ func (d *PDFDoc) prepararCripto(contrasena string) error {
 	o := []byte(cadenaDeDict(d, enc, "O"))
 	u := []byte(cadenaDeDict(d, enc, "U"))
 	id0 := d.primerID()
+	c.id0 = id0
 
 	c.flujos, c.cadenas = modoRC4, modoRC4
 	if c.version >= 4 {
@@ -607,24 +617,10 @@ func (c *criptoPDF) descifrar(datos []byte, num, gen int, esCadena bool) []byte 
 // descifrarFlujo es descifrar para un flujo entero: un adjunto va con /EFF y un
 // flujo con su propio /Crypt, con el filtro que nombre (por defecto, ninguno).
 func (c *criptoPDF) descifrarFlujo(d *PDFDoc, st *pdfStream) ([]byte, error) {
-	modo := c.flujos
-	if t, _ := d.resolver(st.Dict["Type"]).(pdfName); t == "EmbeddedFile" {
-		modo = c.adjuntos
-	}
-	filtros := d.listaDeNombres(st.Dict["Filter"])
-	if len(filtros) > 0 && filtros[0] == "Crypt" {
-		nombre := pdfName("Identity")
-		parms := d.resolver(st.Dict["DecodeParms"])
-		if a, ok := parms.(pdfArray); ok && len(a) > 0 {
-			parms = d.resolver(a[0])
-		}
-		if p, ok := parms.(pdfDict); ok {
-			if n, ok := d.resolver(p["Name"]).(pdfName); ok {
-				nombre = n
-			}
-		}
-		if m, ok := c.porNombre[nombre]; ok {
-			modo = m
+	modo := c.modoDelFlujo(st.Dict, d.resolver)
+	if !c.metadatos {
+		if t, _ := d.resolver(st.Dict["Type"]).(pdfName); t == "Metadata" && c.metadatosEnClaro(st.Num, d.xmpDelCatalogo()) {
+			modo = modoNinguno
 		}
 	}
 	if modo != modoNinguno && c.sinClave && len(st.Raw) > 0 {
@@ -708,7 +704,11 @@ func (d *PDFDoc) descifrarObjeto(o pdfObj, num, gen, prof int) pdfObj {
 			v[i] = d.descifrarObjeto(v[i], num, gen, prof+1)
 		}
 	case pdfDict:
+		firma := esDiccionarioDeFirma(v)
 		for k := range v {
+			if firma && k == "Contents" {
+				continue // §7.6.2: el /Contents de una firma va en claro
+			}
 			v[k] = d.descifrarObjeto(v[k], num, gen, prof+1)
 		}
 	case *pdfStream:

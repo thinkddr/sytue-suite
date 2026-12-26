@@ -15,7 +15,8 @@ import (
 
 // Notes cuenta las notas de todos los cuadernos (NoteCount ya aplica los permisos) y
 // lista las del cuaderno INICIAL (el primero fuera del Archivo), aunque la app tenga
-// otro abierto. Un cuaderno cifrado no da filas: nunca se descifra. Peticiones: 2.
+// otro abierto. Un cuaderno cifrado no da filas: nunca se descifra. Las tareas abiertas se
+// completan desde el widget (CompletarNota). Peticiones: 2.
 func Notes(_ Comunes, n *api.Notes) widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
 		cuadernos, err := n.ListNotebooks(ctx)
@@ -26,17 +27,32 @@ func Notes(_ Comunes, n *api.Notes) widgets.Fuente {
 		if total, valido := totalDeNotas(cuadernos); valido {
 			d.Counters = []widgets.Counter{{Kind: "notes", Value: total}}
 		}
-		i := slices.IndexFunc(cuadernos, func(c api.Notebook) bool { return c.ArchivedAt == nil })
-		if i < 0 || cuadernos[i].Encrypted {
+		inicial, ok := cuadernoInicial(cuadernos)
+		if !ok {
 			return d, nil
 		}
-		notas, err := n.ListNotes(ctx, cuadernos[i].ID)
+		notas, err := n.ListNotes(ctx, inicial.ID)
 		if err != nil {
 			return widgets.Detail{}, err
 		}
-		d.Items = itemsDeNotas(cuadernos[i], notas)
+		d.Items = itemsDeNotas(inicial, notas)
 		return d, nil
 	}
+}
+
+// cuadernoInicial es el que enseña el widget: el primero fuera del Archivo. false si no hay
+// o si está cifrado.
+func cuadernoInicial(lista []api.Notebook) (api.Notebook, bool) {
+	i := slices.IndexFunc(lista, func(c api.Notebook) bool { return c.ArchivedAt == nil })
+	if i < 0 || lista[i].Encrypted {
+		return api.Notebook{}, false
+	}
+	return lista[i], true
+}
+
+// seCompleta: una tarea abierta y sin cifrar de un cuaderno en el que se puede escribir.
+func seCompleta(c api.Notebook, n api.Note) bool {
+	return !c.ReadOnly && n.Kind == "task" && !n.Checked && n.CancelledAt == nil && n.ContentCipher == ""
 }
 
 func totalDeNotas(lista []api.Notebook) (int64, bool) {
@@ -96,10 +112,14 @@ func itemsDeNotas(c api.Notebook, lista []api.Note) []widgets.Item {
 		case n.Pinned:
 			insignia = "★"
 		}
-		items = append(items, widgets.Item{
+		it := widgets.Item{
 			Title: titulo, Subtitle: c.Title, Badge: insignia, StartAt: unix(n.UpdatedAt),
 			Color: c.Color, Unread: n.Kind == "task" && !n.Checked, Route: RutaNota(c.ID, n.ID),
-		})
+		}
+		if seCompleta(c, n) {
+			it.Ref, it.Action = n.ID, widgets.AccionCompletar
+		}
+		items = append(items, it)
 		if llenos(items) {
 			break
 		}

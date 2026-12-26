@@ -5,9 +5,10 @@
  * de la sesión, que JAMÁS llega al navegador, y corta por día.
  *
  * Mismo fan-out federado que la búsqueda, sin término: por eso comparte modelo y
- * agrupación con `buscar.astro`. Sin JS de cliente —los filtros son enlaces GET—,
- * que es lo que permite que esta página funcione igual con la pestaña recién
- * abierta que tras una hora inactiva. docs/CONVENTIONS.md §11.
+ * agrupación con `buscar.astro`. Los filtros son enlaces y un formulario GET, sin JS de
+ * cliente, que es lo que permite que esta página funcione igual con la pestaña recién
+ * abierta que tras una hora inactiva; con él solo se añade «Copiar enlace».
+ * docs/CONVENTIONS.md §11.
  */
 import AppLayout from '../layouts/AppLayout.astro';
 import { useT } from '../i18n/index.js';
@@ -15,9 +16,20 @@ import { r } from '../lib/rutas.js';
 import { bff, toBffContext } from '../lib/auth';
 import { canonicaConOrg, returnToCanonico } from '@sytue/config';
 import { hubClient } from '../lib/hub';
-import { groupByDay, dayLabelKey } from '../lib/activity';
+import { groupByDay, dayLabelKey, filtrarActividad } from '../lib/activity';
+import { PERIODOS, periodoPedido, type Periodo } from '../lib/search';
+import { CopiarEnlaces } from '../components/CopiarEnlaces';
 import { nombresEnDispositivo } from '../lib/reciente.js';
-import { appForKey, EmptyState, ProductIcon } from '@sytue/ui';
+import {
+  appForKey,
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  Input,
+  ProductIcon,
+  Select,
+} from '@sytue/ui';
 import { formatDate, formatTimeAgo } from '@sytue/i18n';
 import type { SearchResult } from '@sytue/api-clients';
 import type { ProductKey } from '@sytue/config';
@@ -49,6 +61,19 @@ const t = useT(locale);
 const pedido = Astro.url.searchParams.get('source');
 const source = pedido && appForKey(pedido as ProductKey) ? (pedido as ProductKey) : undefined;
 
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 200);
+const periodo = periodoPedido(Astro.url.searchParams.get('periodo'));
+const acotada = Boolean(q || periodo);
+/** La misma página con otros filtros; el texto y la fecha se conservan al cambiar de app. */
+const conFiltros = (f: { source?: string | undefined }): string => {
+  const query = new URLSearchParams({
+    ...(f.source ? { source: f.source } : {}),
+    ...(q ? { q } : {}),
+    ...(periodo ? { periodo } : {}),
+  }).toString();
+  return r(`/actividad${query ? `?${query}` : ''}`, Astro.locals.org);
+};
+
 let items: SearchResult[] = [];
 // Productos cuya actividad vive en el repositorio privado de la persona: el Hub no la da
 // y el navegador no la lee (ADR 0078, enmienda del 2026-12-06). Se dice que falta.
@@ -64,7 +89,8 @@ try {
   failed = true;
 }
 
-const grupos = groupByDay(items);
+const vistos = filtrarActividad(items, { q, periodo }, new Date());
+const grupos = groupByDay(vistos);
 // Los productos que HAY en esta tanda, para no ofrecer un filtro que no filtra.
 const presentes = [...new Set(items.map((i) => i.source))];
 const shortName = (name: string) => name.replace('Sytue ', '');
@@ -89,10 +115,10 @@ const etiquetaDia = (day: string, at: Date): string => {
     {presentes.length > 1 || source ? (
       <nav aria-label={t('activity.filterBy')} class="mb-6 flex flex-wrap gap-2">
         <a
-          href={r('/actividad', Astro.locals.org)}
+          href={conFiltros({})}
           aria-current={source ? undefined : 'page'}
           class={
-            'sytue-focus-ring rounded-control border px-3 py-1.5 text-sm font-medium transition-colors ' +
+            'sytue-focus-ring inline-flex items-center rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] ' +
             (source
               ? 'border-border text-text-muted hover:border-text-subtle hover:text-text'
               : 'border-primary bg-primary text-[var(--sytue-on-primary)]')
@@ -105,10 +131,10 @@ const etiquetaDia = (day: string, at: Date): string => {
           const activo = source === key;
           return (
             <a
-              href={r(`/actividad?source=${encodeURIComponent(key)}`, Astro.locals.org)}
+              href={conFiltros({ source: key })}
               aria-current={activo ? 'page' : undefined}
               class={
-                'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors ' +
+                'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] ' +
                 (activo
                   ? 'border-primary bg-primary text-[var(--sytue-on-primary)]'
                   : 'border-border text-text-muted hover:border-text-subtle hover:text-text')
@@ -120,6 +146,44 @@ const etiquetaDia = (day: string, at: Date): string => {
           );
         })}
       </nav>
+    ) : null}
+
+    {!failed && items.length > 0 ? (
+      <form
+        method="get"
+        action={r('/actividad', Astro.locals.org)}
+        role="search"
+        class="mb-6 flex max-w-2xl flex-wrap items-center gap-2"
+      >
+        {source ? <input type="hidden" name="source" value={source} /> : null}
+        <Input
+          type="search"
+          name="q"
+          value={q}
+          maxLength={200}
+          placeholder={t('activity.search')}
+          aria-label={t('activity.search')}
+          aria-describedby="actividad-nota"
+          class="min-w-0 flex-1 basis-48"
+        />
+        <Select name="periodo" aria-label={t('search.filterWhen')} class="w-auto max-w-full">
+          <option value="" selected={!periodo}>
+            {t('search.when.any')}
+          </option>
+          {(Object.keys(PERIODOS) as Periodo[]).map((p) => (
+            <option value={p} selected={periodo === p}>
+              {t(`search.when.${p}`)}
+            </option>
+          ))}
+        </Select>
+        <Button type="submit" variant="secondary">
+          {t('search.submit')}
+        </Button>
+        {/* El Hub no busca en lo reciente: esto mira lo que ha traído, y se dice. */}
+        <p id="actividad-nota" class="text-text-muted w-full text-xs">
+          {t('filter.loadedOnly')}
+        </p>
+      </form>
     ) : null}
 
     {!failed && enDispositivo.length > 0 ? (
@@ -139,18 +203,37 @@ const etiquetaDia = (day: string, at: Date): string => {
         <p class="text-text-muted text-sm">{t('activity.failedBody')}</p>
         <a
           href={Astro.url.pathname + Astro.url.search}
-          class="text-primary-text sytue-focus-ring mt-2 rounded text-sm font-semibold hover:underline"
+          class="text-primary-text sytue-focus-ring mt-2 inline-flex items-center rounded text-sm font-semibold hover:underline pointer-coarse:mt-0 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           {t('activity.retry')}
         </a>
       </div>
     ) : items.length === 0 ? (
       <EmptyState icon="clock" title={t('activity.emptyTitle')} description={t('activity.empty')} />
+    ) : vistos.length === 0 ? (
+      <EmptyState
+        icon="search"
+        title={t('filter.noMatch')}
+        action={
+          <Button
+            variant="secondary"
+            size="sm"
+            href={r(source ? `/actividad?source=${source}` : '/actividad', Astro.locals.org)}
+          >
+            {t('search.clearFilters')}
+          </Button>
+        }
+      />
     ) : (
       <div class="flex flex-col gap-8">
         <p class="sr-only" role="status">
-          {t('activity.count', { count: items.length })}
+          {t('activity.count', { count: vistos.length })}
         </p>
+        {acotada ? (
+          <p class="text-text-muted text-sm">
+            {t('search.showing', { count: vistos.length, total: items.length })}
+          </p>
+        ) : null}
         {grupos.map((grupo) => (
           <section aria-label={etiquetaDia(grupo.day, grupo.at)}>
             <h2 class="sytue-overline text-text-subtle border-border mb-3 border-b pb-2">
@@ -160,10 +243,10 @@ const etiquetaDia = (day: string, at: Date): string => {
               {grupo.items.map((item) => {
                 const app = appForKey(item.source);
                 return (
-                  <li>
+                  <li class="flex items-center">
                     <a
                       href={item.url}
-                      class="hover:bg-chrome-hover sytue-focus-ring group flex items-start gap-3 rounded-md px-3 py-2.5 transition-colors"
+                      class="hover:bg-chrome-hover sytue-focus-ring group flex min-w-0 flex-1 items-start gap-3 rounded-md px-3 py-2.5 transition-colors"
                     >
                       <span class="mt-0.5 shrink-0">
                         <ProductIcon appKey={item.source} size={18} />
@@ -183,12 +266,20 @@ const etiquetaDia = (day: string, at: Date): string => {
                       </span>
                       <span class="sr-only">{app ? shortName(app.name) : item.source}</span>
                     </a>
+                    <IconButton
+                      hidden
+                      data-copiar={item.url}
+                      label={t('recent.copyLinkOf', { title: item.title })}
+                    >
+                      <Icon name="link" />
+                    </IconButton>
                   </li>
                 );
               })}
             </ul>
           </section>
         ))}
+        <CopiarEnlaces client:load locale={locale} />
       </div>
     )}
   </div>

@@ -24,7 +24,7 @@ import (
 // esqueletoVista es la carga de la vista activa.
 func (p *Pantalla) esqueletoVista() fyne.CanvasObject {
 	switch p.Vista {
-	case VistaSemana, VistaDia:
+	case VistaSemana, VistaDias, VistaDia:
 		return p.esqueletoHorario()
 	case VistaAgenda:
 		return p.esqueletoAgenda()
@@ -58,7 +58,7 @@ var DesfaseCargaHoraria = []int{1, 3, 2, 4, 1, 3, 2}
 func (p *Pantalla) esqueletoHorario() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	b := conLatido(p, ui.NuevosBloquesEsqueleto().ConRotulo(p.t("loading.calendar", nil)))
-	c := &cargaHoraria{fondo: canvas.NewRectangle(tema.Color("surface", v))}
+	c := &cargaHoraria{eje: disposicionHoraria{zona: p.zonaExtra()}.eje(), fondo: canvas.NewRectangle(tema.Color("surface", v))}
 	objs := []fyne.CanvasObject{c.fondo}
 	cols := len(p.diasHorarios())
 	for range cols {
@@ -97,6 +97,7 @@ var AltoCabeceraCarga = 2*espacio2p5 + AltoDiaCargaHoraria + tema.Borde
 // (`w-14`), las columnas repartidas como las de la rejilla, la fila de días y, debajo, las
 // horas del eje y los dos bloques de cada columna.
 type cargaHoraria struct {
+	eje           float32 // el de las horas, o los dos con la segunda zona
 	fondo, filete *canvas.Rectangle
 	dias, horas   []*canvas.Rectangle
 	bloques       [][2]*canvas.Rectangle
@@ -111,29 +112,29 @@ func (c *cargaHoraria) MinSize([]fyne.CanvasObject) fyne.Size {
 
 func (c *cargaHoraria) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	c.fondo.Resize(t)
-	util := max(t.Width-AnchoEje, 0)
+	util := max(t.Width-c.eje, 0)
 	rejilla := ui.Rejilla{Fijas: max(len(c.dias), 1)}
 	ancho := rejilla.AnchoColumna(util)
 	for i, d := range c.dias {
-		d.Move(fyne.NewPos(AnchoEje+rejilla.X(util, i)+tema.Espacio(3), espacio2p5))
+		d.Move(fyne.NewPos(c.eje+rejilla.X(util, i)+tema.Espacio(3), espacio2p5))
 		d.Resize(fyne.NewSize(min(AnchoDiaCargaHoraria, max(ancho-2*tema.Espacio(3), 0)), AltoDiaCargaHoraria))
 	}
 	c.filete.Move(fyne.NewPos(0, AltoCabeceraCarga-tema.Borde))
 	c.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	arriba := AltoCabeceraCarga
 	for i, r := range c.verticales {
-		r.Move(fyne.NewPos(AnchoEje+rejilla.X(util, i+1), 0))
+		r.Move(fyne.NewPos(c.eje+rejilla.X(util, i+1), 0))
 		r.Resize(fyne.NewSize(tema.Borde, t.Height))
 	}
 	for h, r := range c.horas {
 		y := arriba + float32(h+1)*HoraPx - AltoHoraCarga/2
-		r.Move(fyne.NewPos(AnchoEje-espacio1p5-AnchoHoraCarga, y))
+		r.Move(fyne.NewPos(c.eje-espacio1p5-AnchoHoraCarga, y))
 		r.Resize(fyne.NewSize(AnchoHoraCarga, AltoHoraCarga))
 		r.Hidden = y+AltoHoraCarga > t.Height
 	}
 	for i, par := range c.bloques {
 		// `px-2` y el `border-l` de las que no son la primera; `gap-1.5` entre los dos.
-		x := AnchoEje + rejilla.X(util, i) + espacio2
+		x := c.eje + rejilla.X(util, i) + espacio2
 		if i > 0 {
 			x += tema.Borde
 		}

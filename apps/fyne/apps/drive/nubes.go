@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -120,7 +119,7 @@ func (q *VistaNube) cabecera(v tema.Variante) fyne.CanvasObject {
 func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	switch q.Fase {
 	case Cargando:
-		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"))))
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
 	case Vacia:
 		x := ui.NuevoVacio(q.t("team.folder.emptyTitle"), "")
 		x.Ilustracion = ilustracion(iconos.VacioDrive, v)
@@ -139,7 +138,7 @@ func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	for _, el := range q.Elementos {
 		filas = append(filas, q.fila(el, v))
 	}
-	var contenido fyne.CanvasObject = container.New(&listaEquipo{}, filas...)
+	var contenido fyne.CanvasObject = container.New(&listaEquipo{ventana: q.Ventana}, filas...)
 	if q.Cursor != "" {
 		contenido = container.New(Pila{Elastico: -1}, contenido, pieCargarMas(q.tr, q.CargandoMas, q.AlCargarMas, v))
 	}
@@ -324,8 +323,7 @@ func (p *Pantalla) subirANube() {
 		q.Subiendo = true
 		p.Repintar()
 		go func() {
-			ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
-			defer cancelar()
+			ctx := context.Background() // el plazo es de cada fichero (conPlazo)
 			for _, e := range entradas {
 				if err := p.subirANubeUno(ctx, id, carpeta, e); err != nil {
 					clave := "cloud.failed"
@@ -352,6 +350,8 @@ func (p *Pantalla) subirANubeUno(ctx context.Context, id, carpeta string, e Entr
 	if tamano > api.NubeMaxBytes {
 		return errNubeGrande
 	}
+	ctx, soltar := conPlazo(ctx, tamano)
+	defer soltar()
 	_, err = p.integraciones.NubeSubir(ctx, id, carpeta, e.nombre(), r, tamano)
 	return err
 }

@@ -7,7 +7,9 @@
 package pdf
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"strings"
 	"testing"
 )
@@ -166,5 +168,55 @@ func TestType3NoSeRecursaSinFin(t *testing.T) {
 		}
 	case <-timeoutCorto():
 		t.Fatal("un glifo de tipo 3 que se usa a sí mismo colgó el render")
+	}
+}
+
+// TestType3GlifoRepetidoSaleIgual: el flujo de cada glifo se descomprime una vez
+// por página y se guarda, así que pintarlo no puede tocar lo guardado. Un glifo
+// con dos imágenes en línea sin filtro —un estarcido y un gris de un bit, los dos
+// con /Decode [1 0], que es lo que se invierte al leerlas— sale igual la primera
+// vez que la tercera, y que solo.
+// VISTO EN ROJO: invirtiendo bytes de los datos guardados al devolverlos, el
+// segundo y el tercero salen distintos.
+func TestType3GlifoRepetidoSaleIgual(t *testing.T) {
+	glifo := "1000 0 d0 q 600 0 0 600 100 100 cm BI /W 8 /H 8 /IM true /D [1 0] /BPC 1 ID " +
+		"\x81\x42\x24\x18\x18\x24\x42\x81 EI Q " +
+		"q 300 0 0 300 650 650 cm BI /W 8 /H 2 /BPC 1 /CS /G /D [1 0] ID \x0f\xa5 EI Q"
+	pintar := func(texto string) *image.RGBA {
+		t.Helper()
+		d, err := LeerPDF(pdfConContenido(t, "BT /F3 20 Tf 10 40 Td ("+texto+") Tj ET",
+			`/Resources << /Font << /F3 5 0 R >> >>`,
+			`<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] `+
+				`/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs 6 0 R `+
+				`/Encoding << /Differences [65 /dibujo] >> /FirstChar 65 /LastChar 65 /Widths [1000] >>`,
+			`<< /dibujo 7 0 R >>`,
+			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(glifo), glifo)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	// La celda de cada glifo: 20 puntos de ancho, a partir de x = 10 + 20·i.
+	celda := func(img *image.RGBA, i int) []byte {
+		var b []byte
+		for y := img.Rect.Max.Y - 62; y < img.Rect.Max.Y-38; y++ {
+			o := img.PixOffset(10+20*i, y)
+			b = append(b, img.Pix[o:o+20*4]...)
+		}
+		return b
+	}
+	solo := celda(pintar("A"), 0)
+	if bytes.Count(solo, []byte{255}) == len(solo) {
+		t.Fatal("el glifo no pinta nada")
+	}
+	tres := pintar("AAA")
+	for i := range 3 {
+		if !bytes.Equal(celda(tres, i), solo) {
+			t.Errorf("el glifo %d de tres no sale como el glifo solo", i+1)
+		}
 	}
 }

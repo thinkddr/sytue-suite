@@ -1,0 +1,3283 @@
+{
+ "toml": {
+  "rooms": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (c) 2026 Daniel Delgado Ramos\n#\n# METADATOS DE SYTUE ROOMS, en el formato propio de Fyne: los lee `fyne package` él\n# solo, así que `apps/fyne/scripts/empaquetar.sh` no tiene una segunda tabla de\n# productos que se desincronice. Que este fichero exista es lo que hace que la cadena\n# empaquete este directorio.\n#\n# EL ICONO es `Icon.png`, al lado: la marca a sangre de `branding/marks`,\n# con el contorno del selector de apps; lo genera `scripts/gen-iconos-fyne.sh` y\n# `sesion/esquemas_test.go` comprueba el color y el contorno.\nWebsite = \"https://sytue.eu\"\n\n[Details]\n  Name = \"Sytue Rooms\"\n  ID = \"eu.sytue.rooms\"\n  Icon = \"Icon.png\"\n  Version = \"0.1.0\"\n  Build = 1\n\n# CÓMO LA LLAMAN LAS DEMÁS. Cada producto es su propia aplicación —una instalación por\n# producto, como en la web un subdominio por producto— y se invocan entre sí por su\n# esquema de URL. `empaquetar.sh` lo lee de aquí y lo escribe donde cada sistema lo\n# busca: el intent-filter del AndroidManifest, `CFBundleURLTypes` en macOS y iOS,\n# `MimeType=x-scheme-handler/…` en el .desktop de Linux y la clave de registro del\n# instalador de Windows. Una sola declaración, cinco destinos.\n#\n# Va en `[Development]`, que es la tabla de metadatos propios de Fyne, así que el\n# programa lo lee además en tiempo de ejecución\n# (`fyne.CurrentApp().Metadata().Custom[\"esquema\"]`) — que es donde hace falta: es el\n# redirect_uri del login (RFC 8252 §7.1) y tiene que coincidir con lo registrado en\n# Sytue ID.\n#\n# OJO con el CLIENT_ID: el de Rooms es `sytue-chat`, herencia del nombre viejo del\n# producto. El esquema sí es el del nombre de hoy; lo que no se puede cambiar sin\n# tocar Sytue ID es el identificador de cliente.\n[Development]\n  esquema = \"sytue-rooms\"\n  widget_acciones = \"open\"\n  # El instalador de escritorio que la lleva (empaquetar.sh): «Sytue One» o «Sytue Drive».\n  bundle = \"one\"\n  client_id = \"sytue-chat\"\n  # Las llamadas nativas usan el micrófono: `empaquetar.sh` pide RECORD_AUDIO en Android y\n  # pone NSMicrophoneUsageDescription en macOS e iOS. También Sytue Cast, para emitir.\n  llamadas = \"si\"\n  # Es dueña de rooms.<dominio>: sus enlaces de reunión abren esta app (App Links en\n  # Android; en iOS, Universal Links, que piden además el derecho associated-domains).\n  enlaces = \"rooms\"\n  # Abre ficheros del equipo que la persona elige (subir, adjuntar, importar, insertar): en\n  # la Mac App Store, `empaquetar.sh macappstore` le da el derecho de sandbox\n  # `files.user-selected.read-write`. Las que no lo declaran no lo llevan.\n  ficheros = \"si\"\n",
+  "drive": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (c) 2026 Daniel Delgado Ramos\n#\n# METADATOS DE SYTUE DRIVE, en el formato propio de Fyne: los lee `fyne package` él\n# solo, así que `apps/fyne/scripts/empaquetar.sh` no tiene una segunda tabla de\n# productos que se desincronice. Que este fichero exista es lo que hace que la cadena\n# empaquete este directorio.\n#\n# EL ICONO es `Icon.png`, al lado: la marca a sangre de `branding/marks`,\n# con el contorno del selector de apps; lo genera `scripts/gen-iconos-fyne.sh` y\n# `sesion/esquemas_test.go` comprueba el color y el contorno.\nWebsite = \"https://sytue.eu\"\n\n[Details]\n  Name = \"Sytue Drive\"\n  ID = \"eu.sytue.drive\"\n  Icon = \"Icon.png\"\n  Version = \"0.1.0\"\n  Build = 1\n\n# CÓMO LA LLAMAN LAS DEMÁS. Cada producto es su propia aplicación —una instalación por\n# producto, como en la web un subdominio por producto— y se invocan entre sí por su\n# esquema de URL. `empaquetar.sh` lo lee de aquí y lo escribe donde cada sistema lo\n# busca: el intent-filter del AndroidManifest, `CFBundleURLTypes` en macOS y iOS,\n# `MimeType=x-scheme-handler/…` en el .desktop de Linux y la clave de registro del\n# instalador de Windows. Una sola declaración, cinco destinos.\n#\n# Va en `[Development]`, que es la tabla de metadatos propios de Fyne, así que el\n# programa lo lee además en tiempo de ejecución\n# (`fyne.CurrentApp().Metadata().Custom[\"esquema\"]`) — que es donde hace falta: es el\n# redirect_uri del login (RFC 8252 §7.1) y tiene que coincidir con lo registrado en\n# Sytue ID.\n[Development]\n  esquema = \"sytue-drive\"\n  widget_acciones = \"open\"\n  # El instalador de escritorio que la lleva (empaquetar.sh): «Sytue One» o «Sytue Drive».\n  bundle = \"drive\"\n  # Abre ficheros del equipo que la persona elige (subir, adjuntar, importar, insertar): en\n  # la Mac App Store, `empaquetar.sh macappstore` le da el derecho de sandbox\n  # `files.user-selected.read-write`. Las que no lo declaran no lo llevan.\n  ficheros = \"si\"\n  # Lleva la extensión File Provider: Sytue Drive en el Finder y en Archivos de iOS, con\n  # la app cerrada (apps/fyne/xcode/proveedor-archivos). tools/generar-xcode le añade el target\n  # al proyecto de Xcode, y empaquetar.sh (derechos-tienda, derechos-archivos), el grupo\n  # de llavero que comparten la app y la extensión.\n  archivos = \"si\"\n",
+  "hub": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (c) 2026 Daniel Delgado Ramos\n#\n# METADATOS DE SYTUE HUB, en el formato propio de Fyne: los lee `fyne package` él\n# solo, así que `apps/fyne/scripts/empaquetar.sh` no tiene una segunda tabla de\n# productos que se desincronice. Que este fichero exista es lo que hace que la cadena\n# empaquete este directorio.\n#\n# EL ICONO es `Icon.png`, al lado: la marca a sangre de `branding/marks`,\n# con el contorno del selector de apps; lo genera `scripts/gen-iconos-fyne.sh` y\n# `sesion/esquemas_test.go` comprueba el color y el contorno.\n#\n# `ID` es el del producto y no lleva `.fyne.`: esto SÍ es un producto de la suite, a\n# diferencia de `cmd/demo`. La clave técnica del Hub sigue siendo `one` —cambiarla\n# arrastraría client_id de OIDC, ingress y enlaces guardados—, y por eso el\n# identificador de paquete es `eu.sytue.one` y no `eu.sytue.hub`.\nWebsite = \"https://sytue.eu\"\n\n[Details]\n  Name = \"Sytue Hub\"\n  ID = \"eu.sytue.one\"\n  Icon = \"Icon.png\"\n  Version = \"0.1.0\"\n  Build = 1\n\n# CÓMO LA LLAMAN LAS DEMÁS. Cada producto es su propia aplicación también en\n# escritorio y en móvil (`docs/CONVENTIONS.md` §13.6) y se invocan entre sí por su\n# esquema de URL: `empaquetar.sh` lo lee de aquí y lo escribe en el intent-filter del\n# AndroidManifest, en `CFBundleURLTypes` de macOS y iOS, en el\n# `MimeType=x-scheme-handler/…` del .desktop de Linux y en la clave de registro del\n# instalador de Windows.\n#\n# El esquema es `sytue-<clave de producto>`, la misma clave del catálogo y del token de\n# color. Lo declara `hub.EsquemaDe`, y el Hub —que es quien lanza a todos los demás—\n# es la app que fija la convención para las dieciséis restantes.\n#\n# El programa lo lee además en tiempo de ejecución\n# (`fyne.CurrentApp().Metadata().Custom[\"esquema\"]`), que es donde hace falta: es el\n# redirect_uri del login (RFC 8252 §7.1) y tiene que coincidir con lo registrado en\n# Sytue ID.\n[Development]\n  esquema = \"sytue-one\"\n  widget_acciones = \"open\"\n  # El instalador de escritorio que la lleva (empaquetar.sh): «Sytue One» o «Sytue Drive».\n  bundle = \"one\"\n  # SYTUE ONE EN LAS TIENDAS DE APPLE, y solo ahí (App Store de iOS y Mac App Store):\n  # estas apps van DENTRO de este binario, como secciones (`apps/fyne/conjunto`), y en esas\n  # tiendas no se publican solas. `empaquetar.sh` compila entonces con la etiqueta de Go\n  # `conjunto`, llama a la app «Sytue One» (por su esquema) y le suma lo que el sistema\n  # tiene que saber de cada una: sus esquemas de URL, sus tipos de documento, la fototeca y\n  # sus derechos de sandbox; `tools/generar-xcode` quita sus targets del proyecto de Xcode y une sus\n  # widgets en la extensión de esta. Android, Developer ID, Linux y Windows no lo leen: ahí\n  # cada una sigue siendo su app. Ver «SYTUE ONE EN LAS TIENDAS DE APPLE» en empaquetar.sh.\n  conjunto_apple = \"docus,calcus,diapos,certipdf,drive,photos,cast,bases,erp\"\n"
+ },
+ "grupo": "// SPDX-License-Identifier: Apache-2.0\n// Copyright (c) 2026 Daniel Delgado Ramos\n\n//go:build ios || darwin\n\npackage ajustes\n\n// GrupoSuite es el grupo de acceso al Keychain de las apps firmadas por el equipo.\n// Es estable entre productos y actualizaciones; las extensiones de archivos usan\n// su grupo separado y no reciben acceso a estos refresh tokens.\nconst GrupoSuite = \"VHC5QW7BZ3.eu.sytue.suite\"\n\n// GrupoContenedorSuite es el App Group de marcas, preferencias y snapshots. Debe\n// estar registrado y autorizado en los perfiles antes de distribuir las apps.\n// Los tokens permanecen exclusivamente en GrupoSuite del Keychain.\nconst GrupoContenedorSuite = \"group.eu.sytue.suite\"\n",
+ "derechos": {
+  "derechos-sesion rooms ios": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.rooms</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n\t<key>aps-environment</key><string>production</string>\n</dict></plist>\n",
+  "derechos-sesion rooms developerid": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.rooms</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.device.audio-input</key><true/>\n\t<key>com.apple.security.device.camera</key><true/>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.rooms</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n</dict></plist>\n",
+  "derechos-tienda rooms": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.rooms</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.app-sandbox</key><true/>\n\t<key>com.apple.security.network.client</key><true/>\n\t<key>com.apple.security.files.downloads.read-write</key><true/>\n\t<key>com.apple.security.network.server</key><true/>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.rooms</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n\t<key>com.apple.security.files.user-selected.read-write</key><true/>\n\t<key>com.apple.security.device.audio-input</key><true/>\n\t<key>com.apple.security.device.camera</key><true/>\n</dict></plist>\n",
+  "derechos-sesion drive ios": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string><string>group.eu.sytue.drive</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.drive</string><string>VHC5QW7BZ3.eu.sytue.suite</string><string>VHC5QW7BZ3.eu.sytue.drive.shared</string></array>\n\t<key>aps-environment</key><string>production</string>\n</dict></plist>\n",
+  "derechos-sesion drive developerid": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.drive</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string><string>group.eu.sytue.drive</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.drive</string><string>VHC5QW7BZ3.eu.sytue.suite</string><string>VHC5QW7BZ3.eu.sytue.drive.shared</string></array>\n</dict></plist>\n",
+  "derechos-tienda drive": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.drive</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.app-sandbox</key><true/>\n\t<key>com.apple.security.network.client</key><true/>\n\t<key>com.apple.security.files.downloads.read-write</key><true/>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string><string>VHC5QW7BZ3.eu.sytue.suite</string><string>group.eu.sytue.drive</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.drive</string><string>VHC5QW7BZ3.eu.sytue.suite</string><string>VHC5QW7BZ3.eu.sytue.drive.shared</string></array>\n\t<key>com.apple.security.files.user-selected.read-write</key><true/>\n</dict></plist>\n",
+  "derechos-archivos drive ios": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>application-identifier</key><string>VHC5QW7BZ3.eu.sytue.drive.archivos</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.developer.default-data-protection</key><string>NSFileProtectionComplete</string>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.drive</string><string>group.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.drive.shared</string></array>\n</dict></plist>\n",
+  "derechos-archivos drive macos": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.drive.archivos</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.app-sandbox</key><true/>\n\t<key>com.apple.security.network.client</key><true/>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.drive</string><string>group.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.drive.shared</string></array>\n</dict></plist>\n",
+  "derechos-sesion hub ios": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.one</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n\t<key>aps-environment</key><string>production</string>\n</dict></plist>\n",
+  "derechos-sesion hub developerid": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.one</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.one</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n</dict></plist>\n",
+  "derechos-tienda hub": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n\t<key>com.apple.application-identifier</key><string>VHC5QW7BZ3.eu.sytue.one</string>\n\t<key>com.apple.developer.team-identifier</key><string>VHC5QW7BZ3</string>\n\t<key>com.apple.security.app-sandbox</key><true/>\n\t<key>com.apple.security.network.client</key><true/>\n\t<key>com.apple.security.files.downloads.read-write</key><true/>\n\t<key>com.apple.security.network.server</key><true/>\n\t<key>com.apple.security.application-groups</key><array><string>group.eu.sytue.suite</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n\t<key>keychain-access-groups</key><array><string>VHC5QW7BZ3.eu.sytue.one</string><string>VHC5QW7BZ3.eu.sytue.suite</string></array>\n\t<key>com.apple.security.files.user-selected.read-write</key><true/>\n\t<key>com.apple.security.device.audio-input</key><true/>\n\t<key>com.apple.security.device.camera</key><true/>\n\t<key>com.apple.security.personal-information.photos-library</key><true/>\n</dict></plist>\n"
+ },
+ "escenarios": {
+  "sondeo-sin-perfiles": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sondeo-perfiles-invalidos": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {
+     "b-eu.sytue.rooms": [
+      {
+       "type": "profiles",
+       "id": "viejo",
+       "attributes": {
+        "profileType": "IOS_APP_STORE",
+        "profileState": "ACTIVE",
+        "expirationDate": "2050-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28=",
+        "createdDate": "2026-01-01T00:00:00Z"
+       }
+      },
+      {
+       "type": "profiles",
+       "id": "nuevo",
+       "attributes": {
+        "profileType": "IOS_APP_STORE",
+        "profileState": "ACTIVE",
+        "expirationDate": "2050-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28=",
+        "createdDate": "2026-10-20T10:00:00Z"
+       }
+      },
+      {
+       "type": "profiles",
+       "id": "sin-fecha",
+       "attributes": {
+        "profileType": "IOS_APP_STORE",
+        "profileState": "ACTIVE",
+        "expirationDate": "2050-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28="
+       }
+      },
+      {
+       "type": "profiles",
+       "id": "otro-tipo",
+       "attributes": {
+        "profileType": "IOS_APP_DEVELOPMENT",
+        "profileState": "ACTIVE",
+        "expirationDate": "2050-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28=",
+        "createdDate": "2026-10-20T10:00:00Z"
+       }
+      },
+      {
+       "type": "profiles",
+       "id": "caducado",
+       "attributes": {
+        "profileType": "IOS_APP_STORE",
+        "profileState": "ACTIVE",
+        "expirationDate": "2020-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28=",
+        "createdDate": "2026-10-20T10:00:00Z"
+       }
+      },
+      {
+       "type": "profiles",
+       "id": "inactivo",
+       "attributes": {
+        "profileType": "IOS_APP_STORE",
+        "profileState": "INVALID",
+        "expirationDate": "2050-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28=",
+        "createdDate": "2026-10-20T10:00:00Z"
+       }
+      }
+     ]
+    },
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sondeo-bundle-ausente": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {},
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"reason\": \"bundle_missing_or_wrong_platform\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sondeo-otra-plataforma": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "MAC_OS"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"MAC_OS\", \"reason\": \"bundle_missing_or_wrong_platform\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sondeo-mac-universal": {
+   "args": [
+    "--plataforma",
+    "developerid",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sondeo-macappstore": {
+   "args": [
+    "--plataforma",
+    "macappstore",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sin-app-groups": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"app_group_capability_missing\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "widget-sin-proteccion": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--destinos",
+    "widgets",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.rooms.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"data_protection_complete_missing\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms.widgets/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "widget-proyeccion": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--destinos",
+    "widgets",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.rooms.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms.widgets/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms.widgets/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "sin-push": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"push_capability_missing\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "bundle-duplicado": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      },
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app_id\": \"eu.sytue.rooms\", \"profile_ready\": false, \"error\": \"eu.sytue.rooms: Apple devuelve más de un App ID exacto\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "capacidad-repetida": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app_id\": \"eu.sytue.rooms\", \"profile_ready\": false, \"error\": \"eu.sytue.rooms: capacidad repetida APP_GROUPS\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "http-403": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms",
+    "drive"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {},
+    "fallos": {
+     "/v1/bundleIds?": 403
+    }
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app_id\": \"eu.sytue.rooms\", \"profile_ready\": false, \"error\": \"HTTP 403 GET /v1/bundleIds: FALLO: fallo simulado\"}\n{\"app_id\": \"eu.sytue.drive\", \"profile_ready\": false, \"error\": \"HTTP 403 GET /v1/bundleIds: FALLO: fallo simulado\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.drive\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "http-404-perfiles": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {},
+    "fallos": {
+     "/v1/bundleIds/b-eu.sytue.rooms/profiles": 404
+    }
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app_id\": \"eu.sytue.rooms\", \"profile_ready\": false, \"error\": \"HTTP 404 GET /v1/bundleIds/b-eu.sytue.rooms/profiles: FALLO: fallo simulado\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-crea": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE 672833592777 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-0/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-crea-sin-contenido": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {},
+    "sin_contenido": true
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE 672833592777 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-0\", null]",
+    "[\"GET\", \"/v1/profiles/creado-0/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-crea-otro-tipo": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {},
+    "tipo_creado": "IOS_APP_DEVELOPMENT"
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"created_profile_invalid_or_wrong_certificate\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE 672833592777 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-huella-dos-puntos": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--certificado-sha1",
+    "AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE 672833592777 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-0/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-huella-ajena": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--certificado-sha1",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: la huella no corresponde a una identidad válida importada en el llavero efímero\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-huella-mala": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--certificado-sha1",
+    "gggggggggggggggggggggggggggggggggggggggg",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: la huella no corresponde a una identidad válida importada en el llavero efímero\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-sin-identidad": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": "     0 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: se necesita una identidad válida única; selecciona su huella pública con --certificado-sha1\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-identity -p codesigning {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-dos-identidades": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: A (VHC5QW7BZ3)\"\n 2) cccccccccccccccccccccccccccccccccccccccc \"Apple Distribution: B (VHC5QW7BZ3)\"\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: se necesita una identidad válida única; selecciona su huella pública con --certificado-sha1\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-developerid-verify-ok": {
+   "args": [
+    "--plataforma",
+    "developerid",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "dev-1",
+      "attributes": {
+       "certificateType": "DEVELOPER_ID_APPLICATION_G2",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "ZGV2ZWxvcGVyIGlkIGcyIHB1YmxpY28="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": "     0 valid identities found\n",
+    "identidad": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Developer ID Application: Sytue (VHC5QW7BZ3)\" (CSSMERR_TP_NOT_TRUSTED)\n",
+    "certificados": "SHA-256 hash: 3EE5B2D6ABDCC1A73EC9FE8332E6DCA4EF0D858F6741212049A14DCB9489ABE7\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nZGV2ZWxvcGVyIGlkIGcyIHB1YmxpY28=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DEVELOPER_ID_APPLICATION%2CDEVELOPER_ID_APPLICATION_G2&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms MAC_APP_DIRECT a169fe3da623 AAAAMMDDhhmmss\", \"profileType\": \"MAC_APP_DIRECT\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"dev-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-0/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-identity -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db",
+    "security verify-cert -L -p codeSign -c {DIR}/seg/job/identity.X -k {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-developerid-verify-no": {
+   "args": [
+    "--plataforma",
+    "developerid",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "dev-1",
+      "attributes": {
+       "certificateType": "DEVELOPER_ID_APPLICATION_G2",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "ZGV2ZWxvcGVyIGlkIGcyIHB1YmxpY28="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": "     0 valid identities found\n",
+    "identidad": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Developer ID Application: Sytue (VHC5QW7BZ3)\" (CSSMERR_TP_NOT_TRUSTED)\n",
+    "certificados": "SHA-256 hash: 3EE5B2D6ABDCC1A73EC9FE8332E6DCA4EF0D858F6741212049A14DCB9489ABE7\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nZGV2ZWxvcGVyIGlkIGcyIHB1YmxpY28=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "1"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: se necesita una identidad válida única; selecciona su huella pública con --certificado-sha1\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-identity -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db",
+    "security verify-cert -L -p codeSign -c {DIR}/seg/job/identity.X -k {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-exportacion-rota": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "basura\nSHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: no se puede verificar la exportación de certificados del llavero efímero\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-sha256-alterado": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 0000000000000000000000000000000000000000000000000000000000000000\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: el certificado exportado no coincide con su huella SHA-256\n",
+   "codigo": 1,
+   "peticiones": [],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-sin-certificado-api": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "otro",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "b3RybyBkZXI="
+      }
+     },
+     {
+      "type": "certificates",
+      "id": "inactivo",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=",
+       "activated": false
+      }
+     },
+     {
+      "type": "certificates",
+      "id": "caducado",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2020-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: Apple no devuelve un certificado vigente único para la identidad importada\n",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "preparar-certificado-duplicado": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "c1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     },
+     {
+      "type": "certificates",
+      "id": "c2",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: Apple no devuelve un certificado vigente único para la identidad importada\n",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "solo-existentes-invalido": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--solo-existentes",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {
+     "b-eu.sytue.rooms": [
+      {
+       "type": "profiles",
+       "id": "existente",
+       "attributes": {
+        "profileType": "IOS_APP_STORE",
+        "profileState": "ACTIVE",
+        "expirationDate": "2050-01-01T00:00:00Z",
+        "profileContent": "cGVyZmlsIHB1YmxpY28=",
+        "createdDate": "2026-10-20T10:00:00Z"
+       }
+      }
+     ]
+    },
+    "perfil_certs": {
+     "existente": [
+      "cert-1"
+     ]
+    }
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"existing_profile_missing_or_invalid\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"GET\", \"/v1/profiles/existente/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "solo-existentes-vacio": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--solo-existentes",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"existing_profile_missing_or_invalid\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "sondeo-solo-existentes": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--solo-existentes",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": false, \"created\": false, \"registered_platform\": \"UNIVERSAL\", \"reason\": \"existing_profile_missing_or_invalid\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]"
+   ],
+   "llamadas": [],
+   "ficheros": null,
+   "job": []
+  },
+  "todos-preparar": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--destinos",
+    "todos",
+    "rooms",
+    "drive",
+    "hub"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.rooms.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.rooms.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.drive": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.drive",
+       "attributes": {
+        "identifier": "eu.sytue.drive",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.drive.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.drive.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.drive.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.drive.archivos": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.drive.archivos",
+       "attributes": {
+        "identifier": "eu.sytue.drive.archivos",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.one": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.one",
+       "attributes": {
+        "identifier": "eu.sytue.one",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.one.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.one.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.one.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"rooms\", \"app_id\": \"eu.sytue.rooms.widgets\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"drive\", \"app_id\": \"eu.sytue.drive\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"drive\", \"app_id\": \"eu.sytue.drive.widgets\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"drive\", \"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"hub\", \"app_id\": \"eu.sytue.one\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"hub\", \"app_id\": \"eu.sytue.one.widgets\", \"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms IOS_APP_STORE 672833592777 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-0/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms.widgets/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.rooms.widgets/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.rooms.widgets IOS_APP_STORE 487694c654ec AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.rooms.widgets\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-1/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.drive\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.drive IOS_APP_STORE fd9a2c423f15 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.drive\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-2/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.drive.widgets\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive.widgets/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive.widgets/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.drive.widgets IOS_APP_STORE ecde675c12a4 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.drive.widgets\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-3/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.drive.archivos\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive.archivos/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive.archivos/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.drive.archivos IOS_APP_STORE 72c36ecfa71e AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.drive.archivos\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-4/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.one\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.one/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.one/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.one IOS_APP_STORE 4e5ddb0b9753 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.one\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-5/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.one.widgets\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.one.widgets/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.one.widgets/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.one.widgets IOS_APP_STORE 515e02be57d5 AAAAMMDDhhmmss\", \"profileType\": \"IOS_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.one.widgets\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-6/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "nativos-macappstore": {
+   "args": [
+    "--plataforma",
+    "macappstore",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "--destinos",
+    "nativos",
+    "drive",
+    "hub"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.rooms.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.rooms.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.drive": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.drive",
+       "attributes": {
+        "identifier": "eu.sytue.drive",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.drive.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.drive.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.drive.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.drive.archivos": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.drive.archivos",
+       "attributes": {
+        "identifier": "eu.sytue.drive.archivos",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.one": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.one",
+       "attributes": {
+        "identifier": "eu.sytue.one",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ],
+     "eu.sytue.one.widgets": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.one.widgets",
+       "attributes": {
+        "identifier": "eu.sytue.one.widgets",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {}
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "{\"app\": \"drive\", \"app_id\": \"eu.sytue.drive\", \"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"drive\", \"app_id\": \"eu.sytue.drive.archivos\", \"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n{\"app\": \"hub\", \"app_id\": \"eu.sytue.one\", \"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"profile_ready\": false, \"certificate_verified\": true, \"created\": true, \"registered_platform\": \"UNIVERSAL\", \"detail\": \"perfil CMS o derechos no válidos: cms_der_invalid\", \"reason\": \"profile_does_not_authorize_requested_rights\"}\n",
+   "errores": "",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.drive\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.drive MAC_APP_STORE 1c2428ee97bf AAAAMMDDhhmmss\", \"profileType\": \"MAC_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.drive\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-0/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.drive.archivos\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive.archivos/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.drive.archivos/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.drive.archivos MAC_APP_STORE 9a138ccfc830 AAAAMMDDhhmmss\", \"profileType\": \"MAC_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.drive.archivos\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-1/certificates?limit=200\", null]",
+    "[\"GET\", \"/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.one\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.one/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings\", null]",
+    "[\"GET\", \"/v1/bundleIds/b-eu.sytue.one/profiles?limit=200\", null]",
+    "[\"POST\", \"/v1/profiles\", {\"data\": {\"type\": \"profiles\", \"attributes\": {\"name\": \"Sytue suite eu.sytue.one MAC_APP_STORE 04ccca23c795 AAAAMMDDhhmmss\", \"profileType\": \"MAC_APP_STORE\"}, \"relationships\": {\"bundleId\": {\"data\": {\"type\": \"bundleIds\", \"id\": \"b-eu.sytue.one\"}}, \"certificates\": {\"data\": [{\"type\": \"certificates\", \"id\": \"cert-1\"}]}}}}]",
+    "[\"GET\", \"/v1/profiles/creado-2/certificates?limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  },
+  "roto-json": {
+   "args": [
+    "--plataforma",
+    "ios",
+    "--preparar",
+    "--salida",
+    "SALIDA",
+    "rooms"
+   ],
+   "estado": {
+    "bundles": {
+     "eu.sytue.rooms": [
+      {
+       "type": "bundleIds",
+       "id": "b-eu.sytue.rooms",
+       "attributes": {
+        "identifier": "eu.sytue.rooms",
+        "platform": "UNIVERSAL"
+       }
+      }
+     ]
+    },
+    "capacidades": {},
+    "capacidades_defecto": [
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-APP_GROUPS",
+      "attributes": {
+       "capabilityType": "APP_GROUPS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-PUSH_NOTIFICATIONS",
+      "attributes": {
+       "capabilityType": "PUSH_NOTIFICATIONS"
+      }
+     },
+     {
+      "type": "bundleIdCapabilities",
+      "id": "c-DATA_PROTECTION",
+      "attributes": {
+       "capabilityType": "DATA_PROTECTION",
+       "settings": [
+        {
+         "key": "DATA_PROTECTION_PERMISSION_LEVEL",
+         "options": [
+          {
+           "key": "COMPLETE_PROTECTION",
+           "enabled": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "certs": [
+     {
+      "type": "certificates",
+      "id": "cert-1",
+      "attributes": {
+       "certificateType": "DISTRIBUTION",
+       "expirationDate": "2050-01-01T00:00:00Z",
+       "certificateContent": "Y2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8="
+      }
+     }
+    ],
+    "perfiles": {},
+    "perfil_certs": {},
+    "roto": "/v1/certificates"
+   },
+   "seguridad": {
+    "identidad-v": " 1) aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"Apple Distribution: Sytue (VHC5QW7BZ3)\"\n 2) bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"Apple Distribution: Otro (ABCDE12345)\"\n     2 valid identities found\n",
+    "identidad": "",
+    "certificados": "SHA-256 hash: 3F8A24DE2A9D4B9D9D985178A787FC94D24DB4098D8681A66421866CF2FE520F\nSHA-1 hash: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhZG8gcHVibGljbyBpbXBvcnRhZG8=\n-----END CERTIFICATE-----\n",
+    "verify-rc": "0"
+   },
+   "salida": "",
+   "errores": "::error::perfiles Apple: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n",
+   "codigo": 1,
+   "peticiones": [
+    "[\"GET\", \"/v1/certificates?filter%5BcertificateType%5D=DISTRIBUTION&limit=200\", null]"
+   ],
+   "llamadas": [
+    "security find-identity -v -p codesigning {DIR}/seg/job/firma.keychain-db",
+    "security find-certificate -a -Z -p {DIR}/seg/job/firma.keychain-db"
+   ],
+   "ficheros": null,
+   "job": []
+  }
+ },
+ "seco": {
+  "ios hosts": "{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n",
+  "ios widgets": "{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"NSFileProtectionComplete\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"NSFileProtectionComplete\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"NSFileProtectionComplete\"}\n",
+  "ios archivos": "{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"NSFileProtectionComplete\"}\n",
+  "ios nativos": "{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"NSFileProtectionComplete\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n",
+  "ios todos": "{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"NSFileProtectionComplete\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"NSFileProtectionComplete\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"NSFileProtectionComplete\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"ios\", \"profile_type\": \"IOS_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"NSFileProtectionComplete\"}\n",
+  "macappstore hosts": "{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n",
+  "macappstore widgets": "{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n",
+  "macappstore archivos": "{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"\"}\n",
+  "macappstore nativos": "{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n",
+  "macappstore todos": "{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"macappstore\", \"profile_type\": \"MAC_APP_STORE\", \"app\": \"hub\", \"id\": \"eu.sytue.one.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n",
+  "developerid hosts": "{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n",
+  "developerid widgets": "{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"hub\", \"id\": \"eu.sytue.one.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n",
+  "developerid archivos": "{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"\"}\n",
+  "developerid nativos": "{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n",
+  "developerid todos": "{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"rooms\", \"id\": \"eu.sytue.rooms.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"drive\", \"id\": \"eu.sytue.drive.archivos\", \"widget\": false, \"group\": \"group.eu.sytue.drive\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.drive.shared\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"hub\", \"id\": \"eu.sytue.one\", \"widget\": false, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"VHC5QW7BZ3.eu.sytue.suite\", \"protection\": \"\"}\n{\"platform\": \"developerid\", \"profile_type\": \"MAC_APP_DIRECT\", \"app\": \"hub\", \"id\": \"eu.sytue.one.widgets\", \"widget\": true, \"group\": \"group.eu.sytue.suite\", \"keychain\": \"\", \"protection\": \"\"}\n"
+ }
+}

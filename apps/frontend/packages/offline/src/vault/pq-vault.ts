@@ -31,6 +31,7 @@ import { StorageJobs } from '../matrix/storage-jobs.js';
 import { StoragePq, type StoragePqKeySource } from '../matrix/storage-pq.js';
 import { StorageRepository, type StorageRecordTransport } from '../matrix/storage-repository.js';
 import type { StorageBlobPort } from '../matrix/storage-files.js';
+import type { StorageErasureTransport } from '../matrix/storage-erasure.js';
 import {
   createStorageRecord,
   decodeStorageRecord,
@@ -92,6 +93,11 @@ export type PqVaultReason =
    * `unavailable` o `record.invalid` y la puerta enseñaba «no se pudieron abrir», en rojo.
    */
   | 'merging'
+  /**
+   * Eliminar definitivamente con la persona o su organización en retención legal
+   * (`legal_hold`): no se borró nada. El mensaje es el del servicio, para enseñarlo.
+   */
+  | 'held'
   /** Con `existing`: la bóveda no existe todavía, y quien abre no puede crearla. */
   | 'missing';
 
@@ -282,6 +288,13 @@ export type PqVaultCopyOptions = Pick<
   'actor' | 'tenant' | 'product' | 'basePath' | 'signal' | 'fetchImpl'
 >;
 
+/**
+ * Un registro con una carga (base64) de hasta este tamaño cupo entero en su mensaje: los
+ * fragmentos empiezan mucho más arriba (`storage.message.fits`, 40 KiB ya cifrado). Al
+ * eliminar, solo a los mayores se les pregunta por sus fragmentos.
+ */
+const maxWholePayload = 16 << 10;
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const ownerProofDomain = 'org.sytue.storage.auth.v1';
@@ -426,6 +439,17 @@ async function errorCode(res: Response): Promise<string> {
   }
 }
 
+/** El texto con el que el servicio explica un rechazo (`{"error":{"message"}}`), si lo da. */
+async function errorMessage(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown } } | null;
+    const message = body?.error?.message;
+    return typeof message === 'string' && message !== '' ? message : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * El 503 de la valla de admisión (`private_storage_admission_closed`): una fusión
  * tiene cerrada la organización y el servicio no deja escribir en la bóveda. No es un
@@ -468,8 +492,10 @@ async function pqVaultFailure(
   where = 'keys_put',
   seen?: PqVaultExpect,
 ): Promise<PqVaultError> {
+  const mensaje = where === 'erase' ? await errorMessage(res.clone()) : undefined;
   const code = await errorCode(res);
   if (res.status === 409) {
+    if (code === 'legal_hold') return new PqVaultError('held', mensaje);
     if (code === 'pq_vault_copy_in_progress') return new PqVaultError('copy');
     if (code === 'pq_vault_changed') return new PqVaultError('changed');
     if (code === 'private_storage_release_stale') return new PqVaultError('source_changed');
@@ -1607,9 +1633,89 @@ export class PqVault {
       return turn;
     };
 
+    // Borrado definitivo (`POST …/erase`). El servidor no sabe qué registro es de índice
+    // y borrar uno deja la bóveda sin abrir en todos los clientes, así que además del
+    // tipo (`StorageErasable`) se comprueba aquí contra el historial ya recorrido.
+    const erasure: StorageErasureTransport = {
+      version: async (signal) => {
+        assertOpen();
+        const res = await this.fetchImpl(`${this.base}/api/pq-vault/keys`, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { [storageScopeHeader]: scopeHeader },
+          signal,
+        });
+        if (!res.ok) throw await pqVaultFailure(res, 'erase_keys');
+        const state = (await res.json()) as PqVaultStateResponse;
+        if (state.vault_id !== this.vaultId) throw new PqVaultError('changed');
+        // Un servidor sin versión no puede asegurar que nadie escribió entre medias.
+        if (typeof state.version !== 'number') throw pqVaultUnavailable('erase', 'version');
+        return state.version;
+      },
+      parts: async (reference, record) => {
+        assertOpen();
+        if (record.payload.length <= maxWholePayload) return [reference];
+        const payload = await readRaw(reference);
+        return [reference, ...(await this.storagePq.fragmentsOf(payload, reference))];
+      },
+      send: async (request, signal) => {
+        assertOpen();
+        if (!(await mirror.onlyContent(request.records))) throw new StorageRecordError();
+        const commits: { transaction_id: string; payload: Record<string, unknown> }[] = [];
+        for (const { transaction, record } of request.commits) {
+          const proof = await signProof(this.vaultId, record);
+          try {
+            await this.storagePq.write(
+              this.vaultId,
+              transaction,
+              record,
+              proof,
+              (tx, payload) => {
+                // Un commit `deleted` es mínimo: si no cupiera entero, sus fragmentos no
+                // irían en la misma transacción que el borrado.
+                if (tx !== transaction) throw new StorageRecordError();
+                commits.push({ transaction_id: tx, payload });
+                return Promise.resolve({ room_id: this.vaultId, event_id: '$pending' });
+              },
+              readRaw,
+            );
+          } finally {
+            proof.fill(0);
+          }
+        }
+        signal.throwIfAborted();
+        const res = await this.fetchImpl(`${this.base}/api/pq-vault/erase`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json', [storageScopeHeader]: scopeHeader },
+          body: JSON.stringify({
+            vault_id: this.vaultId,
+            version: request.version,
+            commits,
+            records: request.records,
+            blobs: request.blobs,
+            ...(request.source.length > 0 ? { source: request.source } : {}),
+          }),
+          signal,
+        });
+        if (!res.ok) throw await pqVaultFailure(res, 'erase');
+        const done = (await res.json()) as { version?: unknown; commits?: unknown };
+        if (
+          typeof done.version !== 'number' ||
+          !Array.isArray(done.commits) ||
+          done.commits.length !== commits.length
+        )
+          throw pqVaultUnavailable('erase', 'answer');
+        this.writeCount += commits.length;
+        return done.version;
+      },
+      forget: (events) => mirror.erase(events),
+    };
+
     const transport: StorageRecordTransport = {
       rooms: [this.vaultId],
       publication,
+      erasure,
       assertOpen,
       prepare: (signal) => {
         signal.throwIfAborted();
@@ -1737,6 +1843,7 @@ export class PqVault {
     this.storagePq.close();
     this.uploadCache.close();
     this.mirrorStore.close();
+    this.mirror?.close();
     this.core.close();
   }
 

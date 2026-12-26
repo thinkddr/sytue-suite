@@ -45,7 +45,15 @@ import (
 // un ajuste sin quien lo use es una pantalla más que mantener.
 const retencionBaja = 30 * 24 * time.Hour
 
+// errEnOtraOrganizacion: la cuenta no es solo de la organización que la quiere cerrar.
+var errEnOtraOrganizacion = errors.New("id: la cuenta pertenece también a otra organización")
+
 // handleAdminCloseUser — POST /api/v1/admin/users/{id}/close.
+//
+// Cierra la cuenta ENTERA, así que solo vale si la persona no está en ninguna otra
+// organización (dueño, 2026-12-22): si no, quien administra una cerraría el acceso a
+// las demás, y podría dejarlas sin su única propietaria. Para esa persona queda quitarla
+// de la organización, que solo toca la propia.
 func (s *Server) handleAdminCloseUser(w http.ResponseWriter, r *http.Request) {
 	c, _ := claimsFrom(r.Context())
 	org, id, mem, apiErr := s.adminTargetInOrg(r)
@@ -91,6 +99,13 @@ func (s *Server) handleAdminCloseUser(w http.ResponseWriter, r *http.Request) {
 				return errLastOwner
 			}
 		}
+		otra, e := s.store.TieneOtraOrganizacion(ctx, q, id, org.ID)
+		if e != nil {
+			return e
+		}
+		if otra {
+			return errEnOtraOrganizacion
+		}
 		ok, e := s.store.CloseUser(ctx, q, id, c.Subject, motivo)
 		cerrada = ok
 		return e
@@ -99,6 +114,11 @@ func (s *Server) handleAdminCloseUser(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errLastOwner):
 		httpx.Fail(w, r, httpx.ErrConflict.WithMessage(
 			"This is the only owner of the organisation: name another owner first."))
+		return
+	case errors.Is(err, errEnOtraOrganizacion):
+		// Se dice que la hay, no cuál: el nombre de otra organización no es de quien pregunta.
+		httpx.Fail(w, r, httpx.ErrConflict.WithCode("in_other_organization").WithMessage(
+			"This account is also used outside this organisation: remove it from the organisation instead."))
 		return
 	case err != nil:
 		// Cerrar por administración sigue esperando a Rooms (store.CloseUser).

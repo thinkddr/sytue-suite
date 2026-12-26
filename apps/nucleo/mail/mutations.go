@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
 // validName es la regla de nombre de carpetas y etiquetas; vive en model porque el
@@ -34,19 +34,19 @@ func (r *Repository) CreateMailbox(parent context.Context, name string) (api.Mai
 // createMailbox es CreateMailbox dentro de una operación ya admitida: la usa
 // también el receptor para la carpeta de un correo importado (import_folder.go).
 func (r *Repository) createMailbox(ctx context.Context, s storage.AtomicCatalogSnapshot, value api.Mailbox) error {
-	values, err := r.list(ctx, s, "mailbox")
-	if err != nil {
+	repetido := false
+	if _, err := r.recorrer(ctx, s, "mailbox", func(id string, data []byte) error {
+		var box api.Mailbox
+		if err := propio(data, id, &box); err != nil {
+			return err
+		}
+		repetido = repetido || strings.EqualFold(box.Name, value.Name)
+		return nil
+	}); err != nil {
 		return err
 	}
-	defer clearDocuments(values)
-	for _, data := range values {
-		var box api.Mailbox
-		if json.Unmarshal(data, &box) != nil {
-			return ErrRecord
-		}
-		if strings.EqualFold(box.Name, value.Name) {
-			return ErrConflict
-		}
+	if repetido {
+		return ErrConflict
 	}
 	payload, _ := json.Marshal(value)
 	defer clear(payload)
@@ -100,48 +100,41 @@ func (r *Repository) RenameMailbox(parent context.Context, id, name string) (api
 
 func (r *Repository) DeleteMailbox(parent context.Context, id string) (api.MailboxSetError, error) {
 	var refusal api.MailboxSetError
-	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+	err := r.eliminarDocumento(parent, "mailbox", id, []pqvault.EraseObject{deFuente("mailbox", id)}, func(ctx context.Context, s storage.AtomicCatalogSnapshot) (bool, error) {
 		raw, err := r.document(ctx, s, "mailbox", id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer clear(raw)
 		var box api.Mailbox
 		if json.Unmarshal(raw, &box) != nil || box.ID != id {
-			return ErrRecord
+			return false, ErrRecord
 		}
 		if box.Role != "" {
 			refusal = "forbidden"
-			return nil
+			return false, nil
 		}
 		messages, err := r.messages(ctx, s)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, message := range messages {
 			if message.MailboxID == id {
 				refusal = "mailboxHasEmail"
-				return nil
+				return false, nil
 			}
 		}
 		// PostgreSQL cascades rules targeting a deleted mailbox. The private
 		// multi-object transaction is not integrated yet, so never leave a live
 		// rule pointing at a deleted folder or silently drop that rule.
-		filters, err := r.list(ctx, s, "filter")
+		filters, err := r.filters(ctx, s)
 		if err != nil {
-			return err
+			return false, err
 		}
-		defer clearDocuments(filters)
-		for _, raw := range filters {
-			var filter api.MailFilter
-			if json.Unmarshal(raw, &filter) != nil {
-				return ErrRecord
-			}
-			if filter.MoveTo == id {
-				return api.ErrPrivateMailOperation
-			}
+		if slices.ContainsFunc(filters, func(filter api.MailFilter) bool { return filter.MoveTo == id }) {
+			return false, api.ErrPrivateMailOperation
 		}
-		return r.writeDocument(ctx, s, "mailbox", id, []byte(`null`), "deleted")
+		return true, nil
 	})
 	return refusal, err
 }
@@ -229,17 +222,6 @@ func (r *Repository) MoveMany(ctx context.Context, ids []string, mailbox string)
 	})
 }
 
-func (r *Repository) Delete(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		raw, err := r.document(ctx, s, "message", id)
-		if err != nil {
-			return err
-		}
-		clear(raw)
-		return r.writeDocument(ctx, s, "message", id, []byte(`null`), "deleted")
-	})
-}
-
 func (r *Repository) SetSignature(parent context.Context, value string) error {
 	if len(value) > 8<<10 {
 		return ErrRecord
@@ -271,11 +253,8 @@ func (r *Repository) Changes(parent context.Context, since string) (api.MailCamb
 		out.Changed = values
 		for _, version := range s.Heads {
 			h, err := decodeHeader(version)
-			if errors.Is(err, errTipoDesconocido) {
-				continue // de una versión más nueva: no se lee (ver tiposConocidos)
-			}
 			if err != nil {
-				return err
+				continue // de una versión más nueva (tiposConocidos), o ilegible (apartado.go)
 			}
 			if h.Type == "message" && version.Commit.State == "deleted" {
 				out.Destroyed = append(out.Destroyed, h.ID)
@@ -292,19 +271,19 @@ func (r *Repository) CreateLabel(parent context.Context, name, color string) (ap
 		return api.MailLabel{}, ErrRecord
 	}
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "label")
-		if err != nil {
+		repetida := false
+		if _, err := r.recorrer(ctx, s, "label", func(id string, data []byte) error {
+			var label api.MailLabel
+			if err := propio(data, id, &label); err != nil {
+				return err
+			}
+			repetida = repetida || strings.EqualFold(label.Name, name)
+			return nil
+		}); err != nil {
 			return err
 		}
-		defer clearDocuments(values)
-		for _, data := range values {
-			var label api.MailLabel
-			if json.Unmarshal(data, &label) != nil {
-				return ErrRecord
-			}
-			if strings.EqualFold(label.Name, name) {
-				return ErrConflict
-			}
+		if repetida {
+			return ErrConflict
 		}
 		payload, _ := json.Marshal(value)
 		defer clear(payload)
@@ -338,22 +317,22 @@ func (r *Repository) UpdateLabel(parent context.Context, id, name, color string)
 }
 
 func (r *Repository) DeleteLabel(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+	return r.eliminarDocumento(parent, "label", id, []pqvault.EraseObject{deFuente("label", id)}, func(ctx context.Context, s storage.AtomicCatalogSnapshot) (bool, error) {
 		raw, err := r.document(ctx, s, "label", id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		clear(raw)
 		messages, err := r.messages(ctx, s)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, message := range messages {
 			if message.Has(id) {
-				return api.ErrPrivateMailOperation
+				return false, api.ErrPrivateMailOperation
 			}
 		}
-		return r.writeDocument(ctx, s, "label", id, []byte(`null`), "deleted")
+		return true, nil
 	})
 }
 

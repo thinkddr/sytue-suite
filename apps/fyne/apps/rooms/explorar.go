@@ -85,11 +85,12 @@ func (e *Explorar) construir(v tema.Variante) fyne.CanvasObject {
 		return container.NewCenter(container.New(ui.Columna{},
 			hueco(AireCargaExplorar), ui.NuevaRueda(LadoRuedaExplorar, "text-subtle", v), hueco(AireCargaExplorar)))
 	case Error:
-		return container.NewCenter(container.New(ui.Columna{Hueco: tema.Espacio(2)},
-			hueco(AireErrorExplorar-tema.Espacio(2)),
-			container.NewCenter(ui.NuevoRotulo(t.T("browse.loadFailed", nil), tema.TextoSM, ui.Normal, "text-muted")),
+		aviso := ui.NuevoParrafo(t.T("browse.loadFailed", nil), tema.TextoSM, ui.Normal, "text-muted", v)
+		aviso.Alineacion = fyne.TextAlignCenter
+		return container.New(ui.Columna{Hueco: tema.Espacio(2)},
+			hueco(AireErrorExplorar-tema.Espacio(2)), aviso,
 			container.NewCenter(ui.NuevoBoton(t.T("action.retry", nil), e.AlReintentar).Con(ui.Secundario, ui.TallaSM)),
-			hueco(AireErrorExplorar-tema.Espacio(2))))
+			hueco(AireErrorExplorar-tema.Espacio(2)))
 	case Listo, Vacio, SinConexion, SinPermiso:
 	}
 	if len(e.Canales) == 0 {
@@ -112,6 +113,14 @@ func (e *Explorar) construir(v tema.Variante) fyne.CanvasObject {
 	return container.New(ui.Columna{Hueco: HuecoListaExplorar}, filas...)
 }
 
+// AltoPara es lo que ocupa a ese ancho: el aviso y el vacío parten en líneas.
+func (e *Explorar) AltoPara(ancho float32) float32 {
+	if e.cuerpo == nil {
+		e.MinSize() // monta el cuerpo
+	}
+	return e.caja.MinSize().Height + tema.Espacio(3) + ui.AltoA(e.cuerpo, ancho)
+}
+
 // CreateRenderer monta la caja y el cuerpo.
 func (e *Explorar) CreateRenderer() fyne.WidgetRenderer {
 	r := &explorarRenderer{e: e}
@@ -122,8 +131,7 @@ func (e *Explorar) CreateRenderer() fyne.WidgetRenderer {
 type explorarRenderer struct{ e *Explorar }
 
 func (r *explorarRenderer) MinSize() fyne.Size {
-	m := r.e.cuerpo.MinSize()
-	return fyne.NewSize(m.Width, r.e.caja.MinSize().Height+tema.Espacio(3)+m.Height)
+	return fyne.NewSize(r.e.cuerpo.MinSize().Width, r.e.AltoPara(r.e.Size().Width))
 }
 func (r *explorarRenderer) Objects() []fyne.CanvasObject { return r.e.objetos }
 func (r *explorarRenderer) Destroy()                     {}
@@ -134,7 +142,7 @@ func (r *explorarRenderer) Layout(t fyne.Size) {
 	e.caja.Resize(fyne.NewSize(t.Width, mc.Height))
 	y := mc.Height + tema.Espacio(3) // `gap-3`
 	e.cuerpo.Move(fyne.NewPos(0, y))
-	e.cuerpo.Resize(fyne.NewSize(t.Width, max(t.Height-y, e.cuerpo.MinSize().Height)))
+	e.cuerpo.Resize(fyne.NewSize(t.Width, max(t.Height-y, ui.AltoA(e.cuerpo, t.Width))))
 }
 
 func (r *explorarRenderer) Refresh() {

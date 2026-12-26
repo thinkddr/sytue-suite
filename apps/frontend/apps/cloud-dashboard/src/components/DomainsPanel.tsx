@@ -15,15 +15,21 @@ import {
   InlineHelp,
   useToast,
   EmptyState,
-  ToastProvider,
   SectionHeader,
   CopyField,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import type { Locale } from '@sytue/i18n';
 import type { Domain, DomainCheckResult } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { postBff, notifyDemoIfNeeded, demoDesc, BffError } from '../lib/bff-client.js';
+import {
+  motivoDelFallo,
+  postBff,
+  notifyDemoIfNeeded,
+  demoDesc,
+  BffError,
+} from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
 
 const tlsTone = { active: 'success', pending: 'warning', error: 'danger' } as const;
@@ -167,9 +173,9 @@ interface Props {
 
 export default function DomainsPanel(props: Props) {
   return (
-    <ToastProvider>
+    <Isla locale={props.locale}>
       <DomainsInner {...props} />
-    </ToastProvider>
+    </Isla>
   );
 }
 
@@ -267,7 +273,7 @@ function DomainsInner({ project, domains, live, locale, error }: Props) {
       const res = await postBff<{
         ok: boolean;
         live: boolean;
-        domain?: { id?: string; cname?: string; txtRecord?: string; txtValue?: string };
+        domain?: Partial<Record<'id' | 'host' | 'cname' | 'txtRecord' | 'txtValue', string>>;
       }>('/api/domains', { project, hostname: clean });
       // Los registros los CALCULA el control-plane (el destino del CNAME sale de su
       // configuración y el TXT lleva el token que acaba de emitir): se pintan tal
@@ -277,7 +283,8 @@ function DomainsInner({ project, domains, live, locale, error }: Props) {
       setItems((prev) => [
         ...prev,
         {
-          host: clean,
+          // Como lo ha guardado: con acentos, el DNS lo quiere en su forma `xn--…`.
+          host: dns.host ?? clean,
           kind: 'custom',
           verified: false,
           tls: 'pending',
@@ -298,11 +305,11 @@ function DomainsInner({ project, domains, live, locale, error }: Props) {
         // Let's Encrypt para emitir el certificado.
         description: t('domains.added.desc', { host: clean }),
       });
-    } catch {
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('domains.add.fail'),
-        description: t('common.retry'),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setBusy(false);
@@ -354,6 +361,7 @@ function DomainsInner({ project, domains, live, locale, error }: Props) {
               <EmptyState
                 icon="globe"
                 title={t('domains.empty.title')}
+                headingLevel={2}
                 description={t('domains.empty.desc')}
               />
             </CardBody>

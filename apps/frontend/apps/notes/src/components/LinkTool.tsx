@@ -42,6 +42,13 @@ export interface FuentesDeEnlace {
    * cuaderno cifrado el servicio no lee el texto y una mención no avisaría a nadie.
    */
   personas?: () => Promise<readonly Persona[]>;
+  /**
+   * Un cuaderno cifrado: no se ofrece ningún enlace a un TÍTULO, que lo lleva en claro en
+   * la URL y al abrirlo fuera llegaría al servidor.
+   */
+  cifrado?: boolean;
+  /** Los hashtags de todos los cuadernos; sin ella, el «#» ofrece solo los de `notas`. */
+  hashtags?: () => Promise<readonly { tag: string; count: number }[]>;
 }
 
 export interface Eleccion {
@@ -303,7 +310,7 @@ export function LinkTool({ t, fuentes, onPick, onClose }: Props): JSX.Element {
                           ? 'heading'
                           : 'note'
                   }
-                  size={14}
+                  size={18}
                   class="text-text-subtle shrink-0"
                 />
                 <span class="min-w-0 flex-1 truncate">
@@ -325,7 +332,7 @@ export function LinkTool({ t, fuentes, onPick, onClose }: Props): JSX.Element {
           ) : null}
           {buscando ? (
             <li class="sytue-meta flex items-center gap-2 px-2 py-2">
-              <Spinner size={14} /> {t('editor.linkSearching')}
+              <Spinner size={16} /> {t('editor.linkSearching')}
             </li>
           ) : null}
         </ul>

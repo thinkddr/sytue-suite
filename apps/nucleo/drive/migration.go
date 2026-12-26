@@ -423,16 +423,7 @@ func (r *Repository) importRow(ctx context.Context, binding storage.Binding, epo
 	}
 	object := objectID(row.Kind, row.ID)
 	workID := "row_" + digest([]byte(epoch+"\x00"+row.Kind+"\x00"+row.ID+"\x00"+binding.Target.DeviceID))
-	view, err := r.currentObservation(ctx)
-	if err != nil {
-		return err
-	}
-	var existing []storage.ObjectVersion
-	for _, version := range view.snapshot.Heads {
-		if version.ObjectID == object {
-			existing = append(existing, version)
-		}
-	}
+	existing := r.versions(object)
 	// Las copias idénticas de otra importación ya se juntaron (mergeImportCopies):
 	// varias cabezas aquí son revisiones distintas de la fila, un conflicto de verdad.
 	if len(existing) > 1 {

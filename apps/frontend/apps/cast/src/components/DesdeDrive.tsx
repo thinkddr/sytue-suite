@@ -27,9 +27,9 @@ import {
   InlineHelp,
   Input,
   ProductIcon,
-  SectionHeader,
   Skeleton,
 } from '@sytue/ui';
+import { CabeceraDePagina } from './Cabecera.js';
 import { appUrl } from '@sytue/config';
 import type { Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
@@ -136,7 +136,7 @@ export function DesdeDrive({ t, locale, fileId }: DesdeDriveProps): JSX.Element 
 
   return (
     <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
-      <SectionHeader
+      <CabeceraDePagina
         level={1}
         title={t('upload.drive.title')}
         actions={

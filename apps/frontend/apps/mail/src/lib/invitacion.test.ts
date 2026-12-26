@@ -50,6 +50,23 @@ test('resume el REQUEST: qué, cuándo, dónde y quién convoca', () => {
   expect(inv!.allDay).toBe(false);
 });
 
+test('la hora de otra zona es la de esa zona, también con el nombre de Windows de Outlook', () => {
+  const con = (zona: string) =>
+    leerInvitacion(
+      GOOGLE.replace('DTSTART:20261112T090000Z', `DTSTART;TZID=${zona}:20261112T100000`).replace(
+        'DTEND:20261112T100000Z',
+        `DTEND;TZID=${zona}:20261112T113000`,
+      ),
+    )!;
+  // Nueva York y no Madrid: la prueba tiene que fallar también en el equipo de quien la lee.
+  for (const zona of ['America/New_York', 'Eastern Standard Time', '"Eastern Standard Time"']) {
+    expect(con(zona).start?.toISOString()).toBe('2026-11-12T15:00:00.000Z');
+    expect(con(zona).end?.toISOString()).toBe('2026-11-12T16:30:00.000Z');
+  }
+  // Una zona que nadie conoce no rompe la tarjeta: queda la hora como está escrita.
+  expect(con('Customized Time Zone').start?.getHours()).toBe(10);
+});
+
 test('un día entero se marca como tal', () => {
   const inv = leerInvitacion(
     GOOGLE.replace('DTSTART:20261112T090000Z', 'DTSTART;VALUE=DATE:20261112').replace(

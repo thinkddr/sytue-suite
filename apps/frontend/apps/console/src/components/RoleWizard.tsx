@@ -17,6 +17,7 @@ import {
   Wizard,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { ReviewItem, WizardStep } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 import { PERMISSION_CATALOG, togglePerm } from '../lib/roles.js';
@@ -52,6 +53,9 @@ export default function RoleWizard({
   const [name, setName] = useState(initial?.name ?? '');
   const [perms, setPerms] = useState<string[]>(initial?.permissions ?? []);
   const [created, setCreated] = useState<CustomRole | null>(null);
+  // Con la sesión caída, crear no es «No se pudo crear»: es volver a entrar, en otra
+  // pestaña para no perder el nombre y los permisos elegidos (useSesionCaida).
+  const sesion = useSesionCaida();
   const trimmed = name.trim();
 
   // En el orden del catálogo, no en el de los clics: el resumen se lee igual siempre.
@@ -61,11 +65,12 @@ export default function RoleWizard({
     if (busy || !trimmed) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/roles', {
+      const res = await sesion.mandar('/api/admin/roles', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: trimmed, permissions: chosen.map((p) => p.key) }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const role = (await res.json()) as CustomRole;
       const full = { ...role, memberCount: role.memberCount ?? 0 };
@@ -153,6 +158,7 @@ export default function RoleWizard({
     onNext: () => void create(),
     content: (
       <div class="flex max-w-2xl flex-col gap-4">
+        {sesion.aviso}
         <ReviewSummary items={summary} />
         <InlineHelp tone="neutral" title={t('roles.wizard.review.noteTitle')}>
           {t('roles.wizard.review.noteBody')}

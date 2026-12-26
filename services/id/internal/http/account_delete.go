@@ -304,8 +304,9 @@ func (s *Server) handleAccountDeletePost(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Las membresías se leen ANTES: después de confirmar siguen ahí —se van en la
-	// purga—, pero así el orden no depende de eso.
-	mems, _ := s.store.ListMembershipsForUser(ctx, user.ID)
+	// purga—, pero así el orden no depende de eso. También las suspendidas: la foto se
+	// quita de las fichas de todas.
+	mems, _ := s.store.MembresiasAunSuspendidas(ctx, user.ID)
 	var borrada bool
 	err = s.store.InTx(ctx, func(q pg.Querier) error {
 		var e error

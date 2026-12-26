@@ -20,7 +20,7 @@ import { metricLabel, type T } from '../i18n/index.js';
 
 /** Metadatos de una métrica facturable: unidad de display y precio. */
 export interface MetricMeta {
-  /** Unidad de display (sufijo del valor), p. ej. "min", "GB·h", "GB". */
+  /** Unidad de display (sufijo del valor), p. ej. "min", "GB·h". */
   unit: string;
   /** Precio orientativo por unidad, en euros (estimación, sin IVA). */
   pricePerUnit: number;
@@ -34,8 +34,17 @@ export interface MetricMeta {
 export const METRICS: Record<string, MetricMeta> = {
   build_minutes: { unit: 'min', pricePerUnit: 0.005 },
   compute_gb_hours: { unit: 'GB·h', pricePerUnit: 0.009 },
-  storage_gb: { unit: 'GB', pricePerUnit: 0.02 },
+  storage_gb: { unit: 'GB·mes', pricePerUnit: 0.02 },
 };
+
+/**
+ * La unidad que se enseña de una métrica. «Mes» es una palabra y va en el idioma de quien
+ * mira; una métrica que esta web no conoce sale con la que mande el servicio.
+ */
+export function metricUnit(t: T, metric: string, otra = ''): string {
+  if (metric === 'storage_gb') return t('metric.storage_gb.unit');
+  return METRICS[metric]?.unit ?? otra;
+}
 
 /** Una línea del desglose de coste: consumo de una métrica y su subtotal en €. */
 export interface CostLine extends MetricMeta {
@@ -101,7 +110,7 @@ export function describeIncluded(t: T, included: Record<string, number>): string
       return meta
         ? t('pricing.includedPart', {
             quantity: qty,
-            unit: meta.unit,
+            unit: metricUnit(t, metric),
             label: metricLabel(t, metric),
           })
         : `${qty} ${metric}`;
@@ -114,7 +123,7 @@ export function describeIncluded(t: T, included: Record<string, number>): string
  * Precio por usuario y mes de la suscripción a la suite Sytue (EUR sin IVA).
  * Espejo de domain.SuiteSeatPriceEur; la API manda (GET /billing/pricing).
  */
-export const SUITE_SEAT_PRICE_EUR = 6;
+export const SUITE_SEAT_PRICE_EUR = 5;
 
 /** Productos que cubre un puesto de la suite. */
 export const SUITE_PRODUCTS = ['Mail', 'Drive', 'Docs', 'Rooms'];

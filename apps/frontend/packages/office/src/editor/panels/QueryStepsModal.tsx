@@ -663,7 +663,7 @@ function ColumnPicker({
             key={c.name}
             class="text-text flex cursor-pointer items-center gap-1.5 px-1 py-0.5 text-xs"
           >
-            <Checkbox checked={order >= 0} class="accent-primary" onChange={() => toggle(c.name)} />
+            <Checkbox checked={order >= 0} onChange={() => toggle(c.name)} />
             <span class="min-w-0 flex-1 truncate">{c.name}</span>
             {order >= 0 ? <span class="sytue-meta-dense">{order + 1}</span> : null}
           </label>

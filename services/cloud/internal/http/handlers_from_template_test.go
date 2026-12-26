@@ -106,5 +106,3 @@ func TestCreateProjectFromTemplateErrores(t *testing.T) {
 		})
 	}
 }
-
-func (f *fakeTemplateSvc) PublicURL() string { return "https://cloud.sytue.localhost" }

@@ -1,0 +1,109 @@
+[
+  {
+    "nombre": "dos notas con título",
+    "notas": [
+      {
+        "kind": "text",
+        "title": "Viaje",
+        "content": "<p>uno</p>"
+      },
+      {
+        "kind": "text",
+        "title": "Maleta",
+        "content": "<p>dos</p>"
+      }
+    ],
+    "quiere": {
+      "title": "Viaje",
+      "content": "<p>uno</p><h2>Maleta</h2><p>dos</p>"
+    }
+  },
+  {
+    "nombre": "sin título no hay encabezado",
+    "notas": [
+      {
+        "kind": "text",
+        "title": "",
+        "content": "<p>uno</p>"
+      },
+      {
+        "kind": "text",
+        "title": " ",
+        "content": "<p>dos</p>"
+      }
+    ],
+    "quiere": {
+      "title": "",
+      "content": "<p>uno</p><p>dos</p>"
+    }
+  },
+  {
+    "nombre": "el texto suelto va en su bloque",
+    "notas": [
+      {
+        "kind": "text",
+        "title": "A",
+        "content": "uno"
+      },
+      {
+        "kind": "text",
+        "title": "",
+        "content": "<b>dos</b> tres"
+      }
+    ],
+    "quiere": {
+      "title": "A",
+      "content": "<div>uno</div><div><b>dos</b> tres</div>"
+    }
+  },
+  {
+    "nombre": "las tareas son casillas",
+    "notas": [
+      {
+        "kind": "text",
+        "title": "Compra",
+        "content": ""
+      },
+      {
+        "kind": "todo",
+        "title": "Pan",
+        "content": ""
+      },
+      {
+        "kind": "todo",
+        "title": "Ajo",
+        "content": "",
+        "checked": true
+      },
+      {
+        "kind": "todo",
+        "title": "Té",
+        "content": "<p>verde</p>",
+        "cancelled": true
+      }
+    ],
+    "quiere": {
+      "title": "Compra",
+      "content": "<div class=\"task-row\"><input type=\"checkbox\"> <span>Pan</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>Ajo</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span><s>Té</s></span></div><p>verde</p>"
+    }
+  },
+  {
+    "nombre": "el título se escapa",
+    "notas": [
+      {
+        "kind": "text",
+        "title": "A",
+        "content": "<p>x</p>"
+      },
+      {
+        "kind": "text",
+        "title": "B & <C>",
+        "content": ""
+      }
+    ],
+    "quiere": {
+      "title": "A",
+      "content": "<p>x</p><h2>B &amp; &lt;C&gt;</h2>"
+    }
+  }
+]

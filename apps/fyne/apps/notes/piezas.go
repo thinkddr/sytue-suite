@@ -180,22 +180,22 @@ type Muestra struct {
 	Hueco  float32
 	Activa bool
 	Rotulo string
-	// Celda es el blanco, si es mayor que la muestra: con el dedo, 44 con el círculo de
-	// `Lado` en su centro (la web: `after:-inset-*` y el paso de 44 entre muestras).
+	// Celda es el blanco, si es mayor que la muestra, con el círculo de `Lado` en su
+	// centro (la web: `after:-inset-*`).
 	Celda float32
 }
 
 var _ fyne.Widget = (*Muestra)(nil)
 
-// conCeldaTactil da a una paleta de muestras el blanco de 44 con el dedo y devuelve el
-// hueco que va entre ellas: ninguno, porque los blancos ya se tocan.
-func conCeldaTactil(muestras []fyne.CanvasObject, hueco float32) float32 {
+// conCeldaTactil da a una paleta de muestras un blanco de `celda` con el dedo y devuelve
+// el hueco que va entre ellas: ninguno, porque los blancos ya se tocan.
+func conCeldaTactil(muestras []fyne.CanvasObject, hueco, celda float32) float32 {
 	if !ui.EsTactil() {
 		return hueco
 	}
 	for _, o := range muestras {
 		if m, es := o.(*Muestra); es {
-			m.Celda = ui.SueloTactilBarra
+			m.Celda = celda
 		}
 	}
 	return 0

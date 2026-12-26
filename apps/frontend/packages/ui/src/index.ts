@@ -33,6 +33,11 @@ export type { ClassValue } from './lib/cx.js';
 export { MARCA_APP_LISTA, cuandoAppLista, marcarAppLista } from './lib/appLista.js';
 
 export { saneaHtmlDeDocumento } from './lib/saneaHtml.js';
+// Las direcciones de un texto plano ajeno, convertidas en enlaces seguros. Lo mismo hace
+// `htmltext.Enlaces` en Fyne, con los mismos vectores.
+export { correoDeDestino, enlazarTexto } from './lib/enlaces.js';
+export type { Tramo } from './lib/enlaces.js';
+export { TextoEnlazado } from './components/TextoEnlazado.js';
 // ¿Esta tecla es de la app o de quien está escribiendo? La comprobación estaba
 // escrita tres veces (Mail, Calendar, el visor de PDF de Docs) y ninguna miraba
 // lo mismo. Ver el módulo: las tres partes tapan agujeros distintos.
@@ -47,7 +52,9 @@ export {
 // Tamaños de fichero con el separador decimal del idioma. Estaba copiado siete
 // veces, cuatro de ellas con `toFixed` (que siempre pone el punto inglés).
 export { formatBytes } from './lib/formatBytes.js';
+export { tituloConNoLeidos } from './lib/tituloConNoLeidos.js';
 export { EN_PARALELO, enTandas } from './lib/enTandas.js';
+export { useAvisoAlSalir } from './lib/useAvisoAlSalir.js';
 export { useNavDrawer, DRAWER_FOCUSABLE } from './lib/useNavDrawer.js';
 export { useMobileBack } from './lib/useMobileBack.js';
 export {
@@ -84,9 +91,16 @@ export {
   MASCARA_SCROLL_X,
   MASCARA_SCROLL_X_AMBOS,
   MASCARA_SCROLL_X_INICIO,
+  anchoFundidoFin,
+  desplazarTira,
   mascaraScrollX,
+  pasoTira,
+  revelarEnTira,
   useScrollRestante,
 } from './lib/scrollX.js';
+// Con puntero, las flechas que corren una tira que no cabe (acompañan a `mascaraScrollX`).
+export { FlechasTira } from './components/FlechasTira.js';
+export type { FlechasTiraProps } from './components/FlechasTira.js';
 // Acota un panel flotante a la ventana. Lo usan Dropdown y Popover; queda
 // exportado para el panel que aún no puede migrar a ellos (ReminderCenter de
 // Calendar), que si no se sale por la izquierda y no hay forma de alcanzarlo.
@@ -266,7 +280,11 @@ export type { ConfirmDialogProps } from './components/ConfirmDialog.js';
 export { Avatar } from './components/Avatar.js';
 export type { AvatarProps, AvatarSize } from './components/Avatar.js';
 export { AvatarPicker } from './components/AvatarPicker.js';
-export type { AvatarPickerProps, AvatarPickerLabels } from './components/AvatarPicker.js';
+export type {
+  AvatarPickerProps,
+  AvatarPickerLabels,
+  FotoPorEncuadrar,
+} from './components/AvatarPicker.js';
 export {
   fileToAvatarDataUri,
   presetAvatarDataUri,
@@ -274,8 +292,18 @@ export {
   ImageError,
   PRESET_AVATAR_COLORS,
   MAX_PHOTO_BYTES,
+  ENCUADRE_CENTRADO,
+  ZOOM_MAXIMO,
+  encuadreEn,
+  recorteDe,
 } from './lib/avatarImage.js';
-export type { ImageErrorCode, ReducirImagenOpciones, ImagenReducida } from './lib/avatarImage.js';
+export { abrirSelectorDeDia } from './lib/selectorDeDia.js';
+export type {
+  Encuadre,
+  ImageErrorCode,
+  ReducirImagenOpciones,
+  ImagenReducida,
+} from './lib/avatarImage.js';
 export { OrgMark, colorDeOrg } from './components/OrgMark.js';
 export type { OrgMarkProps } from './components/OrgMark.js';
 export {
@@ -364,7 +392,9 @@ export type {
 } from './components/EmptyState.js';
 export { PaginaNoEncontrada } from './components/PaginaNoEncontrada.js';
 export type { PaginaNoEncontradaProps } from './components/PaginaNoEncontrada.js';
-export { DURACION_DESHACER, ToastProvider, useToast } from './components/Toast.js';
+// `useDialogToasts`: el hueco de los avisos dentro de un `<dialog>` propio (un visor a
+// pantalla completa); `Modal` ya lo pone en el suyo.
+export { DURACION_DESHACER, ToastProvider, useDialogToasts, useToast } from './components/Toast.js';
 export type { ToastInput, ToastTone } from './components/Toast.js';
 
 // Configuración guiada (asistentes paso a paso + páginas de ajustes).
@@ -372,11 +402,18 @@ export type { ToastInput, ToastTone } from './components/Toast.js';
 // dónde conseguirlo, valida en vivo y resume antes de aplicar.
 export { Wizard, Stepper } from './components/Wizard.js';
 export type { WizardProps, WizardStep, StepperProps, WizardLabels } from './components/Wizard.js';
-export { SettingsShell, SettingsSection, seccionDelFragmento } from './components/SettingsShell.js';
+export {
+  SettingsShell,
+  SettingsSection,
+  buscarAjustes,
+  seccionDelFragmento,
+} from './components/SettingsShell.js';
 export type {
   SettingsShellProps,
   SettingsSectionProps,
   SettingsIndexEntry,
+  SettingsAjuste,
+  SettingsBuscadorLabels,
 } from './components/SettingsShell.js';
 export { ChoiceCard } from './components/ChoiceCard.js';
 export type { ChoiceCardProps } from './components/ChoiceCard.js';

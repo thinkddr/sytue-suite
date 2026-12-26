@@ -15,7 +15,7 @@
 import type { JSX } from 'preact';
 import { colorDeUsuario } from '@sytue/config';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Dropdown, Icon, IconButton, MenuItem, MenuSeparator, cx } from '@sytue/ui';
+import { Button, Icon, IconButton, MenuItem, MenuSeparator, cx } from '@sytue/ui';
 import type { Note, Reminder } from '@sytue/api-clients';
 import { formatDate, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
@@ -24,7 +24,9 @@ import { terminada } from '../client/diario.js';
 import { extracto } from '../client/extracto.js';
 import type { ClaroPorNota } from './NoteCanvas.js';
 import { EsqueletoRamas } from './Esqueletos.js';
+import { FalloDePagina } from './EstadosPagina.js';
 import { Glyph, type GlyphName } from './glyphs.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 import { RecordatorioEnFila } from './NoteCard.js';
 
 export { extracto } from '../client/extracto.js';
@@ -35,6 +37,8 @@ interface Props {
   notes: Note[];
   /** Las notas del cuaderno aún no han llegado: ramas grises, no «sin notas». */
   cargando?: boolean;
+  /** Las notas no han podido llegar: el error, con esto para volver a pedirlas. */
+  onReintentar?: (() => void) | undefined;
   claro: ClaroPorNota;
   bloqueado: boolean;
   soloLectura: boolean;
@@ -56,6 +60,8 @@ interface Props {
   onTags?: (note: Note) => void;
   onBacklinks?: (note: Note) => void;
   onInfo?: (note: Note) => void;
+  onCopiarEnlace?: (note: Note) => void;
+  onCopiarTexto?: (note: Note) => void;
   /** Historial de versiones (VersionesNota.tsx). */
   onVersions?: (note: Note) => void;
   onDelete?: (id: string) => void;
@@ -81,7 +87,7 @@ export function NoteTree(p: Props): JSX.Element {
             resolver, pero pasa igual con un contador grande o en alemán. */}
         <span class="text-text-muted min-w-0 truncate text-sm font-medium">
           {/* Cargando, el recuento aún sería «0 notas»: mejor nada que un dato falso. */}
-          {p.cargando ? null : p.t('notebook.notes', { count: p.notes.length })}
+          {p.cargando || p.onReintentar ? null : p.t('notebook.notes', { count: p.notes.length })}
         </span>
         {/* Solo por debajo de `md`: ahí la barra del cuaderno no se ve y este es
             el único «Nueva nota». En escritorio las dos franjas van juntas y
@@ -91,7 +97,7 @@ export function NoteTree(p: Props): JSX.Element {
             size="sm"
             variant="secondary"
             class="shrink-0 whitespace-nowrap md:hidden"
-            leadingIcon={<Icon name="plus" size={14} />}
+            leadingIcon={<Icon name="plus" size={16} />}
             onClick={p.onNueva}
           >
             {p.t('note.new')}
@@ -100,6 +106,8 @@ export function NoteTree(p: Props): JSX.Element {
       </div>
       {p.cargando ? (
         <EsqueletoRamas />
+      ) : p.onReintentar ? (
+        <FalloDePagina t={p.t} onReintentar={p.onReintentar} />
       ) : arbol.length === 0 && p.onQuitarFiltro ? (
         <div class="grid justify-items-start gap-2 p-4" data-sin-coincidencias="">
           <p class="text-text-muted text-base">{p.t('filter.noMatches')}</p>
@@ -152,7 +160,24 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
   const compartir = p.compartir?.(n);
   const versiones = !!p.onVersions && !p.soloLectura;
   const sale =
-    !!compartir || !!p.onShare || !!p.onExport || !!p.onInfo || versiones || !!p.onBacklinks;
+    !!compartir ||
+    !!p.onShare ||
+    !!p.onExport ||
+    !!p.onInfo ||
+    !!p.onCopiarEnlace ||
+    !!p.onCopiarTexto ||
+    versiones ||
+    !!p.onBacklinks;
+  const copiar = (
+    <>
+      {p.onCopiarEnlace ? (
+        <MenuItem onClick={() => p.onCopiarEnlace?.(n)}>{p.t('note.copyLink')}</MenuItem>
+      ) : null}
+      {p.onCopiarTexto && !p.bloqueado ? (
+        <MenuItem onClick={() => p.onCopiarTexto?.(n)}>{p.t('note.copyText')}</MenuItem>
+      ) : null}
+    </>
+  );
 
   // Al abrir, el texto entero seleccionado: renombrar suele ser sustituir, no
   // añadir al final.
@@ -185,7 +210,7 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
             aria-expanded={!n.collapsed}
             onClick={() => p.onToggle(n, !n.collapsed)}
           >
-            <Icon name={n.collapsed ? 'chevronRight' : 'chevronDown'} size={14} />
+            <Icon name={n.collapsed ? 'chevronRight' : 'chevronDown'} size={16} />
           </IconButton>
         ) : (
           // El hueco mide lo que el botón de plegar (`IconButton size="sm"`: 24, y 44
@@ -223,19 +248,24 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
             onDblClick={puedeRenombrar ? () => setRenombrando(true) : undefined}
             class="sytue-focus-ring rounded-control flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-base pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
-            {!p.bloqueado &&
-            (p.claro[n.id]?.data ?? n.data)?.icon &&
-            typeof (p.claro[n.id]?.data ?? n.data)?.icon === 'string' ? (
-              <Glyph
-                name={(p.claro[n.id]?.data ?? n.data)?.icon as GlyphName}
-                size={14}
-                class="text-primary-text shrink-0"
-              />
-            ) : n.kind === 'todo' ? (
-              <Glyph name="todo" size={14} class="text-text-subtle shrink-0" />
-            ) : n.kind !== 'text' ? (
-              <Glyph name="link" size={14} class="text-text-subtle shrink-0" />
-            ) : null}
+            {/* El hueco del glifo está en TODAS las filas, lleve glifo o no: con el
+                glifo solo en las tareas, un título de primer nivel caía más adentro
+                que el de una hija y el árbol mentía sobre quién cuelga de quién. */}
+            <span data-hueco-glifo="" class="flex w-4.5 shrink-0 justify-center">
+              {!p.bloqueado &&
+              (p.claro[n.id]?.data ?? n.data)?.icon &&
+              typeof (p.claro[n.id]?.data ?? n.data)?.icon === 'string' ? (
+                <Glyph
+                  name={(p.claro[n.id]?.data ?? n.data)?.icon as GlyphName}
+                  size={18}
+                  class="text-primary-text shrink-0"
+                />
+              ) : n.kind === 'todo' ? (
+                <Glyph name="todo" size={18} class="text-text-subtle shrink-0" />
+              ) : n.kind !== 'text' ? (
+                <Glyph name="link" size={18} class="text-text-subtle shrink-0" />
+              ) : null}
+            </span>
             <span class="flex min-w-0 flex-1 flex-col">
               <span
                 class={cx('text-text truncate', terminada(n) && 'text-text-muted line-through')}
@@ -244,7 +274,7 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
               </span>
               <span class="text-text-subtle truncate text-xs">{meta.join(' · ')}</span>
             </span>
-            {n.pinned ? <Glyph name="pin" size={12} class="text-primary-text shrink-0" /> : null}
+            {n.pinned ? <Glyph name="pin" size={14} class="text-primary-text shrink-0" /> : null}
             {p.recordatorios?.[n.id] ? (
               <RecordatorioEnFila t={p.t} r={p.recordatorios[n.id]!} />
             ) : null}
@@ -258,8 +288,8 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
             ))}
           </button>
         )}
-        {!p.soloLectura && !p.bloqueado ? (
-          <Dropdown
+        {puedeRenombrar || p.onCopiarEnlace ? (
+          <MenuDeAcciones
             label={p.t('common.more')}
             align="end"
             trigger={(props) => (
@@ -269,66 +299,74 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
                 size="sm"
                 class="opacity-0 transition-opacity duration-150 group-focus-within/fila:opacity-100 group-hover/fila:opacity-100 pointer-coarse:opacity-100"
               >
-                <Icon name="ellipsis" size={14} />
+                <Icon name="ellipsis" size={16} />
               </IconButton>
             )}
           >
+            {/* Bloqueado o de solo lectura, lo único que no escribe: llevarse el enlace (que
+                son ids) y, si se puede leer, el texto. */}
+            {!puedeRenombrar ? copiar : null}
             {/* Por secciones, como el «…» de la tarjeta (NoteCard.tsx): lo de cada día,
                 organizar y lo que sale de la nota, con una raya entre ellas. */}
-            {p.onTogglePin ? (
-              <MenuItem onClick={() => p.onTogglePin?.(n)}>
-                {n.pinned ? p.t('note.unpin') : p.t('note.pin')}
-              </MenuItem>
-            ) : null}
-            {p.onReminder ? (
-              <MenuItem onClick={() => p.onReminder?.(n)}>{p.t('reminder.set')}</MenuItem>
-            ) : null}
-            {p.onTags ? (
-              <MenuItem onClick={() => p.onTags?.(n)}>{p.t('tags.apply')}</MenuItem>
-            ) : null}
-            {p.onTogglePin || p.onReminder || p.onTags ? <MenuSeparator /> : null}
-            <MenuItem onClick={() => setRenombrando(true)}>{p.t('tree.rename')}</MenuItem>
-            {p.onDuplicate ? (
-              <MenuItem onClick={() => p.onDuplicate?.(n)}>{p.t('note.duplicate')}</MenuItem>
-            ) : null}
-            <MenuItem onClick={() => p.onNuevaDentro(n)}>{p.t('tree.newInside')}</MenuItem>
-            {n.group_id ? (
-              <MenuItem onClick={() => p.onSacar(n)}>{p.t('tree.unnest')}</MenuItem>
-            ) : null}
-            {p.onMoveTo ? (
-              <MenuItem onClick={() => p.onMoveTo?.(n)}>{p.t('note.moveTo')}</MenuItem>
-            ) : null}
-            {p.onIcon ? (
-              <MenuItem onClick={() => p.onIcon?.(n)}>{p.t('note.setIcon')}</MenuItem>
-            ) : null}
-            {sale ? <MenuSeparator /> : null}
-            {compartir ? (
-              <MenuItem onClick={() => compartir.onClick()}>{compartir.rotulo}</MenuItem>
-            ) : null}
-            {p.onShare ? (
-              <MenuItem onClick={() => p.onShare?.(n)}>{p.t('share.toRoom')}</MenuItem>
-            ) : null}
-            {p.onExport ? (
-              <MenuItem onClick={() => p.onExport?.(n)}>{p.t('note.export')}</MenuItem>
-            ) : null}
-            {p.onInfo ? (
-              <MenuItem onClick={() => p.onInfo?.(n)}>{p.t('note.info')}</MenuItem>
-            ) : null}
-            {versiones ? (
-              <MenuItem onClick={() => p.onVersions?.(n)}>{p.t('note.versions')}</MenuItem>
-            ) : null}
-            {p.onBacklinks ? (
-              <MenuItem onClick={() => p.onBacklinks?.(n)}>{p.t('backlinks.title')}</MenuItem>
-            ) : null}
-            {p.onDelete ? (
+            {puedeRenombrar ? (
               <>
-                <MenuSeparator />
-                <MenuItem danger onClick={() => p.onDelete?.(n.id)}>
-                  {p.t('note.delete')}
-                </MenuItem>
+                {p.onTogglePin ? (
+                  <MenuItem onClick={() => p.onTogglePin?.(n)}>
+                    {n.pinned ? p.t('note.unpin') : p.t('note.pin')}
+                  </MenuItem>
+                ) : null}
+                {p.onReminder ? (
+                  <MenuItem onClick={() => p.onReminder?.(n)}>{p.t('reminder.set')}</MenuItem>
+                ) : null}
+                {p.onTags ? (
+                  <MenuItem onClick={() => p.onTags?.(n)}>{p.t('tags.apply')}</MenuItem>
+                ) : null}
+                {p.onTogglePin || p.onReminder || p.onTags ? <MenuSeparator /> : null}
+                <MenuItem onClick={() => setRenombrando(true)}>{p.t('tree.rename')}</MenuItem>
+                {p.onDuplicate ? (
+                  <MenuItem onClick={() => p.onDuplicate?.(n)}>{p.t('note.duplicate')}</MenuItem>
+                ) : null}
+                <MenuItem onClick={() => p.onNuevaDentro(n)}>{p.t('tree.newInside')}</MenuItem>
+                {n.group_id ? (
+                  <MenuItem onClick={() => p.onSacar(n)}>{p.t('tree.unnest')}</MenuItem>
+                ) : null}
+                {p.onMoveTo ? (
+                  <MenuItem onClick={() => p.onMoveTo?.(n)}>{p.t('note.moveTo')}</MenuItem>
+                ) : null}
+                {p.onIcon ? (
+                  <MenuItem onClick={() => p.onIcon?.(n)}>{p.t('note.setIcon')}</MenuItem>
+                ) : null}
+                {sale ? <MenuSeparator /> : null}
+                {compartir ? (
+                  <MenuItem onClick={() => compartir.onClick()}>{compartir.rotulo}</MenuItem>
+                ) : null}
+                {p.onShare ? (
+                  <MenuItem onClick={() => p.onShare?.(n)}>{p.t('share.toRoom')}</MenuItem>
+                ) : null}
+                {p.onExport ? (
+                  <MenuItem onClick={() => p.onExport?.(n)}>{p.t('note.export')}</MenuItem>
+                ) : null}
+                {p.onInfo ? (
+                  <MenuItem onClick={() => p.onInfo?.(n)}>{p.t('note.info')}</MenuItem>
+                ) : null}
+                {copiar}
+                {versiones ? (
+                  <MenuItem onClick={() => p.onVersions?.(n)}>{p.t('note.versions')}</MenuItem>
+                ) : null}
+                {p.onBacklinks ? (
+                  <MenuItem onClick={() => p.onBacklinks?.(n)}>{p.t('backlinks.title')}</MenuItem>
+                ) : null}
+                {p.onDelete ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem danger onClick={() => p.onDelete?.(n.id)}>
+                      {p.t('note.delete')}
+                    </MenuItem>
+                  </>
+                ) : null}
               </>
             ) : null}
-          </Dropdown>
+          </MenuDeAcciones>
         ) : null}
       </div>
       {tieneHijos && !n.collapsed ? (

@@ -115,9 +115,10 @@ func (f *filaAlcance) MouseIn(*desktop.MouseEvent)    { f.encima = true; f.Refre
 func (f *filaAlcance) MouseMoved(*desktop.MouseEvent) {}
 func (f *filaAlcance) MouseOut()                      { f.encima = false; f.Refresh() }
 
-// MinSize: `py-2` alrededor de lo más alto entre el radio y la línea de `text-sm`.
+// MinSize: `py-2` alrededor de lo más alto entre el radio y la línea de `text-sm`, y el
+// suelo del dedo que la web hereda de `<Radio>`.
 func (f *filaAlcance) MinSize() fyne.Size {
-	return fyne.NewSize(0, 2*espacio2+max(ui.LadoEleccion, tema.TextoSM.Linea))
+	return fyne.NewSize(0, ui.SueloTactil(2*espacio2+max(ui.LadoEleccion, tema.TextoSM.Linea)))
 }
 
 func (f *filaAlcance) CreateRenderer() fyne.WidgetRenderer {

@@ -236,7 +236,7 @@ func TestAnfitrionDriveFalloAlInicializarCierraLaBoveda(t *testing.T) {
 		t.Fatal("la bóveda o el repositorio quedaron abiertos tras el fallo")
 	}
 	// El aviso genérico lleva debajo el código de la comprobación que falló.
-	if vacio, ok := b.host.slot.Objects[0].(*ui.Vacio); !ok || vacio.Descripcion != "drive.not_ready" {
+	if aviso, ok := b.host.slot.Objects[0].(*ui.Desbloqueo); !ok || aviso.Codigo != "drive.not_ready" {
 		t.Fatalf("el fallo no enseña su código: %#v", b.host.slot.Objects[0])
 	}
 }
@@ -261,20 +261,16 @@ func TestAnfitrionDriveFalloAlInicializarDejaVaciarConConfirmacion(t *testing.T)
 	b.host.adoptar()
 	b.puertas[0].lista(b.banco.ctx, b.banco.abrirBoveda(t))
 	b.esperar()
-	vacio, ok := b.enseña().(*ui.Vacio)
-	if !ok || vacio.AccionSecundaria == nil {
+	aviso, ok := b.enseña().(*ui.Desbloqueo)
+	if !ok || aviso.Discreta == nil {
 		t.Fatal("el fallo de carga no ofrece vaciar")
 	}
-	vaciar := vacio.AccionSecundaria.(*ui.Boton)
+	vaciar := aviso.Discreta.(*ui.Boton)
 	if vaciar.Texto != "vault.empty" {
 		t.Fatal("la salida no es vaciar:", vaciar.Texto)
 	}
 	vaciar.AlPulsar()
-	confirmacion, ok := b.enseña().(*fyne.Container)
-	if !ok {
-		t.Fatal("vaciar no pidió confirmación")
-	}
-	casillas, peligro := casillasDeConfirmacion(t, confirmacion)
+	casillas, peligro := casillasDeConfirmacion(t, b.enseña())
 	if !peligro.Inerte {
 		t.Fatal("la confirmación no tiene casilla y botón de peligro inerte")
 	}
@@ -316,11 +312,11 @@ func TestAnfitrionDriveFalloPasajeroNoOfreceVaciar(t *testing.T) {
 	b.host.adoptar()
 	b.puertas[0].lista(b.banco.ctx, b.banco.abrirBoveda(t))
 	b.esperar()
-	vacio, ok := b.enseña().(*ui.Vacio)
-	if !ok || vacio.Accion == nil {
+	aviso, ok := b.enseña().(*ui.Desbloqueo)
+	if !ok || len(aviso.Acciones) == 0 {
 		t.Fatal("el fallo pasajero no deja reintentar")
 	}
-	if vacio.AccionSecundaria != nil {
+	if aviso.Discreta != nil {
 		t.Fatal("un 503 al cargar ofrece vaciar el Drive entero")
 	}
 }
@@ -346,11 +342,11 @@ func TestAnfitrionDriveDePasoNoOfreceVaciar(t *testing.T) {
 	b.host.adoptar()
 	b.puertas[0].lista(b.banco.ctx, b.banco.abrirBoveda(t))
 	b.esperar()
-	vacio, ok := b.enseña().(*ui.Vacio)
-	if !ok || vacio.Accion == nil {
+	aviso, ok := b.enseña().(*ui.Desbloqueo)
+	if !ok || len(aviso.Acciones) == 0 {
 		t.Fatal("el fallo de carga del Drive de paso no deja reintentar")
 	}
-	if vacio.AccionSecundaria != nil {
+	if aviso.Discreta != nil {
 		t.Fatal("el Drive de paso ofrece vaciar el Drive entero")
 	}
 }

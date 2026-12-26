@@ -108,6 +108,9 @@ export const ERRORES: Record<string, ErpMessageKey> = {
   informe_invalido: 'error.code.invalidReport',
   informe_ocupado: 'error.code.reportBusy',
   pdf_sin_texto: 'error.code.pdfNoText',
+  // El cierre de caja del TPV.
+  caja_cerrada: 'error.code.registerClosed',
+  caja_cambiada: 'error.code.registerChanged',
   // Enviar la factura por correo.
   correo_no_configurado: 'send.unavailable',
   factura_no_enviable: 'send.notIssued',

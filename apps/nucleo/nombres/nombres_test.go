@@ -18,3 +18,18 @@ func TestLimpio(t *testing.T) {
 		}
 	}
 }
+
+func TestEnWindows(t *testing.T) {
+	for entrada, quiero := range map[string]string{
+		"Acta 10:30?.txt": "Acta 10_30_.txt",
+		"fin. ":           "fin__",
+		"a/b\\c|d.txt":    "a_b_c_d.txt",
+		"informe.v2.pdf":  "informe.v2.pdf",
+		"...":             "...",
+		"日本語.txt":         "日本語.txt",
+	} {
+		if got := EnWindows(entrada); got != quiero {
+			t.Errorf("EnWindows(%q) = %q, quiero %q", entrada, got, quiero)
+		}
+	}
+}

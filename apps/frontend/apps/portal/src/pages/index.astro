@@ -8,16 +8,21 @@ import { returnToCanonico } from '@sytue/config';
 import AppLayout from '../layouts/AppLayout.astro';
 import { useT } from '../i18n/index.js';
 import { Launcher } from '../components/Launcher';
-import { bff, toBffContext, idBaseUrl, hubInternalUrl, driveInternalUrl } from '../lib/auth';
+import {
+  bff,
+  toBffContext,
+  idBaseUrl,
+  hubInternalUrl,
+  driveInternalUrl,
+  ofrecerAdmin,
+} from '../lib/auth';
 import { almacenamientoExternoDisponible } from '../lib/almacenamiento-externo';
 import {
   cargarPrimerosPasos,
   clavePrimerosPasos,
   GUION_ANTES_DE_PINTAR,
 } from '../lib/primeros-pasos';
-import { puedeAdministrar } from '@sytue/ui';
-import { permsFromAccessToken } from '@sytue/auth/server';
-import { esCuentaPersonal, sinAdminPorPlan } from '@sytue/auth';
+import { esCuentaPersonal } from '@sytue/auth';
 
 export const prerender = false;
 
@@ -33,20 +38,7 @@ if (!session) {
   return redireccionLogin;
 }
 
-// Primer contacto: quien todavía no pertenece a ninguna organización (sin claim
-// `tenant`) va al alta guiada. La comprobación contra Sytue ID SOLO se hace en ese
-// caso —el resto del mundo no paga ni una consulta al abrir el portal— y deja de
-// redirigir en cuanto el alta consta completada. Si el servicio no responde, no se
-// redirige: mejor el lanzador que un asistente que no puede cargar.
-// Quién ve la tesela de Sytue Admin. SE DECIDE EN EL SERVIDOR y no en el
-// navegador: aquí están el rol y el access token sin tener que exponer nada al
-// cliente. No es la comprobación de seguridad —`apps/console` rechaza a quien no
-// deba entrar—, es no ofrecer una puerta que va a dar un 403.
-// …y tampoco a quien Sytue Admin se le cierra por plan: una cuenta personal
-// gratuita es `owner` de su organización personal y por rol vería la tesela.
-const puedeAdmin =
-  puedeAdministrar(session.user.roles, permsFromAccessToken(session.tokens.accessToken)) &&
-  !sinAdminPorPlan(session.user);
+const puedeAdmin = ofrecerAdmin(session);
 
 // Se consulta en paralelo a las apps desplegadas. El permiso de Admin no sirve
 // aquí: cerraría el acceso a las cuentas individuales gratuitas.
@@ -84,6 +76,11 @@ try {
   /* Hub no responde o timeout: degradación segura */
 }
 
+// Primer contacto: quien todavía no pertenece a ninguna organización (sin claim
+// `tenant`) va al alta guiada. La comprobación contra Sytue ID SOLO se hace en ese
+// caso —el resto del mundo no paga ni una consulta al abrir el portal— y deja de
+// redirigir en cuanto el alta consta completada. Si el servicio no responde, no se
+// redirige: mejor el lanzador que un asistente que no puede cargar.
 if (!session.user.tenant) {
   try {
     const res = await fetch(`${idBaseUrl()}/api/v1/onboarding`, {
@@ -119,6 +116,7 @@ const primerosPasos = (await pasosPendientes) ?? undefined;
     nombre={session.user.givenName ?? session.user.name?.split(' ')[0]}
     primerosPasos={primerosPasos}
     clavePasos={clavePasos}
+    sujeto={session.user.id}
   />
   {/* Detrás de la isla y antes del primer pintado: lo que este navegador recuerda
       de los «Primeros pasos» (ocultos, ya instalada), que el servidor no ve. Es

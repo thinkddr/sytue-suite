@@ -66,11 +66,16 @@ test('ningún lienzo pinta el modelo sin sanear', () => {
   expect(folio).toContain('page.innerHTML = saneaHtmlDeDocumento(html)');
   expect(folio).not.toMatch(/page\.innerHTML = html\b/);
 
-  // En la hoja, las dos ramas de `cellHtml` que emiten el literal de la celda.
+  // En la hoja, la rama de `contenidoDe` que emite el literal de la celda: lo último es sanear.
   const hoja = leer('../src/editor/sheets/SheetCanvas.tsx');
   expect(hoja).not.toContain('withIcon(raw, icon)');
-  expect(hoja.match(/withIcon\(saneaHtmlDeDocumento\(raw\), icon\)/g)?.length).toBe(2);
-  // Y al entrar a editar una celda con formato, sparkline o total, que enseña el literal.
+  expect(hoja.match(/withIcon\(saneaHtmlDeDocumento\(htmlLiteral\(raw\)\), icon\)/g)?.length).toBe(
+    1,
+  );
+  expect(hoja.match(/htmlLiteral\(/g)?.length).toBe(1);
+  // Y al entrar a editarla, que enseña su texto con el formato que lleve dentro.
+  expect(hoja).toContain('saneaHtmlDeDocumento(htmlDeEdicion(raw, ');
+  expect(hoja.match(/htmlDeEdicion\(/g)?.length).toBe(1);
   expect(hoja).not.toMatch(/innerHTML = raw\b/);
 
   const diapos = leer('../src/editor/slides/SlidesCanvas.tsx');

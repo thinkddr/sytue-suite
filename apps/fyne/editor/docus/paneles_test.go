@@ -74,7 +74,7 @@ func TestCerrarBuscarQuitaElAmarillo(t *testing.T) {
 	}
 }
 
-// TestElEsquemaSonLosTitulos: h1–h3, sangrados por nivel, y el mensaje de la web cuando
+// TestElEsquemaSonLosTitulos: h1–h6, sangrados por nivel, y el mensaje de la web cuando
 // no hay ninguno.
 func TestElEsquemaSonLosTitulos(t *testing.T) {
 	f := folioCon(t, "<h1>Uno</h1><p>x</p><h2>Dos</h2><h3></h3><h4>Cuatro</h4>")
@@ -94,11 +94,11 @@ func TestElEsquemaSonLosTitulos(t *testing.T) {
 		}
 	}
 	buscar(f.PanelEsquema(nil))
-	if len(filas) != 3 || filas[0].Texto != "Uno" || filas[2].Texto != "outline.untitled" || filas[1].nivel != 2 {
+	if len(filas) != 4 || filas[0].Texto != "Uno" || filas[2].Texto != "outline.untitled" || filas[1].nivel != 2 {
 		t.Fatalf("el esquema: %d filas %+v", len(filas), filas)
 	}
-	if sangriaEsquema(1) != 8 || sangriaEsquema(3) != 24 {
-		t.Errorf("las sangrías son `pl-2`, `pl-4`, `pl-6`: %v y %v", sangriaEsquema(1), sangriaEsquema(3))
+	if sangriaEsquema(1) != 0 || sangriaEsquema(3) != 24 || sangriaEsquema(6) != 48 {
+		t.Errorf("las sangrías son `pl-0`, `pl-3`, `pl-6`… `pl-12`: %v, %v y %v", sangriaEsquema(1), sangriaEsquema(3), sangriaEsquema(6))
 	}
 }
 

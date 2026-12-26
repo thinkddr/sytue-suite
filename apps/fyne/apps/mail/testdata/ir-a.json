@@ -1,0 +1,100 @@
+[
+  {
+    "nombre": "sin nada escrito salen todos en su orden",
+    "nombres": [
+      "Recibidos",
+      "Enviados",
+      "Facturas",
+      "Clientes/Factura vieja",
+      "Médico",
+      "Pendiente de Ana"
+    ],
+    "consulta": "",
+    "orden": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  {
+    "nombre": "un espacio no es nada escrito",
+    "nombres": [
+      "Recibidos",
+      "Enviados",
+      "Facturas",
+      "Clientes/Factura vieja",
+      "Médico",
+      "Pendiente de Ana"
+    ],
+    "consulta": "  ",
+    "orden": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  {
+    "nombre": "primero los que empiezan y luego los que lo llevan",
+    "nombres": [
+      "Vieja factura",
+      "Facturas",
+      "Recibidos",
+      "Factura de luz"
+    ],
+    "consulta": "fact",
+    "orden": [
+      1,
+      3,
+      0
+    ]
+  },
+  {
+    "nombre": "sin mayúsculas ni tildes en el nombre",
+    "nombres": [
+      "Recibidos",
+      "Enviados",
+      "Facturas",
+      "Clientes/Factura vieja",
+      "Médico",
+      "Pendiente de Ana"
+    ],
+    "consulta": "medico",
+    "orden": [
+      4
+    ]
+  },
+  {
+    "nombre": "ni en lo escrito",
+    "nombres": [
+      "Recibidos",
+      "Enviados",
+      "Facturas",
+      "Clientes/Factura vieja",
+      "Médico",
+      "Pendiente de Ana"
+    ],
+    "consulta": "RECÍBI",
+    "orden": [
+      0
+    ]
+  },
+  {
+    "nombre": "lo que no está en ninguno",
+    "nombres": [
+      "Recibidos",
+      "Enviados",
+      "Facturas",
+      "Clientes/Factura vieja",
+      "Médico",
+      "Pendiente de Ana"
+    ],
+    "consulta": "zzz",
+    "orden": []
+  }
+]

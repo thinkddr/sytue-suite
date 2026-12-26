@@ -23,6 +23,8 @@ import type { Locale } from '@sytue/i18n';
 import type { GrupoDeAtajos } from '@sytue/ui';
 import type { DocsT } from '../../i18n';
 import type { RibbonTabId } from '../pestanas';
+import type { HerramientaProps } from '../mobile/HerramientasDeDocus';
+import type { HojaMovilProps } from '../mobile/HerramientasDeHoja';
 import type { EditorContext } from '../types';
 
 /** Lo que se pinta dentro de una pestaña de la cinta. */
@@ -40,6 +42,10 @@ export interface EditorDeTipo {
   readonly atajos: (t: DocsT) => GrupoDeAtajos[];
   /** La franja de aviso propia del tipo, si la tiene (la hoja protegida). */
   readonly Franja?: ((props: { locale: Locale }) => JSX.Element | null) | undefined;
+  /** Los formularios del tipo en la hoja del teléfono, si los tiene. */
+  readonly Herramientas?: ((props: HerramientaProps) => JSX.Element) | undefined;
+  /** Los apartados de Calcus en esa misma hoja del teléfono. */
+  readonly Hoja?: ((props: HojaMovilProps) => JSX.Element) | undefined;
 }
 
 const modulos: Record<DocKind, () => Promise<{ editor: EditorDeTipo }>> = {

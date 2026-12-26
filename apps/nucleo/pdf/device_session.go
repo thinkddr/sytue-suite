@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -76,9 +75,14 @@ type DeviceEdit struct {
 	// Archival es «perdido» o «rebajado» si la edición tocó la marca PDF/A.
 	Archival       string
 	ImportedFields int
-	Compression    *ResultadoCompresion
-	// UnchangedXMP avisa de que el documento lleva XMP y el cambio de propiedades
-	// puede no verse en otro lector (el `X-Sytue-Metadatos-Xmp` del servicio).
+	// Comments dice qué se hizo con cada comentario al traerlos de un XFDF o un FDF.
+	Comments *ComentariosImportados
+	// Report dice qué entró y qué no al pasar datos entre formularios y hojas.
+	Report      *InformeDeDatos
+	Compression *ResultadoCompresion
+	// UnchangedXMP avisa de que el documento lleva un XMP que no se entiende, y otro
+	// lector puede seguir enseñando las propiedades de antes (el
+	// `X-Sytue-Metadatos-Xmp` del servicio).
 	UnchangedXMP bool
 	// Replacements es cuántas coincidencias se sustituyeron al buscar y reemplazar.
 	Replacements *int
@@ -86,9 +90,23 @@ type DeviceEdit struct {
 	// documento no tenía y salieron con la de sustitución (el
 	// `X-Sytue-Letras-Sustituidas` del servicio).
 	SubstitutedLetters int
+	// LostLetters dice que un texto pasado a PDF tenía caracteres que no se han podido
+	// escribir (el `X-Sytue-Letras-Perdidas` del servicio).
+	LostLetters bool
+	// LettersAsText son las que siguen siendo texto al convertirlo en trazados (el
+	// `X-Sytue-Letras-Como-Texto` del servicio).
+	LettersAsText int
 	// RemovedImages son las imágenes que una censura quitó enteras tras la
 	// confirmación (el `X-Sytue-Imagenes-Quitadas` del servicio).
 	RemovedImages int
+	// StillColored son las páginas donde pasar a grises dejó algo como estaba (el
+	// `X-Sytue-Con-Color` del servicio).
+	StillColored string
+	// Scans es lo que se ha hecho con las páginas escaneadas (`X-Sytue-Escaneadas`,
+	// `-Enderezadas` y `-Limpias` en el servicio).
+	Scans *ImprovedScans
+	// NextNumber es el que sigue tras una numeración Bates (`X-Sytue-Siguiente`).
+	NextNumber string
 }
 
 type deviceDocument struct {
@@ -179,7 +197,7 @@ func (s *DeviceSession) target(id string, fields map[string]string) (*PDFDoc, er
 }
 
 // Render dibuja páginas con `RenderView` (los mismos campos que `/pdf/render`:
-// `paginas`, `pagina`, `escala`, `formato`, `sin_anotaciones`).
+// `paginas`, `pagina`, `escala`, `formato`, `sin_anotaciones`, `anotaciones`, `lineas`).
 func (s *DeviceSession) Render(ctx context.Context, id string, fields map[string]string) (ViewResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -187,7 +205,8 @@ func (s *DeviceSession) Render(ctx context.Context, id string, fields map[string
 	if err != nil {
 		return ViewResult{}, err
 	}
-	return RenderView(ctx, doc, onlyFields(fields, "paginas", "pagina", "escala", "formato", "sin_anotaciones"))
+	return RenderView(ctx, doc, onlyFields(fields,
+		"paginas", "pagina", "escala", "formato", "sin_anotaciones", "anotaciones", "lineas", "pintada", "firma"))
 }
 
 // Annotate aplica `ApplyAnnotationOperation`. `author` lo pone el host (la persona
@@ -209,7 +228,8 @@ func (s *DeviceSession) Annotate(id string, fields map[string]string, author str
 	return DeviceEdit{Data: out, ContentType: "application/pdf", Archival: ArchivalChange(doc, out)}, nil
 }
 
-// Form aplica `ApplyFormOperation`; `data` es el XFDF de `importar-datos`, si lo hay.
+// Form aplica `ApplyFormOperation`; `data` es el XFDF o el FDF de
+// `importar-datos` o `importar-comentarios`, si lo hay.
 func (s *DeviceSession) Form(id string, fields map[string]string, filename string, data []byte) (DeviceEdit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -218,7 +238,7 @@ func (s *DeviceSession) Form(id string, fields map[string]string, filename strin
 		return DeviceEdit{}, err
 	}
 	result, err := ApplyFormOperation(doc, FormOperationInput{
-		Fields:       onlyFields(fields, "op", "pagina", "campos", "valores"),
+		Fields:       onlyFields(fields, FormFields...),
 		Filename:     filename,
 		Data:         data,
 		DataProvided: data != nil,
@@ -226,20 +246,67 @@ func (s *DeviceSession) Form(id string, fields map[string]string, filename strin
 	if err != nil {
 		return DeviceEdit{}, err
 	}
-	edit := DeviceEdit{Data: result.Data, ContentType: result.ContentType, ImportedFields: result.ImportedFields}
+	edit := DeviceEdit{Data: result.Data, ContentType: result.ContentType, ImportedFields: result.ImportedFields, Comments: result.Comments}
 	if result.ContentType == "application/pdf" {
 		edit.Archival = ArchivalChange(doc, result.Data)
 	}
 	return edit, nil
 }
 
+// FormSheet es `/pdf/form` entre los formularios y una hoja de cálculo (ApplyFormSheet). Al
+// repartir, el formulario es el documento abierto; al reunir, los que llegan en files.
+func (s *DeviceSession) FormSheet(ctx context.Context, id string, fields map[string]string, filename string, files []FicheroSuelto, data []byte) (DeviceEdit, error) {
+	fields = onlyFields(fields, FormSheetFields...)
+	if fields["op"] != ReunirDatos {
+		s.mu.Lock()
+		entry, ok := s.docs[id]
+		s.mu.Unlock()
+		if !ok {
+			return DeviceEdit{}, ErrDeviceDocument
+		}
+		files = []FicheroSuelto{{Nombre: filename, Datos: entry.data}}
+		fields["clave"] = entry.password
+	}
+	result, err := ApplyFormSheet(ctx, fields, files, data)
+	return DeviceEdit{Data: result.Data, ContentType: result.ContentType, Report: result.Report}, err
+}
+
+// Create hace un PDF nuevo de lo copiado: `imagenes-a-pdf`, con una página por fichero, o
+// `texto-a-pdf`, con el texto del primero. Son las de `/pdf/tools`.
+func (s *DeviceSession) Create(op string, files []FicheroSuelto) (DeviceEdit, error) {
+	edit := DeviceEdit{ContentType: "application/pdf"}
+	var err error
+	switch {
+	case len(files) == 0:
+		return DeviceEdit{}, inputError("Nothing to make a PDF of.")
+	case op == "imagenes-a-pdf":
+		imagenes := make([]ImagenAPagina, len(files))
+		for i, f := range files {
+			imagenes[i] = ImagenAPagina{Datos: f.Datos, Nombre: f.Nombre}
+		}
+		edit.Data, err = ImagenesAPDF(imagenes)
+	case op == "texto-a-pdf":
+		var completo bool
+		edit.Data, completo, err = TextoAPDF(string(files[0].Datos))
+		edit.LostLetters = !completo
+	default:
+		return DeviceEdit{}, inputError(fmt.Sprintf("Unknown op: %q.", op))
+	}
+	if err != nil {
+		return DeviceEdit{}, err
+	}
+	return edit, nil
+}
+
 // Pages aplica `ApplyPageOperation` (`combinar`, `extraer` —que, con otro orden, es
-// reordenar—, `borrar`, `rotar`) con los campos `op`, `paginas`, `grados` e
-// `invalidar_firmas`. Combinar recibe los documentos en su orden. Las capas de
+// reordenar—, `borrar`, `rotar`) con los campos `op`, `paginas`, `grados`, `marcadores`
+// (`ApplyPageCombination`) e `invalidar_firmas`, e `insertar`, `reemplazar` e `indice` (`ApplyPageInsertion`, con los de
+// `PageInsertionFields`). Los que juntan reciben los documentos en su orden. `intercalar`,
+// `partir` y `varias` van por `ApplyPageLayout`, con `PageLayoutFields`. Las capas de
 // `/pdf/pages` (`marca-agua`, `fondo`, `numerar`, `bates`, `encabezado`, `pie`, con
-// `texto`, `posicion`, `desde` y `digitos`) van por `ApplyLayerOperation`, sobre un
-// único documento: el diálogo «Sellos y marcas» del estudio.
-func (s *DeviceSession) Pages(ids []string, fields map[string]string) (DeviceEdit, error) {
+// `LayerFields`) van por `ApplyLayerOperation`, sobre un único documento: el diálogo
+// «Sellos y marcas» del estudio. file es la imagen o el PDF de una de esas capas (LayerFile).
+func (s *DeviceSession) Pages(ids []string, fields map[string]string, file []byte) (DeviceEdit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(ids) == 0 || len(ids) > MaxDeviceDocuments {
@@ -258,16 +325,30 @@ func (s *DeviceSession) Pages(ids []string, fields map[string]string) (DeviceEdi
 		if len(docs) != 1 {
 			return DeviceEdit{}, inputError(fmt.Sprintf("“%s” works on a single file.", op))
 		}
-		out, err := ApplyLayerOperation(op, docs[0], onlyFields(fields, "texto", "posicion", "desde", "digitos"))
+		fields = onlyFields(fields, LayerFields...)
+		out, err := ApplyLayerOperation(op, docs[0], fields, file)
 		if err != nil {
 			return DeviceEdit{}, err
 		}
-		return DeviceEdit{Data: out, ContentType: "application/pdf", Archival: ArchivalChange(docs[0], out)}, nil
+		return DeviceEdit{
+			Data: out, ContentType: "application/pdf",
+			Archival: ArchivalChange(docs[0], out), NextNumber: SiguienteBates(op, docs[0], fields),
+		}, nil
 	}
-	if !slices.Contains([]string{"combinar", "extraer", "borrar", "rotar"}, op) {
+	var out []byte
+	var err error
+	switch op {
+	case PageInsertion, PageReplacement, PageOfContents:
+		out, err = ApplyPageInsertion(op, onlyFields(fields, PageInsertionFields...), docs...)
+	case PageInterleave, PageSplit, PageSheets, PagePoster, PagePrint:
+		out, err = ApplyPageLayout(op, onlyFields(fields, PageLayoutFields...), docs...)
+	case PageCombination:
+		out, err = ApplyPageCombination(fields["marcadores"], docs...)
+	case "extraer", "borrar", "rotar", PageReversal:
+		out, err = ApplyPageOperation(op, fields["paginas"], fields["grados"], docs...)
+	default:
 		return DeviceEdit{}, inputError(fmt.Sprintf("Unknown op: %q.", op))
 	}
-	out, err := ApplyPageOperation(op, fields["paginas"], fields["grados"], docs...)
 	if err != nil {
 		return DeviceEdit{}, err
 	}
@@ -298,27 +379,26 @@ func (s *DeviceSession) Protect(id string, fields map[string]string) (DeviceEdit
 	}, nil
 }
 
-// Edit aplica `ApplyEditOperation`: `analizar` y buscar sin aplicar devuelven JSON;
-// `texto`, `buscar-reemplazar` con `aplicar=1`, `imagen` (con `image`, o sin ella
-// para quitarla), `capas` e `indice` devuelven el PDF.
-func (s *DeviceSession) Edit(id string, fields map[string]string, image []byte) (DeviceEdit, error) {
+// Edit aplica `ApplyEditOperation`: `analizar`, `imagenes`, `textos` y buscar sin aplicar
+// devuelven JSON; `texto`, `buscar-reemplazar` con `aplicar=1`, `bloque`, `poner-texto`,
+// `imagen`, `poner-imagen` (el fichero es el que se pone), `capas` e `indice` devuelven el PDF.
+func (s *DeviceSession) Edit(id string, fields map[string]string, file []byte) (DeviceEdit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc, err := s.target(id, fields)
 	if err != nil {
 		return DeviceEdit{}, err
 	}
-	result, err := ApplyEditOperation(doc, EditOperationInput{
-		Fields: onlyFields(fields, "op", "pagina", "cambios", "busqueda", "aplicar", "elegidas", "id", "visibles", "marcadores"),
-		Image:  image,
-	})
+	input := EditOperationInput{Fields: onlyFields(fields, editOperationFields...)}
+	input.SetFile(file)
+	result, err := ApplyEditOperation(doc, input)
 	if err != nil {
 		clear(result.Data)
 		return DeviceEdit{}, err
 	}
 	edit := DeviceEdit{
 		Data: result.Data, ContentType: result.ContentType, Replacements: result.Replacements,
-		SubstitutedLetters: result.SubstitutedLetters,
+		SubstitutedLetters: result.SubstitutedLetters, LettersAsText: result.LettersAsText,
 	}
 	if result.ContentType == "application/pdf" {
 		edit.Archival = ArchivalChange(doc, result.Data)
@@ -327,7 +407,8 @@ func (s *DeviceSession) Edit(id string, fields map[string]string, image []byte) 
 }
 
 // Compare compara dos documentos abiertos con `ApplyCompareOperation` (`modo`,
-// `pagina`, `escala`, `tolerancia`, `vecindad`) y devuelve su JSON.
+// `pagina`, `parejas`, `firma`, `salida`, `rotulos`, `escala`, `tolerancia`, `vecindad`) y devuelve su JSON. Con
+// `firma`, los dos son el mismo.
 func (s *DeviceSession) Compare(ctx context.Context, a, b string, fields map[string]string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -339,7 +420,7 @@ func (s *DeviceSession) Compare(ctx context.Context, a, b string, fields map[str
 	if err != nil {
 		return nil, err
 	}
-	return ApplyCompareOperation(ctx, first, second, onlyFields(fields, "modo", "pagina", "escala", "tolerancia", "vecindad"))
+	return ApplyCompareOperation(ctx, first, second, onlyFields(fields, "modo", "pagina", "parejas", "firma", "salida", "rotulos", "escala", "tolerancia", "vecindad"))
 }
 
 // Text devuelve el texto de cada página con su posición (`/pdf/text`): lo que leen
@@ -386,8 +467,9 @@ func (s *DeviceSession) Attachment(id string, fields map[string]string) ([]byte,
 	return out, err
 }
 
-// Tool aplica `ApplyToolOperation` (`comprimir`, `recortar`, `archivo`,
-// `comprobar-archivo`).
+// Tool aplica `ApplyToolOperation` (`comprimir`, `optimizable`, `recortar`, `grises`, `archivo`,
+// `comprobar-archivo`, `resumir-comentarios`, `texto-marcado`, `escaneos`, `imprenta`,
+// `comprobar-imprenta`).
 func (s *DeviceSession) Tool(id string, fields map[string]string) (DeviceEdit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -395,12 +477,12 @@ func (s *DeviceSession) Tool(id string, fields map[string]string) (DeviceEdit, e
 	if err != nil {
 		return DeviceEdit{}, err
 	}
-	result, err := ApplyToolOperation(doc, onlyFields(fields, "op", "nivel", "margenes", "idioma", "titulo", "autor"))
+	result, err := ApplyToolOperation(doc, onlyFields(fields, ToolFields...))
 	if err != nil {
 		return DeviceEdit{}, err
 	}
-	edit := DeviceEdit{Data: result.Data, ContentType: result.ContentType, Compression: result.Compression}
-	if result.ContentType == "application/pdf" {
+	edit := DeviceEdit{Data: result.Data, ContentType: result.ContentType, Compression: result.Compression, StillColored: result.StillColored, Scans: result.Scans}
+	if result.ContentType == "application/pdf" && !result.NewDocument {
 		edit.Archival = ArchivalChange(doc, result.Data)
 	}
 	return edit, nil

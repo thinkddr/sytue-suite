@@ -116,7 +116,7 @@ func (b *bloqueHorario) MouseOut()                      { b.encima = false; b.Re
 func (b *bloqueHorario) AccessibilityLabel() string {
 	ini, _ := ocurrenciaInstantes(b.bl.Item, b.p.zona())
 	return conRechazo(b.p.t("grid.blockAria", i18n.Vars{
-		"title": b.titulo(), "time": i18n.FormatTimeDigits(b.p.locale(), ini),
+		"title": b.titulo(), "time": textoHora(b.p.locale(), ini),
 	}), b.bl.Item, b.p.t("guests.status.declined", nil))
 }
 func (b *bloqueHorario) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
@@ -216,7 +216,7 @@ func (r *bloqueRenderer) Layout(t fyne.Size) {
 		if reservaVideo > 0 {
 			r.video.Objeto().Show()
 			x := t.Width - tema.Borde - espacio1p5 - 11
-			y := tema.Borde + espacio0p5 + (escalonTight(tema.TextoXS).Linea-11)/2
+			y := yTituloBloque(t.Height) + (escalonTight(tema.TextoXS).Linea-11)/2
 			r.video.Colocar(x, y, 11)
 		} else {
 			r.video.Objeto().Hide()
@@ -254,6 +254,18 @@ func (r *bloqueRenderer) colocarLugar(t fyne.Size) {
 	ui.ColocarTexto(r.lugar, escalonTight(tema.Texto2XS), x, y)
 }
 
+// yTituloBloque es dónde empieza la línea del título: arriba, dentro de `py-0.5`. Si el
+// bloque no tiene alto para el borde, el `py-0.5` y la línea —uno de 20 minutos ocupa
+// 16 px y eso pide 21—, centrada, como el `justify-center` de la web: arriba, el borde de
+// abajo le pisaba la letra.
+func yTituloBloque(alto float32) float32 {
+	linea := escalonTight(tema.TextoXS).Linea
+	if alto < 2*(tema.Borde+espacio0p5)+linea {
+		return (alto - linea) / 2
+	}
+	return tema.Borde + espacio0p5
+}
+
 // colocarContenidoBloque reparte lo de dentro de un bloque: la franja de color pegada al
 // borde de la izquierda, y el título y la franja horaria dentro de `py-0.5 pr-1.5 pl-2.5`.
 func colocarContenidoBloque(t fyne.Size, franja *canvas.Rectangle, titulo, rango *canvas.Text, tt, rt string, peso ui.Peso, conRango bool, reservaDer float32) {
@@ -261,7 +273,7 @@ func colocarContenidoBloque(t fyne.Size, franja *canvas.Rectangle, titulo, rango
 	franja.Resize(fyne.NewSize(AnchoFranjaColor, max(t.Height-2*tema.Borde, 0)))
 	x := tema.Borde + espacio2p5
 	cabe := max(t.Width-x-espacio1p5-tema.Borde, 0)
-	y := tema.Borde + espacio0p5
+	y := yTituloBloque(t.Height)
 	ui.Truncar(titulo, tt, tema.TextoXS, peso, max(cabe-reservaDer, 0))
 	ui.ColocarTexto(titulo, escalonTight(tema.TextoXS), x, y)
 	rango.Hidden = !conRango

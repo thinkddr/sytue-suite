@@ -1,0 +1,112 @@
+{
+  "fotos": [
+    {
+      "id": "f1",
+      "name": "IMG 10.jpg",
+      "takenAt": "2026-05-01T10:00:00Z",
+      "description": "Puerto al atardecer",
+      "tags": [
+        "mar"
+      ]
+    },
+    {
+      "id": "f2",
+      "name": "img 2.jpg",
+      "takenAt": "2026-06-01T10:00:00Z",
+      "description": "",
+      "tags": []
+    },
+    {
+      "id": "f3",
+      "name": "Ávila.jpg",
+      "takenAt": "2024-01-01T00:00:00Z",
+      "description": "Muralla",
+      "tags": [
+        "viaje"
+      ]
+    },
+    {
+      "id": "f4",
+      "name": "avila.jpg",
+      "takenAt": "2026-05-01T10:00:00.250Z",
+      "description": "",
+      "tags": [
+        "Mar",
+        "barco"
+      ]
+    },
+    {
+      "id": "f5",
+      "name": "zoo.png",
+      "takenAt": "2026-06-01T10:00:00Z",
+      "description": "",
+      "tags": []
+    }
+  ],
+  "orden": {
+    "anyadidas": [
+      "f1",
+      "f2",
+      "f3",
+      "f4",
+      "f5"
+    ],
+    "nuevas": [
+      "f2",
+      "f5",
+      "f4",
+      "f1",
+      "f3"
+    ],
+    "antiguas": [
+      "f3",
+      "f1",
+      "f4",
+      "f2",
+      "f5"
+    ],
+    "nombre": [
+      "f3",
+      "f4",
+      "f2",
+      "f1",
+      "f5"
+    ]
+  },
+  "buscar": [
+    {
+      "texto": "mar",
+      "ids": [
+        "f1",
+        "f4"
+      ]
+    },
+    {
+      "texto": "AVILA",
+      "ids": [
+        "f3",
+        "f4"
+      ]
+    },
+    {
+      "texto": "avila barco",
+      "ids": [
+        "f4"
+      ]
+    },
+    {
+      "texto": "nada",
+      "ids": []
+    },
+    {
+      "texto": " ",
+      "ids": [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+[
+  {
+    "nombre": "completa",
+    "cabecera": "/9j/4QBwRXhpZgAASUkqAAgAAAABAGmHBAABAAAAGgAAAAAAAAAEAJqCBQABAAAAUAAAAJ2CBQABAAAAWAAAACeIAwABAAAAZAAAAAqSBQABAAAAYAAAAAAAAAABAAAA+gAAABIAAAAKAAAAGgAAAAEAAAD/2Q==",
+    "toma": {
+      "tiempo": 0.004,
+      "apertura": 1.8,
+      "iso": 100,
+      "focal": 26
+    },
+    "es": "1/250 s · f/1,8 · ISO 100 · 26 mm",
+    "en": "1/250 s · f/1.8 · ISO 100 · 26 mm"
+  },
+  {
+    "nombre": "larga exposición, big endian",
+    "cabecera": "/9j/4QBwRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAABIKaAAUAAAABAAAAUIKdAAUAAAABAAAAWIgnAAMAAAABBkAAAJIKAAUAAAABAAAAYAAAAAAAAAAFAAAAAgAAAAgAAAABAAABqQAAAGT/2Q==",
+    "toma": {
+      "tiempo": 2.5,
+      "apertura": 8,
+      "iso": 1600,
+      "focal": 4.25
+    },
+    "es": "2,5 s · f/8 · ISO 1600 · 4,3 mm",
+    "en": "2.5 s · f/8 · ISO 1600 · 4.3 mm"
+  },
+  {
+    "nombre": "solo el ISO",
+    "cabecera": "/9j/4QA0RXhpZgAASUkqAAgAAAABAGmHBAABAAAAGgAAAAAAAAABACeIAwABAAAAkAEAAAAAAAD/2Q==",
+    "toma": {
+      "iso": 400
+    },
+    "es": "ISO 400",
+    "en": "ISO 400"
+  },
+  {
+    "nombre": "denominador cero",
+    "cabecera": "/9j/4QBIRXhpZgAASUkqAAgAAAABAGmHBAABAAAAGgAAAAAAAAACAJqCBQABAAAAOAAAACeIAwABAAAAyAAAAAAAAAABAAAAAAAAAP/Z",
+    "toma": {
+      "iso": 200
+    },
+    "es": "ISO 200",
+    "en": "ISO 200"
+  },
+  {
+    "nombre": "sin EXIF",
+    "cabecera": "/9j/2Q==",
+    "toma": null,
+    "es": "",
+    "en": ""
+  }
+]

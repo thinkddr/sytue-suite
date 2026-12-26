@@ -41,10 +41,10 @@ func (r *Repository) materializeSettings(ctx context.Context, snapshot storage.A
 		}
 		err = r.materializeSetting(ctx, snapshot, typ, id, item.Source.ID, raw)
 		clear(raw)
-		if err != nil {
+		if err != nil && !errors.Is(err, errEliminado) {
 			return err
 		}
-		snapshot, err = storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, snapshot)
+		snapshot, err = r.cargar(ctx)
 		if err != nil {
 			return err
 		}
@@ -95,39 +95,54 @@ func settingRevision(s storage.AtomicCatalogSnapshot, typ, id string) (string, e
 func (r *Repository) Filters(parent context.Context) ([]api.MailFilter, error) {
 	out := []api.MailFilter{}
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "filter")
+		var err error
+		out, err = r.filters(ctx, s)
+		return err
+	})
+	return out, err
+}
+
+// filters son las reglas en el orden en que se prueban, dentro de una operación ya
+// admitida: las usa también quien recibe el correo (reglas.go).
+func (r *Repository) filters(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailFilter, error) {
+	out := []api.MailFilter{}
+	times := map[string]time.Time{}
+	if _, err := r.recorrer(ctx, s, "filter", func(id string, raw []byte) error {
+		value, created, err := reglaDe(raw, id)
 		if err != nil {
 			return err
 		}
-		defer clearDocuments(values)
-		times := map[string]time.Time{}
-		for id, raw := range values {
-			var value api.MailFilter
-			var dates struct {
-				CreatedAt time.Time `json:"created_at"`
-			}
-			if json.Unmarshal(raw, &value) != nil || value.ID != id || json.Unmarshal(raw, &dates) != nil {
-				return ErrRecord
-			}
-			value.PrivateRevision, err = settingRevision(s, "filter", id)
-			if err != nil {
-				return err
-			}
-			times[id] = dates.CreatedAt
-			out = append(out, value)
+		if value.PrivateRevision, err = settingRevision(s, "filter", id); err != nil {
+			return err
 		}
-		slices.SortFunc(out, func(a, b api.MailFilter) int {
-			if n := cmp.Compare(a.Priority, b.Priority); n != 0 {
-				return n
-			}
-			if n := times[a.ID].Compare(times[b.ID]); n != 0 {
-				return n
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		times[id] = created
+		out = append(out, value)
 		return nil
+	}); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(out, func(a, b api.MailFilter) int {
+		if n := cmp.Compare(a.Priority, b.Priority); n != 0 {
+			return n
+		}
+		if n := times[a.ID].Compare(times[b.ID]); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.ID, b.ID)
 	})
-	return out, err
+	return out, nil
+}
+
+func reglaDe(raw []byte, id string) (api.MailFilter, time.Time, error) {
+	var value api.MailFilter
+	var dates struct {
+		CreatedAt time.Time `json:"created_at"`
+	}
+	err := propio(raw, id, &value)
+	if err == nil && json.Unmarshal(raw, &dates) != nil {
+		err = ErrRecord
+	}
+	return value, dates.CreatedAt, err
 }
 
 func (r *Repository) validateFilter(ctx context.Context, s storage.AtomicCatalogSnapshot, value api.MailFilter) error {
@@ -248,7 +263,7 @@ func (r *Repository) resumeCreateFilter(ctx context.Context, s storage.AtomicCat
 	if err := r.writeDocument(ctx, s, "filter", value.ID, work.Payload, "live"); err != nil {
 		return err
 	}
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -312,14 +327,13 @@ func patchFields(raw []byte, values map[string]any) ([]byte, error) {
 	return json.Marshal(fields)
 }
 
+// DeleteFilter elimina del todo una regla. La fila de la que se importó se queda:
+// materializeSettings la lee en cada apertura, también en las apps ya publicadas.
 func (r *Repository) DeleteFilter(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+	return r.eliminarDocumento(parent, "filter", id, nil, func(ctx context.Context, s storage.AtomicCatalogSnapshot) (bool, error) {
 		raw, err := r.document(ctx, s, "filter", id)
 		clear(raw)
-		if err != nil {
-			return err
-		}
-		return r.writeDocument(ctx, s, "filter", id, []byte(`null`), "deleted")
+		return err == nil, err
 	})
 }
 

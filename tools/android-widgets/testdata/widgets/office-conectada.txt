@@ -1,0 +1,6 @@
+error: el manifiesto no es de Sytue Office
+AndroidManifest.xml 206418095f69fffd51c8cbe1dda61d7f4b3c76280707cf36af4455da4401c769
+apk/assets/existing.txt 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/classes.dex 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/lib/arm64-v8a/libSytue_Prueba.so 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/res/mipmap-xxxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd

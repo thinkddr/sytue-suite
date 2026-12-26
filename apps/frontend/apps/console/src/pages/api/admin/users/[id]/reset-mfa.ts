@@ -14,7 +14,7 @@ import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
 import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
-import { resetUserMfa, proxyStatus } from '../../../../../lib/admin.js';
+import { resetUserMfa, proxyError, proxyStatus } from '../../../../../lib/admin.js';
 
 export const prerender = false;
 
@@ -38,6 +38,6 @@ export const POST: APIRoute = async (ctx) => {
   try {
     return json(await resetUserMfa(guard.session, id));
   } catch (e) {
-    return json({ error: 'upstream' }, proxyStatus(e));
+    return json(proxyError(e), proxyStatus(e));
   }
 };

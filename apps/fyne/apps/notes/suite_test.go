@@ -262,7 +262,7 @@ func TestEdicionDeCalendarRetiradaNoPintaNiEnvia(t *testing.T) {
 	p.vida().dispatchWait = func(fn func()) { queued <- fn; <-release }
 	done := make(chan error, 1)
 	go func() {
-		_, err := p.editarConEntrada(ctx, "n1", Parche{Enlaces: []api.NoteLink{{TargetKind: "calendar_event", TargetID: "event"}}}, false, "", nil)
+		_, err := p.editarConEntrada(ctx, "n1", Parche{Enlaces: []api.NoteLink{{TargetKind: "calendar_event", TargetID: "event"}}}, false, "")
 		done <- err
 	}()
 	var callback func()

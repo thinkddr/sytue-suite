@@ -11,9 +11,11 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 )
 
 // Montar pone la barra de Sytue Office encima de contenido: la marca de la app y, a la
@@ -28,7 +30,32 @@ func (l *App) Montar(w fyne.Window, p iconos.Producto, contenido fyne.CanvasObje
 	barra := container.NewHBox(container.NewCenter(marca), nombre, layout.NewSpacer(), nube,
 		BotonDeBarra(l.T("ajustes"), iconos.Ajustes, func() { l.MostrarAjustes(w) }))
 	w.SetOnClosed(l.Cerrar)
+	l.PonerMenu(w)
 	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(container.NewPadded(barra)), widget.NewSeparator()), nil, nil, nil, contenido)
+}
+
+// PonerMenu pone la barra de menús de macOS, con los Ajustes de la edición.
+func (l *App) PonerMenu(w fyne.Window) {
+	t, err := l.Traductor(catalogos.DeProducto(l.Producto)...)
+	if err != nil {
+		return // sin él se queda el de siempre, en inglés
+	}
+	ui.PonerMenuDelSistema(ui.MenuDeLaApp{
+		T: t, Acciones: ventana.AccionesRapidas(l.Producto, true, t), Ajustes: func() { l.MostrarAjustes(w) },
+	})
+}
+
+// GuardarAlCerrar no deja que la ventana se cierre con algo sin guardar: `antes` lo guarda y dice si
+// ya se puede (AntesDeCerrar de Docus, Calcus y Diapos); cuando termina, repite el gesto.
+func GuardarAlCerrar(w fyne.Window, antes func(seguir func()) bool) {
+	var cerrar func()
+	cerrar = func() {
+		if antes(cerrar) {
+			w.SetCloseIntercept(nil)
+			w.Close()
+		}
+	}
+	w.SetCloseIntercept(cerrar)
 }
 
 // BotonDeBarra es un botón de la barra de la edición (Nube, Ajustes; en el Hub también

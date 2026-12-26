@@ -162,13 +162,13 @@ func TestSanearCondFiltro(t *testing.T) {
 func TestValoresYCondicionSeExcluyenEnLaMismaColumna(t *testing.T) {
 	lz := libroDePrueba(t, libroFiltrado)
 	l := lz.Libro
-	if !l.Filtrar(0, "Ene", true) {
+	if !l.Filtrar(0, []string{"Ene"}, true) {
 		t.Fatal("se puede excluir un valor de A")
 	}
 	if af := l.Autofiltro(); len(af.Excl["0"]) != 1 || af.Cond["1"].Op != "gt" {
 		t.Fatalf("excluir en A no toca la condición de B: %+v", af)
 	}
-	l.Filtrar(1, "20", true)
+	l.Filtrar(1, []string{"20"}, true)
 	if af := l.Autofiltro(); len(af.Cond) != 0 || len(af.Excl["1"]) != 1 {
 		t.Fatalf("excluir un valor en B quita su condición: %+v", af)
 	}

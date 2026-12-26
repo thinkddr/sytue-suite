@@ -34,6 +34,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -58,13 +59,29 @@ const apiVersion = "2022-11-28"
 // userAgent es obligatorio en toda petición a GitHub (si falta, responde 403).
 const userAgent = "sytue-cloud"
 
+// StatusError es una respuesta de GitHub que no es 2xx.
+type StatusError struct {
+	Status int
+	detail string
+}
+
+func (e *StatusError) Error() string { return "github: " + e.detail }
+
+// NoAlcanza dice si el fallo es que esa credencial no llega al recurso —GitHub contesta
+// 404 a lo que no se puede ver y 403 a lo que la organización restringe—, y no que GitHub
+// esté caído.
+func NoAlcanza(err error) bool {
+	var s *StatusError
+	return errors.As(err, &s) && (s.Status == http.StatusNotFound || s.Status == http.StatusForbidden)
+}
+
 // errCommentGone señala que el comentario a editar ya no existe (404 en PATCH):
 // el llamante recrea uno nuevo.
 var errCommentGone = errors.New("github: el comentario ya no existe")
 
 // Client firma JWTs de app e intercambia installation tokens contra la API de
-// GitHub. Es seguro para uso concurrente (sin estado mutable salvo el reloj de
-// test). Un *Client nil representa "App no configurada": los llamantes lo tratan
+// GitHub. Es seguro para uso concurrente (lo único mutable, el nombre de la App, va
+// con candado). Un *Client nil representa "App no configurada": los llamantes lo tratan
 // como no-op (degradación limpia).
 type Client struct {
 	appID        int64
@@ -73,6 +90,10 @@ type Client struct {
 	baseURL      string
 	oauthBaseURL string
 	now          func() time.Time // inyectable en tests; time.Now en producción
+
+	// slug es el nombre de la App en GitHub, que no cambia: se pregunta una vez.
+	slugMu sync.Mutex
+	slug   string
 }
 
 // NewClient construye el cliente de GitHub App a partir del App ID y la clave
@@ -182,7 +203,13 @@ func b64(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s
 // InstallationToken intercambia el JWT de app por un installation access token
 // efímero (~1h) vía POST /app/installations/{id}/access_tokens. El token NO se
 // persiste: se usa una vez (clone o comentario) y se descarta.
-func (c *Client) InstallationToken(ctx context.Context, installationID int64) (token string, expiresAt time.Time, err error) {
+//
+// Vale SOLO para `repo`: sin decirlo, el token que recibe una compilación lee todos los
+// repositorios de la organización de GitHub durante una hora.
+func (c *Client) InstallationToken(ctx context.Context, installationID int64, repo string) (token string, expiresAt time.Time, err error) {
+	if repo == "" {
+		return "", time.Time{}, fmt.Errorf("github: falta el repositorio del token")
+	}
 	if installationID <= 0 {
 		return "", time.Time{}, fmt.Errorf("github: installation id inválido")
 	}
@@ -195,13 +222,76 @@ func (c *Client) InstallationToken(ctx context.Context, installationID int64) (t
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	if err := c.doJSON(ctx, http.MethodPost, endpoint, "Bearer "+jwt, nil, &out); err != nil {
+	if err := c.doJSON(ctx, http.MethodPost, endpoint, "Bearer "+jwt, map[string][]string{"repositories": {repo}}, &out); err != nil {
 		return "", time.Time{}, err
 	}
 	if out.Token == "" {
 		return "", time.Time{}, fmt.Errorf("github: respuesta de installation token sin token")
 	}
 	return out.Token, out.ExpiresAt, nil
+}
+
+// AuthorizeURL es la pantalla de GitHub en la que una persona dice quién es. Vuelve a
+// `redirectURI` con un `code` y el mismo `state`.
+//
+// Es por donde se empieza, y no por la página de instalar la App: si ya está instalada,
+// esa página enseña sus ajustes y no devuelve a nadie a ninguna parte.
+func (c *Client) AuthorizeURL(clientID, redirectURI, state string) string {
+	q := url.Values{"client_id": {clientID}, "redirect_uri": {redirectURI}, "state": {state}}
+	return c.oauthBaseURL + "/login/oauth/authorize?" + q.Encode()
+}
+
+// InstallURL es la página de GitHub en la que se elige en qué cuenta y para qué
+// repositorios se instala la App.
+func (c *Client) InstallURL(ctx context.Context, state string) (string, error) {
+	slug, err := c.appSlug(ctx)
+	if err != nil {
+		return "", err
+	}
+	return c.oauthBaseURL + "/apps/" + url.PathEscape(slug) + "/installations/new?" +
+		url.Values{"state": {state}}.Encode(), nil
+}
+
+func (c *Client) appSlug(ctx context.Context) (string, error) {
+	c.slugMu.Lock()
+	defer c.slugMu.Unlock()
+	if c.slug != "" {
+		return c.slug, nil
+	}
+	jwt, err := c.appJWT()
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Slug string `json:"slug"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, c.baseURL+"/app", "Bearer "+jwt, nil, &out); err != nil {
+		return "", err
+	}
+	if out.Slug == "" {
+		return "", fmt.Errorf("github: la App no dice su nombre")
+	}
+	c.slug = out.Slug
+	return c.slug, nil
+}
+
+// RepoInstallation devuelve la instalación de la App que llega a owner/repo.
+//
+// Pregunta como App, así que dice si CUALQUIER repositorio la tiene: llámese solo cuando
+// la persona ya ha demostrado que lee ese repositorio (UserCanReadRepo).
+func (c *Client) RepoInstallation(ctx context.Context, owner, repo string) (int64, error) {
+	jwt, err := c.appJWT()
+	if err != nil {
+		return 0, err
+	}
+	endpoint := fmt.Sprintf("%s/repos/%s/%s/installation", c.baseURL, url.PathEscape(owner), url.PathEscape(repo))
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, endpoint, "Bearer "+jwt, nil, &out); err != nil {
+		return 0, err
+	}
+	return out.ID, nil
 }
 
 // ExchangeUserCode canjea el `code` OAuth (user-to-server) que GitHub adjunta al
@@ -262,34 +352,51 @@ func (c *Client) ExchangeUserCode(ctx context.Context, clientID, clientSecret, c
 	return out.AccessToken, nil
 }
 
-// UserInstallations lista los IDs de instalación de la App a los que el USUARIO
+// Installation es una instalación de la App y la cuenta de GitHub en la que está.
+type Installation struct {
+	ID      int64
+	Account string
+}
+
+// UserInstallations lista las instalaciones de la App a las que el USUARIO
 // (dueño del userToken) tiene acceso, vía GET /user/installations (paginado).
 // Es la comprobación de propiedad: solo se puede ligar una instalación que
 // aparezca aquí. El userToken viaja en Authorization (Bearer), nunca en logs.
-func (c *Client) UserInstallations(ctx context.Context, userToken string) ([]int64, error) {
+func (c *Client) UserInstallations(ctx context.Context, userToken string) ([]Installation, error) {
 	if userToken == "" {
 		return nil, fmt.Errorf("github: user token vacío")
 	}
-	var ids []int64
+	var todas []Installation
 	for page := 1; page <= maxInstallationPages; page++ {
 		endpoint := fmt.Sprintf("%s/user/installations?per_page=100&page=%d", c.baseURL, page)
 		var out struct {
 			TotalCount    int `json:"total_count"`
 			Installations []struct {
-				ID int64 `json:"id"`
+				ID      int64 `json:"id"`
+				Account struct {
+					Login string `json:"login"`
+				} `json:"account"`
 			} `json:"installations"`
 		}
 		if err := c.doJSON(ctx, http.MethodGet, endpoint, "Bearer "+userToken, nil, &out); err != nil {
 			return nil, err
 		}
 		for _, in := range out.Installations {
-			ids = append(ids, in.ID)
+			todas = append(todas, Installation{ID: in.ID, Account: in.Account.Login})
 		}
-		if len(out.Installations) == 0 || len(ids) >= out.TotalCount {
+		if len(out.Installations) == 0 || len(todas) >= out.TotalCount {
 			break
 		}
 	}
-	return ids, nil
+	return todas, nil
+}
+
+// UserCanReadRepo dice si el USUARIO dueño de userToken puede leer owner/repo. Que tenga
+// acceso a la instalación no lo prueba: basta con ver uno de sus repositorios para que
+// salga en UserInstallations, y la instalación los lee todos.
+func (c *Client) UserCanReadRepo(ctx context.Context, userToken, owner, repo string) error {
+	endpoint := fmt.Sprintf("%s/repos/%s/%s", c.baseURL, url.PathEscape(owner), url.PathEscape(repo))
+	return c.doJSON(ctx, http.MethodGet, endpoint, "Bearer "+userToken, nil, nil)
 }
 
 // UpsertPRComment publica o edita, de forma idempotente, el comentario de
@@ -367,8 +474,8 @@ func (c *Client) doJSON(ctx context.Context, method, endpoint, authorization str
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("github: %s %s devolvió %d: %s",
-			method, redactURL(endpoint), resp.StatusCode, strings.TrimSpace(string(snippet)))
+		return &StatusError{Status: resp.StatusCode, detail: fmt.Sprintf("%s %s devolvió %d: %s",
+			method, redactURL(endpoint), resp.StatusCode, strings.TrimSpace(string(snippet)))}
 	}
 	if out != nil {
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {

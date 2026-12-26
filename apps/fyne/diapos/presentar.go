@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -19,6 +20,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -260,7 +264,7 @@ type Presentacion struct {
 
 	rotulo  func(clave string, v i18nVars) string
 	lienzo  *Lienzo
-	mandos  []*botonVisor
+	mandos  mandosVisor
 	vivos   bool // los mandos a plena opacidad: el puntero o el foco está en ellos
 	enlaces []*enlaceCaja
 	// cifras son las de «número + Intro» a medio teclear.
@@ -289,6 +293,21 @@ type Presentacion struct {
 	Avance    int
 	Programar func(d time.Duration, f func()) (parar func())
 	parar     func()
+
+	// Lapiz dice si se está dibujando sobre la diapositiva (D); trazos es lo dibujado en
+	// cada una, por su id, en px del escenario.
+	Lapiz  bool
+	trazos map[string][][]fyne.Position
+	// cuadricula son todas las diapositivas a la vista (G), mientras está abierta.
+	cuadricula *cuadricula
+	// ensayo es el que se está cronometrando, y alEnsayar quien recibe sus tiempos al salir;
+	// pararTic detiene lo que repinta el contador. Ahora es el reloj (nil: el de verdad).
+	ensayo    *Ensayo
+	alEnsayar func(map[string]time.Duration)
+	pararTic  func()
+	Ahora     func() time.Time
+	// AbrirEnlace abre el enlace web de una caja que alguien ha pulsado; nil, no se pulsan.
+	AbrirEnlace func(href string)
 }
 
 var (
@@ -331,6 +350,10 @@ func (p *Presentacion) Ir(diapo, paso int) {
 		dir = -1
 	}
 	cambia := diapo != p.Diapo
+	if cambia && p.ensayo != nil {
+		e := p.ensayo.Pasar(p.M.Diapos[diapo].ID, p.reloj())
+		p.ensayo = &e
+	}
 	adelante := diapo > p.Diapo || (!cambia && paso > p.Paso)
 	anterior := p.Diapo
 	p.Diapo, p.Paso = diapo, paso
@@ -377,7 +400,11 @@ func (p *Presentacion) transicionar(dir, desde int) {
 		p.fotograma(1, 0)
 		return
 	}
-	p.anim = fyne.NewAnimation(DuracionTransicion, func(a float32) { p.fotograma(a, corre) })
+	dur := DuracionTransicion
+	if ms, ok := TransicionMSDe(p.M.Diapos[p.Diapo]); ok {
+		dur = time.Duration(ms) * time.Millisecond
+	}
+	p.anim = fyne.NewAnimation(dur, func(a float32) { p.fotograma(a, corre) })
 	p.anim.Curve = salidaCSS
 	p.anim.Start()
 }
@@ -432,12 +459,12 @@ func vaiven(e, tope float32) float32 {
 	return tope - (tope-1)*vaivenCSS(2*e-1)
 }
 
-// salidasEn son las cajas con una salida ANIMADA en el paso `paso`: se siguen pintando
-// ese paso para que su efecto las lleve hasta invisibles.
+// salidasEn son las cajas con una salida ANIMADA, o que espera, en el paso `paso`: se siguen
+// pintando ese paso para que su efecto las lleve hasta invisibles.
 func salidasEn(d Diapo, paso int) map[string]bool {
 	var fuera map[string]bool
 	for _, pl := range Plan(d) {
-		if pl.Paso == paso && pl.Categoria == Salida && pl.Anim.Tipo != "disappear" {
+		if pl.Paso == paso && pl.Categoria == Salida && (pl.Anim.Tipo != "disappear" || RetardoDe(pl.Anim) > 0) {
 			if fuera == nil {
 				fuera = map[string]bool{}
 			}
@@ -468,6 +495,9 @@ func (p *Presentacion) animarPaso(adelante bool) {
 		if f == nil {
 			continue
 		}
+		if propia, ok := DuracionDe(pl.Anim); ok && dur > 0 {
+			dur = time.Duration(propia) * time.Millisecond
+		}
 		retardo := time.Duration(pl.RetardoMS) * time.Millisecond
 		total := retardo + dur
 		a := fyne.NewAnimation(total, func(t float32) {
@@ -493,6 +523,17 @@ func (p *Presentacion) efecto(pl Planeada, k float32) (time.Duration, fyne.Anima
 	id, l := pl.Caja, p.lienzo
 	quieta := fyne.Delta{}
 	switch pl.Anim.Tipo {
+	case "appear", "disappear": // instantáneos, salvo que lleven su propio retardo
+		if RetardoDe(pl.Anim) == 0 {
+			return 0, nil, nil
+		}
+		sale := pl.Anim.Tipo == "disappear"
+		return 0, fyne.AnimationLinear, func(e float32) {
+			if sale {
+				e = 1 - e
+			}
+			l.Efecto(id, e, quieta, 1)
+		}
 	case "fade":
 		return duracionFundir, salidaCSS, func(e float32) { l.Efecto(id, e, quieta, 1) }
 	case "zoom":
@@ -589,8 +630,11 @@ func (p *Presentacion) Tecla(k fyne.KeyName) {
 	p.cifras = ""
 	if (k == fyne.KeyReturn || k == fyne.KeyEnter) && cifras != "" {
 		if d := DiapoDeCifras(cifras, p.ultima()); d != SinDestino {
-			p.Ir(d, 0)
+			p.saltar(d)
 		}
+		return
+	}
+	if p.cuadricula != nil && p.cuadricula.Tecla(k) {
 		return
 	}
 	switch k {
@@ -605,6 +649,10 @@ func (p *Presentacion) Tecla(k fyne.KeyName) {
 	switch d := TeclaPresentandoEn(k, p.Diapo, p.ultima(), Saltables(p.M.Diapos)); d {
 	case SinDestino:
 	case Salir:
+		if p.Lapiz {
+			p.alternarLapiz() // Escape suelta el lápiz; el siguiente termina
+			return
+		}
 		p.salir()
 	default:
 		p.Ir(d, 0) // un salto aterriza al principio de la diapositiva
@@ -613,7 +661,8 @@ func (p *Presentacion) Tecla(k fyne.KeyName) {
 
 // Runa atiende lo que Fyne entrega como carácter: el espacio avanza, las cifras se
 // apuntan para «número + Intro», N alterna las notas, P la vista del moderador, B y «.»
-// apagan en negro, W y «,» en blanco, y «?» y H abren la lista de teclas.
+// apagan en negro, W y «,» en blanco, L es el láser, G la cuadrícula, D el lápiz y E borra
+// lo dibujado, y «?» y H abren la lista de teclas.
 func (p *Presentacion) Runa(r rune) {
 	if p.ayudaAbierta() {
 		p.ayuda.Cerrar()
@@ -633,6 +682,10 @@ func (p *Presentacion) Runa(r rune) {
 	p.cifras = ""
 	switch r {
 	case ' ':
+		if p.cuadricula != nil {
+			p.cuadricula.abrir()
+			return
+		}
 		p.Avanzar(1)
 	case 'n', 'N':
 		p.alternarNotas()
@@ -646,6 +699,12 @@ func (p *Presentacion) Runa(r rune) {
 		p.verAyuda()
 	case 'l', 'L':
 		p.alternarLaser()
+	case 'g', 'G':
+		p.alternarCuadricula()
+	case 'd', 'D':
+		p.alternarLapiz()
+	case 'e', 'E':
+		p.borrarTrazos()
 	}
 }
 
@@ -664,6 +723,7 @@ func (p *Presentacion) alternarModerador() {
 		return
 	}
 	p.Moderador = !p.Moderador
+	p.verCuadricula(false) // cambia de ventana: que no se quede en la del público
 	p.AlCambiarModerador(p.Moderador)
 	p.Refresh()
 }
@@ -721,6 +781,9 @@ func GruposDeTeclasPresentando(t func(string, i18nVars) string) []ui.GrupoDeAtaj
 			{Teclas: []string{"N"}, Descripcion: k("slides.present.help.notes")},
 			{Teclas: []string{"P"}, Descripcion: k("slides.present.help.presenter")},
 			{Teclas: []string{"L"}, Descripcion: k("slides.present.help.laser")},
+			{Teclas: []string{"G"}, Descripcion: k("slides.present.grid")},
+			{Teclas: []string{"D"}, Descripcion: k("slides.present.pen")},
+			{Teclas: []string{"E"}, Descripcion: k("slides.present.penErase")},
 			{Teclas: []string{"?", "H"}, Descripcion: k("slides.present.help.keys")},
 			{Teclas: []string{k("slides.present.key.esc")}, Descripcion: k("slides.present.exit")},
 		}},
@@ -728,17 +791,14 @@ func GruposDeTeclasPresentando(t func(string, i18nVars) string) []ui.GrupoDeAtaj
 }
 
 func (p *Presentacion) salir() {
-	if p.parar != nil {
-		p.parar()
-		p.parar = nil
-	}
+	p.terminar()
 	if p.AlSalir != nil {
 		p.AlSalir()
 	}
 }
 
 // Tapped es el clic en cualquier sitio del visor: avanza. Con la pantalla apagada, la
-// devuelve sin pasar de página.
+// devuelve sin pasar de página; con el lápiz en la mano no avanza.
 func (p *Presentacion) Tapped(e *fyne.PointEvent) {
 	if p.Pantalla != Encendida {
 		p.encender()
@@ -749,7 +809,9 @@ func (p *Presentacion) Tapped(e *fyne.PointEvent) {
 	if r := p.r; r != nil && r.verNotas() && e != nil && e.Position.Y >= r.papelNotas.Position().Y {
 		return
 	}
-	p.Avanzar(1)
+	if !p.Lapiz && p.cuadricula == nil {
+		p.Avanzar(1)
+	}
 }
 
 // AccessibilityLabel es el `aria-live` del visor: «Diapositiva n de m, paso k de j», o
@@ -796,12 +858,23 @@ func (p *Presentacion) CreateRenderer() fyne.WidgetRenderer {
 		apagon:     canvas.NewRectangle(color.Black),
 		laser:      canvas.NewCircle(rojoLaser),
 		halo:       canvas.NewCircle(haloLaser),
+		capaLapiz:  nuevaCapaLapiz(p),
+		cuenta:     ui.Texto("", tema.TextoSM, ui.Normal, papel),
+		// `color-mix(in srgb, black 60%, transparent)`.
+		papelCuenta: canvas.NewRectangle(color.NRGBA{A: 153}),
 	}
-	p.mandos = []*botonVisor{
-		nuevoBotonVisor(p, iconos.EdComentario, p.t("slides.notes", nil), p.alternarNotas),
-		nuevoBotonVisor(p, iconos.EdChevronIzq, p.t("nav.previous", nil), func() { p.Avanzar(-1) }),
-		nuevoBotonVisor(p, iconos.EdChevronDer, p.t("nav.nextItem", nil), func() { p.Avanzar(1) }),
-		nuevoBotonVisor(p, iconos.EdCerrar, p.t("slides.present.exit", nil), p.salir),
+	r.papelCuenta.CornerRadius = tema.RadioSM
+	boton := func(i iconos.Ed, clave string, f func()) *botonVisor {
+		return nuevoBotonVisor(p, i, p.t(clave, nil), f)
+	}
+	p.mandos = mandosVisor{
+		cuadricula: boton(iconos.EdRejillaDiapos, "slides.present.grid", p.alternarCuadricula),
+		lapiz:      boton(iconos.EdDraw, "slides.present.pen", p.alternarLapiz),
+		borrar:     boton(iconos.EdEraser, "slides.present.penErase", p.borrarTrazos),
+		notas:      boton(iconos.EdComentario, "slides.notes", p.alternarNotas),
+		anterior:   boton(iconos.EdChevronIzq, "nav.previous", func() { p.Avanzar(-1) }),
+		siguiente:  boton(iconos.EdChevronDer, "nav.nextItem", func() { p.Avanzar(1) }),
+		salir:      boton(iconos.EdCerrar, "slides.present.exit", p.salir),
 	}
 	p.r = r
 	r.Refresh()
@@ -826,6 +899,16 @@ type presentacionRenderer struct {
 	apagon *canvas.Rectangle
 	// laser y halo son el punto del puntero láser y su resplandor.
 	laser, halo *canvas.Circle
+	// origen y escenario son dónde está la diapositiva y lo que mide, en px del visor.
+	origen    fyne.Position
+	escenario fyne.Size
+	// capaLapiz es la hoja en la que se dibuja; tinta, los trazos hechos, y vivo, el último.
+	capaLapiz *capaLapiz
+	tinta     fyne.CanvasObject
+	vivo      []fyne.CanvasObject
+	// cuenta y papelCuenta son el contador de un ensayo.
+	cuenta      *canvas.Text
+	papelCuenta *canvas.Rectangle
 }
 
 func (r *presentacionRenderer) MinSize() fyne.Size { return fyne.NewSize(1, 1) }
@@ -836,6 +919,14 @@ func (r *presentacionRenderer) Objects() []fyne.CanvasObject {
 	for _, e := range r.p.enlaces {
 		objs = append(objs, e)
 	}
+	// El lápiz, encima de todo lo de la diapositiva.
+	if r.tinta != nil {
+		objs = append(objs, r.tinta)
+	}
+	objs = append(objs, r.vivo...)
+	if r.p.Lapiz {
+		objs = append(objs, r.capaLapiz)
+	}
 	objs = append(objs, r.velo)
 	if r.verNotas() {
 		objs = append(objs, r.papelNotas, r.desplaza)
@@ -843,6 +934,12 @@ func (r *presentacionRenderer) Objects() []fyne.CanvasObject {
 	objs = append(objs, r.pista)
 	for _, b := range r.botones() {
 		objs = append(objs, b)
+	}
+	if r.p.ensayo != nil {
+		objs = append(objs, r.papelCuenta, r.cuenta)
+	}
+	if r.p.cuadricula != nil && !r.p.Moderador {
+		objs = append(objs, r.p.cuadricula)
 	}
 	if r.p.Laser && r.p.laserEn != nil && r.p.Pantalla == Encendida {
 		objs = append(objs, r.halo, r.laser)
@@ -855,12 +952,23 @@ func (r *presentacionRenderer) Objects() []fyne.CanvasObject {
 
 func (r *presentacionRenderer) verNotas() bool { return r.p.Notas && r.p.tieneNotas() }
 
-// botones son los mandos que se ven: el de notas solo si la diapositiva tiene.
-func (r *presentacionRenderer) botones() []*botonVisor {
-	if r.p.tieneNotas() {
-		return r.p.mandos
+// mandosVisor son los botones de la esquina.
+type mandosVisor struct{ cuadricula, lapiz, borrar, notas, anterior, siguiente, salir *botonVisor }
+
+func (m mandosVisor) todos() []*botonVisor {
+	if m.salir == nil {
+		return nil // aún sin componer
 	}
-	return r.p.mandos[1:]
+	return []*botonVisor{m.cuadricula, m.lapiz, m.borrar, m.notas, m.anterior, m.siguiente, m.salir}
+}
+
+// botones son los mandos que se ven: el de notas solo si la diapositiva tiene, y el de borrar
+// lo dibujado si hay algo que borrar.
+func (r *presentacionRenderer) botones() []*botonVisor {
+	m := r.p.mandos
+	return slices.DeleteFunc(m.todos(), func(b *botonVisor) bool {
+		return (b == m.notas && !r.p.tieneNotas()) || (b == m.borrar && !r.p.hayTrazos())
+	})
 }
 
 func (r *presentacionRenderer) Layout(t fyne.Size) {
@@ -875,6 +983,15 @@ func (r *presentacionRenderer) Layout(t fyne.Size) {
 
 	// Los enlaces de acción son una capa pulsable encima de su caja.
 	o := fyne.NewPos((t.Width-esc.Width)/2+dx, (t.Height-esc.Height)/2)
+	if dentro := o.SubtractXY(dx, 0); esc != r.escenario || dentro != r.origen {
+		r.origen, r.escenario = dentro, esc
+		r.pintarTrazos()
+	}
+	r.capaLapiz.Move(r.origen)
+	r.capaLapiz.Resize(esc)
+	if p.cuadricula != nil && !p.Moderador {
+		p.cuadricula.Resize(t)
+	}
 	for _, e := range p.enlaces {
 		c := e.caja
 		e.Move(o.AddXY(float32(c.X)/100*esc.Width, float32(c.Y)/100*esc.Height))
@@ -887,9 +1004,13 @@ func (r *presentacionRenderer) Layout(t fyne.Size) {
 
 	ui.ColocarTexto(r.pista, tema.TextoXS, IzqPistaVisor, t.Height-AbajoPistaVisor-tema.TextoXS.Linea)
 
+	r.contar()
+
 	bs := r.botones()
 	x := t.Width - MargenBotonesVisor - float32(len(bs))*LadoBotonVisor - float32(len(bs)-1)*HuecoBotonesVisor
 	y := t.Height - MargenBotonesVisor - LadoBotonVisor
+	// En un teléfono no caben las dos cosas, y allí no hay teclas que contar.
+	r.pista.Hidden = IzqPistaVisor+ui.Medir(r.pista.Text, tema.TextoXS, ui.Normal).Width > x
 	for _, b := range bs {
 		b.Move(fyne.NewPos(x, y))
 		b.Resize(fyne.NewSize(LadoBotonVisor, LadoBotonVisor))
@@ -944,17 +1065,22 @@ func (r *presentacionRenderer) Refresh() {
 	p.lienzo.Indice, p.lienzo.Paso = p.Diapo, p.Paso
 	p.lienzo.Refresh()
 
-	// Una capa pulsable por caja con enlace de acción PRESENTE en este paso, y por cada
-	// audio o vídeo, que se reproduce al pulsarlo (ver `AbrirMedio`).
-	p.enlaces = p.enlaces[:0]
+	// Una capa pulsable por caja con enlace PRESENTE en este paso —a otra diapositiva o a
+	// una web—, y por cada audio o vídeo, que se reproduce al pulsarlo (ver `AbrirMedio`).
 	d := p.M.Diapos[p.Diapo]
 	por := PorCaja(Plan(d))
-	for _, c := range d.Cajas {
-		pulsable := len(c.Accion) > 0 || (c.Tipo == "media" && p.AbrirMedio != nil)
-		if pulsable && PresenteEn(por[c.ID], p.Paso) {
+	cajas := slices.DeleteFunc(slices.Clone(d.Cajas), func(c Caja) bool {
+		pulsable := len(c.Accion) > 0 || (c.Tipo == "media" && p.AbrirMedio != nil) ||
+			(p.AbrirEnlace != nil && EnlaceDe(c) != "")
+		return !pulsable || !PresenteEn(por[c.ID], p.Paso)
+	})
+	if !mismasCajas(p.enlaces, cajas) {
+		p.enlaces = p.enlaces[:0]
+		for _, c := range cajas {
 			p.enlaces = append(p.enlaces, nuevoEnlaceCaja(p, c))
 		}
 	}
+	r.pintarTrazos()
 
 	clave := "slides.present.keys"
 	if p.Moderador {
@@ -978,10 +1104,12 @@ func (r *presentacionRenderer) Refresh() {
 		d, s := Avanzar(p.M.Diapos, p.Diapo, p.Paso, dir)
 		return d == p.Diapo && s == p.Paso
 	}
-	p.mandos[0].Activo = p.Notas
-	p.mandos[1].Inerte = quieto(-1)
-	p.mandos[2].Inerte = quieto(1)
-	for _, b := range p.mandos {
+	p.mandos.cuadricula.Activo = p.cuadricula != nil
+	p.mandos.lapiz.Activo = p.Lapiz
+	p.mandos.notas.Activo = p.Notas
+	p.mandos.anterior.Inerte = quieto(-1)
+	p.mandos.siguiente.Inerte = quieto(1)
+	for _, b := range p.mandos.todos() {
 		b.Refresh()
 	}
 	r.Layout(p.Size())
@@ -1055,12 +1183,12 @@ func (b *botonVisor) AccessibilityRole() fyne.AccessibleRole { return fyne.Acces
 
 func (p *Presentacion) avivar() {
 	vivos := false
-	for _, b := range p.mandos {
+	for _, b := range p.mandos.todos() {
 		vivos = vivos || b.encima || b.enfocado
 	}
 	if vivos != p.vivos {
 		p.vivos = vivos
-		for _, b := range p.mandos {
+		for _, b := range p.mandos.todos() {
 			b.Refresh()
 		}
 	}
@@ -1129,16 +1257,21 @@ func (r *botonVisorRenderer) Refresh() {
 
 // ---- enlaces de acción ----
 
-// enlaceCaja es la capa pulsable de una caja con enlace de acción: el clic navega y NO
-// avanza el visor. Es `role="link"` con el destino por nombre.
+// enlaceCaja es la capa pulsable de una caja con enlace: el clic navega, abre la web o
+// reproduce el medio, y NO avanza el visor. Es `role="link"` con el destino por nombre, y con
+// el teclado se llega con Tab y se pulsa con Intro. Nada de esto pasa solo: el avance
+// automático no pulsa.
 type enlaceCaja struct {
 	widget.BaseWidget
-	p    *Presentacion
-	caja Caja
+	p        *Presentacion
+	caja     Caja
+	aro      *ui.Aro
+	enfocado bool
 }
 
 var (
 	_ fyne.Tappable      = (*enlaceCaja)(nil)
+	_ fyne.Focusable     = (*enlaceCaja)(nil)
 	_ desktop.Cursorable = (*enlaceCaja)(nil)
 )
 
@@ -1148,7 +1281,16 @@ func nuevoEnlaceCaja(p *Presentacion, c Caja) *enlaceCaja {
 	return e
 }
 
-func (e *enlaceCaja) Tapped(*fyne.PointEvent) {
+func (e *enlaceCaja) Tapped(ev *fyne.PointEvent) {
+	if ev != nil { // con el ratón no se queda el foco: el siguiente Intro avanza
+		if c := fyne.CurrentApp().Driver().CanvasForObject(e); c != nil {
+			c.Unfocus()
+		}
+	}
+	if href := EnlaceDe(e.caja); href != "" && e.p.AbrirEnlace != nil {
+		e.p.AbrirEnlace(href)
+		return
+	}
 	if len(e.caja.Accion) == 0 && e.caja.Tipo == "media" {
 		e.p.AbrirMedio(e.caja)
 		return
@@ -1158,11 +1300,37 @@ func (e *enlaceCaja) Tapped(*fyne.PointEvent) {
 	}
 }
 
+func (e *enlaceCaja) FocusGained() { e.enfocar(true) }
+func (e *enlaceCaja) FocusLost()   { e.enfocar(false) }
+
+func (e *enlaceCaja) enfocar(si bool) {
+	e.enfocado = si
+	e.Refresh()
+}
+
+// TypedRune y TypedKey: Intro lo pulsa y las demás teclas siguen siendo del visor. Con la
+// pantalla apagada, también Intro es del visor: la devuelve y nada más.
+func (e *enlaceCaja) TypedRune(r rune) { e.p.Runa(r) }
+
+func (e *enlaceCaja) TypedKey(k *fyne.KeyEvent) {
+	if ui.SubirEscape(e, k) { // Escape y «atrás» son del diálogo de encima
+		return
+	}
+	if (k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter) && e.p.Pantalla == Encendida && e.p.cuadricula == nil {
+		e.Tapped(nil)
+		return
+	}
+	e.p.Tecla(k.Name)
+}
+
 // Cursor es el `cursor: pointer` de la caja con enlace.
 func (e *enlaceCaja) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
-// AccessibilityLabel es `actionLabel`: el destino dicho con palabras.
+// AccessibilityLabel es `actionLabel`, el destino dicho con palabras, o la web que abre.
 func (e *enlaceCaja) AccessibilityLabel() string {
+	if href := EnlaceDe(e.caja); href != "" {
+		return e.p.t("sheet.link.open", i18nVars{"url": htmltext.RotuloEnlace(href)})
+	}
 	var s string
 	if json.Unmarshal(e.caja.Accion, &s) == nil {
 		switch s {
@@ -1184,7 +1352,24 @@ func (e *enlaceCaja) AccessibilityLabel() string {
 func (e *enlaceCaja) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleLink }
 
 func (e *enlaceCaja) CreateRenderer() fyne.WidgetRenderer {
-	return widget.NewSimpleRenderer(canvas.NewRectangle(color.NRGBA{}))
+	e.aro = ui.NuevoAro(tema.RadioSM, ui.SinHueco, tema.Oscuro)
+	r := &enlaceRenderer{e: e, objetos: append(e.aro.Abierto().Objetos(), canvas.NewRectangle(color.Transparent))}
+	r.Refresh()
+	return r
+}
+
+type enlaceRenderer struct {
+	e       *enlaceCaja
+	objetos []fyne.CanvasObject
+}
+
+func (r *enlaceRenderer) MinSize() fyne.Size           { return fyne.NewSize(1, 1) }
+func (r *enlaceRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *enlaceRenderer) Destroy()                     {}
+func (r *enlaceRenderer) Layout(t fyne.Size)           { r.e.aro.Colocar(t) }
+func (r *enlaceRenderer) Refresh() {
+	r.e.aro.Ver(r.e.enfocado)
+	canvas.Refresh(r.e)
 }
 
 // ---- abrirla en una ventana ----
@@ -1207,19 +1392,26 @@ func Presentar(m *Modelo, desde int, moderador bool, idioma i18n.Locale,
 	p.Avance = LeerAvance(almacen)
 	p.AlSalir = func() { w.Close() }
 	p.AbrirMedio = AbrirMedioDelSistema
+	p.AbrirEnlace = func(href string) { _ = api.AbrirEnlace(a, href) }
 	teclado(w, p)
 	w.SetContent(p)
 	w.SetFullScreen(true)
 	if HayModerador() {
 		p.AlCambiarModerador = ventanaModerador(p, idioma, rotulo)
-		w.SetOnClosed(func() {
-			if p.Moderador {
-				p.AlCambiarModerador(false)
-			}
-		})
 	} else {
 		p.AlCambiarModerador = ModeradorEnLaMisma(w, p, idioma)
 	}
+	// Explicar diez minutos la misma diapositiva no puede apagar el proyector.
+	// Clave por ventana: puede haber dos presentaciones a la vez.
+	clave := fmt.Sprintf("presentar-%p", p)
+	ventana.PantallaEncendida(a, clave, true)
+	w.SetOnClosed(func() {
+		ventana.PantallaEncendida(a, clave, false)
+		p.terminar()
+		if p.Moderador && HayModerador() {
+			p.AlCambiarModerador(false)
+		}
+	})
 	w.Show()
 	if moderador {
 		p.alternarModerador()
@@ -1317,6 +1509,7 @@ func ventanaModerador(p *Presentacion, idioma i18n.Locale, rotulo func(string, i
 			parar()
 			wm, p.AlMover = nil, mover
 			if p.Moderador {
+				p.cuadricula = nil // no es para el público
 				p.Moderador = false
 				p.Refresh()
 			}

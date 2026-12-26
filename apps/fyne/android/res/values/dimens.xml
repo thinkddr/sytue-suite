@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Hasta Android 11 el radio es nuestro; desde el 12, el del lanzador (values-v31). -->
+    <dimen name="sytue_widget_radius">24dp</dimen>
+</resources>

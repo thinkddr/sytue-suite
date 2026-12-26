@@ -527,6 +527,26 @@ func TestPredictorPNGUp(t *testing.T) {
 	}
 }
 
+// Una fila que no llena su último byte ocupa ese byte entero. Contándola por lo bajo, un escaneo de
+// un bit y ancho impar —o cualquier PNG de menos de ocho bits, que se mete tal cual en un PDF—
+// salía en trocitos.
+func TestPredictorPNGConFilasQueNoLlenanElByte(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		columnas, colores, bpc int
+		datos, quiero          []byte
+	}{
+		{13, 1, 1, []byte{0, 0xF0, 0x08, 2, 0x01, 0x10, 2, 0, 0}, []byte{0xF0, 0x08, 0xF1, 0x18, 0xF1, 0x18}},
+		{3, 1, 4, []byte{1, 0x12, 0x30, 1, 0x01, 0x10}, []byte{0x12, 0x42, 0x01, 0x11}},
+		{1, 1, 4, []byte{0, 0x50, 2, 0x10}, []byte{0x50, 0x60}},
+		{1, 3, 2, []byte{0, 0xE4, 2, 0x04}, []byte{0xE4, 0xE8}},
+	} {
+		if got := aplicarPredictor(c.datos, 15, c.columnas, c.colores, c.bpc); !bytes.Equal(got, c.quiero) {
+			t.Errorf("%d columnas de %d × %d bits: %x, quería %x", c.columnas, c.colores, c.bpc, got, c.quiero)
+		}
+	}
+}
+
 // --- Utilidades del test -----------------------------------------------------
 
 // timeoutCorto acota la espera de los checks anti-bucle: si el parser se atasca,
@@ -542,6 +562,26 @@ func pdfMinimo(t *testing.T, trailer string, objs []string) []byte {
 	return pdftest.Minimo(t, trailer, objs)
 }
 
+// `<< << /Type /Page …`: PDFium y Poppler se saltan el `<<` de más y pintan la página;
+// leído como un valor suelto se perdía todo lo que trae dentro (bug_481363 de PDFium).
+func TestLeerDiccionarioAbiertoDosVeces(t *testing.T) {
+	const pagina = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R"
+	for _, hoja := range []string{"<< << " + pagina + " >>", "<<\n<<\n" + pagina + " >> >>"} {
+		d, err := LeerPDF(pdfMinimo(t, `<< /Size 5 /Root 1 0 R >>`, []string{
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			hoja,
+			"<< /Length 2 >>\nstream\nq \nendstream",
+		}))
+		if err != nil {
+			t.Fatalf("LeerPDF: %v", err)
+		}
+		if d.NumPaginas() != 1 || d.paginas[0].Alto != 300 || d.paginas[0].dict["Contents"] != (pdfRef{Num: 4}) {
+			t.Errorf("%q se lee como %+v", hoja, d.paginas)
+		}
+	}
+}
+
 // Poppler abre un PDF sin la línea %PDF- si el resto está (bug1606566 del
 // corpus de pdf.js); nosotros decíamos que no era un PDF.
 func TestLeerPDFSinCabecera(t *testing.T) {
@@ -553,6 +593,51 @@ func TestLeerPDFSinCabecera(t *testing.T) {
 	}
 	if d.NumPaginas() != 1 {
 		t.Errorf("NumPaginas = %d, quería 1", d.NumPaginas())
+	}
+}
+
+// Una tabla xref que cuenta desde 1 lo que empieza en 0 («1 5» y después la
+// entrada del objeto 0) se lee corrida un puesto, como pdf.js y Poppler: si no,
+// cada objeto apunta al anterior. En issue7229.pdf una actualización redefine el
+// catálogo y las páginas con una tabla buena y añade una segunda página, así que
+// no hay por qué reconstruir nada, y la página de la tabla mala se perdía.
+func TestLeerPDFXrefContadaDesdeUno(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("%PDF-1.4\n")
+	objeto := func(num int, cuerpo string) int {
+		off := b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", num, cuerpo)
+		return off
+	}
+	viejos := []int{
+		objeto(1, `<< /Type /Catalog /Pages 2 0 R >>`),
+		objeto(2, `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`),
+		objeto(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>`),
+		objeto(4, "<< /Length 8 >>\nstream\n0 0 m 1 l\nendstream"),
+	}
+	xref1 := b.Len()
+	b.WriteString("xref\n1 5\n0000000000 65535 f \n")
+	for _, off := range viejos {
+		fmt.Fprintf(&b, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xref1)
+	catalogo := objeto(5, `<< /Type /Catalog /Pages 6 0 R >>`)
+	paginas := objeto(6, `<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>`)
+	segunda := objeto(7, `<< /Type /Page /Parent 6 0 R /MediaBox [0 0 300 100] /Contents 4 0 R >>`)
+	xref2 := b.Len()
+	fmt.Fprintf(&b, "xref\n0 1\n0000000000 65535 f \n5 3\n%010d 00000 n \n%010d 00000 n \n%010d 00000 n \n",
+		catalogo, paginas, segunda)
+	fmt.Fprintf(&b, "trailer\n<< /Size 8 /Root 5 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n", xref1, xref2)
+
+	d, err := LeerPDF([]byte(b.String()))
+	if err != nil {
+		t.Fatalf("LeerPDF: %v", err)
+	}
+	if d.NumPaginas() != 2 {
+		t.Fatalf("NumPaginas = %d, quería 2", d.NumPaginas())
+	}
+	if p, _ := d.Pagina(0); p.Ancho != 200 {
+		t.Errorf("la primera página mide %v de ancho; se leyó otro objeto", p.Ancho)
 	}
 }
 
@@ -661,5 +746,267 @@ func TestOrdenLogico(t *testing.T) {
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(tu), tu))
 	if len(frags) != 1 || frags[0].Texto != "שלום" {
 		t.Fatalf("volteada: fragmentos = %+v, quería «שלום»", frags)
+	}
+}
+
+// Una revisión que marca libre un objeto lo borra (ISO 32000-1, §7.5.4), en una
+// tabla o en un flujo de referencias, y la definición anterior deja de valer: así
+// lo leen Acrobat, PDFium y pdf.js. Pero en un fichero híbrido la tabla marca
+// libres justo los objetos que define su /XRefStm, y esos siguen ahí.
+func TestEntradasLibresBorranLoAnterior(t *testing.T) {
+	base := pdfMinimo(t, `<< /Size 5 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>`,
+		`(antes)`,
+	})
+	// anexo empieza una revisión detrás de `pdf` y dice dónde estaba su sección.
+	anexo := func(pdf []byte) (*bytes.Buffer, int) {
+		prev, err := offsetDelUltimoXref(pdf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := bytes.NewBuffer(bytes.Clone(pdf))
+		b.WriteString("\n")
+		return b, prev
+	}
+	objeto := func(b *bytes.Buffer, num int, cuerpo string) int {
+		off := b.Len()
+		fmt.Fprintf(b, "%d 0 obj\n%s\nendobj\n", num, cuerpo)
+		return off
+	}
+	cerrar := func(b *bytes.Buffer, xref int) []byte {
+		fmt.Fprintf(b, "startxref\n%d\n%%%%EOF\n", xref)
+		return b.Bytes()
+	}
+	// tablaLibre marca libre el objeto 4; flujo4 da al 4 ese tipo y desplazamiento.
+	tablaLibre := func(b *bytes.Buffer, prev int, extra string) int {
+		off := b.Len()
+		fmt.Fprintf(b, "xref\n4 1\n0000000000 00001 f \ntrailer\n<< /Size 8 /Root 1 0 R /Prev %d %s>>\n", prev, extra)
+		return off
+	}
+	flujo4 := func(b *bytes.Buffer, num int, extra string, tipo, off int) int {
+		datos := []byte{byte(tipo), byte(off >> 24), byte(off >> 16), byte(off >> 8), byte(off), 0}
+		return objeto(b, num, fmt.Sprintf("<< /Type /XRef /Size 8 /Root 1 0 R /W [1 4 1] /Index [4 1] %s/Length %d >>\nstream\n%s\nendstream", extra, len(datos), datos))
+	}
+
+	enTabla := func() []byte {
+		b, prev := anexo(base)
+		return cerrar(b, tablaLibre(b, prev, ""))
+	}
+	enFlujo := func() []byte {
+		b, prev := anexo(base)
+		return cerrar(b, flujo4(b, 5, fmt.Sprintf("/Prev %d ", prev), 0, 0))
+	}
+	sobreUnFlujo := func() []byte {
+		b, prev := anexo(base)
+		off := objeto(b, 4, "(flujo)")
+		b, prev = anexo(cerrar(b, flujo4(b, 5, fmt.Sprintf("/Prev %d ", prev), 1, off)))
+		return cerrar(b, tablaLibre(b, prev, ""))
+	}
+	hibrido := func() []byte {
+		b, prev := anexo(base)
+		off := objeto(b, 4, "(nuevo)")
+		stm := flujo4(b, 6, "", 1, off)
+		return cerrar(b, tablaLibre(b, prev, fmt.Sprintf("/XRefStm %d ", stm)))
+	}
+	for _, c := range []struct {
+		que    string
+		pdf    []byte
+		quiere string // "" si el 4 ya no existe
+	}{
+		{"marcado libre en una tabla", enTabla(), ""},
+		{"marcado libre en un flujo de referencias", enFlujo(), ""},
+		{"libre en una tabla tras definirlo un flujo", sobreUnFlujo(), ""},
+		{"libre en la tabla de un híbrido que lo define en su /XRefStm", hibrido(), "nuevo"},
+	} {
+		t.Run(c.que, func(t *testing.T) {
+			d, err := LeerPDF(c.pdf)
+			if err != nil {
+				t.Fatalf("LeerPDF: %v", err)
+			}
+			if d.NumPaginas() != 1 {
+				t.Errorf("NumPaginas = %d, quería 1", d.NumPaginas())
+			}
+			o := d.resolver(pdfRef{Num: 4})
+			if s, _ := o.(pdfString); string(s) != c.quiere {
+				t.Fatalf("el objeto 4 es %#v; quería %q", o, c.quiere)
+			}
+			if _, esta := d.xref[4]; esta != (c.quiere != "") {
+				t.Fatalf("el 4 en la tabla: %v; quería %v", esta, c.quiere != "")
+			}
+		})
+	}
+}
+
+// Los espacios entre «stream» y su salto de línea no son datos: pdf-lib escribe
+// «stream \r\n» (with_invalid_stream_EOL.pdf), Flate no abría un flujo que
+// empezaba por « \r\n» y la página salía en blanco; PDFium la pinta. Si detrás
+// de los espacios no viene el salto, son ya los datos y se quedan.
+func TestFlujoConEspaciosTrasStream(t *testing.T) {
+	t.Parallel()
+	contenido := comprimirFlate([]byte("BT /F1 24 Tf 10 40 Td (Potato) Tj ET\n"))
+	for _, c := range []struct{ que, tras, filtro string }{
+		{"espacio y CRLF", " \r\n", "/Filter /FlateDecode "},
+		{"espacios, tabulador y LF", "  \t\n", "/Filter /FlateDecode "},
+		{"un espacio que ya es contenido", " ", ""},
+	} {
+		t.Run(c.que, func(t *testing.T) {
+			datos := contenido
+			if c.filtro == "" {
+				datos = []byte("BT /F1 24 Tf 10 40 Td (Potato) Tj ET")
+			}
+			pdf := pdfMinimo(t, "<< /Size 6 /Root 1 0 R >>", []string{
+				"<< /Type /Catalog /Pages 2 0 R >>",
+				"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+				"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R " +
+					"/Resources << /Font << /F1 5 0 R >> >> >>",
+				fmt.Sprintf("<< /Length %d %s>> stream%s%s\r\nendstream", len(datos), c.filtro, c.tras, datos),
+				"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+			})
+			d, err := LeerPDF(pdf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := d.objeto(4)
+			if err != nil {
+				t.Fatal(err)
+			}
+			leido, err := d.datosDeFlujo(st.(*pdfStream))
+			if err != nil {
+				t.Fatalf("el contenido no se abre: %v", err)
+			}
+			quiero := " BT /F1 24 Tf 10 40 Td (Potato) Tj ET"
+			if c.filtro != "" {
+				quiero = "BT /F1 24 Tf 10 40 Td (Potato) Tj ET\n"
+			}
+			if string(leido) != quiero {
+				t.Errorf("contenido = %q, quería %q", leido, quiero)
+			}
+			if n := tinta(paginaPintada(t, pdf, 0)); n < 50 {
+				t.Errorf("la página sale con %d píxeles de tinta; quería el texto", n)
+			}
+		})
+	}
+}
+
+// Un «endstream» mal escrito no deja la página en blanco si el /Length cabe en
+// el fichero: es lo que pinta PDFium con bad24 de qpdf («enxstream»).
+func TestFlujoConEndstreamMalEscrito(t *testing.T) {
+	t.Parallel()
+	contenido := "BT /F1 24 Tf 10 40 Td (Potato) Tj ET\n"
+	datos := pdfMinimo(t, "<< /Size 6 /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R " +
+			"/Resources << /Font << /F1 5 0 R >> >> >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%senxstream", len(contenido), contenido),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+	})
+	if n := tinta(paginaPintada(t, datos, 0)); n < 50 {
+		t.Errorf("la página sale con %d píxeles de tinta; quería el texto", n)
+	}
+	// Con el /Length exacto, los datos son esos y no arrastran la palabra rota.
+	exacto, err := LeerPDF(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := exacto.objeto(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw := string(st.(*pdfStream).Raw); raw != contenido {
+		t.Errorf("datos = %q, quería %q", raw, contenido)
+	}
+	// Con un /Length que se sale del objeto, o a cero, el flujo acaba en su
+	// «endobj»: PDFium pinta «Potato» con /Length 37, 99, 5000 y 0.
+	for _, largo := range []string{"99", "0 "} {
+		roto := bytes.Replace(datos, []byte(fmt.Sprintf("/Length %d ", len(contenido))), []byte("/Length "+largo+" "), 1)
+		d, err := LeerPDF(roto)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if texto, err := d.TextoPlano(0); err != nil || strings.TrimSpace(texto) != "Potato" {
+			t.Errorf("/Length %s: texto %q, %v; quería «Potato»", largo, texto, err)
+		}
+	}
+}
+
+// Un flujo cuyo «endstream» falta o viene mal escrito acaba en su «endobj», no
+// en el «endstream» del objeto siguiente. xref-compressed-in-compressed de qpdf
+// tiene «endstre\xa7m»: la página 14 salía con su texto y el de la 15. PDFium
+// da a cada página lo suyo con el /Length exacto, corto, largo y a cero.
+func TestFlujoNoSeComeElObjetoSiguiente(t *testing.T) {
+	t.Parallel()
+	uno := "BT /F1 24 Tf 10 40 Td (Uno) Tj ET\n"
+	dos := "BT /F1 24 Tf 10 40 Td (Dos) Tj ET\n"
+	for _, c := range []struct {
+		que    string
+		largo  int
+		cierre string
+	}{
+		{"exacto", len(uno), "endstre\xa7m"},
+		{"corto", len(uno) - 6, "endstre\xa7m"},
+		{"largo", len(uno) + 12, "endstre\xa7m"},
+		{"a cero", 0, "endstre\xa7m"},
+		{"sin cierre", len(uno), ""},
+		{"corto y bien cerrado", len(uno) - 6, "endstream"},
+	} {
+		t.Run(c.que, func(t *testing.T) {
+			pagina := "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents %d 0 R " +
+				"/Resources << /Font << /F1 7 0 R >> >> >>"
+			pdf := pdfMinimo(t, "<< /Size 8 /Root 1 0 R >>", []string{
+				"<< /Type /Catalog /Pages 2 0 R >>",
+				"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+				fmt.Sprintf(pagina, 4),
+				fmt.Sprintf("<< /Length %d >>\nstream\n%s%s", c.largo, uno, c.cierre),
+				fmt.Sprintf(pagina, 6),
+				fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(dos), dos),
+				"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+			})
+			d, err := LeerPDF(pdf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := textoDeTodo(t, d); got != "Uno\nDos" {
+				t.Errorf("texto = %q, quería %q", got, "Uno\nDos")
+			}
+		})
+	}
+}
+
+// Una rama que está dos veces en /Kids vale por dos, como en PDFium (no_page_count.pdf de su
+// corpus: dos veces el mismo nodo, con la misma página tres veces). Se contaba solo la primera, y
+// el documento salía con tres páginas de menos. Y un árbol que se dobla en cada nivel, o que se
+// muerde la cola, se corta sin colgarse.
+func TestLeerPDFRamaDePaginasRepetida(t *testing.T) {
+	t.Parallel()
+	d, err := LeerPDF(pdfMinimo(t, "<< /Size 5 /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /MediaBox [0 0 200 200] /Kids [3 0 R 3 0 R] >>",
+		"<< /Type /Pages /Kids [4 0 R 4 0 R 4 0 R 2 0 R] >>",
+		"<< /Type /Page /Parent 3 0 R >>",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.NumPaginas() != 6 {
+		t.Errorf("%d páginas, quería 6", d.NumPaginas())
+	}
+
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>"}
+	for n := 2; n < 42; n++ {
+		objs = append(objs, fmt.Sprintf("<< /Type /Pages /Kids [%d 0 R %d 0 R] >>", n+1, n+1))
+	}
+	objs = append(objs, "<< /Type /Pages /Kids [] >>")
+	hecho := make(chan struct{})
+	go func() {
+		defer close(hecho)
+		_, _ = LeerPDF(pdfMinimo(t, fmt.Sprintf("<< /Size %d /Root 1 0 R >>", len(objs)+1), objs))
+	}()
+	select {
+	case <-hecho:
+	case <-timeoutCorto():
+		t.Fatal("un árbol que se dobla en cuarenta niveles no acaba")
 	}
 }

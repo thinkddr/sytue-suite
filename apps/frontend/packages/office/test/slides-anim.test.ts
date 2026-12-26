@@ -472,3 +472,20 @@ test('slideChartData: interpreta la rejilla como rango (reutiliza extractChartDa
   expect(data.series[1]!.values).toEqual([4, 9]);
   expect(slideChartData({ type: 'pie', grid: [] })).toEqual({ labels: [], series: [] });
 });
+
+test('slideChartData: la 1.ª fila nombra las series aunque sean años', () => {
+  // El panel lo promete («1.ª fila: nombres de serie»). Con la heurística de un rango de
+  // sheets, «2025» y «2026» eran números: la cabecera se pintaba como un grupo de barras
+  // de 2000 y las de verdad (12, 18…) se quedaban a ras del eje.
+  const data = slideChartData({
+    type: 'bar',
+    grid: [
+      ['', '2025', '2026'],
+      ['UE', '12', '18'],
+      ['EEE', '7,5', '9'],
+    ],
+  });
+  expect(data.labels).toEqual(['UE', 'EEE']);
+  expect(data.series.map((s) => s.name)).toEqual(['2025', '2026']);
+  expect(data.series[0]!.values).toEqual([12, 7.5]);
+});

@@ -67,6 +67,8 @@ type Compartir struct {
 	consulta string
 	fondo    *canvas.Rectangle
 	cuerpo   *fyne.Container
+	bloque   *bloqueCentrado
+	desliza  *container.Scroll
 	objetos  []fyne.CanvasObject
 }
 
@@ -102,9 +104,9 @@ func (c *Compartir) CreateRenderer() fyne.WidgetRenderer {
 	c.fondo = canvas.NewRectangle(tema.Color("bg", v))
 
 	titulo := ui.NuevoRotulo(t.T("share.title", nil), tema.TextoXL, ui.SemiNegrita, "text")
-	intro := ui.NuevoRotulo(
+	intro := ui.NuevoParrafo(
 		t.T("share.intro", i18n.Vars{"what": t.T(claveOrigen(c.Origen), nil)}),
-		tema.TextoBase, ui.Normal, "text-muted")
+		tema.TextoBase, ui.Normal, "text-muted", v)
 
 	mensaje := ui.NuevaAreaTexto(t.T("share.messageAria", nil))
 	mensaje.Filas = 3 // `rows={3}` de la web
@@ -133,7 +135,11 @@ func (c *Compartir) CreateRenderer() fyne.WidgetRenderer {
 
 	c.cuerpo = container.New(ui.Columna{Hueco: HuecoCompartir},
 		titulo, intro, mensaje, buscar, c.destinos())
-	c.objetos = []fyne.CanvasObject{c.fondo, c.cuerpo}
+	// La página desplaza, como la de la web: con más canales que alto, los de abajo no
+	// se alcanzaban.
+	c.bloque = &bloqueCentrado{tope: AnchoCompartir, canalon: CanalonCompartir}
+	c.desliza = container.NewVScroll(container.New(c.bloque, c.cuerpo))
+	c.objetos = []fyne.CanvasObject{c.fondo, c.desliza}
 	r := &compartirRenderer{c: c}
 	r.Refresh()
 	return r
@@ -180,7 +186,8 @@ func (c *Compartir) destinos() fyne.CanvasObject {
 		filas = append(filas, f)
 	}
 	if sinTexto {
-		filas = append(filas, ui.NuevoRotulo(t.T("share.writeSomething", nil), escalonMeta, ui.Normal, "text-subtle"))
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		filas = append(filas, ui.NuevoParrafo(t.T("share.writeSomething", nil), escalonMeta, ui.Normal, "text-subtle", v))
 	}
 	return container.New(ui.Columna{Hueco: HuecoDestinos}, filas...)
 }
@@ -190,10 +197,9 @@ const TopeCompartir = 8000
 
 type compartirRenderer struct{ c *Compartir }
 
-// MinSize es la columna con su `p-6`.
+// MinSize es la columna con su `p-6`; de alto, lo que pida el desplazador.
 func (r *compartirRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(AnchoCompartir+2*CanalonCompartir,
-		r.c.cuerpo.MinSize().Height+2*CanalonCompartir)
+	return fyne.NewSize(AnchoCompartir+2*CanalonCompartir, r.c.desliza.MinSize().Height)
 }
 
 func (r *compartirRenderer) Objects() []fyne.CanvasObject { return r.c.objetos }
@@ -203,9 +209,8 @@ func (r *compartirRenderer) Destroy()                     {}
 func (r *compartirRenderer) Layout(t fyne.Size) {
 	c := r.c
 	c.fondo.Resize(t)
-	ancho := min(AnchoCompartir, max(t.Width-2*CanalonCompartir, 0))
-	c.cuerpo.Move(fyne.NewPos((t.Width-ancho)/2, CanalonCompartir))
-	c.cuerpo.Resize(fyne.NewSize(ancho, max(t.Height-2*CanalonCompartir, 0)))
+	c.bloque.ancho = t.Width
+	c.desliza.Resize(t)
 }
 
 // Refresh repinta el fondo, rehace la lista de destinos —cambia con la búsqueda, con la
@@ -214,7 +219,7 @@ func (r *compartirRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if n := len(r.c.cuerpo.Objects); n > 0 {
 		r.c.cuerpo.Objects[n-1] = r.c.destinos()
-		r.c.cuerpo.Refresh()
+		r.c.desliza.Refresh() // la lista cambia el alto de lo que desplaza
 	}
 	r.c.fondo.FillColor = tema.Color("bg", v)
 	r.c.fondo.Refresh()

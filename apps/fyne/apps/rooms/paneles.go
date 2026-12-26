@@ -109,6 +109,12 @@ type PanelLista struct {
 	AlIrABorrador func(Borrador)
 	AlDescartar   func(Borrador)
 
+	// DeRecordatorios lo hace el panel «Recordatorios»: pinta Recordatorios (recordar.go).
+	DeRecordatorios      bool
+	Recordatorios        []Recordatorio
+	AlIrARecordatorio    func(Recordatorio)
+	AlQuitarRecordatorio func(Recordatorio)
+
 	caja     *ui.Entrada
 	consulta string
 	fondo    *canvas.Rectangle
@@ -229,16 +235,10 @@ func (p *PanelLista) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		cosas = append(cosas, p.cuerpoHilos(v)...)
 	case p.DeProgramados:
 		cosas = append(cosas, p.cuerpoProgramados(v)...)
-	case p.DeBorradores && len(p.Borradores) == 0:
-		vac := ui.NuevoVacio(t.T("drafts.empty", nil), "")
-		vac.Ilustracion = iconos.Pintar(iconos.VacioChat, v).A(LadoIlustracionBusqueda).Objeto()
-		cosas = append(cosas, vac)
+	case p.DeRecordatorios:
+		cosas = append(cosas, p.cuerpoRecordatorios(v)...)
 	case p.DeBorradores:
-		for i, b := range p.Borradores {
-			f := NuevaFilaBorrador(t, b, p.Canales[b.Canal], p.AlIrABorrador, p.AlDescartar)
-			f.Ultima = i == len(p.Borradores)-1
-			cosas = append(cosas, f)
-		}
+		cosas = append(cosas, p.cuerpoBorradores(v)...)
 	case p.Busqueda && !p.activa():
 		cosas = append(cosas, NuevoTextoCentrado(t.T("search.hint", nil)))
 	case p.Estado == SinPermiso && p.Busqueda:
@@ -268,6 +268,22 @@ func (p *PanelLista) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 	return container.NewVScroll(container.New(&columnaFluida{ancho: AnchoPanelDerecho}, cosas...))
 }
 
+// cuerpoBorradores son los borradores, o su vacío.
+func (p *PanelLista) cuerpoBorradores(v tema.Variante) []fyne.CanvasObject {
+	if len(p.Borradores) == 0 {
+		vac := ui.NuevoVacio(p.T.T("drafts.empty", nil), "")
+		vac.Ilustracion = iconos.Pintar(iconos.VacioChat, v).A(LadoIlustracionBusqueda).Objeto()
+		return []fyne.CanvasObject{vac}
+	}
+	out := make([]fyne.CanvasObject, 0, len(p.Borradores))
+	for i, b := range p.Borradores {
+		f := NuevaFilaBorrador(p.T, b, p.Canales[b.Canal], p.AlIrABorrador, p.AlDescartar)
+		f.Ultima = i == len(p.Borradores)-1
+		out = append(out, f)
+	}
+	return out
+}
+
 // medibleA es una fila cuyo alto depende del ancho: la que parte su texto en líneas.
 type medibleA interface{ altoA(ancho float32) float32 }
 
@@ -281,6 +297,9 @@ type columnaFluida struct{ ancho float32 }
 func (c *columnaFluida) alto(o fyne.CanvasObject, ancho float32) float32 {
 	if m, ok := o.(medibleA); ok && ancho > 0 {
 		return m.altoA(ancho)
+	}
+	if _, es := o.(*fyne.Container); es && ancho > 0 {
+		return ui.AltoA(o, ancho) // un párrafo con sus márgenes
 	}
 	return o.MinSize().Height
 }
@@ -554,7 +573,18 @@ func (f *FilaLista) anchoAcciones() float32 {
 	if n == 0 {
 		return 0
 	}
-	return float32(n)*LadoAccionFila + float32(n-1)*tema.Espacio(1) + tema.Espacio(2)
+	return float32(n)*ladoAccionFila() + float32(n-1)*huecoAccionFila() + tema.Espacio(2)
+}
+
+// ladoAccionFila es su `h-7 w-7`, y 44 con el dedo; ahí van pegadas
+// (`pointer-coarse:gap-0`), que el aire ya lo llevan dentro y el texto anda justo.
+func ladoAccionFila() float32 { return ui.SueloTactil(LadoAccionFila) }
+
+func huecoAccionFila() float32 {
+	if ui.EsTactil() {
+		return 0
+	}
+	return tema.Espacio(1)
 }
 
 // cabe es el ancho de la columna del texto.
@@ -696,10 +726,12 @@ func (r *filaListaRenderer) Layout(t fyne.Size) {
 		if b == nil {
 			continue
 		}
-		ax -= LadoAccionFila
-		b.Move(fyne.NewPos(ax, RellenoFilaHilo))
-		b.Resize(fyne.NewSize(LadoAccionFila, LadoAccionFila))
-		ax -= tema.Espacio(1)
+		lado := ladoAccionFila()
+		ax -= lado
+		// Centradas donde estaban: la diana de 44 crece hacia el aire de la fila.
+		b.Move(fyne.NewPos(ax, max(RellenoFilaHilo-(lado-LadoAccionFila)/2, 0)))
+		b.Resize(fyne.NewSquareSize(lado))
+		ax -= huecoAccionFila()
 	}
 }
 
@@ -793,6 +825,11 @@ func NuevoTextoCentrado(texto string) *TextoCentrado {
 	return c
 }
 
+// AltoPara es lo que ocupa a ese ancho, antes de colocarse.
+func (c *TextoCentrado) AltoPara(ancho float32) float32 {
+	return 2*AireVacioLista + float32(max(len(c.partes(ancho)), 1))*tema.TextoSM.Linea
+}
+
 // AccessibilityLabel es el texto.
 func (c *TextoCentrado) AccessibilityLabel() string { return c.Texto }
 
@@ -809,8 +846,7 @@ func (c *TextoCentrado) CreateRenderer() fyne.WidgetRenderer { return &textoCent
 type textoCentradoRenderer struct{ c *TextoCentrado }
 
 func (r *textoCentradoRenderer) MinSize() fyne.Size {
-	n := max(len(r.c.partes(r.c.Size().Width)), 1)
-	return fyne.NewSize(0, 2*AireVacioLista+float32(n)*tema.TextoSM.Linea)
+	return fyne.NewSize(0, r.c.AltoPara(r.c.Size().Width))
 }
 
 func (r *textoCentradoRenderer) Objects() []fyne.CanvasObject {
@@ -862,7 +898,12 @@ const glifoAbajo = `<path d="M12 5v14M6 13l6 6 6-6" />`
 
 // MedidaBarraRecientes es lo que ocupa: 1 + 5,25 + (3,5 + 15,75 + 3,5) + 5,25.
 func MedidaBarraRecientes() fyne.Size {
-	return fyne.NewSize(0, tema.Borde+2*RellenoBarraRecientes+2*RellenoBotonRecientes+tema.TextoSM.Linea)
+	return fyne.NewSize(0, tema.Borde+2*RellenoBarraRecientes+altoBotonRecientes())
+}
+
+// altoBotonRecientes es su botón `py-1`, y 44 con el dedo.
+func altoBotonRecientes() float32 {
+	return ui.SueloTactil(2*RellenoBotonRecientes + tema.TextoSM.Linea)
 }
 
 // BarraRecientes es la barra que devuelve al final del canal.
@@ -917,13 +958,13 @@ func (r *barraRecientesRenderer) Layout(t fyne.Size) {
 	b.fondo.Resize(t)
 	b.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	pos := fyne.NewPos(CanalonHistorial, tema.Borde+RellenoBarraRecientes)
-	tam := fyne.NewSize(max(t.Width-2*CanalonHistorial, 0), 2*RellenoBotonRecientes+tema.TextoSM.Linea)
+	tam := fyne.NewSize(max(t.Width-2*CanalonHistorial, 0), altoBotonRecientes())
 	ui.MoverCaja(b.caja, pos, tam)
 	b.aro.ColocarEn(pos, tam)
 	ancho := GlifoRecientes + tema.Espacio(1.5) + ui.Medir(b.Rotulo, tema.TextoSM, ui.Medio).Width
 	x := pos.X + (tam.Width-ancho)/2
 	b.glifo.Colocar(x, pos.Y+(tam.Height-GlifoRecientes)/2, GlifoRecientes)
-	ui.ColocarTexto(b.texto, tema.TextoSM, x+GlifoRecientes+tema.Espacio(1.5), pos.Y+RellenoBotonRecientes)
+	ui.ColocarTexto(b.texto, tema.TextoSM, x+GlifoRecientes+tema.Espacio(1.5), pos.Y+(tam.Height-tema.TextoSM.Linea)/2)
 }
 
 func (r *barraRecientesRenderer) Refresh() {
@@ -1080,9 +1121,12 @@ func (f *FilaBorrador) rotulo() string {
 	return "#" + f.Canal
 }
 
+// ladoDescartar es lo que mide «Descartar»: 24, y 44 con el dedo, como todo IconButton.
+func ladoDescartar() float32 { return ui.SueloTactil(LadoDescartar) }
+
 // anchoTexto es la columna del texto dentro del botón.
 func (f *FilaBorrador) anchoTexto(ancho float32) float32 {
-	return max(ancho-2*CanalonBorrador-tema.Espacio(2)-LadoDescartar-2*CanalonBorrador, 0)
+	return max(ancho-2*CanalonBorrador-tema.Espacio(2)-ladoDescartar()-2*CanalonBorrador, 0)
 }
 
 // lineas es el `line-clamp-2` del texto, con «…» si queda algo.
@@ -1107,7 +1151,7 @@ func (f *FilaBorrador) lineas(ancho float32) []string {
 func MedidaFilaBorrador(f *FilaBorrador, ancho float32) fyne.Size {
 	boton := 2*RellenoBotonBorrador + tema.TextoSM.Linea + tema.Espacio(0.5) +
 		float32(len(f.lineas(ancho)))*tema.TextoSM.Linea
-	alto := 2*RellenoBorrador + max(boton, tema.Espacio(2)+LadoDescartar)
+	alto := 2*RellenoBorrador + max(boton, tema.Espacio(2)+ladoDescartar())
 	if !f.Ultima {
 		alto += tema.Borde
 	}
@@ -1142,7 +1186,7 @@ func (r *filaBorradorRenderer) Destroy()                     {}
 func (r *filaBorradorRenderer) Layout(t fyne.Size) {
 	f := r.f
 	x0 := CanalonBorrador
-	ancho := max(t.Width-2*CanalonBorrador-tema.Espacio(2)-LadoDescartar, 0) // el botón es `flex-1`
+	ancho := max(t.Width-2*CanalonBorrador-tema.Espacio(2)-ladoDescartar(), 0) // el botón es `flex-1`
 	alto := MedidaFilaBorrador(f, t.Width).Height - 2*RellenoBorrador
 	if !f.Ultima {
 		alto -= tema.Borde
@@ -1174,7 +1218,7 @@ func (r *filaBorradorRenderer) Layout(t fyne.Size) {
 		f.cuerpo[i].Hide()
 	}
 	f.descarta.Move(fyne.NewPos(x0+ancho+tema.Espacio(2), RellenoBorrador+tema.Espacio(2)))
-	f.descarta.Resize(fyne.NewSize(LadoDescartar, LadoDescartar))
+	f.descarta.Resize(fyne.NewSquareSize(ladoDescartar()))
 	f.filete.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	f.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	f.filete.Hidden = f.Ultima
@@ -1294,6 +1338,33 @@ func (f *FilaProgramado) altoBotones(ancho float32) float32 {
 	return colocarEnvuelto(f.controles(), 0, 0, f.cabe(ancho), tema.Espacio(2), false)
 }
 
+// bloqueCentrado es el `mx-auto max-w-* p-*` de una pantalla suelta dentro de su
+// desplazador: el hijo a su ancho y con el alto que pida A ESE ancho. Con Medio va
+// también en medio del alto si sobra sitio.
+type bloqueCentrado struct {
+	tope, canalon float32
+	medio         bool
+	// ancho lo pone quien coloca el desplazador, que pregunta el mínimo antes de colocar.
+	ancho float32
+}
+
+func (b *bloqueCentrado) util() float32 { return min(b.tope, max(b.ancho-2*b.canalon, 0)) }
+
+func (b *bloqueCentrado) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, ui.AltoA(objs[0], b.util())+2*b.canalon)
+}
+
+func (b *bloqueCentrado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	b.ancho = t.Width
+	m := fyne.NewSize(b.util(), ui.AltoA(objs[0], b.util()))
+	y := b.canalon
+	if b.medio {
+		y = max((t.Height-m.Height)/2, y)
+	}
+	objs[0].Move(fyne.NewPos((t.Width-m.Width)/2, y))
+	objs[0].Resize(m)
+}
+
 // colocarEnvuelto es `flex flex-wrap items-center gap-*`: pone los objetos en fila a su
 // tamaño, parte línea cuando el siguiente no cabe y centra cada uno en el alto de su
 // línea. Devuelve el alto total; con `mover` falso solo mide, que es lo que hace falta
@@ -1333,8 +1404,16 @@ func colocarEnvuelto(objs []fyne.CanvasObject, x0, y0, cabe, hueco float32, move
 }
 
 func medidaEnFila(o fyne.CanvasObject, ancho float32) fyne.Size {
-	if fluido, ok := o.(interface{ medidaEnFila(float32) fyne.Size }); ok {
-		return fluido.medidaEnFila(ancho)
+	switch x := o.(type) {
+	case interface{ medidaEnFila(float32) fyne.Size }:
+		return x.medidaEnFila(ancho)
+	case *ui.Parrafo:
+		// Un `<p>` en un `flex-wrap`: su texto en una línea y, si ni solo cabe, partido.
+		m := ui.Medir(x.Texto, x.Escalon, x.Peso).Width
+		if ancho > 0 {
+			m = min(m, ancho)
+		}
+		return ui.MedidaParrafo(x, m)
 	}
 	return o.MinSize()
 }

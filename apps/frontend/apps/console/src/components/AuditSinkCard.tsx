@@ -26,6 +26,7 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { AuditSink } from '../lib/admin.js';
@@ -40,6 +41,9 @@ function Inner({ sink, locale, t }: { sink: AuditSink | null; locale: Locale; t:
   const [activo, setActivo] = useState(sink?.enabled ?? true);
   const [guardando, setGuardando] = useState(false);
   const [borrando, setBorrando] = useState(false);
+  // Con la sesión caída, guardar el destino no es «No se pudo»: es volver a entrar, en
+  // otra pestaña para no perder la URL, la cabecera y el secreto escritos (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
   // El servicio exige https y rechaza direcciones internas (cliente SSRF-safe);
   // aquí solo se evita el viaje obvio, sin duplicar esa decisión.
   const invalid = !url.trim().startsWith('https://');
@@ -47,7 +51,7 @@ function Inner({ sink, locale, t }: { sink: AuditSink | null; locale: Locale; t:
   async function guardar() {
     if (invalid || guardando) return;
     setGuardando(true);
-    const res = await fetch('/api/admin/audit-sink', {
+    const res = await sesion.mandar('/api/admin/audit-sink', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -60,6 +64,7 @@ function Inner({ sink, locale, t }: { sink: AuditSink | null; locale: Locale; t:
       }),
     });
     setGuardando(false);
+    if (!res) return;
     if (!res.ok) {
       toast.notify({ tone: 'danger', title: t('sink.toast.failed') });
       return;
@@ -71,8 +76,9 @@ function Inner({ sink, locale, t }: { sink: AuditSink | null; locale: Locale; t:
   async function borrar() {
     if (borrando) return;
     setBorrando(true);
-    const res = await fetch('/api/admin/audit-sink', { method: 'DELETE' });
+    const res = await sesion.mandar('/api/admin/audit-sink', { method: 'DELETE' });
     setBorrando(false);
+    if (!res) return;
     if (!res.ok) {
       toast.notify({ tone: 'danger', title: t('sink.toast.failed') });
       return;
@@ -97,6 +103,7 @@ function Inner({ sink, locale, t }: { sink: AuditSink | null; locale: Locale; t:
       </CardHeader>
       <CardBody>
         <p class="text-text-muted mb-3 text-sm">{t('sink.intro')}</p>
+        {sesion.aviso ? <div class="mb-3">{sesion.aviso}</div> : null}
 
         {/*
           El último error se enseña TAL CUAL lo devolvió el destino. Traducirlo o

@@ -26,14 +26,17 @@ func selectorDe(w fyne.Window, rotulo string) *ui.Selector {
 	return hallado
 }
 
-// botonIcono es el botón de icono con ese nombre accesible.
+// botonIcono es el botón de icono con ese nombre accesible, en la pantalla o en la capa que
+// tenga delante.
 func botonIcono(w fyne.Window, rotulo string) *ui.BotonIcono {
 	var hallado *ui.BotonIcono
-	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
+	mirar := func(o fyne.CanvasObject) {
 		if b, ok := o.(*ui.BotonIcono); ok && b.Rotulo == rotulo {
 			hallado = b
 		}
-	})
+	}
+	recorrer(w.Canvas().Content(), mirar)
+	enCapas(w, mirar)
 	return hallado
 }
 

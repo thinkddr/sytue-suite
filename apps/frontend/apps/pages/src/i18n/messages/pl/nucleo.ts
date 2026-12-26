@@ -427,4 +427,43 @@ export const nucleo = {
   'seo.site_noindex': 'Cała witryna jest ukryta przed wyszukiwarkami (noindex).',
   'seo.share_image_missing':
     'Witryna nie ma obrazu do udostępniania: linki w wiadomościach i mediach społecznościowych pojawią się bez obrazka.',
+  'releases.title': 'Publikacje',
+  'releases.intro':
+    'Wszystko, co dotąd opublikowano. Powrót do jednej z nich zmienia witrynę, a nie wersję roboczą.',
+  'releases.load_error': 'Nie udało się wczytać publikacji',
+  'releases.empty': 'Nic jeszcze nie opublikowano.',
+  'releases.number': 'Publikacja {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Wróć do tej',
+  'releases.restore_named': 'Wróć do publikacji {numero}',
+  'releases.confirm_title': 'Wrócić do publikacji {numero}?',
+  'releases.confirm':
+    'Pod adresem {direccion} będzie widać witrynę w postaci opublikowanej {fecha}.',
+  'releases.confirm_extra':
+    'Obejmuje to ówczesne teksty prawne i produkty. Wersja robocza w edytorze się nie zmieni.',
+  'releases.done': 'Publikacja {numero} jest online.',
+  'releases.error': 'Nie udało się wrócić do tej publikacji. Spróbuj ponownie.',
+  'settings.unpublish': 'Wycofaj witrynę',
+  'settings.unpublish_desc': 'Witryna przestanie być widoczna. Nic nie zostanie usunięte.',
+  'settings.unpublish_confirm':
+    '{direccion} przestanie pokazywać witrynę: kto ją otworzy, zobaczy, że nie istnieje. Podglądy też przestaną działać. Wersja robocza, zamówienia i odpowiedzi zostaną zachowane, a witrynę możesz opublikować ponownie w każdej chwili.',
+  'settings.unpublished':
+    'Witryna nie jest już widoczna. Możesz ją opublikować ponownie w każdej chwili.',
+  'settings.unpublish_error': 'Nie udało się wycofać witryny. Spróbuj ponownie.',
+  'settings.unpublish_pending':
+    'Witryna może być nadal widoczna. Spróbuj ponownie, aby dokończyć wycofywanie.',
+  'analytics.period': 'Okres',
+  'analytics.days': {
+    one: '{count} dzień',
+    few: '{count} dni',
+    many: '{count} dni',
+    other: '{count} dnia',
+  },
+  'analytics.top_pages': 'Najczęściej oglądane strony',
+  'analytics.sources': 'Skąd pochodzą odwiedziny',
+  'analytics.sources_help':
+    'Witryny z linkiem, którego ktoś użył. Bezpośrednich odwiedzin tu nie ma.',
+  'analytics.no_data': 'Nic w tym okresie.',
+  'analytics.other': 'Inne',
+  'analytics.old_service': 'Na razie dostępne są tylko sumy z ostatnich 30 dni.',
 };

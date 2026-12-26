@@ -111,9 +111,11 @@ type Filtro struct {
 	// solo miraba el nombre, así que la factura que se buscaba por su número no salía en
 	// su propia lista y sí en la paleta.
 	Texto string
-	// Campo/Valor filtra por un campo declarado: `data @> {campo: valor}`.
+	// Campo/Valor filtra por un campo declarado: `data @> {campo: valor}`. El valor lleva
+	// el tipo con el que se guarda ese campo (`domain.ValorDeFiltro`): un importe es un
+	// número, y comparado como texto no aparecía nunca.
 	Campo  string
-	Valor  string
+	Valor  any
 	Limite int
 	Cursor string
 
@@ -135,6 +137,20 @@ type Filtro struct {
 	// un índice parcial sobre lo no borrado— así que recorre el modelo; es una
 	// vista que se abre de uvas a peras y sobre pocas filas.
 	Papelera bool
+}
+
+// contenido es el `{campo: valor}` del filtro como parámetro jsonb, o nil sin filtro. El
+// campo ya viene comprobado contra el catálogo por el handler, así que esto no es SQL
+// dinámico.
+func (f Filtro) contenido() ([]byte, error) {
+	if f.Campo == "" {
+		return nil, nil
+	}
+	crudo, err := json.Marshal(map[string]any{f.Campo: f.Valor})
+	if err != nil {
+		return nil, fmt.Errorf("filtro: %w", err)
+	}
+	return crudo, nil
 }
 
 // idsONulo es la lista como parámetro de la consulta: NULL si está vacía, que es «sin
@@ -217,15 +233,9 @@ func (s *Store) Listar(ctx context.Context, f Filtro) (Pagina, error) {
 	if f.Limite <= 0 || f.Limite > limiteMax {
 		f.Limite = 50
 	}
-	var contenido []byte
-	if f.Campo != "" {
-		// El campo ya viene comprobado contra el catálogo por el handler, así que
-		// esto no es SQL dinámico: es un parámetro jsonb.
-		crudo, err := json.Marshal(map[string]string{f.Campo: f.Valor})
-		if err != nil {
-			return Pagina{}, fmt.Errorf("filtro: %w", err)
-		}
-		contenido = crudo
+	contenido, err := f.contenido()
+	if err != nil {
+		return Pagina{}, err
 	}
 
 	tenant, err := tenantDe(ctx)
@@ -925,9 +935,13 @@ func (s *Store) Estadisticas(ctx context.Context, m *catalogo.Modelo) (Estadisti
 	return s.EstadisticasDe(ctx, m, Filtro{Modelo: m.Clave})
 }
 
-// EstadisticasDe es Estadisticas con la búsqueda y el estado de la lista.
+// EstadisticasDe es Estadisticas con la búsqueda, el estado y el campo de la lista.
 func (s *Store) EstadisticasDe(ctx context.Context, m *catalogo.Modelo, f Filtro) (EstadisticasModelo, error) {
 	tenant, err := tenantDe(ctx)
+	if err != nil {
+		return EstadisticasModelo{}, err
+	}
+	contenido, err := f.contenido()
 	if err != nil {
 		return EstadisticasModelo{}, err
 	}
@@ -958,9 +972,10 @@ func (s *Store) EstadisticasDe(ctx context.Context, m *catalogo.Modelo, f Filtro
 			WHERE tenant = $1 AND model = $2 AND deleted_at IS NULL
 			  AND ($3 = '' OR plegar(etiqueta) LIKE '%' || plegar($3) || '%'
 			       OR plegar(ref) LIKE '%' || plegar($3) || '%')
+			  AND ($4::jsonb IS NULL OR data @> $4::jsonb)
 			GROUP BY estado;
 		`
-		rows, err := tx.Query(ctx, qEstados, tenant, m.Clave, f.Texto)
+		rows, err := tx.Query(ctx, qEstados, tenant, m.Clave, f.Texto, contenido)
 		if err != nil {
 			return err
 		}
@@ -989,9 +1004,10 @@ func (s *Store) EstadisticasDe(ctx context.Context, m *catalogo.Modelo, f Filtro
 				WHERE tenant = $1 AND model = $2 AND deleted_at IS NULL
 				  AND ($3 = '' OR estado = $3)
 				  AND ($4 = '' OR plegar(etiqueta) LIKE '%%' || plegar($4) || '%%'
-				       OR plegar(ref) LIKE '%%' || plegar($4) || '%%');
+				       OR plegar(ref) LIKE '%%' || plegar($4) || '%%')
+				  AND ($5::jsonb IS NULL OR data @> $5::jsonb);
 			`, campoDinero)
-			_ = tx.QueryRow(ctx, qSuma, tenant, m.Clave, f.Estado, f.Texto).Scan(&res.SumaDinero)
+			_ = tx.QueryRow(ctx, qSuma, tenant, m.Clave, f.Estado, f.Texto, contenido).Scan(&res.SumaDinero)
 		}
 		return nil
 	})

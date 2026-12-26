@@ -66,7 +66,7 @@ func TestPasoBovedaNeedsConfirmationAndReportsOutcome(t *testing.T) {
 		if llamadas != 0 || paso.Estado() != PasoOferta {
 			t.Fatal("se copió sin marcar la casilla")
 		}
-		paso.entiendo.SetChecked(true)
+		test.Tap(paso.entiendo)
 		paso.Confirmar()
 		if paso.Estado() != PasoCopiando {
 			t.Fatal("la copia no se ve en marcha")

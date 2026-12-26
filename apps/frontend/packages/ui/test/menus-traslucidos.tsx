@@ -213,6 +213,17 @@ render(
               </Tooltip>
             </dialog>
           </Card>
+          {/* Los colores de Card CEDEN ante los de quien la llama: la tarjeta elegida del
+              ERP (`bg-selected`) y la destacada de www (`border-border-strong`) perdían ante
+              los de la casa, que la hoja emite después. Oculto: solo se lee su estilo. */}
+          <div hidden data-cascada-card>
+            <Card data-card="casa">casa</Card>
+            <Card data-card="propia" class="border-border-strong bg-selected">
+              propia
+            </Card>
+            <span data-sonda="casa" class="border-border-subtle bg-surface border" />
+            <span data-sonda="propia" class="border-border-strong bg-selected border" />
+          </div>
         </main>
       )}
     </ToastProvider>

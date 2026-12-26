@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -175,6 +176,9 @@ func (r *Repository) ListarCon(parent context.Context, modelo string, f api.ERPF
 		if f.Q != "" && !buscar.Contiene(reg.Etiqueta, f.Q) {
 			continue
 		}
+		if f.Campo != "" && !tieneValor(reg.Data[f.Campo], f.Valor) {
+			continue
+		}
 		regs = append(regs, reg)
 	}
 	slices.SortFunc(regs, func(a, b api.ERPRegistro) int {
@@ -187,6 +191,23 @@ func (r *Repository) ListarCon(parent context.Context, modelo string, f api.ERPF
 		regs = regs[:f.Limite]
 	}
 	return api.ERPPagina{Registros: regs}, ctx.Err()
+}
+
+// tieneValor es el `campo`/`valor` de la lista sobre un dato ya leído. Aquí no hay
+// catálogo que diga el tipo del campo: lo dice el propio dato (un número, un sí o no, o
+// texto), con la igualdad de `dominio.ValorDeFiltro`.
+func tieneValor(dato any, texto string) bool {
+	texto = strings.TrimSpace(texto)
+	switch v := dato.(type) {
+	case string:
+		return v == texto
+	case bool:
+		return strconv.FormatBool(v) == texto
+	case float64:
+		n, err := strconv.ParseFloat(texto, 64)
+		return err == nil && n == v
+	}
+	return false
 }
 
 // Buscar es la búsqueda de TODOS los modelos a la vez, la del `/search` del servicio

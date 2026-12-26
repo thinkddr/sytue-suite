@@ -58,6 +58,19 @@ export function cabeEnUnLote(cuerpo: string): boolean {
   return new TextEncoder().encode(cuerpo).length <= MAX_CUERPO_BYTES;
 }
 
+/** Lo que puede ocupar un registro entero dentro de una petición de 1 MiB, con su sobre. */
+const MAX_REGISTRO_BYTES = 1_000_000;
+/** Lo que crece como mucho un cambio que viaja como parche (hasta 2000 valores). */
+const CRECE_COMO_PARCHE = 15_000;
+
+/** ¿Se podrá guardar `despues`? Un cambio grande viaja con el registro entero, que el servicio
+ *  rechaza si pasa de su tope: lo pegado se quedaría para siempre sin guardar. */
+export function cabeAlCrecer(antes: string, despues: string): boolean {
+  if (despues.length - antes.length < CRECE_COMO_PARCHE) return true;
+  if (despues.length * 3 < MAX_REGISTRO_BYTES) return true;
+  return new TextEncoder().encode(JSON.stringify(despues)).length <= MAX_REGISTRO_BYTES;
+}
+
 /** Elemento de la secuencia tal y como lo serializa el servicio Go. */
 interface ElementoEstado {
   dot: Punto;

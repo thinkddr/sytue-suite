@@ -61,6 +61,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
 // tamanoHuecoFirma es el hueco que se reserva para el CMS. Medido el 2026-09-24:
@@ -100,6 +102,10 @@ type OpcionesFirma struct {
 	Rect   [4]float64
 	// Trazos dibuja la rúbrica dentro del recuadro, si se quiere las dos cosas.
 	Trazos [][][2]float64
+	// TodasLasPaginas repite el recuadro en las de Paginas («1-3,7», «:pares»; vacío, todas): la
+	// firma va en la primera y las demás llevan una copia de su dibujo (pdffirmapaginas.go).
+	TodasLasPaginas bool
+	Paginas         string
 
 	// Bloquear CERTIFICA el documento: después de esta firma, cualquier cambio
 	// lo invalida y el lector lo dice. Es el /DocMDP del PDF con /P 1, la firma
@@ -121,9 +127,25 @@ type OpcionesFirma struct {
 	// quien firma decide de dónde sale el sello y con qué plazo.
 	Sello pedirSelloFn
 
+	// Campo es el nombre completo de un campo de firma VACÍO del documento: la
+	// firma va dentro, en su página y su recuadro, y se aplica lo que pida (su
+	// /Lock y su /SV). Pagina y Rect no cuentan. Ver pdffirmaencampo.go.
+	Campo string
+
 	// selloDeDocumento hace del hueco un sello de tiempo de DOCUMENTO
 	// (/DocTimeStamp, /SubFilter /ETSI.RFC3161) en vez de una firma: ver pdfltv.go.
 	selloDeDocumento bool
+
+	// Lo que decide el campo, una vez resuelto (conCampo): el campo mismo, el
+	// /SubFilter que pide, el /P de la certificación que exige y si su /SV pide
+	// bloquear el documento entero (/LockDocument).
+	campo        *campoParaFirmar
+	subFiltro    pdfName
+	permisos     int
+	cerrojoTotal bool
+
+	// copias es dónde va otra vez el dibujo (conCopias).
+	copias []lugarDeFirma
 }
 
 var (
@@ -143,6 +165,10 @@ func FirmarConCertificadoPDF(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	if doc.conservaFirmas() {
 		return nil, fmt.Errorf("%w: no se puede firmar anexando y reescribirlo borraría las firmas que ya tiene",
 			ErrInvalidaFirmas)
+	}
+	opts, err := doc.conCopias(opts)
+	if err != nil {
+		return nil, err
 	}
 	cadena, clave, err := cargarIdentidadDe(opts)
 	if err != nil {
@@ -180,11 +206,21 @@ func conValoresPorDefecto(opts OpcionesFirma, firmante *x509.Certificate) Opcion
 type conHueco struct {
 	datos       []byte
 	inicio, fin int // el hueco, con sus dos '<' '>'
+	// kekMAC: el documento lleva código de integridad (pdfmac.go) y el de esta
+	// revisión va en la firma. Nunca sale de aquí: se deriva de la clave.
+	kekMAC []byte
 }
 
 // huecoReescrito reescribe el documento entero con el hueco. Se lleva por
 // delante las firmas anteriores; ver FirmarIncrementalPDF.
+//
+// No firma en un campo del documento: reescribirlo reconstruye el formulario, y el
+// campo que se pidió ya no sería el mismo objeto.
 func huecoReescrito(doc *PDFDoc, opts OpcionesFirma) (conHueco, error) {
+	if opts.Campo != "" {
+		return conHueco{}, fmt.Errorf("%w: este documento solo se puede firmar reescribiéndolo, y dentro de un campo solo se firma anexando",
+			ErrCampoDeFirma)
+	}
 	sinFirmar, err := ensamblarConHuecoDeFirma(doc, opts)
 	if err != nil {
 		return conHueco{}, err
@@ -216,6 +252,12 @@ func (h conHueco) resumen() []byte {
 
 // incrustar escribe el CMS en el hueco, en hexadecimal.
 func (h conHueco) incrustar(cms []byte) ([]byte, error) {
+	if h.kekMAC != nil {
+		var err error
+		if cms, err = conMACEnFirma(cms, h.kekMAC, h.resumen()); err != nil {
+			return nil, err
+		}
+	}
 	if len(cms)*2 > h.fin-h.inicio-2 {
 		return nil, fmt.Errorf("%w: hacen falta %d bytes y hay %d",
 			ErrFirmaNoCabe, len(cms), (h.fin-h.inicio-2)/2)
@@ -316,11 +358,20 @@ func parsearClave(der []byte) (crypto.Signer, error) {
 // válidos los desplazamientos de la tabla de referencias cruzadas.
 const marcaByteRange = 9999999999
 
+// nombreDeFirma es el principio del nombre del campo de una firma nueva; detrás va
+// su número (nombreDeCampoLibre). Lo mismo escribe la firma del dispositivo
+// (pades.ts).
+const nombreDeFirma = "Sytue_Firma"
+
 func ensamblarConHuecoDeFirma(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	if opts.Pagina < 0 || opts.Pagina >= doc.NumPaginas() {
 		return nil, fmt.Errorf("pdf: la página %d no existe", opts.Pagina+1)
 	}
 	e := NuevoEnsambladorPDF()
+	// Firmar reescribiendo deja el documento en claro: es lo que dice la interfaz
+	// (pdf.device.protectedNote), y la firma de un documento protegido va por
+	// anexo, que sí conserva su protección.
+	e.enClaro = true
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
@@ -330,19 +381,24 @@ func ensamblarConHuecoDeFirma(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	numSig := e.reservar()
 	e.cuerpos[numSig-1] = objetoSalida{valor: dictDeFirma(opts)}
 
-	numCampo := e.reservar()
+	numCampo, nombre := e.reservar(), nombreDeCampoLibre(doc)
 	campo := pdfDict{
 		"Type":    pdfName("Annot"),
 		"Subtype": pdfName("Widget"),
 		"FT":      pdfName("Sig"),
-		"T":       cadenaUTF16("Sytue.Firma1"),
+		"T":       cadenaUTF16(nombre),
 		"V":       pdfRef{Num: numSig},
 		"F":       int64(4),
 		"Rect":    rectPDF(opts.Rect),
 	}
-	visible := opts.Rect[2]-opts.Rect[0] > 1 && opts.Rect[3]-opts.Rect[1] > 1
-	if visible {
-		campo["AP"] = pdfDict{"N": pdfRef{Num: e.aparienciaDeFirma(opts)}}
+	poner := func(num int, o objetoSalida) { e.cuerpos[num-1] = o }
+	dibujos := dibujosDeFirma{reservar: e.reservar, poner: poner, letra: escritorDeFuente{e}}
+	if opts.visible() {
+		giro := doc.paginas[opts.Pagina].Rotacion
+		campo["AP"] = pdfDict{"N": dibujos.de(opts, giro)}
+		if giro != 0 {
+			campo["MK"] = pdfDict{"R": int64(giro)}
+		}
 	} else {
 		// Rect a cero = firma INVISIBLE. Es lo correcto cuando lo que importa es
 		// la validez, no enseñar un sello: el documento se ve exactamente igual.
@@ -353,25 +409,32 @@ func ensamblarConHuecoDeFirma(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	}
 	e.cuerpos[numCampo-1] = objetoSalida{valor: campo}
 
-	// El widget va en la página que toca, y el campo en el /AcroForm del catálogo.
-	pp := &e.pendientes[opts.Pagina]
-	switch ya := pp.dict["Annots"].(type) {
-	case pdfArray:
-		pp.dict["Annots"] = append(append(pdfArray{}, ya...), pdfRef{Num: numCampo})
-	default:
-		pp.dict["Annots"] = pdfArray{pdfRef{Num: numCampo}}
+	// El widget va en la página que toca, detrás de las anotaciones que ya
+	// tuviera, y el campo en el /AcroForm del documento, detrás de sus campos. Las
+	// dos listas pueden venir por referencia: antes se tomaban por vacías y la
+	// página se quedaba sin sus anotaciones y el formulario sin sus campos.
+	enPagina := func(n, num int) {
+		pp := &e.pendientes[n]
+		pp.dict["Annots"] = append(e.arrayDeSalida(pp.dict["Annots"]), pdfRef{Num: num})
+		e.reserializarPendiente(pp)
 	}
-	e.reserializarPendiente(pp)
+	enPagina(opts.Pagina, numCampo)
+	for _, l := range opts.copias {
+		c, num := opts.en(l), e.reservar()
+		poner(num, objetoSalida{valor: copiaDeFirma(c, nombre, dibujos.de(c, doc.paginas[c.Pagina].Rotacion))})
+		enPagina(c.Pagina, num)
+	}
 
+	e.ConservarFormulario(doc)
 	if e.extrasCatalogo == nil {
 		e.extrasCatalogo = pdfDict{}
 	}
-	e.extrasCatalogo["AcroForm"] = pdfDict{
-		"Fields": pdfArray{pdfRef{Num: numCampo}},
-		// /SigFlags 3 = el documento tiene firmas y NO se puede guardar de forma
-		// que las invalide. Sin este 3, un lector ofrece «guardar» sin avisar.
-		"SigFlags": int64(3),
-	}
+	forma := e.copiaDeSalida(e.extrasCatalogo["AcroForm"])
+	forma["Fields"] = append(e.arrayDeSalida(forma["Fields"]), pdfRef{Num: numCampo})
+	// /SigFlags 3 = el documento tiene firmas y NO se puede guardar de forma que
+	// las invalide. Sin este 3, un lector ofrece «guardar» sin avisar.
+	forma["SigFlags"] = int64(3)
+	e.extrasCatalogo["AcroForm"] = forma
 	if opts.Bloquear {
 		// /Perms es lo que convierte la firma en CERTIFICADORA: sin esta entrada
 		// en el catálogo, el /DocMDP del diccionario de firma no lo mira nadie y
@@ -379,13 +442,6 @@ func ensamblarConHuecoDeFirma(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 		e.extrasCatalogo["Perms"] = pdfDict{"DocMDP": pdfRef{Num: numSig}}
 	}
 	return e.Bytes()
-}
-
-// aparienciaDeFirma reserva un número y guarda ahí la apariencia dibujada.
-func (e *PDFEnsamblador) aparienciaDeFirma(opts OpcionesFirma) int {
-	num := e.reservar()
-	e.cuerpos[num-1] = objetoAparienciaFirma(opts)
-	return num
 }
 
 // dictDeFirma es el diccionario /Sig con el hueco y el /ByteRange de relleno.
@@ -407,12 +463,14 @@ func dictDeFirma(opts OpcionesFirma) pdfDict {
 		// estándar —2 rellenar formularios, 3 además comentar— dejan puertas que
 		// aquí no se quieren: quien pide bloquear pide que no se toque.
 		// /V 1.2 es la versión del método de transformación, no la del PDF.
+		//
+		// Un campo cuyo /SV pide certificar con /P 2 o 3 (conCampo) lo dice él.
 		d["Reference"] = pdfArray{pdfDict{
 			"Type":            pdfName("SigRef"),
 			"TransformMethod": pdfName("DocMDP"),
 			"TransformParams": pdfDict{
 				"Type": pdfName("TransformParams"),
-				"P":    int64(1),
+				"P":    int64(max(opts.permisos, 1)),
 				"V":    pdfName("1.2"),
 			},
 		}}
@@ -422,11 +480,18 @@ func dictDeFirma(opts OpcionesFirma) pdfDict {
 
 // El /SubFilter es PAdES y no `adbe.pkcs7.detached`: es lo que dice a un validador
 // europeo que la firma sigue EN 319 142 y que tiene que exigirle sus atributos.
+//
+// Salvo que el campo pida `adbe.pkcs7.detached` en su /SV: el CMS es el mismo, y
+// PAdES es un perfil suyo.
 func dictDeFirmaBase(opts OpcionesFirma) pdfDict {
+	sub := opts.subFiltro
+	if sub == "" {
+		sub = subFiltroPAdES
+	}
 	return pdfDict{
 		"Type":        pdfName("Sig"),
 		"Filter":      pdfName("Adobe.PPKLite"),
-		"SubFilter":   pdfName(subFiltroPAdES),
+		"SubFilter":   sub,
 		"ByteRange":   pdfArray{int64(0), int64(marcaByteRange), int64(marcaByteRange), int64(marcaByteRange)},
 		"Contents":    pdfString(make([]byte, tamanoHuecoFirma)),
 		"M":           pdfString(fechaPDF(opts.Fecha)),
@@ -451,9 +516,14 @@ func aparienciaVacia() objetoSalida {
 	}
 }
 
+const firmadoPor = "Firmado por "
+
 // objetoAparienciaFirma dibuja el recuadro visible: la rúbrica si la hay, el
-// nombre y la fecha.
-func objetoAparienciaFirma(opts OpcionesFirma) objetoSalida {
+// nombre y la fecha. Va con la Liberation Sans incrustada: con la Helvetica del
+// visor, el nombre de «Νίκος» o «Łukasz» salía en «?», y un PDF/A firmado llevaba
+// una letra sin incrustar, que la norma no admite. Un nombre que no cabe a lo
+// ancho se achica.
+func objetoAparienciaFirma(opts OpcionesFirma, w pdffuente.Escritor) objetoSalida {
 	ancho := opts.Rect[2] - opts.Rect[0]
 	alto := opts.Rect[3] - opts.Rect[1]
 
@@ -471,20 +541,28 @@ func objetoAparienciaFirma(opts OpcionesFirma) objetoSalida {
 		dibujarPolilinea(&b, local, false)
 		b.WriteString("S\n")
 	}
+	letra := nuevaLetraAnot()
+	firmante := letra.conInterrogantes(firmadoPor + opts.Nombre)
 	tam := 7.0
+	if em := letra.ancho(firmante, 1); em > 0 {
+		tam = min(tam, max((ancho-8)/em, 3))
+	}
 	b.WriteString("BT /SytueFirmaF " + numPDF(tam) + " Tf 0.2 0.22 0.25 rg\n")
-	fmt.Fprintf(&b, "4 %s Td (%s) Tj\n", numPDF(tam*1.4), escaparCadenaContenido("Firmado por "+opts.Nombre))
-	fmt.Fprintf(&b, "0 %s Td (%s) Tj\n", numPDF(-tam*1.15),
-		escaparCadenaContenido(opts.Fecha.UTC().Format("2006-01-02 15:04 UTC")))
+	fmt.Fprintf(&b, "4 %s Td %s Tj\n", numPDF(7*1.4), letra.tj(firmante))
+	fmt.Fprintf(&b, "/SytueFirmaF 7 Tf 0 %s Td %s Tj\n", numPDF(-7*1.15),
+		letra.tj(opts.Fecha.UTC().Format("2006-01-02 15:04 UTC")))
 	b.WriteString("ET Q\n")
 
 	return objetoSalida{
 		valor: pdfDict{
-			"Type":      pdfName("XObject"),
-			"Subtype":   pdfName("Form"),
-			"FormType":  int64(1),
-			"BBox":      pdfArray{0.0, 0.0, ancho, alto},
-			"Resources": pdfDict{"Font": pdfDict{"SytueFirmaF": fuenteDeCampo()}},
+			"Type":     pdfName("XObject"),
+			"Subtype":  pdfName("Form"),
+			"FormType": int64(1),
+			"BBox":     pdfArray{0.0, 0.0, ancho, alto},
+			"Resources": pdfDict{
+				"ColorSpace": pdfDict{"DefaultRGB": calRGBDefecto()},
+				"Font":       pdfDict{"SytueFirmaF": letra.fuentePara(w)},
+			},
 		},
 		flujo:   []byte(b.String()),
 		esFlujo: true,
@@ -503,7 +581,8 @@ const subFiltroPAdES = "ETSI.CAdES.detached"
 
 // localizarHueco encuentra la cadena hexadecimal reservada para la firma.
 func localizarHueco(datos []byte) (int, int, error) {
-	if !bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPAdES)) && !bytes.Contains(datos, []byte("/SubFilter /ETSI.RFC3161")) {
+	if !bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPAdES)) && !bytes.Contains(datos, []byte("/SubFilter /ETSI.RFC3161")) &&
+		!bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPKCS7)) {
 		return 0, 0, fmt.Errorf("pdf: no se encontró el diccionario de firma")
 	}
 	i := bytes.Index(datos, marcaHueco)
@@ -696,8 +775,14 @@ func construirCMS(resumen []byte, cadena []*x509.Certificate, clave crypto.Signe
 	// CompletarFirmaPDF.
 	var token []byte
 	if sello != nil {
-		if t, err := sello(huellaDeFirma(firma)); err == nil && len(t) > 0 {
+		t, err := sello(huellaDeFirma(firma))
+		switch {
+		case err == nil && len(t) > 0:
 			token = t
+		case errors.Is(err, ErrSemillaDeFirma):
+			// Salvo que el campo en el que se firma pida el sello: entonces una firma
+			// sin él no es la que el autor del formulario aceptó.
+			return nil, err
 		}
 	}
 	return montarCMS(atributos, firma, cadena, token)
@@ -915,5 +1000,6 @@ func (d *PDFDoc) rangoCubreTodo(sig pdfDict) bool {
 	fin := inicio + largo
 	// Se tolera el rabo de espacios y saltos que algunos escritores dejan tras
 	// %%EOF; más de eso es contenido añadido después de firmar.
-	return int(fin) >= len(d.buf)-8
+	// Y lo que hubiera delante de la cabecera tampoco lo cubre.
+	return d.delante == 0 && int(fin) >= len(d.buf)-8
 }

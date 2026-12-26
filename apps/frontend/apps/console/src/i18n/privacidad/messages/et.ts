@@ -11,7 +11,7 @@ import type { en } from './en.js';
 export const et: AppCatalog<typeof en> = {
   'privacidad.titulo': 'Andmekaitsetaotlused',
   'privacidad.descripcion':
-    'Mida inimesed sinu organisatsioonilt oma isikuandmete kohta paluvad (isikuandmete kaitse üldmäärus, artiklid 15–21). Registreeri iga taotlus, vasta ühe kuu jooksul ja vii kustutamine siin läbi.',
+    'Mida inimesed teie organisatsioonilt oma isikuandmete kohta paluvad (isikuandmete kaitse üldmäärus, artiklid 15–21). Registreerige iga taotlus, vastake ühe kuu jooksul ja viige kustutamine siin läbi.',
   'privacidad.registrar': 'Registreeri taotlus',
   'privacidad.filtro': 'Näita',
   'privacidad.filtro.abiertas': 'Avatud',
@@ -59,7 +59,7 @@ export const et: AppCatalog<typeof en> = {
   'privacidad.alta.metodo': 'Kuidas seda kontrolliti',
   'privacidad.alta.notas': 'Märkmed',
   'privacidad.alta.error.subject': 'Märgi, kes taotluse esitab.',
-  'privacidad.alta.error.email': 'Sisesta kehtiv e-posti aadress.',
+  'privacidad.alta.error.email': 'Sisestage kehtiv e-posti aadress.',
   'privacidad.alta.error.date': 'Kuupäev peab jääma viimase aasta sisse ega tohi olla tulevikus.',
   'privacidad.alta.error.upstream': 'Taotlust ei õnnestunud registreerida.',
   'privacidad.alta.hecha': 'Taotlus registreeritud.',
@@ -71,7 +71,7 @@ export const et: AppCatalog<typeof en> = {
   'privacidad.detalle.cerrada': 'See taotlus on suletud ja seda ei saa enam muuta.',
   'privacidad.detalle.prorroga': 'Pikenda kahe kuu võrra',
   'privacidad.detalle.prorrogaAyuda':
-    'Üks kord ja enne tähtaja möödumist. Isikule tuleb põhjus teatada: kirjuta see siia.',
+    'Üks kord ja enne tähtaja möödumist. Isikule tuleb põhjus teatada: kirjutage see siia.',
   'privacidad.detalle.prorrogar': 'Pikenda',
   'privacidad.detalle.historia': 'Ajalugu',
   'privacidad.evento.created': 'Registreeritud',
@@ -85,7 +85,7 @@ export const et: AppCatalog<typeof en> = {
   'privacidad.copia.pedir': 'Palu koopia teha',
   'privacidad.copia.pedida': 'E-kiri saadetud: inimene saab nüüd koopia teha.',
   'privacidad.copia.sinCuenta':
-    'Sellel inimesel pole sinu organisatsioonis kontot: valmista koopia käsitsi ja kirjuta lahendusse, mis talle anti.',
+    'Sellel inimesel pole teie organisatsioonis kontot: valmistage koopia käsitsi ja kirjutage lahendusse, mis talle anti.',
   'privacidad.evento.copyRequested': 'Paluti koopia teha',
   'privacidad.evento.copyExported': 'Inimene tegi koopia',
   'privacidad.supresion.titulo': 'Kustuta konto',
@@ -95,7 +95,7 @@ export const et: AppCatalog<typeof en> = {
   'privacidad.supresion.iniciada': 'Kustutamine alustatud. See lõpeb mõne minuti jooksul.',
   'privacidad.supresion.roomsPendiente': 'Kustutamine alustatud. Rooms pole seda veel kinnitanud.',
   'privacidad.supresion.roomsPendienteExplica':
-    'Isiku Roomsi seansid jäävad avatuks, kuni Rooms on tagasi; siis need suletakse ja kustutamine lõpeb. Kui juurdepääs tuleb kohe katkestada, peata konto enne selle kustutamist.',
+    'Isiku Roomsi seansid jäävad avatuks, kuni Rooms on tagasi; siis need suletakse ja kustutamine lõpeb. Kui juurdepääs tuleb kohe katkestada, peatage konto enne selle kustutamist.',
   'privacidad.supresion.enCurso': 'Kustutamine on pooleli.',
   'privacidad.supresion.hecha': 'Konto on kustutatud.',
   'privacidad.supresion.sinCuenta':

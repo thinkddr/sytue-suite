@@ -24,6 +24,45 @@ import { MacrosGroup } from '../MacrosGroup';
 import { ScriptsGroup } from '../ScriptsGroup';
 import { MIN_ZOOM, MAX_ZOOM, clampZoom } from '../../canvas/metrics';
 import { ATAJO_AYUDA } from '../../atajosAyuda';
+import { dispatchSheetCommand, readSheetState, subscribeSheetState } from '../../sheets/mando';
+
+/* ---------- Lo que se ve de la hoja (solo Calcus) ---------- */
+
+/** Las fórmulas y la fila y la columna activas son de quien mira; la cuadrícula y los
+ *  encabezados, del libro (viajan con él, como en Excel). */
+function MostrarDeHoja(): JSX.Element {
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeSheetState(() => setTick((n) => n + 1)), []);
+  const st = readSheetState();
+  return (
+    <>
+      <RibbonButton
+        commandId="showformulas"
+        icon="showFormulas"
+        active={st?.showFormulas ?? false}
+        onAction={() => dispatchSheetCommand('showformulas')}
+      />
+      <RibbonButton
+        commandId="crosshair"
+        icon="crosshair"
+        active={st?.crosshair ?? false}
+        onAction={() => dispatchSheetCommand('crosshair')}
+      />
+      <RibbonButton
+        commandId="gridlines"
+        icon="gridlines"
+        active={st?.gridlines ?? true}
+        onAction={() => dispatchSheetCommand('gridlines')}
+      />
+      <RibbonButton
+        commandId="headings"
+        icon="headings"
+        active={st?.headings ?? true}
+        onAction={() => dispatchSheetCommand('headings')}
+      />
+    </>
+  );
+}
 
 /* ---------- Zoom (§6.3: presets; el rango lo fija canvas/metrics) ---------- */
 
@@ -170,6 +209,15 @@ export function VistaTab({ ctx }: { ctx: EditorContext }): JSX.Element {
             onAction={() => ctx.setUi({ ruler: !ctx.ui.ruler })}
           />
         )}
+        {ctx.kind === 'document' && (
+          <RibbonButton
+            commandId="focusMode"
+            icon="focusMode"
+            active={ctx.ui.concentracion ?? false}
+            onAction={() => ctx.setUi({ concentracion: !ctx.ui.concentracion })}
+          />
+        )}
+        {ctx.kind === 'spreadsheet' && <MostrarDeHoja />}
         <RibbonButton
           commandId="settingsPanel"
           icon="panelRight"

@@ -81,6 +81,10 @@ type ClientesExternos struct {
 	Correo string
 	// Apex es el dominio de la suite, del que salen las direcciones de compatibilidad.
 	Apex string
+	// SinClientesDeCorreo es que el correo está en la bóveda y el servidor rechaza IMAP y
+	// SMTP: se dice, y no se dan ni sus servidores ni los pasos de configurar el correo. El
+	// calendario y los contactos siguen igual (`sinClientesDeCorreo` en la web).
+	SinClientesDeCorreo bool
 
 	Paso       int
 	Plataforma Plataforma
@@ -228,6 +232,7 @@ type claveClientesExternos struct {
 	creando, fallo, tieneClave, abierto bool
 	perfilCreando, perfilFallo          bool
 	montando, falloMontaje              bool
+	sinCorreo                           bool
 }
 
 type clientesExternosRenderer struct {
@@ -284,8 +289,9 @@ func (r *clientesExternosRenderer) rehacer() {
 	r.frase = p(enc[1], tema.TextoBase, ui.Normal, "text-muted")
 
 	for i, o := range r.opciones {
+		// Elegir no necesita las coordenadas: las tarjetas están vivas mientras cargan,
+		// como en la web, que no las apaga nunca.
 		o.Elegida = Plataformas[i] == d.Plataforma
-		o.Inerte = d.Estado != Listo
 		o.Refresh()
 	}
 	r.filete = canvas.NewRectangle(tema.Color("border-subtle", v))
@@ -293,7 +299,10 @@ func (r *clientesExternosRenderer) rehacer() {
 	if d.Paso == 1 {
 		r.siguiente.Texto = t.T("devices.step2.next", nil)
 	}
-	r.siguiente.Inerte = d.Estado != Listo || d.Paso == 0 && d.Plataforma == ""
+	// Sin elegir, apagado; elegido y sin datos todavía, con la rueda (`loading`, que
+	// se atenúa menos que `disabled`): lo que se espera es la carga, no al usuario.
+	r.siguiente.Inerte = d.Paso == 0 && d.Plataforma == ""
+	r.siguiente.Cargando = !r.siguiente.Inerte && d.Estado != Listo
 	r.siguiente.Refresh()
 
 	clave := claveClientesExternos{
@@ -303,6 +312,7 @@ func (r *clientesExternosRenderer) rehacer() {
 		correo: d.Correo, coordenadas: d.Coordenadas,
 		creando: d.Cliente.Creando, fallo: d.Cliente.Fallo, tieneClave: d.Cliente.Clave != "", abierto: d.Cliente.Abierto,
 		perfilCreando: d.PerfilCreando, perfilFallo: d.PerfilFallo, montando: d.Montando, falloMontaje: d.FalloMontaje,
+		sinCorreo: d.SinClientesDeCorreo,
 	}
 	if r.cuerpo == nil || clave != r.clave {
 		r.clave = clave
@@ -336,7 +346,11 @@ func (r *clientesExternosRenderer) hacerCuerpo() bloque {
 				d.AlAbrirURL(PoliticaDePrivacidad(d.Apex, t.Locale()))
 			}
 		}, AnchoAsistente)}
-		return tope{AnchoAsistente, col(HuecoInstrucciones, flujo, r.instrucciones(d.Plataforma))}
+		bloques := []bloque{flujo, r.instrucciones(d.Plataforma)}
+		if d.SinClientesDeCorreo && llevaCorreo(d.Plataforma) {
+			bloques = append([]bloque{nuevaAyuda(ui.AyudaAviso, "", t.T("vault.mailClientsUnavailable", nil))}, bloques...)
+		}
+		return tope{AnchoAsistente, col(HuecoInstrucciones, bloques...)}
 	}
 	otra := ui.NuevoBoton(t.T("devices.step3.again", nil), func() {
 		d.Plataforma = ""
@@ -365,6 +379,9 @@ func (r *clientesExternosRenderer) fila(rotulo, valor, copiado string) filaCopia
 func (r *clientesExternosRenderer) paso(n int, titulo, cuerpo string) *pasoNumerado {
 	return nuevoPaso(n, r.d.T.T(titulo, nil), r.d.T.T(cuerpo, nil))
 }
+
+// llevaCorreo son las plataformas que conectan el correo: las demás, solo Drive o las APIs.
+func llevaCorreo(p Plataforma) bool { return p != UnidadDrive && p != APIs }
 
 // valoresCorreo son los cinco del buzón con la pista de debajo.
 func (r *clientesExternosRenderer) valoresCorreo() bloque {
@@ -414,6 +431,12 @@ func (r *clientesExternosRenderer) instrucciones(p Plataforma) bloque {
 		if p == Thunderbird {
 			dav = nuevaBSeccion(tt("devices.thunderbird.davTitle"), tt("devices.thunderbird.davBody"), r.valoresDAV())
 		}
+		switch {
+		case d.SinClientesDeCorreo && p == Outlook:
+			return dav // solo lleva el correo: sin él no hay contraseña que crear
+		case d.SinClientesDeCorreo:
+			return r.conUnClic(p, dav)
+		}
 		return r.conUnClic(p,
 			col(HuecoPasosNum,
 				r.paso(1, "devices.desktop.step1.title", "devices.desktop.step1."+cual),
@@ -425,6 +448,16 @@ func (r *clientesExternosRenderer) instrucciones(p Plataforma) bloque {
 			dav)
 
 	case Android:
+		dav := nuevaBSeccion(tt("devices.android.davTitle"), tt("devices.android.davBody"),
+			col(HuecoSeccion+MargenListaPasos,
+				col(HuecoPasosNum,
+					r.paso(1, "devices.android.dav1.title", "devices.android.dav1.body"),
+					r.paso(2, "devices.android.dav2.title", "devices.android.dav2.body"),
+					r.paso(3, "devices.android.dav3.title", "devices.android.dav3.body")),
+				r.valoresDAV()))
+		if d.SinClientesDeCorreo {
+			return r.conUnClic(p, dav)
+		}
 		return r.conUnClic(p,
 			nuevaBSeccion(tt("devices.android.mailTitle"), tt("devices.android.mailBody"),
 				col(HuecoSeccion+MargenListaPasos,
@@ -432,13 +465,7 @@ func (r *clientesExternosRenderer) instrucciones(p Plataforma) bloque {
 						r.paso(1, "devices.android.mail1.title", "devices.android.mail1.body"),
 						r.paso(2, "devices.android.mail2.title", "devices.android.mail2.body")),
 					r.valoresCorreo())),
-			nuevaBSeccion(tt("devices.android.davTitle"), tt("devices.android.davBody"),
-				col(HuecoSeccion+MargenListaPasos,
-					col(HuecoPasosNum,
-						r.paso(1, "devices.android.dav1.title", "devices.android.dav1.body"),
-						r.paso(2, "devices.android.dav2.title", "devices.android.dav2.body"),
-						r.paso(3, "devices.android.dav3.title", "devices.android.dav3.body")),
-					r.valoresDAV())))
+			dav)
 
 	case UnidadDrive:
 		// Cuando este proceso puede abrir el proveedor existente de One por dueño,
@@ -515,6 +542,10 @@ func (r *clientesExternosRenderer) instruccionesApple(p Plataforma, manual func(
 	if p == IPhone {
 		segundo = r.paso(2, "devices.apple.step2.iphone.title", "devices.apple.step2.iphone.body")
 	}
+	valores := col(HuecoInstrucciones, r.valoresCorreo(), r.valoresDAV())
+	if d.SinClientesDeCorreo {
+		valores = col(HuecoInstrucciones, r.valoresDAV())
+	}
 	return col(HuecoBloques,
 		col(HuecoValores, perfilBloques...),
 		col(HuecoPasosNum,
@@ -522,7 +553,7 @@ func (r *clientesExternosRenderer) instruccionesApple(p Plataforma, manual func(
 			r.paso(3, "devices.apple.step3.title", "devices.apple.step3.body"),
 			r.paso(4, "devices.apple.step4.title", "devices.apple.step4.body")),
 		nuevaAyuda(ui.AyudaInfo, tt("devices.apple.manualTitle"), tt("devices.apple.manualBody")),
-		manual(col(HuecoInstrucciones, r.valoresCorreo(), r.valoresDAV())))
+		manual(valores))
 }
 
 // conUnClic pone delante de `resto` el botón de un clic de `p`, y debajo lo que ha
@@ -575,13 +606,17 @@ func (r *clientesExternosRenderer) comprobaciones(p Plataforma) [][2]string {
 	fila := func(k string) [2]string {
 		return [2]string{t.T("devices.check."+k+".label", nil), t.T("devices.check."+k+".value", nil)}
 	}
+	correo := [][2]string{fila("mail")}
+	if r.d.SinClientesDeCorreo {
+		correo = nil
+	}
 	switch p {
 	case IPhone, Mac:
-		return [][2]string{fila("profile"), fila("mail"), fila("dav")}
+		return append(append([][2]string{fila("profile")}, correo...), fila("dav"))
 	case Thunderbird, Android:
-		return [][2]string{fila("mail"), fila("dav")}
+		return append(correo, fila("dav"))
 	case Outlook:
-		return [][2]string{fila("mail")}
+		return correo
 	case UnidadDrive:
 		return [][2]string{fila("drive"), fila("write")}
 	case APIs:
@@ -611,9 +646,11 @@ func (r *clientesExternosRenderer) Destroy()                     {}
 
 // Refresh rehace la pantalla (ver el comentario del lanzador).
 func (r *clientesExternosRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.d, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.d.Size())
 	canvas.Refresh(r.d)
+	foco.Devolver(r.Objects())
 }
 
 func (r *clientesExternosRenderer) alto(ventana float32) float32 { return r.colocar(ventana, false) }
@@ -638,7 +675,7 @@ func (r *clientesExternosRenderer) colocar(ventana float32, mover bool) float32 
 		}
 		return y + r.cuerpo.alto(ancho) + MargenAjustesY
 	}
-	y = ponerObjeto(r.pasos, x, y, fyne.NewSize(ancho, ui.AltoPasos), mover) + HuecoAsistente
+	y = ponerObjeto(r.pasos, x, y, fyne.NewSize(ancho, ui.AltoPasos()), mover) + HuecoAsistente
 	y = ponerParrafo(r.encabezado, x, y, ancho, mover) + MargenEntradaAjustes
 	y = ponerParrafo(r.frase, x, y, min(ancho, AnchoIntro), mover) + HuecoAsistente
 	if mover {

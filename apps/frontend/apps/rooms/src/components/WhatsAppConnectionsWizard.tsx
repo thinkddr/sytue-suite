@@ -14,11 +14,20 @@ import {
   withBase,
 } from '@sytue/ui';
 import type { WizardStep } from '@sytue/ui';
-import type { WhatsAppNumber, WhatsAppSignup, WhatsAppSignupResult } from '@sytue/api-clients';
+import type {
+  WhatsAppNumber,
+  WhatsAppSignup,
+  WhatsAppSignupFinish,
+  WhatsAppSignupResult,
+} from '@sytue/api-clients';
+import { useSesionCaida } from '@sytue/shell';
 import { openMetaSignup } from '../lib/metaWhatsAppSignup.js';
 import type { T } from '../i18n/index.js';
 
 const API = withBase(import.meta.env.BASE_URL ?? '/rooms', '/api/whatsapp-connection');
+
+/** El motivo de un fallo: `session` es la sesión caída (D25), que no se arregla reintentando. */
+const motivoDe = (failure: unknown): string => (failure instanceof Error ? failure.message : '');
 
 interface Props {
   teams: { id: string; name: string }[];
@@ -28,6 +37,16 @@ interface Props {
   t: T;
 }
 
+/**
+ * Conectar un número de WhatsApp Business a un equipo: elegir equipo, autorizar en Meta,
+ * elegir número (y su PIN) y conectar.
+ *
+ * Con la sesión caída no dice «No se pudo…»: dice que hay que volver a entrar
+ * (`useSesionCaida`), en una pestaña nueva. Volver a entrar en esta tiraba lo hecho a
+ * mitad: el equipo, el consentimiento que Meta acaba de dar, el número y el PIN. Con la
+ * sesión de vuelta se repite el paso: si lo que faltaba era cerrar el consentimiento, se
+ * reenvía el mismo sin volver a pasar por Meta.
+ */
 export function WhatsAppConnectionsWizard({
   teams,
   footerTarget,
@@ -42,7 +61,14 @@ export function WhatsAppConnectionsWizard({
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<'failed' | 'cancelled' | null>(null);
+  // `session`: la sesión caída (o vuelta con otra cuenta). No se dice «No se pudo…»: lo
+  // dice el aviso de `useSesionCaida`.
+  const [error, setError] = useState<'failed' | 'cancelled' | 'session' | null>(null);
+  const sesion = useSesionCaida();
+  // Estable (`useCallback`): se puede poner en las dependencias del efecto.
+  const { mandar } = sesion;
+  // El consentimiento de Meta que no se llegó a cerrar porque la sesión había caído.
+  const consentRef = useRef<WhatsAppSignupFinish | null>(null);
   const [instanceId, setInstanceId] = useState('');
   const [numbers, setNumbers] = useState<WhatsAppNumber[]>([]);
   const [phoneId, setPhoneId] = useState('');
@@ -58,8 +84,9 @@ export function WhatsAppConnectionsWizard({
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    void fetch(API, { credentials: 'include', signal: controller.signal })
+    void mandar(API, { credentials: 'include', signal: controller.signal })
       .then(async (response) => {
+        if (!response) throw new Error('session');
         if (response.status === 403 || response.status === 503) {
           setAvailable(false);
           return;
@@ -68,14 +95,15 @@ export function WhatsAppConnectionsWizard({
         const result = (await response.json()) as { available: boolean };
         if (!controller.signal.aborted) setAvailable(result.available === true);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError('failed');
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted)
+          setError(motivoDe(failure) === 'session' ? 'session' : 'failed');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, mandar]);
 
   useEffect(() => () => pendingRef.current?.abort(), []);
   useEffect(() => {
@@ -83,13 +111,14 @@ export function WhatsAppConnectionsWizard({
   }, [loading]);
 
   async function post<TResponse>(body: unknown, signal: AbortSignal): Promise<TResponse> {
-    const response = await fetch(API, {
+    const response = await sesion.mandar(API, {
       method: 'POST',
       credentials: 'include',
       signal,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    if (!response) throw new Error('session');
     if (!response.ok) throw new Error('connection');
     return (await response.json()) as TResponse;
   }
@@ -104,6 +133,7 @@ export function WhatsAppConnectionsWizard({
     setReady(false);
     setError(null);
     preparedRef.current = null;
+    consentRef.current = null;
     try {
       const signup = await post<WhatsAppSignup>(
         { action: 'start', ...(instanceId ? { instance_id: instanceId } : {}) },
@@ -120,8 +150,9 @@ export function WhatsAppConnectionsWizard({
       preparedRef.current = signup;
       setInstanceId(signup.instance_id);
       setReady(true);
-    } catch {
-      if (!controller.signal.aborted) setError('failed');
+    } catch (failure) {
+      if (!controller.signal.aborted)
+        setError(motivoDe(failure) === 'session' ? 'session' : 'failed');
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -134,21 +165,29 @@ export function WhatsAppConnectionsWizard({
     pendingRef.current = controller;
     setBusy(true);
     setError(null);
-    // Open the isolated consent window synchronously from this button's gesture.
-    void openMetaSignup(
-      prepared,
-      {
-        continue: t('appConnection.continue', { provider: 'Meta' }),
-        loading: t('state.loading'),
-        failed: t('appConnection.failed'),
-        done: t('action.done'),
-      },
-      controller.signal,
+    // Open the isolated consent window synchronously from this button's gesture. Si ya
+    // hay un consentimiento que la sesión caída dejó sin cerrar, se cierra ese.
+    const pendiente = consentRef.current;
+    void (
+      pendiente
+        ? Promise.resolve(pendiente)
+        : openMetaSignup(
+            prepared,
+            {
+              continue: t('appConnection.continue', { provider: 'Meta' }),
+              loading: t('state.loading'),
+              failed: t('appConnection.failed'),
+              done: t('action.done'),
+            },
+            controller.signal,
+          )
     )
-      .then((consent) =>
-        post<WhatsAppSignupResult>({ action: 'finish', ...consent }, controller.signal),
-      )
+      .then((consent) => {
+        consentRef.current = consent;
+        return post<WhatsAppSignupResult>({ action: 'finish', ...consent }, controller.signal);
+      })
       .then((result) => {
+        consentRef.current = null;
         if (controller.signal.aborted) return;
         setInstanceId(result.instance_id);
         setNumbers(result.numbers);
@@ -157,16 +196,20 @@ export function WhatsAppConnectionsWizard({
         setStep(2);
       })
       .catch((failure: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            failure instanceof Error && failure.message === 'cancelled' ? 'cancelled' : 'failed',
-          );
+        if (controller.signal.aborted) return;
+        const motivo = motivoDe(failure);
+        // Sin sesión el consentimiento no ha llegado al servidor: se guarda para cerrarlo
+        // al volver. Cualquier otro fallo empieza de nuevo por Meta.
+        if (motivo !== 'session') consentRef.current = null;
+        setError(motivo === 'cancelled' || motivo === 'session' ? motivo : 'failed');
       })
       .finally(() => {
         if (!controller.signal.aborted) {
           setBusy(false);
-          setReady(false);
-          preparedRef.current = null;
+          if (!consentRef.current) {
+            setReady(false);
+            preparedRef.current = null;
+          }
         }
       });
   }
@@ -193,8 +236,9 @@ export function WhatsAppConnectionsWizard({
       setPin('');
       setStep(4);
       onConnected();
-    } catch {
-      if (!controller.signal.aborted) setError('failed');
+    } catch (failure) {
+      if (!controller.signal.aborted)
+        setError(motivoDe(failure) === 'session' ? 'session' : 'failed');
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -206,6 +250,16 @@ export function WhatsAppConnectionsWizard({
         <Spinner size={22} />
         {t('state.loading')}
       </p>
+    );
+  if (error === 'session' && available !== true)
+    // Sin nada cargado no hay asistente: el aviso, y volver a pedirlo con la sesión de vuelta.
+    return (
+      <div class="flex flex-col items-start gap-3">
+        {sesion.aviso}
+        <Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>
+          {t('action.retry')}
+        </Button>
+      </div>
     );
   if (available !== true)
     return (
@@ -355,7 +409,8 @@ export function WhatsAppConnectionsWizard({
   ];
   return (
     <div ref={wizardRef} class="flex flex-col gap-4">
-      {error ? (
+      {sesion.aviso}
+      {error && error !== 'session' ? (
         <p role="alert" class="text-danger-text text-sm">
           {t(error === 'cancelled' ? 'whatsappConnection.cancelled' : 'appConnection.failed')}
         </p>

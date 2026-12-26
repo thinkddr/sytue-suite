@@ -11,6 +11,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import type { Calendar } from '../client/calendarApi.js';
 import { useT } from '../i18n/index.js';
 import { AJUSTES_POR_DEFECTO, type AjustesCalendario } from '../lib/preferencias.js';
 import { CalendarGrid, diasDeSemana } from './CalendarGrid.js';
@@ -26,6 +27,11 @@ afterAll(async () => {
   if (registrado) await GlobalRegistrator.unregister();
 });
 
+const CALENDARIOS = [
+  { url: '/a/', id: 'c1', displayName: 'Trabajo' },
+  { url: '/b/', id: 'c2', displayName: 'Familia' },
+] as unknown as Calendar[];
+
 function Pagina({
   ajustes,
   onChange,
@@ -34,7 +40,16 @@ function Pagina({
   onChange: (a: AjustesCalendario) => void;
 }) {
   const t = useT('es');
-  return <CalendarSettings t={t} ajustes={ajustes} onChange={onChange} onClose={() => {}} />;
+  return (
+    <CalendarSettings
+      t={t}
+      locale="es"
+      ajustes={ajustes}
+      calendars={CALENDARIOS}
+      onChange={onChange}
+      onClose={() => {}}
+    />
+  );
 }
 
 function control<E extends HTMLElement>(nombre: string): E {

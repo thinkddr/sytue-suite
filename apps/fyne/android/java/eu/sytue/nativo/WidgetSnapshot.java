@@ -4,6 +4,8 @@
 package eu.sytue.nativo;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Arrays;
@@ -15,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 /**
  * Contrato de apps/nucleo/widgets (formato 3), sin dependencias de Android ni acceso a
@@ -34,6 +37,19 @@ public final class WidgetSnapshot {
     public static final int MAX_ITEMS = 8;
     /** El tope de la ruta de una fila (widgets.MaxRouteBytes). */
     public static final int MAX_ROUTE_BYTES = 512;
+    /** Lo que se pide desde el widget y lo que la app pinta con Fyne para él (ADR 0096). */
+    public static final String CARPETA_ACCIONES = "widgets/acciones";
+    public static final String CARPETA_LIENZOS = "widgets/lienzos";
+    public static final String MANIFIESTO = "manifiesto.json";
+    public static final String SUPERFICIES = "superficies.json";
+    /** El formato de la cola, del manifiesto y de las superficies. */
+    public static final int VERSION_ANEJOS = 1;
+    public static final int MAX_ACCIONES = 16;
+    public static final int MAX_ZONAS = 24;
+    public static final int MAX_SUPERFICIES = 8;
+    public static final int MAX_BYTES_IMAGEN = 2 * 1024 * 1024;
+    /** refPattern de Go: un identificador opaco, nunca una URL ni una ruta. */
+    private static final Pattern REF = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,79}");
     private static final long MAX_TIMESTAMP = 10_000_000_000L;
     private static final Set<String> KINDS = new HashSet<>(Arrays.asList("unread", "files", "events", "documents",
             "contacts", "notes", "rows", "pending", "channels", "photos", "episodes", "apps", "calendars", "address_books", "storage_percent"));
@@ -60,6 +76,9 @@ public final class WidgetSnapshot {
         public final boolean done;
         /** Ruta dentro de la propia app (`/edit?id=…`), o "" si la fila no lleva a nada suyo. */
         public final String route;
+        /** El id opaco y la acción que ofrece la fila («complete»), o "" las dos. */
+        public final String ref;
+        public final String action;
 
         public Item(String title, String subtitle, String badge, String color,
                 long startAt, long endAt, boolean allDay, boolean unread, boolean done) {
@@ -68,6 +87,12 @@ public final class WidgetSnapshot {
 
         public Item(String title, String subtitle, String badge, String color,
                 long startAt, long endAt, boolean allDay, boolean unread, boolean done, String route) {
+            this(title, subtitle, badge, color, startAt, endAt, allDay, unread, done, route, "", "");
+        }
+
+        public Item(String title, String subtitle, String badge, String color,
+                long startAt, long endAt, boolean allDay, boolean unread, boolean done, String route,
+                String ref, String action) {
             this.title = title;
             this.subtitle = subtitle == null ? "" : subtitle;
             this.badge = badge == null ? "" : badge;
@@ -78,6 +103,13 @@ public final class WidgetSnapshot {
             this.unread = unread;
             this.done = done;
             this.route = route == null ? "" : route;
+            this.ref = ref == null ? "" : ref;
+            this.action = action == null ? "" : action;
+        }
+
+        /** La fila lleva una casilla que se puede pulsar. */
+        public boolean seCompleta() {
+            return "complete".equals(action) && !done;
         }
     }
 
@@ -263,7 +295,7 @@ public final class WidgetSnapshot {
     /**
      * Las acciones rápidas de cada producto, además de «open»: abren un formulario, una
      * pregunta o el selector del sistema que la persona confirma; un enlace nunca escribe
-     * nada solo. La misma tabla en generar.py, android-widgets.py y Snapshot.swift.
+     * nada solo. La misma tabla en tools/internal/catalogo, tools/android-widgets y Snapshot.swift.
      */
     public static boolean accionPermitida(String product, String action) {
         if (product == null || action == null) {
@@ -309,7 +341,8 @@ public final class WidgetSnapshot {
                     || item.startAt < 0 || item.startAt > MAX_TIMESTAMP
                     || item.endAt < 0 || item.endAt > MAX_TIMESTAMP
                     || (item.endAt > 0 && item.startAt > 0 && item.endAt < item.startAt)
-                    || !validRoute(item.route)) {
+                    || !validRoute(item.route)
+                    || !(item.ref.isEmpty() && item.action.isEmpty()) && !accionValida(item.ref, item.action)) {
                 return false;
             }
         }
@@ -483,6 +516,158 @@ public final class WidgetSnapshot {
             }
             // Pasadas las 20 h, la de las 5 de mañana.
             dia.add(Calendar.DAY_OF_MONTH, 1);
+        }
+    }
+
+    // ---- Lo que se pide desde el widget (ADR 0096) ----
+
+    /** widgets.accionValida: hoy, solo completar una tarea por su id opaco. */
+    public static boolean accionValida(String ref, String action) {
+        return "complete".equals(action) && ref != null && REF.matcher(ref).matches();
+    }
+
+    /** Una petición del widget, como la lee la app (widgets.Accion). */
+    public static final class Accion {
+        public final String ref;
+        public final String action;
+        public final long at;
+
+        public Accion(String ref, String action, long at) {
+            this.ref = ref;
+            this.action = action;
+            this.at = at;
+        }
+    }
+
+    /** El snapshot enseña `ref` con esa acción y sin hacer: es lo único que se deja pedir. */
+    public boolean ofrece(String ref, String action) {
+        for (Item item : items) {
+            if (accionValida(ref, action) && item.ref.equals(ref) && item.action.equals(action) && !item.done) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** La cola con `nueva` al final: sin repetir ref y como mucho MAX_ACCIONES. */
+    public static List<Accion> anadir(List<Accion> previas, Accion nueva) {
+        List<Accion> cola = new ArrayList<>(previas);
+        for (Accion a : cola) {
+            if (a.ref.equals(nueva.ref)) {
+                return cola;
+            }
+        }
+        if (cola.size() < MAX_ACCIONES) {
+            cola.add(nueva);
+        }
+        return cola;
+    }
+
+    /**
+     * La cola que toma la app (widgets.tomarAcciones), con los mismos bytes que Swift
+     * (testdata/cola.json). Nada que escapar: el ref y la acción ya han pasado por
+     * accionValida y la época son 32 cifras hexadecimales.
+     */
+    public static String colaJson(String generation, List<Accion> acciones) {
+        StringBuilder b = new StringBuilder("{\"version\":").append(VERSION_ANEJOS)
+                .append(",\"generation\":\"").append(generation).append("\",\"actions\":[");
+        String coma = "";
+        for (Accion a : acciones) {
+            b.append(coma).append("{\"ref\":\"").append(a.ref).append("\",\"action\":\"").append(a.action)
+                    .append("\",\"at\":").append(a.at).append('}');
+            coma = ",";
+        }
+        return b.append("]}").toString();
+    }
+
+    /** El snapshot con lo ya pedido pintado como hecho, hasta que la app publique. */
+    public WidgetSnapshot conPendientes(Set<String> refs) {
+        if (refs.isEmpty()) {
+            return this;
+        }
+        List<Item> filas = new ArrayList<>();
+        for (Item it : items) {
+            filas.add(!refs.contains(it.ref) ? it : new Item(it.title, it.subtitle, it.badge, it.color,
+                    it.startAt, it.endAt, it.allDay, false, true, it.route, it.ref, it.action));
+        }
+        return new WidgetSnapshot(version, product, generation, updatedAt, expiresAt, active, counters, filas, calendar,
+                soloConLaApp);
+    }
+
+    // ---- El lienzo diseñado con Fyne (ADR 0096) ----
+
+    /** Un área pulsable de la imagen, en dp de su superficie. */
+    public static final class Zona {
+        public final double x, y, w, h;
+        public final String kind, route, ref, action, label;
+
+        public Zona(double x, double y, double w, double h, String kind, String route, String ref,
+                String action, String label) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.kind = kind;
+            this.route = route;
+            this.ref = ref;
+            this.action = action;
+            this.label = label;
+        }
+    }
+
+    /**
+     * zonaValida de Go: dentro de la imagen y pidiendo solo lo que el widget ofrece —la ruta
+     * de una de sus filas, la acción de uno de sus elementos o una acción rápida declarada—.
+     */
+    public boolean zonaValida(Zona z, double ancho, double alto, Set<String> declaradas) {
+        if (!(z.x >= 0 && z.y >= 0 && z.w > 0 && z.h > 0 && z.x + z.w <= ancho + 0.5 && z.y + z.h <= alto + 0.5)
+                || !validText(z.label, 120)) {
+            return false;
+        }
+        boolean sinAccion = z.ref.isEmpty() && z.action.isEmpty();
+        switch (z.kind) {
+            case "open":
+                return z.route.isEmpty() && sinAccion;
+            case "route":
+                return declaradas.contains(z.route) && accionPermitida(product, z.route) && sinAccion;
+            case "item":
+                return !z.route.isEmpty() && sinAccion && filaDeRuta(z.route) != null;
+            case "action":
+                return z.route.isEmpty() && accionDeUnaFila(z.ref, z.action);
+            default:
+                return false;
+        }
+    }
+
+    /** La fila que lleva a `route`, o null. */
+    public Item filaDeRuta(String route) {
+        for (Item item : items) {
+            if (item.route.equals(route)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    // También la de una ya pedida: su zona sigue ahí, con la marca puesta.
+    private boolean accionDeUnaFila(String ref, String action) {
+        for (Item item : items) {
+            if (!ref.isEmpty() && item.ref.equals(ref) && item.action.equals(action)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static String sha256(byte[] datos) {
+        try {
+            StringBuilder b = new StringBuilder();
+            for (byte x : MessageDigest.getInstance("SHA-256").digest(datos)) {
+                b.append(String.format(Locale.ROOT, "%02x", x & 0xff));
+            }
+            return b.toString();
+        } catch (NoSuchAlgorithmException imposible) {
+            return "";
         }
     }
 

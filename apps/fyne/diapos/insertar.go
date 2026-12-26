@@ -4,24 +4,17 @@
 package diapos
 
 import (
-	"bytes"
-	"encoding/base64"
-	"errors"
-	"image"
-	"image/draw"
-	"image/jpeg"
-	"image/png"
 	"math"
 	"slices"
 	"strconv"
 
 	"fyne.io/fyne/v2"
-	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // las que el navegador sabe abrir con `accept="image/*"`
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // # La pestaña «Insertar» de una presentación
@@ -78,6 +71,12 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 			})
 		})),
 		editor.SeparadorGrupos(),
+	}
+	if f := e.Folio(); f != nil && f.Formato().EnTabla {
+		// Con el cursor dentro de una tabla, sus herramientas (`fmt.inTable`).
+		grupos = append(grupos, docus.GrupoTabla(c, f, true), editor.SeparadorGrupos())
+	}
+	grupos = append(grupos,
 		editor.NuevoGrupo(c.Traducir("slides.box.image"),
 			boton(iconos.EdImagen, c.Traducir("insert.image"), e.ElegirImagen == nil, e.pedirImagen)),
 		editor.SeparadorGrupos(),
@@ -115,7 +114,7 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.comment"),
 			editor.NuevoBotonCinta(iconos.EdComentario, c.Traducir("insert.comment"), func() { c.AbrirPanel(editor.PanelComentarios) })),
-	}
+	)
 	// Los bloques reutilizables de Sytue y de la organización, al final como en la web.
 	if c.Bloques != nil {
 		grupos = append(grupos, editor.SeparadorGrupos(), c.Bloques.Grupo(c))
@@ -213,28 +212,9 @@ func (e *Editor) NuevoConector(tipo string) {
 	}, true)
 }
 
-// pedirImagen abre el selector de imágenes de quien monta el editor (el del sistema).
-func (e *Editor) pedirImagen() {
-	if e.ElegirImagen == nil {
-		return
-	}
-	e.ElegirImagen(func(datos []byte, jpeg bool) {
-		// Reescalar una foto de doce megapíxeles cuesta; fuera del hilo de la interfaz.
-		go func() {
-			url, err := CodificarImagen(datos, jpeg)
-			fyne.Do(func() {
-				switch {
-				case errors.Is(err, ErrImagenGrande):
-					e.avisar("slides.msg.imageTooBig", "insert.msg.imageTooBig.detail")
-				case err != nil:
-					e.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, e.t("insert.msg.imageReadFailed"), ""))
-				default:
-					e.NuevaImagen(url)
-				}
-			})
-		}()
-	})
-}
+// pedirImagen abre el selector de imágenes de quien monta el editor (el del sistema) y pone la
+// elegida en una caja nueva.
+func (e *Editor) pedirImagen() { e.elegirImagen(e.NuevaImagen) }
 
 // NuevaImagen es `addImageBox`: con el 40 % de ancho (y 70 % de alto como mucho),
 // centrada y con su aspecto, si el modelo entero sigue cabiendo en un guardado.
@@ -271,61 +251,11 @@ const (
 )
 
 // ErrImagenGrande: ni al mínimo cabe la imagen en el tope.
-var ErrImagenGrande = errors.New("diapos: la imagen no cabe en una diapositiva")
+var ErrImagenGrande = render.ErrNoCabe
 
-// CodificarImagen es `encodeSlideImage`: reescala y recodifica hasta que el dataURL
-// baje del tope —1600 px de lado y JPEG de calidad 82, o PNG si tiene transparencia—,
-// bajando tamaño y calidad por pasos. `esJPEG` dice si el fichero ya era JPEG (entonces
-// no se mira el alfa).
-func CodificarImagen(datos []byte, esJPEG bool) (string, error) {
-	img, _, err := image.Decode(bytes.NewReader(datos))
-	if err != nil {
-		return "", err
-	}
-	b := img.Bounds()
-	lado := math.Min(maxLadoImagen, math.Max(float64(b.Dx()), float64(b.Dy())))
-	calidad := 82
-	usarPNG := !esJPEG && tieneAlfa(img)
-	for range 7 {
-		k := lado / math.Max(1, math.Max(float64(b.Dx()), float64(b.Dy())))
-		w, h := max(1, int(math.Round(float64(b.Dx())*k))), max(1, int(math.Round(float64(b.Dy())*k)))
-		dst := image.NewRGBA(image.Rect(0, 0, w, h))
-		if !usarPNG {
-			draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src) // JPEG no tiene alfa
-		}
-		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
-		var buf bytes.Buffer
-		tipo := "image/jpeg"
-		if usarPNG {
-			tipo = "image/png"
-			err = png.Encode(&buf, dst)
-		} else {
-			err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: calidad})
-		}
-		if err != nil {
-			return "", err
-		}
-		url := "data:" + tipo + ";base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
-		if len(url) <= maxCaracteresImagen {
-			return url, nil
-		}
-		lado = math.Round(lado * 0.75)
-		calidad = max(50, calidad-7)
-	}
-	return "", ErrImagenGrande
-}
-
-// tieneAlfa es `canvasHasAlpha`: algún píxel translúcido.
-func tieneAlfa(img image.Image) bool {
-	b := img.Bounds()
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			if _, _, _, a := img.At(x, y).RGBA(); a < 0xffff {
-				return true
-			}
-		}
-	}
-	return false
+// CodificarImagen es `encodeSlideImage`: la imagen reducida a esos topes, como dataURL.
+func CodificarImagen(datos []byte) (string, error) {
+	return render.DataURL(datos, maxLadoImagen, maxCaracteresImagen)
 }
 
 // cabeCaja dice si el modelo, con `c` añadida a lo que se edita, sigue cabiendo en un

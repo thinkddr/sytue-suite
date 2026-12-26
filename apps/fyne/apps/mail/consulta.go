@@ -4,21 +4,24 @@
 package mail
 
 import (
+	"slices"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // OpcionesBusqueda son los campos del panel «Opciones de búsqueda». Es
 // `OpcionesBusqueda` de utils.ts, campo a campo.
 //
 // POR QUÉ EXISTE: el servicio entiende `from:`, `to:`, `subject:`, `has:attachment`,
-// `is:unread`, `after:` y `before:` (services/mail/internal/domain/searchquery.go),
+// `is:unread`, `is:starred`, `after:` y `before:` (apps/nucleo/mail/model/consulta.go),
 // pero eso solo lo sabía quien lo hubiera leído en un `title` en inglés técnico. El
 // panel pregunta en lenguaje llano y escribe la consulta; los nombres de los
 // operadores no se traducen porque son los que entiende el servicio.
@@ -30,9 +33,10 @@ type OpcionesBusqueda struct {
 	Para     string
 	Asunto   string
 	Contiene string
-	// ConAdjuntos y SinLeer son las dos casillas.
+	// ConAdjuntos, SinLeer y Destacados son las tres casillas.
 	ConAdjuntos bool
 	SinLeer     bool
+	Destacados  bool
 	// Desde y Hasta son AAAA-MM-DD y LOS DOS inclusivos, que es lo que entiende
 	// quien rellena «Hasta el 28»; vacío, sin acotar.
 	Desde string
@@ -64,6 +68,9 @@ func ComponerConsulta(o OpcionesBusqueda) string {
 	if o.SinLeer {
 		partes = append(partes, "is:unread")
 	}
+	if o.Destacados {
+		partes = append(partes, "is:starred")
+	}
 	if d, ok := leerDia(o.Desde); ok {
 		partes = append(partes, "after:"+d.Format(time.DateOnly))
 	}
@@ -79,7 +86,7 @@ func ComponerConsulta(o OpcionesBusqueda) string {
 // DesmontarConsulta es lo contrario: al reabrir el panel con una consulta ya escrita,
 // cada operador vuelve a su campo. Lee como `ParseSearchQuery` —sin distinguir
 // mayúsculas en el operador, con sus sinónimos y ganando el último repetido— y lo que
-// el panel no tiene (`is:starred`, un operador que no existe, una fecha mal escrita) se
+// el panel no tiene (`is:read`, un operador que no existe, una fecha mal escrita) se
 // queda en «Contiene» tal cual, para que aplicar el panel no lo borre.
 func DesmontarConsulta(q string) OpcionesBusqueda {
 	var o OpcionesBusqueda
@@ -103,8 +110,7 @@ func DesmontarConsulta(q string) OpcionesBusqueda {
 			entendido = strings.EqualFold(val, "attachment") || strings.EqualFold(val, "attachments")
 			o.ConAdjuntos = o.ConAdjuntos || entendido
 		case "is":
-			entendido = strings.EqualFold(val, "unread") || strings.EqualFold(val, "unseen")
-			o.SinLeer = o.SinLeer || entendido
+			entendido = o.ponerEstado(strings.ToLower(val))
 		case "after", "since":
 			var d time.Time
 			if d, entendido = leerDia(val); entendido {
@@ -124,6 +130,19 @@ func DesmontarConsulta(q string) OpcionesBusqueda {
 	}
 	o.Contiene = strings.Join(libre, " ")
 	return o
+}
+
+// ponerEstado enciende la casilla de un `is:`; falso si el panel no la tiene.
+func (o *OpcionesBusqueda) ponerEstado(val string) bool {
+	switch val {
+	case "unread", "unseen":
+		o.SinLeer = true
+	case "starred", "flagged":
+		o.Destacados = true
+	default:
+		return false
+	}
+	return true
 }
 
 // valorDeOperador limpia lo escrito en un campo para ponerlo detrás de `op:`.
@@ -217,9 +236,75 @@ func (b *Bandeja) PonerConsulta(q string) {
 // abierto. Es el `Formulario` de PanelOpcionesBusqueda.tsx.
 type panelBusqueda struct {
 	de, para, asunto, contiene, desde, hasta *ui.Entrada
-	adjuntos, sinLeer                        *ui.Eleccion
+	adjuntos, sinLeer, destacados            *ui.Eleccion
 	buscar, vaciar                           *ui.Boton
 	emergente                                *ui.Emergente
+	// pintarAntes rehace lo reciente y lo guardado, tras guardar o quitar una.
+	pintarAntes func()
+	// repetir son los botones que repiten una búsqueda, por su texto.
+	repetir map[string]*ui.Boton
+}
+
+// filasBusquedasVisibles es el `max-h-40` de cada lista: el resto se desplaza.
+const filasBusquedasVisibles = 5
+
+// busquedasDeAntes es `BusquedasDeAntes`: guardar la de ahora, y las guardadas y las
+// recientes para repetirlas de una pulsación. Nil si no hay nada que ofrecer.
+func (b *Bandeja) busquedasDeAntes(p *panelBusqueda, buscar func(string)) *fyne.Container {
+	if b.Busquedas == nil || b.AlCambiarBusquedas == nil {
+		return nil
+	}
+	t, antes := b.T, b.Busquedas()
+	cambiar := func(x Busquedas) {
+		b.AlCambiarBusquedas(x)
+		p.pintarAntes()
+	}
+	p.repetir = map[string]*ui.Boton{}
+	bloque := container.New(ui.Columna{Hueco: HuecoOpcionesBusqueda})
+	if actual := strings.TrimSpace(b.Consulta); actual != "" && !slices.Contains(antes.Guardadas, actual) {
+		guardar := ui.NuevoBoton(t.T("list.saveSearch", i18n.Vars{"query": actual}), func() { cambiar(antes.alternarGuardada(actual)) }).
+			Con(ui.Secundario, ui.TallaSM)
+		guardar.Icono, guardar.TamIcono = iconos.Mas, 14
+		// Una consulta larga se recorta en el botón, que si no ensancharía el panel.
+		guardar.Ancho = min(guardar.MinSize().Width, AnchoOpcionesBusqueda)
+		bloque.Add(container.New(ui.Fila{}, guardar))
+	}
+	for _, g := range []struct {
+		clave  string
+		lista  []string
+		quitar func(string) Busquedas
+	}{
+		{"list.savedSearches", antes.Guardadas, antes.alternarGuardada},
+		{"list.recentSearches", antes.Recientes, func(q string) Busquedas {
+			return Busquedas{Recientes: sin(antes.Recientes, q), Guardadas: antes.Guardadas}
+		}},
+	} {
+		if len(g.lista) == 0 {
+			continue
+		}
+		filas := container.New(ui.Columna{})
+		for _, q := range g.lista {
+			nombre := q
+			if b.NombreDeBusqueda != nil {
+				nombre = b.NombreDeBusqueda(q)
+			}
+			repetir := ui.NuevoBoton(nombre, func() { buscar(q) }).Con(ui.Fantasma, ui.TallaSM)
+			repetir.AlInicio = true
+			p.repetir[q] = repetir
+			filas.Add(container.New(filaConCola{}, repetir,
+				botonQuitar(t.T("list.removeSearch", i18n.Vars{"query": nombre}), func() { cambiar(g.quitar(q)) })))
+		}
+		lista := fyne.CanvasObject(filas)
+		if len(g.lista) > filasBusquedasVisibles {
+			lista = container.New(altoFijo(filasBusquedasVisibles*altoFilaAviso()), container.NewVScroll(filas))
+		}
+		bloque.Add(container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			ui.NuevoRotulo(t.T(g.clave, nil), tema.TextoXS, ui.SemiNegrita, "text-subtle"), lista))
+	}
+	if len(bloque.Objects) == 0 {
+		return nil
+	}
+	return bloque
 }
 
 // abrirOpcionesBusqueda despliega el panel desde el embudo. Cada apertura desmonta la
@@ -249,7 +334,8 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 	p.desde, p.hasta = fecha(o.Desde), fecha(o.Hasta)
 	p.adjuntos = ui.NuevaCasilla(t.T("filter.attachments", nil), nil)
 	p.sinLeer = ui.NuevaCasilla(t.T("filter.unread", nil), nil)
-	p.adjuntos.Marcada, p.sinLeer.Marcada = o.ConAdjuntos, o.SinLeer
+	p.destacados = ui.NuevaCasilla(t.T("filter.starred", nil), nil)
+	p.adjuntos.Marcada, p.sinLeer.Marcada, p.destacados.Marcada = o.ConAdjuntos, o.SinLeer, o.Destacados
 
 	enviar := func() {
 		b.PonerConsulta(ComponerConsulta(p.leer()))
@@ -279,11 +365,28 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 		grupo("list.searchSubject", p.asunto),
 		grupo("list.searchWords", p.contiene),
 		container.New(ui.Fila{Hueco: hueco}, grupo("list.searchSince", p.desde), grupo("list.searchUntil", p.hasta)),
-		container.New(ui.Columna{Hueco: hueco}, p.adjuntos, p.sinLeer),
+		container.New(ui.Columna{Hueco: hueco}, p.adjuntos, p.sinLeer, p.destacados),
 		container.New(ui.PieAcciones{Hueco: hueco}, p.vaciar, p.buscar),
 	)
+	contenido := container.New(ui.Columna{Hueco: tema.Espacio(4)}, formulario)
+	p.pintarAntes = func() {
+		contenido.Objects = []fyne.CanvasObject{formulario}
+		if antes := b.busquedasDeAntes(p, func(q string) {
+			b.PonerConsulta(q)
+			if p.emergente != nil {
+				p.emergente.Cerrar()
+			}
+		}); antes != nil {
+			contenido.Objects = []fyne.CanvasObject{antes, formulario}
+		}
+		contenido.Refresh()
+		if p.emergente != nil {
+			p.emergente.Recolocar()
+		}
+	}
+	p.pintarAntes()
 	if disparador != nil {
-		p.emergente = ui.MostrarPopover(disparador, formulario)
+		p.emergente = ui.MostrarPopover(disparador, contenido)
 		p.emergente.Rotulo = t.T("list.searchOptions", nil)
 	}
 	return p
@@ -305,7 +408,7 @@ func (p *panelBusqueda) leer() OpcionesBusqueda {
 	}
 	return OpcionesBusqueda{
 		De: p.de.Texto(), Para: p.para.Texto(), Asunto: p.asunto.Texto(), Contiene: p.contiene.Texto(),
-		ConAdjuntos: p.adjuntos.Marcada, SinLeer: p.sinLeer.Marcada,
+		ConAdjuntos: p.adjuntos.Marcada, SinLeer: p.sinLeer.Marcada, Destacados: p.destacados.Marcada,
 		Desde: iso(p.desde), Hasta: iso(p.hasta),
 	}
 }
@@ -315,7 +418,8 @@ func (p *panelBusqueda) limpiar() {
 	for _, e := range p.campos() {
 		e.PonerTexto("")
 	}
-	p.adjuntos.Marcada, p.sinLeer.Marcada = false, false
-	p.adjuntos.Refresh()
-	p.sinLeer.Refresh()
+	for _, c := range []*ui.Eleccion{p.adjuntos, p.sinLeer, p.destacados} {
+		c.Marcada = false
+		c.Refresh()
+	}
 }

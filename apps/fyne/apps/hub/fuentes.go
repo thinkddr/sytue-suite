@@ -6,6 +6,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -87,25 +88,59 @@ func (a *AgendaDeLaSuite) calendario(ctx context.Context) (*api.Calendars, error
 	}
 }
 
-// Hoy es api.Calendars.AgendaCompleta del calendario abierto: la misma agenda que publica
-// el widget del Hub, con lo que la tarjeta añade (el total para el «+N» y si falta algún
-// calendario).
-func (a *AgendaDeLaSuite) Hoy(ctx context.Context, desde, hasta time.Time) (api.AgendaDeHoy, error) {
+// Dias es api.Calendars.AgendaDe del calendario abierto: la misma agenda que publica el
+// widget del Hub, con lo que la tarjeta añade (el total para el «+N», si falta algún
+// calendario y los días que se elijan).
+func (a *AgendaDeLaSuite) Dias(ctx context.Context, desde, hasta time.Time, tope int) (api.AgendaDeHoy, error) {
 	cal, err := a.calendario(ctx)
 	if err != nil {
 		return api.AgendaDeHoy{}, err
 	}
-	return cal.AgendaCompleta(ctx, desde, hasta)
+	return cal.AgendaDe(ctx, desde, hasta, tope)
 }
 
 // SinLeer son los no leídos de la bandeja de entrada o, si no hay buzón con ese rol, los
 // de todos: el `sinLeer` del BFF.
-func (a *AgendaDeLaSuite) SinLeer(ctx context.Context) (int, error) {
+//
+// Con ellos van los últimos, quién y qué. Con el correo en el almacenamiento privado de la
+// persona el servicio no puede leerlos y contesta con un error: queda el número. Aquí no se
+// descifra nada.
+func (a *AgendaDeLaSuite) SinLeer(ctx context.Context) (int, []CorreoDeHoy, error) {
 	buzones, err := a.Correo.Mailboxes(ctx)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	return SinLeerDe(buzones), nil
+	n := SinLeerDe(buzones)
+	if n == 0 {
+		return 0, nil, nil
+	}
+	correos, err := a.Correo.Search(ctx, "is:unread", 0, buscarSinLeer)
+	if err != nil {
+		correos = nil
+	}
+	return n, UltimosCorreos(buzones, correos), nil
+}
+
+// buscarSinLeer son los que se piden para sacar los tres de la bandeja de entrada: el
+// buscador nativo no acota por buzón y puede traer también los de Spam.
+const buscarSinLeer = 20
+
+// UltimosCorreos son los primeros de la bandeja de entrada; sin buzón con ese rol, de todos.
+func UltimosCorreos(buzones []api.Mailbox, correos []api.MailMessage) []CorreoDeHoy {
+	entrada := ""
+	if i := slices.IndexFunc(buzones, func(b api.Mailbox) bool { return b.Role == "inbox" }); i >= 0 {
+		entrada = buzones[i].ID
+	}
+	var out []CorreoDeHoy
+	for _, c := range correos {
+		if len(out) == MaxCorreosDeHoy {
+			break
+		}
+		if entrada == "" || c.MailboxID == entrada {
+			out = append(out, CorreoDeHoy{Hilo: c.ThreadID, Remitente: c.Sender(), Asunto: c.Subject})
+		}
+	}
+	return out
 }
 
 // SinLeerDe es la cuenta de SinLeer sobre una lista ya pedida.

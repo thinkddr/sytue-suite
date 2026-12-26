@@ -108,15 +108,11 @@ func (v *Vault) Put(ctx context.Context, transaction string, record storage.Reco
 		return storage.Reference{}, err
 	}
 	defer clear(owner)
-	proof, err := v.proof(owner, record)
+	envelope, proof, err := v.seal(owner, record)
 	if err != nil {
 		return storage.Reference{}, err
 	}
 	defer clear(proof)
-	envelope, err := pqc.SealStorageRecord(v.recipient, v.scope, v.vaultID, record, proof)
-	if err != nil {
-		return storage.Reference{}, err
-	}
 	var ref storage.Reference
 	if pqc.StorageMessageFits(pqc.NewStorageMessage("record", envelope)) {
 		ref, err = v.send(ctx, transaction, "record", envelope)
@@ -138,6 +134,20 @@ func (v *Vault) Put(ctx context.Context, transaction string, record storage.Reco
 	}
 	v.espejo.recordar(ref.EventID, accepted)
 	return ref, nil
+}
+
+// seal prueba el registro con la clave de propietario y lo mete en su sobre.
+func (v *Vault) seal(owner []byte, record storage.Record) (pqc.Envelope, []byte, error) {
+	proof, err := v.proof(owner, record)
+	if err != nil {
+		return pqc.Envelope{}, nil, err
+	}
+	envelope, err := pqc.SealStorageRecord(v.recipient, v.scope, v.vaultID, record, proof)
+	if err != nil {
+		clear(proof)
+		return pqc.Envelope{}, nil, err
+	}
+	return envelope, proof, nil
 }
 
 func (v *Vault) send(ctx context.Context, transaction, kind string, envelope pqc.Envelope) (storage.Reference, error) {
@@ -326,6 +336,11 @@ func (v *Vault) openFragments(ctx context.Context, identity *pqc.Identity, ref s
 	if err != nil {
 		return storage.Record{}, nil, err
 	}
+	ids := make([]string, len(root.References))
+	for i, part := range root.References {
+		ids[i] = part.EventID
+	}
+	v.fragmentos.Store(ref.EventID, ids)
 	return record, bytes.Clone(root.Proof), nil
 }
 

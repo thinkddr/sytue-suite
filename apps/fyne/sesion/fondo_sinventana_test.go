@@ -5,6 +5,7 @@ package sesion
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets/fuentes"
 )
@@ -89,12 +91,17 @@ func nuevoBancoSinVentana(t *testing.T) *bancoSinVentana {
 // almacén del emisor de producción con el cliente del móvil, bajo su cerrojo.
 func guardarMovil(t *testing.T, sujeto string) {
 	t.Helper()
+	guardarMovilDe(t, sujeto, "")
+}
+
+func guardarMovilDe(t *testing.T, sujeto, organizacion string) {
+	t.Helper()
 	soltar, err := ajustes.CerrojoSesion(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer soltar()
-	tok := auth.Tokens{Refresh: "r-" + sujeto, Subject: sujeto, Expiry: time.Now().Add(time.Hour)}
+	tok := auth.Tokens{Refresh: "r-" + sujeto, Subject: sujeto, Organizacion: organizacion, Expiry: time.Now().Add(time.Hour)}
 	if err := oidcDe(apexSinVentana, true).Almacen().Guardar(tok); err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +145,39 @@ func TestSinVentanaPublicaConLaSesionGuardadaYNadaMas(t *testing.T) {
 	b.valor.Store(9)
 	if r := RefrescarSinVentana(t.Context(), docusSinVentana); r != Nuevos || publicado(t, "eu.sytue.docus") != 9 {
 		t.Fatalf("con un cambio: %v, %d", r, publicado(t, "eu.sytue.docus"))
+	}
+}
+
+// TestSinVentanaHaceLoPedidoDesdeElWidget: con la app cerrada, lo que se pulsó en el widget
+// se hace en esta ronda, con la sesión guardada.
+func TestSinVentanaHaceLoPedidoDesdeElWidget(t *testing.T) {
+	nuevoBancoSinVentana(t)
+	guardarMovilDe(t, "ana", "org")
+	var hechas []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/api/v1") {
+		case "/private-storage/migration":
+			scope, _ := storage.DecodeScopeHeader(r.Header.Get(storage.ScopeHeader))
+			_ = json.NewEncoder(w).Encode(storage.AppMigrationState{Version: 1, Scope: scope, Mode: "legacy"})
+		case "/actividades":
+			_, _ = fmt.Fprint(w, `{"actividades":[{"id":"a7","resumen":"Llamar","vence":"2026-11-06"}]}`)
+		default:
+			hechas = append(hechas, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+			_, _ = fmt.Fprint(w, `{}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	fabricaSinVentana, urlSinVentana = fuentes.Registrada, func(string) string { return srv.URL }
+	erp := SinVentana{Bundle: "eu.sytue.erp", Producto: "erp", Zona: time.UTC}
+	if r := RefrescarSinVentana(t.Context(), erp); r != Nuevos {
+		t.Fatalf("resultado %v", r)
+	}
+	if err := widgets.PedirAccion(erp.Bundle, "", widgets.Accion{Ref: "a7", Action: widgets.AccionCompletar, At: time.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	RefrescarSinVentana(t.Context(), erp)
+	if !slices.Equal(hechas, []string{"POST /api/v1/actividades/a7/hecha Bearer acceso-ana"}) {
+		t.Fatalf("hechas: %v", hechas)
 	}
 }
 

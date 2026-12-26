@@ -89,7 +89,7 @@ export function DocumentsView() {
         <span class="text-text-muted shrink-0">
           <Glyph name="file" size={18} />
         </span>
-        <span class="min-w-0 grow">
+        <span class="min-w-0 flex-1">
           <h1 class="text-text truncate text-base font-semibold">{t('docs.title')}</h1>
           <p class="text-text-muted truncate text-sm">{t('docs.subtitle')}</p>
         </span>
@@ -106,7 +106,7 @@ export function DocumentsView() {
       <div class="min-h-0 flex-1 overflow-y-auto">
         {items === null && !error ? (
           <SkeletonRows
-            class="px-3 pb-6"
+            class="px-3 pb-6 max-sm:px-1"
             rows={5}
             lead="tile"
             rowClass="border-border/60 border-b"
@@ -139,7 +139,7 @@ export function DocumentsView() {
             />
           </div>
         ) : (
-          <ul class="px-3 pb-6">
+          <ul class="px-3 pb-6 max-sm:px-1">
             {items!.map((d) => {
               const label = KIND[d.kind] ?? KIND.document;
               // 20 px, el tamaño denso de la escala del sistema (16/20/24). Los tres
@@ -148,7 +148,7 @@ export function DocumentsView() {
               return (
                 <li
                   key={d.id}
-                  class="group border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
+                  class="group border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
                 >
                   <span class="text-text-muted shrink-0">
                     <Glyph name={glifo} size={20} />
@@ -156,7 +156,7 @@ export function DocumentsView() {
                   <span class="min-w-0 flex-1">
                     <a
                       href={d.href}
-                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                       title={t('docs.open', { title: d.title })}
                     >
                       {d.title}

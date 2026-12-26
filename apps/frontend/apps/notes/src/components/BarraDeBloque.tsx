@@ -21,6 +21,7 @@ import {
   Dropdown,
   Icon,
   MenuItem,
+  MenuSeparator,
   Popover,
   SEPARADOR_DE_BARRA,
   Toolbar,
@@ -36,9 +37,13 @@ import {
   type Contexto,
   type TipoDePanel,
 } from './bloques.js';
+import { documentLocale } from '@sytue/i18n';
+import { decimalDe, type OperacionDeTabla } from '../client/tabla-datos.js';
 import {
   alineacionDe,
   esCombinada,
+  tieneCombinadas,
+  tieneNumeros,
   tieneCabeceraDeColumna,
   tieneCabeceraDeFila,
   vecinaAbajo,
@@ -105,6 +110,9 @@ export interface AccionesDeBloque {
     separar: () => void;
     fondo: (c: ColorDeBloque | null) => void;
     alinear: (lado: 'left' | 'center' | 'right') => void;
+    ordenar: (desc: boolean) => void;
+    totales: (op: OperacionDeTabla) => void;
+    copiarCsv: () => void;
   };
   codigo: {
     lenguaje: (l: string) => void;
@@ -116,7 +124,25 @@ export interface AccionesDeBloque {
   estado: { color: (c: ColorDeBloque) => void; quitar: () => void };
   fecha: { dia: (iso: string) => void; quitar: () => void };
   expandir: { quitar: () => void };
+  /** `ancho` en píxeles; `null`, el de la propia imagen. */
+  imagen: {
+    ancho: (px: number | null) => void;
+    pie: string;
+    ponerPie: (v: string) => void;
+    quitar: () => void;
+  };
 }
+
+/** Los tamaños de una imagen del texto: su ancho en píxeles (`width`), o el suyo. */
+export const TAMANOS_DE_IMAGEN: readonly (readonly [NotesMessageKey, number | null])[] = [
+  ['editor.imageSmall', 240],
+  ['editor.imageMedium', 480],
+  ['editor.imageLarge', 720],
+  ['editor.imageOriginal', null],
+];
+
+/** Hasta dónde admite el saneador el texto alternativo (`MaxAltImagen` en html.go). */
+const MAX_ALT = 300;
 
 /** Un botón de la barra del bloque, con su ayuda. */
 function Boton({
@@ -163,6 +189,53 @@ export function Muestra({ color }: { color: ColorDeBloque | null }): JSX.Element
       )}
       aria-hidden="true"
     />
+  );
+}
+
+/**
+ * Ordenar, totales y copiar: las mismas opciones en la barra de la tabla y en el menú de la
+ * celda. Con celdas combinadas no hay columnas que ordenar ni sumar, y se dice.
+ */
+export function OpcionesDeDatos({
+  t,
+  tabla,
+  acciones: a,
+  alElegir,
+}: {
+  t: T;
+  tabla: HTMLTableElement;
+  acciones: AccionesDeBloque['tabla'];
+  alElegir?: () => void;
+}): JSX.Element {
+  const combinada = tieneCombinadas(tabla);
+  const sinNumeros = !tieneNumeros(tabla, decimalDe(documentLocale()));
+  const opcion = (clave: NotesMessageKey, hacer: () => void, apagada = false) => (
+    <MenuItem
+      size="sm"
+      disabled={apagada}
+      onMouseDown={(e: MouseEvent) => e.preventDefault()}
+      onClick={() => {
+        alElegir?.();
+        hacer();
+      }}
+    >
+      {t(clave)}
+    </MenuItem>
+  );
+  return (
+    <>
+      {opcion('editor.sortAsc', () => a.ordenar(false), combinada)}
+      {opcion('editor.sortDesc', () => a.ordenar(true), combinada)}
+      <MenuSeparator />
+      {opcion('editor.totalSum', () => a.totales('suma'), sinNumeros)}
+      {opcion('editor.totalAverage', () => a.totales('media'), sinNumeros)}
+      {opcion('editor.totalCount', () => a.totales('recuento'), combinada)}
+      {combinada ? (
+        <p class="text-text-muted max-w-56 px-2.5 py-1 text-xs">{t('editor.tableMerged')}</p>
+      ) : null}
+      <MenuSeparator />
+      {opcion('editor.copyCsv', a.copiarCsv)}
+    </>
   );
 }
 
@@ -262,7 +335,7 @@ export function BarraDeBloque({
                     aria-label={c ? t(NOMBRE_DE_COLOR[c]) : t('editor.noBackground')}
                     title={c ? t(NOMBRE_DE_COLOR[c]) : t('editor.noBackground')}
                     aria-pressed={fondo === c}
-                    class="sytue-focus-ring hover:bg-bg-subtle aria-pressed:bg-selected grid h-8 w-8 place-items-center rounded-md"
+                    class="sytue-focus-ring hover:bg-bg-subtle aria-pressed:bg-selected grid h-8 w-8 place-items-center rounded-md pointer-coarse:size-11"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       a.fondo(c);
@@ -360,6 +433,25 @@ export function BarraDeBloque({
             onPulsar={() => a.columna('despues')}
           />
           <Sep />
+          <Dropdown
+            label={t('editor.tableData')}
+            trigger={(props) => (
+              <Tooltip label={t('editor.tableData')}>
+                <button
+                  {...props}
+                  type="button"
+                  class={cx(BOTON_DE_BARRA, 'aria-expanded:bg-bg-subtle')}
+                  aria-label={t('editor.tableData')}
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  {g('sort')}
+                </button>
+              </Tooltip>
+            )}
+          >
+            <OpcionesDeDatos t={t} tabla={tabla} acciones={a} />
+          </Dropdown>
+          <Sep />
           <Boton rotulo={t('editor.rowDelete')} dibujo={g('filaQuitar')} onPulsar={a.quitarFila} />
           <Boton
             rotulo={t('editor.colDelete')}
@@ -397,7 +489,7 @@ export function BarraDeBloque({
                 >
                   <Icon name="code" size={16} />
                   <span class="max-w-28 truncate">{nombre(lenguaje)}</span>
-                  <Icon name="chevronDown" size={12} />
+                  <Icon name="chevronDown" size={14} />
                 </button>
               </Tooltip>
             )}
@@ -412,7 +504,7 @@ export function BarraDeBloque({
                 onClick={() => a.lenguaje(l)}
               >
                 <span class="min-w-0 flex-1">{nombre(l)}</span>
-                {lenguaje === l ? <Icon name="check" size={14} class="text-text-muted" /> : null}
+                {lenguaje === l ? <Icon name="check" size={16} class="text-text-muted" /> : null}
               </MenuItem>
             ))}
           </Dropdown>
@@ -490,6 +582,64 @@ export function BarraDeBloque({
             onChange={(e) => {
               const v = e.currentTarget.value;
               if (v) a.dia(v);
+            }}
+          />
+          <Sep />
+          <Boton rotulo={t('editor.delete')} dibujo={g('trash')} onPulsar={a.quitar} />
+        </>
+      );
+      break;
+    }
+    case 'imagen': {
+      const a = acciones.imagen;
+      const img = contexto.el;
+      const ancho = Number(img.getAttribute('width')) || null;
+      rotulo = t('editor.image');
+      contenido = (
+        <>
+          <Dropdown
+            label={t('editor.imageSize')}
+            trigger={(props) => (
+              <Tooltip label={t('editor.imageSize')}>
+                <button
+                  {...props}
+                  type="button"
+                  class={cx(BOTON_DE_BARRA, 'aria-expanded:bg-bg-subtle')}
+                  aria-label={t('editor.imageSize')}
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  <Icon name="maximizar" size={16} />
+                </button>
+              </Tooltip>
+            )}
+          >
+            {TAMANOS_DE_IMAGEN.map(([clave, px]) => (
+              <MenuItem
+                key={clave}
+                size="sm"
+                role="menuitemradio"
+                aria-checked={ancho === px}
+                onMouseDown={(e: MouseEvent) => e.preventDefault()}
+                onClick={() => a.ancho(px)}
+              >
+                <span class="min-w-0 flex-1">{t(clave)}</span>
+                {ancho === px ? <Icon name="check" size={16} class="text-text-muted" /> : null}
+              </MenuItem>
+            ))}
+          </Dropdown>
+          <input
+            // `key`: otra imagen es otro campo, con su texto.
+            key={img.getAttribute('data-adjunto') ?? img.src}
+            type="text"
+            class="border-border bg-surface text-text sytue-focus-ring rounded-control h-7 w-56 max-w-[50vw] border px-2 text-sm pointer-coarse:h-11"
+            aria-label={t('editor.imageCaption')}
+            placeholder={t('editor.imageCaption')}
+            title={t('editor.imageCaptionHint')}
+            maxLength={MAX_ALT}
+            defaultValue={a.pie}
+            onChange={(e) => a.ponerPie(e.currentTarget.value.trim())}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
             }}
           />
           <Sep />

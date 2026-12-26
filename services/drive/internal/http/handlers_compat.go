@@ -646,15 +646,7 @@ func (h *compatHandlers) serveNodeContent(w http.ResponseWriter, r *http.Request
 	}
 	defer rc.Close()
 
-	w.Header().Set("Content-Type", f.ContentType)
-	w.Header().Set("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(f.Name))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if f.Checksum != "" {
-		w.Header().Set("ETag", `"`+f.Checksum+`"`)
-	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, rc)
+	servirContenido(w, r, f, rc)
 }
 
 // ---------------------------------------------------------------------------

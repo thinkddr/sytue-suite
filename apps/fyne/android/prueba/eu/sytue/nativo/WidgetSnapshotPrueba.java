@@ -47,7 +47,7 @@ public final class WidgetSnapshotPrueba {
 
     /** Los casos de testdata/contrato.tsv, con la misma lectura que contrato_test.go. */
     private static void contrato(String fichero) throws IOException {
-        int visibles = 0, rancios = 0, abrir = 0, vigentes = 0, rutas = 0;
+        int visibles = 0, rancios = 0, abrir = 0, vigentes = 0, rutas = 0, acciones = 0;
         for (String linea : Files.readAllLines(Paths.get(fichero), StandardCharsets.UTF_8)) {
             if (linea.isEmpty() || linea.startsWith("#")) {
                 continue;
@@ -101,16 +101,76 @@ public final class WidgetSnapshotPrueba {
                     rutas++;
                     break;
                 }
+                case "accion": {
+                    WidgetSnapshot s = new WidgetSnapshot(3, "notes", "e1", 1792500000L, 1792500120L, true,
+                            Collections.<WidgetSnapshot.Counter>emptyList(),
+                            Collections.singletonList(new WidgetSnapshot.Item("x", "", "", "", 0, 0, false, false, false,
+                                    "", campo(c[2]), campo(c[3]))), null);
+                    check(s.visible("notes", new WidgetSnapshot.Entorno("e1", "m1", "m1", false, false), 1792500000L)
+                            == "1".equals(c[4]), "contrato accion: " + c[1]);
+                    acciones++;
+                    break;
+                }
                 default:
                     throw new AssertionError("tipo de caso desconocido: " + c[0]);
             }
         }
-        check(visibles >= 15 && rancios >= 4 && abrir >= 4 && vigentes >= 10 && rutas >= 20, "el contrato se ha quedado corto");
+        check(visibles >= 15 && rancios >= 4 && abrir >= 4 && vigentes >= 10 && rutas >= 20 && acciones >= 15, "el contrato se ha quedado corto");
+    }
+
+    private static WidgetSnapshot.Zona zona(String kind, String route, String ref, String action) {
+        return new WidgetSnapshot.Zona(0, 0, 10, 10, kind, route, ref, action, "Llamar");
+    }
+
+    /** La cola de acciones y las zonas del lienzo (ADR 0096). */
+    private static void interactivo(String contrato) throws IOException {
+        String uuid = "0b9f3c1e-6c55-4a0e-9a49-1f2b3c4d5e6f";
+        WidgetSnapshot tareas = new WidgetSnapshot(3, "notes", "generation-one", NOW, NOW + 120, true,
+                Collections.<WidgetSnapshot.Counter>emptyList(), Arrays.asList(
+                        new WidgetSnapshot.Item("Llamar", "", "○", "", 0, 0, false, true, false, "/notebooks/c1?note=n1",
+                                uuid, "complete"),
+                        new WidgetSnapshot.Item("Nota", "", "", "", 0, 0, false, false, false, "/notebooks/c1?note=n2")),
+                null, true);
+        check(tareas.items.get(0).seCompleta() && !tareas.items.get(1).seCompleta(), "only an open task has a checkbox");
+        check(tareas.ofrece(uuid, "complete") && !tareas.ofrece("zz", "complete") && !tareas.ofrece(uuid, "delete")
+                && !tareas.ofrece("", ""), "only what the widget shows can be asked");
+        WidgetSnapshot pedida = tareas.conPendientes(Collections.singleton(uuid));
+        check(pedida.items.get(0).done && !pedida.items.get(0).seCompleta() && !pedida.ofrece(uuid, "complete")
+                && !pedida.items.get(1).done && pedida.soloConLaApp, "a requested task is shown done, once");
+        List<WidgetSnapshot.Accion> cola = WidgetSnapshot.anadir(new ArrayList<>(),
+                new WidgetSnapshot.Accion(uuid, "complete", 1792500000L));
+        cola = WidgetSnapshot.anadir(cola, new WidgetSnapshot.Accion("a7", "complete", 1792500030L));
+        cola = WidgetSnapshot.anadir(cola, new WidgetSnapshot.Accion("a7", "complete", 1792500060L));
+        check(new String(Files.readAllBytes(Paths.get(contrato).resolveSibling("cola.json")), StandardCharsets.UTF_8)
+                .equals(WidgetSnapshot.colaJson("generation-one", cola)), "the queue is byte for byte the one Go reads and Swift writes");
+        for (int i = 0; i < 20; i++) {
+            cola = WidgetSnapshot.anadir(cola, new WidgetSnapshot.Accion("t" + i, "complete", 0));
+        }
+        check(cola.size() == WidgetSnapshot.MAX_ACCIONES && cola.get(0).ref.equals(uuid), "the queue is bounded");
+
+        java.util.Set<String> declaradas = Collections.singleton("create");
+        check(tareas.zonaValida(zona("open", "", "", ""), 158, 158, declaradas)
+                && tareas.zonaValida(zona("route", "create", "", ""), 158, 158, declaradas)
+                && tareas.zonaValida(zona("item", "/notebooks/c1?note=n2", "", ""), 158, 158, declaradas)
+                && tareas.zonaValida(zona("action", "", uuid, "complete"), 158, 158, declaradas)
+                && pedida.zonaValida(zona("action", "", uuid, "complete"), 158, 158, declaradas), "zones the widget offers");
+        check(!tareas.zonaValida(zona("route", "compose", "", ""), 158, 158, declaradas), "no undeclared action");
+        check(!tareas.zonaValida(zona("item", "/notebooks/c9", "", ""), 158, 158, declaradas), "no route no row has");
+        check(!tareas.zonaValida(zona("action", "", "zz", "complete"), 158, 158, declaradas), "no id the widget does not show");
+        check(!tareas.zonaValida(zona("action", "", "", ""), 158, 158, declaradas), "no empty action");
+        check(!tareas.zonaValida(zona("open", "https://evil.example", "", ""), 158, 158, declaradas), "no extra field");
+        check(!tareas.zonaValida(zona("url", "", "", ""), 158, 158, declaradas), "no unknown kind");
+        check(!tareas.zonaValida(zona("open", "", "", ""), 158, 9, declaradas), "no zone outside the picture");
+        check(!tareas.zonaValida(new WidgetSnapshot.Zona(Double.NaN, 0, 1, 1, "open", "", "", "", ""), 158, 158, declaradas),
+                "no zone without a number");
+        check(WidgetSnapshot.sha256("abc".getBytes(StandardCharsets.UTF_8))
+                .equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), "SHA-256");
     }
 
     public static void main(String[] args) throws IOException {
         check(args.length == 1, "uso: WidgetSnapshotPrueba apps/nucleo/widgets/testdata/contrato.tsv");
         contrato(args[0]);
+        interactivo(args[0]);
         WidgetSnapshot.Counter unread = new WidgetSnapshot.Counter("unread", 7);
         WidgetSnapshot valid = make(3, "mail", "generation-one", NOW, NOW + 120, true, unread);
         check(visible(valid), "valid snapshot");

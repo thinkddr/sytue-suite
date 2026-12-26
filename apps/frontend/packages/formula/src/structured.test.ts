@@ -61,6 +61,7 @@ const resolver: TableResolver = (q, here) => {
     const idx = def.cols.findIndex((n) => n.toLowerCase() === q.column!.toLowerCase());
     if (idx < 0) return ERR.REF; // columna inexistente → #REF!
     c1 = c2 = def.c0 + idx;
+    if (q.columnTo !== undefined) c2 = def.c0 + def.cols.indexOf(q.columnTo);
   }
 
   // Filas por área.
@@ -75,6 +76,10 @@ const resolver: TableResolver = (q, here) => {
       break;
     case 'all':
       r1 = def.header;
+      r2 = def.totals;
+      break;
+    case 'dataTotals':
+      r1 = def.firstData;
       r2 = def.totals;
       break;
     default: // 'data'
@@ -226,7 +231,31 @@ test('parseBracketSpec: el apóstrofo escapa un `@`/`#` literal en el nombre', (
   expect(parseBracketSpec("'#raro")).toEqual({ column: '#raro', area: 'data', thisRow: false });
 });
 
+test('parseBracketSpec: tramos de columnas y dos áreas a la vez, como en Excel', () => {
+  const datos = { column: 'Ene', columnTo: 'Mar', area: 'data', thisRow: false } as const;
+  expect(parseBracketSpec('[Ene]:[Mar]')).toEqual(datos);
+  expect(parseBracketSpec('@[Ene]:[Mar]')).toEqual({ ...datos, thisRow: true });
+  expect(parseBracketSpec('[#This Row],[Ene]:[Mar]')).toEqual({ ...datos, thisRow: true });
+  expect(parseBracketSpec('@[Mi col]').column).toBe('Mi col');
+  expect(parseBracketSpec('[#Headers],[#Data],[Ene]').area).toBe('headersData');
+  expect(parseBracketSpec('[#Datos],[#Totales]').area).toBe('dataTotals');
+  expect(parseBracketSpec('#Encabezados').area).toBe('headers');
+  expect(parseBracketSpec("[Uno'@],['#n]")).toMatchObject({ column: '#n' });
+  // Un área que no existe no puede dar los datos sin decirlo.
+  expect(parseBracketSpec('#Nada').column).toBe('#Nada');
+});
+
 /* ---------- Evaluación ---------- */
+
+test('eval: un tramo de columnas y los datos con sus totales', () => {
+  const e = setup();
+  e.setCell('Hoja1', 'F1', '=SUM(Ventas[[Ventas]:[Coste]])');
+  expect(e.getValue('Hoja1', 'F1')).toBe(85);
+  e.setCell('Hoja1', 'F2', '=SUM(Ventas[@[Ventas]:[Coste]])');
+  expect(e.getValue('Hoja1', 'F2')).toBe(14);
+  e.setCell('Hoja1', 'F3', '=SUM(Ventas[[#Datos],[#Totales],[Ventas]])');
+  expect(e.getValue('Hoja1', 'F3')).toBe(120);
+});
 
 test('eval: SUM sobre columna de datos entera', () => {
   const e = setup();

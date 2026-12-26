@@ -212,12 +212,16 @@ func rutasConectores(con []Conector, cajas []Caja, sh float64) []rutaDe {
 	return fuera
 }
 
-// holguraConector es la mitad del trazo invisible de 14 que agranda la zona de clic.
-const holguraConector = 7
+// holguraConector es la mitad del trazo invisible que agranda la zona de clic: de 14, o lo
+// que mida el conector si es más grueso.
+func holguraConector(c Conector) float64 { return max(14, GrosorDe(c.Grosor, 2)) / 2 }
 
-// puntaFlecha es `arrowHead`: las dos barbas en (x, y) apuntando a `ang`.
-func puntaFlecha(r remate) string {
-	const tam, abre = 9.0, math.Pi / 7
+// puntaConector es el largo de las barbas de una punta con el grosor de serie.
+const puntaConector = 9.0
+
+// puntaFlecha es `arrowHead`: las dos barbas de `tam` px en (x, y) apuntando a `ang`.
+func puntaFlecha(r remate, tam float64) string {
+	const abre = math.Pi / 7
 	return fmt.Sprintf("M %s %s L %s %s L %s %s",
 		n2(r.x-tam*math.Cos(r.ang-abre)), n2(r.y-tam*math.Sin(r.ang-abre)), n2(r.x), n2(r.y),
 		n2(r.x-tam*math.Cos(r.ang+abre)), n2(r.y-tam*math.Sin(r.ang+abre)))
@@ -225,7 +229,7 @@ func puntaFlecha(r remate) string {
 
 // svgConectores es `ConnectorLayer`: la capa del tamaño del escenario con cada conector,
 // sus puntas y el trazo en su color o en la tinta de la diapositiva, y bajo el
-// `elegido` el halo del acento al 30 % y de 7. Un conector cuya caja ya no está no se
+// `elegido` el halo del acento al 30 %, 5 más ancho que el trazo. Un conector cuya caja ya no está no se
 // pinta. nil si no hay ninguno.
 func svgConectores(con []Conector, cajas []Caja, sh float64, tinta, elegido, acento string) []byte {
 	if len(con) == 0 {
@@ -235,21 +239,23 @@ func svgConectores(con []Conector, cajas []Caja, sh float64, tinta, elegido, ace
 	cabeceraSVG(&b, float64(AnchoEscenario), sh)
 	for _, rd := range rutasConectores(con, cajas, sh) {
 		c, ruta := rd.c, rd.r
+		grosor := GrosorDe(c.Grosor, 2)
 		if c.ID == elegido {
-			fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-opacity="0.3" stroke-width="7"`+
-				` stroke-linecap="round" stroke-linejoin="round"/>`, ruta.d, acento)
+			fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-opacity="0.3" stroke-width="%s"`+
+				` stroke-linecap="round" stroke-linejoin="round"/>`, ruta.d, acento, n2(grosor+5))
 		}
-		trazo := colorSVG(c.Trazo, tinta)
-		linea := func(d string) {
-			fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="2" stroke-linecap="round"`+
-				` stroke-linejoin="round"/>`, d, trazo)
+		color := colorSVG(c.Trazo, tinta)
+		linea := func(d, raya string) {
+			fmt.Fprintf(&b, `<path d="%s" fill="none" %s stroke-linecap="%s" stroke-linejoin="round"/>`,
+				d, trazoSVG(color, grosor, raya), cabo(raya))
 		}
-		linea(ruta.d)
-		if c.PuntaInicio != nil && *c.PuntaInicio {
-			linea(puntaFlecha(ruta.inicio))
+		punta := puntaConector * max(1, grosor/2)
+		linea(ruta.d, c.Raya)
+		if cierto(c.PuntaInicio) {
+			linea(puntaFlecha(ruta.inicio, punta), "")
 		}
-		if c.PuntaFin != nil && *c.PuntaFin {
-			linea(puntaFlecha(ruta.final))
+		if cierto(c.PuntaFin) {
+			linea(puntaFlecha(ruta.final, punta), "")
 		}
 	}
 	b.WriteString(`</svg>`)

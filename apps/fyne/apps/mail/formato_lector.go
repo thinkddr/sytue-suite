@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	_ "golang.org/x/image/bmp"  // imágenes BMP incrustadas o remotas
 	_ "golang.org/x/image/webp" // imágenes WebP de boletines modernos
@@ -51,6 +50,14 @@ type ImagenesRemotas interface {
 	ImagenRemota(ctx context.Context, direccion string) ([]byte, error)
 	RemitenteConfiado(ctx context.Context, direccion string) bool
 	ConfiarRemitente(ctx context.Context, direccion string) error
+}
+
+// RemitentesDeConfianza son los remitentes cuyas imágenes se enseñan siempre, para verlos y
+// quitarlos desde Ajustes. Va aparte de ImagenesRemotas: quien solo sabe confiar, la fila
+// no sale.
+type RemitentesDeConfianza interface {
+	Confiados() []string
+	DejarDeConfiar(direccion string) error
 }
 
 // ResumenInvitacion es lo que la tarjeta enseña de una invitación.
@@ -98,6 +105,22 @@ func (b *Buzon) proveedorImagenesRemotas() ImagenesRemotas {
 		return ri
 	}
 	return nil
+}
+
+// confianza es quien sabe leer y quitar los remitentes de confianza; nil, nadie.
+func (b *Buzon) confianza() RemitentesDeConfianza {
+	c, _ := b.proveedorImagenesRemotas().(RemitentesDeConfianza)
+	return c
+}
+
+// olvidarConfiado quita de lo sabido en esta ventana a quien ha dejado de ser de confianza:
+// sin ello, sus imágenes seguían saliendo hasta cerrar la app.
+func (b *Buzon) olvidarConfiado(direccion string) {
+	f, d := b.formato(), strings.ToLower(strings.TrimSpace(direccion))
+	delete(f.confiados, d)
+	delete(f.preguntados, d)
+	b.P.Lector.VersionImagenes++
+	b.P.Lector.Refresh()
 }
 
 // ConFormato enciende el lector con formato. Sin él, la tarjeta es de texto.
@@ -362,6 +385,7 @@ type formatoTarjeta struct {
 	ancho, alto  float32
 	ver, siempre *ui.Boton
 	invitacion   fyne.CanvasObject
+	respuestas   *fyne.Container // la pregunta con Sí/Quizá/No, dentro de la invitación
 }
 
 // conFormato es el cuerpo con formato de la tarjeta, o nil si se pinta en texto.
@@ -384,34 +408,47 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 		return nil
 	}
 	visibles := l.ImagenesVisibles != nil && l.ImagenesVisibles(t.Mensaje)
-	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino)
+	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino, l.Tamano)
 	if t.fmtc != nil && t.fmtc.clave == clave {
 		return t.fmtc
 	}
 	f := &formatoTarjeta{clave: clave}
 	if conHTML {
-		m := t.Mensaje
-		d := notes.Leer(c.HTML)
-		d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
-		f.prosa = notes.NuevaProsa(d)
-		// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
-		f.prosa.Pagina = l.pagina
-		f.prosa.AlEnlace = func(h string) {
-			if l.AlAbrirEnlace != nil {
-				l.AlAbrirEnlace(h)
-			}
-		}
-		f.remotas = !visibles && len(RemotasDe(c.HTML)) > 0
-		if f.remotas && l.AlVerImagenes != nil {
-			f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
-			f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
-		}
+		t.montarProsa(f, c, visibles)
 	}
 	if inv != nil {
-		f.invitacion = t.tarjetaInvitacion(inv, elegida, sinAviso, enCamino)
+		f.invitacion, f.respuestas = t.tarjetaInvitacion(inv, elegida, sinAviso, enCamino)
 	}
 	t.fmtc = f
 	return f
+}
+
+// montarProsa pone en f el cuerpo HTML, y el aviso de las imágenes si están bloqueadas.
+func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool) {
+	l := t.L
+	m := t.Mensaje
+	d := notes.Leer(c.HTML)
+	d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
+	f.prosa = notes.NuevaProsa(d)
+	if t.escala() != 1 {
+		// Los títulos y el código conservan su tamaño: es la letra del texto corrido.
+		f.prosa.Letra = &notes.Letra{Escalon: t.letra(), Tinta: "text"}
+	}
+	// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
+	f.prosa.Pagina = l.pagina
+	f.prosa.AlEnlace = func(h string) {
+		if l.AlAbrirEnlace != nil {
+			l.AlAbrirEnlace(h)
+		}
+	}
+	// El saneado ya ha quitado los píxeles de seguimiento: si no hay más que eso, se
+	// avisa igual, pero sin un «Mostrar imágenes» que no enseñaría ninguna.
+	hay := len(RemotasDe(c.HTML)) > 0
+	f.remotas = !visibles && (hay || c.Rastreadores > 0)
+	if f.remotas && hay && l.AlVerImagenes != nil {
+		f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
+		f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
+	}
 }
 
 // altoProsa es el alto del cuerpo con formato a ese ancho (se recuerda el último).
@@ -425,36 +462,59 @@ func (f *formatoTarjeta) altoProsa(ancho float32) float32 {
 	return f.alto
 }
 
-// altoBotonesImagenes es la fila de «Mostrar imágenes» bajo el aviso.
-func (f *formatoTarjeta) altoBotonesImagenes() float32 {
+// altoBotonesImagenes es la fila de «Mostrar imágenes» bajo el aviso, o las dos si no
+// caben juntos (`flex-wrap gap-2`).
+func (f *formatoTarjeta) altoBotonesImagenes(util float32) float32 {
 	if f.ver == nil {
 		return 0
 	}
-	return altoBotonCita() + bajoAviso
+	alto := altoBotonCita() + bajoAviso
+	if f.imagenesEnDos(util) {
+		alto += altoBotonCita() + tema.Espacio(2)
+	}
+	return alto
 }
 
-func (f *formatoTarjeta) altoInvitacion() float32 {
+func (f *formatoTarjeta) imagenesEnDos(util float32) bool {
+	return f.ver.MinSize().Width+tema.Espacio(2)+f.siempre.MinSize().Width > util
+}
+
+// altoTarjetaInvitacion es el alto de la invitación a ese ancho: la fecha larga se
+// reparte y las respuestas parten de línea.
+func (f *formatoTarjeta) altoTarjetaInvitacion(util float32) float32 {
+	if f.respuestas != nil {
+		f.respuestas.Layout = ui.Flujo{Hueco: tema.Espacio(2), Ancho: util - 2*margenInvitacion}
+	}
+	return ui.AltoA(f.invitacion, util)
+}
+
+func (f *formatoTarjeta) altoInvitacion(util float32) float32 {
 	if f.invitacion == nil {
 		return 0
 	}
-	return f.invitacion.MinSize().Height + bajoAviso
+	return f.altoTarjetaInvitacion(util) + bajoAviso
 }
 
 // medidaFormato es medidaCuerpo para el cuerpo con formato: el aviso de las imágenes
 // bloqueadas con sus botones, la invitación y la prosa.
 func (t *TarjetaMensaje) medidaFormato(f *formatoTarjeta, util float32) (aviso []string, alto float32) {
 	if f.remotas {
-		aviso = ui.Repartir(t.L.T.T("reader.remoteContentBlocked", nil), tema.TextoSM, ui.Normal,
+		texto := t.L.T.T("reader.remoteContentBlocked", nil)
+		// Cuántas de las que no se han cargado solo sirven para saber cuándo se abrió.
+		if c, _ := t.L.cuerpoDe(t.Mensaje.ID); c.Rastreadores > 0 {
+			texto += " " + t.L.T.T("reader.trackers", i18n.Vars{"count": c.Rastreadores})
+		}
+		aviso = ui.Repartir(texto, tema.TextoSM, ui.Normal,
 			util-2*tema.Borde-2*margenAvisoX-TallaGlifoLector-huecoAviso)
-		alto += altoAviso(len(aviso)) + bajoAviso + f.altoBotonesImagenes()
+		alto += altoAviso(len(aviso)) + bajoAviso + f.altoBotonesImagenes(util)
 	}
-	alto += f.altoInvitacion()
+	alto += f.altoInvitacion(util)
 	if f.prosa != nil {
 		alto += f.altoProsa(util)
 	} else {
 		// Solo la invitación: el texto del correo va debajo, como siempre.
 		texto, _, _, _, _ := t.cuerpo()
-		alto += float32(len(repartirPre(texto, tema.TextoBase, ui.Normal, util))) * LineaCuerpo
+		alto += float32(len(repartirPre(texto, t.letra(), ui.Normal, util))) * t.letra().Linea
 	}
 	return aviso, alto
 }
@@ -466,12 +526,16 @@ func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
 		mv, ms := f.ver.MinSize(), f.siempre.MinSize()
 		f.ver.Move(fyne.NewPos(x, y))
 		f.ver.Resize(fyne.NewSize(mv.Width, altoBotonCita()))
-		f.siempre.Move(fyne.NewPos(x+mv.Width+tema.Espacio(2), y))
-		f.siempre.Resize(fyne.NewSize(min(ms.Width, max(util-mv.Width-tema.Espacio(2), 0)), altoBotonCita()))
-		y += f.altoBotonesImagenes()
+		if f.imagenesEnDos(util) {
+			f.siempre.Move(fyne.NewPos(x, y+altoBotonCita()+tema.Espacio(2)))
+		} else {
+			f.siempre.Move(fyne.NewPos(x+mv.Width+tema.Espacio(2), y))
+		}
+		f.siempre.Resize(fyne.NewSize(min(ms.Width, util), altoBotonCita()))
+		y += f.altoBotonesImagenes(util)
 	}
 	if f.invitacion != nil {
-		h := f.invitacion.MinSize().Height
+		h := f.altoTarjetaInvitacion(util)
 		f.invitacion.Move(fyne.NewPos(x, y))
 		f.invitacion.Resize(fyne.NewSize(util, h))
 		y += h + bajoAviso
@@ -498,8 +562,12 @@ func (f *formatoTarjeta) objetos() []fyne.CanvasObject {
 	return out
 }
 
-// tarjetaInvitacion es `InvitacionCalendario`: el resumen y Sí/Quizá/No.
-func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida string, sinAviso bool, enCamino string) fyne.CanvasObject {
+// margenInvitacion es el `p-4` de la invitación más su borde.
+const margenInvitacion float32 = tema.Borde + 4*0.25*tema.Rem
+
+// tarjetaInvitacion es `InvitacionCalendario`: el resumen y Sí/Quizá/No, que devuelve
+// aparte porque su alto depende del ancho.
+func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida string, sinAviso bool, enCamino string) (fyne.CanvasObject, *fyne.Container) {
 	l := t.L
 	tr := l.T
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -509,21 +577,22 @@ func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida strin
 	}
 	filas := []fyne.CanvasObject{
 		ui.Texto(strings.ToUpper(tr.T("reader.invite.label", nil)), tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v)),
-		ui.Texto(titulo, tema.TextoBase, ui.SemiNegrita, tema.Color("text", v)),
+		textoRecortado(titulo, tema.TextoBase, ui.SemiNegrita, "text", v),
 	}
 	if cuando := cuandoInvitacion(tr, l.Locale, inv); cuando != "" {
-		filas = append(filas, ui.Texto(cuando, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)))
+		filas = append(filas, ui.NuevoParrafo(cuando, tema.TextoSM, ui.Normal, "text-muted", v))
 	}
 	if inv.Lugar != "" {
-		filas = append(filas, ui.Texto(inv.Lugar, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)))
+		filas = append(filas, textoRecortado(inv.Lugar, tema.TextoSM, ui.Normal, "text-muted", v))
 	}
 	quien := inv.NombreOrganizador
 	if quien == "" {
 		quien = inv.Organizador
 	}
 	if quien != "" {
-		filas = append(filas, ui.Texto(tr.T("reader.invite.organizer", i18n.Vars{"name": quien}), tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)))
+		filas = append(filas, textoRecortado(tr.T("reader.invite.organizer", i18n.Vars{"name": quien}), tema.TextoSM, ui.Normal, "text-subtle", v))
 	}
+	var respuestas *fyne.Container
 	if inv.Contestable && l.AlContestar != nil {
 		botones := make([]fyne.CanvasObject, 0, 1+len(respuestasInvitacion))
 		botones = append(botones, ui.Texto(tr.T("reader.invite.question", nil), tema.TextoSM, ui.Medio, tema.Color("text", v)))
@@ -537,7 +606,8 @@ func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida strin
 			bt.Cargando, bt.Inerte = enCamino == r.partstat, enCamino != ""
 			botones = append(botones, bt)
 		}
-		filas = append(filas, container.New(ui.Fila{Hueco: tema.Espacio(2)}, botones...))
+		respuestas = container.New(ui.Flujo{Hueco: tema.Espacio(2)}, botones...)
+		filas = append(filas, respuestas)
 	}
 	for _, r := range respuestasInvitacion {
 		if elegida == r.partstat {
@@ -545,12 +615,15 @@ func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida strin
 			if sinAviso {
 				estado += " " + tr.T("reader.invite.replyNotSent", nil)
 			}
-			filas = append(filas, ui.Texto(estado, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)))
+			filas = append(filas, ui.NuevoParrafo(estado, tema.TextoSM, ui.Normal, "text-muted", v))
 		}
 	}
-	fondo := canvas.NewRectangle(tema.Color("surface-raised", v))
-	fondo.StrokeColor, fondo.StrokeWidth, fondo.CornerRadius = tema.Color("border", v), tema.Borde, tema.RadioLG
-	return container.NewStack(fondo, container.NewPadded(container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...)))
+	// `border-border bg-surface-raised rounded-lg border p-4`: la caja de la suite, que
+	// compone el borde sobre su propio relleno. Con un `canvas.Rectangle` y su trazo, el
+	// borde salía aplanado sobre `surface` (oscuro, (57,62,64) donde Chromium pinta
+	// (62,68,69)) y centrado en el canto, a media fuerza en dos columnas.
+	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioLG)
+	return ui.DentroDeCaja(caja, ui.MargenXY(margenInvitacion, margenInvitacion), container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...)), respuestas
 }
 
 // cuandoInvitacion es `cuando` de la web: la fecha larga y, si es de día entero, «Todo

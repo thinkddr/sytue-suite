@@ -6,6 +6,7 @@ package pdf
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -13,8 +14,9 @@ import (
 // formularioConTotales: dos líneas (unidades × precio), su subtotal por notación
 // simplificada, el total como suma del grupo «linea» y un IVA en porcentaje. El
 // /CO va AL REVÉS que el árbol a propósito: el total está antes que los
-// subtotales en /Fields y tiene que calcularse después.
-func formularioConTotales(t *testing.T) []byte {
+// subtotales en /Fields y tiene que calcularse después. Los widgets de `extra`
+// van detrás, del 15 en adelante, en /Fields y en la página.
+func formularioConTotales(t *testing.T, extra ...string) []byte {
 	t.Helper()
 	tx := func(nombre, extra string) string {
 		return fmt.Sprintf(`<< /Type /Annot /Subtype /Widget /FT /Tx /T (%s) /Rect [20 500 200 520] /DA (/Helv 10 Tf 0 g) %s >>`, nombre, extra)
@@ -41,7 +43,14 @@ func formularioConTotales(t *testing.T) []byte {
 	}
 	// El grupo va en /Fields en lugar de sus hijos.
 	objs[0] = strings.Replace(objs[0], "9 0 R 13 0 R", "9 0 R 10 0 R 13 0 R", 1)
-	return pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs)
+	refs := ""
+	for i := range extra {
+		refs += fmt.Sprintf(" %d 0 R", len(objs)+1+i)
+	}
+	objs[0] = strings.Replace(objs[0], "14 0 R]", "14 0 R"+refs+"]", 1)
+	objs[2] = strings.Replace(objs[2], "14 0 R]", "14 0 R"+refs+"]", 1)
+	todos := slices.Concat(objs, extra)
+	return pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(todos)+1), todos)
 }
 
 // Rellenar los sumandos pone al día el total: entregar un impreso con las líneas

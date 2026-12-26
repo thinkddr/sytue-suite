@@ -118,6 +118,8 @@ config:
   roomsUrl: ""
   # Raíz interna de Sytue Docs (papelera compartida, mig 0027). Vacío = <release>-docs.
   docsUrl: ""
+  # Raíz interna de Sytue Mail (retenciones legales del correo). Vacío = <release>-mail.
+  mailInternalUrl: ""
   # Cuota COMPARTIDA con Sytue Cast (mig 0026): Cast declara lo que ocupa en cada
   # organizacion por PUT /internal/quota/external/cast con el secreto de existingSecret,
   # clave `cast-internal-secret` (opcional; sin el, la puerta no deja pasar a nadie y

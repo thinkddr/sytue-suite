@@ -13,11 +13,26 @@ package escritorio
 #include <X11/Xutil.h>
 #include <X11/Xlib.h>
 
+// La ventana llega por fyne.Do y puede estar ya destruida: el BadWindow iba al
+// manejador por omisión de Xlib, que hace exit(1). Este lo ignora. El manejador es de
+// todo el proceso: se pone una vez, desde el hilo de la interfaz (el de GLFW, que guarda
+// el que haya y lo devuelve tras los suyos), y solo traga errores.
+static int sytueIgnorarX11(Display *d, XErrorEvent *e) {
+	(void)d; (void)e;
+	return 0;
+}
+
+static Display *sytueAbrirX11(void) {
+	static int manejador;
+	if (!manejador) { manejador = 1; XSetErrorHandler(sytueIgnorarX11); }
+	return XOpenDisplay(NULL);
+}
+
 // Una conexión propia y de un solo uso: la de GLFW no sale de su paquete, y las
 // propiedades de una ventana las puede cambiar cualquier cliente. XCloseDisplay vacía
 // la cola, así que la propiedad llega antes de volver.
 static void sytueVarianteGTK(unsigned long w, int oscuro) {
-	Display *d = XOpenDisplay(NULL);
+	Display *d = sytueAbrirX11();
 	if (!d) return;
 	const char *v = oscuro ? "dark" : "light";
 	XChangeProperty(d, (Window)w, XInternAtom(d, "_GTK_THEME_VARIANT", False),
@@ -30,7 +45,7 @@ static void sytueVarianteGTK(unsigned long w, int oscuro) {
 // clase ICCCM (GLFW pone el TÍTULO) y las dos propiedades que leen KWin y Mutter. Sin
 // esto, en Plasma la ventana no se juntaba con su lanzador y el número no salía.
 static void sytueIdentificar(unsigned long w, char *id) {
-	Display *d = XOpenDisplay(NULL);
+	Display *d = sytueAbrirX11();
 	if (!d) { free(id); return; }
 	XClassHint h = { (char *)id, (char *)id };
 	XSetClassHint(d, (Window)w, &h);
@@ -47,7 +62,7 @@ static void sytueIdentificar(unsigned long w, char *id) {
 // para no tocar una ventana a pantalla completa y para que una acoplada en un solo eje
 // pase a maximizada entera en vez de invertirse. También respeta las de tamaño fijo.
 static void sytueAlternarMaximizar(unsigned long w) {
-	Display *d = XOpenDisplay(NULL);
+	Display *d = sytueAbrirX11();
 	if (!d) return;
 
 	XSizeHints tam;

@@ -23,11 +23,13 @@
 package pdf
 
 import (
+	"cmp"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -80,6 +82,7 @@ func protegerCon(doc *PDFDoc, cif *cifradorPDF) ([]byte, error) {
 // atajo para saltarse nada, es «guardar como» sin la contraseña.
 func DesprotegerPDF(doc *PDFDoc) ([]byte, error) {
 	e := NuevoEnsambladorPDF()
+	e.enClaro = true
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
@@ -101,9 +104,12 @@ type cifradorPDF struct {
 	// sobres son los /Recipients de un documento protegido con certificado
 	// (pdfpubsec_proteger.go); sin ellos, es la contraseña.
 	sobres [][]byte
-	// sinCifrar marca los objetos que se escriben en claro. Hoy solo el propio
-	// /Encrypt, que no puede cifrarse a sí mismo.
+	// sinCifrar marca los objetos que se escriben en claro: el propio /Encrypt,
+	// que no puede cifrarse a sí mismo, y el XMP cuando el documento lo pide así.
 	sinCifrar map[int]bool
+	// heredado: la protección es la del documento de origen —su /Encrypt, su
+	// clave y su /ID—, no una nueva (pdfprotegido.go).
+	heredado *criptoPDF
 }
 
 func nuevoCifrador(opts OpcionesProteccion) (*cifradorPDF, error) {
@@ -174,6 +180,12 @@ func envolverClave(intermedia, clave []byte) ([]byte, error) {
 
 // diccionario devuelve el /Encrypt que va en el tráiler.
 func (c *cifradorPDF) diccionario() pdfDict {
+	if c.heredado != nil {
+		// Una copia: el mismo /Encrypt puede escribirse en más de un documento.
+		d, _ := (&PDFDoc{}).copiaDirecta(c.heredado.encrypt, 0).(pdfDict)
+		longitudesDeLaClave(d, len(c.heredado.clave))
+		return d
+	}
 	if c.sobres != nil {
 		return c.diccionarioPubSec()
 	}
@@ -224,13 +236,28 @@ func (c *cifradorPDF) perms() []byte {
 	return out
 }
 
-// paraObjeto devuelve el cifrador de un objeto. En AES-256 no hay clave por
-// objeto —eso era de RC4—, así que solo cambia el vector de inicialización, que
-// es aleatorio en cada llamada.
-func (c *cifradorPDF) paraObjeto(_ int) cifradorObjeto {
+// paraObjeto devuelve el cifrador de las cadenas del objeto num. En AES-256 no hay
+// clave por objeto —eso era de RC4 y AES-128—, así que solo cambia el vector de
+// inicialización, que es aleatorio en cada llamada. Una protección heredada
+// cifra como diga su /Encrypt, que puede ser cualquiera de las tres.
+func (c *cifradorPDF) paraObjeto(num int) cifradorObjeto {
+	if h := c.heredado; h != nil {
+		return func(datos []byte, _ bool) []byte {
+			return h.cifrar(h.cadenas, datos, num, 0)
+		}
+	}
 	return func(datos []byte, _ bool) []byte {
 		return cifrarAES(c.clave, datos)
 	}
+}
+
+// cifrarFlujo cifra el cuerpo del flujo num. Uno heredado mira su diccionario:
+// un adjunto o un flujo con su propio /Crypt pueden ir con otro filtro.
+func (c *cifradorPDF) cifrarFlujo(num int, dict pdfDict, datos []byte) []byte {
+	if h := c.heredado; h != nil {
+		return h.cifrar(h.modoDelFlujo(dict, directo), datos, num, 0)
+	}
+	return cifrarAES(c.clave, datos)
 }
 
 // cifrarAES escribe el vector de inicialización delante y aplica relleno PKCS#7,
@@ -298,13 +325,31 @@ type huellaDelDocumento struct {
 	ConXMP      bool
 	ConAdjuntos bool
 	ConJS       bool
+	// ParaLaWeb es que la primera página se ve sin haberlo bajado entero (escribirLineal).
+	ParaLaWeb bool
+	// Idioma es el que declara el catálogo («es-ES»), o nada.
+	Idioma string
+	// Propias son las que alguien le puso con su nombre (pdfpropias.go).
+	Propias []Propiedad
 }
 
 // Huella lee los metadatos del documento. Se usa para avisar antes de compartir:
 // un PDF exportado de Word lleva el nombre de quien lo escribió y la ruta de su
 // carpeta, y casi nadie lo sabe.
 func (d *PDFDoc) Huella() huellaDelDocumento {
-	var h huellaDelDocumento
+	h := d.huellaEntera()
+	h.Propias = h.Propias[:min(len(h.Propias), maxPropias)]
+	for i, p := range h.Propias {
+		if v := []rune(p.Valor); len(v) > maxLargoMetadato {
+			h.Propias[i].Valor = string(v[:maxLargoMetadato])
+		}
+	}
+	return h
+}
+
+// huellaEntera es Huella con todas las personalizadas, y enteras.
+func (d *PDFDoc) huellaEntera() huellaDelDocumento {
+	h := huellaDelDocumento{ParaLaWeb: d.seVeAntes()}
 	if info, ok := d.resolver(d.trailer["Info"]).(pdfDict); ok {
 		txt := func(k pdfName) string {
 			s, _ := d.resolver(info[k]).(pdfString)
@@ -314,19 +359,27 @@ func (d *PDFDoc) Huella() huellaDelDocumento {
 		h.Titulo, h.Asunto, h.Palabras = txt("Title"), txt("Subject"), txt("Keywords")
 		h.Creado, h.Modificado = txt("CreationDate"), txt("ModDate")
 	}
+	// Lo que el /Info no dice puede decirlo el XMP: en PDF 2.0 es donde va (§14.3.3).
+	x, _, err := d.xmp()
+	if err != nil {
+		x = &paqueteXMP{}
+	}
+	h.Titulo, h.Autor = cmp.Or(h.Titulo, x.texto(xmpTitulo)), cmp.Or(h.Autor, x.texto(xmpAutor))
+	h.Asunto = cmp.Or(h.Asunto, x.texto(xmpAsunto))
+	h.Palabras = cmp.Or(h.Palabras, x.texto(xmpPalabras), x.texto(xmpTemas))
+	h.Productor = cmp.Or(h.Productor, x.texto(xmpProductor))
+	h.Propias = d.propias(x)
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	if raiz == nil {
 		return h
 	}
+	h.Idioma = textoDeObjeto(d, raiz["Lang"])
 	_, h.ConXMP = raiz["Metadata"]
 	if nombres, ok := d.resolver(raiz["Names"]).(pdfDict); ok {
 		_, h.ConAdjuntos = nombres["EmbeddedFiles"]
 		_, h.ConJS = nombres["JavaScript"]
 	}
-	if _, hay := raiz["OpenAction"]; hay {
-		// Una acción de apertura puede ser JavaScript que se ejecuta solo con abrir.
-		h.ConJS = true
-	}
+	h.ConJS = h.ConJS || slices.ContainsFunc(d.encadenadas(raiz["OpenAction"]), func(a pdfDict) bool { return d.resolver(a["S"]) == pdfName("JavaScript") })
 	return h
 }
 

@@ -96,6 +96,19 @@ func NuevaSombraCon(capas func(tema.Variante) []tema.CapaSombra, radio float32) 
 	return s
 }
 
+// NuevaSombraUtilidad es la sombra de la UTILIDAD `shadow-<n>` de Tailwind, la que se
+// escribe a secas en la clase (`border bg-white shadow-sm`): en oscuro conserva las capas
+// del claro (tema.SombraUtilidad). La del token —`shadow-[var(--shadow-sm)]`, la de los
+// componentes de @sytue/ui— es NuevaSombra, que en oscuro cambia a negro.
+//
+// Antes cada app que lo sabía se escribía la suya (`sombraNotaLectura` en Notes) y las
+// que no, pintaban en oscuro el negro del token: el papel de CertiPDF, la foto del
+// editor de Photos, la barra de lote y el panel de relación del ERP y el cajón de
+// CertiPDF en el teléfono.
+func NuevaSombraUtilidad(n tema.NivelSombra, radio float32) *Sombra {
+	return NuevaSombraCon(func(tema.Variante) []tema.CapaSombra { return tema.SombraUtilidad(n) }, radio)
+}
+
 // NuevaSombra crea la sombra de un panel con ese nivel de elevación y ese radio de
 // esquina. No genera nada todavía: la imagen se hace en el primer Ajustar, cuando ya se
 // sabe cuánto mide el panel.
@@ -184,15 +197,22 @@ func (s *Sombra) Ajustar(pos fyne.Position, tam fyne.Size, v tema.Variante) {
 	s.img.Resize(fyne.NewSize(tam.Width+2*s.margen, tam.Height+2*s.margen))
 }
 
+// Capas son las que pinta la sombra en la variante v: las del nivel (el token
+// `--shadow-*`, que en oscuro cambia), las de la utilidad (NuevaSombraUtilidad, que no) o
+// las propias (NuevaSombraCon). Es lo que mira quien tiene que saber de cuál es una.
+func (s *Sombra) Capas(v tema.Variante) []tema.CapaSombra {
+	if s.propias != nil {
+		return s.propias(v)
+	}
+	return tema.Sombra(s.nivel, v)
+}
+
 // generar pone la imagen de la sombra para ese tamaño y esa variante. La saca de la
 // caché del proceso (sombracache.go), que la pinta si no la tiene: cada tarjeta, hoja o
 // panel que se rehace vuelve a pedir la misma, y desenfocarla otra vez era lo que más
 // pesaba al repintar.
 func (s *Sombra) generar(tam fyne.Size, v tema.Variante) {
-	s.capas = tema.Sombra(s.nivel, v)
-	if s.propias != nil {
-		s.capas = s.propias(v)
-	}
+	s.capas = s.Capas(v)
 	s.ancho, s.alto, s.variante, s.hecha = tam.Width, tam.Height, v, true
 	s.margen = margenSombra(s.capas)
 	if s.tramos != nil {

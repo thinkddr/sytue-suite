@@ -160,13 +160,13 @@ const fr: Messages = {
 
 const de: Messages = {
   noDatabase:
-    'Dieses Projekt hat noch keine Datenbank. Lege sie im Sytue-Cloud-Dashboard an ' +
-    '(Dienste → Postgres) und deploye erneut: Zugangsdaten werden beim Deploy eingespielt, nicht vorher.',
+    'Dieses Projekt hat noch keine Datenbank. Legen Sie sie im Sytue-Cloud-Dashboard an ' +
+    '(Dienste → Postgres) und deployen Sie erneut: Zugangsdaten werden beim Deploy eingespielt, nicht vorher.',
   unreachable:
-    'Die Datenbank war nicht erreichbar. Wenn du auf deinem eigenen Rechner bist: die Zugangsdaten ' +
-    'existieren nur innerhalb von Sytue DevX — nutze `createClient({ restUrl, restToken })`.',
+    'Die Datenbank war nicht erreichbar. Wenn Sie auf Ihrem eigenen Rechner sind: Die Zugangsdaten ' +
+    'existieren nur innerhalb von Sytue DevX — nutzen Sie `createClient({ restUrl, restToken })`.',
   noTable: (t) =>
-    `Es gibt keine Tabelle „${t}“. Prüfe den Namen oder lege sie im Dashboard an (Datenbank → SQL).`,
+    `Es gibt keine Tabelle „${t}“. Prüfen Sie den Namen oder legen Sie sie im Dashboard an (Datenbank → SQL).`,
   noColumn: (t, d) => `Diese Spalte gibt es in „${t}“ nicht. ${d}`.trim(),
   duplicate: (d) =>
     `Es gibt bereits eine Zeile mit diesem Wert, und die Spalte erlaubt keine Duplikate. ${d}`.trim(),
@@ -175,7 +175,7 @@ const de: Messages = {
   required: (d) => `Ein Pflichtfeld fehlt. ${d}`.trim(),
   badType: (d) => `Ein Wert passt nicht zum Typ der Spalte. ${d}`.trim(),
   denied: (t) =>
-    `Keine Berechtigung für „${t}“. Meist ist es eine Row-Level-Security-Richtlinie (RLS); prüfe sie ` +
+    `Keine Berechtigung für „${t}“. Meist ist es eine Row-Level-Security-Richtlinie (RLS); prüfen Sie sie ` +
     `im Dashboard (Datenbank → Tabellen).`,
   generic: (s, t) => `Fehler ${s} bei der Abfrage von „${t}“.`,
 };

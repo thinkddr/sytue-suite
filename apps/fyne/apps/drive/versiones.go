@@ -6,7 +6,9 @@ package drive
 import (
 	"context"
 	"image/color"
+	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -44,6 +46,10 @@ type dialogoVersiones struct {
 	cargando   bool
 	confirmar  int
 	restaurada int
+	// comparada es la versión que se compara con la actual (0, ninguna: se ve la lista) y
+	// lineas, en qué se diferencian; nil mientras se leen las dos.
+	comparada int
+	lineas    []LineaComparada
 
 	cuerpo *fyne.Container
 	// anchoCuerpo y anchoPanel son los últimos anchos colocados (ver pilaSeparada).
@@ -58,8 +64,7 @@ func (p *Pantalla) pedirVersiones(el Elemento) *dialogoVersiones {
 	dv := &dialogoVersiones{p: p, el: el, cuerpo: container.NewStack()}
 	dv.anchoCuerpo = AnchoCuerpoDialogo(ui.DialogoMD, p.explor.Ventana)
 	dv.anchoPanel = dv.anchoCuerpo - 2*rellenoXVersion - 2*(tema.Espacio(3)+tema.Borde)
-	cerrar := ui.NuevoBoton(p.tr.T("versions.close", nil), func() { dv.d.Cerrar() }).Con(ui.Primario, ui.TallaMD)
-	dv.d = ui.NuevoDialogo(p.tr.T("versions.title", i18n.Vars{"name": el.Nombre}), dv.cuerpo).Con(ui.DialogoMD, cerrar)
+	dv.d = ui.NuevoDialogo(p.tr.T("versions.title", i18n.Vars{"name": el.Nombre}), dv.cuerpo).Con(ui.DialogoMD, dv.pie())
 	dv.d.RotuloCerrar = p.tr.T("ui.close", nil)
 	dv.pintar()
 	dv.d.Mostrar(p.win.Canvas())
@@ -73,6 +78,88 @@ func (dv *dialogoVersiones) t(k string, v ...i18n.Vars) string {
 		vars = v[0]
 	}
 	return dv.p.tr.T(k, vars)
+}
+
+// pie es «Cerrar» y, comparando, la vuelta a la lista.
+func (dv *dialogoVersiones) pie() fyne.CanvasObject {
+	cerrar := ui.NuevoBoton(dv.t("versions.close"), func() { dv.d.Cerrar() }).Con(ui.Primario, ui.TallaMD)
+	if dv.comparada == 0 {
+		return cerrar
+	}
+	volver := ui.NuevoBoton(dv.t("versions.compareBack"), func() { dv.verComparacion(0, nil) }).Con(ui.Secundario, ui.TallaMD)
+	return container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, volver, cerrar)
+}
+
+// verComparacion cambia la lista por la comparación con esa versión, y con 0 vuelve.
+func (dv *dialogoVersiones) verComparacion(version int, lineas []LineaComparada) {
+	dv.comparada, dv.lineas = version, lineas
+	dv.d.CambiarPie(dv.pie())
+	dv.pintar()
+}
+
+// comparable: solo textos que quepan, que se leen enteros las dos veces.
+func (dv *dialogoVersiones) comparable(ver api.DriveVersion) bool {
+	return !ver.IsCurrent && dv.actual() != 0 && ver.SizeBytes <= TopeVistaTexto &&
+		TipoVista(dv.el, false) == "texto" && !dv.p.esRemoto(dv.el)
+}
+
+// comparar lee la versión y la actual y enseña qué cambió, línea a línea.
+func (dv *dialogoVersiones) comparar(version int) {
+	dv.verComparacion(version, nil)
+	p, id := dv.p, dv.el.ID
+	leer := func(r io.ReadCloser, err error) (string, error) {
+		if err != nil {
+			return "", err
+		}
+		datos, err := io.ReadAll(io.LimitReader(r, TopeVistaTexto))
+		_ = r.Close()
+		if err != nil {
+			return "", err
+		}
+		texto, _, err := LeerTexto(datos)
+		return texto, err
+	}
+	p.enSegundoPlano(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		antes, err := leer(p.svc.DownloadVersion(ctx, id, version))
+		var ahora string
+		if err == nil {
+			ahora, err = leer(p.svc.Download(ctx, id))
+		}
+		var lineas []LineaComparada
+		if err == nil {
+			lineas = append([]LineaComparada{}, CompararTextos(antes, ahora)...)
+		}
+		enHilo(func() {
+			if dv.comparada != version || dv.lineas != nil || !dv.d.Abierto() {
+				return // se volvió a la lista o se pidió otra
+			}
+			if err != nil {
+				dv.verComparacion(0, nil)
+				p.avisar(ui.AvisoPeligro, dv.t("versions.compareFailed"), "")
+				return
+			}
+			dv.verComparacion(version, lineas)
+		})
+	})
+}
+
+// comparacion es el cuerpo mientras se compara.
+func (dv *dialogoVersiones) comparacion(v tema.Variante) fyne.CanvasObject {
+	if dv.lineas == nil {
+		r := ui.NuevaRueda(22, "text", v)
+		r.Rotulo = dv.t("versions.loading")
+		return container.New(ui.AltoFijo(AltoCargaVersiones), container.NewCenter(r))
+	}
+	titulo := ui.NuevoParrafo(dv.t("versions.compareTitle", i18n.Vars{"version": dv.comparada}), tema.TextoBase, ui.Medio, "text", v)
+	var dentro fyne.CanvasObject
+	if !slices.ContainsFunc(dv.lineas, func(l LineaComparada) bool { return l.Tipo != "igual" }) {
+		dentro = ui.NuevoParrafo(dv.t("versions.compareSame"), tema.TextoBase, ui.Normal, "text-muted", v)
+	} else {
+		dentro = nuevaComparacion(dv.lineas, dv.p.win.Canvas().Size().Height/2, v)
+	}
+	return container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(2)}, ancho: &dv.anchoCuerpo}, titulo, dentro)
 }
 
 // cargar pide una página. Un fallo en la primera deja el diálogo en error; en las
@@ -144,7 +231,7 @@ func (dv *dialogoVersiones) restaurar(v api.DriveVersion) {
 // descargar baja una versión; la actual es el contenido de siempre.
 func (dv *dialogoVersiones) descargar(v api.DriveVersion) {
 	dv.p.enSegundoPlano(func() {
-		ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+		ctx, cancelar := conPlazo(context.Background(), v.SizeBytes)
 		defer cancelar()
 		ruta, err := DescargarVersion(ctx, dv.p.svc, dv.el, v)
 		if err != nil {
@@ -181,10 +268,12 @@ func (dv *dialogoVersiones) pintar() {
 	v := dv.p.variante()
 	var dentro fyne.CanvasObject
 	switch {
+	case dv.comparada != 0:
+		dentro = dv.comparacion(v)
 	case dv.versiones == nil && !dv.fallo:
 		r := ui.NuevaRueda(22, "text", v)
 		r.Rotulo = dv.t("versions.loading")
-		dentro = container.New(&altoFijo{alto: AltoCargaVersiones}, container.NewCenter(r))
+		dentro = container.New(ui.AltoFijo(AltoCargaVersiones), container.NewCenter(r))
 	case dv.fallo:
 		texto := lineaTexto(ui.Texto(dv.t("versions.loadError"), tema.TextoBase, ui.Normal, tema.Color("text-muted", v)), tema.TextoBase)
 		reintentar := ui.NuevoBoton(dv.t("versions.retry"), func() {
@@ -192,7 +281,7 @@ func (dv *dialogoVersiones) pintar() {
 			dv.pintar()
 			dv.p.enSegundoPlano(func() { dv.cargar("") })
 		}).Con(ui.Secundario, ui.TallaSM)
-		dentro = container.New(&altoFijo{alto: AltoCargaVersiones},
+		dentro = container.New(ui.AltoFijo(AltoCargaVersiones),
 			container.NewCenter(container.New(ui.Columna{Hueco: tema.Espacio(2), Encaja: true}, texto, reintentar)))
 	default:
 		dentro = dv.lista(v)
@@ -214,7 +303,7 @@ func (dv *dialogoVersiones) lista(v tema.Variante) fyne.CanvasObject {
 	for i, ver := range dv.versiones {
 		filas = append(filas, dv.fila(ver, i > 0, v))
 	}
-	marco := dentroDeCaja(marcoLista(v, tema.RadioMD), tema.Borde, container.New(ui.Columna{}, filas...))
+	marco := ui.DentroDeCaja(marcoLista(v, tema.RadioMD), ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
 	bloques, separas = append(bloques, marco), append(separas, tema.Espacio(3))
 	if dv.cursor != "" {
 		mas := ui.NuevoBoton(dv.t("versions.loadMore"), func() {
@@ -264,18 +353,31 @@ func (dv *dialogoVersiones) fila(ver api.DriveVersion, filete bool, v tema.Varia
 		acciones = append(acciones, r)
 	}
 
+	botones := container.New(ui.Fila{Hueco: tema.Espacio(1)}, acciones...)
+	if dv.comparable(ver) && dv.confirmar != ver.Version {
+		c := ui.NuevoBoton(dv.t("versions.compare"), func() { dv.comparar(ver.Version) }).Con(ui.Fantasma, ui.TallaSM)
+		c.Rotulo = dv.t("versions.compareAria", i18n.Vars{"version": ver.Version})
+		if telefono { // los tres en una línea no dejan sitio a «Versión 12»
+			botones = container.New(ui.Columna{Hueco: tema.Espacio(1)}, botones, c)
+		} else {
+			botones = container.New(ui.Fila{Hueco: tema.Espacio(1)}, append([]fyne.CanvasObject{c}, acciones...)...)
+		}
+	}
+
 	f := &filaVersion{
 		tesela:   ui.NuevaCaja(tema.Color("bg-subtle", v), color.NRGBA{}, tema.RadioMD),
 		reloj:    glifoCon(glifoReloj, 16, tema.Color("text-muted", v)),
 		nombre:   ui.Texto(dv.t("versions.version", i18n.Vars{"version": ver.Version}), tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		meta:     ui.Texto(meta, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
-		acciones: container.New(ui.Fila{Hueco: tema.Espacio(1)}, acciones...),
-		linea:    canvas.NewRectangle(conAlfaBorde(v)),
+		acciones: botones,
+		linea:    canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 	}
+	f.completoNombre, f.completoMeta = f.nombre.Text, meta
 	f.linea.Hidden = !filete
 	hijos := append(f.tesela.Objetos(), f.linea, f.reloj.Objeto(), f.nombre, f.meta, f.acciones)
 	if telefono {
 		f.meta2 = ui.Texto(resto, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
+		f.completoMeta2 = resto
 		hijos = append(hijos, f.meta2)
 	}
 	if ver.IsCurrent {
@@ -314,7 +416,7 @@ func (dv *dialogoVersiones) confirmacion(ver api.DriveVersion, v tema.Variante) 
 	botones := container.New(ui.Fila{Hueco: tema.Espacio(2)}, si, no)
 	dentro := container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(1), tema.Espacio(3)}, ancho: &dv.anchoPanel}, uno, dos, botones)
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	return dentroDeCaja(caja, tema.Espacio(3)+tema.Borde, dentro)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
 }
 
 // filaVersion coloca una versión: `px-3 py-2.5 gap-3`, y la confirmación debajo.
@@ -322,6 +424,10 @@ type filaVersion struct {
 	tesela, fondoActual  *ui.Caja
 	reloj                *iconos.Dibujo
 	nombre, meta, actual *canvas.Text
+	// completoNombre, completoMeta y completoMeta2 son los textos enteros: Layout
+	// recorta desde ellos y no desde lo que pintó la vez anterior, que a un ancho
+	// estrecho ya iba recortado.
+	completoNombre, completoMeta, completoMeta2 string
 	// meta2 es la segunda línea de la meta en el teléfono (autor y tamaño); nil en el
 	// escritorio, donde va todo en una.
 	meta2        *canvas.Text
@@ -376,7 +482,7 @@ func (f *filaVersion) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.acciones.Resize(m)
 	cabe := max(derecha-HuecoFilaPlana-x, 0)
 	y := centro(f.altoTexto())
-	ancho := ui.Truncar(f.nombre, f.nombre.Text, tema.TextoBase, ui.Medio, cabe)
+	ancho := ui.Truncar(f.nombre, f.completoNombre, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(f.nombre, tema.TextoBase, x, y)
 	if f.actual != nil {
 		// `rounded-full px-2 py-0.5 text-xs font-semibold` con `gap-2` tras el nombre.
@@ -387,10 +493,10 @@ func (f *filaVersion) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		ui.MoverCaja(f.fondoActual, fyne.NewPos(ox, oy), fyne.NewSize(w, h))
 		ui.ColocarTexto(f.actual, tema.TextoXS, ox+tema.Espacio(2), oy+tema.Espacio(0.5))
 	}
-	ui.Truncar(f.meta, f.meta.Text, tema.TextoXS, ui.Normal, cabe)
+	ui.Truncar(f.meta, f.completoMeta, tema.TextoXS, ui.Normal, cabe)
 	ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea+SeparaMeta)
 	if f.meta2 != nil {
-		ui.Truncar(f.meta2, f.meta2.Text, tema.TextoXS, ui.Normal, cabe)
+		ui.Truncar(f.meta2, f.completoMeta2, tema.TextoXS, ui.Normal, cabe)
 		ui.ColocarTexto(f.meta2, tema.TextoXS, x, y+tema.TextoBase.Linea+SeparaMeta+tema.TextoXS.Linea)
 	}
 	if f.confirmacion != nil {

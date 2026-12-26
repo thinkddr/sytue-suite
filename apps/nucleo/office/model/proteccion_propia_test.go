@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"testing"
-	"time"
 )
 
 // Al insertar o borrar filas o columnas en una hoja protegida con ese permiso, sus
@@ -101,11 +100,11 @@ func TestFormulasPropiasSiguenALaInsercion(t *testing.T) {
 			[2][]any{},
 		},
 		{
-			"borrar la fila 3, que una fórmula cita: #¡REF!",
+			"borrar la fila 3, que una fórmula cita: #REF!",
 			mj{"deleteRows": true},
 			mj{
 				"A1": "1", "A2": "2", "A3": "4", "A4": "5", "A9": "<b>=SUM(A1:A4)</b>",
-				"B1": "=#¡REF!*2", "B2": "=Datos!A3+$A$4", "C1": "libre", "D1": "=Ventas!B1",
+				"B1": "=#REF!*2", "B2": "=Datos!A3+$A$4", "C1": "libre", "D1": "=Ventas!B1",
 			},
 			nil,
 			mj{"A1": "=Datos!A9", "A2": "=Datos!A1"},
@@ -342,13 +341,8 @@ func TestProteccionPropiaGrandeAcotada(t *testing.T) {
 			if tope := 2 * (2*n + maxCeldasAjenas); trabajo > tope {
 				t.Errorf("la búsqueda miró %d fórmulas; el presupuesto es %d", trabajo, tope)
 			}
-			t0 := time.Now()
-			err := s.escribir(despues, false, Proteccion{Quien: luis})
-			if c.estropear != errors.Is(err, ErrProtegido) {
+			if err := s.medirEscribir(despues, Proteccion{Quien: luis}); c.estropear != errors.Is(err, ErrProtegido) {
 				t.Fatalf("escribir: %v", err)
-			}
-			if dt := time.Since(t0); !conRace && dt > 2*time.Second {
-				t.Errorf("la escritura tardó %v", dt)
 			}
 		})
 	}
@@ -418,12 +412,8 @@ func TestProteccionPropiaNoSeSatura(t *testing.T) {
 			if tope := maxComprobacionesPropias * (2*muchas + maxCeldasAjenas); trabajo > tope {
 				t.Errorf("la búsqueda miró %d fórmulas; el presupuesto es %d", trabajo, tope)
 			}
-			t0 := time.Now()
-			if err := s.escribir(libro(mov), false, Proteccion{Quien: luis}); !errors.Is(err, ErrProtegido) {
+			if err := s.medirEscribir(libro(mov), Proteccion{Quien: luis}); !errors.Is(err, ErrProtegido) {
 				t.Fatalf("quiero ErrProtegido y es %v", err)
-			}
-			if dt := time.Since(t0); !conRace && dt > 2*time.Second {
-				t.Errorf("la escritura rechazada tardó %v", dt)
 			}
 		})
 	}

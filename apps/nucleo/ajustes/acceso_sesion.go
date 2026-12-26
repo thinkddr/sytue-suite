@@ -215,7 +215,11 @@ func CerrojoCierreSesion(ctx context.Context, almacen string, esperado AccesoSes
 	if err != nil {
 		return nil, err
 	}
-	return CerrojoFichero(ctx, file)
+	release, err := CerrojoFichero(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	return sostenerCerrojo("sytue-cierre-sesion", release), nil
 }
 
 // LevantarPausaHuerfana quita la pausa de `esperado` si ningún cierre de sesión la

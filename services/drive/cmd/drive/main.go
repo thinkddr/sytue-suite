@@ -148,6 +148,12 @@ func run() error {
 		logger.Info("adjuntos de canal de Rooms deshabilitados (sin CHAT_INTERNAL_SECRET)")
 	}
 	svc := service.New(cfg, st, blobs, service.NewPoolPublisher(pool), chatGate)
+	// Lo que se borra de la bóveda del correo pregunta antes a Mail por sus retenciones.
+	mail := service.NuevasRetencionesDeMail(cfg.MailURL, cfg.HubInternalSecret)
+	if mail == nil {
+		logger.Warn("drive: falta MAIL_INTERNAL_URL o el secreto interno: no se borra nada de la bóveda del correo")
+	}
+	svc.SetRetencionesDeMail(mail)
 	davHandler := webdav.Handler("/dav", svc)
 
 	// La traza de acceso a ficheros (docs/security.md §1.7): en lotes, sin

@@ -4,6 +4,7 @@
 package http
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -90,8 +91,28 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	if exigido, err := s.segundoPasoExigido(r.Context(), user.ID); err == nil {
 		out["mfa_required_by_org"] = exigido
 	}
+	ponerCodigosQueQuedan(r.Context(), out, user, s.store.CountRecoveryCodes)
 	setAvatarFields(r.Context(), s, user.ID, out)
 	httpx.JSON(w, r, http.StatusOK, out)
+}
+
+// ponerCodigosQueQuedan añade a /me cuántos códigos de recuperación le quedan sin usar
+// a la propia persona: `recovery_codes_left`, solo el número. Se gastan de uno en uno y
+// nadie se entera de que se acaban hasta el día que los necesita; «Mi cuenta» lo dice.
+//
+// El campo se omite —no va a cero— sin segundo paso (no hay códigos, y se ahorra la
+// consulta en el /me que pide cada carga de cada app) y si no se pudieron contar: un
+// cero alarmaría a quien tiene los diez.
+func ponerCodigosQueQuedan(
+	ctx context.Context, out map[string]any, user domain.User,
+	contar func(ctx context.Context, userID string) (int, error),
+) {
+	if !user.MFAEnabled {
+		return
+	}
+	if n, err := contar(ctx, user.ID); err == nil {
+		out["recovery_codes_left"] = n
+	}
 }
 
 type addMemberRequest struct {
@@ -242,6 +263,8 @@ func (s *Server) responderUsuariosDeOrg(w http.ResponseWriter, r *http.Request, 
 			"name":           u.Name,
 			"mfa_enabled":    u.MFAEnabled,
 			"status":         u.Status,
+			// Suspendida solo aquí (mig 0137): en sus otras organizaciones sigue entrando.
+			"suspended_here": u.SuspendedHere,
 			"role":           u.Role,
 			"created_at":     u.CreatedAt.UTC().Format(time.RFC3339Nano),
 			// Los tres atributos que evalúan las reglas de grupo dinámico. Van en

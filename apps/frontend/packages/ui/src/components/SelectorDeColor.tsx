@@ -11,8 +11,8 @@
  * - El elegido lleva anillo y visto: el estado no se comunica solo por color.
  * - Contorno en todas las muestras: sobre la superficie elevada del tema oscuro
  *   ningún tono de las paletas llega a 3:1 y sin borde la muestra no tiene forma.
- * - Con puntero grueso, cada muestra es un blanco de 44 px y el paso entre ellas
- *   también, sin agrandar el círculo (las filas de etiquetas no caben con 44).
+ * - Con puntero grueso las muestras van igual de juntas y cada blanco llega a la mitad
+ *   del hueco (36 px, o 30 en `sm`): separarlas hasta los 44 deshacía la paleta.
  *
  * Cada app conserva SU paleta: se pasa por `colores`. Un `valor` vacío es «sin
  * color» (heredar), que se pinta con borde discontinuo. `pintar` traduce el valor
@@ -90,12 +90,7 @@ export function SelectorDeColor({
       tabIndex={-1}
       {...(ariaLabel ? { 'aria-label': ariaLabel } : {})}
       {...(etiquetadoPor ? { 'aria-labelledby': etiquetadoPor } : {})}
-      // Con el dedo, el paso entre centros también es de 44: los blancos se tocan sin pisarse.
-      class={cx(
-        'flex flex-wrap',
-        tamano === 'sm' ? 'gap-1.5 pointer-coarse:gap-5' : 'gap-2 pointer-coarse:gap-4',
-        cls,
-      )}
+      class={cx('flex flex-wrap', tamano === 'sm' ? 'gap-1.5' : 'gap-2', cls)}
       onKeyDown={onKeyDown}
     >
       {colores.map((c, i) => {
@@ -115,10 +110,10 @@ export function SelectorDeColor({
             class={cx(
               'relative grid shrink-0 place-items-center rounded-full transition-shadow duration-150 motion-reduce:transition-none',
               tamano === 'sm' ? 'h-6 w-6' : 'h-7 w-7',
-              // Blanco de 44 con el dedo: el círculo más lo que asoma por cada lado.
+              // Con el dedo, el blanco llega a la mitad del hueco: se tocan sin pisarse.
               tamano === 'sm'
-                ? "pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"
-                : "pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']",
+                ? "pointer-coarse:after:absolute pointer-coarse:after:-inset-0.75 pointer-coarse:after:content-['']"
+                : "pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
               'sytue-focus-ring-inset border-border border',
               sinColor && 'border-dashed',
               marcado &&

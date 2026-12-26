@@ -104,7 +104,7 @@ func (b *bancoRegistros) retenida() string {
 	if !ok || len(pila.Objects) != 1 {
 		return ""
 	}
-	if v, ok := pila.Objects[0].(*ui.Vacio); ok {
+	if v, ok := pila.Objects[0].(*ui.Desbloqueo); ok {
 		return v.Descripcion
 	}
 	return ""
@@ -736,7 +736,7 @@ func enseñaRetenida(app interface{ Objeto() fyne.CanvasObject }) bool {
 	if !ok || len(raiz.Objects) != 1 {
 		return false
 	}
-	_, ok = raiz.Objects[0].(*ui.Vacio)
+	_, ok = raiz.Objects[0].(*ui.Desbloqueo)
 	return ok
 }
 
@@ -804,5 +804,34 @@ func TestRegistrosSoltarAvisaALasDelMismoProducto(t *testing.T) {
 	fyne.DoAndWait(func() {})
 	if n := ajena.leidas(); n != 1 || !enseñaRetenida(notas) {
 		t.Fatalf("soltar Contacts hizo mirar otra vez a Notes (%d lecturas)", n)
+	}
+}
+
+// La cuenta de Rooms vale mientras siga la misma persona dentro: ni sin sesión ni tras
+// entrar otra da nada.
+func TestCuentaDeAhoraEsDeQuienEstaDentro(t *testing.T) {
+	s := suiteConCuenta(t)
+	cuenta, err := CuentaDeAhora(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cuenta.PrivateStorageScope(); a.Tenant != "acme" || a.Subject != "alice" || a.Product != "drive" {
+		t.Errorf("ámbito %+v", a)
+	}
+	if err := cuenta.Check(t.Context()); err != nil {
+		t.Errorf("la dueña no la puede usar: %v", err)
+	}
+	tokens := auth.Tokens{Issuer: s.URL("id"), Cliente: auth.ClientID, Access: "otro", Refresh: "r", Subject: "bob", Organizacion: "acme", Expiry: time.Now().Add(time.Hour)}
+	if err := s.Sesion.AdoptarCon(t.Context(), tokens); err != nil {
+		t.Fatal(err)
+	}
+	if cuenta.Check(t.Context()) == nil {
+		t.Error("con bob dentro, sigue valiendo la cuenta de alice")
+	}
+	if _, err := cuenta.HTTP().AccessToken(t.Context()); err == nil {
+		t.Error("da el token de bob a la cuenta de alice")
+	}
+	if _, err := CuentaDeAhora(t.Context(), nil); !errors.Is(err, ErrPrivateResources) {
+		t.Errorf("sin sesión da %v", err)
 	}
 }

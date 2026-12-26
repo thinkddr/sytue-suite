@@ -55,13 +55,16 @@ package pdf
 
 import (
 	"bytes"
+	"cmp"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha1" //nolint:gosec // G505: solo para VERIFICAR firmas antiguas, que salen marcadas como débiles
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
+	"maps"
 	"math"
 	"sort"
 	"time"
@@ -72,8 +75,10 @@ import (
 
 const (
 	// maxFirmasVerificadas acota el trabajo de un fichero hostil: cada firma
-	// resume hasta el fichero entero. Un contrato real lleva dos o tres.
-	maxFirmasVerificadas = 32
+	// resume hasta el fichero entero. Un contrato lleva dos o tres, pero un acta o
+	// un convenio lleva decenas (51sigs.pdf, de las pruebas de DSS); lo que cuesta
+	// de verdad, resumir y releer, lo acota además maxBytesVerificados.
+	maxFirmasVerificadas = 128
 	// maxBytesVerificados acota el trabajo TOTAL: cada firma vuelve a resumir y a
 	// releer el fichero (hasta 100 MiB), así que 32 firmas sobre un fichero máximo
 	// son 3 GiB de resumen y de lectura, no 32 firmas baratas. Se cobra el tamaño del
@@ -207,8 +212,14 @@ type CambiosPosteriores struct {
 	Objetos int   `json:"objetos,omitempty"`
 	// Campos son los del formulario que se rellenaron después (nombre completo).
 	Campos []string `json:"campos,omitempty"`
-	// soloValidacion: lo único añadido es información de validación (/DSS y
-	// /VRI, pdfltv.go), que DocMDP no restringe (EN 319 142-1 §5.4).
+	// Comentarios son las páginas (desde 1) donde se añadieron, cambiaron o
+	// quitaron comentarios que una certificación /P 3 permite. No cambian el
+	// veredicto, pero quien lee tiene que saber que están: lo que se ve ya no
+	// es solo lo que se certificó.
+	Comentarios []int `json:"comentarios,omitempty"`
+	// soloValidacion: lo único añadido es información de validación (/DSS, /VRI
+	// y sellos de documento que no se ven) y metadatos que no se pintan, lo que
+	// admite una certificación /P 1 (soloValidacionTras, en pdfltv.go).
 	soloValidacion bool
 }
 
@@ -396,9 +407,9 @@ func tipoDeFirma(sig pdfDict) string {
 	switch sub {
 	case subFiltroPAdES:
 		return "pades"
-	case "adbe.pkcs7.detached":
+	case subFiltroPKCS7:
 		return "pkcs7"
-	case "ETSI.RFC3161":
+	case subFiltroSelloDocumento:
 		return "sello_documento"
 	}
 	return string(sub)
@@ -415,7 +426,7 @@ func (d *PDFDoc) verificarFirma(c campoDeFirma, opts OpcionesVerificacion) Firma
 		f.motivo(MotivoRango)
 		return f.cerrar()
 	}
-	f.Cambios = d.cambiosTras(r.fin, f.Certificacion == 3)
+	f.Cambios = d.cambiosTras(r.fin, f.Certificacion)
 	switch f.Cambios.Alcance {
 	case AlcanceOtros:
 		f.motivo(MotivoCambios)
@@ -428,7 +439,8 @@ func (d *PDFDoc) verificarFirma(c campoDeFirma, opts OpcionesVerificacion) Firma
 			f.motivo(MotivoFormularioRelleno)
 		}
 	}
-	// /P 1 no admite NADA después, ni siquiera otra firma.
+	// /P 1 no admite nada después, ni siquiera otra firma: solo datos de
+	// validación y sellos de documento (soloValidacionTras).
 	if (f.Certificacion == 1 && f.Cambios.Alcance != AlcanceNinguno && !f.Cambios.soloValidacion) ||
 		(f.Certificacion > 1 && f.Cambios.Alcance == AlcanceOtros) {
 		f.motivo(MotivoCertificacion)
@@ -447,11 +459,26 @@ func (d *PDFDoc) verificarFirma(c campoDeFirma, opts OpcionesVerificacion) Firma
 	case subFiltroX509RSA:
 		d.verificarX509RSA(&f, c, r.der, contenido, opts)
 	default:
-		// Un /SubFilter que no es de la norma: mejor decir «no se sabe comprobar»
-		// que adivinar.
-		f.motivo(MotivoFormato)
+		d.verificarCMSAjeno(&f, r.der, contenido, opts)
 	}
 	return f.cerrar()
+}
+
+// verificarCMSAjeno es un /SubFilter que no es de la norma —PBAD.PAdES, el de la
+// firma brasileña ICP-Brasil (AD-RB.pdf, de las pruebas de DSS)—, leído como lo leen
+// DSS y pyHanko: un CMS separado sobre los dos tramos. Solo vale si cuadra; si no,
+// no se sabe qué firmaba, y se dice «no se sabe comprobar», no «manipulada».
+func (d *PDFDoc) verificarCMSAjeno(f *FirmaVerificada, der, contenido []byte, opts OpcionesVerificacion) {
+	sig, err := cms.InspectRecibida(der, contenido)
+	if err != nil {
+		if m := motivoDeCMS(err); m != MotivoIntegridad {
+			f.motivo(m)
+		} else {
+			f.motivo(MotivoFormato)
+		}
+		return
+	}
+	d.cerrarCMS(f, sig, opts)
 }
 
 // verificarCMS es la firma corriente: CMS desprendido sobre los dos tramos.
@@ -501,6 +528,14 @@ const (
 	subFiltroPKCS7SHA1 = "adbe.pkcs7.sha1"
 	subFiltroX509RSA   = "adbe.x509.rsa_sha1"
 )
+
+// subFiltroPKCS7 es el /SubFilter de la firma CMS de la norma, el anterior a
+// PAdES. Es el que piden muchos formularios en su /SV.
+const subFiltroPKCS7 = "adbe.pkcs7.detached"
+
+// subFiltroSelloDocumento es el de un sello de tiempo de documento (/DocTimeStamp,
+// PAdES B-LTA): el /Contents es un sello RFC 3161 del fichero, sin firmante.
+const subFiltroSelloDocumento = "ETSI.RFC3161"
 
 // oidDatosCMS es id-data (RFC 5652 §4): el tipo del contenido que un CMS lleva
 // dentro, como el resumen de adbe.pkcs7.sha1.
@@ -876,7 +911,7 @@ func (d *PDFDoc) rangoDeFirma(c campoDeFirma) (rangoFirma, error) {
 	if v[0] != 0 || h0 < 1 || h1 < h0+2 || fin > len(d.buf) {
 		return rangoFirma{}, errRango
 	}
-	crudo, ok := huecoHexadecimal(d.buf[h0:h1])
+	crudo, ok := huecoHexadecimal(d.buf, h0, h1)
 	if !ok || !d.diccionarioContieneElHueco(c, h0, crudo) {
 		return rangoFirma{}, errRango
 	}
@@ -895,14 +930,25 @@ func (d *PDFDoc) rangoDeFirma(c campoDeFirma) (rangoFirma, error) {
 	return rangoFirma{h0, h1, fin, der}, nil
 }
 
-// huecoHexadecimal decodifica el hueco de la firma, que tiene que ser SOLO la
-// cadena hexadecimal «<…>»: si cupiera algo más, ese algo no estaría firmado.
-func huecoHexadecimal(hueco []byte) ([]byte, bool) {
-	if hueco[0] != '<' || hueco[len(hueco)-1] != '>' || len(hueco)%2 != 0 {
+// huecoHexadecimal decodifica el hueco [h0, h1) de la firma, que tiene que ser
+// SOLO la cadena hexadecimal: si cupiera algo más, ese algo no estaría firmado.
+//
+// Lo normal es que el hueco sea «<…>» entero. Algunos escritores dejan el «<» y el
+// «>» dentro de lo firmado y fuera solo los dígitos (signed_verified.pdf, del corpus
+// de pdf.js, que Firefox da por verificada y pyHanko por íntegra): vale igual,
+// porque en el hueco sigue sin caber nada que no sea la firma.
+func huecoHexadecimal(buf []byte, h0, h1 int) ([]byte, bool) {
+	var digitos []byte
+	switch {
+	case buf[h0] == '<' && buf[h1-1] == '>':
+		digitos = buf[h0+1 : h1-1]
+	case buf[h0-1] == '<' && h1 < len(buf) && buf[h1] == '>':
+		digitos = buf[h0:h1]
+	default:
 		return nil, false
 	}
-	crudo := make([]byte, (len(hueco)-2)/2)
-	if _, err := hex.Decode(crudo, hueco[1:len(hueco)-1]); err != nil {
+	crudo := make([]byte, len(digitos)/2)
+	if _, err := hex.Decode(crudo, digitos); err != nil {
 		return nil, false
 	}
 	return crudo, true
@@ -917,10 +963,11 @@ func (d *PDFDoc) diccionarioContieneElHueco(c campoDeFirma, h0 int, crudo []byte
 		bytes.Contains(d.buf[e.offset:h0], []byte("endobj")) {
 		return false
 	}
-	// En un documento cifrado el lector descifra las cadenas, y el /Contents de
-	// una firma NO va cifrado (§7.6.2): compararlas daría un falso negativo. La
+	// El /Contents de una firma va en claro aunque el documento esté cifrado
+	// (§7.6.2), y el lector lo deja como está (descifrarObjeto). Uno indirecto sí
+	// pasa por el descifrado, y compararlo daría un falso negativo: ahí la
 	// atadura la siguen dando las comprobaciones de arriba.
-	if d.cripto == nil {
+	if _, indirecto := c.sig["Contents"].(pdfRef); d.cripto == nil || !indirecto {
 		if contenido, _ := d.resolver(c.sig["Contents"]).(pdfString); !bytes.Equal(contenido, crudo) {
 			return false
 		}
@@ -933,13 +980,22 @@ func (d *PDFDoc) diccionarioContieneElHueco(c campoDeFirma, h0 int, crudo []byte
 // cambiosTras compara el fichero con la versión que acaba en `fin`, que es la
 // que se firmó. `anotaciones` es el /P 3 de una firma de certificación (DocMDP),
 // el único nivel que admite crear, modificar y borrar anotaciones (comentarios):
-// ahí no son un cambio del documento; en ninguna otra firma lo son.
+// ahí no son un cambio del documento, salvo las que tapan la página
+// (comentarioAdmitido); en ninguna otra firma lo son.
 //
 // Se miran SOLO los objetos que ya estaban y se redefinieron después: uno nuevo
 // no cambia nada mientras nadie lo enlace, y para enlazarlo hay que redefinir uno
 // que ya estaba —la página, el catálogo—, que es el que se juzga.
-func (d *PDFDoc) cambiosTras(fin int, anotaciones bool) CambiosPosteriores {
+func (d *PDFDoc) cambiosTras(fin, certificacion int) CambiosPosteriores {
 	c := CambiosPosteriores{BytesFirmados: fin, BytesTotales: len(d.buf), Alcance: AlcanceNinguno}
+	// Bytes delante de «%PDF-»: este lector los salta y la firma cuadra con lo
+	// que queda, pero nadie los firmó, y quien lea el fichero desde el principio,
+	// que es lo que dice /ByteRange, no da con lo firmado (pyHanko no lo abre).
+	if d.delante > 0 {
+		c.BytesTotales += d.delante
+		c.Alcance, c.Objetos = AlcanceOtros, 1
+		return c
+	}
 	// Se tolera el rabo de saltos que algunos escritores dejan tras %%EOF, como
 	// en rangoCubreTodo; ahí no cabe un objeto.
 	if fin >= len(d.buf)-8 {
@@ -950,34 +1006,42 @@ func (d *PDFDoc) cambiosTras(fin int, anotaciones bool) CambiosPosteriores {
 	c.Revisiones = bytes.Count(d.buf[fin:], []byte("%%EOF"))
 	c.Alcance = AlcancePermitidos
 
-	antes, err := LeerPDF(d.buf[:fin])
+	// Con la clave del documento: una revisión anterior de uno protegido pide la
+	// misma, y sin ella todo lo anexado contaría como cambio.
+	antes, err := d.releer(d.buf[:fin])
 	raizNueva, _ := d.trailer["Root"].(pdfRef)
-	if err != nil || c.Revisiones == 0 {
+	if err != nil || c.Revisiones == 0 || d.colaSinIndice {
 		// Bytes detrás de la firma que no forman una revisión que se pueda leer:
 		// un lector que repare el fichero los vería, así que cuentan como cambio.
+		// También con un %%EOF detrás, si hay objetos que ninguna tabla alcanza.
 		c.Alcance, c.Objetos = AlcanceOtros, 1
 		return c
 	}
-	if raizVieja, _ := antes.trailer["Root"].(pdfRef); raizVieja.Num != raizNueva.Num {
-		c.Alcance, c.Objetos = AlcanceOtros, 1 // el catálogo entero, sustituido
+	dif := comparador{
+		antes: antes, despues: d, raiz: raizNueva.Num,
+		anotaciones: certificacion == 3, certificada: certificacion >= 2,
+		relleno: map[string]bool{}, notas: map[int]bool{}, enlaces: &indiceEnlaces{},
+	}
+	// Un /Root con otro número es el catálogo entero reescrito: lo hace un sello de
+	// documento de PAdES B-LTA para añadir el /DSS (pades-ocsp-sign-cert.pdf, de las
+	// pruebas de DSS). Se juzga como si fuera el mismo objeto, con sus mismas reglas:
+	// todo lo que no sean ellas —otra /OpenAction, otras /Pages— es un cambio.
+	if raizVieja, _ := antes.trailer["Root"].(pdfRef); raizVieja.Num != raizNueva.Num &&
+		!dif.permitido(raizNueva.Num, antes.resolver(raizVieja), d.resolver(raizNueva)) {
+		c.Alcance, c.Objetos = AlcanceOtros, 1
 		return c
 	}
-
-	cmp := comparador{antes: antes, despues: d, raiz: raizNueva.Num, anotaciones: anotaciones, relleno: map[string]bool{}}
 	paginaDe := d.paginasPorObjeto()
 	paginas := map[int]bool{}
 	comparados := 0
-	for _, num := range d.objetosRedefinidosTras(fin) {
-		if _, estaba := antes.xref[num]; !estaba {
-			continue
-		}
+	for _, num := range d.objetosRedefinidosTras(antes) {
 		comparados++
 		if comparados > maxObjetosComparados {
 			c.Objetos++
 			continue
 		}
 		viejo, nuevo := antes.resolver(pdfRef{Num: num}), d.resolver(pdfRef{Num: num})
-		if igualesPDF(viejo, nuevo, 0) || cmp.permitido(num, viejo, nuevo) {
+		if igualesPDF(viejo, nuevo, 0) || dif.permitido(num, viejo, nuevo) {
 			continue
 		}
 		if p, ok := paginaDe[num]; ok {
@@ -986,6 +1050,7 @@ func (d *PDFDoc) cambiosTras(fin int, anotaciones bool) CambiosPosteriores {
 			c.Objetos++
 		}
 	}
+	c.Objetos = max(c.Objetos, dif.propiedadesCambiadas())
 	for p := range paginas {
 		c.Paginas = append(c.Paginas, p)
 	}
@@ -993,27 +1058,35 @@ func (d *PDFDoc) cambiosTras(fin int, anotaciones bool) CambiosPosteriores {
 	switch {
 	case len(c.Paginas) > 0 || c.Objetos > 0:
 		c.Alcance = AlcanceOtros
-	case len(cmp.relleno) > 0:
+	case len(dif.relleno) > 0:
 		c.Alcance = AlcanceFormulario
 	}
-	for nombre := range cmp.relleno {
+	for nombre := range dif.relleno {
 		c.Campos = append(c.Campos, nombre)
 	}
-	c.soloValidacion = c.Alcance == AlcancePermitidos && d.soloValidacionTras(fin, cmp)
+	// Con otros cambios el documento ya sale modificado, y los comentarios
+	// dejan de ser la noticia.
+	if c.Alcance != AlcanceOtros {
+		c.Comentarios = paginasDeNotas(dif.notas, d, antes)
+	}
+	c.soloValidacion = c.Alcance == AlcancePermitidos && d.soloValidacionTras(dif)
 	sort.Strings(c.Campos)
 	return c
 }
 
-// objetosRedefinidosTras son los objetos cuya definición vigente está detrás de
-// `fin`, en orden.
-func (d *PDFDoc) objetosRedefinidosTras(fin int) []int {
+// objetosRedefinidosTras son los objetos de la versión firmada (`antes`) que ahora
+// se leen de otra parte o ya no están, en orden. No basta con mirar lo escrito
+// detrás de la firma: en el ataque de sombra «ocultar y sustituir», lo firmado ya
+// traía una definición anterior que la firma tapaba, y una revisión que es solo
+// una tabla vuelve a ella; y una tabla que marca libre un objeto, o que no lleva
+// /Prev y no lo nombra, lo borra sin escribir nada. Un objeto dentro de un ObjStm
+// reescrito no sale aquí, pero sí el ObjStm, que no es ningún cambio admitido.
+// Los objetos nuevos no cuentan: no cambian nada mientras nadie los enlace, y
+// para enlazarlos hay que redefinir uno que ya estaba.
+func (d *PDFDoc) objetosRedefinidosTras(antes *PDFDoc) []int {
 	var out []int
-	for num, e := range d.xref {
-		off := e.offset
-		if e.enFlujo {
-			off = d.xref[e.flujoNum].offset
-		}
-		if off >= int64(fin) {
+	for num, previa := range antes.xref {
+		if e, sigue := d.xref[num]; !sigue || e != previa {
 			out = append(out, num)
 		}
 	}
@@ -1052,13 +1125,29 @@ type comparador struct {
 	antes, despues *PDFDoc
 	raiz           int
 	anotaciones    bool // DocMDP /P 3: las anotaciones se pueden crear, cambiar y borrar
+	// certificada: DocMDP /P 2 o /P 3. Admiten firmar, pero no con un recuadro
+	// nuevo que se vea (firmaQueTapa).
+	certificada bool
+	// soloSellos: lo que se mira tras /P 1 (soloValidacionTras). En las listas
+	// solo puede aparecer un sello de documento que no se ve.
+	soloSellos bool
 	// relleno apunta los campos del formulario que cambiaron de valor.
 	relleno map[string]bool
+	// notas apunta las anotaciones que /P 3 dejó añadir, cambiar o quitar.
+	notas map[int]bool
+	// enlaces, de la versión firmada; ver aparienciaDeCampo.
+	enlaces *indiceEnlaces
 }
 
 type reglaCambio func(viejo, nuevo pdfObj) bool
 
 func cualquiera(_, _ pdfObj) bool { return true }
+
+// esTexto: el valor nuevo es una cadena.
+func esTexto(_, nuevo pdfObj) bool {
+	_, ok := nuevo.(pdfString)
+	return ok
+}
 
 func (k comparador) permitido(num int, viejo, nuevo pdfObj) bool {
 	if num == k.raiz {
@@ -1083,43 +1172,151 @@ func (k comparador) permitido(num int, viejo, nuevo pdfObj) bool {
 	case pdfArray:
 		return k.soloAnadeFirmas(viejo, nuevo)
 	}
-	// Un comentario que ya estaba y se edita: solo con /P 3, y solo si antes ya era
-	// una anotación que no es un campo de formulario.
-	if vd, ok := viejo.(pdfDict); ok && k.anotaciones && esAnotacionLibre(vd) && esAnotacionLibre(dict) {
+	// Un comentario que ya estaba y se edita: solo con /P 3, solo si antes ya era
+	// una anotación que no es un campo de formulario, y sin acabar en una de las
+	// que tapan la página (comentarioAdmitido).
+	if vd, ok := viejo.(pdfDict); ok && k.anotaciones && esAnotacionLibre(vd) && comentarioAdmitido(dict) {
+		k.apuntarNota(num)
 		return true
 	}
 	switch tipo, _ := dict["Type"].(pdfName); tipo {
 	case "Page":
 		return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"Annots": k.soloAnadeFirmas})
-	case "Metadata", "DSS", "VRI":
-		return true
+	case "Pages":
+		// iText 5.0 apunta su versión (/ITXT) en la raíz del árbol de páginas cada
+		// vez que guarda, y una segunda firma hecha con él cambiaba la primera
+		// (pkcs7_sha1.pdf, de las pruebas de DSS). No la lee ningún lector.
+		return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"ITXT": esTexto})
 	}
-	if info, ok := k.despues.trailer["Info"].(pdfRef); ok && info.Num == num {
-		return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"ModDate": cualquiera, "Producer": cualquiera})
+	if k.esInfo(num) {
+		return k.fechaDeInfo(viejo, nuevo)
 	}
-	catalogo := k.catalogo()
-	if forma, ok := catalogo["AcroForm"].(pdfRef); ok && forma.Num == num {
+	if k.esFormulario(num) {
 		return k.formularioConFirmas(viejo, nuevo)
 	}
-	// El /DSS no está obligado a llevar /Type: se reconoce por quién lo enlaza.
-	if dss, ok := catalogo["DSS"].(pdfRef); ok && dss.Num == num {
-		return true
+	// Lo último, porque es lo único que pide recorrer la versión firmada entera.
+	return k.permitidoEnCampo(num, viejo, nuevo) || k.datoQueNoSePinta(num, "Metadata", "DSS", "VRI")
+}
+
+// esFormulario: el objeto es el /AcroForm del catálogo.
+func (k comparador) esFormulario(num int) bool {
+	forma, ok := k.catalogo()["AcroForm"].(pdfRef)
+	return ok && forma.Num == num
+}
+
+// esInfo: el objeto es el diccionario /Info del trailer.
+func (k comparador) esInfo(num int) bool {
+	info, ok := k.despues.trailer["Info"].(pdfRef)
+	return ok && info.Num == num
+}
+
+// fechaDeInfo: en el /Info solo cambian /ModDate y /Producer, que todo escritor
+// pone al día cada vez que guarda. No se pintan. Lo demás puede cambiar de
+// codificación, no de texto: Acrobat, al firmar otra vez, reescribe en
+// PDFDocEncoding el autor y la aplicación que LibreOffice guardó en UTF-16
+// (pdf14adobe.pdf, de las pruebas de firma de LibreOffice).
+func (k comparador) fechaDeInfo(viejo, nuevo pdfObj) bool {
+	reglas := map[pdfName]reglaCambio{"ModDate": cualquiera, "Producer": cualquiera}
+	v, _ := k.antes.resolver(viejo).(pdfDict)
+	for clave := range v {
+		if reglas[clave] == nil {
+			reglas[clave] = k.mismoTexto
+		}
 	}
-	return k.permitidoEnCampo(num, viejo, nuevo)
+	return k.soloCambia(viejo, nuevo, reglas)
+}
+
+// propiedadesCambiadas es 1 si el título, el autor, el asunto, las palabras clave o alguna de las
+// personalizadas no son las que se firmaron. Se mira aparte de los objetos redefinidos porque un /Info nuevo cuelga del
+// tráiler con otro número, y porque el XMP que un programa pone al día al guardar se admite
+// entero (metadatosXMP). Pueden pasar del /Info al XMP o al revés; las fechas y los programas
+// son de quien guarda: ABCpdf, al firmar otra vez, le pone un /Info al que no lo tenía
+// (test_3624.pdf, de las pruebas de PyMuPDF).
+func (k comparador) propiedadesCambiadas() int {
+	viejo, _, err := k.antes.xmp()
+	if err != nil {
+		viejo = &paqueteXMP{}
+	}
+	nuevo, _, err := k.despues.xmp()
+	if err != nil {
+		nuevo = &paqueteXMP{}
+	}
+	a, d := k.antes.Huella(), k.despues.Huella()
+	for nombre, dice := range map[xml.Name][2]string{
+		xmpTitulo: {a.Titulo, d.Titulo}, xmpAutor: {a.Autor, d.Autor},
+		xmpAsunto: {a.Asunto, d.Asunto}, xmpPalabras: {a.Palabras, d.Palabras},
+	} {
+		if !mismaPropiedad(dice[0], viejo.texto(nombre), dice[1], nuevo.texto(nombre)) {
+			return 1
+		}
+	}
+	// Las personalizadas, igual.
+	viejas, nuevas := viejo.propias(), nuevo.propias()
+	antes, ahora := k.antes.propiasDeInfo(), k.despues.propiasDeInfo()
+	todas := maps.Clone(viejas)
+	for _, m := range []map[string]string{nuevas, antes, ahora} {
+		maps.Copy(todas, m)
+	}
+	for nombre := range todas {
+		if !mismaPropiedad(cmp.Or(antes[nombre], viejas[nombre]), viejas[nombre], cmp.Or(ahora[nombre], nuevas[nombre]), nuevas[nombre]) {
+			return 1
+		}
+	}
+	return 0
+}
+
+// mismaPropiedad dice si lo que se lee ahora, y lo que diga ahora el XMP, es algo de lo que se
+// firmó: podían no decir ya lo mismo.
+func mismaPropiedad(antes, antesXMP, ahora, ahoraXMP string) bool {
+	vale := func(s string) bool { return s == antes || s != "" && s == antesXMP }
+	return vale(ahora) && (ahoraXMP == "" || vale(ahoraXMP))
+}
+
+// mismoTexto: las dos son cadenas de texto que dicen lo mismo.
+func (k comparador) mismoTexto(viejo, nuevo pdfObj) bool {
+	v, ok1 := k.antes.resolver(viejo).(pdfString)
+	n, ok2 := k.despues.resolver(nuevo).(pdfString)
+	return ok1 && ok2 && decodificarTextoPDF(v) == decodificarTextoPDF(n)
 }
 
 // permitidoEnCampo: lo que puede cambiar en un campo del formulario sin que sea
 // tocar el documento: firmar uno de firma que estaba vacío, o rellenar uno.
 func (k comparador) permitidoEnCampo(num int, viejo, nuevo pdfObj) bool {
-	// Un campo de firma que estaba vacío y ahora está firmado: se le añade /V.
-	if vd, ok := viejo.(pdfDict); ok && vd["V"] == nil {
-		if ft, _ := k.antes.resolver(vd["FT"]).(pdfName); ft == "Sig" {
-			return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"V": k.esFirma, "AP": cualquiera})
-		}
+	// Un campo de firma que estaba vacío y ahora está firmado: se le añade /V, y
+	// la apariencia a él o a su widget si van separados.
+	if vd, ok := viejo.(pdfDict); ok && k.firmaVaciaQueSeFirma(num, vd) {
+		return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"V": k.esFirma, "AP": cualquiera})
 	}
 	if nombre, ok := k.esRelleno(num, viejo, nuevo); ok {
 		k.relleno[nombre] = true
 		return true
+	}
+	return false
+}
+
+// firmaVaciaQueSeFirma: en la versión firmada, el objeto era un campo de firma sin
+// firmar —o el widget de uno, que hereda el /FT de su padre—, y en la de ahora ese
+// campo lleva una firma. Que se firme es lo que deja cambiar su apariencia: un
+// campo vacío al que solo se le cambia el dibujo puede tapar la página con lo que
+// quiera sin firmar nada.
+func (k comparador) firmaVaciaQueSeFirma(num int, vd pdfDict) bool {
+	for nodo, i := vd, 0; nodo != nil && i < profCampos; i++ {
+		if nodo["V"] != nil {
+			return false
+		}
+		if ft, _ := k.antes.resolver(nodo["FT"]).(pdfName); ft != "" {
+			if ft != "Sig" {
+				return false
+			}
+			ahora, _ := k.despues.resolver(pdfRef{Num: num}).(pdfDict)
+			return ahora != nil && k.esFirma(nil, ahora["V"])
+		}
+		ref, ok := nodo["Parent"].(pdfRef)
+		if !ok {
+			return false
+		}
+		num = ref.Num
+		nodo, _ = k.antes.resolver(ref).(pdfDict)
 	}
 	return false
 }
@@ -1132,21 +1329,52 @@ const nombreXFA = "(XFA)"
 // widgets) al que solo se le cambió el VALOR y su dibujo, y devuelve su nombre
 // completo. Es lo que hace cualquier lector al rellenar un formulario ya firmado:
 // /V con lo escrito, /AP con cómo se ve, /AS en casillas y radios, /I en las
-// listas, /RV en el texto enriquecido y /M con la fecha. Ni el /Rect, ni el tipo,
-// ni las acciones: un campo que cambia de sitio o de comportamiento no se ha
-// rellenado, se ha cambiado.
+// listas, /RV en el texto enriquecido y /M con la fecha. Y lo que solo decide cómo
+// se dibuja el valor —/DA, /Q, que se vea o no (/F)— o si se puede seguir
+// tocando (bitsDeEstado): dan lo mismo que cambiar el /AP, que ya se admite, y
+// los formularios con guion los cambian al rellenarlos. Es la lista de pyHanko.
+// Ni el /Rect, ni el tipo, ni las acciones: un campo que cambia de sitio o de
+// comportamiento no se ha rellenado, se ha cambiado.
 func (k comparador) esRelleno(num int, viejo, nuevo pdfObj) (string, bool) {
 	if st, ok := nuevo.(*pdfStream); ok {
+		if _, era := viejo.(*pdfStream); !era || st == nil {
+			return "", false
+		}
 		// Los datos de un formulario XFA híbrido: el flujo «datasets» del /XFA.
-		if _, era := viejo.(*pdfStream); era && st != nil && k.esDatosXFA(num) {
+		if k.esDatosXFA(num) {
 			return nombreXFA, true
 		}
-		return "", false
+		return k.aparienciaDeCampo(num)
 	}
 	vd, ok := viejo.(pdfDict)
 	if !ok {
 		return "", false
 	}
+	nombre, ok := k.campoRellenable(vd)
+	if !ok || !k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{
+		"V": cualquiera, "AP": cualquiera, "AS": cualquiera, "I": cualquiera, "RV": cualquiera, "M": cualquiera,
+		"DA": cualquiera, "Q": cualquiera, "F": cualquiera, "Ff": k.bitsDeEstado,
+	}) {
+		return "", false
+	}
+	return nombre, true
+}
+
+// bitsDeEstado: el /Ff solo cambia en solo lectura, obligatorio y no exportar
+// (bits 1 a 3, ISO 32000-1 tabla 221), que es como queda un campo bloqueado
+// tras firmar. Los demás cambian qué clase de campo es: una casilla que pasa a
+// pulsador o un texto que pasa a contraseña.
+func (k comparador) bitsDeEstado(viejo, nuevo pdfObj) bool {
+	v, _ := comoEntero(k.antes.resolver(viejo))
+	n, ok := comoEntero(k.despues.resolver(nuevo))
+	return (ok || nuevo == nil) && (v^n)&^0b111 == 0
+}
+
+// campoRellenable es el nombre completo del campo al que pertenece un diccionario
+// de la versión firmada (el campo o uno de sus widgets), si es de los que se
+// rellenan: texto, botón o lista, con el tipo heredado de los padres. Una firma
+// no se rellena.
+func (k comparador) campoRellenable(vd pdfDict) (string, bool) {
 	var ft pdfName
 	nombre := ""
 	for nodo, i := vd, 0; nodo != nil && i < profCampos; i++ {
@@ -1161,15 +1389,7 @@ func (k comparador) esRelleno(num int, viejo, nuevo pdfObj) (string, bool) {
 		}
 		nodo, _ = k.antes.resolver(nodo["Parent"]).(pdfDict)
 	}
-	if nombre == "" || (ft != "Tx" && ft != "Btn" && ft != "Ch") {
-		return "", false
-	}
-	if !k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{
-		"V": cualquiera, "AP": cualquiera, "AS": cualquiera, "I": cualquiera, "RV": cualquiera, "M": cualquiera,
-	}) {
-		return "", false
-	}
-	return nombre, true
+	return nombre, nombre != "" && (ft == "Tx" || ft == "Btn" || ft == "Ch")
 }
 
 // esDatosXFA: el objeto es el paquete «datasets» del /XFA del formulario que se
@@ -1188,10 +1408,32 @@ func (k comparador) esDatosXFA(num int) bool {
 }
 
 // bloqueaAlguno dice si ESTA firma bloqueó alguno de los campos rellenados
-// después: por su transformación FieldMDP (§12.8.2.4) o por el /Lock de su campo
-// (§12.7.4.5), que dicen lo mismo con las mismas claves.
+// después.
 func (d *PDFDoc) bloqueaAlguno(c campoDeFirma, campos []string) bool {
-	cerrojos := []pdfDict{c.lock}
+	cerrojos := d.cerrojosDe(c)
+	for _, campo := range campos {
+		if cerrojos.bloquean(campo) {
+			return true
+		}
+	}
+	return false
+}
+
+// cerrojo es un diccionario de bloqueo ya leído: su /Action (All, Include o
+// Exclude) y los nombres de sus /Fields.
+type cerrojo struct {
+	accion    pdfName
+	nombrados map[string]bool
+}
+
+// cerrojos son los de una firma.
+type cerrojos []cerrojo
+
+// cerrojosDe son los bloqueos de una firma: su transformación FieldMDP
+// (§12.8.2.4) y el /Lock de su campo (§12.7.4.5), que dicen lo mismo con las
+// mismas claves.
+func (d *PDFDoc) cerrojosDe(c campoDeFirma) cerrojos {
+	dicts := []pdfDict{c.lock}
 	refs, _ := d.resolver(c.sig["Reference"]).(pdfArray)
 	for i, r := range refs {
 		if i >= 8 {
@@ -1200,39 +1442,69 @@ func (d *PDFDoc) bloqueaAlguno(c campoDeFirma, campos []string) bool {
 		rd, _ := d.resolver(r).(pdfDict)
 		if m, _ := d.resolver(rd["TransformMethod"]).(pdfName); m == "FieldMDP" {
 			params, _ := d.resolver(rd["TransformParams"]).(pdfDict)
-			cerrojos = append(cerrojos, params)
+			dicts = append(dicts, params)
 		}
 	}
-	for _, cerrojo := range cerrojos {
-		if cerrojo != nil && d.cerrojoBloquea(cerrojo, campos) {
+	var out cerrojos
+	for _, dict := range dicts {
+		if dict == nil {
+			continue
+		}
+		accion, _ := d.resolver(dict["Action"]).(pdfName)
+		c := cerrojo{accion: accion, nombrados: map[string]bool{}}
+		lista, _ := d.resolver(dict["Fields"]).(pdfArray)
+		for i, x := range lista {
+			if s, ok := d.resolver(x).(pdfString); ok && i < maxCamposRecorridos {
+				c.nombrados[decodificarTextoPDF(s)] = true
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// bloquean dice si alguno de los cerrojos bloquea el campo.
+func (cs cerrojos) bloquean(campo string) bool {
+	for _, c := range cs {
+		// Nombrar un campo con hijos bloquea a todos los que cuelgan de él.
+		nombrado := c.nombrados[campo]
+		for i := 0; i < len(campo) && !nombrado; i++ {
+			nombrado = campo[i] == '.' && c.nombrados[campo[:i]]
+		}
+		if c.accion == "All" || (c.accion == "Include" && nombrado) || (c.accion == "Exclude" && !nombrado) {
 			return true
 		}
 	}
 	return false
 }
 
-// cerrojoBloquea aplica un diccionario de bloqueo (/Action All, Include o
-// Exclude, con sus /Fields) a los campos rellenados.
-func (d *PDFDoc) cerrojoBloquea(cerrojo pdfDict, campos []string) bool {
-	accion, _ := d.resolver(cerrojo["Action"]).(pdfName)
-	nombrados := map[string]bool{}
-	lista, _ := d.resolver(cerrojo["Fields"]).(pdfArray)
-	for i, x := range lista {
-		if s, ok := d.resolver(x).(pdfString); ok && i < maxCamposRecorridos {
-			nombrados[decodificarTextoPDF(s)] = true
+// bloqueosDeFirmas son los cerrojos de cada firma ya hecha del documento, por el
+// nombre de su campo. Los de un campo de firma vacío aún no bloquean nada: lo
+// hacen al firmarlo.
+type bloqueosDeFirmas struct {
+	firmas   []string
+	cerrojos []cerrojos
+}
+
+func (d *PDFDoc) bloqueosDeFirmas() bloqueosDeFirmas {
+	var b bloqueosDeFirmas
+	for _, c := range d.camposDeFirma() {
+		if cs := d.cerrojosDe(c); len(cs) > 0 {
+			b.firmas = append(b.firmas, c.nombre)
+			b.cerrojos = append(b.cerrojos, cs)
 		}
 	}
-	for _, campo := range campos {
-		// Nombrar un campo con hijos bloquea a todos los que cuelgan de él.
-		nombrado := nombrados[campo]
-		for i := 0; i < len(campo) && !nombrado; i++ {
-			nombrado = campo[i] == '.' && nombrados[campo[:i]]
-		}
-		if accion == "All" || (accion == "Include" && nombrado) || (accion == "Exclude" && !nombrado) {
-			return true
+	return b
+}
+
+// quien es el campo de la firma que bloqueó el campo, o "" si ninguna lo hizo.
+func (b bloqueosDeFirmas) quien(campo string) string {
+	for i, cs := range b.cerrojos {
+		if cs.bloquean(campo) {
+			return b.firmas[i]
 		}
 	}
-	return false
+	return ""
 }
 
 func (k comparador) catalogo() pdfDict {
@@ -1277,11 +1549,12 @@ func (k comparador) formularioConFirmas(viejo, nuevo pdfObj) bool {
 // soloAnadeFirmas: el array nuevo conserva todo lo que había, y lo que añade son
 // campos de firma YA firmados. Uno vacío no vale: su apariencia podría tapar la
 // página con lo que quisiera sin firmar nada. Con /P 3 también valen las
-// anotaciones que no son campos de formulario, y se pueden quitar.
+// anotaciones que no son campos de formulario salvo las que tapan la página
+// (comentarioAdmitido), y se pueden quitar.
 func (k comparador) soloAnadeFirmas(viejo, nuevo pdfObj) bool {
 	v, _ := k.antes.resolver(viejo).(pdfArray)
 	n, ok := k.despues.resolver(nuevo).(pdfArray)
-	if !ok || len(n)-len(v) > maxFirmasVerificadas || (!k.anotaciones && len(n) < len(v)) {
+	if !ok || len(n)-len(v) > maxCamposRecorridos || (!k.anotaciones && len(n) < len(v)) {
 		return false
 	}
 	quedan := map[int]bool{}
@@ -1301,6 +1574,7 @@ func (k comparador) soloAnadeFirmas(viejo, nuevo pdfObj) bool {
 			if d, _ := k.antes.resolver(x).(pdfDict); !k.anotaciones || !esAnotacionLibre(d) {
 				return false
 			}
+			k.apuntarNota(r.Num)
 			continue
 		}
 		antes[r.Num] = true
@@ -1309,12 +1583,105 @@ func (k comparador) soloAnadeFirmas(viejo, nuevo pdfObj) bool {
 		if r, ok := x.(pdfRef); ok && antes[r.Num] {
 			continue
 		}
-		if k.esCampoDeFirma(x) {
-			continue
+		if !k.altaAdmitida(x) {
+			return false
 		}
-		if d, _ := k.despues.resolver(x).(pdfDict); k.anotaciones && esAnotacionLibre(d) {
-			continue
+	}
+	return true
+}
+
+// altaAdmitida: lo que puede aparecer en la lista tras firmar. Una firma, sin un
+// recuadro nuevo que tape la página si la firma juzgada certifica
+// (firmaQueTapa); un campo de firma vacío que no se ve, que es como se deja
+// preparado el sitio de la firma siguiente; o, con /P 3, un comentario admitido.
+// Uno vacío que se ve, no: su dibujo podría tapar la página sin firmar nada.
+// Tras /P 1, solo un sello de documento que no se ve.
+func (k comparador) altaAdmitida(x pdfObj) bool {
+	firma, esFirma := k.campoDeFirma(x)
+	if k.soloSellos {
+		sub, _ := k.despues.resolver(firma["SubFilter"]).(pdfName)
+		return sub == subFiltroSelloDocumento && !k.firmaQueTapa(x)
+	}
+	if esFirma && ((firma != nil && !k.certificada) || !k.firmaQueTapa(x)) {
+		return true
+	}
+	if d, _ := k.despues.resolver(x).(pdfDict); !k.anotaciones || !comentarioAdmitido(d) {
+		return false
+	}
+	if r, ok := x.(pdfRef); ok {
+		k.apuntarNota(r.Num)
+	}
+	return true
+}
+
+// firmaQueTapa: el widget de una firma nueva se ve en la página, porque tiene
+// área y no está oculto. Tras una certificación /P 2 o /P 3 es el «Sneaky
+// Signature Attack» (Rohlmann et al., IEEE S&P 2021): firmar está permitido, y el
+// recuadro de una firma nueva, puesta donde se quiera y con cualquier
+// certificado, dibuja lo que quiera encima de lo certificado. Lo admitido es
+// firmar en un campo que ya estaba (firmaVaciaQueSeFirma), o sin recuadro.
+// pyHanko, con su política por defecto, tampoco lo admite. Un widget oculto no
+// se pinta, y quitarle /F después sería editarlo, que no se admite.
+func (k comparador) firmaQueTapa(o pdfObj) bool {
+	w, _ := k.despues.resolver(o).(pdfDict)
+	if f, _ := comoEntero(k.despues.resolver(w["F"])); f&(2|32) != 0 { // Hidden, NoView
+		return false
+	}
+	_, seVe := k.despues.rectDeAnotacion(w)
+	return seVe
+}
+
+func (k comparador) apuntarNota(num int) {
+	if k.notas != nil {
+		k.notas[num] = true
+	}
+}
+
+// paginasDeNotas: en qué páginas están las anotaciones apuntadas, desde 1. Una
+// nueva o cambiada se busca en la versión de ahora; una quitada, en la firmada.
+// /P 3 no deja cambiar las páginas, así que las dos numeran igual.
+func paginasDeNotas(notas map[int]bool, versiones ...*PDFDoc) []int {
+	if len(notas) == 0 {
+		return nil
+	}
+	paginas := map[int]bool{}
+	for _, v := range versiones {
+		for i, p := range v.paginas {
+			for _, x := range arrayResuelto(v, p.dict["Annots"]) {
+				if r, ok := x.(pdfRef); ok && notas[r.Num] {
+					paginas[i+1] = true
+				}
+			}
 		}
+	}
+	out := make([]int, 0, len(paginas))
+	for p := range paginas {
+		out = append(out, p)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// comentarioAdmitido: lo que /P 3 deja añadir o editar. Es una anotación libre
+// (esAnotacionLibre) que no es texto libre, sello ni censura. Esas tres pintan
+// lo que quieran sobre la página, y quien comenta un documento certificado
+// cambiaría con ellas lo que se lee sin que la certificación lo acuse. Es el
+// «Evil Annotation Attack» (Rohlmann et al., IEEE S&P 2021), y su
+// recomendación es prohibir justo esas tres. pyHanko va más allá y no admite
+// ninguna anotación nueva tras /P 3. Aquí siguen valiendo las que marcan:
+// notas, resaltados, formas y tinta.
+//
+// Quitar sí se puede, también estas: lo permite /P 3 (§12.8.2.2).
+//
+// Límite: la apariencia (/AP) de cualquier anotación puede dibujar lo que
+// quiera, también la de una nota. Esto cierra los tres tipos cuyo uso
+// corriente ya es poner contenido en la página.
+func comentarioAdmitido(d pdfDict) bool {
+	if !esAnotacionLibre(d) {
+		return false
+	}
+	switch d["Subtype"] {
+	case pdfName("FreeText"), pdfName("Stamp"), pdfName("Redact"):
 		return false
 	}
 	return true
@@ -1362,16 +1729,21 @@ func (k comparador) metadatosXMP(viejo, nuevo pdfObj) bool {
 	return tipo == "Metadata" || sub == "XML"
 }
 
-// esCampoDeFirma: un widget o campo /FT /Sig (heredado del padre) con su firma.
-func (k comparador) esCampoDeFirma(o pdfObj) bool {
+// campoDeFirma: o es un widget o un campo /FT /Sig (heredado del padre). firma es
+// su /V si está firmado, y nil si está vacío.
+func (k comparador) campoDeFirma(o pdfObj) (firma pdfDict, es bool) {
 	cd, _ := k.despues.resolver(o).(pdfDict)
 	for i := 0; cd != nil && i < 8; i++ {
 		if ft, _ := k.despues.resolver(cd["FT"]).(pdfName); ft == "Sig" {
-			return k.esFirma(nil, cd["V"])
+			if !k.esFirma(nil, cd["V"]) {
+				return nil, true
+			}
+			firma, _ = k.despues.resolver(cd["V"]).(pdfDict)
+			return firma, true
 		}
 		cd, _ = k.despues.resolver(cd["Parent"]).(pdfDict)
 	}
-	return false
+	return nil, false
 }
 
 func (k comparador) esFirma(_, nuevo pdfObj) bool {

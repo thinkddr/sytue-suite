@@ -66,6 +66,7 @@ type dataStore interface {
 	CreateFolder(ctx context.Context, parentID uuid.UUID, name, ownerSub string, isGroup bool) (domain.Folder, error)
 	RenameFolder(ctx context.Context, id uuid.UUID, name string) (domain.Folder, error)
 	MoveFolder(ctx context.Context, id, newParentID uuid.UUID) (domain.Folder, error)
+	MoveFolderAs(ctx context.Context, id, newParentID uuid.UUID, name string) (domain.Folder, error)
 	DeleteFolder(ctx context.Context, id uuid.UUID) ([]store.DeletedFile, error)
 	GetFile(ctx context.Context, id uuid.UUID) (domain.File, error)
 	GetFileByStorageKey(ctx context.Context, key string) (domain.File, error)
@@ -76,6 +77,7 @@ type dataStore interface {
 	CreateFile(ctx context.Context, rec store.NewFileRecord) (domain.File, error)
 	RenameFile(ctx context.Context, id uuid.UUID, name string) (domain.File, error)
 	MoveFile(ctx context.Context, id, newFolderID uuid.UUID) (domain.File, error)
+	MoveFileAs(ctx context.Context, id, newFolderID uuid.UUID, name string) (domain.File, error)
 	SetFileLabel(ctx context.Context, id uuid.UUID, label domain.Label) (domain.File, error)
 	DeleteFile(ctx context.Context, id uuid.UUID) (store.DeletedFile, error)
 	CopyFile(ctx context.Context, srcID, destFolderID uuid.UUID, ownerSub string) (domain.File, error)
@@ -150,6 +152,8 @@ type Service struct {
 	chat ChannelAuthorizer
 	// hubNotifier emite notificaciones a Sytue Hub para compartición de ficheros/carpetas.
 	hubNotifier *hubnotify.Client
+	// mail dice si una retención puesta en Mail alcanza a alguien (correo_de_mail.go).
+	mail *RetencionesDeMail
 }
 
 // Store es la superficie de persistencia que consume el servicio (la satisface
@@ -423,7 +427,7 @@ func (s *Service) UploadFile(ctx context.Context, folderID uuid.UUID, name, cont
 	if err != nil {
 		return domain.File{}, err
 	}
-	storageKey, size, checksum, err := s.putBlob(ctx, t, key, name, contentType, ownerSub, body)
+	storageKey, size, checksum, err := s.putBlob(ctx, t, key, contentType, ownerSub, body)
 	if err != nil {
 		return domain.File{}, err
 	}
@@ -699,8 +703,8 @@ func (s *Service) ZipEntries(ctx context.Context, fileIDs, folderIDs []uuid.UUID
 // ZIP ni los blobs en memoria/disco. Memoria O(1) en el tamaño total del contenido
 // (solo el índice central —nombres— queda en memoria hasta Close, inherente al
 // formato). Cada ruta se sanea contra path traversal antes de escribirse. Si un
-// blob falla a mitad, devuelve error (las cabeceras ya se enviaron: el llamador
-// registra y aborta; el ZIP del cliente queda truncado).
+// blob falla a mitad, devuelve error SIN cerrar el índice: un ZIP cerrado sin lo que
+// faltó se abre bien, y nadie sabría que no está todo.
 func (s *Service) StreamZip(ctx context.Context, w io.Writer, entries []ZipEntry) error {
 	t, err := tenancy.From(ctx)
 	if err != nil {
@@ -719,20 +723,25 @@ func (s *Service) StreamZip(ctx context.Context, w io.Writer, entries []ZipEntry
 		if name == "" {
 			continue
 		}
+		head := &zip.FileHeader{Name: name, Method: zip.Deflate, Modified: e.Modified}
+		if strings.HasSuffix(name, "/") {
+			head.Method = zip.Store
+			if _, err := zw.CreateHeader(head); err != nil {
+				return fmt.Errorf("service: crear carpeta en el zip: %w", err)
+			}
+			continue
+		}
 		rc, err := s.blobs.Get(ctx, t, e.StorageKey)
 		if err != nil {
-			_ = zw.Close()
 			return fmt.Errorf("service: abrir blob para zip: %w", err)
 		}
-		fw, err := zw.Create(name) // Deflate por defecto; escribe en streaming
+		fw, err := zw.CreateHeader(head) // escribe en streaming
 		if err != nil {
 			_ = rc.Close()
-			_ = zw.Close()
 			return fmt.Errorf("service: crear entrada zip: %w", err)
 		}
 		if _, err := io.Copy(fw, rc); err != nil {
 			_ = rc.Close()
-			_ = zw.Close()
 			return fmt.Errorf("service: copiar blob a zip: %w", err)
 		}
 		_ = rc.Close()
@@ -747,7 +756,13 @@ func (s *Service) StreamZip(ctx context.Context, w io.Writer, entries []ZipEntry
 // ya pasan domain.ValidName
 // (sin '/'/'..'/control) al crearse; esto es defensa en profundidad sobre datos
 // heredados. Devuelve "" si no queda ningún segmento válido.
-func sanitizeZipPath(p string) string { return storage.DriveZipPath(p) }
+func sanitizeZipPath(p string) string {
+	limpia := storage.DriveZipPath(p)
+	if limpia != "" && strings.HasSuffix(p, "/") {
+		limpia += "/" // una carpeta vacía
+	}
+	return limpia
+}
 
 // ---------------------------------------------------------------------------
 // Historial de versiones
@@ -1277,10 +1292,14 @@ type PublicNode struct {
 	Body       io.ReadCloser   // contenido del fichero (!IsDir); cerrar tras usar
 }
 
-// publicListLimit acota los ficheros listados por página de carpeta pública.
-// ponytail: la página pública no ofrece "cargar más"; los primeros N bastan para
-// el caso común. Si un enlace a carpeta con >N ficheros lo pide, paginar keyset.
-const publicListLimit = 500
+// publicListLimit acota los ficheros de una carpeta compartida, que se listan enteros:
+// ninguna de las pantallas que la enseñan ofrece «cargar más», y con 500 —los de una
+// página— el resto de un viaje de mil fotos no se veía ni se podía bajar.
+// ponytail: si alguien comparte una carpeta de más de 5000, paginar por cursor.
+const (
+	publicListLimit = 5000
+	publicListPage  = 500
+)
 
 // publicProof deriva una prueba-capacidad por-enlace de su hash de contraseña.
 // Es SHA-256(hash): el visitante solo la obtiene tras acertar la contraseña
@@ -1403,16 +1422,21 @@ func (s *Service) PublicBrowse(ctx context.Context, share domain.Share, tenantSl
 	if err != nil {
 		return PublicNode{}, err
 	}
-	page, err := s.store.ListFilesPage(tctx, curID, store.FileCursor{}, publicListLimit)
-	if err != nil {
-		return PublicNode{}, err
+	var files []domain.File
+	next := &store.FileCursor{}
+	for next != nil && len(files) < publicListLimit {
+		page, err := s.store.ListFilesPage(tctx, curID, *next, publicListPage)
+		if err != nil {
+			return PublicNode{}, err
+		}
+		files, next = append(files, page.Files...), page.Next
 	}
 	return PublicNode{
 		IsDir:      true,
 		Folder:     folder,
 		Subfolders: subs,
-		Files:      withoutBlockedByLabel(page.Files),
-		More:       page.Next != nil,
+		Files:      withoutBlockedByLabel(files),
+		More:       next != nil,
 	}, nil
 }
 

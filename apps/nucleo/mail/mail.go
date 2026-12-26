@@ -89,10 +89,13 @@ type Repository struct {
 	// recibo: el recibo de la importación ya leído, que en una cuenta grande es un
 	// fichero y documentos no lo recuerda (reciboRecordado).
 	recibo reciboRecordado
-	// catalogo es el de la última operación (bajo mu). La siguiente lo vuelve a cargar
-	// entero —el historial se recorre siempre—, pero no valida ni descodifica otra vez
-	// las entradas que siguen siendo las mismas (LoadAtomicCatalogFrom). Solo se lee.
+	// catalogo es el de la última operación (bajo mu), tal como está en la bóveda: lo
+	// que se usa es lo que da cargar. La siguiente lo vuelve a cargar entero —el
+	// historial se recorre siempre—, pero no valida ni descodifica otra vez las entradas
+	// que siguen siendo las mismas (LoadAtomicCatalogFrom). Solo se lee.
 	catalogo storage.AtomicCatalogSnapshot
+	// sobres: lo leído del MIME de lo que llegó con el sobre pelado (sobre.go).
+	sobres sobresLeidos
 	// sinPedir: los envíos retenidos que el relevo acaba de decir que no conoce
 	// (retained_outbound.go). Con su propio cerrojo: se consulta sin mu.
 	sinPedir sinPedirEnElRelevo
@@ -162,6 +165,7 @@ func (r *Repository) Close() {
 	// recordados en un repositorio ya cerrado.
 	r.documentos.vaciar()
 	r.recibo.olvidar()
+	r.sobres.vaciar()
 }
 
 func (r *Repository) Initialize(parent context.Context) error {
@@ -182,6 +186,10 @@ func (r *Repository) Initialize(parent context.Context) error {
 		// buzón era un conflicto. Se unen al abrir (ver duplicados.go).
 		if s, err = r.unirDuplicados(ctx, s); err != nil {
 			return fallo.En("duplicados", err)
+		}
+		// Y lo que dos dispositivos cambiaron a la vez (a_la_vez.go).
+		if s, err = r.unirCambios(ctx, s); err != nil {
+			return fallo.En("a_la_vez", err)
 		}
 		if err := r.materializeSettings(ctx, s, receipt); err != nil {
 			return err
@@ -367,6 +375,7 @@ func (r *Repository) verifyImportReceipt(ctx context.Context, s storage.AtomicCa
 		return ErrRecord
 	}
 	var rows, bodies int64
+	faltan := sinContenido(s, "")
 	for _, version := range versions {
 		h, err := decodeHeader(version)
 		if err != nil {
@@ -376,6 +385,9 @@ func (r *Repository) verifyImportReceipt(ctx context.Context, s storage.AtomicCa
 			bodies++
 		} else {
 			rows++
+		}
+		if faltan[version.Reference] {
+			continue // se importó y después se eliminó del todo: no queda qué comprobar
 		}
 		content, err := r.readDocument(ctx, version)
 		if err != nil {
@@ -418,16 +430,34 @@ func (r *Repository) runAdmitted(ctx context.Context, requireReady bool, fn func
 	}
 	// Validar y descodificar cada entrada del historial en cada operación era lo que
 	// más costaba con un buzón grande; las que ya se vieron iguales no se repiten.
-	snapshot, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, r.catalogo)
+	snapshot, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
-	r.catalogo = snapshot
 	if err := r.recoverAcceptedDocumentIntents(ctx, snapshot); err != nil {
 		return err
 	}
+	if r.ready {
+		if snapshot, err = r.unirCambios(ctx, snapshot); err != nil {
+			return err
+		}
+	}
 	return fn(ctx, snapshot)
 }
+
+// cargar es el catálogo de ahora, con r.mu cogido. De lo que se eliminó del todo mientras
+// otro dispositivo lo cambiaba solo se ve que se eliminó (storage.DeletedWins): antes eran
+// dos cabezas, y con dos cabezas de un mensaje el buzón entero deja de listarse.
+func (r *Repository) cargar(ctx context.Context) (storage.AtomicCatalogSnapshot, error) {
+	snapshot, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, r.catalogo)
+	if err != nil {
+		return storage.AtomicCatalogSnapshot{}, err
+	}
+	r.catalogo = snapshot
+	snapshot.Heads = storage.DeletedWins(snapshot.Heads)
+	return snapshot, nil
+}
+
 func objectID(typ, id string) string { return "mail_" + digest([]byte(typ+"\x00"+id)) }
 func digest(data []byte) string      { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
@@ -465,8 +495,8 @@ var tiposConocidos = []string{"mailbox", "message", "label", "signature", "templ
 // solo los que recorren todas las cabezas la saltan.
 var errTipoDesconocido = fmt.Errorf("%w: tipo de documento desconocido", ErrRecord)
 
-// decodeHeader distingue una cabecera mal formada (ErrRecord: no se sabe qué es,
-// y se falla cerrado) de un tipo desconocido bien formado (errTipoDesconocido). Un
+// decodeHeader distingue una cabecera mal formada (ErrRecord: no se sabe qué es; se aparta y
+// se cuenta, apartado.go) de un tipo desconocido bien formado (errTipoDesconocido). Un
 // tipo desconocido no se lee ni se descifra: nada de lo que viene después de la
 // cabecera llega a mirarse. Y `objectID` liga el tipo al objeto, así que no sirve
 // para esconder un documento conocido tras un tipo inventado.
@@ -550,44 +580,11 @@ func (r *Repository) document(ctx context.Context, s storage.AtomicCatalogSnapsh
 	if err != nil || h.Type != typ || h.ID != id {
 		return nil, ErrRecord
 	}
+	if versions[0].Commit.State == "deleted" {
+		return nil, errEliminado
+	}
 	data, err := r.readDocument(ctx, versions[0])
 	return data, err
-}
-
-func (r *Repository) list(ctx context.Context, s storage.AtomicCatalogSnapshot, typ string) (map[string][]byte, error) {
-	out := map[string][]byte{}
-	seen := map[string]bool{}
-	for _, version := range s.Heads {
-		h, err := decodeHeader(version)
-		if errors.Is(err, errTipoDesconocido) {
-			continue // de una versión más nueva: no se lee (ver tiposConocidos)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if h.Type != typ {
-			continue
-		}
-		if seen[h.ID] {
-			return nil, ErrConflict
-		}
-		seen[h.ID] = true
-		if version.Commit.State == "deleted" {
-			continue
-		}
-		data, err := r.readDocument(ctx, version)
-		if err != nil {
-			return nil, err
-		}
-		out[h.ID] = data
-	}
-	return out, nil
-}
-
-func clearDocuments(documents map[string][]byte) {
-	for _, value := range documents {
-		clear(value)
-	}
 }
 
 type writeIntent struct {
@@ -663,7 +660,7 @@ func (r *Repository) finishDocumentWrite(ctx context.Context, owner, key, object
 	if work.Index == nil || *work.Index != version.Reference {
 		return ErrRecord
 	}
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -673,6 +670,11 @@ func (r *Repository) finishDocumentWrite(ctx context.Context, owner, key, object
 	}
 	if !accepted {
 		return ErrConflict
+	}
+	// Lo que se acaba de publicar existe, pero otro dispositivo lo eliminó del todo a la
+	// vez, y eliminado gana: decir «hecho» sería mentira.
+	if state == "live" && eliminado(current, object) {
+		return errEliminado
 	}
 	return nil
 }
@@ -691,7 +693,7 @@ func (r *Repository) completeDocumentWrite(ctx context.Context, s storage.Atomic
 		return false, err
 	}
 	if state == "live" {
-		if err := r.verifyAcceptedDocumentContent(ctx, key, work, version); err != nil {
+		if err := r.verifyAcceptedDocumentContent(ctx, s, key, work, version); err != nil {
 			return false, err
 		}
 	}
@@ -733,15 +735,21 @@ func verifyAcceptedDocumentCommit(version storage.ObjectVersion, work *writeInte
 	return nil
 }
 
-func (r *Repository) verifyAcceptedDocumentContent(ctx context.Context, key string, work *writeIntent, version storage.ObjectVersion) error {
+func (r *Repository) verifyAcceptedDocumentContent(ctx context.Context, s storage.AtomicCatalogSnapshot, key string, work *writeIntent, version storage.ObjectVersion) error {
 	payload, err := r.readDocument(ctx, version)
-	if err != nil {
+	switch {
+	case err == nil:
+		equal := bytes.Equal(payload, work.Payload)
+		clear(payload)
+		if !equal {
+			return ErrRecord
+		}
+	case ctx.Err() == nil && sinContenido(s, version.ObjectID)[version.Reference]:
+		// Se publicó y después se eliminó del todo: ya no hay contenido que comparar. Sin
+		// esto la escritura no se daba nunca por terminada, y ninguna operación del buzón
+		// volvía a pasar de aquí (recoverAcceptedDocumentIntents).
+	default:
 		return err
-	}
-	equal := bytes.Equal(payload, work.Payload)
-	clear(payload)
-	if !equal {
-		return ErrRecord
 	}
 	if work.useFile() {
 		return r.ackWriteFile(ctx, key, work, version.Reference)
@@ -755,10 +763,12 @@ func (r *Repository) loadWriteIntent(ctx context.Context, s storage.AtomicCatalo
 	if err != nil || found {
 		return work, false, err
 	}
-	parents := heads(s, objectID(desired.Type, desired.ID))
-	if len(parents) > 1 {
-		return work, false, ErrConflict
+	object := objectID(desired.Type, desired.ID)
+	refs, err := r.versionReferences(s, object)
+	if err != nil {
+		return work, false, err
 	}
+	parents := heads(s, object)
 	if len(parents) == 1 && parents[0].Commit.State == state && documentOperation(ctx) == "" {
 		if state == "deleted" {
 			return work, true, nil
@@ -773,15 +783,11 @@ func (r *Repository) loadWriteIntent(ctx context.Context, s storage.AtomicCatalo
 			return work, true, nil
 		}
 	}
-	refs := make([]storage.Reference, len(parents))
-	for i, parent := range parents {
-		refs[i] = parent.Reference
-	}
 	return writeIntent{Version: 1, OperationID: documentOperation(ctx), State: state, Scope: r.cfg.Scope, Target: s.Binding.Target, Header: desired, Revision: uuid.NewString(), Payload: bytes.Clone(payload), Parents: refs, ForceFile: forceFile}, false, nil
 }
 
 func (w writeIntent) validate(scope storage.Scope, desired header, payload []byte, forceFile bool) error {
-	if w.Version != 1 || w.Scope != scope || w.ForceFile != forceFile || w.Header != desired || !storage.Identifier(w.Revision) || !bytes.Equal(w.Payload, payload) || len(w.Parents) > 1 {
+	if w.Version != 1 || w.Scope != scope || w.ForceFile != forceFile || w.Header != desired || !storage.Identifier(w.Revision) || !bytes.Equal(w.Payload, payload) || len(w.Parents) > maxPadres {
 		return ErrRecord
 	}
 	return nil

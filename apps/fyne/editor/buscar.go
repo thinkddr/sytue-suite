@@ -48,6 +48,25 @@ type Buscable interface {
 	Editable() bool
 }
 
+// BuscableConExpresion es el que además busca con expresiones regulares: el folio de Docus.
+type BuscableConExpresion interface {
+	Buscable
+	// PonerExpresion dice si lo que se busca es una expresión.
+	PonerExpresion(activa bool)
+	// FalloDeExpresion es la clave de por qué la última no vale, o "".
+	FalloDeExpresion() string
+}
+
+// BuscableEnElLibro es el que además busca en todas las hojas y no solo en la activa: el de
+// Calcus.
+type BuscableEnElLibro interface {
+	Buscable
+	// PonerLibro dice si se busca en todas.
+	PonerLibro(todas bool)
+	// Donde es el nombre de la hoja de la coincidencia activa, o "" buscando en una.
+	Donde() string
+}
+
 // ResalteBuscar y ResalteActivo son los dos amarillos de «Buscar» de la web: `#fef08a`
 // todas las coincidencias y `#fed7aa` la activa (HIGHLIGHT_PALETTE, colores de
 // contenido sobre papel blanco). Los pintan el folio de Docus y las celdas de Calcus.
@@ -104,9 +123,13 @@ type Buscador struct {
 	consulta, reemplazo *ui.Entrada
 	contador            *ui.Rotulo
 	mayus, palabra      *opcionBuscar
+	expresion           *opcionBuscar // nil si el lienzo no busca con expresiones
+	libro               *opcionBuscar // nil si el lienzo no tiene hojas
+	fallo, ayuda        *ui.Parrafo   // los de la expresión, escondidos sin ella
 	anterior, siguiente *ui.BotonIcono
 	uno, todos          *BotonPequeno
 	objeto              fyne.CanvasObject
+	columna             *fyne.Container
 	tanda               int // la de la última tecla: solo busca la pausa de esa
 	cuenta              int
 
@@ -139,6 +162,7 @@ func NuevoBuscador(bs Buscable, t func(string, i18n.Vars) string) *Buscador {
 		return true
 	}
 	b.contador = ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-muted")
+	b.contador.Truncar = true // con el dedo sus vecinos miden 44 y el texto se les montaba encima
 	b.mayus = nuevaOpcionBuscar("Aa", b.tr("find.matchCase"), func() { b.buscar() })
 	b.palabra = nuevaOpcionBuscar("«ab»", b.tr("find.wholeWord"), func() { b.buscar() })
 	b.anterior = ui.NuevoBotonIcono(iconos.ChevronArriba, b.tr("find.previous"), func() { b.ir(-1) })
@@ -148,15 +172,40 @@ func NuevoBuscador(bs Buscable, t func(string, i18n.Vars) string) *Buscador {
 		b.b.ReemplazarTodo(b.reemplazo.Texto(), b.q(), b.mayus.Activa, b.palabra.Activa)
 		b.pintar()
 	})
+	if e, ok := bs.(BuscableEnElLibro); ok {
+		b.libro = nuevaOpcionBuscar("", b.tr("find.wholeBook"), func() {
+			e.PonerLibro(b.libro.Activa)
+			b.buscar()
+		})
+		b.libro.Icono = iconos.EdLibro
+	}
 	filete := ui.NuevoLiso("border")
 	filete.Minimo = fyne.NewSize(tema.Borde, tema.Espacio(5)) // `h-5 w-px`, y el `mx-0.5` lo pone el relleno
-	fila := container.New(filaContador{}, b.contador, b.mayus, b.palabra,
+	opciones := []fyne.CanvasObject{b.contador, b.mayus, b.palabra}
+	if b.libro != nil {
+		opciones = append(opciones, b.libro)
+	}
+	filas := []fyne.CanvasObject{b.consulta}
+	if e, ok := bs.(BuscableConExpresion); ok {
+		b.expresion = nuevaOpcionBuscar(".*", b.tr("find.regex"), func() {
+			e.PonerExpresion(b.expresion.Activa)
+			b.buscar()
+		})
+		opciones = append(opciones, b.expresion)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		b.fallo = ui.NuevoParrafo("", tema.TextoXS, ui.Normal, "danger-text", v)
+		b.ayuda = ui.NuevoParrafo(b.tr("find.regex.help"), tema.TextoXS, ui.Normal, "text-muted", v)
+		filas = append(filas, b.fallo)
+	}
+	filas = append(filas, container.New(filaContador{}, append(opciones,
 		container.New(layout.NewCustomPaddedLayout(0, 0, tema.Espacio(0.5), tema.Espacio(0.5)), filete),
-		b.anterior, b.siguiente)
+		b.anterior, b.siguiente)...))
+	if b.ayuda != nil {
+		filas = append(filas, b.ayuda)
+	}
 	botones := container.New(ui.Fila{Hueco: tema.Espacio(1)}, b.uno, b.todos)
-	b.objeto = container.New(layout.NewCustomPaddedLayout(MargenPanel, MargenPanel, MargenPanel, MargenPanel),
-		container.New(ui.Columna{Hueco: tema.Espacio(2)}, b.consulta, fila, b.reemplazo,
-			container.New(AlDerecha{}, botones)))
+	b.columna = container.New(ui.Columna{Hueco: tema.Espacio(2)}, append(filas, b.reemplazo, container.New(AlDerecha{}, botones))...)
+	b.objeto = container.New(layout.NewCustomPaddedLayout(MargenPanel, MargenPanel, MargenPanel, MargenPanel), b.columna)
 	b.pintar()
 	return b
 }
@@ -174,7 +223,46 @@ func (b *Buscador) Consultar(q string) {
 // Cuenta es cuántas coincidencias dice el contador.
 func (b *Buscador) Cuenta() int { return b.cuenta }
 
-func (b *Buscador) q() string { return strings.TrimSpace(b.consulta.Texto()) }
+// q es lo que se busca. En una expresión un espacio cuenta: no se recorta.
+func (b *Buscador) q() string {
+	if b.conExpresion() {
+		return b.consulta.Texto()
+	}
+	return strings.TrimSpace(b.consulta.Texto())
+}
+
+func (b *Buscador) conExpresion() bool { return b.expresion != nil && b.expresion.Activa }
+
+// pintarExpresion enseña la ayuda con la opción puesta y, si la expresión no vale, por qué.
+func (b *Buscador) pintarExpresion() (fallo string) {
+	e, ok := b.b.(BuscableConExpresion)
+	if !ok || b.fallo == nil {
+		return ""
+	}
+	if b.conExpresion() {
+		fallo = e.FalloDeExpresion()
+	}
+	ver := func(p *ui.Parrafo, si bool) {
+		if si {
+			p.Show()
+		} else {
+			p.Hide()
+		}
+	}
+	b.fallo.Texto = ""
+	if fallo != "" {
+		b.fallo.Texto = b.tr(fallo)
+	}
+	b.fallo.Refresh()
+	ver(b.fallo, fallo != "")
+	ver(b.ayuda, b.conExpresion())
+	if b.consulta.Invalida != (fallo != "") {
+		b.consulta.Invalida = fallo != ""
+		b.consulta.Refresh()
+	}
+	b.columna.Refresh()
+	return fallo
+}
 
 // programar busca [PausaBuscar] después de la última tecla: una tecla nueva deja sin
 // efecto la búsqueda que estaba en cola.
@@ -216,12 +304,16 @@ func (b *Buscador) reemplazarUno() {
 func (b *Buscador) pintar() {
 	b.cuenta = b.b.Coincidencias()
 	texto := ""
+	fallo := b.pintarExpresion()
 	switch {
-	case b.q() == "":
+	case b.q() == "" || fallo != "":
 	case b.cuenta == 0:
 		texto = b.tr("find.noMatches")
 	default:
 		texto = b.trv("find.position", i18n.Vars{"index": b.b.Activa() + 1, "total": b.cuenta})
+		if e, ok := b.b.(BuscableEnElLibro); ok && e.Donde() != "" {
+			texto += " · " + e.Donde()
+		}
 	}
 	b.contador.Texto = texto
 	b.contador.Refresh()
@@ -293,6 +385,7 @@ func (AlDerecha) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 type opcionBuscar struct {
 	widget.BaseWidget
 	Texto, Rotulo    string
+	Icono            iconos.Ed // en vez del texto; EdNinguno es sin icono
 	Activa           bool
 	alCambiar        func()
 	encima, enfocado bool
@@ -343,7 +436,8 @@ func (o *opcionBuscar) AccessibilityRole() fyne.AccessibleRole { return fyne.Acc
 func (o *opcionBuscar) MinSize() fyne.Size {
 	o.ExtendBaseWidget(o)
 	w := ui.Medir(o.Texto, tema.TextoXS, ui.SemiNegrita).Width + 2*tema.Espacio(1)
-	return fyne.NewSize(max(w, tema.Espacio(7)), tema.Espacio(7))
+	lado := ui.SueloTactil(tema.Espacio(7))
+	return fyne.NewSize(max(w, lado), lado)
 }
 
 func (o *opcionBuscar) CreateRenderer() fyne.WidgetRenderer {
@@ -351,14 +445,22 @@ func (o *opcionBuscar) CreateRenderer() fyne.WidgetRenderer {
 	r := &opcionRenderer{o: o, caja: ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioSM), aro: ui.NuevoAro(tema.RadioSM, ui.SinHueco, v)}
 	r.texto = ui.Texto(o.Texto, tema.TextoXS, ui.SemiNegrita, tema.Color("text-muted", v))
 	r.objs = r.aro.Antes(append(r.caja.Objetos(), r.texto)...)
+	if o.Icono != iconos.EdNinguno {
+		r.glifo = iconos.TrazoEd(o.Icono, ladoGlifoOpcion, "text-muted", v)
+		r.objs = append(r.objs, r.glifo.Objeto())
+	}
 	return r
 }
+
+// ladoGlifoOpcion es el `<EditorIcon size="sm">`.
+const ladoGlifoOpcion float32 = 14
 
 type opcionRenderer struct {
 	o     *opcionBuscar
 	caja  *ui.Caja
 	aro   *ui.Aro
 	texto *canvas.Text
+	glifo *iconos.Dibujo // nil con texto
 	objs  []fyne.CanvasObject
 }
 
@@ -370,6 +472,9 @@ func (r *opcionRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	w := ui.Medir(r.o.Texto, tema.TextoXS, ui.SemiNegrita).Width
 	ui.ColocarTexto(r.texto, tema.TextoXS, (t.Width-w)/2, (t.Height-tema.TextoXS.Linea)/2)
+	if r.glifo != nil {
+		r.glifo.Colocar((t.Width-ladoGlifoOpcion)/2, (t.Height-ladoGlifoOpcion)/2, ladoGlifoOpcion)
+	}
 }
 
 func (r *opcionRenderer) Refresh() {
@@ -384,6 +489,9 @@ func (r *opcionRenderer) Refresh() {
 	r.caja.Pintar(fondo, color.NRGBA{})
 	r.texto.Color = tinta
 	r.texto.Refresh()
+	if r.glifo != nil {
+		r.glifo.TenirCon(tinta)
+	}
 	r.aro.Pintar(v)
 	r.aro.Ver(r.o.enfocado)
 	if s := r.o.Size(); s.Width > 0 { // sin tamaño todavía: la caja con borde saldría negativa
@@ -486,14 +594,14 @@ func (b *BotonPequeno) AccessibilityLabel() string { return b.Texto }
 // AccessibilityRole lo anuncia como botón.
 func (b *BotonPequeno) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
-// MinSize es el alto (`h-7` si no se dice) y el rótulo con `px-2`.
+// MinSize es el alto (`h-7` si no se dice, 44 con el dedo) y el rótulo con `px-2`.
 func (b *BotonPequeno) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
 	alto := b.Alto
 	if alto == 0 {
 		alto = tema.Espacio(7)
 	}
-	return fyne.NewSize(b.anchoContenido()+2*tema.Espacio(2), alto)
+	return fyne.NewSize(b.anchoContenido()+2*tema.Espacio(2), ui.SueloTactil(alto))
 }
 
 // CreateRenderer pinta la caja con borde, el rótulo y el anillo.
@@ -513,35 +621,38 @@ func (b *BotonPequeno) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
-// colores son el fondo, el borde y la tinta del botón en su estado.
+// colores son el fondo, el borde y la tinta del botón en su estado. Los tokens son los que
+// ve el botón (`ui.TintasDe`): dentro de `.sytue-papel` —el editor del gráfico de Calcus—
+// los del papel, en los dos temas.
 func (b *BotonPequeno) colores(v tema.Variante) (fondo, borde, tinta color.NRGBA) {
-	fondo, borde, tinta = tema.Color("surface", v), tema.Color("border", v), tema.Color("text", v)
+	t := ui.TintasDe(b, v)
+	fondo, borde, tinta = t.Color("surface"), t.Color("border"), t.Color("text")
 	switch {
 	case b.Opcion && b.Pulsado:
-		fondo = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v))
-		borde = tema.Color("primary", v)
+		fondo = tokens.SobreSRGB(t.Color("selected"), t.Color("surface"))
+		borde = t.Color("primary")
 	case b.Opcion:
-		tinta = tema.Color("text-muted", v)
+		tinta = t.Color("text-muted")
 		if b.Encima && !b.Inerte {
-			fondo = tema.Color("bg-subtle", v)
+			fondo = t.Color("bg-subtle")
 		}
 	case b.SinBorde:
-		fondo, tinta = tema.Color("surface", v), tema.Color("text-muted", v)
+		fondo, tinta = t.Color("surface"), t.Color("text-muted")
 		if b.Encima && !b.Inerte {
-			fondo = tema.Color("bg-subtle", v)
+			fondo = t.Color("bg-subtle")
 		}
 		borde = fondo
 	case b.Pulsado:
 		// `bg-selected` es translúcido: se aplana sobre el panel, y el borde toma el mismo
 		// color (`border-transparent` deja ver el fondo del botón).
-		fondo = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v))
+		fondo = tokens.SobreSRGB(t.Color("selected"), t.Color("surface"))
 		borde = fondo
 	case b.Encima && !b.Inerte:
-		fondo = tema.Color("bg-subtle", v)
+		fondo = t.Color("bg-subtle")
 	}
 	if b.Inerte {
 		// `disabled:opacity-40`, aplanado contra el panel (Fyne no tiene opacidad de grupo).
-		borde, tinta = al40(borde, v), al40(tinta, v)
+		borde, tinta = t.AtenuarSobre(borde, 0.4, "surface"), t.AtenuarSobre(tinta, 0.4, "surface")
 	}
 	return fondo, borde, tinta
 }

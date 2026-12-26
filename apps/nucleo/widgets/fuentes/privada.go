@@ -38,9 +38,15 @@ func sinDatosPrivados() widgets.Fuente {
 // falla con ErrSinDatosPrivados. Es segura entre rutinas; el valor cero vale.
 type Privada struct {
 	mu       sync.Mutex
-	actual   widgets.Fuente
-	respaldo widgets.Fuente
+	actual   montaje
+	respaldo montaje
 	turno    uint64
+}
+
+// montaje es de dónde se lee y, si el widget ofrece acciones, dónde se escriben.
+type montaje struct {
+	fuente widgets.Fuente
+	hacer  widgets.Ejecutor
 }
 
 // Fuente es la que se le da al Publicador (sesion.Suite.PublicadorWidget). Lo que lee
@@ -49,9 +55,9 @@ type Privada struct {
 func (p *Privada) Fuente() widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
 		p.mu.Lock()
-		f, montada := p.actual, p.actual != nil
+		f, montada := p.actual.fuente, p.actual.fuente != nil
 		if f == nil {
-			f = p.respaldo
+			f = p.respaldo.fuente
 		}
 		p.mu.Unlock()
 		if f == nil {
@@ -65,29 +71,47 @@ func (p *Privada) Fuente() widgets.Fuente {
 	}
 }
 
+// Ejecutor es el que se le da al Publicador de un widget con acciones: escribe en el
+// repositorio montado y, sin ninguno, con el del respaldo.
+func (p *Privada) Ejecutor() widgets.Ejecutor {
+	return func(ctx context.Context, a widgets.Accion) error {
+		p.mu.Lock()
+		m := p.actual
+		if m.fuente == nil {
+			m = p.respaldo
+		}
+		p.mu.Unlock()
+		if m.hacer == nil {
+			return widgets.ErrAccionNoDisponible
+		}
+		return m.hacer(ctx, a)
+	}
+}
+
 // Respaldar pone la Fuente que se lee mientras no haya repositorio montado: la registrada
 // del producto (Registrada). En Drive y CertiPDF es la que falla con ErrSinDatosPrivados;
 // en una app de registros, la que lee el servidor solo si la fuente de la cuenta sigue
-// `legacy` (registros.go).
-func (p *Privada) Respaldar(f widgets.Fuente) {
+// `legacy` (registros.go). `hacer` es su ejecutor (EjecutorDe), o nil.
+func (p *Privada) Respaldar(f widgets.Fuente, hacer widgets.Ejecutor) {
 	p.mu.Lock()
-	p.respaldo = f
+	p.respaldo = montaje{f, hacer}
 	p.mu.Unlock()
 }
 
 // Montar pone la Fuente sobre el repositorio que la app acaba de abrir y devuelve cómo
 // quitarla cuando lo cierre (otra cuenta, cerrar sesión, el bloqueo). Quitar una que ya
-// sustituyó otra más nueva no quita la nueva.
-func (p *Privada) Montar(f widgets.Fuente) (soltar func()) {
+// sustituyó otra más nueva no quita la nueva. `hacer` es el ejecutor sobre ese repositorio
+// (EjecutorPrivado), o nil.
+func (p *Privada) Montar(f widgets.Fuente, hacer widgets.Ejecutor) (soltar func()) {
 	p.mu.Lock()
 	p.turno++
 	turno := p.turno
-	p.actual = f
+	p.actual = montaje{f, hacer}
 	p.mu.Unlock()
 	return func() {
 		p.mu.Lock()
 		if p.turno == turno {
-			p.actual = nil
+			p.actual = montaje{}
 		}
 		p.mu.Unlock()
 	}

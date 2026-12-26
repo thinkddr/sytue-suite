@@ -64,6 +64,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -102,7 +103,8 @@ func main() {
 		w.SetTitle("Sytue Notepads")
 	}
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Teclas(w)
 
 	// La primera vez con las notas en el almacén de antes, se pasan a los cuadernos
 	// (§5.6, plan B) enseñando cómo va, como Calendar: con 5.000 notas es medio segundo, y

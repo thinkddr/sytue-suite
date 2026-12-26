@@ -4,8 +4,10 @@
 package calcus
 
 import (
+	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
@@ -223,5 +225,49 @@ func TestPegarDesplazaLasFormulas(t *testing.T) {
 	r.Pegar(r.copiado.tsv, false)
 	if c.Libro.Crudo(0, 0) != "" || c.Libro.Crudo(5, 5) != "1" {
 		t.Errorf("cortar y pegar deja el origen %q y el destino %q", c.Libro.Crudo(0, 0), c.Libro.Crudo(5, 5))
+	}
+}
+
+// TestUnTextoForzadoSeLeeSinElApostrofo: «007» se guarda como «'007» para que siga siendo un
+// texto; en la celda se lee «007», no cuenta como número y al editarla se ve el apóstrofo.
+func TestUnTextoForzadoSeLeeSinElApostrofo(t *testing.T) {
+	l := NuevoLibro()
+	l.Escribir(0, 0, "'007")
+	l.Escribir(0, 1, "5")
+	l.Escribir(0, 2, "=SUM(A1:A2)")
+	l.Escribir(1, 0, "'=1+1")
+	l.PonerFormatoNumero("thousands", "", 0, 0, 0, 0)
+	for _, c := range []struct {
+		c, f   int
+		quiero string
+	}{{0, 0, "007"}, {0, 2, "5"}, {1, 0, "=1+1"}} {
+		if got := l.Texto(c.c, c.f); got != c.quiero {
+			t.Errorf("%s enseña %q; tenía que ser %q", fmt.Sprint(c.c, ",", c.f), got, c.quiero)
+		}
+	}
+	if got := l.Crudo(0, 0); got != "'007" {
+		t.Errorf("al editarla se ve %q", got)
+	}
+}
+
+// TestCombinarElContenidoJuntaLoQueSeLeia: junta lo que se leía en las celdas, no sus
+// fórmulas, y una sola se queda como estaba.
+func TestCombinarElContenidoJuntaLoQueSeLeia(t *testing.T) {
+	l := NuevoLibro()
+	l.Escribir(0, 0, "'007")
+	l.Escribir(1, 0, "=1+1")
+	l.Escribir(0, 2, "=2+2")
+	l.CombinarContenido(0, 0, 1, 0)
+	l.CombinarContenido(0, 2, 1, 2)
+	if a, b := l.Crudo(0, 0), l.Crudo(0, 2); a != "007 2" || b != "=2+2" {
+		t.Errorf("queda %q y %q; tenían que ser «007 2» y «=2+2»", a, b)
+	}
+}
+
+// TestUnaMascaraAdmiteLosCaracteresDeExcel: 255, como un código de formato de Excel.
+func TestUnaMascaraAdmiteLosCaracteresDeExcel(t *testing.T) {
+	m := `0"` + strings.Repeat("x", 252) + `"`
+	if f, ok := (formatoCrudo{ID: "custom", Mascara: &m}).sanear(); !ok || f.Mascara != m {
+		t.Errorf("queda en %d caracteres", len(f.Mascara))
 	}
 }

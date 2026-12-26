@@ -125,8 +125,8 @@ func TestLasAppsDeRegistrosNoEnseñanLoCongeladoDelServidor(t *testing.T) {
 	modo.Store("frozen")
 	reloj = reloj.Add(VigenciaModo + time.Second)
 	var p Privada
-	p.Respaldar(fuente)
-	soltar := p.Montar(f)
+	p.Respaldar(fuente, nil)
+	soltar := p.Montar(f, nil)
 	d, err := p.Fuente()(ctx)
 	if err != nil || len(d.Items) != 1 || d.Items[0].Title != "Nueva" || d.Items[0].Route != RutaBase(id) {
 		t.Fatalf("con el repositorio abierto: %+v, %v", d, err)

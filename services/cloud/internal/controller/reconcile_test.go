@@ -105,15 +105,47 @@ type fakeCtrlStore struct {
 	// credsTargets son los destinos con los que se pidieron credenciales.
 	credsTargets []domain.DeployTarget
 
+	promoted    []uuid.UUID
+	promoteErr  error
+	current     *domain.Deployment // producción actual del proyecto
+	touched     []uuid.UUID
+	serviceErrs []string
+	domains     []domain.Domain
+	domainsErr  error
+	statusErr   error // lo que devuelve SetDeploymentStatus
+
 	markedReady      []uuid.UUID
 	statusSet        []statusCall
 	tornDown         []uuid.UUID
 	usage            []store.UsageInput
+	buckets          []store.StorageBucket
+	almacen          []store.StorageWindow
 	publishedCohorts []domain.Cohort
 }
 
 func (f *fakeCtrlStore) ClaimComputeUsage(context.Context, time.Time, time.Duration, time.Duration, int) ([]store.ComputeUsage, error) {
 	return f.computeWindows, nil
+}
+
+func (f *fakeCtrlStore) ListBucketsToMeter(_ context.Context, cutoff time.Time) ([]store.StorageBucket, error) {
+	var out []store.StorageBucket
+	for _, b := range f.buckets {
+		if !b.MeteredAt.After(cutoff) {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeCtrlStore) RecordStorageUsage(_ context.Context, b store.StorageBucket, now time.Time, tramos []store.StorageWindow) (bool, error) {
+	for i := range f.buckets {
+		if f.buckets[i].ServiceID == b.ServiceID && f.buckets[i].MeteredAt.Equal(b.MeteredAt) {
+			f.buckets[i].MeteredAt = now
+			f.almacen = append(f.almacen, tramos...)
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (f *fakeCtrlStore) RecordUsage(_ context.Context, in store.UsageInput) error {
@@ -147,7 +179,7 @@ func (f *fakeCtrlStore) ListPendingDomains(context.Context, int) ([]domain.Domai
 	return nil, nil
 }
 
-func (f *fakeCtrlStore) MarkServiceReady(_ context.Context, _ string, id uuid.UUID, _ map[string]string, _ []byte) error {
+func (f *fakeCtrlStore) MarkServiceReady(_ context.Context, _ string, id uuid.UUID, _ time.Time, _ map[string]string, _ []byte) error {
 	f.markedReady = append(f.markedReady, id)
 	return nil
 }
@@ -171,6 +203,28 @@ func (f *fakeCtrlStore) GetBuild(context.Context, uuid.UUID) (domain.Build, erro
 
 func (f *fakeCtrlStore) SetDeploymentStatus(_ context.Context, _ string, id uuid.UUID, status domain.DeployStatus, _, errMsg string) error {
 	f.statusSet = append(f.statusSet, statusCall{id: id, status: status, errMsg: errMsg})
+	return f.statusErr
+}
+
+func (f *fakeCtrlStore) PromoteBuilt(_ context.Context, id uuid.UUID) (domain.Deployment, error) {
+	f.promoted = append(f.promoted, id)
+	return domain.Deployment{ID: id}, f.promoteErr
+}
+
+func (f *fakeCtrlStore) GetActiveProduction(context.Context, uuid.UUID) (domain.Deployment, error) {
+	if f.current == nil {
+		return domain.Deployment{}, domain.ErrNotFound
+	}
+	return *f.current, nil
+}
+
+func (f *fakeCtrlStore) TouchDeployment(_ context.Context, _ string, id uuid.UUID) error {
+	f.touched = append(f.touched, id)
+	return nil
+}
+
+func (f *fakeCtrlStore) SetServiceError(_ context.Context, _ string, _ uuid.UUID, msg string) error {
+	f.serviceErrs = append(f.serviceErrs, msg)
 	return nil
 }
 
@@ -195,7 +249,7 @@ func (f *fakeCtrlStore) GetOrganizationPlanByTenant(context.Context, string) (do
 }
 
 func (f *fakeCtrlStore) ListDomains(context.Context, uuid.UUID) ([]domain.Domain, error) {
-	return nil, nil
+	return f.domains, f.domainsErr
 }
 
 func newTestController(fs storeAPI, plat Platform, prov ServiceProvisioner) *Controller {

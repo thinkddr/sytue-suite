@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -51,6 +52,18 @@ func (s *Store) AddDomain(ctx context.Context, projectID uuid.UUID, hostname, ve
 		}
 		if verificado {
 			return domain.ErrDomainTaken
+		}
+		// El certificado se guarda con los puntos cambiados por guiones: el del segundo
+		// pisaría el del primero, que ya estaba sirviendo.
+		var igual string
+		err := tx.QueryRow(ctx, `SELECT hostname FROM domains
+			WHERE tenant=$1 AND hostname<>$2 AND replace(hostname,'.','-')=replace($2,'.','-') LIMIT 1`,
+			t.Slug, hostname).Scan(&igual)
+		if err == nil {
+			return fmt.Errorf("%w: se parece demasiado a %s, que ya está en uso; elige otro nombre", domain.ErrInvalidInput, igual)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmtErr("comprobar dominio", err)
 		}
 		row := tx.QueryRow(ctx, `
 			INSERT INTO domains (tenant, project_id, hostname, verify_token)
@@ -112,7 +125,12 @@ func (s *Store) SetDomainStatus(ctx context.Context, tenant string, id uuid.UUID
 		if tag.RowsAffected() == 0 {
 			return domain.ErrNotFound
 		}
-		return nil
+		if status != domain.DomainActive {
+			return nil
+		}
+		// Sin esto constaba como activo y no contestaba: el Ingress solo se rehace en las
+		// producciones tocadas hace poco, y la suya podía llevar meses igual.
+		return touchProduction(ctx, tx, tenant, `(SELECT project_id FROM domains WHERE tenant=$1 AND id=$2)`, id)
 	})
 }
 
@@ -169,7 +187,11 @@ func (s *Store) RemoveDomain(ctx context.Context, id uuid.UUID) (domain.Domain, 
 		if errors.Is(e, pgx.ErrNoRows) {
 			return domain.ErrNotFound
 		}
-		return e
+		if e != nil {
+			return e
+		}
+		// Fuera también del Ingress: si no, se seguía sirviendo.
+		return touchProduction(ctx, tx, t.Slug, "$2", d.ProjectID)
 	})
 	return d, err
 }

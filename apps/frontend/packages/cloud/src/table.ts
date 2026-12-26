@@ -19,6 +19,7 @@
  */
 import { SytueError, type CloudConfig } from './config.js';
 import { messages } from './messages.js';
+import { tokenPara } from './token.js';
 
 /** Una fila. Sin tipar, es un objeto normal. */
 export type Row = Record<string, unknown>;
@@ -60,6 +61,31 @@ function explain(status: number, body: unknown, table: string, language?: string
 }
 
 /**
+ * Nombres que la API lee como órdenes suyas y no como columnas. Con una columna que se
+ * llame así, el filtro se perdía sin avisar: `where({ limit: 2 })` traía la tabla
+ * entera, y `remove` con esa clave la vaciaba.
+ */
+const RESERVADOS = new Set([
+  'select',
+  'columns',
+  'order',
+  'limit',
+  'offset',
+  'on_conflict',
+  'and',
+  'or',
+  'not',
+]);
+
+/** Un filtro sobre una columna, se llame como se llame. */
+function filtro(columna: string, operador: 'eq' | 'ilike' | 'is', valor: string): [string, string] {
+  if (!RESERVADOS.has(columna) && !/[.,()"\\:]/.test(columna))
+    return [columna, `${operador}.${valor}`];
+  const entre = (x: string): string => `"${x.replace(/["\\]/g, '\\$&')}"`;
+  return ['and', `(${entre(columna)}.${operador}.${operador === 'is' ? valor : entre(valor)})`];
+}
+
+/**
  * Consulta en construcción. Cada método devuelve una consulta NUEVA, así que
  * guardarla en una variable y reutilizarla no arrastra filtros de antes —un
  * fallo clásico de las APIs encadenadas que mutan.
@@ -79,18 +105,18 @@ export class Query<T extends Row = Row> {
   /** Filtra por igualdad: `where({ publicado: true, autor: 'ana' })`. */
   where(match: Record<string, Scalar>): Query<T> {
     return this.with(
-      ...Object.entries(match).map(([col, val]): [string, string] => [
-        col,
-        val === null ? 'is.null' : `eq.${val}`,
-      ]),
+      ...Object.entries(match).map(([col, val]) =>
+        val === null ? filtro(col, 'is', 'null') : filtro(col, 'eq', String(val)),
+      ),
     );
   }
 
   /** Busca texto dentro de una columna, sin distinguir mayúsculas. */
   search(column: string, text: string): Query<T> {
     // El `*` va dentro del valor, no en la sintaxis: quien llama escribe la
-    // palabra, no un patrón.
-    return this.with([column, `ilike.*${text}*`]);
+    // palabra, no un patrón. Por eso `%` y `_`, que en SQL son comodines, se buscan
+    // tal cual: «50%» no es «50 y lo que sea».
+    return this.with(filtro(column, 'ilike', `*${text.replace(/[\\%_]/g, '\\$&')}*`));
   }
 
   /** Ordena de más nuevo a más viejo. Por defecto mira `created_at`. */
@@ -128,7 +154,8 @@ export class Query<T extends Row = Row> {
   async count(): Promise<number> {
     const res = await rawRequest(this.cfg, this.table, {
       method: 'GET',
-      params: [...this.params, ['select', this.opts.key ?? 'id'], ['limit', '1']],
+      // Con todas las columnas: pedir solo `id` fallaba en las tablas que no la tienen.
+      params: [...this.params, ['limit', '1']],
       headers: { prefer: 'count=exact' },
     });
     // PostgREST devuelve el total en Content-Range: «0-0/42».
@@ -206,9 +233,12 @@ export class Table<T extends Row = Row> {
    * entera, y es el accidente más caro de quien empieza.
    */
   async update(id: Scalar, changes: Partial<T>): Promise<T | null> {
+    // Sin cambios la API no toca nada y contesta «ninguna fila», que aquí significaría
+    // que la fila no existe.
+    if (Object.keys(changes).length === 0) return this.find(id);
     const rows = await request<T[]>(this.cfg, this.name, {
       method: 'PATCH',
-      params: [[this.key, `eq.${id}`]],
+      params: [filtro(this.key, 'eq', String(id))],
       body: changes,
       headers: { prefer: 'return=representation' },
     });
@@ -219,7 +249,7 @@ export class Table<T extends Row = Row> {
   async remove(id: Scalar): Promise<boolean> {
     const rows = await request<T[]>(this.cfg, this.name, {
       method: 'DELETE',
-      params: [[this.key, `eq.${id}`]],
+      params: [filtro(this.key, 'eq', String(id))],
       headers: { prefer: 'return=representation' },
     });
     return rows.length > 0;
@@ -239,7 +269,7 @@ async function rawRequest(cfg: CloudConfig, table: string, req: Req): Promise<Re
   for (const [k, v] of req.params ?? []) url.searchParams.append(k, v);
 
   const headers: Record<string, string> = { accept: 'application/json', ...req.headers };
-  if (cfg.restToken) headers.authorization = `Bearer ${cfg.restToken}`;
+  if (cfg.restToken) headers.authorization = `Bearer ${await tokenPara(cfg.restToken)}`;
   if (req.body !== undefined) headers['content-type'] = 'application/json';
 
   let res: Response;

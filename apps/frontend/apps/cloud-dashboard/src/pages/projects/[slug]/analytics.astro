@@ -6,7 +6,7 @@ import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../../../server/bff.js';
 import { loadProject } from '../../../lib/cloud.js';
-import { loadAnalytics } from '../../../lib/analytics.js';
+import { loadAnalytics, periodoDe } from '../../../lib/analytics.js';
 
 import { useT } from '../../../i18n/index.js';
 
@@ -36,7 +36,7 @@ const host =
     ? new URL(project.productionUrl).hostname
     : '';
 
-const view = await loadAnalytics(session, host);
+const view = await loadAnalytics(session, host, periodoDe(Astro.url.searchParams.get('days')));
 ---
 
 <DashboardLayout

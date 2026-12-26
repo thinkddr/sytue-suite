@@ -1,1 +1,1 @@
-CalDAV,ICS
+CalDAV,ICS,Events,reminders,invitations

@@ -1,5 +1,5 @@
 /**
- * Agrupación de la línea de tiempo por mes de captura.
+ * Agrupación de la línea de tiempo por mes de captura (o por día o por año).
  *
  * Separada del componente porque es la única lógica pura de la app y la que
  * tiene casos que se rompen en silencio: un enero de 2019 pegado a un enero de
@@ -8,21 +8,29 @@
  */
 import type { Locale } from '@sytue/i18n';
 import { formatDate } from '@sytue/i18n';
+import type { Agrupacion } from './vista.js';
 
 export interface ConFecha {
   takenAt: string;
 }
 
 export interface Grupo<T extends ConFecha> {
-  /** Rótulo visible: mes y año, en el idioma de la sesión. */
+  /** Rótulo visible: mes y año (o el día, o el año), en el idioma de la sesión. */
   titulo: string;
   /** Clave estable `AAAA-MM`, independiente del idioma: es la que decide la agrupación. */
   clave: string;
   fotos: T[];
 }
 
+/** Cuánto de `AAAA-MM-DD` hace la clave y con qué se escribe el rótulo de cada grupo. */
+const FORMAS: Record<Agrupacion, { largo: number; formato: Intl.DateTimeFormatOptions }> = {
+  dia: { largo: 10, formato: { year: 'numeric', month: 'long', day: 'numeric' } },
+  mes: { largo: 7, formato: { year: 'numeric', month: 'long' } },
+  anyo: { largo: 4, formato: { year: 'numeric' } },
+};
+
 /**
- * Agrupa por mes, en el orden en que llegan las fotos.
+ * Agrupa por mes, por día o por año, en el orden en que llegan las fotos.
  *
  * LA CLAVE ES `AAAA-MM` Y NO EL RÓTULO. Agrupar por el texto traducido haría
  * que dos meses distintos con el mismo nombre —enero de 2019 y enero de 2026—
@@ -35,11 +43,16 @@ export interface Grupo<T extends ConFecha> {
  * apareciera más tarde, abriría un grupo nuevo en vez de reordenar lo pintado —
  * que movería lo que la persona está mirando—. Es deliberado.
  */
-export function porMes<T extends ConFecha>(fotos: readonly T[], locale: Locale): Grupo<T>[] {
+export function agrupar<T extends ConFecha>(
+  fotos: readonly T[],
+  locale: Locale,
+  por: Agrupacion = 'mes',
+): Grupo<T>[] {
+  const { largo, formato } = FORMAS[por];
   const grupos: Grupo<T>[] = [];
   for (const f of fotos) {
     const d = new Date(f.takenAt);
-    const clave = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const clave = d.toISOString().slice(0, largo);
     const ultimo = grupos[grupos.length - 1];
     if (ultimo && ultimo.clave === clave) {
       ultimo.fotos.push(f);
@@ -47,10 +60,7 @@ export function porMes<T extends ConFecha>(fotos: readonly T[], locale: Locale):
     }
     grupos.push({
       clave,
-      titulo: conInicial(
-        formatDate(locale, d, { year: 'numeric', month: 'long', timeZone: 'UTC' }),
-        locale,
-      ),
+      titulo: conInicial(formatDate(locale, d, { ...formato, timeZone: 'UTC' }), locale),
       fotos: [f],
     });
   }

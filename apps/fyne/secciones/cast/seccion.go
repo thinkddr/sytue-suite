@@ -9,6 +9,7 @@ package cast
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -84,6 +85,15 @@ func configurarLlamadaCast(p *cast.App) {
 	p.Camaras = camara.Dispositivos
 	p.CamaraConcedida = camara.Concedido
 	p.PedirMicro = altavoz.PedirMicro
+	p.Microfonos = func() []camara.Dispositivo {
+		micros, _ := altavoz.Dispositivos()
+		out := make([]camara.Dispositivo, len(micros))
+		for i, m := range micros {
+			out[i] = camara.Dispositivo{ID: m.ID, Nombre: m.Nombre}
+		}
+		return out
+	}
+	p.AudioDe = func(micro string) llamada.Dispositivo { return altavoz.Sistema{Micro: micro} }
 }
 
 func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) {
@@ -146,6 +156,20 @@ func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifr
 			return "", err
 		}
 		return ficheros.Guardar(carpeta, nombre, r)
+	}
+	p.Almacen = s.PorPersona()
+	// Lo grabado y sin subir: cifrado, y a nombre de esta cuenta y su organización.
+	if almacen, err := sesion.Almacen(); err == nil {
+		p.Grabaciones = cast.NuevasGrabaciones(almacen, s.DuenoSinSubir())
+	} else {
+		slog.Warn("cast: sin almacén para lo grabado sin subir", "error", err)
+	}
+	p.ElegirSubtitulos = func() (string, error) {
+		fs, err := ficheros.ElegirConTipos(tr.T("player.captionsOpen", nil), "srt", "vtt")
+		if err != nil || len(fs) == 0 {
+			return "", err
+		}
+		return fs[0], nil
 	}
 	configurarLlamadaCast(p)
 	if movil {
@@ -259,9 +283,28 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			// Cast SÍ sirve sin sesión —la portada pública, los canales y los vídeos públicos—
 			// y cada pantalla que la necesita ofrece entrar.
 			b.ConSinSesionPropia()
+			b.ConAtajosDeApp(func() []ui.GrupoDeAtajos {
+				if current == nil {
+					return nil
+				}
+				return current.GruposDeAtajos()
+			})
 		},
 		Arrancar:     private.Start,
 		AlDesactivar: views.background,
-		Cerrar:       private.Close,
+		// Con algo grabado y sin subir se pregunta, con la sección a la vista.
+		AntesDeCerrar: func() bool {
+			if current == nil || !current.HayGrabacion() {
+				return true
+			}
+			if !c.Activa() {
+				if err := c.Abrir(c.Producto, ""); err != nil {
+					slog.Info("cast: no se ha podido pasar al frente", "error", err)
+				}
+			}
+			current.PreguntarPorGrabacion(c.Cerrar)
+			return false
+		},
+		Cerrar: private.Close,
 	}, nil
 }

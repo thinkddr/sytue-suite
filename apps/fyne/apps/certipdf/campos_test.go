@@ -40,8 +40,8 @@ func documentoConCampos() *Contenido {
 }
 
 // TestLosCamposSeColocanComoEnLaWeb: Paneles.tsx real en Chromium, CSS1Compat,
-// Figtree cargada y raíz16. Etiquetas de16, NIF en171 de271×26, casilla223,
-// select263 de26, textarea313 de58 y firma401. Los botones encogen hasta min-content;
+// Figtree cargada y raíz16. Encima, «Resaltar los campos» (16 y el hueco de 8). Etiquetas
+// de16, NIF en195 de271×26, casilla247, select287 de26, textarea337 de58 y firma425. Los botones encogen hasta min-content;
 // su fila mide62 de alto y Aplanar se sale a la derecha, como en la web.
 func TestLosCamposSeColocanComoEnLaWeb(t *testing.T) {
 	p, w := pantallaConDocumento(t, documentoConCampos(), PanelCampos)
@@ -55,7 +55,7 @@ func TestLosCamposSeColocanComoEnLaWeb(t *testing.T) {
 	var casilla *casillaNativa
 	acciones := map[string][]*Accion{}
 	var asterisco *ui.Rotulo
-	todos(w.Content(), func(o fyne.CanvasObject) {
+	todos(p.panel.raiz, func(o fyne.CanvasObject) {
 		switch x := o.(type) {
 		case *ui.Entrada:
 			entradas = append(entradas, x)
@@ -81,15 +81,18 @@ func TestLosCamposSeColocanComoEnLaWeb(t *testing.T) {
 		cerca(t, que+" ancho", o.Size().Width, ancho)
 		cerca(t, que+" alto", o.Size().Height, alto)
 	}
-	if len(entradas) != 2 || area == nil || selector == nil || casilla == nil {
-		t.Fatalf("faltan controles: %d entradas, área %v, selector %v, casilla %v", len(entradas), area != nil, selector != nil, casilla != nil)
+	firmar := acciones["Firmar aquí"]
+	if len(entradas) != 1 || area == nil || selector == nil || casilla == nil || len(firmar) != 1 {
+		t.Fatalf("faltan controles: %d entradas, área %v, selector %v, casilla %v, %d «Firmar aquí»",
+			len(entradas), area != nil, selector != nil, casilla != nil, len(firmar))
 	}
-	caja("el NIF", entradas[0], 8, 171, 271, 26)
-	caja("la firma", entradas[1], 8, 401, 271, 26)
-	caja("el desplegable", selector, 8, 263, 271, 26)
-	caja("el área", area, 8, 313, 271, 58)
+	caja("el NIF", entradas[0], 8, 195, 271, 26)
+	// El campo de firma no se escribe: se firma, en el sitio de la entrada que era.
+	caja("la firma", firmar[0], 8, 425, 271, 26)
+	caja("el desplegable", selector, 8, 287, 271, 26)
+	caja("el área", area, 8, 337, 271, 58)
 	cerca(t, "la casilla x", absoluta(casilla).X, 8)
-	cerca(t, "la casilla y", absoluta(casilla).Y, 223)
+	cerca(t, "la casilla y", absoluta(casilla).Y, 247)
 	if asterisco == nil {
 		t.Fatal("el NIF es obligatorio y no lleva su asterisco")
 	}
@@ -99,7 +102,7 @@ func TestLosCamposSeColocanComoEnLaWeb(t *testing.T) {
 		t.Errorf("hay %d «Página 1»; la web pone dos (NIF y acepto)", len(ir))
 	} else {
 		casiTexto(t, "«Página 1» x", absoluta(ir[0]).X, 236.688)
-		cerca(t, "«Página 1» y", absoluta(ir[0]).Y, 155)
+		cerca(t, "«Página 1» y", absoluta(ir[0]).Y, 179)
 	}
 	for _, b := range []struct {
 		texto    string
@@ -116,7 +119,7 @@ func TestLosCamposSeColocanComoEnLaWeb(t *testing.T) {
 			continue
 		}
 		casiTexto(t, b.texto+" x", absoluta(a[0]).X, b.x)
-		cerca(t, b.texto+" y", absoluta(a[0]).Y, 439)
+		cerca(t, b.texto+" y", absoluta(a[0]).Y, 463)
 		casiTexto(t, b.texto+" ancho", a[0].Size().Width, b.ancho)
 		cerca(t, b.texto+" alto", a[0].Size().Height, 62)
 	}
@@ -194,11 +197,11 @@ func TestDetectarCamposSeColocaComoEnLaWeb(t *testing.T) {
 func TestGuardarMandaSoloLoQueCambio(t *testing.T) {
 	campos := documentoConCampos().Campos
 	valores := map[string]string{"nif": "", "acepto": "Off", "provincia": "Sevilla", "notas": "Sin cambios", "firma1": ""}
-	if got := cambiosDe(campos, valores); !maps.Equal(got, map[string]string{"provincia": "Sevilla"}) {
+	if got := cambiosDe(campos, valores, nil); !maps.Equal(got, map[string]string{"provincia": "Sevilla"}) {
 		t.Errorf("se mandaría %v; solo cambió la provincia", got)
 	}
 	valores["provincia"] = ""
-	if got := cambiosDe(campos, valores); len(got) != 0 {
+	if got := cambiosDe(campos, valores, nil); len(got) != 0 {
 		t.Errorf("sin cambios se mandaría %v", got)
 	}
 }
@@ -326,7 +329,7 @@ func TestElCampoAvisaDeLoQueElFormularioNoAdmite(t *testing.T) {
 	mirar := func() ([]*ui.Entrada, []string) {
 		var entradas []*ui.Entrada
 		var textos []string
-		todos(w.Content(), func(o fyne.CanvasObject) {
+		todos(p.panel.raiz, func(o fyne.CanvasObject) {
 			switch x := o.(type) {
 			case *ui.Entrada:
 				entradas = append(entradas, x)
@@ -368,16 +371,15 @@ func TestElCampoAvisaDeLoQueElFormularioNoAdmite(t *testing.T) {
 	comprobar("ya bien", []string{"Por ejemplo: 31/12/2026"}, [3]bool{})
 
 	fyne.DoAndWait(func() {
-		p.rechazo = campoRechazado(&api.Error{
+		p.panel.respuestas().rechazar(campoRechazado(&api.Error{
 			Status: http.StatusUnprocessableEntity,
 			Body:   `{"code":"pdf_field_invalid","message":"x","params":{"field":"correo","alert":"Falta la arroba"}}`,
-		})
-		p.panel.Recomponer()
+		}))
 	})
 	comprobar("al no admitirlo el motor", []string{"Por ejemplo: 31/12/2026", "Falta la arroba"}, [3]bool{false, false, true})
 	escribir(2, "ana@example.com")
 	comprobar("al cambiarlo", []string{"Por ejemplo: 31/12/2026"}, [3]bool{})
-	if p.rechazo != nil {
+	if p.panel.respuestas().rechazo != nil {
 		t.Error("el rechazo sigue en la pantalla después de cambiar el valor")
 	}
 }
@@ -408,5 +410,99 @@ func TestReparoDeValorEsElDeLaWeb(t *testing.T) {
 	}
 	if campoRechazado(&api.Error{Status: 400, Body: `{"code":"pdf_xfa_dynamic","params":{"field":"x"}}`}) != nil {
 		t.Error("otro fallo señala un campo")
+	}
+}
+
+// TestFirmarEnUnCampoDeFirma: pulsar «Firmar aquí» en un campo de firma vacío abre
+// «Firmar» solo con certificado, dice lo que pide el campo, deja el motivo entre los del
+// formulario y la certificación como la pide; lo que se manda lleva el campo. Ya firmado,
+// el campo lo dice y no se ofrece firmar.
+func TestFirmarEnUnCampoDeFirma(t *testing.T) {
+	c := documentoDePrueba()
+	pide := &FirmaDelCampo{Motivos: []string{"Conforme", "Con reservas"}, MotivoFijo: true, Certifica: 2, ExigeSello: true}
+	c.Campos = []Campo{
+		{Nombre: "cliente", Etiqueta: "Firma del cliente", Tipo: "firma", Pagina: 0, Rect: Rect{20, 20, 200, 80}, Firma: pide},
+		{Nombre: "notario", Tipo: "firma", Pagina: 1, Firma: &FirmaDelCampo{Firmado: true}},
+	}
+	p, w := pantallaConDocumento(t, c, PanelCampos)
+	defer w.Close()
+	p.doc = &Documento{}
+	var firmar []*Accion
+	firmado := false
+	todos(w.Content(), func(o fyne.CanvasObject) {
+		switch x := o.(type) {
+		case *Accion:
+			if x.Texto == "Firmar aquí" {
+				firmar = append(firmar, x)
+			}
+		case *ui.Parrafo:
+			firmado = firmado || x.Texto == "Firmado"
+		}
+	})
+	if len(firmar) != 1 || !firmado {
+		t.Fatalf("«Firmar aquí» en el vacío y «Firmado» en el firmado: %d botones, firmado %v", len(firmar), firmado)
+	}
+	firmar[0].Tapped(nil)
+	capa := w.Canvas().Overlays().Top()
+	if capa == nil || p.dialogo == nil {
+		t.Fatal("«Firmar aquí» no abre «Firmar»")
+	}
+	var objs []fyne.CanvasObject
+	todos(capa, func(o fyne.CanvasObject) { objs = append(objs, o) })
+	acc := accionesDe(objs)
+	if len(acc["Con certificado"]) != 1 || len(acc["A mano"]) != 0 || len(acc["Con mi aplicación oficial"]) != 0 {
+		t.Error("en un campo solo se firma con certificado")
+	}
+	var textos []string
+	var motivos *ui.Selector
+	var certificar *casillaNativa
+	for _, o := range objs {
+		switch x := o.(type) {
+		case *ui.Parrafo:
+			textos = append(textos, x.Texto)
+		case *ui.Selector:
+			motivos = x
+		case *casillaNativa:
+			if x.rotulo == "Bloquear el documento después de firmar" {
+				certificar = x
+			}
+		}
+	}
+	for _, quiero := range []string{
+		"Se firma en el campo «Firma del cliente» del documento, en su sitio y con su tamaño.",
+		"Quien preparó el documento pide que esta firma lo certifique.",
+		"Este campo exige un sello de tiempo: sin autoridad de sellado no se puede firmar.",
+	} {
+		if !slices.Contains(textos, quiero) {
+			t.Errorf("falta «%s»", quiero)
+		}
+	}
+	if motivos == nil || motivos.Elegida != 0 {
+		t.Error("con motivo fijo, se elige entre los del formulario")
+	}
+	if certificar == nil || !certificar.marcada || !certificar.Inerte {
+		t.Error("el campo pide certificar: la casilla lo enseña y no se toca")
+	}
+
+	d := nuevoDialogoFirmar(p.dialogo).enCampo(&c.Campos[0])
+	d.pkcs12 = ficheroElegido{nombre: "yo.p12", datos: []byte("P12")}
+	datos, _ := d.cambio().Datos.(map[string]any)
+	if datos["Campo"] != "cliente" || datos["Motivo"] != "Conforme" || datos["Bloquear"] != true ||
+		datos["Pagina"] != 0 || datos["Rect"] != (Rect{20, 20, 200, 80}) {
+		t.Errorf("lo que se manda: %+v", datos)
+	}
+	if o := d.opcionesDeFirma(); o.Campo != "cliente" || !o.Bloquear {
+		t.Errorf("con el certificado del sistema: %+v", o)
+	}
+	// Sin sello no se ofrece seguir donde el campo lo exige.
+	d.sistema.selloCaido = true
+	var botones []string
+	todos(d.botonesSistema(), func(o fyne.CanvasObject) {
+		if a, ok := o.(*Accion); ok {
+			botones = append(botones, a.Texto)
+		}
+	})
+	if slices.Contains(botones, "Firmar sin sello") || len(botones) != 1 {
+		t.Errorf("con la autoridad caída en un campo que exige sello: %v", botones)
 	}
 }

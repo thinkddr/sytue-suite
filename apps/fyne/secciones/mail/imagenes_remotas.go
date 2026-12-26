@@ -91,6 +91,31 @@ func (r *imagenesRemotasPrivadas) ConfiarRemitente(_ context.Context, direccion 
 	return nil
 }
 
+// Confiados y DejarDeConfiar son la fila «Remitentes de confianza» de Ajustes.
+func (r *imagenesRemotasPrivadas) Confiados() []string {
+	if r.prefs == nil {
+		return []string{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.leerConfiados()...)
+}
+
+func (r *imagenesRemotasPrivadas) DejarDeConfiar(direccion string) error {
+	d := strings.ToLower(strings.TrimSpace(direccion))
+	if r.prefs == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	lista := slices.DeleteFunc(r.leerConfiados(), func(x string) bool { return x == d })
+	datos, err := json.Marshal(append([]string{}, lista...))
+	if err == nil {
+		r.prefs.Poner(claveRemitentesConfiados, string(datos))
+	}
+	return err
+}
+
 func (r *imagenesRemotasPrivadas) leerConfiados() []string {
 	var lista []string
 	if crudo := r.prefs.Leer(claveRemitentesConfiados); crudo != "" {

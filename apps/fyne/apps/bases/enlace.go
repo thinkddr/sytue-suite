@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 var esUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -29,14 +31,24 @@ func DestinoDeEnlace(u *url.URL) (base string, ok bool) {
 	return "", len(partes) <= 2
 }
 
-// RegistroDeEnlace es la tabla y el registro que pide un enlace de aviso
-// (`?table=…&record=…`, `registroDelEnlace` de la web), o dos vacíos si falta alguno o no
-// es un id.
-func RegistroDeEnlace(u *url.URL) (tabla, registro string) {
+// RegistroDeEnlace es la tabla y el registro que pide un enlace (`?table=…&record=…`,
+// `registroDelEnlace` de la web), o dos vacíos si falta alguno o no es un id. `ficha`: es
+// un enlace copiado de una ficha y abre la ficha; sin él es el aviso de un comentario, que
+// abre su hilo.
+func RegistroDeEnlace(u *url.URL) (tabla, registro string, ficha bool) {
 	q := u.Query()
 	tabla, registro = q.Get("table"), q.Get("record")
 	if !esUUID.MatchString(tabla) || !esUUID.MatchString(registro) {
-		return "", ""
+		return "", "", false
 	}
-	return strings.ToLower(tabla), strings.ToLower(registro)
+	return strings.ToLower(tabla), strings.ToLower(registro), q.Get("open") == "record"
+}
+
+// enlaceDeFicha es la dirección web que abre la ficha de un registro, o "" si aquí no la
+// hay (la edición local no tiene servidor que la sirva).
+func (p *Pantalla) enlaceDeFicha(base string, r api.BasesRecord) string {
+	if p.URLPublica == nil || p.SinServidor {
+		return ""
+	}
+	return p.URLPublica("/base/"+base) + "?table=" + url.QueryEscape(r.TableID) + "&record=" + url.QueryEscape(r.ID) + "&open=record"
 }

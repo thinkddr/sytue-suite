@@ -4,7 +4,6 @@
 package erp
 
 import (
-	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -216,7 +215,7 @@ func enListaConFiletes(v tema.Variante, filas []bloque) (fyne.CanvasObject, floa
 		}
 	}
 	lista := container.New(col, hijos...)
-	return container.New(&enCaja{caja: caja, hijo: lista}, append(caja.Objetos(), lista)...), col.alto() + 2*tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), col.alto() + 2*tema.Borde
 }
 
 // fila es una solicitud: el modelo (abre el registro) · el importe, y debajo cuándo se
@@ -268,64 +267,9 @@ func (a *Aprobaciones) fila(v tema.Variante, x api.ERPAprobacion, ancho float32)
 	default:
 		der = append(der, piezaDe(ui.NuevaInsignia(a.t("approvals.waiting"), ui.InsigniaAviso), ui.MedidaInsignia(a.t("approvals.waiting"))))
 	}
-	return filaSolicitud(v, arriba, sub, der, ancho, a.sm())
-}
-
-// filaSolicitud es la fila `px-4 py-3` de Tareas con lo de arriba hecho de piezas y
-// una segunda línea de texto que se recorta si no cabe; lo de la derecha baja en el
-// móvil (`flex-col sm:flex-row`).
-func filaSolicitud(v tema.Variante, arriba []pieza, sub string, der []pieza, ancho float32, sm bool) (fyne.CanvasObject, float32) {
-	var anchoDer float32
-	for i, p := range der {
-		anchoDer += p.ancho
-		if i > 0 {
-			anchoDer += HuecoAccionesTarea
-		}
-	}
-	cabe := ancho - 2*FilaTareaPX
-	if sm {
-		cabe -= anchoDer + HuecoCabeceraFila
-	}
-	st := ui.Texto(sub, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
-	ui.Truncar(st, sub, tema.TextoXS, ui.Normal, max(cabe, 0))
-	pos := make([]fyne.Position, 0, len(arriba))
-	x := float32(0)
-	for _, p := range arriba {
-		pos = append(pos, fyne.NewPos(x, 0))
-		x += p.ancho
-	}
-	alto := AltoFilaTarea
-	if !sm {
-		alto += HuecoCabecera + ui.LadoIconoSM
-	}
-	l := &filaPiezas{arriba: arriba, pos: pos, abajo: st, der: der, anchoDer: anchoDer, sm: sm, fondo: canvas.NewRectangle(color.NRGBA{})}
-	objs := append([]fyne.CanvasObject{l.fondo, st}, objetosDe(arriba, der)...)
-	return container.New(l, objs...), alto
-}
-
-type filaPiezas struct {
-	fondo       *canvas.Rectangle
-	arriba, der []pieza
-	pos         []fyne.Position
-	abajo       *canvas.Text
-	anchoDer    float32
-	sm          bool
-}
-
-func (f *filaPiezas) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
-func (f *filaPiezas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	f.fondo.Resize(t)
-	x0, y0 := FilaTareaPX, FilaTareaPY
-	colocarPiezas(f.arriba, f.pos, x0, y0)
-	ui.ColocarTexto(f.abajo, tema.TextoXS, x0, y0+tema.TextoSM.Linea)
-	xd, yd := t.Width-FilaTareaPX-f.anchoDer, (t.Height-ui.LadoIconoSM)/2
-	if !f.sm {
-		xd, yd = x0, y0+tema.TextoSM.Linea+tema.TextoXS.Linea+HuecoCabecera
-	}
-	for _, p := range f.der {
-		colocarPieza(p, xd, yd+(ui.LadoIconoSM-p.alto)/2)
-		xd += p.ancho + HuecoAccionesTarea
-	}
+	return filaConAcciones(ancho, a.sm(), der, func(cabe float32) ([]pieza, []pieza) {
+		return arriba, []pieza{textoOParrafo(sub, tema.TextoXS, ui.Normal, "text-subtle", v, cabe)}
+	})
 }
 
 // umbrales es la sección de abajo: el título en versalitas, la frase y una fila por

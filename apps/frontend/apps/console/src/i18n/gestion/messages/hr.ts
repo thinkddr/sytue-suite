@@ -116,6 +116,8 @@ export const hr: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'posljednji administrator organizacije',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms to nije potvrdio; ništa nije promijenjeno, pokušajte ponovno kad se Rooms vrati',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue je blokirao ovaj račun; samo ga Sytue može odblokirati',
   'gestion.lote.codigo.error': 'neočekivana pogreška; pokušajte ponovno',
   'gestion.lote.seleccionarVisibles': 'Odaberi sve vidljive ({count})',
   'gestion.lote.recortado':

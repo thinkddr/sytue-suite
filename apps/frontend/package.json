@@ -5,7 +5,7 @@
   "description": "Sytue One — monorepo frontend (Astro 7 + Preact 11.3, Bun). Design system, shell, auth OIDC/PKCE contra Sytue ID y SDKs a los servicios Go propios. Diseño Sytue-native. Soberanía 100% UE.",
   "license": "Apache-2.0",
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -18,15 +18,15 @@
     "@fontsource-variable/figtree": "5.3.1",
     "@happy-dom/global-registrator": "21.0.4",
     "@lhci/cli": "0.15.1",
-    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.3.1",
     "@tailwindcss/vite": "4.3.5",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@xmldom/xmldom": "0.9.12",
     "astro": ">=7.5.2 <8",
     "livekit-client": "2.26.3",
     "lossless-json": "4.3.4",
-    "matrix-js-sdk": "45.0.0",
+    "matrix-js-sdk": "45.4.0",
     "parse5": "8.1.1",
     "preact": "11.3.0",
     "prettier": "3.9.10",
@@ -36,7 +36,7 @@
     "typescript": "7.1.2"
   },
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "scripts": {
     "build": "bun run --filter './packages/*' build",
@@ -51,10 +51,10 @@
     "lint:marca": "./scripts/lint-marca.sh",
     "lint:terceros": "./scripts/lint-terceros.sh",
     "lint:tokens": "./scripts/lint-tokens.sh",
-    "format": "bun prettier --write \"**/*.{ts,tsx,astro,css,json,md}\" \"../../docs/*.md\"",
-    "format:check": "bun prettier --check \"**/*.{ts,tsx,astro,css,json,md}\" \"../../docs/*.md\"",
+    "format": "bun fmt \"**/*.{ts,tsx,astro,css,json,md}\" \"../../docs/*.md\"",
+    "format:check": "bun fmt --check \"**/*.{ts,tsx,astro,css,json,md}\" \"../../docs/*.md\"",
     "clean": "bun run --filter '*' clean",
-    "test": "bun run --filter '*' test --timeout 30000"
+    "test": "bun scripts/correr-workspaces.mjs test --timeout 30000 --only-failures"
   },
   "devDependencies": {
     "@astrojs/ts-content-mapper": "catalog:",
@@ -74,6 +74,7 @@
   },
   "overrides": {
     "css-what": "8.1.0",
+    "domutils": "4.1.2",
     "body-parser": "1.20.9",
     "basic-ftp": "6.2.4",
     "ip-address": "10.7.5",
@@ -99,7 +100,7 @@
   },
   "patchedDependencies": {
     "livekit-client@2.26.3": "patches/livekit-client@2.26.3.patch",
-    "matrix-js-sdk@45.0.0": "patches/matrix-js-sdk@45.0.0.patch",
+    "matrix-js-sdk@45.4.0": "patches/matrix-js-sdk@45.4.0.patch",
     "astro@7.5.2": "patches/astro@7.5.2.patch"
   }
 }

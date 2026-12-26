@@ -154,9 +154,18 @@ func (s *SelectorGif) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
+// AltoPara es lo que ocupa a ese ancho: en un teléfono la ayuda baja de línea.
+func (s *SelectorGif) AltoPara(ancho float32) float32 {
+	if s.columna == nil {
+		s.MinSize() // monta la columna
+	}
+	return ui.AltoA(s.columna, ancho)
+}
+
 type selectorGifRenderer struct{ s *SelectorGif }
 
-func (r *selectorGifRenderer) MinSize() fyne.Size           { return r.s.columna.MinSize() }
+func (r *selectorGifRenderer) MinSize() fyne.Size { return minimoA(r.s.columna, r.s.Size().Width) }
+
 func (r *selectorGifRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.s.columna} }
 func (r *selectorGifRenderer) Destroy()                     {}
 func (r *selectorGifRenderer) Layout(t fyne.Size)           { r.s.columna.Resize(t) }
@@ -175,8 +184,8 @@ func (r *selectorGifRenderer) Refresh() {
 		}
 	}).Con(ui.Secundario, ui.TallaSM)
 	subir.Cargando, subir.Inerte = s.Subiendo, s.Subiendo
-	pie := container.New(filaCentradaRooms{hueco: tema.Espacio(2)}, subir,
-		ui.NuevoRotulo(t.T("gif.help", nil), tema.TextoSM, ui.Normal, "text-subtle"))
+	pie := container.New(&filaEnvuelta{hueco: tema.Espacio(2)}, subir,
+		ui.NuevoParrafo(t.T("gif.help", nil), tema.TextoSM, ui.Normal, "text-subtle", v))
 	hijos := []fyne.CanvasObject{s.buscar, s.caja(v), pie}
 	if s.opciones != nil {
 		hijos = append([]fyne.CanvasObject{s.opciones}, hijos...)
@@ -203,9 +212,13 @@ func (s *SelectorGif) caja(v tema.Variante) fyne.CanvasObject {
 		aviso.Colocar(0, 0, 36)
 		vac.Ilustracion = container.New(tamFijo{fyne.NewSize(36, 36)}, aviso.Objeto())
 		vac.Accion = ui.NuevoBoton(t.T("action.retry", nil), s.AlReintentar).Con(ui.Secundario, ui.TallaSM)
-		dentro = container.NewCenter(vac)
+		// Sin NewCenter: a su ancho mínimo el título partía palabra a palabra. Ya se centra solo.
+		dentro = vac
 	case len(gifs) == 0:
-		dentro = container.NewCenter(ui.NuevoRotulo(t.T("gif.empty", nil), tema.TextoBase, ui.Normal, "text-muted"))
+		vac := ui.NuevoVacio(t.T("gif.empty", nil), "")
+		vac.Compacto = true
+		vac.Glifo = iconos.Trazo(iconos.Imagen, ui.LadoGlifoVacioCompacto, "text-subtle", v)
+		dentro = vac
 	default:
 		teselas := make([]fyne.CanvasObject, len(gifs))
 		for i, g := range gifs {
@@ -223,7 +236,7 @@ func (s *SelectorGif) caja(v tema.Variante) fyne.CanvasObject {
 	// Sin fondo propio: se compone el del diálogo, que un relleno transparente con borde
 	// dejaría ver el color del borde por dentro (ver ui.Caja).
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(altoFijo(AltoCajaGif), container.New(enCaja{caja}, append(caja.Objetos(), dentro)...))
+	return container.New(altoFijo(AltoCajaGif), ui.DentroDeCaja(caja, ui.Margen{}, dentro))
 }
 
 // TeselaGif es un GIF de la rejilla: `border-border hover:border-border-strong rounded-md

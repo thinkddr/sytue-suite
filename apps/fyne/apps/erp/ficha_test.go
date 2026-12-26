@@ -177,7 +177,12 @@ func TestLaFichaColocaDondeLaWeb(t *testing.T) {
 	guardarPNG(t, w.Canvas().Capture(), "erp-ficha.png")
 
 	f.ancho = AnchoFicha
+	// Lo medido en la web es de antes de «Crear rectificativa» y de anterior y siguiente, que
+	// en las dos envuelven en otra fila.
+	rectificar, vecina := f.AlRectificar, f.Vecina
+	f.AlRectificar, f.Vecina = nil, nil
 	_, altoCab := f.cabecera(tema.Claro)
+	f.AlRectificar, f.Vecina = rectificar, vecina
 	_, altoBarra := f.barraEstado(tema.Claro)
 	_, altoAsientos := f.seccionAsientos(tema.Claro)
 	_, altoTareas := f.tareas(tema.Claro)
@@ -262,13 +267,13 @@ func TestLaListaEnSusTresFormas(t *testing.T) {
 	p, w := pantallaArnes(t, fyne.NewSize(1280, 710))
 	defer w.Close()
 	guardarPNG(t, w.Canvas().Capture(), "erp-lista-tabla.png")
-	p.lista.Tarjetas = true
+	p.lista.Modo = ModoTarjetas
 	p.Repintar()
 	guardarPNG(t, w.Canvas().Capture(), "erp-lista-tarjetas.png")
 	if got := altoTarjeta(3); got < 196.7 || got > 197.3 {
 		t.Errorf("una tarjeta con tres campos mide %.2f; la web 197", got)
 	}
-	p.lista.Tarjetas = false
+	p.lista.Modo = ModoTabla
 	p.lista.Marcadas = map[string]bool{"f1": true, "f3": true}
 	p.Repintar()
 	guardarPNG(t, w.Canvas().Capture(), "erp-lista-lote.png")

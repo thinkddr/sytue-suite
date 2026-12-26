@@ -116,7 +116,7 @@ test('firma anexando sobre tabla clásica y sobre flujos; la segunda firma no ro
     expect(firmado.subarray(0, original.length)).toEqual(original);
     const texto = latin1(firmado.subarray(original.length));
     expect(texto).toContain('/SubFilter /ETSI.CAdES.detached');
-    expect(texto).toContain(campoHex('Sytue.Firma1'));
+    expect(texto).toContain(campoHex('Sytue_Firma1'));
     // Tabla del mismo tipo que la del original.
     expect(texto.includes('/Type /XRef')).toBe(f.includes('flujos'));
     expect(await verificarFirmas(firmado)).toEqual([
@@ -125,7 +125,7 @@ test('firma anexando sobre tabla clásica y sobre flujos; la segunda firma no ro
     // El anexo se vuelve a leer como PDF y se puede firmar otra vez, con otro campo.
     await DocumentoPdf.abrir(firmado);
     const dos = await firmarPdf(firmado, id);
-    expect(latin1(dos.subarray(firmado.length))).toContain(campoHex('Sytue.Firma2'));
+    expect(latin1(dos.subarray(firmado.length))).toContain(campoHex('Sytue_Firma2'));
     expect(await verificarFirmas(dos)).toEqual([
       { firmante: 'EMPRESA DE PRUEBAS SL', integra: true, cubreTodo: false },
       { firmante: 'EMPRESA DE PRUEBAS SL', integra: true, cubreTodo: true },

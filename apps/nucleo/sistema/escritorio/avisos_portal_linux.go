@@ -54,7 +54,7 @@ var (
 // registrarEnPortal le dice al portal de qué app es esta conexión. Que falle es lo
 // normal en un xdg-desktop-portal anterior al registro: queda la unidad de systemd.
 func registrarEnPortal(conn *dbus.Conn, id string) {
-	err := conn.Object(portalNombre, portalRuta).Call(portalRegistro+".Register", 0, id, map[string]dbus.Variant{}).Err
+	err := llamar(conn.Object(portalNombre, portalRuta), portalRegistro+".Register", id, map[string]dbus.Variant{}).Err
 	if err == nil {
 		registradasMu.Lock()
 		registradas[conn] = id
@@ -74,8 +74,8 @@ func portalConoceLaApp(conn *dbus.Conn, id string) bool {
 			return false
 		}
 	}
-	_, err := conn.Object(portalNombre, portalRuta).GetProperty(portalAvisos + ".version")
-	return err == nil
+	_, hay := propiedad(conn.Object(portalNombre, portalRuta), portalAvisos, "version").Value().(uint32)
+	return hay
 }
 
 // Las dos formas de unidad de una app, tal como las lee xdg-desktop-portal
@@ -123,18 +123,12 @@ func desescapar(s string) string {
 	return b.String()
 }
 
-// avisarPortal pone el aviso con la acción de seguirlo, como en GNOME: el mismo
-// [EnlaceDeAviso] vuelve a [Pulsado] por `ActivateAction`, viva o no la app.
+// avisarPortal pone el aviso con la acción de seguirlo y sus botones, como en GNOME: el
+// mismo [EnlaceDeAviso] vuelve a [Pulsado] por `ActivateAction`, viva o no la app.
 func avisarPortal(conn *dbus.Conn, a Aviso) error {
 	if err := servirEn(conn, a.ID); err != nil {
 		return err
 	}
-	clave := apuntar(a.AlPulsar)
-	return conn.Object(portalNombre, portalRuta).Call(portalAvisos+".AddNotification", 0, clave,
-		map[string]dbus.Variant{
-			"title":                 dbus.MakeVariant(a.Titulo),
-			"body":                  dbus.MakeVariant(a.Cuerpo),
-			"default-action":        dbus.MakeVariant("app." + accionAviso),
-			"default-action-target": dbus.MakeVariant(EnlaceDeAviso(a.Esquema, clave, a.Destino)),
-		}).Err
+	clave := apuntar(a)
+	return llamar(conn.Object(portalNombre, portalRuta), portalAvisos+".AddNotification", clave, avisoGtk(a, clave)).Err
 }

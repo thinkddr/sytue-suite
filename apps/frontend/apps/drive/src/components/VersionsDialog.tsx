@@ -32,10 +32,13 @@ import {
 import { useI18n } from '@sytue/i18n/preact';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import type { DriveResource } from '@sytue/api-clients';
-import { useT } from '../i18n';
+import { useT, type T } from '../i18n';
 import { Glyph } from './glyphs';
 import { toVersion, type FileVersion, type RawVersion } from '../lib/versions';
-import { useOptionalPrivateDrive } from '../client/private-browser.js';
+import { MAX_TEXTO, useOptionalPrivateDrive } from '../client/private-browser.js';
+import { compararTextos, type LineaComparada } from '../lib/comparar.js';
+import { leerTexto } from '../lib/lectura.js';
+import { previewKind } from './FileBrowser.js';
 
 /** Error con el código de estado HTTP del BFF (401 = sesión caducada). */
 class BffError extends Error {
@@ -169,6 +172,32 @@ export function VersionsDialog({
     }
   };
 
+  // «Comparar»: qué cambió entre una versión y la actual, línea a línea. Solo textos y solo
+  // en la bóveda, que es quien los descifra aquí. Sustituye a la lista en el mismo diálogo.
+  const [comparada, setComparada] = useState<{
+    version: number;
+    lineas: LineaComparada[] | null;
+  } | null>(null);
+  const comparable = !!privateData && previewKind(item) === 'text';
+  const comparar = async (v: FileVersion) => {
+    const signal = lifetimeRef.current?.signal;
+    if (!privateData || !signal || signal.aborted) return;
+    setComparada({ version: v.version, lineas: null });
+    try {
+      const [antes, ahora] = await Promise.all(
+        [v.version, undefined].map(async (n) =>
+          leerTexto(await (await privateData.blob(item, MAX_TEXTO, signal, n)).arrayBuffer()),
+        ),
+      );
+      if (!signal.aborted)
+        setComparada({ version: v.version, lineas: compararTextos(antes!.texto, ahora!.texto) });
+    } catch {
+      if (signal.aborted) return;
+      setComparada(null);
+      toast.notify({ tone: 'danger', title: t('versions.compareFailed') });
+    }
+  };
+
   // Solo hay versiones anteriores si la lista trae algo más que la actual.
   const hasHistory = (versions?.length ?? 0) > 1;
   const currentVersion = versions?.find((v) => v.isCurrent)?.version;
@@ -178,9 +207,20 @@ export function VersionsDialog({
       open
       onClose={onClose}
       title={t('versions.title', { name: item.name })}
-      footer={<Button onClick={onClose}>{t('versions.close')}</Button>}
+      footer={
+        <>
+          {comparada ? (
+            <Button variant="secondary" onClick={() => setComparada(null)}>
+              {t('versions.compareBack')}
+            </Button>
+          ) : null}
+          <Button onClick={onClose}>{t('versions.close')}</Button>
+        </>
+      }
     >
-      {versions === null && !error ? (
+      {comparada ? (
+        <Comparacion t={t} version={comparada.version} lineas={comparada.lineas} />
+      ) : versions === null && !error ? (
         <div class="grid h-40 place-items-center" aria-busy="true">
           <Spinner size={22} />
           <span class="sr-only" role="status">
@@ -200,11 +240,9 @@ export function VersionsDialog({
         <>
           {/* Qué es una versión y cuánto dura, antes de la lista: nadie debería
               tener que deducirlo de los números. */}
-          {!privateData ? (
-            <InlineHelp tone="neutral" class="mb-3" title={t('versions.helpTitle')}>
-              {t('versions.helpBody')}
-            </InlineHelp>
-          ) : null}
+          <InlineHelp tone="neutral" class="mb-3" title={t('versions.helpTitle')}>
+            {t('versions.helpBody')}
+          </InlineHelp>
 
           {!hasHistory ? (
             <EmptyState
@@ -255,6 +293,16 @@ export function VersionsDialog({
                     <Glyph name="download" size={16} />
                   </a>
                 )}
+                {comparable && !v.isCurrent && confirming !== v.version ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('versions.compareAria', { version: v.version })}
+                    onClick={() => void comparar(v)}
+                  >
+                    {t('versions.compare')}
+                  </Button>
+                ) : null}
                 {!v.isCurrent && confirming !== v.version ? (
                   <Button
                     variant="secondary"
@@ -324,5 +372,62 @@ export function VersionsDialog({
         </>
       )}
     </Modal>
+  );
+}
+
+/** Las líneas con su signo, no solo su color: «−» lo que se quitó y «+» lo que se añadió. */
+function Comparacion({
+  t,
+  version,
+  lineas,
+}: {
+  t: T;
+  version: number;
+  lineas: LineaComparada[] | null;
+}) {
+  if (!lineas)
+    return (
+      <p class="text-text-muted flex items-center gap-2 py-8" role="status">
+        <Spinner size={18} />
+        {t('versions.loading')}
+      </p>
+    );
+  return (
+    <>
+      <p class="text-text mb-2 text-base font-medium">{t('versions.compareTitle', { version })}</p>
+      {lineas.every((l) => l.tipo === 'igual') ? (
+        <p class="text-text-muted text-base">{t('versions.compareSame')}</p>
+      ) : (
+        <div
+          class="border-border max-h-[50dvh] overflow-auto rounded-md border font-mono text-sm"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- un cuadro con desplazamiento propio necesita el foco para recorrerse con las flechas
+          tabIndex={0}
+          role="group"
+          aria-label={t('versions.compareTitle', { version })}
+        >
+          {lineas.map((l, i) => (
+            <div
+              key={i}
+              data-drive-linea={l.tipo}
+              class={cx(
+                'flex gap-2 px-2 py-0.5 break-words whitespace-pre-wrap',
+                l.tipo === 'quitada' && 'bg-danger-bg text-danger-text',
+                l.tipo === 'anadida' && 'bg-success-bg text-success-text',
+              )}
+            >
+              <span class="w-3 shrink-0 select-none" aria-hidden="true">
+                {l.tipo === 'quitada' ? '−' : l.tipo === 'anadida' ? '+' : ' '}
+              </span>
+              {l.tipo === 'igual' ? null : (
+                <span class="sr-only">
+                  {t(l.tipo === 'quitada' ? 'versions.lineRemoved' : 'versions.lineAdded')}:{' '}
+                </span>
+              )}
+              <span class="min-w-0 flex-1">{l.texto || ' '}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

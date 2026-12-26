@@ -9,9 +9,9 @@
 #   1. version.xcconfig: CFBundleShortVersionString del tag (tienda-v3.12.0 o v3.12.0 →
 #      3.12.0) y
 #      CFBundleVersion, el número de build de Xcode Cloud (CI_BUILD_NUMBER).
-#      El cifrado: exento de documentación sin Francia, o el código aprobado de la app.
 #   2. Go, el de deploy/sytue-git/versions.env verificado por sha256 (accion.sh, lo mismo
-#      que el CI y Codemagic), y la CLI de Fyne fijada.
+#      que el CI y Codemagic), y la CLI de Fyne fijada. Con él, el cifrado: exento de
+#      documentación sin Francia, o el código aprobado de la app (tools/apple-guion).
 #   3. Los módulos de la app del esquema, AQUÍ y no en la fase de Xcode: los forks de Fyne
 #      son PRIVADOS (github.com/thinkddr/{fyne,typesetting,glfw}) y aquí están las
 #      credenciales.
@@ -22,6 +22,9 @@
 # docs/operations.md.
 set -euo pipefail
 
+# El repositorio de este guion, para sus herramientas Go: en Xcode Cloud es el mismo que
+# CI_PRIMARY_REPOSITORY_PATH; el guardián lo apunta a una carpeta temporal.
+RAIZ_GUION="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cd "${CI_PRIMARY_REPOSITORY_PATH:?esto lo ejecuta Xcode Cloud}"
 app="${CI_XCODE_SCHEME:?}"
 
@@ -30,44 +33,14 @@ preparar_cifrado() {
   # Revisar esta exención antes de habilitar Francia o incorporar algoritmos propios.
   # El código del workflow de ESTA app se usa solo si Apple aprobó sus documentos:
   # TRUE sin código válido tumba la subida con 90592. Nunca hay un código por defecto.
-  python3 - <<'PY'
-import os, pathlib, plistlib, sys
-
-uso = "ITSAppUsesNonExemptEncryption"
-codigo = "ITSEncryptionExportComplianceCode"
-valor = os.environ.get("SYTUE_APP_ENCRYPTION_EXPORT_CODE", "")
-
-def codigo_no_vacio(valor):
-    return (isinstance(valor, str) and bool(valor.strip()) and valor == valor.strip()
-            and valor != "[]" and not any(ord(c) < 32 for c in valor))
-
-if valor and not codigo_no_vacio(valor):
-    sys.exit("error: SYTUE_APP_ENCRYPTION_EXPORT_CODE no contiene un código; se omite o se aporta el aprobado por Apple")
-
-plists = []
-for plataforma in ("ios", "macos"):
-    ruta = pathlib.Path("apps/fyne/xcode/Info-%s.plist" % plataforma)
-    with ruta.open("rb") as fichero:
-        info = plistlib.load(fichero)
-    exento = info.get(uso) is False and codigo not in info
-    documentado = info.get(uso) is True and codigo_no_vacio(info.get(codigo))
-    if not (exento or documentado):
-        sys.exit("error: %s requiere FALSE sin código o el par TRUE + código no vacío; no se sube a Apple" % ruta)
-    plists.append((ruta, info))
-
-# Validar las dos plataformas antes de escribir cualquiera de ellas.
-for ruta, info in plists:
-    nuevo = dict(info)
-    if valor:
-        nuevo[uso] = True
-        nuevo[codigo] = valor
-    if nuevo != info:
-        ruta.write_bytes(plistlib.dumps(nuevo, sort_keys=False))
-print("Cifrado: código aportado por el workflow" if valor else "Cifrado: metadatos de exportación validados")
-PY
+  # Valida los Info.plist de las dos plataformas antes de escribir ninguno y, con
+  # SYTUE_APP_ENCRYPTION_EXPORT_CODE, les pone TRUE y ese código.
+  env -u GOOS -u GOARCH GOFLAGS=-mod=readonly GOWORK=off CGO_ENABLED=0 \
+    go -C "$RAIZ_GUION" run ./tools/apple-guion cifrado-xcode "$PWD"
 }
 
-# El guardián prueba los plists sin instalar Go, archivar ni subir un build.
+# El guardián prueba los plists con el Go que ya tenga, sin instalarlo, archivar ni subir
+# un build.
 if [ "${1:-}" = --solo-cifrado ]; then
   preparar_cifrado
   exit 0
@@ -79,7 +52,7 @@ fi
 # sin cambiar HEAD ni traer la historia de todos los tags. Un tag de otra rama o una RC
 # no puede convertirse en la versión de esta app.
 version_de_rama() {
-  local version refs profundidad
+  local version refs profundidad ancestros
   version="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*[-+]*' 2>/dev/null || true)"
   if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     printf '%s\n' "$version"
@@ -91,25 +64,36 @@ version_de_rama() {
       [ "$(git rev-parse --is-shallow-repository)" = true ] || break
       git fetch --quiet --deepen="$profundidad" --no-tags origin "$(git rev-parse HEAD)" || return 1
     fi
-    version="$(printf '%s\n' "$refs" | python3 -c '
-import re, subprocess, sys
-tags = {}
-for line in sys.stdin:
-    fields = line.split()
-    if len(fields) != 2:
-        continue
-    sha, ref = fields
-    match = re.fullmatch(r"refs/tags/v([0-9]+)\.([0-9]+)\.([0-9]+)(\^\{\})?", ref)
-    if match:
-        key = tuple(map(int, match.groups()[:3]))
-        # Los tags anotados apuntan primero al objeto tag: su ^{} es el commit.
-        if key not in tags or match.group(4):
-            tags[key] = sha
-ancestros = set(subprocess.check_output(["git", "rev-list", "HEAD"], text=True).split())
-alcanzables = [version for version, sha in tags.items() if sha in ancestros]
-if alcanzables:
-    print("v" + ".".join(map(str, max(alcanzables))))
-')" || return 1
+    # La mayor vX.Y.Z cuyo commit es antecesor de HEAD. Sin Go (aún no está instalado)
+    # ni python3: awk, con los commits de HEAD antes del «--» y las referencias después.
+    ancestros="$(git rev-list HEAD)" || return 1
+    version="$(printf '%s\n--\n%s\n' "$ancestros" "$refs" | awk '
+function cifra(x) { sub(/^0+/, "", x); return x == "" ? "0" : x }
+# 1 si la versión a (tres cifras sin ceros a la izquierda, con puntos) es mayor que b.
+function mayor(a, b,    x, y, i) {
+  split(a, x, "."); split(b, y, ".")
+  for (i = 1; i <= 3; i++) {
+    if (length(x[i]) != length(y[i])) return length(x[i]) > length(y[i])
+    if (x[i] != y[i]) return x[i] > y[i]
+  }
+  return 0
+}
+!refs { if ($0 == "--") refs = 1; else for (i = 1; i <= NF; i++) ancestro[$i] = 1; next }
+NF != 2 { next }
+{
+  ref = $2; pelado = 0
+  # Los tags anotados apuntan primero al objeto tag: su ^{} es el commit.
+  if (length(ref) > 3 && substr(ref, length(ref) - 2) == "^{}") { pelado = 1; ref = substr(ref, 1, length(ref) - 3) }
+  if (ref !~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/) next
+  split(substr(ref, 12), v, ".")
+  clave = cifra(v[1]) "." cifra(v[2]) "." cifra(v[3])
+  if (!(clave in tags) || pelado) tags[clave] = $1
+}
+END {
+  mejor = ""
+  for (clave in tags) if ((tags[clave] in ancestro) && (mejor == "" || mayor(clave, mejor))) mejor = clave
+  if (mejor != "") print "v" mejor
+}')" || return 1
     if [ -n "$version" ]; then
       # Lo necesita también empaquetar.sh para la versión que incrusta en el Go.
       git fetch --quiet --depth=1 --no-tags origin "refs/tags/$version:refs/tags/$version" || return 1
@@ -142,12 +126,12 @@ printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\n' "$version" "${CI
 echo "$app $version ($CI_BUILD_NUMBER) para ${CI_PRODUCT_PLATFORM:-?}"
 # El guardián prueba la resolución con repositorios shallow sin instalar ni compilar Go.
 [ "${1:-}" != --solo-version ] || exit 0
-preparar_cifrado
 
-# 2. Go y la CLI de Fyne.
+# 2. Go, el cifrado y la CLI de Fyne.
 bash .github/actions/toolchain/accion.sh go
 export PATH="/usr/local/go/bin:$HOME/.sytue-toolchain/go/bin:$HOME/go/bin:$PATH"
 export GOTOOLCHAIN=local GOPRIVATE='github.com/thinkddr/*'
+preparar_cifrado
 # Con el token, forks.sh lo prueba contra GitHub y deja a git leyendo los forks con él. Sin
 # él queda el acceso que Xcode Cloud tenga a esos repositorios (repositorios adicionales).
 if [ -n "${SYTUE_GIT_FORKS_TOKEN:-}" ]; then

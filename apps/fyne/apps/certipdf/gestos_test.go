@@ -70,11 +70,14 @@ func (m *motorDeAnotar) llego(ruta string) string {
 	return m.datos[ruta]
 }
 
-// svgDePrueba son dos líneas de texto como las escribe el motor: la matriz base de la
-// página (A4, sin rotar) ya aplicada, `scale(1,-1)` y el `textLength` del avance.
+// svgDePrueba son dos renglones como los escribe el motor: la letra que se ve, que no dice qué
+// letra es, y encima la capa de texto, con la matriz de la página (A4, sin rotar) en el grupo.
 const svgDePrueba = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842"><defs><text transform="matrix(1 0 0 -1 0 0)">no cuenta</text></defs>
-<text transform="matrix(1 0 0 -1 100 100) scale(1,-1)" font-family="F1" font-size="10" textLength="100">Hola mundo</text>
-<text transform="matrix(1 0 0 -1 100 120) scale(1,-1)" font-family="F1" font-size="10" textLength="50">adi&#243;s</text>
+<text aria-hidden="true" class="p-v" transform="matrix(1 0 0 1 100 100)" font-size="10">&#xe000;&#xe001;</text>
+<g class="p-t" transform="matrix(1 0 0 -1 0 842)">
+<text transform="matrix(1 0 0 -1 100 742)" font-size="10"><tspan x="0" textLength="50" lengthAdjust="spacingAndGlyphs">Hola </tspan><tspan x="50" textLength="50" lengthAdjust="spacingAndGlyphs">mundo</tspan></text>
+<text transform="matrix(1 0 0 -1 100 722)" font-size="10"><tspan x="0" textLength="50" lengthAdjust="spacingAndGlyphs">adi&#243;s</tspan></text>
+</g>
 </svg>`
 
 // abrirParaAnotar monta la pantalla con el documento del motor fingido abierto.
@@ -119,6 +122,7 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 	p, m, listo, cerrar := abrirParaAnotar(t)
 	defer cerrar()
 	elegir(p, Lapiz)
+	p.barra.ponerTrazo(cambioDeTrazo{Grosor: new(5)})
 	h := p.hojas[0]
 	if !contieneObjeto(test.WidgetRenderer(h).Objects(), h.r.tapa) {
 		t.Fatal("con el lápiz la hoja no lleva la tapa: arrastrar desplazaría el documento")
@@ -126,7 +130,7 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 	z := h.zoom
 	h.Arrastrar(fyne.NewPos(100, 120), fyne.NewDelta(10, 10))
 	h.Arrastrar(fyne.NewPos(150, 160), fyne.NewDelta(50, 40))
-	if !h.r.previa.Visible() || h.r.previa.Size().Width <= 0 {
+	if !h.r.previa.Visible() || h.r.previa.Size().Width <= 0 || h.grosor != 5 {
 		t.Error("mientras se arrastra no se enseña el trazo")
 	}
 	h.Soltar()
@@ -142,7 +146,7 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 			t.Errorf("punto %d = %v; en el PDF es %v", i, got, q)
 		}
 	}
-	if a[0].Color != ColorARGB("#f9b923") || a[0].Grosor != GrosorPorDefecto || a[0].Autor != "Ada Lovelace" || a[0].Opacidad != 1 {
+	if a[0].Color != ColorARGB("#f9b923") || a[0].Grosor != 5 || a[0].Autor != "Ada Lovelace" || a[0].Opacidad != 1 {
 		t.Errorf("color %v, grosor %v, autor %q, opacidad %v", a[0].Color, a[0].Grosor, a[0].Autor, a[0].Opacidad)
 	}
 	if h.r.previa.Visible() {
@@ -150,12 +154,13 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 	}
 }
 
-// TestLaMedidaSeRotulaEnMilimetros: la línea de medir lleva sus dos puntos y la medida
-// escrita, en mm con un decimal y punto (el `toFixed(1)` de la web); un clic sin arrastre
-// no es una línea y no manda nada.
-func TestLaMedidaSeRotulaEnMilimetros(t *testing.T) {
+// TestLaMedidaLlevaLaEscalaDelPlano: la línea de medir lleva sus dos puntos y la escala
+// escrita en la cinta —la medida la escribe el motor—; un clic sin arrastre no es una línea
+// y no manda nada.
+func TestLaMedidaLlevaLaEscalaDelPlano(t *testing.T) {
 	p, m, listo, cerrar := abrirParaAnotar(t)
 	defer cerrar()
+	p.barra.Escala = "100"
 	elegir(p, Medida)
 	h := p.hojas[0]
 	h.Arrastrar(fyne.NewPos(10, 10), fyne.NewDelta(0.5, 0))
@@ -164,13 +169,12 @@ func TestLaMedidaSeRotulaEnMilimetros(t *testing.T) {
 		t.Fatal("un clic sin arrastre ha mandado una línea de longitud cero")
 	}
 	z := h.zoom
-	// 72 puntos son 25,4 mm: se arrastran 72 puntos de la página en horizontal.
 	h.Arrastrar(fyne.NewPos(float32(10+72*z), 10), fyne.NewDelta(float32(72*z), 0))
 	h.Soltar()
 	esperarRed(t, listo)
 	a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
-	if len(a) != 1 || a[0].Tipo != "medida" || len(a[0].Puntos) != 2 || a[0].Etiqueta != "25.4 mm" {
-		t.Fatalf("llegó %+v; tenía que ser una medida de «25.4 mm»", a)
+	if len(a) != 1 || a[0].Tipo != "medida" || len(a[0].Puntos) != 2 || a[0].Escala != 100 || a[0].Etiqueta != "" {
+		t.Fatalf("llegó %+v; tenía que ser una medida a 1:100", a)
 	}
 }
 
@@ -228,23 +232,100 @@ func TestCensurarVaEnDosPasos(t *testing.T) {
 	}
 }
 
-// TestLosTramosSonLosDelSVG: los `<text>` de fuera de `<defs>`, con su matriz compuesta
-// con `scale(1,-1)`, su tamaño, su largo y el texto con las entidades resueltas.
+// TestLosTramosSonLosDelSVG: las palabras de la capa de texto, con la matriz de la página y la
+// del renglón compuestas, su tamaño, su largo y el texto con las entidades resueltas.
 func TestLosTramosSonLosDelSVG(t *testing.T) {
 	tr := TramosDelSVG(svgDePrueba)
-	if len(tr) != 2 {
-		t.Fatalf("hay %d tramos y son 2 (el de <defs> no cuenta)", len(tr))
+	if len(tr) != 3 {
+		t.Fatalf("hay %d tramos y son 3 (ni el de <defs> ni lo que se ve cuentan)", len(tr))
 	}
-	if string(tr[1].Runas) != "adiós" || tr[0].Tam != 10 || tr[0].Largo != 100 {
-		t.Errorf("tramo 0 = %+v, tramo 1 = %q", tr[0], string(tr[1].Runas))
+	if string(tr[2].Runas) != "adiós" || tr[0].Tam != 10 || tr[1].Largo != 50 || tr[1].Renglon != tr[0].Renglon || tr[2].Renglon == tr[0].Renglon {
+		t.Errorf("tramos %+v", tr)
 	}
-	if tr[0].M != [6]float64{1, 0, 0, 1, 100, 100} {
-		t.Errorf("la matriz compuesta es %v y es la identidad trasladada a (100, 100)", tr[0].M)
+	if tr[1].M != [6]float64{1, 0, 0, 1, 150, 100} {
+		t.Errorf("la matriz compuesta es %v y es la identidad trasladada a (150, 100)", tr[1].M)
 	}
-	// «Hola mundo» entero: diez caracteres en cien puntos, de la altura de la letra.
-	c := tr[0].caja(0, 10)
-	if !casi(c.X, 100) || !casi(c.Ancho, 100) || !casi(c.Y, 100-9.05) || !casi(c.Alto, 11.17) {
+	// «mundo» entero: cinco caracteres en cincuenta puntos, de la altura de la letra.
+	c := tr[1].caja(0, 5)
+	if !casi(c.X, 150) || !casi(c.Ancho, 50) || !casi(c.Y, 100-9.05) || !casi(c.Alto, 11.17) {
 		t.Errorf("la caja del tramo es %+v", c)
+	}
+	if TramosDelSVG(`<svg><text>sin capa</text></svg>`) != nil {
+		t.Error("de un SVG sin capa de texto sale texto")
+	}
+}
+
+// Una palabra que cambia de cuerpo o de altura son varios tramos: el doble clic la coge
+// entera, y la caja las cubre a todas. La altura de un tramo vale para los de detrás.
+func TestUnaPalabraEnVariosTramos(t *testing.T) {
+	tr := TramosDelSVG(`<svg><g class="p-t" transform="matrix(1 0 0 -1 0 100)"><text transform="matrix(1 0 0 -1 10 50)" font-size="10">` +
+		`<tspan x="0" textLength="10">a </tspan><tspan x="10" textLength="20">mc</tspan><tspan x="30" y="-2" font-size="6" textLength="5">2</tspan>` +
+		`<tspan x="35" font-size="6" textLength="5">3</tspan><tspan x="40" y="0" textLength="10"> b</tspan><tspan x="90" textLength="10">c</tspan></text></g></svg>`)
+	for i, y := range []float64{50, 50, 48, 48, 50, 50} {
+		if tr[i].M[5] != y {
+			t.Errorf("el tramo %d va a %v y es a %v", i, tr[i].M[5], y)
+		}
+	}
+	d, h, ok := PalabraEn(tr, 25, 47, false)
+	if got := TextoSeleccionado(tr, d, h); !ok || got != "mc23" {
+		t.Errorf("el doble clic selecciona %q", got)
+	}
+	if cajas := Seleccion(tr, d, h); len(cajas) != 1 || !casi(cajas[0].X, 20) || !casi(cajas[0].Ancho, 30) || !casi(cajas[0].Y, 50-9.05) || !casi(cajas[0].Alto, 11.17) {
+		t.Errorf("la caja es %+v", cajas)
+	}
+	d, h, _ = PalabraEn(tr, 25, 47, true)
+	if got := TextoSeleccionado(tr, d, h); got != "a mc23 bc" {
+		t.Errorf("el triple clic selecciona %q", got)
+	}
+	// Lo que queda lejos en el mismo renglón, la otra celda de una tabla, lleva su caja.
+	if cajas := Seleccion(tr, d, h); len(cajas) != 2 || !casi(cajas[0].Ancho, 50) || !casi(cajas[1].X, 100) {
+		t.Errorf("las cajas son %+v", cajas)
+	}
+}
+
+// Dos renglones pegados son dos cajas, y la altura de uno no pasa al siguiente. Una palabra que
+// no avanza, sin `textLength`, mide medio em por letra.
+func TestDosRenglonesPegadosSonDosCajas(t *testing.T) {
+	tr := TramosDelSVG(`<svg><g class="p-t" transform="matrix(1 0 0 -1 0 100)">` +
+		`<text transform="matrix(1 0 0 -1 10 50)" font-size="10"><tspan x="0" y="-1" textLength="20">uno</tspan></text>` +
+		`<text transform="matrix(1 0 0 -1 10 38)" font-size="10"><tspan x="0">dos</tspan></text></g></svg>`)
+	if len(tr) != 2 || tr[0].M[5] != 49 || tr[1].M[5] != 62 || tr[1].Largo != 15 {
+		t.Fatalf("los tramos son %+v", tr)
+	}
+	if cajas := Seleccion(tr, [2]float64{10, 47}, [2]float64{25, 60}); len(cajas) != 2 {
+		t.Errorf("las cajas son %+v", cajas)
+	}
+}
+
+// En hebreo la primera letra es la de la derecha.
+func TestSeleccionarDeDerechaAIzquierda(t *testing.T) {
+	tr := TramosDelSVG(`<svg><g class="p-t" transform="matrix(1 0 0 -1 0 100)"><text transform="matrix(1 0 0 -1 0 50)" font-size="10">` +
+		`<tspan x="40" textLength="20">דג</tspan><tspan x="0" textLength="40"> בא</tspan></text></g></svg>`)
+	if got := TextoSeleccionado(tr, [2]float64{60, 47}, [2]float64{41, 47}); got != "דג" {
+		t.Errorf("se copia %q", got)
+	}
+	if got := TextoSeleccionado(tr, [2]float64{60, 47}, [2]float64{51, 47}); got != "ד" {
+		t.Errorf("la primera letra es %q", got)
+	}
+	if cajas := Seleccion(tr, [2]float64{60, 47}, [2]float64{51, 47}); len(cajas) != 1 || !casi(cajas[0].X, 50) || !casi(cajas[0].Ancho, 10) {
+		t.Errorf("la caja es %+v", cajas)
+	}
+	d, h, _ := PalabraEn(tr, 5, 47, false)
+	if got := TextoSeleccionado(tr, d, h); got != "בא" {
+		t.Errorf("el doble clic selecciona %q", got)
+	}
+}
+
+// Un texto inclinado lleva una caja por palabra: la que las cubriera a todas taparía media hoja.
+// De abajo arriba va derecho, y es una.
+func TestLaSeleccionInclinadaVaPorPalabras(t *testing.T) {
+	for matriz, quiero := range map[string]int{"0.8 0.6 -0.6 0.8 10 10": 2, "0 1 -1 0 10 10": 1} {
+		tr := TramosDelSVG(`<svg><g class="p-t" transform="matrix(1 0 0 1 0 0)"><text transform="matrix(` + matriz + `)" font-size="10">` +
+			`<tspan x="0" textLength="20">uno </tspan><tspan x="20" textLength="20">dos</tspan></text></g></svg>`)
+		d, h, _ := PalabraEn(tr, 14, 12, true)
+		if cajas := Seleccion(tr, d, h); len(cajas) != quiero {
+			t.Errorf("%s: las cajas son %+v", matriz, cajas)
+		}
 	}
 }
 
@@ -275,6 +356,7 @@ func TestResaltarMandaLosCuadrosDeLoSeleccionado(t *testing.T) {
 	defer cerrar()
 	elegir(p, Resaltar)
 	esperarRed(t, listo) // el SVG de la página, que se pide al elegir la herramienta
+	p.barra.ponerTrazo(cambioDeTrazo{Grosor: new(5)})
 	h := p.hojas[0]
 	z := float32(h.zoom)
 	h.Arrastrar(fyne.NewPos(150*z, 97*z), fyne.NewDelta(0, 0))
@@ -288,7 +370,7 @@ func TestResaltarMandaLosCuadrosDeLoSeleccionado(t *testing.T) {
 		t.Error("al soltar la selección se queda pintada")
 	}
 	a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
-	if len(a) != 1 || a[0].Tipo != "resaltado" || a[0].Opacidad != 0.4 || len(a[0].Cuadros) != 2 {
+	if len(a) != 1 || a[0].Tipo != "resaltado" || a[0].Opacidad != 0.4 || a[0].Grosor != 5 || len(a[0].Cuadros) != 2 {
 		t.Fatalf("llegó %+v", a)
 	}
 	// «mundo»: x de 150 a 200 y, en el PDF, de 842-(100+2,12) a 842-(100-9,05).
@@ -380,24 +462,12 @@ func TestElDobleClicTomaLaPalabraYElTripleLaLinea(t *testing.T) {
 	}
 }
 
-// TestLoCopiadoSeJuntaComoEnUnVisor: en la misma línea base, pegado no lleva nada y
-// separado lleva un espacio; en otra línea, un salto.
-func TestLoCopiadoSeJuntaComoEnUnVisor(t *testing.T) {
-	en := func(x, y, largo float64, s string) TramoTexto {
-		return TramoTexto{M: [6]float64{1, 0, 0, 1, x, y}, Tam: 10, Largo: largo, Runas: []rune(s)}
-	}
-	tr := []TramoTexto{en(100, 100, 40, "Hola"), en(140, 100, 10, "!"), en(160, 100, 50, "mundo"), en(100, 115, 30, "otra")}
-	if got := TextoSeleccionado(tr, [2]float64{100, 97}, [2]float64{122.5, 112}); got != "Hola! mundo\notr" {
-		t.Errorf("se copia %q", got)
-	}
-}
-
 // TestLaAnotacionPuestaSeVeDiscontinua: el contorno de una anotación que ya está en el
 // documento es `stroke-dasharray="3 2"`: a lo largo del borde de arriba hay tramos con
 // tinta y huecos sin ella, que `canvas.Rectangle` no sabía hacer.
 func TestLaAnotacionPuestaSeVeDiscontinua(t *testing.T) {
 	pag := a4()
-	o := rectanguloDeMarca(Marca{Rect: Rect{100, 700, 200, 740}, Clase: MarcaAnotacion}, pag, 4, 0)
+	o := rectanguloDeMarca(Marca{Clase: MarcaAnotacion}, RectEnSVG(pag, Rect{100, 700, 200, 740}), 4, 0)
 	r, ok := o.(*canvas.Raster)
 	if !ok {
 		t.Fatalf("la marca es %T", o)
@@ -440,7 +510,8 @@ func contieneObjeto(objs []fyne.CanvasObject, o fyne.CanvasObject) bool {
 
 // TestLasFranjasDeLoMarcadoSonLasDeLaWeb usa Chromium remoto 2026-10-04,
 // PdfApp real con gestos de campo y censura, CSS1Compat, raíz16 y Figtree cargada.
-// Campos y censura miden 42; el select26 centra los botones24 y el peligro26.
+// Los campos miden 42 (el selector, vuelto a medir el 2026-12-23 con «Código de barras»); el select26 centra los botones24.
+// La censura, medida ese mismo día con su nota y sus cuatro mandos, 50; el peligro26.
 func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	p, _, _, cerrar := abrirParaAnotar(t)
 	defer cerrar()
@@ -469,11 +540,11 @@ func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	cerca(t, "la franja de campos y", absoluta(franjas[0]).Y, 112)
 	cerca(t, "su alto", franjas[0].Size().Height, 42)
 	cerca(t, "la de censura y", absoluta(franjas[1]).Y, 154)
-	cerca(t, "su alto", franjas[1].Size().Height, 42)
+	cerca(t, "su alto", franjas[1].Size().Height, 50)
 
-	casiTexto(t, "el selector x", absoluta(tipo).X, 914.094)
+	casiTexto(t, "el selector x", absoluta(tipo).X, 890.14)
 	cerca(t, "el selector y", absoluta(tipo).Y, 120)
-	cerca(t, "el selector ancho", tipo.Size().Width, 105)
+	cerca(t, "el selector ancho", tipo.Size().Width, 129)
 	cerca(t, "el selector alto", tipo.Size().Height, 26)
 	for _, b := range []struct {
 		a              *Accion
@@ -481,8 +552,10 @@ func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	}{
 		{acciones["Quitar las marcas"][0], 1027.094, 121, 110.031, 24},
 		{acciones["Crear los campos"][0], 1145.125, 121, 118.875, 24},
-		{acciones["Quitar las marcas"][1], 959.688, 163, 110.031, 24},
-		{acciones["Censurar y guardar una copia"][0], 1077.719, 162, 186.281, 26},
+		{acciones["Quitar las marcas"][1], 759.922, 167, 110.047, 24},
+		{acciones["Aspecto…"][0], 875.969, 167, 69.406, 24},
+		{acciones["Guardar las marcas"][0], 951.375, 167, 120.375, 24},
+		{acciones["Censurar y guardar una copia"][0], 1077.75, 166, 186.25, 26},
 	} {
 		casiTexto(t, b.a.Texto+" x", absoluta(b.a).X, b.x)
 		cerca(t, b.a.Texto+" y", absoluta(b.a).Y, b.y)

@@ -14,14 +14,10 @@ import "maps"
 // clave dice de cuál de apps/account/src/i18n/messages viene): la misma acción no
 // debe sonar distinta según desde dónde se haga.
 //
-// El trato, en cambio, es el del resto de Sytue ID y no el de «Mi cuenta», que lo
-// mezcla: en alemán, «Mi cuenta» tutea en security.passkeys.remove_confirm y
-// security.codes.replaced y trata de usted en el resto de su sección de seguridad.
-// Aquí el alemán va todo de du, como el resto del catálogo alemán de Sytue ID
-// (contado el 2026-12-14: 77 textos de du y 33 de Sie, que eran esta sección, la
-// baja de la cuenta, el consentimiento y ocho de catalogo.go, y que ahora también
-// tutean). Estonio, húngaro y rumano van de usted, que es lo que su catálogo usa de
-// forma consistente.
+// El trato es el de toda la suite (docs/CONVENTIONS.md, «Tratamiento y género»): de
+// Sie en alemán y de usted en estonio, húngaro y rumano, igual que «Mi cuenta», el
+// resto de Sytue ID y la web. Lo vigilan trato_test.go aquí y trato.test.ts en
+// packages/i18n de la web.
 func init() {
 	maps.Copy(catalogo, catalogoCuentaSeguridad)
 }
@@ -32,7 +28,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Паролата ви е сменена и другите ви сесии са затворени.",
 		"cs": "Vaše heslo bylo změněno a ostatní relace byly ukončeny.",
 		"da": "Din adgangskode er ændret, og dine andre sessioner er lukket.",
-		"de": "Dein Passwort wurde geändert und deine anderen Sitzungen wurden beendet.",
+		"de": "Ihr Passwort wurde geändert und Ihre anderen Sitzungen wurden beendet.",
 		"el": "Ο κωδικός σας άλλαξε και οι άλλες συνεδρίες σας έκλεισαν.",
 		"es": "Tu contraseña se ha cambiado y se han cerrado las demás sesiones.",
 		"et": "Teie parool on muudetud ja teie teised seansid on suletud.",
@@ -201,7 +197,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Приложението за удостоверяване е изключено. Двустъпковата проверка остава включена с ключовете ви за достъп.",
 		"cs": "Ověřovací aplikace je vypnutá. Dvoufázové ověření zůstane zapnuté s vašimi přístupovými klíči.",
 		"da": "Godkendelsesappen er slået fra. Totrinsbekræftelse forbliver slået til med dine adgangsnøgler.",
-		"de": "Die Authenticator-App ist deaktiviert. Die Bestätigung in zwei Schritten bleibt mit deinen Passkeys aktiv.",
+		"de": "Die Authenticator-App ist deaktiviert. Die Bestätigung in zwei Schritten bleibt mit Ihren Passkeys aktiv.",
 		"el": "Η εφαρμογή ελέγχου ταυτότητας απενεργοποιήθηκε. Η επαλήθευση σε δύο βήματα παραμένει ενεργή με τα κλειδιά πρόσβασής σας.",
 		"es": "Aplicación de autenticación desactivada. La verificación en dos pasos sigue activa con tus claves de acceso.",
 		"et": "Autentimisrakendus on välja lülitatud. Kaheastmeline kinnitamine jääb teie pääsuvõtmetega sisse.",
@@ -230,7 +226,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Този код не е верен. Проверете часовника на устройството си и опитайте отново.",
 		"cs": "Tento kód není správný. Zkontrolujte čas na zařízení a zkuste to znovu.",
 		"da": "Den kode er ikke korrekt. Tjek uret på din enhed, og prøv igen.",
-		"de": "Dieser Code ist nicht korrekt. Prüfe die Uhrzeit deines Geräts und versuche es erneut.",
+		"de": "Dieser Code ist nicht korrekt. Prüfen Sie die Uhrzeit Ihres Geräts und versuchen Sie es erneut.",
 		"el": "Αυτός ο κωδικός δεν είναι σωστός. Ελέγξτε την ώρα της συσκευής σας και δοκιμάστε ξανά.",
 		"es": "Ese código no es correcto. Comprueba la hora del dispositivo e inténtalo de nuevo.",
 		"et": "See kood ei ole õige. Kontrollige seadme kella ja proovige uuesti.",
@@ -288,7 +284,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Организацията ви изисква двустъпкова проверка, затова винаги трябва да ви остава начин да я извършите: приложението за удостоверяване или ключ за достъп.",
 		"cs": "Vaše organizace vyžaduje dvoufázové ověření, takže vám vždy musí zůstat způsob, jak ho provést: ověřovací aplikace nebo přístupový klíč.",
 		"da": "Din organisation kræver totrinsbekræftelse, så du skal altid have en måde at gennemføre den på: godkendelsesappen eller en adgangsnøgle.",
-		"de": "Deine Organisation verlangt die Bestätigung in zwei Schritten, daher musst du immer eine Möglichkeit dafür behalten: die Authenticator-App oder einen Passkey.",
+		"de": "Ihre Organisation verlangt die Bestätigung in zwei Schritten, daher müssen Sie immer eine Möglichkeit dafür behalten: die Authenticator-App oder einen Passkey.",
 		"el": "Ο οργανισμός σας απαιτεί επαλήθευση σε δύο βήματα, οπότε πρέπει πάντα να σας μένει ένας τρόπος να την ολοκληρώνετε: η εφαρμογή ελέγχου ταυτότητας ή ένα κλειδί πρόσβασης.",
 		"es": "Tu organización exige la verificación en dos pasos, así que siempre tiene que quedarte una forma de hacerla: la aplicación de autenticación o una clave de acceso.",
 		"et": "Teie organisatsioon nõuab kaheastmelist kinnitamist, seega peab teil alati jääma viis selle tegemiseks: autentimisrakendus või pääsuvõti.",
@@ -316,7 +312,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Паролата ви не можа да бъде сменена.",
 		"cs": "Vaše heslo se nepodařilo změnit.",
 		"da": "Din adgangskode kunne ikke ændres.",
-		"de": "Dein Passwort konnte nicht geändert werden.",
+		"de": "Ihr Passwort konnte nicht geändert werden.",
 		"el": "Δεν ήταν δυνατή η αλλαγή του κωδικού σας.",
 		"es": "No se pudo cambiar tu contraseña.",
 		"et": "Teie parooli ei õnnestunud muuta.",
@@ -487,7 +483,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Това са кодовете ви за възстановяване: с тях можете да влезете, ако загубите достъп до приложението си за удостоверяване.",
 		"cs": "Toto jsou vaše kódy pro obnovení: umožní vám přihlásit se, pokud ztratíte přístup k ověřovací aplikaci.",
 		"da": "Dette er dine gendannelseskoder: Med dem kan du logge ind, hvis du mister adgangen til din godkendelsesapp.",
-		"de": "Das sind deine Wiederherstellungscodes: Mit ihnen kannst du dich anmelden, wenn du keinen Zugriff mehr auf deine Authenticator-App hast.",
+		"de": "Das sind Ihre Wiederherstellungscodes: Mit ihnen können Sie sich anmelden, wenn Sie keinen Zugriff mehr auf Ihre Authenticator-App haben.",
 		"el": "Αυτοί είναι οι κωδικοί ανάκτησής σας: σας επιτρέπουν να συνδεθείτε αν χάσετε την πρόσβαση στην εφαρμογή ελέγχου ταυτότητας.",
 		"es": "Estos son tus códigos de recuperación: te permiten entrar si pierdes el acceso a tu aplicación de autenticación.",
 		"et": "Need on teie taastekoodid: nendega saate sisse logida, kui kaotate juurdepääsu oma autentimisrakendusele.",
@@ -545,7 +541,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Заменят кодовете за възстановяване, които вече имахте: предишните вече не работят, включително отпечатаните или запазените.",
 		"cs": "Nahrazují vaše dosavadní kódy pro obnovení: ty předchozí už neplatí, ani ty vytištěné nebo uložené.",
 		"da": "De erstatter de gendannelseskoder, du allerede havde: de tidligere virker ikke længere, heller ikke dem du har udskrevet eller gemt.",
-		"de": "Sie ersetzen deine bisherigen Wiederherstellungscodes: Die alten sind nicht mehr gültig, auch ausgedruckte oder gespeicherte.",
+		"de": "Diese Codes ersetzen Ihre bisherigen Wiederherstellungscodes: Die alten sind nicht mehr gültig, auch ausgedruckte oder gespeicherte.",
 		"el": "Αντικαθιστούν τους κωδικούς ανάκτησης που είχατε ήδη: οι προηγούμενοι δεν ισχύουν πια, ακόμη και όσοι έχετε εκτυπώσει ή αποθηκεύσει.",
 		"es": "Sustituyen a los códigos de recuperación que ya tenías: los anteriores ya no valen, tampoco los que tengas impresos o guardados.",
 		"et": "Need asendavad teie senised taastekoodid: varasemad ei kehti enam, ka need, mille olete välja printinud või salvestanud.",
@@ -602,7 +598,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Вече няма да можете да влизате с {name}.",
 		"cs": "Pomocí {name} se už nebudete moci přihlásit.",
 		"da": "Du kan ikke længere logge ind med {name}.",
-		"de": "Du kannst dich nicht mehr mit {name} anmelden.",
+		"de": "Sie können sich nicht mehr mit {name} anmelden.",
 		"el": "Δεν θα μπορείτε πλέον να συνδέεστε με το {name}.",
 		"es": "Ya no podrás iniciar sesión con {name}.",
 		"et": "Te ei saa enam võtmega {name} sisse logida.",
@@ -631,7 +627,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Вече няма да можете да влизате с {name}. Това е последният ви ключ за достъп и не използвате приложение за удостоверяване, затова двустъпковата проверка ще бъде изключена и само паролата отново ще отваря профила.",
 		"cs": "Pomocí {name} se už nebudete moci přihlásit. Je to váš poslední přístupový klíč a nepoužíváte ověřovací aplikaci, takže se dvoufázové ověření vypne a k otevření účtu bude opět stačit samotné heslo.",
 		"da": "Du kan ikke længere logge ind med {name}. Det er din sidste adgangsnøgle, og du bruger ikke en godkendelsesapp, så totrinsbekræftelse slås fra, og din adgangskode alene åbner kontoen igen.",
-		"de": "Du kannst dich nicht mehr mit {name} anmelden. Es ist dein letzter Passkey und du nutzt keine Authenticator-App: Die Bestätigung in zwei Schritten wird deaktiviert, und dein Passwort allein öffnet das Konto wieder.",
+		"de": "Sie können sich nicht mehr mit {name} anmelden. Es ist Ihr letzter Passkey und Sie nutzen keine Authenticator-App: Die Bestätigung in zwei Schritten wird deaktiviert, und Ihr Passwort allein öffnet das Konto wieder.",
 		"el": "Δεν θα μπορείτε πλέον να συνδέεστε με το {name}. Είναι το τελευταίο κλειδί πρόσβασής σας και δεν χρησιμοποιείτε εφαρμογή ελέγχου ταυτότητας, οπότε η επαλήθευση σε δύο βήματα θα απενεργοποιηθεί και ο κωδικός πρόσβασης μόνος του θα ανοίγει ξανά τον λογαριασμό.",
 		"es": "Ya no podrás iniciar sesión con {name}. Es tu última clave de acceso y no usas aplicación de autenticación: la verificación en dos pasos se desactivará y volverá a bastar tu contraseña para entrar.",
 		"et": "Te ei saa enam võtmega {name} sisse logida. See on teie viimane pääsuvõti ja te ei kasuta autentimisrakendust, seega lülitatakse kaheastmeline kinnitamine välja ja kontot avab jälle ainult parool.",
@@ -660,7 +656,7 @@ var catalogoCuentaSeguridad = map[string]map[string]string{
 		"bg": "Ако този ключ отваря шифрованите ви данни, те вече няма да се отварят на устройствата, където не са отворени.",
 		"cs": "Pokud vaše šifrovaná data otevírá právě tento klíč, přestanou se otevírat na zařízeních, kde už otevřená nejsou.",
 		"da": "Hvis det er denne nøgle, der åbner dine krypterede data, kan de ikke længere åbnes på enheder, hvor de ikke allerede er åbne.",
-		"de": "Wenn dieser Passkey deine verschlüsselten Daten öffnet, lassen sie sich auf Geräten, auf denen sie nicht schon offen sind, nicht mehr öffnen.",
+		"de": "Wenn dieser Passkey Ihre verschlüsselten Daten öffnet, lassen sie sich auf Geräten, auf denen sie nicht schon offen sind, nicht mehr öffnen.",
 		"el": "Αν αυτό το κλειδί είναι που ανοίγει τα κρυπτογραφημένα δεδομένα σας, θα πάψουν να ανοίγουν στις συσκευές όπου δεν είναι ήδη ανοιχτά.",
 		"es": "Si es esta clave la que abre tus datos cifrados, dejarán de abrirse en los dispositivos donde no estén ya abiertos.",
 		"et": "Kui just see võti avab teie krüpteeritud andmed, ei avane need enam seadmetes, kus need pole juba avatud.",

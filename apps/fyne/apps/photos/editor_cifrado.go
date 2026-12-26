@@ -46,6 +46,8 @@ func (a *App) abrirEditorCifrado(f galeriacifrada.Foto) {
 func (a *App) cargarEditorCifrado(e *estadoEditor) {
 	g, f := a.cif.galeria, *e.cifrada
 	if g == nil {
+		e.cargando, e.fallo = false, true
+		a.pintarEditor()
 		return
 	}
 	gen := a.gen
@@ -59,8 +61,7 @@ func (a *App) cargarEditorCifrado(e *estadoEditor) {
 				return
 			}
 			e.cargando = false
-			if err != nil {
-				e.aviso = a.v.Traduce("gallery.encrypted.failed")
+			if e.fallo = err != nil; e.fallo {
 				a.pintarEditor()
 				return
 			}
@@ -88,7 +89,7 @@ func previaCifrada(ctx context.Context, g *galeriacifrada.Galeria, f api.File) (
 	if err != nil {
 		return nil, err
 	}
-	return miniatura.Reducir(img, LadoPreviaCifrada), nil
+	return nrgba(miniatura.Reducir(img, LadoPreviaCifrada)), nil
 }
 
 // guardarEdicionCifrada guarda la receta como versión nueva cifrada. Al volver, el
@@ -124,9 +125,8 @@ func (a *App) guardarEdicionCifrada(e *estadoEditor) {
 					t.Tirar(idDeLinea(f.Fichero.ID))
 				}
 			}
-			a.cerrarEditor()
+			a.volverDelEditor(e)
 			a.avisar(ui.AvisoExito, a.v.Traduce("gallery.encrypted.saved"), "")
-			a.Ir(RutaFotos)
 		})
 	})
 }

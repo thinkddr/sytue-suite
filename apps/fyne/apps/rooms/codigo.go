@@ -80,8 +80,8 @@ func (c *CuerpoRico) pintarCodigo(b bloqueCodigo, v tema.Variante) []fyne.Canvas
 			}
 		})
 		m := copiar.MinSize()
-		copiar.Move(fyne.NewPos(b.x+b.ancho-tema.Borde-CanalonCodigo-m.Width, yCab+(AltoCabeceraCodigo()-m.Height)/2))
-		copiar.Resize(m)
+		// 44 con el dedo por fuera de la cabecera, que sigue en 24.
+		ui.ColocarDiana(copiar, fyne.NewPos(b.x+b.ancho-tema.Borde-CanalonCodigo-m.Width, yCab+(AltoCabeceraCodigo()-m.Height)/2), m)
 		out = append(out, copiar)
 	}
 	cara, estilo := caraMono()
@@ -147,8 +147,9 @@ type botonCopiarRenderer struct{ b *BotonCopiar }
 func (r *botonCopiarRenderer) MinSize() fyne.Size           { return r.b.MinSize() }
 func (r *botonCopiarRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.b.texto} }
 func (r *botonCopiarRenderer) Destroy()                     {}
-func (r *botonCopiarRenderer) Layout(fyne.Size) {
-	ui.ColocarTexto(r.b.texto, tema.TextoXS, tema.Espacio(1), 0)
+func (r *botonCopiarRenderer) Layout(t fyne.Size) {
+	m := r.b.MinSize()
+	ui.ColocarTexto(r.b.texto, tema.TextoXS, (t.Width-m.Width)/2+tema.Espacio(1), (t.Height-m.Height)/2)
 }
 
 func (r *botonCopiarRenderer) Refresh() {

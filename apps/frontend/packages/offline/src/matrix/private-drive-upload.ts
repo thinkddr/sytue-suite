@@ -29,8 +29,10 @@ import {
   publishDriveEntry,
   publishDriveBody,
   decodeDriveBodyWork,
+  driveIntentBase,
   type DriveWriteIntent,
   type DriveEntryHost,
+  type DriveIntentHost,
 } from './private-drive-metadata.js';
 export interface DriveUploadRequest {
   folder: string;
@@ -38,7 +40,7 @@ export interface DriveUploadRequest {
   content_type: string;
   size_bytes: number;
 }
-export interface DriveUploadHost extends DriveEntryHost {
+export interface DriveUploadHost extends DriveIntentHost {
   destination: (
     request: DriveUploadRequest,
     signal: AbortSignal,
@@ -50,6 +52,12 @@ export interface DriveUploadHost extends DriveEntryHost {
     signal: AbortSignal,
   ) => Promise<void>;
   refresh: (signal: AbortSignal) => Promise<void>;
+  /** Lanza si, tras `refresh`, otro equipo eliminó el fichero o la carpeta donde iba. */
+  settled: (id: string) => Promise<void>;
+  /** Si lo que iba a cambiar, o la carpeta donde iba, está eliminado del todo. */
+  purged: (item: DriveSummary, known: boolean) => Promise<boolean>;
+  /** Dónde puede ir lo que esperaba si su carpeta ya no está o su nombre lo tiene otro. */
+  room: (request: DriveUploadRequest, id: string) => Promise<DriveUploadRequest>;
 }
 interface UploadIntent extends DriveWriteIntent {
   v: 1;
@@ -192,6 +200,7 @@ async function decode(
   request: DriveUploadRequest,
   input: string,
   signal: AbortSignal,
+  late = false,
 ): Promise<UploadIntent> {
   if (bytes.length > 256 << 10) invalid();
   const value = fields(
@@ -289,7 +298,9 @@ async function decode(
       (raw.length > 16 << 10 && intent.content && !intent.metadata?.catalog)
     )
       invalid();
-    await host.validate(item, intent.base, intent.revision, signal);
+    // Lo que se retoma sobre una versión que otro ya cambió se publica junto a la suya, y
+    // la escritura las une (`private-drive-forks.ts`): ni se pisa ni se queda para siempre.
+    if (!late || !intent.base) await host.validate(item, intent.base, intent.revision, signal);
     return intent;
   } finally {
     raw.fill(0);
@@ -329,6 +340,70 @@ async function finish(
     raw.fill(0);
   }
 }
+/** Olvida una subida a medias: lo que lleva cifrado, su copia y su entrada del diario. */
+async function forget(
+  host: DriveUploadHost,
+  key: string,
+  value: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<void> {
+  const repository = host.repository;
+  await repository
+    .uploads(repository.publicationTarget(value.target as StoragePublicationTarget))
+    .forget('drive_binary_body_' + String(value.revision));
+  await repository.stagedFiles().discard(storageStagedFile(value.staged, repository.scope), signal);
+  await repository.writeContext().journal.delete(key);
+}
+/**
+ * La subida igual que quedó a medias, si vale para la que la persona pide ahora: el mismo
+ * contenido y sobre lo que hay. Si no, se olvida y se sube lo que acaba de elegir. (Antes un
+ * fichero cambiado que pesaba lo mismo no se podía volver a subir nunca.)
+ */
+async function retained(
+  host: DriveUploadHost,
+  key: string,
+  staged: StorageStagedFile,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const bytes = await host.repository.writeContext().journal.read(key);
+  if (bytes === null) return null;
+  let kept = false;
+  try {
+    const { value, item, base, revision } = driveIntentBase(bytes),
+      before = storageStagedFile(value.staged, host.repository.scope);
+    kept =
+      before.sha256 === staged.sha256 &&
+      before.size_bytes === staged.size_bytes &&
+      !(await host.superseded(item, base, revision));
+    if (!kept) await forget(host, key, value, signal);
+    return kept ? bytes : null;
+  } finally {
+    if (!kept) bytes.fill(0);
+  }
+}
+/**
+ * Lo que ya está ahí, si es byte a byte lo que se sube: repetir una subida cuya respuesta
+ * se perdió, o volver a soltar la misma carpeta, no deja una versión nueva idéntica.
+ */
+async function unchanged(
+  host: DriveUploadHost,
+  request: DriveUploadRequest,
+  staged: StorageStagedFile,
+  signal: AbortSignal,
+): Promise<Record<string, unknown> | undefined> {
+  const base = await host.destination(request, signal);
+  if (!base) return undefined;
+  const old = await host.read(base, signal);
+  try {
+    return old.item.checksum === staged.sha256 &&
+      old.item.size_bytes === request.size_bytes &&
+      old.item.content_type === request.content_type
+      ? fileView(json(old.raw), old.item.source_id)
+      : undefined;
+  } finally {
+    old.raw.fill(0);
+  }
+}
 export async function uploadDriveFile(
   host: DriveUploadHost,
   request: DriveUploadRequest,
@@ -341,12 +416,14 @@ export async function uploadDriveFile(
     stager = repository.stagedFiles();
   // Capture independently on explicit retry: retained keys must never encrypt a changed original.
   const staged = await stager.capture(source, signal);
-  let retained = false;
+  let kept = false;
   try {
-    let bytes = await journal.read(key);
+    let bytes = await retained(host, key, staged, signal);
     if (bytes === null) {
+      const same = await unchanged(host, request, staged, signal);
+      if (same) return same;
       const intent = await capture(host, request, staged, input, signal);
-      retained = true;
+      kept = true;
       await saveDriveWriteIntent(journal, key, intent, signal);
       bytes = encoder.encode(JSON.stringify(intent));
     }
@@ -356,11 +433,112 @@ export async function uploadDriveFile(
     } finally {
       bytes.fill(0);
     }
-    if (intent.staged.sha256 !== staged.sha256 || intent.staged.size_bytes !== staged.size_bytes)
-      invalid();
     return await finish(host, key, intent, signal);
   } finally {
-    if (!retained) await stager.discard(staged, signal);
+    if (!kept) await stager.discard(staged, signal);
+  }
+}
+/**
+ * Olvida una subida que la persona canceló: su copia cifrada y su entrada del diario, para
+ * que la próxima reanudación no la termine por su cuenta. Lo último que se publica de un
+ * fichero es su entrada, así que antes de eso nadie lo ve; si `publicada` dice que llegó a
+ * publicarse justo antes de parar, ya está subido: se termina y se devuelve su fila.
+ */
+export async function discardDriveUpload(
+  host: DriveUploadHost,
+  request: DriveUploadRequest,
+  publicada: (item: DriveSummary, revision: string) => Promise<boolean>,
+  signal: AbortSignal,
+): Promise<Record<string, unknown> | undefined> {
+  const { journal } = host.repository.writeContext(),
+    { input, key } = await identity(host, request),
+    bytes = await journal.read(key);
+  if (bytes === null) return undefined;
+  try {
+    const value = fields(
+        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
+      ),
+      item = parseSummary(value.item);
+    if (value.input !== input || !storageIdentifier(value.revision)) invalid();
+    if (await publicada(item, value.revision))
+      return await finish(host, key, await decode(bytes, host, request, input, signal), signal);
+    await forget(host, key, value, signal);
+    return undefined;
+  } finally {
+    bytes.fill(0);
+  }
+}
+/**
+ * ¿Guarda el diario de este dispositivo la intención de ESTA subida (misma carpeta,
+ * nombre, tipo y tamaño, que es su identidad)? Solo mira la clave, sin descifrar nada.
+ *
+ * Es lo que deja a la app saber si una subida que chocó con una fusión quedó a cargo
+ * del diario: si está, la termina cualquier reanudación (la de Drive, la de una app
+ * que consume el Drive o la de otra pestaña), y la app no debe volver a subirla con su
+ * fichero, que la reanudación ya habría publicado y saldría como una versión de más.
+ * Una entrada solo sale del diario cuando se publicó (`finish`).
+ */
+export async function driveUploadRetained(
+  host: DriveEntryHost,
+  request: DriveUploadRequest,
+): Promise<boolean> {
+  const { journal } = host.repository.writeContext(),
+    { key } = await identity(host, request);
+  return (await journal.listIDs(1, key)).includes(key);
+}
+/** Lo que esperaba era para algo que en otro equipo se eliminó del todo. */
+export class DriveUploadPurged extends Error {
+  readonly reason = 'not_found';
+  constructor() {
+    super('drive_upload_purged');
+    this.name = 'DriveUploadPurged';
+  }
+}
+/** Lo mismo que esperaba, con otra carpeta u otro nombre; lo ya cifrado sigue valiendo. */
+async function moved(
+  host: DriveUploadHost,
+  id: string,
+  value: Record<string, unknown>,
+  item: DriveSummary,
+  request: DriveUploadRequest,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const { journal } = host.repository.writeContext(),
+    { input, key } = await identity(host, request);
+  if ((await journal.listIDs(1, key)).includes(key)) invalid();
+  const raw = fresh(
+    request,
+    item.checksum,
+    item.source_id,
+    item.updated_at,
+    host.repository.scope.subject,
+  );
+  try {
+    // Lo de la entrada sería con el nombre de antes: se publica de nuevo, con otra revisión
+    // si pudo llegar a salir algo. El contenido, que no lleva el nombre, se aprovecha.
+    const rest = { ...value };
+    for (const key of ['content', 'catalog', 'metadata']) delete rest[key];
+    const bytes = encoder.encode(
+      JSON.stringify({
+        ...rest,
+        input,
+        request,
+        revision: value.binary == null ? value.revision : crypto.randomUUID(),
+        item: {
+          ...item,
+          parent_id: request.folder,
+          name: request.name,
+          raw_sha256: await digest(raw),
+        },
+        raw: encodeStorageJSON(raw),
+      }),
+    );
+    signal.throwIfAborted();
+    await journal.write(key, bytes);
+    await journal.delete(id);
+    return bytes;
+  } finally {
+    raw.fill(0);
   }
 }
 /**
@@ -383,25 +561,43 @@ export async function resumeDriveUploads(
     failed: DriveUploadPending[] = [];
   for (const id of ids) {
     signal.throwIfAborted();
-    const bytes = await journal.read(id);
+    let bytes = await journal.read(id);
     if (bytes === null) continue;
     let leida: { name: string; size: number } | undefined;
     try {
-      const value = fields(
-          JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
-        ),
-        request = driveUploadRequest(value.request),
+      const { value, item, base, revision } = driveIntentBase(bytes);
+      let request = driveUploadRequest(value.request),
         { key, input } = await identity(host, request);
       leida = { name: request.name, size: request.size_bytes };
       if (id !== key) invalid();
-      const intent = await decode(bytes, host, request, input, signal);
-      completed.push(await finish(host, id, intent, signal));
+      const known = base !== undefined;
+      if (await host.purged(item, known)) {
+        // Eliminado del todo en otro equipo: no se va a poder terminar. Se dice una vez.
+        await forget(host, id, value, signal);
+        throw new DriveUploadPurged();
+      }
+      if (!known && (await host.superseded(item, base, revision))) {
+        // Llegó a subirse, no se supo, y después se cambió: ya está donde tiene que estar.
+        await forget(host, id, value, signal);
+        continue;
+      }
+      const place = known ? request : await host.room(request, item.source_id);
+      if (place.folder !== request.folder || place.name !== request.name) {
+        bytes.fill(0);
+        bytes = await moved(host, id, value, item, place, signal);
+        request = place;
+        ({ key, input } = await identity(host, request));
+      }
+      const intent = await decode(bytes, host, request, input, signal, true);
+      const row = await finish(host, key, intent, signal);
       await host.refresh(signal);
+      await host.settled(intent.item.source_id);
+      completed.push(row);
     } catch (error) {
       signal.throwIfAborted();
       failed.push({ id, ...leida, error });
     } finally {
-      bytes.fill(0);
+      bytes?.fill(0);
     }
   }
   return { completed, failed };

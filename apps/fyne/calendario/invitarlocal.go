@@ -100,7 +100,8 @@ func (f *formulario) pistaInvitar() string {
 }
 
 // sugerir pide las direcciones de la libreta para lo escrito (con dos letras, como el
-// redactor de Mail). La respuesta que llega cuando ya se escribió otra cosa no vale.
+// redactor de Mail). Con una dirección ya entera la lista se cierra, e Intro la añade tal
+// cual. La respuesta que llega cuando ya se escribió otra cosa no vale.
 func (f *formulario) sugerir(q string) {
 	if f.a.Sugerir == nil {
 		return
@@ -108,7 +109,7 @@ func (f *formulario) sugerir(q string) {
 	q = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(q), ",;"))
 	f.turnoSug++
 	turno := f.turnoSug
-	if len([]rune(q)) < 2 {
+	if enteros, _ := CorreosDe(q); len([]rune(q)) < 2 || len(enteros) > 0 {
 		if len(f.sugerencias) > 0 {
 			f.sugerencias, f.sugActiva = nil, 0
 			f.rehacer()
@@ -159,10 +160,6 @@ func (f *formulario) teclaSugerencias(k *fyne.KeyEvent) bool {
 	case fyne.KeyUp:
 		f.sugActiva = (f.sugActiva + len(f.sugerencias) - 1) % len(f.sugerencias)
 	case fyne.KeyReturn, fyne.KeyEnter:
-		// Una dirección entera escrita a mano se añade tal cual.
-		if correoValido.MatchString(strings.TrimSpace(f.correo.Texto())) {
-			return false
-		}
 		f.elegirSugerencia(f.sugerencias[min(f.sugActiva, len(f.sugerencias)-1)])
 		return true
 	case fyne.KeyEscape:

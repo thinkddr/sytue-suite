@@ -244,10 +244,13 @@ var funcionesCompat = map[string]fn{
 	}),
 
 	"AREAS": func(_ *FnCtx, args []*Arg) any {
-		if len(args) != 1 || args[0].Ref() == nil {
+		if len(args) != 1 {
 			return ErrValue
 		}
-		return 1.0
+		if n := args[0].Areas(); n > 1 || args[0].Ref() != nil {
+			return float64(n)
+		}
+		return ErrValue
 	},
 	"FORMULATEXT": func(c *FnCtx, args []*Arg) any {
 		if len(args) != 1 || args[0].Ref() == nil {
@@ -330,20 +333,20 @@ var funcionesCompat = map[string]fn{
 		case "filename":
 			return ""
 		case "contents", "type":
-			var v Value = ""
+			var v Value = Vacia{}
 			if m := c.Resolve(RefRange{Sheet: ref.Sheet, C1: ref.C1, R1: ref.R1, C2: ref.C1, R2: ref.R1}); len(m) > 0 && len(m[0]) > 0 {
 				v = m[0][0]
 			}
 			if strings.EqualFold(t0, "contents") {
 				return v
 			}
-			if t, ok := v.(string); ok {
-				if t == "" {
-					return "b"
-				}
+			switch v.(type) {
+			case Vacia:
+				return "b"
+			case string:
 				return "l"
 			}
-			return "v"
+			return "v" // un error cuenta como valor
 		}
 		return ErrNA
 	},

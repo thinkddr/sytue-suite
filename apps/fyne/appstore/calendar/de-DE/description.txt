@@ -14,6 +14,6 @@ Ein CalDAV-Kalender, verzahnt mit der restlichen Suite.
 • Externe Kalender abonnieren (ICS) und mehrere farbige Kalender führen.
 • Einen Termin aus einer Mail oder aus einer Notiz anlegen.
 • Kompatibel mit jedem CalDAV-Client: Apple Kalender, Thunderbird und mehr.
-• Dupliziere einen Termin oder kopiere ihn in deinen Kalender, und lade ihn als .ics für alle außerhalb von Sytue.
+• Termine duplizieren oder in den eigenen Kalender kopieren und als .ics für alle außerhalb von Sytue herunterladen.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

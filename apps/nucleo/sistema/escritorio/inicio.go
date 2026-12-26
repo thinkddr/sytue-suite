@@ -5,6 +5,8 @@ package escritorio
 
 import (
 	"encoding/xml"
+	"os"
+	"slices"
 	"strings"
 )
 
@@ -20,7 +22,8 @@ import (
 //   - Linux: `~/.config/autostart/<id>.desktop`, la especificación de XDG que leen
 //     GNOME, Plasma, XFCE y compañía.
 //   - macOS: un LaunchAgent del usuario, `~/Library/LaunchAgents/<id>.plist`, con
-//     `RunAtLoad`. El sistema lo enseña en Ajustes › General › Ítems de inicio.
+//     `RunAtLoad`. El sistema lo enseña en Ajustes › General › Ítems de inicio. En la Mac
+//     App Store, `SMAppService`: el sandbox no deja escribir ese fichero donde se lee.
 //   - Windows: el valor `<id>` de `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
 //     que es lo que lista el Administrador de tareas en «Aplicaciones de inicio».
 
@@ -40,6 +43,13 @@ func AlIniciarSesion(id, nombre, exe string, si bool) error {
 
 // ArrancaAlIniciarSesion dice si la app `id` está puesta para arrancar al entrar.
 func ArrancaAlIniciarSesion(id string) bool { return id != "" && arrancaAlIniciarSesion(id) }
+
+// ArrancadaAlEntrar dice si a esta app la ha arrancado el sistema al iniciar sesión y no la
+// persona: entonces no enseña la ventana. Con la ventana ya creada, que es cuando lo sabe
+// macOS.
+func ArrancadaAlEntrar() bool {
+	return slices.Contains(os.Args[1:], ArgBandeja) || arrancadaAlEntrar()
+}
 
 // entradaAutostart es el `.desktop` de XDG. En `Exec` cada argumento va entre comillas
 // dobles, con la comilla doble, el acento grave, el dólar y la barra escapados, como pide

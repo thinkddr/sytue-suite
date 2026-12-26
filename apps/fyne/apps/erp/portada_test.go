@@ -72,10 +72,10 @@ func TestLaPortadaMideLoDeLaWeb(t *testing.T) {
 	antes := textoTecla
 	textoTecla = "⌘K" // la medida de la web, que es la de un Mac
 	// La tecla es la `Kbd` del papel desde DS-16 (Figtree con filete, antes mono sin él):
-	// `px-3` + lupa 14 + 10,5 + «⌘K» en `text-xs` con `px-1.5` y el filete. La cifra es
-	// la de la hoja con la métrica de Figtree; la medida del navegador era 76,41 con la
-	// receta vieja.
-	cerca(t, "la lupa con ⌘K", NuevoBotonLupa("", nil).MinSize().Width, 83.3125)
+	// 64 son el `px-3` por los dos lados, la lupa de 14, el hueco de 12 y el `px-1.5` con el
+	// filete de la tecla. Las letras se miden aquí: Figtree no tiene el «⌘» y lo pone una
+	// letra del sistema, así que un Mac y Linux no dan lo mismo.
+	cerca(t, "la lupa con ⌘K", NuevoBotonLupa("", nil).MinSize().Width, 64+ui.Medir("⌘K", tema.TextoXS, ui.Normal).Width)
 	textoTecla = antes
 
 	m := portadaArnes(t, 360)

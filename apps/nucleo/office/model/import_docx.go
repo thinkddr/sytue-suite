@@ -38,6 +38,8 @@ func importDocxComments(data []byte, comments bool, p *presupuesto) (Kind, strin
 	d := newDocxDec(files, doc, principal, nil, p)
 	ancho, alto, izq, der, arriba := seccionDe(doc)
 	d.hoja.margenIzq, d.hoja.margenArriba, d.hoja.altoPag = izq, arriba, alto
+	d.hoja.pagina = numeroDePagina(doc)
+	d.anclas = leerAnclas(doc)
 	if ancho > 0 {
 		d.hoja.anchoTexto = ancho - izq - der
 	}
@@ -52,6 +54,7 @@ func importDocxComments(data []byte, comments bool, p *presupuesto) (Kind, strin
 	if err != nil {
 		return "", "", nil, err
 	}
+	d.anclas.enlazar(blocks)
 	blocks = d.withRegions(blocks)
 	if p := d.capaPagina(); p != "" {
 		blocks = append([]xblock{{raw: p}}, blocks...)
@@ -88,6 +91,8 @@ type docxDec struct {
 	finPag  bool              // el párrafo en curso tiene un salto de página (<w:br w:type="page"/>)
 	ultimo  docxUltimo        // estilo y contextualSpacing del último párrafo leído
 	tabla   docxTablaCtx      // el estilo de la tabla en la que se está, si se está en una
+	cuenta  contadorListas    // el número que lleva cada lista
+	anclas  *anclasDocx       // los marcadores del cuerpo; nil en las demás partes
 	// presupuesto corta la lectura de esta parte y de las que cuelgan de ella (notas,
 	// encabezado y pie) en cuanto lo convertido no cabe (import_presupuesto.go).
 	presupuesto *presupuesto
@@ -262,6 +267,16 @@ func (d *docxDec) fieldChar(typ string) string {
 	return ""
 }
 
+// campoPagina es un campo PAGE o NUMPAGES. El primero lleva el formato y el comienzo que da la
+// sección, y con ellos solo el número.
+func (d *docxDec) campoPagina(campo string) xrun {
+	r := xrun{field: campo, text: "1"}
+	if n := d.h().pagina; campo == "PAGE" && n.Valor() != "" {
+		r.pagina, r.text = n.Valor(), n.Escrito(1)
+	}
+	return r
+}
+
 // docxSect son las referencias del <w:sectPr> final: rId del encabezado y del pie por
 // defecto, el del encabezado de la primera página y si esa página es distinta (titlePg).
 type docxSect struct {
@@ -343,6 +358,9 @@ func (d *docxDec) readBlocks(until string) ([]xblock, error) {
 			case "sdt", "sdtContent", "customXml":
 				// Controles de contenido y datos: su contenido es del documento (las portadas y
 				// los índices de Word van dentro de uno). Se entra y se leen sus bloques.
+			case "bookmarkStart": // entre párrafos: marca el siguiente
+				d.anclas.guardar(attrLocal(t, "name"))
+				_ = d.dec.Skip()
 			default:
 				d.h().descartaContenido("body", t.Name.Local)
 				_ = d.dec.Skip()
@@ -467,6 +485,7 @@ func (d *docxDec) readParagraph() (xpara, bool) {
 	var directo docxPPr
 	d.par = docxParrafo{}
 	var curLink string
+	d.anclas.ponerSueltas(&p)
 	aparte := "" // la alineación de la ecuación aparte (m:oMathPara) que lleva, si lleva una
 	for {
 		tok, err := d.dec.Token()
@@ -482,7 +501,10 @@ func (d *docxDec) readParagraph() (xpara, bool) {
 			d.empezarParrafo(directo)
 			switch t.Name.Local {
 			case "hyperlink":
-				curLink = d.rels[attrLocal(t, "id")]
+				curLink = cmpOr(d.rels[attrLocal(t, "id")], d.anclas.enlace(attrLocal(t, "anchor")))
+			case "bookmarkStart":
+				d.anclas.marcar(&p, attrLocal(t, "name"))
+				_ = d.dec.Skip()
 			case "r":
 				p.runs = append(p.runs, d.readRun(curLink)...)
 			case "ins", "del":
@@ -498,7 +520,7 @@ func (d *docxDec) readParagraph() (xpara, bool) {
 				// PAGE y NUMPAGES son el campo del editor; de los demás (una fecha, un campo de
 				// combinación) vale su resultado, que son los tramos de dentro: se entra.
 				if f := (docxField{instr: attrLocal(t, "instr")}).page(); f != "" {
-					p.runs = append(p.runs, xrun{field: f, text: "1"})
+					p.runs = append(p.runs, d.campoPagina(f))
 					_ = d.dec.Skip()
 				}
 			case "smartTag", "customXml", "sdt", "sdtContent":
@@ -586,18 +608,14 @@ func (d *docxDec) cerrarParrafo(p xpara, directo docxPPr) (xpara, bool) {
 		if !declared {
 			p.style = docxStyleToBlock(directo.pStyle)
 		}
+		if d.h().exportado && !d.h().exportadoAntes && (directo.pStyle == "Title" || directo.pStyle == "Subtitle") {
+			p.style = directo.pStyle // los de Docus; el Título de otro fichero es un título 1
+		}
 	} else if def := d.h().defecto["paragraph"]; def != "" {
 		p.style = d.styles[def]
 	}
 	if pp.numID != nil && headingLevel(p.style) == 0 {
-		// Un título numerado sigue siendo un título: el editor no tiene títulos en listas.
-		lvl := 0
-		if pp.ilvl != nil {
-			lvl = min(max(*pp.ilvl, 0), 8)
-		}
-		if kind := d.ordered.tipo(*pp.numID, lvl); kind != "" {
-			p.list, p.level, p.vineta = kind, lvl, d.ordered.vineta(*pp.numID, lvl)
-		}
+		d.ponerLista(&p, pp)
 	}
 	p.align = docxJcToAlign(pp.jc)
 	p.runs = fundirTramos(p.runs)
@@ -612,13 +630,32 @@ func (d *docxDec) cerrarParrafo(p xpara, directo docxPPr) (xpara, bool) {
 	}
 	p.css = d.cssParrafo(pp, base, baseUsada(base, p.runs), p.list != "", headingLevel(p.style) > 0, tieneTab(p.runs))
 	subirComun(&p)
-	if l := headingLevel(p.style); l >= 1 && l <= 3 {
-		// El editor ya pinta en negrita h1, h2 y h3 (de h4 a h6 el reset los deja como el
-		// texto): la negrita del estilo no se repite en cada tramo, y un título de Word que no
-		// la lleva la quita.
+	if headingLevel(p.style) > 0 {
+		// El editor ya pinta los títulos en negrita: la del estilo no se repite en cada tramo, y
+		// un título de Word que no la lleva la quita.
 		negritaDeTitulo(&p, base)
 	}
 	return p, false
+}
+
+// ponerLista da al párrafo su lista: el tipo, el nivel, la viñeta o la numeración, y su número.
+func (d *docxDec) ponerLista(p *xpara, pp docxPPr) {
+	// Un título numerado sigue siendo un título: el editor no tiene títulos en listas.
+	lvl := 0
+	if pp.ilvl != nil {
+		lvl = min(max(*pp.ilvl, 0), 8)
+	}
+	if kind := d.ordered.tipo(*pp.numID, lvl); kind != "" {
+		p.list, p.level, p.vineta = kind, lvl, d.ordered.vineta(*pp.numID, lvl)
+		if kind == "number" {
+			n := d.ordered[*pp.numID]
+			v := n.niveles[lvl]
+			p.numeracion = v.estilo
+			if c := d.cuenta.contar(n.lista, *pp.numID, lvl, v.inicio, v.salto); !d.h().exportadoAntes {
+				p.numero = c
+			}
+		}
+	}
 }
 
 // cssParrafo es el style de un bloque: lo que da a su texto, su espaciado, sus sangrías, su
@@ -831,7 +868,7 @@ func (d *docxDec) readRun(link string) []xrun {
 				d.readRPr(&base)
 			case "fldChar":
 				if f := d.fieldChar(attrLocal(t, "fldCharType")); f != "" {
-					out = append(out, xrun{field: f, text: "1"})
+					out = append(out, d.campoPagina(f))
 				}
 				_ = d.dec.Skip()
 			case "instrText":
@@ -1714,16 +1751,26 @@ func docxJcToAlign(val string) string {
 }
 
 // docxNumeracion es el formato de las listas de numbering.xml: numId -> formato por nivel.
-type docxNumeracion map[string][9]docxNivel
+type docxNumeracion map[string]docxLista
+
+// docxLista son los niveles de un w:num y su abstractNum, que lleva la cuenta.
+type docxLista struct {
+	niveles [9]docxNivel
+	lista   string
+}
 
 // docxNivel es un nivel de lista: su numFmt y, en una de viñetas, la viñeta si es un carácter
 // corriente («-» de Pages, «o»); la de una fuente de símbolos (Symbol, Wingdings) no tiene
-// equivalente en Unicode y se queda la del editor.
-type docxNivel struct{ fmt, vineta string }
+// equivalente en Unicode y se queda la del editor. En una numerada, su estilo, en qué número
+// empieza y el comienzo que le da su w:num (startOverride).
+type docxNivel struct {
+	fmt, vineta, estilo string
+	inicio, salto       int
+}
 
 // vineta es la viñeta propia del nivel lvl de numId, o "" si es la de siempre.
 func (n docxNumeracion) vineta(numID string, lvl int) string {
-	if v := n[numID][lvl]; v.fmt == "bullet" {
+	if v := n[numID].niveles[lvl]; v.fmt == "bullet" {
 		return v.vineta
 	}
 	return ""
@@ -1735,11 +1782,11 @@ func (n docxNumeracion) tipo(numID string, lvl int) string {
 	if numID == "" || numID == "0" {
 		return ""
 	}
-	fmts, ok := n[numID]
+	l, ok := n[numID]
 	if !ok {
 		return ""
 	}
-	switch fmts[lvl].fmt {
+	switch l.niveles[lvl].fmt {
 	case "bullet":
 		return "bullet"
 	case "none":
@@ -1757,7 +1804,10 @@ func parseNumbering(data []byte, h *docxHoja) docxNumeracion {
 		return out
 	}
 	type lvl struct {
-		Ilvl   string `xml:"ilvl,attr"`
+		Ilvl  string `xml:"ilvl,attr"`
+		Start struct {
+			Val string `xml:"val,attr"`
+		} `xml:"start"`
 		NumFmt struct {
 			Val string `xml:"val,attr"`
 		} `xml:"numFmt"`
@@ -1782,6 +1832,10 @@ func parseNumbering(data []byte, h *docxHoja) docxNumeracion {
 				Val string `xml:"val,attr"`
 			} `xml:"abstractNumId"`
 			Override []struct {
+				Ilvl  string `xml:"ilvl,attr"`
+				Start struct {
+					Val string `xml:"val,attr"`
+				} `xml:"startOverride"`
 				Lvl []lvl `xml:"lvl"`
 			} `xml:"lvlOverride"`
 		} `xml:"num"`
@@ -1792,7 +1846,10 @@ func parseNumbering(data []byte, h *docxHoja) docxNumeracion {
 	poner := func(f *[9]docxNivel, ls []lvl) {
 		for _, l := range ls {
 			if i := atoiDefault(l.Ilvl, 0); i < 9 && l.NumFmt.Val != "" {
-				f[i] = docxNivel{fmt: l.NumFmt.Val, vineta: vinetaPropia(l.Texto.Val, l.Fuente.ASCII)}
+				f[i] = docxNivel{
+					fmt: l.NumFmt.Val, vineta: vinetaPropia(l.Texto.Val, l.Fuente.ASCII),
+					estilo: estiloDeNivel(l.NumFmt.Val, l.Texto.Val), inicio: atoiDefault(l.Start.Val, 1),
+				}
 			}
 		}
 	}
@@ -1809,7 +1866,7 @@ func parseNumbering(data []byte, h *docxHoja) docxNumeracion {
 		numAbs[n.NumID] = n.Abstract.Val
 	}
 	// Sigue numStyleLink: abstractNum -> estilo de numeración -> su numId -> su abstractNum.
-	resolver := func(id string) [9]docxNivel {
+	resolver := func(id string) docxLista {
 		for range 8 {
 			var e *docxEstilo
 			if h != nil {
@@ -1820,19 +1877,23 @@ func parseNumbering(data []byte, h *docxHoja) docxNumeracion {
 			}
 			id = numAbs[*e.p.numID]
 		}
-		return abs[id]
+		return docxLista{niveles: abs[id], lista: id}
 	}
 	for _, n := range doc.Num {
-		f := resolver(n.Abstract.Val)
+		l := resolver(n.Abstract.Val)
+		f := &l.niveles
 		for _, o := range n.Override {
-			poner(&f, o.Lvl)
+			poner(f, o.Lvl)
+			if i := atoiDefault(o.Ilvl, 0); i < 9 {
+				f[i].salto = atoiDefault(o.Start.Val, 0)
+			}
 		}
 		for i := 1; i < len(f); i++ {
 			if f[i].fmt == "" {
 				f[i] = f[i-1] // un nivel sin definir sigue al de arriba
 			}
 		}
-		out[n.NumID] = f
+		out[n.NumID] = l
 	}
 	return out
 }

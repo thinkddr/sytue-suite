@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Pegar un bloque en la rejilla: lo que se copia de una hoja de cálculo (columnas
@@ -75,6 +76,20 @@ func valorPegado(campo api.BasesField, texto string) (any, bool) {
 	return valorEscrito(campo, t)
 }
 
+// valoresPegados son los de una fila del bloque, por id de campo, y cuántos no encajan en
+// el suyo. Lo que se sale por la derecha de la rejilla no tiene dónde ir.
+func valoresPegados(campos []api.BasesField, linea []string) (datos map[string]any, saltados int) {
+	datos = map[string]any{}
+	for j, t := range linea[:min(len(linea), len(campos))] {
+		if v, ok := valorPegado(campos[j], t); ok {
+			datos[campos[j].ID] = v
+		} else if strings.TrimSpace(t) != "" {
+			saltados++
+		}
+	}
+	return datos, saltados
+}
+
 // pegar escribe un bloque a partir de la celda `desde` de la rejilla.
 func (p *Pantalla) pegar(desde celda, texto string) {
 	b := p.abierta
@@ -87,29 +102,11 @@ func (p *Pantalla) pegar(desde celda, texto string) {
 		return
 	}
 	saltados := 0
-	// valores de una fila del bloque, por id de campo.
-	valores := func(linea []string) map[string]any {
-		datos := map[string]any{}
-		for j, t := range linea {
-			col := desde.col + j
-			if col >= len(g.Campos) {
-				break
-			}
-			campo := g.Campos[col]
-			v, ok := valorPegado(campo, t)
-			if !ok {
-				if strings.TrimSpace(t) != "" {
-					saltados++
-				}
-				continue
-			}
-			datos[campo.ID] = v
-		}
-		return datos
-	}
 	var nuevos []map[string]any
+	var cambios []cambioDeFila
 	for i, linea := range filas {
-		datos := valores(linea)
+		datos, mal := valoresPegados(g.Campos[desde.col:], linea)
+		saltados += mal
 		fila := desde.fila + i
 		if fila >= len(g.Registros) {
 			nuevos = append(nuevos, datos)
@@ -122,48 +119,34 @@ func (p *Pantalla) pegar(desde celda, texto string) {
 			}
 		}
 		if len(datos) > 0 {
-			p.cambiar(r, datos, nil)
+			cambios = append(cambios, cambioDeFila{r, datos})
 		}
 	}
-	b.Estado = ""
+	// Lo que no encaja se cuenta al final, con lo que no haya salido: son dos trabajos
+	// seguidos (escribir en lo que hay y añadir lo que sobra) y cada uno empieza de cero.
+	fuera := ""
 	if saltados > 0 {
-		b.Estado = p.t("grid.invalidValue")
+		fuera = p.t("grid.pasteSkipped", i18n.Vars{"n": saltados})
 	}
-	if len(nuevos) > 0 {
-		p.anadirConDatos(nuevos)
+	anadir := func() {
+		antes := b.Aviso
+		p.crearVarios(nuevos, func(r resultadoLote) { b.Aviso = juntar(antes, p.balance(r), fuera) })
 	}
-	p.Repintar()
-}
-
-// anadirConDatos crea registros con sus valores, en orden, y los pone al final.
-func (p *Pantalla) anadirConDatos(filas []map[string]any) {
-	b := p.abierta
-	tabla := b.Activa
-	var creados []api.BasesRecord
-	p.hacer(func() error {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		for _, datos := range filas {
-			r, err := p.svc.CreateRecord(ctx, tabla, datos, nil)
-			if err != nil {
-				return err
+	switch {
+	case len(cambios) > 0:
+		p.cambiarVariosY(cambios, func() {
+			if len(nuevos) > 0 {
+				anadir()
+			} else {
+				b.Aviso = juntar(b.Aviso, fuera)
 			}
-			creados = append(creados, r)
-		}
-		return nil
-	}, func() {
-		if b.Activa != tabla {
-			return
-		}
-		for _, r := range creados {
-			b.vent.anadir(r)
-		}
-		if b.Estado == "" {
-			b.Estado = p.t("grid.added")
-		}
-		p.ponerRejilla()
+		})
+	case len(nuevos) > 0:
+		anadir()
+	default:
+		b.Aviso = fuera
 		p.Repintar()
-	})
+	}
 }
 
 // SoltarTexto recibe el texto soltado sobre la ventana (el `soltar` de la suite): si cae

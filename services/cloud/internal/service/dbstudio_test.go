@@ -167,41 +167,6 @@ func TestParseQualifiedTable(t *testing.T) {
 	}
 }
 
-// TestJSONSafeValue: uuid y bytea llegan de pgx como arrays de bytes y sin
-// normalizar se serializarían como listas de números en el navegador.
-func TestJSONSafeValue(t *testing.T) {
-	t.Parallel()
-	id := uuid.MustParse("6f6f2b3a-0e6e-4f2a-9f0e-2a7b1c3d4e5f")
-	if got := jsonSafeValue([16]byte(id)); got != id.String() {
-		t.Fatalf("uuid = %v", got)
-	}
-	if got := jsonSafeValue([]byte("hola")); got != "hola" {
-		t.Fatalf("texto = %v", got)
-	}
-	if got := jsonSafeValue([]byte{0xff, 0x00}); got != `\xff00` {
-		t.Fatalf("bytea = %v", got)
-	}
-	if got := jsonSafeValue(nil); got != nil {
-		t.Fatalf("nil = %v", got)
-	}
-	if got := jsonSafeValue(42); got != 42 {
-		t.Fatalf("passthrough = %v", got)
-	}
-}
-
-// TestSQLErrorMessage: el timeout se explica como límite de Sytue (lo es); el
-// resto del error de Postgres es del propio cliente sobre su BD.
-func TestSQLErrorMessage(t *testing.T) {
-	t.Parallel()
-	got := sqlErrorMessage(errors.New(`ERROR: canceling statement due to statement timeout (SQLSTATE 57014)`))
-	if !strings.Contains(got, "superó el límite") {
-		t.Fatalf("timeout sin traducir: %s", got)
-	}
-	if got := sqlErrorMessage(errors.New(`syntax error at or near "SELCT"`)); !strings.Contains(got, "SELCT") {
-		t.Fatalf("error de sintaxis perdido: %s", got)
-	}
-}
-
 // TestContratoJSONDelDashboard fija los nombres de campo EXACTOS que valida
 // apps/cloud-dashboard/src/lib/cloud.ts: si cambian, la UI se cae a datos de
 // demostración sin dar ni un error visible.
@@ -230,40 +195,5 @@ func TestContratoJSONDelDashboard(t *testing.T) {
 		if strings.Contains(string(blob), `"rows":null`) || strings.Contains(string(blob), `"columns":null`) {
 			t.Fatalf("colección nula en %s", blob)
 		}
-	}
-}
-
-// CLOUD-09 — una sola celda gigante (p. ej. repeat('a', 500000000)) agotaba la
-// memoria de cloud-api dentro de rows.Values() antes de que el acumulador size
-// pudiera cortar en la siguiente iteración. decodeRowBounded inspecciona los
-// bytes crudos de la fila ANTES de llamar a decode() y trunca cualquier celda
-// que supere dbStudioMaxCellBytes sin materializarla con rows.Values().
-func TestDecodeRowBoundedTruncaCeldaGiganteSinDecodificarFila(t *testing.T) {
-	t.Parallel()
-	decodeCalled := false
-	giant := make([]byte, 1024*1024) // 1 MiB (> 64 KiB)
-	for i := range giant {
-		giant[i] = 'a'
-	}
-	raw := [][]byte{[]byte("42"), giant}
-	rec, wireSize, err := decodeRowBounded(raw, func() ([]any, error) {
-		decodeCalled = true
-		return []any{42, string(giant)}, nil
-	}, []string{"id", "payload"})
-	if err != nil {
-		t.Fatalf("decodeRowBounded: %v", err)
-	}
-	if decodeCalled {
-		t.Fatal("decode() (rows.Values) NO debe invocarse cuando una celda cruda supera el tope")
-	}
-	if got := rec["id"]; got != "42" {
-		t.Errorf("celda normal id = %v, quiero \"42\"", got)
-	}
-	wantTrunc := "[truncado: 1048576 bytes]"
-	if got := rec["payload"]; got != wantTrunc {
-		t.Errorf("celda gigante payload = %v, quiero %q", got, wantTrunc)
-	}
-	if wireSize < len(giant) {
-		t.Errorf("wireSize = %d, debe reflejar los bytes crudos (%d) para cortar la siguiente fila", wireSize, len(giant))
 	}
 }

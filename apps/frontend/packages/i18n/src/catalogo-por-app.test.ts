@@ -62,4 +62,16 @@ describe('catálogos: uno por navegador, no cinco', () => {
       /import\.meta\.env\.SSR !== false\s*\?\s*createAppTranslator\(\{\s*en(?:,\s*[a-z]{2})+,?\s*\}\)/;
     if (conLosCinco.test(fuente)) expect(fuente).toMatch(guardada);
   });
+
+  // Desde Bun 1.5 `bun test` pone `SSR` a `false` si hay DOM, y las pruebas de la app
+  // verían un solo catálogo, el de `<html lang>`. Lo fija la precarga compartida.
+  test.each(apps)('%s prueba con los catálogos del servidor', (app) => {
+    const raiz = join(APPS_DIR, app);
+    const conDom = [...new Bun.Glob('{src,test}/**/*.test.{ts,tsx}').scanSync(raiz)].some((f) =>
+      readFileSync(join(raiz, f), 'utf8').includes('@happy-dom/global-registrator'),
+    );
+    if (!conDom) return;
+    const bunfig = join(raiz, 'bunfig.toml');
+    expect(existsSync(bunfig) && readFileSync(bunfig, 'utf8')).toContain('ssr-en-pruebas.mjs');
+  });
 });

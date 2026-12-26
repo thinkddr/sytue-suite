@@ -127,6 +127,34 @@ func TestLosTitulosDeUnNivelDelArbolCaenEnLaMismaVertical(t *testing.T) {
 	}
 }
 
+// TestElTituloDelArbolVaTrasElHuecoDelGlifo: el glifo de 18 (tarea, enlace o el icono
+// elegido) solo lo llevan algunas notas, y su hueco solo existía en ellas: una tarea de
+// primer nivel tenía el título 20 px más adentro que su hermana de texto, y más que una
+// hija, así que el árbol mentía sobre quién cuelga de quién. Ahora el hueco está en
+// todas (`data-hueco-glifo` de NoteTree.tsx).
+func TestElTituloDelArbolVaTrasElHuecoDelGlifo(t *testing.T) {
+	texto := NuevaFilaNotaArbol("Texto")
+	tarea := NuevaFilaNotaArbol("Tarea")
+	tarea.Glifo, tarea.TintaGlifo = GlifoPorNombre("todo"), "text-subtle"
+	var xs [2]float32
+	for i, f := range []*FilaNotaArbol{texto, tarea} {
+		f.Resize(fyne.NewSize(300, AltoFilaArbol()))
+		r, ok := test.WidgetRenderer(f).(*filaArbolRenderer)
+		if !ok {
+			t.Fatal("la fila del árbol ya no tiene su renderer")
+		}
+		r.Layout(f.Size())
+		xs[i] = r.titulo.Position().X
+	}
+	if xs[0] != xs[1] {
+		t.Errorf("el título de la nota de texto empieza en x=%v y el de la tarea, en x=%v", xs[0], xs[1])
+	}
+	web := webref.Read(t, "apps/frontend/apps/notes/src/components/NoteTree.tsx")
+	if hueco := `<span data-hueco-glifo="" class="flex w-4.5 shrink-0 justify-center">`; !strings.Contains(web, hueco) {
+		t.Errorf("la web ya no dice %q", hueco)
+	}
+}
+
 // TestElPuntoDeUnEstadoVaCentradoConSuNombre: el punto de color de «● Alta» iba en una
 // fila alineada ARRIBA, y sus 8 px quedaban 2 por encima del centro de la letra de 12.
 // La web lo centra (`inline-flex items-center` de `Badge`).

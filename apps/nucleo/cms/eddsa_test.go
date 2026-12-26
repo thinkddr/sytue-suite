@@ -122,7 +122,10 @@ func TestResumenSHAKE256(t *testing.T) {
 		{"id-shake256-len 256", algorithmIdentifier{oidSHAKE256Len, entero(256)}, false},
 		{"id-shake256-len sin largo", algorithmIdentifier{Algorithm: oidSHAKE256Len}, false},
 		{"id-shake256-len con algo detrás", algorithmIdentifier{oidSHAKE256Len, asn1.RawValue{FullBytes: append(entero(512).FullBytes, 0)}}, false},
-		{"id-shake256 con NULL", algorithmIdentifier{oidSHAKE256, nulo}, false},
+		// RFC 8702 pide los parámetros ausentes, pero Bouncy Castle pone NULL
+		// (las firmas Ed448 de las pruebas de iText) y no cambia la salida.
+		{"id-shake256 con NULL", algorithmIdentifier{oidSHAKE256, nulo}, true},
+		{"id-shake256 con un entero", algorithmIdentifier{oidSHAKE256, entero(512)}, false},
 	} {
 		h, err := resumenDelFirmante(c.alg, true)
 		if (err == nil) != c.vale || (c.vale && h != shake256de512) {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.google.android.gms</groupId><artifactId>play-services-basement</artifactId><version>18.1.0</version>
+  <packaging>aar</packaging>
+  <licenses><license><name>Android Software Development Kit License</name></license></licenses>
+</project>

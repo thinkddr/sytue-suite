@@ -77,7 +77,10 @@ export interface VirtualListProps<T> extends Omit<
   stickToBottom?: boolean;
   /** role del contenedor (por defecto "list"). */
   role?: AriaRole;
-  /** role de cada fila (por defecto "listitem"). */
+  /**
+   * role de cada fila (por defecto "listitem"). Con "presentation" el papel, el nivel y la
+   * cuenta los pone lo que se pinta dentro: las filas de un árbol.
+   */
   itemRole?: AriaRole;
   /** Recibe el handle imperativo (scrollToIndex / scrollToBottom / isAtBottom). */
   handleRef?: RefObject<VirtualListHandle | null>;
@@ -276,7 +279,7 @@ export function VirtualList<T>({
           const item = items[vi.index];
           if (item === undefined) return null;
           const posicion = posiciones ? posiciones.pos[vi.index] : vi.index + 1;
-          const separa = posicion === 0;
+          const separa = posicion === 0 || itemRole === 'presentation';
           return (
             <div
               key={vi.key}

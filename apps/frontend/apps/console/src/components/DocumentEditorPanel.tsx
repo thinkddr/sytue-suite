@@ -30,6 +30,7 @@ import {
   Spinner,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 
@@ -74,6 +75,8 @@ export default function DocumentEditorPanel({ locale }: { locale: Locale }): JSX
   const [wizard, setWizard] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [desconectando, setDesconectando] = useState(false);
+  // Desconectar no lleva nada escrito: con la sesión caída se vuelve a entrar aquí mismo.
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
 
   useEffect(() => {
     void fetch('/api/document-editor', { credentials: 'include' })
@@ -95,14 +98,18 @@ export default function DocumentEditorPanel({ locale }: { locale: Locale }): JSX
    */
   async function desconectar(): Promise<void> {
     setDesconectando(true);
-    const res = await fetch('/api/document-editor', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ remove: true }),
-    });
+    const res = await sesion
+      .mandar('/api/document-editor', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ remove: true }),
+      })
+      .catch(() => undefined);
     setDesconectando(false);
-    if (res.ok) {
+    // Sin sesión lo dice el aviso: «No se pudo desconectar» no sería el motivo.
+    if (res === null) return;
+    if (res?.ok) {
       setConfirmando(false);
       setEditor(null);
       toast.notify({ tone: 'success', title: t('editor.disconnected') });
@@ -116,6 +123,7 @@ export default function DocumentEditorPanel({ locale }: { locale: Locale }): JSX
       <SettingsShell title={t('editor.connect')} description={t('editor.wizard.description')}>
         <ConnectEditorWizard
           t={t}
+          locale={locale}
           hostEnabled={hostEnabled}
           onCancel={() => setWizard(false)}
           onConnected={(e) => {
@@ -130,6 +138,7 @@ export default function DocumentEditorPanel({ locale }: { locale: Locale }): JSX
   return (
     <SettingsShell title={t('editor.title')} description={t('editor.description')}>
       <SettingsSection title={t('editor.current')}>
+        {sesion.aviso ? <div class="mb-3">{sesion.aviso}</div> : null}
         {/*
           Antes que nada: si la instalación no puede acuñar tokens WOPI, conectar un editor
           no sirve de nada y hay que decirlo AQUÍ, no dejar que se descubra al abrir un
@@ -228,17 +237,21 @@ export default function DocumentEditorPanel({ locale }: { locale: Locale }): JSX
 /** Asistente de tres pasos: cuál, dónde y confirmar. */
 function ConnectEditorWizard({
   t,
+  locale,
   hostEnabled,
   onCancel,
   onConnected,
 }: {
   t: T;
+  locale: Locale;
   /** `false` ⇒ el despliegue no puede acuñar tokens WOPI (ver panel). */
   hostEnabled: boolean | null;
   onCancel: () => void;
   onConnected: (e: Editor) => void;
 }): JSX.Element {
   const toast = useToast();
+  // La dirección ya escrita no se pierde por una sesión caída: se entra en otra pestaña.
+  const sesion = useSesionCaida({ locale });
   const [step, setStep] = useState(0);
   const [kind, setKind] = useState<Kind>('collabora');
   const [host, setHost] = useState('');
@@ -259,12 +272,14 @@ function ConnectEditorWizard({
     setBusy(true);
     setProbe(null);
     try {
-      const res = await fetch('/api/document-editor', {
+      const res = await sesion.mandar('/api/document-editor', {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ check: true, discoveryUrl }),
       });
+      // Sin sesión no se ha comprobado nada: se queda en este paso, con el aviso.
+      if (!res) return;
       setProbe((await res.json()) as { ok: boolean; extensions?: string[]; reason?: string });
       setStep(2);
     } catch {
@@ -278,7 +293,7 @@ function ConnectEditorWizard({
   async function guardar(): Promise<void> {
     setBusy(true);
     try {
-      const res = await fetch('/api/document-editor', {
+      const res = await sesion.mandar('/api/document-editor', {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
@@ -287,6 +302,7 @@ function ConnectEditorWizard({
           label: known ? t(`editor.kind.${kind}`) : '',
         }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const { editor } = (await res.json()) as { editor: Editor };
       // El editor SE HA GUARDADO —eso es verdad—, pero si la instalación no puede acuñar
@@ -374,6 +390,7 @@ function ConnectEditorWizard({
               ) : (
                 <FieldHint>{known ? t('editor.hostHint') : t('editor.urlHint')}</FieldHint>
               )}
+              {sesion.aviso}
             </div>
           ),
         },
@@ -388,19 +405,22 @@ function ConnectEditorWizard({
           canContinue: probe?.ok === true,
           onNext: () => void guardar(),
           content: probe?.ok ? (
-            <ReviewSummary
-              items={[
-                {
-                  label: t('editor.summary.kind'),
-                  value: t(`editor.kind.${kind}`),
-                },
-                { label: t('editor.summary.url'), value: discoveryUrl, mono: true },
-                {
-                  label: t('editor.summary.opens'),
-                  value: (probe.extensions ?? []).join(', ') || t('editor.opensNothing'),
-                },
-              ]}
-            />
+            <div class="flex flex-col gap-3">
+              {sesion.aviso}
+              <ReviewSummary
+                items={[
+                  {
+                    label: t('editor.summary.kind'),
+                    value: t(`editor.kind.${kind}`),
+                  },
+                  { label: t('editor.summary.url'), value: discoveryUrl, mono: true },
+                  {
+                    label: t('editor.summary.opens'),
+                    value: (probe.extensions ?? []).join(', ') || t('editor.opensNothing'),
+                  },
+                ]}
+              />
+            </div>
           ) : (
             // No se deja continuar: guardar un editor que no responde deja a la
             // organización creyendo que puede abrir documentos cuando no puede.

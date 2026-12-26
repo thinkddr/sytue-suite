@@ -14,6 +14,8 @@ import type { Locale } from '@sytue/i18n';
 import type { CalendarEvent } from '../client/calendarApi.js';
 import {
   type ViewMode,
+  daysGrid,
+  enOrdenDeSemana,
   weekdayLabels,
   monthGrid,
   weekGrid,
@@ -24,7 +26,7 @@ import {
   timeLabel,
   dayMonthLabel,
   monthShortLabel,
-  isoWeek,
+  semanaDe,
 } from './dates.js';
 import { DiaDeSemana } from './DiaDeSemana.js';
 import {
@@ -102,12 +104,13 @@ interface Props {
   accentColor?: string | undefined;
   /** Abre la vista rápida del evento anclada a su rectángulo (viewport). */
   onSelectEvent: (event: GridEvent, anchor: DOMRect) => void;
-  onCreateAt: (day: Date) => void;
+  /** `anchor`: la celda pulsada, para poner al lado la creación rápida. */
+  onCreateAt: (day: Date, anchor?: DOMRect) => void;
   /** Abrir ese día en la vista Día (el número del día en el mes). Sin él, el número
    * es solo un rótulo. */
   onOpenDay?: ((day: Date) => void) | undefined;
   /** Crear con el rango pintado en la rejilla horaria (semana/día). */
-  onCreateRange: (start: Date, end: Date) => void;
+  onCreateRange: (start: Date, end: Date, anchor?: DOMRect) => void;
   /** Persistir un mover/redimensionar de la rejilla horaria (semana/día). */
   onMoveResize: (event: GridEvent, start: Date, end: Date) => Promise<void>;
   /**
@@ -116,6 +119,8 @@ interface Props {
    * clic de una hora.
    */
   vista?: VistaAjustada | undefined;
+  /** El hueco con la creación rápida abierta: se queda pintado en la rejilla horaria. */
+  borrador?: { start: Date; end: Date } | null | undefined;
 }
 
 /** Lo de los ajustes que llega a la rejilla. */
@@ -125,11 +130,13 @@ export interface VistaAjustada {
   inicioLaboral: number;
   finLaboral: number;
   duracion: number;
+  /** Segunda zona del eje de horas; vacía, ninguna. */
+  zonaExtra?: string;
 }
 
 /**
- * Los días de la vista semana: sin fines de semana, de lunes a viernes. La semana
- * empieza en lunes (`weekGrid`), así que basta con quitar sábado y domingo.
+ * Los días de la vista semana: sin fines de semana, de lunes a viernes, empiece la
+ * semana en lunes, en domingo o en sábado.
  */
 export function diasDeSemana(cursor: Date, finesDeSemana: boolean): Date[] {
   const dias = weekGrid(cursor);
@@ -353,6 +360,7 @@ export function CalendarGrid({
   onCreateRange,
   onMoveResize,
   vista,
+  borrador,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
@@ -521,8 +529,8 @@ export function CalendarGrid({
         <div class="border-border grid grid-cols-7 border-b">
           {/* Cada celda es `@container`: en una columna estrecha —un mes en un móvil mide
               46 px por día— va la inicial en vez de la abreviatura recortada. */}
-          {weekdayLabels(locale).map((w, i) => (
-            <div key={w} class={cx('@container min-w-0', i >= 5 && 'sytue-cal-weekend-col')}>
+          {enOrdenDeSemana([0, 1, 2, 3, 4, 5, 6]).map((i) => (
+            <div key={i} class={cx('@container min-w-0', i >= 5 && 'sytue-cal-weekend-col')}>
               <div class="text-text-subtle sytue-overline truncate px-2.5 py-2">
                 <DiaDeSemana locale={locale} dia={i} />
               </div>
@@ -559,7 +567,7 @@ export function CalendarGrid({
                   const more = hiddenByCol[c]! + (dayChips.length - shown.length);
                   const esDestino = destino !== null && destino.start <= gi && gi <= destino.end;
                   const esHoy = isToday(day);
-                  const esFinde = c >= 5;
+                  const esFinde = day.getDay() === 0 || day.getDay() === 6;
                   return (
                     // La celda NO es un botón: dentro lleva el número del día, las
                     // píldoras y el «+N más», que son controles propios, y un control
@@ -583,7 +591,7 @@ export function CalendarGrid({
                       <button
                         type="button"
                         aria-label={t('nav.createEventOn', { date: dayMonthLabel(locale, day) })}
-                        onClick={() => onCreateAt(day)}
+                        onClick={(e) => onCreateAt(day, e.currentTarget.getBoundingClientRect())}
                         class={cx(
                           'absolute inset-0 transition-colors',
                           'hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none',
@@ -617,10 +625,12 @@ export function CalendarGrid({
                             aria-hidden="true"
                             class="bg-bg-subtle text-text-subtle text-2xs grid h-5.5 min-w-5.5 place-items-center rounded-sm px-1 font-medium tabular-nums"
                           >
-                            {isoWeek(day)}
+                            {semanaDe(days.slice(w * 7, w * 7 + 7))}
                           </span>
                           <span class="sr-only">
-                            {t('grid.weekNumber', { week: isoWeek(day) })}
+                            {t('grid.weekNumber', {
+                              week: semanaDe(days.slice(w * 7, w * 7 + 7)),
+                            })}
                           </span>
                         </span>
                       ) : null}
@@ -697,10 +707,15 @@ export function CalendarGrid({
     );
   }
 
-  // Vistas semana/día: rejilla horaria real (eje 0–24 h, bloques posicionados por
+  // Vistas semana/varios días/día: rejilla horaria real (eje 0–24 h, bloques posicionados por
   // hora y dimensionados por duración, columnas lado a lado en los solapes, franja
   // de todo-el-día, línea de hora actual y arrastre para crear/mover/redimensionar).
-  const days = mode === 'week' ? diasDeSemana(cursor, vista?.finesDeSemana ?? true) : [cursor];
+  const days =
+    mode === 'week'
+      ? diasDeSemana(cursor, vista?.finesDeSemana ?? true)
+      : mode === 'days'
+        ? daysGrid(cursor)
+        : [cursor];
   return (
     <TimeGrid
       locale={locale}
@@ -710,6 +725,7 @@ export function CalendarGrid({
             jornada: [vista.inicioLaboral, vista.finLaboral] as const,
             duracion: vista.duracion,
             numeroSemana: mode === 'week' && vista.numeroSemana,
+            zonaExtra: vista.zonaExtra,
           }
         : {})}
       events={events}
@@ -718,6 +734,7 @@ export function CalendarGrid({
       onCreateRange={onCreateRange}
       onMoveResize={onMoveResize}
       onOpenDay={onOpenDay}
+      borrador={borrador}
     />
   );
 }

@@ -52,8 +52,16 @@ func TestEnElTelefonoElDialogoEsUnaHojaConAsa(t *testing.T) {
 		if !contiene(r.Objects(), r.asa) || r.asa.Size() != fyne.NewSize(36, 4) {
 			t.Errorf("lateral=%t: la hoja no lleva el asa de 36×4 (%v)", lateral, r.asa.Size())
 		}
+		// El anillo de una caja hueca (las franjas de ConTrazo) sigue a las esquinas de
+		// abajo: rectas como las de los rectángulos.
+		if abajo := r.caja.radioEn(r.caja.tamano.Height); abajo > 0.01 {
+			t.Errorf("lateral=%t: el anillo de la hoja redondea abajo (%v)", lateral, abajo)
+		}
 		for _, o := range r.caja.Objetos() {
-			rect := o.(*fcanvas.Rectangle)
+			rect, es := o.(*fcanvas.Rectangle)
+			if !es {
+				continue
+			}
 			if rect.BottomLeftCornerRadius > 0.01 || rect.BottomRightCornerRadius > 0.01 || rect.CornerRadius == 0 {
 				t.Errorf("lateral=%t: la hoja redondea abajo (%v/%v) o no arriba (%v)", lateral,
 					rect.BottomLeftCornerRadius, rect.BottomRightCornerRadius, rect.CornerRadius)

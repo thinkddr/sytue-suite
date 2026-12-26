@@ -1,0 +1,197 @@
+{
+  "agrupar": [
+    {
+      "por": "dia",
+      "fechas": [
+        "2026-07-14T23:59:00Z",
+        "2026-07-14T00:00:00Z",
+        "2026-07-13T10:00:00Z"
+      ],
+      "grupos": [
+        ["14 de julio de 2026", 2],
+        ["13 de julio de 2026", 1]
+      ]
+    },
+    {
+      "por": "mes",
+      "fechas": [
+        "2026-07-14T10:00:00Z",
+        "2026-07-01T00:00:00Z",
+        "2025-07-13T10:00:00Z"
+      ],
+      "grupos": [
+        ["Julio de 2026", 2],
+        ["Julio de 2025", 1]
+      ]
+    },
+    {
+      "por": "anyo",
+      "fechas": [
+        "2026-07-14T10:00:00Z",
+        "2026-01-01T00:00:00Z",
+        "2025-12-31T23:59:59Z"
+      ],
+      "grupos": [
+        ["2026", 2],
+        ["2025", 1]
+      ]
+    }
+  ],
+  "vista": [
+    {
+      "guardada": "",
+      "queda": {
+        "tamanyo": "m",
+        "agrupar": "mes",
+        "pase": {
+          "segundos": 4,
+          "aleatorio": false,
+          "bucle": false,
+          "completa": false
+        }
+      }
+    },
+    {
+      "guardada": "no es json",
+      "queda": {
+        "tamanyo": "m",
+        "agrupar": "mes",
+        "pase": {
+          "segundos": 4,
+          "aleatorio": false,
+          "bucle": false,
+          "completa": false
+        }
+      }
+    },
+    {
+      "guardada": "{\"tamanyo\":\"l\",\"agrupar\":\"dia\",\"pase\":{\"segundos\":10,\"aleatorio\":true,\"bucle\":true,\"completa\":true}}",
+      "queda": {
+        "tamanyo": "l",
+        "agrupar": "dia",
+        "pase": {
+          "segundos": 10,
+          "aleatorio": true,
+          "bucle": true,
+          "completa": true
+        }
+      }
+    },
+    {
+      "guardada": "{\"tamanyo\":\"xxl\",\"agrupar\":\"siglo\",\"pase\":{\"segundos\":0}}",
+      "queda": {
+        "tamanyo": "m",
+        "agrupar": "mes",
+        "pase": {
+          "segundos": 4,
+          "aleatorio": false,
+          "bucle": false,
+          "completa": false
+        }
+      }
+    }
+  ],
+  "pase": [
+    {
+      "nombre": "seguido desde la mitad acaba en la última",
+      "total": 4,
+      "desde": 2,
+      "aleatorio": false,
+      "bucle": false,
+      "azar": 0,
+      "ve": [2, 3]
+    },
+    {
+      "nombre": "en bucle vuelve a la primera y a la que se miraba",
+      "total": 4,
+      "desde": 2,
+      "aleatorio": false,
+      "bucle": true,
+      "azar": 0,
+      "ve": [2, 3, 0, 1, 2, 3, 0, 1, 2, 3]
+    },
+    {
+      "nombre": "barajado las ve todas una vez",
+      "total": 5,
+      "desde": 1,
+      "aleatorio": true,
+      "bucle": false,
+      "azar": 0,
+      "ve": [1, 3, 4, 0, 2]
+    },
+    {
+      "nombre": "una sola foto no tiene pase",
+      "total": 1,
+      "desde": 0,
+      "aleatorio": false,
+      "bucle": true,
+      "azar": 0,
+      "ve": [0]
+    }
+  ],
+  "etiquetas": [
+    {
+      "actuales": ["playa"],
+      "anyadir": "  #Verano  2026 ",
+      "queda": ["playa", "Verano 2026"]
+    },
+    {
+      "actuales": ["playa"],
+      "anyadir": "PLAYA",
+      "queda": ["playa"]
+    },
+    {
+      "actuales": ["playa"],
+      "anyadir": "   ",
+      "queda": ["playa"]
+    },
+    {
+      "actuales": ["playa", "sol", "otra sesión"],
+      "quitar": "Sol",
+      "queda": ["playa", "otra sesión"]
+    },
+    {
+      "actuales": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"],
+      "anyadir": "m",
+      "queda": null
+    },
+    {
+      "actuales": [],
+      "anyadir": "ñññññññññññññññññññññññññññññññññññ",
+      "queda": ["ññññññññññññññññññññññññññññññ"]
+    }
+  ],
+  "encuadre": [
+    {
+      "nombre": "ampliar por el centro no la mueve",
+      "pasos": [["ampliar", 2, 0, 0]],
+      "queda": [2, 0, 0]
+    },
+    {
+      "nombre": "ampliar en una esquina la deja bajo el puntero",
+      "pasos": [["ampliar", 2, 0.5, -0.5]],
+      "queda": [2, -0.5, 0.5]
+    },
+    {
+      "nombre": "moverla no pasa de su borde",
+      "pasos": [
+        ["ampliar", 2, 0, 0],
+        ["mover", 3, -0.2]
+      ],
+      "queda": [2, 0.5, -0.2]
+    },
+    {
+      "nombre": "encajada no se mueve",
+      "pasos": [["mover", 0.3, 0.3]],
+      "queda": [1, 0, 0]
+    },
+    {
+      "nombre": "tope de zoom, y encogerla la vuelve a encajar",
+      "pasos": [
+        ["ampliar", 100, 0.2, 0],
+        ["ampliar", 0.001, 0, 0]
+      ],
+      "queda": [1, 0, 0]
+    }
+  ]
+}

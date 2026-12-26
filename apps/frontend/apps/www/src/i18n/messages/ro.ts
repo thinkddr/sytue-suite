@@ -121,7 +121,7 @@ export const ro: AppCatalog<typeof en> = {
   'product.cast.blurb':
     'Video la cerere și transmisiuni în direct: încărcați, transmiteți și partajați, în UE.',
   'product.pages.blurb':
-    'Site-uri web și magazine online pentru afacerea ta, proiectate pe măsura ta și publicate în UE.',
+    'Site-uri web și magazine online pentru afacerea dumneavoastră, proiectate după gustul dumneavoastră și publicate în UE.',
   'product.bases.blurb':
     'Tabele relaționale colaborative pentru clienți, comenzi sau stocuri, în UE.',
   'product.cloud.blurb': 'O platformă de implementare și date gestionate, în UE.',
@@ -463,14 +463,15 @@ export const ro: AppCatalog<typeof en> = {
   'product.cast.f11':
     '„Încărcați în Cast” din Sytue Drive: o copie a videoclipului ajunge în Cast, iar fișierul rămâne în Drive.',
   'product.pages.tagline':
-    'Site-ul web al companiei tale și magazinul său, proiectate într-un editor vizual și publicate fără a ieși din Europa.',
+    'Site-ul web al companiei dumneavoastră și magazinul său, proiectate într-un editor vizual și publicate fără a ieși din Europa.',
   'product.pages.standard':
     'HTML și CSS statice și accesibile, fără cookie-uri de la terți; export către Astro',
   'product.pages.p1':
     'Un editor vizual cu cadre care se adaptează singure la computer, tabletă și telefon.',
   'product.pages.p2': 'Zece șabloane pe domenii, cu texte reale și fotografii din domeniul public.',
-  'product.pages.p3': 'Un magazin cu catalog, coș și încasări în contul companiei tale.',
-  'product.pages.p4': 'Propriul tău domeniu cu certificat automat sau o adresă pe sites.sytue.eu.',
+  'product.pages.p3': 'Un magazin cu catalog, coș și încasări în contul companiei dumneavoastră.',
+  'product.pages.p4':
+    'Propriul dumneavoastră domeniu cu certificat automat sau o adresă pe sites.sytue.eu.',
   'product.pages.f1':
     'Editor vizual pe cadre, cu aranjare automată, componente reutilizabile și secțiuni gata făcute.',
   'product.pages.f2':
@@ -479,13 +480,13 @@ export const ro: AppCatalog<typeof en> = {
   'product.pages.f4':
     'Site-uri multilingve cu adrese pe limbă, hreflang și traducere asistată de Sytue AI.',
   'product.pages.f5':
-    'Imagini de pe computerul tău, din Sytue Drive sau din Sytue Photos, cu text alternativ cerut la inserare.',
+    'Imagini de pe computerul dumneavoastră, din Sytue Drive sau din Sytue Photos, cu text alternativ cerut la inserare.',
   'product.pages.f6':
     'Magazin cu variante, stocuri, TVA pe produs și plată prin Mollie, Adyen, Redsys sau Stripe.',
   'product.pages.f7':
     'Comenzi cu factură simplificată emisă de Sytue ERP și retragere direct din site.',
   'product.pages.f8':
-    'Formulare cu consimțământ, o căsuță de mesaje și notificări pentru persoanele din organizația ta.',
+    'Formulare cu consimțământ, o căsuță de mesaje și notificări pentru persoanele din organizația dumneavoastră.',
   'product.pages.f9':
     'Versiuni cu nume, previzualizare în spatele unui link secret și revenire la orice publicare anterioară.',
   'product.pages.f10':
@@ -495,10 +496,10 @@ export const ro: AppCatalog<typeof en> = {
   'product.bases.standard':
     'CSV și JSON deschise; schema și relațiile sunt garantate de baza de date însăși',
   'product.bases.p1':
-    'Clienți, comenzi sau stocuri în tabele legate, fără să știi nimic despre baze de date.',
-  'product.bases.p2': 'Partajezi cu organizația ta, cu rolul pe care îl alegi.',
+    'Clienți, comenzi sau stocuri în tabele legate, fără să știți nimic despre baze de date.',
+  'product.bases.p2': 'Partajați cu organizația dumneavoastră, cu rolul pe care îl alegeți.',
   'product.bases.p3': 'Fiecare modificare este înregistrată: cine a făcut-o și cum era înainte.',
-  'product.bases.p4': 'Datele tale rămân în UE și le exporți oricând vrei.',
+  'product.bases.p4': 'Datele dumneavoastră rămân în UE și le exportați oricând doriți.',
   'product.bases.f1':
     'Tabele cu câmpuri de text, număr, dată, casetă de selectare, alegere unică și alegere multiplă.',
   'product.bases.f2':
@@ -725,7 +726,7 @@ export const ro: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'jurnale de acces și date de conexiune necesare pentru securitate, prevenirea abuzurilor și funcționarea serviciului.',
   'privacy.data.note':
-    'Nu vindem date și nu le folosim pentru publicitate. Infrastructura și stocarea gestionate de Sytue se află în Uniunea Europeană (Scaleway, regiunile fr-par și nl-ams și o zonă locală în Madrid), cu criptare în tranzit (TLS 1.3) și în repaus. Conexiunile cu serviciile externe trimit datele pe care le autorizezi către furnizorul acestora, conform locației și condițiilor sale.',
+    'Nu vindem date și nu le folosim pentru publicitate. Infrastructura și stocarea gestionate de Sytue se află în Uniunea Europeană (Scaleway, regiunile fr-par și nl-ams și o zonă locală în Madrid), cu criptare în tranzit (TLS 1.3) și în repaus. Conexiunile cu serviciile externe trimit datele pe care le autorizați către furnizorul acestora, conform locației și condițiilor sale.',
   'privacy.basis.title': 'Temei juridic',
   'privacy.basis.body':
     'Prelucrarea se bazează pe temeiurile juridice de la articolul 6 din GDPR: executarea contractului de servicii cu organizația dumneavoastră, interesul nostru legitim privind securitatea și prevenirea abuzurilor, respectarea obligațiilor legale și, acolo unde se solicită în mod expres, consimțământul dumneavoastră. Detaliile pe fiecare temei și fiecare prelucrare vor face parte din textul final.',

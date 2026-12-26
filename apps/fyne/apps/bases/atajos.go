@@ -49,6 +49,10 @@ var gruposDeBases = []struct {
 		{tal("↑", "↓", "←", "→"), "shortcuts.move"},
 		{nombradas("shortcuts.key.home", "shortcuts.key.end"), "shortcuts.edges"},
 		{nombradas("shortcuts.key.pageUp", "shortcuts.key.pageDown"), "shortcuts.page"},
+		{func(t func(string) string) []string {
+			mayus := t("shortcuts.key.shift") + "+"
+			return []string{mayus + "↑", mayus + "↓", mayus + "←", mayus + "→"}
+		}, "shortcuts.range"},
 	}},
 	{"shortcuts.group.edit", []filaDeAtajo{
 		{func(t func(string) string) []string { return []string{t("shortcuts.key.enter"), "F2"} }, "shortcuts.edit"},
@@ -57,6 +61,9 @@ var gruposDeBases = []struct {
 		{nombradas("shortcuts.key.delete"), "shortcuts.clear"},
 		{func(func(string) string) []string { return []string{ui.AtajoDelSistema("Ctrl+C")} }, "shortcuts.copy"},
 		{func(func(string) string) []string { return []string{ui.AtajoDelSistema("Ctrl+V")} }, "shortcuts.paste"},
+		{func(func(string) string) []string { return []string{ui.AtajoDelSistema("Ctrl+D")} }, "grid.fillDown"},
+		{func(func(string) string) []string { return []string{ui.AtajoDelSistema("Ctrl+Z")} }, "history.undo"},
+		{func(func(string) string) []string { return []string{ui.AtajoDelSistema("Ctrl+Y")} }, "history.redo"},
 		{tal("Alt+←", "Alt+→"), "shortcuts.moveField"},
 		{tal("?"), "shortcuts.help"},
 	}},

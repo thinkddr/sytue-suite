@@ -117,12 +117,45 @@ identidad() { # <patrón> <qué falta si no está> [todas]
 #         https://www.apple.com/certificateauthority/DeveloperIDCA.cer
 #         https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
 llavero_efimero() {
-  python3 "$(dirname "${BASH_SOURCE[0]}")/apple_llavero.py" ruta ||
+  llavero_operacion ruta ||
     mal 'no se pudo validar el llavero exclusivo de este job'
 }
 
+# Las herramientas Go de la firma (tools/apple-llavero, apple-clave,
+# apple-firma-sonda, apple-perfil y apple-guion). En release-desktop las compila el
+# clonado desde la plomería del workflow (.github/actions/apple/herramientas-go.sh),
+# porque un tag viejo no las trae, y las deja en SYTUE_APPLE_HERRAMIENTAS. Sin ella,
+# con el Go del anfitrión y el módulo de la raíz, como herramienta_go de empaquetar.sh,
+# pero compilada a un temporal y no con `go run`, que deja en 1 cualquier código de
+# salida (publicar-acotado sale con 3 ante un duplicado) y corre desde la raíz.
+herramienta_apple() { # <herramienta> <argumentos…>
+  local herramienta="$1" raiz binarios estado=0
+  shift
+  if [ -n "${SYTUE_APPLE_HERRAMIENTAS:-}" ]; then
+    "$SYTUE_APPLE_HERRAMIENTAS/$herramienta" "$@"
+    return
+  fi
+  raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+  binarios="$(mktemp -d)" || return 1
+  env -u GOOS -u GOARCH -u CC -u CXX -u CGO_CFLAGS -u CGO_CXXFLAGS -u CGO_LDFLAGS \
+    GOFLAGS=-mod=readonly GOWORK=off CGO_ENABLED=0 go -C "$raiz" build -o "$binarios/$herramienta" "./tools/$herramienta" &&
+    "$binarios/$herramienta" "$@" || estado=$?
+  rm -rf "$binarios"
+  return "$estado"
+}
+
+# El llavero de ESTE job: SYTUE_APPLE_KEYCHAIN_HELPER es el binario de
+# tools/apple-llavero que dejaron el clonado de release-desktop o
+# apple-keychain-ci.sh (el mismo que usan los envoltorios de firma). Verifica los
+# perfiles con tools/apple-perfil.
 llavero_operacion() {
-  python3 "$(dirname "${BASH_SOURCE[0]}")/apple_llavero.py" "$@"
+  local fyne
+  fyne="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  if [ -n "${SYTUE_APPLE_KEYCHAIN_HELPER:-}" ]; then
+    SYTUE_APPLE_FYNE="$fyne" "$SYTUE_APPLE_KEYCHAIN_HELPER" "$@"
+  else
+    SYTUE_APPLE_FYNE="$fyne" herramienta_apple apple-llavero "$@"
+  fi
 }
 
 # intermedios <fichero.cer>...: los certificados PÚBLICOS de Apple que cierran la cadena,
@@ -208,7 +241,7 @@ preparar() {
         mal "no se pudo preguntar a Apple por el App ID $id"
       grep -q "\"$id\"" <<<"$registrados" ||
         mal "el App ID $id no está registrado en la cuenta de Apple (Certificates, Identifiers & Profiles → Identifiers): aquí no se da de alta."
-      # Con crear_perfiles el perfil lo crea el paso siguiente (apple-perfiles.py), y
+      # Con crear_perfiles el perfil lo crea el paso siguiente (apple-perfiles), y
       # aquí solo hace falta el certificado: exigir el perfil existente paraba la
       # preparación justo cuando hay que rehacerlos —activar Push en los hosts
       # (34b6e790) invalidó los de las quince apps, run 42387082514—.
@@ -220,13 +253,13 @@ preparar() {
         mal "no se pudo traer el perfil de tienda ($tipo) de $id"
       # Y que el de Mac está donde `empaquetar.sh` lo va a buscar: aquí, en el primer
       # minuto, y no después de compilar. Con crear_perfiles se comprueba en el paso
-      # siguiente, que es el que lo crea (apple-perfiles.py, con todos sus derechos).
+      # siguiente, que es el que lo crea (apple-perfiles, con todos sus derechos).
       [ "$destino" != macappstore ] || [ "${SYTUE_CREAR_PERFILES:-false}" = true ] ||
         perfil "$id" mac >/dev/null
     done
     if [ "${SYTUE_CREAR_PERFILES:-false}" = true ]; then
       # Solo el Apple Distribution existente de NUESTRA clave, sin perfil: `list` no
-      # crea nada (lo vigila apple_llavero.py), igual que el Developer ID de macOS.
+      # crea nada (lo vigila apple-llavero), igual que el Developer ID de macOS.
       llavero_operacion cli certificates list --type DISTRIBUTION \
         --certificates-dir "$CERTS" --certificate-key @env:CERTIFICATE_PRIVATE_KEY --save >&2 ||
         mal 'no se pudo consultar el Apple Distribution existente de la clave fija'
@@ -278,22 +311,10 @@ perfil() { # <App ID> [mac|developerid] [ruta]
       # Los de iOS, solo con su extensión (como siempre); los de Mac, con las dos.
       [ -n "$mac" ] || [ "${f##*.}" = mobileprovision ] || continue
       [ -f "$f" ] || continue
-      python3 "$(dirname "${BASH_SOURCE[0]}")/apple_perfil.py" decodificar "$f" "$plataforma" 2>/dev/null | python3 -c '
-import datetime, plistlib, sys
-try:
-    p = plistlib.loads(sys.stdin.buffer.read())
-except Exception:
-    sys.exit(0)
-d = p.get("Entitlements", {})
-appid = d.get("application-identifier") or d.get("com.apple.application-identifier") or ""
-depura = d.get("get-task-allow") or d.get("com.apple.security.get-task-allow")
-if (appid.split(".", 1)[-1] == sys.argv[1]
-        and (("OSX" in p.get("Platform", [])) if sys.argv[3] else ("iOS" in p.get("Platform", []) or "IOS" in p.get("Platform", [])))
-        and "ProvisionedDevices" not in p
-        and bool(p.get("ProvisionsAllDevices")) == (sys.argv[3] == "developerid")
-        and not depura and p["ExpirationDate"] > datetime.datetime.now()):
-    print(p["CreationDate"].isoformat(), p["Name"], sys.argv[2], sep="\t")
-' "$id" "$f" "$mac" || true
+      # De distribución, vigente y de ese App ID y plataforma: `<CreationDate>\t<Name>\t<ruta>`
+      # (tools/apple-guion perfil-candidato); uno que no se deja verificar no cuenta.
+      herramienta_apple apple-perfil decodificar "$f" "$plataforma" 2>/dev/null |
+        herramienta_apple apple-guion perfil-candidato "$id" "$f" "$mac" || true
     done | sort | tail -1 | cut -f"$([ -z "$mac$formato" ] && echo 2 || echo 3)")"
     [ -z "$elegido" ] || break
   done
@@ -306,7 +327,7 @@ if (appid.split(".", 1)[-1] == sys.argv[1]
 # El perfil autoriza el grupo, además de identificar la app. Se comparte entre
 # hosts de SSO y extensiones de widgets, que no reciben el grupo del Keychain.
 verificar_perfil_grupo() { # <ruta> <App ID> <ios|macappstore|developerid> <grupo> [protección] [llavero] [derechos.plist]
-  python3 "$(dirname "${BASH_SOURCE[0]}")/apple_perfil.py" verificar "$@"
+  herramienta_apple apple-perfil verificar "$@"
 }
 
 # codesign con --timestamp, reintentando SOLO cuando el servicio de sellos de tiempo
@@ -336,37 +357,10 @@ codesign_sellado() { # <argumentos de codesign…>
 # vez cuando vence el reloj, nunca ante un rechazo real de Apple.
 publicar_acotado() { # <ipa|pkg>
   local paquete="$1" limite="${SYTUE_APPLE_PUBLISH_TIMEOUT_SEC:-900}"
-  python3 - "$limite" app-store-connect publish --path "$paquete" <<'PY'
-import os, signal, subprocess, sys, tempfile
-limite = float(sys.argv[1])
-if limite <= 0:
-    sys.exit(2)
-orden = sys.argv[2:]
-for intento in (1, 2):
-    # A un fichero y luego a stderr: hace falta leerlo para distinguir «ese build ya
-    # está subido» (sale 3) de cualquier otro rechazo.
-    with tempfile.TemporaryFile("w+") as salida:
-        proc = subprocess.Popen(orden, stdout=salida, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            estado = proc.wait(timeout=limite)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait()
-            estado = None
-        salida.seek(0)
-        texto = salida.read()
-    sys.stderr.write(texto)
-    if estado is None:
-        print(f"::warning::tiempo agotado ({limite:g}s) subiendo {orden[-1]} (intento {intento}/2)", file=sys.stderr)
-        continue
-    if estado != 0 and "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE" in texto:
-        sys.exit(3)
-    sys.exit(estado)
-sys.exit(124)
-PY
+  # En su propia sesión, con la salida a un temporal que luego va a stderr: sale 3 si
+  # ese build ya estaba subido, 124 tras dos tiempos agotados y 2 si el límite no es
+  # positivo (tools/apple-guion publicar-acotado).
+  herramienta_apple apple-guion publicar-acotado "$limite" app-store-connect publish --path "$paquete"
 }
 
 # subir <ipa|pkg>...: a App Store Connect (los .pkg son los de la Mac App Store). SIN --testflight (que pide la revisión beta para
@@ -413,12 +407,12 @@ verificar() { # <dmg>...
 # La misma normalización de @file:/@env: que usa el cliente de App Store Connect.
 # El llamador conserva el temporal hasta terminar y lo elimina con su trap.
 clave_notaria() { # <directorio temporal privado>
-  python3 "$(dirname "${BASH_SOURCE[0]}")/apple_clave.py" "$1/AuthKey.p8" ||
+  herramienta_apple apple-clave "$1/AuthKey.p8" ||
     mal 'no se pudo preparar la clave de notarización'
 }
 
 sondear_notaria() ( # <UUID>, solo lectura de la solicitud ya enviada
-  local id="${1:-}" clave salida estado
+  local id="${1:-}" clave salida estado aceptada
   [[ "$#" = 1 && "$id" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] ||
     mal 'sondear-notaria requiere el UUID de una solicitud existente'
   credenciales_api || exit 1
@@ -430,26 +424,18 @@ sondear_notaria() ( # <UUID>, solo lectura de la solicitud ya enviada
     --key-id "$APP_STORE_CONNECT_KEY_IDENTIFIER" --issuer "$APP_STORE_CONNECT_ISSUER_ID" \
     --output-format json)" || mal 'no se pudo consultar la solicitud de notarización existente'
   # No imprimir respuestas arbitrarias: solo el estado conocido y el ID que se pidió.
-  estado="$(python3 -c '
-import json, sys
-try:
-    r = json.load(sys.stdin)
-    if r.get("id", "").lower() != sys.argv[1].lower() or r.get("status") not in ("Accepted", "In Progress", "Invalid"):
-        raise ValueError()
-    print(r["status"])
-except (ValueError, TypeError, AttributeError):
-    sys.exit(1)
-' "$id" <<<"$salida")" || mal 'notarytool info no devolvió el ID y un estado de notarización conocidos'
+  estado="$(herramienta_apple apple-guion notaria-estado "$id" <<<"$salida")" ||
+    mal 'notarytool info no devolvió el ID y un estado de notarización conocidos'
   if [ "$estado" = Invalid ]; then
     xcrun notarytool log "$id" --key "$clave/AuthKey.p8" \
       --key-id "$APP_STORE_CONNECT_KEY_IDENTIFIER" --issuer "$APP_STORE_CONNECT_ISSUER_ID" >&2 ||
       mal 'Apple rechazó la solicitud y no se pudo leer su informe'
   fi
-  python3 - "$id" "$estado" <<'PY'
-import json, sys
-print("SYTUE_NOTARIA_ESTADO=" + json.dumps({"id": sys.argv[1], "status": sys.argv[2],
-    "accepted": sys.argv[2] == "Accepted", "stapled": False, "artifacts": False}))
-PY
+  # El id es un UUID y el estado uno de los tres conocidos: nada que escapar en el JSON.
+  aceptada=false
+  [ "$estado" != Accepted ] || aceptada=true
+  printf 'SYTUE_NOTARIA_ESTADO={"id": "%s", "status": "%s", "accepted": %s, "stapled": false, "artifacts": false}\n' \
+    "$id" "$estado" "$aceptada"
 )
 
 notarizar() { # <dmg>...
@@ -500,7 +486,7 @@ credenciales) credenciales ;;
 preparar) preparar "$@" ;;
 sondear-macos)
   llavero_sonda="$(llavero_efimero)" || exit 1
-  python3 "$(dirname "${BASH_SOURCE[0]}")/apple_firma_sonda.py" "$llavero_sonda" "${SYTUE_MACOS_IDENTIDAD:?falta identidad de preparar macos}"
+  herramienta_apple apple-firma-sonda "$llavero_sonda" "${SYTUE_MACOS_IDENTIDAD:?falta identidad de preparar macos}"
   ;;
 sondear-notaria) sondear_notaria "$@" ;;
 notarizar) notarizar "$@" ;;

@@ -117,7 +117,8 @@ func devolverAvisosTx(ctx context.Context, tx pgx.Tx, tenant, subject string) er
 }
 
 // senalAvisoRetenidoTx avisa a las pantallas abiertas de la persona de que tiene un
-// aviso nuevo en la copia, SIN contenido: viaja por el mismo NOTIFY que los avisos
+// aviso nuevo en la copia, o de que se le han retirado los de correo
+// (RetirarAvisosDeCorreo), SIN contenido: viaja por el mismo NOTIFY que los avisos
 // (el sobre de notify.wireEnvelope, como evento de estado `private_ingress`, que es
 // el nombre que escucha la campana web en packages/shell/src/avisos.ts).
 func senalAvisoRetenidoTx(ctx context.Context, tx pgx.Tx, tenant, subject string) error {

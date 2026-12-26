@@ -210,7 +210,8 @@ func (m *Modelo) Redimensionar(i int, id string, w, h float64) {
 }
 
 // Organizar aplica una operación de «Organizar» a la selección efectiva: front,
-// forward, backward, back; align-left… align-bottom; dist-h, dist-v; group, ungroup.
+// forward, backward, back; align-left… align-bottom; dist-h, dist-v; rot-right, rot-left,
+// rot-reset; flip-h, flip-v; group, ungroup. Igualar tamaño necesita la caja de referencia y va en `Editor.Organizar`.
 // Con dos cajas o más, alinea respecto al conjunto; con una, respecto al lienzo.
 func (m *Modelo) Organizar(i int, ids []string, op, grupoNuevo string) {
 	if len(ids) == 0 || (m.disenoEn(i) == nil && m.listaCajas(i, false) == nil) {
@@ -234,6 +235,14 @@ func (m *Modelo) Organizar(i int, ids []string, op, grupoNuevo string) {
 			cs = Distribuir(cs, ids, "h")
 		case op == "dist-v":
 			cs = Distribuir(cs, ids, "v")
+		case op == "rot-right":
+			cs = girarCajas(cs, ids, 90)
+		case op == "rot-left":
+			cs = girarCajas(cs, ids, -90)
+		case op == "rot-reset":
+			cs = girarCajas(cs, ids, 0)
+		case op == "flip-h" || op == "flip-v":
+			cs = voltearCajas(cs, ids, op == "flip-v")
 		}
 		return cs
 	})
@@ -285,11 +294,36 @@ func (m *Modelo) PonerTrazo(i int, id, color string) {
 	}
 }
 
-// PonerTipoGrafico es `patchChart` con el tipo: bar, line o pie.
-func (m *Modelo) PonerTipoGrafico(i int, id, tipo string) {
-	if c := m.caja(i, id); c != nil && c.Grafico != nil && slices.Contains([]string{"bar", "line", "pie"}, tipo) {
-		c.Grafico.Tipo = tipo
+// PonerTipoGrafico es `patchChart` con la clase: bar, line o pie, o una variante suya (barh,
+// area, doughnut).
+func (m *Modelo) PonerTipoGrafico(i int, id, clase string) {
+	c := m.caja(i, id)
+	if c == nil || c.Grafico == nil {
+		return
 	}
+	if tipo, ok := varianteDe[clase]; ok {
+		c.Grafico.Tipo, c.Grafico.Variante = tipo, clase
+	} else if slices.Contains([]string{"bar", "line", "pie"}, clase) {
+		c.Grafico.Tipo, c.Grafico.Variante = clase, ""
+	}
+}
+
+// girarCajas es `girarCajas` de la web: suma grados al giro de cada caja, sobre su centro; 0
+// las endereza.
+func girarCajas(cs []Caja, ids []string, grados float64) []Caja {
+	sel := conjunto(ids)
+	fuera := slices.Clone(cs)
+	for i := range fuera {
+		if !sel[fuera[i].ID] {
+			continue
+		}
+		giro := 0.0
+		if grados != 0 {
+			giro = GiroDe(Caja{Giro: GiroDe(fuera[i]) + grados})
+		}
+		fuera[i].Giro = giro
+	}
+	return fuera
 }
 
 // PonerDisposicionSmart es `patchSmart` con la disposición.

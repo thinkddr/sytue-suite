@@ -92,11 +92,15 @@ func RefrescarSinVentana(ctx context.Context, o SinVentana) Resultado {
 	if leida.ses == nil {
 		return r
 	}
-	fuente := fabrica(comunesSinVentana(o, leida.estado), urlSinVentana, leida.ses)
+	comunes := comunesSinVentana(o, leida.estado)
+	fuente := fabrica(comunes, urlSinVentana, leida.ses)
 	vista := widgets.NewView(o.Bundle, o.Producto, widgets.Capture(leida.marcas.epoca))
 	pub := widgets.NuevoPublicador(widgets.OpcionesPublicador{
 		Vista:  func() widgets.View { return vista },
 		Fuente: fuente,
+		// Lo que se pidió desde el widget con la app cerrada se hace aquí (ADR 0096). El
+		// lienzo no: sin app de Fyne no se miden textos, y el lector pinta en nativo.
+		Ejecutor: fuentes.EjecutorDe(o.Producto, comunes, urlSinVentana, leida.ses),
 	})
 	// Una ronda y nada más: sin latido ni medianoche en un proceso que nadie mira.
 	defer pub.Pausar()

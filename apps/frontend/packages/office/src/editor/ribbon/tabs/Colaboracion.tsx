@@ -25,6 +25,8 @@ import { EditorIcon } from '../../icons';
 import type { EditorContext } from '../../types';
 import { MenuHistorial } from '../../HistorialVersiones';
 import { RibbonButton, RibbonGroup, RibbonSeparator } from '../primitives';
+import { RibbonPopover } from '../emergente';
+import { AutocorreccionCuerpo } from '../docus/cuerpos';
 import { readSheetCellAnchor } from '../../sheets/mando';
 
 /** Receta de foco visible del blueprint (§0.6): nunca outline:none sin reemplazo. */
@@ -195,6 +197,21 @@ export function ColaboracionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
                 fijarAutoformato(!autoformato);
                 setAutoformato(!autoformato);
               }}
+            />
+            <RibbonPopover
+              commandId="autocorrect"
+              icon="autocorrect"
+              label={t('autocorrect.title')}
+              clase="w-80 max-w-[calc(100vw-16px)]"
+              render={() => <AutocorreccionCuerpo ctx={ctx} />}
+            />
+            <RibbonButton
+              commandId="accessibilityCheck"
+              icon="accessibility"
+              active={ctx.ui.panel === 'accesibilidad'}
+              onAction={() =>
+                ctx.setUi({ panel: ctx.ui.panel === 'accesibilidad' ? null : 'accesibilidad' })
+              }
             />
             {/* Abre el panel de revisión (aceptar/rechazar cambio a cambio + navegar). */}
             <RibbonButton

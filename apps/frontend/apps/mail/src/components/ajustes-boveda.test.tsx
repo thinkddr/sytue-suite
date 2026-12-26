@@ -148,7 +148,7 @@ function bovedaFalsa(): Boveda {
     readDraft: async (id: string) => {
       b.leidos.push(id);
       return {
-        to: 'luis@example.com',
+        to: 'luis@ejemplo.eu',
         cc: '',
         subject: 'Hola',
         textBody: 'Te mando la factura',
@@ -266,7 +266,7 @@ test('sin la bóveda, la ventana de deshacer es de la cuenta y la fila no dice n
 test('con la bóveda, «Enviar» programa la salida con la ventana de este dispositivo', async () => {
   await delDispositivo().saveUndoSend(30);
   const boveda = bovedaFalsa();
-  window.history.replaceState(null, '', '/mail/?action=compose&to=luis%40example.com&subject=Hola');
+  window.history.replaceState(null, '', '/mail/?action=compose&to=luis%40ejemplo.eu&subject=Hola');
   montar(boveda);
   await hasta(
     () => botonDelDialogo('Enviar') !== undefined && (pedidas['/api/mailboxes'] ?? 0) > 0,
@@ -284,7 +284,7 @@ test('con la bóveda, «Enviar» programa la salida con la ventana de este dispo
 // `outgoing_op1`, que se habría quedado en Borradores junto al enviado.
 test('con la bóveda, «Deshacer» reabre el borrador que devuelve el núcleo, con sus adjuntos', async () => {
   const boveda = bovedaFalsa();
-  window.history.replaceState(null, '', '/mail/?action=compose&to=luis%40example.com&subject=Hola');
+  window.history.replaceState(null, '', '/mail/?action=compose&to=luis%40ejemplo.eu&subject=Hola');
   montar(boveda);
   await hasta(
     () => botonDelDialogo('Enviar') !== undefined && (pedidas['/api/mailboxes'] ?? 0) > 0,

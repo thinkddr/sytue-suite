@@ -51,13 +51,13 @@ import { toAttachment, ChatHttpError } from '../lib/chat.js';
 import { threadInfo, type RawThreadInfo } from '../lib/hilos.js';
 import type { Invitacion } from '../lib/chat.js';
 /*
- * `withBase` en la vuelta al login: la app se sirve bajo su prefijo en el dominio
- * de organización (`<org>.sytue.eu/mail`, `/calendar`…), y ahí `/auth/login` a pelo
- * es la raíz del host, que devuelve el 404 de Traefik. O sea: al caducar la sesión
- * se acababa en una página de error en vez de en el formulario. El shim de `fetch`
- * (packages/ui/src/basePath.ts) no llega hasta aquí porque esto no es un fetch.
+ * `withBase` en los enlaces que acaban en un `href` (`attachmentUrl`): la app se sirve
+ * bajo su prefijo en el dominio de organización, y el shim de `fetch`
+ * (packages/ui/src/basePath.ts) no llega hasta ahí porque eso no es un fetch.
  */
 import { withBase } from '@sytue/ui';
+import { SIN_SESION } from '@sytue/auth';
+import { codigoDeSesion, mandarConLaPagina, OTRA_SESION } from '@sytue/shell/sesion';
 import { appUrl, orgActual } from '@sytue/config';
 import type { FreeGif, FreeGifPage } from '@sytue/api-clients';
 
@@ -91,21 +91,40 @@ export type {
   Persona,
 };
 
+/** Si un error de este cliente es la sesión (caída o de otra cuenta), que dice la página. */
+export function esErrorDeSesion(err: unknown): boolean {
+  return (
+    err instanceof ChatHttpError &&
+    err.status === 401 &&
+    (err.code === SIN_SESION || err.code === OTRA_SESION)
+  );
+}
+
+/**
+ * `fetch` con la sesión de la página (`@sytue/shell/sesion`).
+ *
+ * Antes, CUALQUIER 401 mandaba esta pestaña al login sin preguntar: lo que hubiera a
+ * medio escribir en el redactor, en un hilo o en un diálogo se perdía (los borradores
+ * se guardan con retraso, `lib/drafts.ts`), y un 401 que no era de sesión también
+ * echaba. Ahora la sesión caída se apunta para toda la página y la dice su aviso
+ * (`AvisoDeSesion` en `ChatApp`), que ofrece entrar en una pestaña nueva y deja esta
+ * como estaba. Hasta que vuelva, no se manda nada; y si vuelve con otra cuenta u otra
+ * organización, tampoco: las rutas del BFF no llevan ninguna de las dos y escribirían
+ * en la de la cookie lo pensado para la de la página.
+ */
+async function conSesion(url: string, init: RequestInit): Promise<Response> {
+  const res = await mandarConLaPagina(url, init);
+  if (typeof res === 'string')
+    throw new ChatHttpError(401, 'No autenticado', undefined, codigoDeSesion(res));
+  return res;
+}
+
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, {
+  const res = await conSesion(url, {
     credentials: 'include',
     headers: { accept: 'application/json' },
     ...(signal ? { signal } : {}),
   });
-  if (res.status === 401) {
-    window.location.assign(
-      withBase(
-        import.meta.env.BASE_URL,
-        `/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      ),
-    );
-    throw new Error('No autenticado');
-  }
   // ChatHttpError lleva el código de estado (el 4xx que el BFF preserva del servicio Go),
   // así el llamador puede distinguir p. ej. un 409 de nombre duplicado de un fallo
   // genérico. El mensaje es el mismo de antes: los `catch` existentes no cambian.
@@ -122,7 +141,12 @@ async function errorDeLaRespuesta(res: Response): Promise<ChatHttpError> {
   return new ChatHttpError(res.status, `Error ${res.status}`, undefined, code);
 }
 
-async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
+async function postJson<T>(
+  url: string,
+  body: unknown,
+  signal?: AbortSignal,
+  keepalive = false,
+): Promise<T> {
   if (
     (url.startsWith('/api/scheduled') && !(body && typeof body === 'object' && 'cancel' in body)) ||
     url === '/api/command' ||
@@ -130,22 +154,14 @@ async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Pr
     url === '/api/forward'
   )
     throw new MatrixSecurityError('unsupported');
-  const res = await fetch(url, {
+  const res = await conSesion(url, {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(body),
     ...(signal ? { signal } : {}),
+    ...(keepalive ? { keepalive } : {}),
   });
-  if (res.status === 401) {
-    window.location.assign(
-      withBase(
-        import.meta.env.BASE_URL,
-        `/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      ),
-    );
-    throw new Error('No autenticado');
-  }
   if (!res.ok) throw await errorDeLaRespuesta(res);
   return decryptPayload((await res.json()) as T);
 }
@@ -444,9 +460,10 @@ export async function editMessage(input: {
   return postJson('/api/message', { messageId: input.messageId, body: '', matrix_event });
 }
 
-/** Borra un mensaje propio (borrado suave en el backend). */
+/** Borra un mensaje propio (borrado suave en el backend). Con `keepalive` porque también
+ *  sale al cerrar la pestaña, si el plazo de «Deshacer» estaba corriendo. */
 export function deleteMessage(input: { messageId: string }): Promise<{ ok: boolean }> {
-  return postJson('/api/message', { messageId: input.messageId, delete: true });
+  return postJson('/api/message', { messageId: input.messageId, delete: true }, undefined, true);
 }
 
 /** Añade (add=true) o retira una reacción de un mensaje vía el BFF -> servicio Go. */

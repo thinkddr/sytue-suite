@@ -11,6 +11,7 @@ import {
   loadDeployFreeze,
 } from '../../../lib/cloud.js';
 
+import { caras } from '../../../lib/personas.js';
 import { useT } from '../../../i18n/index.js';
 
 export const prerender = false;
@@ -39,7 +40,9 @@ const [deploymentsSourced, freezeSourced] = await Promise.all([
   loadDeployments(session, project.slug),
   loadDeployFreeze(session, project.slug),
 ]);
-const { data: deployments, live } = deploymentsSourced;
+const { data: deployments, live, nextCursor } = deploymentsSourced;
+// También la de quien mira: es quien va a salir en lo que despliegue ahora.
+const quien = await caras(Astro, [...deployments.map((d) => d.author), session.user.id]);
 ---
 
 <DashboardLayout
@@ -51,9 +54,12 @@ const { data: deployments, live } = deploymentsSourced;
   <DeploymentsPanel
     client:load
     project={project.slug}
+    repoUrl={project.repoUrl}
     deployments={deployments}
+    nextCursor={nextCursor}
     live={live}
     freeze={freezeSourced.data}
+    caras={quien}
     locale={locale}
     error={firstSourceError(projectSourced, deploymentsSourced)}
   />

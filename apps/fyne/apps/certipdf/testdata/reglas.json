@@ -1,0 +1,52 @@
+{
+  "divisiones": [
+    { "unidad": "cm", "zoom": 1, "cada": 2, "partes": 4 },
+    { "unidad": "cm", "zoom": 1.5, "cada": 1, "partes": 10 },
+    { "unidad": "cm", "zoom": 0.15, "cada": 10, "partes": 10 },
+    { "unidad": "mm", "zoom": 1, "cada": 20, "partes": 4 },
+    { "unidad": "mm", "zoom": 8, "cada": 2, "partes": 4 },
+    { "unidad": "mm", "zoom": 0.4, "cada": 50, "partes": 5 },
+    { "unidad": "in", "zoom": 1, "cada": 1, "partes": 8 },
+    { "unidad": "in", "zoom": 0.5, "cada": 2, "partes": 4 },
+    { "unidad": "pt", "zoom": 1, "cada": 50, "partes": 5 },
+    { "unidad": "pt", "zoom": 0.4, "cada": 100, "partes": 10 }
+  ],
+  "iman": [
+    { "que": "a la guía que tiene cerca", "valores": [98], "guias": [30, 100], "paso": 0, "tolerancia": 6, "corre": 2 },
+    { "que": "lejos de todo, se queda", "valores": [90], "guias": [30, 100], "paso": 0, "tolerancia": 6, "corre": 0 },
+    { "que": "a la cuadrícula, hacia atrás", "valores": [43], "guias": [], "paso": 20, "tolerancia": 6, "corre": -3 },
+    { "que": "de los dos bordes manda el más cercano", "valores": [43, 101], "guias": [100], "paso": 20, "tolerancia": 6, "corre": -1 },
+    { "que": "la guía está más cerca que la cuadrícula", "valores": [43], "guias": [44], "paso": 20, "tolerancia": 6, "corre": 1 },
+    { "que": "a la misma distancia, la guía", "valores": [42], "guias": [44], "paso": 20, "tolerancia": 6, "corre": 2 },
+    { "que": "justo en la tolerancia, no", "valores": [94], "guias": [100], "paso": 0, "tolerancia": 6, "corre": 0 }
+  ],
+  "recordadas": [
+    { "guardado": null, "son": { "reglas": false, "cuadricula": false, "cajas": false, "finas": false, "ajustar": true, "unidad": "cm" } },
+    {
+      "guardado": { "reglas": true, "cuadricula": true, "cajas": true, "finas": true, "ajustar": false, "unidad": "in" },
+      "son": { "reglas": true, "cuadricula": true, "cajas": true, "finas": true, "ajustar": false, "unidad": "in" }
+    },
+    {
+      "guardado": { "reglas": true, "unidad": "varas" },
+      "son": { "reglas": true, "cuadricula": false, "cajas": false, "finas": false, "ajustar": true, "unidad": "cm" }
+    }
+  ],
+  "cuadricula": [
+    { "unidad": "mm", "paso": 14.173228346456693, "fuertes": 2 },
+    { "unidad": "cm", "paso": 14.173228346456693, "fuertes": 2 },
+    { "unidad": "in", "paso": 18, "fuertes": 4 },
+    { "unidad": "pt", "paso": 10, "fuertes": 5 }
+  ],
+  "medidas": [
+    { "puntos": 148.8, "unidad": "cm", "idioma": "es", "texto": "5,25 cm" },
+    { "puntos": 148.8, "unidad": "mm", "idioma": "en", "texto": "52.5 mm" },
+    { "puntos": 72, "unidad": "in", "idioma": "es", "texto": "1 in" },
+    { "puntos": 100.4, "unidad": "pt", "idioma": "es", "texto": "100 pt" }
+  ],
+  "flechas": [
+    { "unidad": "mm", "paso": 2.834645669291339 },
+    { "unidad": "cm", "paso": 2.834645669291339 },
+    { "unidad": "in", "paso": 4.5 },
+    { "unidad": "pt", "paso": 1 }
+  ]
+}

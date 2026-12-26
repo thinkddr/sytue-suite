@@ -19,19 +19,34 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Badge, Card, cx, EmptyState, SegmentedControl, Skeleton } from '@sytue/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  cx,
+  EmptyState,
+  InlineHelp,
+  Modal,
+  SegmentedControl,
+  Skeleton,
+} from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import type { useT } from '../i18n/index.js';
-import { api, consulta } from '../lib/api.js';
-import { formatearDinero, formatearFecha } from './formato.js';
+import { api, consulta, mensajeDeError } from '../lib/api.js';
+import { diasEntre, diaDePago, prevision, tramoDe, type Abierta } from '../lib/cuentas.js';
+import { traerAbiertas, type Todas } from '../lib/paginas.js';
+import { formatearDinero, formatearFecha, nombreDe } from './formato.js';
 import { hoyISO } from './Seguimiento.js';
 import type {
   Antiguedad,
   EstadoCuenta,
+  Modelo,
   ProductoBajoMinimo,
+  Registro,
   ResumenCuenta,
   TramoAntiguedad,
 } from './tipos.js';
+import { estadosAbiertos } from './vencimiento.js';
 
 type Traducir = ReturnType<typeof useT>;
 
@@ -86,15 +101,22 @@ export function AntiguedadCartera({
   locale,
   t,
   conPagos,
+  modelos,
+  onAbrir,
   class: cls,
 }: {
   locale: Locale;
   t: Traducir;
   /** Las facturas de proveedor están encendidas: se ofrece mirar los pagos. */
   conPagos: boolean;
+  /** El catálogo: con él, cada tramo se abre y enseña sus facturas. */
+  modelos?: readonly Modelo[];
+  onAbrir?: (modelo: string, id: string) => void;
   class?: string;
 }): JSX.Element | null {
   const [tipo, setTipo] = useState<'cobros' | 'pagos'>('cobros');
+  const [abierto, setAbierto] = useState<TramoAntiguedad | null>(null);
+  const facturas = modelos?.find((m) => m.clave === MODELO_DE[tipo]);
   const carga = useLectura<Antiguedad>(`cobros/antiguedad${consulta({ tipo, hoy: hoyISO() })}`);
   if (carga.fase === 'nada') return null;
   const titulo = t('aging.title');
@@ -140,7 +162,19 @@ export function AntiguedadCartera({
                 data-tramo={tr.tramo}
                 class="grid grid-cols-[8rem_1fr_auto] items-center gap-2 text-xs"
               >
-                <span class="text-text-muted truncate">{t(ROTULO_TRAMO[tr.tramo])}</span>
+                {facturas && onAbrir && tr.centimos !== 0 ? (
+                  <button
+                    type="button"
+                    class="sytue-focus-ring text-primary-text min-h-[24px] truncate rounded-sm text-left hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+                    aria-label={t('aging.show', { name: t(ROTULO_TRAMO[tr.tramo]) })}
+                    title={t('aging.show', { name: t(ROTULO_TRAMO[tr.tramo]) })}
+                    onClick={() => setAbierto(tr.tramo)}
+                  >
+                    {t(ROTULO_TRAMO[tr.tramo])}
+                  </button>
+                ) : (
+                  <span class="text-text-muted truncate">{t(ROTULO_TRAMO[tr.tramo])}</span>
+                )}
                 <span class="bg-bg-subtle h-2 overflow-hidden rounded-full" aria-hidden="true">
                   <span
                     class={cx('block h-full rounded-full', TONO_TRAMO[tr.tramo])}
@@ -153,6 +187,252 @@ export function AntiguedadCartera({
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {abierto && facturas && onAbrir ? (
+        <FacturasDeTramo
+          modelo={facturas}
+          tramo={abierto}
+          locale={locale}
+          t={t}
+          onCerrar={() => setAbierto(null)}
+          onAbrir={onAbrir}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+const MODELO_DE = { cobros: 'factura_venta', pagos: 'factura_compra' } as const;
+
+/** Lo que cuenta de una factura para saber cuándo se cobra y cuánto. */
+function abiertaDe(r: Registro): Abierta {
+  const cadena = (v: unknown): string => (typeof v === 'string' ? v : '');
+  return {
+    total: Number(r.data['total'] ?? 0),
+    vencimiento: cadena(r.data['vencimiento']),
+    fecha: cadena(r.data['fecha']),
+  };
+}
+
+/** Las facturas de un tramo, las más antiguas primero; pulsar una la abre. */
+function FacturasDeTramo({
+  modelo,
+  tramo,
+  locale,
+  t,
+  onCerrar,
+  onAbrir,
+}: {
+  modelo: Modelo;
+  tramo: TramoAntiguedad;
+  locale: Locale;
+  t: Traducir;
+  onCerrar: () => void;
+  onAbrir: (modelo: string, id: string) => void;
+}): JSX.Element {
+  const [datos, setDatos] = useState<Todas | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const abort = new AbortController();
+    traerAbiertas(modelo.clave, estadosAbiertos(modelo), abort.signal)
+      .then(setDatos)
+      .catch((e: unknown) => {
+        if (!abort.signal.aborted) setError(mensajeDeError(e, t));
+      });
+    return () => abort.abort();
+  }, [modelo, t]);
+  const hoy = hoyISO();
+  const dia = (r: Registro): string => diaDePago(abiertaDe(r), hoy);
+  const suyas = (datos?.registros ?? [])
+    .filter((r) => tramoDe(abiertaDe(r), hoy) === tramo)
+    .sort((a, b) => (dia(a) < dia(b) ? -1 : dia(a) > dia(b) ? 1 : 0));
+  const contraparte = modelo.clave === 'factura_venta' ? 'cliente' : 'proveedor';
+  return (
+    <Modal
+      open
+      onClose={onCerrar}
+      title={`${modelo.etiqueta} · ${t(ROTULO_TRAMO[tramo])}`}
+      footer={<Button onClick={onCerrar}>{t('action.close')}</Button>}
+    >
+      {error ? (
+        <InlineHelp tone="danger">{error}</InlineHelp>
+      ) : !datos ? (
+        <Skeleton width="100%" height="8rem" />
+      ) : (
+        <div class="space-y-3">
+          {datos.completo ? null : (
+            <InlineHelp tone="warning">
+              {t('data.partial', { n: datos.registros.length })}
+            </InlineHelp>
+          )}
+          {suyas.length === 0 ? (
+            <EmptyState compact title={t('aging.none')} />
+          ) : (
+            <ul class="divide-border divide-y text-sm" data-facturas={suyas.length}>
+              {suyas.map((r) => {
+                const dias = diasEntre(dia(r), hoy);
+                return (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      class="sytue-focus-ring hover:bg-bg-subtle flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-1 py-1.5 text-left pointer-coarse:min-h-[max(44px,2.75rem)]"
+                      onClick={() => onAbrir(modelo.clave, r.id)}
+                    >
+                      <span class="text-text font-mono text-xs">{r.ref || nombreDe(r)}</span>
+                      <span class="text-text mr-auto min-w-0 break-words">
+                        {datos.etiquetas[String(r.data[contraparte] ?? '')] ?? ''}
+                      </span>
+                      <span class="text-text-muted text-xs">
+                        {dias > 0 ? t('due.overdue', { n: dias }) : formatearFecha(dia(r), locale)}
+                      </span>
+                      <span class="text-text tabular-nums">
+                        {formatearDinero(abiertaDe(r).total, locale)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {suyas.length > 0 && datos.completo ? (
+            <p class="text-text flex justify-between text-sm font-semibold">
+              <span>{t('balance.total')}</span>
+              <span class="tabular-nums">
+                {formatearDinero(
+                  suyas.reduce((n, r) => n + abiertaDe(r).total, 0),
+                  locale,
+                )}
+              </span>
+            </p>
+          ) : null}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Cuándo entra y sale lo pendiente, por semanas (`prevision` de lib/cuentas.ts). Reparte
+ * las facturas abiertas por su vencimiento y no adivina nada más: ni nóminas, ni impuestos,
+ * ni quién paga tarde, y se dice. Si no se han podido leer todas, también: un total parcial
+ * presentado como total es peor que ninguno.
+ */
+export function PrevisionCobros({
+  locale,
+  t,
+  ventas,
+  compras,
+  class: cls,
+}: {
+  locale: Locale;
+  t: Traducir;
+  ventas: Modelo;
+  /** Sin las facturas de proveedor solo se prevé lo que entra. */
+  compras?: Modelo | undefined;
+  class?: string;
+}): JSX.Element | null {
+  const [datos, setDatos] = useState<{ cobros: Todas; pagos: Todas } | null>(null);
+  const [fallo, setFallo] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    const de = (m: Modelo | undefined): Promise<Todas> =>
+      m
+        ? traerAbiertas(m.clave, estadosAbiertos(m), abort.signal)
+        : Promise.resolve({ registros: [], etiquetas: {}, completo: true });
+    Promise.all([de(ventas), de(compras)])
+      .then(([cobros, pagos]) => setDatos({ cobros, pagos }))
+      .catch(() => {
+        if (!abort.signal.aborted) setFallo(true);
+      });
+    return () => abort.abort();
+  }, [ventas, compras]);
+  if (fallo) return null;
+  const hoy = hoyISO();
+  const filas = datos
+    ? prevision(datos.cobros.registros.map(abiertaDe), datos.pagos.registros.map(abiertaDe), hoy)
+    : [];
+  const vacia = datos && datos.cobros.registros.length + datos.pagos.registros.length === 0;
+  const leidas = datos ? datos.cobros.registros.length + datos.pagos.registros.length : 0;
+  return (
+    <Card
+      class={cx('p-4', cls)}
+      data-cartera="prevision"
+      aria-busy={!datos}
+      aria-labelledby="heading-prevision"
+    >
+      <h3 id="heading-prevision" class="text-text-muted text-xs font-medium">
+        {t('forecast.title')}
+      </h3>
+      <p class="text-text-subtle mt-1 mb-3 text-xs">{t('forecast.notice')}</p>
+      {!datos ? (
+        <div aria-hidden="true">
+          <Skeleton width="100%" height="12rem" />
+        </div>
+      ) : vacia ? (
+        <EmptyState compact title={t('aging.none')} />
+      ) : (
+        <>
+          {datos.cobros.completo && datos.pagos.completo ? null : (
+            <div class="mb-3">
+              <InlineHelp tone="warning">{t('data.partial', { n: leidas })}</InlineHelp>
+            </div>
+          )}
+          <div class="max-w-full overflow-x-auto" data-scroll-x>
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-border text-text-muted border-b">
+                  <th scope="col" class="py-1.5 pr-3 text-left font-medium">
+                    {t('tasks.due')}
+                  </th>
+                  {(
+                    [
+                      'aging.receivables',
+                      'aging.payables',
+                      'balance.balance',
+                      'forecast.running',
+                    ] as const
+                  ).map((c) => (
+                    <th key={c} scope="col" class="py-1.5 pl-3 text-right font-medium">
+                      {t(c)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((f) => (
+                  <tr
+                    key={f.tramo + f.desde}
+                    class="border-border-subtle border-b"
+                    data-prevision={f.tramo}
+                  >
+                    <th
+                      scope="row"
+                      class="text-text py-1.5 pr-3 text-left font-normal whitespace-nowrap"
+                    >
+                      {f.tramo === 'vencido'
+                        ? t('account.overdue')
+                        : f.tramo === 'despues'
+                          ? t('forecast.later')
+                          : t('forecast.weekOf', { date: formatearFecha(f.desde, locale) })}
+                    </th>
+                    {[f.cobros, f.pagos, f.neto, f.acumulado].map((n, i) => (
+                      <td
+                        key={i}
+                        class={cx(
+                          'py-1.5 pl-3 text-right whitespace-nowrap tabular-nums',
+                          n < 0 ? 'text-danger-text' : 'text-text',
+                          i === 3 && 'font-semibold',
+                        )}
+                      >
+                        {n === 0 && i < 3 ? '—' : formatearDinero(n, locale)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </Card>

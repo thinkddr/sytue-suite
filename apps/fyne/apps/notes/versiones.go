@@ -98,6 +98,8 @@ type historialNota struct {
 
 	restaurar   *ui.Boton
 	restaurando bool
+	// cambios es «Ver cambios», que se conserva al pasar de una versión a otra.
+	cambios *ui.Conmutador
 }
 
 // dialogoVersiones abre el historial de la nota.
@@ -106,12 +108,19 @@ func (p *Pantalla) dialogoVersiones(n Nota) {
 	// `mb-3` bajo la explicación, y el mismo hueco hasta las columnas.
 	h := &historialNota{p: p, n: n, fase: Cargando, cuerpo: container.New(ui.Columna{Hueco: tema.Espacio(3)})}
 	h.d = ui.NuevoDialogo(t("versions.title", nil), h.cuerpo).Con(ui.DialogoLG, nil)
-	h.pintar()
+	h.cambios = interruptorCambios(p.tr, func(bool) { h.pintar() })
+	h.pedir()
 	p.mostrar(h.d)
+}
+
+// pedir trae la lista y, con ella, la versión más reciente.
+func (h *historialNota) pedir() {
+	p, id := h.p, h.n.ID
+	h.fase = Cargando
+	h.pintar()
 	if p.svc == nil {
 		return
 	}
-	id := n.ID
 	p.iniciar(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
@@ -189,6 +198,10 @@ func (h *historialNota) restaurarElegida() {
 		return
 	}
 	p, c, id := h.p, h.claro, h.n.ID
+	if n, ok := p.nota(id); ok && n.Protegida() {
+		p.avisarProtegida() // se ha protegido en otro sitio con el historial abierto
+		return
+	}
 	h.restaurando = true
 	h.pintar()
 	p.descartarEdicion(id)
@@ -225,7 +238,7 @@ func (h *historialNota) pintar() {
 			container.New(columnasVersiones{}, h.listaDeFechas(v), h.vistaElegida(v)),
 		}
 	default:
-		piezas = []fyne.CanvasObject{ui.NuevoParrafo(t("versions.loadFailed", nil), tema.TextoSM, ui.Normal, "danger-text", v)}
+		piezas = []fyne.CanvasObject{falloConReintento(h.p.tr, "versions.loadFailed", h.pedir, v)}
 	}
 	h.cuerpo.Objects = piezas
 	h.cuerpo.Refresh()
@@ -274,8 +287,12 @@ func (h *historialNota) vistaElegida(v tema.Variante) fyne.CanvasObject {
 	case vistaCerrada:
 		dentro = ui.NuevoParrafo(t("versions.locked", nil), tema.TextoSM, ui.Normal, "text-muted", v)
 	case vistaFallo:
-		dentro = ui.NuevoParrafo(t("versions.loadFailed", nil), tema.TextoSM, ui.Normal, "danger-text", v)
+		dentro = falloConReintento(h.p.tr, "versions.loadFailed", func() { h.elegir(h.elegida) }, v)
 	default:
+		if h.cambios.Encendido {
+			dentro = cajaCambios(h.p.tr, h.cambiosDeLaElegida(), v)
+			break
+		}
 		titulo := strings.TrimSpace(h.claro.titulo)
 		if titulo == "" {
 			titulo = t("note.untitled", nil)
@@ -289,7 +306,32 @@ func (h *historialNota) vistaElegida(v tema.Variante) fyne.CanvasObject {
 			ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text", v))
 	}
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(&enCaja{caja: caja, margen: tema.Espacio(3) + tema.Borde}, append(caja.Objetos(), dentro)...)
+	recuadro := ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
+	if h.vista == vistaCerrada || h.vista == vistaFallo {
+		return recuadro
+	}
+	piezas := []fyne.CanvasObject{h.cambios}
+	if h.cambios.Encendido {
+		piezas = append(piezas, ui.NuevoParrafo(t("versions.compareHint", nil), tema.TextoXS, ui.Normal, "text-subtle", v))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, append(piezas, recuadro)...)
+}
+
+// cambiosDeLaElegida la compara con la nota de ahora, que puede haber cambiado con el historial
+// abierto.
+func (h *historialNota) cambiosDeLaElegida() []lineaDif {
+	n := h.n
+	if x, ok := h.p.nota(n.ID); ok {
+		n = x
+	}
+	return cambiosEntre(textoComparado{h.claro.titulo, h.claro.contenido}, textoComparado{n.Titulo, n.Contenido})
+}
+
+// falloConReintento es la frase en rojo de un diálogo y, debajo, el botón que lo vuelve a pedir.
+func falloConReintento(tr *i18n.Translator, clave string, reintentar func(), v tema.Variante) fyne.CanvasObject {
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)},
+		ui.NuevoParrafo(tr.T(clave, nil), tema.TextoSM, ui.Normal, "danger-text", v),
+		container.New(ui.Fila{}, ui.NuevoBoton(tr.T("common.retry", nil), reintentar).Con(ui.Secundario, ui.TallaSM)))
 }
 
 // ruedaVersiones es `flex justify-center py-6` con la rueda de la suite.

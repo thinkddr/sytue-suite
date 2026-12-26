@@ -24,6 +24,18 @@ export interface ExifLeido {
 }
 
 const NADA: ExifLeido = { tomada: null, orientacion: 0 };
+
+/** Los ajustes con los que se hizo la foto; lo que la cámara no escribió no está. */
+export interface Toma {
+  /** Segundos de exposición. */
+  tiempo?: number;
+  /** El número f. */
+  apertura?: number;
+  iso?: number;
+  /** La focal real, en milímetros. */
+  focal?: number;
+}
+
 const MAX_ENTRADAS = 1024;
 
 function tiffDeJpeg(b: Uint8Array): DataView | null {
@@ -65,7 +77,8 @@ function leerIFD(t: DataView, le: boolean, off: number): Campo[] {
     const p = off + 2 + k * 12;
     const tipo = t.getUint16(p + 2, le);
     const cuenta = t.getUint32(p + 4, le);
-    const ancho = tipo === 3 ? 2 : tipo === 4 ? 4 : 1;
+    // SHORT, LONG y RATIONAL (dos LONG); lo demás se cuenta por bytes.
+    const ancho = tipo === 3 ? 2 : tipo === 4 ? 4 : tipo === 5 ? 8 : 1;
     const bytes = ancho * cuenta;
     campos.push({
       tag: t.getUint16(p, le),
@@ -82,6 +95,14 @@ function entero(t: DataView, le: boolean, c: Campo | undefined): number | null {
   if (c.tipo === 3 && c.valor + 2 <= t.byteLength) return t.getUint16(c.valor, le);
   if (c.tipo === 4 && c.valor + 4 <= t.byteLength) return t.getUint32(c.valor, le);
   return null;
+}
+
+/** Un RATIONAL mayor que cero; con denominador cero, nada. */
+function fraccion(t: DataView, le: boolean, c: Campo | undefined): number | undefined {
+  if (!c || c.tipo !== 5 || c.cuenta < 1 || c.valor + 8 > t.byteLength) return undefined;
+  const n = t.getUint32(c.valor, le);
+  const d = t.getUint32(c.valor + 4, le);
+  return n > 0 && d > 0 ? n / d : undefined;
 }
 
 function texto(t: DataView, c: Campo | undefined): string {
@@ -109,23 +130,60 @@ export function fechaExif(crudo: string, desfase = ''): string | null {
   return Number.isNaN(fecha.getTime()) ? null : fecha.toISOString();
 }
 
+const porTag = (cs: Campo[], tag: number) => cs.find((c) => c.tag === tag);
+
+/** Las dos tablas que se leen —la de la imagen y la de la toma— o `null` sin EXIF. */
+function tablas(
+  cabecera: Uint8Array,
+): { t: DataView; le: boolean; ifd0: Campo[]; exif: Campo[] } | null {
+  const t = tiffDeJpeg(cabecera);
+  if (!t || t.byteLength < 8) return null;
+  const orden = t.getUint16(0, false);
+  if (orden !== 0x4949 && orden !== 0x4d4d) return null;
+  const le = orden === 0x4949;
+  if (t.getUint16(2, le) !== 42) return null;
+  const ifd0 = leerIFD(t, le, t.getUint32(4, le));
+  const puntero = entero(t, le, porTag(ifd0, 0x8769));
+  return { t, le, ifd0, exif: puntero ? leerIFD(t, le, puntero) : [] };
+}
+
 /** Lee fecha y orientación del principio de un JPEG; sin EXIF (o roto), nada. */
 export function leerExif(cabecera: Uint8Array): ExifLeido {
   try {
-    const t = tiffDeJpeg(cabecera);
-    if (!t || t.byteLength < 8) return NADA;
-    const orden = t.getUint16(0, false);
-    if (orden !== 0x4949 && orden !== 0x4d4d) return NADA;
-    const le = orden === 0x4949;
-    if (t.getUint16(2, le) !== 42) return NADA;
-    const ifd0 = leerIFD(t, le, t.getUint32(4, le));
-    const porTag = (cs: Campo[], tag: number) => cs.find((c) => c.tag === tag);
-    const orientacion = entero(t, le, porTag(ifd0, 0x0112)) ?? 0;
-    const puntero = entero(t, le, porTag(ifd0, 0x8769));
-    const exif = puntero ? leerIFD(t, le, puntero) : [];
-    const tomada = fechaExif(texto(t, porTag(exif, 0x9003)), texto(t, porTag(exif, 0x9011)));
+    const x = tablas(cabecera);
+    if (!x) return NADA;
+    const orientacion = entero(x.t, x.le, porTag(x.ifd0, 0x0112)) ?? 0;
+    const tomada = fechaExif(
+      texto(x.t, porTag(x.exif, 0x9003)),
+      texto(x.t, porTag(x.exif, 0x9011)),
+    );
     return { tomada, orientacion: orientacion >= 1 && orientacion <= 8 ? orientacion : 0 };
   } catch {
     return NADA;
+  }
+}
+
+/**
+ * Los ajustes de la toma, del mismo principio del fichero. Se leen al abrir la ficha y no
+ * se guardan en ningún sitio; `null` si la foto no los trae.
+ */
+export function leerToma(cabecera: Uint8Array): Toma | null {
+  try {
+    const x = tablas(cabecera);
+    if (!x) return null;
+    const { t, le, exif } = x;
+    const tiempo = fraccion(t, le, porTag(exif, 0x829a));
+    const apertura = fraccion(t, le, porTag(exif, 0x829d));
+    const iso = entero(t, le, porTag(exif, 0x8827));
+    const focal = fraccion(t, le, porTag(exif, 0x920a));
+    const toma: Toma = {
+      ...(tiempo ? { tiempo } : {}),
+      ...(apertura ? { apertura } : {}),
+      ...(iso ? { iso } : {}),
+      ...(focal ? { focal } : {}),
+    };
+    return Object.keys(toma).length > 0 ? toma : null;
+  } catch {
+    return null;
   }
 }

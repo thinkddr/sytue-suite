@@ -9,6 +9,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -176,7 +177,15 @@ func primerFotogramaEnGo(ruta string, plazo time.Duration) bool {
 	}
 }
 
-func probarEnGo(ruta string, parar *atomic.Bool) bool {
+func probarEnGo(ruta string, parar *atomic.Bool) (ok bool) {
+	// Corre en su propia rutina: un pánico del descodificador con un vídeo roto tiraba la
+	// app entera. Cuenta como que Go no saca imagen, y lo reproduce el del sistema.
+	defer func() {
+		if e := recover(); e != nil {
+			slog.Warn("video: govpx entra en pánico al probar el primer fotograma", "ruta", ruta, "panico", e)
+			ok = false
+		}
+	}()
 	f, err := os.Open(ruta) //nolint:gosec // G304: el mismo fichero que se va a reproducir
 	if err != nil {
 		return false

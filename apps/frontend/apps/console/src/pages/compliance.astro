@@ -5,7 +5,7 @@ import CompliancePanel from '../components/CompliancePanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
-import { loadUsers } from '../lib/admin.js';
+import { loadUsers, personasParaElegir } from '../lib/admin.js';
 import { loadHolds } from '../lib/compliance.js';
 
 export const prerender = false;
@@ -33,7 +33,7 @@ const t = useT(locale);
   <CompliancePanel
     client:load
     locale={locale}
-    users={usersPage.data.items}
+    users={personasParaElegir(usersPage)}
     holds={[...holds.mail.data, ...holds.drive.data, ...holds.notes.data]}
     mailLive={holds.mail.ok}
     driveLive={holds.drive.ok}

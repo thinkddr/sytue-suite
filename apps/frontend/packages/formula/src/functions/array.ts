@@ -11,7 +11,8 @@
  * NO edites functions/index.ts: se fusiona automáticamente.
  */
 import type { Arg, FnTable } from '../registry.js';
-import type { CellValue } from '../values.js';
+import { matrizDe, valorDe } from '../registry.js';
+import type { Valor } from '../values.js';
 import {
   coerceBoolean,
   coerceNumber,
@@ -19,38 +20,49 @@ import {
   ERR,
   FormulaError,
   isError,
+  Vacia,
 } from '../values.js';
+
+/** ¿No está el argumento, o está sin escribir (`SORT(A1:A9,,-1)`)? */
+function falta(args: Arg[], i: number): boolean {
+  return i >= args.length || args[i]!.omitido === true;
+}
 
 /** Lee un argumento opcional como entero truncado; `def` si no está presente. */
 function optInt(args: Arg[], i: number, def: number): number | FormulaError {
-  if (i >= args.length) return def;
+  if (falta(args, i)) return def;
   const n = coerceNumber(args[i]!.value());
   return isError(n) ? n : Math.trunc(n);
 }
 
 /** Lee un argumento opcional como número; `def` si no está presente. */
 function optNum(args: Arg[], i: number, def: number): number | FormulaError {
-  return i >= args.length ? def : coerceNumber(args[i]!.value());
+  return falta(args, i) ? def : coerceNumber(args[i]!.value());
 }
 
 /** Clave estable de un valor (para igualdad de UNIQUE): tipo + contenido. */
-function valKey(v: CellValue): string {
+function valKey(v: Valor): string {
   if (isError(v)) return 'e:' + v.code;
   if (typeof v === 'number') return 'n:' + v;
   if (typeof v === 'boolean') return 'b:' + v;
+  if (v instanceof Vacia) return 'v';
   return 's:' + v.toUpperCase(); // texto insensible a mayúsculas (como la hoja)
 }
 
 /** Clave de una fila/columna entera. */
-function rowKey(row: CellValue[]): string {
+function rowKey(row: Valor[]): string {
   return row.map(valKey).join('\u0001');
 }
 
 /**
  * Comparador de orden de hoja con los errores AL FINAL (Excel ordena los errores
- * después de todo). `dir` = 1 asc, -1 desc (los errores quedan al final en ambos).
+ * después de todo) y las celdas vacías detrás de ellos, en los dos sentidos. `dir` = 1
+ * asc, -1 desc.
  */
-function cmp(a: CellValue, b: CellValue, dir: number): number {
+function cmp(a: Valor, b: Valor, dir: number): number {
+  const va = a instanceof Vacia;
+  const vb = b instanceof Vacia;
+  if (va || vb) return va && vb ? 0 : va ? 1 : -1;
   const ea = isError(a);
   const eb = isError(b);
   if (ea || eb) return ea && eb ? 0 : ea ? 1 : -1; // el error va detrás
@@ -59,12 +71,12 @@ function cmp(a: CellValue, b: CellValue, dir: number): number {
 }
 
 /** Transpone una matriz (para tratar «por columnas» como «por filas»). */
-function transpose(m: CellValue[][]): CellValue[][] {
+function transpose(m: Valor[][]): Valor[][] {
   const R = m.length;
   const C = m[0]?.length ?? 0;
-  const out: CellValue[][] = [];
+  const out: Valor[][] = [];
   for (let c = 0; c < C; c++) {
-    const row: CellValue[] = [];
+    const row: Valor[] = [];
     for (let r = 0; r < R; r++) row.push(m[r]![c] ?? '');
     out.push(row);
   }
@@ -100,8 +112,8 @@ function isSquare(m: number[][]): boolean {
 /** Pares (x,y) alineados por posición; longitudes distintas → #N/A; se descarta
  *  el par si alguna celda no es número (regla SUMX2MY2/…). */
 function pairedNums(ax: Arg, ay: Arg): { xs: number[]; ys: number[] } | FormulaError {
-  const fx: CellValue[] = [];
-  const fy: CellValue[] = [];
+  const fx: Valor[] = [];
+  const fy: Valor[] = [];
   for (const row of ax.matrix()) for (const v of row) fx.push(v);
   for (const row of ay.matrix()) for (const v of row) fy.push(v);
   if (fx.length !== fy.length) return ERR.NA;
@@ -123,7 +135,7 @@ function pairedNums(ax: Arg, ay: Arg): { xs: number[]; ys: number[] } | FormulaE
 /* ---------- Remodelado de arrays (TAKE/DROP/WRAP/STACK/…) ---------- */
 
 /** Dimensiones [filas, columnas] de una matriz (0×0 si está vacía). */
-function dims(m: CellValue[][]): [number, number] {
+function dims(m: Valor[][]): [number, number] {
   return [m.length, m[0]?.length ?? 0];
 }
 
@@ -144,16 +156,35 @@ function dropRange(n: number, total: number): [number, number] {
   return n >= 0 ? [Math.min(n, total), total] : [0, Math.max(0, total + n)];
 }
 
+/** TAKE y DROP: cada eje por su número, y entero el que no se escribe (`TAKE(A1:C9,,2)`). */
+function recortar(
+  m: Valor[][],
+  args: Arg[],
+  rango: (n: number, total: number) => [number, number],
+): Valor[][] | FormulaError {
+  const [R, C] = dims(m);
+  const ejes: [number, number][] = [];
+  for (const [i, total] of [
+    [1, R],
+    [2, C],
+  ] as const) {
+    if (falta(args, i)) {
+      ejes.push([0, total]);
+      continue;
+    }
+    const n = coerceNumber(args[i]!.value());
+    if (isError(n)) return n;
+    ejes.push(rango(Math.trunc(n), total));
+  }
+  return slice2d(m, ejes[0]!, ejes[1]!);
+}
+
 /** Sub-matriz [r0,r1)×[c0,c1); #CALC! si el recorte queda vacío. */
-function slice2d(
-  m: CellValue[][],
-  r: [number, number],
-  c: [number, number],
-): CellValue[][] | FormulaError {
+function slice2d(m: Valor[][], r: [number, number], c: [number, number]): Valor[][] | FormulaError {
   if (r[1] <= r[0] || c[1] <= c[0]) return ERR.CALC;
-  const out: CellValue[][] = [];
+  const out: Valor[][] = [];
   for (let i = r[0]; i < r[1]; i++) {
-    const row: CellValue[] = [];
+    const row: Valor[] = [];
     for (let j = c[0]; j < c[1]; j++) row.push(m[i]![j] ?? '');
     out.push(row);
   }
@@ -162,11 +193,11 @@ function slice2d(
 
 /** Aplana una matriz a un vector aplicando `ignore` (1 blancos, 2 errores, 3 ambos)
  *  y el orden (por filas o por columnas). */
-function flattenVals(m: CellValue[][], ignore: number, byCol: boolean): CellValue[] {
+function flattenVals(m: Valor[][], ignore: number, byCol: boolean): Valor[] {
   const [R, C] = dims(m);
-  const out: CellValue[] = [];
-  const push = (v: CellValue): void => {
-    if ((ignore === 1 || ignore === 3) && v === '') return;
+  const out: Valor[] = [];
+  const push = (v: Valor): void => {
+    if ((ignore === 1 || ignore === 3) && v instanceof Vacia) return;
     if ((ignore === 2 || ignore === 3) && isError(v)) return;
     out.push(v);
   };
@@ -179,36 +210,36 @@ function flattenVals(m: CellValue[][], ignore: number, byCol: boolean): CellValu
 }
 
 /** Núcleo de TOROW/TOCOL: aplana a una fila (o columna). */
-function toLine(args: Arg[], asColumn: boolean): CellValue[][] | FormulaError {
+function toLine(args: Arg[], asColumn: boolean): Valor[][] | FormulaError {
   if (args.length < 1 || args.length > 3) return ERR.VALUE;
   const ignore = optInt(args, 1, 0);
   if (isError(ignore)) return ignore;
   if (ignore < 0 || ignore > 3) return ERR.VALUE;
   const byCol = args.length >= 3 ? coerceBoolean(args[2]!.value()) : false;
   if (isError(byCol)) return byCol;
-  const vals = flattenVals(args[0]!.matrix(), ignore, byCol);
+  const vals = flattenVals(matrizDe(args[0]!), ignore, byCol);
   if (vals.length === 0) return ERR.CALC;
   return asColumn ? vals.map((v) => [v]) : [vals];
 }
 
 /** Núcleo de WRAPROWS/WRAPCOLS: envuelve un vector en líneas de `wrap_count`. */
-function wrap(args: Arg[], byRow: boolean): CellValue[][] | FormulaError {
+function wrap(args: Arg[], byRow: boolean): Valor[][] | FormulaError {
   if (args.length < 2 || args.length > 3) return ERR.VALUE;
-  const m = args[0]!.matrix();
+  const m = matrizDe(args[0]!);
   const [R, C] = dims(m);
   if (R !== 1 && C !== 1) return ERR.VALUE; // debe ser un vector (fila o columna)
   const count = optInt(args, 1, 1);
   if (isError(count)) return count;
   if (count < 1) return ERR.NUM;
-  const pad: CellValue = args.length >= 3 ? args[2]!.value() : ERR.NA;
-  if (isError(pad) && args.length >= 3) return pad;
-  const vals: CellValue[] = [];
+  const pad: Valor = falta(args, 2) ? ERR.NA : valorDe(args[2]!);
+  if (isError(pad) && !falta(args, 2)) return pad;
+  const vals: Valor[] = [];
   for (const row of m) for (const v of row) vals.push(v);
   const n = vals.length;
   const lines = Math.ceil(n / count);
-  const rows: CellValue[][] = [];
+  const rows: Valor[][] = [];
   for (let i = 0; i < lines; i++) {
-    const chunk: CellValue[] = [];
+    const chunk: Valor[] = [];
     for (let j = 0; j < count; j++) {
       const idx = i * count + j;
       chunk.push(idx < n ? vals[idx]! : pad);
@@ -233,10 +264,10 @@ export const funcs: FnTable = {
     if (isError(step)) return step;
     if (rows < 1 || cols < 1) return ERR.VALUE;
     if (rows * cols > 1_000_000) return ERR.NUM; // ponytail: tope defensivo de tamaño
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     let v = start;
     for (let r = 0; r < rows; r++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let c = 0; c < cols; c++) {
         row.push(v);
         v += step;
@@ -265,9 +296,9 @@ export const funcs: FnTable = {
     }
     if (rows < 1 || cols < 1 || min > max) return ERR.VALUE;
     if (rows * cols > 1_000_000) return ERR.NUM;
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let r = 0; r < rows; r++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let c = 0; c < cols; c++) {
         const u = ctx.random();
         row.push(integer ? Math.floor(u * (max - min + 1)) + min : min + u * (max - min));
@@ -281,7 +312,7 @@ export const funcs: FnTable = {
   // en orden de aparición. `una_vez` deja solo las que aparecen exactamente 1 vez.
   UNIQUE(_ctx, args) {
     if (args.length < 1 || args.length > 3) return ERR.VALUE;
-    let m = args[0]!.matrix();
+    let m = matrizDe(args[0]!);
     const byCol = args.length >= 2 ? coerceBoolean(args[1]!.value()) : false;
     if (isError(byCol)) return byCol;
     const once = args.length >= 3 ? coerceBoolean(args[2]!.value()) : false;
@@ -291,7 +322,7 @@ export const funcs: FnTable = {
     const counts = new Map<string, number>();
     for (const row of m) counts.set(rowKey(row), (counts.get(rowKey(row)) ?? 0) + 1);
     const seen = new Set<string>();
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (const row of m) {
       const k = rowKey(row);
       if (seen.has(k)) continue;
@@ -307,7 +338,7 @@ export const funcs: FnTable = {
   // columna `indice` (1-based); orden 1 asc, -1 desc. `por_col` ordena columnas.
   SORT(_ctx, args) {
     if (args.length < 1 || args.length > 4) return ERR.VALUE;
-    let m = args[0]!.matrix();
+    let m = matrizDe(args[0]!);
     const idx = optInt(args, 1, 1);
     if (isError(idx)) return idx;
     const order = optInt(args, 2, 1);
@@ -327,11 +358,11 @@ export const funcs: FnTable = {
   // por los valores de cada vector `porN` (mismo nº de filas), con su `ordenN`.
   SORTBY(_ctx, args) {
     if (args.length < 2) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const n = m.length;
-    const keys: { vec: CellValue[]; dir: number }[] = [];
+    const keys: { vec: Valor[]; dir: number }[] = [];
     for (let i = 1; i < args.length; i += 2) {
-      const by = args[i]!.matrix();
+      const by = matrizDe(args[i]!);
       // Acepta el vector como columna (n×1) o fila (1×n).
       const vec = by.length === n ? by.map((r) => r[0] ?? '') : (by[0] ?? []);
       if (vec.length !== n) return ERR.VALUE;
@@ -359,20 +390,20 @@ export const funcs: FnTable = {
   // `si_vacio` (o #CALC! si se omite).
   FILTER(_ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const R = m.length;
     const C = m[0]?.length ?? 0;
     const inc = args[1]!.matrix();
     const incR = inc.length;
     const incC = inc[0]?.length ?? 0;
 
-    const keep = (v: CellValue): boolean | FormulaError => {
+    const keep = (v: Valor): boolean | FormulaError => {
       if (isError(v)) return v;
       const b = coerceBoolean(v);
       return b;
     };
 
-    let out: CellValue[][];
+    let out: Valor[][];
     if (incC === 1 && incR === R) {
       // filtra filas
       out = [];
@@ -396,7 +427,7 @@ export const funcs: FnTable = {
     }
 
     if (out.length === 0 || (out[0]?.length ?? 0) === 0) {
-      return args.length === 3 ? args[2]!.value() : ERR.CALC;
+      return falta(args, 2) ? ERR.CALC : matrizDe(args[2]!);
     }
     return out;
   },
@@ -413,9 +444,9 @@ export const funcs: FnTable = {
     const rb = B.length;
     const cb = B[0]?.length ?? 0;
     if (ca === 0 || ca !== rb) return ERR.VALUE;
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let i = 0; i < ra; i++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let j = 0; j < cb; j++) {
         let s = 0;
         for (let k = 0; k < ca; k++) s += A[i]![k]! * B[k]![j]!;
@@ -482,9 +513,9 @@ export const funcs: FnTable = {
         for (let c = 0; c < 2 * n; c++) m[r]![c]! -= f * m[i]![c]!;
       }
     }
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let i = 0; i < n; i++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let j = n; j < 2 * n; j++) {
         const v = m[i]![j]!;
         if (!Number.isFinite(v)) return ERR.NUM;
@@ -503,9 +534,9 @@ export const funcs: FnTable = {
     const n = Math.trunc(nv);
     if (n < 1) return ERR.VALUE;
     if (n * n > 1_000_000) return ERR.NUM; // ponytail: tope defensivo de tamaño
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let i = 0; i < n; i++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let j = 0; j < n; j++) row.push(i === j ? 1 : 0);
       out.push(row);
     }
@@ -547,11 +578,11 @@ export const funcs: FnTable = {
   // los huecos de una matriz más baja se rellenan con #N/A.
   HSTACK(_ctx, args) {
     if (args.length < 1) return ERR.VALUE;
-    const mats = args.map((a) => a.matrix());
+    const mats = args.map(matrizDe);
     const R = Math.max(...mats.map((m) => m.length));
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let r = 0; r < R; r++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (const m of mats) {
         const C = m[0]?.length ?? 0;
         const src = m[r];
@@ -566,12 +597,12 @@ export const funcs: FnTable = {
   // los huecos de una matriz más estrecha se rellenan con #N/A.
   VSTACK(_ctx, args) {
     if (args.length < 1) return ERR.VALUE;
-    const mats = args.map((a) => a.matrix());
+    const mats = args.map(matrizDe);
     const C = Math.max(...mats.map((m) => m[0]?.length ?? 0));
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (const m of mats) {
       for (const row of m) {
-        const r: CellValue[] = [];
+        const r: Valor[] = [];
         for (let c = 0; c < C; c++) r.push(row[c] ?? ERR.NA);
         out.push(r);
       }
@@ -605,7 +636,7 @@ export const funcs: FnTable = {
   // Solo los bordes: una fila en blanco en medio se queda. Todo en blanco → #CALC!.
   TRIMRANGE(_ctx, args) {
     if (args.length < 1 || args.length > 3) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const modos: number[] = [];
     for (const i of [1, 2]) {
       const arg = args[i];
@@ -615,7 +646,8 @@ export const funcs: FnTable = {
       modos.push(Math.trunc(n));
     }
     const [R, C] = dims(m);
-    const vacia = (v: CellValue | undefined): boolean => v === undefined || v === '';
+    const vacia = (v: Valor | undefined): boolean =>
+      v === undefined || v === '' || v instanceof Vacia;
     const filaVacia = (r: number): boolean => m[r]!.every(vacia);
     const colVacia = (c: number): boolean => m.every((f) => vacia(f[c]));
     let r1 = 0;
@@ -634,57 +666,34 @@ export const funcs: FnTable = {
   // (negativo = desde el final). Recorte vacío → #CALC!.
   TAKE(_ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const m = args[0]!.matrix();
-    const [R, C] = dims(m);
-    const rn = coerceNumber(args[1]!.value());
-    if (isError(rn)) return rn;
-    let cRange: [number, number] = [0, C];
-    if (args.length === 3) {
-      const cn = coerceNumber(args[2]!.value());
-      if (isError(cn)) return cn;
-      cRange = takeRange(Math.trunc(cn), C);
-    }
-    return slice2d(m, takeRange(Math.trunc(rn), R), cRange);
+    const m = matrizDe(args[0]!);
+    return recortar(m, args, takeRange);
   },
 
   // DROP(array, filas, [columnas]): descarta las primeras `filas`/`columnas`
   // (negativo = desde el final).
   DROP(_ctx, args) {
     if (args.length < 2 || args.length > 3) return ERR.VALUE;
-    const m = args[0]!.matrix();
-    const [R, C] = dims(m);
-    const rn = coerceNumber(args[1]!.value());
-    if (isError(rn)) return rn;
-    let cRange: [number, number] = [0, C];
-    if (args.length === 3) {
-      const cn = coerceNumber(args[2]!.value());
-      if (isError(cn)) return cn;
-      cRange = dropRange(Math.trunc(cn), C);
-    }
-    return slice2d(m, dropRange(Math.trunc(rn), R), cRange);
+    const m = matrizDe(args[0]!);
+    return recortar(m, args, dropRange);
   },
 
   // EXPAND(array, filas, [columnas], [relleno=#N/A]): amplía la matriz hasta
   // filas×columnas rellenando con `relleno`. Encoger → #VALUE!.
   EXPAND(_ctx, args) {
     if (args.length < 2 || args.length > 4) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const [R, C] = dims(m);
-    const rn = coerceNumber(args[1]!.value());
-    if (isError(rn)) return rn;
-    const targetR = Math.trunc(rn);
-    let targetC = C;
-    if (args.length >= 3) {
-      const cn = coerceNumber(args[2]!.value());
-      if (isError(cn)) return cn;
-      targetC = Math.trunc(cn);
-    }
+    const targetR = optInt(args, 1, R);
+    if (isError(targetR)) return targetR;
+    const targetC = optInt(args, 2, C);
+    if (isError(targetC)) return targetC;
     if (targetR < R || targetC < C || targetR < 1 || targetC < 1) return ERR.VALUE;
-    const pad: CellValue = args.length >= 4 ? args[3]!.value() : ERR.NA;
-    if (isError(pad) && args.length >= 4) return pad;
-    const out: CellValue[][] = [];
+    const pad: Valor = falta(args, 3) ? ERR.NA : valorDe(args[3]!);
+    if (isError(pad) && !falta(args, 3)) return pad;
+    const out: Valor[][] = [];
     for (let r = 0; r < targetR; r++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let c = 0; c < targetC; c++) row.push(r < R && c < C ? (m[r]![c] ?? '') : pad);
       out.push(row);
     }
@@ -695,9 +704,9 @@ export const funcs: FnTable = {
   // (negativo = desde el final). Índice fuera de rango → #VALUE!.
   CHOOSEROWS(_ctx, args) {
     if (args.length < 2) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const R = m.length;
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let i = 1; i < args.length; i++) {
       for (const row of args[i]!.matrix()) {
         for (const v of row) {
@@ -716,7 +725,7 @@ export const funcs: FnTable = {
   // (negativo = desde el final).
   CHOOSECOLS(_ctx, args) {
     if (args.length < 2) return ERR.VALUE;
-    const m = args[0]!.matrix();
+    const m = matrizDe(args[0]!);
     const C = m[0]?.length ?? 0;
     const cols: number[] = [];
     for (let i = 1; i < args.length; i++) {

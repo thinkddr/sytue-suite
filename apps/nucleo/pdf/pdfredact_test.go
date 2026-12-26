@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"regexp"
 	"strconv"
@@ -459,6 +460,46 @@ func TestRedactarConservaLosCamposDeFuera(t *testing.T) {
 	}
 }
 
+// Una anotación se quita si se DIBUJA en la zona, aunque su /Rect quede fuera.
+// La de marcado sin /AP se dibuja con su geometría y muchos ficheros traen un
+// /Rect que no la cubre: en issue13447.pdf (pdf.js) un trazo a mano (/Ink)
+// cruzaba la zona con el /Rect en otra parte, y Poppler y este pintor lo
+// dibujaban encima del recuadro negro. Lo mismo una con la marca NoRotate en una
+// página girada, que gira alrededor de su esquina, y el campo de formulario que
+// se dibuja así. También se quita la que tiene el /Rect en la zona aunque se
+// dibuje fuera, y la que no tiene /Rect, que no se sabe dónde está. La que se
+// dibuja fuera se queda.
+func TestCensurarQuitaLasAnotacionesQueSeDibujanEnLaZona(t *testing.T) {
+	t.Parallel()
+	girada := "/F 16 /AP << /N 10 0 R >> /Rect [90 60 95 110]"
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Rotate 90 /Contents 4 0 R ` +
+			`/Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 11 0 R 12 0 R] >>`,
+		flujoPDF("", nil),
+		"<< /Type /Annot /Subtype /Ink /Rect [0 0 20 20] /InkList [[110 110 140 140]] /Contents (TINTADENTRO) >>",
+		"<< /Type /Annot /Subtype /Line /Rect [0 0 20 20] /L [105 130 145 130] /Contents (LINEADENTRO) >>",
+		"<< /Type /Annot /Subtype /Ink /Rect [0 0 20 20] /InkList [[5 5 15 15]] /Contents (TINTAFUERA) >>",
+		"<< /Type /Annot /Subtype /Square " + girada + " /Contents (GIRADADENTRO) >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (girado) /V (CAMPOGIRADO) " + girada + " >>",
+		flujoPDF("/Type /XObject /Subtype /Form /BBox [0 0 5 50]", []byte("0 0 1 rg 0 0 5 50 re f")),
+		"<< /Type /Annot /Subtype /Ink /Rect [110 110 140 140] /InkList [[5 5 15 15]] /Contents (RECTDENTRO) >>",
+		"<< /Type /Annot /Subtype /Text /Contents (SINRECT) >>",
+	}
+	orig := pdfMinimo(t, "<< /Size 13 /Root 1 0 R >>", objs)
+	salida := redactarOK(t, orig, AreaRedaccion{Pagina: 0, X1: 100, Y1: 100, X2: 150, Y2: 150})
+	todo := todoElFichero(t, salida)
+	for _, fuga := range []string{"TINTADENTRO", "LINEADENTRO", "GIRADADENTRO", "CAMPOGIRADO", "RECTDENTRO", "SINRECT"} {
+		if bytes.Contains(todo, []byte(fuga)) {
+			t.Errorf("sigue en el fichero: %q", fuga)
+		}
+	}
+	if !bytes.Contains(todo, []byte("TINTAFUERA")) {
+		t.Error("se ha quitado la anotación que se dibuja fuera de la zona")
+	}
+}
+
 // El hueco de lo censurado no pasa del tope de un real de PDF/A-1 (32767): se
 // parte en varios números del mismo TJ, que suman lo mismo, y lo que sigue en la
 // línea se queda donde estaba.
@@ -474,7 +515,9 @@ func TestRedactarHuecoLargoNoPasaDelTopeDePDFA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	salida, err := RedactarPDF(d, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 49, X2: 70, Y2: 52}})
+	// La zona tapa todas las «W», que acaban en x = 85,52: ahora se quitan las
+	// letras de la zona y no la cadena entera.
+	salida, err := RedactarPDF(d, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 49, X2: 85, Y2: 52}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,5 +541,141 @@ func TestRedactarHuecoLargoNoPasaDelTopeDePDFA(t *testing.T) {
 	frags := fragmentosDeSalida(t, salida)
 	if len(frags) != 1 || frags[0].Texto != "fin" || math.Abs(frags[0].X-85.52) > 0.01 {
 		t.Fatalf("fragmentos = %+v, quería «fin» en x = 85,52", frags)
+	}
+}
+
+// Las zonas van en el espacio de usuario de la página, como las manda la web
+// (aPDF suma la esquina de la caja). En una página con /MediaBox [100 100 …] se
+// les volvía a sumar la esquina, la censura caía 100 puntos más allá y el texto
+// que se quería tapar se quedaba en el fichero.
+func TestCensuraEnPaginaQueNoEmpiezaEnCero(t *testing.T) {
+	cont := "BT /F1 12 Tf 150 800 Td (SECRETO) Tj ET BT /F1 12 Tf 150 300 Td (PUBLICO) Tj ET"
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [100 100 712 892] /Contents 4 0 R ` +
+			`/Resources << /Font << /F1 5 0 R >> >> >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(cont), cont),
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+	}
+	d := reabrir(t, pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs))
+	out, err := RedactarPDF(d, []AreaRedaccion{{Pagina: 0, X1: 140, Y1: 790, X2: 300, Y2: 820}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	censurado := reabrir(t, out)
+	if s, _ := censurado.TextoPlano(0); strings.Contains(s, "SECRETO") || !strings.Contains(s, "PUBLICO") {
+		t.Errorf("texto tras censurar: %q", s)
+	}
+	// Y el recuadro negro va donde se marcó: a escala 1, de (40, 72) a (200, 102).
+	raw, err := censurado.RenderizarPaginaPNG(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := oscuros(t, raw, image.Rect(45, 77, 195, 97)); n < 140*15 {
+		t.Errorf("el recuadro negro no está en la zona marcada (%d píxeles oscuros)", n)
+	}
+}
+
+// Censurar en un documento cualquiera no cambia el gris del resto de la página.
+// Se le ponía a cada página censurada un /DefaultGray calibrado para que el
+// recuadro negro cumpliera PDF/A, y eso reinterpreta todo el gris de
+// dispositivo: el 25 % se pintaba a 137 en vez de a 64, en texto gris, escaneos
+// en escala de grises y sombreados. Visto en 57 páginas del corpus al censurar
+// una zona fuera del papel.
+func TestCensurarNoCambiaElGrisDeLaPagina(t *testing.T) {
+	t.Parallel()
+	d := reabrir(t, pdfMinimo(t, "<< /Size 5 /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+		flujoDePrueba("", "0.25 g 10 10 80 80 re f"),
+	}))
+	salida, err := RedactarPDF(d, []AreaRedaccion{{Pagina: 0, X1: 120, Y1: 120, X2: 180, Y2: 180}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d2 := reabrir(t, salida)
+	for i, x := range []*PDFDoc{d, d2} {
+		img, err := x.RenderizarPaginaRGBA(0, OpcionesRender{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := img.RGBAAt(50, img.Bounds().Dy()-50); c.R != 64 {
+			t.Errorf("documento %d: el gris del 25 %% se pinta a %d; quería 64", i, c.R)
+		}
+	}
+	p, err := d2.Pagina(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := d2.resolver(p.dict["Resources"]).(pdfDict)
+	if cs, _ := d2.resolver(rec["ColorSpace"]).(pdfDict); cs["DefaultGray"] != nil {
+		t.Errorf("la página censurada de un documento que no es PDF/A lleva /DefaultGray: %v", cs)
+	}
+}
+
+// Un /AcroForm que no lista campos en /Fields —vacío, o algo que no es un
+// array— se conserva al censurar, sin el XFA: sus widgets van solo en los
+// /Annots de la página y el visor los pinta con su /NeedAppearances y su /DR.
+// Se quitaba entero, como si censurar hubiera quitado todos los campos, y un
+// botón de opción de fuera de la zona perdía su marca en PDFium (qpdf,
+// form-bad-fields-array.pdf). Si censurar SÍ quita todos los campos de la
+// lista, el formulario se sigue quitando.
+func TestCensurarConservaUnFormularioSinListaDeCampos(t *testing.T) {
+	t.Parallel()
+	casos := []struct {
+		nombre, forma string
+		queda         bool
+	}{
+		{"/Fields que no es un array", `/Fields /patata /NeedAppearances true /DR << /Font << /Helv 6 0 R >> >> /XFA 7 0 R`, true},
+		{"/Fields vacío", `/Fields [] /NeedAppearances true /DR << /Font << /Helv 6 0 R >> >> /XFA 7 0 R`, true},
+		{"sin /Fields", `/NeedAppearances true /DR << /Font << /Helv 6 0 R >> >>`, true},
+		{"solo un XFA", `/Fields [] /XFA 7 0 R`, false},
+		{"todos sus campos censurados", `/Fields [8 0 R] /NeedAppearances true /DR << /Font << /Helv 6 0 R >> >>`, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			t.Parallel()
+			xfa := "<xdp>SecretoXFA</xdp>"
+			d := reabrir(t, pdfMinimo(t, "<< /Size 9 /Root 1 0 R >>", []string{
+				"<< /Type /Catalog /Pages 2 0 R /AcroForm << " + c.forma + " >> >>",
+				"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+				"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Annots [5 0 R 8 0 R] >>",
+				"<< /Length 0 >>\nstream\n\nendstream",
+				"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 32768 /T (opcion) /V /Si /AS /Si /Rect [20 200 40 220] " +
+					"/MK << /CA (l) >> >>",
+				"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+				fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(xfa), xfa),
+				"<< /Type /Annot /Subtype /Widget /FT /Tx /T (dentro) /V (Secreto) /Rect [20 100 120 120] >>",
+			}))
+			salida, err := RedactarPDF(d, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 95, X2: 300, Y2: 125}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, fuga := range []string{"Secreto", "SecretoXFA"} {
+				if bytes.Contains(salida, []byte(fuga)) {
+					t.Errorf("sigue en el fichero: %q", fuga)
+				}
+			}
+			d2 := reabrir(t, salida)
+			raiz, _ := d2.resolver(d2.trailer["Root"]).(pdfDict)
+			forma, _ := d2.resolver(raiz["AcroForm"]).(pdfDict)
+			if !c.queda {
+				if forma != nil {
+					t.Fatalf("queda un /AcroForm: %v", forma)
+				}
+				return
+			}
+			campos, esArray := d2.resolver(forma["Fields"]).(pdfArray)
+			if !esArray || len(campos) != 0 || forma["NeedAppearances"] != true ||
+				forma["DR"] == nil || forma["XFA"] != nil {
+				t.Fatalf("/AcroForm tras censurar = %v; quería /Fields [], /NeedAppearances y /DR, sin /XFA", forma)
+			}
+			annots, _ := d2.resolver(d2.paginas[0].dict["Annots"]).(pdfArray)
+			if len(annots) != 1 {
+				t.Errorf("/Annots tras censurar = %v; quería solo el botón de fuera", annots)
+			}
+		})
 	}
 }

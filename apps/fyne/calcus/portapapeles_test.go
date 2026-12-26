@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -12,9 +13,37 @@ import (
 
 // Las pruebas no dejan la copia compartida en la carpeta de la persona: van a una
 // temporal, la misma para todo el paquete (como las ventanas de una misma máquina).
+//
+// Y el portapapeles es el de las pruebas, no el del sistema: `htmlCopiado` es lo último que se
+// le ha dado con formato.
 func init() {
+	copiarConFormato = func(html, _ string) error {
+		htmlCopiado = html
+		return errors.New("aquí no") // el texto va al que le dé cada prueba
+	}
 	if dir, err := os.MkdirTemp("", "calcus-copia-*"); err == nil {
 		carpetaCopia = func() (string, error) { return dir, nil }
+	}
+}
+
+var htmlCopiado string
+
+// TestAFueraSaleUnaTabla: otra aplicación recibe una tabla con lo que se VE, con el texto
+// escapado —una celda la puede haber escrito cualquiera que comparta la hoja— y al lado el
+// texto de siempre, que es con el que Calcus reconoce su copia. VISTO EN ROJO sin escapar.
+func TestAFueraSaleUnaTabla(t *testing.T) {
+	c := lienzoDePrueba()
+	c.Cargar(`{"active":0,"sheets":[{"name":"H","cells":{"A1":"2","B1":"=A1*3","A2":"&lt;script&gt;alert(1)&lt;/script&gt;","B2":"<b>año</b> &amp; 🚲"}}]}`)
+	c.Rejilla.Seleccionar(0, 0, false)
+	c.Rejilla.Seleccionar(1, 1, true)
+	c.Rejilla.TypedShortcut(&fyne.ShortcutCopy{Clipboard: fyne.CurrentApp().Clipboard()})
+	const quiero = "<table><tr><td>2</td><td>6</td></tr>" +
+		"<tr><td>&lt;script&gt;alert(1)&lt;/script&gt;</td><td>año &amp; 🚲</td></tr></table>"
+	if htmlCopiado != quiero {
+		t.Errorf("se copia\n  %s\ny no\n  %s", htmlCopiado, quiero)
+	}
+	if s := fyne.CurrentApp().Clipboard().Content(); s != "2\t6\n<script>alert(1)</script>\taño & 🚲" {
+		t.Errorf("el texto es %q", s)
 	}
 }
 

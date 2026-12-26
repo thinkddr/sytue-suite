@@ -4,7 +4,7 @@
 package editor
 
 import (
-	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // ladoBotonDockMovil garantiza la diana mínima de 44 dp en el dock móvil por debajo de `md`,
@@ -52,8 +53,13 @@ type DockMovil struct {
 	sep         *canvas.Rectangle
 	tira        *fyne.Container
 	desliz      *ui.DesplazaLado
+	// avisoTira es la tira con el difuminado de cada lado que esconde botones, como el
+	// `mascaraScrollX` de la web: sin él, el último salía cortado a tijera.
+	avisoTira   *fyne.Container
 	hojaAbierta string // "", "formato", "insertar", "mas"
 	flAbierto   *ui.Flotante
+	// alDia rehace lo que enseña la hoja abierta cuando cambia el documento; nil sin hoja.
+	alDia func()
 }
 
 var _ fyne.Widget = (*DockMovil)(nil)
@@ -76,6 +82,7 @@ func NuevoDockMovil(ctx *Contexto) *DockMovil {
 	d.sep = canvas.NewRectangle(tema.Color("border", v))
 	d.tira = container.New(ui.FilaAuto{Hueco: tema.Espacio(0.5), Derecha: -1, AlturaFila: ladoBotonDockMovil()})
 	d.desliz = ui.NuevoDesplazaLado(d.tira, 0, nil)
+	d.avisoTira = ui.ConFundidos(d.desliz, d.desliz, "surface")
 	d.Reconstruir()
 	return d
 }
@@ -123,6 +130,10 @@ func (d *DockMovil) Reconstruir() {
 	}
 	d.tira.Objects = items
 	d.tira.Refresh()
+	d.desliz.Refresh() // con otros botones, lo que queda escondido es otro
+	if d.alDia != nil {
+		d.alDia()
+	}
 }
 
 // MinSize declara la altura del dock móvil.
@@ -139,7 +150,7 @@ func (d *DockMovil) CreateRenderer() fyne.WidgetRenderer {
 		fondo: canvas.NewRectangle(tema.Color("surface", v)),
 		linea: canvas.NewRectangle(tema.Color("border", v)),
 	}
-	r.objs = []fyne.CanvasObject{r.fondo, r.linea, d.btnFormato, d.btnInsertar, d.sep, d.desliz}
+	r.objs = []fyne.CanvasObject{r.fondo, r.linea, d.btnFormato, d.btnInsertar, d.sep, d.avisoTira}
 	r.Refresh()
 	return r
 }
@@ -180,8 +191,8 @@ func (r *dockMovilRenderer) Layout(t fyne.Size) {
 	x += tema.Borde + tema.Espacio(1)
 
 	anchoTira := max(t.Width-pad-x, 0)
-	r.d.desliz.Move(fyne.NewPos(x, y))
-	r.d.desliz.Resize(fyne.NewSize(anchoTira, lado))
+	r.d.avisoTira.Move(fyne.NewPos(x, y))
+	r.d.avisoTira.Resize(fyne.NewSize(anchoTira, lado))
 }
 
 func (r *dockMovilRenderer) Refresh() {
@@ -277,6 +288,9 @@ type BotonFichaMovil struct {
 
 	Icono  iconos.Ed
 	Activo bool
+	// SoloIcono deja el glifo centrado y el rótulo, solo para el lector de pantalla: en una
+	// fila de cuatro no cabe, y «Alin…» dos veces no dice cuál es cuál. Es lo que hace la web.
+	SoloIcono bool
 }
 
 var _ fyne.Widget = (*BotonFichaMovil)(nil)
@@ -293,6 +307,9 @@ func NuevoBotonFichaMovil(icono iconos.Ed, rotulo string, activo bool, alPulsar 
 func (b *BotonFichaMovil) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
 	alto := ui.SueloTactil(tema.Espacio(11))
+	if b.SoloIcono {
+		return fyne.NewSize(alto, alto)
+	}
 	ancho := ui.Medir(b.Rotulo, tema.TextoXS, ui.Medio).Width + tema.Espacio(6)
 	if b.Icono != iconos.EdNinguno {
 		ancho += IconoBotonCinta + tema.Espacio(2)
@@ -300,16 +317,17 @@ func (b *BotonFichaMovil) MinSize() fyne.Size {
 	return fyne.NewSize(max(ancho, alto), alto)
 }
 
-// CreateRenderer compone la caja redondeada, el glifo opcional y el texto truncado.
+// CreateRenderer compone la caja redondeada, el glifo opcional y el rótulo.
 func (b *BotonFichaMovil) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &fichaMovilRenderer{
-		b:     b,
-		aro:   ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),
-		caja:  ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD),
-		texto: ui.Texto(b.Rotulo, tema.TextoXS, ui.Medio, tema.Color("text", v)),
+		b:      b,
+		aro:    ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),
+		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD),
+		texto:  ui.Texto(b.Rotulo, tema.TextoXS, ui.Medio, tema.Color("text", v)),
+		texto2: ui.Texto("", tema.TextoXS, ui.Medio, tema.Color("text", v)),
 	}
-	r.objs = append(r.aro.Antes(r.caja.Objetos()...), r.texto)
+	r.objs = append(r.aro.Antes(r.caja.Objetos()...), r.texto, r.texto2)
 	if b.Icono != iconos.EdNinguno {
 		r.glifo = iconos.TrazoEd(b.Icono, IconoBotonCinta, "text", v)
 		r.objs = append(r.objs, r.glifo.Objeto())
@@ -323,8 +341,10 @@ type fichaMovilRenderer struct {
 	aro   *ui.Aro
 	caja  *ui.Caja
 	glifo *iconos.Dibujo
-	texto *canvas.Text
-	objs  []fyne.CanvasObject
+	// texto2 es la segunda línea del rótulo, el `line-clamp-2` de la web: caben dos en los
+	// 44 px de la ficha, y en una «Insertar columna a la…» salía dos veces igual.
+	texto, texto2 *canvas.Text
+	objs          []fyne.CanvasObject
 }
 
 func (r *fichaMovilRenderer) MinSize() fyne.Size           { return r.b.MinSize() }
@@ -334,28 +354,49 @@ func (r *fichaMovilRenderer) Destroy()                     {}
 func (r *fichaMovilRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
+	if r.b.SoloIcono && r.glifo != nil {
+		r.texto.Hide()
+		r.texto2.Hide()
+		r.glifo.Colocar((t.Width-IconoBotonCinta)/2, (t.Height-IconoBotonCinta)/2, IconoBotonCinta)
+		return
+	}
 	pad := tema.Espacio(3)
 	x := pad
 	if r.glifo != nil {
 		r.glifo.Colocar(x, (t.Height-IconoBotonCinta)/2, IconoBotonCinta)
 		x += IconoBotonCinta + tema.Espacio(2)
 	}
-	ui.Truncar(r.texto, r.b.Rotulo, tema.TextoXS, ui.Medio, max(t.Width-x-pad, 0))
-	ui.ColocarTexto(r.texto, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
+	cabe := max(t.Width-x-pad, 0)
+	una, dos := r.b.Rotulo, ""
+	if ls := ui.Lineas(una, tema.TextoXS, ui.Medio, cabe); len(ls) > 1 {
+		una, dos = ls[0], strings.Join(ls[1:], " ")
+	}
+	ui.Truncar(r.texto, una, tema.TextoXS, ui.Medio, cabe)
+	ui.Truncar(r.texto2, dos, tema.TextoXS, ui.Medio, cabe)
+	r.texto2.Hidden = dos == ""
+	alto := tema.TextoXS.Linea
+	if dos != "" {
+		alto *= 2
+	}
+	y := (t.Height - alto) / 2
+	ui.ColocarTexto(r.texto, tema.TextoXS, x, y)
+	ui.ColocarTexto(r.texto2, tema.TextoXS, x, y+tema.TextoXS.Linea)
 }
 
 func (r *fichaMovilRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo, borde, tinta := tema.Color("bg-subtle", v), tema.Color("border", v), tema.Color("text", v)
 	if r.b.Activo {
-		fondo, borde = tema.Color("selected", v), tema.Color("primary", v)
+		// Opaco: `selected` lleva transparencia, y debajo está la caja entera del borde.
+		fondo, borde = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v)), tema.Color("primary", v)
 	}
 	if r.b.Inerte {
 		fondo, borde, tinta = atenuar40(fondo), atenuar40(borde), atenuar40(tinta)
 	}
 	r.caja.Pintar(fondo, borde)
-	r.texto.Color = tinta
+	r.texto.Color, r.texto2.Color = tinta, tinta
 	r.texto.Refresh()
+	r.texto2.Refresh()
 	if r.glifo != nil {
 		r.glifo.TenirCon(tinta)
 	}
@@ -398,17 +439,22 @@ func SeccionHojaMovil(titulo string) fyne.CanvasObject {
 
 // RejillaMovil coloca botones táctiles en `cols` columnas con separación uniforme de 8 dp.
 func RejillaMovil(cols int, items ...fyne.CanvasObject) fyne.CanvasObject {
-	return container.New(&ui.Rejilla{Hueco: tema.Espacio(2), Fijas: cols}, items...)
+	return container.New(ui.Rejilla{Hueco: tema.Espacio(2), Fijas: cols}, items...)
 }
 
 // RejillaMovilAuto envuelve muestras o fichas en tantas columnas como quepan con ancho
 // mínimo `minAncho` y separación de 8 dp (paridad con `flex-wrap gap-2` de la web).
+//
+// La rejilla va por VALOR: `ui.AltoA` solo le cuenta las filas a ese ancho así. Con un
+// puntero caía en su mínimo, el de UNA columna, y tras dos filas de muestras quedaban
+// más de 500 px en blanco antes de la sección siguiente.
 func RejillaMovilAuto(minAncho float32, items ...fyne.CanvasObject) fyne.CanvasObject {
-	return container.New(&ui.Rejilla{Hueco: tema.Espacio(2), Min: minAncho}, items...)
+	return container.New(ui.Rejilla{Hueco: tema.Espacio(2), Min: minAncho}, items...)
 }
 
-// MuestraColorMovil es una muestra circular/redondeada de ≥44 dp para paletas de color
-// de contenido dentro de las hojas móviles.
+// MuestraColorMovil es una muestra circular de ≥44 dp para paletas de color de contenido
+// dentro de las hojas móviles: el `rounded-full border` de la web con su disco de 24,
+// también con borde, que sin él el blanco no se veía.
 type MuestraColorMovil struct {
 	activable
 	Hex    string
@@ -435,15 +481,16 @@ func (m *MuestraColorMovil) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &muestraMovilRenderer{
 		m:     m,
-		aro:   ui.NuevoAro(tema.Espacio(5), ui.SinHueco, v),
-		borde: ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.Espacio(5)),
-		disco: canvas.NewRectangle(color.NRGBA{}),
+		aro:   ui.NuevoAro(m.MinSize().Height/2, ui.SinHueco, v),
+		borde: ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), m.MinSize().Height/2),
 	}
-	r.disco.CornerRadius = tema.Espacio(3)
-	r.objs = append(r.aro.Antes(r.borde.Objetos()...), r.disco)
+	r.objs = r.aro.Antes(r.borde.Objetos()...)
 	if m.Hex == "transparent" {
 		r.cruz = iconos.TrazoEd(iconos.EdCerrar, 14, "text-muted", v)
 		r.objs = append(r.objs, r.cruz.Objeto())
+	} else {
+		r.disco = ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.Espacio(3))
+		r.objs = append(r.objs, r.disco.Objetos()...)
 	}
 	r.Refresh()
 	return r
@@ -453,7 +500,7 @@ type muestraMovilRenderer struct {
 	m     *MuestraColorMovil
 	aro   *ui.Aro
 	borde *ui.Caja
-	disco *canvas.Rectangle
+	disco *ui.Caja // nil en «sin color», que lleva la cruz
 	cruz  *iconos.Dibujo
 	objs  []fyne.CanvasObject
 }
@@ -463,11 +510,14 @@ func (r *muestraMovilRenderer) Objects() []fyne.CanvasObject { return r.objs }
 func (r *muestraMovilRenderer) Destroy()                     {}
 
 func (r *muestraMovilRenderer) Layout(t fyne.Size) {
-	r.aro.Colocar(t)
-	r.borde.Redimensionar(t)
-	lado := tema.Espacio(6)
-	r.disco.Move(fyne.NewPos((t.Width-lado)/2, (t.Height-lado)/2))
-	r.disco.Resize(fyne.NewSize(lado, lado))
+	// Un círculo del lado corto, centrado: la columna de la rejilla es algo más ancha.
+	d := min(t.Width, t.Height)
+	pos, tam := fyne.NewPos((t.Width-d)/2, (t.Height-d)/2), fyne.NewSize(d, d)
+	r.aro.ColocarEn(pos, tam)
+	ui.MoverCaja(r.borde, pos, tam)
+	if lado := tema.Espacio(6); r.disco != nil {
+		ui.MoverCaja(r.disco, fyne.NewPos((t.Width-lado)/2, (t.Height-lado)/2), fyne.NewSize(lado, lado))
+	}
 	if r.cruz != nil {
 		r.cruz.Colocar((t.Width-14)/2, (t.Height-14)/2, 14)
 	}
@@ -480,12 +530,13 @@ func (r *muestraMovilRenderer) Refresh() {
 		borde = tema.Color("primary", v)
 	}
 	r.borde.Pintar(tema.Color("surface", v), borde)
-	if col, ok := Hex(r.m.Hex); ok {
-		r.disco.FillColor = col
-	} else {
-		r.disco.FillColor = color.NRGBA{}
+	if r.disco != nil {
+		col, ok := Hex(r.m.Hex)
+		if !ok {
+			col = tema.Color("surface", v)
+		}
+		r.disco.Pintar(col, tema.Color("border", v))
 	}
-	r.disco.Refresh()
 	if r.cruz != nil {
 		r.cruz.TenirCon(tema.Color("text-muted", v))
 	}

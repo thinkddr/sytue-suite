@@ -54,7 +54,7 @@ func TestReemplazarEscribeComoTeclear(t *testing.T) {
 	if got := lz.Libro.HTML(0, 0); got != "<b>perro y gato</b>" {
 		t.Errorf("reemplazar la primera deja %q", got)
 	}
-	if b.Coincidencias() != 3 || b.hallazgos[b.Activa()] != (hallazgo{0, 0, 8, 12}) {
+	if b.Coincidencias() != 3 || b.hallazgos[b.Activa()] != (hallazgo{c: 0, f: 0, desde: 8, hasta: 12}) {
 		t.Errorf("tras reemplazar, la activa es la siguiente de la misma celda: %+v", b.hallazgos)
 	}
 	antes := lz.Libro.Crudo(0, 0)
@@ -72,6 +72,27 @@ func TestReemplazarEscribeComoTeclear(t *testing.T) {
 	lz.Deshacer(false)
 	if lz.Libro.Crudo(0, 0) != antes || lz.Libro.Crudo(0, 1) != "gato" {
 		t.Errorf("deshacer «reemplazar todo» de UN paso: A1 %q, A2 %q", lz.Libro.Crudo(0, 0), lz.Libro.Crudo(0, 1))
+	}
+}
+
+// TestBuscarEnLoQueSeLee: se busca en lo que enseña la barra —«1,5», «15/3/2024»,
+// `=SUMA(…)`— y lo reemplazado se entiende como si se tecleara.
+func TestBuscarEnLoQueSeLee(t *testing.T) {
+	lz := lienzoDePrueba()
+	lz.Cargar(`{"active":0,"sheets":[{"name":"H","cells":{"A1":"1.5","A2":"45366","A3":"=SUM(A1,0.5)"},` +
+		`"formats":{"A2":{"id":"date"}}}]}`)
+	b := &busqueda{lz: lz}
+	for q, n := range map[string]int{"1,5": 1, "2024": 1, "SUMA": 1, "0,5": 1, "45366": 0, "SUM(": 0} {
+		if got := b.Buscar(q, false, false); got != n {
+			t.Errorf("«%s» sale %d veces y son %d", q, got, n)
+		}
+	}
+	b.Buscar(",5", false, false)
+	b.ReemplazarTodo(",25", ",5", false, false)
+	b.Buscar("15/3", false, false)
+	b.Reemplazar("16/4", "15/3", false, false)
+	if a, f, s := lz.Libro.Crudo(0, 0), lz.Libro.Texto(0, 1), lz.Libro.Crudo(0, 2); a != "1.25" || f != "16/4/2024" || s != "=SUM(A1,0.25)" {
+		t.Errorf("reemplazar deja %q, %q y %q", a, f, s)
 	}
 }
 

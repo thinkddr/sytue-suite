@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -65,7 +66,8 @@ func main() {
 	}
 	w := a.NewWindow(nombre)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 
 	// La primera vez con las bases del almacén de antes, se pasan a la base SQLite (§5.6,
 	// plan B) enseñando cómo va, como Calendar: con 20.000 registros son unos segundos
@@ -119,6 +121,7 @@ func montar(l *local.App, w fyne.Window, t *i18n.Translator, fachada *api.Bases)
 		return ficheros.Guardar(carpeta, nombre, r)
 	}
 	p.Elegir = editor.ElegirDelSistema
+	p.Almacen = l.Personal() // favoritas, orden, última tabla y vista, anchos…
 
 	// Adjuntos e importar un CSV: soltar los ficheros sobre la ventana, como en la
 	// conectada. El texto soltado se pega en la celda sobre la que cae.

@@ -142,6 +142,7 @@ func AplicarCambios(contenido string, cambios []Cambio) (string, error) {
 		}
 		aplicarCambio(raiz, segs, valor, c.Del)
 	}
+	marcarFormas(raiz) // lo que se junta aquí es de varias personas (forma.go)
 	out, err := json.Marshal(raiz)
 	if err != nil {
 		return "", fmt.Errorf("docs: serializar modelo: %w", err)

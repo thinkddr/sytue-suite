@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/nombres"
 )
@@ -48,12 +49,18 @@ func Guardar(carpeta, nombre string, contenido io.Reader) (string, error) {
 	if nombre == "." || nombre == ".." || nombre == string(filepath.Separator) {
 		nombre = "descarga"
 	}
+	if filepath.Separator == '\\' { // Windows: lo que Drive admite y él no
+		if nombre = nombres.EnWindows(nombre); nombres.ReservadoEnWindows(nombre) {
+			nombre = "_" + nombre
+		}
+	}
 	extension := filepath.Ext(nombre)
 	base := strings.TrimSuffix(nombre, extension)
 	for n := range 1000 {
 		candidato := nombre
 		if n > 0 {
-			candidato = fmt.Sprintf("%s (%d)%s", base, n, extension)
+			numero := fmt.Sprintf(" (%d)%s", n, extension)
+			candidato = recortar(base, maxNombre-len(numero)) + numero
 		}
 		f, err := raiz.OpenFile(candidato, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 		if errors.Is(err, os.ErrExist) {
@@ -66,9 +73,26 @@ func Guardar(carpeta, nombre string, contenido io.Reader) (string, error) {
 		if cerrar := f.Close(); err == nil {
 			err = cerrar
 		}
-		return filepath.Join(carpeta, candidato), err
+		if err != nil {
+			// Lo que se cortó a mitad no se queda en Descargas con cara de estar entero.
+			_ = raiz.Remove(candidato)
+			return "", err
+		}
+		return filepath.Join(carpeta, candidato), nil
 	}
 	return "", errors.New("ficheros: demasiados ficheros con ese nombre")
+}
+
+// maxNombre es lo que mide un nombre como mucho en el disco, en bytes.
+const maxNombre = 255
+
+// recortar deja un texto en `tope` bytes como mucho, sin partir una letra.
+func recortar(s string, tope int) string {
+	for len(s) > tope {
+		_, n := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-n]
+	}
+	return s
 }
 
 // ConProgreso envuelve un lector y dice por dónde va, en fracción de `total`, cada vez
@@ -146,7 +170,41 @@ func copiaParaImprimir(tmp, nombre string, datos []byte) (string, error) {
 // LeerLocalSeguro lee los bytes de un fichero de la máquina o de una URI local (file://).
 // En iOS accede al recurso con la extensión de sandbox adecuada (security-scoped resource).
 func LeerLocalSeguro(ruta string) ([]byte, error) {
-	return leerLocalSeguro(ruta)
+	return leerLocalSeguro(ruta, 0)
+}
+
+// ErrDemasiadoGrande es un fichero que pasa del tope de quien lo lee: no se ha leído.
+var ErrDemasiadoGrande = errors.New("ficheros: el fichero pasa del tope")
+
+// LeerLocalSeguroHasta es LeerLocalSeguro sin pasar de `tope` bytes (0 o menos: sin
+// tope). Mira el tamaño antes de leer: un vídeo de varios GiB elegido para importar no
+// se carga entero en memoria para descartarlo después (en iOS, Jetsam mata la app).
+func LeerLocalSeguroHasta(ruta string, tope int64) ([]byte, error) {
+	return leerLocalSeguro(ruta, tope)
+}
+
+// leerHasta lee `ruta` sin pasar de `tope` bytes (0 o menos: sin tope).
+func leerHasta(ruta string, tope int64) ([]byte, error) {
+	f, err := os.Open(strings.TrimPrefix(ruta, "file://"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	if tope <= 0 {
+		return io.ReadAll(f)
+	}
+	if info, err := f.Stat(); err == nil && info.Size() > tope {
+		return nil, ErrDemasiadoGrande
+	}
+	// El tamaño puede mentir (un fichero que crece, una tubería): el tope manda.
+	datos, err := io.ReadAll(io.LimitReader(f, tope+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(datos)) > tope {
+		return nil, ErrDemasiadoGrande
+	}
+	return datos, nil
 }
 
 // local comprueba que `ruta` es un fichero de verdad de este equipo y la devuelve

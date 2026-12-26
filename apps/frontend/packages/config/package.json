@@ -25,6 +25,8 @@
     "./matrix": "./src/matrix.ts",
     "./base-path": "./src/base-path.ts",
     "./client-core": "./src/client-core.ts",
+    "./contrasena-segura": "./src/contrasena-segura.ts",
+    "./csv": "./src/csv.ts",
     "./guardianes": "./src/guardianes.ts",
     "./session-owner": "./src/session-owner.ts"
   },

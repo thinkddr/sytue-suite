@@ -124,6 +124,7 @@ func (b *Buzon) cargarExternas() {
 		if err != nil {
 			b.P.Menu.EstadoExternas = Error
 			b.P.Refrescar()
+			b.alLlegarElResumen() // la recordada no se puede abrir: Recibidos
 			return
 		}
 		if pendiente != nil {
@@ -133,6 +134,7 @@ func (b *Buzon) cargarExternas() {
 		b.resumenExternas = v
 		b.P.Menu.EstadoExternas = Listo
 		b.pintarExternas()
+		b.alLlegarElResumen()
 		if pendiente != nil && resumenCaducado(v, pendiente.Items) {
 			b.cargarExternas()
 		}
@@ -177,7 +179,7 @@ func (b *Buzon) fijarExternas(v api.ExternalMailAccounts) {
 	// La cuenta a la vista se desconectó: se vuelve a la Entrada de Sytue.
 	if e := b.externa; e != nil && !e.Mezclada() && !listada(v.Items, e.Cuenta) {
 		if c, hay := b.carpetaDeRol("inbox"); hay {
-			b.ElegirCarpeta(c)
+			b.verCarpeta(c)
 		}
 	}
 	b.pintarExternas()
@@ -683,7 +685,7 @@ func (c *correoExterno) pintarCuentas() fyne.Focusable {
 		if a.Connected && len(a.Services) > 0 {
 			names := make([]string, 0, len(a.Services))
 			for _, service := range a.Services {
-				names = append(names, c.t("app."+service+".description"))
+				names = append(names, c.t(api.ClaveServicioVinculado(service)))
 			}
 			c.cuerpo.Add(c.parrafo(c.t("linkedServices.connected") + ": " + strings.Join(names, " · ")))
 		}
@@ -889,7 +891,7 @@ func (c *correoExterno) pintarServicios() {
 		}
 	}
 	for _, capability := range capabilities {
-		choice := ui.NuevaCasilla(c.t("app."+capability.Service+".description"), func(checked bool) {
+		choice := ui.NuevaCasilla(c.t(api.ClaveServicioVinculado(capability.Service)), func(checked bool) {
 			if checked {
 				if !slices.Contains(c.servicios, capability.Service) {
 					c.servicios = append(c.servicios, capability.Service)

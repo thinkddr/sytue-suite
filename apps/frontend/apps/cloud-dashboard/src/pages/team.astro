@@ -16,6 +16,7 @@ import {
   firstSourceError,
 } from '../lib/cloud.js';
 
+import { caras } from '../lib/personas.js';
 import { useT } from '../i18n/index.js';
 
 export const prerender = false;
@@ -37,6 +38,10 @@ const [membersSrc, invitationsSrc, pricingSrc] = await Promise.all([
   loadMemberInvitations(guard.session),
   loadBillingPricing(guard.session),
 ]);
+const quien = await caras(
+  Astro,
+  membersSrc.data.map((m) => m.sub),
+);
 const loadError = firstSourceError(membersSrc, invitationsSrc, pricingSrc);
 ---
 
@@ -44,6 +49,7 @@ const loadError = firstSourceError(membersSrc, invitationsSrc, pricingSrc);
   <MembersPanel
     client:load
     members={membersSrc.data}
+    caras={quien}
     invitations={invitationsSrc.data}
     live={membersSrc.live}
     error={loadError}

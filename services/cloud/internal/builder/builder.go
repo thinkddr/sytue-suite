@@ -16,6 +16,10 @@ package builder
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"maps"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +28,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
+	"git.sytue.eu/sytue/one/services/cloud/internal/github"
 	"git.sytue.eu/sytue/one/services/cloud/internal/service"
 	"git.sytue.eu/sytue/one/services/cloud/internal/store"
 )
@@ -63,7 +68,9 @@ type KanikoResult struct {
 	ImageRef string // registry/imagen@sha256:digest
 	LogsKey  string // clave S3 del log de build
 	JobName  string
-	Err      error
+	// Commit es el que se clonó, y CommitMessage su asunto sin sanear.
+	Commit, CommitMessage string
+	Err                   error
 }
 
 // Runner ejecuta una build de Kaniko (Job Kapsule rootless) y bloquea hasta su
@@ -91,9 +98,14 @@ func (b *Builder) Run(ctx context.Context) error {
 	l := log.From(ctx).With("component", "cloud-builder", "worker", b.worker)
 	l.Info("builder arrancado")
 	idle := 2 * time.Second
+	var lastSweep time.Time
 	for {
 		if ctx.Err() != nil {
 			return nil //nolint:nilerr // cancelación del contexto = apagado ordenado, no un fallo.
+		}
+		if time.Since(lastSweep) > staleSweepEvery {
+			lastSweep = time.Now()
+			b.failStale(ctx, l)
 		}
 		processed, err := b.processOne(ctx)
 		if err != nil {
@@ -109,6 +121,27 @@ func (b *Builder) Run(ctx context.Context) error {
 		}
 	}
 }
+
+// staleSweepEvery es cada cuánto se buscan builds que otro builder dejó a medias.
+const staleSweepEvery = time.Minute
+
+// staleMargin es lo que se espera por encima de BuildTimeout antes de dar por muerta una
+// build en curso: guardar el registro y el resultado también lleva su tiempo.
+const staleMargin = 10 * time.Minute
+
+// failStale cierra las builds de un builder que murió sin poder decirlo.
+func (b *Builder) failStale(ctx context.Context, l *slog.Logger) {
+	n, err := b.svc.Store().FailStaleBuilds(ctx, b.cfg.BuildTimeout+staleMargin)
+	if err != nil {
+		l.Warn("cerrar builds interrumpidas", "error", err)
+	} else if n > 0 {
+		l.Warn("builds interrumpidas cerradas", "builds", n)
+	}
+}
+
+// closingTime es lo que se da a escribir el desenlace de una build cuando su contexto ya
+// terminó (se apaga el builder, venció el plazo).
+const closingTime = 20 * time.Second
 
 // processOne toma y ejecuta una build. Devuelve processed=false si la cola está
 // vacía.
@@ -127,16 +160,30 @@ func (b *Builder) processOne(ctx context.Context) (bool, error) {
 	l.Info("build reclamada", "commit", claimed.Build.CommitSHA, "ref", claimed.Build.GitRef)
 
 	res := b.build(ctx, claimed)
+
+	// El resultado se escribe con su propio contexto: con el de la petición, apagar el
+	// builder a mitad dejaba la build «en curso» y nadie volvía a tocarla.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closingTime)
+	defer cancel()
+	if ctx.Err() != nil && res.Status != domain.BuildSucceeded {
+		// Un despliegue nuestro no es un fallo del cliente: otra réplica la empieza de
+		// nuevo. El trabajo a medias ya lo borró el Runner.
+		l.Info("el builder se apaga: la build vuelve a la cola")
+		if err := st.RequeueBuild(wctx, claimed.Build.Tenant, claimed.Build.ID); err != nil {
+			return true, fmt.Errorf("devolver build a la cola: %w", err)
+		}
+		return true, nil
+	}
 	if res.Status == domain.BuildSucceeded {
 		l.Info("build correcta", "image", res.ImageRef)
 	} else {
 		l.Warn("build fallida", "error", res.ErrorMsg)
 	}
 
-	if err := st.FinishBuild(ctx, claimed.Build.Tenant, claimed.Build.ID, res); err != nil {
+	if err := st.FinishBuild(wctx, claimed.Build.Tenant, claimed.Build.ID, res); err != nil {
 		return true, fmt.Errorf("finalizar build: %w", err)
 	}
-	b.recordBuildUsage(ctx, claimed)
+	b.recordBuildUsage(wctx, claimed)
 	return true, nil
 }
 
@@ -149,6 +196,11 @@ func (b *Builder) build(ctx context.Context, c store.ClaimedBuild) store.BuildRe
 	fw := DetectFramework(c.Project)
 	strategy := ResolveBuildStrategy(c.Project, fw)
 
+	vars, err := b.buildVars(bctx, c, fw)
+	if err != nil {
+		return store.BuildResult{Status: domain.BuildFailed, Framework: fw, ErrorMsg: err.Error()}
+	}
+
 	dest := b.imageDestination(c.Project, c.Build)
 	gitSSHKey := ""
 	if len(c.RepoCredsEnc) > 0 {
@@ -160,9 +212,9 @@ func (b *Builder) build(ctx context.Context, c store.ClaimedBuild) store.BuildRe
 	// por HTTPS. No se persiste (vive lo que el Job). Tiene prioridad sobre la
 	// deploy-key SSH; si falla, degrada a la deploy-key / clone público.
 	gitToken := ""
-	if c.InstallationID != 0 {
+	if _, repo, ok := github.ParseRepo(c.Project.RepoURL); ok && c.InstallationID != 0 {
 		if gh := b.svc.GitHub(); gh != nil {
-			if tok, _, err := gh.InstallationToken(bctx, c.InstallationID); err != nil {
+			if tok, _, err := gh.InstallationToken(bctx, c.InstallationID, repo); err != nil {
 				log.From(ctx).Warn("no se pudo acuñar installation token de GitHub App; se usa deploy-key/clone público",
 					"error", err, "project", c.Project.Slug)
 			} else {
@@ -179,7 +231,7 @@ func (b *Builder) build(ctx context.Context, c store.ClaimedBuild) store.BuildRe
 		CommitSHA:     c.Build.CommitSHA,
 		ContextSub:    c.Project.RootDir,
 		Destination:   dest,
-		BuildArgs:     map[string]string{"SYTUE_FRAMEWORK": string(fw)},
+		BuildArgs:     vars,
 		GitSSHKey:     gitSSHKey,
 		GitHTTPSToken: gitToken,
 		OnJobStarted: func(jobName string) {
@@ -199,28 +251,66 @@ func (b *Builder) build(ctx context.Context, c store.ClaimedBuild) store.BuildRe
 		// buildpacks); si el usuario fuerza build_strategy='dockerfile' en 'auto',
 		// GenerateDockerfile no tiene plantilla y el contenido queda vacío.
 		req.Dockerfile = DockerfileFor(fw, c.Project)
-		req.DockerfileContent, _ = GenerateDockerfile(fw, c.Project)
+		req.DockerfileContent, _ = GenerateDockerfile(fw, c.Project, slices.Sorted(maps.Keys(req.BuildArgs))...)
 	}
 
 	out := b.runner.Run(bctx, req)
+	res := store.BuildResult{
+		Status:        domain.BuildSucceeded,
+		ImageRef:      out.ImageRef,
+		Framework:     fw,
+		LogsKey:       out.LogsKey,
+		CommitSHA:     out.Commit,
+		CommitMessage: domain.SanitizeCommitMessage(out.CommitMessage),
+	}
 	if out.Err != nil {
+		res.Status, res.ImageRef, res.ErrorMsg = domain.BuildFailed, "", out.Err.Error()
 		if req.IsCanceled != nil && req.IsCanceled() {
-			return store.BuildResult{Status: domain.BuildCanceled, Framework: fw, LogsKey: out.LogsKey, ErrorMsg: "cancelada"}
-		}
-		return store.BuildResult{
-			Status:    domain.BuildFailed,
-			Framework: fw,
-			LogsKey:   out.LogsKey,
-			ErrorMsg:  truncate(out.Err.Error(), 1000),
+			res.Status, res.ErrorMsg = domain.BuildCanceled, "cancelada"
 		}
 	}
-	return store.BuildResult{
-		Status:    domain.BuildSucceeded,
-		ImageRef:  out.ImageRef,
-		Framework: fw,
-		LogsKey:   out.LogsKey,
-	}
+	return res
 }
+
+// buildVars son las variables que ve la compilación: las del proyecto para el destino de
+// este despliegue que NO son secretas. Un secreto en la compilación acaba en una capa de la
+// imagen o en su registro, así que esos solo llegan a la app en marcha.
+func (b *Builder) buildVars(ctx context.Context, c store.ClaimedBuild, fw domain.Framework) (map[string]string, error) {
+	st := b.svc.Store()
+	target, err := st.BuildTarget(ctx, c.Build.Tenant, c.Build.ID)
+	if err != nil {
+		return nil, fmt.Errorf("destino de la compilación: %w", err)
+	}
+	vars, err := st.ResolveEnvForDeploy(ctx, c.Build.Tenant, c.Project.ID, target)
+	if err != nil {
+		return nil, fmt.Errorf("variables de la compilación: %w", err)
+	}
+	return buildArgs(vars, fw, c.Project.BuildCommand), nil
+}
+
+// buildArgs escoge, de las variables del proyecto, las que ve la compilación.
+func buildArgs(vars []store.ResolvedEnvVar, fw domain.Framework, buildCommand string) map[string]string {
+	out := map[string]string{"SYTUE_FRAMEWORK": string(fw)}
+	for _, v := range vars {
+		// Lo propio del destino llega detrás de lo compartido y manda, también si convierte
+		// en secreta una que no lo era. Las que gobiernan al constructor no son suyas.
+		delete(out, v.Key)
+		if !v.IsSecret && !strings.HasPrefix(v.Key, "BUILDKIT_") && v.Key != "SOURCE_DATE_EPOCH" {
+			out[v.Key] = v.Value
+		}
+	}
+	// Los buildpacks de Node solo corren los scripts que se les nombran: sin esto, un
+	// proyecto de Next se instalaba y arrancaba sin compilar.
+	if m := scriptRe.FindStringSubmatch(buildCommand); m != nil && fw == domain.FrameworkNode {
+		if _, own := out["BP_NODE_RUN_SCRIPTS"]; !own {
+			out["BP_NODE_RUN_SCRIPTS"] = m[1]
+		}
+	}
+	return out
+}
+
+// scriptRe saca el script de package.json que lanza un comando («npm run build»).
+var scriptRe = regexp.MustCompile(`^\s*(?:npm run|pnpm(?: run)?|yarn(?: run)?|bun run)\s+([A-Za-z0-9:_-]+)\s*$`)
 
 // imageDestination deriva la etiqueta destino en el Container Registry. Se
 // etiqueta por commit corto (inmutable) bajo el repo del proyecto.
@@ -245,20 +335,15 @@ func (b *Builder) recordBuildUsage(ctx context.Context, c store.ClaimedBuild) {
 		return
 	}
 	pid := c.Project.ID
-	_ = b.svc.Store().RecordUsage(ctx, store.UsageInput{
+	if err := b.svc.Store().RecordUsage(ctx, store.UsageInput{
 		Tenant:     c.Build.Tenant,
 		ProjectID:  &pid,
 		Metric:     "build_minutes",
 		Quantity:   minutes,
 		Unit:       "minutes",
-		PeriodFrom: c.Build.CreatedAt,
+		PeriodFrom: *c.Build.StartedAt, // cuando empezó, no cuando se puso en la cola
 		PeriodTo:   time.Now().UTC(),
-	})
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
+	}); err != nil {
+		log.From(ctx).Warn("registrar minutos de compilación", "error", err)
 	}
-	return s[:n]
 }

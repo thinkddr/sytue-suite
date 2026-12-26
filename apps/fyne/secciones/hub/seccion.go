@@ -43,6 +43,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -112,6 +113,14 @@ type inicio struct {
 	contenidos []string
 }
 
+// correoEnBoveda es la condición con la que el servidor de Mail rechaza IMAP y SMTP: el
+// buzón antiguo de esta persona ya no está en `legacy`. Es la misma pregunta que hace el
+// portal (`clientesDeCorreoCortados`).
+func correoEnBoveda(ctx context.Context, correo *api.Mail, organizacion, persona string) bool {
+	estado, err := correo.PrivateStorageCapabilities(ctx, storage.Scope{Tenant: organizacion, Subject: persona, Product: "mail"})
+	return err == nil && estado.Mode != "legacy"
+}
+
 // montar es el `main` de Sytue Hub entre la ventana y la barra.
 //
 // Su complejidad es la de ENUMERACIÓN del `main` de antes, que `.golangci.yml` exime
@@ -141,6 +150,9 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		ConAltaGuiada(api.NewAlta(s.URL("id"), s.Sesion, nil), s.Entrar).
 		ConIntegraciones(api.NewIntegraciones(s.URL("integrations"), s.Sesion, nil)).
 		ConAgenda(agenda).
+		ConApex(s.Apex()).
+		// El espacio usado se lee; la facturación es de Admin.
+		ConCuota(api.NewDrive(s.URL("drive"), s.Sesion, nil).Quota).
 		// Dentro de Sytue One, solo las teselas de lo que va dentro; suelto, todas.
 		ConContenidos(h.contenidos)
 	v.ConDriveEnSistema(s.DriveEnSistema, s.PonerDriveEnSistema, s.AbrirDriveEnSistema)
@@ -149,6 +161,10 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	})
 	v.ConCoordenadasClientesExternos(func(ctx context.Context) (api.Coordenadas, error) {
 		return api.CoordenadasDe(ctx, s.URL("id"), nil)
+	})
+	v.ConCorreoEnBoveda(func(ctx context.Context) bool {
+		quien := s.Sesion.SnapshotIdentity()
+		return correoEnBoveda(ctx, api.NewMail(s.URL("mail"), s.Sesion, nil), quien.Organization, quien.Subject)
 	})
 	v.ConAutorizacionClientesExternos(s.Sesion.SnapshotIdentity, s.Sesion.WithAuthorizationIntent)
 	// El Hub no aloja el dominio Apple ni un selector Android ligado al dueño.
@@ -319,12 +335,11 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if m := a.Metadata(); m.ID != "" && !a.Driver().Device().IsMobile() {
 		// Y el actualizador propio: el Hub es la app que se queda en la bandeja, así que
 		// es quien mira si hay versión nueva (`sesion.ElementoActualizar`).
-		// Ninguno de los dos en la variante de la Mac App Store: ahí actualiza la tienda
-		// (un actualizador propio está prohibido), y el agente de inicio de sesión se
-		// escribiría dentro del contenedor del sandbox, donde launchd no lo lee.
+		// En la variante de la Mac App Store no: ahí actualiza la tienda, y un actualizador
+		// propio está prohibido.
+		delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(t, m, bandeja))
 		if !escritorio.DeTienda {
-			delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(t, m, bandeja),
-				s.ElementoActualizar(t, bandeja))
+			delSistema = append(delSistema, s.ElementoActualizar(t, bandeja))
 		}
 		// «Pedir Touch ID al abrir» (o Windows Hello): bloquea la sesión de las trece.
 		if b := s.ElementoBloqueo(t, bandeja); b != nil {
@@ -342,6 +357,10 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// Las demás apps llaman al Hub por su esquema: «Ver todas» del panel de avisos
 	// lanza `sytue-one:/notificaciones`. Una ruta que no es de aquí abre la portada.
 	s.AlAbrirURL(func(u *url.URL) {
+		if api.LeerAccion("one", u) == "search" {
+			traer(hub.ABuscar) // «Buscar en Sytue One» del icono de la app
+			return
+		}
 		if strings.Trim(u.Path, "/") == "" {
 			return // «ábrete» (`sesion.Traer`): la ventana ya sale, y se queda donde estaba
 		}
@@ -363,7 +382,14 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// conEscena: hasta que corre Arrancar, el AlCambiar solo apunta quién está
 	// (sesion.CuandoHayaEscena).
 	dentro, conEscena := s.Estado().Dentro(), false
+	persona := ""
 	s.AlCambiar(func(e sesion.Estado) {
+		// Otra persona, otra organización o nadie: lo suyo de este equipo, y al salir se
+		// olvidan las búsquedas.
+		if p := s.PorPersona().Persona(); conEscena && p != persona {
+			persona = p
+			v.RecargarPersonal()
+		}
 		if e.Dentro() && !dentro && conEscena {
 			v.Arrancar()
 		}
@@ -376,14 +402,21 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if err != nil {
 		return nil, err
 	}
+	var barra *ui.BarraSuite
 	m := &conjunto.Montada{
 		Objeto: private.Objeto(),
 		Titulo: t.T(hub.AInicio.ClaveTitulo(), nil),
 		Barra: func(b *ui.BarraSuite) {
-			if enBandeja {
-				// La bandeja se vuelve a montar cuando cambia el contador de avisos.
-				b.AlCambiarSinLeer(func(n int) { sinLeer = n; montarBandeja() })
-			}
+			barra = b
+			// El canal en directo de la barra es quien dice que el contador ha cambiado: con
+			// él se vuelven a montar la bandeja y las insignias de las teselas, sin sondeo.
+			b.AlCambiarSinLeer(func(n int) {
+				sinLeer = n
+				if enBandeja {
+					montarBandeja()
+				}
+				v.RecargarPendientes()
+			})
 		},
 		// Con interfaz: lanzada por iOS solo para el widget no se pide la portada.
 		Arrancar: func() {
@@ -403,6 +436,22 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 				}
 			}
 			conEscena = true
+			if barra != nil {
+				v.EnPaleta(barra.Paleta(), ir)
+			}
+			// El orden de las apps, lo fijado, los relojes y las búsquedas: de este equipo y
+			// de quien está dentro. Los lee v.Arrancar.
+			persona = s.PorPersona().Persona()
+			v.ConPersonal(hub.Personal{
+				Guardado: s.PorPersona(), Prefs: a.Preferences(),
+				Sujeto: func() string { return s.Sesion.SnapshotIdentity().Subject },
+			})
+			go func() { // la cuenta atrás de «Hoy» y los relojes, a cada minuto en punto
+				for {
+					time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+					v.Minuto(time.Now())
+				}
+			}()
 			private.Start()
 			if calendario != nil {
 				calendario.Start()
@@ -420,8 +469,8 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		},
 	}
 	// Arrancado al iniciar sesión: en la bandeja, sin ventana (`a.Run` en vez de
-	// `ShowAndRun`). Solo suelto: un conjunto no usa Bucle.
-	if enBandeja && slices.Contains(os.Args[1:], escritorio.ArgBandeja) {
+	// `ShowAndRun`), suelto o de principal de un conjunto.
+	if enBandeja && escritorio.ArrancadaAlEntrar() {
 		m.Bucle = a.Run
 	}
 	return m, nil
@@ -435,10 +484,22 @@ func avisosEnSegundoPlano(a fyne.App, t *i18n.Translator, dentro bool) {
 	if !a.Driver().Device().IsMobile() {
 		return
 	}
+	nombre, titulo := a.Metadata().Name, t.T("notifications.title", nil)
+	avisosFondo.Lock()
+	avisosFondo.vez++
+	vez := avisosFondo.vez
+	avisosFondo.Unlock()
 	go func() {
+		// De uno en uno y solo el último: entrar y salir seguidos lanzaban dos rutinas
+		// que podían llegar al revés y dejar el servicio arrancado sin nadie dentro.
+		avisosFondo.Lock()
+		defer avisosFondo.Unlock()
+		if vez != avisosFondo.vez {
+			return
+		}
 		var err error
 		if dentro {
-			err = escritorio.MantenerAvisos(a.Metadata().Name, t.T("notifications.title", nil))
+			err = escritorio.MantenerAvisos(nombre, titulo)
 		} else {
 			err = escritorio.SoltarAvisos()
 		}
@@ -446,6 +507,11 @@ func avisosEnSegundoPlano(a fyne.App, t *i18n.Translator, dentro bool) {
 			slog.Info("hub: el servicio de avisos en segundo plano no ha cambiado", "dentro", dentro, "error", err)
 		}
 	}()
+}
+
+var avisosFondo struct {
+	sync.Mutex
+	vez uint64
 }
 
 // alIniciarSesion es la casilla «Abrir al iniciar sesión» del menú de la bandeja. El Hub
@@ -463,7 +529,8 @@ func alIniciarSesion(t *i18n.Translator, m fyne.AppMetadata, menu *fyne.Menu) *f
 			slog.Warn("hub: no se ha podido cambiar el arranque al iniciar sesión", "error", err)
 			return
 		}
-		item.Checked = !item.Checked
+		// La de la App Store puede quedarse pendiente de que la persona la apruebe en Ajustes.
+		item.Checked = escritorio.ArrancaAlIniciarSesion(m.ID)
 		menu.Refresh()
 	}
 	return item

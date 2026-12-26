@@ -67,7 +67,7 @@ func (d *PDFDoc) DetectarCamposPDF(pagina int) ([]PropuestaCampo, error) {
 		return nil, err
 	}
 
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}, recolectando: true}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, recolectando: true}
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 	l.ejecutar(contenido, recursos, estadoInicial(matrizBase(p)))
 

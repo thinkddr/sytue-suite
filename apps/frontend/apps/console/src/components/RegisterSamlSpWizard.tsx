@@ -31,6 +31,7 @@ import {
   useToast,
 } from '@sytue/ui';
 import type { ReviewItem, WizardStep } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { NextStep } from './ConnectIdpWizard.js';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
 import type { SamlSp } from '../lib/types.js';
@@ -57,20 +58,20 @@ const PASOS = ['app', 'identity', 'review', 'done'] as const;
 type Paso = (typeof PASOS)[number];
 
 /** Nombre llano de cada formato de NameID, que la URN no le dice nada a nadie. */
-const NAMEID_LABEL: Record<NameIdFormat, ConsoleMessageKey> = {
+export const NAMEID_LABEL: Record<NameIdFormat, ConsoleMessageKey> = {
   'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress': 'wizard.saml.nameId.email',
   'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent': 'wizard.saml.nameId.persistent',
   'urn:oasis:names:tc:SAML:2.0:nameid-format:transient': 'wizard.saml.nameId.transient',
   'urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified': 'wizard.saml.nameId.unspecified',
 };
 
-const ATTR_LABEL: Record<SamlAttr, ConsoleMessageKey> = {
+export const ATTR_LABEL: Record<SamlAttr, ConsoleMessageKey> = {
   email: 'wizard.saml.attr.email',
   name: 'wizard.saml.attr.name',
   groups: 'wizard.saml.attr.groups',
 };
 
-const FALLO: Record<SamlSpFallo, ConsoleMessageKey> = {
+export const FALLO: Record<SamlSpFallo, ConsoleMessageKey> = {
   nameRequired: 'wizard.saml.err.nameRequired',
   entityIdRequired: 'wizard.saml.err.entityIdRequired',
   entityIdSpaces: 'wizard.saml.err.entityIdSpaces',
@@ -102,7 +103,7 @@ export function pasoDelRechazo(status: number, code: string | undefined): Paso |
   }
 }
 
-function arreglo(status: number, t: T): string {
+export function arreglo(status: number, t: T): string {
   switch (status) {
     case 400:
       return t('wizard.saml.fix.badRequest');
@@ -138,6 +139,9 @@ export default function RegisterSamlSpWizard({
   });
   const [tocados, setTocados] = useState<Partial<Record<keyof BorradorSamlSp, boolean>>>({});
   const [busy, setBusy] = useState(false);
+  // Con la sesión caída no es «No se pudo registrar»: es volver a entrar, en otra pestaña
+  // para no perder los metadatos y el certificado pegados.
+  const sesion = useSesionCaida();
   const [creado, setCreado] = useState<SamlSp | null>(null);
   /** Lo que Sytue ID rechazó tras enviar (409 o un certificado que no es X.509). */
   const [rechazo, setRechazo] = useState<{ campo: keyof BorradorSamlSp; texto: string } | null>(
@@ -164,11 +168,12 @@ export default function RegisterSamlSpWizard({
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/apps/saml-sps', {
+      const res = await sesion.mandar('/api/admin/apps/saml-sps', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(altaSamlSp(borrador)),
       });
+      if (!res) return;
       if (!res.ok) {
         const cuerpo = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
         throw new Rechazo(res.status, cuerpo.code);
@@ -432,6 +437,7 @@ export default function RegisterSamlSpWizard({
           outgoing={['identity', 'directory']}
         />
         <ReviewSummary items={resumen} />
+        {sesion.aviso}
         <InlineHelp tone="info" title={t('wizard.saml.review.enabledTitle')}>
           {t('wizard.saml.review.enabledBody')}
         </InlineHelp>

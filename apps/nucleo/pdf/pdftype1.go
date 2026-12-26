@@ -57,7 +57,7 @@ func type1ACFF(b []byte, len1 int) ([]byte, error) {
 	if len(nombres) == 0 || len(nombres) > maxGlifosType1 {
 		return nil, errType1
 	}
-	esc := escalaType1(claro)
+	matriz := matrizType1(claro)
 	porNombre := make(map[string][]byte, len(nombres))
 	for i, n := range nombres {
 		porNombre[n] = programas[i]
@@ -67,12 +67,12 @@ func type1ACFF(b []byte, len1 int) ([]byte, error) {
 	for g, n := range orden {
 		in := &interpreteType1{subrs: subrs, glifos: porNombre}
 		if p, ok := porNombre[n]; ok && in.ejecutar(p) == nil {
-			cs[g] = in.charstringT2(esc)
+			cs[g] = in.charstringT2(matriz)
 		} else {
 			cs[g] = []byte{139, 14} // ancho 0, endchar: un glifo vacío antes que ninguno
 		}
 	}
-	return armarCFFSimple(nombreType1(claro), orden, cs, codigos), nil
+	return armarCFFSimple(nombreType1(claro), orden, cs, codigos, nil), nil
 }
 
 var (
@@ -292,26 +292,33 @@ func codificacionType1(claro []byte) map[byte]string {
 	return out
 }
 
-// escalaType1 lleva las coordenadas a milésimas de em desde la /FontMatrix (lo
-// normal es 0.001, y entonces no cambia nada).
-func escalaType1(claro []byte) [2]float64 {
-	esc := [2]float64{1, 1}
+// matrizType1 es la /FontMatrix del programa llevada a milésimas de em: la
+// identidad con la de siempre (0.001 0 0 0.001 0 0) y, si trae otra, la entera,
+// con su sesgo, giro, simetría o desplazamiento. La norma la aplica (§9.2.4) y
+// PDFium también: la «LucidaTypewriter-Extend_850» de bug1539074.1 trae
+// [0.001 0.002 0.003 -0.004 0 0]. Una matriz ilegible o sin inversa no vale.
+func matrizType1(claro []byte) [6]float64 {
+	identidad := [6]float64{1, 0, 0, 1, 0, 0}
 	m := reFontMatrix.FindSubmatch(claro)
 	if m == nil {
-		return esc
+		return identidad
 	}
-	var v []float64
-	for t := range bytes.FieldsSeq(m[1]) {
+	campos := bytes.Fields(m[1])
+	if len(campos) != 6 {
+		return identidad
+	}
+	var v [6]float64
+	for i, t := range campos {
 		f, err := strconv.ParseFloat(string(t), 64)
-		if err != nil {
-			return esc
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return identidad
 		}
-		v = append(v, f)
+		v[i] = f * unidadesCFFDeType1
 	}
-	if len(v) == 6 && v[0] > 0 && v[3] > 0 {
-		esc = [2]float64{v[0] * unidadesCFFDeType1, v[3] * unidadesCFFDeType1}
+	if v[0]*v[3]-v[1]*v[2] == 0 {
+		return identidad
 	}
-	return esc
+	return v
 }
 
 func nombreType1(claro []byte) string {
@@ -655,8 +662,8 @@ func nombreEstandarType1(c int) (string, bool) {
 
 // charstringT2 escribe los segmentos como charstring Type 2: ancho delante,
 // rmoveto/rlineto/rrcurveto relativos y endchar. Sin indicaciones.
-func (in *interpreteType1) charstringT2(esc [2]float64) []byte {
-	out := numeroT2(nil, in.ancho*esc[0])
+func (in *interpreteType1) charstringT2(m [6]float64) []byte {
+	out := numeroT2(nil, in.ancho*m[0])
 	var x, y float64
 	for _, s := range in.segs {
 		n := 1
@@ -664,7 +671,8 @@ func (in *interpreteType1) charstringT2(esc [2]float64) []byte {
 			n = 3
 		}
 		for k := 0; k < n; k++ {
-			px, py := s.p[k].x*esc[0], s.p[k].y*esc[1]
+			p := s.p[k]
+			px, py := p.x*m[0]+p.y*m[2]+m[4], p.x*m[1]+p.y*m[3]+m[5]
 			out = numeroT2(out, px-x)
 			out = numeroT2(out, py-y)
 			x, y = px, py
@@ -727,8 +735,9 @@ func enteroDictCFF(b []byte, v, op int) []byte {
 }
 
 // armarCFFSimple arma el CFF (TN 5176): cabecera, nombre, Top DICT, cadenas,
-// subrutinas globales (ninguna), charset, codificación, glifos y Private DICT.
-func armarCFFSimple(nombre string, orden []string, cs [][]byte, codigos []byte) []byte {
+// subrutinas globales (ninguna), charset, codificación, glifos y Private DICT. enTop son
+// operadores de más para el Top DICT.
+func armarCFFSimple(nombre string, orden []string, cs [][]byte, codigos, enTop []byte) []byte {
 	sidEstandar := make(map[string]int, len(cadenasEstandarCFF))
 	for i, s := range cadenasEstandarCFF {
 		sidEstandar[s] = i
@@ -752,7 +761,7 @@ func armarCFFSimple(nombre string, orden []string, cs [][]byte, codigos []byte) 
 	nombres := indiceCFF4([][]byte{[]byte(nombre)})
 	cadIdx := indiceCFF4(cadenas)
 	glifos := indiceCFF4(cs)
-	tamTop := 6 + 6 + 11 // charset y CharStrings (número de 5 bytes + operador) y Private (dos números)
+	tamTop := len(enTop) + 6 + 6 + 11 // charset y CharStrings (número de 5 bytes + operador) y Private (dos números)
 	if codif != nil {
 		tamTop += 6
 	}
@@ -762,7 +771,7 @@ func armarCFFSimple(nombre string, orden []string, cs [][]byte, codigos []byte) 
 	offGlifos := offCodif + len(codif)
 	offPrivado := offGlifos + len(glifos)
 
-	top := enteroDictCFF(nil, offCharset, 15)
+	top := enteroDictCFF(slices.Clone(enTop), offCharset, 15)
 	if codif != nil {
 		top = enteroDictCFF(top, offCodif, 16)
 	}

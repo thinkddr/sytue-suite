@@ -81,7 +81,7 @@ func TestLaListaDeMencionesPintaComoLaWeb(t *testing.T) {
 		}
 		return m[1]
 	}
-	opcion := clase(`rounded-sm px-(\d+) py-(\d+) text-left \$\{n === i \? 'bg-([\w-]+)' : ''\}`, "la opción")
+	opcion := clase(`rounded-sm px-(\d+) py-(\d+) text-left (?:pointer-coarse:\S+ )*\$\{n === i \? 'bg-([\w-]+)' : ''\}`, "la opción")
 	nombre := clase(`class="text-([\w-]+) w-full truncate text-sm font-medium"`, "el nombre")
 	correo := clase(`class="text-([\w-]+) w-full truncate text-xs"`, "el correo")
 	num := func(s string) float32 { n, _ := strconv.Atoi(s); return float32(n) }

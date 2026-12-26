@@ -22,8 +22,8 @@ func muestra(t *testing.T) []byte {
 // TestLaIdaYVueltaNoPierdeNada es EL guardián del documento de la gente, y la puerta
 // que hay que cruzar antes de que este paquete guarde nada nunca.
 //
-// La muestra ejerce TODOS los campos declarados de todos los tipos, y a propósito los
-// que más fácil se pierden: un `controls: false` y un `autoplay: false` (la web solo
+// La muestra ejerce TODOS los campos que había hasta 2026-12 (los de después, uno a uno, en
+// anterior_test.go), y a propósito los que más fácil se pierden: un `controls: false` y un `autoplay: false` (la web solo
 // persiste el valor contrario, así que un `bool` con `omitempty` se los comería), un
 // `action` de cadena y otro de número —la unión de tipos—, el `anim` viejo de una sola
 // entrada, un `size: custom` con decimales y un patrón con campos {n}/{total}.

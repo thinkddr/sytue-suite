@@ -48,7 +48,15 @@ export interface DriveEntryHost {
   repository: StorageRepository;
   read: (version: StorageObjectVersion, signal: AbortSignal) => Promise<DriveMetadataRead>;
 }
-export interface DriveMetadataHost extends DriveEntryHost {
+/** Quien escribe con diario sabe también si lo que dejó a medias ya no parte de lo de ahora. */
+export interface DriveIntentHost extends DriveEntryHost {
+  superseded: (
+    item: DriveSummary,
+    base: MatrixReference | undefined,
+    revision: string,
+  ) => Promise<boolean>;
+}
+export interface DriveMetadataHost extends DriveIntentHost {
   capture: (
     request: DriveMetadataRequest,
     signal: AbortSignal,
@@ -59,6 +67,8 @@ export interface DriveWriteIntent {
   target: StoragePublicationTarget;
   revision: string;
   base?: MatrixReference;
+  /** Varias, en vez de `base`: la unión de lo que dos equipos cambiaron a la vez. */
+  parents?: MatrixReference[];
   item: DriveSummary;
   raw: string;
   binary?: DriveBodyPointer;
@@ -86,14 +96,16 @@ const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 export function metadataPatch(
   request: DriveMetadataRequest,
   item: DriveSummary,
+  previous: DriveSummary,
 ): Record<string, unknown> {
-  const patch: Record<string, unknown> = { updated_at: item.updated_at };
+  const patch: Record<string, unknown> = { updated_at: item.updated_at },
+    parent = request.kind === 'file' ? 'folder_id' : 'parent_id';
   switch (request.operation) {
     case 'rename':
       patch.name = request.value;
       break;
     case 'move':
-      patch[request.kind === 'file' ? 'folder_id' : 'parent_id'] = request.value;
+      patch[parent] = request.value;
       break;
     case 'trash':
       if (!item.deleted_at) invalid();
@@ -102,12 +114,15 @@ export function metadataPatch(
     case 'restore':
       if (item.deleted_at !== null) invalid();
       patch.deleted_at = null;
+      // Su carpeta ya no está o su nombre lo tiene otro: vuelve a otro sitio, no se queda.
+      if (item.parent_id !== previous.parent_id) patch[parent] = item.parent_id;
+      if (item.name !== previous.name) patch.name = item.name;
       break;
   }
   return patch;
 }
 export async function saveDriveWriteIntent(
-  cache: StorageWorkflowJournal,
+  cache: Pick<StorageWorkflowJournal, 'write'>,
   key: string,
   intent: DriveWriteIntent,
   signal: AbortSignal,
@@ -121,6 +136,43 @@ export async function saveDriveWriteIntent(
   } finally {
     bytes.fill(0);
   }
+}
+/**
+ * Lo que un corte dejó a medias, si todavía parte de lo que hay. Si no —después se cambió
+ * otra cosa, aquí o en otro equipo—, se olvida y se devuelve `null`: quien llama lo hace de
+ * nuevo sobre lo de ahora, que es lo que la persona acaba de pedir. Seguir con lo viejo
+ * publicaba una segunda cabeza, y con dos la carpeta no volvía a abrirse.
+ */
+export async function retainedDriveIntent(
+  host: DriveIntentHost,
+  cache: StorageWorkflowJournal,
+  key: string,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const bytes = await cache.read(key);
+  if (bytes === null) return null;
+  let kept = false;
+  try {
+    const { item, base, revision } = driveIntentBase(bytes);
+    if (await host.superseded(item, base, revision)) await cache.delete(key);
+    else kept = true;
+    return kept ? bytes : null;
+  } finally {
+    if (!kept) bytes.fill(0);
+  }
+}
+/** Sobre qué se hizo una intención guardada, sin comprobar todavía el resto. */
+export function driveIntentBase(bytes: Uint8Array<ArrayBuffer>) {
+  if (bytes.length > 256 << 10) invalid();
+  const value = fields(
+    JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
+  );
+  if (!storageIdentifier(value.revision)) invalid();
+  return {
+    value,
+    item: parseSummary(value.item),
+    base: value.base == null ? undefined : storageReference(value.base),
+    revision: value.revision,
+  };
 }
 async function decode(
   bytes: Uint8Array<ArrayBuffer>,
@@ -161,7 +213,7 @@ async function decode(
     const binary =
       value.binary == null ? undefined : await bodyPointer(value.binary, item, 'binary');
     if (!equal(binary, previous.entry.binary)) invalid();
-    const expected = patchDriveJSON(previous.raw, metadataPatch(request, item));
+    const expected = patchDriveJSON(previous.raw, metadataPatch(request, item, previous.item));
     try {
       if (encodeStorageJSON(expected) !== value.raw) invalid();
     } finally {
@@ -226,7 +278,7 @@ export function decodeDriveBodyWork(input: unknown): DriveBodyWork {
 }
 export async function publishDriveBody(
   host: DriveEntryHost,
-  cache: StorageWorkflowJournal,
+  cache: Pick<StorageWorkflowJournal, 'write'>,
   key: string,
   intent: DriveWriteIntent,
   purpose: 'metadata' | 'binary',
@@ -340,7 +392,7 @@ export async function mutateDriveMetadata(
     { journal: cache } = repository.writeContext(),
     input = await digest(encoder.encode(JSON.stringify({ scope: repository.scope, request }))),
     key = 'drive_metadata_' + input;
-  const saved = await cache.read(key);
+  const saved = await retainedDriveIntent(host, cache, key);
   let intent: Intent;
   if (saved !== null) {
     try {
@@ -382,7 +434,7 @@ export async function mutateDriveMetadata(
 /** One durable publication path for edits, new folders and subsequent Drive writes. */
 export async function publishDriveEntry(
   host: DriveEntryHost,
-  cache: StorageWorkflowJournal,
+  cache: Pick<StorageWorkflowJournal, 'write'>,
   key: string,
   intent: DriveWriteIntent,
   signal: AbortSignal,
@@ -435,7 +487,7 @@ export async function publishDriveEntry(
           state: intent.item.deleted_at === null ? 'live' : 'trash',
           metadata: encodeStorageJSON(encoder.encode(JSON.stringify(intent.item))),
           content: { kind: 'record', reference: intent.content, revision_id: intent.revision },
-          parents: intent.base ? [intent.base] : [],
+          parents: intent.parents ?? (intent.base ? [intent.base] : []),
         },
         signal,
         intent.target,

@@ -7,6 +7,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // EscenaDePrueba es la plataforma de iOS para las pruebas: la app lanzada sin escena,
@@ -44,6 +46,10 @@ func (s *Suite) ProbarSinEscena() *EscenaDePrueba {
 // ProbarPrimerPlano es SOLO para pruebas: la app pasa a primer plano (true) o sale de él
 // (false), como cuando Fyne avisa a la sesión (engancharVida).
 func (s *Suite) ProbarPrimerPlano(si bool) { s.repartir(si) }
+
+// ProbarSucesoDelEquipo es SOLO para pruebas: el equipo se duerme, despierta, se bloquea o
+// se desbloquea, como cuando lo dice el sistema (seguirSuspension).
+func (s *Suite) ProbarSucesoDelEquipo(que escritorio.SucesoEquipo) { s.sucesoDelEquipo(que) }
 
 // Conectar es la primera escena: corre lo que esperaba, en orden.
 func (e *EscenaDePrueba) Conectar() {

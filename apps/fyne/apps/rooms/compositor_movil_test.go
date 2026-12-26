@@ -41,6 +41,12 @@ func TestElCompositorConFormatoMantieneEnviarVisible(t *testing.T) {
 				if c.barraLado.AnchoContenido() <= c.barraLado.Size().Width {
 					t.Fatal("el caso no fuerza el desbordamiento de la tira")
 				}
+				// Lo que no cabe lo dice el difuminado sobre la caja (`surface`), como el
+				// MASCARA_SCROLL_X de Composer.tsx: sin él, el icono del canto salía
+				// cortado a tijera. Visto en ROJO a mano el 2026-12-22 sin Difuminar.
+				if c.barraLado.Difuminar != "surface" {
+					t.Errorf("la tira del compositor se difumina en %q y la caja es surface", c.barraLado.Difuminar)
+				}
 				d := fyne.CurrentApp().Driver()
 				for _, b := range c.botones {
 					// El foco real debe revelar el control, sin llamar al helper de

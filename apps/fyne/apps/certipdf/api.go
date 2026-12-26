@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 /*
@@ -38,27 +40,63 @@ type Pagina struct {
 	Ancho    float64 `json:"ancho"`
 	Alto     float64 `json:"alto"`
 	Rotacion int     `json:"rotacion"`
-	// Caja es el MediaBox ordenado [x0 y0 x1 y1].
+	// Caja es lo que se ve de la página, ordenado [x0 y0 x1 y1]: la CropBox recortada a la
+	// MediaBox, o la MediaBox si no hay. Es lo que mide el render.
 	Caja Rect `json:"caja"`
 	// Extracto son las primeras palabras. Vacío: la página no tiene texto. Nil: el motor
 	// no llegó a leerla —abrir no espera a leerlas todas—, que NO es lo mismo.
 	Extracto *string `json:"extracto,omitempty"`
+	// Transicion es cómo entra al presentar; nil, de golpe.
+	Transicion *motor.Transicion `json:"transicion,omitempty"`
+	// Cajas son las que tiene puestas —«recorte», «corte», «sangrado», «arte»—, con sus nombres
+	// de `CAJAS_DE_PAGINA` de la web.
+	Cajas map[string]Rect `json:"cajas,omitempty"`
+}
+
+// comoLaOtra dice si se ve del mismo tamaño y del mismo lado.
+func (p Pagina) comoLaOtra(q Pagina) bool {
+	return p.Ancho == q.Ancho && p.Alto == q.Alto && p.Rotacion == q.Rotacion && p.Caja == q.Caja
 }
 
 // AnotacionLeida es una anotación que ya está en el documento.
 type AnotacionLeida struct {
-	Pagina int         `json:"pagina"`
-	Tipo   string      `json:"tipo"`
-	Rect   Rect        `json:"rect"`
-	Texto  string      `json:"texto,omitempty"`
-	Autor  string      `json:"autor,omitempty"`
-	Fecha  string      `json:"fecha,omitempty"`
+	Pagina int    `json:"pagina"`
+	Tipo   string `json:"tipo"`
+	Rect   Rect   `json:"rect"`
+	Texto  string `json:"texto,omitempty"`
+	Autor  string `json:"autor,omitempty"`
+	Fecha  string `json:"fecha,omitempty"`
+	// Cuando es la misma fecha en ISO 8601; vacía, no se entiende.
+	Cuando string      `json:"cuando,omitempty"`
 	Color  *[3]float64 `json:"color,omitempty"`
+	// Puntos son los de una línea, una polilínea o un polígono, y Grosor, el de su trazo.
+	Puntos [][2]float64 `json:"puntos,omitempty"`
+	Grosor float64      `json:"grosor,omitempty"`
+	// Bloqueado: quien lo puso no deja moverlo ni cambiarle el aspecto. SoloLectura: ni soltarlo.
+	Bloqueado   bool `json:"bloqueado,omitempty"`
+	SoloLectura bool `json:"solo_lectura,omitempty"`
+	// Opacidad va de 0 a 1; cero, no deja ver lo de debajo. Relleno es el color de dentro, el de
+	// las puntas de una línea o el fondo de un texto, y Nube, lo que se riza el borde de una forma
+	// cerrada, hasta 2.
+	Opacidad float64     `json:"opacidad,omitempty"`
+	Relleno  *[3]float64 `json:"relleno,omitempty"`
+	Guiones  []float64   `json:"guiones,omitempty"`
+	Nube     float64     `json:"nube,omitempty"`
+	Puntas   *[2]string  `json:"puntas,omitempty"`
+	// Tamano y Alineacion son los de la letra de un cuadro de texto: 0 izquierda, 1 centro, 2
+	// derecha.
+	Tamano     float64 `json:"tamano,omitempty"`
+	Alineacion int     `json:"alineacion,omitempty"`
 	// RespuestaA es el índice, en esta misma lista, del comentario al que contesta
 	// (/IRT). Nil si no contesta a ninguno.
 	RespuestaA *int `json:"respuesta_a,omitempty"`
+	// Grupo: no le contesta, va con él. Los han agrupado, o es el tachado de un texto que se
+	// reemplaza.
+	Grupo bool `json:"grupo,omitempty"`
 	// Estado es el de revisión (/State), en INGLÉS porque es lo que lee Acrobat.
 	Estado string `json:"estado,omitempty"`
+	// VistoPor son quienes le han puesto la marca de visto: es de cada uno, y no una decisión.
+	VistoPor []string `json:"visto_por,omitempty"`
 }
 
 // Campo es un campo de formulario del documento.
@@ -76,6 +114,22 @@ type Campo struct {
 	Contrasena   bool     `json:"contrasena,omitempty"`
 	// Multiple: lista que admite varias opciones; Valor son las elegidas, una por línea.
 	Multiple bool `json:"multiple,omitempty"`
+	// Editable: desplegable en el que también se escribe un valor que no está en la lista.
+	Editable bool `json:"editable,omitempty"`
+	// MaxLongitud son las letras que caben (0, las que sean) y Peine, que cada una va en su
+	// casilla.
+	MaxLongitud int  `json:"max_longitud,omitempty"`
+	Peine       bool `json:"peine,omitempty"`
+	// SinCorrector: quien hizo el formulario no quiere que se revise la ortografía.
+	SinCorrector bool `json:"sin_corrector,omitempty"`
+	// Alineacion es 0, 1 o 2: a la izquierda, en medio o a la derecha.
+	Alineacion int `json:"alineacion,omitempty"`
+	// EstadoActivado es el valor de una casilla marcada.
+	EstadoActivado string `json:"estado_activado,omitempty"`
+	// Sitios son los de la página en los que está: uno por casilla.
+	Sitios []SitioDeCampo `json:"sitios,omitempty"`
+	// Ocultos son los que no se ven hasta que un botón los enseñe.
+	Ocultos []SitioDeCampo `json:"ocultos,omitempty"`
 	// Calculado: su valor sale de otros campos y el motor lo recalcula al rellenar.
 	Calculado bool `json:"calculado,omitempty"`
 	// PorDefecto es su /DV: lo que deja «Restablecer». Sin él, vacío.
@@ -85,6 +139,58 @@ type Campo struct {
 	// Formato es lo que piden los guiones del campo: con qué se enseña un ejemplo y
 	// se avisa al vuelo. Al guardar decide el motor.
 	Formato *FormatoCampo `json:"formato,omitempty"`
+	// FormatoPuesto y Cuenta son esos guiones como se eligen en sus propiedades.
+	FormatoPuesto *motor.FormatoPuesto `json:"formato_puesto,omitempty"`
+	Cuenta        *motor.CuentaDeCampo `json:"cuenta,omitempty"`
+	// Codigo es el código de barras que dibuja, si es uno.
+	Codigo *motor.CodigoDeCampo `json:"codigo,omitempty"`
+	// Firma, en un campo de firma: si ya está firmado y lo que pide quien hizo el
+	// formulario (sus motivos, certificar, el sello).
+	Firma *FirmaDelCampo `json:"firma,omitempty"`
+}
+
+// SitioDeCampo es el `SitioDeCampo` del motor: dónde está un campo y cómo se escribe ahí.
+type SitioDeCampo struct {
+	Pagina int  `json:"pagina"`
+	Rect   Rect `json:"rect"`
+	// Orden es su turno con el tabulador en todo el documento.
+	Orden int `json:"orden"`
+	// Valor es el que marca ESTE sitio de una casilla o de un grupo de opciones, Marcado, si
+	// ahora lo está, y Opcion, el nombre de su opción si no es Valor.
+	Valor   string `json:"valor,omitempty"`
+	Marcado bool   `json:"marcado,omitempty"`
+	Opcion  string `json:"opcion,omitempty"`
+	// Marca es su dibujo: «uve», «circulo», «aspa», «rombo», «cuadrado» o «estrella».
+	Marca string `json:"marca,omitempty"`
+	// Tamano es el de su letra en puntos; 0, el que quepa.
+	Tamano float64 `json:"tamano,omitempty"`
+	// Color, Fondo y Borde van como «#rrggbb»; sin Fondo, el del papel.
+	Color string `json:"color,omitempty"`
+	Fondo string `json:"fondo,omitempty"`
+	Borde string `json:"borde,omitempty"`
+	// Giro son los grados que está girado respecto a la página, contra el reloj.
+	Giro int `json:"giro,omitempty"`
+	// Rotulo es el texto de un botón, si no enseña una imagen, y Accion, lo que hace al
+	// pulsarlo.
+	Rotulo *string              `json:"rotulo,omitempty"`
+	Accion *motor.AccionDeBoton `json:"accion,omitempty"`
+	// Imagen es dónde va la de un campo de imagen.
+	Imagen *motor.HuecoDeImagen `json:"imagen,omitempty"`
+}
+
+// FirmaDelCampo es el `FirmaDelCampo` del motor: lo que la interfaz necesita para
+// ofrecer firmar en el campo como lo pidió quien hizo el formulario.
+type FirmaDelCampo struct {
+	Firmado bool `json:"firmado"`
+	// Motivos son los que ofrece el formulario; con MotivoFijo, solo vale uno de ellos.
+	Motivos    []string `json:"motivos,omitempty"`
+	MotivoFijo bool     `json:"motivo_fijo,omitempty"`
+	// Certifica es el /P del /MDP que pide: 1 a 3 certifica, -1 es firmar sin
+	// certificar y 0, que lo decide quien firma.
+	Certifica  int  `json:"certifica,omitempty"`
+	ExigeSello bool `json:"exige_sello,omitempty"`
+	// Bloquea: firmar el campo deja de solo lectura otros campos (su /Lock).
+	Bloquea bool `json:"bloquea,omitempty"`
 }
 
 // Restablecimiento es la acción ResetForm: los campos que nombra (todos si no nombra
@@ -96,14 +202,7 @@ type Restablecimiento struct {
 
 // FormatoCampo es `FormatoCampo` de api.ts: lo que un campo pide, leído de sus
 // guiones por el motor. Admite es necesaria, no suficiente (un 31 de febrero la cumple).
-type FormatoCampo struct {
-	Clase   string   `json:"clase,omitempty"`
-	Patron  string   `json:"patron,omitempty"`
-	Ejemplo string   `json:"ejemplo,omitempty"`
-	Admite  string   `json:"admite,omitempty"`
-	Minimo  *float64 `json:"minimo,omitempty"`
-	Maximo  *float64 `json:"maximo,omitempty"`
-}
+type FormatoCampo = motor.FormatoCampo
 
 // FirmaLeida es lo que una firma DECLARA. Nada de esto está verificado: ver el
 // comentario de paquete, punto 1.
@@ -145,15 +244,34 @@ type Huella struct {
 	ConXMP      bool   `json:"ConXMP"`
 	ConAdjuntos bool   `json:"ConAdjuntos"`
 	ConJS       bool   `json:"ConJS"`
+	ParaLaWeb   bool   `json:"ParaLaWeb"`
+	Idioma      string `json:"Idioma"`
+	// Propias son las que alguien le puso con su nombre, por orden alfabético.
+	Propias []motor.Propiedad `json:"Propias"`
 }
 
 // Marcador es una entrada del índice del documento (/Outlines).
 type Marcador struct {
 	Titulo string `json:"titulo"`
-	// Pagina es 0-based; -1 si el destino no se pudo resolver.
+	// Pagina es 0-based; -1 si no va a ninguna de este documento.
 	Pagina  int  `json:"pagina"`
 	Nivel   int  `json:"nivel"`
 	Abierto bool `json:"abierto,omitempty"`
+	// Altura es a cuántos puntos del borde de arriba de la página lleva, como se ve.
+	Altura *float64 `json:"altura,omitempty"`
+	// Nombrado es el ID del destino con nombre por el que lleva: así no lo pierde al guardar.
+	Nombrado string `json:"nombrado,omitempty"`
+	// Color es `#rrggbb`; vacío es el de siempre.
+	Color   string `json:"color,omitempty"`
+	Negrita bool   `json:"negrita,omitempty"`
+	Cursiva bool   `json:"cursiva,omitempty"`
+	// Web es la dirección que abre, y Hace, qué otra acción lleva: no se ejecutan aquí.
+	Web  string `json:"web,omitempty"`
+	Hace string `json:"hace,omitempty"`
+	// Era es cuál era en el documento, contando desde uno: lo que no se cambia se guarda como estaba.
+	Era int `json:"era,omitempty"`
+	// clave lo distingue mientras se edita.
+	clave int
 }
 
 // Enlace es una zona pulsable de una página.
@@ -164,6 +282,8 @@ type Enlace struct {
 	URL string `json:"url,omitempty"`
 	// Destino es la página 0-based de destino; -1 si el enlace es externo.
 	Destino int `json:"destino"`
+	// Nombrado es el destino con nombre por el que va, si lo hace por uno.
+	Nombrado motor.IDDeDestino `json:"nombrado,omitempty"`
 }
 
 // Adjunto es un fichero incrustado en el PDF (una factura electrónica lleva su XML así).
@@ -209,11 +329,16 @@ type Portfolio struct {
 // Contenido es lo que devuelve `op: contenido`: todo lo que la pantalla necesita saber
 // del documento sin haber dibujado ni una página.
 type Contenido struct {
-	Paginas  []Pagina   `json:"paginas"`
-	Total    int        `json:"total"`
-	Indice   []Marcador `json:"indice"`
-	Enlaces  []Enlace   `json:"enlaces"`
-	Adjuntos []Adjunto  `json:"adjuntos"`
+	Paginas []Pagina   `json:"paginas"`
+	Total   int        `json:"total"`
+	Indice  []Marcador `json:"indice"`
+	Enlaces []Enlace   `json:"enlaces"`
+	// Direcciones son las escritas en el texto que no llevan enlace: se pulsan igual, pero
+	// no son del documento y no se cambian.
+	Direcciones []Enlace  `json:"direcciones"`
+	Adjuntos    []Adjunto `json:"adjuntos"`
+	// Multimedia son los vídeos, los sonidos y los modelos 3D de las páginas.
+	Multimedia []motor.Multimedia `json:"multimedia"`
 	// Portfolio solo lo trae una cartera PDF: cómo enseñar sus adjuntos.
 	Portfolio   *Portfolio       `json:"portfolio,omitempty"`
 	Anotaciones []AnotacionLeida `json:"anotaciones"`
@@ -225,24 +350,47 @@ type Contenido struct {
 	Cifrado  bool         `json:"cifrado"`
 	Permisos Permisos     `json:"permisos"`
 	Huella   Huella       `json:"huella"`
+	// Rotulos es cómo se llaman las páginas, si no es por su número.
+	Rotulos *motor.RotulosDelDocumento `json:"rotulos,omitempty"`
+	// Apertura es cómo pide abrirse, si lo pide.
+	Apertura *motor.VistaInicial `json:"apertura,omitempty"`
+	// Destinos son cuántos con nombre tiene.
+	Destinos int `json:"destinos,omitempty"`
+	// Articulos, cuántos.
+	Articulos int `json:"articulos,omitempty"`
 }
 
 // AnotacionNueva es una anotación que se pide poner (`op: anotar`): el `AnotacionNueva`
 // de `api.ts`, con los mismos campos opcionales.
 type AnotacionNueva struct {
-	Pagina   int            `json:"pagina"`
-	Tipo     string         `json:"tipo"`
-	Rect     *Rect          `json:"rect,omitempty"`
-	Cuadros  []Rect         `json:"cuadros,omitempty"`
-	Trazos   [][][2]float64 `json:"trazos,omitempty"`
-	Puntos   [][2]float64   `json:"puntos,omitempty"`
-	Color    [3]float64     `json:"color"`
-	Opacidad float64        `json:"opacidad"`
-	Grosor   float64        `json:"grosor"`
-	Texto    string         `json:"texto,omitempty"`
-	Autor    string         `json:"autor,omitempty"`
-	Tamano   float64        `json:"tamano,omitempty"`
-	Etiqueta string         `json:"etiqueta,omitempty"`
+	Pagina  int            `json:"pagina"`
+	Tipo    string         `json:"tipo"`
+	Rect    *Rect          `json:"rect,omitempty"`
+	Cuadros []Rect         `json:"cuadros,omitempty"`
+	Trazos  [][][2]float64 `json:"trazos,omitempty"`
+	Puntos  [][2]float64   `json:"puntos,omitempty"`
+	Color   [3]float64     `json:"color"`
+	// ColorInterior es el relleno de una forma cerrada. Nil: sin relleno.
+	ColorInterior *[3]float64 `json:"color_interior,omitempty"`
+	Opacidad      float64     `json:"opacidad"`
+	Grosor        float64     `json:"grosor"`
+	Texto         string      `json:"texto,omitempty"`
+	Autor         string      `json:"autor,omitempty"`
+	Tamano        float64     `json:"tamano,omitempty"`
+	Etiqueta      string      `json:"etiqueta,omitempty"`
+	// Imagen es el fichero de un sello que es una imagen; su nombre va en Texto.
+	Imagen []byte `json:"imagen,omitempty"`
+	// Escala es la del plano que se mide, 1:Escala; el motor escribe la medida.
+	Escala float64 `json:"escala,omitempty"`
+	// Altura es la de un volumen, de verdad y en metros.
+	Altura float64 `json:"altura,omitempty"`
+	// Los demás son los de AnotacionLeida. Borde es el grosor del de un texto o una forma cerrada,
+	// que pueden no llevarlo: 0.
+	Guiones    []float64  `json:"guiones,omitempty"`
+	Nube       float64    `json:"nube,omitempty"`
+	Puntas     *[2]string `json:"puntas,omitempty"`
+	Borde      *float64   `json:"borde,omitempty"`
+	Alineacion int        `json:"alineacion,omitempty"`
 }
 
 // ColorARGB es `colorARGB`: `#rrggbb` → componentes de 0 a 1, que es como el PDF

@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -848,7 +849,7 @@ func TestLaTiraLlevaNRespuestasYElEditado(t *testing.T) {
 	h := NuevaFilaMensaje(tr, "es", m, false, nil)
 	h.EnHilo = true
 	h.AlAbrirHilo = f.AlAbrirHilo
-	if h.conEnlaceHilo() || h.altoTira() != 0 {
+	if h.conEnlaceHilo() || h.altoTira(300) != 0 {
 		t.Error("dentro del hilo la fila no lleva tira de respuestas")
 	}
 	// `py-2` arriba y abajo, sin el `mt-2` ni el `mt-0.5` de la del canal.
@@ -931,7 +932,7 @@ func TestLosEmojiSonLosDeLaWeb(t *testing.T) {
 // TestElCuerpoPintaSusMarcas: la negrita va en semi-negrita, la mención en su chip
 // azul y @here en el de aviso, y un párrafo largo reparte en renglones.
 func TestElCuerpoPintaSusMarcas(t *testing.T) {
-	m := maquetadorDe("hola **Ana** @Ana Ruiz y @here", "", []string{"Ana Ruiz"}, 600)
+	m := maquetadorDe("hola **Ana** @Ana Ruiz y @here", "", []string{"Ana Ruiz"}, nil, 600)
 	var negrita, mencion, canal bool
 	for _, p := range m.piezas {
 		switch {
@@ -1034,5 +1035,35 @@ func TestRotuloCuandoDiceElAnoSiNoEsElActual(t *testing.T) {
 		if got := RotuloCuando(l, time.Date(2024, 9, 24, 9, 5, 0, 0, time.UTC), ahora); !strings.Contains(got, "2024") || !strings.HasSuffix(got, "09:05") {
 			t.Errorf("[%s] la fila de otro año dice %q", l, got)
 		}
+	}
+}
+
+// TestTrasNuevosMensajesEmpiezaUnGrupo: el separador «Nuevos mensajes» abre grupo, como
+// el de día. Agrupado con el de encima, el primer mensaje sin leer cruzaba el separador
+// sin avatar ni nombre; la auditoría lo vio en un «Respondió en un hilo» que llegaba
+// justo después (rooms-hilo-tambien-al-canal.png). La web tenía el mismo fallo
+// (MessageView.tsx) y se arregla con ella.
+//
+// Visto en ROJO el 2026-12-22: el tercer mensaje salía agrupado.
+func TestTrasNuevosMensajesEmpiezaUnGrupo(t *testing.T) {
+	base := time.Date(2026, 9, 13, 14, 0, 0, 0, time.UTC)
+	dd := Autor{ID: "dd", Nombre: "Daniel Delgado"}
+	h := NuevoHistorial(traductor(t), "es")
+	h.Estado, h.Ahora = Listo, func() time.Time { return base.Add(time.Hour) }
+	h.Mensajes = []Mensaje{
+		{ID: "1", Autor: dd, Cuerpo: "uno", Creado: base},
+		{ID: "2", Autor: dd, Cuerpo: "dos", Creado: base.Add(time.Minute)},
+		{ID: "3", Autor: dd, Cuerpo: "tres", Creado: base.Add(2 * time.Minute)},
+		{ID: "4", Autor: dd, Cuerpo: "cuatro", Creado: base.Add(3 * time.Minute)},
+	}
+	h.IndiceNoLeidos = 2
+	var agrupadas []bool
+	for _, f := range h.filas() {
+		if m, ok := f.(*FilaMensaje); ok {
+			agrupadas = append(agrupadas, m.Agrupada)
+		}
+	}
+	if quiero := []bool{false, true, false, true}; !slices.Equal(agrupadas, quiero) {
+		t.Errorf("agrupadas = %v; tras «Nuevos mensajes» empieza grupo: %v", agrupadas, quiero)
 	}
 }

@@ -40,57 +40,19 @@ func (a *App) confirmar(titulo, mensaje, verbo string, alAceptar func()) {
 	d.Mostrar(a.w.Canvas())
 }
 
-// preguntar es `usePrompt()`: el mismo diálogo con un campo, su etiqueta con el
-// asterisco de obligatorio y el botón de confirmar apagado mientras esté vacío.
+// preguntar es `usePrompt()`: la pregunta del kit, con la etiqueta partida si no cabe en
+// una línea y lo escrito ya sin espacios a los lados.
 func (a *App) preguntar(titulo, mensaje, verbo, valor string, alAceptar func(string)) {
 	if a.w == nil {
 		alAceptar(valor)
 		return
 	}
-	campo := ui.NuevaEntrada("")
-	campo.PonerTexto(valor)
-	var d *ui.Dialogo
-	aceptar := func() {
-		if t := strings.TrimSpace(campo.Texto()); t != "" {
-			d.Cerrar()
-			alAceptar(t)
-		}
-	}
-	etiqueta := container.New(ui.Fila{Hueco: tema.Espacio(0.5)},
-		ParrafoEn(mensaje, tema.TextoSM, ui.SemiNegrita, "text", a.v.Variante),
-		ParrafoEn("*", tema.TextoSM, ui.SemiNegrita, "danger-text", a.v.Variante))
-	cuerpo := ui.PilaBloques(ui.Bloque{Obj: etiqueta, Margen: tema.Espacio(1.5)}, ui.Bloque{Obj: campo})
-	d = ui.Confirmacion(titulo, a.v.Traduce("ui.cancel"), verbo, false, ui.AlAncho(anchoCuerpoDialogo(a), cuerpo),
-		func() { d.Cerrar() }, aceptar)
+	lienzo := a.w.Canvas()
+	d := ui.PreguntaCon(mensaje, valor, a.v.Traduce("ui.cancel"), verbo, a.v.Traduce("ui.required"),
+		ui.OpcionesPregunta{Titulo: titulo, Lienzo: lienzo.Size()},
+		func(s string) { alAceptar(strings.TrimSpace(s)) })
 	d.RotuloCerrar = a.v.Traduce("ui.close")
-	d.Foco = campo
-	confirmar := botonConfirmar(d)
-	sincronizar := func(s string) {
-		if confirmar != nil {
-			confirmar.Inerte = strings.TrimSpace(s) == ""
-			confirmar.Refresh()
-		}
-	}
-	campo.AlCambiar(sincronizar)
-	sincronizar(valor)
-	campo.AlTeclear = func(e *fyne.KeyEvent) bool {
-		if e.Name == fyne.KeyReturn || e.Name == fyne.KeyEnter {
-			aceptar()
-			return true
-		}
-		return false
-	}
-	d.Mostrar(a.w.Canvas())
-}
-
-// botonConfirmar es el último botón del pie de una Confirmacion: el del verbo.
-func botonConfirmar(d *ui.Dialogo) *ui.Boton {
-	pie, ok := d.Pie.(*fyne.Container)
-	if !ok || len(pie.Objects) == 0 {
-		return nil
-	}
-	b, _ := pie.Objects[len(pie.Objects)-1].(*ui.Boton)
-	return b
+	d.Mostrar(lienzo)
 }
 
 // anchoCuerpoDialogo es lo que le queda al cuerpo de un diálogo `sm` en esta ventana:
@@ -111,18 +73,29 @@ func anchoCuerpoDialogo(a *App) float32 {
 // `w-24` que recortaban la foto.
 const LadoRecuerdo = 24 * 0.25 * tema.Rem
 
+// accionesRecuerdos es lo que se hace con los recuerdos, por año: abrir una foto, verlas como
+// presentación, guardarlas como álbum, y ocultarlos hasta mañana.
+type accionesRecuerdos struct {
+	AlAbrir           func(anyo int, id string)
+	AlPase, AlGuardar func(anyo int)
+	AlOcultar         func()
+}
+
 // SeccionRecuerdos es Recuerdos.tsx: `border rounded-md p-4 mb-6`, la cabecera con el
 // reloj, «Un día como hoy» y «Ocultar», y una tira por año que se desplaza de lado
 // (`overflow-x-auto`) cuando no cabe, que en un teléfono es siempre.
-func SeccionRecuerdos(v Vista, lista []api.Memory, hoy time.Time, alAbrir func(id string), alOcultar func()) fyne.CanvasObject {
+func SeccionRecuerdos(v Vista, lista []api.Memory, hoy time.Time, al accionesRecuerdos) fyne.CanvasObject {
 	cabecera := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2},
 		iconos.Trazo(iconos.Reloj, iconos.TallaSM, "text", v.Variante).Objeto(),
 		ParrafoEn(v.Traduce("memories.title"), tema.TextoSM, ui.SemiNegrita, "text", v.Variante),
-		ui.NuevoBoton(v.Traduce("memories.hide"), alOcultar).Con(ui.Fantasma, ui.TallaXS),
+		ui.NuevoBoton(v.Traduce("memories.hide"), al.AlOcultar).Con(ui.Fantasma, ui.TallaXS),
 	)
 	bloques := make([]ui.Bloque, 0, 1+2*len(lista))
 	bloques = append(bloques, ui.Bloque{Obj: cabecera, Margen: tema.Espacio(3)})
 	for _, r := range lista {
+		if len(r.Items) == 0 {
+			continue // se han tirado todas
+		}
 		clave := v.T.T("memories.years", i18n.Vars{"count": hoy.Year() - r.Year})
 		if hoy.Year()-r.Year == 1 {
 			clave = v.Traduce("memories.oneYear")
@@ -133,14 +106,18 @@ func SeccionRecuerdos(v Vista, lista []api.Memory, hoy time.Time, alAbrir func(i
 			m.SinMarcas, m.Rotulo = true, textoAlternativo(f)
 			id := f.ID
 			m.AlPulsar = func() {
-				if alAbrir != nil {
-					alAbrir(id)
+				if al.AlAbrir != nil {
+					al.AlAbrir(r.Year, id)
 				}
 			}
 			fotos = append(fotos, container.New(fijo{ancho: LadoRecuerdo * Proporcion(f), alto: LadoRecuerdo}, m))
 		}
+		pase := ui.NuevoBoton(v.Traduce("memories.play"), func() { al.AlPase(r.Year) }).Con(ui.Fantasma, ui.TallaXS)
+		pase.Inerte = len(r.Items) < 2
+		guardar := ui.NuevoBoton(v.Traduce("similar.saveAlbum"), func() { al.AlGuardar(r.Year) }).Con(ui.Fantasma, ui.TallaXS)
 		bloques = append(bloques,
-			ui.Bloque{Obj: ParrafoEn(clave, tema.TextoXS, ui.Normal, "text-muted", v.Variante), Margen: tema.Espacio(1)},
+			ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, Partir: true, SaltoFila: tema.Espacio(1)},
+				ParrafoEn(clave, tema.TextoXS, ui.Normal, "text-muted", v.Variante), pase, guardar), Margen: tema.Espacio(1)},
 			// `pb-1` de la tira y `mb-3` entre años (`last:mb-0`).
 			ui.Bloque{Obj: deslizable(container.New(ui.Fila{Hueco: tema.Espacio(2)}, fotos...)), Margen: tema.Espacio(1) + tema.Espacio(3)})
 	}
@@ -193,7 +170,14 @@ func TituloSugerido(fotos []api.Photo) string {
 	if len(elegidas) == 0 {
 		return ""
 	}
-	nombre := strings.Join(elegidas[:min(len(elegidas), 3)], " · ")
-	r, n := utf8.DecodeRuneInString(nombre)
-	return string(unicode.ToUpper(r)) + nombre[n:]
+	return conInicial(strings.Join(elegidas[:min(len(elegidas), 3)], " · "))
+}
+
+// conInicial pone en mayúscula solo la primera letra: «jul» → «Jul».
+func conInicial(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }

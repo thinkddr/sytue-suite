@@ -52,6 +52,7 @@ type complianceStore interface {
 	CreateHold(ctx context.Context, h domain.LegalHold) (domain.LegalHold, error)
 	ListHolds(ctx context.Context, includeReleased bool) ([]domain.LegalHold, error)
 	ReleaseHold(ctx context.Context, id uuid.UUID, actor string) error
+	SujetoRetenido(ctx context.Context, subject string) (bool, error)
 	EDiscoverySearch(ctx context.Context, accountID uuid.UUID, f store.EDiscoveryFilter) ([]domain.EDiscoveryHit, error)
 	WriteAudit(ctx context.Context, actor, action, target string, detail any) error
 	// ListarTraza devuelve una página de la traza (cumplimiento y acceso) con los

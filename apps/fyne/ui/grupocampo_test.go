@@ -76,3 +76,34 @@ func TestLaLineaDeErrorSeParteAlAncho(t *testing.T) {
 		t.Error("sin ancho conocido el error no es la línea de siempre")
 	}
 }
+
+// TestLaAyudaDeUnCampoParteEnSuAncho: la ayuda es el `<p class="text-xs">` de FieldGroup,
+// un bloque que parte en el ancho del campo y no lo ensancha. Era un rótulo de UNA línea:
+// «Un evento disponible sigue en tu calendario, pero no cuenta como ocupado…» medía 560
+// y empujaba la columna del formulario de Calendar más allá de su diálogo, cortada a media
+// letra por el borde.
+//
+// Visto en ROJO a mano el 2026-12-22: el grupo pedía 620 de ancho mínimo y la ayuda medía
+// una línea pintando tres.
+func TestLaAyudaDeUnCampoParteEnSuAncho(t *testing.T) {
+	ayuda := "Un evento disponible sigue en tu calendario, pero no cuenta como ocupado cuando alguien busca un hueco contigo."
+	campo := NuevaEntrada("")
+	g := GrupoCampo("Mostrarme como", false, campo, ayuda, "")
+	if w, quiero := g.MinSize().Width, max(campo.MinSize().Width, g.Objects[0].MinSize().Width); w > quiero+0.5 {
+		t.Errorf("el grupo pide %v de ancho y su rótulo y su campo %v: la ayuda lo ensancha", w, quiero)
+	}
+	const ancho = 300
+	alto := AltoA(g, ancho)
+	g.Resize(fyne.NewSize(ancho, alto))
+	lineas := len(Repartir(ayuda, tema.TextoXS, Normal, ancho))
+	if lineas < 2 {
+		t.Fatalf("a %v la ayuda cabe en una línea: el caso ya no se da", ancho)
+	}
+	p := g.Objects[len(g.Objects)-1]
+	if p.Size().Width > ancho+0.5 || p.Position().Y+p.Size().Height > alto+0.5 {
+		t.Errorf("la ayuda ocupa %v desde %v en un grupo de %v×%v", p.Size(), p.Position(), ancho, alto)
+	}
+	if h, quiero := p.Size().Height, float32(lineas)*tema.TextoXS.Linea; h < quiero-0.5 {
+		t.Errorf("la ayuda mide %v de alto y pinta %d líneas (%v)", h, lineas, quiero)
+	}
+}

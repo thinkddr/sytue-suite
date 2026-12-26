@@ -75,10 +75,20 @@ func TestEdicionDeDerechaAIzquierdaEnOrdenDeLectura(t *testing.T) {
 // vuelve tal cual. Lo comprueba nuestro lector y, si está, pdftotext.
 func TestEditarHebreo(t *testing.T) {
 	doc := leerRTL(t, "hebreo.pdf")
-	for _, c := range []struct{ que, nuevo string }{
-		{"sin cambiar", "שלום עולם יפה"},
+	antes, err := doc.TextoDePagina(0)
+	if err != nil || len(antes) == 0 {
+		t.Fatalf("fragmentos %+v, %v", antes, err)
+	}
+	for _, c := range []struct {
+		que, nuevo string
+		corto      bool
+	}{
+		{"sin cambiar", "שלום עולם יפה", false},
 		// ב y ק no están en el subconjunto que incrustó LibreOffice.
-		{"con letras sustituidas", "שלום חבר יקר"},
+		{"con letras sustituidas", "שלום חבר יקר", false},
+		// Un texto más corto se arrima a la derecha, donde empieza a leerse.
+		{"más corto", "שלום", true},
+		{"más corto y sustituido", "בק", true},
 	} {
 		t.Run(c.que, func(t *testing.T) {
 			out, err := EditarTextoPDF(doc, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: c.nuevo}})
@@ -95,6 +105,9 @@ func TestEditarHebreo(t *testing.T) {
 			}
 			if primera, _, _ := strings.Cut(plano, "\n"); primera != c.nuevo {
 				t.Errorf("se lee %q, quería %q", primera, c.nuevo)
+			}
+			if despues, err := editado.TextoDePagina(0); c.corto && (err != nil || despues[0].X < antes[0].X+10) {
+				t.Errorf("empieza en x=%.2f y el original en %.2f: quería el texto arrimado a la derecha (%v)", despues[0].X, antes[0].X, err)
 			}
 			if bin, err := exec.LookPath("pdftotext"); err == nil {
 				ruta := filepath.Join(t.TempDir(), "editado.pdf")
@@ -298,7 +311,7 @@ func formasDePagina(t *testing.T, doc *PDFDoc) map[claveForma][]uint32 {
 		t.Fatal(err)
 	}
 	recursos, _ := doc.resolver(p.dict["Resources"]).(pdfDict)
-	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
+	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}}
 	out := map[claveForma][]uint32{}
 	for _, porFuente := range l.aprenderFormas(contenido, recursos).votos {
 		for k, codigos := range porFuente {

@@ -89,7 +89,7 @@ func TestElResumenSeEligeEnSuMenuYSeRecuerda(t *testing.T) {
 	for _, e := range elementosDe(m) {
 		textos = append(textos, e.Texto)
 	}
-	quiero := []string{"Promedio: 1.5", "Recuento: 3", "Recuento numérico: 2", "Mín.: 1", "Máx.: 2", "Suma: 3"}
+	quiero := []string{"Promedio: 1,5", "Recuento: 3", "Recuento numérico: 2", "Mín.: 1", "Máx.: 2", "Suma: 3"}
 	if !slices.Equal(textos, quiero) {
 		t.Errorf("el menú ofrece %q y la web %q", textos, quiero)
 	}
@@ -153,7 +153,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 		t.Errorf("desplegada mide %v y la rejilla empieza en %v; las dos tienen que ser %v",
 			b.Size().Height, c.Rejilla.Position().Y, AltoBarraDesplegada)
 	}
-	if b.ed.Texto() != largo || b.boton.Rotulo != "Recoger la barra de fórmulas" {
+	if b.ed.Texto() != strings.Replace(largo, "SUM", "SUMA", 1) || b.boton.Rotulo != "Recoger la barra de fórmulas" {
 		t.Errorf("desplegada lleva %q y su ▴ dice %q", b.ed.Texto(), b.boton.Rotulo)
 	}
 	// El campo de tres líneas reparte la fórmula: el cursor puesto por posición cae
@@ -182,8 +182,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 		t.Errorf("tras Intro la selección está en la fila %d y tiene que bajar a la 2", s.F+1)
 	}
 
-	// Ni el tabulador ni lo pegado con saltos de línea meten nada que una celda no
-	// tenga: el tabulador pasa el foco y los saltos se pegan como espacios.
+	// El tabulador pasa el foco, y lo pegado conserva sus líneas, que una celda sí tiene.
 	w.Canvas().Focus(b.ed)
 	b.ed.PonerTexto("=A1")
 	b.ed.TypedKey(&fyne.KeyEvent{Name: fyne.KeyTab})
@@ -193,7 +192,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	w.Canvas().Focus(b.ed)
 	b.ed.PonerTexto("=")
 	b.ed.TypedShortcut(&fyne.ShortcutPaste{Clipboard: portapapelesFijo("A1\r\n+B1\n")})
-	if got := b.ed.Texto(); got != "=A1 +B1 " {
+	if got := b.ed.Texto(); got != "=A1\n+B1" {
 		t.Errorf("pegar con saltos de línea en la barra desplegada deja %q", got)
 	}
 

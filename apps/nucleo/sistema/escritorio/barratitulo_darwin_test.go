@@ -44,8 +44,10 @@ func TestLaFranjaDelSistemaVaSinTitulo(t *testing.T) {
 func TestAlternarMaximizarVentanaEnMacOS(t *testing.T) {
 	fija := ventanaPrueba()
 	t.Cleanup(func() { cerrarVentanaPrueba(fija) })
+	// Por su ancho y no con `isZoomed`: macOS contesta que sí de cualquier ventana fija.
+	ancho := anchoVentanaPrueba(fija)
 	AlternarMaximizarVentana(fija)
-	if ventanaMaximizada(fija) {
+	if anchoVentanaPrueba(fija) != ancho {
 		t.Fatal("una ventana no redimensionable no debe maximizarse")
 	}
 

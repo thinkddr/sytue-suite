@@ -9,11 +9,19 @@
  * y parte (el propietario, la fecha de creación) no se veía en ninguno.
  *
  * Panel lateral (Modal `placement="right"`): se consulta junto a la lista, no la tapa.
- * Lo reúne el BFF `/api/details` en una sola petición; mientras llega se pinta el
+ * Lo reúne el BFF `/api/details` en una sola petición (en la bóveda, su repositorio); mientras llega se pinta el
  * esqueleto de la propia lista, y si falla, el aviso con «Reintentar».
  */
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import { Button, Modal, Skeleton, formatBytes, formatVersionDate, withBase } from '@sytue/ui';
+import {
+  Button,
+  Modal,
+  Skeleton,
+  formatBytes,
+  formatVersionDate,
+  useUltimo,
+  withBase,
+} from '@sytue/ui';
 import { useI18n } from '@sytue/i18n/preact';
 import type { DriveResource } from '@sytue/api-clients';
 import { useT, type T } from '../i18n';
@@ -65,9 +73,13 @@ export function DetailsDialog({
   onClose,
   onVersions,
   onShare,
+  cargar,
 }: {
   item: DriveResource;
   onClose: () => void;
+  /** De dónde salen, si no es del BFF: la bóveda los lee de su repositorio. Entonces no
+   *  hay propietario, enlaces ni personas que contar, y esas filas no salen. */
+  cargar?: ((signal: AbortSignal) => Promise<Detalles>) | undefined;
   /** Abre el historial; ausente = el panel no lo ofrece (carpetas, sin conexión). */
   onVersions?: ((item: DriveResource) => void) | undefined;
   /** Abre «Compartir»; ausente = el panel no lo ofrece. */
@@ -81,6 +93,9 @@ export function DetailsDialog({
   // respuesta vieja encima de la nueva.
   const [intento, setIntento] = useState(0);
 
+  const cargarRef = useUltimo(cargar);
+  const deLaBoveda = !!cargar;
+
   useEffect(() => {
     const url = urlDeDetalles(item);
     if (!url) {
@@ -92,6 +107,12 @@ export function DetailsDialog({
     setError(false);
     void (async () => {
       try {
+        const propio = cargarRef.current;
+        if (propio) {
+          const d = await propio(controller.signal);
+          if (!controller.signal.aborted) setDetails(d);
+          return;
+        }
         const res = await fetch(url, { credentials: 'include', signal: controller.signal });
         if (!res.ok) throw new Error(String(res.status));
         const body = (await res.json()) as { details?: Detalles };
@@ -102,7 +123,7 @@ export function DetailsDialog({
       }
     })();
     return () => controller.abort();
-  }, [item, intento]);
+  }, [item, intento, cargarRef]);
 
   const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
@@ -114,8 +135,17 @@ export function DetailsDialog({
       const size = details.size ?? item.size;
       filas.push([t('details.size'), size === undefined ? vacio : formatBytes(locale, size)]);
     }
+    const c = details.contenido;
+    if (c) {
+      filas.push([t('details.size'), formatBytes(locale, c.bytes)]);
+      filas.push([
+        t('details.contents'),
+        `${t('details.files', { count: c.files })} · ${t('details.folders', { count: c.folders })}`,
+      ]);
+    }
     filas.push([t('details.location'), ubicacionLegible(t, details.path ?? item.path)]);
-    filas.push([t('details.owner'), details.owner ? nombreDe(t, details.owner) : vacio]);
+    if (!deLaBoveda)
+      filas.push([t('details.owner'), details.owner ? nombreDe(t, details.owner) : vacio]);
     filas.push([t('details.created'), formatVersionDate(locale, details.createdAt) || vacio]);
     const modificado = formatVersionDate(locale, details.modifiedAt ?? item.modifiedAt);
     filas.push([
@@ -138,10 +168,13 @@ export function DetailsDialog({
           : t('details.noLabel'),
       ]);
     }
+    if (details.checksum) filas.push([t('details.checksum'), details.checksum]);
     const a = details.access;
-    filas.push([t('details.links'), a ? String(a.links) : vacio]);
-    filas.push([t('details.people'), a ? String(a.people) : vacio]);
-    filas.push([t('details.groups'), a ? String(a.groups) : vacio]);
+    if (!deLaBoveda) {
+      filas.push([t('details.links'), a ? String(a.links) : vacio]);
+      filas.push([t('details.people'), a ? String(a.people) : vacio]);
+      filas.push([t('details.groups'), a ? String(a.groups) : vacio]);
+    }
   }
 
   const puedeVersiones = !!onVersions && !item.isDirectory && !!item.id;

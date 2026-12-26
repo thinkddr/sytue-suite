@@ -186,10 +186,19 @@ func filaCabecera(_ string, util float32) (hueco, aspa float32) {
 	return max(fila-aspa, 0), aspa
 }
 
+// utilTitulo es el ancho interior que les queda al título y al aspa: sin el de la acción
+// de la cabecera, si la hay.
+func utilTitulo(d *Dialogo, util float32) float32 {
+	if d.AccionCabecera == nil {
+		return util
+	}
+	return max(util-SueloTactil(ladoAspa)-huecoCabecera, 0)
+}
+
 // altoCabecera es AltoCabeceraDialogo con el título en las líneas que ocupe y, en la
 // hoja, el asa encima.
 func altoCabecera(d *Dialogo, ancho float32, lienzo fyne.Size) float32 {
-	titulo := float32(len(lineasTitulo(d.Titulo, anchoUtilEn(ancho, lienzo)))) * TituloDialogo.Linea
+	titulo := float32(len(lineasTitulo(d.Titulo, utilTitulo(d, anchoUtilEn(ancho, lienzo))))) * TituloDialogo.Linea
 	return d.arribaCabecera(lienzo) + max(titulo, SueloTactil(ladoAspa)) + margenAbjCabecera + tema.Borde
 }
 
@@ -220,19 +229,63 @@ func altoPieDialogo(pie fyne.CanvasObject, ancho float32, hoja bool) float32 {
 // reparto (PieAncho).
 func prepararPieDialogo(pie fyne.CanvasObject) {
 	if c, ok := pie.(*fyne.Container); ok {
-		if fila, ok := c.Layout.(Fila); ok {
-			c.Layout = PieAcciones{Hueco: fila.Hueco}
+		switch l := c.Layout.(type) {
+		case Fila:
+			c.Layout = PieAcciones{Hueco: l.Hueco}
+		case pieConAviso:
+			for _, o := range c.Objects {
+				prepararPieDialogo(o)
+			}
 		}
 	}
 }
 
+// PieConAviso pone un aviso en el pie, a todo el ancho y encima de sus acciones: lo que ha
+// fallado al aplicar se ve aunque el cuerpo esté desplazado. Sin acciones, va él solo.
+func PieConAviso(aviso, acciones fyne.CanvasObject) *fyne.Container {
+	if acciones == nil {
+		return container.New(pieConAviso{}, aviso)
+	}
+	return container.New(pieConAviso{}, aviso, acciones)
+}
+
+// pieConAviso es el `flex w-full flex-col gap-2` del pie con un aviso.
+type pieConAviso struct{}
+
+var _ conAlto = pieConAviso{}
+
+func (pieConAviso) columna() Columna { return Columna{Hueco: HuecoPieDialogo} }
+
+func (p pieConAviso) MinSize(objs []fyne.CanvasObject) fyne.Size { return p.columna().MinSize(objs) }
+
+func (p pieConAviso) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return p.columna().AltoCon(objs, ancho)
+}
+
+func (p pieConAviso) Layout(objs []fyne.CanvasObject, t fyne.Size) { p.columna().Layout(objs, t) }
+
 // marcarPie dice al pie si va en la hoja del teléfono: es el `max-md:` del pie de
 // Modal.tsx, y decide su reparto antes de medirlo.
+//
+// Y le dice a sus controles que van sobre el PANEL: el pie de Modal.tsx no lleva fondo
+// propio, así que un botón apagado (`SinConfirmar`, `Ocupado`) se compone sobre
+// `panel-surface`. Medido en Chromium 158, en oscuro: el secundario apagado del pie
+// rellena (32,37,39), y sobre `surface` salía (29,34,36).
 func marcarPie(pie fyne.CanvasObject, hoja bool) {
+	if pie != nil {
+		PonerSobre(pie, "panel-surface")
+	}
 	if c, ok := pie.(*fyne.Container); ok {
-		if p, ok := c.Layout.(PieAcciones); ok && p.hoja != hoja {
-			p.hoja = hoja
-			c.Layout = p
+		switch p := c.Layout.(type) {
+		case PieAcciones:
+			if p.hoja != hoja {
+				p.hoja = hoja
+				c.Layout = p
+			}
+		case pieConAviso:
+			for _, o := range c.Objects {
+				marcarPie(o, hoja)
+			}
 		}
 	}
 }
@@ -463,6 +516,9 @@ type Dialogo struct {
 	// redactor de Sytue Mail —clic fuera y Escape autoguardan, el aspa pregunta— y
 	// ningún otro diálogo de la suite lo necesita.
 	AlPulsarAspa func()
+	// AccionCabecera es un botón de icono junto al aspa (`headerActions` de Modal.tsx): el
+	// «Minimizar» del redactor de Mail. nil, no hay. Se pone antes de Mostrar.
+	AccionCabecera *Boton
 	// NoDescartable es `dismissable={false}`: el clic en el velo deja de cerrar.
 	// Escape y el aspa siguen pidiendo el cierre; en la web también.
 	NoDescartable bool
@@ -1076,7 +1132,11 @@ type dialogoRenderer struct {
 // `CambiarPie` los cambian con el diálogo abierto.
 func (r *dialogoRenderer) rehacer() {
 	d := r.d
-	partes := []fyne.CanvasObject{r.fileteCabecera, r.titulo, d.aspa}
+	partes := []fyne.CanvasObject{r.fileteCabecera, r.titulo}
+	if d.AccionCabecera != nil {
+		partes = append(partes, d.AccionCabecera)
+	}
+	partes = append(partes, d.aspa)
 	if d.conAsa(d.lienzo) {
 		partes = append(partes, r.asa)
 	}
@@ -1135,6 +1195,12 @@ func (r *dialogoRenderer) Layout(t fyne.Size) {
 	d := r.d
 	hoja := enHoja(d.lienzo)
 	marcarPie(d.Pie, hoja)
+	// El cuerpo de Modal.tsx tampoco lleva fondo: sus controles van sobre el panel, como
+	// los del pie (ver marcarPie). Aquí y no al construirlo, porque CambiarCuerpo lo
+	// cambia con el diálogo abierto y lo vuelve a colocar.
+	if d.Cuerpo != nil {
+		PonerSobre(d.Cuerpo, "panel-surface")
+	}
 	radio := d.radio(d.lienzo)
 	r.caja.CambiarRadio(radio)
 	// La hoja redondea solo arriba y no lleva filetes a los lados ni abajo: la caja se
@@ -1144,11 +1210,7 @@ func (r *dialogoRenderer) Layout(t fyne.Size) {
 	if hoja {
 		abajo = esquinaRecta
 	}
-	for _, o := range r.caja.Objetos() {
-		if rect, es := o.(*canvas.Rectangle); es {
-			rect.BottomLeftCornerRadius, rect.BottomRightCornerRadius = abajo, abajo
-		}
-	}
+	r.caja.CambiarRadioAbajo(abajo)
 	if hoja {
 		b := tema.Borde
 		r.caja.Redimensionar(fyne.NewSize(t.Width+2*b, t.Height+b))
@@ -1219,15 +1281,20 @@ func (r *dialogoRenderer) disponer(t fyne.Size) {
 		r.asa.Resize(fyne.NewSize(anchoAsa, altoAsa))
 	}
 
-	lineas := float32(len(lineasTitulo(d.Titulo, util))) * TituloDialogo.Linea
+	lineas := float32(len(lineasTitulo(d.Titulo, utilTitulo(d, util)))) * TituloDialogo.Linea
 	alto := SueloTactil(ladoAspa)
 	fila := max(lineas, alto)
 	filaY := b + d.arribaCabecera(d.lienzo)
 	// `items-center`: el aspa se centra en la fila, también con el título en dos líneas.
 	// El título cede ancho al aspa; el blanco del cierre nunca encoge.
-	hueco, aspa := filaCabecera(d.Titulo, util)
+	hueco, aspa := filaCabecera(d.Titulo, utilTitulo(d, util))
+	xAspa := t.Width - lado - margenXDialogo - aspa
 	d.aspa.Resize(fyne.NewSize(aspa, alto))
-	d.aspa.Move(fyne.NewPos(t.Width-lado-margenXDialogo-aspa, filaY+(fila-alto)/2))
+	d.aspa.Move(fyne.NewPos(xAspa, filaY+(fila-alto)/2))
+	if a := d.AccionCabecera; a != nil {
+		a.Resize(fyne.NewSize(aspa, alto))
+		a.Move(fyne.NewPos(xAspa-huecoCabecera-aspa, filaY+(fila-alto)/2))
+	}
 	r.titulo.Texto, r.titulo.Ancho = d.Titulo, hueco
 	r.titulo.Move(fyne.NewPos(lado+margenXDialogo, filaY+(fila-lineas)/2))
 	r.titulo.Resize(fyne.NewSize(hueco, lineas))
@@ -1268,7 +1335,8 @@ func (r *dialogoRenderer) disponer(t fyne.Size) {
 			if fila, ok := c.Layout.(FilaAuto); ok && fila.Partir {
 				ancho = true
 			}
-			if _, ok := c.Layout.(PieAcciones); ok {
+			switch c.Layout.(type) {
+			case PieAcciones, pieConAviso:
 				ancho = true
 			}
 		}

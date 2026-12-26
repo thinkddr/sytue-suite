@@ -418,3 +418,14 @@ func FondoHoja() string {
 	}
 	return "bg"
 }
+
+// FondoHojaEn es ese mismo color con un token que existe en las DOS formas: el de lo que
+// guarda el nombre y lo busca en cada colocación, como `TiraDeslizable.Difuminar`, también
+// después de cambiar de Marco a Carril y antes de repintar. `sheet-bg` no existe en Carril
+// y el recorrido de rotación entraba en pánico.
+func FondoHojaEn(v tema.Variante) string {
+	if tema.EsMarco() && !tema.EsPapel() && v == tema.Translucido {
+		return "surface-raised"
+	}
+	return "bg"
+}

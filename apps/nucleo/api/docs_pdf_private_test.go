@@ -232,6 +232,10 @@ func TestPrivatePDFPasswordAndSignatureConfirmation(t *testing.T) {
 	if err != nil || len(response.Datos) == 0 {
 		t.Fatal("explicit signature confirmation rejected", err)
 	}
+	capa := map[string]string{"op": "capa", "textos": `{"0":[{"texto":"x","rect":[10,10,100,30]}]}`}
+	if _, err := private.Motor(t.Context(), "/pdf/ocr", capa, nil, PDFFichero{Nombre: "signed.pdf", Datos: signed}); !errorCon(err, "pdf_invalidates_signatures") {
+		t.Fatal("a text layer rewrote a signed document without asking", err)
+	}
 	metadata, err := private.Motor(t.Context(), "/pdf/content", nil, nil, PDFFichero{Nombre: "signed.pdf", Datos: signed})
 	if err != nil || !bytes.Contains(metadata.Datos, []byte(`"caja"`)) {
 		t.Fatal("native studio metadata lost page coordinates", err)

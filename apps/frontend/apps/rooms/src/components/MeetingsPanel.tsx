@@ -31,11 +31,13 @@ import {
   Skeleton,
   IconButton,
   withBase,
+  cx,
 } from '@sytue/ui';
 import { enlaceReunion } from '@sytue/config';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import type { Persona } from '../client/chatApi.js';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import type { Meeting, MeetingParticipant, MeetingRecording } from '../lib/meetingTypes.js';
 import { BuscarPersona } from './BuscarPersona.js';
 import { RemovableChip } from './RemovableChip.js';
@@ -208,7 +210,7 @@ export function MeetingsPanel({
           <button
             type="button"
             onClick={onRefresh}
-            class="text-header-fg hover:bg-chrome-hover active:bg-chrome-active sytue-focus-ring rounded-control inline-flex h-8 shrink-0 items-center justify-center px-2 text-xs font-medium transition-colors duration-150"
+            class="text-header-fg hover:bg-chrome-hover active:bg-chrome-active sytue-focus-ring rounded-control inline-flex h-8 shrink-0 items-center justify-center px-2 text-xs font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             {t('action.retry')}
           </button>
@@ -342,7 +344,10 @@ export function MeetingsPanel({
               <span>{t('error.loadFailed')}</span>
               <button
                 type="button"
-                class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+                class={cx(
+                  'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+                  DIANA_DE_ENLACE,
+                )}
                 onClick={onRefresh}
               >
                 {t('action.retry')}
@@ -394,7 +399,7 @@ export function MeetingsPanel({
                     <button
                       type="button"
                       onClick={() => void copiar(m)}
-                      class="sytue-meta hover:text-text sytue-focus-ring rounded-sm px-1.5 py-1"
+                      class="sytue-meta hover:text-text sytue-focus-ring rounded-sm px-1.5 py-1 pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       {copied === m.id ? t('meetings.linkCopied') : t('meetings.copyLink')}
                     </button>
@@ -405,7 +410,7 @@ export function MeetingsPanel({
                         <button
                           {...props}
                           type="button"
-                          class="sytue-meta hover:text-text sytue-focus-ring rounded-sm px-1.5 py-1"
+                          class="sytue-meta hover:text-text sytue-focus-ring rounded-sm px-1.5 py-1 pointer-coarse:min-h-[max(44px,2.75rem)]"
                         >
                           {t('meetings.share')}
                         </button>
@@ -431,7 +436,7 @@ export function MeetingsPanel({
                       type="button"
                       onClick={() => onOpenDetail(m.id)}
                       aria-expanded={detailFor === m.id}
-                      class="sytue-meta hover:text-text sytue-focus-ring rounded-sm px-1.5 py-1"
+                      class="sytue-meta hover:text-text sytue-focus-ring rounded-sm px-1.5 py-1 pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       {t('meetings.details')}
                     </button>
@@ -439,7 +444,7 @@ export function MeetingsPanel({
                       <button
                         type="button"
                         onClick={() => onClose(m.id)}
-                        class="text-danger-text hover:text-danger-text sytue-focus-ring rounded-sm px-1.5 py-1 text-xs"
+                        class="text-danger-text hover:text-danger-text sytue-focus-ring rounded-sm px-1.5 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]"
                       >
                         {t('meetings.close')}
                       </button>
@@ -466,7 +471,7 @@ export function MeetingsPanel({
                                     aria-label={t('meetings.remove')}
                                     title={t('meetings.remove')}
                                     onClick={() => onRemoveParticipant(m.id, p.identity, p.name)}
-                                    class="text-text-subtle hover:text-danger-text sytue-focus-ring shrink-0 rounded-sm p-1"
+                                    class="text-text-subtle hover:text-danger-text sytue-focus-ring grid shrink-0 place-items-center rounded-sm p-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                                   >
                                     <Icon name="close" size={14} />
                                   </button>

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -63,6 +62,7 @@ func (p *Pantalla) montarEquipos() {
 	q.AlNuevaCarpeta = p.pedirCarpetaEquipo
 	q.AlSubir = p.subirAEquipo
 	q.AlMiembros = func() { p.pedirMiembros() }
+	q.AlPapelera = func() { p.abrirPapeleraDeEquipo() }
 	q.AlRenombrar = p.pedirRenombrarUnidad
 	q.AlArchivar = func() { go p.archivarUnidad() }
 	q.AlReintentarDetalle = func() { go p.cargarUnidad() }
@@ -113,6 +113,11 @@ func (p *Pantalla) cargarUnidad() {
 	defer cancelar()
 	c, err := p.svc.TeamDriveChildren(ctx, id, carpeta, "")
 	els := DeHijos(api.Children{Folders: c.Folders, Files: c.Files})
+	if c.NextCursor == "" {
+		// El servicio pagina por `lower(name)`: «informe 10» antes que «informe 2». Si la
+		// carpeta ha llegado entera, se ordena como «Mi unidad».
+		Ordenar(els, OrdenDelServicio, p.tr.Locale())
+	}
 	enHilo(func() {
 		if q.Abierta == nil || q.Abierta.ID != id || q.carpetaEquipo() != carpeta {
 			return
@@ -317,7 +322,8 @@ func (p *Pantalla) pedirBorrarDeEquipo(el Elemento) {
 					p.avisar(ui.AvisoPeligro, p.tr.T("team.delete.failed", nil), "")
 					return
 				}
-				p.avisar(ui.AvisoExito, p.tr.T("team.delete.done", i18n.Vars{"name": el.Nombre}), "")
+				p.avisarCon(ui.AvisoExito, p.tr.T("team.delete.done", i18n.Vars{"name": el.Nombre}), "",
+					func() { p.restaurarEnEquipo(id, el) })
 				p.cargarUnidad()
 			}()
 		})
@@ -339,19 +345,23 @@ func (p *Pantalla) subirAEquipo() {
 		q.Subiendo = true
 		p.Repintar()
 		go func() {
-			ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
-			defer cancelar()
-			fallidos := 0
+			ctx := context.Background() // el plazo es de cada fichero (conPlazo)
+			var fallidos []string
+			clave := "team.upload.partial"
 			for _, e := range entradas {
 				if err := subirAEquipoUno(ctx, p.svc, id, carpeta, e); err != nil {
-					fallidos++
+					fallidos = append(fallidos, e.nombre())
+					if motivoDe(err) == esperaSitio {
+						clave = "files.upload.quota"
+					}
 				}
 			}
 			enHilo(func() { q.Subiendo = false; p.Repintar() })
-			if fallidos == 0 {
+			if len(fallidos) == 0 {
 				p.avisar(ui.AvisoExito, p.tr.T("team.upload.done", i18n.Vars{"count": len(entradas)}), "")
 			} else {
-				p.avisar(ui.AvisoPeligro, p.tr.T("team.upload.partial", i18n.Vars{"uploaded": len(entradas) - fallidos, "count": len(entradas)}), "")
+				p.avisar(ui.AvisoPeligro, p.tr.T(clave, i18n.Vars{"uploaded": len(entradas) - len(fallidos), "count": len(entradas)}),
+					primerosNombres(p.tr, fallidos))
 			}
 			p.cargarUnidad()
 		}()
@@ -364,6 +374,8 @@ func subirAEquipoUno(ctx context.Context, svc *api.Drive, id, carpeta string, e 
 		return err
 	}
 	defer func() { _ = r.Close() }()
+	ctx, soltar := conPlazo(ctx, tamano)
+	defer soltar()
 	nombre := e.nombre()
 	_, err = svc.UploadTeamDrive(ctx, id, carpeta, nombre, TipoDe(nombre), r, tamano)
 	return err
@@ -388,7 +400,7 @@ func (p *Pantalla) descargarDeEquipo(el Elemento) {
 // guardarDescarga baja un fichero a la carpeta de descargas y avisa de dónde quedó.
 // La comparten las unidades de equipo y las nubes personales.
 func (p *Pantalla) guardarDescarga(nombre string, abrir func(context.Context) (io.ReadCloser, error)) {
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), -1)
 	defer cancelar()
 	cuerpo, err := abrir(ctx)
 	var ruta string
@@ -433,7 +445,9 @@ type dialogoMiembros struct {
 	rol    *ui.Selector
 	anadir *ui.Boton
 	cuerpo *fyne.Container
-	ancho  float32
+	// ancho y anchoCaja son los últimos colocados (ver pilaSeparada): el del cuerpo y el
+	// de dentro de la caja de añadir.
+	ancho, anchoCaja float32
 }
 
 // pedirMiembros abre el diálogo de miembros y lo devuelve (para el guardián).
@@ -445,6 +459,7 @@ func (p *Pantalla) pedirMiembros() *dialogoMiembros {
 	t := func(k string) string { return p.tr.T(k, nil) }
 	dm := &dialogoMiembros{p: p, id: q.Abierta.ID, cuerpo: container.NewStack()}
 	dm.ancho = AnchoCuerpoDialogo(ui.DialogoMD, q.Ventana)
+	dm.anchoCaja = dm.ancho - 2*(tema.Espacio(3)+tema.Borde)
 	dm.sujeto = ui.NuevaEntrada(t("team.member.subjectPlaceholder"))
 	dm.sujeto.AlCambiar(func(string) { dm.pintarBoton() })
 	dm.sujeto.AlTeclear = func(k *fyne.KeyEvent) bool {
@@ -569,18 +584,20 @@ func (dm *dialogoMiembros) pintar() {
 	dm.pintarBoton()
 	rol := rolesEquipos[max(dm.rol.Elegida, 0)]
 	// La caja de añadir: `border bg-bg-subtle rounded-lg p-3`, los dos campos y el botón
-	// alineados abajo (`items-end`) y la pista a todo el ancho debajo.
+	// alineados abajo (`items-end`) y la pista a todo el ancho debajo. En el teléfono, uno
+	// debajo de otro (`max-sm:w-full`): en fila, «Añadir» se salía de la caja.
 	fila := filaForm{
 		campos: []fyne.CanvasObject{
 			grupoCampo(dm.t("team.member.subjectLabel"), dm.sujeto),
 			grupoCampo(dm.t("team.member.roleLabel"), dm.rol),
 		},
 		anchos: []float32{0, 40 * 0.25 * tema.Rem}, boton: dm.anadir,
+		minimo: 40 * 0.25 * tema.Rem, apilada: dm.enTelefono(),
 	}.objeto()
 	pista := ui.NuevaPistaCampo(dm.t(clavePodra[rol]))
-	dentro := container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(2)}}, fila, pista)
+	dentro := container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(2)}, ancho: &dm.anchoCaja}, fila, pista)
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioLG)
-	anadir := dentroDeCaja(caja, tema.Espacio(3)+tema.Borde, dentro)
+	anadir := ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
 
 	bloques := []fyne.CanvasObject{anadir, dm.lista(v)}
 	separas := []float32{0, tema.Espacio(4)}
@@ -591,6 +608,12 @@ func (dm *dialogoMiembros) pintar() {
 	dm.cuerpo.Objects = []fyne.CanvasObject{container.New(&pilaSeparada{separas: separas, ancho: &dm.ancho}, bloques...)}
 	dm.cuerpo.Refresh()
 	dm.d.Recolocar()
+}
+
+// enTelefono es el `max-sm:` de la web.
+func (dm *dialogoMiembros) enTelefono() bool {
+	w := dm.p.sec.equipos.Ventana
+	return w > 0 && w < ui.CorteSM
 }
 
 // lista son los miembros, su esqueleto o su fallo.
@@ -606,23 +629,23 @@ func (dm *dialogoMiembros) lista(v tema.Variante) fyne.CanvasObject {
 		return carga.Con(container.New(ui.Margen{Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
 			container.New(ui.Columna{Hueco: tema.Espacio(2)}, barras...)))
 	case dm.fallo:
-		texto := lineaTexto(ui.Texto(dm.t("team.member.loadFailed"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
 		reintentar := ui.NuevoBoton(dm.t("team.retry"), func() {
 			dm.fallo, dm.miembros = false, nil
 			dm.pintar()
 			dm.p.enSegundoPlano(dm.cargar)
 		}).Con(ui.Secundario, ui.TallaSM)
-		return container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(4)}, container.NewBorder(nil, nil, texto, reintentar))
+		return container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(4)}, falloConBoton(dm.t("team.member.loadFailed"), reintentar, v))
 	}
 	filas := make([]fyne.CanvasObject, 0, len(dm.miembros))
 	for i, m := range dm.miembros {
 		filas = append(filas, dm.fila(m, i > 0, v))
 	}
-	return dentroDeCaja(marcoLista(v, tema.RadioLG), tema.Borde, container.New(ui.Columna{}, filas...))
+	return ui.DentroDeCaja(marcoLista(v, tema.RadioLG), ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
 }
 
 // fila es un miembro: `px-3 py-2 gap-3`, el sujeto en `text-sm font-medium`, el selector
-// de su rol y el botón de quitar (`p-1.5`, papelera de 16, `hover:bg-danger-bg`).
+// de su rol y el botón de quitar (`p-1.5`, papelera de 16, `hover:bg-danger-bg`). En el
+// teléfono el sujeto va encima, a todo el ancho (`max-sm:basis-full`).
 func (dm *dialogoMiembros) fila(m api.MiembroEquipo, filete bool, v tema.Variante) fyne.CanvasObject {
 	miembro := m
 	nombres := make([]string, 0, len(rolesEquipos))
@@ -658,33 +681,56 @@ func (dm *dialogoMiembros) fila(m api.MiembroEquipo, filete bool, v tema.Variant
 	nombre := ui.Texto(m.Subject, tema.TextoSM, ui.Medio, tema.Color("text", v))
 	linea := canvas.NewRectangle(tema.Color("border", v))
 	linea.Hidden = !filete
-	return container.New(&filaMiembro{nombre: nombre, sel: sel, quitar: quitar, linea: linea}, linea, nombre, sel, quitar)
+	return container.New(&filaMiembro{
+		nombre: nombre, completo: m.Subject, sel: sel, quitar: quitar, linea: linea, partida: dm.enTelefono(),
+	}, linea, nombre, sel, quitar)
 }
 
 type filaMiembro struct {
 	nombre *canvas.Text
-	sel    *ui.Selector
-	quitar *botonTexto
-	linea  *canvas.Rectangle
+	// completo es el nombre entero: Layout recorta desde él y no desde lo que pintó la
+	// vez anterior, que a un ancho estrecho ya iba recortado.
+	completo string
+	sel      *ui.Selector
+	quitar   *botonTexto
+	linea    *canvas.Rectangle
+	// partida pone el sujeto en su renglón: al lado del rol le quedaban 90 a 360.
+	partida bool
+}
+
+// sobreControles es lo que ocupa el renglón del sujeto cuando va encima.
+func (f *filaMiembro) sobreControles() float32 {
+	if !f.partida {
+		return 0
+	}
+	return tema.TextoSM.Linea + tema.Espacio(1)
 }
 
 func (f *filaMiembro) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, 2*tema.Espacio(2)+max(f.sel.MinSize().Height, f.quitar.MinSize().Height))
+	return fyne.NewSize(0, 2*tema.Espacio(2)+f.sobreControles()+max(f.sel.MinSize().Height, f.quitar.MinSize().Height))
 }
 
 func (f *filaMiembro) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.linea.Move(fyne.NewPos(0, 0))
 	f.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
-	derecha := t.Width - tema.Espacio(3)
+	x, derecha := tema.Espacio(3), t.Width-tema.Espacio(3)
+	centro := func(alto float32) float32 { return (t.Height + f.sobreControles() - alto) / 2 }
 	mq := f.quitar.MinSize()
-	f.quitar.Move(fyne.NewPos(derecha-mq.Width, (t.Height-mq.Height)/2))
+	f.quitar.Move(fyne.NewPos(derecha-mq.Width, centro(mq.Height)))
 	f.quitar.Resize(mq)
-	derecha -= mq.Width + tema.Espacio(3)
+	fin := derecha - mq.Width - tema.Espacio(3)
 	ms := f.sel.MinSize()
-	f.sel.Move(fyne.NewPos(derecha-ms.Width, (t.Height-ms.Height)/2))
+	if f.partida { // `max-sm:flex-1`: el rol llena lo que deja el botón
+		ms.Width = max(fin-x, 0)
+	}
+	f.sel.Move(fyne.NewPos(fin-ms.Width, centro(ms.Height)))
 	f.sel.Resize(ms)
-	derecha -= ms.Width + tema.Espacio(3)
-	x := tema.Espacio(3)
-	ui.Truncar(f.nombre, f.nombre.Text, tema.TextoSM, ui.Medio, max(derecha-x, 0))
+	if f.partida {
+		ui.Truncar(f.nombre, f.completo, tema.TextoSM, ui.Medio, max(derecha-x, 0))
+		ui.ColocarTexto(f.nombre, tema.TextoSM, x, tema.Espacio(2))
+		return
+	}
+	derecha = fin - ms.Width - tema.Espacio(3)
+	ui.Truncar(f.nombre, f.completo, tema.TextoSM, ui.Medio, max(derecha-x, 0))
 	ui.ColocarTexto(f.nombre, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 }

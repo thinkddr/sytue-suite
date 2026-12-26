@@ -75,6 +75,33 @@ func GruposPorInicial(nombres []string, l i18n.Locale) []GrupoInicial {
 	return grupos
 }
 
+// GruposPorOrganizacion es `gruposPorOrganizacion`: los que comparten empresa, juntos bajo
+// su nombre tal como lo escribió el primero, y los que no tienen, al final bajo `sin`.
+// Llegan ya ordenados por organización, así que basta con ir cortando.
+func GruposPorOrganizacion(organizaciones []string, sin string) []GrupoInicial {
+	var grupos []GrupoInicial
+	donde := map[string]int{}
+	var sueltos []int
+	for i, nombre := range organizaciones {
+		clave := claveDeNombre(nombre)
+		if clave == "" {
+			sueltos = append(sueltos, i)
+			continue
+		}
+		g, ok := donde[clave]
+		if !ok {
+			g = len(grupos)
+			donde[clave] = g
+			grupos = append(grupos, GrupoInicial{Inicial: strings.TrimSpace(nombre)})
+		}
+		grupos[g].Indices = append(grupos[g].Indices, i)
+	}
+	if len(sueltos) > 0 {
+		grupos = append(grupos, GrupoInicial{Inicial: sin, Indices: sueltos})
+	}
+	return grupos
+}
+
 // inicialCon es la cabecera de un nombre. `cache` va por primera letra: en una libreta
 // de miles, las iniciales distintas son unas decenas.
 func inicialCon(nombre string, base *collate.Collator, cache map[rune]string) string {

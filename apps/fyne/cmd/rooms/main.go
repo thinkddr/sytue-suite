@@ -26,6 +26,7 @@ import (
 	"fyne.io/fyne/v2/app"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/rooms"
+	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/altavoz"
@@ -34,6 +35,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -118,6 +120,21 @@ func main() {
 	sala.Presencias = s.Hub.Presencias
 	sala.PrefsAviso, sala.PonerPrefAviso = s.Hub.NotificationPrefs, s.Hub.SetNotificationPref
 	sala.Ficheros = content
+	// «Guardar en Drive»: el servicio no puede copiar lo que no puede leer. Se cifra aquí
+	// para el Drive de la bóveda, que se abre al pulsarlo (cifrado.DriveOficina).
+	driveBoveda := cifrado.NuevoDriveOficina(s, a, nil, func(key string) string { return t.T(key, nil) })
+	sala.GuardarEnMiDrive = func(ctx context.Context, nombre, tipo string, datos []byte) (string, error) {
+		cuenta, err := cifrado.CuentaDeAhora(ctx, s)
+		if err != nil {
+			return "", err
+		}
+		drive, err := driveBoveda.Abierto(ctx, cuenta)
+		if err != nil {
+			return rooms.MotivoDrive(err), err
+		}
+		_, err = drive.GuardarAdjunto(ctx, nombre, tipo, datos)
+		return "", err
+	}
 	sala.ElegirFicheros, sala.Revelar, sala.AbrirFichero = ficheros.Elegir, ficheros.Revelar, ficheros.Abrir
 	// La llamada NATIVA (ADR 0046 enmendado): el mismo SFU y el mismo token que la web,
 	// con la tarjeta de sonido del sistema. El micrófono se pide al abrir la antesala.
@@ -125,7 +142,7 @@ func main() {
 	// la llamada se abre en la web.
 	if llamada.Disponible {
 		sala.Conectar = func(ctx context.Context, call api.RoomsCall, o llamada.Opciones) (rooms.EnCurso, error) {
-			o.Audio = altavoz.Sistema{Micro: sala.MicroElegido, Altavoz: sala.AltavozElegido}
+			o.Audio = sala.ConMedidor(altavoz.Sistema{Micro: sala.MicroElegido, Altavoz: sala.AltavozElegido})
 			return secure.ConectarLlamada(ctx, call, o, func(u, token string, opciones llamada.Opciones) (rooms.EnCurso, error) {
 				return llamada.Entrar(u, token, opciones)
 			})
@@ -165,9 +182,7 @@ func main() {
 		}
 	}
 	sala.PedirMicro = altavoz.PedirMicro
-	sala.AlPonerPresencia = func(ctx context.Context, e api.EstadoPresencia, texto string) {
-		_ = s.PonerPresencia(ctx, e, texto) // el Hub la reparte; un fallo lo arregla el próximo latido
-	}
+	sala.AlPonerPresencia, sala.AlPonerEstado = s.PonerPresencia, s.PonerEstado
 	ctx := context.Background()
 	arrancada := false
 	identidad := ""
@@ -196,11 +211,13 @@ func main() {
 	}
 	arrancar := func(e sesion.Estado) {
 		p.Lateral.Presencia, p.Lateral.EstadoPersonal = rooms.PresenciaDe(e.Presencia), e.Mensaje
+		p.Lateral.EstadoCaduca = e.MensajeCaduca
 		if !e.Dentro() {
 			if identidad != "" {
-				secure.Salir() //nolint:contextcheck // Matrix revocation must finish after the Sytue session was canceled.
+				sala.MandarBorrados() //nolint:contextcheck // Lo que se dijo borrado tiene que salir antes de soltar las claves.
+				secure.Salir()        //nolint:contextcheck // Matrix revocation must finish after the Sytue session was canceled.
 				content.Forget()
-				sala.Olvidar()
+				sala.Olvidar() //nolint:contextcheck // Ídem: lo pendiente sale aunque la sesión acabe.
 			}
 			identidad = ""
 			arrancada = false
@@ -209,13 +226,14 @@ func main() {
 		}
 		actual := e.Sujeto + "\x00" + s.Sesion.Organizacion()
 		if actual == identidad {
-			secure.NotificarClave()
+			secure.NotificarClave() //nolint:contextcheck // Solo repinta: las acciones del aviso usan la vida del dispositivo, no la de este cambio de sesión.
 			p.Refrescar()
 			return
 		}
-		secure.Cerrar() //nolint:contextcheck // Closing invalidates the previous device lifecycle before a new session starts.
+		sala.MandarBorrados() //nolint:contextcheck // Ídem.
+		secure.Cerrar()       //nolint:contextcheck // Closing invalidates the previous device lifecycle before a new session starts.
 		content.Forget()
-		sala.Olvidar()
+		sala.Olvidar() //nolint:contextcheck // Ídem.
 		identidad = actual
 		sala.Yo = e.Sujeto
 		arrancada = true
@@ -241,7 +259,8 @@ func main() {
 		_, _, esCanal := api.LeerCanal(u)
 		_, esReunion := api.LeerReunion(s.Apex(), u)
 		_, esWhatsApp := api.LeerRetornoWhatsApp(u)
-		return ok || esCanal || esReunion || api.LeerDenuncias(u) || esWhatsApp || api.LeerInvitacionesRooms(u)
+		return ok || esCanal || esReunion || api.LeerDenuncias(u) || esWhatsApp || api.LeerInvitacionesRooms(u) ||
+			api.LeerAccion("rooms", u) == "create"
 	})
 	s.AlAbrirURL(func(u *url.URL) {
 		if instance, ok := api.LeerRetornoWhatsApp(u); ok {
@@ -261,6 +280,10 @@ func main() {
 		// El aviso de una invitación de otra organización abre la lista (COM-15).
 		if api.LeerInvitacionesRooms(u) {
 			fyne.Do(sala.AbrirInvitacionesPorEnlace)
+		}
+		// «Nuevo canal» del lanzador de Sytue One abre el formulario, y nada más.
+		if api.LeerAccion("rooms", u) == "create" {
+			fyne.Do(sala.AbrirCrearCanalPorEnlace)
 		}
 		// El enlace de una reunión entra en su llamada: por el App Link de Android, el
 		// Universal Link de iOS o la página de la web, que abre la app en escritorio.
@@ -294,7 +317,21 @@ func main() {
 	sala.AvisarSistema = func(titulo, cuerpo string) {
 		go s.AvisarSistema(titulo, cuerpo, func() { fyne.Do(w.RequestFocus) })
 	}
-	w.SetContent(barra.Montar(p.Objeto()))
+	sala.LlamarAtencion = func() { ventana.LlamarAtencion(w) }
+	// «Responder» y «Marcar como leída» en el propio aviso. Con la sala sin arrancar —la
+	// bóveda cerrada—, pulsar el botón abre el canal, como pulsar el aviso.
+	for _, tipo := range []string{"rooms.message", "rooms.mention"} {
+		barra.AlActuarEnAviso(tipo, func(n api.HubNotification, accion, texto string) bool {
+			u, err := api.EnLaApp("rooms", n.URL)
+			if err != nil || !arrancada {
+				return false
+			}
+			canal, _, ok := api.LeerCanal(u)
+			return ok && sala.DesdeAviso(canal, accion, texto, w.RequestFocus)
+		})
+	}
+	w.SetContent(barra.Montar(driveBoveda.Envolver(p.Objeto())))
+	barra.PonerMenu(w, "rooms", t)
 	sala.Atajos(w.Canvas())
 	// Soltar sobre la ventana, como el `onDrop` del compositor de la web: los ficheros se
 	// adjuntan al canal abierto y el texto o el enlace entra en la caja. Mientras hay
@@ -302,7 +339,9 @@ func main() {
 	w.SetOnDropped(sala.Soltado)
 	soltar.AlArrastrar(w, sala.Arrastrando)
 	soltar.AlSoltar(w, func(x soltar.Soltado) { sala.SoltarTexto(x.ComoTexto(), x.Posicion) })
-	w.Resize(fyne.NewSize(1280, 744))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 744))
+	ventana.Teclas(w)
+	ventana.PonerAccionesRapidas(a, "rooms", false, t)
 	s.Arrancar(ctx)
 	// Con interfaz: lanzada por iOS solo para el widget, ni sala, ni Matrix, ni el
 	// navegador para entrar.
@@ -314,6 +353,8 @@ func main() {
 		}
 	})
 	w.SetOnClosed(func() {
+		sala.MandarBorrados() //nolint:contextcheck // Lo que se dijo borrado tiene que salir antes de soltar las claves.
+		driveBoveda.Close()
 		secure.Cerrar() //nolint:contextcheck // Closing invalidates the previous device lifecycle before a new session starts.
 		content.Forget()
 		sala.Olvidar()

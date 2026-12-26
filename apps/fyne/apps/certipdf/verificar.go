@@ -112,6 +112,10 @@ type CambiosPosteriores struct {
 	Alcance string `json:"alcance"`
 	Paginas []int  `json:"paginas,omitempty"`
 	Objetos int    `json:"objetos,omitempty"`
+	// Comentarios son las páginas con comentarios añadidos, cambiados o quitados que una
+	// certificación /P 3 permite: no cambian el veredicto, pero lo que se ve ya no es solo
+	// lo certificado.
+	Comentarios []int `json:"comentarios,omitempty"`
 }
 
 // FirmaVerificada es una firma con su veredicto y lo que se comprobó. Lleva lo que la
@@ -234,9 +238,9 @@ var motivosDeBaja = map[string]string{
 	"autoridad_atributos_comprometida": "pdf.verify.revocationReason.autoridad_atributos_comprometida",
 }
 
-// lineaDeRevocacion es una línea de la ficha sobre la revocación: su clave, sus
-// variables y su tinta (`lineasDeRevocacion` de la web).
-type lineaDeRevocacion struct {
+// lineaDeFicha es una línea de la ficha: su clave, sus variables y su tinta
+// (`lineasDeRevocacion` de la web).
+type lineaDeFicha struct {
 	clave string
 	vars  i18n.Vars
 	tinta string
@@ -245,7 +249,7 @@ type lineaDeRevocacion struct {
 // lineasDeRevocacion es lo que la ficha dice de la revocación: no revocado o revocado
 // (con fecha, fuente si se preguntó en línea, y motivo), o que no se pudo comprobar en
 // línea, que NO invalida. Sin nada que decir, ninguna línea.
-func lineasDeRevocacion(fi FirmaVerificada, l i18n.Locale) []lineaDeRevocacion {
+func lineasDeRevocacion(fi FirmaVerificada, l i18n.Locale) []lineaDeFicha {
 	date := fechaCorta(fi.RevocacionFecha, l)
 	source := "OCSP"
 	if fi.RevocacionFuente == "crl" {
@@ -255,21 +259,21 @@ func lineasDeRevocacion(fi FirmaVerificada, l i18n.Locale) []lineaDeRevocacion {
 	switch fi.Revocacion {
 	case "vigente":
 		if enLinea {
-			return []lineaDeRevocacion{{"pdf.verify.notRevokedOnline", i18n.Vars{"source": source, "date": date}, "text-subtle"}}
+			return []lineaDeFicha{{"pdf.verify.notRevokedOnline", i18n.Vars{"source": source, "date": date}, "text-subtle"}}
 		}
-		return []lineaDeRevocacion{{"pdf.verify.notRevoked", i18n.Vars{"date": date}, "text-subtle"}}
+		return []lineaDeFicha{{"pdf.verify.notRevoked", i18n.Vars{"date": date}, "text-subtle"}}
 	case "revocado":
-		out := []lineaDeRevocacion{{"pdf.verify.revokedEmbedded", i18n.Vars{"date": date}, "danger-text"}}
+		out := []lineaDeFicha{{"pdf.verify.revokedEmbedded", i18n.Vars{"date": date}, "danger-text"}}
 		if enLinea {
-			out[0] = lineaDeRevocacion{"pdf.verify.revokedOnline", i18n.Vars{"date": date, "source": source}, "danger-text"}
+			out[0] = lineaDeFicha{"pdf.verify.revokedOnline", i18n.Vars{"date": date, "source": source}, "danger-text"}
 		}
 		if c, ok := motivosDeBaja[fi.RevocacionMotivo]; ok {
-			out = append(out, lineaDeRevocacion{clave: c, tinta: "text-subtle"})
+			out = append(out, lineaDeFicha{clave: c, tinta: "text-subtle"})
 		}
 		return out
 	}
 	if fi.RevocacionNoComprobada != "" {
-		return []lineaDeRevocacion{{clave: "pdf.verify.revocationUnchecked", tinta: "text-subtle"}}
+		return []lineaDeFicha{{clave: "pdf.verify.revocationUnchecked", tinta: "text-subtle"}}
 	}
 	return nil
 }
@@ -349,30 +353,35 @@ func rangoDePaginas(paginas []int) string {
 // fechaCorta es la fecha ISO del motor como fecha y hora legibles (`dateStyle: 'medium',
 // timeStyle: 'short'`, en la zona de quien mira); si no se puede leer, se deja tal cual.
 func fechaCorta(iso string, l i18n.Locale) string {
-	if iso == "" {
-		return ""
-	}
-	var t time.Time
-	var err error
-	for _, forma := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
-		if t, err = time.Parse(forma, iso); err == nil {
-			break
-		}
-	}
-	if err != nil {
+	t, ok := enSuZona(iso)
+	if !ok {
 		return iso
 	}
-	if !i18n.IsLocale(string(l)) {
-		l = i18n.Default
-	}
+	return i18n.FormatDateTime(idiomaDeFechas(l), t)
+}
+
+// enSuZona es una fecha ISO del motor en la zona de quien mira, si se puede leer.
+func enSuZona(iso string) (time.Time, bool) {
 	zona := zonaDeFechas
 	if zona == nil {
 		zona = time.Local
 	}
-	return i18n.FormatDateTime(l, t.In(zona))
+	for _, forma := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(forma, iso); err == nil {
+			return t.In(zona), true
+		}
+	}
+	return time.Time{}, false
 }
 
-// zonaDeFechas fija la zona de fechaCorta en las pruebas; nil es la del equipo. Antes
+func idiomaDeFechas(l i18n.Locale) i18n.Locale {
+	if !i18n.IsLocale(string(l)) {
+		return i18n.Default
+	}
+	return l
+}
+
+// zonaDeFechas fija la zona de enSuZona en las pruebas; nil es la del equipo. Antes
 // la prueba reasignaba time.Local, y el detector de carreras lo pillaba contra el
 // time.Now() de las conexiones HTTP que otras pruebas dejaban vivas.
 var zonaDeFechas *time.Location
@@ -400,6 +409,11 @@ type panelFirmas struct {
 	version int
 	// sellarLTV es la casilla de sellar el documento al añadir la validación a largo plazo.
 	sellarLTV bool
+	// comparando es la firma con la que se compara, contada desde uno; pararComparacion lo deja, y
+	// alComparar es por qué no se ha podido.
+	comparando       int
+	pararComparacion context.CancelFunc
+	alComparar       string
 
 	vista *fyne.Container
 }
@@ -417,8 +431,36 @@ func (l *PanelLateral) firmas() fyne.CanvasObject {
 // fichero, y enseñar «Válida» sobre bytes que ya no son los verificados es lo único que
 // esta pantalla no puede permitirse.)
 func (f *panelFirmas) olvidar() {
-	f.informe, f.estado = nil, verificacionLista
+	f.informe, f.estado, f.alComparar = nil, verificacionLista, ""
 	f.version++
+	f.dejarDeComparar()
+}
+
+func (f *panelFirmas) dejarDeComparar() {
+	if f.comparando > 0 {
+		f.pararComparacion()
+		f.comparando = 0
+	}
+}
+
+// compararCon enseña qué ha cambiado desde esa firma, contada desde uno. Pulsado otra vez, para.
+func (f *panelFirmas) compararCon(firma int) {
+	otra := f.comparando != firma
+	f.dejarDeComparar()
+	f.alComparar = ""
+	if p := f.l.pant; otra && p != nil && p.doc != nil {
+		f.comparando = firma
+		f.pararComparacion = p.compararCon(&comparador{abierto: p.doc, firma: firma}, func(v *vistaComparada, err error) {
+			f.comparando = 0
+			if err != nil {
+				f.alComparar = p.falloAlComparar(err)
+			} else {
+				p.ponerComparada(v)
+			}
+			f.rehacer()
+		})
+	}
+	f.rehacer()
 }
 
 func (f *panelFirmas) t(clave string) string { return f.l.t(clave, nil) }
@@ -468,7 +510,7 @@ func (f *panelFirmas) pie(texto string) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	nota := ui.NuevoParrafo(texto, tema.Texto2XS, ui.Normal, "text-subtle", v).A(anchoUtil())
 	return container.New(ui.Margen{Arr: tema.Espacio(1)},
-		container.New(conLineaArriba{sep: tema.Espacio(2)}, ui.NuevoLiso("border"), nota))
+		container.New(conLineaArriba{sep: tema.Espacio(2)}, filetePanel(), nota))
 }
 
 // vistaDeLoDeclarado es lo que la firma DECLARA —quién, por qué, cuándo y si cubre el
@@ -546,7 +588,7 @@ func (f *panelFirmas) seccionLTV() fyne.CanvasObject {
 	boton.Inerte = f.l.pant != nil && f.l.pant.Trabajando
 	partes = append(partes, boton)
 	return container.New(ui.Margen{Arr: tema.Espacio(1)},
-		container.New(conLineaArriba{sep: tema.Espacio(3)}, ui.NuevoLiso("border"),
+		container.New(conLineaArriba{sep: tema.Espacio(3)}, filetePanel(),
 			container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)))
 }
 
@@ -584,8 +626,11 @@ func (f *panelFirmas) validacionLargoPlazo() {
 func (f *panelFirmas) vistaDelInforme() []fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	partes := make([]fyne.CanvasObject, 0, len(f.informe.Firmas)+2)
-	for _, fi := range f.informe.Firmas {
-		partes = append(partes, nuevoRecuadro(f.ficha(fi)))
+	for i, fi := range f.informe.Firmas {
+		partes = append(partes, nuevoRecuadro(f.ficha(fi, i+1)))
+	}
+	if f.alComparar != "" {
+		partes = append(partes, ui.NuevoParrafo(f.alComparar, tema.TextoXS, ui.Normal, "danger-text", v).A(anchoUtil()))
 	}
 	pie := f.pie(f.t(claveDelPieDeRevocacion(f.informe)))
 	if local := f.anclasLocales(false); local != nil {
@@ -610,7 +655,7 @@ func (f *panelFirmas) vistaDelInforme() []fyne.CanvasObject {
 
 // ficha es `FirmaVerificadaFicha`: el veredicto, en TEXTO y no solo en color, encabeza la
 // ficha; después, el nombre, el porqué, el certificado, el sello y los cambios.
-func (f *panelFirmas) ficha(fi FirmaVerificada) fyne.CanvasObject {
+func (f *panelFirmas) ficha(fi FirmaVerificada, cual int) fyne.CanvasObject {
 	l := f.l
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	dentro := anchoUtil() - 2*tema.Borde - 2*tema.Espacio(2)
@@ -665,15 +710,37 @@ func (f *panelFirmas) ficha(fi FirmaVerificada) fyne.CanvasObject {
 	for _, r := range lineasDeRevocacion(fi, loc) {
 		lineas = append(lineas, linea(l.t(r.clave, r.vars), r.tinta, 0))
 	}
-	if fi.Cambios.Alcance == "permitidos" {
-		lineas = append(lineas, linea(l.t("pdf.verify.changesAllowed", nil), "text-subtle", 0))
+	for _, r := range lineasDeCambios(fi.Cambios) {
+		lineas = append(lineas, linea(l.t(r.clave, r.vars), r.tinta, 0))
 	}
-	if len(fi.Cambios.Paginas) > 0 {
-		lineas = append(lineas, linea(l.t("pdf.verify.changesPages",
-			i18n.Vars{"pages": rangoDePaginas(fi.Cambios.Paginas)}), "danger-text", 0))
-	}
-	if fi.Cambios.Objetos > 0 {
-		lineas = append(lineas, linea(l.t("pdf.verify.changesObjects", nil), "danger-text", 0))
+	if fi.Cambios.Alcance != "ninguno" {
+		rotulo := l.t("pdf.compare.sinceSigned", nil)
+		if f.comparando == cual {
+			rotulo = l.t("pdf.working", nil) + " · " + l.t("pdf.autoscroll.stop", nil)
+		}
+		b := NuevaAccion(rotulo, func() { f.compararCon(cual) }).ConBorde()
+		b.Peso, b.PY, b.Sobre = ui.Normal, tema.Espacio(1), fondoPanel
+		b.Ancho, b.Envuelto = min(b.MinSize().Width, dentro), true
+		lineas = append(lineas, container.New(ui.Margen{Arr: tema.Espacio(2)}, container.New(alPrincipio{}, paraElDedo(b))))
 	}
 	return container.New(ui.Columna{}, lineas...)
+}
+
+// lineasDeCambios: lo que se tocó después de firmar. Lo admitido va en gris, y con
+// las páginas comentadas si las hay; lo que rompe la firma, en rojo.
+func lineasDeCambios(c CambiosPosteriores) []lineaDeFicha {
+	var out []lineaDeFicha
+	switch {
+	case len(c.Comentarios) > 0:
+		out = append(out, lineaDeFicha{"pdf.verify.changesComments", i18n.Vars{"pages": rangoDePaginas(c.Comentarios)}, "text-subtle"})
+	case c.Alcance == "permitidos":
+		out = append(out, lineaDeFicha{clave: "pdf.verify.changesAllowed", tinta: "text-subtle"})
+	}
+	if len(c.Paginas) > 0 {
+		out = append(out, lineaDeFicha{"pdf.verify.changesPages", i18n.Vars{"pages": rangoDePaginas(c.Paginas)}, "danger-text"})
+	}
+	if c.Objetos > 0 {
+		out = append(out, lineaDeFicha{clave: "pdf.verify.changesObjects", tinta: "danger-text"})
+	}
+	return out
 }

@@ -29,10 +29,27 @@ test('el explorador clásico también: el menú de «Nuevo», con «Subir» dela
   const fuente = leer('./FileBrowser.tsx');
   expect(fuente.match(/<BotonFlotante\b/g)?.length).toBe(1);
   const fab =
-    /\{!offline \? \(\s*<BotonFlotante\s+label=\{t\('files\.new'\)\}[^]*?menu=\{[^]*?onClick=\{onUploadClick\}[^]*?\{t\('files\.upload'\)\}[^]*?setNewFolderOpen\(true\)[^]*?crearDoc\('document'\)/;
+    /\{!offline \? \(\s*<BotonFlotante\s+label=\{t\('files\.new'\)\}[^]*?menu=\{[^]*?onClick=\{onUploadClick\}[^]*?\{t\('files\.upload'\)\}[^]*?setNewFolderOpen\(true\)[^]*?<NuevosDocumentos/;
   expect(fuente).toMatch(fab);
   // El desplegable «Nuevo» y el «Subir» primario de la cabecera ya no existen: «Nuevo»
   // solo nombra al «+», y «Subir» solo sale en su menú.
   expect(fuente.match(/t\('files\.new'\)/g)?.length).toBe(1);
   expect(fuente.match(/\{t\('files\.upload'\)\}/g)?.length).toBe(1);
+});
+
+test('en el teléfono, la barra de selección es una fila: sus acciones van sueltas', () => {
+  // `BulkActionBar` desliza a SUS hijos. Dentro de un contenedor propio que envuelve se
+  // apilaban, una por renglón, y la barra tapaba la lista recién marcada.
+  for (const fuente of [leer('./FileBrowser.tsx'), leer('./PrivateFileBrowser.tsx')]) {
+    const barras = fuente.match(/<BulkActionBar\b[^]*?<\/BulkActionBar>/g) ?? [];
+    expect(barras.length).toBeGreaterThan(0);
+    for (const barra of barras) expect(barra).not.toContain('flex-wrap');
+  }
+});
+
+test('el plazo de la papelera se lee entero en el teléfono', () => {
+  const fuente = leer('./FileBrowser.tsx');
+  const antes = fuente.slice(0, fuente.indexOf('{purge}'));
+  const renglon = antes.slice(antes.lastIndexOf('<span class="sytue-meta'));
+  expect(renglon).toStartWith('<span class="sytue-meta mt-0.5 block tabular-nums sm:truncate">');
 });

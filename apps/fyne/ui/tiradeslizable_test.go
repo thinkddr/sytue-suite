@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -166,5 +167,86 @@ func TestLaTiraDeAnchoPropioConservaElSueloTactilSinEnsancharSeparadores(t *test
 				t.Fatal("el gesto no permite volver al primer mando")
 			}
 		})
+	}
+}
+
+// TestLaTiraTraeLoElegidoALaVista: las pantallas se rehacen con una tira NUEVA, que
+// empieza en el principio, y lo elegido al final de la fila —la pestaña Papelera de
+// Photos, el año 2019, el filtro «Vídeo y audio» de Drive— se quedaba detrás del
+// difuminado justo después de elegirlo. Con Elegido, la primera vez que la tira tiene
+// ancho lo centra si no se veía entero (como `Tabs` y `revelarEnTira` en la web), y no
+// lo vuelve a hacer: lo que la persona corra después es suyo.
+//
+// Visto en ROJO a mano el 2026-12-22: sin el bloque de Elegido en Layout, la tira se
+// queda en 0 y el décimo botón está entero fuera.
+func TestLaTiraTraeLoElegidoALaVista(t *testing.T) {
+	nueva := func(elegido int) (*TiraDeslizable, []fyne.CanvasObject) {
+		bs := make([]fyne.CanvasObject, 0, 10)
+		for range 10 {
+			bs = append(bs, NuevoBoton("", nil).Con(Fantasma, TallaXS))
+		}
+		tira := NuevaTiraDeslizable(21, 1.75, bs...)
+		tira.Elegido = bs[elegido]
+		test.WidgetRenderer(tira)
+		tira.Resize(fyne.NewSize(100, 21))
+		return tira, bs
+	}
+	// El séptimo empieza en 136,5: centrado en 100 px, la tira se corre 97.
+	if tira, _ := nueva(6); tira.Desplazamiento() != 97 {
+		t.Errorf("el séptimo elegido: desplazada %g, quiero 97 (centrado)", tira.Desplazamiento())
+	}
+	// El último no se puede centrar: la tira llega a su final y no más.
+	tira, bs := nueva(9)
+	if fin := tira.AnchoContenido() - 100; tira.Desplazamiento() != fin {
+		t.Errorf("el último elegido: desplazada %g, quiero el final (%g)", tira.Desplazamiento(), fin)
+	}
+	if x := bs[9].Position().X; x < 0 || x+21 > 100 {
+		t.Errorf("el último elegido queda en %g, fuera de los 100 px de la tira", x)
+	}
+	// Lo que ya se ve no mueve nada.
+	if tira, _ := nueva(1); tira.Desplazamiento() != 0 {
+		t.Errorf("el segundo elegido, que ya se veía: desplazada %g", tira.Desplazamiento())
+	}
+	// Una sola vez: corrida a mano y vuelta a colocar, se queda donde la dejaron.
+	tira.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(60, 0)})
+	quieta := tira.Desplazamiento()
+	tira.Resize(fyne.NewSize(101, 21))
+	if tira.Desplazamiento() != quieta {
+		t.Errorf("al volver a colocarla, Elegido la ha movido de %g a %g", quieta, tira.Desplazamiento())
+	}
+}
+
+// TestArrastrarEnVerticalSobreLaTiraDesplazaLaPagina: el driver móvil le da el arrastre
+// entero a la tira, que es lo más interior que se arrastra; el vertical es de la página
+// que la contiene y el horizontal, suyo. Al soltar se olvida de esa página.
+//
+// ROJO DEDUCIDO sin `desplazadorBajo`: la página no se movía si el dedo empezaba en los
+// filtros.
+func TestArrastrarEnVerticalSobreLaTiraDesplazaLaPagina(t *testing.T) {
+	bs := make([]fyne.CanvasObject, 0, 8)
+	for range 8 {
+		bs = append(bs, NuevoBoton("Filtro", nil).Con(Secundario, TallaSM))
+	}
+	tira := NuevaTiraDeslizable(28, 4, bs...)
+	tira.AnchoPropio = true
+	alto := canvas.NewRectangle(color.NRGBA{})
+	alto.SetMinSize(fyne.NewSize(100, 2000))
+	pagina := container.NewVScroll(container.NewVBox(tira, alto))
+	w := test.NewTempWindow(t, pagina)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(200, 400))
+
+	en := fyne.PointEvent{AbsolutePosition: fyne.NewPos(20, 10)}
+	tira.Dragged(&fyne.DragEvent{PointEvent: en, Dragged: fyne.NewDelta(3, -60)})
+	if pagina.Offset.Y != 60 || tira.Desplazamiento() != 0 {
+		t.Errorf("en vertical la página va a %v y la tira a %v; quiero 60 y 0", pagina.Offset.Y, tira.Desplazamiento())
+	}
+	tira.Dragged(&fyne.DragEvent{PointEvent: en, Dragged: fyne.NewDelta(-30, 2)})
+	if pagina.Offset.Y != 60 || tira.Desplazamiento() != 30 {
+		t.Errorf("en horizontal la página va a %v y la tira a %v; quiero 60 y 30", pagina.Offset.Y, tira.Desplazamiento())
+	}
+	tira.DragEnd()
+	if tira.pagina != nil || tira.buscada {
+		t.Error("al soltar, la tira sigue apuntando a la página")
 	}
 }

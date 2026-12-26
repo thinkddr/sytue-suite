@@ -7,13 +7,18 @@
  */
 
 import type { JSX } from 'preact';
-import type { Idioma, Nodo, Seccion, Sitio } from '@sytue/pages-render';
+import { useEffect } from 'preact/hooks';
+import type { Nodo, Seccion } from '@sytue/pages-render';
+import { traductorDe, type ContextoEditor } from '../contexto';
+import { CampoImagen } from '../paneles/VistaCompartir';
+import { EditorTextoRico } from '../propiedades/EditorTextoRico';
+import { SelectorEnlace } from '../propiedades/SelectorEnlace';
 
 interface ModoContenidoProps {
-  ir: Sitio;
-  paginaActivaId: string;
-  idioma: Idioma;
-  onActualizar: (id: string, parche: Record<string, unknown>) => void;
+  ctx: ContextoEditor;
+  /** El bloque al que lleva un aviso: se enseña y recibe el foco. */
+  destacado: string | null;
+  onActualizar: (id: string, parche: Record<string, unknown>, tecleo?: boolean) => void;
 }
 
 function nodosEditables(nodos: Array<Nodo | Seccion>): Nodo[] {
@@ -28,20 +33,15 @@ function nodosEditables(nodos: Array<Nodo | Seccion>): Nodo[] {
   return salida.filter((nodo) => ['text', 'image', 'button', 'cart_button'].includes(nodo.type));
 }
 
-function valorURL(nodo: Nodo): string {
-  if (nodo.type === 'button' && 'url' in nodo.action) {
-    return nodo.action.url;
-  }
-  if (nodo.type === 'image' && nodo.link && 'url' in nodo.link) return nodo.link.url;
-  return '';
-}
-
-export function ModoContenido({
-  ir,
-  paginaActivaId,
-  idioma,
-  onActualizar,
-}: ModoContenidoProps): JSX.Element {
+export function ModoContenido({ ctx, destacado, onActualizar }: ModoContenidoProps): JSX.Element {
+  const { ir, idioma, paginaId: paginaActivaId } = ctx;
+  const t = traductorDe(ctx.locale);
+  useEffect(() => {
+    if (!destacado) return;
+    const li = document.getElementById(`contenido-${destacado}`);
+    li?.scrollIntoView({ block: 'center' });
+    li?.querySelector<HTMLElement>('textarea, input')?.focus();
+  }, [destacado]);
   const pagina = ir.pages.find((candidata) => candidata.id === paginaActivaId) ?? ir.pages[0];
   const nodos = nodosEditables([
     ...(ir.header ? [ir.header] : []),
@@ -65,37 +65,51 @@ export function ModoContenido({
       </div>
       <ul class="space-y-3">
         {nodos.map((nodo) => (
-          <li key={nodo.id}>
+          <li key={nodo.id} id={`contenido-${nodo.id}`}>
             <article class="border-border bg-surface rounded-lg border p-3">
               <h3 class="text-text text-sm font-medium">{nodo.name || nodo.type}</h3>
               {nodo.type === 'text' && (
-                <label class="text-text-muted mt-3 block text-xs font-medium">
-                  Texto ({idioma.toUpperCase()})
-                  <textarea
-                    rows={3}
-                    value={nodo.content[idioma]?.map((tramo) => tramo.text).join('') ?? ''}
-                    onInput={(evento) =>
-                      onActualizar(nodo.id, { text: evento.currentTarget.value })
-                    }
-                    class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
-                  />
-                </label>
+                <EditorTextoRico
+                  key={idioma}
+                  ctx={ctx}
+                  tramos={nodo.content[idioma] ?? []}
+                  onCambiar={(tramos, tecleo) =>
+                    onActualizar(
+                      nodo.id,
+                      { content: { ...nodo.content, [idioma]: tramos } },
+                      tecleo,
+                    )
+                  }
+                />
               )}
               {nodo.type === 'image' && (
                 <>
+                  <CampoImagen
+                    ctx={ctx}
+                    etiqueta={t('editor.files.image')}
+                    valor={nodo.src}
+                    onCambiar={(src) => src && onActualizar(nodo.id, { src })}
+                  />
                   <label class="text-text-muted mt-3 block text-xs font-medium">
                     Texto alternativo ({idioma.toUpperCase()})
                     <input
                       value={nodo.alt[idioma] ?? ''}
                       onInput={(evento) =>
-                        onActualizar(nodo.id, {
-                          alt: { ...nodo.alt, [idioma]: evento.currentTarget.value },
-                        })
+                        onActualizar(
+                          nodo.id,
+                          { alt: { ...nodo.alt, [idioma]: evento.currentTarget.value } },
+                          true,
+                        )
                       }
                       class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
                     />
                   </label>
-                  <EtiquetaEnlace nodo={nodo} onActualizar={onActualizar} />
+                  <SelectorEnlace
+                    ctx={ctx}
+                    opcional
+                    valor={nodo.link}
+                    onCambiar={(link) => onActualizar(nodo.id, { link })}
+                  />
                 </>
               )}
               {(nodo.type === 'button' || nodo.type === 'cart_button') && (
@@ -105,13 +119,17 @@ export function ModoContenido({
                     <input
                       value={nodo.label[idioma] ?? ''}
                       onInput={(evento) =>
-                        onActualizar(nodo.id, { label: evento.currentTarget.value })
+                        onActualizar(nodo.id, { label: evento.currentTarget.value }, true)
                       }
                       class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
                     />
                   </label>
                   {nodo.type === 'button' && (
-                    <EtiquetaEnlace nodo={nodo} onActualizar={onActualizar} />
+                    <SelectorEnlace
+                      ctx={ctx}
+                      valor={nodo.action}
+                      onCambiar={(action) => action && onActualizar(nodo.id, { action })}
+                    />
                   )}
                 </>
               )}
@@ -120,32 +138,5 @@ export function ModoContenido({
         ))}
       </ul>
     </section>
-  );
-}
-
-function EtiquetaEnlace({
-  nodo,
-  onActualizar,
-}: Pick<ModoContenidoProps, 'onActualizar'> & { nodo: Nodo }): JSX.Element | null {
-  const url = valorURL(nodo);
-  if (nodo.type !== 'button' && nodo.type !== 'image') return null;
-  return (
-    <label class="text-text-muted mt-3 block text-xs font-medium">
-      Enlace web
-      <input
-        type="url"
-        value={url}
-        onInput={(evento) =>
-          onActualizar(
-            nodo.id,
-            nodo.type === 'button'
-              ? { action: { url: evento.currentTarget.value } }
-              : { link: { url: evento.currentTarget.value } },
-          )
-        }
-        placeholder="https://ejemplo.es"
-        class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
-      />
-    </label>
   );
 }

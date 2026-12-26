@@ -54,6 +54,7 @@ var textos = map[string][2]string{
 	"sobrescribir":        {"Sobrescribir", "Overwrite"},
 	"bloqueadoTitulo":     {"No se puede guardar en el original", "Can’t save to the original"},
 	"bloqueadoRecortado":  {"El fichero era demasiado grande y se abrió recortado: guardar encima perdería lo que no se cargó. Guárdalo con otro nombre.", "The file was too large and opened truncated: saving over it would lose what was not loaded. Save it under another name."},
+	"bloqueadoPerdidas":   {"El fichero traía cosas que aquí no se conservan. Guardar encima las borraría. Guárdalo con otro nombre.", "The file had things that are not kept here. Saving over it would erase them. Save it under another name."},
 	"bloqueadoPlantilla":  {"Es una plantilla: se abrió como un documento nuevo. Guárdalo con un nombre.", "It is a template: it opened as a new document. Save it under a name."},
 	"bloqueadoSinVuelta":  {"Ese formato se puede abrir pero no escribir. Guárdalo en otro formato, por ejemplo «%s».", "That format can be opened but not written. Save it in another format, for example “%s”."},
 	"cambioFueraAlAbrir":  {"«%s» ha cambiado fuera de la app y aquí hay cambios que no están en el fichero: se abre lo de la app.", "“%s” changed outside the app and there are changes here that are not in the file: the app’s version is opened."},
@@ -220,6 +221,8 @@ func (e *Enfichero) guardarEn(c context.Context, ctx *editor.Contexto, id string
 		switch f.Bloqueo {
 		case biblioteca.BloqueoRecortado:
 			motivo = e.t("bloqueadoRecortado")
+		case biblioteca.BloqueoPerdidas:
+			motivo = e.t("bloqueadoPerdidas")
 		case biblioteca.BloqueoPlantilla:
 			motivo = e.t("bloqueadoPlantilla")
 		}

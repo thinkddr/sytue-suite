@@ -126,7 +126,7 @@ func (dc *dialogoClasificar) pintar() {
 	var dentro fyne.CanvasObject
 	switch ls := dc.p.taxonomia; {
 	case ls == nil:
-		dentro = container.New(&altoFijo{alto: AltoCargaEtiquetas}, container.NewCenter(ui.NuevaRueda(20, "text", v)))
+		dentro = container.New(ui.AltoFijo(AltoCargaEtiquetas), container.NewCenter(ui.NuevaRueda(20, "text", v)))
 	case len(ls) == 0:
 		x := ui.NuevoVacio(t("label.emptyTitle"), t("label.emptyBody"))
 		// `<Icon name="lock" size={28} />`: un glifo, que el estado vacío tiñe de `text-subtle`.

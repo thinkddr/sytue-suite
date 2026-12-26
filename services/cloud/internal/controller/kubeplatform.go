@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"slices"
 	"strings"
 	"time"
 
@@ -642,7 +643,7 @@ func (p *KubePlatform) ApplyApp(ctx context.Context, spec AppSpec) (bool, error)
 	if err := p.applyService(ctx, spec, name); err != nil {
 		return false, err
 	}
-	if err := p.applyIngress(ctx, spec, name); err != nil {
+	if err := p.applyWebPolicy(ctx, spec, name); err != nil {
 		return false, err
 	}
 	if spec.Target == "production" {
@@ -661,14 +662,95 @@ func (p *KubePlatform) ApplyApp(ctx context.Context, spec AppSpec) (bool, error)
 		// Con cero réplicas no hay ninguna que esperar: el deployment está en su
 		// estado deseado. Sin esto se quedaría en «deploying» para siempre.
 		l.Debug("app pausada: cero réplicas")
-		return true, nil
+		return true, p.applyIngress(ctx, spec, name)
 	}
 	ready, err := p.deploymentReady(ctx, spec.Namespace, name)
 	if err != nil {
 		return false, err
 	}
+	// El Ingress va el último y, si otra versión ya sirve esa dirección, solo cuando esta
+	// está en marcha: con los dos creados el enrutador elige uno cualquiera, y podía
+	// mandar las visitas a una versión que todavía no había arrancado.
+	if !ready {
+		taken, err := p.servedByAnother(ctx, spec, name)
+		if err != nil || taken {
+			return false, err
+		}
+	}
+	if err := p.applyIngress(ctx, spec, name); err != nil {
+		return false, err
+	}
 	l.Debug("app aplicada", "ready", ready)
 	return ready, nil
+}
+
+// servedByAnother dice si la dirección de la app la sirve ya OTRO deployment y este aún no
+// tiene Ingress. Con él creado hay que seguir actualizándolo (dominios nuevos, contraseña).
+func (p *KubePlatform) servedByAnother(ctx context.Context, spec AppSpec, name string) (bool, error) {
+	list, err := p.cs.NetworkingV1().Ingresses(spec.Namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: "sytue.eu/component=cloud-app",
+	})
+	if err != nil {
+		return false, fmt.Errorf("controller: listar Ingress: %w", err)
+	}
+	taken := false
+	for i := range list.Items {
+		ing := &list.Items[i]
+		if ing.Name == name {
+			return false, nil
+		}
+		for _, r := range ing.Spec.Rules {
+			taken = taken || slices.Contains(spec.Hostnames, r.Host)
+		}
+	}
+	return taken, nil
+}
+
+// AppServing implementa Platform.
+func (p *KubePlatform) AppServing(ctx context.Context, namespace, deploymentID string) (bool, error) {
+	dep, err := p.cs.AppsV1().Deployments(namespace).Get(ctx, "app-"+shortID(deploymentID), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("controller: estado Deployment: %w", err)
+	}
+	if dep.Spec.Replicas != nil && *dep.Spec.Replicas == 0 {
+		return true, nil // en pausa
+	}
+	return dep.Status.AvailableReplicas > 0, nil
+}
+
+// applyWebPolicy abre a Traefik el puerto en el que escucha ESTA app. La política del
+// namespace solo abre el 8080; con cualquier otro la app arrancaba, salía «lista» y su
+// dirección no contestaba nunca. Va por deployment, y no por proyecto, para que cambiar el
+// puerto no corte la versión que sigue sirviendo mientras arranca la nueva.
+func (p *KubePlatform) applyWebPolicy(ctx context.Context, spec AppSpec, name string) error {
+	if clampPort(spec.Port) == appContainerPort {
+		return p.deleteWebPolicy(ctx, spec.Namespace, name)
+	}
+	tcp, port := corev1.ProtocolTCP, intstr.FromInt32(clampPort(spec.Port))
+	return upsertNetworkPolicy(ctx, p.cs, spec.Namespace, &networkingv1.NetworkPolicy{
+		Name: name, Namespace: spec.Namespace, Labels: appLabels(spec),
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{
+				"sytue.eu/component": "cloud-app", "sytue.eu/deployment": spec.DeploymentID,
+			}},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+			Ingress: []networkingv1.NetworkPolicyIngressRule{{
+				From:  []networkingv1.NetworkPolicyPeer{{NamespaceSelector: platformNamespaceSelector()}},
+				Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &port}},
+			}},
+		},
+	})
+}
+
+func (p *KubePlatform) deleteWebPolicy(ctx context.Context, namespace, name string) error {
+	err := p.cs.NetworkingV1().NetworkPolicies(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("controller: retirar NetworkPolicy de la app: %w", err)
+	}
+	return nil
 }
 
 // deleteHPA retira el autoescalado de una app. Que no exista no es un error: es
@@ -684,22 +766,21 @@ func (p *KubePlatform) deleteHPA(ctx context.Context, namespace, name string) er
 
 // RetireApp elimina los objetos de un deployment (preview cerrado, rollback).
 // Implementa Platform.
+//
+// Lo intenta con todos y devuelve lo que no se pudo borrar: quien llama da el deployment
+// por desmontado para siempre, así que callarse un fallo dejaba el Ingress de una versión
+// retirada contestando en la dirección del proyecto.
 func (p *KubePlatform) RetireApp(ctx context.Context, namespace, deploymentID string) error {
 	name := "app-" + shortID(deploymentID)
-	del := func(kind string, delFn func() error) {
-		if err := delFn(); err != nil && !apierrors.IsNotFound(err) {
-			log.From(ctx).Warn("retirar app: eliminar recurso", "kind", kind, "name", name, "error", err)
-		}
-	}
 	bg := metav1.DeletePropagationBackground
 	opts := metav1.DeleteOptions{PropagationPolicy: &bg}
-	del("hpa", func() error {
-		return p.cs.AutoscalingV2().HorizontalPodAutoscalers(namespace).Delete(ctx, name, opts)
-	})
-	del("ingress", func() error { return p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name, opts) })
-	del("service", func() error { return p.cs.CoreV1().Services(namespace).Delete(ctx, name, opts) })
-	del("deployment", func() error { return p.cs.AppsV1().Deployments(namespace).Delete(ctx, name, opts) })
-	del("secret", func() error { return p.cs.CoreV1().Secrets(namespace).Delete(ctx, name, opts) })
+	var r retirada
+	r.borra("hpa", name, p.cs.AutoscalingV2().HorizontalPodAutoscalers(namespace).Delete(ctx, name, opts))
+	r.borra("ingress", name, p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name, opts))
+	r.borra("service", name, p.cs.CoreV1().Services(namespace).Delete(ctx, name, opts))
+	r.borra("deployment", name, p.cs.AppsV1().Deployments(namespace).Delete(ctx, name, opts))
+	r.borra("secret", name, p.cs.CoreV1().Secrets(namespace).Delete(ctx, name, opts))
+	r.borra("networkpolicy", name, p.deleteWebPolicy(ctx, namespace, name))
 	// Middleware + Secret de la preview cerrada: sin esto quedaría un objeto por
 	// cada PR cerrado en el namespace del cliente.
 	p.removePreviewAuth(ctx, namespace, deploymentID)
@@ -707,7 +788,7 @@ func (p *KubePlatform) RetireApp(ctx context.Context, namespace, deploymentID st
 	// número cambia entre despliegues y borrar «los que me sé» dejaría sueltos
 	// los que sobran.
 	p.removeHTTPRules(ctx, namespace, deploymentID)
-	return nil
+	return r.err()
 }
 
 // applySecret materializa los valores sensibles (secretos + credenciales de
@@ -859,6 +940,12 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 	}
 	if err != nil {
 		return fmt.Errorf("controller: consultar Deployment: %w", err)
+	}
+	// Con autoescalado manda el número que haya puesto él, no el mínimo: cada cambio de
+	// variable o de dominio devolvía a una sola copia una app que estaba sirviendo con
+	// diez, justo cuando más tráfico tenía.
+	if !spec.Paused && spec.Target == domain.TargetProduction && existing.Spec.Replicas != nil {
+		replicas = min(max(replicas, *existing.Spec.Replicas), autoscaleMax(spec))
 	}
 	dep.ResourceVersion = existing.ResourceVersion
 	if _, uerr := api.Update(ctx, dep, metav1.UpdateOptions{}); uerr != nil {
@@ -1065,6 +1152,15 @@ func (p *KubePlatform) applyIngress(ctx context.Context, spec AppSpec, name stri
 	return nil
 }
 
+// autoscaleMax es el techo de réplicas de la app, nunca por debajo del mínimo.
+func autoscaleMax(spec AppSpec) int32 {
+	minR := clampReplicas(spec.Replicas)
+	if spec.AutoscaleMax <= 0 {
+		return minR * 5
+	}
+	return max(clampReplicas(spec.AutoscaleMax), minR)
+}
+
 // applyHPA aplica un HorizontalPodAutoscaler para producción (escala por CPU).
 //
 // El techo y el objetivo llegan resueltos en la spec (configuración del proyecto,
@@ -1073,14 +1169,7 @@ func (p *KubePlatform) applyIngress(ctx context.Context, spec AppSpec, name stri
 // que no escala: un maxReplicas 0 lo rechazaría el API server y dejaría la app
 // sin ningún objeto aplicado.
 func (p *KubePlatform) applyHPA(ctx context.Context, spec AppSpec, name string) error {
-	minR := clampReplicas(spec.Replicas)
-	maxR := clampReplicas(spec.AutoscaleMax)
-	if spec.AutoscaleMax <= 0 {
-		maxR = minR * 5
-	}
-	if maxR < minR {
-		maxR = minR
-	}
+	minR, maxR := clampReplicas(spec.Replicas), autoscaleMax(spec)
 	targetCPU := int32(domain.DefaultCPUTarget)
 	if spec.AutoscaleCPUTarget >= domain.MinCPUTarget && spec.AutoscaleCPUTarget <= domain.MaxCPUTarget {
 		targetCPU = int32(spec.AutoscaleCPUTarget)
@@ -1123,7 +1212,17 @@ func (p *KubePlatform) applyHPA(ctx context.Context, spec AppSpec, name string) 
 	return nil
 }
 
-// deploymentReady indica si todas las réplicas deseadas están disponibles.
+// notStartingError es una versión que Kubernetes da por atascada: su plazo de arranque se
+// agotó sin que las réplicas estuvieran listas.
+type notStartingError struct{ reason string }
+
+func (e *notStartingError) Error() string {
+	return "la versión nueva no ha arrancado en diez minutos: " + e.reason
+}
+
+// deploymentReady indica si todas las réplicas deseadas están disponibles. Si Kubernetes
+// se ha rendido con ellas devuelve un notStartingError: esperar más no sirve, y sin
+// mirarlo el despliegue se quedaba en «desplegando» para siempre.
 func (p *KubePlatform) deploymentReady(ctx context.Context, namespace, name string) (bool, error) {
 	dep, err := p.cs.AppsV1().Deployments(namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -1133,7 +1232,53 @@ func (p *KubePlatform) deploymentReady(ctx context.Context, namespace, name stri
 	if dep.Spec.Replicas != nil {
 		want = *dep.Spec.Replicas
 	}
-	return dep.Status.AvailableReplicas >= want && want > 0, nil
+	// Lo de abajo solo vale si es de ESTA configuración: tras actualizar el Deployment,
+	// hasta que su controlador lo mira siguen puestas las cuentas de la anterior.
+	if dep.Status.ObservedGeneration < dep.Generation {
+		return false, nil
+	}
+	if want > 0 && dep.Status.AvailableReplicas >= want {
+		return true, nil
+	}
+	for _, cond := range dep.Status.Conditions {
+		if cond.Type == appsv1.DeploymentProgressing && cond.Status == corev1.ConditionFalse {
+			return false, &notStartingError{reason: p.whyNotStarting(ctx, namespace, dep, cond.Message)}
+		}
+	}
+	return false, nil
+}
+
+// whyNotStarting busca en los pods el motivo por el que no arrancan, que es lo que sirve
+// para arreglarlo; `fallback` es lo que dice el Deployment.
+func (p *KubePlatform) whyNotStarting(ctx context.Context, namespace string, dep *appsv1.Deployment, fallback string) string {
+	for _, cond := range dep.Status.Conditions {
+		if cond.Type == appsv1.DeploymentReplicaFailure && cond.Status == corev1.ConditionTrue {
+			return cond.Message // no caben en el cupo
+		}
+	}
+	pods, err := p.cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: metav1.FormatLabelSelector(dep.Spec.Selector),
+	})
+	if err != nil {
+		return fallback
+	}
+	for i := range pods.Items {
+		for _, cs := range pods.Items[i].Status.ContainerStatuses {
+			if t := cs.LastTerminationState.Terminated; t != nil {
+				if t.Reason == "OOMKilled" {
+					return "se quedó sin memoria"
+				}
+				return fmt.Sprintf("la app termina con código %d", t.ExitCode)
+			}
+			if w := cs.State.Waiting; w != nil && w.Message != "" {
+				return w.Reason + ": " + w.Message
+			}
+			if cs.State.Running != nil && !cs.Ready {
+				return "la app está en marcha pero no contesta en su puerto y su ruta de comprobación"
+			}
+		}
+	}
+	return fallback
 }
 
 // challengeLabel es el subdominio donde vive el reto de propiedad, tal y como lo
@@ -1230,11 +1375,12 @@ func (p *KubePlatform) RemoveDomainTLS(ctx context.Context, tenant, hostname str
 	secretName := "tls-" + dnsSafe(hostname)
 	bg := metav1.DeletePropagationBackground
 	opts := metav1.DeleteOptions{PropagationPolicy: &bg}
-	_ = p.dyn.Resource(certManagerGVR).Namespace(namespace).Delete(ctx, certName, opts)
-	if err := p.cs.CoreV1().Secrets(namespace).Delete(ctx, secretName, opts); err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("controller: eliminar secret TLS: %w", err)
-	}
-	return nil
+	var r retirada
+	// Con el Certificate vivo, cert-manager vuelve a crear el Secret y sigue pidiendo
+	// certificados de un dominio que ya no es de este proyecto.
+	r.borra("certificate", certName, p.dyn.Resource(certManagerGVR).Namespace(namespace).Delete(ctx, certName, opts))
+	r.borra("secret", secretName, p.cs.CoreV1().Secrets(namespace).Delete(ctx, secretName, opts))
+	return r.err()
 }
 
 // certReady inspecciona el estado del Certificate (condición Ready=True).

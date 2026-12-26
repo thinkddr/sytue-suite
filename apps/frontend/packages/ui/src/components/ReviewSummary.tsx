@@ -36,21 +36,26 @@ export function ReviewSummary({ items, editLabel, class: cls }: ReviewSummaryPro
   return (
     <dl class={cx('border-border bg-surface divide-border-subtle divide-y rounded-md border', cls)}>
       {items.map((item) => (
+        // En el teléfono la clave va ENCIMA del valor y el «Editar» a su derecha: en una
+        // sola línea la clave medía su texto entero y, si era larga («Dirección de
+        // reenvío», cualquier clave en alemán), dejaba el valor en 16 px, una letra por
+        // renglón. Desde `sm:` vuelve la rejilla de tres columnas, que ya acota la clave.
         <div
           key={item.label}
-          class="flex items-baseline gap-3 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,11rem)_1fr_auto]"
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-3 py-2.5 sm:grid-cols-[minmax(0,11rem)_1fr_auto]"
         >
-          <dt class="text-text-muted shrink-0 text-sm">{item.label}</dt>
+          <dt class="text-text-muted text-sm">{item.label}</dt>
           <dd
             class={cx(
-              'text-text min-w-0 flex-1 text-sm break-words',
+              'text-text col-span-2 min-w-0 text-sm break-words',
+              'min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1',
               item.mono ? 'font-mono text-xs' : '',
             )}
           >
             {item.value}
           </dd>
           {item.onEdit ? (
-            <dd class="shrink-0">
+            <dd class="col-start-2 row-start-1 sm:col-start-3">
               <button
                 type="button"
                 onClick={item.onEdit}
@@ -59,6 +64,8 @@ export function ReviewSummary({ items, editLabel, class: cls }: ReviewSummaryPro
                   // Clase canónica: escrito a mano se perdía el contorno neutro, y
                   // el latón solo mide 2,81:1 sobre marfil (WCAG 1.4.11 pide 3:1).
                   'sytue-focus-ring-inset',
+                  // Con el dedo, 44 de zona sin mover el rótulo.
+                  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-[13px] pointer-coarse:after:content-['']",
                 )}
               >
                 {editar}

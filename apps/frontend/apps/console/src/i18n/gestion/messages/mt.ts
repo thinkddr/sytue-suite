@@ -116,6 +116,8 @@ export const mt: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'l-aħħar amministratur tal-organizzazzjoni',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms ma kkonfermahiex; ma nbidel xejn, erġa’ pprova meta Rooms jerġa’ jkun disponibbli',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue imblokka dan il-kont; Sytue biss jista’ jneħħi l-imblokk',
   'gestion.lote.codigo.error': "żball mhux mistenni; erġa' pprova",
   'gestion.lote.seleccionarVisibles': 'Agħżel dawk kollha viżibbli ({count})',
   'gestion.lote.recortado':

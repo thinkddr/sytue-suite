@@ -35,6 +35,14 @@ type control struct {
 
 	mu           sync.Mutex
 	ruta, volver string
+	nombre       string // de quien ha entrado, para el motor, que no va por el hilo de la pantalla
+}
+
+// autor es quien firma lo que se responde y se marca; vacío mientras no se sepa.
+func (c *control) autor() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.nombre
 }
 
 func (c *control) carpeta() string {
@@ -65,6 +73,9 @@ func (c *control) conocerAutor(e sesion.Estado) {
 		if nombre == "" {
 			nombre = yo.Email
 		}
+		c.mu.Lock()
+		c.nombre = nombre
+		c.mu.Unlock()
 		fyne.Do(func() { c.p.Autor = nombre })
 	}()
 }
@@ -220,6 +231,13 @@ func (c *control) abrirElegido(ruta string) {
 // estadoPortada es EstadoAbrir desde otra rutina.
 func (c *control) estadoPortada(abriendo bool, fallo string) {
 	fyne.Do(func() { c.p.EstadoAbrir(abriendo, fallo) })
+}
+
+// pegar es «Pegar del portapapeles»: lo copiado, hecho un PDF.
+func (c *control) pegar() {
+	c.p.Pegar(c.pdf, func(ctx context.Context, f api.File) {
+		_ = c.abrirRuta(ctx, "/"+api.PDFCarpeta+"/"+f.Name, "")
+	})
 }
 
 // escanear es «Escanear con la cámara»: unas fotos se convierten en UN PDF con el motor

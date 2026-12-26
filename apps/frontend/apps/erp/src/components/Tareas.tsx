@@ -14,7 +14,13 @@ import type { Locale } from '@sytue/i18n';
 import { formatDate } from '@sytue/i18n';
 import { api, consulta, mensajeDeError } from '../lib/api.js';
 import type { useT } from '../i18n/index.js';
-import { ACEPTA_DOCUMENTOS, hoyISO, rotuloTipo, subirDocumento } from './Seguimiento.js';
+import {
+  ACEPTA_DOCUMENTOS,
+  FormularioTarea,
+  hoyISO,
+  rotuloTipo,
+  subirDocumento,
+} from './Seguimiento.js';
 import type { Actividad } from './tipos.js';
 
 type Traducir = ReturnType<typeof useT>;
@@ -36,6 +42,7 @@ export function Tareas({
   const [mias, setMias] = useState(true);
   const [lista, setLista] = useState<Actividad[] | null>(null);
   const [ocupada, setOcupada] = useState('');
+  const [creando, setCreando] = useState(false);
   const selector = useRef<HTMLInputElement>(null);
   const paraSubir = useRef<Actividad | null>(null);
 
@@ -105,34 +112,56 @@ export function Tareas({
           <h1 class="text-text text-lg font-semibold tracking-tight">{t('tasks.title')}</h1>
           <p class="text-text-muted mt-1 max-w-prose text-sm">{t('tasks.subtitle')}</p>
         </div>
-        {/* `overflow-hidden`: el velo del elegido es cuadrado y tapaba la esquina
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          {/* `overflow-hidden`: el velo del elegido es cuadrado y tapaba la esquina
             redondeada del borde. */}
-        <div
-          class="border-border inline-flex shrink-0 items-center overflow-hidden rounded-md border"
-          role="group"
-          aria-label={t('tasks.title')}
-        >
-          {[
-            { valor: true, rotulo: t('tasks.mine') },
-            { valor: false, rotulo: t('tasks.all') },
-          ].map(({ valor, rotulo }) => (
-            <button
-              key={String(valor)}
-              type="button"
-              aria-pressed={mias === valor}
-              onClick={() => setMias(valor)}
-              class={cx(
-                'sytue-focus-ring px-3 py-1 text-sm',
-                mias === valor
-                  ? 'bg-selected text-text font-semibold'
-                  : 'text-text-muted hover:text-text',
-              )}
-            >
-              {rotulo}
-            </button>
-          ))}
+          <div
+            class="border-border inline-flex shrink-0 items-center overflow-hidden rounded-md border"
+            role="group"
+            aria-label={t('tasks.title')}
+          >
+            {[
+              { valor: true, rotulo: t('tasks.mine') },
+              { valor: false, rotulo: t('tasks.all') },
+            ].map(({ valor, rotulo }) => (
+              <button
+                key={String(valor)}
+                type="button"
+                aria-pressed={mias === valor}
+                onClick={() => setMias(valor)}
+                class={cx(
+                  'sytue-focus-ring px-3 py-1 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]',
+                  mias === valor
+                    ? 'bg-selected text-text font-semibold'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            aria-expanded={creando}
+            onClick={() => setCreando((v) => !v)}
+          >
+            <Icon name="plus" size={14} class="mr-1" />
+            {t('tasks.plan')}
+          </Button>
         </div>
       </header>
+
+      {creando ? (
+        <FormularioTarea
+          t={t}
+          onCreada={() => {
+            setCreando(false);
+            cargar();
+            onCambio();
+          }}
+        />
+      ) : null}
 
       <input
         ref={selector}
@@ -167,7 +196,7 @@ export function Tareas({
               {g.filas.map((a) => (
                 <li
                   key={a.id}
-                  class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between pointer-coarse:max-sm:has-[p_button]:gap-[14px]"
                 >
                   <div class="min-w-0">
                     <p class="text-text text-sm font-medium">{a.resumen}</p>
@@ -179,7 +208,7 @@ export function Tareas({
                           <button
                             type="button"
                             onClick={() => onAbrir(a.modelo, a.registro)}
-                            class="sytue-focus-ring hover:text-text rounded-sm underline"
+                            class="sytue-focus-ring hover:text-text rounded-sm underline pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-[14px] pointer-coarse:after:content-['']"
                           >
                             {a.registro_etiqueta || t('tasks.open')}
                           </button>

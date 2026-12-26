@@ -14,6 +14,7 @@ const (
 	PasoRecorte     = model.PasoRecorte
 	PasoGiro        = model.PasoGiro
 	PasoEspejo      = model.PasoEspejo
+	PasoEnderezar   = model.PasoEnderezar
 	PasoExposicion  = model.PasoExposicion
 	PasoContraste   = model.PasoContraste
 	PasoSaturacion  = model.PasoSaturacion

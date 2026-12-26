@@ -9,6 +9,7 @@ func (b *Buzon) EnSegundoPlano() {
 	}
 	b.segundoPlano = true
 	b.otraVuelta = false
+	b.anularLeido()
 	if b.pararSondeo != nil {
 		b.pararSondeo()
 		b.pararSondeo = nil

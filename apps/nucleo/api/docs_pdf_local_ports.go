@@ -25,7 +25,7 @@ type PDFLister interface {
 }
 
 // PDFAuthorNamer da el nombre con que se firman las respuestas y los estados de las
-// anotaciones. Sin él, firma el sujeto del alcance (el identificador de la cuenta).
+// anotaciones. Sin él, el de PDFLocal.Autor, y si tampoco, el identificador de la cuenta.
 type PDFAuthorNamer interface {
 	PDFAuthorName() string
 }
@@ -50,6 +50,11 @@ func (p *PDF) pdfLister() (PDFLister, bool) {
 func (p *PDF) annotationAuthor() string {
 	if n, ok := p.drive.data.(PDFAuthorNamer); ok {
 		if nombre := n.PDFAuthorName(); nombre != "" {
+			return nombre
+		}
+	}
+	if autor := p.confLocal().Autor; autor != nil {
+		if nombre := autor(); nombre != "" {
 			return nombre
 		}
 	}

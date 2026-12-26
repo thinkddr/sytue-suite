@@ -191,9 +191,9 @@ test('«l» y «v» encuentran los disparadores de «Etiquetar» y «Mover a…�
   expect(disparadorDeAtajo('x')).toBeNull();
 });
 
-/** Las líneas `text-sm` de destinatarios bajo el remitente del mensaje desplegado. */
+/** Las líneas de destinatarios bajo el remitente del mensaje desplegado. */
 function destinatarios(host: ParentNode): string[] {
-  return Array.from(host.querySelectorAll<HTMLElement>('span.text-text-subtle.truncate'))
+  return Array.from(host.querySelectorAll<HTMLElement>('p.text-text-subtle.truncate'))
     .map((el) => el.textContent ?? '')
     .filter((x) => /^(Para|CC|CCO): /.test(x));
 }

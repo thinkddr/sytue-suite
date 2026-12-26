@@ -37,7 +37,7 @@ import {
 } from '@sytue/offline/vault';
 import type { MatrixGateMessage } from './MatrixDeviceGate.js';
 import { buildSignInUrl, normalizeBase } from './entrar-para-desbloquear.js';
-import { sourceReleaseClient, type FrozenSource } from './source-release.js';
+import { mailSourceRetired, sourceReleaseClient, type FrozenSource } from './source-release.js';
 import {
   releaseFor,
   rememberPendingEmpty,
@@ -68,6 +68,8 @@ export type PqVaultGateMessage =
   | 'vault.emptyUnderstood'
   | 'vault.emptyMailBody'
   | 'vault.emptyMailUnderstood'
+  | 'vault.emptyMailLostBody'
+  | 'vault.emptyMailLostUnderstood'
   | 'vault.releaseUnderstood'
   | 'vault.releaseMerging'
   | 'vault.failed'
@@ -231,16 +233,22 @@ function vaciarPuedeArreglar(
  * hay que leerlo antes de marcar la casilla (D11). El aviso de fallo tampoco promete
  * vaciar «si la clave se perdió»: dice que antes se verá qué se pierde. Las demás apps
  * siguen con el común. La app nativa elige igual (`clavesVaciar` en apps/fyne/cifrado).
+ *
+ * `retirada`: el servidor de Mail ya no tiene la copia de cuando el correo pasó a la bóveda
+ * (`mailSourceRetired`), así que no se puede prometer que vuelva: se pierde para siempre.
  */
-function textosVaciar(product: MatrixStorageProduct): {
+function textosVaciar(
+  product: MatrixStorageProduct,
+  retirada = false,
+): {
   cuerpo: PqVaultGateMessage;
   casilla: PqVaultGateMessage;
   fallo: PqVaultGateMessage;
 } {
   if (product === 'mail') {
     return {
-      cuerpo: 'vault.emptyMailBody',
-      casilla: 'vault.emptyMailUnderstood',
+      cuerpo: retirada ? 'vault.emptyMailLostBody' : 'vault.emptyMailBody',
+      casilla: retirada ? 'vault.emptyMailLostUnderstood' : 'vault.emptyMailUnderstood',
       fallo: 'vault.failedMail',
     };
   }
@@ -276,6 +284,11 @@ export interface PqVaultGateProps {
    * fuente siguiera congelada no tendría de dónde (sustituible en pruebas).
    */
   sourceReleaser?: SourceReleaser | null;
+  /**
+   * Si la copia del correo en el servidor ya se retiró: se pregunta al pulsar «Vaciar» en
+   * Mail, antes de enseñar qué se pierde (sustituible en pruebas).
+   */
+  sourceRetired?: () => Promise<boolean>;
   /** Navegación a Sytue ID (sustituible en pruebas). */
   navigate?: (url: string) => void;
   /**
@@ -355,6 +368,7 @@ export function PqVaultGate({
   resetVault = defaultResetVault,
   cancelCopy = defaultCancelCopy,
   sourceReleaser,
+  sourceRetired,
   navigate = (url) => window.location.assign(url),
   autoSignIn = true,
   prewarm,
@@ -416,10 +430,14 @@ export function PqVaultGate({
   const [vaciable, setVaciable] = useState(true);
   const [show, setShow] = useState(false);
   const [resetting, setResetting] = useState(false);
+  // Mail: preguntando si el servidor aún tiene su copia, y lo que contestó.
+  const [asking, setAsking] = useState(false);
+  const [retirada, setRetirada] = useState(false);
   const [understood, setUnderstood] = useState(false);
   // Vaciar que suelta la fuente (Drive): la casilla de lo que se pierde al soltarla.
   const [releaseUnderstood, setReleaseUnderstood] = useState(false);
   const [tick, setTick] = useState(0);
+  const tickRef = useUltimo(tick);
   // La apertura lleva ya un rato: toca enseñar la franja sobre el esqueleto.
   const [tarda, setTarda] = useState(false);
   // Lo que la bóveda lleva leído y guardado mientras abre (`PqVault.activity`): con un
@@ -879,6 +897,26 @@ export function PqVaultGate({
   // promete un «Vaciar» que no está.
   const soloReintentar = error === 'vault.failed' && !vaciable && !wrongKey;
   const retry = (): void => setTick((value) => value + 1);
+  // En Mail, qué se pierde depende de si el servidor guarda aún su copia: se pregunta ahora
+  // y no al abrir. Si mientras tanto se reintentó, el diálogo ya no viene a cuento.
+  const pedirVaciar = async (): Promise<void> => {
+    setUnderstood(false);
+    setReleaseUnderstood(false);
+    if (product === 'mail' && !fixture) {
+      setAsking(true);
+      const perdida = await (
+        sourceRetired ??
+        (() =>
+          tenant
+            ? mailSourceRetired({ actor, tenant, basePath: resolvedBase })
+            : Promise.resolve(true))
+      )().catch(() => true);
+      setAsking(false);
+      if (tickRef.current !== tick) return;
+      setRetirada(perdida);
+    }
+    setResetting(true);
+  };
   // Lo destructivo, aparte y sin relleno: no puede leerse como «Reintentar».
   const botonVaciar = (
     <div class="border-border-subtle border-t pt-3">
@@ -886,11 +924,8 @@ export function PqVaultGate({
         variant="ghost"
         size="sm"
         leadingIcon={<Icon name="trash" size={16} />}
-        onClick={() => {
-          setUnderstood(false);
-          setReleaseUnderstood(false);
-          setResetting(true);
-        }}
+        loading={asking}
+        onClick={() => void pedirVaciar()}
       >
         {t('vault.empty')}
       </Button>
@@ -1053,11 +1088,11 @@ export function PqVaultGate({
   const vaciar = (
     <Modal open={resetting} onClose={() => setResetting(false)} title={t('vault.emptyTitle')}>
       <div class="flex flex-col gap-4">
-        <p class="text-text-muted text-sm">{t(textosVaciar(product).cuerpo)}</p>
+        <p class="text-text-muted text-sm">{t(textosVaciar(product, retirada).cuerpo)}</p>
         <Checkbox
           checked={understood}
           onChange={(event) => setUnderstood(event.currentTarget.checked)}
-          label={t(textosVaciar(product).casilla)}
+          label={t(textosVaciar(product, retirada).casilla)}
         />
         {sueltaFuente ? (
           <Checkbox

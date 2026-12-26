@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -68,20 +69,17 @@ const (
 	SangriaNivel = 0.85 * tema.Rem
 	// SangriaNotaBase es el `0,75 + nivel × 0,85 rem` de la nota que cuelga.
 	SangriaNotaBase = 0.75 * tema.Rem
-	// GlifoArbol es el `size={13}` de los iconos de una fila de cuaderno, y
-	// GlifoNota el `size={12}` de la nota que cuelga.
-	GlifoArbol = 13
-	GlifoNota  = 12
-	// LadoAccionArbol es `p-1` sobre un icono de 13: 20. Es lo que manda en el alto de
-	// la fila y el número que cierra los 30,5. Lo miden el candado y, en el LAYOUT, el
-	// «…» del cuaderno (ver DesbordeAccion).
+	// GlifoArbol es el `size={16}` de los iconos de una fila de cuaderno, y
+	// GlifoNota el de la nota que cuelga.
+	GlifoArbol = 16
+	GlifoNota  = 16
+	// LadoAccionArbol es `p-1` sobre un icono de 16: 24. Lo mide el candado, que como el
+	// «…» no hace crecer la fila (ver DesbordeAccion).
 	LadoAccionArbol = GlifoArbol + 2*0.25*tema.Rem
 	// DesbordeAccion es el `-my-[2px]` del «…» de un cuaderno (ACCION_DE_CUADERNO): es
 	// la acción del carril, de 24 (`ui.LadoAccionLateral`), y devuelve los 4 px que
 	// crece para que la fila siga midiendo 30,5 (web, PR #834).
 	DesbordeAccion = 2
-	// GlifoMasCuaderno es el `<Icon name="ellipsis" size={14}>` de ese «…».
-	GlifoMasCuaderno = 14
 	// HuecoAcciones es el `gap-0.5` entre las piezas de la cola de un cuaderno.
 	HuecoAcciones = 0.5 * 0.25 * tema.Rem
 	// RellenoNotas es el `py-0.5` del `ul` que envuelve las notas de un cuaderno.
@@ -112,11 +110,16 @@ type Lateral struct {
 	Bloqueado bool
 	// Cerrados son las ramas plegadas, por ID.
 	Cerrados map[string]bool
+	// Favoritos son los ids de los cuadernos favoritos, en el orden en que se añadieron.
+	Favoritos []string
 	// EsMio dice si un dueño es quien mira: solo sus diarios salen del árbol.
 	EsMio func(string) bool
 	// Fase es la del árbol: mientras carga no se pinta nada y con error se escribe el
 	// aviso, igual que hace la web con su `cargandoArbol` / `errorArbol`.
-	Fase          Fase
+	Fase Fase
+	// Reintentando es la carga que se ha vuelto a pedir desde el aviso del fallo: la frase se
+	// queda, con su botón ocupado, para que el carril no salte.
+	Reintentando  bool
 	filasCuaderno map[string]*ui.FilaLateral
 
 	AlHoy         func()
@@ -131,6 +134,11 @@ type Lateral struct {
 	// y administrado por quien mira). nil: no se ofrece nunca.
 	PuedeMover func(Cuaderno) bool
 	AlMover    func(Cuaderno)
+	// PuedeDuplicar y AlDuplicar son «Duplicar cuaderno» (duplicar.go).
+	PuedeDuplicar func(Cuaderno) bool
+	AlDuplicar    func(Cuaderno)
+	// AlFavorito pone o quita un cuaderno de «Favoritos».
+	AlFavorito func(Cuaderno)
 	// AlMenu abre el menú de un cuaderno colgando de su disparador. nil: el «…» y el
 	// clic derecho no hacen nada, que es lo que necesitan los guardianes de píxel.
 	AlMenu                func(disparador fyne.CanvasObject, m *ui.Menu)
@@ -140,6 +148,7 @@ type Lateral struct {
 	AlDesbloquear         func(Cuaderno)
 	AlBloquear            func(Cuaderno)
 	AlPlegar              func(string)
+	AlReintentar          func()
 	AlAbrirNota           func(string)
 }
 
@@ -167,6 +176,7 @@ func (l *Lateral) Objeto(v tema.Variante) fyne.CanvasObject {
 	// que se visita de tarde en tarde al final y sin rótulo, como en la web.
 	arriba := ui.NuevaSeccionLateral("", hoy,
 		destinoIcono(l, v, iconos.Tic, VistaTareas, "tasks.title"),
+		destinoIcono(l, v, iconos.Campana, VistaRecordatorios, "reminders.title"),
 		destino(VistaFijadas, FijarD, "focus.pinned"),
 		destinoIcono(l, v, iconos.Buscar, VistaBusqueda, "sidebar.search"),
 	)
@@ -199,7 +209,12 @@ func (l *Lateral) Objeto(v tema.Variante) fyne.CanvasObject {
 			func() { llamar0(l.AlImportar) }),
 	}
 
-	cuerpo := container.New(ui.Columna{}, arriba, cuadernos, abajo)
+	cuerpo := container.New(ui.Columna{}, arriba)
+	if fs := l.favoritos(v); len(fs) > 0 {
+		cuerpo.Add(ui.NuevaSeccionLateral(l.tr.T("sidebar.favourites", nil), fs...))
+	}
+	cuerpo.Add(cuadernos)
+	cuerpo.Add(abajo)
 	if l.AlServiciosVinculados != nil {
 		cuerpo.Add(ui.NuevaFilaLateral(l.tr.T("linkedServices.connected", nil), Icono(iconos.Globo, ui.GlifoMenu, "sidebar-fg", v), l.AlServiciosVinculados))
 	}
@@ -216,17 +231,22 @@ func destinoIcono(l *Lateral, v tema.Variante, i iconos.Icono, vista Vista, clav
 
 // ramas arma el árbol de cuadernos, y debajo de cada uno abierto sus notas.
 func (l *Lateral) ramas(v tema.Variante) []fyne.CanvasObject {
+	var filas []fyne.CanvasObject
+	// Con cuadernos ya puestos se quedan —mientras se releen y si falla, bajo su aviso—: quitarlos
+	// se llevaría lo plegado y el foco.
 	switch l.Fase {
 	case Cargando:
-		// Filas grises con la altura de un cuaderno (`EsqueletoCuadernos` de la web):
-		// al llegar el árbol no empuja hacia abajo lo que hay debajo.
-		return []fyne.CanvasObject{esqueletoCuadernos()}
-	case Fallo, SinSesion, Prohibida, SinConexion:
-		return []fyne.CanvasObject{ui.Texto(l.tr.T("error.loadFailed", nil),
-			tema.TextoBase, ui.Normal, tema.Color("sidebar-fg-muted", v))}
+		if len(l.Cuadernos) == 0 {
+			// Filas grises con la altura de un cuaderno (`EsqueletoCuadernos` de la web):
+			// al llegar el árbol no empuja hacia abajo lo que hay debajo.
+			return []fyne.CanvasObject{esqueletoCuadernos()}
+		}
+	case SinConexion:
+		filas = append(filas, l.falloDelArbol("offline.status", v))
+	case Fallo, SinSesion, Prohibida:
+		filas = append(filas, l.falloDelArbol("error.loadFailed", v))
 	case Exito, Vacia:
 	}
-	var filas []fyne.CanvasObject
 	var bajar func(padre string, nivel int)
 	arbol := cuadernosDelArbol(l.Cuadernos, l.EsMio)
 	bajar = func(padre string, nivel int) {
@@ -250,12 +270,46 @@ func (l *Lateral) ramas(v tema.Variante) []fyne.CanvasObject {
 	return filas
 }
 
-// fila es la de un cuaderno: sangría por nivel, marca de color o emoji, contador y el
-// «…» que cierra los 30,5.
+// falloDelArbol es la frase y «Reintentar», ocupado mientras vuelve a pedirlo.
+func (l *Lateral) falloDelArbol(clave string, v tema.Variante) fyne.CanvasObject {
+	b := ui.NuevoBoton(l.tr.T("common.retry", nil), func() { llamar0(l.AlReintentar) }).Con(ui.Secundario, ui.TallaSM)
+	b.Cargando = l.Reintentando
+	m := tema.Espacio(2)
+	return container.New(ui.Margen{Izq: m, Der: m, Arr: tema.Espacio(1), Abj: tema.Espacio(1)},
+		container.New(ui.Columna{Hueco: m},
+			ui.NuevoParrafo(l.tr.T(clave, nil), tema.TextoBase, ui.Normal, "sidebar-fg-muted", v),
+			container.New(ui.Fila{}, b)))
+}
+
+// favoritos son las filas de «Favoritos», en el orden en que se añadieron. Las que ya no
+// están —archivadas, eliminadas o sin acceso— no se pintan, pero siguen guardadas.
+func (l *Lateral) favoritos(v tema.Variante) []fyne.CanvasObject {
+	var filas []fyne.CanvasObject
+	for _, id := range l.Favoritos {
+		if i := slices.IndexFunc(l.Cuadernos, func(c Cuaderno) bool { return c.ID == id }); i >= 0 {
+			filas = append(filas, l.filaSuelta(l.Cuadernos[i], 1, v))
+		}
+	}
+	return filas
+}
+
+// fila es la de un cuaderno en el árbol: la suelta, con su chevron, y donde se puede soltar
+// una nota (arrastre.go).
 func (l *Lateral) fila(c Cuaderno, nivel int, v tema.Variante) *ui.FilaLateral {
 	if l.filasCuaderno == nil {
 		l.filasCuaderno = make(map[string]*ui.FilaLateral)
 	}
+	f := l.filaSuelta(c, nivel, v)
+	l.filasCuaderno[c.ID] = f
+	if b := l.pliegue(c, f.Activa); b != nil {
+		f.Rama.Pliegue = b
+	}
+	return f
+}
+
+// filaSuelta es un cuaderno: sangría por nivel, marca de color o emoji, contador y el «…»
+// que cierra los 30,5.
+func (l *Lateral) filaSuelta(c Cuaderno, nivel int, v tema.Variante) *ui.FilaLateral {
 	f := ui.NuevaFilaLateral(c.Titulo, nil, func() { llamar1(l.AlAbrir, c) })
 	var caja float32
 	if c.Emoji != "" {
@@ -267,7 +321,6 @@ func (l *Lateral) fila(c Cuaderno, nivel int, v tema.Variante) *ui.FilaLateral {
 		f.Punto, caja = tonoO(c.Color, tema.Color("sidebar-fg-muted", v)), ui.PuntoEtiqueta
 	}
 	f.Activa = c.ID == l.Activo
-	l.filasCuaderno[c.ID] = f
 	cola, acciones := l.cola(c, v)
 	// Clic derecho y pulsación larga abren el mismo menú que el «…». Cuelga de la fila
 	// alineado a su final, que es donde está el «…» (`align="end"`): el botón puede estar
@@ -282,17 +335,14 @@ func (l *Lateral) fila(c Cuaderno, nivel int, v tema.Variante) *ui.FilaLateral {
 		// candado son información y la web los pinta siempre.
 		ColaAlPasar: acciones,
 	}
-	// El chevron, o el hueco de 13 donde iría (con su `gap-1.5`): así los nombres de un
+	// El chevron, o el hueco de 16 donde iría (con su `gap-1.5`): así los nombres de un
 	// mismo nivel caen en la misma vertical tengan hijos o no.
 	f.Rama.LadoPliegue = GlifoArbol
-	if b := l.pliegue(c, f.Activa); b != nil {
-		f.Rama.Pliegue = b
-	}
 	return f
 }
 
-// pliegue es el chevron de un cuaderno con hijos: `-m-1 rounded p-1` alrededor del de 13,
-// que se pinta 21 y ocupa los 13 del hueco. Abierto apunta abajo (`rotate-90`). Sin
+// pliegue es el chevron de un cuaderno con hijos: `-m-1 rounded p-1` alrededor del de 16,
+// que se pinta 24 y ocupa los 16 del hueco. Abierto apunta abajo (`rotate-90`). Sin
 // hijos, nil: el hueco se queda vacío.
 func (l *Lateral) pliegue(c Cuaderno, activa bool) fyne.CanvasObject {
 	tiene := false
@@ -347,11 +397,11 @@ func (l *Lateral) cola(c Cuaderno, v tema.Variante) (cola, acciones fyne.CanvasO
 		b := accionArbol(iconos.Candado, l.tr.T("crypto.unlock", nil),
 			func() { llamar1(l.AlDesbloquear, c) })
 		b.Trazo = "on-chrome-warning"
-		piezas = append(piezas, b)
+		piezas = append(piezas, container.New(desborde{DesbordeAccion}, b))
 	case c.Cifrado:
 		// Abierto (activo y con clave): pulsar bloquea el cuaderno.
-		piezas = append(piezas, accionArbolPropia(AbiertoD, l.tr.T("crypto.lockNow", nil),
-			"sidebar-fg-muted", func() { llamar1(l.AlBloquear, c) }))
+		piezas = append(piezas, container.New(desborde{DesbordeAccion}, accionArbolPropia(AbiertoD,
+			l.tr.T("crypto.lockNow", nil), "sidebar-fg-muted", func() { llamar1(l.AlBloquear, c) })))
 	default:
 		if d := distintivo(c.Publico); d != "" {
 			piezas = append(piezas, Glifo(d, GlifoArbol, "sidebar-fg-muted", v))
@@ -370,7 +420,6 @@ func (l *Lateral) cola(c Cuaderno, v tema.Variante) (cola, acciones fyne.CanvasO
 	// un salto de 0,75 cada vez que el ratón la cruza. Su rótulo es «Ajustes», el
 	// `aria-label` que le pone la web.
 	mas := accionCuaderno(iconos.Puntos, l.tr.T("notebook.settings", nil), nil)
-	mas.TamIcono = GlifoMasCuaderno
 	mas.AlPulsar = func() { l.abrirMenuCuaderno(mas, c) }
 	boton := container.New(desborde{DesbordeAccion}, mas)
 	boton.Hide() // en reposo no se ve; la fila lo enseña al pasar por encima
@@ -387,6 +436,12 @@ func (l *Lateral) menuCuaderno(c Cuaderno) *ui.Menu {
 	}
 	if l.PuedeMover != nil && l.AlMover != nil && l.PuedeMover(c) {
 		es = append(es, ui.NuevoElementoMenu(t("notebook.moveTo", nil), iconos.Ninguno, func() { llamar1(l.AlMover, c) }))
+	}
+	if l.PuedeDuplicar != nil && l.PuedeDuplicar(c) {
+		es = append(es, ui.NuevoElementoMenu(t("notebook.duplicate", nil), iconos.Ninguno, func() { llamar1(l.AlDuplicar, c) }))
+	}
+	if l.AlFavorito != nil {
+		es = append(es, ui.NuevoElementoMenu(t(claveFavorito(slices.Contains(l.Favoritos, c.ID)), nil), iconos.Ninguno, func() { l.AlFavorito(c) }))
 	}
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar1(l.AlAjustes, c) }))
 	m := ui.NuevoMenu(es...)
@@ -447,7 +502,7 @@ func (c colaArbol) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // decía 1 y la lista de al lado, 7. `note_count` era un número aparte que había que
 // acordarse de subir al crear, bajar al borrar y otra vez al deshacer cada uno.
 func (l *Lateral) cuantas(c Cuaderno) int {
-	if c.ID == l.Activo && l.Fase == Exito {
+	if c.ID == l.Activo && l.Fase != Cargando {
 		return len(l.Notas)
 	}
 	return c.Notas
@@ -465,7 +520,7 @@ func distintivo(visibilidad string) string {
 	return ""
 }
 
-// filaNota es una nota colgada de su cuaderno: `py-1 text-xs`, glifo de 12 suelto.
+// filaNota es una nota colgada de su cuaderno: `py-1 text-xs`, con el glifo suelto.
 func (l *Lateral) filaNota(n Nota, nivel int, v tema.Variante) *ui.FilaLateral {
 	// `tinta` y no `token`: gosec lee una variable llamada `token` con una cadena
 	// literal como una credencial incrustada.
@@ -487,13 +542,13 @@ func (l *Lateral) filaNota(n Nota, nivel int, v tema.Variante) *ui.FilaLateral {
 		Hoja:      true,
 	}
 	if n.Fijada {
-		f.Rama.Cola = Glifo(FijarD, 10, "primary-text", v)
+		f.Rama.Cola = Glifo(FijarD, GlifoPinArbol, "primary-text", v)
 	}
 	return f
 }
 
 // accionArbol es el botón de solo icono de una fila del árbol: `p-1` alrededor de un
-// glifo de 13, o sea 20 de lado.
+// glifo de 16, o sea 24 de lado.
 //
 // Es `ui.BotonIcono` y NO `ui.Boton` con `SoloIcono`, y la diferencia se midió: un
 // `Boton` toma su alto de la TALLA (31,5 la md, 24 la xs) y no del ancho que se le
@@ -516,7 +571,7 @@ func accionArbol(i iconos.Icono, rotulo string, alPulsar func()) *ui.BotonIcono 
 }
 
 // accionCuaderno es el «…» de un cuaderno: la acción del carril
-// (SIDEBAR_ACTION_CLASS) con el glifo de 13 del árbol. 24 de lado, `rounded-md`, glifo
+// (SIDEBAR_ACTION_CLASS) con el glifo del árbol. 24 de lado, `rounded-md`, glifo
 // en `sidebar-fg-muted` que pasa a `sidebar-fg` con el velo de `sidebar-hover`.
 func accionCuaderno(i iconos.Icono, rotulo string, alPulsar func()) *ui.BotonIcono {
 	b := accionArbol(i, rotulo, alPulsar)

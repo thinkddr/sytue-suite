@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -66,7 +65,7 @@ func (lz *Lienzo) abrirProtegerHoja(c *editor.Contexto, disparador *editor.Boton
 	if st.Protegida {
 		oculta.Inerte()
 	}
-	filas := []fyne.CanvasObject{oculta, container.New(bordeArriba{}, canvas.NewRectangle(tema.Color("border", v)), container.NewStack())}
+	filas := []fyne.CanvasObject{oculta, container.New(bordeArriba{}, filetePanel(v), container.NewStack())}
 	if st.Protegida {
 		desproteger := func() {
 			c.Mandar(CmdDesproteger, f.clave)

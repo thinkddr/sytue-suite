@@ -51,3 +51,26 @@ func TestLaBajadaDeLa0054DejaLaGuardaDeLa0047(t *testing.T) {
 		t.Error("la subida de la 0054 exime sin mirar el elemento o el apunte de la época")
 	}
 }
+
+// Bajar la 0056 deja la valla exactamente como la dejó la 0054, y subirla solo exime
+// lo apuntado como eliminado que ya existe: ni un alta ni el destino de un movimiento.
+// VISTO EN ROJO (2026-12-22): con la guarda de la subida copiada en la bajada, y con la
+// subida sin `r IS NOT NULL`.
+func TestLaBajadaDeLa0056DejaLaGuardaDeLa0054(t *testing.T) {
+	de0054 := guardaDelElemento(t, "0054_fase2_lo_no_capturado.up.sql")
+	bajada := guardaDelElemento(t, "0056_borrado_en_la_boveda.down.sql")
+	subida := guardaDelElemento(t, "0056_borrado_en_la_boveda.up.sql")
+	if bajada != de0054 {
+		t.Errorf("la bajada de la 0056 no deja la guarda de la 0054:\n--- 0054\n%s\n--- bajada\n%s", de0054, bajada)
+	}
+	const exime = `        IF r IS NOT NULL
+           AND EXISTS (SELECT 1 FROM public.drive_fuente_borrada x
+                        WHERE x.organizacion = t AND x.persona = o
+                          AND x.kind IN ('file', 'folder') AND x.id = r::text) THEN
+            RETURN;
+        END IF;
+`
+	if strings.Replace(subida, exime, "", 1) != de0054 || !strings.Contains(subida, exime) {
+		t.Errorf("la subida de la 0056 cambia de la guarda algo más que eximir lo eliminado:\n%s", subida)
+	}
+}

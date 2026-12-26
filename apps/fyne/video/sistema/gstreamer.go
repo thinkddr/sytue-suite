@@ -207,7 +207,8 @@ type proceso struct {
 	r     *os.File
 }
 
-func (p Programas) proceso(rama ...string) (*proceso, error) {
+// proceso lanza una rama; `tam` es lo que se mira de una vez (Peek): un fotograma entero.
+func (p Programas) proceso(tam int, rama ...string) (*proceso, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -223,7 +224,9 @@ func (p Programas) proceso(rama ...string) (*proceso, error) {
 		return nil, err
 	}
 	_ = w.Close()
-	return &proceso{cmd: cmd, datos: bufio.NewReaderSize(r, 1<<20), r: r}, nil
+	// Con 1 MiB fijo, el Peek de un fotograma mayor (720p en I420 son 1,38 MB) daba
+	// ErrBufferFull y el vídeo se quitaba sin decir nada.
+	return &proceso{cmd: cmd, datos: bufio.NewReaderSize(r, max(tam, 1<<20)), r: r}, nil
 }
 
 func (pr *proceso) cerrar() {
@@ -238,25 +241,26 @@ func (pr *proceso) cerrar() {
 }
 
 // lanzar (re)arranca los procesos y descarta hasta t. Con f.mu tomado o antes de usar.
+// Si no arranca, queda acabado (Siguiente da io.EOF): antes quedaba una pista sin
+// terminar y sin proceso, y el Siguiente de después era un puntero nulo.
 func (f *Fichero) lanzar(t time.Duration) error {
-	f.vid.cerrar()
-	f.aud.cerrar()
-	f.vid, f.aud = nil, nil
+	f.cerrarProcesos()
 	f.cuadro, f.muestras, f.finVid, f.finAud = 0, 0, !f.d.Video, !f.d.Audio
 	fuente := []string{"filesrc", "location=" + f.ruta, "!", "decodebin", "!"}
 	var err error
 	if f.d.Video {
 		rama := append(append([]string{}, fuente...), "queue", "!", "videoconvert", "!", "videoscale", "!",
 			fmt.Sprintf("video/x-raw,format=I420,width=%d,height=%d", f.d.Ancho, f.d.Alto), "!", "fdsink", "fd=3", "sync=false")
-		if f.vid, err = f.p.proceso(rama...); err != nil {
+		if f.vid, err = f.p.proceso(f.tamCuadro(), rama...); err != nil {
+			f.cerrarProcesos()
 			return err
 		}
 	}
 	if f.d.Audio {
 		rama := append(append([]string{}, fuente...), "queue", "!", "audioconvert", "!", "audioresample", "!",
 			fmt.Sprintf("audio/x-raw,format=S16LE,channels=1,rate=%d,layout=interleaved", Muestreo), "!", "fdsink", "fd=3", "sync=false")
-		if f.aud, err = f.p.proceso(rama...); err != nil {
-			f.vid.cerrar()
+		if f.aud, err = f.p.proceso(0, rama...); err != nil {
+			f.cerrarProcesos()
 			return err
 		}
 	}
@@ -280,6 +284,14 @@ func (f *Fichero) lanzar(t time.Duration) error {
 		f.muestras = n
 	}
 	return nil
+}
+
+// cerrarProcesos mata los dos procesos y deja las dos pistas acabadas.
+func (f *Fichero) cerrarProcesos() {
+	f.vid.cerrar()
+	f.aud.cerrar()
+	f.vid, f.aud = nil, nil
+	f.finVid, f.finAud = true, true
 }
 
 func (f *Fichero) tamCuadro() int {
@@ -326,6 +338,9 @@ func (f *Fichero) Siguiente() (video.Muestra, error) {
 }
 
 func (f *Fichero) leerCuadro() (video.Muestra, error) {
+	if f.vid == nil {
+		return video.Muestra{}, io.EOF
+	}
 	img := image.NewYCbCr(image.Rect(0, 0, f.d.Ancho, f.d.Alto), image.YCbCrSubsampleRatio420)
 	cw, ch := (f.d.Ancho+1)/2, (f.d.Alto+1)/2
 	// Las tres capas van seguidas y sin relleno (videoconvert a I420 de ese tamaño); la
@@ -344,6 +359,9 @@ func (f *Fichero) leerCuadro() (video.Muestra, error) {
 }
 
 func (f *Fichero) leerAudio() (video.Muestra, error) {
+	if f.aud == nil {
+		return video.Muestra{}, io.EOF
+	}
 	raw := make([]byte, 2*trozoAudio)
 	n, err := io.ReadFull(f.aud.datos, raw)
 	if n == 0 {
@@ -375,9 +393,6 @@ func (f *Fichero) Buscar(t time.Duration) (time.Duration, error) {
 func (f *Fichero) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.vid.cerrar()
-	f.aud.cerrar()
-	f.vid, f.aud = nil, nil
-	f.finVid, f.finAud = true, true
+	f.cerrarProcesos()
 	return nil
 }

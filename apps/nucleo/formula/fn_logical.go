@@ -11,12 +11,13 @@ import "math"
 // IFERROR e IFNA, la reserva solo si el primero falla. AND, OR y XOR son EAGER como en
 // una hoja real: evalúan todo y propagan el primer #error (=AND(FALSO;1/0) → #DIV/0!).
 
-// gatherBooleans recoge los booleanos de AND/OR/XOR. Un escalar directo se coacciona;
-// dentro de una referencia se ignoran texto y blancos y los números cuentan como (≠0).
+// gatherBooleans recoge los booleanos de AND/OR/XOR. Un escalar directo se coacciona; dentro
+// de una referencia o de una matriz (`AND(A1:A3>0)`) se ignoran texto y blancos y los números
+// cuentan como (≠0).
 func gatherBooleans(args []*Arg) ([]bool, Error) {
 	var out []bool
 	for _, a := range args {
-		if a.Ref() == nil {
+		if a.suelto() {
 			b, err := CoerceBoolean(a.Value())
 			if err != "" {
 				return nil, err
@@ -24,20 +25,41 @@ func gatherBooleans(args []*Arg) ([]bool, Error) {
 			out = append(out, b)
 			continue
 		}
-		for _, fila := range a.Matrix() {
-			for _, v := range fila {
-				switch x := v.(type) {
-				case Error:
-					return nil, x
-				case bool:
-					out = append(out, x)
-				case float64:
-					out = append(out, x != 0)
-				}
+		bs, err := booleanosDe(a.Matrix())
+		if err != "" {
+			return nil, err
+		}
+		out = append(out, bs...)
+	}
+	return out, ""
+}
+
+// booleanosDe son los de una matriz, o su primer error.
+func booleanosDe(m Matrix) ([]bool, Error) {
+	var out []bool
+	for _, fila := range m {
+		for _, v := range fila {
+			switch x := v.(type) {
+			case Error:
+				return nil, x
+			case bool:
+				out = append(out, x)
+			case float64:
+				out = append(out, x != 0)
 			}
 		}
 	}
 	return out, ""
+}
+
+// condicion lee una condición. El texto vacío no lo es (`IF("",1,2)` es #VALUE!), una celda
+// vacía sí.
+func condicion(a *Arg) (bool, Error) {
+	v := a.valor()
+	if v == "" {
+		return false, ErrValue
+	}
+	return CoerceBoolean(v)
 }
 
 // logica es AND, OR y XOR: sin ningún valor lógico → #VALUE!.
@@ -66,13 +88,13 @@ func is1(pred func(v Value) bool) fn {
 		if len(args) != 1 {
 			return ErrValue
 		}
-		return pred(args[0].Value())
+		return pred(args[0].valor())
 	}
 }
 
 func esTexto(v Value) bool {
-	s, ok := v.(string)
-	return ok && s != ""
+	_, ok := v.(string)
+	return ok
 }
 
 // errorType es ERROR.TYPE: código → número de clasificación (Excel / ECMA-376).
@@ -104,14 +126,14 @@ var funcionesLogicas = map[string]fn{
 		if len(args) < 2 || len(args) > 3 {
 			return ErrValue
 		}
-		cond, err := CoerceBoolean(args[0].Value())
+		cond, err := condicion(args[0])
 		switch {
 		case err != "":
 			return err
 		case cond:
-			return args[1].Value()
+			return args[1].valor()
 		case len(args) == 3:
-			return args[2].Value()
+			return args[2].valor()
 		}
 		return false
 	},
@@ -121,12 +143,12 @@ var funcionesLogicas = map[string]fn{
 			return ErrValue
 		}
 		for i := 0; i+1 < len(args); i += 2 {
-			cond, err := CoerceBoolean(args[i].Value())
+			cond, err := condicion(args[i])
 			if err != "" {
 				return err
 			}
 			if cond {
-				return args[i+1].Value()
+				return args[i+1].valor()
 			}
 		}
 		return ErrNA
@@ -138,7 +160,7 @@ var funcionesLogicas = map[string]fn{
 		if len(args) != 1 {
 			return ErrValue
 		}
-		b, err := CoerceBoolean(args[0].Value())
+		b, err := condicion(args[0])
 		if err != "" {
 			return err
 		}
@@ -150,48 +172,48 @@ var funcionesLogicas = map[string]fn{
 		if len(args) != 2 {
 			return ErrValue
 		}
-		if v := args[0].Value(); !IsError(v) {
+		if v := args[0].valor(); !IsError(v) {
 			return v
 		}
-		return args[1].Value()
+		return args[1].valor()
 	},
 	// Como IFERROR pero SOLO captura #N/A.
 	"IFNA": func(_ *FnCtx, args []*Arg) any {
 		if len(args) != 2 {
 			return ErrValue
 		}
-		if v := args[0].Value(); v != ErrNA {
+		if v := args[0].valor(); v != ErrNA {
 			return v
 		}
-		return args[1].Value()
+		return args[1].valor()
 	},
 	// SWITCH(expr, valor1, resultado1, …, [predeterminado]): igualdad de hoja.
 	"SWITCH": func(_ *FnCtx, args []*Arg) any {
 		if len(args) < 1 {
 			return ErrValue
 		}
-		sujeto := args[0].Value()
+		sujeto := args[0].valor()
 		if IsError(sujeto) {
 			return sujeto
 		}
 		for i := 1; i+1 < len(args); i += 2 {
-			cmp, err := CompareValues(sujeto, args[i].Value())
+			cmp, err := CompareValues(sujeto, args[i].valor())
 			if err != "" {
 				return err
 			}
 			if cmp == 0 {
-				return args[i+1].Value()
+				return args[i+1].valor()
 			}
 		}
 		if (len(args)-1)%2 == 1 {
-			return args[len(args)-1].Value()
+			return args[len(args)-1].valor()
 		}
 		return ErrNA
 	},
 
-	// Una celda en blanco vale "" y no se distingue de la cadena vacía: por eso
-	// ISBLANK("") es TRUE, ISTEXT("") FALSE y TYPE("") 1, como Excel con una vacía.
-	"ISBLANK":   is1(func(v Value) bool { return v == "" }),
+	// Una celda en blanco (Vacia) no es texto, y para TYPE es un número; una fórmula que da
+	// "" sí es texto y no está en blanco, como en Excel.
+	"ISBLANK":   is1(esVacia),
 	"ISNUMBER":  is1(func(v Value) bool { _, ok := v.(float64); return ok }),
 	"ISTEXT":    is1(esTexto),
 	"ISNONTEXT": is1(func(v Value) bool { return !esTexto(v) }),
@@ -236,20 +258,16 @@ var funcionesLogicas = map[string]fn{
 		if len(args) != 1 {
 			return ErrValue
 		}
-		if r := args[0].Ref(); r != nil && (r.C2 > r.C1 || r.R2 > r.R1) {
+		if f, c := dims(args[0].Matrix()); f > 1 || c > 1 {
 			return 64.0
 		}
-		switch x := args[0].Value().(type) {
+		switch args[0].valor().(type) {
 		case Error:
 			return 16.0
-		case float64:
-			return 1.0
 		case bool:
 			return 4.0
 		case string:
-			if x != "" {
-				return 2.0
-			}
+			return 2.0
 		}
 		return 1.0
 	},

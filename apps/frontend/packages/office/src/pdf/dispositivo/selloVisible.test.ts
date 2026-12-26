@@ -30,8 +30,23 @@ import {
   tlv,
 } from './der';
 import { leerPkcs12 } from './pkcs12';
-import { DocumentoPdf, ErrorPdf, Lector, buscar, esCadena } from './pdfObjetos';
-import { firmarPdfConDetalle, verificarFirmas } from './pades';
+import {
+  DocumentoPdf,
+  ErrorPdf,
+  Lector,
+  buscar,
+  esCadena,
+  leerTextoPDF,
+  serializar,
+  type Obj,
+} from './pdfObjetos';
+import {
+  cabeEnWinAnsi,
+  firmarPdfConDetalle,
+  verificarFirmas,
+  type FirmaVisible,
+  type RecuadroDeFirma,
+} from './pades';
 import {
   ErrorSello,
   OID_SELLO,
@@ -41,7 +56,7 @@ import {
   selloDisponible,
 } from './sello';
 import { rectFirma } from '../firmaPosicion';
-import { motivoFirmaLocal } from './firmarEnBoveda';
+import { colocarFirma, motivoFirmaLocal } from './firmarEnBoveda';
 
 const CORPUS = new URL('../../../../../../nucleo/pdf/testdata/pdf/', import.meta.url);
 const P12 = new URL('../../../../../../../apps/nucleo/pkcs12/testdata/', import.meta.url);
@@ -259,6 +274,272 @@ test('firma visible: la página y el recuadro elegidos, con la apariencia del se
     expect(e).toBeInstanceOf(ErrorPdf);
     expect(motivoFirmaLocal(e)).toBe('pagina');
   }
+});
+
+test('en una página girada la firma cae donde se ve y sale derecha', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  // Un A4 vertical con un /Rotate que hereda del árbol y un recorte propio.
+  const objetos = [
+    '<</Type /Catalog /Pages 2 0 R>>',
+    '<</Type /Pages /Kids [3 0 R] /Count 1 /Rotate -270 /MediaBox [0 0 595 842]>>',
+    '<</Type /Page /Parent 2 0 R /CropBox [20 30 900 800]>>',
+  ];
+  let pdf = '%PDF-1.7\n';
+  const sitios = objetos.map((o, i) => {
+    const en = pdf.length;
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return `${String(en).padStart(10, '0')} 00000 n \n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 4\n0000000000 65535 f \n${sitios.join('')}trailer\n<</Size 4 /Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`;
+  const original = ascii(pdf);
+  const [pagina] = await (await DocumentoPdf.abrir(original)).paginas();
+  expect(pagina).toEqual({ n: 3, caja: [20, 30, 595, 800], rotacion: 90 });
+
+  const [visible] = await colocarFirma(original, {
+    pagina: 1,
+    posicion: 'abajoIzquierda',
+    trazos: [
+      [
+        [0, 0],
+        [480, 148],
+      ],
+    ],
+  });
+  expect(visible!.rect).toEqual([465, 86, 539, 326]);
+  const r = await firmarPdfConDetalle(original, id, { fecha, visible });
+  const anexo = latin1(r.datos.subarray(original.length));
+  // La caja es la de la hoja como se ve, y la /Matrix la gira a su sitio.
+  expect(anexo).toContain('/BBox [0 0 240 74] /Matrix [0 1 -1 0 74 0]');
+  expect(anexo).toContain('0 74 m 240 0 l\nS');
+  expect(anexo).toContain('/MK <</R 90>>');
+  expect((await verificarFirmas(r.datos))[0]).toMatchObject({ integra: true, cubreTodo: true });
+});
+
+/** Un PDF de tabla clásica con las páginas que se digan (lo que añade cada una a su diccionario). */
+function conPaginas(...hojas: string[]): Uint8Array<ArrayBuffer> {
+  const kids = hojas.map((_, i) => `${i + 3} 0 R`).join(' ');
+  const objetos = [
+    '<</Type /Catalog /Pages 2 0 R>>',
+    `<</Type /Pages /Kids [${kids}] /Count ${hojas.length} /MediaBox [0 0 595 842]>>`,
+    ...hojas.map((h) => `<</Type /Page /Parent 2 0 R ${h}>>`),
+  ];
+  let pdf = '%PDF-1.7\n';
+  const sitios = objetos.map((o, i) => {
+    const en = pdf.length;
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return `${String(en).padStart(10, '0')} 00000 n \n`;
+  });
+  const n = objetos.length + 1;
+  const xref = pdf.length;
+  pdf += `xref\n0 ${n}\n0000000000 65535 f \n${sitios.join('')}trailer\n<</Size ${n} /Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`;
+  return ascii(pdf);
+}
+
+const APAISADA = '/MediaBox [0 0 842 595]';
+
+test('en varias páginas es una sola firma: el campo en la primera y su dibujo, sellado, en las demás', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  const original = conPaginas('', '', '/Rotate 90', APAISADA, '/MediaBox [0 0 200 300]');
+  const sitios = await colocarFirma(original, {
+    pagina: 4,
+    paginas: '5,1-3',
+    posicion: 'abajoDerecha',
+  });
+  // En el orden del documento, cada una en su hoja: girada, sale tumbada; si no cabe, encoge.
+  expect(sitios.map((v) => v.pagina)).toEqual([1, 2, 3, 5]);
+  expect(sitios[0]!.rect).toEqual(sitios[1]!.rect);
+  const [visible, ...copias] = sitios;
+  const r = await firmarPdfConDetalle(original, id, { fecha, visible, copias });
+  const firmas = await verificarFirmas(r.datos);
+  expect(firmas).toHaveLength(1);
+  expect(firmas[0]).toMatchObject({ integra: true, cubreTodo: true });
+
+  const doc = await DocumentoPdf.abrir(r.datos);
+  const anotacion = async (pagina: number) => {
+    const hoja = (await doc.objeto((await doc.paginas())[pagina - 1]!.n)) as Map<string, Obj>;
+    const suyas = (await doc.resolver(hoja.get('Annots'))) as Obj[] | null;
+    expect(suyas?.length ?? 0).toBeLessThan(2);
+    return suyas ? ((await doc.resolver(suyas[0])) as Map<string, Obj>) : null;
+  };
+  const dice = (d: Map<string, Obj> | null, k: string) => serializar(d!.get(k)!);
+  const campo = await anotacion(1);
+  expect(dice(campo, 'Subtype')).toBe('/Widget');
+  const aps = [dice(campo, 'AP')];
+  for (const [i, pagina] of [2, 3, 5].entries()) {
+    const copia = await anotacion(pagina);
+    expect(dice(copia, 'Subtype')).toBe('/Stamp');
+    expect(dice(copia, 'F')).toBe('644');
+    expect(copia!.has('FT') || copia!.has('T') || copia!.has('V')).toBe(false);
+    expect((copia!.get('Rect') as { v: string }[]).map((n) => Number(n.v))).toEqual(
+      copias[i]!.rect,
+    );
+    expect(leerTextoPDF(copia!.get('Contents')!)).toBe(
+      'Copia de la firma Sytue_Firma1: Firmado por EMPRESA DE PRUEBAS SL',
+    );
+    aps.push(dice(copia, 'AP'));
+  }
+  expect(await anotacion(4)).toBeNull();
+  // El dibujo va una vez por tamaño y giro: el de la primera es el de la segunda.
+  expect(aps[1]).toBe(aps[0]!);
+  expect(new Set(aps).size).toBe(3);
+  expect(latin1(r.datos).split('/Subtype /Form')).toHaveLength(4);
+});
+
+test('qué páginas: todas, solo las apaisadas como se ven, repetidas, o ninguna', async () => {
+  const original = conPaginas('', APAISADA, `${APAISADA} /Rotate 270`, '/Rotate 90');
+  const cuales = async (paginas: string) =>
+    (await colocarFirma(original, { pagina: 1, paginas, posicion: 'abajoCentro' })).map(
+      (v) => v.pagina,
+    );
+  expect(await cuales('')).toEqual([1, 2, 3, 4]);
+  expect(await cuales(':apaisadas')).toEqual([2, 4]);
+  expect(await cuales('3,1,3')).toEqual([1, 3]);
+  for (const [mal, motivo] of [
+    ['9', 'pagina'],
+    ['dos', 'pagina'],
+    ['1:apaisadas', 'ninguna'],
+  ] as const) {
+    const e = await cuales(mal).catch((x: unknown) => x);
+    expect((e as ErrorPdf).motivo).toBe(motivo);
+  }
+});
+
+test('una página del revés lleva su propio dibujo', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  const original = conPaginas('', '/Rotate 180');
+  const [visible, ...copias] = await colocarFirma(original, {
+    pagina: 1,
+    paginas: '',
+    posicion: 'abajoCentro',
+  });
+  const r = await firmarPdfConDetalle(original, id, { fecha, visible, copias });
+  const anexo = latin1(r.datos.subarray(original.length));
+  expect(anexo.split('/Subtype /Form')).toHaveLength(3);
+  expect(anexo).toContain('/Matrix [-1 0 0 -1 240 74]');
+});
+
+test('una copia no cae en una página que no hay, ni en una con otra generación', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  const motivo = (pdf: Uint8Array<ArrayBuffer>, copias: FirmaVisible[]) =>
+    firmarPdfConDetalle(pdf, id, { fecha, visible: { pagina: 1, rect: [9, 9, 99, 40] }, copias })
+      .then(() => 'firmado')
+      .catch((e: unknown) => (e as ErrorPdf).motivo);
+  const pdf = conPaginas('', '');
+  expect(await motivo(pdf, [{ pagina: 2, rect: [9, 9, 99, 40] }])).toBe('firmado');
+  expect(await motivo(pdf, [{ pagina: 3, rect: [9, 9, 99, 40] }])).toBe('pagina');
+  expect(await motivo(pdf, [{ pagina: 2, rect: [590, 9, 680, 40] }])).toBe('pagina');
+  const suelta = await colocarFirma(pdf, { pagina: 3, posicion: 'abajoCentro' }).catch(
+    (e: unknown) => motivoFirmaLocal(e),
+  );
+  expect(suelta).toBe('pagina');
+  // El anexo la reescribiría con la generación 0, y lo que apunta a ella se quedaría colgando.
+  const partes = latin1(pdf).split(' 00000 n ');
+  const otra = `${partes.slice(0, 4).join(' 00000 n ')} 00001 n ${partes.slice(4).join(' 00000 n ')}`;
+  const deOtra = ascii(otra.replace('4 0 obj', '4 1 obj').replace('4 0 R]', '4 1 R]'));
+  expect(await motivo(deOtra, [])).toBe('firmado');
+  expect(await motivo(deOtra, [{ pagina: 2, rect: [9, 9, 99, 40] }])).toBe('ilegible');
+});
+
+test('sobre un documento ya firmado, repetir el dibujo se pregunta; en una sola página, no', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  const original = conPaginas('', '');
+  const [visible, ...copias] = await colocarFirma(original, {
+    pagina: 1,
+    paginas: '',
+    posicion: 'abajoIzquierda',
+  });
+  const una = (await firmarPdfConDetalle(original, id, { fecha, visible })).datos;
+  // Otra firma en una sola página no toca la de antes.
+  const otra = (await firmarPdfConDetalle(una, id, { fecha, visible })).datos;
+  expect((await verificarFirmas(otra)).map((v) => v.integra)).toEqual([true, true]);
+  const motivo = await firmarPdfConDetalle(una, id, { fecha, visible, copias }).catch(
+    (e: unknown) => motivoFirmaLocal(e),
+  );
+  expect(motivo).toBe('invalidaFirmas');
+  const si = await firmarPdfConDetalle(una, id, {
+    fecha,
+    visible,
+    copias,
+    invalidarFirmas: true,
+  });
+  expect((await verificarFirmas(si.datos)).map((v) => v.integra)).toEqual([true, true]);
+  // Sin recuadro no hay nada que repetir.
+  const sin = await firmarPdfConDetalle(una, id, { fecha, copias });
+  expect(latin1(sin.datos)).not.toContain('Copia de la firma');
+});
+
+test('un recuadro nuevo tras una certificación se pregunta; invisible, se firma', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  const original = await leer(CORPUS, 'certificacion-p2-con-segunda-firma.pdf');
+  const [visible] = await colocarFirma(original, { pagina: 1, posicion: 'arribaDerecha' });
+  const motivo = await firmarPdfConDetalle(original, id, { fecha, visible }).catch((e: unknown) =>
+    motivoFirmaLocal(e),
+  );
+  expect(motivo).toBe('invalidaFirmas');
+  const si = await firmarPdfConDetalle(original, id, { fecha, visible, invalidarFirmas: true });
+  expect((await verificarFirmas(si.datos)).at(-1)?.cubreTodo).toBe(true);
+  const sin = await firmarPdfConDetalle(original, id, { fecha });
+  expect((await verificarFirmas(sin.datos)).at(-1)?.cubreTodo).toBe(true);
+  // Sin /P vale 2, el de por defecto: pregunta, no se cierra del todo.
+  const sinP = ascii(latin1(original).replace('/P 2', '    '));
+  const deSerie = await firmarPdfConDetalle(sinP, id, { fecha, visible }).catch((e: unknown) =>
+    motivoFirmaLocal(e),
+  );
+  expect(deSerie).toBe('invalidaFirmas');
+});
+
+test('con el motor, el recuadro es el suyo; si falla, el de siempre', async () => {
+  const id = await leerPkcs12(await leer(P12, 'clasico.p12'), 'secreta');
+  const original = await leer(CORPUS, 'sin-firmas-flujos.pdf');
+  const [pagina] = await (await DocumentoPdf.abrir(original)).paginas();
+  const visible = { pagina: 1, rect: rectFirma('abajoIzquierda', pagina!.caja) };
+  const pedido: RecuadroDeFirma[] = [];
+  const r = await firmarPdfConDetalle(original, id, {
+    fecha,
+    nombre: 'Νίκος',
+    visible,
+    dibujar: async (q) => {
+      pedido.push(q);
+      return [
+        ascii(
+          `<</Type /XObject /Subtype /Form /BBox [0 0 1 1] /F ${q.primero + 1} 0 R /Length 3>>\nstream\nq Q\nendstream`,
+        ),
+        new Uint8Array([...ascii('<</Length 3>>\nstream\n'), 0, 200, 255, ...ascii('\nendstream')]),
+      ];
+    },
+  });
+  expect(pedido).toEqual([
+    {
+      nombre: 'Νίκος',
+      fecha,
+      rect: visible.rect,
+      trazos: [],
+      giro: 0,
+      primero: pedido[0]!.primero,
+    },
+  ]);
+  // Los dos objetos entran con su número y la tabla los encuentra, byte a byte.
+  const { primero } = pedido[0]!;
+  const doc = await DocumentoPdf.abrir(r.datos);
+  expect(doc.maxObjeto()).toBeGreaterThan(primero);
+  const anexo = latin1(r.datos.subarray(original.length));
+  expect(anexo).toContain(`/AP <</N ${primero} 0 R>>`);
+  expect(anexo).toContain(
+    `\n${primero + 1} 0 obj\n<</Length 3>>\nstream\n\u0000\u00c8\u00ff\nendstream`,
+  );
+  expect(anexo).not.toContain('Firmado por');
+  expect((await verificarFirmas(r.datos))[0]).toMatchObject({ integra: true, cubreTodo: true });
+
+  // Un motor que no llega a cargar no impide firmar.
+  const sin = await firmarPdfConDetalle(original, id, {
+    fecha,
+    visible,
+    dibujar: () => Promise.reject(new Error('sin red')),
+  });
+  expect(latin1(sin.datos)).toContain('(Firmado por EMPRESA DE PRUEBAS SL) Tj');
+  expect(cabeEnWinAnsi('Ana Pérez')).toBe(true);
+  expect(cabeEnWinAnsi('Łukasz')).toBe(false);
 });
 
 test('la firma invisible sigue siendo la de siempre (por defecto)', async () => {

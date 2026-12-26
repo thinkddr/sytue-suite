@@ -29,10 +29,6 @@ import (
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2"
-	temafyne "fyne.io/fyne/v2/theme"
-
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -81,6 +77,8 @@ type Elemento struct {
 	Ruta string
 	// Purga es cuándo lo borrará solo el servicio. Cero: no hay cuenta atrás.
 	Purga time.Time
+	// SeQueda: está en la papelera y se sabe que no se borra solo (no hay retención).
+	SeQueda bool
 	// Etiqueta es la de sensibilidad del fichero, si lleva: si prohíbe compartir fuera,
 	// el diálogo de compartir lo dice al abrirse y no al fallar.
 	Etiqueta *api.DriveLabel
@@ -90,6 +88,9 @@ type Elemento struct {
 	// listado de una carpeta y la búsqueda; «Recientes» y «Destacados», no). Es lo que
 	// «Mostrar en su carpeta» abre sin tener que preguntar.
 	Padre string
+	// Suma es la huella SHA-256 del contenido, si el listado la trae: con ella se sabe qué
+	// está repetido sin bajar nada. Vacía en una carpeta y en Sytue Office.
+	Suma string
 }
 
 // DeCarpeta convierte una carpeta del cliente en un Elemento.
@@ -103,7 +104,7 @@ func DeCarpeta(f api.Folder) Elemento {
 
 // DeFichero convierte un fichero del cliente en un Elemento.
 func DeFichero(f api.File) Elemento {
-	return Elemento{ID: f.ID, Nombre: f.Name, Tamano: f.SizeBytes, Modificado: f.UpdatedAt, Ruta: f.Path, Etiqueta: f.Label, Tipo: f.ContentType, Padre: f.FolderID}
+	return Elemento{ID: f.ID, Nombre: f.Name, Tamano: f.SizeBytes, Modificado: f.UpdatedAt, Ruta: f.Path, Etiqueta: f.Label, Tipo: f.ContentType, Padre: f.FolderID, Suma: f.Checksum}
 }
 
 // DeHijos aplana una página de contenido en la lista que pinta la pantalla: primero las
@@ -134,14 +135,15 @@ func DePapelera(p api.DriveTrash) []Elemento {
 		}
 		return borrado.Add(retencion)
 	}
+	seQueda := func(borrado *time.Time) bool { return retencion <= 0 && borrado != nil }
 	for _, f := range p.Folders {
 		e := DeCarpeta(f)
-		e.Purga = purga(f.DeletedAt)
+		e.Purga, e.SeQueda = purga(f.DeletedAt), seQueda(f.DeletedAt)
 		out = append(out, e)
 	}
 	for _, f := range p.Files {
 		e := DeFichero(f)
-		e.Purga = purga(f.DeletedAt)
+		e.Purga, e.SeQueda = purga(f.DeletedAt), seQueda(f.DeletedAt)
 		out = append(out, e)
 	}
 	return out
@@ -194,22 +196,3 @@ func Fecha(l i18n.Locale, t time.Time) string {
 // había una segunda versión —horizontal— dentro de `apps/photos`. El nombre se queda
 // aquí como alias para no tocar las llamadas ni los guardianes de este paquete.
 type Pila = ui.Pila
-
-// SinRelleno es el tema de la suite con el relleno del TEMA a cero.
-//
-// Existe por una trampa medida: `widget.List` separa sus filas con
-// `theme.Size(SizeNamePadding)` —7 px con este tema— y lo hace TAMBIÉN con
-// `HideSeparators`. En una lista de 5.000 ficheros son 35.000 px de desvío. El cuerpo va
-// envuelto en un `container.ThemeOverride` con esto, que es la vía que Fyne ofrece para
-// cambiarle el tema a una rama del árbol sin tocar el de la aplicación.
-type SinRelleno struct{ tema.Sytue }
-
-var _ fyne.Theme = SinRelleno{}
-
-// Size devuelve 0 para el relleno y lo de la suite para todo lo demás.
-func (s SinRelleno) Size(n fyne.ThemeSizeName) float32 {
-	if n == temafyne.SizeNamePadding {
-		return 0
-	}
-	return s.Sytue.Size(n)
-}

@@ -143,8 +143,9 @@ func colocarPieza(p pieza, x, y float32) {
 		ui.ColocarTexto(t, escalonDe(t), x, y)
 		return
 	}
-	p.obj.Resize(fyne.NewSize(p.ancho, p.alto))
-	p.obj.Move(fyne.NewPos(x, y))
+	alto := altoDiana(p.obj, p.alto)
+	p.obj.Resize(fyne.NewSize(p.ancho, alto))
+	p.obj.Move(fyne.NewPos(x, y-(alto-p.alto)/2))
 }
 
 func objetosDe(ps ...[]pieza) []fyne.CanvasObject {
@@ -218,10 +219,7 @@ func AsientoCompacto(v tema.Variante, a api.ERPAsiento, l i18n.Locale, tr *i18n.
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), radioTarjeta())
 	objs := caja.Objetos()
 	// La cabecera: `flex flex-wrap items-baseline gap-2`, y el concepto con `mr-auto`.
-	fecha := a.Fecha
-	if t, ok := fechaISO(a.Fecha); ok {
-		fecha = i18n.FormatDate(l, t)
-	}
+	fecha := diaLegible(l, diaDelLibro(a.Fecha))
 	ref := textoCelda(a.Ref, celdaERP{mono: true, escalon: tema.TextoXS, tinta: "text"}, v)
 	cab := make([]pieza, 0, 4)
 	cab = append(cab,
@@ -501,7 +499,7 @@ func (f *Ficha) tareas(v tema.Variante) (fyne.CanvasObject, float32) {
 		if f.plan == nil {
 			f.plan = nuevoPlan(f.tr, f.Equipo)
 		}
-		o, alto := f.plan.objeto(v, f.anchoCampos(), func() {
+		o, alto := f.plan.objeto(v, f.anchoCampos(), f.Movil && f.ancho < ui.CorteSM, func() {
 			if f.AlPlanificar != nil {
 				f.AlPlanificar(f.plan.tipo(), strings.TrimSpace(f.plan.resumen.Texto()), f.plan.vence(), f.plan.responsable())
 			}
@@ -557,13 +555,17 @@ func (f *Ficha) filaTarea(v tema.Variante, a api.ERPActividad, hoy string) (fyne
 	sub := RotuloTipo(a.Tipo, f.tr) + " · " + a.ResponsableNombre
 	detalle := ui.Texto(sub, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	alto := 2 * tema.TextoSM.Linea
+	for _, p := range der { // con el dedo «Hecha» mide 44, más que los dos renglones
+		alto = max(alto, p.alto)
+	}
+	ui.Truncar(detalle, sub, tema.TextoXS, ui.Normal, cabe)
 	l := &filaDosLineas{a: resumen, b: detalle, der: der, alto: alto}
 	objs := append([]fyne.CanvasObject{resumen, detalle}, objetosDe(der)...)
 	return container.New(l, objs...), alto
 }
 
 // filaDosLineas: dos renglones de `text-sm` a la izquierda (el segundo con letra `xs`
-// dentro) y un grupo centrado a la derecha.
+// dentro) y un grupo a la derecha, los dos centrados en la fila.
 type filaDosLineas struct {
 	a, b *canvas.Text
 	der  []pieza
@@ -573,8 +575,9 @@ type filaDosLineas struct {
 func (f *filaDosLineas) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, f.alto) }
 
 func (f *filaDosLineas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	ui.ColocarTexto(f.a, tema.TextoSM, 0, 0)
-	ui.ColocarTexto(f.b, tema.TextoXS, 0, tema.TextoSM.Linea+(tema.TextoSM.Linea-tema.TextoXS.Linea)/2)
+	y := (t.Height - 2*tema.TextoSM.Linea) / 2
+	ui.ColocarTexto(f.a, tema.TextoSM, 0, y)
+	ui.ColocarTexto(f.b, tema.TextoXS, 0, y+tema.TextoSM.Linea+(tema.TextoSM.Linea-tema.TextoXS.Linea)/2)
 	x := t.Width
 	for _, p := range slices.Backward(f.der) {
 		x -= p.ancho
@@ -651,7 +654,7 @@ func (d *Documentos) lista(v tema.Variante) (fyne.CanvasObject, float32) {
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
 	col := &columnaFilas{}
 	var hijos []fyne.CanvasObject
-	altoFila := ui.LadoIconoSM + 2*DocPY
+	altoFila := ui.SueloTactil(ui.LadoIconoSM + 2*DocPY)
 	for i, a := range d.Adjuntos {
 		adj := a
 		info := i18n.FormatBytes(d.loc, float64(a.Tamano)) + " · " + i18n.FormatDayMonth(d.loc, a.CreadoEn.Local())
@@ -696,8 +699,7 @@ func (d *Documentos) lista(v tema.Variante) (fyne.CanvasObject, float32) {
 	}
 	lista := container.New(col, hijos...)
 	alto := col.alto() + 2*tema.Borde
-	l := &enCaja{caja: caja, hijo: lista}
-	return container.New(l, append(caja.Objetos(), lista)...), alto
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), alto
 }
 
 // conMargen coloca su hijo con un margen horizontal a cada lado.
@@ -709,19 +711,6 @@ func (c *conMargen) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Move(fyne.NewPos(c.x, 0))
 		o.Resize(fyne.NewSize(max(t.Width-2*c.x, 0), t.Height))
 	}
-}
-
-// enCaja pone el hijo dentro del borde de su caja.
-type enCaja struct {
-	caja *ui.Caja
-	hijo fyne.CanvasObject
-}
-
-func (e *enCaja) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
-func (e *enCaja) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	e.hijo.Move(fyne.NewPos(tema.Borde, tema.Borde))
-	e.hijo.Resize(fyne.NewSize(max(t.Width-2*tema.Borde, 0), max(t.Height-2*tema.Borde, 0)))
 }
 
 // requisitos es `RequisitosDeFactura` sobre el panel de la ficha (`surface`): plegado,
@@ -1013,7 +1002,7 @@ func nuevoPlan(tr *i18n.Translator, equipo []api.ERPPersona) *planTarea {
 	p := &planTarea{tr: tr}
 	p.selector = ui.NuevoSelector(ops, nil)
 	// El `<select>` del tipo: la misma clase que el campo y 28,5 de alto (medido).
-	p.selector.Propio = selectorPropio(CampoTarea, AltoSelectTarea)
+	p.selector.Propio = selectorPropio(CampoTarea, ui.SueloTactil(AltoSelectTarea))
 	p.selector.Elegida = elegida
 	p.resumen = ui.NuevaEntrada("").ConPropia(CampoTarea)
 	p.fecha = ui.CampoFecha(ui.CampoMD).ConPropia(CampoTarea)
@@ -1030,7 +1019,7 @@ func nuevoPlan(tr *i18n.Translator, equipo []api.ERPPersona) *planTarea {
 			p.equipo = append(p.equipo, e)
 		}
 		p.quien = ui.NuevoSelector(nombres, nil)
-		p.quien.Propio = selectorPropio(CampoTarea, AltoSelectTarea)
+		p.quien.Propio = selectorPropio(CampoTarea, ui.SueloTactil(AltoSelectTarea))
 	}
 	return p
 }
@@ -1058,7 +1047,10 @@ func (p *planTarea) vence() string {
 // El resumen es `flex-1 min-w-0` y en el panel de 349 NO le queda sitio: en la web mide
 // 0 de ancho, su rótulo se parte palabra a palabra y la caja crece a 110,75 (medido).
 // Aquí se copia tal cual; es la web, no un error de esta.
-func (p *planTarea) objeto(v tema.Variante, ancho float32, guardar func()) (fyne.CanvasObject, float32) {
+//
+// `apilado` es el teléfono, por debajo de `sm` (`flex-col gap-2`): una debajo de otra, a
+// todo el ancho.
+func (p *planTarea) objeto(v tema.Variante, ancho float32, apilado bool, guardar func()) (fyne.CanvasObject, float32) {
 	util := ancho - 2*tema.Borde - 2*PlanP
 	anchoTipo := p.selector.MinSize().Width // la opción más ancha con la flecha: 125, medido
 	g := ui.NuevoBoton(p.tr.T("action.save", nil), guardar).Con(ui.Primario, ui.TallaSM)
@@ -1075,6 +1067,10 @@ func (p *planTarea) objeto(v tema.Variante, ancho float32, guardar func()) (fyne
 		anchoQuien = p.quien.MinSize().Width + PlanGap // el `<select>` de «Responsable», tras «Vence»
 	}
 	anchoResumen := max(util-anchoTipo-AnchoVencePlan-anchoQuien-g.MinSize().Width-3*PlanGap, 0)
+	anchoVence, altoSelect := AnchoVencePlan, ui.SueloTactil(AltoSelectTarea)
+	if apilado {
+		anchoTipo, anchoResumen, anchoVence, anchoQuien = util, util, util, util+PlanGap
+	}
 	etiqueta := func(rot string, ancho float32, ctrl fyne.CanvasObject, altoCtrl float32) (pieza, float32) {
 		par := ui.NuevoParrafo(rot, tema.TextoXS, ui.Normal, "text-muted", v)
 		altoP := max(ui.AltoParrafo(par, ancho), tema.TextoXS.Linea)
@@ -1084,17 +1080,30 @@ func (p *planTarea) objeto(v tema.Variante, ancho float32, guardar func()) (fyne
 		c := container.New(&etiquetaPlan{p: par, c: ctrl, altoP: altoP, altoC: altoCtrl, anchoC: anchoCtrl}, par, ctrl)
 		return pieza{c, ancho, alto, false}, alto
 	}
-	tipo, a1 := etiqueta(p.tr.T("tasks.type", nil), anchoTipo, p.selector, AltoSelectTarea)
+	tipo, a1 := etiqueta(p.tr.T("tasks.type", nil), anchoTipo, p.selector, altoSelect)
 	resumen, a2 := etiqueta(p.tr.T("tasks.summary", nil), anchoResumen, p.resumen, CampoTarea.Alto())
-	p.fecha.Ancho = AnchoVencePlan
-	vence, a3 := etiqueta(p.tr.T("tasks.due", nil), AnchoVencePlan, p.fecha, CampoTarea.Alto())
+	p.fecha.Ancho = anchoVence
+	vence, a3 := etiqueta(p.tr.T("tasks.due", nil), anchoVence, p.fecha, CampoTarea.Alto())
 	fila := max(a1, a2, a3, g.MinSize().Height)
 	piezas := []pieza{tipo, resumen, vence}
 	if p.quien != nil {
-		quien, a4 := etiqueta(p.tr.T("tasks.owner", nil), anchoQuien-PlanGap, p.quien, AltoSelectTarea)
+		quien, a4 := etiqueta(p.tr.T("tasks.owner", nil), anchoQuien-PlanGap, p.quien, altoSelect)
 		piezas, fila = append(piezas, quien), max(fila, a4)
 	}
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
+	if apilado {
+		col := &pila{}
+		for i, x := range append(piezas, piezaDe(g, g.MinSize())) {
+			var arriba float32
+			if i > 0 {
+				arriba = PlanGap
+			}
+			col.add(x.obj, x.alto, arriba)
+		}
+		o, alto := col.objeto()
+		margen := tema.Borde + PlanP
+		return ui.DentroDeCaja(caja, ui.MargenXY(margen, margen), o), alto + 2*margen
+	}
 	l := &filaPlan{caja: caja, ps: append(piezas, piezaDe(g, g.MinSize())), alto: fila}
 	objs := append(caja.Objetos(), objetosDe(l.ps)...)
 	return container.New(l, objs...), fila + 2*PlanP + 2*tema.Borde

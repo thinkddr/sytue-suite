@@ -394,7 +394,7 @@ services:
   # Esta imagen ya está en el catálogo (`managed-http-task`), espejada y firmada,
   # así que el cambio quita una dependencia de terceros en vez de añadirla.
   minio-init:
-    image: alpine/curl:8.24.0@sha256:731de26010a7f054510bbc48a6109bab1374879c4e278b1ead497cc4eddc10e1
+    image: alpine/curl:8.24.0@sha256:4ad24d80f9df9753fcb9fc88242bb74b9144b42cfd06ef5d564a3a6a00095d66
     networks: [backend]
     depends_on:
       s3:
@@ -770,6 +770,8 @@ services:
       CHANNEL_MAIL_DOMAIN: ${CHANNEL_MAIL_DOMAIN:-rooms.sytue.localhost}
       ROOMS_URL: http://rooms:8085
       ROOMS_INTERNAL_SECRET: ${ROOMS_INTERNAL_SECRET}
+      # A quien se pregunta por la bóveda antes de retirar la copia antigua del correo.
+      DRIVE_INTERNAL_URL: http://drive:8082
       # CONTRASEÑAS DE APLICACIÓN: lo que se escribe en Thunderbird. El AUTH de
       # IMAP/SMTP las verifica contra Sytue ID; sin el secreto solo se acepta un
       # JWT con scope `mail`, que dura minutos y no se puede teclear.

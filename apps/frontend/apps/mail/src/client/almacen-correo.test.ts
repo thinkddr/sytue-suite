@@ -77,6 +77,7 @@ describe('dónde vive el correo privado (ADR 0087)', () => {
     for (const body of [
       { code: 'storage_matrix_retired' },
       { error: { code: 'storage_matrix_retired' } },
+      { error: 'Conflict', code: 'storage_matrix_retired' },
     ])
       expect(await elegir(con(Response.json(body, { status: 409 })).fetchImpl)).toBe('retirada');
     // El código con otro estado no es la retirada.
@@ -104,6 +105,23 @@ describe('dónde vive el correo privado (ADR 0087)', () => {
         con(Response.json({ code: 'storage_access_denied' }, { status: 409 })).fetchImpl,
       ),
     ).toBe('dudoso');
+  });
+
+  // El código se lee con `codigoDeError` (D25, ADR 0084), pero el `error` escrito como
+  // texto en la raíz no cuenta, como en el nativo (`api.Error.Code()`, que solo lee el
+  // sobre y el `code` de la raíz). Rooms contesta siempre con el sobre de httpx; una forma
+  // que no es la suya no puede abrir `retirada`, la rama que solo ofrece vaciar.
+  //
+  // VISTO EN ROJO (2026-12-14) con `codigoDeError(body)` a secas: «Expected: "dudoso"
+  // Received: "retirada"» con `{ error: 'storage_matrix_retired' }`.
+  test('el código como texto en la raíz es la duda, como en el nativo', async () => {
+    const casos: [number, string][] = [
+      [409, 'storage_matrix_retired'],
+      [409, 'storage_root_enrollment_required'],
+      [403, 'storage_access_denied'],
+    ];
+    for (const [status, error] of casos)
+      expect(await elegir(con(Response.json({ error }, { status })).fetchImpl)).toBe('dudoso');
   });
 
   test('ante la duda, «dudoso»: ni bóveda ni propuesta de vaciar', async () => {

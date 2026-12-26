@@ -24,8 +24,10 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/idna"
 
 	"git.sytue.eu/sytue/one/platform/pkg/ssrfhttp"
 )
@@ -41,9 +43,12 @@ var (
 	ErrQueueFull           = errors.New("cloud: demasiado trabajo en cola")
 	// ErrSuiteRequired: el plan exige una suscripción activa a la suite Sytue
 	// (Mail/Drive/Docs/Rooms). Se mapea a 402 como el resto de bloqueos de pago.
-	ErrSuiteRequired    = errors.New("cloud: requiere una suscripción a la suite Sytue")
-	ErrPermission       = errors.New("cloud: permiso insuficiente")
-	ErrDomainTaken      = errors.New("cloud: el dominio ya está en uso")
+	ErrSuiteRequired = errors.New("cloud: requiere una suscripción a la suite Sytue")
+	ErrPermission    = errors.New("cloud: permiso insuficiente")
+	ErrDomainTaken   = errors.New("cloud: el dominio ya está en uso")
+	// ErrPublicRESTTaken: la dirección pública de la API de datos es una por proyecto, y
+	// ya la usa otra base. Se mapea a 409 con código propio.
+	ErrPublicRESTTaken  = errors.New("cloud: otra base del proyecto ya está publicada en esa dirección")
 	ErrSignatureInvalid = errors.New("cloud: firma de webhook inválida")
 	// ErrTooSoon: la misma acción se repitió antes de su intervalo mínimo (p. ej.
 	// «Comprobar ahora» un dominio). Se mapea a 429 con Retry-After.
@@ -240,14 +245,33 @@ func ValidateRepoURL(raw string) error {
 	if host == "" || isBlockedHost(host) {
 		return fmt.Errorf("%w: host de repo_url no permitido", ErrInvalidInput)
 	}
+	// La URL del repositorio la ve cualquier miembro, sale por la API y se apunta en la
+	// auditoría: una contraseña o un token dentro quedaba en claro en los tres sitios.
+	if u.User != nil {
+		return fmt.Errorf("%w: la URL del repositorio no puede llevar usuario ni contraseña; usa una deploy key o la GitHub App", ErrInvalidInput)
+	}
 	return nil
 }
+
+var numericLabelRe = regexp.MustCompile(`^(\d+|0x[0-9a-f]*)$`)
 
 // isBlockedHost indica si un host es un destino interno/no enrutable que no debe
 // alcanzarse desde una build (SSRF): loopback, privadas RFC1918, link-local
 // (incluida la metadata 169.254.169.254), ULA IPv6 y nombres locales del clúster.
+//
+// El punto final («localhost.») es el mismo nombre escrito entero, y `cosa.ns.svc` se
+// completa con los dominios de búsqueda del pod: los dos llegaban a un servicio interno.
 func isBlockedHost(host string) bool {
-	host = strings.ToLower(strings.Trim(host, "[]"))
+	host = strings.TrimRight(strings.ToLower(strings.Trim(host, "[]")), ".")
+	if strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	// `0xa9.254.43518` también es una dirección para quien la resuelve con las reglas de
+	// siempre de C, como git, pero net.ParseIP no la reconoce. Ningún dominio de verdad
+	// acaba en un número (WHATWG URL, «ends in a number»).
+	if last := host[strings.LastIndexByte(host, '.')+1:]; net.ParseIP(host) == nil && numericLabelRe.MatchString(last) {
+		return true
+	}
 	if host == "localhost" || strings.HasSuffix(host, ".local") ||
 		strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".cluster.local") ||
 		!strings.Contains(host, ".") { // nombre "desnudo" (p. ej. servicio de k8s)
@@ -389,6 +413,11 @@ type Project struct {
 	// sí/no. Lo deriva el store al leer la fila, para que ninguna capa de arriba
 	// tenga que acordarse de calcularlo (ni de no publicar el hash).
 	PreviewProtected bool `json:"preview_protected,omitempty"`
+	// GitHubInstallationID es la instalación de la GitHub App por la que se lee el
+	// repositorio; 0 = no está conectado. Es un dato de la plataforma y no sale.
+	GitHubInstallationID int64 `json:"-"`
+	// GitHubConnected es lo de arriba reducido a lo que sí sale: un sí/no.
+	GitHubConnected bool `json:"github_connected,omitempty"`
 	// Paused apaga el proyecto sin borrarlo: cero réplicas y cero facturación de
 	// cómputo. Dominio, TLS, variables, base de datos e historial se quedan.
 	Paused bool `json:"paused,omitempty"`
@@ -437,6 +466,23 @@ const PreviewAuthUser = "preview"
 // de la migración 0038: el valor acaba en el `args` de un contenedor, y pasarse
 // aquí produce un rechazo del API server de Kubernetes cuando ya es tarde.
 const MaxReleaseCommandLen = 2000
+
+// MaxNameLen acota el nombre visible de un proyecto.
+const MaxNameLen = 100
+
+// ValidateProjectText acota lo que se escribe a mano en un proyecto y no tiene otra regla.
+// Los comandos no se miran por dentro (ver ValidateReleaseCommand).
+func ValidateProjectText(name string, commands ...string) error {
+	if utf8.RuneCountInString(name) > MaxNameLen {
+		return fmt.Errorf("%w: el nombre no puede pasar de %d caracteres", ErrInvalidInput, MaxNameLen)
+	}
+	for _, c := range commands {
+		if len(c) > MaxReleaseCommandLen {
+			return fmt.Errorf("%w: un comando no puede pasar de %d caracteres", ErrInvalidInput, MaxReleaseCommandLen)
+		}
+	}
+	return nil
+}
 
 // ValidateReleaseCommand acepta un comando vacío (no hay release) o uno acotado.
 //
@@ -753,13 +799,18 @@ type DomainCheck struct {
 	Found string `json:"found,omitempty"`
 }
 
-// hostnameRe valida un FQDN básico.
-var hostnameRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$`)
+// hostnameRe valida un FQDN básico, en ASCII (también .ευ y .ею, que son xn--…).
+var hostnameRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$`)
 
-// ValidHostname valida un nombre de host (FQDN).
-func ValidHostname(h string) bool {
-	h = strings.ToLower(strings.TrimSpace(h))
-	return len(h) <= 253 && hostnameRe.MatchString(h)
+// NormalizeHostname deja un nombre de host (FQDN) como lo entienden el DNS, el certificado
+// y el Ingress: en minúsculas, sin el punto final y con acentos y eñes en su forma ASCII
+// (españa.eu → xn--espaa-rta.eu).
+func NormalizeHostname(h string) (string, error) {
+	h, err := idna.Lookup.ToASCII(strings.TrimSuffix(strings.TrimSpace(h), "."))
+	if err != nil || len(h) > 253 || !hostnameRe.MatchString(h) {
+		return "", fmt.Errorf("%w: escribe un dominio como www.example.eu", ErrInvalidInput)
+	}
+	return h, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -793,8 +844,9 @@ type EnvVar struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// envKeyRe valida una clave de variable de entorno (estilo POSIX).
-var envKeyRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+// envKeyRe valida una clave de variable de entorno. Con minúsculas también: `http_proxy` o
+// `npm_config_registry` solo se leen así. Es la misma regla que ENV_KEY_RE en el panel.
+var envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 // ValidEnvKey valida una clave de variable de entorno.
 func ValidEnvKey(k string) bool { return envKeyRe.MatchString(k) }
@@ -905,12 +957,20 @@ func ValidateImageRef(ref, registry, slug string) error {
 	if strings.TrimSpace(registry) == "" || slug == "" {
 		return fmt.Errorf("%w: registry de plataforma no configurado", ErrInvalidInput)
 	}
+	// La imagen va al YAML del despliegue y a la orden del trabajo: lo que Kubernetes no
+	// entiende como referencia dejaba el despliegue fallando sin decir por qué.
+	if i := strings.IndexAny(lastPathSegment(ref), ":@"); i < 0 || !imageSuffixRe.MatchString(lastPathSegment(ref)[i:]) {
+		return fmt.Errorf("%w: image_ref con un tag o digest que no vale", ErrInvalidInput)
+	}
 	want := strings.TrimRight(registry, "/") + "/" + slug
 	if imageRepo(ref) != want {
 		return fmt.Errorf("%w: image_ref debe residir en el repositorio del proyecto (%s)", ErrInvalidInput, want)
 	}
 	return nil
 }
+
+// imageSuffixRe es lo que puede ir detrás del repositorio: `:tag`, `@sha256:…` o los dos.
+var imageSuffixRe = regexp.MustCompile(`^(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$`)
 
 // imageRepo devuelve el repositorio (host+path sin tag ni digest) de una
 // referencia OCI: quita el digest ('@…') y el tag (':' tras el último '/', para
@@ -960,6 +1020,11 @@ type ManagedService struct {
 	Target    DeployTarget `json:"target"`
 	CreatedAt time.Time    `json:"created_at"`
 	UpdatedAt time.Time    `json:"updated_at"`
+	// HasCredentials dice si el servicio ya entregó credenciales. El aprovisionador
+	// lo mira para no acuñar otras al volver a pasar por él. No sale por la API.
+	HasCredentials bool `json:"-"`
+	// LastError es por qué no se ha podido aprovisionar todavía. Vacío cuando va bien.
+	LastError string `json:"last_error,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -1040,6 +1105,21 @@ func (e GitEvent) TouchesDir(dir string) bool {
 
 // IsPullRequest indica si el evento es de un PR (preview por PR).
 func (e GitEvent) IsPullRequest() bool { return e.PRNumber > 0 }
+
+// ClosesPR indica si el evento cierra (o fusiona) el pull request.
+func (e GitEvent) ClosesPR() bool { return e.Action == "closed" }
+
+// UpdatesPR indica si el evento trae código que enseñar: el pull request se abre, se
+// reabre o recibe commits. "synchronize" es de GitHub; "synchronized", de Gitea y
+// Forgejo. El resto de acciones (etiquetas, asignaciones, título) no cambian nada.
+func (e GitEvent) UpdatesPR() bool {
+	switch e.Action {
+	case "opened", "reopened", "synchronize", "synchronized":
+		return true
+	default:
+		return false
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Monitorización de uptime + alertas (Wave 2)

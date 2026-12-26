@@ -156,7 +156,7 @@ func TestSiElDriveCifradoNoAbreSeDiceYSeReintenta(t *testing.T) {
 	esperar(t, "abierto más tarde, no se leyó", func() bool {
 		return !a.cif.cargando && a.cif.fallo == "" && len(a.cif.indice.Fotos) == 1
 	})
-	if b := rotulosDeBotones(a.seccionCifradas()); len(b) != 0 || pedidas.Load() != 2 {
+	if b := rotulosDeBotones(a.seccionCifradas()); !slices.Equal(b, []string{a.v.Traduce("gallery.encrypted.hideNote")}) || pedidas.Load() != 2 {
 		t.Fatalf("abierto: botones %q, pedidas %d", b, pedidas.Load())
 	}
 }
@@ -215,7 +215,7 @@ func TestLineaMezcladaConCifradas(t *testing.T) {
 	if !linea[0].Favorite || linea[0].Width != 4 || !linea[0].TakenFromEXIF || linea[0].Name != "nueva.jpg" {
 		t.Fatalf("la cifrada en la línea = %+v", linea[0])
 	}
-	if meses := PorMes(linea, v.T); len(meses) != 4 || len(meses[1].Fotos) != 1 || len(meses[2].Fotos) != 2 {
+	if meses := Agrupar(linea, AgruparMes, v.T); len(meses) != 4 || len(meses[1].Fotos) != 1 || len(meses[2].Fotos) != 2 {
 		t.Fatalf("meses = %+v", meses)
 	}
 	a.ruta = RutaFavoritas
@@ -235,16 +235,17 @@ func TestLineaMezcladaConCifradas(t *testing.T) {
 	}
 }
 
-// TestTeselaCifradaNoVaEnLote: la tesela de una cifrada lleva el candado, se abre y se
-// marca como favorita; en el modo selección no se marca y lo dice.
-func TestTeselaCifradaNoVaEnLote(t *testing.T) {
+// TestLaTeselaCifradaTambienSeMarca: la tesela de una cifrada lleva el candado, se abre, se
+// marca como favorita y, desde que hay acciones en lote para ellas, entra en la selección
+// como las demás.
+func TestLaTeselaCifradaTambienSeMarca(t *testing.T) {
 	test.NewTempApp(t)
 	v := vistaDePrueba(t, nil)
 	f := FotoDeLinea(cifradaDePrueba("c1", time.Now(), false))
 	var abiertas, alternadas []string
-	d := Galeria{AlAbrir: func(p api.Photo) { abiertas = append(abiertas, p.ID) }, AlFavorita: func(api.Photo) {}, AlMantener: func(api.Photo) { t.Fatal("una cifrada no empieza una selección") }}
+	d := Galeria{AlAbrir: func(p api.Photo) { abiertas = append(abiertas, p.ID) }, AlFavorita: func(api.Photo) {}, AlMantener: func(api.Photo) {}}
 	m := teselaDe(v, f, d)
-	if !m.Cifrada || m.AlFavorita == nil || m.AlMantener != nil || !strings.Contains(m.Rotulo, "c1.jpg") {
+	if !m.Cifrada || m.AlFavorita == nil || m.AlMantener == nil || !strings.Contains(m.Rotulo, "c1.jpg") {
 		t.Fatalf("tesela = %+v", m)
 	}
 	m.AlPulsar()
@@ -254,19 +255,18 @@ func TestTeselaCifradaNoVaEnLote(t *testing.T) {
 	d.EnSeleccion, d.Seleccion = true, map[string]bool{}
 	d.AlAlternar = func(p api.Photo) { alternadas = append(alternadas, p.ID) }
 	m = teselaDe(v, f, d)
-	if m.Seleccionando || m.Rotulo != v.Traduce("gallery.encrypted.notSelectable") {
+	if !m.Seleccionando || !m.Cifrada || !strings.Contains(m.Rotulo, "c1.jpg") {
 		t.Fatalf("en selección = %+v", m)
 	}
 	m.AlPulsar()
 	if len(alternadas) != 1 {
-		t.Fatal("pulsarla en selección lo dice (alternar)")
+		t.Fatal("pulsarla en selección la marca")
 	}
 
 	a := Nueva(nil, v, nil)
 	a.g.seleccion = map[string]bool{}
-	a.alternar(f)
 	a.alternarMes([]api.Photo{f, {ID: "s1"}})
-	if a.g.seleccion[f.ID] || !a.g.seleccion["s1"] || len(a.avisos.Avisos()) != 1 {
+	if !a.g.seleccion[f.ID] || !a.g.seleccion["s1"] || len(a.avisos.Avisos()) != 0 {
 		t.Fatalf("selección = %v, avisos = %d", a.g.seleccion, len(a.avisos.Avisos()))
 	}
 }
@@ -279,13 +279,19 @@ type almacenCifrado struct {
 	carpetas  map[string]api.Folder
 	ficheros  map[string]api.File
 	contenido map[string][]byte
+	papelera  map[string]api.File
+	noTira    map[string]bool
 }
 
 func nuevoAlmacenCifrado() *almacenCifrado {
-	return &almacenCifrado{carpetas: map[string]api.Folder{"raiz": {ID: "raiz", IsRoot: true}}, ficheros: map[string]api.File{}, contenido: map[string][]byte{}}
+	return &almacenCifrado{carpetas: map[string]api.Folder{"raiz": {ID: "raiz", IsRoot: true}}, ficheros: map[string]api.File{}, contenido: map[string][]byte{}, papelera: map[string]api.File{}}
 }
 
-func (a *almacenCifrado) Root(context.Context) (api.Folder, error) { return a.carpetas["raiz"], nil }
+func (a *almacenCifrado) Root(context.Context) (api.Folder, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.carpetas["raiz"], nil
+}
 
 func (a *almacenCifrado) Children(_ context.Context, carpeta, _ string) (api.Children, error) {
 	a.mu.Lock()
@@ -337,6 +343,32 @@ func (a *almacenCifrado) Upload(_ context.Context, carpeta, nombre, tipo string,
 	return f, nil
 }
 
+// Delete y Restore son la papelera de Drive: el fichero sale de las listas y vuelve con el
+// mismo id. `noTira` son los que no deja tirar.
+func (a *almacenCifrado) Delete(_ context.Context, _ api.DriveKind, id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	f, ok := a.ficheros[id]
+	if !ok || a.noTira[id] {
+		return errors.New("no se deja")
+	}
+	a.papelera[id] = f
+	delete(a.ficheros, id)
+	return nil
+}
+
+func (a *almacenCifrado) Restore(_ context.Context, _ api.DriveKind, id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	f, ok := a.papelera[id]
+	if !ok {
+		return errors.New("no está en la papelera")
+	}
+	a.ficheros[id] = f
+	delete(a.papelera, id)
+	return nil
+}
+
 func (a *almacenCifrado) Download(_ context.Context, id string) (io.ReadCloser, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -380,12 +412,9 @@ func galeriaDePrueba(t *testing.T, a *App) (*almacenCifrado, *galeriacifrada.Gal
 // el índice, y el álbum abierto lo enseña (vacío compacto sin fotos).
 func TestAlbumesCifradosDesdeLaApp(t *testing.T) {
 	test.NewTempApp(t)
-	var alServidor []string
+	alServidor := &redApuntada{}
 	teca := NuevaFototeca()
-	teca.Pedir = func(_ context.Context, id, _ string) ([]byte, error) {
-		alServidor = append(alServidor, id)
-		return nil, errors.New("no")
-	}
+	teca.Pedir = alServidor.Pedir
 	a := Nueva(nil, vistaDePrueba(t, teca), nil)
 	a.lanzar = func(f func()) { f() }
 	a.GaleriaCifrada = func(context.Context, bool) (*api.Drive, error) { return nil, ErrDriveCifradoCerrado }
@@ -400,7 +429,7 @@ func TestAlbumesCifradosDesdeLaApp(t *testing.T) {
 	a.ruta = RutaAlbumes
 
 	a.elegirAlbumCifrado(album.ID)
-	seccion := a.seccionAlbumesCifrados()
+	seccion := a.seccionAlbumesCifrados("")
 	textos := textosDePantalla(seccion)
 	if !slices.Contains(textos, "Viaje cifrado") || !slices.Contains(textos, a.v.Traduce("gallery.encrypted.albumEmpty")) || !compacto(seccion) {
 		t.Fatalf("sección = %q", textos)
@@ -416,7 +445,7 @@ func TestAlbumesCifradosDesdeLaApp(t *testing.T) {
 	if versiones := almacen.ficheros[foto.Fichero.ID].Version; versiones != 1 {
 		t.Fatal("meterla en un álbum no toca la foto", versiones)
 	}
-	textos = textosDePantalla(a.seccionAlbumesCifrados())
+	textos = textosDePantalla(a.seccionAlbumesCifrados(""))
 	if slices.Contains(textos, a.v.Traduce("gallery.encrypted.albumEmpty")) {
 		t.Fatalf("el álbum ya tiene la foto: %q", textos)
 	}
@@ -425,8 +454,8 @@ func TestAlbumesCifradosDesdeLaApp(t *testing.T) {
 	if err != nil || len(mini) == 0 {
 		t.Fatal("la miniatura cifrada no se descifró", err)
 	}
-	if len(alServidor) != 0 {
-		t.Fatalf("se pidió al servidor %q", alServidor)
+	if pedidas := alServidor.pedidas(); len(pedidas) != 0 {
+		t.Fatalf("se pidió al servidor %q", pedidas)
 	}
 	// Releída, el índice dice lo mismo.
 	releido, err := galeriacifrada.Nueva(almacen, nil).Leer(t.Context())
@@ -504,4 +533,29 @@ func rotulosDeBotones(o fyne.CanvasObject) []string {
 		out = append(out, x.Texto)
 	}
 	return out
+}
+
+// Lo que ya no está en la galería cifrada (eliminado del todo, aquí o en otro dispositivo)
+// se olvida también de la memoria de miniaturas; lo demás se queda, y sin poder leer no se
+// tira nada.
+func TestLaMiniaturaDeLoEliminadoSeOlvida(t *testing.T) {
+	test.NewTempApp(t)
+	a := &App{v: vistaDePrueba(t, nil), ruta: RutaFotos}
+	a.v.Teca, a.v.TecaGrande = NuevaFototeca(), NuevaFototeca()
+	sigue := galeriacifrada.Foto{Fichero: api.File{ID: "sigue"}, Entrada: galeriacifrada.Entrada{Suma: "s", Miniatura: "m"}}
+	eliminada := galeriacifrada.Foto{Fichero: api.File{ID: "eliminada"}, Entrada: galeriacifrada.Entrada{Suma: "e", Miniatura: "n"}}
+	antes := sumasCifradas(galeriacifrada.Indice{Fotos: []galeriacifrada.Foto{sigue, eliminada}})
+	peso := func(teca *Fototeca) int { crudas, _ := teca.Memoria(); return crudas }
+	for _, teca := range []*Fototeca{a.v.Teca, a.v.TecaGrande} {
+		teca.Poner(idDeLinea("sigue"), []byte("12"))
+		teca.Poner(idDeLinea("eliminada"), []byte("345"))
+	}
+	a.recibirCifradas(estadoCifradas{}, errors.New("sin red"), false, antes, a.gen+1)
+	if peso(a.v.Teca) != 5 || peso(a.v.TecaGrande) != 5 {
+		t.Fatal("sin poder leer la galería se tiraron las miniaturas")
+	}
+	a.recibirCifradas(estadoCifradas{indice: galeriacifrada.Indice{Fotos: []galeriacifrada.Foto{sigue}}}, nil, false, antes, a.gen+1)
+	if peso(a.v.Teca) != 2 || peso(a.v.TecaGrande) != 2 {
+		t.Fatalf("queda en memoria la miniatura de lo eliminado: %d y %d", peso(a.v.Teca), peso(a.v.TecaGrande))
+	}
 }

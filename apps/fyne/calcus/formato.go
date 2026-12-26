@@ -73,8 +73,11 @@ type formatoCrudo struct {
 	Mascara   *string  `json:"mask"`
 }
 
+// maxMascara es lo que cabe en una máscara: lo que admite Excel en un código de formato.
+const maxMascara = 255
+
 // sanear es `sanitizeNumFmt`: false si no es un formato. `custom` exige una máscara no
-// vacía (hasta 200 caracteres) y los decimales se truncan a 0..8.
+// vacía y los decimales se truncan a 0..8.
 func (c formatoCrudo) sanear() (FormatoNum, bool) {
 	if !contiene(idsFormato, c.ID) {
 		return FormatoNum{}, false
@@ -83,7 +86,7 @@ func (c formatoCrudo) sanear() (FormatoNum, bool) {
 		if c.Mascara == nil || strings.TrimSpace(*c.Mascara) == "" {
 			return FormatoNum{}, false
 		}
-		return FormatoNum{ID: "custom", Mascara: cortarUTF16(*c.Mascara, 200)}, true
+		return FormatoNum{ID: "custom", Mascara: cortarUTF16(*c.Mascara, maxMascara)}, true
 	}
 	f := FormatoNum{ID: c.ID}
 	if c.Decimales != nil && !math.IsNaN(*c.Decimales) && !math.IsInf(*c.Decimales, 0) {
@@ -93,13 +96,13 @@ func (c formatoCrudo) sanear() (FormatoNum, bool) {
 	return f, true
 }
 
-// textoConFormato es `formatCellValue`: los números pasan por el formato (o por el
-// General del motor) y el resto —texto, booleano, error— sale tal cual. El color es el
-// de un `[Rojo]` de máscara, o "".
+// textoConFormato es `verCelda`: los números pasan por el formato (o por el General) y el
+// resto —texto, booleano, error— sale tal cual, todo como se lee en el idioma de la
+// interfaz. El color es el de un `[Rojo]` de máscara, o "".
 func textoConFormato(v formula.Value, f *FormatoNum) (texto, color string) {
 	n, ok := v.(float64)
 	if !ok || f == nil {
-		return formula.Display(v), ""
+		return verCelda(v), ""
 	}
 	return aplicarFormato(*f, n)
 }
@@ -108,14 +111,15 @@ func textoConFormato(v formula.Value, f *FormatoNum) (texto, color string) {
 // `apps/nucleo/numfmt` desde que el servicio exporta las hojas con sus valores: el mismo
 // número tiene que salir igual en la celda y en la descarga.
 func aplicarFormato(f FormatoNum, n float64) (texto, color string) {
-	return numfmt.Aplicar(f.ID, f.decimales(), f.Mascara, n)
+	return numfmt.AplicarEn(region, f.ID, f.decimales(), f.Mascara, n)
 }
 
-// Lo de las máscaras que el lienzo usa suelto.
-var (
-	conMascara  = numfmt.ConMascara
-	redondearJS = numfmt.RedondearJS
-)
+// conMascara es `applyNumMask`: un número con una máscara, y el color de un `[Rojo]`.
+func conMascara(mascara string, n float64) (texto, color string) {
+	return formula.ConMascara(mascara, n, region.Region)
+}
+
+var redondearJS = numfmt.RedondearJS
 
 // epocaFechas es el serial 0 del sistema de fechas 1900, el 31-12-1899: lo usa la
 // validación de fechas tecleadas.
@@ -135,7 +139,12 @@ type Estilo struct {
 	Tacha    bool   `json:"s,omitempty"`
 	Vertical string `json:"valign,omitempty"` // "top", "middle" o "bottom"
 	Ajustar  bool   `json:"wrap,omitempty"`
-	Bordes   Bordes `json:"border,omitzero"`
+	// Giro son grados, de -90 a 90 (positivo, hacia arriba); Sangria, niveles desde el lado
+	// al que se alinea; Reducir encoge la letra lo justo para que el texto quepa.
+	Giro    int    `json:"rot,omitempty"`
+	Sangria int    `json:"indent,omitempty"`
+	Reducir bool   `json:"shrink,omitempty"`
+	Bordes  Bordes `json:"border,omitzero"`
 	// Bloqueada es `locked`: solo se guarda el `false` (desbloqueada), que es lo único
 	// que dice algo con la hoja protegida. Oculta es `hidden`: esconder la fórmula.
 	Bloqueada *bool `json:"locked,omitempty"`
@@ -201,6 +210,14 @@ func (b Bordes) crudo() map[string]any {
 	return m
 }
 
+// maxSangria son los niveles de sangría como mucho (`MAX_SANGRIA`) y pasoSangria lo que mete
+// cada uno (`PASO_SANGRIA`).
+const (
+	maxGiro             = 90
+	maxSangria          = 15
+	pasoSangria float32 = 10
+)
+
 // vacio dice si el estilo no lleva nada, que es cuando la web lo quita del mapa.
 func (e Estilo) vacio() bool { return e == Estilo{} }
 
@@ -225,6 +242,9 @@ type estiloCrudo struct {
 	Tacha    any `json:"s"`
 	Vertical any `json:"valign"`
 	Ajustar  any `json:"wrap"`
+	Giro     any `json:"rot"`
+	Sangria  any `json:"indent"`
+	Reducir  any `json:"shrink"`
 	Bordes   any `json:"border"`
 	Bloq     any `json:"locked"`
 	Oculta   any `json:"hidden"`
@@ -252,6 +272,7 @@ func (c estiloCrudo) sanear() (Estilo, bool) {
 	if s, ok := c.Vertical.(string); ok && (s == "top" || s == "middle" || s == "bottom") {
 		e.Vertical = s
 	}
+	e.Giro, e.Sangria, e.Reducir = enteroEntre(c.Giro, -maxGiro, maxGiro), enteroEntre(c.Sangria, 0, maxSangria), c.Reducir == true
 	if m, ok := c.Bordes.(map[string]any); ok {
 		e.Bordes = bordesDe(m)
 	}
@@ -266,6 +287,15 @@ func (c estiloCrudo) sanear() (Estilo, bool) {
 	// luego la marca): una celda sin más que la marca no gana estilo.
 	e.Tema, _ = c.Tema.(string)
 	return e, true
+}
+
+// enteroEntre es `entero`: un número truncado y acotado, o 0 si no lo es.
+func enteroEntre(v any, lo, hi int) int {
+	n, ok := v.(float64)
+	if !ok || !finito(n) {
+		return 0
+	}
+	return int(min(max(math.Trunc(n), float64(lo)), float64(hi)))
 }
 
 // crudo devuelve el estilo como lo recibiría `sanear`, para aplicarle un parche.
@@ -284,6 +314,7 @@ func (e Estilo) crudo() estiloCrudo {
 		c.Relleno = e.Relleno
 	}
 	c.Subraya, c.Tacha, c.Ajustar, c.Oculta = e.Subraya, e.Tacha, e.Ajustar, e.Oculta
+	c.Giro, c.Sangria, c.Reducir = float64(e.Giro), float64(e.Sangria), e.Reducir
 	if e.Vertical != "" {
 		c.Vertical = e.Vertical
 	}

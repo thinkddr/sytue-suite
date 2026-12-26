@@ -48,7 +48,8 @@ import { useI18n } from '@sytue/i18n/preact';
 import { useT, type T, type DriveMessageKey } from '../i18n';
 import { Glyph } from './glyphs';
 import { SelectorOrden, useOrdenRecordado } from './SelectorOrden';
-import { parametrosDeOrden, type Orden } from '../lib/orden';
+import { ordenarRecursos, parametrosDeOrden, type Orden } from '../lib/orden';
+import { primerosNombres } from '../lib/subida';
 import { formatBytes } from '@sytue/ui';
 import { PreviewDialog, previewKind } from './FileBrowser';
 import type { DriveResource } from '@sytue/api-clients';
@@ -148,6 +149,16 @@ const api = {
       { method: 'DELETE', headers: { 'content-type': 'application/octet-stream' } },
     );
   },
+  /** Lo que hay en la papelera de la unidad (solo para quien puede escribir en ella). */
+  papelera: (id: string) =>
+    bffJson<{ items: TeamNode[] }>(
+      `/api/team-drive-content?id=${encodeURIComponent(id)}&papelera=1`,
+    ).then((r) => r.items),
+  restaurar: (id: string, node: TeamNode) =>
+    bffJson<{ resource: TeamNode }>(
+      `/api/team-drive-content?id=${encodeURIComponent(id)}&restaurar=${encodeURIComponent(node.id)}${node.isDirectory ? '&carpeta=1' : ''}`,
+      { method: 'POST', headers: { 'content-type': 'application/octet-stream' } },
+    ).then((r) => r.resource),
   members: (id: string) =>
     bffJson<{ members: Member[] }>(`/api/team-drive-members?id=${encodeURIComponent(id)}`).then(
       (r) => r.members,
@@ -379,7 +390,7 @@ export function TeamDrivesView() {
               {drives!.map((d) => (
                 <li
                   key={d.id}
-                  class="group hover:bg-bg-subtle flex items-center gap-3 px-3 py-2.5 transition-colors duration-150"
+                  class="group hover:bg-bg-subtle relative flex items-center gap-3 px-3 py-2.5 transition-colors duration-150"
                 >
                   <span class="text-text-muted grid h-9 w-9 shrink-0 place-items-center">
                     <Glyph name="users" size={22} />
@@ -389,15 +400,23 @@ export function TeamDrivesView() {
                       type="button"
                       onClick={() => setOpen(d)}
                       title={t('team.openTitle', { name: d.name })}
-                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                     >
                       {d.name}
                     </button>
                     <span class="sytue-meta mt-0.5 block">{t(ROLE_CAN[d.role])}</span>
+                    {/* En el teléfono las insignias bajan aquí, bajo la meta: a la
+                        derecha, con «Abrir», no le dejaban sitio al nombre. */}
+                    <span class="mt-1.5 flex flex-wrap gap-1.5 sm:hidden">
+                      {d.archived_at ? <ArchivedBadge t={t} /> : null}
+                      <RoleBadge role={d.role} t={t} />
+                    </span>
                   </span>
-                  {d.archived_at ? <ArchivedBadge t={t} /> : null}
-                  <RoleBadge role={d.role} t={t} />
-                  <Button variant="ghost" size="sm" onClick={() => setOpen(d)}>
+                  <span class="flex shrink-0 items-center gap-3 max-sm:hidden">
+                    {d.archived_at ? <ArchivedBadge t={t} /> : null}
+                    <RoleBadge role={d.role} t={t} />
+                  </span>
+                  <Button variant="ghost" size="sm" class="relative" onClick={() => setOpen(d)}>
                     {t('team.open')}
                   </Button>
                 </li>
@@ -462,6 +481,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState(drive.name);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [papeleraAbierta, setPapeleraAbierta] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -482,7 +502,9 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
       try {
         const page = await api.children(drive.id, folder, undefined, orden);
         if (epochRef.current !== e) return;
-        setItems(page.items);
+        // El servicio pagina por `lower(name)`: «informe 10» antes que «informe 2» y la
+        // «Á» detrás de la «z». Si la carpeta ha llegado entera, se ordena como «Mi unidad».
+        setItems(page.nextCursor ? page.items : ordenarRecursos(page.items, orden, locale));
         setNextCursor(page.nextCursor ?? null);
       } catch (err) {
         if (epochRef.current !== e) return;
@@ -494,7 +516,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         );
       }
     },
-    [drive.id, orden],
+    [drive.id, orden, locale],
   );
 
   useEffect(() => {
@@ -570,14 +592,17 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
     input.value = '';
     if (files.length === 0) return;
     setUploading(true);
-    let failed = 0;
+    const fallidos: string[] = [];
+    let sinSitio = false;
     for (const file of files) {
       try {
         await api.upload(drive.id, currentFolder, file);
-      } catch {
-        failed += 1;
+      } catch (e) {
+        fallidos.push(file.name);
+        sinSitio ||= e instanceof BffError && e.status === 507;
       }
     }
+    const failed = fallidos.length;
     setUploading(false);
     // Plurales por `Intl.PluralRules` (formas del catálogo), no por `length === 1`.
     if (failed === 0) {
@@ -585,10 +610,11 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
     } else {
       toast.notify({
         tone: 'danger',
-        title: t('team.upload.partial', {
+        title: t(sinSitio ? 'files.upload.quota' : 'team.upload.partial', {
           uploaded: files.length - failed,
           count: files.length,
         }),
+        description: primerosNombres(fallidos, (count) => t('files.upload.andMore', { count })),
       });
     }
     await load(currentFolder);
@@ -598,13 +624,30 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
     setBusy(true);
     try {
       await api.trash(drive.id, node);
-      toast.notify({ tone: 'success', title: t('team.delete.done', { name: node.name }) });
+      toast.notify({
+        tone: 'success',
+        title: t('team.delete.done', { name: node.name }),
+        action: { label: t('files.delete.undo'), onClick: () => void restaurar(node) },
+      });
       await load(currentFolder);
     } catch {
       toast.notify({ tone: 'danger', title: t('team.delete.failed') });
     } finally {
       setBusy(false);
       setPendingDelete(null);
+    }
+  };
+
+  /** Lo saca de la papelera de la unidad; `true` si salió. */
+  const restaurar = async (node: TeamNode): Promise<boolean> => {
+    try {
+      const { name: como } = await api.restaurar(drive.id, node);
+      toast.notify({ tone: 'success', title: t('trash.restored', { name: como }) });
+      await load(currentFolder);
+      return true;
+    } catch {
+      toast.notify({ tone: 'danger', title: t('trash.restoreFailed') });
+      return false;
     }
   };
 
@@ -657,7 +700,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         <button
           type="button"
           onClick={onBack}
-          class="text-text/80 hover:bg-surface-sunken hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1 px-2 py-1 text-sm font-medium transition-colors duration-150"
+          class="text-text/80 hover:bg-surface-sunken hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1 px-2 py-1 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           <Icon name="chevronLeft" size={14} />
           {t('team.back')}
@@ -673,20 +716,22 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
           class="grow flex-wrap"
         />
 
-        <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+        {/* A todo el ancho en el teléfono, para que lo que no cabe baje a otra fila: con
+            `shrink-0` se salía por la derecha. */}
+        <div class="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full sm:shrink-0">
           <SelectorOrden orden={orden} onOrdenar={ordenarPor} t={t} />
           {archivedAt ? <ArchivedBadge t={t} /> : null}
           <RoleBadge role={role} t={t} />
           {writable ? (
             <>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setNewFolderOpen(true)}
                 disabled={busy}
-                class="text-text hover:bg-surface-sunken active:bg-surface-sunken border-border-strong sytue-focus-ring rounded-control inline-flex h-8 items-center border px-3 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
               >
                 {t('team.newFolder')}
-              </button>
+              </Button>
               <Button
                 variant="primary"
                 size="sm"
@@ -706,6 +751,9 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                 aria-hidden="true"
                 tabIndex={-1}
               />
+              <Button variant="ghost" size="sm" onClick={() => setPapeleraAbierta(true)}>
+                {t('trash.title')}
+              </Button>
             </>
           ) : null}
           {isManager ? (
@@ -786,11 +834,11 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
           </div>
         ) : (
           <>
-            <ul class="px-3 pb-2">
+            <ul class="px-3 pb-2 max-sm:px-1">
               {items!.map((node) => (
                 <li
                   key={node.id}
-                  class="group border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
+                  class="group border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
                 >
                   <span
                     class={cx(
@@ -807,7 +855,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                       title={t(node.isDirectory ? 'team.item.open' : 'team.item.preview', {
                         name: node.name,
                       })}
-                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                     >
                       {node.name}
                     </button>
@@ -821,7 +869,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                       onClick={() => onDownload(node)}
                       title={t('team.item.download', { name: node.name })}
                       aria-label={t('team.item.download', { name: node.name })}
-                      class="text-text-muted hover:bg-bg hover:text-text sytue-focus-ring rounded-control p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                      class="text-text-muted hover:bg-bg hover:text-text sytue-focus-ring rounded-control relative grid shrink-0 place-items-center p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:opacity-100"
                     >
                       <Glyph name="download" size={18} />
                     </button>
@@ -833,7 +881,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                       disabled={busy}
                       title={t('team.item.delete', { name: node.name })}
                       aria-label={t('team.item.delete', { name: node.name })}
-                      class="text-text-muted hover:bg-danger-bg hover:text-danger-text sytue-focus-ring rounded-control p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:enabled:opacity-100"
+                      class="text-text-muted hover:bg-danger-bg hover:text-danger-text sytue-focus-ring rounded-control relative grid shrink-0 place-items-center p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:enabled:opacity-100"
                     >
                       <Glyph name="trash" size={18} />
                     </button>
@@ -944,6 +992,14 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         </p>
       </Modal>
 
+      {papeleraAbierta ? (
+        <PapeleraDialog
+          driveId={drive.id}
+          restaurar={restaurar}
+          onClose={() => setPapeleraAbierta(false)}
+        />
+      ) : null}
+
       {/* Administración de miembros (solo gestor) */}
       {membersOpen ? (
         <MembersDialog driveId={drive.id} driveName={name} onClose={() => setMembersOpen(false)} />
@@ -966,6 +1022,93 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         />
       ) : null}
     </div>
+  );
+}
+
+// --- la papelera de la unidad --------------------------------------------
+
+/**
+ * Lo que se ha tirado en la unidad, para devolverlo. «Enviar a la papelera de la unidad»
+ * no tenía dónde mirar después: a los 30 días se borraba sin que nadie pudiera sacarlo.
+ */
+function PapeleraDialog({
+  driveId,
+  restaurar,
+  onClose,
+}: {
+  driveId: string;
+  restaurar: (node: TeamNode) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const { t, locale } = useTeamT();
+  const [items, setItems] = useState<TeamNode[] | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setItems(null);
+    setError(false);
+    try {
+      setItems(await api.papelera(driveId));
+    } catch {
+      setError(true);
+    }
+  }, [driveId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const onRestaurar = async (node: TeamNode) => {
+    setBusy(true);
+    if (await restaurar(node)) setItems((prev) => (prev ?? []).filter((x) => x.id !== node.id));
+    setBusy(false);
+  };
+
+  return (
+    <Modal open onClose={onClose} title={t('trash.title')}>
+      {error ? (
+        <EmptyState
+          title={t('trash.errorTitle')}
+          description={t('team.error.network')}
+          tone="error"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void load()}>
+              {t('team.retry')}
+            </Button>
+          }
+        />
+      ) : items === null ? (
+        <TeamDriveListSkeleton />
+      ) : items.length === 0 ? (
+        <EmptyState title={t('trash.emptyTitle')} description={t('trash.emptyBody')} />
+      ) : (
+        <ul class="divide-border/60 divide-y" data-drive-papelera-unidad="">
+          {items.map((node) => (
+            <li key={node.id} class="flex items-center gap-3 py-2">
+              <span class="text-text-muted grid h-9 w-9 shrink-0 place-items-center">
+                <Glyph name={node.isDirectory ? 'folder' : 'file'} size={22} />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="text-text block truncate font-medium" title={node.name}>
+                  {node.name}
+                </span>
+                <span class="sytue-meta mt-0.5 block truncate tabular-nums">
+                  {node.isDirectory ? t('team.folder.label') : formatSize(locale, node.size)}
+                </span>
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onRestaurar(node)}
+              >
+                {t('trash.restore')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }
 
@@ -1066,7 +1209,7 @@ function MembersDialog({
           <FieldGroup
             label={t('team.member.subjectLabel')}
             htmlFor="member-subject"
-            class="min-w-40 flex-1"
+            class="min-w-40 flex-1 max-sm:basis-full"
           >
             <Input
               id="member-subject"
@@ -1078,7 +1221,11 @@ function MembersDialog({
               }}
             />
           </FieldGroup>
-          <FieldGroup label={t('team.member.roleLabel')} htmlFor="member-role" class="w-40">
+          <FieldGroup
+            label={t('team.member.roleLabel')}
+            htmlFor="member-role"
+            class="w-40 max-sm:w-full"
+          >
             <Select
               id="member-role"
               value={role}
@@ -1092,7 +1239,12 @@ function MembersDialog({
               ))}
             </Select>
           </FieldGroup>
-          <Button onClick={() => void onAdd()} loading={busy} disabled={!subject.trim()}>
+          <Button
+            class="max-sm:w-full"
+            onClick={() => void onAdd()}
+            loading={busy}
+            disabled={!subject.trim()}
+          >
             {t('team.member.add')}
           </Button>
           <FieldHint id="member-role-hint" class="basis-full">
@@ -1117,14 +1269,18 @@ function MembersDialog({
         ) : (
           <ul class="divide-border border-border divide-y overflow-hidden rounded-lg border">
             {members!.map((m) => (
-              <li key={m.subject} class="flex items-center gap-3 px-3 py-2">
+              <li
+                key={m.subject}
+                class="flex items-center gap-3 px-3 py-2 max-sm:flex-wrap max-sm:gap-y-1"
+              >
                 <span
-                  class="text-text min-w-0 flex-1 truncate text-sm font-medium"
+                  class="text-text min-w-0 flex-1 truncate text-sm font-medium max-sm:basis-full"
                   title={m.subject}
                 >
                   {m.subject}
                 </span>
                 <Select
+                  class="max-sm:flex-1"
                   aria-label={t('team.member.roleAria', { subject: m.subject })}
                   value={m.role}
                   onChange={(e) => void onChangeRole(m, e.currentTarget.value as Role)}
@@ -1164,7 +1320,7 @@ function TeamDriveListSkeleton() {
   const { t } = useTeamT();
   return (
     <SkeletonRows
-      class="px-3"
+      class="px-3 max-sm:px-1"
       rows={6}
       lead="tile"
       label={t('team.loading')}

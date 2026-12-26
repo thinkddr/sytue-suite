@@ -218,8 +218,9 @@ func (s *Server) requireAccessToken(next http.Handler) http.Handler {
 		// caducado: sin esto, en los 15 minutos de vida que le quedan tras una baja
 		// se podían crear contraseñas de aplicación, subir una foto o activar un
 		// TOTP en una cuenta borrada (ADR 0054). Solo se niega a una cuenta que
-		// EXISTE y no está activa: un token de client_credentials no es de nadie.
-		if fuera, uerr := s.cuentaNoActiva(r.Context(), tok.Subject()); uerr != nil {
+		// EXISTE y no está activa: un token de client_credentials no es de nadie. Y a
+		// quien está suspendido en la organización del token, aunque su cuenta siga viva.
+		if fuera, uerr := s.cuentaNoActiva(r.Context(), tok); uerr != nil {
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(uerr))
 			return
 		} else if fuera {
@@ -507,7 +508,10 @@ func claimStrings(tok jwt.Token, key string) []string {
 // está activa. Un `sub` que no es un uuid, o que no es de nadie, es de un client
 // (client_credentials) y pasa. Cualquier otro fallo al leer es un error: sin
 // poder mirar el estado no se da el token por bueno.
-func (s *Server) cuentaNoActiva(ctx context.Context, sub string) (bool, error) {
+//
+// También lo dice de quien está suspendido solo en la organización del token (mig 0137).
+func (s *Server) cuentaNoActiva(ctx context.Context, tok jwt.Token) (bool, error) {
+	sub := tok.Subject()
 	if uuid.Validate(sub) != nil {
 		return false, nil //nolint:nilerr // un sub que no es uuid es de un client: no es un fallo.
 	}
@@ -518,5 +522,10 @@ func (s *Server) cuentaNoActiva(ctx context.Context, sub string) (bool, error) {
 	case err != nil:
 		return false, err
 	}
-	return !u.Active(), nil
+	tenant, _ := tok.Get("tenant")
+	slug, _ := tenant.(string)
+	if !u.Active() || slug == "" {
+		return !u.Active(), nil
+	}
+	return s.store.SuspendidaEnTenant(ctx, slug, sub)
 }

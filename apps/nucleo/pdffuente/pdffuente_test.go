@@ -11,6 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
 )
 
 // Alfabetos de los 24 idiomas oficiales de la UE (más allá de ASCII): lo que la pila
@@ -233,5 +237,87 @@ func TestAnchosCoincidenConHmtx(t *testing.T) {
 	}
 	if !strings.HasPrefix(w, "[") || !strings.HasSuffix(w, "]") || strings.Contains(w, "  ") {
 		t.Errorf("array /W mal formado: %q", w)
+	}
+}
+
+// Liberation Serif tiene las métricas de Times: un PDF que pide Times-Roman sin
+// incrustarla se pinta con ella y las líneas miden lo mismo. Los anchos son los
+// del AFM de Times-Roman, en milésimas de em.
+func TestSerifTieneLasMetricasDeTimes(t *testing.T) {
+	for _, estilo := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+		if f := Serif(estilo[0], estilo[1]); f == nil || f.Glifo('Ж') == 0 || f.Glifo('λ') == 0 {
+			t.Fatalf("Serif%v no cubre cirílico y griego", estilo)
+		}
+	}
+	f := Serif(false, false)
+	for r, quiero := range map[rune]int{'a': 444, 'W': 944, ' ': 250, 'm': 778} {
+		if got := f.Avance(f.Glifo(r)); got < quiero-1 || got > quiero+1 {
+			t.Errorf("%q mide %d; Times-Roman, %d", r, got, quiero)
+		}
+	}
+}
+
+// TeX Gyre Cursor tiene las métricas de Courier: todo mide 600 milésimas, en los
+// cuatro estilos, también lo de WinAnsi fuera del latín 1 («€», «œ», «—»).
+//
+// VISTO EN ROJO (2026-12-14): con la Figtree en su lugar, la «a» mide 510.
+func TestMonoTieneLasMetricasDeCourier(t *testing.T) {
+	var buf sfnt.Buffer
+	for _, estilo := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+		f := Mono(estilo[0], estilo[1])
+		if f == nil || f.UnitsPerEm() != 1000 {
+			t.Fatalf("Mono%v sin cara o con un em que no es 1000", estilo)
+		}
+		for _, r := range "aWm i.é€œ—" {
+			gid, err := f.GlyphIndex(&buf, r)
+			if err != nil || gid == 0 {
+				t.Fatalf("Mono%v no tiene %q", estilo, r)
+			}
+			avance, err := f.GlyphAdvance(&buf, gid, fixed.I(1000), font.HintingNone)
+			if err != nil || avance != fixed.I(600) {
+				t.Errorf("Mono%v: %q mide %v; Courier, 600", estilo, r, avance)
+			}
+		}
+	}
+}
+
+// TeX Gyre Heros tiene las métricas de Helvetica en los cuatro estilos, también lo
+// de WinAnsi fuera del latín 1 («€», «œ», «—»). Los anchos son los de los AFM de
+// Helvetica y Helvetica-Bold (la oblicua mide como la recta).
+//
+// VISTO EN ROJO (2026-12-21): con la Cursor en su lugar, la «a» mide 600.
+func TestSansTieneLasMetricasDeHelvetica(t *testing.T) {
+	var buf sfnt.Buffer
+	normal := map[rune]int{'a': 556, 'W': 944, 'm': 833, 'i': 222, '.': 278, 'é': 556, '€': 556, 'œ': 944, '—': 1000, '1': 556}
+	negrita := map[rune]int{'a': 556, 'W': 944, 'm': 889, 'i': 278, '.': 278, 'é': 556, '€': 556, 'œ': 944, '—': 1000, '1': 556}
+	for _, estilo := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+		f := Sans(estilo[0], estilo[1])
+		if f == nil || f.UnitsPerEm() != 1000 {
+			t.Fatalf("Sans%v sin cara o con un em que no es 1000", estilo)
+		}
+		anchos := normal
+		if estilo[0] {
+			anchos = negrita
+		}
+		for r, quiero := range anchos {
+			gid, err := f.GlyphIndex(&buf, r)
+			if err != nil || gid == 0 {
+				t.Fatalf("Sans%v no tiene %q", estilo, r)
+			}
+			avance, err := f.GlyphAdvance(&buf, gid, fixed.I(1000), font.HintingNone)
+			if err != nil || avance != fixed.I(quiero) {
+				t.Errorf("Sans%v: %q mide %v; Helvetica, %d", estilo, r, avance, quiero)
+			}
+		}
+	}
+}
+
+// Quien pinta con la fuente lee los mismos datos con los que se incrusta.
+func TestDatosEsLaMismaFuente(t *testing.T) {
+	for _, f := range []*Fuente{Serif(false, false), Serif(true, true), Pila(true, false)[1]} {
+		otra, err := Abrir(f.Datos())
+		if err != nil || otra.Nombre != f.Nombre {
+			t.Errorf("%s: %v %v", f.Nombre, otra, err)
+		}
 	}
 }

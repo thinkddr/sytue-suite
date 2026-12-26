@@ -37,6 +37,12 @@ func IDDeEnlace(u *url.URL) string {
 	return ""
 }
 
+// copiarEnlace es «Copiar el enlace»: la dirección que abre esta ficha, en la web de la
+// organización, para mandársela a quien también la tenga.
+func (a *App) copiarEnlace(c api.Contact) {
+	a.copiar(api.AppURL(a.Apex, "contacts", a.org(), "/contacts/"+c.ID), "detail.linkCopied")
+}
+
 // AbrirContacto resuelve el contacto a su libreta, la abre y enseña su ficha. Si no es
 // de quien lo pide o ya no existe, se queda en la vista sin decir cuál de las dos: es lo
 // que hace la web, porque un «no encontrado» propio delataría qué ids existen. Bloquea:

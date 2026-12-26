@@ -19,7 +19,7 @@ import (
 )
 
 // El menú de la pestaña de hoja (`MenuPestana.tsx` y `pestana.ts`): renombrar, duplicar,
-// mover un puesto, el color de la pestaña y eliminar. Antes renombrar solo se alcanzaba
+// mover un puesto, ocultarla o mostrar otra, el color de la pestaña y eliminar. Antes renombrar solo se alcanzaba
 // con doble clic y el color se leía y se exportaba, pero no se podía poner.
 //
 // En la web los colores son una rejilla de muestras dentro del mismo menú; el menú de
@@ -31,18 +31,21 @@ const ladoIconoMenu float32 = 14
 
 // OpcionesPestana son las opciones vivas del menú (`opcionesDePestana`).
 type OpcionesPestana struct {
-	Renombrar, Duplicar, Color, Izquierda, Derecha, Eliminar bool
+	Renombrar, Duplicar, Color, Izquierda, Derecha, Ocultar, Mostrar, Eliminar bool
 }
 
 // OpcionesPestana dice qué se puede hacer con la hoja i desde su menú. Con el libro
 // protegido (o en solo lectura) todo es estructura —también el color, como en Excel—
-// y sale inerte; mover depende además del sitio, y eliminar de que quede otra hoja.
+// y sale inerte; mover depende además del sitio —entre las que se ven—, y ocultar y eliminar
+// de que quede otra a la vista.
 func (c *Lienzo) OpcionesPestana(i int) OpcionesPestana {
-	n := len(c.Libro.Hojas())
-	libre := !c.Rejilla.SoloLectura && c.Libro.ProteccionLibro() == nil && i >= 0 && i < n
+	l := c.Libro
+	libre := !c.Rejilla.SoloLectura && l.ProteccionLibro() == nil && i >= 0 && i < len(l.Hojas())
+	otra := libre && l.quedaOtraVisible(i)
 	return OpcionesPestana{
 		Renombrar: libre, Duplicar: libre, Color: libre,
-		Izquierda: libre && i > 0, Derecha: libre && i < n-1, Eliminar: libre && n > 1,
+		Izquierda: libre && l.VecinaVisible(i, -1) >= 0, Derecha: libre && l.VecinaVisible(i, 1) >= 0,
+		Ocultar: otra, Mostrar: libre && len(l.HojasOcultas()) > 0, Eliminar: otra,
 	}
 }
 
@@ -76,8 +79,11 @@ func (p *Pestanas) AbrirMenuHoja(i int) {
 	p.mostrarMenu(ui.NuevoMenu(
 		accion("sheet.rename", iconos.EdLapiz, op.Renombrar, func() { lz.PedirRenombrarHoja(i) }),
 		accion("sheet.duplicate", iconos.EdCopiar, op.Duplicar, lz.DuplicarHoja),
-		accion("sheet.moveLeft", iconos.EdChevronIzq, op.Izquierda, func() { lz.MoverHoja(i, i-1) }),
-		accion("sheet.moveRight", iconos.EdChevronDer, op.Derecha, func() { lz.MoverHoja(i, i+1) }),
+		accion("sheet.moveLeft", iconos.EdChevronIzq, op.Izquierda, func() { lz.MoverHoja(i, lz.Libro.VecinaVisible(i, -1)) }),
+		accion("sheet.moveRight", iconos.EdChevronDer, op.Derecha, func() { lz.MoverHoja(i, lz.Libro.VecinaVisible(i, 1)) }),
+		ui.NuevoSeparadorMenu(),
+		accion("sheet.hide", iconos.EdEyeOff, op.Ocultar, func() { lz.OcultarHoja(i) }),
+		accion("sheet.show", iconos.EdEye, op.Mostrar, func() { lz.Mandar(CmdMostrarHoja, "") }),
 		ui.NuevoSeparadorMenu(),
 		color,
 		ui.NuevoSeparadorMenu(),

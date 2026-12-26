@@ -115,10 +115,10 @@ func (p *Pantalla) datosProximoEvento() *datosProximoEvento {
 	case pr.enMin <= 90:
 		etiqueta = p.t("sidebar.inMinutes", i18n.Vars{"count": max(1, pr.enMin)})
 	default:
-		etiqueta = i18n.FormatTimeDigits(loc, pr.inicio)
+		etiqueta = textoHora(loc, pr.inicio)
 	}
 	titulo := resumenDe(pr.ocurrencia, p.t("event.untitled", nil))
-	sub := i18n.FormatTimeDigits(loc, pr.inicio)
+	sub := textoHora(loc, pr.inicio)
 	if lugar := strings.TrimSpace(pr.ocurrencia.Event.Location); lugar != "" {
 		sub += " · " + lugar
 	}

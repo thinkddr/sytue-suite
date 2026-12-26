@@ -70,7 +70,7 @@ func TestLaPortadaDiceQueActividadFalta(t *testing.T) {
 	if !strings.Contains(texto, "Bases y ") || strings.Contains(texto, "…") {
 		t.Errorf("la línea dice %q: nombra los productos, entera", texto)
 	}
-	primera := r.filas[0]
+	primera := r.conMenu[0]
 	if got, quiero := primera.Position().Y-r.recientes.Position().Y, tema.Borde+r.recientes.altoCabecera()+r.altoAvisoPriv(); !cerca(got, quiero) {
 		t.Errorf("la primera fila empieza en %v y va bajo el aviso, en %v", got, quiero)
 	}

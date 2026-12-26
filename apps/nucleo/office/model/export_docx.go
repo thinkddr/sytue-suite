@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Serializador OOXML WordprocessingML (docx) del modelo rico de documento. Mapea
@@ -31,8 +33,12 @@ type docxWriter struct {
 	nRev       int // revisiones escritas (para su w:id)
 	comments   []xcomment
 	byMark     map[string][]int
-	pending    string   // comentarios de punto, para el primer párrafo
-	vinetas    []string // viñetas propias de las listas, por orden de aparición: numId 3, 4…
+	pending    string            // comentarios de punto, para el primer párrafo
+	nums       []numDocx         // listas propias, por orden de aparición: numId 3, 4…
+	vigentes   map[string]string // numeración -> el numId que la está contando
+	cuenta     contadorListas
+	marcadores map[string]string // ancla del documento -> nombre de su marcador
+	nMarca     int
 }
 
 // partesExtra son settings.xml y fontTable.xml, por su nombre, si hacen falta: el tabulador por
@@ -62,18 +68,11 @@ func partesExtra(doc xdoc, notas []*xnote) map[string]string {
 	return extra
 }
 
-// numVineta es el numId de las listas con esa viñeta propia (las dos de siempre son 1 y 2).
-func (w *docxWriter) numVineta(v string) string {
-	i := slices.Index(w.vinetas, v)
-	if i < 0 {
-		w.vinetas = append(w.vinetas, v)
-		i = len(w.vinetas) - 1
-	}
-	return strconv.Itoa(i + 3)
-}
-
 func newDocxWriter() *docxWriter {
-	return &docxWriter{relOf: map[string]string{}, nextRel: 3, media: map[string][]byte{}, imageTypes: map[string]string{}, noteIDs: map[*xnote]int{}}
+	return &docxWriter{
+		relOf: map[string]string{}, nextRel: 3, media: map[string][]byte{}, imageTypes: map[string]string{}, noteIDs: map[*xnote]int{},
+		vigentes: map[string]string{}, marcadores: map[string]string{},
+	}
 }
 
 // hyperlinkID reserva/reutiliza un rId para un href externo.
@@ -146,7 +145,7 @@ func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 		"word/document.xml":            document,
 		"word/_rels/document.xml.rels": rels,
 		"word/styles.xml":              docxStyles,
-		"word/numbering.xml":           numeracionDocx(w.vinetas),
+		"word/numbering.xml":           numeracionDocx(w.nums),
 	}
 	maps.Copy(parts, commentParts)
 	for nombre, xml := range extra {
@@ -198,8 +197,15 @@ func (w *docxWriter) para(p xpara) {
 	w.paraProps(p)
 	w.body.WriteString(w.pending)
 	w.pending = ""
+	fin := ""
+	if p.id != "" {
+		w.nMarca++
+		id := strconv.Itoa(w.nMarca)
+		w.body.WriteString(`<w:bookmarkStart w:id="` + id + `" w:name="` + xmlEscape(w.marcador(p.id)) + `"/>`)
+		fin = `<w:bookmarkEnd w:id="` + id + `"/>`
+	}
 	w.runs(p.runs)
-	w.body.WriteString(`</w:p>`)
+	w.body.WriteString(fin + `</w:p>`)
 }
 
 func (w *docxWriter) paraProps(p xpara) {
@@ -212,14 +218,7 @@ func (w *docxWriter) paraProps(p xpara) {
 	}
 	pr.WriteString(framePrDocx(p.marco))
 	if p.list != "" {
-		numID := "1" // viñeta
-		switch {
-		case p.list == "number":
-			numID = "2"
-		case p.vineta != "":
-			numID = w.numVineta(p.vineta)
-		}
-		pr.WriteString(`<w:numPr><w:ilvl w:val="` + strconv.Itoa(p.level) + `"/><w:numId w:val="` + numID + `"/></w:numPr>`)
+		pr.WriteString(`<w:numPr><w:ilvl w:val="` + strconv.Itoa(p.level) + `"/><w:numId w:val="` + w.numLista(p) + `"/></w:numPr>`)
 	}
 	medio, sangria := pPrDocx(p.css, p.list != "")
 	pr.WriteString(medio + sangria)
@@ -288,8 +287,11 @@ func (w *docxWriter) runs(runs []xrun) {
 		if r.link != "" {
 			// Agrupar runs contiguos del mismo enlace dentro de un <w:hyperlink>.
 			href := r.link
-			id := w.hyperlinkID(href)
-			w.body.WriteString(`<w:hyperlink r:id="` + id + `">`)
+			if ancla := strings.TrimPrefix(href, "#"); ancla != href && ancla != "" {
+				w.body.WriteString(`<w:hyperlink w:anchor="` + xmlEscape(w.marcador(anclaDeHref(ancla))) + `">`)
+			} else {
+				w.body.WriteString(`<w:hyperlink r:id="` + w.hyperlinkID(href) + `">`)
+			}
 			for i < len(runs) && runs[i].link == href {
 				w.run(runs[i], true)
 				i++
@@ -534,7 +536,7 @@ func (w *docxWriter) regionParts(doc xdoc) (sect string, parts map[string]string
 		}
 		add("footer", doc.footer, 1, kinds...)
 	}
-	tail := paginaSect(doc.pagina)
+	tail := paginaSect(doc.pagina) + numeroSect(doc)
 	if first {
 		tail += `<w:titlePg/>`
 	}
@@ -556,6 +558,28 @@ func paginaSect(p *xpagina) string {
 	return `<w:pgSz w:w="` + tw(p.ancho) + `" w:h="` + tw(p.alto) + `"` + orient + `/>` +
 		`<w:pgMar w:top="` + tw(m[0]) + `" w:right="` + tw(m[1]) + `" w:bottom="` + tw(m[2]) + `" w:left="` + tw(m[3]) +
 		`" w:header="708" w:footer="708" w:gutter="0"/>`
+}
+
+// numeroSect es el pgNumType de la sección: el formato y el comienzo del número de página, que en
+// el editor van en su campo (el mismo en todos).
+func numeroSect(doc xdoc) string {
+	for _, p := range []*xpara{doc.header, doc.footer} {
+		if p == nil {
+			continue
+		}
+		for _, r := range p.runs {
+			if r.pagina == "" {
+				continue
+			}
+			n := numeracion.LeerPagina(r.pagina)
+			formato := ""
+			if n.Formato != "decimal" {
+				formato = ` w:fmt="` + formatosDocx[n.Formato] + `"`
+			}
+			return `<w:pgNumType` + formato + ` w:start="` + strconv.Itoa(n.Desde) + `"/>`
+		}
+	}
+	return ""
 }
 
 func (w *docxWriter) commentStarts(ids []int) string {

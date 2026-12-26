@@ -305,15 +305,90 @@ func decodificarRegionGenerica(mq *decodificadorMQ, cx []contextoMQ, ancho, alto
 				continue
 			}
 		}
-		for x := range ancho {
-			if skip != nil && skip.px[y*ancho+x] == 1 {
-				continue
-			}
-			ctx := contextoGenerico(m, x, y, plantilla, at)
-			m.px[y*ancho+x] = mq.decodificar(&cx[ctx])
-		}
+		decodificarFilaGenerica(mq, cx, m, y, plantilla, at, skip)
 	}
 	return m
+}
+
+// formaContexto dice dónde cae en el contexto de una plantilla cada fila de
+// vecinos fijos (figuras 8 a 11): actual son los de la fila actual, de x−1
+// hacia atrás, desde el bit 0; de la fila y−1, los de x−l1 a x+r1 desde el bit
+// s1, con x+r1 en el más bajo; igual los de y−2 (l2 < 0 si no los hay); y en
+// at, el bit de cada píxel adaptativo.
+type formaContexto struct {
+	actual     int
+	s1, l1, r1 int
+	s2, l2, r2 int
+	at         [4]int
+}
+
+var formasContexto = [4]formaContexto{
+	{actual: 4, s1: 5, l1: 2, r1: 2, s2: 12, l2: 1, r2: 1, at: [4]int{4, 10, 11, 15}},
+	{actual: 3, s1: 4, l1: 2, r1: 2, s2: 9, l2: 1, r2: 2, at: [4]int{3, -1, -1, -1}},
+	{actual: 2, s1: 3, l1: 2, r1: 1, s2: 7, l2: 1, r2: 1, at: [4]int{2, -1, -1, -1}},
+	{actual: 4, s1: 5, l1: 3, r1: 1, l2: -1, at: [4]int{4, -1, -1, -1}},
+}
+
+// decodificarFilaGenerica decodifica la fila y con los contextos de
+// contextoGenerico, pero sin armar cada uno de cero: los vecinos fijos de cada
+// fila son una ventana que avanza un píxel, y al pasar al siguiente basta con
+// desplazarla y meter el que entra por la derecha. Solo los adaptativos se
+// leen uno a uno. Eran dieciséis lecturas con sus bordes por píxel, el bucle
+// más caliente de un escaneo en JBIG2.
+func decodificarFilaGenerica(mq *decodificadorMQ, cx []contextoMQ, m *mapaBits, y, plantilla int, at [][2]int, skip *mapaBits) {
+	f := formasContexto[3]
+	if plantilla >= 0 && plantilla < 3 {
+		f = formasContexto[plantilla]
+	}
+	ancho := m.ancho
+	fila := m.px[y*ancho : (y+1)*ancho]
+	var arriba1, arriba2 []uint8
+	if y >= 1 {
+		arriba1 = m.px[(y-1)*ancho : y*ancho]
+	}
+	if y >= 2 && f.l2 >= 0 {
+		arriba2 = m.px[(y-2)*ancho : (y-1)*ancho]
+	}
+	// La ventana de x = 0: lo de la izquierda queda fuera y vale 0.
+	var v1, v2 uint32
+	for k := 0; k <= f.r1; k++ {
+		v1 = v1<<1 | uint32(m.en(k, y-1))
+	}
+	if f.l2 >= 0 {
+		for k := 0; k <= f.r2; k++ {
+			v2 = v2<<1 | uint32(m.en(k, y-2))
+		}
+	}
+	m1 := uint32(1)<<(f.l1+f.r1+1) - 1
+	m2 := uint32(1)<<(max(f.l2, 0)+f.r2+1) - 1
+	ma := uint32(1)<<f.actual - 1
+	var va uint32
+	nAT := 0
+	for i, b := range f.at {
+		if b >= 0 && i < len(at) {
+			nAT = i + 1
+		}
+	}
+	for x := range fila {
+		if skip == nil || skip.px[y*ancho+x] != 1 {
+			ctx := va | v1<<f.s1 | v2<<f.s2
+			for i := range nAT {
+				ctx |= uint32(m.en(x+at[i][0], y+at[i][1])) << f.at[i]
+			}
+			fila[x] = mq.decodificar(&cx[uint16(ctx)]) //nolint:gosec // G115: el contexto tiene 16 bits
+		}
+		va = (va<<1 | uint32(fila[x])) & ma
+		if j := x + 1 + f.r1; j < ancho && arriba1 != nil {
+			v1 = (v1<<1 | uint32(arriba1[j])) & m1
+		} else {
+			v1 = v1 << 1 & m1
+		}
+		if j := x + 1 + f.r2; j < ancho && arriba2 != nil {
+			v2 = (v2<<1 | uint32(arriba2[j])) & m2
+		} else {
+			v2 = v2 << 1 & m2
+		}
+	}
 }
 
 // contextoTPGD son los valores de contexto que la norma reserva para el bit de
@@ -381,7 +456,7 @@ func contextoGenerico(m *mapaBits, x, y, plantilla int, at [][2]int) uint16 {
 // /Height). Es la diferencia con un `.jb2` suelto, y confundirlas hace que el
 // primer segmento se lea desplazado ocho bytes.
 func descomprimirJBIG2(datos, globales []byte, ancho, alto int) ([]byte, error) {
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesJBIG2 {
+	if ancho <= 0 || alto <= 0 || areaExcede(ancho, alto, maxPixelesJBIG2) {
 		return nil, fmt.Errorf("jbig2: tamaño inválido %dx%d", ancho, alto)
 	}
 	pagina := nuevoMapaBits(ancho, alto)
@@ -683,7 +758,7 @@ func decodificarRegionGenericaSegmento(cuerpo []byte) (*regionJBIG2, error) {
 	mmr := banderas&1 != 0
 	plantilla := int(banderas>>1) & 3
 	tpgdon := banderas&8 != 0
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesJBIG2 {
+	if ancho <= 0 || alto <= 0 || areaExcede(ancho, alto, maxPixelesJBIG2) {
 		return nil, ErrJBIG2NoSoportado
 	}
 	op := int(cuerpo[16] & 7)

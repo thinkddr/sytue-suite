@@ -8,12 +8,16 @@
 package pdf
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/sfnt"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
@@ -224,7 +228,7 @@ func TestEditarConLetrasQueTieneNoCambia(t *testing.T) {
 	d := docSubconjunto(t, `BT /F1 12 Tf 10 50 Td (Hola) Tj ET`)
 	p, _ := d.Pagina(0)
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	st := estadoInicial(identidad)
 	st.fuente, st.tamano = l.fuente("F1", recursos), 12
 	f := FragmentoEditable{AnchoDisponible: 28.8, escalaTm: 1}
@@ -395,7 +399,7 @@ func TestEditarAmpliaLaFuenteCompuesta(t *testing.T) {
 func anchoCIDDeFuente(t *testing.T, d *PDFDoc, ref pdfObj, cid uint16) float64 {
 	t.Helper()
 	fd, _ := d.resolver(ref).(pdfDict)
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}, texto: &recolectorTexto{}}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, texto: &recolectorTexto{}}
 	f := l.fuenteDeDict(fd, "")
 	return f.glifoCompuesto(uint32(cid), uint32(cid), 2, false).ancho
 }
@@ -485,7 +489,7 @@ func TestEditOperationCuentaLasLetrasSustituidas(t *testing.T) {
 	res, err = ApplyEditOperation(d, EditOperationInput{Fields: map[string]string{
 		"op": "texto", "cambios": `[{"pagina":0,"id":0,"nuevo":"aloH"}]`,
 	}})
-	if err != nil || res.SubstitutedLetters != 0 || EditOperationHeaders(res) != nil {
+	if err != nil || res.SubstitutedLetters != 0 || len(EditOperationHeaders(res)) != 0 {
 		t.Errorf("sin sustituir: %d, %v, %v", res.SubstitutedLetters, EditOperationHeaders(res), err)
 	}
 }
@@ -503,8 +507,8 @@ func TestEditarConservaElDesplazamientoDelTJ(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := string(contenidoDeSalida(t, salida)); !strings.Contains(c, "0 Tc [200 <616c6f48>] TJ") {
-		t.Errorf("quería el prefijo conservado y ajuste cero (misma anchura):\n%s", c)
+	if c := string(contenidoDeSalida(t, salida)); !strings.Contains(c, "[200 <616c6f48>] TJ") || strings.Contains(c, "Tc") {
+		t.Errorf("quería el prefijo conservado y sin ajuste (misma anchura):\n%s", c)
 	}
 	d2, err := LeerPDF(salida)
 	if err != nil {
@@ -513,5 +517,186 @@ func TestEditarConservaElDesplazamientoDelTJ(t *testing.T) {
 	despues, err := d2.TextoDePagina(0)
 	if err != nil || len(despues) != 1 || despues[0].Texto != "aloH" || math.Abs(despues[0].X-antes[0].X) > 1e-6 {
 		t.Errorf("antes %+v, después %+v (%v)", antes, despues, err)
+	}
+}
+
+// Un «11 Tf» sin nombre pinta con la fuente de reserva (TestTfComoPDFium), que
+// no tiene nombre que volver a poner tras unas letras escritas con otra: el
+// seguidor lo olvida, y el editor lo dice (motivoSinNombre) en vez de volver a
+// poner la de antes y cambiar la letra de lo que sigue.
+//
+// VISTO EN ROJO (2026-12-21): sin el «s.nombre = ""» se queda «F1».
+func TestSeguidorDeFuenteOlvidaElNombreConTfSinEl(t *testing.T) {
+	t.Parallel()
+	var s seguidorDeFuente
+	s.aplicar(&PDFDoc{}, nil, "Tf", []pdfObj{pdfName("F1"), int64(12)})
+	if s.nombre != "F1" {
+		t.Fatalf("tras «/F1 12 Tf», nombre = %q", s.nombre)
+	}
+	s.aplicar(&PDFDoc{}, nil, "Tf", []pdfObj{int64(11)})
+	if s.nombre != "" {
+		t.Fatalf("tras «11 Tf», nombre = %q; quería ninguno", s.nombre)
+	}
+}
+
+// pdfTeX escribe en /Widths la anchura de todo el rango de la codificación,
+// metiera la letra en el subconjunto o no. La anchura sola daba por buena una
+// «B» que el programa no trae: se escribía con la fuente del documento y no se
+// veía, ni aquí ni en PDFium. Ahora se mira el programa y la «B» se sustituye.
+func TestEditarLetraConAnchuraPeroSinGlifoEnElSubconjunto(t *testing.T) {
+	cuadrado := []byte{239, 239, 21, 248, 136, 6, 248, 136, 7, 252, 136, 6, 14}
+	cff := cffConCharset([][]byte{{14}, cuadrado}, []uint16{34}, nil) // solo la «A»
+	fuente := `<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Prueba /FirstChar 65 /LastChar 66 /Widths [700 700] ` +
+		`/Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>`
+	desc := `<< /Type /FontDescriptor /FontName /ABCDEF+Prueba /Flags 32 /FontBBox [0 0 700 700] /ItalicAngle 0 ` +
+		`/Ascent 700 /Descent 0 /CapHeight 700 /StemV 80 /FontFile3 7 0 R >>`
+	flujo := fmt.Sprintf("<< /Subtype /Type1C /Length %d >>\nstream\n%s\nendstream", len(cff), cff)
+	d, err := LeerPDF(pdfConContenido(t, `BT /F1 12 Tf 10 50 Td (A) Tj ET`, helvetica, fuente, desc, flujo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	salida, informe, err := editarTexto(d, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: "AB"}})
+	if err != nil {
+		t.Fatalf("editar: %v", err)
+	}
+	if informe.sustituidas != 1 {
+		t.Errorf("informe = %+v, quería la «B» sustituida", informe)
+	}
+	if got := textoSeguido(fragmentosDeSalida(t, salida)); got != "AB" {
+		t.Errorf("texto = %q, quería «AB»", got)
+	}
+}
+
+// Word no incrusta Times New Roman y escribe en /Widths solo las letras que
+// usa: 0 para las demás del rango y /MissingWidth para las de fuera. Una «A»
+// escrita con esa fuente no avanzaba (salía encima de lo que sigue) y una «Z»
+// avanzaba 507 milésimas, como a máquina, también en PDFium (issue8702.pdf de
+// pdf.js). Esas letras van con la sustituta; las que tienen anchura, no.
+func TestEditarLetraSinAnchuraEnWidthsVaConLaSustituta(t *testing.T) {
+	anchos := make([]string, 84-32+1)
+	for i := range anchos {
+		anchos[i] = "0"
+	}
+	anchos[0], anchos['E'-32], anchos['S'-32], anchos['T'-32] = "250", "611", "556", "611"
+	fuente := `<< /Type /Font /Subtype /TrueType /BaseFont /TimesNewRomanPSMT /FirstChar 32 /LastChar 84 ` +
+		`/Widths [` + strings.Join(anchos, " ") + `] /Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>`
+	desc := `<< /Type /FontDescriptor /FontName /TimesNewRomanPSMT /Flags 34 /FontBBox [-568 -216 2046 693] ` +
+		`/ItalicAngle 0 /Ascent 891 /Descent -216 /CapHeight 693 /StemV 40 /MissingWidth 507 >>`
+	d, err := LeerPDF(pdfConContenido(t, `BT /F1 24 Tf 72 700 Td (TEST) Tj ET`, helvetica, fuente, desc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		nuevo       string
+		sustituidas int
+	}{
+		{"SET", 0},
+		{"TASTE", 1}, // la «A» está en el rango con anchura 0
+		{"Zeta", 4},  // ninguna está en el rango
+	} {
+		salida, informe, err := editarTexto(d, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: c.nuevo}})
+		if err != nil {
+			t.Fatalf("editar %q: %v", c.nuevo, err)
+		}
+		if informe.sustituidas != c.sustituidas {
+			t.Errorf("%q: %d letras sustituidas, quería %d", c.nuevo, informe.sustituidas, c.sustituidas)
+		}
+		if got := textoSeguido(fragmentosDeSalida(t, salida)); got != c.nuevo {
+			t.Errorf("texto = %q, quería %q", got, c.nuevo)
+		}
+	}
+}
+
+// Una compuesta Identity-H que declara Adobe-Japan1 y no trae /ToUnicode —las
+// de macOS (Hiragino) y OpenOffice— se lee por la colección de Adobe: el CID 34
+// es la «A». Se leía, pero no se podía editar: «la fuente no dice qué letras
+// usa» (nlp2004slides.pdf de pdfminer, arial_unicode_en_cidfont.pdf de pdf.js).
+// Sin incrustar, vale cualquier CID de la colección; incrustada, solo los que
+// tienen glifo en el programa, y lo demás va con la sustituta.
+func TestEditarCompuestaSinToUnicodePorLaColeccion(t *testing.T) {
+	cara, err := sfnt.Parse(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf sfnt.Buffer
+	mapa := make([]byte, 2*37) // CID 34 «A» y 36 «C»; la «B» (35) no está
+	for cid, r := range map[int]rune{34: 'A', 36: 'C'} {
+		g, err := cara.GlyphIndex(&buf, r)
+		if err != nil || g == 0 {
+			t.Fatalf("sin glifo para %q", r)
+		}
+		binary.BigEndian.PutUint16(mapa[2*cid:], uint16(g))
+	}
+	for _, c := range []struct {
+		que          string
+		descendiente string
+		extra        []string
+		sustituidas  int
+	}{
+		{"sin incrustar", `/BaseFont /MS-Gothic`, nil, 0},
+		{"incrustada", `/BaseFont /ABCDEF+Prueba /FontDescriptor 7 0 R /CIDToGIDMap 9 0 R`, []string{
+			`<< /Type /FontDescriptor /FontName /ABCDEF+Prueba /Flags 32 /FontBBox [0 -200 1000 900] /ItalicAngle 0 ` +
+				`/Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 8 0 R >>`,
+			flujoPDF("", goregular.TTF),
+			flujoPDF("", mapa),
+		}, 1},
+	} {
+		t.Run(c.que, func(t *testing.T) {
+			objs := append([]string{
+				`<< /Type /Font /Subtype /Type0 /BaseFont /Prueba /Encoding /Identity-H /DescendantFonts [6 0 R] >>`,
+				`<< /Type /Font /Subtype /CIDFontType2 ` + c.descendiente +
+					` /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [34 [600 600 600]] >>`,
+			}, c.extra...)
+			d, err := LeerPDF(pdfConContenido(t, `BT /F1 12 Tf 10 50 Td <00220024> Tj ET`, helvetica, objs...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			salida, informe, err := editarTexto(d, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: "CAB"}})
+			if err != nil {
+				t.Fatalf("editar: %v", err)
+			}
+			if got := textoSeguido(fragmentosDeSalida(t, salida)); got != "CAB" {
+				t.Errorf("texto = %q, quería «CAB»", got)
+			}
+			if informe.sustituidas != c.sustituidas {
+				t.Errorf("informe = %+v, quería %d sustituidas", informe, c.sustituidas)
+			}
+			if contenido := string(contenidoDeSalida(t, salida)); !strings.Contains(contenido, "<00240022") {
+				t.Errorf("la «C» y la «A» van con sus CIDs de Adobe-Japan1:\n%s", contenido)
+			}
+		})
+	}
+}
+
+// Un código sin glifo cuyo texto no se ve —aquí el 0, que pdfTeX deja con
+// anchura en /Widths (bug2021583 de pdf.js)— se sigue pudiendo escribir: está
+// en la línea original, y descartarlo impedía editar la línea entera aunque
+// nadie lo tocara.
+func TestEditarConservaUnCodigoSinGlifoQueNoSeVe(t *testing.T) {
+	cuadrado := []byte{239, 239, 21, 248, 136, 6, 248, 136, 7, 252, 136, 6, 14}
+	cff := cffConCharset([][]byte{{14}, cuadrado}, []uint16{34}, nil) // solo la «A»
+	anchos := strings.Repeat("0 ", 65)
+	fuente := `<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Prueba /FirstChar 0 /LastChar 65 ` +
+		`/Widths [667 ` + anchos[2:] + `700] /Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>`
+	desc := `<< /Type /FontDescriptor /FontName /ABCDEF+Prueba /Flags 32 /FontBBox [0 0 700 700] /ItalicAngle 0 ` +
+		`/Ascent 700 /Descent 0 /CapHeight 700 /StemV 80 /FontFile3 7 0 R >>`
+	flujo := fmt.Sprintf("<< /Subtype /Type1C /Length %d >>\nstream\n%s\nendstream", len(cff), cff)
+	d, err := LeerPDF(pdfConContenido(t, `BT /F1 12 Tf 10 50 Td (A\000A) Tj ET`, helvetica, fuente, desc, flujo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := d.AnalizarEdicion(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Fragmentos) != 1 || a.Fragmentos[0].Texto != "A\x00A" {
+		t.Fatalf("fragmentos = %+v, quería uno con «A\\x00A»", a.Fragmentos)
+	}
+	salida, _, err := editarTexto(d, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: "AA\x00A"}})
+	if err != nil {
+		t.Fatalf("editar: %v", err)
+	}
+	if got := textoSeguido(fragmentosDeSalida(t, salida)); got != "AA\x00A" {
+		t.Errorf("texto = %q, quería «AA\\x00A»", got)
 	}
 }

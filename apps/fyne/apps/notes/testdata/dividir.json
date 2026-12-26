@@ -1,0 +1,95 @@
+[
+  {
+    "nombre": "con algo antes del primer título",
+    "titulo": "Reunión",
+    "html": "<p>Hola</p><h2>Uno</h2><p>a</p><h2>Dos</h2><p>b</p>",
+    "nivel": 2,
+    "quiere": {
+      "titulo": "Reunión",
+      "contenido": "<p>Hola</p>",
+      "partes": [
+        {
+          "titulo": "Uno",
+          "contenido": "<p>a</p>"
+        },
+        {
+          "titulo": "Dos",
+          "contenido": "<p>b</p>"
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "sin nada antes y con título: se queda el primer apartado, con su encabezado",
+    "titulo": "Reunión",
+    "html": "<h2>Uno</h2><p>a</p><h2>Dos</h2><p>b</p>",
+    "nivel": 2,
+    "quiere": {
+      "titulo": "Reunión",
+      "contenido": "<h2>Uno</h2><p>a</p>",
+      "partes": [
+        {
+          "titulo": "Dos",
+          "contenido": "<p>b</p>"
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "sin nada antes y sin título: el primer encabezado es el título",
+    "titulo": "",
+    "html": "<h2>Uno</h2><p>a</p><h2>Dos</h2><p>b</p>",
+    "nivel": 2,
+    "quiere": {
+      "titulo": "Uno",
+      "contenido": "<p>a</p>",
+      "partes": [
+        {
+          "titulo": "Dos",
+          "contenido": "<p>b</p>"
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "un solo h1 no corta: cortan los h2",
+    "titulo": "T",
+    "html": "<h1>Todo</h1><h2>Uno</h2><h3>x</h3><h2>Dos</h2>",
+    "nivel": 2,
+    "quiere": {
+      "titulo": "T",
+      "contenido": "<h1>Todo</h1>",
+      "partes": [
+        {
+          "titulo": "Uno",
+          "contenido": "<h3>x</h3>"
+        },
+        {
+          "titulo": "Dos",
+          "contenido": ""
+        }
+      ]
+    }
+  },
+  {
+    "nombre": "un solo título no se puede dividir",
+    "titulo": "T",
+    "html": "<p>a</p><h2>Uno</h2><p>b</p>",
+    "nivel": 0,
+    "quiere": null
+  },
+  {
+    "nombre": "los títulos de dentro de una tabla no cuentan",
+    "titulo": "T",
+    "html": "<table><tbody><tr><td><h2>a</h2></td><td><h2>b</h2></td></tr></tbody></table>",
+    "nivel": 0,
+    "quiere": null
+  },
+  {
+    "nombre": "los títulos vacíos no cuentan",
+    "titulo": "T",
+    "html": "<h2>Uno</h2><h2> </h2><p>a</p>",
+    "nivel": 0,
+    "quiere": null
+  }
+]

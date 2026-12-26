@@ -41,7 +41,14 @@ import "C"
 import (
 	"sync"
 	"unsafe"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
+
+// Mientras se tiene un cerrojo de la suite (un flock en el App Group), una tarea de
+// fondo: si la app pasa al fondo con él tomado, iOS le deja soltarlo antes de
+// suspenderla, en vez de matarla (0xdead10cc).
+func init() { ajustes.AlSostenerCerrojo(seguirEnFondo) }
 
 func seguirEnFondo(nombre string) func() {
 	n := C.CString(nombre)

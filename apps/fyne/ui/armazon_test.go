@@ -358,7 +358,7 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 
 	sep := r.separador
 	if sep == nil {
-		t.Fatal("el armazón con panel y contenido debe tener un separadorPanel")
+		t.Fatal("el armazón con panel y contenido debe tener un separador")
 	}
 	if !sep.Visible() {
 		t.Fatal("el separador debe ser visible en escritorio")

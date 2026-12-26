@@ -1,12 +1,7 @@
 /**
- * Exportar páginas de un PDF como imágenes (PNG o JPEG).
- *
- * SE HACE EN EL CLIENTE, y no es un atajo: el navegador YA tiene la página
- * dibujada en SVG, con sus fuentes y sus imágenes dentro. Rasterizarla es
- * pintarla en un `canvas`. Hacerlo en el servidor obligaría a escribir el
- * rasterizador que [ADR-0033] decidió no escribir —el motor de la casa traduce
- * a SVG precisamente para que rasterice quien sabe—, y encima subiría y bajaría
- * megas por la red para producir lo que ya está en pantalla.
+ * Una página, o un trozo, como imagen en el NAVEGADOR: la instantánea y lo que se da a leer al
+ * asistente. Ya está dibujada en SVG, con sus fuentes y sus imágenes dentro, y basta pintarla en un
+ * `canvas`. Exportar páginas a imágenes no va por aquí: las hace el motor (`enImagenes.ts`).
  *
  * El único requisito real es que el SVG sea AUTOSUFICIENTE: nada de referencias
  * externas. Lo es por construcción —las fuentes van como `@font-face` con un
@@ -15,16 +10,7 @@
  */
 
 import { bytesABase64 } from '../lib/base64';
-
-/** Formatos que ofrece la exportación. */
-export type FormatoImagen = 'png' | 'jpeg';
-
-/** Una página exportada, lista para descargar o para meter en un ZIP. */
-export type PaginaExportada = {
-  numero: number;
-  blob: Blob;
-  nombre: string;
-};
+import type { Caja } from './comentarios';
 
 /**
  * Escala por defecto. 2 equivale a 144 ppp, que es lo que hace falta para que
@@ -32,7 +18,7 @@ export type PaginaExportada = {
  * imprimirla en un documento. Subirla a 4 cuadruplica la memoria del `canvas`
  * y un A4 se planta en 100 megapíxeles.
  */
-export const ESCALA_IMAGEN_POR_DEFECTO = 2;
+const ESCALA_IMAGEN_POR_DEFECTO = 2;
 
 /** Tope de píxeles por página. Por encima, los navegadores devuelven un canvas
  *  en blanco SIN error, que es peor que negarse. */
@@ -50,9 +36,8 @@ export async function paginaComoImagen(
   anchoPt: number,
   altoPt: number,
   opciones: {
-    formato?: FormatoImagen;
+    formato?: 'png' | 'jpeg';
     escala?: number;
-    calidad?: number;
     fondo?: string;
     /** Zona a quedarse, en coordenadas del SVG: `[x, y, ancho, alto]`. */
     recorte?: [number, number, number, number];
@@ -92,9 +77,49 @@ export async function paginaComoImagen(
     canvas.toBlob(
       (b) => (b ? resolver(b) : rechazar(new Error('canvas_vacio'))),
       formato === 'jpeg' ? 'image/jpeg' : 'image/png',
-      formato === 'jpeg' ? (opciones.calidad ?? 0.92) : undefined,
+      formato === 'jpeg' ? 0.92 : undefined,
     );
   });
+}
+
+/** A cuántos píxeles se dibuja el lado largo para buscar lo que tiene. */
+const LADO_PARA_BUSCAR = 800;
+
+/**
+ * La parte de la página que no es papel en blanco, en sus puntos; nada si lo es toda. En el dibujo y
+ * no en el SVG: los márgenes de un escaneado solo se ven pintándolo. En el motor, `cajaDeLoDibujado`.
+ */
+export async function loDibujado(
+  svg: string,
+  { ancho, alto }: { ancho: number; alto: number },
+): Promise<Caja | null> {
+  const escala = LADO_PARA_BUSCAR / Math.max(ancho, alto, 1);
+  const w = Math.max(1, Math.round(ancho * escala));
+  const h = Math.max(1, Math.round(alto * escala));
+  const imagen = await cargarSVG(svg);
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [w, h];
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(imagen, 0, 0, w, h);
+  const c = cajaDeTinta(ctx.getImageData(0, 0, w, h).data, w);
+  const [ex, ey] = [ancho / w, alto / h];
+  return c && { x: c.x * ex, y: c.y * ey, ancho: c.ancho * ex, alto: c.alto * ey };
+}
+
+/** Lo que ocupan los píxeles que no son papel. */
+export function cajaDeTinta(rgba: Uint8ClampedArray, w: number): Caja | null {
+  let [x0, y0, x1, y1] = [w, Infinity, 0, 0];
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (Math.min(rgba[i]!, rgba[i + 1]!, rgba[i + 2]!) >= 0xf0) continue;
+    const x = (i / 4) % w;
+    const y = (i / 4 - x) / w;
+    [x0, x1] = [Math.min(x0, x), Math.max(x1, x + 1)];
+    [y0, y1] = [Math.min(y0, y), y + 1];
+  }
+  return x1 > x0 ? { x: x0, y: y0, ancho: x1 - x0, alto: y1 - y0 } : null;
 }
 
 /**
@@ -111,9 +136,13 @@ function cargarSVG(svg: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.onload = () => resolver(img);
     img.onerror = () => rechazar(new Error('svg_ilegible'));
-    img.src = 'data:image/svg+xml;base64,' + aBase64(asegurarNamespace(svg));
+    img.src = svgComoURL(svg);
   });
 }
+
+/** El SVG de una página como la dirección de una imagen. */
+export const svgComoURL = (svg: string): string =>
+  'data:image/svg+xml;base64,' + aBase64(asegurarNamespace(svg));
 
 /**
  * `btoa` solo acepta bytes latin-1, así que una página con un solo acento lo

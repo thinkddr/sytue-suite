@@ -78,6 +78,21 @@ func (h *Hub) Notifications(ctx context.Context, limite int) ([]HubNotification,
 	return out.Notifications, err
 }
 
+// NotificationsSinLeer son los últimos avisos sin leer (`unread=true`), el más reciente
+// primero: con ellos el Hub cuenta los de cada producto en UNA petición.
+func (h *Hub) NotificationsSinLeer(ctx context.Context, limite int) ([]HubNotification, error) {
+	if h.private != nil {
+		avisos, err := h.private.Notifications(ctx, limite)
+		return slices.DeleteFunc(slices.Clone(avisos), func(n HubNotification) bool { return n.Read }), err
+	}
+	out, err := JSON[struct {
+		Notifications []HubNotification `json:"notifications"`
+	}](ctx, h.c, Request{Path: "/notifications", Query: url.Values{
+		"unread": {"true"}, "limit": {strconv.Itoa(limite)},
+	}})
+	return out.Notifications, err
+}
+
 // HubAvisoPropio es un aviso que la persona se deja a sí misma: el de la app de
 // escritorio que ha visto una versión nueva. Mismos campos que uno de un servicio.
 type HubAvisoPropio struct {
@@ -366,7 +381,25 @@ func (h *Hub) Search(ctx context.Context, texto string, limite int) (HubBusqueda
 // Hub pagina sobre el AGREGADO ya ordenado (`offset`): se pide solo la página nueva,
 // sin volver a traer lo que ya se enseña.
 func (h *Hub) SearchDesde(ctx context.Context, texto string, limite, desde int) (HubBusqueda, error) {
+	return h.SearchCon(ctx, texto, HubFiltro{}, limite, desde)
+}
+
+// HubFiltro acota una búsqueda a unos productos y a lo de un instante en adelante, que son
+// los filtros de `/buscar`. El cero no acota.
+type HubFiltro struct {
+	Origenes []string
+	Desde    time.Time
+}
+
+// SearchCon es SearchDesde con filtros.
+func (h *Hub) SearchCon(ctx context.Context, texto string, f HubFiltro, limite, desde int) (HubBusqueda, error) {
 	q := url.Values{"q": {texto}}
+	if len(f.Origenes) > 0 {
+		q.Set("sources", strings.Join(f.Origenes, ","))
+	}
+	if !f.Desde.IsZero() {
+		q.Set("from", f.Desde.UTC().Format(time.RFC3339))
+	}
 	if limite > 0 {
 		q.Set("limit", strconv.Itoa(limite))
 	}

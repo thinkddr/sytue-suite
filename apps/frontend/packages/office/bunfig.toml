@@ -1,4 +1,5 @@
 # El editor de hojas importa el motor de fórmulas sin sus funciones, que en la app llegan
-# aparte (@sytue/formula, src/perezosas.ts); los tests las esperan instaladas.
+# aparte (@sytue/formula, src/perezosas.ts); los tests las esperan instaladas. Y usan los
+# catálogos de i18n del servidor, con todos los idiomas, y la plataforma del CI.
 [test]
-preload = ["./test/funciones-instaladas.ts"]
+preload = ["../../scripts/ssr-en-pruebas.mjs", "./test/funciones-instaladas.ts", "./test/plataforma.ts"]

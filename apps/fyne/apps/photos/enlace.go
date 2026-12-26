@@ -4,6 +4,8 @@
 package photos
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
@@ -31,6 +33,9 @@ type Enlace struct {
 	// Tinta es el color en reposo; vacío, `text-muted`. Al pasar por encima va a `text`
 	// (`hover:text-text`), salvo que Tinta ya sea otra cosa.
 	Tinta string
+	// SobreFoto es blanco en los dos temas (`text-white`): va sobre el negro del rótulo del
+	// visor, donde `on-primary` en oscuro es casi negro y no se leía.
+	SobreFoto bool
 	// Icono es un glifo opcional delante del texto (p. ej. `info` de 12 en «Ver en la ficha»).
 	Icono    iconos.Icono
 	TamIcono float32
@@ -98,18 +103,25 @@ func (e *Enlace) tinta() string {
 	return "text-muted"
 }
 
+func (e *Enlace) color(v tema.Variante) color.NRGBA {
+	if e.SobreFoto {
+		return blanco
+	}
+	return tema.Color(e.tinta(), v)
+}
+
 // CreateRenderer compone el rótulo, el subrayado y el aro de foco.
 func (e *Enlace) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &enlaceRenderer{
 		e:       e,
 		aro:     ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
-		texto:   ui.Texto(e.Texto, e.escalon(), e.Peso, tema.Color(e.tinta(), v)),
-		subraya: canvas.NewRectangle(tema.Color(e.tinta(), v)),
+		texto:   ui.Texto(e.Texto, e.escalon(), e.Peso, e.color(v)),
+		subraya: canvas.NewRectangle(e.color(v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.texto, r.subraya)
 	if e.Icono != iconos.Ninguno && e.TamIcono > 0 {
-		r.icono = iconos.TrazoConTinta(e.Icono, e.TamIcono, tema.Color(e.tinta(), v))
+		r.icono = iconos.TrazoConTinta(e.Icono, e.TamIcono, e.color(v))
 		r.objetos = append(r.objetos, r.icono.Objeto())
 	}
 	r.Refresh()
@@ -148,7 +160,7 @@ func (r *enlaceRenderer) Layout(t fyne.Size) {
 
 func (r *enlaceRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	c := tema.Color(r.e.tinta(), v)
+	c := r.e.color(v)
 	if r.icono != nil {
 		r.icono.TenirCon(c)
 	}

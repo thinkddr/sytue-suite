@@ -547,6 +547,30 @@ func TestContratoDeBasesRegistros(t *testing.T) {
 		if err != nil || !res.Conflict || res.Record.Data[x.importe.ID] != 9.0 {
 			t.Fatalf("una celda que otro cambió: %+v %v", res, err)
 		}
+		// Quien lo pide no pisa: ni el valor ni la versión se mueven, y se le dice lo que hay.
+		sinPisar := func(valor, visto any, op string) api.BasesCellResult {
+			t.Helper()
+			res, err := b.WriteCell(ctx, x.ana.ID, x.importe.ID, api.BasesCell{Value: valor, Expected: visto, IfUnchanged: true}, op)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return res
+		}
+		if res := sinPisar(11, 5, "op-2b"); !res.Rejected || !res.Conflict || res.Record.Data[x.importe.ID] != 9.0 || res.Record.Data[x.doble.ID] != 18.0 || res.Record.Rev != 3 {
+			t.Fatalf("la celda que ya es otra: %+v", res)
+		}
+		if r, err := b.GetRecord(ctx, x.ana.ID); err != nil || r.Rev != 3 || r.Data[x.importe.ID] != 9.0 {
+			t.Fatalf("la rechazada se ha escrito: %+v %v", r, err)
+		}
+		if res := sinPisar(9, 5, "op-2c"); res.Rejected || res.Conflict {
+			t.Fatalf("escribir lo que ya hay no choca: %+v", res)
+		}
+		if res := sinPisar(11, 9, "op-2b"); res.Rejected || res.Conflict || res.Record.Data[x.importe.ID] != 11.0 {
+			t.Fatalf("con lo que hay delante, se escribe: %+v", res)
+		}
+		if res, err := b.WriteCell(ctx, x.bea.ID, x.quien.ID, api.BasesCell{Links: []string{}, Expected: []string{}, IfUnchanged: true}, "op-2d"); err != nil || !res.Rejected || len(res.Record.Links[x.quien.ID]) != 2 {
+			t.Fatalf("los enlaces que ya son otros: %+v %v", res, err)
+		}
 		if res, err := b.WriteCell(ctx, x.ana.ID, x.importe.ID, api.BasesCell{}, "op-3"); err != nil || !res.Conflict || res.Record.Data[x.importe.ID] != nil || res.Record.Data[x.doble.ID] != 0.0 {
 			t.Fatalf("vaciar una celda sin decir lo que había (su fórmula cuenta 0): %+v %v", res, err)
 		}
@@ -1072,6 +1096,11 @@ func TestContratoDeBasesDosProcesos(t *testing.T) {
 		res, err := bB.WriteCell(ctx, fila.ID, campo.ID, api.BasesCell{Value: "B lo cambia después", Expected: "de A"}, "op-b")
 		if err != nil || !res.Conflict || res.Record.Rev != 3 {
 			t.Fatalf("B escribe sobre lo de A, y lo dice: %+v %v", res, err)
+		}
+		// Y si A pide no pisar lo que no ha visto, lo de B se queda.
+		res, err = bA.WriteCell(ctx, fila.ID, campo.ID, api.BasesCell{Value: "A otra vez", Expected: "A lo cambia", IfUnchanged: true}, "op-a2")
+		if err != nil || !res.Rejected || res.Record.Data[campo.ID] != "B lo cambia después" || res.Record.Rev != 3 {
+			t.Fatalf("A no pisa lo de B: %+v %v", res, err)
 		}
 		cerrarB()
 		cerrarA()

@@ -73,7 +73,7 @@ func TestDriveLeeElRepositorioAbiertoYSinElConservaLoPublicado(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	soltar := p.Montar(Drive(Comunes{}, datos, servidorDrive))
+	soltar := p.Montar(Drive(Comunes{}, datos, servidorDrive), nil)
 	d, err := p.Fuente()(ctx)
 	if err != nil || len(d.Items) != 1 || d.Items[0].Title != "Nuevo.pdf" || d.Items[0].Route != "/?preview=%2FNuevo.pdf" {
 		t.Fatalf("con el repositorio abierto: %+v, %v", d, err)
@@ -85,7 +85,7 @@ func TestDriveLeeElRepositorioAbiertoYSinElConservaLoPublicado(t *testing.T) {
 	// no quita el nuevo.
 	nueva := p.Montar(func(context.Context) (widgets.Detail, error) {
 		return widgets.Detail{Items: []widgets.Item{{Title: "B"}}}, nil
-	})
+	}, nil)
 	soltar()
 	if d, err := p.Fuente()(ctx); err != nil || len(d.Items) != 1 || d.Items[0].Title != "B" {
 		t.Fatalf("soltar el viejo quitó el nuevo: %+v, %v", d, err)

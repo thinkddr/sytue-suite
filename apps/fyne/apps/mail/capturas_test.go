@@ -4,6 +4,7 @@
 package mail
 
 import (
+	"bytes"
 	"image"
 	"image/png"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 )
 
 // LAS CAPTURAS DE LA APP: el cajón del teléfono con cuentas de correo externas, que es
@@ -204,6 +206,10 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 			bandeja.Consulta = `from:ana subject:"informe anual" has:attachment after:2026-01-01 factura`
 			r := test.WidgetRenderer(bandeja).(*bandejaRenderer)
 			r.busqueda.PonerTexto(bandeja.Consulta)
+			// Con la consulta puesta, el teléfono enseña la franja de búsqueda y en ella el
+			// botón de opciones: sin volver a maquetar, el botón seguía oculto en (0,0) y el
+			// panel salía anclado a la esquina, encima del título.
+			bandeja.Refresh()
 			bandeja.abrirOpcionesBusqueda(r.opciones)
 			img := w.Canvas().Capture()
 			if img.Bounds().Dx() == 0 {
@@ -382,6 +388,169 @@ func TestElCajonDelTelefonoCabeConUnaCuentaLarga(t *testing.T) {
 	for _, h := range hijos {
 		if (h.Contador == "") != (h.Rotulo != b.P.T.T("folder.inbox", nil) && h.Rotulo != b.P.T.T("folder.junk", nil)) {
 			t.Errorf("la carpeta %q lleva contador %q", h.Rotulo, h.Contador)
+		}
+	}
+}
+
+// correoParaMirar trae de todo lo que el lector enseña ahora: un enlace que dice una cosa y
+// lleva a otra, un código, rastreadores y tres adjuntos.
+func correoParaMirar(t *testing.T) string {
+	t.Helper()
+	im := image.NewNRGBA(image.Rect(0, 0, 320, 200))
+	for i := range im.Pix {
+		im.Pix[i] = uint8(i % 251)
+	}
+	var foto bytes.Buffer
+	if err := png.Encode(&foto, im); err != nil {
+		t.Fatal(err)
+	}
+	crudo, err := eml.Componer(eml.Salida{
+		De: "avisos@tienda.example", Para: []string{"ada@example.org"}, Asunto: "Tu código de verificación es 482913",
+		Texto: "Hola, Ada:\n\nTu código de verificación es 482913. Caduca en diez minutos.\n\nEntra en https://banco.example para usarlo.\n",
+		HTML: `<p>Hola, Ada:</p><p>Tu código de verificación es <b>482913</b>. Caduca en diez minutos.</p>` +
+			`<p>Entra en <a href="https://ladron.example/entrar">https://banco.example</a> para usarlo.</p><p><img src="https://img.tienda.example/portada.png" width="300" height="80"></p>` +
+			`<img src="https://pixel.tienda.example/a.gif" width="1" height="1"><img src="https://pixel.tienda.example/b.gif" width="1" height="1">`,
+		Adjuntos: []eml.Adjunto{
+			{Nombre: "Presupuesto de la reforma de la cocina, segunda versión.png", Tipo: "image/png", Datos: foto.Bytes()},
+			{Nombre: "leeme.txt", Tipo: "text/plain", Datos: []byte(strings.Repeat("Una línea del fichero de texto.\n", 60))},
+			{Nombre: "datos.bin", Tipo: "application/octet-stream", Datos: make([]byte, 2048)},
+		},
+	}, hace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "List-Unsubscribe: <mailto:baja+0123456789abcdef0123456789abcdef@lista.tienda.example?subject=baja>\r\n" + string(crudo)
+}
+
+// TestLasCapturasDeLasFuncionesNuevas: cada función nueva en ancho y en el teléfono, en
+// claro y en oscuro. Con SYTUE_CAPTURAS escribe los PNG, que hay que mirar.
+func TestLasCapturasDeLasFuncionesNuevas(t *testing.T) {
+	ui.SinMovimiento = true
+	t.Cleanup(func() { ui.SinMovimiento = false; tema.Elegir("") })
+	alAleman := func(b *Buzon) {
+		tr, err := Traductor("de")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.P.T, b.P.Locale, b.P.Lector.T, b.P.Bandeja.T = tr, "de", tr, tr
+	}
+	reglas := func(b *Buzon) { b.verReglas(nil) }
+	firmas := func(b *Buzon) *dialogoFirmas {
+		b.guardarAqui(ClaveFirmas, []FirmaExtra{
+			{ID: "1", Nombre: "Ventas", Texto: "Equipo de ventas\nAcme", De: "ventas@example.org"},
+			{ID: "2", Nombre: "Una firma con un nombre bastante largo para probar el recorte", Texto: "A."},
+		})
+		return b.editarFirma()
+	}
+	escenas := []struct {
+		nombre string
+		abrir  func(t *testing.T, b *Buzon, w fyne.Window)
+	}{
+		{"lista", func(t *testing.T, b *Buzon, _ fyne.Window) { b.fijar("h2") }},
+		{"lista-compacta", func(t *testing.T, b *Buzon, _ fyne.Window) { b.fijar("h2"); b.cambiarDensidad(DensidadCompacta) }},
+		{"lector", func(t *testing.T, b *Buzon, _ fyne.Window) { mensajeAbierto(t, b, "h2") }},
+		{"lector-formato", func(t *testing.T, b *Buzon, _ fyne.Window) { mensajeAbierto(t, b, "h2") }},
+		{"lector-mas", func(t *testing.T, b *Buzon, w fyne.Window) {
+			mensajeAbierto(t, b, "h2")
+			ofrece(w, b.P.T.T("reader.messageActions", nil)).Tapped(nil)
+		}},
+		{"lector-hilo-mas", func(t *testing.T, b *Buzon, w fyne.Window) {
+			mensajeAbierto(t, b, "h2")
+			ofrece(w, b.P.T.T("reader.moreActions", nil)).Tapped(nil)
+		}},
+		{"lector-adjunto", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			m := mensajeAbierto(t, b, "h2")
+			b.verAdjunto(m, AdjuntoVisible{Adjunto: b.cuerpos[m.ID].Adjuntos[0]})
+		}},
+		{"lector-adjunto-texto", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			m := mensajeAbierto(t, b, "h2")
+			b.verAdjunto(m, AdjuntoVisible{Adjunto: b.cuerpos[m.ID].Adjuntos[1]})
+		}},
+		{"lector-original", func(t *testing.T, b *Buzon, _ fyne.Window) { b.verOriginal(mensajeAbierto(t, b, "h2")) }},
+		{"baja", func(t *testing.T, b *Buzon, _ fyne.Window) { b.darseDeBaja(mensajeAbierto(t, b, "h2")) }},
+		{"seguimiento", func(t *testing.T, b *Buzon, _ fyne.Window) { b.elegirSeguimiento(mensajeAbierto(t, b, "h2"), 0) }},
+		{"busquedas", func(t *testing.T, b *Buzon, w fyne.Window) {
+			b.guardarAqui(ClaveBusquedas, Busquedas{Recientes: []string{"factura", "from:ana subject:\"informe anual\" has:attachment"}, Guardadas: []string{"is:unread from:direccion"}})
+			b.pintarLista()
+			b.P.Bandeja.abrirOpcionesBusqueda(test.WidgetRenderer(b.P.Bandeja).(*bandejaRenderer).opciones)
+		}},
+		{"redactor", func(t *testing.T, b *Buzon, w fyne.Window) {
+			firmas(b).d.Cerrar()
+			b.Redactar()
+			if x := ofrece(w, b.P.T.T("signature.title", nil)); x != nil {
+				x.Tapped(nil)
+			}
+		}},
+		{"redactor-pie", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			firmas(b).d.Cerrar()
+			b.Redactar()
+		}},
+		{"redactor-minimizado", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			b.abrirRedactor(Borrador{Para: "ana@example.org", Asunto: "Presupuesto de la reforma de la cocina, segunda versión"})
+			b.minimizar(b.redaccion)
+		}},
+		{"redactor-minimizado-lector", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			b.abrirRedactor(Borrador{Para: "ana@example.org", Asunto: "Informe"})
+			b.minimizar(b.redaccion)
+			mensajeAbierto(t, b, "h2")
+		}},
+		{"redactor-fuera", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			b.abrirRedactor(Borrador{Para: "ana@otra.eu, bea@tercera.eu", Asunto: "Hola", Cuerpo: "Qué tal."})
+			b.enviar(b.redaccion, avisosVistos{})
+		}},
+		{"firmas", func(t *testing.T, b *Buzon, _ fyne.Window) { firmas(b) }},
+		{"firmas-editar", func(t *testing.T, b *Buzon, _ fyne.Window) { firmas(b).escribir(b.firmasExtra()[0]) }},
+		{"reglas", func(t *testing.T, b *Buzon, _ fyne.Window) { reglas(b) }},
+		{"reglas-aleman", func(t *testing.T, b *Buzon, _ fyne.Window) { alAleman(b); reglas(b) }},
+		{"firmas-aleman", func(t *testing.T, b *Buzon, _ fyne.Window) { alAleman(b); firmas(b).escribir(b.firmasExtra()[0]) }},
+		{"reglas-aplicar", func(t *testing.T, b *Buzon, _ fyne.Window) {
+			g := b.verReglas(nil)
+			g.confirmarAplicar(g.lista[0])
+		}},
+	}
+	for _, e := range escenas {
+		for _, v := range []struct {
+			nombre      string
+			ancho, alto float32
+			modo        string
+		}{
+			{"escritorio", 1280, 800, "claro"},
+			{"escritorio-oscuro", 1280, 800, "oscuro"},
+			{"movil", 390, 844, "claro"},
+			{"movil-oscuro", 390, 844, "oscuro"},
+		} {
+			t.Run(e.nombre+"-"+v.nombre, func(t *testing.T) {
+				tema.Elegir(v.modo)
+				base := servicioConTodas()
+				base.firma, base.alias = "Ada Lovelace\nAcme", []string{"ventas@example.org"}
+				base.crudo["m2"] = correoParaMirar(t)
+				for i := range base.paginas[""] {
+					if x := &base.paginas[""][i]; x.ID == "m2" {
+						x.HasAttachment, x.From = true, "avisos@tienda.example"
+						x.Subject = "Tu código de verificación es 482913"
+					}
+				}
+				base.reglas = []api.MailFilter{
+					{ID: "r1", Name: "Boletines", Enabled: true, MatchFrom: "newsletter@", MoveTo: "ar", MarkRead: true},
+					{ID: "r2", MatchFrom: "direccion@example.org", MatchSubject: "informe trimestral", MarkFlagged: true},
+				}
+				enviado := sobre("e1", "h7", "se", "Presupuesto de la reforma", true, 5*24*time.Hour)
+				enviado.From = "ada@example.org"
+				s, _ := enBoveda(base)
+				s.otros = map[string][]api.MailMessage{"h7": {enviado}}
+				b, w, _ := buzonConVentana(t, s, fyne.NewSize(v.ancho, v.alto))
+				if strings.HasPrefix(e.nombre, "lector-formato") {
+					b.ConFormato()
+				}
+				b.Preferencias = almacenAjustesFalso{ClaveSeguimiento: `[{"hilo":"h7","desde":"` + enviado.ReceivedAt.UTC().Format(time.RFC3339Nano) + `","dias":3}]`}
+				b.Refrescar()
+				e.abrir(t, b, w)
+				img := w.Canvas().Capture()
+				if img.Bounds().Dx() == 0 {
+					t.Fatal("la captura ha salido vacía")
+				}
+				guardarCaptura(t, img, "nueva-"+e.nombre+"-"+v.nombre)
+			})
 		}
 	}
 }

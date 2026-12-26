@@ -93,15 +93,15 @@ test('TRIMRANGE quita lo en blanco de los bordes y no toca lo de en medio', () =
   // Quedan B2:C4: la fila 3 (en blanco, en medio) se conserva.
   expect(m).toEqual([
     [1, 2],
-    ['', ''],
+    [0, 0], // una celda vacía que devuelve una fórmula es un 0
     [3, 4],
   ]);
 });
 
 test('TRIMRANGE: 1 recorta el principio, 2 el final, 0 nada', () => {
   const datos = { B2: 1, B4: 2 };
-  expect(rect('=TRIMRANGE(A1:B5,1,0)', 4, 2, datos)[0]).toEqual(['', 1]); // sin fila 1; filas 2..5, A..B
-  expect(rect('=TRIMRANGE(A1:B5,2,0)', 4, 2, datos)[0]).toEqual(['', '']); // quita final: A1:B4
+  expect(rect('=TRIMRANGE(A1:B5,1,0)', 4, 2, datos)[0]).toEqual([0, 1]); // sin fila 1; filas 2..5, A..B
+  expect(rect('=TRIMRANGE(A1:B5,2,0)', 4, 2, datos)[0]).toEqual([0, 0]); // quita final: A1:B4
   expect(rect('=TRIMRANGE(A1:B5,0,3)', 5, 1, datos)[1]).toEqual([1]); // cols: solo B
   expect(uno('=TRIMRANGE(A1:B2)', {})).toBe('#CALC!'); // todo en blanco
   expect(uno('=TRIMRANGE(A1:B2,4)', { A1: 1 })).toBe('#VALUE!');

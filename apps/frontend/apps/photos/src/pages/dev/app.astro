@@ -9,6 +9,7 @@ import { basePathScript, themeInitScript } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import { PhotosAppBanco } from '../../components/dev/PhotosAppBanco.js';
 import { Albums } from '../../components/Albums.js';
+import { AlbumView } from '../../components/AlbumView.js';
 
 export const prerender = false;
 if (!import.meta.env.DEV) return new Response(null, { status: 404 });
@@ -24,6 +25,8 @@ const usuario: SytueUser = {
   groups: [],
 };
 const hubBaseUrl = `${Astro.url.origin}/photos/api/fixture-hub`;
+const vista = Astro.url.searchParams.get('vista');
+const albumId = Astro.url.searchParams.get('id') ?? '';
 ---
 
 <!doctype html>
@@ -37,8 +40,16 @@ const hubBaseUrl = `${Astro.url.origin}/photos/api/fixture-hub`;
     <script is:inline set:html={themeInitScript}></script>
   </head>
   <body class="bg-bg text-text h-full antialiased">
-    {Astro.url.searchParams.get('vista') === 'albums' ? (
+    {vista === 'albums' ? (
       <Albums client:only="preact" user={usuario} locale="es" hubBaseUrl={hubBaseUrl} />
+    ) : vista === 'album' ? (
+      <AlbumView
+        client:only="preact"
+        user={usuario}
+        locale="es"
+        hubBaseUrl={hubBaseUrl}
+        id={albumId}
+      />
     ) : (
       <PhotosAppBanco client:only="preact" user={usuario} locale="es" hubBaseUrl={hubBaseUrl} />
     )}

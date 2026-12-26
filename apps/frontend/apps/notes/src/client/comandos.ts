@@ -45,9 +45,14 @@ export type IdComando =
   | 'fecha'
   | 'hoy'
   | 'enlace'
+  | 'indice'
   | 'mencion'
   | 'simbolo'
-  | 'emoji';
+  | 'emoji'
+  | 'dato-date'
+  | 'dato-time'
+  | 'dato-weekday'
+  | 'dato-notebook';
 
 export interface Comando {
   id: IdComando;
@@ -211,6 +216,12 @@ export const COMANDOS: readonly Comando[] = [
     pista: '[[',
   },
   {
+    id: 'indice',
+    clave: 'note.outline',
+    descripcion: 'editor.tocDesc',
+    alias: ['toc', 'outline', 'index'],
+  },
+  {
     id: 'mencion',
     clave: 'editor.mention',
     descripcion: 'editor.mentionDesc',
@@ -229,6 +240,35 @@ export const COMANDOS: readonly Comando[] = [
     descripcion: 'editor.emojiDesc',
     alias: ['emoji', ':'],
     pista: ':',
+  },
+  // Lo que una plantilla propia deja por rellenar (client/plantillas.ts): solo dentro de una.
+  {
+    id: 'dato-date',
+    clave: 'template.varDate',
+    descripcion: 'template.varDesc',
+    alias: ['date', '{{'],
+    pista: '{{date}}',
+  },
+  {
+    id: 'dato-time',
+    clave: 'template.varTime',
+    descripcion: 'template.varDesc',
+    alias: ['time', '{{'],
+    pista: '{{time}}',
+  },
+  {
+    id: 'dato-weekday',
+    clave: 'template.varWeekday',
+    descripcion: 'template.varDesc',
+    alias: ['weekday', '{{'],
+    pista: '{{weekday}}',
+  },
+  {
+    id: 'dato-notebook',
+    clave: 'template.varNotebook',
+    descripcion: 'template.varDesc',
+    alias: ['notebook', '{{'],
+    pista: '{{notebook}}',
   },
 ];
 

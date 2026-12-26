@@ -93,7 +93,11 @@ func (b fakeBlobs) Get(_ context.Context, _ tenancy.Tenant, key string) (io.Read
 	if b.err != nil {
 		return nil, b.err
 	}
-	return io.NopCloser(strings.NewReader(b.data[key])), nil
+	datos, hay := b.data[key]
+	if !hay {
+		return nil, errors.New("no such key")
+	}
+	return io.NopCloser(strings.NewReader(datos)), nil
 }
 
 // adminReq construye una petición con claims de admin (rol) y tenancy fijados.
@@ -218,10 +222,13 @@ func TestEDiscoverySearchFailClosed(t *testing.T) {
 // TestEDiscoveryExportZip: el export empaqueta el contenido de cada fichero (desde
 // «S3») en un ZIP y audita.
 func TestEDiscoveryExportZip(t *testing.T) {
-	id1, id2 := uuid.New(), uuid.New()
+	id1, id2, id3 := uuid.New(), uuid.New(), uuid.New()
 	fake := &fakeCompliance{hits: []domain.EDiscoveryHit{
 		{File: domain.File{ID: id1, Name: "informe.pdf", StorageKey: "k1"}},
 		{File: domain.File{ID: id2, Name: "borrado.pdf", StorageKey: "k2"}, Preserved: true},
+		{File: domain.File{ID: uuid.New(), Name: "Informe.pdf", StorageKey: "k1"}},
+		{File: domain.File{ID: uuid.New(), Name: "¿qué?.txt", StorageKey: "k1"}},
+		{File: domain.File{ID: id3, Name: "perdido.pdf", StorageKey: "no-está"}},
 	}}
 	blobs := fakeBlobs{data: map[string]string{"k1": "PDF-UNO", "k2": "PDF-DOS"}}
 	a := &complianceHandlers{store: fake, blobs: blobs}
@@ -244,8 +251,13 @@ func TestEDiscoveryExportZip(t *testing.T) {
 		rc.Close()
 		got[zf.Name] = string(b)
 	}
-	if len(got) != 2 {
-		t.Fatalf("entradas ZIP = %d, quiero 2 (%v)", len(got), got)
+	// Dos con el mismo nombre y uno que Windows no admite: ninguno se pierde al abrirlo.
+	if len(got) != 5 || got["Informe (2).pdf"] != "PDF-UNO" || got["¿qué_.txt"] != "PDF-UNO" {
+		t.Fatalf("entradas ZIP = %d, quiero 5 (%v)", len(got), got)
+	}
+	// Lo que no se pudo leer se dice dentro: el que lo recibe no ve los avisos del servidor.
+	if got["MISSING.txt"] != id3.String()+"\tperdido.pdf\n" {
+		t.Fatalf("lista de lo que falta = %q", got["MISSING.txt"])
 	}
 	if got["informe.pdf"] != "PDF-UNO" {
 		t.Fatalf("contenido de informe.pdf = %q", got["informe.pdf"])

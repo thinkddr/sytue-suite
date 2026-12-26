@@ -96,7 +96,8 @@ export type Contexto =
   | { tipo: 'codigo'; el: HTMLPreElement }
   | { tipo: 'tabla'; el: HTMLTableElement; celda: HTMLTableCellElement }
   | { tipo: 'panel'; el: HTMLElement }
-  | { tipo: 'expandir'; el: HTMLDetailsElement };
+  | { tipo: 'expandir'; el: HTMLDetailsElement }
+  | { tipo: 'imagen'; el: HTMLImageElement };
 
 /** El bloque con barra propia en el que está `nodo`, dentro de `raiz`; o null. */
 export function contextoDe(nodo: Node | null, raiz: HTMLElement): Contexto | null {

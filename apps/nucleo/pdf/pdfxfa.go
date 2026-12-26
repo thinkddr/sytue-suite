@@ -193,6 +193,9 @@ type paquetesXFA struct {
 	// flujo único. entero es su árbol, para reescribirlo con los datos dentro.
 	numDatos, numEntero int
 	entero              *nodoXML
+	// numPlantilla es el objeto del paquete template, y arbolPlantilla, lo que hay en él.
+	numPlantilla   int
+	arbolPlantilla *nodoXML
 }
 
 func (d *PDFDoc) flujoXML(o pdfObj) (*nodoXML, int) {
@@ -219,8 +222,8 @@ func (d *PDFDoc) paquetesXFA() (*paquetesXFA, bool) {
 			nombre, _ := d.resolver(x[i]).(pdfString)
 			switch string(nombre) {
 			case "template":
-				if arbol, _ := d.flujoXML(x[i+1]); arbol != nil {
-					p.plantilla = arbol.primero("template")
+				if arbol, num := d.flujoXML(x[i+1]); arbol != nil {
+					p.plantilla, p.numPlantilla, p.arbolPlantilla = arbol.primero("template"), num, arbol
 				}
 			case "datasets":
 				if arbol, num := d.flujoXML(x[i+1]); arbol != nil {
@@ -624,24 +627,14 @@ func rellenarXFA(doc *PDFDoc, valores map[string]string) ([]byte, error) {
 
 	e := NuevoEnsambladorPDF()
 	var salida bytes.Buffer
-	sinFiltro := func(_ *PDFEnsamblador, dict pdfDict) {
-		delete(dict, "Filter")
-		delete(dict, "DecodeParms")
-	}
 	switch {
 	case p.numEntero > 0:
 		if xdp := p.entero.primero("xdp"); nuevoPaquete && xdp != nil {
 			xdp.hijos = append(xdp.hijos, p.datos)
 		}
-		for _, h := range p.entero.hijos {
-			h.escribir(&salida)
-		}
-		e.reemplazos = map[int][]byte{p.numEntero: salida.Bytes()}
-		e.Parchear(doc, p.numEntero, sinFiltro)
+		e.reemplazarXML(doc, p.numEntero, p.entero)
 	case p.numDatos > 0:
-		p.datos.escribir(&salida)
-		e.reemplazos = map[int][]byte{p.numDatos: salida.Bytes()}
-		e.Parchear(doc, p.numDatos, sinFiltro)
+		e.reemplazarXML(doc, p.numDatos, &nodoXML{hijos: []*nodoXML{p.datos}})
 	default:
 		p.datos.escribir(&salida)
 	}
@@ -655,6 +648,22 @@ func rellenarXFA(doc *PDFDoc, valores map[string]string) ([]byte, error) {
 		e.anadirPaqueteDeDatos(salida.Bytes())
 	}
 	return e.Bytes()
+}
+
+// reemplazarXML pone lo que hay en ese árbol en el flujo `num`.
+func (e *PDFEnsamblador) reemplazarXML(doc *PDFDoc, num int, arbol *nodoXML) {
+	var salida bytes.Buffer
+	for _, h := range arbol.hijos {
+		h.escribir(&salida)
+	}
+	if e.reemplazos == nil {
+		e.reemplazos = map[int][]byte{}
+	}
+	e.reemplazos[num] = salida.Bytes()
+	e.Parchear(doc, num, func(_ *PDFEnsamblador, dict pdfDict) {
+		delete(dict, "Filter")
+		delete(dict, "DecodeParms")
+	})
 }
 
 // anadirPaqueteDeDatos cuelga un paquete datasets nuevo del /XFA ya copiado,

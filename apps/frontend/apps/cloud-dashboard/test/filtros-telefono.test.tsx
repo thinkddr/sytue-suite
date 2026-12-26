@@ -45,6 +45,7 @@ const anchoFijo = (el: Element | null | undefined): string[] =>
   clases(el).filter((c) => /^w-\d/.test(c));
 
 const variable: EnvVar = {
+  id: '1',
   key: 'DATABASE_URL',
   preview: 'postgres://…',
   secret: true,
@@ -79,7 +80,9 @@ test('Auditoría: cada filtro ocupa su fila en el teléfono y las dos fechas la 
 });
 
 test('Entorno: Clave, Valor y «Dónde se aplica» van cada uno en su fila en el teléfono', () => {
-  const raiz = montar(<EnvPanel vars={[variable]} project="tienda-acme" live locale="es" />);
+  const raiz = montar(
+    <EnvPanel vars={[variable]} project="tienda-acme" projects={[]} live locale="es" />,
+  );
   for (const id of ['env-key', 'env-value', 'env-scope']) {
     const grupo = raiz.querySelector(`#${id}`)?.closest('[data-field-group]');
     expect(grupo).toBeTruthy();
@@ -88,7 +91,9 @@ test('Entorno: Clave, Valor y «Dónde se aplica» van cada uno en su fila en el
 });
 
 test('Entorno: el buscador y el ámbito de la lista ocupan su fila en el teléfono', () => {
-  const raiz = montar(<EnvPanel vars={[variable]} project="tienda-acme" live locale="es" />);
+  const raiz = montar(
+    <EnvPanel vars={[variable]} project="tienda-acme" projects={[]} live locale="es" />,
+  );
   const cajaBuscador = raiz.querySelector('input[type="search"]')?.parentElement;
   expect(anchoFijo(cajaBuscador)).toEqual([]);
   expect(clases(cajaBuscador)).toContain('w-full');

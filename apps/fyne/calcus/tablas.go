@@ -378,7 +378,7 @@ func (l *Libro) tablasResolubles() []tablaResoluble {
 	if l.resolubles.lista == nil || l.resolubles.version != l.version {
 		l.resolubles.version = l.version
 		l.resolubles.lista = tablasResolubles(l.f.hojas, func(hoja, c, f int) string {
-			return textoPlano(l.f.hojas[hoja].celdas[Celda{C: c, F: f}])
+			return textoLiteral(l.f.hojas[hoja].celdas[Celda{C: c, F: f}])
 		})
 		if l.resolubles.lista == nil {
 			l.resolubles.lista = []tablaResoluble{}
@@ -390,11 +390,17 @@ func (l *Libro) tablasResolubles() []tablaResoluble {
 // ResolverParaResaltar es el `resolveStructuredRect` del lienzo: resuelve una
 // estructurada desde la celda ancla para enseñarla en la rejilla.
 func (l *Libro) ResolverParaResaltar(ancla Celda) formula.ResolutorEstructurada {
+	return l.tablasDesde(l.f.activa, ancla)
+}
+
+// tablasDesde resuelve las estructuradas de una fórmula que está en `aqui` de la hoja i.
+func (l *Libro) tablasDesde(i int, aqui Celda) formula.ResolutorEstructurada {
 	if len(l.tablasResolubles()) == 0 {
 		return nil
 	}
+	hoja := l.f.hojas[i].nombre
 	return func(q formula.TableQuery) (string, formula.Rect, bool) {
-		rr, err := resolverEstructurada(l.tablasResolubles(), q, formula.Here{Sheet: l.Hoja(), Col: ancla.C, Row: ancla.F})
+		rr, err := resolverEstructurada(l.tablasResolubles(), q, formula.Here{Sheet: hoja, Col: aqui.C, Row: aqui.F})
 		if err != "" || rr == nil {
 			return "", formula.Rect{}, false
 		}
@@ -483,7 +489,7 @@ func (l *Libro) CrearTabla(rango string, cabeceras bool, estilo string) (TablaFm
 	if cabeceras {
 		crudos := make([]string, c2-r.C1+1)
 		for i := range crudos {
-			crudos[i] = textoPlano(h.celdas[Celda{C: r.C1 + i, F: r.R1}])
+			crudos[i] = textoLiteral(h.celdas[Celda{C: r.C1 + i, F: r.R1}])
 		}
 		for i, n := range nombresCabecera(crudos) {
 			k := Celda{C: r.C1 + i, F: r.R1}

@@ -249,3 +249,30 @@ func (b *Buzon) ConfiarRemitente(ctx context.Context, direccion string) error {
 	_, err := b.x.db.ExecContext(ctx, "INSERT OR IGNORE INTO confiados (direccion) VALUES (?)", d)
 	return err
 }
+
+// Confiados son esas direcciones, para enseñarlas en Ajustes. Si la base falla, ninguna: la
+// lista es una cortesía y no para la página.
+func (b *Buzon) Confiados() []string {
+	out := []string{}
+	filas, err := b.x.db.QueryContext(context.Background(), "SELECT direccion FROM confiados ORDER BY direccion")
+	if err != nil {
+		return out
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var d string
+		if filas.Scan(&d) == nil {
+			out = append(out, d)
+		}
+	}
+	if filas.Err() != nil {
+		return []string{}
+	}
+	return out
+}
+
+// DejarDeConfiar vuelve a bloquear las imágenes remotas de esa dirección.
+func (b *Buzon) DejarDeConfiar(direccion string) error {
+	_, err := b.x.db.ExecContext(context.Background(), "DELETE FROM confiados WHERE direccion = ?", strings.ToLower(strings.TrimSpace(direccion)))
+	return err
+}

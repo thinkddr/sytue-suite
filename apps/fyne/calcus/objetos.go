@@ -86,6 +86,10 @@ type Grafico struct {
 	XTitle  string   `json:"xTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	YTitle  string   `json:"yTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	Colors  []string `json:"colors,omitempty"`
+	// La línea de tendencia de cada serie: "linear", "avg" (media móvil de TrendPeriod
+	// puntos, 2 si falta) o "exp" (tendencia.go).
+	Trend       string `json:"trend,omitempty"`
+	TrendPeriod int    `json:"trendPeriod,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 }
 
 // TiposGrafico son `CHART_TYPES`, en el orden del selector de la cinta
@@ -124,7 +128,8 @@ type graficoCrudo struct {
 	Stacked, Legend, Labels, Grid      any
 	XTitle                             any `json:"xTitle"` //nolint:tagliatelle // el nombre lo fija la web
 	YTitle                             any `json:"yTitle"` //nolint:tagliatelle // el nombre lo fija la web
-	Colors                             any
+	Colors, Trend                      any
+	TrendPeriod                        any `json:"trendPeriod"` //nolint:tagliatelle // el nombre lo fija la web
 }
 
 // sanear es `sanitizeChartSpec`: un id que falta se inventa, como hace la web con los
@@ -156,6 +161,12 @@ func (g graficoCrudo) sanear() (Grafico, bool) {
 	}
 	out.XTitle, out.YTitle = tituloDeEje(g.XTitle), tituloDeEje(g.YTitle)
 	out.Colors = coloresDeSerie(g.Colors)
+	if t, ok := g.Trend.(string); ok && slices.Contains(Tendencias, t) {
+		out.Trend = t
+		if n, ok := g.TrendPeriod.(float64); ok && t == "avg" && finito(n) {
+			out.TrendPeriod = int(min(maxPeriodo, max(minPeriodo, math.Trunc(n))))
+		}
+	}
 	return out, true
 }
 

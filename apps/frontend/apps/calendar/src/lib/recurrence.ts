@@ -10,7 +10,7 @@
  * criterio que mover un evento entre calendarios).
  */
 import { addDays, occurrenceStart, parseIcalDate, toDatetimeLocal } from '../components/dates.js';
-import { parseExdates, WEEKDAYS } from './ical.js';
+import { parseExdates, WEEKDAYS, type Weekday } from './ical.js';
 import {
   amendRecurrence,
   deleteEvent,
@@ -92,7 +92,7 @@ async function editFollowing(
 ): Promise<void> {
   const base = contentCopy(edited);
   if (rule) base.recurrence = carryRule(rule, masterDtstart(t.masterIcal), t.recurrenceId);
-  // Regla que el formulario no sabe editar (BYMONTH, 2MO…): pasa tal cual. Con COUNT
+  // Regla que el formulario no sabe editar (BYMONTH, BYSETPOS…): pasa tal cual. Con COUNT
   // la serie nueva saldría con más repeticiones, y por eso la interfaz no ofrece este
   // alcance en ese caso (`permiteSiguientes`).
   else if (edited.rruleRaw) base.rruleRaw = edited.rruleRaw;
@@ -119,6 +119,7 @@ export function carryRule(
   if (masterRec.interval && masterRec.interval > 1) rec.interval = masterRec.interval;
   // Los días de la semana son el patrón: «lunes y miércoles» sigue siéndolo en la nueva.
   if (masterRec.byday?.length) rec.byday = [...masterRec.byday];
+  if (masterRec.posicion) rec.posicion = masterRec.posicion;
   if (masterRec.count && masterRec.count > 0) {
     const kept = masterStart ? countBefore(masterStart, masterRec, boundary) : 0;
     rec.count = Math.max(1, masterRec.count - kept);
@@ -228,6 +229,9 @@ export function countBefore(start: Date, rec: Recurrence, boundary: Date): numbe
   if (rec.freq === 'WEEKLY' && rec.byday?.length) {
     return countBeforeByDay(start, rec.byday, interval, cap, boundary);
   }
+  if (rec.freq === 'MONTHLY' && rec.posicion) {
+    return countBeforeByPosition(start, rec.posicion, interval, cap, boundary);
+  }
   let n = 0;
   for (let i = 0; i < cap; i++) {
     if (occurrenceStart(start, i, rec.freq, interval).getTime() >= boundary.getTime()) break;
@@ -262,6 +266,43 @@ function countBeforeByDay(
     }
   }
   return n;
+}
+
+/**
+ * `countBefore` de una mensual por posición («el segundo martes», «el último día»), como
+ * la expande el servicio (`monthlyInstances`): cada `interval` meses desde el del inicio,
+ * a la hora del inicio y sin contar lo anterior a él.
+ */
+function countBeforeByPosition(
+  start: Date,
+  posicion: string,
+  interval: number,
+  cap: number,
+  boundary: Date,
+): number {
+  let n = 0;
+  for (let mes = 0; n < cap; mes += interval) {
+    const t = new Date(start);
+    t.setDate(1);
+    t.setMonth(t.getMonth() + mes);
+    t.setDate(diaPorPosicion(t.getFullYear(), t.getMonth(), posicion));
+    if (t.getTime() < start.getTime()) continue;
+    if (t.getTime() >= boundary.getTime()) return n;
+    n++;
+  }
+  return n;
+}
+
+/** El día del mes de una posición: «2TU» → 13 en enero de 2026, «-1» → 31. */
+function diaPorPosicion(anio: number, mes: number, posicion: string): number {
+  const ultimo = new Date(anio, mes + 1, 0);
+  if (posicion === '-1') return ultimo.getDate();
+  const semana = WEEKDAYS.indexOf(posicion.slice(-2) as Weekday);
+  if (posicion.startsWith('-')) {
+    return ultimo.getDate() - ((((ultimo.getDay() + 6) % 7) - semana + 7) % 7);
+  }
+  const primero = (new Date(anio, mes, 1).getDay() + 6) % 7;
+  return 1 + ((semana - primero + 7) % 7) + (Number(posicion.slice(0, -2)) - 1) * 7;
 }
 
 /** EXDATE del maestro que caen en/después del corte (se arrastran a la serie nueva). */

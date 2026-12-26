@@ -41,6 +41,60 @@ func (d *PDFDoc) conservaFirmas() bool {
 	return !d.invalidarFirmas && len(d.camposDeFirma()) > 0
 }
 
+// paraAnexar devuelve el documento al que se anexa un cambio. Si hubo que
+// reconstruir su tabla de referencias (pdfrepair.go), no hay una a la que
+// encadenar el /Prev y lo anexado colgaría de basura: se reescribe entero, como
+// guardan Foxit y Acrobat un fichero que repararon al abrirlo, y el cambio se
+// anexa a esa copia. Igual si el índice solo se leyó tolerándolo
+// (indiceQueReescribir). Con firmas que conservar no hay copia posible:
+// reescribirlo las invalidaría.
+func (d *PDFDoc) paraAnexar() (*PDFDoc, error) {
+	if d == nil || !d.seReescribeAlAnexar() {
+		return d, nil
+	}
+	if d.conservaFirmas() {
+		return nil, fmt.Errorf("%w: la tabla de referencias estaba rota", ErrNoIncremental)
+	}
+	return d.reescrito()
+}
+
+// anexarOReescribir anexa un cambio. Hay documentos que no se dejan sin que haya firma que
+// perder (el objeto que cambia es de otra generación): se escriben enteros y se le anexa a
+// la copia.
+func (d *PDFDoc) anexarOReescribir(anexar func(*PDFDoc) ([]byte, error)) ([]byte, error) {
+	out, err := anexar(d)
+	if err == nil || d.conservaFirmas() || !errors.Is(err, ErrInvalidaFirmas) {
+		return out, err
+	}
+	copia, err := d.reescrito()
+	if err != nil {
+		return nil, err
+	}
+	return anexar(copia)
+}
+
+// reescrito es el mismo documento escrito entero, con sus objetos renumerados.
+func (d *PDFDoc) reescrito() (*PDFDoc, error) {
+	e := NuevoEnsambladorPDF()
+	for i := range d.NumPaginas() {
+		if err := e.AnadirPagina(d, i, 0); err != nil {
+			return nil, err
+		}
+	}
+	datos, err := e.Bytes()
+	if err != nil {
+		return nil, err
+	}
+	sano, err := d.releer(datos)
+	if err != nil {
+		return nil, err
+	}
+	if sano.reparado {
+		return nil, fmt.Errorf("%w: la tabla de referencias estaba rota", ErrNoIncremental)
+	}
+	return sano, nil
+}
+
 // soloAdjuntosCifrados: el documento se abrió sin contraseña porque lo único
 // cifrado son sus adjuntos (/StmF y /StrF /Identity). Lo que se le añada va en
 // claro, que es como lo pide su propio /Encrypt, así que anexar es correcto.
@@ -59,18 +113,24 @@ type cambioAnexo int
 
 const (
 	anexoAnotaciones cambioAnexo = iota
+	// anexoAnotacionesQueTapan lleva texto libre o un sello: lo que /P 3 no
+	// admite (comentarioAdmitido, en pdfverificar.go).
+	anexoAnotacionesQueTapan
 	anexoFormulario
 	// anexoValidacion es un /DSS: las restricciones de DocMDP no le alcanzan
 	// (EN 319 142-1 §5.4), así que cabe incluso tras una certificación /P 1.
 	anexoValidacion
+	// anexoOtro es lo que ninguna certificación admite: un fichero adjunto, las capas, el
+	// título.
+	anexoOtro
 )
 
 // admiteAnexo dice, ANTES de tocar nada, si el cambio puede ir anexado.
 func admiteAnexo(doc *PDFDoc, cambio cambioAnexo) error {
 	motivo := ""
 	switch {
-	case doc.cripto != nil && !doc.soloAdjuntosCifrados():
-		motivo = "el documento está cifrado"
+	case !doc.anexoCifrable():
+		motivo = "el documento está cifrado y no se tiene su clave"
 	case doc.reparado:
 		motivo = "la tabla de referencias estaba rota"
 	case doc.maxObjeto() >= maxObjetosAnexo:
@@ -86,12 +146,17 @@ func admiteAnexo(doc *PDFDoc, cambio cambioAnexo) error {
 		if cambio == anexoValidacion {
 			break
 		}
-		// /P 1: ningún cambio; /P 2: rellenar y firmar, pero no anotar (§12.8.2.2).
+		// /P 1: ningún cambio; /P 2: rellenar y firmar, pero no anotar (§12.8.2.2);
+		// /P 3: anotar, pero no con lo que tapa la página.
 		switch p := doc.permisoDocMDP(c); {
 		case p == 1:
 			motivo = "una firma de certificación no admite ningún cambio"
-		case p == 2 && cambio == anexoAnotaciones:
+		case p == 2 && (cambio == anexoAnotaciones || cambio == anexoAnotacionesQueTapan):
 			motivo = "una firma de certificación no admite anotaciones"
+		case p == 3 && cambio == anexoAnotacionesQueTapan:
+			motivo = "una firma de certificación no admite sellos ni texto libre"
+		case p != 0 && cambio == anexoOtro:
+			motivo = "una firma de certificación no admite este cambio"
 		}
 	}
 	if motivo != "" {
@@ -115,6 +180,7 @@ func nuevoAnexo(doc *PDFDoc) (*PDFEnsamblador, error) {
 	}
 	e := NuevoEnsambladorPDF()
 	e.cuerpos = make([]objetoSalida, n)
+	e.origenAnexo = doc
 	return e, nil
 }
 
@@ -136,9 +202,7 @@ func anexar(doc *PDFDoc, e *PDFEnsamblador, cambiados map[int]objetoSalida) ([]b
 	}
 	// Un PDF/A firmado al que se anexa algo que no cumple deja de declararlo
 	// (decisión del dueño: la marca solo si cumple).
-	if num, xmp, quitar := e.marcaPDFAEnAnexo(doc, nuevos); quitar {
-		nuevos[num] = xmp
-	}
+	e.marcaPDFAEnAnexo(doc, nuevos)
 	raiz, _ := doc.trailer["Root"].(pdfRef)
 	xrefAnterior, err := offsetDelUltimoXref(doc.buf)
 	if err != nil {

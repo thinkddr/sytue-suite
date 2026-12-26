@@ -14,6 +14,21 @@ func (p *Pantalla) atras() bool {
 		return true
 	}
 	switch {
+	case p.comparada != nil:
+		p.comparada.atras()
+	case p.escribe != nil:
+		p.escribe.salir(nil)
+	case p.escapeDeVista():
+	case len(p.campos) > 0:
+		p.elegirCampos(nil)
+	case len(p.losDeLaHerramienta().elegidas.ids) > 0:
+		p.elegirObjetos(p.losDeLaHerramienta(), elegidos{})
+	case len(p.bloques.elegidas.ids) > 0:
+		p.elegirTextos(elegidos{})
+	case p.medio != "":
+		p.elegirElMedio("")
+	case len(p.comentarios) > 0:
+		p.elegirComentario(-1)
 	case p.barra.Herramienta != Mano:
 		p.barra.Herramienta = Mano
 		p.Recomponer()

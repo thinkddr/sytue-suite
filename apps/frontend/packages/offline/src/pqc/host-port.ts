@@ -36,6 +36,8 @@ export const hostMethodBounds = Object.freeze({
   'storage.object.read': [64 << 10, 1 << 20],
   'storage.object.put': [1 << 20, 1 << 20],
   'storage.history': [64 << 10, 8 << 20],
+  'storage.erase.version': [8192, 4096],
+  'storage.erase.objects': [8 << 20, 4096],
   'storage.file.info': [64 << 10, 64 << 10],
   'storage.file.commitment': [64 << 10, 64 << 10],
   'storage.file.download': [64 << 10, 64 << 10],

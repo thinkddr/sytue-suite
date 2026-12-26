@@ -225,6 +225,26 @@ func TestVerificarSoloCorreAlPulsar(t *testing.T) {
 	}
 }
 
+// TestLosComentariosTrasCertificarSeDicen: una certificación /P 3 deja comentar, y la
+// firma sigue válida; pero lo que se ve ya no es solo lo certificado, y el panel lo dice
+// con sus páginas en vez de «solo otras firmas o datos de validación», como la web.
+func TestLosComentariosTrasCertificarSeDicen(t *testing.T) {
+	m := &motorDeFirmas{informe: `{"anclas":true,"firmas":[
+ {"nombre":"Ana Pérez","tipo":"pades","veredicto":"valida","integra":true,"cubre_todo":false,"confianza":"confiable","certificacion":3,
+  "cambios":{"bytes_firmados":10,"bytes_totales":30,"revisiones":1,"alcance":"permitidos","comentarios":[2,1]}}]}`}
+	p, listo, cerrar := abrirConFirmas(t, m)
+	defer cerrar()
+	tr := traductorES(t)
+	pulsarVerificar(t, p, listo)
+	textos, _, _ := textosDelPanel(p)
+	if quiero := tr("pdf.verify.changesComments", i18n.Vars{"pages": "1-2"}); !slices.Contains(textos, quiero) {
+		t.Errorf("el informe no dice %q; dice %q", quiero, textos)
+	}
+	if slices.Contains(textos, tr("pdf.verify.changesAllowed", nil)) {
+		t.Error("con comentarios sigue diciendo que solo se añadieron firmas o datos de validación")
+	}
+}
+
 // TestAnadirValidacionALargoPlazo: el botón del pie —antes y después de verificar, como en
 // la web— pide la validación al motor en el MISMO fichero, sin sello en la edición
 // conectada (no hay casilla), y el aviso cuenta lo reunido y, sobre todo, lo que falta y
@@ -715,6 +735,7 @@ func TestLasClavesDeLaVerificacionExistenEnTodosLosIdiomas(t *testing.T) {
 	claves = append(claves,
 		"pdf.verify.run", "pdf.verify.running", "pdf.verify.error", "pdf.verify.certificate", "pdf.verify.validity",
 		"pdf.verify.timestamp", "pdf.verify.noTimestamp", "pdf.verify.changesAllowed", "pdf.verify.changesPages",
+		"pdf.verify.changesComments",
 		"pdf.verify.changesObjects", "pdf.verify.noAnchors", "pdf.verify.revocation", "pdf.verify.revocationOnline",
 		"pdf.verify.notRevoked", "pdf.verify.notRevokedOnline", "pdf.verify.revokedEmbedded", "pdf.verify.revokedOnline",
 		"pdf.verify.revocationUnchecked",

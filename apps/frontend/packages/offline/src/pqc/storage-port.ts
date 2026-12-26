@@ -5,12 +5,24 @@ import type { StorageRepository } from '../matrix/storage-repository.js';
 import {
   decodeStorageRecord,
   decodeStorageCommit,
+  decodeStorageContentPointer,
   storageReference,
   storageIdentifier,
   storagePublicationTarget,
   type StorageRole,
 } from '../matrix/storage.js';
 import { storageFileRequest, storageSourceBlockBytes } from '../matrix/storage-file-upload.js';
+import {
+  erasureChanged,
+  erasureUnavailable,
+  maxErasureCommits,
+  missingRecord,
+  settled,
+  unreadableRecord,
+  type StorageErasable,
+  type StorageErasureTombstone,
+  type StorageErasureVersion,
+} from '../matrix/storage-erasure.js';
 import type { StorageFileRequest } from '../matrix/storage-file-codec.js';
 import type { MatrixReference } from '../matrix/types.js';
 import type { HostCallContext, HostHandler, HostMethod } from './host-port.js';
@@ -27,6 +39,102 @@ function id(value: unknown): string {
 function text(value: unknown, maximum = 16384): string {
   if (typeof value !== 'string' || value.length > maximum || /[\0\r\n]/u.test(value)) return fail();
   return value;
+}
+
+function list(value: unknown): unknown[] {
+  // Una lista vacía de Go llega como `null`.
+  if (value === null) return [];
+  return Array.isArray(value) ? value : fail();
+}
+
+/**
+ * Un rechazo de este puerto llega al núcleo sin decir por qué, así que lo que él tiene que
+ * distinguir para decidir va como respuesta: que la bóveda cambió (vuelve a cargar y a
+ * decidir) y que no se puede borrar de verdad (se queda en la marca). Lo demás —la
+ * retención legal, una copia en curso, la red— se rechaza, y la persona lee el motivo de
+ * `hostFailure`.
+ */
+async function erasing(
+  storage: StorageRepository,
+  action: () => Promise<StorageErasureVersion>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (!storage.erases) return json({ version: 0, error: 'erase_unavailable' });
+  try {
+    return json({ version: (await action()).version });
+  } catch (error) {
+    if (erasureChanged(error)) return json({ version: 0, error: 'changed' });
+    if (erasureUnavailable(error)) return json({ version: 0, error: 'erase_unavailable' });
+    throw error;
+  }
+}
+
+/**
+ * Los objetos que el núcleo decidió eliminar, con los punteros de todas sus revisiones. Que
+ * nada de lo que se queda use ese contenido lo decide él, que tiene el catálogo entero; aquí
+ * cada puntero se lee y tiene que ser contenido de ESE objeto, o no se borra nada.
+ */
+async function eraseObjects(
+  storage: StorageRepository,
+  value: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<StorageErasureVersion> {
+  const { version } = value,
+    rows = list(value.objects),
+    seen = new Set<string>(),
+    objects: StorageErasureTombstone[] = [];
+  if (
+    typeof version !== 'number' ||
+    !Number.isSafeInteger(version) ||
+    version < 0 ||
+    rows.length > maxErasureCommits
+  )
+    return fail();
+  const pointers = rows.flatMap((row) => {
+    const input =
+        row !== null && typeof row === 'object' ? (row as Record<string, unknown>) : fail(),
+      object = id(input.object),
+      parents = list(input.parents).map(storageReference),
+      { metadata } = input;
+    if (seen.has(object) || typeof metadata !== 'string') return fail();
+    seen.add(object);
+    // Sin nada que publicar (ya constaba como eliminado, o son versiones viejas de algo
+    // que se queda) solo se va el contenido que se pide.
+    if ((metadata === '') !== (parents.length === 0)) return fail();
+    if (metadata !== '') objects.push({ object, parents, metadata });
+    return list(input.contents).map((pointer) => ({
+      object,
+      pointer: decodeStorageContentPointer(pointer),
+    }));
+  });
+  const contents: StorageErasable[] = [];
+  for await (const result of settled(pointers, ({ object, pointer }) =>
+    storage.erasable(object, pointer, signal),
+  )) {
+    signal.throwIfAborted();
+    if (result.status === 'fulfilled') contents.push(result.value);
+    // Lo que ya no está en el servidor no tiene nada que borrar.
+    else if (!missingRecord(result.reason)) throw result.reason;
+  }
+  return storage.erase({ version }, { objects, contents }, signal);
+}
+
+/** La respuesta a leer algo que no se va a poder leer nunca. El núcleo la compara entera. */
+const unreadable = { error: 'unreadable' };
+/**
+ * El servidor no lo tiene, o lo que tiene no es lo que se selló. El núcleo tiene que
+ * distinguirlo de no poder ahora: un registro así se aparta, y lo demás se sigue viendo.
+ */
+const lost = (error: unknown): boolean =>
+  unreadableRecord(error) ||
+  missingRecord(error) ||
+  (error instanceof Error && (error as { status?: unknown }).status === 404);
+async function reading(read: () => Promise<unknown>): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return json(await read());
+  } catch (error) {
+    if (lost(error)) return json(unreadable);
+    throw error;
+  }
 }
 
 interface Download {
@@ -146,16 +254,22 @@ export class PqcStoragePort {
         );
         return json({ entries: page.entries, next: page.next ?? '' });
       }),
+      // Se lee ANTES que el historial con el que se decide: `storage.history` pregunta
+      // siempre al servidor qué hay de nuevo, así que trae al menos hasta esta versión.
+      'storage.erase.version': handle((raw, ctx) => {
+        decodeHostObject(raw, fail);
+        return erasing(storage, () => storage.erasureVersion(ctx.signal));
+      }),
+      'storage.erase.objects': handle((raw, ctx) => {
+        const value = decodeHostObject(raw, fail);
+        return erasing(storage, () => eraseObjects(storage, value, ctx.signal));
+      }),
       'storage.record.read': handle(async (raw, ctx) => {
         const value = decodeHostObject(raw, fail);
-        return json(
-          await storage.readRecord(
-            storageReference(value.reference),
-            id(value.object),
-            text(value.role, 32) as StorageRole,
-            ctx.signal,
-          ),
-        );
+        const reference = storageReference(value.reference),
+          object = id(value.object),
+          role = text(value.role, 32) as StorageRole;
+        return reading(() => storage.readRecord(reference, object, role, ctx.signal));
       }),
       'storage.record.put': handle(async (raw, ctx) => {
         const value = decodeHostObject(raw, fail),
@@ -192,8 +306,8 @@ export class PqcStoragePort {
       }),
       'storage.file.info': handle(async (raw, ctx) => {
         const value = file(raw);
-        return json(
-          await storage.files().info(value.reference, value.object, value.revision, ctx.signal),
+        return reading(() =>
+          storage.files().info(value.reference, value.object, value.revision, ctx.signal),
         );
       }),
       'storage.file.commitment': handle(async (raw, ctx) => {
@@ -207,14 +321,16 @@ export class PqcStoragePort {
       'storage.file.download': handle(async (raw, ctx) => {
         const value = file(raw);
         if (this.downloads.size >= 128) return fail();
-        const checked = await storage
-          .files()
-          .commitment(value.reference, value.object, value.revision, ctx.signal);
-        value.request = checked.request;
-        const stream = nonce();
-        if (this.downloads.has(stream)) return fail();
-        this.downloads.set(stream, value);
-        return json({ stream, request: checked.request, sha256: checked.sha256 });
+        return reading(async () => {
+          const checked = await storage
+            .files()
+            .commitment(value.reference, value.object, value.revision, ctx.signal);
+          value.request = checked.request;
+          const stream = nonce();
+          if (this.downloads.has(stream)) return fail();
+          this.downloads.set(stream, value);
+          return { stream, request: checked.request, sha256: checked.sha256 };
+        });
       }),
       'storage.file.read': handle(async (raw, ctx) => {
         const value = decodeHostObject(raw, fail),
@@ -233,16 +349,22 @@ export class PqcStoragePort {
           Number(length) > file.request.size_bytes - Number(offset)
         )
           return fail();
-        return storage
-          .files()
-          .readRange(
-            file.reference,
-            file.object,
-            file.revision,
-            Number(offset),
-            Number(length),
-            ctx.signal,
-          );
+        try {
+          return await storage
+            .files()
+            .readRange(
+              file.reference,
+              file.object,
+              file.revision,
+              Number(offset),
+              Number(length),
+              ctx.signal,
+            );
+        } catch (error) {
+          // Aquí se contesta con los bytes: ninguno es `unreadable`.
+          if (lost(error)) return new Uint8Array();
+          throw error;
+        }
       }),
       'storage.file.close': handle((raw) => {
         const value = decodeHostObject(raw, fail);

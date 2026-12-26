@@ -39,6 +39,22 @@ func TestPrivateArchivePlanKeepsHierarchyAndOmitsDuplicateAndHiddenTargets(t *te
 	if err != nil || total != 7 || len(entries) != 1 || entries[0].name != "Folder/Child/File.txt" || entries[0].node.item.SourceID != "nested" {
 		t.Fatal("private archive lost hierarchy or exposed duplicate/trash targets", entries, total, err)
 	}
+	// Una carpeta sin nada vivo dentro también se baja: «Child» y «Folder» ya llegan con
+	// su contenido, y la de la papelera no sale.
+	addQueryRow(t, r, "folder", "empty", api.Folder{ID: "empty", ParentID: &parent, Name: "Vacía", UpdatedAt: now})
+	addQueryRow(t, r, "folder", "outside", api.Folder{ID: "outside", ParentID: &root, Name: "Outside", UpdatedAt: now})
+	again, finish, err := r.start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	if tree, err = r.resourceTree(again); err != nil {
+		t.Fatal(err)
+	}
+	entries, total, err = tree.archivePlan(t.Context(), nil, []string{parent})
+	if err != nil || total != 7 || len(entries) != 2 || entries[0].name != "Folder/Child/File.txt" || entries[1].name != "Folder/Vacía/" {
+		t.Fatal("private archive lost an empty folder", entries, total, err)
+	}
 	entries, total, err = tree.archivePlan(t.Context(), []string{"foreign"}, nil)
 	if err != nil || len(entries) != 0 || total != 0 {
 		t.Fatal("foreign archive selection exposed a resource", entries, total, err)

@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -161,7 +162,7 @@ func (s *seccionAtajos) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append(r.objetos, r.rotulo.Objetos()...)
 	for i, a := range s.g.Atajos {
 		if i > 0 {
-			f := canvas.NewRectangle(veloAtajos(tema.Color("border", v)))
+			f := canvas.NewRectangle(fileteAtajos(v))
 			r.filetes = append(r.filetes, f)
 			r.objetos = append(r.objetos, f)
 		}
@@ -238,7 +239,7 @@ func (r *seccionAtajosRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.rotulo.Pintar(tema.Color("text-subtle", v))
 	for _, f := range r.filetes {
-		f.FillColor = veloAtajos(tema.Color("border", v))
+		f.FillColor = fileteAtajos(v)
 	}
 	for _, x := range r.textos {
 		x.Tinta = tema.Color("text", v)
@@ -248,10 +249,9 @@ func (r *seccionAtajosRenderer) Refresh() {
 	}
 }
 
-// veloAtajos es el `border/60` de los filetes: el color con su opacidad al 60 %.
-func veloAtajos(c color.NRGBA) color.NRGBA {
-	c.A = uint8(float32(c.A) * 0.6)
-	return c
+// fileteAtajos es el `divide-border/60` de las filas, sobre el panel del diálogo.
+func fileteAtajos(v tema.Variante) color.NRGBA {
+	return BordeConOpacidad("border", 0.6, tema.Color("panel-surface", v), v)
 }
 
 // # La hoja de la SUITE (`HojaDeAtajos.tsx` de @sytue/shell)
@@ -273,8 +273,14 @@ func comunEn(l i18n.Locale) func(string) string {
 
 // GrupoDeAtajosDeLaSuite es el grupo «Toda la suite» de la hoja, en el idioma `l`.
 func GrupoDeAtajosDeLaSuite(l i18n.Locale) GrupoDeAtajos {
+	return grupoDeLaSuite(l, ventana.HayTeclas())
+}
+
+// grupoDeLaSuite lleva las de la ventana donde las pone la app ([ventana.Teclas]); en macOS
+// están en el menú, con las suyas.
+func grupoDeLaSuite(l i18n.Locale, conVentana bool) GrupoDeAtajos {
 	tc := comunEn(l)
-	return GrupoDeAtajos{
+	g := GrupoDeAtajos{
 		Titulo: tc("shell.shortcuts.group"),
 		Atajos: []AtajoDeTeclado{
 			{Teclas: []string{AtajoDelSistema("Ctrl+K")}, Descripcion: tc("shell.shortcuts.search")},
@@ -282,6 +288,12 @@ func GrupoDeAtajosDeLaSuite(l i18n.Locale) GrupoDeAtajos {
 			{Teclas: []string{"Esc"}, Descripcion: tc("shell.shortcuts.close")},
 		},
 	}
+	if conVentana {
+		g.Atajos = append(g.Atajos,
+			AtajoDeTeclado{Teclas: []string{"F11"}, Descripcion: tc("shell.os.fullscreen")},
+			AtajoDeTeclado{Teclas: []string{AtajoDelSistema("Ctrl+W")}, Descripcion: tc("shell.os.closeWindow")})
+	}
+	return g
 }
 
 // ComponerHojaDeSuite pone el grupo de la suite detrás de los de la app. La fila de «?»

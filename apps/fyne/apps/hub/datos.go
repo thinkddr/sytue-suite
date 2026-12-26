@@ -28,7 +28,7 @@ import (
 //
 //	título «Tus datos»          x = 213, y = 21     24,5/31,5 · 700
 //	entrada                     y = 57,75           12,25/19,91 · ancho 588
-//	«Descargar una copia»       y = 98,66           854 × 473,5, sombra `shadow-sm`
+//	«Descargar una copia»       y = 98,66           854 × 473,5, sombra `shadow-xs`
 //	  cuerpo                    y = 150,41          11,38/18,48 · tres líneas en 588
 //	  «Formato de las listas»   y = 219,86          11,38/15,75 · 600
 //	  ayuda                     y = 239,11          10,5/14
@@ -181,7 +181,7 @@ func (d *Datos) CreateRenderer() fyne.WidgetRenderer {
 		if d.AlMigrar != nil {
 			d.AlMigrar()
 		}
-	})
+	}).ConDiana()
 	r.rehacer()
 	return r
 }
@@ -284,6 +284,7 @@ func (r *datosRenderer) Destroy()                     {}
 // recoloca: se repinta de fuera adentro, y cada pieza coloca la suya al tamaño que ya
 // le ha dado la de fuera.
 func (r *datosRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.d, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.d.Size())
 	r.marco.Refresh()
@@ -292,6 +293,7 @@ func (r *datosRenderer) Refresh() {
 		s.Cuerpo.Refresh()
 	}
 	canvas.Refresh(r.d)
+	foco.Devolver(r.Objects())
 }
 
 // alto es lo que ocupa la pantalla entera: el del `SettingsShell` a ese ancho.

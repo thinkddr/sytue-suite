@@ -21,3 +21,5 @@ Website = "https://sytue.eu"
   # Se ofrece como programa de correo: `mailto:` abre el redactor (l.AlAbrirEnlace).
   esquemas_extra = "mailto"
   ficheros = "si"
+  # «Enviar a» del Explorador de Windows: un correo nuevo con los ficheros elegidos.
+  enviar_a = "si"

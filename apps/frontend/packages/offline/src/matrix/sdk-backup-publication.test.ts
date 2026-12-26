@@ -326,6 +326,17 @@ test('failed original backup cannot turn its already-encrypted cache into a publ
     RustCrypto.prototype.revalidateEncryptedEventPublication.call(f.crypto as never, event),
   ).rejects.toThrow('original publication witness');
 });
+// Métodos privados del SDK que la guarda HTTP del parche envuelve.
+const sdkClient = MatrixClient.prototype as unknown as {
+  getSendEventPath: (event: MatrixEvent) => string;
+  scheduleDelayedEvent: (...args: unknown[]) => Promise<unknown>;
+  sendDelayedEventHttpRequest: (
+    event: MatrixEvent,
+    delayMs: number,
+    queryDict?: Record<string, string>,
+  ) => Promise<unknown>;
+};
+
 test('HTTP event boundary rechecks every cached retry and carries the exact job abort signal', async () => {
   const event = new MatrixEvent({
     room_id: '!http:test',
@@ -338,15 +349,18 @@ test('HTTP event boundary rechecks every cached retry and carries the exact job 
     requests = 0;
   const client = {
     logger: { debug: () => {} },
+    // En 45.4 el SDK calcula la ruta (y el txn id) antes de la guarda.
+    getSendEventPath: sdkClient.getSendEventPath,
     http: {
       authedRequest: async (
         _method: unknown,
-        _path: unknown,
+        path: string,
         _query: unknown,
         content: Record<string, unknown>,
         options: { abortSignal: AbortSignal },
       ) => {
         requests++;
+        expect(path).toBe('/rooms/!http%3Atest/send/m.room.encrypted/stable-http-transaction');
         expect(options.abortSignal).toBe(abort.signal);
         expect(content.test_opaque_admission).toBe('opaque');
         return { event_id: '$accepted' };
@@ -369,6 +383,51 @@ test('HTTP event boundary rechecks every cached retry and carries the exact job 
   await expect(send()).rejects.toThrow('policy revoked');
   expect(requests).toBe(1);
   expect(checks).toBe(2);
+  MatrixClient.prototype.setEventHttpGuard.call(client as never, async () => abort.signal);
+  abort.abort();
+  await expect(send()).rejects.toThrow();
+  expect(requests).toBe(1);
+});
+
+test('delayed events pass the same HTTP guard and carry its abort signal', async () => {
+  const event = new MatrixEvent({
+    room_id: '!http:test',
+    type: 'm.room.encrypted',
+    content: { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'opaque' },
+  });
+  event.setTxnId('stable-delayed-transaction');
+  const abort = new AbortController();
+  let checks = 0,
+    requests = 0;
+  const client = {
+    logger: { debug: () => {} },
+    getSendEventPath: sdkClient.getSendEventPath,
+    scheduleDelayedEvent: sdkClient.scheduleDelayedEvent,
+    http: {
+      authedRequest: async (
+        _method: unknown,
+        _path: unknown,
+        _query: unknown,
+        body: { content: Record<string, unknown> },
+        options: { abortSignal: AbortSignal },
+      ) => {
+        requests++;
+        expect(options.abortSignal).toBe(abort.signal);
+        expect(body.content.test_opaque_admission).toBe('opaque');
+        return { delay_id: 'accepted' };
+      },
+    },
+  };
+  MatrixClient.prototype.setEventHttpGuard.call(client as never, async (candidate) => {
+    checks++;
+    if (checks > 1) throw new Error('original policy revoked');
+    candidate.getWireContent().test_opaque_admission = 'opaque';
+    return abort.signal;
+  });
+  const send = () => sdkClient.sendDelayedEventHttpRequest.call(client, event, 1000);
+  await send();
+  await expect(send()).rejects.toThrow('policy revoked');
+  expect(requests).toBe(1);
   MatrixClient.prototype.setEventHttpGuard.call(client as never, async () => abort.signal);
   abort.abort();
   await expect(send()).rejects.toThrow();

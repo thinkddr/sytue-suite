@@ -158,9 +158,9 @@ test('EXACT / CLEAN / T', () => {
   expect(show('=T(1/0)')).toBe('#DIV/0!');
 });
 
-test('errores por número de argumentos y rango en contexto escalar', () => {
+test('sin argumentos es un error, y con un rango, un resultado por celda', () => {
   expect(show('=LEFT()')).toBe('#VALUE!'); // faltan argumentos → no revienta
-  expect(show('=LEN(A1:A3)', { A1: '1', A2: '2', A3: '3' })).toBe('#VALUE!');
+  expect(show('=LEN(A1:A3)', { A1: '1', A2: '2', A3: '3' })).toBe('1'); // la primera de tres
 });
 
 test('TEXT — redondeo aritmético (mitad se aleja del cero)', () => {
@@ -192,7 +192,7 @@ test('TEXT — secciones positiva;negativa;cero', () => {
 
 test('TEXT — «#» omite ceros no significativos', () => {
   expect(calc('=TEXT(0.5,"#.##")')).toBe('.5');
-  expect(calc('=TEXT(12,"#,##0.##")')).toBe('12');
+  expect(calc('=TEXT(12,"#,##0.##")')).toBe('12.');
   expect(calc('=TEXT(0,"General")')).toBe('0');
 });
 

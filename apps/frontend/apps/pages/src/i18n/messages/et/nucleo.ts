@@ -392,7 +392,7 @@ export const nucleo = {
     'Mustandi ülevaatus: pealkirjad, kirjeldused ja pildid, millest otsingumootorid ja ekraanilugejad sõltuvad. Need on hoiatused; avaldamist need ei takista.',
   'seo.open_editor': 'Ava redaktor',
   'seo.recheck': 'Kontrolli uuesti',
-  'seo.error': 'Ülevaatust ei õnnestunud laadida. Proovi uuesti.',
+  'seo.error': 'Ülevaatust ei õnnestunud laadida. Proovige uuesti.',
   'seo.all_good':
     'Kõik korras: igal lehel on pealkiri ja kirjeldus ning piltidel alternatiivtekst.',
   'seo.summary': 'Hoiatused: {count}',
@@ -410,4 +410,34 @@ export const nucleo = {
   'seo.site_noindex': 'Kogu sait on otsingumootorite eest peidetud (noindex).',
   'seo.share_image_missing':
     'Saidil pole jagamispilti: lingid sõnumites ja sotsiaalvõrgustikes kuvatakse ilma pildita.',
+  'releases.title': 'Avaldamised',
+  'releases.intro': 'Kõik seni avaldatu. Tagasiminek muudab saiti, mitte mustandit.',
+  'releases.load_error': 'Avaldamisi ei õnnestunud laadida',
+  'releases.empty': 'Midagi pole veel avaldatud.',
+  'releases.number': 'Avaldamine {numero}',
+  'releases.live': 'Veebis',
+  'releases.restore': 'Mine tagasi sellele',
+  'releases.restore_named': 'Mine tagasi avaldamisele {numero}',
+  'releases.confirm_title': 'Kas minna tagasi avaldamisele {numero}?',
+  'releases.confirm': 'Aadressil {direccion} on näha sait sellisena, nagu see avaldati {fecha}.',
+  'releases.confirm_extra':
+    'See hõlmab ka tollaseid õigustekste ja tooteid. Mustand redaktoris ei muutu.',
+  'releases.done': 'Avaldamine {numero} on veebis.',
+  'releases.error': 'Selle avaldamise juurde ei õnnestunud naasta. Proovige uuesti.',
+  'settings.unpublish': 'Võta sait maha',
+  'settings.unpublish_desc': 'Sait ei ole enam nähtav. Midagi ei kustutata.',
+  'settings.unpublish_confirm':
+    '{direccion} ei näita enam saiti: külastajad näevad, et seda pole olemas. Ka eelvaated lakkavad töötamast. Mustand, tellimused ja vastused jäävad alles ning saate saidi igal ajal uuesti avaldada.',
+  'settings.unpublished': 'Sait ei ole enam nähtav. Saate selle igal ajal uuesti avaldada.',
+  'settings.unpublish_error': 'Saiti ei õnnestunud maha võtta. Proovige uuesti.',
+  'settings.unpublish_pending':
+    'Sait võib olla veel nähtav. Proovige uuesti, et mahavõtmine lõpule viia.',
+  'analytics.period': 'Ajavahemik',
+  'analytics.days': { one: '{count} päev', other: '{count} päeva' },
+  'analytics.top_pages': 'Enim vaadatud lehed',
+  'analytics.sources': 'Kust külastused tulevad',
+  'analytics.sources_help': 'Saidid, mille linki keegi on järginud. Otsekülastusi siin pole.',
+  'analytics.no_data': 'Selles ajavahemikus pole midagi.',
+  'analytics.other': 'Muud',
+  'analytics.old_service': 'Praegu on saadaval ainult viimase 30 päeva kokkuvõte.',
 };

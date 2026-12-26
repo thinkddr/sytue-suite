@@ -167,7 +167,7 @@ func PosicionTrasPaso(p PosicionAsa, paso int) PosicionAsa {
 	return PosicionAsa(min(max(int(p)+paso, int(PosMes)), int(PosAgenda)))
 }
 
-// PosicionDeVista es `posicionDeVista`; el día no tiene asa (false).
+// PosicionDeVista es `posicionDeVista`; el día y los varios días no tienen asa (false).
 func PosicionDeVista(v Vista) (PosicionAsa, bool) {
 	switch v {
 	case VistaMes:
@@ -176,7 +176,7 @@ func PosicionDeVista(v Vista) (PosicionAsa, bool) {
 		return PosSemana, true
 	case VistaAgenda:
 		return PosAgenda, true
-	case VistaDia:
+	case VistaDias, VistaDia:
 	}
 	return PosMes, false
 }

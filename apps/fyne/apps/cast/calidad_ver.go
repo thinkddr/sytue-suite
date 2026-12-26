@@ -301,6 +301,7 @@ func (a *App) elegirVelocidad(v float64) {
 		return
 	}
 	r.PonerVelocidad(v)
+	a.anotarGusto(func(g *Gustos) { g.Velocidad = v })
 	if a.visor != nil {
 		a.visor.Velocidad = v
 		a.visor.Rehacer()
@@ -310,6 +311,7 @@ func (a *App) elegirVelocidad(v float64) {
 // elegirCalidad es lo que hace el menú: una calidad fija, o 0 para «Automática».
 func (a *App) elegirCalidad(q int) {
 	a.ver.calidad = q
+	a.anotarGusto(func(g *Gustos) { g.Calidad = q })
 	objetivo := q
 	if q == 0 {
 		objetivo = a.objetivoAuto()
@@ -404,10 +406,16 @@ func (a *App) enchufar(r *video.Reproductor) {
 	}
 	r.AlCambiar = func() {
 		a.enLaInterfaz(func() {
-			if a.ver.repetir && r == a.deVer() && r.Terminado() {
-				r.Buscar(0)
-				r.Reproducir()
-				return
+			if a.esDeVer(r) {
+				// Una vez por final: el aviso llega también al cambiar cualquier otra cosa.
+				if acabado := r.Terminado(); acabado != a.ver.acabado {
+					a.ver.acabado = acabado
+					if !acabado {
+						a.cancelarSiguiente() // se ha vuelto atrás: ya no hay siguiente
+					} else if a.alTerminar(r) {
+						return
+					}
+				}
 			}
 			if a.pip != nil && a.pip.r == r {
 				a.pip.rehacer()
@@ -441,5 +449,8 @@ func (a *App) fotograma(r *video.Reproductor, img image.Image) {
 		a.pip.imagen.Refresh()
 	case a.reproductor == r && a.visor != nil:
 		a.visor.Imagen(img)
+	}
+	if a.esDeVer(r) {
+		a.alAvanzar(r)
 	}
 }

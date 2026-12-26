@@ -27,6 +27,8 @@ import type { TableColumn } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { formatDateTime } from '@sytue/i18n';
 import type { AuditEvent } from '../lib/cloud.js';
+import { nombreDe } from '../lib/format.js';
+import type { Caras } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import DemoBanner from './DemoBanner.js';
@@ -55,6 +57,48 @@ function actionLabels(t: T): Record<string, string> {
     'billing.payment_status': t('audit.action.billing.payment_status'),
     'github.connect': t('audit.action.github.connect'),
     'github.disconnect': t('audit.action.github.disconnect'),
+    'deploy.create': t('audit.action.deploy.create'),
+    'deploy.rollback': t('audit.action.deploy.rollback'),
+    'deploy.freeze': t('audit.action.deploy.freeze'),
+    'env.set': t('audit.action.env.set'),
+    'env.delete': t('audit.action.env.delete'),
+    'env.export': t('audit.action.env.export'),
+    'exec.open': t('audit.action.exec.open'),
+    'db.query': t('audit.action.db.query'),
+    'db.credentials.reveal': t('audit.action.db.credentials.reveal'),
+    'service.provision': t('audit.action.service.provision'),
+    'service.delete': t('audit.action.service.delete'),
+    'storage.delete': t('audit.action.storage.delete'),
+    'project.update': t('audit.action.project.update'),
+    'domain.add': t('audit.action.domain.add'),
+    'member.invite': t('audit.action.member.invite'),
+    'deploy.unfreeze': t('audit.action.deploy.unfreeze'),
+    'deploy.cancel': t('audit.action.deploy.cancel'),
+    'deploy.promote_preview': t('audit.action.deploy.promote_preview'),
+    'deploy.blocked_frozen': t('audit.action.deploy.blocked_frozen'),
+    'app.restart': t('audit.action.app.restart'),
+    'alert.create': t('audit.action.alert.create'),
+    'alert.update': t('audit.action.alert.update'),
+    'alert.delete': t('audit.action.alert.delete'),
+    'uptime.create': t('audit.action.uptime.create'),
+    'uptime.update': t('audit.action.uptime.update'),
+    'uptime.delete': t('audit.action.uptime.delete'),
+    'domain.verify': t('audit.action.domain.verify'),
+    'db.explain': t('audit.action.db.explain'),
+    'exec.close': t('audit.action.exec.close'),
+    'member.invitation.accept': t('audit.action.member.invitation.accept'),
+    'member.invitation.revoke': t('audit.action.member.invitation.revoke'),
+    'org.update': t('audit.action.org.update'),
+    'project.clone': t('audit.action.project.clone'),
+    'project.create_from_template': t('audit.action.project.create_from_template'),
+    'project.preview_protection.enable': t('audit.action.project.preview_protection.enable'),
+    'project.preview_protection.disable': t('audit.action.project.preview_protection.disable'),
+    'project.webhook_secret.rotate': t('audit.action.project.webhook_secret.rotate'),
+    'service.backup': t('audit.action.service.backup'),
+    'service.backup.download': t('audit.action.service.backup.download'),
+    'service.run': t('audit.action.service.run'),
+    'service.update': t('audit.action.service.update'),
+    'storage.presign': t('audit.action.storage.presign'),
   };
 }
 
@@ -66,6 +110,13 @@ const SENSITIVE = new Set([
   'token.revoke',
   'project.delete',
   'service.restore',
+  'service.backup.download',
+  'project.webhook_secret.rotate',
+  'service.delete',
+  'storage.delete',
+  'env.export',
+  'db.credentials.reveal',
+  'exec.open',
 ]);
 
 /** Filtros que el servidor entiende. El backend casa `action` por PREFIJO. */
@@ -78,19 +129,30 @@ interface Filters {
 
 const EMPTY: Filters = { actor: '', action: '', since: '', until: '' };
 
+/**
+ * El instante en que empieza un día, más `dias`, en la hora de quien mira: es la de la columna
+ * «Cuándo». El día a secas lo toma el servidor en UTC, y lo de primera hora se iba al anterior.
+ */
+function inicioDelDia(dia: string, dias: number): string {
+  const [a = 0, m = 1, d = 1] = dia.split('-').map(Number);
+  return new Date(a, m - 1, d + dias).toISOString();
+}
+
 /** Query compartida por el listado y por el export: el CSV es lo que se ve. */
 function toParams(f: Filters): URLSearchParams {
   const p = new URLSearchParams();
   if (f.actor.trim()) p.set('actor', f.actor.trim());
   if (f.action.trim()) p.set('action', f.action.trim());
-  if (f.since) p.set('since', f.since);
-  if (f.until) p.set('until', f.until);
+  if (f.since) p.set('since', inicioDelDia(f.since, 0));
+  if (f.until) p.set('until', inicioDelDia(f.until, 1));
   return p;
 }
 
-function detailText(detail: Record<string, unknown>): string {
+/** El detalle, sin lo que va vacío ni quien lo hizo, que tiene su propia columna. */
+function detailText({ detail, actorSub }: AuditEvent): string {
   return Object.entries(detail)
-    .map(([k, v]) => `${k}: ${String(v)}`)
+    .filter(([, v]) => v !== '' && v != null && v !== actorSub)
+    .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
     .join(' · ');
 }
 
@@ -98,17 +160,20 @@ interface Props {
   events: AuditEvent[];
   /** Cursor de la primera página (vacío si no hay más). */
   nextCursor: string;
+  /** Quién es cada `actorSub`, resuelto en el servidor. */
+  caras?: Caras;
   live: boolean;
   error?: { status: number; code: string } | undefined;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
 }
 
-export default function AuditPanel({ events, nextCursor, live, error, locale }: Props) {
+export default function AuditPanel({ events, nextCursor, caras = {}, live, error, locale }: Props) {
   const t = useT(locale);
   const actionLabel = actionLabels(t);
   const [items, setItems] = useState<AuditEvent[]>(events);
   const [cursor, setCursor] = useState(nextCursor);
+  const [quien, setQuien] = useState<Caras>(caras);
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -132,7 +197,12 @@ export default function AuditPanel({ events, nextCursor, live, error, locale }: 
         headers: { accept: 'application/json' },
       });
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { events?: AuditEvent[]; nextCursor?: string };
+      const data = (await res.json()) as {
+        events?: AuditEvent[];
+        nextCursor?: string;
+        caras?: Caras;
+      };
+      setQuien((prev) => ({ ...prev, ...data.caras }));
       setItems(after ? [...items, ...(data.events ?? [])] : (data.events ?? []));
       setCursor(data.nextCursor ?? '');
     } catch {
@@ -171,9 +241,10 @@ export default function AuditPanel({ events, nextCursor, live, error, locale }: 
                 cual: mejor eso que ocultar el evento. */}
             {actionLabel[e.action] ?? e.action}
           </span>
-          <span class="sytue-meta block truncate font-mono" title={e.action}>
-            {e.action}
-            {detailText(e.detail) ? ` · ${detailText(e.detail)}` : ''}
+          {/* Se parte en vez de cortarse: con `truncate` la tabla se estiraba hasta el detalle
+              más largo y dejaba fuera de la pantalla la columna de quién lo hizo. */}
+          <span class="sytue-meta block font-mono [overflow-wrap:anywhere]">
+            {[e.action, detailText(e)].filter(Boolean).join(' · ')}
           </span>
         </span>
       ),
@@ -183,8 +254,11 @@ export default function AuditPanel({ events, nextCursor, live, error, locale }: 
       header: t('audit.col.actor'),
       width: '16rem',
       cell: (e) => (
-        <span class="text-text block truncate font-mono text-xs" title={e.actorSub}>
-          {e.actorSub || t('audit.system')}
+        <span
+          class={`text-text block truncate ${quien[e.actorSub] ? 'text-sm' : 'font-mono text-xs'}`}
+          title={quien[e.actorSub]?.email || e.actorSub}
+        >
+          {e.actorSub ? nombreDe(t, quien, e.actorSub) : t('audit.system')}
         </span>
       ),
     },

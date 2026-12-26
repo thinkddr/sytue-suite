@@ -132,7 +132,7 @@ func (c *VistaCompartido) cuerpoRaices(v tema.Variante) fyne.CanvasObject {
 }
 
 func (c *VistaCompartido) lista(v tema.Variante, filas []fyne.CanvasObject) fyne.CanvasObject {
-	contenido := container.New(listaPlana{}, filas...)
+	contenido := container.New(listaPlana{ventana: c.Ventana}, filas...)
 	if c.desplazable == nil {
 		c.desplazable = container.NewVScroll(contenido)
 	} else {
@@ -159,14 +159,13 @@ func (c *VistaCompartido) botonDescargar(nombre string, bajar func()) BotonFila 
 	}
 }
 
-// filaRaiz es una raíz compartida: el nombre abre, la meta dice qué es, dónde estaba y
-// quién la compartió, y a la derecha el permiso y, si es un fichero, la descarga.
+// filaRaiz es una raíz compartida: el nombre abre, la meta dice qué es y quién la compartió
+// —no dónde está: la ruta del dueño no se manda, y salía «Mi unidad»—, y a la derecha el permiso y, si es un fichero, la descarga.
 func (c *VistaCompartido) filaRaiz(r api.Compartido) *FilaPlana {
 	el := deCompartido(r)
 	f := NuevaFilaPlana(r.Name)
 	f.Extension, f.Carpeta = Extension(r.Name), r.IsDir
-	// Sin fecha: la raíz dice qué es, de dónde es y quién la compartió.
-	f.Meta = metaPlana(c.tr, c.loc, Elemento{Carpeta: r.IsDir, Tamano: el.Tamano, Ruta: r.Path}, true)
+	f.Meta = metaPlana(c.tr, c.loc, Elemento{Carpeta: r.IsDir, Tamano: el.Tamano}, false)
 	if r.SharedBy != "" {
 		f.Meta += " · " + c.t("shared.sharedBy", i18n.Vars{"name": r.SharedBy})
 	}
@@ -256,9 +255,9 @@ const (
 // barra es la franja de navegación: «← Compartido conmigo», la ruta desde la raíz y, a
 // la derecha, el permiso y «Subir aquí» si se puede editar.
 func (c *VistaCompartido) barra(v tema.Variante) fyne.CanvasObject {
-	volver := nuevoBotonTexto(c.t("shared.title"), tema.TextoSM, ui.Medio, c.AlVolver)
+	volver := ui.EsAtras(nuevoBotonTexto(c.t("shared.title"), tema.TextoSM, ui.Medio, c.AlVolver))
 	volver.icono, volver.ladoIcono, volver.hueco = iconos.ChevronIzquierda, 14, tema.Espacio(1)
-	volver.margenX, volver.alto = tema.Espacio(2), tema.TextoSM.Linea+2*tema.Espacio(1)
+	volver.margenX, volver.alto = tema.Espacio(2), ui.SueloTactil(tema.TextoSM.Linea+2*tema.Espacio(1))
 
 	nombres := append([]string{c.Raiz.Name}, strings.FieldsFunc(c.Subcamino, func(r rune) bool { return r == '/' })...)
 	migas := ui.NuevasMigas(c.t("files.breadcrumb"), nombres, func(i int) {
@@ -273,80 +272,106 @@ func (c *VistaCompartido) barra(v tema.Variante) fyne.CanvasObject {
 	if permiso == "" {
 		permiso = c.Raiz.Permission
 	}
-	insignia := nuevaInsigniaSuelta(c.insignia(permiso), v)
-
-	b := &barraCompartido{volver: volver, galon: galon, migas: migas, insignia: insignia, ventana: c.Ventana}
-	hijos := []fyne.CanvasObject{
-		canvas.NewRectangle(tema.Color("bg-subtle", v)), canvas.NewRectangle(tema.Color("border", v)),
-		volver, galon.Objeto(), migas, insignia,
-	}
+	acciones := []fyne.CanvasObject{nuevaInsigniaSuelta(c.insignia(permiso), v)}
+	alto := max(volver.MinSize().Height, acciones[0].MinSize().Height)
 	if c.PuedeEditar() {
 		subir := nuevoBotonTexto(c.t("shared.uploadHere"), tema.TextoSM, ui.SemiNegrita, c.AlSubir)
 		subir.cuerpo, subir.ladoIcono, subir.hueco = glifoSubir, 16, tema.Espacio(2)
 		subir.margenX, subir.alto, subir.borde = tema.Espacio(3), AltoControlCromo(), true
 		subir.tinta = "text"
 		subir.cargando = c.Subiendo
-		b.subir = subir
-		hijos = append(hijos, subir)
+		acciones, alto = append(acciones, subir), AltoControlCromo()
 	}
-	return container.New(b, hijos...)
+	return (&cabeceraRuta{
+		volver: volver, galon: galon, migas: migas, ventana: c.Ventana,
+		rellenoY: RellenoYBarraCompartido, hueco: HuecoBarraCompartido, alto: alto,
+	}).objeto(tema.Color("bg-subtle", v), v, acciones)
 }
 
-type barraCompartido struct {
-	volver   *botonTexto
-	galon    *iconos.Dibujo
-	migas    *ui.Migas
-	insignia fyne.CanvasObject
-	subir    *botonTexto
-	ventana  float32
+// cabeceraRuta coloca la barra de dentro de una carpeta compartida y la cabecera de una
+// unidad de equipo: «volver», el galón, la ruta y, a la derecha, las acciones (`ml-auto
+// flex flex-wrap gap-2`). Si no caben junto a la ruta bajan a su propia línea, y ahí se
+// parten en las que hagan falta. Iban siempre en una: a 360, las seis de quien gestiona
+// una unidad se salían por la izquierda y tapaban «volver» y la ruta.
+type cabeceraRuta struct {
+	volver  *botonTexto
+	galon   *iconos.Dibujo
+	migas   *ui.Migas
+	grupo   *fyne.Container
+	ventana float32
+	// rellenoY y hueco son el `py-*` y el `gap-x-*` de cada una; alto, el de su línea.
+	rellenoY, hueco, alto float32
+
+	ancho float32 // el de la última vez que se colocó
 }
 
-var _ fyne.Layout = (*barraCompartido)(nil)
+var _ fyne.Layout = (*cabeceraRuta)(nil)
 
-func (b *barraCompartido) linea() float32 {
-	if b.subir != nil {
-		return AltoControlCromo()
+func (c *cabeceraRuta) objeto(fondo color.NRGBA, v tema.Variante, acciones []fyne.CanvasObject) fyne.CanvasObject {
+	c.grupo = container.New(ui.FilaAuto{
+		Hueco: HuecoAcciones, Derecha: len(acciones), Partir: true, SaltoFila: HuecoAcciones,
+	}, acciones...)
+	return container.New(c, canvas.NewRectangle(fondo), canvas.NewRectangle(tema.Color("border", v)),
+		c.volver, c.galon.Objeto(), c.migas, c.grupo)
+}
+
+// antesDeLaRuta es lo que va delante de las migas: «volver», el galón y sus huecos.
+func (c *cabeceraRuta) antesDeLaRuta() float32 {
+	return c.volver.MinSize().Width + c.hueco + ui.LadoGalonMiga + 0.5*0.25*tema.Rem
+}
+
+// anchoGrupo es el de las acciones en una sola línea.
+func (c *cabeceraRuta) anchoGrupo() float32 {
+	ancho := float32(0)
+	for i, o := range c.grupo.Objects {
+		if i > 0 {
+			ancho += HuecoAcciones
+		}
+		ancho += o.MinSize().Width
 	}
-	return max(b.volver.MinSize().Height, b.insignia.MinSize().Height)
+	return ancho
 }
 
-func (b *barraCompartido) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, 2*RellenoYBarraCompartido+b.linea()+tema.Borde)
+func (c *cabeceraRuta) envuelve(ancho float32) bool {
+	return ancho > 0 && c.antesDeLaRuta()+c.migas.MinSize().Width+c.hueco+c.anchoGrupo() > ancho-2*CanalonCabecera(c.ventana)
 }
 
-// Layout pone todo en una línea centrada.
-//
-// ponytail: sin `flex-wrap`. En un móvil la web parte la barra en dos líneas; aquí la
-// ruta se estrecha y recorta, igual que la cabecera del explorador.
-func (b *barraCompartido) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+// AltoCon es el alto a ese ancho, que es lo que pregunta ui.Pila.
+func (c *cabeceraRuta) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
+	alto := 2*c.rellenoY + c.alto + tema.Borde
+	if c.envuelve(ancho) {
+		alto += HuecoAcciones + ui.AltoA(c.grupo, max(ancho-2*CanalonCabecera(c.ventana), 0))
+	}
+	return alto
+}
+
+func (c *cabeceraRuta) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, c.AltoCon(nil, c.ancho))
+}
+
+func (c *cabeceraRuta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	c.ancho = t.Width
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)
 	objs[1].Move(fyne.NewPos(0, t.Height-tema.Borde))
 	objs[1].Resize(fyne.NewSize(t.Width, tema.Borde))
-	canalon := CanalonCabecera(b.ventana)
-	linea := b.linea()
-	centrar := func(o fyne.CanvasObject, x, ancho float32) {
-		alto := o.MinSize().Height
-		o.Move(fyne.NewPos(x, RellenoYBarraCompartido+(linea-alto)/2))
-		o.Resize(fyne.NewSize(ancho, alto))
-	}
+	canalon := CanalonCabecera(c.ventana)
 	derecha := t.Width - canalon
-	if b.subir != nil {
-		m := b.subir.MinSize()
-		centrar(b.subir, derecha-m.Width, m.Width)
-		derecha -= m.Width + HuecoAcciones
-	}
-	m := b.insignia.MinSize()
-	centrar(b.insignia, derecha-m.Width, m.Width)
-	derecha -= m.Width + HuecoBarraCompartido
 
-	x := canalon
-	mv := b.volver.MinSize()
-	centrar(b.volver, x, mv.Width)
-	x += mv.Width + HuecoBarraCompartido
-	b.galon.Colocar(x, RellenoYBarraCompartido+(linea-ui.LadoGalonMiga)/2, ui.LadoGalonMiga)
-	x += ui.LadoGalonMiga + 0.5*0.25*tema.Rem
-	centrar(b.migas, x, min(b.migas.MinSize().Width, max(derecha-x, 0)))
+	grupo := min(c.anchoGrupo(), max(derecha-canalon, 0))
+	altoGrupo := ui.AltoA(c.grupo, grupo)
+	c.grupo.Resize(fyne.NewSize(grupo, altoGrupo))
+	if c.envuelve(t.Width) {
+		c.grupo.Move(fyne.NewPos(derecha-grupo, c.rellenoY+c.alto+HuecoAcciones))
+	} else {
+		c.grupo.Move(fyne.NewPos(derecha-grupo, c.rellenoY+(c.alto-altoGrupo)/2))
+		derecha -= grupo + c.hueco
+	}
+
+	centrarEnLinea(c.volver, canalon, c.rellenoY, c.volver.MinSize().Width, c.alto)
+	x := canalon + c.antesDeLaRuta()
+	c.galon.Colocar(x-ui.LadoGalonMiga-0.5*0.25*tema.Rem, c.rellenoY+(c.alto-ui.LadoGalonMiga)/2, ui.LadoGalonMiga)
+	centrarEnLinea(c.migas, x, c.rellenoY, min(c.migas.MinSize().Width, max(derecha-x, 0)), c.alto)
 }
 
 // nuevaInsigniaSuelta es la insignia fuera de una fila: la barra de dentro de una

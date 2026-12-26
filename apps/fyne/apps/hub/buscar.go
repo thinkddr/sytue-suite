@@ -172,6 +172,24 @@ type Buscar struct {
 	AlBuscar     func(termino string)
 	AlAbrirURL   func(string)
 	AlReintentar func()
+
+	// App y Periodo acotan la búsqueda: en qué producto y de cuándo. Los aplica el Hub, a
+	// todo lo que hay y no solo a lo cargado. Apps son los productos que se ofrecen.
+	App      string
+	Periodo  Periodo
+	Apps     []string
+	AlFiltro func(app string, p Periodo)
+	// Recientes son las últimas búsquedas de esta persona en este equipo.
+	Recientes        []string
+	AlPonerRecientes func([]string)
+	// AlCopiarEnlace copia la dirección de un resultado; sin él no hay botón.
+	AlCopiarEnlace func(string)
+}
+
+// AppsBuscables son los productos que el Hub sabe buscar: el `APPS_BUSCABLES` de
+// `lib/search.ts`.
+var AppsBuscables = []string{
+	"mail", "calendar", "contacts", "rooms", "drive", "docs", "notes", "bases", "erp", "pages", "cloud",
 }
 
 var _ fyne.Widget = (*Buscar)(nil)
@@ -198,7 +216,24 @@ func (b *Buscar) AccessibilityRole() fyne.AccessibleRole { return fyne.Accessibl
 
 // CreateRenderer construye la pantalla.
 func (b *Buscar) CreateRenderer() fyne.WidgetRenderer {
+	t := b.T
 	r := &buscarRenderer{b: b, fondo: ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))}
+	// El campo y los filtros son siempre los mismos: la pantalla se rehace con cada dato
+	// que llega —también de otras pantallas—, y se llevaría lo que se está escribiendo.
+	// `h-10 pl-10`, con la lupa de 18 en `left-3`: no es el `Input` de la suite, son
+	// clases sueltas, y por eso tiene su talla.
+	r.campo = nuevoCampoDeFiltro(t.T("search.placeholder", nil), r.enviar)
+	r.campo.Talla = ui.CampoBusqueda
+	r.boton = ui.NuevoBoton(t.T("search.submit", nil), r.enviar)
+	r.app = ui.NuevoSelector(nil, func(i int) {
+		clave := ""
+		if i > 0 {
+			clave = b.Apps[i-1]
+		}
+		r.filtrar(clave, b.Periodo)
+	})
+	r.app.Rotulo = t.T("search.filterApp", nil)
+	r.periodo = nuevoSelectorDePeriodo(t, func(p Periodo) { r.filtrar(b.App, p) })
 	r.rehacer()
 	return r
 }
@@ -219,7 +254,11 @@ type buscarRenderer struct {
 	cabecera *cabecera
 	campo    *ui.Entrada
 	boton    *ui.Boton
-	aviso    *ui.Vacio
+	// puesto es el último término que se escribió en el campo desde fuera.
+	puesto       string
+	app, periodo *ui.Selector
+	quitar       *ui.Enlace // «Quitar los filtros»; nil sin ellos
+	aviso        *ui.Vacio
 	// previo es lo que va antes de los grupos: la pista sin consulta, el «sin
 	// resultados», el aviso de los productos que no contestaron o el «se muestran 20
 	// de 143», en el orden de la web. Nil es que no hay nada.
@@ -235,11 +274,68 @@ type buscarRenderer struct {
 }
 
 type grupoResultados struct {
-	marca   *iconos.Dibujo
-	rotulo  *ui.Versal
-	caja    *ui.Caja
-	filas   []*FilaResultado
-	filetes []*canvas.Rectangle
+	marca  *iconos.Dibujo
+	rotulo *ui.Versal
+	filas  []*FilaResultado
+	lista  *listaConBorde
+}
+
+// enviar busca lo escrito.
+func (r *buscarRenderer) enviar() {
+	if r.b.AlBuscar != nil {
+		r.b.AlBuscar(recortarTermino(r.campo.Texto()))
+	}
+}
+
+// filtrar cambia los filtros y, con algo escrito, vuelve a buscar: en la web van en el
+// mismo formulario que el texto.
+func (r *buscarRenderer) filtrar(app string, p Periodo) {
+	if r.b.AlFiltro != nil {
+		r.b.AlFiltro(app, p)
+	}
+	if recortarTermino(r.campo.Texto()) != "" {
+		r.enviar()
+	}
+}
+
+// ponerFiltros pone al día el campo y los desplegables, que no se rehacen.
+func (r *buscarRenderer) ponerFiltros() {
+	b, t := r.b, r.b.T
+	if b.Termino != r.puesto {
+		// Solo si el término ha cambiado: lo escrito y sin enviar se queda.
+		r.puesto = b.Termino
+		if recortarTermino(r.campo.Texto()) != b.Termino {
+			r.campo.PonerTexto(b.Termino)
+		}
+	}
+	opciones := make([]string, 1, 1+len(b.Apps))
+	opciones[0] = t.T("search.filterAllApps", nil)
+	for _, a := range b.Apps {
+		nombre := a
+		if p, ok := ProductoDe(a); ok {
+			nombre = p.Nombre
+		}
+		opciones = append(opciones, nombre)
+	}
+	if i := slices.Index(b.Apps, b.App) + 1; i != r.app.Elegida || !slices.Equal(opciones, r.app.Opciones) {
+		r.app.Opciones, r.app.Elegida = opciones, i
+		r.app.Refresh()
+	}
+	ponerPeriodo(r.periodo, b.Periodo)
+	r.quitar = nil
+	if b.Termino != "" && (b.App != "" || b.Periodo != "") {
+		r.quitar = enlace(t.T("search.clearFilters", nil), ui.Medio, func() { r.filtrar("", "") }).ConDiana()
+		r.quitar.Boton = true
+	}
+}
+
+// barra son los filtros, debajo del campo.
+func (r *buscarRenderer) barra() barraDeFiltros {
+	b := barraDeFiltros{controles: []fyne.CanvasObject{r.app, r.periodo}}
+	if r.quitar != nil {
+		b.controles = append(b.controles, r.quitar)
+	}
+	return b
 }
 
 func (r *buscarRenderer) rehacer() {
@@ -252,22 +348,13 @@ func (r *buscarRenderer) rehacer() {
 	r.cabecera = nuevaCabecera(v, t.T("search.overline", nil), t.T("search.heading", nil), "")
 	r.cabecera.preparar(v, ancho)
 
-	r.campo = ui.NuevaEntrada(t.T("search.placeholder", nil))
-	// `h-10 pl-10`, con la lupa de 18 en `left-3`: no es el `Input` de la suite, son
-	// clases sueltas, y por eso tiene su talla.
-	r.campo.Talla, r.campo.Icono, r.campo.Busqueda = ui.CampoBusqueda, iconos.Buscar, true
-	r.campo.PonerTexto(b.Termino)
-	r.boton = ui.NuevoBoton(t.T("search.submit", nil), func() {
-		if b.AlBuscar != nil {
-			b.AlBuscar(recortarTermino(r.campo.Texto()))
-		}
-	})
+	r.ponerFiltros()
 	r.previo, r.grupos, r.aviso, r.mas, r.sinNovedad, r.porRango = nil, nil, nil, nil, nil, nil
 	_ = ancho
 
 	switch {
 	case b.Termino == "":
-		r.previo = tope{AnchoParrafo, texto(t.T("search.hint", nil), tema.TextoBase)}
+		r.previo = r.pista(v)
 	case b.Estado == Cargando:
 		r.previo = tope{AnchoParrafo, texto(t.T("search.busy", nil), tema.TextoBase)}
 	case b.Estado == Fallo || b.Estado == SinConexion || b.Estado == Prohibido:
@@ -318,6 +405,15 @@ func (r *buscarRenderer) rehacer() {
 		}
 	}
 	r.recomponer()
+}
+
+// pista es lo que se ve sin consulta: qué se puede buscar y lo buscado antes.
+func (r *buscarRenderer) pista(v tema.Variante) bloque {
+	out := col(HuecoFormulario, tope{AnchoParrafo, texto(r.b.T.T("search.hint", nil), tema.TextoBase)})
+	if len(r.b.Recientes) > 0 && r.b.AlPonerRecientes != nil {
+		out.hijos = append(out.hijos, r.buscadasAntes(v))
+	}
+	return out
 }
 
 // recortarTermino es el `slice(0, 200)` que la web hace en el borde antes de llamar
@@ -412,11 +508,11 @@ func (r *buscarRenderer) grupoDe(v tema.Variante, g GrupoOrigen, rango map[strin
 	}
 	out := grupoResultados{
 		rotulo: ui.NuevoVersal(rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color("text-muted", v)),
-		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
 	}
 	if ok {
 		out.marca = iconos.Marca(p.Marca, LadoMarcaResultado, v)
 	}
+	lista := make([]fyne.CanvasObject, 0, len(g.Items))
 	for _, h := range g.Items {
 		url := h.URL
 		fila := NuevaFilaResultado(h.Title, ui.DetalleHit(r.b.T.Locale(), h), func() {
@@ -425,18 +521,43 @@ func (r *buscarRenderer) grupoDe(v tema.Variante, g GrupoOrigen, rango map[strin
 			}
 		})
 		out.filas = append(out.filas, fila)
+		lista = append(lista, conCopiar(r.b.T, fila, h, margenMenu(huecoFiltros), r.b.AlCopiarEnlace))
 		if i, ok := rango[claveHit(h)]; ok && i < len(r.porRango) {
 			r.porRango[i] = fila
 		}
 	}
-	out.filetes = Divisores(v, len(out.filas))
+	out.lista = nuevaListaConBorde(v, lista)
 	return out
+}
+
+// buscadasAntes son las búsquedas recientes, con «Quitar» en cada una y para todas.
+func (r *buscarRenderer) buscadasAntes(v tema.Variante) bloque {
+	b, t := r.b, r.b.T
+	filas := make([]fyne.CanvasObject, 0, len(b.Recientes))
+	for _, q := range b.Recientes {
+		f := NuevaFilaResultado(q, "", func() {
+			if b.AlBuscar != nil {
+				b.AlBuscar(q)
+			}
+		})
+		f.Icono = iconos.Reloj
+		filas = append(filas, conBotonAlLado(f, margenMenu(huecoFiltros), ui.NuevoBotonIcono(iconos.Cerrar,
+			t.T("search.recentRemove", i18n.Vars{"query": q}), func() { b.AlPonerRecientes(sin(b.Recientes, q)) })))
+	}
+	borrar := enlace(t.T("search.recentClear", nil), ui.Medio, func() { b.AlPonerRecientes(nil) }).ConDiana()
+	borrar.Boton = true
+	return tope{AnchoParrafo, col(huecoFiltros,
+		filaConBoton{ui.NuevoParrafo(t.T("search.recent", nil), tema.TextoSM, ui.SemiNegrita, "text-muted", v), borrar},
+		nuevaListaConBorde(v, filas),
+		texto(t.T("search.recentNote", nil), tema.TextoXS),
+	)}
 }
 
 func (r *buscarRenderer) recomponer() {
 	r.objetos = []fyne.CanvasObject{r.fondo}
 	r.objetos = append(r.objetos, r.cabecera.objetos()...)
 	r.objetos = append(r.objetos, r.campo, r.boton)
+	r.objetos = append(r.objetos, r.barra().objetos()...)
 	if r.previo != nil {
 		r.objetos = append(r.objetos, r.previo.objetos()...)
 	}
@@ -448,13 +569,7 @@ func (r *buscarRenderer) recomponer() {
 			r.objetos = append(r.objetos, g.marca.Objeto())
 		}
 		r.objetos = append(r.objetos, g.rotulo.Objetos()...)
-		r.objetos = append(r.objetos, g.caja.Objetos()...)
-		for _, f := range g.filas {
-			r.objetos = append(r.objetos, f)
-		}
-		for _, f := range g.filetes {
-			r.objetos = append(r.objetos, f)
-		}
+		r.objetos = append(r.objetos, g.lista.objetos()...)
 	}
 	if r.sinNovedad != nil {
 		r.objetos = append(r.objetos, r.sinNovedad.objetos()...)
@@ -471,23 +586,26 @@ func (r *buscarRenderer) Destroy()                     {}
 
 // Refresh rehace la pantalla con los datos de ahora.
 func (r *buscarRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.b, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.b.Size())
 	canvas.Refresh(r.b)
-	r.devolverFoco()
+	if !r.devolverFoco() {
+		foco.Devolver(r.Objects())
+	}
 }
 
 // devolverFoco lleva el foco, tras un «Cargar más» pulsado con él, al primer resultado
-// nuevo o, si no llegó ninguno, al botón nuevo; y lo deja a la vista.
-func (r *buscarRenderer) devolverFoco() {
+// nuevo o, si no llegó ninguno, al botón nuevo; y lo deja a la vista. Dice si lo ha movido.
+func (r *buscarRenderer) devolverFoco() bool {
 	b := r.b
 	if !b.enfocarPendiente {
-		return
+		return false
 	}
 	b.enfocarPendiente = false
 	c := fyne.CurrentApp().Driver().CanvasForObject(b)
 	if c == nil {
-		return
+		return false
 	}
 	var o fyne.Focusable
 	switch {
@@ -496,19 +614,23 @@ func (r *buscarRenderer) devolverFoco() {
 	case r.mas != nil:
 		o = r.mas
 	default:
-		return
+		return false
 	}
 	c.Focus(o)
 	if b.AlRevelarFoco != nil {
 		b.AlRevelarFoco()
 	}
+	return true
 }
+
+// altoCampoBuscar es el `h-10` del campo y de su botón; con el dedo, 44.
+func altoCampoBuscar() float32 { return ui.SueloTactil(AltoCampoBuscar) }
 
 // alto es lo que ocupa la pantalla entera.
 func (r *buscarRenderer) alto(ventana float32) float32 {
 	_, ancho := CajaContenido(ventana)
 	y := MargenY + r.cabecera.alto(ancho) + MargenBusqueda
-	y += AltoCampoBuscar + HuecoFormulario
+	y += altoCampoBuscar() + huecoFiltros + r.barra().alto(ancho) + HuecoFormulario
 	if r.previo != nil {
 		y += r.previo.alto(ancho)
 	}
@@ -532,14 +654,7 @@ func (r *buscarRenderer) alto(ventana float32) float32 {
 
 // altoGrupo es el encabezado del producto más su lista con borde.
 func (r *buscarRenderer) altoGrupo(g grupoResultados) float32 {
-	alto := max(tema.TextoXS.Linea, LadoMarcaResultado) + MargenTituloResu + 2*tema.Borde
-	for i, f := range g.filas {
-		if i > 0 {
-			alto += tema.Borde // `divide-y`
-		}
-		alto += f.MinSize().Height
-	}
-	return alto
+	return max(tema.TextoXS.Linea, LadoMarcaResultado) + MargenTituloResu + g.lista.alto(0)
 }
 
 // Layout recorre lo mismo que `alto`.
@@ -553,10 +668,12 @@ func (r *buscarRenderer) Layout(t fyne.Size) {
 
 	mBoton := r.boton.MinSize()
 	r.boton.Move(fyne.NewPos(x+ancho-mBoton.Width, y))
-	r.boton.Resize(fyne.NewSize(mBoton.Width, AltoCampoBuscar))
+	r.boton.Resize(fyne.NewSize(mBoton.Width, altoCampoBuscar()))
 	r.campo.Move(fyne.NewPos(x, y))
-	r.campo.Resize(fyne.NewSize(ancho-mBoton.Width-HuecoCampoBoton, AltoCampoBuscar))
-	y += AltoCampoBuscar + HuecoFormulario
+	r.campo.Resize(fyne.NewSize(ancho-mBoton.Width-HuecoCampoBoton, altoCampoBuscar()))
+	y += altoCampoBuscar() + huecoFiltros
+	r.barra().poner(x, y, ancho)
+	y += r.barra().alto(ancho) + HuecoFormulario
 
 	if r.previo != nil {
 		r.previo.poner(x, y, ancho)
@@ -579,20 +696,8 @@ func (r *buscarRenderer) Layout(t fyne.Size) {
 		g.rotulo.Colocar(gx, y+(cabeza-tema.TextoXS.Linea)/2)
 		y += cabeza + MargenTituloResu
 
-		alto := r.altoGrupo(g) - cabeza - MargenTituloResu
-		ui.MoverCaja(g.caja, fyne.NewPos(x, y), fyne.NewSize(ancho, alto))
-		fy := y + tema.Borde
-		for j, f := range g.filas {
-			if j > 0 {
-				ColocarDivisor(g.filetes[j-1], x+tema.Borde, fy, ancho-2*tema.Borde)
-				fy += tema.Borde
-			}
-			h := f.MinSize().Height
-			f.Move(fyne.NewPos(x+tema.Borde, fy))
-			f.Resize(fyne.NewSize(ancho-2*tema.Borde, h))
-			fy += h
-		}
-		y += alto
+		g.lista.poner(x, y, ancho)
+		y += g.lista.alto(ancho)
 	}
 	if r.mas != nil {
 		y += HuecoResultados

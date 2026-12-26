@@ -19,6 +19,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -29,7 +30,8 @@ import (
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
 	tema.FormaDeLosGuardianes()
-	enLaInterfaz = func(func()) {} // ver enLaInterfaz
+	enLaInterfaz = func(func()) {}                   // ver enLaInterfaz
+	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	m.Run()
 }
 

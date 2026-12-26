@@ -53,6 +53,7 @@ func TestEmpaquetarTiposMIME(t *testing.T) {
 		{"calcus", "application/vnd.apple.numbers\n" +
 			"application/vnd.oasis.opendocument.spreadsheet\n" +
 			"application/vnd.oasis.opendocument.spreadsheet-template\n" +
+			"application/vnd.ms-excel.sheet.macroEnabled.12\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.template", "Calcus no declara los tipos MIME de documentos y plantillas"},
 		{"diapos", "application/vnd.apple.keynote\n" +
@@ -114,8 +115,8 @@ func TestEmpaquetarDocumentosMac(t *testing.T) {
 		t.Errorf("los tipos de Diapos no van con LSHandlerRank Owner: no podría ser la predeterminada (%d)", n)
 	}
 	// Los de iWork se abren convertidos y no se guardan en su formato: se declaran para leer
-	// y sin quitarle el sitio a Pages, Numbers o Keynote.
-	for _, par := range []string{"docus:com.apple.iwork.pages.sffpages", "calcus:com.apple.iwork.numbers.sffnumbers", "diapos:com.apple.iwork.keynote.sffkey"} {
+	// y sin quitarle el sitio a Pages, Numbers o Keynote. El libro con macros, igual con Excel.
+	for _, par := range []string{"docus:com.apple.iwork.pages.sffpages", "calcus:com.apple.iwork.numbers.sffnumbers", "diapos:com.apple.iwork.keynote.sffkey", "calcus:org.openxmlformats.spreadsheetml.sheet.macroenabled"} {
 		a, uti, _ := strings.Cut(par, ":")
 		ordenes := empaquetarJunto(empaquetar(t, "documentos-mac", a))
 		var n []string

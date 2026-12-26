@@ -391,7 +391,7 @@ func atomicHistory(scope Scope, visible []ObjectVersion, batched []RecordEntry) 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	heads := headsOf(history)
+	heads := HeadsOf(history)
 	for i := range heads {
 		heads[i] = cloneAcceptedObjectVersion(heads[i])
 	}

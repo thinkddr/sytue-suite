@@ -11,6 +11,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
@@ -34,6 +35,9 @@ type pdfStorage struct {
 	aplicacion fyne.App
 	ventana    fyne.Window
 	traductor  *i18n.Translator
+
+	// paleta es la de la barra mientras la sección está al frente; nil, si no.
+	paleta func() *ui.PaletaDeLaSuite
 
 	drive   *cifrado.AplicacionDrive
 	errores error
@@ -79,7 +83,6 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	// escaneo se reconoce en el equipo (tesseract o el OCR de Windows) o no se reconoce:
 	// el servicio de OCR no lee la bóveda.
 	local := api.PDFLocalDeLaBoveda(h.suite.URL("docs"), resources.HTTP())
-	pdf.ConLocal(local)
 	// Lo que se guarda, sube, renombra, firma o se manda a la papelera va al Drive
 	// privado, que no pasa por HTTP: avisa al widget como ClienteConAviso.
 	pdf = pdf.ConAviso(h.suite.AvisarEscritura)
@@ -89,6 +92,9 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	p := certipdf.NuevaPantalla(h.traductor.T)
 	p.IA = api.NewIA(h.suite.URL("ai"), resources.HTTP(), nil)
 	p.Idioma = string(h.traductor.Locale())
+	// Dónde se dejó cada documento y cómo se lee, en este equipo: por el identificador del
+	// fichero, nunca por su nombre ni por su carpeta.
+	p.Almacen = h.suite.PorPersona()
 	if ocr, ok := local.Reconocedor.(*api.PDFOCRDelEquipo); ok {
 		p.NotaOCR = func() string { return certipdf.NotaOCRDelEquipo(h.traductor.Locale(), ocr.Donde()) }
 	}
@@ -98,6 +104,8 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	// viajan sus trazos, nunca el documento.
 	p.Rubrica = api.NewAccount(h.suite.URL("id"), resources.HTTP(), nil)
 	c := &control{a: h.aplicacion, s: h.suite, w: h.ventana, t: h.traductor, pdf: pdf, p: p}
+	local.Autor = c.autor
+	pdf.ConLocal(local)
 	p.AlVolver = c.salir
 	// Lo que falle al abrir desde la propia ventana se enseña en ella: no hay enlace
 	// entrante al que devolverle el error.
@@ -125,6 +133,7 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	p.AlElegir = c.elegir
 	p.AlAbrirLocal = func(ruta string) { go c.abrirElegido(ruta) }
 	p.AlEscanear = c.escanear
+	p.AlPegar = c.pegar
 	p.Atajos(h.ventana.Canvas())
 	// Sin documento es la portada de la web (`PortadaPdf`): lo que hay en la carpeta
 	// «PDF» del repositorio privado.
@@ -133,15 +142,31 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	c.conocerAutor(h.suite.Estado())
 	vista := &pdfVista{pantalla: p, control: c}
 	h.vista.Store(vista)
+	h.usarPaleta()
 	return cifrado.ApplicationView{
 		Object: p.Objeto(),
 		Detach: func() {
 			p.Callar()
+			p.SoltarPaleta()
 			if h.vista.Load() == vista {
 				h.vista.Store(nil)
 			}
 		},
 	}, nil
+}
+
+// usarPaleta le da a la pantalla la paleta de la barra, si ya está montada y al frente. Se llama
+// al montarla y cada vez que la sección pasa delante.
+func (h *pdfStorage) usarPaleta() {
+	if vista := h.vista.Load(); vista != nil && h.paleta != nil {
+		vista.pantalla.UsarPaleta(h.paleta())
+	}
+}
+
+func (h *pdfStorage) soltarPaleta() {
+	if vista := h.vista.Load(); vista != nil {
+		vista.pantalla.SoltarPaleta()
+	}
 }
 
 // abrirFichero atiende un PDF pulsado en Drive (`sytue-pdf:/pdf?path=…&volver=…`) o

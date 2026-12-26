@@ -156,6 +156,22 @@
   font-weight: 600;
   margin: 1em 0 0.35em;
 }
+/* Los tres niveles hondos no crecen: se distinguen por el peso, la talla y la tinta (las
+   mismas de `titulos` en rico/estilo.go y de los estilos del .docx). */
+.sytue-page h4,
+.sytue-page h5,
+.sytue-page h6 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 1em 0 0.35em;
+}
+.sytue-page h5 {
+  font-size: 0.92em;
+}
+.sytue-page h6 {
+  font-size: 0.85em;
+  color: #475569;
+}
 .sytue-page p {
   margin: 0 0 0.5em;
 }
@@ -251,6 +267,27 @@
   padding: 4px 8px;
   vertical-align: top;
 }
+/* Numeraciones con paréntesis (canvas/listas.ts): CSS solo trae las del punto. */
+@counter-style sytue-decimal-par {
+  system: extends decimal;
+  suffix: ') ';
+}
+@counter-style sytue-lower-alpha-par {
+  system: extends lower-alpha;
+  suffix: ') ';
+}
+@counter-style sytue-upper-alpha-par {
+  system: extends upper-alpha;
+  suffix: ') ';
+}
+@counter-style sytue-lower-roman-par {
+  system: extends lower-roman;
+  suffix: ') ';
+}
+/* La sección que solo guarda las fuentes (fuentes.ts), sin bibliografía generada: no se ve. */
+.sytue-page section[data-bibliography]:empty {
+  display: none;
+}
 .sytue-page nav[data-toc] {
   border: 1px dashed var(--page-rule);
   padding: 8px 12px;
@@ -316,6 +353,10 @@
   background: rgba(var(--editor-folio-ink), 0.03); /* fondo tenue: distingue del texto normal */
   line-height: 1.35;
   white-space: nowrap;
+  /* El sitio del aro del foco (el box-shadow de 2 px no ocupa nada) y 0,15 em de aire:
+     sin él, el aro tapaba el único espacio entre la palabra y el campo, y rellenando
+     «Acepto ☑ las bases» la casilla tocaba las dos. `margenFicha` de formularios.go. */
+  margin: 0 calc(0.15em + 2px);
 }
 /* Texto vacío y desplegable sin elegir: marcador de posición tenue. Es texto real
    (no decoración), así que cumple AA: #6e7379 da 4,7:1 sobre el folio blanco,
@@ -342,6 +383,9 @@
   padding: 0;
   text-align: center;
   vertical-align: -0.15em;
+  /* Sin texto que la anuncie, su borde pide 3:1 sobre el papel (WCAG 1.4.11): el
+     filete del folio se quedaba en 1,4:1. El #6e7379 del marcador da 4,8:1. */
+  border-color: #6e7379;
 }
 .sytue-page [data-formfield='checkbox'][data-checked='1']::before {
   content: '✓';
@@ -356,6 +400,10 @@
 .sytue-page[data-form-fill] [data-formfield='checkbox'],
 .sytue-page[data-form-fill] [data-formfield='select'] {
   cursor: pointer;
+}
+/* Rellenando, la casilla lleva el borde de su `✓`: el latón al 35 % da 1,7:1. */
+.sytue-page[data-form-fill] [data-formfield='checkbox'] {
+  border-color: var(--sytue-primary-700);
 }
 .sytue-page[data-form-fill] [data-formfield]:focus-visible {
   outline: none;

@@ -28,7 +28,8 @@ func TestLaListaQueCargaEsUnSoloGrupo(t *testing.T) {
 	}{
 		{1280, []fyne.Position{{X: 24, Y: 10}, {X: 1104, Y: 10}, {X: 1184, Y: 10}}},
 		{700, []fyne.Position{{X: 24, Y: 10}, {X: 628, Y: 10}, {}}},
-		{500, []fyne.Position{{X: 24, Y: 10}, {}, {}}},
+		// En el teléfono, en los 16 del buscador (canalonLista).
+		{500, []fyne.Position{{X: 16, Y: 10}, {}, {}}},
 	} {
 		e := NuevoExplorador(traductor(t))
 		e.Fase, e.Ventana = Cargando, c.ventana

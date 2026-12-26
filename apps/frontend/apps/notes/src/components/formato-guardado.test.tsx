@@ -61,7 +61,7 @@ test('el color sale como estilo, y en hexadecimal', async () => {
   boton(editor.host, 'editor.textColor').click();
   await tick();
   const muestra = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
-    (b) => b.style.background,
+    (b) => b.querySelector<HTMLElement>('[style]')?.style.background,
   )!;
   muestra.click();
   expect(cssAl('foreColor')).toBe(true);

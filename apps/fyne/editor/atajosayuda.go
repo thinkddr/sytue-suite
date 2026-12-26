@@ -73,12 +73,16 @@ var AtajosDelTexto = []FilaAyuda{
 
 // AtajosDelFolio son los que en Fyne solo atiende el folio de Docus con el foco
 // (`docus/escribir.go`, `Folio.atajo`): guardar ya y abrir el panel Buscar. En la web son
-// del marco y valen en los tres; aquí Calcus y Diapos no los tienen, así que la hoja solo
-// los enseña en un documento, delante de los del marco y en el orden de la web.
+// del marco y valen en los tres; aquí Calcus no los tiene y Diapos solo el de buscar, así que
+// la hoja los enseña en su sitio, delante de los del marco y en el orden de la web.
 var AtajosDelFolio = []FilaAyuda{
 	{Keys: "Ctrl+S", LabelKey: "shortcut.save"},
 	{Keys: "Ctrl+F", LabelKey: "shortcut.find"},
 }
+
+// AtajosDeDiapos son los que atiende el escenario de Diapos con el foco
+// (`capaEdicion.TypedShortcut`) además de los del marco.
+var AtajosDeDiapos = AtajosDelFolio[1:]
 
 // AtajosDelRegistro es `atajosDelRegistro` de la web: los atajos del registro que existen en
 // ese tipo de documento, por pestaña en su orden y, dentro, por grupo y comando en el orden
@@ -130,8 +134,12 @@ func (c *Contexto) gruposDeAtajos(texto func(string, func(string) string) string
 	}
 	marco := ui.GrupoDeAtajos{Titulo: tr("shortcut.group.editor")}
 	delMarco := AtajosDelMarco
-	if c.Tipo == Documento {
+	switch c.Tipo {
+	case Presentacion:
+		delMarco = append(slices.Clone(AtajosDeDiapos), AtajosDelMarco...)
+	case Documento:
 		delMarco = append(append(append(slices.Clone(AtajosDelFolio), AtajosDelMarco...), AtajosDeDocus...), AtajosDelTexto...)
+	case Hoja: // los suyos los pone Calcus
 	}
 	for _, f := range delMarco {
 		marco.Atajos = append(marco.Atajos, fila(f))

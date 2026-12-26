@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Serializador ODF text (odt) del modelo rico de documento. Genera estilos
@@ -22,8 +24,8 @@ type odtWriter struct {
 	textSty   map[string]string // firma de formato -> nombre Tn
 	paraSty   map[string]string // firma de párrafo -> nombre Pn
 	nT, nP    int
-	lists     []string // pila de listas abiertas por nivel ("bullet"/"number")
-	inItem    bool     // hay un <text:list-item> sin cerrar en el nivel más profundo
+	lists     []listaODT // pila de listas abiertas, por nivel
+	inItem    bool       // hay un <text:list-item> sin cerrar en el nivel más profundo
 	media     map[string][]byte
 	noteCount int
 	stylesDoc string          // styles.xml: la página maestra con encabezado y pie, si los hay
@@ -32,10 +34,12 @@ type odtWriter struct {
 	comments  []xcomment
 	byMark    map[string][]int
 	pending   string // comentarios de punto, para el primer párrafo
+	// numeraciones son los estilos de lista ya definidos en styles.
+	numeraciones map[string]bool
 }
 
 func newODTWriter() *odtWriter {
-	return &odtWriter{textSty: map[string]string{}, paraSty: map[string]string{}, media: map[string][]byte{}}
+	return &odtWriter{textSty: map[string]string{}, paraSty: map[string]string{}, media: map[string][]byte{}, numeraciones: map[string]bool{}}
 }
 
 // odtTextBody produce el cuerpo <office:text> del modelo rico y registra sus
@@ -89,7 +93,7 @@ func (w *odtWriter) block(p xpara) {
 		w.heading(p, lvl)
 		return
 	}
-	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(p) + `">`)
+	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(p) + `">` + marcadorODT(p))
 	w.runs(&w.body, p.runs)
 	w.body.WriteString(`</text:p>`)
 }
@@ -105,7 +109,7 @@ func headingLevel(style string) int {
 
 func (w *odtWriter) heading(p xpara, lvl int) {
 	w.body.WriteString(`<text:h text:outline-level="` + strconv.Itoa(lvl) +
-		`" text:style-name="` + w.paraStyle(p) + `">`)
+		`" text:style-name="` + w.paraStyle(p) + `">` + marcadorODT(p))
 	w.runs(&w.body, p.runs)
 	w.body.WriteString(`</text:h>`)
 }
@@ -121,25 +125,67 @@ func (w *odtWriter) listItem(p xpara) {
 	for len(w.lists) > lvl+1 {
 		w.popList()
 	}
-	if len(w.lists) == lvl+1 && w.lists[lvl] != p.list {
+	style := w.estiloDeLista(p)
+	if len(w.lists) == lvl+1 && w.lists[lvl].estilo != style {
 		w.popList()
 	}
 	if len(w.lists) == lvl {
-		style := "Lbullet"
-		if p.list == "number" {
-			style = "Lnumber"
-		}
 		w.body.WriteString(`<text:list text:style-name="` + style + `">`)
-		w.lists = append(w.lists, p.list)
+		w.lists = append(w.lists, listaODT{estilo: style})
 		w.inItem = false
 	}
 	if w.inItem {
 		w.body.WriteString(`</text:list-item>`)
 	}
-	w.body.WriteString(`<text:list-item><text:p text:style-name="` + w.paraStyle(xpara{align: p.align}) + `">`)
+	valor := ""
+	if l := &w.lists[lvl]; p.list == "number" {
+		l.n++
+		if p.numero > 0 && p.numero != l.n {
+			l.n = p.numero
+			valor = ` text:start-value="` + strconv.Itoa(l.n) + `"`
+		}
+	}
+	w.body.WriteString(`<text:list-item` + valor + `><text:p text:style-name="` + w.paraStyle(xpara{align: p.align}) + `">` + marcadorODT(p))
 	w.runs(&w.body, p.runs)
 	w.body.WriteString(`</text:p>`)
 	w.inItem = true
+}
+
+// listaODT es una lista abierta: su estilo y el número de su último elemento.
+type listaODT struct {
+	estilo string
+	n      int
+}
+
+// formatosODF es el style:num-format de cada numeración.
+var formatosODF = map[string]string{"decimal": "1", "lower-alpha": "a", "upper-alpha": "A", "lower-roman": "i", "upper-roman": "I"}
+
+// estiloDeLista es el text:list-style de la lista de un elemento, que se define la primera vez.
+func (w *odtWriter) estiloDeLista(p xpara) string {
+	name, formato, sufijo := "Lbullet", "", ""
+	if p.list == "number" {
+		base, par := strings.CutSuffix(cmpOr(p.numeracion, "decimal"), "-par")
+		name, formato, sufijo = "Lnumber", formatosODF[base], "."
+		if par {
+			sufijo = ")"
+		}
+		if p.numeracion != "" {
+			name += "-" + p.numeracion
+		}
+	}
+	if !w.numeraciones[name] {
+		w.numeraciones[name] = true
+		w.styles.WriteString(odpListStyle(name, formato, sufijo, ""))
+	}
+	return name
+}
+
+// marcadorODT es la marca de un bloque con ancla: a ella lleva un enlace «#ancla».
+func marcadorODT(p xpara) string {
+	if p.id == "" {
+		return ""
+	}
+	return `<text:bookmark text:name="` + xmlEscape(p.id) + `"/>`
 }
 
 // popList cierra el nivel de lista más profundo (y su item, si sigue abierto).
@@ -204,7 +250,11 @@ func (w *odtWriter) runs(dst *strings.Builder, runs []xrun) {
 func (w *odtWriter) run(dst *strings.Builder, r xrun) {
 	if r.field != "" {
 		if r.field == "PAGE" {
-			dst.WriteString(`<text:page-number text:select-page="current">` + xmlEscape(r.text) + `</text:page-number>`)
+			formato := ""
+			if r.pagina != "" { // ponytail: el comienzo no viaja; en ODF es un salto de página con número
+				formato = ` style:num-format="` + formatosODF[numeracion.LeerPagina(r.pagina).Formato] + `"`
+			}
+			dst.WriteString(`<text:page-number` + formato + ` text:select-page="current">` + xmlEscape(r.text) + `</text:page-number>`)
 		} else {
 			dst.WriteString(`<text:page-count>` + xmlEscape(r.text) + `</text:page-count>`)
 		}
@@ -312,7 +362,7 @@ func (w *odtWriter) table(t *xtable) {
 // --- registro de estilos automáticos ---
 
 func (w *odtWriter) textStyle(r xrun) string {
-	sig := boolc(r.b) + boolc(r.i) + boolc(r.u) + boolc(r.strike) + r.color
+	sig := boolc(r.b) + boolc(r.i) + boolc(r.u) + boolc(r.strike) + r.color + r.vert
 	if name, ok := w.textSty[sig]; ok {
 		return name
 	}
@@ -335,6 +385,9 @@ func (w *odtWriter) textStyle(r xrun) string {
 	if r.color != "" {
 		props.WriteString(`fo:color="#` + r.color + `" `)
 	}
+	if r.vert == "sup" || r.vert == "sub" {
+		props.WriteString(`style:text-position="` + map[string]string{"sup": "super", "sub": "sub"}[r.vert] + ` 58%" `)
+	}
 	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="text"><style:text-properties ` +
 		strings.TrimSpace(props.String()) + `/></style:style>`)
 	return name
@@ -343,6 +396,9 @@ func (w *odtWriter) textStyle(r xrun) string {
 // paraStyle registra un estilo de párrafo para (estilo de bloque, alineación).
 func (w *odtWriter) paraStyle(p xpara) string {
 	sig := p.style + "|" + p.align
+	if p.sangria > 0 {
+		sig += "|" + cmPx(p.sangria)
+	}
 	if name, ok := w.paraSty[sig]; ok {
 		return name
 	}
@@ -354,8 +410,17 @@ func (w *odtWriter) paraStyle(p xpara) string {
 	if a := odfAlign(p.align); a != "" {
 		paraProps.WriteString(`fo:text-align="` + a + `" `)
 	}
+	if p.sangria > 0 {
+		paraProps.WriteString(`fo:margin-left="` + cmPx(p.sangria) + `" `)
+	}
 	if lvl := headingLevel(p.style); lvl > 0 {
 		textProps.WriteString(`fo:font-weight="bold" fo:font-size="` + headingPt(lvl) + `pt" `)
+	}
+	switch p.style { // la letra de `firmas`
+	case "Title":
+		textProps.WriteString(`fo:font-weight="bold" fo:font-size="28pt" `)
+	case "Subtitle":
+		textProps.WriteString(`fo:color="#475569" fo:font-size="14pt" `)
 	}
 	if p.style == "Quote" {
 		paraProps.WriteString(`fo:margin-left="1cm" `)

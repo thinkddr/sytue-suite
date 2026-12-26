@@ -108,18 +108,20 @@ func (c *chipCategoria) peso() ui.Peso {
 	return ui.Normal
 }
 
+// altoChipCategoria es el del chip: 36, y 44 con el dedo.
+func altoChipCategoria() float32 { return ui.SueloTactil(AltoChipCategoria) }
+
 func (c *chipCategoria) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
 	wTexto := ui.Medir(c.Texto, tallaChipCategoria, c.peso()).Width
-	return fyne.NewSize(2*padXChipCategoria+tamIconoChipCategoria+huecoChipCategoria+wTexto, AltoChipCategoria)
+	return fyne.NewSize(2*padXChipCategoria+tamIconoChipCategoria+huecoChipCategoria+wTexto, altoChipCategoria())
 }
 
 func (c *chipCategoria) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo := canvas.NewRectangle(tema.Color("surface-raised", v))
-	fondo.CornerRadius = tema.Forma("radius-control") // `rounded-control`, no píldora (2026-12-20)
-	fondo.StrokeWidth = tema.Borde
-	fondo.StrokeColor = tema.Color("border-subtle", v)
+	// `rounded-control`, no píldora (2026-12-20). `ui.Caja` y no un trazo: el de Fyne sale
+	// del rectángulo y la tira, del alto justo del chip, le recortaba el filete de abajo.
+	fondo := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border-subtle", v), tema.Forma("radius-control"))
 
 	var dib *iconos.Dibujo
 	if c.d != "" {
@@ -131,19 +133,21 @@ func (c *chipCategoria) CreateRenderer() fyne.WidgetRenderer {
 		c:      c,
 		fondo:  fondo,
 		dibujo: dib,
+		lleno:  GlifoRelleno(EstrellaD, tamIconoChipCategoria, "on-primary", v),
 		halo:   canvas.NewCircle(tema.Color("surface-raised", v)),
 		punto:  canvas.NewCircle(tema.Color("primary", v)),
 		texto:  ui.Texto(c.Texto, tallaChipCategoria, c.peso(), tema.Color("text-muted", v)),
 	}
-	r.objetos = []fyne.CanvasObject{r.fondo, r.dibujo.Objeto(), r.halo, r.punto, r.texto}
+	r.objetos = append(fondo.Objetos(), r.dibujo.Objeto(), r.lleno.Objeto(), r.halo, r.punto, r.texto)
 	r.Refresh()
 	return r
 }
 
 type chipCategoriaRenderer struct {
 	c       *chipCategoria
-	fondo   *canvas.Rectangle
+	fondo   *ui.Caja
 	dibujo  *iconos.Dibujo
+	lleno   *iconos.Dibujo // la estrella de «Destacados» cuando filtra
 	halo    *canvas.Circle
 	punto   *canvas.Circle
 	texto   *canvas.Text
@@ -155,11 +159,12 @@ func (r *chipCategoriaRenderer) Objects() []fyne.CanvasObject { return r.objetos
 func (r *chipCategoriaRenderer) Destroy()                     {}
 
 func (r *chipCategoriaRenderer) Layout(t fyne.Size) {
-	r.fondo.Resize(t)
-	r.fondo.CornerRadius = tema.Forma("radius-control")
+	r.fondo.Redimensionar(t)
+	r.fondo.CambiarRadio(tema.Forma("radius-control"))
 	ix := padXChipCategoria
 	iy := (t.Height - tamIconoChipCategoria) / 2
 	r.dibujo.Colocar(ix, iy, tamIconoChipCategoria)
+	r.lleno.Colocar(ix, iy, tamIconoChipCategoria)
 	px := ix + tamIconoChipCategoria - ladoPuntoCategoria + 1
 	py := iy - 1
 	r.halo.Move(fyne.NewPos(px-(ladoHaloPuntoCategoria-ladoPuntoCategoria)/2, py-(ladoHaloPuntoCategoria-ladoPuntoCategoria)/2))
@@ -176,15 +181,11 @@ func (r *chipCategoriaRenderer) Refresh() {
 	r.texto.Text = c.Texto
 	r.texto.FontSource = c.peso().Cara()
 	if c.Activo {
-		r.fondo.FillColor = tema.Color("primary", v)
-		r.fondo.StrokeColor = color.NRGBA{}
-		r.fondo.StrokeWidth = 0
+		r.fondo.Pintar(tema.Color("primary", v), tema.Color("primary", v))
 		r.texto.Color = tema.Color("on-primary", v)
 		r.dibujo.Tenir("on-primary", v)
 	} else {
-		r.fondo.FillColor = tema.Color("surface-raised", v)
-		r.fondo.StrokeColor = tema.Color("border-subtle", v)
-		r.fondo.StrokeWidth = tema.Borde
+		r.fondo.Pintar(tema.Color("surface-raised", v), tema.Color("border-subtle", v))
 		tinta := "text-muted"
 		if c.encima || c.pulsado {
 			tinta = "text"
@@ -192,12 +193,15 @@ func (r *chipCategoriaRenderer) Refresh() {
 		r.texto.Color = tema.Color(tinta, v)
 		r.dibujo.Tenir(tinta, v)
 	}
+	lleno := c.Activo && c.d == EstrellaD
+	r.lleno.Tenir("on-primary", v)
+	r.lleno.Ver(lleno)
+	r.dibujo.Ver(!lleno)
 	verPunto := !c.Activo && c.ConPunto
 	r.halo.FillColor = tema.Color("surface-raised", v)
 	r.punto.FillColor = tema.Color("primary", v)
 	verlo(r.halo, verPunto)
 	verlo(r.punto, verPunto)
-	r.fondo.Refresh()
 	r.halo.Refresh()
 	r.punto.Refresh()
 	r.texto.Refresh()
@@ -329,16 +333,17 @@ func (r *pildoraNoLeidosRenderer) Refresh() {
 		r.fondo.FillColor = tema.Color("primary", v)
 		r.fondo.StrokeColor = tema.Color("primary", v)
 		r.texto.Color = tema.Color("on-primary", v)
-		c := tema.Color("on-primary", v)
-		c.A = 56
-		r.insignia.FillColor = c
+		// Al revés que en reposo: la insignia clara y el número del color del fondo. Un velo
+		// de `on-primary` aclaraba el petróleo y dejaba el número a 3,5:1.
+		r.insignia.FillColor = tema.Color("on-primary", v)
+		r.numero.Color = tema.Color("primary", v)
 	} else {
 		r.fondo.FillColor = colorSuperficieFlotante(v, p.pulsado, p.encima)
 		r.fondo.StrokeColor = colorBordeFlotante(v)
 		r.texto.Color = tema.Color("text", v)
 		r.insignia.FillColor = tema.Color("primary", v)
+		r.numero.Color = tema.Color("on-primary", v)
 	}
-	r.numero.Color = tema.Color("on-primary", v)
 	r.numero.Text = FormatoContadorNoLeidos(p.NoLeidos)
 	hay := p.NoLeidos > 0
 	verlo(r.insignia, hay)
@@ -474,13 +479,21 @@ func (*capaFlotanteMail) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Ne
 
 func (c *capaFlotanteMail) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	movil := t.Width > 0 && t.Width < ui.Estrecho
+	m, canto := c.fab.MinSize(), ui.MargenFlotanteEn(t.Width)
+	fab := fyne.NewPos(t.Width-canto-m.Width, t.Height-canto-m.Height)
+	c.p.colocarMinimizado(t, movil, fab.X, fab.Y+m.Height/2)
 	if !movil {
 		c.pildora.Hide()
 		c.buscar.Hide()
 		c.redactar.Hide()
+		// En Ajustes el «+» no es la acción de la página y tapaba su última fila: como la
+		// barra del teléfono, se va (`!enAjustes` en MailApp.tsx).
+		if c.p.Ajustes != nil {
+			c.fab.Hide()
+			return
+		}
 		c.fab.Show()
-		m, margen := c.fab.MinSize(), ui.MargenFlotanteEn(t.Width)
-		c.fab.Move(fyne.NewPos(t.Width-margen-m.Width, t.Height-margen-m.Height))
+		c.fab.Move(fab)
 		c.fab.Resize(m)
 		return
 	}

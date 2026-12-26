@@ -77,6 +77,49 @@ func EntradaRecordatorio(cuando time.Time, todoElDia bool, rep string, dias int,
 	return in, true
 }
 
+// diasRapidos son los botones de fecha de «Recordatorio» y de «Posponer».
+var diasRapidos = [...]struct{ clave, cual string }{
+	{"task.tomorrow", "manana"}, {"when.nextMonday", "lunes"}, {"when.in1Week", "semana"},
+}
+
+// diaRapido es el día de uno de esos botones, a la hora de `ahora`. En lunes, «El lunes que
+// viene» es el de dentro de siete días.
+func diaRapido(cual string, ahora time.Time) time.Time {
+	dias := 1
+	switch cual {
+	case "semana":
+		dias = 7
+	case "lunes":
+		dias = (8 - int(ahora.Weekday())) % 7
+		if dias == 0 {
+			dias = 7
+		}
+	}
+	return ahora.AddDate(0, 0, dias)
+}
+
+// enTresHoras es dentro de tres horas, redondeado a los cinco minutos siguientes.
+func enTresHoras(ahora time.Time) time.Time {
+	const paso = 5 * time.Minute
+	t := ahora.Add(3 * time.Hour)
+	if r := t.Truncate(paso); !r.Equal(t) {
+		t = r.Add(paso)
+	}
+	return t
+}
+
+// esTarde dice si un recordatorio que no se repite ya no avisaría nunca. «Todo el día» de hoy
+// vale todo el día, y uno que se repite cuenta desde ahí.
+func esTarde(cuando time.Time, todoElDia bool, rep string, ahora time.Time) bool {
+	if rep != "none" {
+		return false
+	}
+	if todoElDia {
+		return cuando.Format(time.DateOnly) < ahora.Format(time.DateOnly)
+	}
+	return !cuando.After(ahora)
+}
+
 // RotuloRecordatorio es el rótulo corto del indicador: el día y, si no es de todo el
 // día, la hora (`rotuloRecordatorio` de la web).
 func RotuloRecordatorio(loc i18n.Locale, r api.NoteReminder) string {
@@ -97,20 +140,21 @@ func indicadorRecordatorio(tr *i18n.Translator, r api.NoteReminder, alPulsar fun
 	}
 	cuando := RotuloRecordatorio(tr.Locale(), r)
 	piezas := []fyne.CanvasObject{
-		Icono(iconos.Campana, 12, tinta, v),
+		Icono(iconos.Campana, GlifoAccion, tinta, v),
 		lineaTok(cuando, tema.TextoXS, ui.Normal, tinta, v),
 	}
 	rotulo := tr.T("reminder.at", i18n.Vars{"when": cuando})
 	if r.Repite() {
-		piezas = append(piezas, Icono(iconos.Rotar, 11, tinta, v))
+		piezas = append(piezas, Icono(iconos.Rotar, GlifoAccion, tinta, v))
 		rotulo += " · " + tr.T("reminder.repeats", nil)
 	}
-	fila := container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem}, piezas...)
+	fila := container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem}, piezas...)
 	if alPulsar == nil {
 		return fila
 	}
 	o := NuevaOpcion(rotulo, fila, alPulsar)
-	o.Radio, o.PX = tema.RadioSM, 1*0.25*tema.Rem
+	o.Radio, o.PX, o.SinFondo = tema.RadioSM, 1*0.25*tema.Rem, true
+	o.Fila = true // 44 de alto con el dedo
 	return o
 }
 
@@ -165,8 +209,17 @@ func (p *Pantalla) guardarRecordatorio(nota string, in *api.NoteReminderInput) e
 		maps.Copy(m, p.recordatorios)
 		if in != nil {
 			m[nota] = r
+			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito,
+				p.tr.T("reminder.saved", i18n.Vars{"when": RotuloRecordatorio(p.loc, r)}), ""))
 		} else {
+			previo, habia := m[nota]
 			delete(m, nota)
+			if habia {
+				otra := api.NoteReminderInput{DueAt: previo.DueAt, AllDay: previo.AllDay, RRule: previo.RRule, AfterDays: previo.AfterDays, TZID: previo.TZID}
+				p.avisarConAccion(p.tr.T("reminder.removed", nil), "history.undo", func() {
+					p.lanzar(func() error { return p.guardarRecordatorio(nota, &otra) })
+				})
+			}
 		}
 		p.ponerRecordatorios(m)
 		p.Repintar()
@@ -176,6 +229,8 @@ func (p *Pantalla) guardarRecordatorio(nota string, in *api.NoteReminderInput) e
 
 // dialogoRecordatorio es RecordatorioModal.tsx: cuándo, «todo el día», repetir y, en la
 // flexible, los días. Parte de lo guardado o de mañana a las 9.
+//
+//nolint:gocognit,gocyclo // el formulario se monta de una vez: la fecha, la repetición y sus avisos se miran entre sí.
 func (p *Pantalla) dialogoRecordatorio(n Nota) {
 	t := p.tr.T
 	actual, tiene := p.recordatorios[n.ID]
@@ -212,9 +267,14 @@ func (p *Pantalla) dialogoRecordatorio(n Nota) {
 	entradaDias.PonerTexto(strconv.Itoa(dias))
 	entradaDias.Ancho = 6 * tema.Rem
 	grupoDias := grupoCampo(t("reminder.days", nil), entradaDias, p.variante())
-	errorFecha := ui.LineaError(t("reminder.invalid", nil))
+	anchoError := ui.AnchoCuerpoTalla(ui.DialogoSM, fyne.NewSize(p.anchoVentana(), p.altoVentana()))
+	errorFecha := ui.LineaErrorA(t("reminder.invalid", nil), anchoError)
+	errorTarde := ui.LineaErrorA(t("reminder.past", nil), anchoError)
 	errorFecha.Hide()
+	errorTarde.Hide()
 	ver := func() {
+		errorFecha.Hide()
+		errorTarde.Hide()
 		if todoElDia.Encendido {
 			fecha.Hora.Hide()
 			filaFecha.Objects = []fyne.CanvasObject{fecha.Fecha}
@@ -232,8 +292,38 @@ func (p *Pantalla) dialogoRecordatorio(n Nota) {
 	ver()
 
 	v := p.variante()
+	// Los botones rellenan la fecha y no guardan. La hora, las nueve, salvo que ya se haya puesto
+	// otra a mano: `automatica` es la última que no la ha puesto la persona.
+	automatica := ui.EscribirHora(cuando)
+	if tiene && !actual.AllDay {
+		automatica = ""
+	}
+	rellenar := func(cuando time.Time) {
+		fecha.Fecha.PonerTexto(ui.EscribirFecha(cuando))
+		fecha.Hora.PonerTexto(ui.EscribirHora(cuando))
+		automatica = fecha.Hora.Texto()
+		ver()
+	}
+	rapidas := make([]fyne.CanvasObject, 0, 1+len(diasRapidos))
+	rapidas = append(rapidas, ui.NuevoBoton(t("when.in3Hours", nil), func() {
+		todoElDia.Encendido = false
+		todoElDia.Refresh()
+		rellenar(enTresHoras(time.Now()))
+	}).Con(ui.Secundario, ui.TallaSM))
+	for _, r := range diasRapidos {
+		rapidas = append(rapidas, ui.NuevoBoton(t(r.clave, nil), func() {
+			d := diaRapido(r.cual, time.Now())
+			if h := fecha.Hora.Texto(); h != automatica && h != "" {
+				fecha.Fecha.PonerTexto(ui.EscribirFecha(d))
+				ver()
+				return
+			}
+			rellenar(time.Date(d.Year(), d.Month(), d.Day(), HoraTodoElDia, 0, 0, 0, time.Local))
+		}).Con(ui.Secundario, ui.TallaSM))
+	}
 	cuerpo := container.New(ui.Columna{Hueco: 4 * 0.25 * tema.Rem},
-		grupoCampo(t("reminder.when", nil), container.New(ui.Columna{Hueco: 1 * 0.25 * tema.Rem}, filaFecha, errorFecha), v),
+		grupoCampo(t("reminder.when", nil), container.New(ui.Columna{Hueco: 1 * 0.25 * tema.Rem}, filaFecha, errorFecha, errorTarde), v),
+		filaDeBotones(rapidas...),
 		container.New(ui.Fila{}, todoElDia),
 		grupoCampo(t("reminder.repeat", nil), selector, v),
 		grupoDias,
@@ -253,9 +343,16 @@ func (p *Pantalla) dialogoRecordatorio(n Nota) {
 		}
 		nDias, _ := strconv.Atoi(strings.TrimSpace(entradaDias.Texto()))
 		in, vale := EntradaRecordatorio(dia, todoElDia.Encendido, opciones[selector.Elegida], nDias, actual.RRule)
-		if !ok || !vale {
-			errorFecha.Show()
-			d.Refresh()
+		tarde := ok && vale && esTarde(dia, todoElDia.Encendido, opciones[selector.Elegida], time.Now())
+		if !ok || !vale || tarde {
+			ver()
+			if tarde {
+				errorTarde.Show()
+			} else {
+				errorFecha.Show()
+			}
+			d.Recolocar()
+			p.enfocar(fecha.Fecha)
 			return
 		}
 		d.Cerrar()
@@ -280,4 +377,9 @@ func (p *Pantalla) dialogoRecordatorio(n Nota) {
 	d = ui.NuevoDialogo(t("reminder.title", nil), cuerpo).Con(ui.DialogoSM, pie)
 	d.Foco = fecha.Fecha
 	p.mostrar(d)
+}
+
+// filaDeBotones son varios botones seguidos que parten de línea donde no caben.
+func filaDeBotones(botones ...fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(botones), Partir: true, SaltoFila: tema.Espacio(2)}, botones...)
 }

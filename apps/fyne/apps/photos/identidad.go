@@ -48,10 +48,11 @@ func (a *App) CambiarSesion(identidad string) {
 	a.vaciarFototecas()
 	a.albumes = nil
 	a.huellas.Clear()
+	a.ajustes, a.tomas = nil, nil
 	a.g, a.alb, a.uno = estadoGaleria{}, estadoAlbumes{}, estadoAlbum{}
 	a.pap, a.rep, a.enc = estadoPapelera{}, estadoRepetidas{}, estadoEncontradas{}
 	a.rec, a.pub, a.cmp = estadoRecuerdos{}, estadoPublico{}, estadoCompartidos{}
-	a.cif = estadoCifradas{}
+	a.cif, a.sub = estadoCifradas{}, nil // la subida de la otra cuenta se corta con su vida
 	a.minisCif.poner(nil, galeriacifrada.Indice{})
 	a.aj = api.PhotosSettings{}
 	// La ronda de la cuenta anterior se corta con su vida; la de esta empieza al acabar
@@ -105,6 +106,7 @@ func (a *App) Cerrar() {
 		a.w.Canvas().SetOnTypedKey(nil)
 		ui.RanuraDeRunas(a.w.Canvas(), nil)
 		a.w.SetOnDropped(nil)
+		a.soltarAtajos()
 	}
 }
 

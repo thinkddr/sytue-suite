@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Daniel Delgado Ramos
 openapi: 3.1.0
 info:
-  title: Sytue Cloud API
+  title: Sytue DevX API
   version: "1.0"
   description: >
     Control plane del PaaS de Sytue One (Vercel × Supabase × Google Cloud):
@@ -65,7 +65,7 @@ paths:
   # de /api/v1, para que un generador de SDK no necesite credenciales.
   /openapi.yaml:
     servers:
-      - url: https://cloud-api.sytue.eu
+      - url: https://cloud.sytue.eu
         description: Raíz del servicio (fuera del prefijo /api/v1)
     get:
       operationId: getOpenApiSpec
@@ -165,7 +165,7 @@ paths:
       tags: [projects]
       summary: Empieza el alta creando un repositorio nuevo en Sytue Git
       description: >
-        La tercera vía del alta, para quien todavía no tiene repositorio: Sytue Cloud
+        La tercera vía del alta, para quien todavía no tiene repositorio: Sytue DevX
         le crea uno copiando el esqueleto del stack elegido (`starter_repo` de la
         plantilla) y da de alta el proyecto sobre él.
 
@@ -212,33 +212,46 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
 
   /forge/callback:
-    get:
+    post:
       operationId: forgeCallback
       tags: [projects]
-      summary: Retorno del consentimiento de Sytue Git
+      summary: Termina el alta con lo que la forja le dio al navegador
       description: >
-        A esta ruta vuelve el NAVEGADOR desde la forja. Canjea el código, crea el
-        repositorio copiando el esqueleto y aplica la plantilla —proyecto, servicios,
-        variables y primer despliegue, en una transacción—. Responde con un **redirect**
-        al panel del proyecto: devolver JSON dejaría al usuario mirando un objeto en
-        una pestaña en blanco después de pulsar «autorizar».
+        El navegador vuelve de Sytue Git AL PANEL (`/cloud/api/forge/callback`), que es
+        quien tiene la sesión, y el panel trae aquí lo que venía en la dirección. Canjea
+        el código, crea el repositorio copiando el esqueleto y aplica la plantilla
+        —proyecto, servicios, variables y primer despliegue, en una transacción—.
 
 
-        El `state` lo emitió el servidor, es de un solo uso y va atado al sub que lo
-        pidió: sin eso, un `state` robado dejaría que otra persona completase el alta
-        dentro de la organización de la víctima. El motivo de un fallo NO viaja en la
-        URL de retorno —acabaría en el historial y en el Referer siguiente—.
-      parameters:
-        - name: code
-          in: query
-          schema: { type: string }
-        - name: state
-          in: query
-          schema: { type: string }
+        El `state` lo emitió el servidor, es de un solo uso y va atado a la persona y a la
+        organización que lo pidieron: sin eso, uno robado dejaría que otra persona
+        completase el alta dentro de la organización de la víctima.
+
+
+        Requiere scope `deploy`, como empezar el alta: encola un despliegue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state, code]
+              properties:
+                state: { type: string }
+                code: { type: string, description: Código de un solo uso de la forja. }
       responses:
-        "302":
-          description: Redirect al panel del proyecto creado, o a la lista con el motivo.
+        "200":
+          description: Proyecto creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project: { type: string, description: Slug del proyecto creado. }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /inspect-repo:
     get:
@@ -711,6 +724,31 @@ paths:
       responses:
         "204": { description: Borrado }
 
+  /projects/{id}/github:install:
+    parameters:
+      - { $ref: "#/components/parameters/IdPath" }
+    post:
+      operationId: postProjectsByIdGithubInstall
+      tags: [projects]
+      summary: Empezar a conectar el repositorio de GitHub (admin/owner, solo personas)
+      description: >
+        Dice a dónde mandar a la persona: a la pantalla de GitHub en la que dice quién es.
+        La dirección lleva un `state` de un solo uso, que caduca a los diez minutos y va
+        atado a quien lo pide. GitHub la devuelve al panel (`/cloud/api/github/callback`).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authorize_url: { type: string, format: uri }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /projects/{id}/github:
     parameters:
       - { $ref: "#/components/parameters/IdPath" }
@@ -722,10 +760,9 @@ paths:
         FAIL-CLOSED: este endpoint NO liga la instalación por sí solo. Ligar un
         installation_id crudo (entero enumerable, no secreto) sería un
         confused-deputy cross-tenant. Valida las precondiciones (installation_id
-        > 0 y repo github.com) y devuelve 403: la instalación solo se liga tras
-        probar su propiedad en el callback OAuth (GET /github/callback), que
-        canjea el `code` del usuario y exige que la instalación esté entre las
-        suyas. Habilita clone de repos privados + comentario de preview en el PR.
+        > 0 y repo github.com) y devuelve 403: se conecta con `github:install` y la
+        vuelta de GitHub, que averigua la instalación por su cuenta. Conectar
+        habilita clone de repos privados + comentario de preview en el PR.
         GitLab queda como follow-up (mismo patrón con token de proyecto).
       requestBody:
         required: true
@@ -760,34 +797,48 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
 
   /github/callback:
-    get:
-      operationId: getGithubCallback
+    post:
+      operationId: postGithubCallback
       tags: [projects]
-      summary: Callback OAuth de instalación de la GitHub App (admin/owner)
+      summary: Termina de conectar el repositorio con lo que GitHub le dio al navegador (admin/owner)
       description: >
-        Setup/callback URL de la GitHub App. Al instalar/autorizar la App,
-        GitHub redirige aquí con state (project id), installation_id y code. Liga
-        la instalación al proyecto SOLO tras PROBAR su propiedad: canjea el `code`
-        por un user access token y exige que installation_id esté entre las
-        instalaciones del usuario (GET /user/installations). Si no pertenece →
-        403 sin persistir. Sin GITHUB_APP_CLIENT_ID/SECRET → 409 (OAuth no
-        configurado). El project id del `state` se resuelve bajo RLS (un proyecto
-        de otro tenant no existe en el contexto ⇒ 404), cerrando la confusión de
-        proyecto. El `code` no se registra ni se refleja.
-      parameters:
-        - { name: state, in: query, required: true, schema: { type: string, format: uuid }, description: Project id (state del flujo OAuth). }
-        - { name: installation_id, in: query, required: true, schema: { type: integer, format: int64 } }
-        - { name: code, in: query, required: true, schema: { type: string }, description: Código OAuth de un solo uso de GitHub. }
+        El navegador vuelve de GitHub AL PANEL (`/cloud/api/github/callback`), que es quien
+        tiene la sesión, y el panel trae aquí lo que venía en la dirección. Canjea el
+        `code` por un token de esa persona y conecta el repositorio SOLO si ella lo lee y
+        la GitHub App llega a él por una instalación que ella ve. La instalación que diga
+        el navegador no se acepta: es un entero enumerable.
+
+
+        Un `state` que no vale es un error (400; 403 si lo empezó otra persona). Lo que
+        pase después se cuenta en `status`, con el proyecto al que volver:
+        `connected`; `install`, falta instalar la App en `install_url`; `pending`, se ha
+        pedido a quien administra esa organización de GitHub; `denied`, la persona ha dicho
+        que no; `unreachable`, ella o la App no llegan al repositorio; `failed`, GitHub no
+        ha contestado. Solo `connected` cambia algo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string }
+                code:
+                  type: string
+                  description: Código de un solo uso de GitHub; sin él, la persona ha dicho que no.
+                setup_action: { type: string, description: El de GitHub al volver de instalar la App. }
       responses:
         "200":
-          description: Conectada
+          description: OK
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  connected: { type: boolean }
-                  installation_id: { type: integer, format: int64 }
+                  status: { type: string, enum: [connected, install, pending, denied, unreachable, failed] }
+                  project: { type: string, description: Slug del proyecto. }
+                  install_url: { type: string, format: uri }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -919,9 +970,10 @@ paths:
       summary: Crear un proyecto igual que este (configuración + variables)
       description: >
         Copia repositorio, rama de producción, ajustes de compilación, escala,
-        puerto, sonda de salud, comando de release, reglas HTTP y TODAS las
-        variables de entorno (los secretos se copian cifrados; nunca se
-        descifran). NO copia dominios, servicios gestionados, historial de
+        puerto, sonda de salud, comando de release, reglas HTTP, aviso de
+        despliegue, acceso al repositorio (deploy key o GitHub App), contraseña de
+        las previews y TODAS las variables de entorno (los secretos se copian
+        cifrados; nunca se descifran). Todo o nada. NO copia dominios, servicios gestionados, historial de
         despliegues ni el secreto del webhook, que es propio del proyecto nuevo.
         Cuenta para la cuota de proyectos de la organización.
       requestBody:
@@ -1394,7 +1446,7 @@ paths:
               type: object
               required: [kind]
               properties:
-                kind: { type: string, enum: [postgres, storage, functions, cron, job, worker, auth] }
+                kind: { type: string, enum: [postgres, storage, functions, cron, job, worker, auth, app] }
                 name: { type: string }
                 target:
                   type: string
@@ -1912,6 +1964,7 @@ paths:
                   objects:
                     type: array
                     items: { $ref: "#/components/schemas/StorageObject" }
+                  truncated: { type: boolean, description: "Hay más de 1000: van los primeros por orden de clave." }
         "404": { $ref: "#/components/responses/Error" }
     delete:
       tags: [storage]
@@ -2098,6 +2151,37 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /projects/{id}/db/explain:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectRefPath" }
+    post:
+      tags: [db]
+      operationId: explainDbQuery
+      summary: Plan de ejecución de una consulta, sin ejecutarla (admin/owner)
+      description: >
+        Devuelve el `EXPLAIN` de UNA sentencia (SELECT, WITH, INSERT, UPDATE, DELETE,
+        MERGE, VALUES o TABLE) sin ejecutarla: nunca lleva ANALYZE y corre en una
+        transacción de solo lectura que se deshace. Varias sentencias, u otra que no
+        tenga plan, dan 400. Los errores de SQL vuelven con 200 y el campo `error`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sql]
+              properties:
+                sql: { type: string, maxLength: 65536, example: "select id, email from clientes limit 20" }
+      responses:
+        "200":
+          description: OK (una fila por línea del plan; los errores de SQL, en el campo `error`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SqlResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /audit:
     get:
       tags: [usage]
@@ -2145,6 +2229,10 @@ paths:
       parameters:
         - { name: from, in: query, schema: { type: string, format: date-time } }
         - { name: to, in: query, schema: { type: string, format: date-time } }
+        - name: group_by
+          in: query
+          description: "`project` reparte cada métrica por proyecto; las partes suman el total."
+          schema: { type: string, enum: [project] }
       responses:
         "200":
           description: OK
@@ -2160,6 +2248,10 @@ paths:
                     items:
                       type: object
                       properties:
+                        project_id:
+                          type: string
+                          format: uuid
+                          description: Solo con `group_by=project`. Ausente = de la organización.
                         metric: { type: string, example: build_minutes }
                         total: { type: number, example: 1234.5 }
                         unit: { type: string, example: min }
@@ -2299,7 +2391,8 @@ paths:
         Calcula la factura del periodo [from, to) (uso agregado + plan: cuota
         incluida, overage al precio de PricingTable, base) y la persiste de forma
         idempotente (UNIQUE por periodo → re-ejecutar devuelve la existente, no
-        duplica). Lo dispara un CronJob mensual de K8s (no hay scheduler propio).
+        duplica). El periodo es un mes natural en UTC ya cerrado, con un día de margen. La
+        plataforma emite sola la del último mes; esto sirve para una que se quedó atrás.
       requestBody:
         required: true
         content:
@@ -2514,6 +2607,9 @@ paths:
         "503": { $ref: "#/components/responses/Error" }
 
   /hooks/deploy/{token}:
+    servers:
+      - url: https://cloud.sytue.eu
+        description: Raíz del servicio (fuera del prefijo /api/v1)
     parameters:
       - name: token
         in: path
@@ -2558,6 +2654,9 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
 
   /webhooks/git:
+    servers:
+      - url: https://cloud.sytue.eu
+        description: Raíz del servicio (fuera del prefijo /api/v1)
     post:
       operationId: postWebhooksGit
       tags: [webhooks]
@@ -2720,6 +2819,35 @@ paths:
               schema: { $ref: "#/components/schemas/AlertPolicy" }
         "400": { $ref: "#/components/responses/Error" }
 
+  /alerts/confirm:
+    servers:
+      - url: https://cloud.sytue.eu
+        description: Raíz del servicio (fuera del prefijo /api/v1)
+    post:
+      operationId: postAlertsConfirm
+      tags: [alerts]
+      security: []
+      summary: Confirmar los avisos por correo (sin sesión)
+      description: >
+        Fuera de `/api/v1`. Lo llama la página a la que lleva el enlace del correo; la
+        credencial es el token del enlace, que vale una vez.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200":
+          description: Avisos confirmados
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertPolicy" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /alerts/{id}:
     parameters:
       - { $ref: "#/components/parameters/IdPath" }
@@ -2840,7 +2968,9 @@ components:
         region: { type: string }
         notify_webhook_url:
           type: string
-          description: URL de aviso de deploy por defecto de la organización (vacía si no se configuró).
+          description: >
+            URL de aviso de deploy por defecto de la organización (vacía si no se
+            configuró). Entera solo para admin/owner; a los demás, `https://host/…`.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -3000,7 +3130,7 @@ components:
         Variable de entorno declarada por la plantilla y, sobre todo, DE DÓNDE
         sale su valor. El usuario nunca inventa una contraseña.
       properties:
-        key: { type: string, description: "Clave POSIX (MAYUS_CON_GUION_BAJO)." }
+        key: { type: string, description: "Nombre de la variable: letras, números y guion bajo." }
         origin:
           type: string
           enum: [value, ask, generate, from_service]
@@ -3411,6 +3541,14 @@ components:
           description: >
             Si las previews del proyecto piden contraseña. El hash NUNCA sale de la
             API; esto es lo único que se publica del asunto.
+        github_connected:
+          type: boolean
+          description: Si el repositorio se lee con la GitHub App (`github:install`).
+        github_available:
+          type: boolean
+          description: >
+            Si esta instalación puede conectar repositorios de GitHub. Solo se le dice a
+            un admin/owner, que es quien puede hacerlo.
         release_command:
           type: string
           maxLength: 2000
@@ -3425,7 +3563,9 @@ components:
           description: sub de Sytue ID del creador del proyecto.
         notify_webhook_url:
           type: string
-          description: URL de aviso de deploy del proyecto (sobreescribe la de la organización).
+          description: >
+            URL de aviso de deploy del proyecto (sobreescribe la de la organización).
+            Entera solo para admin/owner; a los demás, `https://host/…`.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         webhook_secret:
@@ -3616,6 +3756,9 @@ components:
         event: { type: string, enum: [deploy.failed, deploy.ready, uptime.down, uptime.up, billing.spend_threshold, sizing.advice, metric.cpu_high, metric.memory_high] }
         channel_url: { type: string }
         enabled: { type: boolean }
+        confirmed:
+          type: boolean
+          description: Un correo no recibe nada hasta que su dueño lo confirma desde el enlace.
         created_at: { type: string, format: date-time }
 
     EnvVar:
@@ -3634,7 +3777,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         project_id: { type: string, format: uuid }
-        kind: { type: string, enum: [postgres, storage, functions, cron, job, worker, auth] }
+        kind: { type: string, enum: [postgres, storage, functions, cron, job, worker, auth, app] }
         name: { type: string }
         status: { type: string, enum: [provisioning, ready, failed, deleting] }
         target:
@@ -3644,6 +3787,11 @@ components:
         config:
           type: object
           additionalProperties: { type: string }
+        last_error:
+          type: string
+          description: >
+            Por qué no se ha podido aprovisionar todavía; se sigue intentando. Ausente
+            cuando va bien.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -3696,6 +3844,12 @@ components:
         apiExposed:
           type: boolean
           description: Si PostgREST publica la tabla en la API REST automática (esquema `public`).
+        publicAccess:
+          type: string
+          enum: [read, write]
+          description: >-
+            Lo que esa API deja hacer con la tabla SIN firmar, según los permisos concedidos a
+            `web_anon`: leerla, o cambiarla. Ausente si no deja nada.
 
     DbRows:
       type: object
@@ -3716,12 +3870,23 @@ components:
       type: object
       description: >
         API REST automática (PostgREST) del proyecto. Las credenciales van SIEMPRE
-        enmascaradas: este endpoint no reparte secretos (se gestionan en Secrets y se
-        inyectan en los despliegues).
+        enmascaradas: este endpoint no reparte secretos (se inyectan en los despliegues).
+
+        Sin firmar se lee lo que el cliente publique (`GRANT SELECT … TO web_anon`). Con un
+        JWT HS256 firmado con `PGRST_JWT` y `role: service_role` se lee y escribe todo el
+        esquema `public`; `@sytue/cloud` lo firma solo.
       properties:
         restUrl: { type: string, format: uri }
-        anonKeyPreview: { type: string, example: "JWT HS256 ••••" }
-        serviceKeyPreview: { type: string, example: "JWT HS256 ••••" }
+        anonKeyPreview:
+          type: string
+          deprecated: true
+          description: No hay clave anónima; las peticiones anónimas van sin cabecera.
+          example: "JWT HS256 ••••"
+        serviceKeyPreview:
+          type: string
+          deprecated: true
+          description: No hay un token ya firmado; se firma con `PGRST_JWT`.
+          example: "JWT HS256 ••••"
         connectionString:
           type: string
           description: DSN con la contraseña sustituida por la máscara.
@@ -3730,7 +3895,10 @@ components:
     SqlResult:
       type: object
       description: >
-        Resultado de la consola SQL. Un SQL inválido o cancelado por el
+        Resultado de la consola SQL. Varias sentencias separadas por `;` se ejecutan en una
+        transacción y se devuelven las filas de la última que las tenga. Los valores van como
+        los escribe Postgres; un número que JavaScript redondearía, entre comillas. Dos
+        columnas con el mismo nombre se distinguen con ` (2)`. Un SQL inválido o cancelado por el
         statement_timeout NO es un error HTTP: vuelve 200 con `error` relleno para
         que el editor lo pinte.
       properties:
@@ -3742,7 +3910,9 @@ components:
           items: { type: object, additionalProperties: true }
         rowCount: { type: integer, description: "Filas devueltas, o filas afectadas en sentencias sin resultado." }
         elapsedMs: { type: integer, format: int64 }
-        notice: { type: string, description: "Etiqueta de comando (\"UPDATE 3\") o aviso de truncado." }
+        notice: { type: string, description: "Etiqueta de las sentencias sin filas (\"UPDATE 3\"); varias, separadas por \"; \"." }
+        truncated: { type: boolean, description: Hay más filas de las que caben (500 filas o 1 MiB). }
+        timedOut: { type: boolean, description: "La cortó el límite de 8 s de la plataforma; `error` lleva el mensaje de Postgres." }
         error: { type: string, description: Mensaje de error de la consulta; ausente si fue bien. }
 
     Backup:
@@ -3771,17 +3941,35 @@ components:
     Error:
       type: object
       description: >
-        Envelope de error canónico de la API. `error.code` es un slug estable
-        (not_found, conflict, invalid_input, forbidden, unauthorized,
-        quota_exceeded, spend_limit_exceeded, internal); `request_id` correla con
-        los logs. Emitido en 400/401/402/403/404/409/500.
+        Envelope de error canónico de la API. `error.code` es un slug estable;
+        `request_id` correla con los logs.
       properties:
         error:
           type: object
           properties:
             code:
               type: string
-              enum: [invalid_input, unauthorized, forbidden, not_found, conflict, quota_exceeded, spend_limit_exceeded, internal]
+              enum:
+                - bad_request
+                - invalid_json
+                - empty_body
+                - body_too_large
+                - multiple_json_objects
+                - unauthorized
+                - forbidden
+                - not_found
+                - method_not_allowed
+                - conflict
+                - invalid_state
+                - domain_taken
+                - deploy_frozen
+                - public_rest_taken
+                - quota_exceeded
+                - spend_limit_exceeded
+                - suite_subscription_required
+                - too_many_requests
+                - unavailable
+                - internal
             message: { type: string }
             details: {}
         request_id: { type: string }

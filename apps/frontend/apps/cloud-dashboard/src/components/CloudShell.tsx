@@ -8,7 +8,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { abrirPaleta, SytueShell } from '@sytue/shell';
-import { getAccessToken } from '@sytue/auth/client';
+import { getAccessToken, registerLogoutCleanup } from '@sytue/auth/client';
 import {
   Kbd,
   AdminShell,
@@ -24,6 +24,7 @@ import type { SytueUser } from '@sytue/auth';
 import { MARCA_ORG, RE_SLUG_ORG, rutaConOrg } from '@sytue/config';
 import type { Locale } from '@sytue/i18n';
 import ComandosDeCloud from './ComandosDeCloud.js';
+import { olvidarConsultas } from '../lib/consultas.js';
 import type { PaletteCommand } from '../lib/palette.js';
 import { useT, type T } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
@@ -125,6 +126,13 @@ export default function CloudShell({
   const t = useT(locale);
   const entries = project ? projectNav(t, project) : globalNav(t);
   const metaHint = useAtajo('Ctrl K');
+
+  // Aquí y no en el editor SQL: se sale desde cualquier página, y quien entre después puede
+  // no abrir nunca el editor.
+  useEffect(() => {
+    olvidarConsultas(user.id);
+    return registerLogoutCleanup(() => Promise.resolve(olvidarConsultas(null)));
+  }, [user.id]);
 
   // --- La barra de direcciones converge a la canónica (ADR 0056) -----------
   // La vuelta del login aterriza en la forma que el middleware sirve POR DENTRO

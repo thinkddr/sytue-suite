@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -41,6 +42,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/altavoz"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/fyne/video/sistema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -89,6 +91,8 @@ func main() {
 	}
 	var p *cast.App
 	var teca *videoteca.Videoteca
+	// saliendo: la videoteca se está cerrando o ya se cerró (cerrarConLaApp).
+	var saliendo atomic.Bool
 	teca, err = videoteca.Abrir(videoteca.Opciones{
 		Carpeta:      videoteca.CarpetaEn(l.Espacio.Rutas.Datos),
 		Datos:        l.Espacio.Rutas.Producto("cast"),
@@ -101,7 +105,11 @@ func main() {
 		Fotograma:    fotogramaJPEG,
 		AlCambiar: func(id string) {
 			fyne.Do(func() {
-				if p == nil {
+				// Al salir no hay pantalla que avisar, y Recargar rehace la vista. Se mira
+				// aquí dentro porque lo encolado antes de cerrar la ventana corre después; y
+				// con el bucle de Fyne terminado, fyne.Do ejecuta esto ahí mismo, en la rutina
+				// de la videoteca.
+				if saliendo.Load() || p == nil {
 					return
 				}
 				// Un póster nuevo (lo haya puesto quien sea): fuera el viejo de la caché y,
@@ -122,6 +130,7 @@ func main() {
 		slog.Error("no se pudo abrir la videoteca", "error", err)
 		os.Exit(1)
 	}
+	cerrarTeca := cerrarConLaApp(l, teca, &saliendo)
 	vigia.conocer(teca)
 	fachada, err := api.NewPrivateCast(teca)
 	if err != nil {
@@ -131,7 +140,8 @@ func main() {
 
 	w := a.NewWindow(a.Metadata().Name)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Teclas(w)
 
 	posters := photos.NuevaFototeca()
 	v := cast.Vista{
@@ -149,6 +159,7 @@ func main() {
 	posters.AlLlegar = func(string) { fyne.Do(p.Repintar) }
 	// No hay cuenta: quien usa el equipo es siempre la dueña de todo.
 	p.ConSesion = func() bool { return true }
+	p.PantallaEncendida = func(si bool) { ventana.PantallaEncendida(a, "cast", si) }
 	p.Yo = func() string { return videoteca.Yo }
 	p.SinComentarios = true
 	// El reproductor lee los ficheros de la videoteca directamente (con su ruta): así lo
@@ -160,6 +171,16 @@ func main() {
 			return "", err
 		}
 		return ficheros.Guardar(carpeta, nombre, r)
+	}
+	// Lo que Cast recuerda de quien usa el equipo, en los ajustes de Office. La hoja de «?»
+	// la abre Cast: aquí no está la barra de la suite.
+	p.Almacen, p.HojaPropia = l.Personal(), true
+	p.ElegirSubtitulos = func() (string, error) {
+		fs, err := ficheros.ElegirConTipos(tr.T("player.captionsOpen", nil), "srt", "vtt")
+		if err != nil || len(fs) == 0 {
+			return "", err
+		}
+		return fs[0], nil
 	}
 	// El altavoz del sistema existe en todos los destinos nativos; la edición local no
 	// compila la llamada (`edicionlocal`), así que no se mira `llamada.Disponible`.
@@ -190,6 +211,23 @@ func main() {
 		}
 	})
 	w.ShowAndRun()
+	// Otra vez, por si se sale sin cerrar la ventana: Quit no pasa por l.Cerrar.
+	cerrarTeca()
+}
+
+// cerrarConLaApp apunta el cierre de la videoteca con lo demás que la app cierra
+// (l.AlCerrar): al cerrar la ventana, y antes de mover la carpeta de datos o de restaurar
+// una copia. La videoteca para lo que hace en segundo plano y espera a que acabe: el
+// ffmpeg de una conversión a medias muere con ella en vez de seguir escribiendo en la
+// caché con la app ya cerrada, y ningún póster se escribe en `Datos/cast` mientras la
+// carpeta se copia o se sustituye. Devuelve ese cierre, que se puede llamar más de una vez.
+func cerrarConLaApp(l *local.App, teca *videoteca.Videoteca, saliendo *atomic.Bool) func() {
+	cerrar := func() {
+		saliendo.Store(true)
+		teca.Cerrar()
+	}
+	l.AlCerrar(cerrar)
+	return cerrar
 }
 
 // abrirApertura abre un fichero del equipo en la app.

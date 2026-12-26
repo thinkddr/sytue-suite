@@ -309,7 +309,8 @@ func (p *Pantalla) cuerpoAjustes(c *Cuaderno, emoji, titulo *ui.Entrada, f *form
 		m.Activa = tonoO(f.color, color.NRGBA{}) == c.NRGBA()
 		muestras = append(muestras, m)
 	}
-	hm := conCeldaTactil(muestras, HuecoMuestras)
+	// Con el dedo no se separan: el blanco se reparte el hueco (SelectorDeColor.tsx).
+	hm := conCeldaTactil(muestras, HuecoMuestras, LadoMuestra+HuecoMuestras)
 	paleta := leyenda(t("notebook.color", nil), container.New(ui.FilaAuto{Hueco: hm, Derecha: len(muestras), Partir: true, SaltoFila: hm}, muestras...), v)
 
 	// Disposición: dos por fila en móvil, tres desde sm, como la web.
@@ -394,8 +395,7 @@ func (p *Pantalla) enlacePublico(c *Cuaderno, visibilidad string) string {
 func (p *Pantalla) filaEnlacePublico(enlace string, v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
 	copiar := ui.NuevoBoton(t("public.copyLink", nil), func() {
-		fyne.CurrentApp().Clipboard().SetContent(enlace)
-		p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, t("public.copied", nil), ""))
+		p.copiarNota(enlace, "public.copied")
 	}).Con(ui.Secundario, ui.TallaSM)
 	texto := lineaTok(enlace, tema.TextoSM, ui.Normal, "text-muted", v)
 	return enCajaDe(tema.Color("bg-subtle", v), RellenoOpcion,
@@ -406,8 +406,7 @@ func (p *Pantalla) filaEnlacePublico(enlace string, v tema.Variante) fyne.Canvas
 // borde va por dentro y ocupa sitio, como con `box-sizing: border-box`).
 func enCajaDe(fondo color.NRGBA, relleno float32, dentro fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
 	caja := ui.NuevaCaja(fondo, tema.Color("border", v), tema.RadioMD)
-	return container.New(&enCaja{caja: caja, margen: relleno + tema.Borde},
-		append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(relleno+tema.Borde, relleno+tema.Borde), dentro)
 }
 
 // cajaIndice es la caja del índice y del cifrado, con la consecuencia de cada uno

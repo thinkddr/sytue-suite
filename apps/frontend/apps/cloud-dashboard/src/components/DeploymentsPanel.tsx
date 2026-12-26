@@ -29,24 +29,44 @@ import {
   EmptyState,
   SectionHeader,
   cx,
+  useSondeo,
+  useUltimo,
 } from '@sytue/ui';
 import type { BadgeTone } from '@sytue/ui';
 import { formatNumber, type Locale } from '@sytue/i18n';
-import type { DeployStatus, Deployment } from '../lib/types.js';
+import type { Caras, DeployStatus, Deployment } from '../lib/types.js';
 import type { DeployFreezeView } from '../lib/cloud.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { deployStatusLabel, deployStatusTone, formatDate, relativeTime } from '../lib/format.js';
+import {
+  deployStatusLabel,
+  deployStatusTone,
+  formatDate,
+  formatDuration,
+  nombreDe,
+  relativeTime,
+} from '../lib/format.js';
 import {
   accionDisponible,
   commitValido,
+  enCurso,
   filtrarDespliegues,
+  hayEnCurso,
+  masAlla,
   metricasDeEntrega,
+  peticionDeReintento,
+  recienTerminados,
   refValida,
+  TOPE_DESPLIEGUES,
+  unirHistorial,
 } from '../lib/despliegues.js';
-import { postBff, notifyDemoIfNeeded, BffError } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded, BffError } from '../lib/bff-client.js';
 import { r } from '../lib/rutas.js';
+import CambiosProduccion from './CambiosProduccion.js';
 import DemoBanner from './DemoBanner.js';
+
+/** Cada cuánto se consulta mientras algo compila. Una compilación dura minutos. */
+const SONDEO_MS = 5000;
 
 // Tinte del icono de estado por tono semántico (mismo vocabulario que Badge):
 // comunica running/listo/error también por color de superficie, no solo el badge.
@@ -78,6 +98,7 @@ function DeploymentRow({
   onPromote,
   onCancel,
   onRollback,
+  onRetry,
   busyId,
   t,
   locale,
@@ -88,6 +109,7 @@ function DeploymentRow({
   onPromote: (d: Deployment) => void;
   onCancel: (d: Deployment) => void;
   onRollback: (d: Deployment) => void;
+  onRetry: (d: Deployment) => void;
   busyId: string | null;
   t: T;
   locale: Locale;
@@ -97,6 +119,7 @@ function DeploymentRow({
   // Con producción congelada, publicar una preview es un despliegue nuevo y se
   // para; el rollback sigue: es la salida de emergencia.
   const verbo = accion === 'promote' && frozen ? null : accion;
+  const reintentable = peticionDeReintento(d) !== null && !(frozen && d.target === 'production');
   // Sin push no hay mensaje de commit (redeploy, rollback, plantilla, BYO).
   const titulo = d.commitMessage || t('deployments.noMessage');
   const tone = deployStatusTone[d.status];
@@ -112,18 +135,26 @@ function DeploymentRow({
           <Icon name={statusIcon(d.status)} size={16} />
         )}
       </span>
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2">
-          <span class="text-text truncate font-medium" title={titulo}>
+      {/* Con un mínimo: en el teléfono, los botones de la fila lo dejaban en una letra. */}
+      <div class="min-w-[10rem] flex-1">
+        <div class="flex flex-wrap items-center gap-x-2">
+          <span class="text-text max-w-full truncate font-medium" title={titulo}>
             {titulo}
           </span>
           {d.current ? <Badge tone="success">{t('deployments.production')}</Badge> : null}
           {d.target === 'preview' && d.pr ? <Badge tone="primary">PR #{d.pr}</Badge> : null}
         </div>
         <p class="text-text-muted truncate text-sm tabular-nums">
-          {d.branch} · <span class="text-text-subtle font-mono">{d.commitSha}</span> · {d.author} ·{' '}
-          {relativeTime(locale, d.createdAt)}
-          {d.durationSec ? ` · ${d.durationSec} s` : ''}
+          {d.branch}
+          {d.commitSha ? (
+            <>
+              {' · '}
+              <span class="text-text-subtle font-mono">{d.commitSha}</span>
+            </>
+          ) : null}
+          {d.author ? ` · ${d.author}` : ''}
+          {` · ${relativeTime(locale, d.createdAt)}`}
+          {d.durationSec ? ` · ${formatDuration(t, d.durationSec)}` : ''}
         </p>
         {/* El porqué del fallo, en la misma fila: antes la fila roja decía QUE
             falló y había que ir a los registros a adivinar de qué compilación. */}
@@ -160,9 +191,22 @@ function DeploymentRow({
         {/* Un despliegue atascado se quedaba girando para siempre: el control-plane
             sabía cancelar desde el principio y no había ningún botón. Solo aparece
             mientras hay algo que parar. */}
-        {d.status === 'building' ? (
+        {enCurso(d) ? (
           <Button variant="ghost" size="sm" loading={busy} onClick={() => onCancel(d)}>
             {t('deployments.cancel')}
+          </Button>
+        ) : null}
+        {/* El mismo commit otra vez, desde su fila: un fallo de red al compilar
+            obligaba a copiar el SHA y abrir «Desplegar una rama». */}
+        {reintentable ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={busy}
+            aria-label={t('deployments.retry.aria', { sha: d.commitSha })}
+            onClick={() => onRetry(d)}
+          >
+            {t('common.tryAgain')}
           </Button>
         ) : null}
         {/* El menú solo existe cuando hay algo accionable (accionDisponible): una
@@ -241,7 +285,7 @@ function DeliveryStats({ items, t, locale }: { items: Deployment[]; t: T; locale
         />
         <Stat
           label={t('deployments.stats.duration')}
-          value={m.duracionMediana === null ? '—' : `${formatNumber(locale, m.duracionMediana)} s`}
+          value={m.duracionMediana === null ? '—' : formatDuration(t, m.duracionMediana)}
           hint={t('deployments.stats.duration.hint')}
         />
         <Stat
@@ -256,8 +300,14 @@ function DeliveryStats({ items, t, locale }: { items: Deployment[]; t: T; locale
 
 interface Props {
   project: string;
+  /** Dirección del repositorio, para enlazar los commits. */
+  repoUrl?: string | undefined;
   deployments: Deployment[];
+  /** Por dónde sigue el historial (vacío si no hay más). */
+  nextCursor?: string;
   live: boolean;
+  /** Quién es cada `author`, resuelto en el servidor. */
+  caras?: Caras;
   /** Si la producción está congelada (y por qué). */
   freeze: DeployFreezeView;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
@@ -292,15 +342,22 @@ function statusOf(err: unknown): number {
 
 function DeploymentsInner({
   project,
+  repoUrl,
   deployments,
+  nextCursor = '',
   live: initialLive,
   freeze: initialFreeze,
+  caras = {},
   locale,
   error,
 }: Props) {
   const t = useT(locale);
   const toast = useToast();
   const [items, setItems] = useState<Deployment[]>(deployments);
+  const [cursor, setCursor] = useState(nextCursor);
+  const [quien, setQuien] = useState<Caras>(caras);
+  const [pidiendo, setPidiendo] = useState(false);
+  const [falloPagina, setFalloPagina] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [redeployBusy, setRedeployBusy] = useState(false);
   const [q, setQ] = useState('');
@@ -314,10 +371,102 @@ function DeploymentsInner({
   const [commitValue, setCommitValue] = useState('');
   const [refErrors, setRefErrors] = useState<{ ref?: string; commit?: string }>({});
 
-  const visibles = useMemo(() => filtrarDespliegues(items, { q, estado }), [items, q, estado]);
+  // Con el nombre puesto antes de filtrar: se busca por lo que se lee.
+  const visibles = useMemo(
+    () =>
+      filtrarDespliegues(
+        items.map((d) => ({ ...d, author: nombreDe(t, quien, d.author) })),
+        { q, estado },
+      ),
+    [t, items, quien, q, estado],
+  );
   const production = useMemo(() => visibles.filter((d) => d.target === 'production'), [visibles]);
   const previews = useMemo(() => visibles.filter((d) => d.target === 'preview'), [visibles]);
   const filtrando = q.trim() !== '' || estado !== '';
+
+  // --- Seguimiento en vivo ------------------------------------------------
+  /** Lo que pinta la lista ahora, para saber qué ha terminado al llegar la siguiente. */
+  const enPantalla = useUltimo(items);
+  const [sinNoticias, setSinNoticias] = useState(false);
+  /** Si se pidió un aviso del navegador. En memoria: vale para esta espera, no para siempre. */
+  const [avisar, setAvisar] = useState(false);
+
+  /** Una página del historial; sin `desde`, la primera. */
+  async function pagina(desde = '') {
+    const p = new URLSearchParams({ list: '1', project, ...(desde ? { cursor: desde } : {}) });
+    const res = await fetch(`/api/deployments?${p.toString()}`);
+    if (!res.ok) throw new Error(`bff_${res.status}`);
+    return (await res.json()) as {
+      live: boolean;
+      deployments: Deployment[];
+      nextCursor?: string;
+      caras?: Caras;
+    };
+  }
+
+  /** Añade los anteriores a los cargados. */
+  async function cargarAnteriores() {
+    setPidiendo(true);
+    setFalloPagina(false);
+    try {
+      const body = await pagina(cursor);
+      if (!body.live) throw new Error('sin control-plane');
+      setQuien((prev) => ({ ...prev, ...body.caras }));
+      setItems((prev) => unirHistorial(prev, body.deployments));
+      setCursor(body.nextCursor ?? '');
+    } catch {
+      setFalloPagina(true);
+    } finally {
+      setPidiendo(false);
+    }
+  }
+
+  /** Repite la primera página. Un fallo no borra lo que hay: lo dice y se repite. */
+  async function refrescar(): Promise<void> {
+    try {
+      const body = await pagina();
+      if (!body.live) return;
+      const acabados = recienTerminados(enPantalla.current, body.deployments);
+      const cola = masAlla(enPantalla.current, body.deployments);
+      setItems(unirHistorial(body.deployments, cola));
+      if (cola.length === 0) setCursor(body.nextCursor ?? '');
+      setSinNoticias(false);
+      // Lo cancelado no se anuncia: quien lo canceló ya lo sabe, y no es un fallo.
+      for (const d of acabados) if (d.status !== 'canceled') anunciar(d);
+      if (acabados.length > 0 && !hayEnCurso(body.deployments)) setAvisar(false);
+    } catch {
+      setSinNoticias(true);
+    }
+  }
+
+  function anunciar(d: Deployment) {
+    const bien = d.status === 'ready' || d.status === 'retired';
+    const title = t(bien ? 'deployments.finished.ok' : 'deployments.finished.error', {
+      sha: d.commitSha || d.branch,
+    });
+    toast.notify({ tone: bien ? 'success' : 'danger', title });
+    if (!avisar) return;
+    try {
+      new Notification(`${project}: ${title}`, { body: d.commitMessage, tag: d.id });
+    } catch {
+      // Algunos navegadores de móvil no dejan crear avisos desde la página: queda el toast.
+    }
+  }
+
+  /** El permiso se pide AQUÍ, al pulsar, y no al abrir la pantalla. */
+  async function pedirAviso() {
+    const permiso =
+      typeof Notification === 'undefined'
+        ? 'denied'
+        : await Notification.requestPermission().catch(() => 'denied' as const);
+    if (permiso === 'granted') setAvisar(true);
+    else toast.notify({ tone: 'danger', title: t('deployments.notify.denied') });
+  }
+
+  // Solo la primera página, que es la que se repite: lo de más atrás no cambiaría nunca.
+  const compilando = initialLive && hayEnCurso(items.slice(0, TOPE_DESPLIEGUES));
+  // `useSondeo` se para solo con la pestaña oculta y consulta al volver.
+  useSondeo(() => void refrescar(), SONDEO_MS, compilando);
 
   /** Toast de un fallo de producción: dice «congelada» si es eso lo que pasó. */
   function failToast(err: unknown, title: string) {
@@ -329,7 +478,7 @@ function DeploymentsInner({
       });
       return;
     }
-    toast.notify({ tone: 'danger', title, description: t('common.retry') });
+    toast.notify({ tone: 'danger', title, description: motivoDelFallo(t, err) });
   }
 
   // Promover y revertir son la misma operación del control-plane: publicar un
@@ -337,9 +486,8 @@ function DeploymentsInner({
   // POST /deployments/{id}/rollback; si no hay backend vivo responde live=false y
   // el cambio queda en demostración (misma degradación que el resto del dashboard).
   /**
-   * Para un despliegue en curso. El estado pasa a 'error' en la lista porque es lo que
-   * devolverá el control-plane: un despliegue cancelado no llegó a producción, y
-   * pintarlo de otro modo diría que sí.
+   * Para un despliegue en curso. En la lista queda «cancelado», que es lo que devuelve el
+   * control-plane: pintarlo como fallido decía que algo se había roto.
    */
   async function cancelInFlight(target: Deployment) {
     setBusyId(target.id);
@@ -349,12 +497,14 @@ function DeploymentsInner({
         cancel: true,
       });
       setItems((prev) =>
-        prev.map((d) => (d.id === target.id ? { ...d, status: 'error' as const } : d)),
+        prev.map((d) => (d.id === target.id ? { ...d, status: 'canceled' as const } : d)),
       );
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({ tone: 'success', title: t('deployments.canceled') });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('deployments.updateFail') });
+    } catch (err) {
+      failToast(err, t('deployments.updateFail'));
+      // Ya había terminado, o la canceló otra persona: que se vea cómo está de verdad.
+      if (statusOf(err) === 409) void refrescar();
     } finally {
       setBusyId(null);
     }
@@ -381,6 +531,8 @@ function DeploymentsInner({
           return d;
         }),
       );
+      // Publicar una vista previa crea OTRO despliegue: hasta que se pregunta, no se ve.
+      if (res.live) await refrescar();
       notifyDemoIfNeeded(t, toast, res.live);
       // En demostración no afirmamos un cambio de producción que no ocurrió: la
       // descripción se sincera (el toast info de notifyDemoIfNeeded ya avisa).
@@ -412,9 +564,10 @@ function DeploymentsInner({
 
   /**
    * Encola un despliegue de producción: el de siempre (rama de producción) o, con
-   * `ref`, el de una rama/etiqueta o commit concretos.
+   * `ref`, el de una rama/etiqueta o commit concretos. Con `pr` se repite la preview de
+   * esa solicitud, que es lo único de aquí que no va a producción.
    */
-  async function redeploy(ref?: { ref?: string; commit?: string }): Promise<boolean> {
+  async function redeploy(ref?: { ref?: string; commit?: string; pr?: number }): Promise<boolean> {
     setRedeployBusy(true);
     // Inserción optimista: la acción primaria produce un cambio visible en el
     // acto (una fila 'building' arriba). Con backend vivo el control-plane la
@@ -424,7 +577,8 @@ function DeploymentsInner({
       id: crypto.randomUUID(),
       project,
       status: 'building',
-      target: 'production',
+      target: ref?.pr ? 'preview' : 'production',
+      ...(ref?.pr ? { pr: ref.pr } : {}),
       branch: ref?.ref || src?.branch || 'main',
       commitSha: ref?.commit ? ref.commit.slice(0, 7) : ref?.ref ? '' : (src?.commitSha ?? ''),
       // `||`, no `??`: un deployment que no viene de un push trae la cadena
@@ -432,7 +586,7 @@ function DeploymentsInner({
       commitMessage: ref
         ? t('deploy.newDeployment')
         : src?.commitMessage || t('deploy.newDeployment'),
-      author: src?.author ?? t('deploy.you'),
+      author: t('deploy.you'),
       url: src?.url ?? '',
       createdAt: new Date().toISOString(),
     };
@@ -442,7 +596,10 @@ function DeploymentsInner({
         project,
         ...(ref?.ref ? { ref: ref.ref } : {}),
         ...(ref?.commit ? { commit: ref.commit } : {}),
+        ...(ref?.pr ? { pr: ref.pr } : {}),
       });
+      // La fila de mentira se cambia por la de verdad, que ya tiene id y registro.
+      if (res.live) await refrescar();
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
         tone: 'success',
@@ -458,6 +615,14 @@ function DeploymentsInner({
     } finally {
       setRedeployBusy(false);
     }
+  }
+
+  async function reintentar(d: Deployment) {
+    const pedido = peticionDeReintento(d);
+    if (!pedido) return;
+    setBusyId(d.id);
+    await redeploy(pedido);
+    setBusyId(null);
   }
 
   async function submitRef(e: Event) {
@@ -506,8 +671,9 @@ function DeploymentsInner({
     } catch (err) {
       toast.notify({
         tone: 'danger',
-        title:
-          statusOf(err) === 403 ? t('deployments.freeze.forbidden') : t('deployments.freeze.fail'),
+        title: t('deployments.freeze.fail'),
+        description:
+          statusOf(err) === 403 ? t('deployments.freeze.forbidden') : motivoDelFallo(t, err),
       });
     } finally {
       setFreezeBusy(false);
@@ -564,6 +730,7 @@ function DeploymentsInner({
                 onPromote={(x) => void applyToProduction(x, 'promote')}
                 onRollback={(x) => void applyToProduction(x, 'rollback')}
                 onCancel={(x) => void cancelInFlight(x)}
+                onRetry={(x) => void reintentar(x)}
                 busyId={busyId}
                 t={t}
                 locale={locale}
@@ -582,7 +749,7 @@ function DeploymentsInner({
         level={1}
         icon={<Icon name="rocket" size={20} />}
         title={t('nav.deployments')}
-        subtitle={t('deployments.subtitle', { project })}
+        subtitle={t('deployments.subtitle')}
         actions={
           <>
             <Button
@@ -609,7 +776,7 @@ function DeploymentsInner({
             <Button
               variant="secondary"
               class="shrink-0"
-              leadingIcon={<Icon name="plus" size={16} />}
+              leadingIcon={<Icon name="rotate" size={16} />}
               loading={redeployBusy}
               disabled={freeze.frozen}
               onClick={() => void redeploy()}
@@ -637,7 +804,28 @@ function DeploymentsInner({
           </InlineHelp>
         ) : null}
 
+        {compilando ? (
+          <div class="mb-4 flex flex-wrap items-center gap-3">
+            <p class="text-text-muted text-sm" role="status">
+              {sinNoticias ? t('deployments.live.fail') : t('deployments.live')}
+            </p>
+            {avisar ? (
+              <p class="text-text-muted text-sm">{t('deployments.notify.waiting')}</p>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Icon name="bell" size={16} />}
+                onClick={() => void pedirAviso()}
+              >
+                {t('deployments.notify.on')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+
         <DeliveryStats items={items} t={t} locale={locale} />
+        <CambiosProduccion items={items} repoUrl={repoUrl ?? ''} t={t} locale={locale} />
 
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <Input
@@ -688,6 +876,18 @@ function DeploymentsInner({
             },
           ]}
         />
+        {cursor ? (
+          <div class="mt-3 flex flex-wrap items-center justify-center gap-3">
+            <Button variant="secondary" loading={pidiendo} onClick={() => void cargarAnteriores()}>
+              {t('audit.loadMore')}
+            </Button>
+            {falloPagina ? (
+              <span class="text-danger-text text-sm" role="alert">
+                {t('common.retry')}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Congelar: el motivo es opcional, pero es lo que leerá quien se encuentre

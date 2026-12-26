@@ -92,6 +92,11 @@ export const en = {
     'This app’s encrypted mail will be deleted from Sytue and a new key will be created. Mail starts again from the copy the server kept when your mail moved to encryption; if it was encrypted from the start, it starts empty. Anything that exists only in the vault is lost: mail you have received since it moved there, the copy of what you have sent and anything you changed (folders, drafts, signatures and filters). Scheduled sends that have not gone out will not be sent. This device’s settings and the rest of your account are not affected. This cannot be undone.',
   'vault.emptyMailUnderstood':
     'I understand that mail received and changes made in Mail since it moved to the vault will be deleted',
+  'vault.emptyMailLostBody':
+    'This app’s encrypted mail will be deleted from Sytue and a new key will be created. The server no longer keeps any copy of your messages: the ones in the vault are lost forever, along with drafts, signatures and anything you changed in folders and filters. Scheduled sends that have not gone out will not be sent. This device’s settings and the rest of your account are not affected. This cannot be undone.',
+  'vault.emptyMailLostUnderstood': 'I understand that all my mail will be lost forever',
+  'vault.mailClientsUnavailable':
+    'Mail clients (IMAP and SMTP) are not available: your mail is in the vault and only opens in Sytue Mail.',
   'vault.failed':
     'The encrypted data could not be opened. Try again or sign in to Sytue ID again. If the key is lost, you can empty this app’s encrypted data.',
   'vault.failedMail':
@@ -100,6 +105,17 @@ export const en = {
     'Your account doesn’t have access to its encrypted data in this organization right now. If you think this is a mistake, contact whoever manages your organization.',
   'vault.moreInfo': 'More information',
   'vault.attention': 'Your encrypted data needs attention',
+  'vault.gateTitle': 'Unlock your data',
+  'vault.gateOpeningBody': 'It is decrypted on this device. This usually takes a few seconds.',
+  'vault.gateSlow':
+    'This is taking longer than usual, but it is still working. There is nothing you need to do.',
+  'vault.gateBrowser': 'Finish in your browser',
+  'vault.gateBrowserBody':
+    'Sign in to Sytue ID with your password or passkey. When you come back here, your data opens by itself.',
+  'vault.gateWrongKey': 'Your current key is needed',
+  'vault.gateLater': 'Come back in a while',
+  'vault.gateNote': 'Your data is encrypted and opened on your devices.',
+  'vault.gateShow': 'Show password',
   'matrix.incoming': 'Verify this device',
   'matrix.match': 'They match',
   'matrix.mismatch': 'They don’t match',
@@ -190,6 +206,43 @@ export const en = {
   'shell.shortcuts.key.shift': 'Shift',
   // Solo las apps nativas: la lista de inicio del sistema y montar Drive como disco.
   'shell.launchAtLogin': 'Open at login',
+  'shell.os.markRead': 'Mark as read',
+  'shell.os.snooze': 'Snooze',
+  'shell.os.archive': 'Archive',
+  'shell.os.reply': 'Reply',
+  'shell.os.replyHint': 'Write a reply',
+  'shell.os.join': 'Join',
+  'shell.os.about': 'About {app}',
+  'shell.os.quit': 'Quit {app}',
+  'shell.os.hide': 'Hide {app}',
+  'shell.os.services': 'Services',
+  'shell.os.hideOthers': 'Hide Others',
+  'shell.os.showAll': 'Show All',
+  'shell.os.settings': 'Settings…',
+  'shell.os.file': 'File',
+  'shell.os.edit': 'Edit',
+  'shell.os.window': 'Window',
+  'shell.os.help': 'Help',
+  'shell.os.closeWindow': 'Close Window',
+  'shell.os.minimize': 'Minimize',
+  'shell.os.zoom': 'Zoom',
+  'shell.os.bringAll': 'Bring All to Front',
+  'shell.os.fullscreen': 'Enter Full Screen',
+  'shell.os.undo': 'Undo',
+  'shell.os.redo': 'Redo',
+  'shell.os.cut': 'Cut',
+  'shell.os.paste': 'Paste',
+  'shell.os.selectAll': 'Select All',
+  'shell.os.recent': 'Open Recent',
+  'shell.os.clearRecent': 'Clear Menu',
+  'shell.os.share': 'Share…',
+  'shell.os.preview': 'Preview',
+  'shell.os.serviceNote': 'New Note in Sytue Notepads',
+  'shell.os.serviceMail': 'New Email with Sytue Mail',
+  'shell.os.sendMail': 'Send with Sytue Mail',
+  'shell.os.uploadDrive': 'Upload to Sytue Drive',
+  'shell.os.waitingPower': 'Paused while power saving is on',
+  'shell.os.mailLinks': 'Use Sytue Mail for email links',
   'shell.mountDrive': 'Connect Drive to this computer',
   'shell.update.check': 'Check for updates',
   'shell.update.install': 'Update to version {version}',
@@ -247,6 +300,20 @@ export const en = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  // Session ended or a fresh sign-in needed (`VolverAEntrar`, @sytue/shell): the reason
+  // and the button. `endedKeepWork` goes with the new-tab button, so nothing typed is lost;
+  // `endedNative`, in the mobile app, which has no new tab; `otherAccount`, when the session
+  // came back with another account or organisation and nothing typed is sent.
+  'session.signInAgain': 'Sign in again',
+  'session.signInNewTab': 'Sign in in a new tab',
+  'session.ended': 'Your session has ended. Sign in again to continue.',
+  'session.endedKeepWork':
+    'Your session has ended. Sign in in a new tab, then come back here and try again: what you’ve written is still here.',
+  'session.endedNative':
+    'Your session has ended. Signing in again reloads this page and anything not saved is lost: copy it first if you need it.',
+  'session.otherAccount':
+    'You signed in again with a different account or organisation. This page belongs to the previous one, so nothing has been sent: copy what you need and reload the page, or sign in again with the previous one.',
+  'session.reload': 'Reload page',
 
   // Ruta inexistente (404): la página que inyecta `sytueNoEncontrada()` en las
   // superficies SSR. Mismos textos que el 404 de www, sin la invitación a la suite.
@@ -284,6 +351,7 @@ export const en = {
   'suitePalette.input': 'Search or go to',
   'suitePalette.placeholder': 'Search Sytue One or go to…',
   'suitePalette.typeToSearch': 'Type to search across Sytue One',
+  'suitePalette.calculator': 'Calculator',
   'suitePalette.hint.move': 'move',
   'suitePalette.hint.open': 'open',
   'suitePalette.hint.close': 'close',
@@ -370,6 +438,16 @@ export const en = {
   'account.presence': 'Presence',
   'account.presenceActive': ' (active)',
   'account.presenceFailed': 'Your presence could not be changed',
+  'account.status': 'Custom status',
+  'account.status.placeholder': 'What are you up to?',
+  'account.status.clearAfter': 'Clear after',
+  'account.status.clear': 'Clear',
+  'account.status.expiry.never': 'Do not clear',
+  'account.status.expiry.30m': '30 minutes',
+  'account.status.expiry.1h': '1 hour',
+  'account.status.expiry.today': 'Today',
+  'account.status.expiry.week': 'This week',
+  'account.status.until': 'Until {when}',
   'account.appearance': 'Appearance',
   'account.appearance.system': 'System',
   'account.appearance.light': 'Light',
@@ -422,10 +500,10 @@ export const en = {
 
   // Apps de la suite (el nombre es marca y NO se traduce; la descripción sí)
   'app.one.description': 'Suite portal and launcher',
-  'app.mail.description': 'Email',
+  'app.mail.description': 'Email, labels and filters',
   'app.drive.description': 'Files and collaboration',
-  'app.calendar.description': 'Calendar',
-  'app.contacts.description': 'Contacts',
+  'app.calendar.description': 'Events, reminders and invitations',
+  'app.contacts.description': 'People, groups and address books',
   'app.docs.description': 'Text documents',
   'app.notes.description': 'Notes, notebooks and ideas',
   'app.photos.description': 'Photos, albums and editing',
@@ -489,6 +567,7 @@ export const en = {
   'dataflow.item.files': 'Files',
   'dataflow.item.events': 'Calendar',
   'dataflow.item.contacts': 'Contacts',
+  'dataflow.item.notes': 'Notes',
   'dataflow.item.messages': 'Messages',
   'dataflow.item.records': 'App data',
   'dataflow.item.documents': 'Documents',
@@ -566,6 +645,7 @@ export const en = {
   'widgets.episodes': 'Episodes',
   'widgets.apps': 'Apps',
   'widgets.compose': 'Compose',
+  'widgets.complete': 'Mark as done',
   'widgets.storage': 'Storage',
   'widgets.create': 'Create event',
   'widgets.newNote': 'New note',
@@ -613,4 +693,10 @@ export const en = {
   'action.back': 'Back',
   'action.close': 'Close',
   'action.copy': 'Copy',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Hide',
+  'vault.driveUploadsPending': 'Not uploaded to Drive yet: {names}',
+  'vault.driveUploadFailed': 'Could not upload to Drive.',
+  'vault.driveEarlierUploadFailed':
+    'An earlier upload to Drive from this device did not finish: it can be retried from Drive.',
 };

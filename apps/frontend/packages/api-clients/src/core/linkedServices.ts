@@ -6,6 +6,18 @@ import type { EventInput } from '../calendar/index.js';
 import type { ContactInput } from '../contacts/index.js';
 
 export type LinkedService = 'mail' | 'calendar' | 'contacts' | 'notes';
+/**
+ * Clave del catálogo común con el NOMBRE de cada servicio («Correo», «Calendario»…) para
+ * las casillas y las listas de lo que se conecta. No es `app.<servicio>.description`:
+ * esa es la descripción del producto en el Hub («Eventos, recordatorios e
+ * invitaciones»). La misma tabla en Fyne: `api.ClaveServicioVinculado`.
+ */
+export const LINKED_SERVICE_LABEL = {
+  mail: 'dataflow.item.mail',
+  calendar: 'dataflow.item.events',
+  contacts: 'dataflow.item.contacts',
+  notes: 'dataflow.item.notes',
+} as const satisfies Record<LinkedService, string>;
 export interface LinkedServiceCapability {
   service: LinkedService;
   available: boolean;

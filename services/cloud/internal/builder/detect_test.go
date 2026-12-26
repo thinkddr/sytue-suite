@@ -58,7 +58,7 @@ func TestGeneratedDockerfilesPinStableToolchains(t *testing.T) {
 		framework domain.Framework
 		image     string
 	}{
-		{framework: domain.FrameworkAstro, image: "FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build"},
+		{framework: domain.FrameworkAstro, image: "FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS build"},
 		{framework: domain.FrameworkGo, image: "FROM golang:1.27.5@sha256:ccd523e6cd65ed286bca5101102192dae1e801ee758c6a9cc4fe2555664e460c AS build"},
 	}
 

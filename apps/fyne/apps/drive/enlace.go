@@ -56,6 +56,24 @@ func SeccionDeEnlace(u *url.URL) (Seccion, bool) {
 // IrASeccion entra en una sección, como pulsarla en el carril.
 func (p *Pantalla) IrASeccion(s Seccion) { p.irA(s) }
 
+// SubirDesdeEnlace es «Subir archivos» del icono de la app (`?action=upload`): Mi unidad y
+// el selector del sistema. El enlace no trae ningún fichero: los elige la persona.
+func (p *Pantalla) SubirDesdeEnlace() {
+	if p.seccion != MiUnidad {
+		p.irA(MiUnidad)
+	}
+	p.elegirYSubir()
+}
+
+// SubirDeFuera sube a Mi unidad lo elegido en otro programa (el menú Servicios de macOS),
+// esté donde esté la pantalla: en otra sección, `Subir` no haría nada.
+func (p *Pantalla) SubirDeFuera(rutas []string) {
+	if p.seccion != MiUnidad {
+		p.irA(MiUnidad)
+	}
+	p.Subir(rutas)
+}
+
 // AbrirCompartido entra en «Compartido conmigo» y abre lo compartido con ese id en
 // cuanto llega la lista (el aviso de «compartido contigo»). Si ya no está —se dejó de
 // compartir—, se queda en la lista.

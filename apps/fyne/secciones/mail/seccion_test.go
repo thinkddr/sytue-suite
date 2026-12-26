@@ -161,13 +161,13 @@ func TestLosEnlacesDeMailLleganAMail(t *testing.T) {
 	}
 }
 
-// TestMailtoEsDeMail: `mailto:` no es un esquema de la suite, y en Sytue Mail es de
-// Mail. Suelta, le llega a su receptor, que hoy no lo atiende y lo dice («no
-// encontrado»). En un conjunto (Sytue Mail con Contacts, `cmd/mail/conjunto.go`) la
-// sesión reparte por esquema, y lo que no es de ninguna sección tiene que seguir
-// llegando a Mail, la principal: ni a Contacts ni a ninguna parte.
+// TestMailtoEsDeMail: un `mailto:` y un fichero del equipo son de Mail, que los atiende
+// (esperan al buzón; no son «no encontrado»). En un conjunto (Sytue Mail con Contacts,
+// `cmd/mail/conjunto.go`) la sesión reparte por esquema, y lo que no es de ninguna sección
+// tiene que seguir llegando a Mail, la principal: un esquema ajeno que Mail no atiende lo dice
+// ella («no encontrado»), y no se pierde en Contacts.
 //
-// VISTO EN ROJO quitando de su receptor el caso de la ruta que Mail no atiende.
+// VISTO EN ROJO (24-12-2026) sin LeerMailto ni FicheroLocal en su receptor.
 func TestMailtoEsDeMail(t *testing.T) {
 	for _, caso := range []struct {
 		nombre string
@@ -179,9 +179,15 @@ func TestMailtoEsDeMail(t *testing.T) {
 		t.Run(caso.nombre, func(t *testing.T) {
 			m := montarMail(t, caso.antes)
 			n := m.noEncontrados()
-			m.entregar(t, "mailto:ada@sytue.eu?subject=Hola")
+			for _, enlace := range []string{"mailto:ada@sytue.eu?subject=Hola", "file:///home/ada/acta%20final.pdf"} {
+				m.entregar(t, enlace)
+				if got := n.Load(); got != 0 {
+					t.Fatalf("%s: «no encontrado» %d veces; es de Mail", enlace, got)
+				}
+			}
+			m.entregar(t, "tel:+34600000000")
 			if got := n.Load(); got != 1 {
-				t.Fatalf("`mailto:` no ha llegado a Mail: «no encontrado» %d veces, quiero 1", got)
+				t.Fatalf("`tel:` no ha llegado a Mail: «no encontrado» %d veces, quiero 1", got)
 			}
 		})
 	}

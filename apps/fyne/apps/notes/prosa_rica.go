@@ -37,7 +37,7 @@ var (
 	huecoIconoPanel      = tema.Espacio(2)
 	pxEtiqueta           = tema.Espacio(1)
 	margenEtiquetaCodigo = tema.Espacio(1)
-	altoCabeceraCaja     = escalonCuerpo.Linea + tema.Espacio(1)
+	huecoCabeceraCaja    = tema.Espacio(1)
 )
 
 // coloresPanel son el fondo, la tinta y el icono de cada tipo de panel.
@@ -108,9 +108,10 @@ func (c *cajas) abrir(i int, k *Caja, y, margenPrevio float32) float32 {
 	c.cerrada = k.Tipo == CajaExpandir && !c.d.desplegado && !c.d.abiertaAlLeer(k)
 	c.m.Adornos = append(c.m.Adornos, Adorno{Tipo: adornoPanel, Bloque: i, X: 0, Y: y, An: c.ancho, caja: k})
 	y += pyCaja
+	letra := c.m.letra.por(escalonCuerpo)
 	if k.Tipo == CajaPanel {
 		c.m.Adornos = append(c.m.Adornos, Adorno{
-			Tipo: adornoIcono, Bloque: i, X: pxCaja, Y: y + (escalonCuerpo.Linea-ladoIconoPanel)/2,
+			Tipo: adornoIcono, Bloque: i, X: pxCaja, Y: y + (letra.Linea-ladoIconoPanel)/2,
 			An: ladoIconoPanel, Al: ladoIconoPanel, caja: k,
 		})
 		return y
@@ -120,16 +121,16 @@ func (c *cajas) abrir(i int, k *Caja, y, margenPrevio float32) float32 {
 		titulo = c.rotulo
 	}
 	c.m.Adornos = append(c.m.Adornos, Adorno{
-		Tipo: adornoCabecera, Bloque: i, X: pxCaja, Y: y, An: c.ancho - 2*pxCaja, Al: escalonCuerpo.Linea,
-		Texto: titulo, caja: k, escalon: escalonCuerpo, Marcada: k.Titulo != "",
+		Tipo: adornoCabecera, Bloque: i, X: pxCaja, Y: y, An: c.ancho - 2*pxCaja, Al: letra.Linea,
+		Texto: titulo, caja: k, escalon: letra, Marcada: k.Titulo != "",
 		// La flecha mira a la derecha con el desplegable cerrado: escribiendo se ve lo de
 		// dentro igual, pero se sabe cómo se leerá.
 		plegada: !k.Abierta && c.d.desplegado || c.cerrada,
 	})
 	if c.cerrada {
-		return y + escalonCuerpo.Linea // sin el `mb-1.5` del título de uno abierto
+		return y + letra.Linea // sin el `mb-1.5` del título de uno abierto
 	}
-	return y + altoCabeceraCaja
+	return y + letra.Linea + huecoCabeceraCaja
 }
 
 // cerrar acaba la caja abierta en `y`: el relleno de abajo y el alto del fondo. Devuelve
@@ -182,15 +183,15 @@ func pintarAdornoRico(a Adorno, v tema.Variante) []fyne.CanvasObject {
 		if a.plegada {
 			flecha = iconos.ChevronDerecha
 		}
-		d := iconos.Trazo(flecha, 14, "text-muted", v)
-		d.Colocar(a.X, a.Y+(a.Al-14)/2, 14)
+		d := iconos.Trazo(flecha, GlifoAccion, "text-muted", v)
+		d.Colocar(a.X, a.Y+(a.Al-GlifoAccion)/2, GlifoAccion)
 		tinta := "text"
 		if !a.Marcada {
 			tinta = "text-subtle"
 		}
 		t := ui.Texto(a.Texto, a.escalon, ui.Medio, tema.Color(tinta, v))
-		ui.Truncar(t, a.Texto, a.escalon, ui.Medio, max(a.An-14-tema.Espacio(1.5), 0))
-		ui.ColocarTexto(t, a.escalon, a.X+14+tema.Espacio(1.5), a.Y)
+		ui.Truncar(t, a.Texto, a.escalon, ui.Medio, max(a.An-GlifoAccion-tema.Espacio(1.5), 0))
+		ui.ColocarTexto(t, a.escalon, a.X+GlifoAccion+tema.Espacio(1.5), a.Y)
 		return []fyne.CanvasObject{d.Objeto(), t}
 	case adornoDecision:
 		lado := a.escalon.Tam * 1.05

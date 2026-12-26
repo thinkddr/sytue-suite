@@ -1,7 +1,7 @@
 // Checks del total de no leídos de la pestaña. Ejecutar: `bun test`.
 import { expect, test } from 'bun:test';
 import type { Channel } from './chat.js';
-import { sumaNoVisto, tituloConNoLeidos, totalNoLeidos } from './totalNoLeidos.js';
+import { sumaNoVisto, totalNoLeidos } from './totalNoLeidos.js';
 
 const canal = (id: string, extra: Partial<Channel> = {}): Channel => ({
   id,
@@ -20,12 +20,6 @@ test('suma los no leídos de todos los canales menos los silenciados', () => {
   ];
   expect(totalNoLeidos(cs)).toBe(6);
   expect(totalNoLeidos([])).toBe(0);
-});
-
-test('el título lleva el total delante, con tope, y nada si no hay', () => {
-  expect(tituloConNoLeidos('Sytue Rooms', 0)).toBe('Sytue Rooms');
-  expect(tituloConNoLeidos('Sytue Rooms', 7)).toBe('(7) Sytue Rooms');
-  expect(tituloConNoLeidos('Sytue Rooms', 120)).toBe('(99+) Sytue Rooms');
 });
 
 test('con la pestaña oculta, un mensaje ajeno del canal abierto suma al total', () => {

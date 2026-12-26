@@ -1,0 +1,34 @@
+{
+ "manifiesto": {
+  "entrada": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n\tpackage=\"eu.sytue.mail\"\n\tandroid:versionCode=\"77\">\n\n\t<uses-permission android:name=\"android.permission.INTERNET\" />\n\t<application android:label=\"Sytue Mail\" android:debuggable=\"false\">\n\t<activity android:name=\"org.golang.app.GoNativeActivity\"/>\n\t</application>\n</manifest>\n",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"eu.sytue.mail\" android:versionCode=\"77\">\n\n\t<uses-permission android:name=\"android.permission.INTERNET\" />\n\t<application android:label=\"Sytue Mail\" android:debuggable=\"false\">\n\t<activity android:name=\"org.golang.app.GoNativeActivity\" />\n\t</application>\n</manifest>"
+ },
+ "raro": {
+  "entrada": "<?xml version=\"1.0\"?>\n<!DOCTYPE raiz>\n<!-- antes -->\n<?pi algo?>\n<raiz a=\"uno&#10;dos\" b=\"tres\ncuatro\tcinco\" c='con \"comillas\" y &apos;apos&apos;' d=\"a&gt;b&lt;c&amp;d\" e=\"x&#9;y&#13;z\">texto <![CDATA[<cdata> & ]]> y &amp; más<!-- dentro -->junto<?pi otra?>fin<hijo>ñandú € 😀</hijo>cola &lt;&gt;<vacío/></raiz>\n<!-- después -->\n",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<raiz a=\"uno&#10;dos\" b=\"tres cuatro cinco\" c=\"con &quot;comillas&quot; y 'apos'\" d=\"a&gt;b&lt;c&amp;d\" e=\"x&#09;y&#13;z\">texto &lt;cdata&gt; &amp;  y &amp; másjuntofin<hijo>ñandú € 😀</hijo>cola &lt;&gt;<vacío /></raiz>"
+ },
+ "pom": {
+  "entrada": "<project xmlns=\"http://maven.apache.org/POM/4.0.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 x.xsd\">\n  <modelVersion>4.0.0</modelVersion>\n  <dependencies><dependency><groupId>g</groupId></dependency></dependencies>\n</project>",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<ns0:project xmlns:ns0=\"http://maven.apache.org/POM/4.0.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 x.xsd\">\n  <ns0:modelVersion>4.0.0</ns0:modelVersion>\n  <ns0:dependencies><ns0:dependency><ns0:groupId>g</ns0:groupId></ns0:dependency></ns0:dependencies>\n</ns0:project>"
+ },
+ "espacios": {
+  "entrada": "<a xmlns:x=\"urn:x\" xmlns:y=\"urn:y\" xml:lang=\"es\"><x:b y:c=\"1\"/><d xmlns=\"urn:z\"><e/><f xmlns=\"\"/></d><x:g xmlns:x=\"urn:otro\"/></a>",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<a xmlns:ns0=\"urn:x\" xmlns:ns1=\"urn:y\" xmlns:ns2=\"urn:z\" xmlns:ns3=\"urn:otro\" xml:lang=\"es\"><ns0:b ns1:c=\"1\" /><ns2:d><ns2:e /><f /></ns2:d><ns3:g /></a>"
+ },
+ "crlf": {
+  "entrada": "<a>\r\n<b c=\"1\r\n2\"/>\r\n</a>\r\n",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<a>\n<b c=\"1 2\" />\n</a>"
+ },
+ "aar": {
+  "entrada": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    xmlns:tools=\"http://schemas.android.com/tools\" package=\"com.ejemplo\">\n    <uses-sdk android:minSdkVersion=\"21\" />\n    <application><provider android:name=\"P\" android:authorities=\"${applicationId}.p\" tools:node=\"merge\" /></application>\n</manifest>",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:ns1=\"http://schemas.android.com/tools\" package=\"com.ejemplo\">\n    <uses-sdk android:minSdkVersion=\"21\" />\n    <application><provider android:name=\"P\" android:authorities=\"${applicationId}.p\" ns1:node=\"merge\" /></application>\n</manifest>"
+ },
+ "modificado": {
+  "entrada": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n\tpackage=\"eu.sytue.mail\"\n\tandroid:versionCode=\"77\">\n\n\t<uses-permission android:name=\"android.permission.INTERNET\" />\n\t<application android:label=\"Sytue Mail\" android:debuggable=\"false\">\n\t<activity android:name=\"org.golang.app.GoNativeActivity\"/>\n\t</application>\n</manifest>\n",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:ns1=\"urn:nuevo\" xmlns:ns2=\"urn:otro\" package=\"eu.sytue.mail\" android:versionCode=\"77\">\n\n\t<uses-permission android:name=\"android.permission.INTERNET\" />\n\t<uses-permission android:name=\"RED\" /><application android:label=\"Otro\" android:debuggable=\"false\" android:icon=\"@mipmap/ic_launcher\">\n\t<activity android:name=\"org.golang.app.GoNativeActivity\" />\n\t<receiver android:name=\"W\" android:exported=\"false\"><intent-filter /></receiver></application>\n<ns1:cosa ns2:attr=\"v\" plano=\"p\" /></manifest>"
+ },
+ "recursos": {
+  "entrada": "",
+  "salida": "<?xml version='1.0' encoding='utf-8'?>\n<resources><string name=\"n\" formatted=\"false\">Sytue's \\' &lt;&amp;&gt;</string></resources>"
+ }
+}

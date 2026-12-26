@@ -20,22 +20,16 @@ import type { PrivateDriveRepository } from '@sytue/offline/matrix';
 import {
   collectPrivateDriveFile,
   consumerPrivateDriveFailure,
-  freePrivateDriveName,
+  guardarAdjuntoPrivado,
   openConsumerPrivateDrive,
   privateDriveFolderEntries,
-  privateDriveRootFolder,
   type PrivateDriveSource,
 } from '@sytue/offline/vault/drive';
 import type { PqVault, PqVaultOpenOptions } from '@sytue/offline/vault';
 import type { PickerItem, PaginaDeFicheros } from '@sytue/shell';
 import { baseDelBffDrive, type DriveAbierto, type MotivoDrive } from './driveDeLaBoveda.js';
 
-/**
- * La carpeta de los adjuntos guardados: la misma que con el Drive del servidor
- * (`pages/api/attachment-to-drive.ts`), fija y sin traducir, para que la misma
- * persona no acabe con una carpeta por idioma.
- */
-export const CARPETA_ADJUNTOS = 'Attachments';
+export { CARPETA_ADJUNTOS } from '@sytue/offline/vault/drive';
 
 /** Lo que Mail usa del repositorio de Drive de la bóveda. */
 export type RepositorioMail = Pick<
@@ -80,33 +74,14 @@ export async function abrirDriveCifrado(options: {
   return { repositorio: drive.repository, signal: drive.signal, cerrar: drive.close };
 }
 
-/**
- * Guarda un adjunto en «Attachments» del Drive de la bóveda (creándola si falta), sin
- * pisar nada: con el mismo nombre que otro, «factura (2).pdf». Devuelve el nombre con
- * que quedó, que hay que decir: es el que la persona va a buscar.
- */
-export async function guardarAdjuntoEnDrive(
+/** Guarda un adjunto en «Attachments» del Drive de la bóveda y dice con qué nombre quedó. */
+export function guardarAdjuntoEnDrive(
   drive: Pick<DriveAbierto<RepositorioMail>, 'repositorio' | 'signal'>,
   datos: Blob,
   nombre: string,
   tipo: string,
 ): Promise<string> {
-  const { repositorio, signal } = drive;
-  const carpeta = await privateDriveRootFolder(repositorio, CARPETA_ADJUNTOS, true, signal);
-  if (!carpeta) throw new Error('attachments_folder');
-  const { folders, files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
-  const libre = freePrivateDriveName(
-    nombre.trim() || 'adjunto',
-    new Set([...folders, ...files].map((f) => texto(f, 'name'))),
-  );
-  const fila = await repositorio.upload(
-    carpeta,
-    libre,
-    tipo || datos.type || 'application/octet-stream',
-    datos,
-    signal,
-  );
-  return texto(fila, 'name') || libre;
+  return guardarAdjuntoPrivado(drive.repositorio, datos, nombre, tipo, drive.signal);
 }
 
 /**

@@ -86,6 +86,12 @@ export interface CambiosPosteriores {
   objetos?: number;
   /** Nombres de los campos rellenados después de firmar. */
   campos?: string[];
+  /**
+   * Páginas con comentarios añadidos, cambiados o quitados que una certificación
+   * /P 3 permite: no cambian el veredicto, pero lo que se ve ya no es solo lo
+   * certificado.
+   */
+  comentarios?: number[];
 }
 
 export interface FirmaVerificada extends FirmaLeida {

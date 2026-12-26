@@ -142,15 +142,34 @@ func TestElRepartoDeColumnasLlegaAlMargen(t *testing.T) {
 // la suite son 8 px, TAMBIÉN con `HideSeparators`. Sin el `ThemeOverride`, la fila 10
 // caería 80 px por debajo de donde la pone la web.
 func TestLaListaNoMeteHuecoEntreFilas(t *testing.T) {
-	if got := (temaSinRelleno{}).Size(temafyne.SizeNamePadding); got != 0 {
+	if got := (TemaDeLista{}).Size(temafyne.SizeNamePadding); got != 0 {
 		t.Fatalf("el tema del cuerpo devuelve %v de relleno y tiene que devolver 0", got)
 	}
 	// Y el resto del tema sigue siendo el de la suite.
-	if got, quiero := (temaSinRelleno{}).Size(temafyne.SizeNameSeparatorThickness), tema.Borde; got != quiero {
+	if got, quiero := (TemaDeLista{}).Size(temafyne.SizeNameSeparatorThickness), tema.Borde; got != quiero {
 		t.Errorf("el separador del tema sin relleno mide %v y el de la suite %v", got, quiero)
 	}
 	if got := (tema.Sytue{}).Size(temafyne.SizeNamePadding); got == 0 {
 		t.Fatal("el tema de la suite ya devuelve 0 de relleno: este guardián ha dejado de vigilar nada")
+	}
+}
+
+// TestLaListaNoSePintaDeGrisAlTocarla: con el dedo el tema de las listas no lleva el velo
+// de `widget.List`, que se veía en la fila vacía del final. Con teclado sigue: enseña el
+// foco.
+func TestLaListaNoSePintaDeGrisAlTocarla(t *testing.T) {
+	t.Cleanup(TactilDePrueba(false))
+	nombres := []fyne.ThemeColorName{temafyne.ColorNameHover, temafyne.ColorNameSelection}
+	for _, n := range nombres {
+		if (TemaDeLista{}).Color(n, temafyne.VariantLight) == color.Transparent {
+			t.Errorf("con teclado la lista ha perdido %s", n)
+		}
+	}
+	TactilDePrueba(true)
+	for _, n := range nombres {
+		if got := (TemaDeLista{}).Color(n, temafyne.VariantLight); got != color.Transparent {
+			t.Errorf("con el dedo la lista pinta %s con %v", n, got)
+		}
 	}
 }
 

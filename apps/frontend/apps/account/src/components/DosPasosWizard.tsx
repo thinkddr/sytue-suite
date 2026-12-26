@@ -30,7 +30,7 @@ import type { T } from '../i18n/index.js';
 import { motivoDelServicio, type TextosDelServicio } from '../lib/motivo.js';
 import { AL_CONFIRMAR, AL_EMPEZAR } from '../lib/textosDeSeguridad.js';
 import { CodigosRecuperacion } from './CodigosRecuperacion.js';
-import { VolverAEntrar } from './VolverAEntrar.js';
+import { VolverAEntrar } from '@sytue/shell';
 
 interface Enrolamiento {
   otpauth_uri: string;
@@ -177,9 +177,9 @@ export function DosPasosWizard({
   const codigoLimpio = codigo.replace(/\s+/g, '');
   const codigoListo = /^\d{6,8}$/.test(codigoLimpio);
   const avisoVolverAEntrar = sinSesion ? (
-    <VolverAEntrar t={t} motivo={t('security.session_expired')} reautenticar={false} class="mt-4" />
+    <VolverAEntrar motivo={t('security.session_expired')} reautenticar={false} class="mt-4" />
   ) : volverAEntrar ? (
-    <VolverAEntrar t={t} motivo={t('security.mfa.reautenticar')} class="mt-4" />
+    <VolverAEntrar motivo={t('security.mfa.reautenticar')} class="mt-4" />
   ) : null;
   const errorDelPaso =
     avisoVolverAEntrar ??

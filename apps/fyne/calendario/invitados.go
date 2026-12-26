@@ -5,6 +5,7 @@ package calendario
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -55,6 +56,43 @@ func invitadosOrdenados(l []api.Attendee) []api.Attendee {
 		return ordenInvitado[estadoInvitado(a.PartStat)] - ordenInvitado[estadoInvitado(b.PartStat)]
 	})
 	return out
+}
+
+var (
+	entreComillas = regexp.MustCompile(`"[^"]*"`)
+	separaCorreos = regexp.MustCompile(`[,;\t\r\n]+`)
+	entreAngulos  = regexp.MustCompile(`<([^<>]*)>`)
+)
+
+// CorreosDe son los correos de una lista pegada de un «Para:», de una hoja o de un chat, en
+// orden y sin repetir (sin mirar mayúsculas), y lo que no se ha entendido, que se queda en
+// el campo para corregirlo en vez de perderse. Vale la forma «Ana Gil <ana@x.eu>»
+// (`correosDe` de lib/invitados.ts).
+func CorreosDe(texto string) (correos []string, resto string) {
+	var dudosos []string
+	// El nombre entre comillas se quita antes de partir: «"Gil, Ana" <ana@x.eu>» lleva
+	// dentro la coma que separa.
+	for _, trozo := range separaCorreos.Split(entreComillas.ReplaceAllString(texto, " "), -1) {
+		limpio := strings.TrimSpace(trozo)
+		if limpio == "" {
+			continue
+		}
+		correo := limpio
+		if m := entreAngulos.FindStringSubmatch(limpio); m != nil {
+			correo = strings.TrimSpace(m[1])
+		}
+		if !correoValido.MatchString(correo) {
+			dudosos = append(dudosos, limpio)
+		} else if !contieneCorreo(correos, correo) {
+			correos = append(correos, correo)
+		}
+	}
+	return correos, strings.Join(dudosos, ", ")
+}
+
+// contieneCorreo compara sin mirar mayúsculas.
+func contieneCorreo(l []string, correo string) bool {
+	return slices.ContainsFunc(l, func(x string) bool { return strings.EqualFold(x, correo) })
 }
 
 // insigniaInvitado es la insignia de una respuesta, con su texto del catálogo.

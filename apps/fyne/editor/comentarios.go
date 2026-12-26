@@ -23,7 +23,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // El panel «Comentarios» (`CommentsPanel.tsx`): los hilos de un documento de la ofimática
@@ -283,7 +282,7 @@ func (c *Comentarios) hilo(r api.DocComment, respuestas []api.DocComment, v tema
 	tinta := func(token string) color.NRGBA {
 		col := tema.Color(token, v)
 		if r.Resolved {
-			col = al(col, 0.6, v)
+			col = ui.AtenuarSobre(col, 0.6, "surface", v)
 		}
 		return col
 	}
@@ -365,10 +364,9 @@ func (c *Comentarios) hilo(r api.DocComment, respuestas []api.DocComment, v tema
 			c.respuesta, c.menRespuesta, container.New(AlDerecha{}, container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, cancelar, enviar)))))
 	}
 	contenido := container.New(ui.Columna{}, filas...)
-	// Sin fondo propio se ve el del panel: un relleno transparente dejaría ver el borde,
-	// que la caja pinta DEBAJO del relleno (ver `ui.Caja`), y la tarjeta salía gris.
-	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
-	tarjeta := container.New(&TarjetaComentario{Caja: caja}, append(caja.Objetos(), contenido)...)
+	// Sin fondo propio se ve el del panel: la caja hueca de ui (ConTrazo).
+	caja := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
+	tarjeta := TarjetaComentario(caja, contenido)
 	if conCelda && c.f.ResaltarCelda != nil {
 		return nuevaZonaAncla(tarjeta, func() { c.f.ResaltarCelda(&celda) }, func() { c.f.ResaltarCelda(nil) })
 	}
@@ -472,12 +470,6 @@ func citaComentario(texto string, ancho float32, tinta func(string) color.NRGBA)
 		container.New(textoFijo{e: tema.TextoXS}, t))
 }
 
-// al es un color a esa opacidad sobre la superficie del panel.
-func al(c color.NRGBA, o float32, v tema.Variante) color.NRGBA {
-	c.A = uint8(float32(c.A) * o)
-	return tokens.SobreSRGB(c, tema.Color("surface", v))
-}
-
 // ---- layouts pequeños del panel ----
 
 // ConArriba es un margen de arriba (`mt-N`).
@@ -540,20 +532,11 @@ func (FilaAcciones) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 }
 
-// TarjetaComentario pone la caja con borde y, dentro, el contenido con `p-2`.
-type TarjetaComentario struct{ Caja *ui.Caja }
-
-func (t *TarjetaComentario) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*(tema.Espacio(2)+tema.Borde), m.Height+2*(tema.Espacio(2)+tema.Borde))
-}
-
-func (t *TarjetaComentario) Layout(objs []fyne.CanvasObject, s fyne.Size) {
-	t.Caja.Redimensionar(s)
-	c := objs[len(objs)-1]
+// TarjetaComentario pone la caja con borde y, dentro, el contenido con `p-2`, que empieza
+// dentro del borde.
+func TarjetaComentario(caja *ui.Caja, contenido fyne.CanvasObject) *fyne.Container {
 	m := tema.Espacio(2) + tema.Borde
-	c.Move(fyne.NewPos(m, m))
-	c.Resize(fyne.NewSize(max(s.Width-2*m, 0), max(s.Height-2*m, 0)))
+	return ui.DentroDeCaja(caja, ui.MargenXY(m, m), contenido)
 }
 
 // AscFuente y CajaFuente son las métricas verticales de Figtree (hhea): ascendente 950

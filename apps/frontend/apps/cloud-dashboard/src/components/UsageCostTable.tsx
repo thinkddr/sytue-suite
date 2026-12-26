@@ -11,9 +11,9 @@
 import { Table } from '@sytue/ui';
 import type { TableColumn } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import type { CostLine } from '../lib/pricing.js';
+import { metricUnit, type CostLine } from '../lib/pricing.js';
 import { metricHint, metricLabel, useT } from '../i18n/index.js';
-import { formatEur, formatNumber } from '../lib/format.js';
+import { formatEur, formatPrecio, formatNumber } from '../lib/format.js';
 
 export default function UsageCostTable({
   lines,
@@ -53,13 +53,21 @@ export default function UsageCostTable({
       key: 'usage',
       header: t('invoice.col.usage'),
       align: 'end',
-      cell: (l) => t('cost.quantity', { quantity: formatNumber(locale, l.quantity), unit: l.unit }),
+      cell: (l) =>
+        t('cost.quantity', {
+          quantity: formatNumber(locale, l.quantity),
+          unit: metricUnit(t, l.metric),
+        }),
     },
     {
       key: 'price',
       header: t('cost.col.price'),
       align: 'end',
-      cell: (l) => t('cost.perUnit', { price: formatEur(locale, l.pricePerUnit), unit: l.unit }),
+      cell: (l) =>
+        t('cost.perUnit', {
+          price: formatPrecio(locale, l.pricePerUnit),
+          unit: metricUnit(t, l.metric),
+        }),
     },
     {
       key: 'subtotal',

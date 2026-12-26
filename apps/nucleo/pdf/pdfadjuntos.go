@@ -96,6 +96,7 @@ func (d *PDFDoc) recorrerAdjuntos(f func(e filespec, a Adjunto, st *pdfStream) b
 			}
 			vistos[num] = true
 		}
+		e.flujo = num
 		a.Cual = porNombre[a.Nombre]
 		porNombre[a.Nombre]++
 		return f(e, a, st)
@@ -120,10 +121,16 @@ func (d *PDFDoc) recorrerFilespecs(f func(e filespec) bool) {
 // filespec es un /Filespec y de dónde cuelga: `pagina` es -1 en el catálogo, y
 // `clave` es su nombre en el árbol /EmbeddedFiles, que en un Portfolio dice en
 // qué carpeta va y es como lo nombra su documento inicial.
+//
+// `ficha`, `anotacion` y `flujo` son los objetos de los que sale, -1 si no hay
+// (una ficha escrita dentro del árbol, un adjunto del catálogo): quitar el
+// adjunto es no copiar ninguno de ellos (pdfadjuntosescribir.go). `flujo` solo lo
+// rellena recorrerAdjuntos.
 type filespec struct {
-	dict   pdfDict
-	pagina int
-	clave  string
+	dict                    pdfDict
+	pagina                  int
+	clave                   string
+	ficha, anotacion, flujo int
 }
 
 // filespecsDelCatalogo recorre el árbol de nombres /EmbeddedFiles, que es por
@@ -142,13 +149,14 @@ func (d *PDFDoc) filespecsDelCatalogo(f func(e filespec) bool) bool {
 	if arbol == nil {
 		return true
 	}
-	for _, h := range d.hojasDelArbolDeNombres(arbol, 0) {
+	hojas, _ := d.hojasDelArbolDeNombres(arbol, 0)
+	for _, h := range hojas {
 		spec, ok := d.resolver(h.valor).(pdfDict)
 		if !ok {
 			continue
 		}
 		// -1: cuelga del documento entero, no de una página.
-		if !f(filespec{dict: spec, pagina: -1, clave: h.clave}) {
+		if !f(filespec{dict: spec, pagina: -1, clave: h.clave, ficha: numDeRef(h.valor), anotacion: -1}) {
 			return false
 		}
 	}
@@ -172,7 +180,7 @@ func (d *PDFDoc) filespecsDeLasPaginas(f func(e filespec) bool) {
 			if !ok {
 				continue
 			}
-			if !f(filespec{dict: spec, pagina: i}) {
+			if !f(filespec{dict: spec, pagina: i, ficha: numDeRef(ad["FS"]), anotacion: numDeRef(a)}) {
 				return
 			}
 		}
@@ -266,59 +274,86 @@ func (d *PDFDoc) ExtraerAdjunto(nombre string, cual int) ([]byte, error) {
 	return d.datosDeFlujo(encontrado)
 }
 
+var errSinAdjunto = &OperationFailure{Status: 404, Code: "not_found", Message: "This document has no such attachment."}
+
 // ExtractAttachment es `/pdf/attachment` en el servicio, la edición local y el motor
 // del dispositivo: el adjunto de los campos `nombre` y `cual` (opcional, 0 si no
-// hay otro que se llame igual). Devuelve también el nombre ya saneado, que es con
-// el que se sirve.
+// hay otro que se llame igual), o con `multimedia`, el de ese recuadro de una página.
+// Devuelve también el nombre ya saneado, que es con el que se sirve.
 func ExtractAttachment(doc *PDFDoc, fields map[string]string) ([]byte, string, error) {
+	if id := fields["multimedia"]; id != "" {
+		datos, nombre, err := doc.ExtraerMultimedia(id)
+		if err != nil {
+			return nil, "", errSinAdjunto
+		}
+		return datos, nombre, nil
+	}
+	nombre, cual, err := attachmentChoice(fields)
+	if err != nil {
+		return nil, "", err
+	}
+	datos, err := doc.ExtraerAdjunto(nombre, cual)
+	if err != nil {
+		return nil, "", errSinAdjunto
+	}
+	return datos, nombre, nil
+}
+
+// attachmentChoice lee qué adjunto se pide: los campos `nombre` y `cual`
+// (opcional, 0 si no hay otro que se llame igual), como los enseña la lista.
+func attachmentChoice(fields map[string]string) (string, int, error) {
 	nombre := nombreDeAdjuntoSeguro(strings.TrimSpace(fields["nombre"]))
 	if nombre == "" {
-		return nil, "", inputError("Say which attachment to extract.")
+		return "", 0, inputError("Say which attachment.")
 	}
 	cual := 0
 	if s := strings.TrimSpace(fields["cual"]); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 0 {
-			return nil, "", inputError(fmt.Sprintf("%q is not valid: a number from 0 up is expected.", s))
+			return "", 0, inputError(fmt.Sprintf("%q is not valid: a number from 0 up is expected.", s))
 		}
 		cual = n
 	}
-	datos, err := doc.ExtraerAdjunto(nombre, cual)
-	if err != nil {
-		return nil, "", &OperationFailure{Status: 404, Code: "not_found", Message: "This document has no such attachment."}
-	}
-	return datos, nombre, nil
+	return nombre, cual, nil
 }
 
-// hojaDeNombres es una entrada del árbol: su clave, ya como texto, y su valor.
+// hojaDeNombres es una entrada del árbol: su clave, ya como texto y tal cual
+// está escrita (el árbol se ordena por esos bytes), y su valor.
 type hojaDeNombres struct {
 	clave string
+	cruda pdfString
 	valor pdfObj
 }
 
 // hojasDelArbolDeNombres devuelve todas las hojas. Es el recorrido completo del
 // árbol de §7.9.6, hermano de `buscarEnArbolDeNombres`: aquel busca una clave y
-// puede podar por /Limits, este las quiere todas.
-func (d *PDFDoc) hojasDelArbolDeNombres(nodo pdfDict, prof int) []hojaDeNombres {
+// puede podar por /Limits, este las quiere todas. `completo` es falso si el
+// árbol se cortó por hondo o por largo (más de maxAdjuntos hojas): para
+// enseñarlo da igual, pero reescribirlo así perdería las que no se leyeron.
+func (d *PDFDoc) hojasDelArbolDeNombres(nodo pdfDict, prof int) (out []hojaDeNombres, completo bool) {
 	if prof > maxProfundidadIndice {
-		return nil
+		return nil, false
 	}
-	var out []hojaDeNombres
+	completo = true
 	if pares, ok := d.resolver(nodo["Names"]).(pdfArray); ok {
 		for i := 1; i < len(pares); i += 2 {
-			out = append(out, hojaDeNombres{clave: textoDelTitulo(d.resolver(pares[i-1])), valor: pares[i]})
+			clave := d.resolver(pares[i-1])
+			cruda, _ := clave.(pdfString)
+			out = append(out, hojaDeNombres{clave: textoDelTitulo(clave), cruda: cruda, valor: pares[i]})
 		}
 	}
 	hijos, _ := d.resolver(nodo["Kids"]).(pdfArray)
 	for _, k := range hijos {
 		if hijo, ok := d.resolver(k).(pdfDict); ok {
-			out = append(out, d.hojasDelArbolDeNombres(hijo, prof+1)...)
+			mas, entero := d.hojasDelArbolDeNombres(hijo, prof+1)
+			out = append(out, mas...)
+			completo = completo && entero
 		}
 		if len(out) > maxAdjuntos {
 			break
 		}
 	}
-	return out
+	return out, completo && len(out) <= maxAdjuntos
 }
 
 // nombreDeAdjuntoSeguro deja el nombre en algo que se pueda guardar.
@@ -346,7 +381,7 @@ func nombreDeAdjuntoSeguro(n string) string {
 	}
 	n = strings.Trim(b.String(), " .")
 	if len(n) > 200 {
-		n = n[:200]
+		n = strings.ToValidUTF8(n[:200], "")
 	}
 	return n
 }

@@ -621,3 +621,88 @@ test('la tabla es contenedor y solo la referencia, las fechas y las cifras van e
   const buscador = host.querySelector('input[type="search"]');
   expect(buscador?.parentElement?.querySelector('svg')).not.toBeNull();
 });
+
+// La columna de las insignias de estado (Pagado, Borrador…) no tenía rótulo y salía el
+// de respaldo, «Ordenar», que no dice qué hay debajo (auditoría del 2026-12-20). La
+// pareja nativa es `TestLaColumnaDelEstadoDiceEstado`.
+test('la columna del estado dice «Estado», no «Ordenar»', async () => {
+  const conEstado: Modelo = { ...modelo, lista: ['ref', 'estado'] };
+  await act(async () =>
+    render(
+      <ToastProvider>
+        <Lista
+          modelo={conEstado}
+          pagina={{ registros: [registro('f1', 'Acme')] }}
+          cargando={false}
+          masCargando={false}
+          busqueda=""
+          estado=""
+          orden={null}
+          papelera={false}
+          locale="es"
+          onBuscar={() => {}}
+          onEstado={() => {}}
+          onOrden={() => {}}
+          onPapelera={() => {}}
+          onAbrir={() => {}}
+          onNueva={() => {}}
+          onMas={() => {}}
+          onInvalidar={() => {}}
+          puedeAccion={() => true}
+          soloLectura={false}
+          revision={0}
+          t={t}
+        />
+      </ToastProvider>,
+      host,
+    ),
+  );
+  const cabeceras = [...host.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+  expect(cabeceras).toContain(t('list.status'));
+  expect(cabeceras).not.toContain(t('list.sortBy'));
+});
+
+test('el paso a la etapa siguiente es un verbo y no el nombre del estado', async () => {
+  // Con el rótulo pelado, «Confirmado» en un botón primario junto a «Etapa: Borrador»
+  // se leía como el estado actual, y contradecía a la barra de etapas.
+  const conEstados: Modelo = {
+    ...modelo,
+    contable: false,
+    estados: [
+      { valor: 'borrador', etiqueta: 'Borrador' },
+      { valor: 'confirmado', etiqueta: 'Confirmado' },
+      { valor: 'cancelado', etiqueta: 'Cancelado' },
+    ],
+  };
+  await act(async () =>
+    render(
+      <ToastProvider>
+        <Ficha
+          modelo={conEstados}
+          registro={{ ...registro('f1', 'Acme'), estado: 'borrador' }}
+          semilla={null}
+          etiquetas={{}}
+          locale="es"
+          enPapelera={false}
+          facturae={false}
+          requisitos={null}
+          soloLectura={false}
+          onTareas={() => {}}
+          onCambios={() => {}}
+          onCerrar={() => {}}
+          onDuplicar={() => {}}
+          onConvertido={() => {}}
+          onGuardado={() => {}}
+          onInvalidar={() => {}}
+          t={t}
+        />
+      </ToastProvider>,
+      host,
+    ),
+  );
+  const textos = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
+  expect(textos).toContain('Pasar a Confirmado');
+  expect(textos).toContain('Pasar a Cancelado');
+  // Las etapas de la barra siguen diciendo su nombre: ahí SÍ son estados.
+  expect(textos).toContain('Confirmado');
+});

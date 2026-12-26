@@ -55,8 +55,14 @@ type BotonIcono struct {
 	// A diferencia del de `Boton`, ESTE SÍ se tiñe: un botón de cromo cambia el color
 	// del glifo al pasar el puntero, y ese es todo su estado de reposo.
 	Glifo *iconos.Dibujo
-	// Lado es la caja pulsable: una de las tres constantes `LadoIcono*`.
+	// Lado es la caja pulsable: una de las tres constantes `LadoIcono*`. Con el dedo no
+	// baja de 44, que lo pone [MedidaBotonIcono]: quien reserve el sitio del botón ha de
+	// preguntarle a ella (o a su `MinSize`), no volver a sumar el `Lado`.
 	Lado float32
+	// SinSuelo deja el botón en su Lado también con el dedo. Es para lo que en la web NO
+	// es un `IconButton` y escribe su propia medida táctil (el aspa de un destinatario,
+	// `pointer-coarse:h-7`): ahí el Lado ya viene con ella puesta.
+	SinSuelo bool
 	// TamIcono es el lado del glifo dentro de la caja.
 	TamIcono float32
 	// Radio es la esquina: el `rounded-control` compartido por todos los tonos.
@@ -82,6 +88,9 @@ type BotonIcono struct {
 	// SIGUE en el tabulador y con su pista, para que quien navega con el teclado oiga por
 	// qué no hace nada («Es la portada del álbum»). Un `disabled` de verdad se salta.
 	Apagado bool
+	// Sobre es el token de lo que hay detrás del botón, contra lo que se compone el glifo
+	// al 40 % de Inerte y Apagado. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 	// Rotulo es el nombre accesible, YA traducido. Obligatorio: un icono no dice nada
 	// a quien no lo ve. Y es también la PISTA que el botón enseña al pasar el puntero o
 	// al enfocarlo, como el `showTitle` de IconButton.tsx, que viene encendido: un icono
@@ -226,14 +235,16 @@ func (b *BotonIcono) AccessibilityLabel() string { return b.Rotulo }
 // AccessibilityRole dice que es un botón.
 func (b *BotonIcono) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
-// MedidaBotonIcono es lo que ocupa: cuadrado, como su `h-N w-N`.
-func MedidaBotonIcono(lado float32) fyne.Size { return fyne.NewSize(lado, lado) }
+// MedidaBotonIcono es lo que ocupa: cuadrado, como su `h-N w-N`, y nunca menos de 44
+// con el dedo, que es el `pointer-coarse:min-h/min-w-[max(44px,2.75rem)]` de sus tres
+// tallas.
+func MedidaBotonIcono(lado float32) fyne.Size { return fyne.NewSquareSize(SueloTactil(lado)) }
 
 func (b *BotonIcono) colores(v tema.Variante) (fondo, trazo color.NRGBA) {
 	trazo = tema.Color(b.Trazo, v)
 	if b.Inerte || b.Apagado {
 		// `disabled:` congela el reposo y baja la opacidad; no hay hover ni pulsado.
-		return color.NRGBA{}, atenuarCon(trazo, 0.4)
+		return color.NRGBA{}, atenuarCon(trazo, 0.4, FondoDe(b.Sobre, v))
 	}
 	if b.encima && b.TrazoEncima != "" {
 		trazo = tema.Color(b.TrazoEncima, v)
@@ -430,6 +441,9 @@ func (r *botonIconoRenderer) ponerPropia() {
 }
 
 func (r *botonIconoRenderer) MinSize() fyne.Size {
+	if r.b.SinSuelo {
+		return fyne.NewSquareSize(r.b.Lado)
+	}
 	return MedidaBotonIcono(r.b.Lado)
 }
 

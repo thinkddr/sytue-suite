@@ -4,10 +4,12 @@
 package cloudhttp
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 )
 
@@ -23,6 +25,14 @@ func TestDeployCongeladoTieneCodigoPropio(t *testing.T) {
 	}
 	if code := errCode(t, rr); code != "deploy_frozen" {
 		t.Fatalf("code = %q, quiero deploy_frozen", code)
+	}
+}
+
+// Publicar la segunda base de un proyecto no es «ya existe un recurso con ese nombre».
+func TestLaSegundaBasePublicadaTieneCodigoPropio(t *testing.T) {
+	var e *httpx.Error
+	if err := toAPIError(domain.ErrPublicRESTTaken); !errors.As(err, &e) || e.Status != http.StatusConflict || e.Code != "public_rest_taken" {
+		t.Errorf("%+v", err)
 	}
 }
 

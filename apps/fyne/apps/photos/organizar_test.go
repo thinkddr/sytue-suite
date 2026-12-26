@@ -76,6 +76,9 @@ func (s *servicioOrganizar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		escribir(map[string]any{"items": s.fotos})
 	case strings.HasSuffix(ruta, "/variants/miniatura"):
 		_, _ = io.WriteString(w, "JPEG")
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/assets/f"):
+		// Releída antes de guardar: las etiquetas que ya tuviera no se pisan.
+		escribir(api.Photo{ID: strings.TrimPrefix(r.URL.Path, "/api/v1/assets/")})
 	case ruta == "POST /api/v1/assist":
 		var c struct{ Action, Context string }
 		_ = json.Unmarshal(cuerpo, &c)
@@ -150,7 +153,8 @@ func TestOrganizarDescribeSoloLoQueFaltaYEnsenyaLaPropuesta(t *testing.T) {
 	a.organizar()
 
 	if got := pedidosQueEmpiezan(s, "GET /api/v1/assets/"); !slices.Equal(got, []string{
-		"GET /api/v1/assets/f3/variants/miniatura", "GET /api/v1/assets/f4/variants/miniatura",
+		"GET /api/v1/assets/f3/variants/miniatura", "GET /api/v1/assets/f3",
+		"GET /api/v1/assets/f4/variants/miniatura", "GET /api/v1/assets/f4",
 	}) {
 		t.Errorf("se describieron %v y solo tocaban f3 y f4", got)
 	}

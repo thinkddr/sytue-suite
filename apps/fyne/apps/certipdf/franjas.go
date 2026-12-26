@@ -6,6 +6,7 @@ package certipdf
 import (
 	"image/color"
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -25,6 +26,8 @@ y —cuando los hay— los campos y las zonas de censura marcados y sin aplicar.
 
 `flex-wrap` con `justify-between`: si el texto y las acciones no caben en una línea, las
 acciones bajan a la siguiente, pegadas a la izquierda, con `gap-3` entre las dos filas.
+La del aviso no espera a eso: su texto es `max-w-max flex-1 basis-40` y se reparte en
+renglones al lado de las acciones mientras le queden 10 rem y le quepa cada palabra.
 */
 
 // Las medidas de una franja.
@@ -32,6 +35,8 @@ var (
 	franjaPX    = tema.Espacio(4)
 	franjaPY    = tema.Espacio(2)
 	franjaHueco = tema.Espacio(3)
+	// franjaBase es el `basis-40` del texto que comparte su línea.
+	franjaBase = tema.Espacio(40)
 )
 
 // franja es una de las franjas: fondo y tinta por token, el texto y sus acciones.
@@ -39,10 +44,14 @@ type franja struct {
 	widget.BaseWidget
 	fondo, tinta string
 	texto        string
-	acciones     []fyne.CanvasObject
+	// nota va debajo del texto, en pequeño.
+	nota     string
+	acciones []fyne.CanvasObject
 	// entreAcciones es el `gap-*` del grupo de acciones: `gap-3` en la del aviso y
 	// `gap-2` en las de campos y censura. Cero es `gap-3`.
 	entreAcciones float32
+	// comparte reparte el texto junto a las acciones en vez de bajarlas de línea.
+	comparte bool
 	// ancho es el de la ventana, que decide si las acciones bajan de línea. Lo sabe la
 	// pantalla (el marco lo apunta al colocar), no la franja.
 	ancho func() float32
@@ -56,7 +65,7 @@ func nuevaFranja(fondo, tinta, texto string, ancho func() float32, acciones ...f
 
 // AccessibilityLabel es el texto: un fallo interrumpe (`role="alert"`) y un «hecho» no
 // (`role="status"`); Fyne no distingue los dos roles, así que al menos se anuncia.
-func (f *franja) AccessibilityLabel() string { return f.texto }
+func (f *franja) AccessibilityLabel() string { return strings.TrimSpace(f.texto + " " + f.nota) }
 
 // reparto devuelve las líneas del texto, si las acciones van en la misma línea y el
 // alto de la línea de acciones.
@@ -71,12 +80,24 @@ func (f *franja) reparto(ancho float32) (lineas []string, juntas bool, altoAccio
 		acciones += m.Width
 		altoAcciones = max(altoAcciones, m.Height)
 	}
-	texto := ui.Medir(f.texto, tema.TextoSM, ui.Normal).Width
+	texto := max(ui.Medir(f.texto, tema.TextoSM, ui.Normal).Width, ui.Medir(f.nota, tema.TextoXS, ui.Normal).Width)
 	juntas = len(f.acciones) == 0 || texto+franjaHueco+acciones <= util
 	if juntas && len(f.acciones) > 0 {
 		return []string{f.texto}, true, altoAcciones
 	}
+	if resto := util - franjaHueco - acciones; f.comparte && !juntas &&
+		resto >= max(franjaBase, palabraMasLarga(f.texto, tema.TextoSM, ui.Normal)) {
+		return ui.Repartir(f.texto, tema.TextoSM, ui.Normal, resto), true, altoAcciones
+	}
 	return ui.Repartir(f.texto, tema.TextoSM, ui.Normal, util), juntas, altoAcciones
+}
+
+// notas son las líneas de la nota.
+func (f *franja) notas(ancho float32) []string {
+	if f.nota == "" {
+		return nil
+	}
+	return ui.Repartir(f.nota, tema.TextoXS, ui.Normal, max(ancho-2*franjaPX, 0))
 }
 
 func (f *franja) hueco() float32 {
@@ -89,7 +110,7 @@ func (f *franja) hueco() float32 {
 // medidaFranja es la ÚNICA cuenta del alto.
 func medidaFranja(f *franja, ancho float32) fyne.Size {
 	lineas, juntas, acciones := f.reparto(ancho)
-	texto := float32(len(lineas)) * tema.TextoSM.Linea
+	texto := float32(len(lineas))*tema.TextoSM.Linea + float32(len(f.notas(ancho)))*tema.TextoXS.Linea
 	alto := max(texto, acciones)
 	if !juntas {
 		alto = texto
@@ -112,8 +133,9 @@ func (f *franja) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type franjaRenderer struct {
-	f      *franja
-	fondo  *canvas.Rectangle
+	f     *franja
+	fondo *canvas.Rectangle
+	// lineas son las del texto y, detrás, las de la nota.
 	lineas []*canvas.Text
 }
 
@@ -136,14 +158,23 @@ func (r *franjaRenderer) Layout(t fyne.Size) {
 	for _, l := range lineas {
 		r.lineas = append(r.lineas, ui.Texto(l, tema.TextoSM, ui.Normal, tema.Color(r.f.tinta, v)))
 	}
-	texto := float32(len(lineas)) * tema.TextoSM.Linea
+	notas := r.f.notas(t.Width)
+	for _, l := range notas {
+		r.lineas = append(r.lineas, ui.Texto(l, tema.TextoXS, ui.Normal, tema.Color(r.f.tinta, v)))
+	}
+	texto := float32(len(lineas))*tema.TextoSM.Linea + float32(len(notas))*tema.TextoXS.Linea
 	fila := max(texto, altoAcciones)
 	y := franjaPY
 	if juntas {
 		y += (fila - texto) / 2
 	}
 	for i, l := range r.lineas {
-		ui.ColocarTexto(l, tema.TextoSM, franjaPX, y+float32(i)*tema.TextoSM.Linea)
+		e := tema.TextoSM
+		if i >= len(lineas) {
+			e = tema.TextoXS
+		}
+		ui.ColocarTexto(l, e, franjaPX, y)
+		y += e.Linea
 	}
 	// Las acciones: a la derecha en la misma línea, o debajo y a la izquierda.
 	x, ya := t.Width-franjaPX, franjaPY+(fila-altoAcciones)/2
@@ -205,12 +236,29 @@ func (p *Pantalla) franjaAviso() fyne.CanvasObject {
 				p.AlAbrirRuta(ruta)
 			}
 		}))
+		if p.dudosas.en == ruta {
+			acciones = append(acciones, accionDeFranja(p.t("pdf.ocr.review")+" ("+p.dudosas.cuantas+")", tinta, true, func() {
+				if p.AlAbrirRuta != nil {
+					p.repasarEn = ruta
+					p.AlAbrirRuta(ruta)
+				}
+			}))
+		}
+	}
+	if p.sinComentarios && p.puestoOculto && p.Error == "" {
+		acciones = append(acciones, accionDeFranja(p.t("comments.show"), tinta, true, func() { p.verComentarios(true) }))
+	}
+	if p.ofreceDeshacer() {
+		acciones = append(acciones, accionDeFranja(p.t("action.undo"), tinta, true, p.deshacer))
 	}
 	acciones = append(acciones, accionDeFranja(p.t("pdf.dismiss"), tinta, false, func() {
 		p.Error, p.Aviso, p.Copia = "", "", ""
 		p.Recomponer()
 	}))
-	return nuevaFranja(fondo, tinta, texto, p.anchoVentana, acciones...)
+	f := nuevaFranja(fondo, tinta, texto, p.anchoVentana, acciones...)
+	// En un teléfono «Cerrar aviso» en su propia línea eran 50 px más de franja tapando la hoja.
+	f.comparte = true
+	return f
 }
 
 // anchoVentana es el ancho con el que se colocó la pantalla la última vez.

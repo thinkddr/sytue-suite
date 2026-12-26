@@ -85,17 +85,23 @@ func (c *Lienzo) opcionesContextuales(zona int) []opcionCtx {
 		{clave: "cmd.copy", cmd: CmdCopiar, vivo: true}, // copiar se puede siempre, como en la web
 		cmd("cmd.paste", CmdPegar, ""),
 		cmd("cmd.pasteValues", CmdPegar, "values"),
+		cmd("sheet.pasteSpecial", CmdPegadoEspecial, ""),
 		separadorCtx,
 	}
 	filas := []opcionCtx{cmd("table.rowAbove", CmdInsFila, "above"), cmd("table.rowBelow", CmdInsFila, "below")}
 	cols := []opcionCtx{cmd("table.colLeft", CmdInsCol, "left"), cmd("table.colRight", CmdInsCol, "right")}
 	borrarFilas, borrarCols := cmd("table.deleteRows", CmdBorrarFilas, ""), cmd("table.deleteCols", CmdBorrarCols, "")
-	ordenar := []opcionCtx{separadorCtx, cmd("data.sortAsc", CmdOrdenar, "asc"), cmd("data.sortDesc", CmdOrdenar, "desc")}
+	ordenar := []opcionCtx{
+		separadorCtx, cmd("data.sortAsc", CmdOrdenar, "asc"), cmd("data.sortDesc", CmdOrdenar, "desc"),
+		cmd("sheet.sortMulti", CmdOrdenVarias, ""),
+	}
 	switch zona {
 	case menuColumnas:
 		ops = append(ops, cols...)
 		ops = append(ops, borrarCols, borrar)
 		ops = append(ops, ordenar...)
+		// Mirar una columna no la cambia: se puede en solo lectura y en una hoja protegida.
+		ops = append(ops, separadorCtx, opcionCtx{clave: "sheet.colStats", cmd: CmdEstadisticas, vivo: true})
 	case menuFilas:
 		// Sin ordenar: ordenar filas por una fila no es lo que nadie espera de ese menú,
 		// y tampoco lo ofrece Excel en la cabecera de fila.
@@ -106,6 +112,7 @@ func (c *Lienzo) opcionesContextuales(zona int) []opcionCtx {
 		ops = append(ops, cols...)
 		ops = append(ops, borrarFilas, borrarCols, borrar)
 		ops = append(ops, ordenar...)
+		ops = append(ops, separadorCtx, cmd("sheet.series", CmdSerie, ""))
 	}
 	return append(ops, separadorCtx, c.opcionFijar(zona, c1, f1))
 }
@@ -265,6 +272,20 @@ func (r *Rejilla) seleccionarParaMenu(zona int, c Celda) {
 	}
 }
 
+// zonaDeSeleccion es `zonaDeSeleccion`: columnas enteras, filas enteras u otra cosa.
+func (r *Rejilla) zonaDeSeleccion() int {
+	c1, f1, c2, f2 := r.Rango()
+	columnas, filas := f1 == 0 && f2 >= r.Fils-1, c1 == 0 && c2 >= r.Cols-1
+	switch {
+	case columnas == filas: // celdas, o la hoja entera
+		return menuCeldas
+	case columnas:
+		return menuColumnas
+	default:
+		return menuFilas
+	}
+}
+
 // abrirMenuTeclado es Mayús+F10 y la tecla Menú: el menú de la selección, colgando de la
 // celda activa (que antes se trae a la vista). Si el rango son columnas o filas enteras,
 // es el menú de su cabecera, como si se hubiera pulsado allí.
@@ -272,15 +293,7 @@ func (r *Rejilla) abrirMenuTeclado() {
 	if r.AlMenu == nil || r.editando {
 		return
 	}
-	c1, f1, c2, f2 := r.Rango()
-	menu := menuCeldas
-	switch {
-	case c1 == 0 && c2 >= r.Cols-1 && f1 == 0 && f2 >= r.Fils-1: // la hoja entera
-	case f1 == 0 && f2 >= r.Fils-1:
-		menu = menuColumnas
-	case c1 == 0 && c2 >= r.Cols-1:
-		menu = menuFilas
-	}
+	menu := r.zonaDeSeleccion()
 	r.aLaVista(r.sel.C, r.sel.F)
 	r.Refresh()
 	vw := r.vista()

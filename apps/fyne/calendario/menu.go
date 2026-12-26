@@ -5,6 +5,8 @@ package calendario
 
 import (
 	"context"
+	"image/color"
+	"maps"
 	"slices"
 	"time"
 
@@ -26,6 +28,8 @@ type claveMenu struct {
 	calendarios, compartidos []api.Calendar
 	visibles                 []bool
 	recordatorios            []api.Reminder
+	conjuntos                string
+	puntos                   map[int][]color.NRGBA
 }
 
 type claveMenuFija struct {
@@ -38,6 +42,7 @@ type claveMenuFija struct {
 	vista                                                  Vista
 	invitaciones                                           int
 	proximo                                                claveProximoEvento
+	fechas                                                 [2]int32
 }
 
 func (p *Pantalla) claveMenu() claveMenu {
@@ -47,7 +52,7 @@ func (p *Pantalla) claveMenu() claveMenu {
 			cursor: p.Cursor, hoy: inicioDelDia(p.ahora(), p.zona()), zona: p.zona(),
 			sinConexion: p.SinConexion, compacta: p.compacta(), vinculados: p.AlServiciosVinculados != nil,
 			ajustes: p.AlAbrirAjustes != nil, enAjustes: p.EnAjustes, recursos: p.PuedeGestionarRecursos,
-			conImport: p.Importar != nil, proximo: p.claveProximoEvento(),
+			conImport: p.Importar != nil, proximo: p.claveProximoEvento(), fechas: marcaFechas(),
 		},
 		calendarios: slices.Clone(p.Calendarios), compartidos: slices.Clone(p.Compartidos),
 	}
@@ -56,6 +61,10 @@ func (p *Pantalla) claveMenu() claveMenu {
 			k.visibles = append(k.visibles, p.visible(c.ID))
 		}
 	}
+	if p.ConConjuntos {
+		k.conjuntos = "+" + textoLista(p.Conjuntos)
+	}
+	k.puntos = p.puntosMini
 	if k.fija.compacta {
 		// Lo del bloque de la vista del cajón (seccionVistaMovil).
 		k.fija.vista, k.fija.invitaciones = p.Vista, p.Invitaciones
@@ -67,6 +76,7 @@ func (p *Pantalla) claveMenu() claveMenu {
 
 func (k claveMenu) igual(o claveMenu) bool {
 	return k.fija == o.fija && slices.Equal(k.calendarios, o.calendarios) && slices.Equal(k.compartidos, o.compartidos) &&
+		k.conjuntos == o.conjuntos && maps.EqualFunc(k.puntos, o.puntos, slices.Equal) &&
 		slices.Equal(k.visibles, o.visibles) && slices.Equal(k.recordatorios, o.recordatorios)
 }
 
@@ -122,6 +132,7 @@ func (p *Pantalla) lateral() *ui.Lateral {
 		}
 	}
 	mini.AlDesplazar = p.AlDesplazarMes
+	mini.Puntos = p.puntosMini
 
 	bloques := []fyne.CanvasObject{mini}
 	if proximo := p.proximoEventoHoy(); proximo != nil {
@@ -142,12 +153,28 @@ func (p *Pantalla) lateral() *ui.Lateral {
 	if len(p.Compartidos) > 0 {
 		bloques = append(bloques, p.seccionCompartidos())
 	}
+	// Con un solo calendario no hay nada que agrupar.
+	if p.ConConjuntos && len(p.Calendarios)+len(p.Compartidos) > 1 {
+		bloques = append(bloques, p.seccionConjuntos())
+	}
 	// «Compartir mi disponibilidad», encima de los ajustes como en la web: es leer la
 	// agenda, así que vale también sin red de escritura.
 	if p.AlCompartirDisponibilidad != nil {
 		bloques = append(bloques, ui.NuevaFilaLateral(p.t("availability.open", nil),
 			iconos.Trazo(iconos.Reloj, ui.GlifoMenu, "sidebar-fg", tema.De(fyne.CurrentApp().Settings().ThemeVariant())).Objeto(),
 			func() { p.cajonAbierto = false; p.AlCompartirDisponibilidad() }))
+	}
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if p.AlImportarICS != nil {
+		f := ui.NuevaFilaLateral(p.t("import.title", nil), iconos.Trazo(iconos.Subir, ui.GlifoMenu, "sidebar-fg", v).Objeto(),
+			func() { p.cajonAbierto = false; p.AlImportarICS() })
+		f.Inerte = p.SinConexion || !p.hayDondeEscribir()
+		bloques = append(bloques, f)
+	}
+	if p.AlImprimir != nil {
+		bloques = append(bloques, ui.NuevaFilaLateral(p.t("print.action", nil),
+			iconos.TrazoDeRuta(rutaImprimir, ui.GlifoMenu, tema.Color("sidebar-fg", v)).Objeto(),
+			func() { p.cajonAbierto = false; p.AlImprimir() }))
 	}
 	// Una sola puerta a la página de ajustes, como en Mail.
 	if p.AlAbrirAjustes != nil {
@@ -164,6 +191,14 @@ func (p *Pantalla) lateral() *ui.Lateral {
 	l := ui.NuevoLateral(p.t("nav.myCalendars", nil), cuerpo)
 	l.Pie = p.pieMenu()
 	return l
+}
+
+// rutaImprimir es el `PrintGlyph` de CalendarApp.tsx: el juego de la suite no trae impresora.
+const rutaImprimir = "M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"
+
+// hayDondeEscribir dice si hay algún calendario propio, o compartido con permiso.
+func (p *Pantalla) hayDondeEscribir() bool {
+	return len(p.Calendarios) > 0 || slices.ContainsFunc(p.Compartidos, func(c api.Calendar) bool { return !c.ReadOnly })
 }
 
 // pieMenu es `<ImportData>` («Trae tus calendarios»), que solo se pinta si la
@@ -185,9 +220,7 @@ func (p *Pantalla) pieMenu() fyne.CanvasObject {
 func (p *Pantalla) seccionVistaMovil() *ui.SeccionLateral {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	s := ui.NuevaSeccionLateral(p.t("view.label", nil))
-	grupo := NuevoGrupoVista(p.t("view.label", nil), [4]string{
-		p.t("view.month", nil), p.t("view.week", nil), p.t("view.day", nil), p.t("view.agenda", nil),
-	}, p.Vista, p.cambiarVista)
+	grupo := NuevoGrupoVista(p.t("view.label", nil), p.rotulosVista(), p.Vista, p.cambiarVista)
 	grupo.Rejilla = 2
 	// Moverse con las flechas solo cambia la vista: cerrar el cajón a cada una dejaba sin
 	// selector a quien recorría las vistas con el teclado. Pulsar una, Intro o el espacio
@@ -237,9 +270,11 @@ func (p *Pantalla) recordatoriosEnCajon(v tema.Variante) fyne.CanvasObject {
 	if descartar == nil {
 		descartar = func(api.Reminder) {}
 	}
+	// `bg-surface border-border overflow-hidden rounded-md border`: la lista va dentro del
+	// borde. Apilada con la caja a tamaño completo, el relleno tapaba el borde entero.
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
 	lista := p.listaRecordatorios(p.recCargando, p.recFallo, saltar, descartar)
-	return container.NewStack(append(caja.Objetos(), container.New(ui.Margen{Arr: tema.Borde, Abj: tema.Borde}, lista))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista)
 }
 
 // seccionMisCalendarios es el bloque «MIS CALENDARIOS» con sus acciones de cabecero.

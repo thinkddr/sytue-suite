@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -39,20 +39,42 @@ func decodeMessage(payload []byte, id string) (api.MailMessage, MessageDocument,
 	return message, document, nil
 }
 
+// messages son todos los mensajes, el más reciente primero. A los que llegaron con el
+// sobre pelado (sobre.go) se les pone lo ya leído de su MIME; el que falte sale pelado.
 func (r *Repository) messages(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailMessage, error) {
-	values, err := r.list(ctx, s, "message")
+	out, _, err := r.mensajes(ctx, s)
+	return out, err
+}
+
+// mensajes es messages y, por id, el MIME de los que siguen con el sobre pelado.
+func (r *Repository) mensajes(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailMessage, map[string]storage.Reference, error) {
+	carpetas, err := r.carpetasVivas(ctx, s)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer clearDocuments(values)
-	out := make([]api.MailMessage, 0, len(values))
-	for id, payload := range values {
+	out := []api.MailMessage{}
+	pelados := map[string]storage.Reference{}
+	if _, err := r.recorrer(ctx, s, "message", func(id string, payload []byte) error {
 		value, doc, err := decodeMessage(payload, id)
 		clear(doc.Envelope)
 		if err != nil {
-			return nil, err
+			return err
+		}
+		value.MailboxID = carpetas.donde(value.MailboxID)
+		if sobrePelado(value) {
+			if leido, ok := r.sobreLeido(doc.MIME); ok {
+				value = conSobre(value, leido)
+			} else {
+				pelados[id] = doc.MIME
+			}
+			if value.ThreadID == "" {
+				value.ThreadID = id
+			}
 		}
 		out = append(out, value)
+		return nil
+	}); err != nil {
+		return nil, nil, err
 	}
 	slices.SortFunc(out, func(a, b api.MailMessage) int {
 		if a.ReceivedAt.After(b.ReceivedAt) {
@@ -70,25 +92,20 @@ func (r *Repository) messages(ctx context.Context, s storage.AtomicCatalogSnapsh
 	for i := range out {
 		out[i].ThreadCount = counts[out[i].ThreadID]
 	}
-	return out, nil
+	return out, pelados, nil
 }
 
 func (r *Repository) Mailboxes(parent context.Context) ([]api.Mailbox, error) {
 	var out []api.Mailbox
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "mailbox")
-		if err != nil {
-			return err
-		}
-		defer clearDocuments(values)
 		messages, err := r.messages(ctx, s)
 		if err != nil {
 			return err
 		}
-		for id, data := range values {
+		if _, err := r.recorrer(ctx, s, "mailbox", func(id string, data []byte) error {
 			var box api.Mailbox
-			if json.Unmarshal(data, &box) != nil || box.ID != id {
-				return ErrRecord
+			if err := propio(data, id, &box); err != nil {
+				return err
 			}
 			box.TotalEmails, box.UnreadEmails = 0, 0
 			for _, message := range messages {
@@ -100,6 +117,9 @@ func (r *Repository) Mailboxes(parent context.Context) ([]api.Mailbox, error) {
 				}
 			}
 			out = append(out, box)
+			return nil
+		}); err != nil {
+			return err
 		}
 		slices.SortFunc(out, func(a, b api.Mailbox) int {
 			if n := strings.Compare(a.Name, b.Name); n != 0 {
@@ -147,7 +167,7 @@ func (r *Repository) page(parent context.Context, kind, id, cursor string, limit
 		return nil, "", err
 	}
 	err = r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.messages(ctx, s)
+		values, pelados, err := r.mensajes(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -168,7 +188,8 @@ func (r *Repository) page(parent context.Context, kind, id, cursor string, limit
 			}
 			out = append(out, message)
 		}
-		return nil
+		r.completar(ctx, s, out, pelados)
+		return ctx.Err()
 	})
 	return out, next, err
 }
@@ -184,7 +205,7 @@ func (r *Repository) LabelMessages(ctx context.Context, label, cursor string, li
 func (r *Repository) Thread(parent context.Context, id string) ([]api.MailMessage, error) {
 	var out []api.MailMessage
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.messages(ctx, s)
+		values, pelados, err := r.mensajes(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -193,28 +214,29 @@ func (r *Repository) Thread(parent context.Context, id string) ([]api.MailMessag
 				out = append(out, message)
 			}
 		}
-		return nil
+		r.completar(ctx, s, out, pelados)
+		return ctx.Err()
 	})
 	return out, err
 }
 
+// Search entiende los operadores del servicio (`from:`, `has:attachment`, `after:`…).
+// La consulta y el buzón se quedan en el dispositivo: no se pide nada al servidor.
 func (r *Repository) Search(parent context.Context, query string, offset, limit int) ([]api.MailMessage, error) {
-	if offset < 0 || limit < 1 || limit > 50 || strings.Contains(query, ":") {
+	if offset < 0 || limit < 1 || limit > 50 {
 		return nil, api.ErrPrivateMailOperation
 	}
+	consulta := model.ParseSearchQuery(query)
+	terminos := consulta.Terminos()
 	var out []api.MailMessage
-	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.messages(ctx, s)
-		if err != nil {
-			return err
-		}
+	err := r.conSobres(parent, func(_ context.Context, _ storage.AtomicCatalogSnapshot, values []api.MailMessage) error {
+		saltar := offset
 		for _, message := range values {
-			text := strings.Join([]string{message.Subject, message.From, message.FromName, message.Preview, strings.Join(message.To, " "), strings.Join(message.Cc, " ")}, " ")
-			if !buscar.Contiene(text, query) {
+			if !casaConsulta(consulta, terminos, message) {
 				continue
 			}
-			if offset > 0 {
-				offset--
+			if saltar > 0 {
+				saltar--
 				continue
 			}
 			out = append(out, message)
@@ -230,19 +252,14 @@ func (r *Repository) Search(parent context.Context, query string, offset, limit 
 func (r *Repository) Labels(parent context.Context) ([]api.MailLabel, error) {
 	var out []api.MailLabel
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "label")
-		if err != nil {
-			return err
-		}
-		defer clearDocuments(values)
 		messages, err := r.messages(ctx, s)
 		if err != nil {
 			return err
 		}
-		for id, data := range values {
+		if _, err := r.recorrer(ctx, s, "label", func(id string, data []byte) error {
 			var value api.MailLabel
-			if json.Unmarshal(data, &value) != nil || value.ID != id {
-				return ErrRecord
+			if err := propio(data, id, &value); err != nil {
+				return err
 			}
 			value.TotalEmails, value.UnreadEmails = 0, 0
 			for _, message := range messages {
@@ -254,6 +271,9 @@ func (r *Repository) Labels(parent context.Context) ([]api.MailLabel, error) {
 				}
 			}
 			out = append(out, value)
+			return nil
+		}); err != nil {
+			return err
 		}
 		slices.SortFunc(out, func(a, b api.MailLabel) int { return strings.Compare(a.ID, b.ID) })
 		return nil

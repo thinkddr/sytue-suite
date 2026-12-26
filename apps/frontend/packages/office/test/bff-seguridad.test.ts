@@ -914,7 +914,7 @@ describe('abrir desde Drive', () => {
       created_at: '2026-10-16T00:00:00Z',
       updated_at: '2026-10-16T00:00:00Z',
     };
-    const abrirCon = async (truncated: boolean) => {
+    const abrirCon = async (extra: { truncated?: boolean; lost?: string[] }) => {
       llamadas = [];
       respuesta = (l) => {
         const json = (cuerpo: unknown, status = 200) =>
@@ -931,7 +931,7 @@ describe('abrir desde Drive', () => {
             kind: 'spreadsheet',
             title: 'ventas',
             content: '{"sheets":[]}',
-            ...(truncated ? { truncated } : {}),
+            ...extra,
           });
         }
         if (l.url.includes('/documents?')) return json({ documents: [] });
@@ -948,10 +948,13 @@ describe('abrir desde Drive', () => {
       expect(crear, 'crea el documento').toBeDefined();
       return JSON.parse(String(crear!.body)) as Record<string, unknown>;
     };
-    const recortado = await abrirCon(true);
+    const recortado = await abrirCon({ truncated: true });
     expect(recortado['source_ref']).toBeUndefined();
     expect(recortado['title']).toBe('ventas');
-    const entero = await abrirCon(false);
+    // Tampoco uno que traía algo que aquí no se guarda: guardar encima lo borraría.
+    const conMacros = await abrirCon({ lost: ['macros'] });
+    expect(conMacros['source_ref']).toBeUndefined();
+    const entero = await abrirCon({});
     expect(entero['source_ref']).toBe(`drive:${ID}`);
   });
 });

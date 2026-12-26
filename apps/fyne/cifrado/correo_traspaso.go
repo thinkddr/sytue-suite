@@ -4,30 +4,18 @@
 package cifrado
 
 import (
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// vistaReidentificar pide volver a entrar en Sytue ID cuando la bóveda ya está
+// pantallaReidentificar pide volver a entrar en Sytue ID cuando la bóveda ya está
 // abierta pero su clave de firma no es la activa: tras un vaciado o un traspaso,
 // Sytue ID pide una identificación reciente. Al volver se termina sin vaciar otra
 // vez. Las pantallas del traspaso son de Mail (apps/mail, PasarABoveda y
 // OfertaTraspaso) y llevan su catálogo; esta usa solo el común.
-type vistaReidentificar struct {
-	raiz       fyne.CanvasObject
-	entrar     *widget.Button
-	reintentar *widget.Button
-}
-
-func nuevaVistaReidentificar(t func(string) string, entrar, reintentar func()) *vistaReidentificar {
-	v := &vistaReidentificar{}
-	titulo := widget.NewLabelWithStyle(t("matrix.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	cuerpo := widget.NewLabel(t("matrix.signInBody"))
-	cuerpo.Wrapping = fyne.TextWrapWord
-	v.entrar = widget.NewButton(t("vault.signInAgain"), entrar)
-	v.entrar.Importance = widget.HighImportance
-	v.reintentar = widget.NewButton(t("action.retry"), reintentar)
-	v.raiz = container.NewPadded(container.NewVBox(titulo, cuerpo, container.NewHBox(v.entrar, v.reintentar)))
-	return v
+func pantallaReidentificar(t func(string) string, entrar, reintentar func()) *ui.Desbloqueo {
+	d := ui.NuevoDesbloqueo(ui.DesbloqueoLlave, t("vault.gateTitle"), t("matrix.signInBody")).Con(
+		botonDesbloqueo(t("vault.signInAgain"), ui.Primario, false, entrar),
+		botonDesbloqueo(t("action.retry"), ui.Secundario, false, reintentar))
+	d.Marca = marcaDe("mail")
+	return d
 }

@@ -15,12 +15,14 @@ import type { ErpMessageKey } from '../i18n/index.js';
 type T = (key: ErpMessageKey) => string;
 
 /** Lo que hace el ERP con una tecla. */
-export type AccionErp = 'paleta' | 'buscar' | 'nueva' | 'guardar' | 'cerrar' | 'ayuda';
+export type AccionErp =
+  'paleta' | 'buscar' | 'anterior' | 'siguiente' | 'nueva' | 'guardar' | 'cerrar' | 'ayuda';
 
-/** Una pulsación: `KeyboardEvent.key`, con Ctrl (⌘ en el Mac) o sin él. */
+/** Una pulsación: `KeyboardEvent.key`, con Ctrl (⌘ en el Mac) o Alt, o sin ellos. */
 interface Combinacion {
   key: string;
   ctrl?: boolean;
+  alt?: boolean;
 }
 
 interface AtajoErp {
@@ -46,6 +48,19 @@ export const GRUPOS_ERP: { titulo: ErpMessageKey; atajos: AtajoErp[] }[] = [
         descripcion: 'shortcuts.search',
         accion: 'buscar',
         combinaciones: [{ key: '/' }],
+      },
+      {
+        // Con Alt y no una letra suelta: el cursor está en un campo de la ficha.
+        teclas: () => ['Alt+↑'],
+        descripcion: 'form.previous',
+        accion: 'anterior',
+        combinaciones: [{ key: 'ArrowUp', alt: true }],
+      },
+      {
+        teclas: () => ['Alt+↓'],
+        descripcion: 'form.next',
+        accion: 'siguiente',
+        combinaciones: [{ key: 'ArrowDown', alt: true }],
       },
     ],
   },
@@ -92,12 +107,14 @@ export function accionDeTecla(ev: {
   key: string;
   ctrlKey?: boolean | undefined;
   metaKey?: boolean | undefined;
+  altKey?: boolean | undefined;
 }): AccionErp | null {
   const ctrl = Boolean(ev.ctrlKey || ev.metaKey);
   for (const g of GRUPOS_ERP) {
     for (const a of g.atajos) {
       for (const c of a.combinaciones) {
-        if (Boolean(c.ctrl) !== ctrl) continue;
+        // Alt solo se exige donde la tabla lo pide: en algunos teclados «/» lo necesita.
+        if (Boolean(c.ctrl) !== ctrl || (c.alt && !ev.altKey)) continue;
         // Con Ctrl, la letra en mayúscula (Bloq Mayús, ⇧) sigue siendo la misma.
         if (ctrl ? ev.key.toLowerCase() === c.key : ev.key === c.key) return a.accion;
       }

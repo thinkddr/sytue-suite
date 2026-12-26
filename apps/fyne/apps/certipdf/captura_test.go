@@ -30,7 +30,7 @@ func TestCapturaDeLaCinta(t *testing.T) {
 	}
 	b := NuevaBarra(identidad)
 	b.Elegir(PestAnotar)
-	b.Color = 3
+	b.ponerTrazo(cambioDeTrazo{Color: &ColoresAnotacion[3].Hex})
 	w := ventanaSinRelleno(b.Objeto())
 	defer w.Close()
 	w.Resize(fyne.NewSize(680, AltoBarra()))
@@ -102,7 +102,7 @@ func TestCapturaDeLaHoja(t *testing.T) {
 	const zoom = 0.6
 	marcas := []Marca{
 		{Rect: Rect{60, 640, 300, 700}, Clase: MarcaAnotacion, Titulo: "anotación"},
-		{Rect: Rect{60, 500, 260, 540}, Clase: MarcaCensura, Titulo: "censura"},
+		{Rect: Rect{60, 500, 260, 540}, Clase: MarcaCensura, objeto: nuevaZonaCensurada(nil, 200, 40, 0)},
 		{Rect: Rect{60, 380, 340, 420}, Clase: MarcaCampo, Titulo: "campo"},
 	}
 	h := NuevaHoja(p, zoom, HojaSinDibujar,
@@ -183,7 +183,7 @@ func TestCapturaDeLaPantalla(t *testing.T) {
 			a.rehacer()
 		}
 		if e := p.panel.editarP; e != nil {
-			e.cargando, e.analisis, e.textos = false, analisisDePrueba(), map[int]string{1: "Contrato de prestación de servicios", 2: "Madrid, 10 de septiembre de 2026"}
+			e.cargando, e.analisis = false, analisisDePrueba()
 			e.rehacer()
 		}
 		for n := 1; n <= 3; n++ {
@@ -214,7 +214,7 @@ func TestCapturaDeLaPantalla(t *testing.T) {
 			if c.nombre == "firmar-dibujada" {
 				// Sobre la banda gris de la página de prueba, como quien señala una línea.
 				f.posicion = FirmaDibujada
-				r := aFracciones(cajaA4, Rect{300, 700, 480, 755.5})
+				r := aFracciones(cajaA4, Rect{300, 700, 480, 755.5}, 0)
 				f.recuadro = &r
 			}
 			p.dialogo.pintar = f.vista

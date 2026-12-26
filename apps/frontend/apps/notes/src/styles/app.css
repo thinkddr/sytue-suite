@@ -108,6 +108,13 @@
     @apply text-primary-text rounded-sm px-1 py-px font-medium;
     background: color-mix(in srgb, var(--sytue-primary) 9%, transparent);
   }
+  /* Una imagen del texto, dentro del botón que la amplía, con su pie debajo. */
+  .sytue-prose .notes-ampliar {
+    @apply inline-block max-w-full cursor-zoom-in rounded-md text-left align-bottom;
+  }
+  .sytue-prose .notes-pie {
+    @apply text-text-muted mt-1 block text-sm;
+  }
   .sytue-prose hr {
     @apply border-border my-[1.25em] border-t;
   }
@@ -466,7 +473,7 @@
    Fuera de toda `@layer`, como el aro global: dentro de una, este `box-shadow: none`
    perdería contra él y se verían los dos. */
 .sytue-prose .task-row {
-  --lado-casilla-tarea: 13px; /* la casilla de Chromium sin estilo */
+  --lado-casilla-tarea: 16px; /* la de Chromium sin estilo son 13: enana junto al texto */
   position: relative;
 }
 .sytue-prose .task-row > input[type='checkbox'] {
@@ -475,6 +482,17 @@
 }
 .sytue-prose .task-row > input[type='checkbox']:focus-visible {
   box-shadow: none;
+}
+/* Con el dedo, la casilla crece y su fila da los 44 px: se marca sin abrir el editor
+   (`casillaPulsada` en NoteCard.tsx) y tiene que poder tocarse. */
+@media (pointer: coarse) {
+  .sytue-prose .task-row {
+    --lado-casilla-tarea: 20px;
+    min-height: 44px;
+    margin-block: 0;
+    align-items: center;
+    gap: 0.75rem;
+  }
 }
 .sytue-prose .task-row:has(> input[type='checkbox']:focus-visible)::before {
   content: '';
@@ -682,13 +700,13 @@
   }
   /* El conmutador de tipo es la marca de la fila que va a nacer. */
   .notes-capture-kind {
-    @apply grid size-5 place-items-center;
+    @apply grid size-6 place-items-center;
   }
   .notes-capture-kind-dash {
-    @apply bg-border-strong h-[1.5px] w-2.5 rounded-full;
+    @apply bg-text-subtle h-0.5 w-4 rounded-full;
   }
   .notes-capture-kind-box {
-    @apply border-border-strong size-4 rounded-[4px] border-[1.5px];
+    @apply border-border-strong size-5 rounded-[5px] border-[1.5px];
   }
   .notes-capture:focus-within .notes-capture-kind-dash {
     @apply bg-text-muted;
@@ -749,19 +767,20 @@
   /* Lo que una cosa lleva debajo —su texto, una lista, el enlace— va en gris y un punto
      más pequeño, colgado de la columna del texto: es la nota de la cosa, no otra cosa. */
   .notes-stream-body {
-    @apply text-text-muted -mt-0.5 pb-1 pl-[1.875rem] text-base;
+    @apply text-text-muted -mt-0.5 pb-1 pl-[2.125rem] text-base;
   }
-  /* La columna de las marcas: 20 px, centrada en la primera línea (24 px). */
+  /* La columna de las marcas: 24 px, centrada en la primera línea (24 px). Los glifos y la
+     casilla miden 20: con 15 y una raya de 10 no se distinguía qué era cada fila. */
   .notes-stream-glyph {
-    @apply text-text-subtle flex h-6 w-5 shrink-0 items-center justify-center;
+    @apply text-text-subtle flex size-6 shrink-0 items-center justify-center;
     --sytue-glyph-fill: currentColor;
   }
   /* La marca de una cosa: una raya corta, no un punto de lista. */
   .notes-stream-bullet {
-    @apply bg-border-strong h-[1.5px] w-2.5 rounded-full;
+    @apply bg-text-subtle h-0.5 w-4 rounded-full;
   }
   .notes-stream-note:is(:hover, :focus-within) .notes-stream-bullet {
-    @apply bg-text-subtle;
+    @apply bg-text-muted;
   }
   /* Un separador (`---`) es solo su raya, a todo lo ancho de la línea. */
   .notes-stream-rule {
@@ -827,14 +846,52 @@
     background: color-mix(in srgb, var(--sytue-text) 4%, transparent);
   }
   .notes-day-box {
-    @apply border-border-strong mt-0.5 size-3.5 shrink-0 rounded-[3px] border-[1.5px];
+    @apply border-border-strong size-4.5 shrink-0 rounded-[4px] border-[1.5px];
   }
   .notes-day-box--done {
-    @apply bg-text-subtle border-transparent;
+    @apply bg-text-subtle grid place-items-center border-transparent;
+  }
+  .notes-day-box--done::after {
+    @apply border-surface -mt-0.5 h-2.5 w-1.5 rotate-45 border-r-2 border-b-2;
+    content: '';
   }
   /* La marca de una cosa en Semana y Días: la misma raya, a su escala. */
   .notes-day-dot {
-    @apply bg-border-strong mx-[0.1875rem] mt-[0.6875rem] h-[1.5px] w-2 shrink-0 rounded-full;
+    @apply bg-text-subtle mx-0.5 mt-2 h-0.5 w-3.5 shrink-0 rounded-full;
+  }
+  /* El mes: siete columnas de lunes a domingo. En el teléfono, el número y un punto; desde
+     `md`, hasta tres líneas. Hoy lleva el número relleno y el abierto un borde: no solo color. */
+  .notes-month-view {
+    @apply mx-4 mt-2 mb-8 grid grid-cols-7 gap-px sm:mx-6;
+  }
+  .notes-month-name {
+    @apply text-text-subtle px-1 py-1 text-center text-xs font-medium first-letter:uppercase md:text-left;
+  }
+  .notes-month-day {
+    @apply text-text flex min-h-11 min-w-0 flex-col items-center gap-0.5 rounded-md border border-transparent px-1 py-1 text-left md:min-h-24 md:items-stretch;
+    border-color: var(--sytue-border-subtle);
+  }
+  .notes-month-day:hover {
+    background: color-mix(in srgb, var(--sytue-text) 4%, transparent);
+  }
+  .notes-month-day[data-abierto] {
+    @apply border-2;
+    border-color: var(--sytue-text);
+  }
+  .notes-month-number {
+    @apply grid h-6 min-w-6 place-items-center self-center rounded-full px-1 text-sm font-medium tabular-nums md:self-start;
+  }
+  .notes-month-day[aria-current='date'] .notes-month-number {
+    @apply bg-primary text-on-primary font-semibold;
+  }
+  .notes-month-dot {
+    @apply bg-text-subtle size-1.5 rounded-full md:hidden;
+  }
+  .notes-month-line {
+    @apply hidden truncate text-xs md:block;
+  }
+  .notes-month-more {
+    @apply text-text-subtle hidden text-xs md:block;
   }
   .notes-days-view {
     @apply mt-6 flex flex-col gap-7 pb-10;
@@ -869,10 +926,29 @@
   min-height: 2rem;
   padding-block: 0.25rem;
 }
-.notes-stream-note > header > h3,
-.notes-stream-text .sytue-prose {
+.notes-stream-note > header > h3 {
   font-size: var(--text-md);
   line-height: 1.5rem;
+}
+/* «Tamaño del texto» (NotesApp pone `--notes-texto`): multiplica el cuerpo de las notas,
+   leyendo y escribiendo, y nada más. Donde no está puesto —lo publicado— vale 1. Lo que va
+   en `em` sigue solo; el código, las tablas y los pies llevan su propio tamaño. */
+.sytue-prose {
+  font-size: calc(var(--text-base) * var(--notes-texto, 1));
+}
+.sytue-prose pre,
+.notes-lineas {
+  font-size: calc(var(--text-sm) * var(--notes-texto, 1));
+  line-height: calc(1.25rem * var(--notes-texto, 1));
+}
+.sytue-prose table,
+.sytue-prose .notes-pie {
+  font-size: calc(var(--text-sm) * var(--notes-texto, 1));
+  line-height: calc(var(--text-sm--line-height) * var(--notes-texto, 1));
+}
+.notes-stream-text .sytue-prose {
+  font-size: calc(var(--text-md) * var(--notes-texto, 1));
+  line-height: calc(1.5rem * var(--notes-texto, 1));
 }
 /* Una línea larga PARTE, no se corta: el título de una tarea es un botón (pulsarlo lo
    renombra) que fuera de la libreta va con `truncate`. */
@@ -884,8 +960,8 @@
 /* Lo que una cosa lleva debajo, en gris y un punto más pequeño. */
 .notes-stream-body .sytue-prose {
   color: var(--sytue-text-muted);
-  font-size: var(--text-base);
-  line-height: 1.375rem;
+  font-size: calc(var(--text-base) * var(--notes-texto, 1));
+  line-height: calc(1.375rem * var(--notes-texto, 1));
 }
 .notes-stream-body a:not(.notes-hashtag) {
   color: var(--sytue-text-muted);
@@ -897,17 +973,17 @@
 .notes-stream-note > header > .text-primary-text {
   color: var(--sytue-text-subtle);
 }
-/* La casilla de una tarea, a la medida de la columna: 16 px y esquinas de 4. Hecha, se
+/* La casilla de una tarea, a la medida de la columna: 20 px y esquinas de 5. Hecha, se
    apaga con su texto: lo terminado se retira, no se celebra. */
 .notes-stream-glyph input[type='checkbox'] {
-  width: 1rem;
-  height: 1rem;
-  border-radius: 4px;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 5px;
   accent-color: var(--sytue-text-subtle);
 }
 .notes-sheet .sytue-prose {
-  font-size: var(--text-md);
-  line-height: 1.625rem;
+  font-size: calc(var(--text-md) * var(--notes-texto, 1));
+  line-height: calc(1.625rem * var(--notes-texto, 1));
 }
 /* Con el dedo no hay «encima»: el asa y el «…» de cada línea eran dos controles por
    renglón. El asa se queda a 24 px de ancho y en gris claro (se sigue cogiendo con el
@@ -919,18 +995,27 @@
   }
   /* Lo que cuelga de la cosa sigue empezando donde su texto: el asa va en la línea. */
   .notes-stream-note:has(> header > button.cursor-grab) > .notes-stream-body {
-    padding-left: 4rem;
+    padding-left: 4.25rem;
   }
-  /* Y su pie —los estados de etiqueta— también: con el `pl-7` del ratón las fichas se
+  /* Y su pie —los estados de etiqueta— también: con el `pl-8` del ratón las fichas se
      quedaban bajo el asa, 36 px a la izquierda del texto que califican. Los mismos 2 px
-     menos que el cuerpo que lleva con ratón (`pl-7` frente a `pl-[1.875rem]`). */
+     menos que el cuerpo que lleva con ratón (`pl-8` frente a `pl-[2.125rem]`). */
   .notes-stream-note:has(> header > button.cursor-grab) > footer {
-    padding-left: 3.875rem;
+    padding-left: 4.125rem;
   }
   .notes-stream-note:not(:focus-within, .notes-stream-note--selected)
     > header
     [aria-haspopup='menu'] {
     opacity: 0;
+  }
+  /* La raya que se pulsa: 40×44, hasta donde empiezan el asa y el texto. */
+  .notes-stream-bullet-btn {
+    position: relative;
+  }
+  .notes-stream-bullet-btn::after {
+    position: absolute;
+    inset: -10px -8px;
+    content: '';
   }
 }
 /* En el teléfono el aro del progreso se cae: «Hechas 1» ya lo dice y los filtros caben
@@ -995,6 +1080,24 @@
   .notes-tree-grip {
     transition: none;
   }
+}
+
+/* Modo concentración: se quedan las notas y el botón de salir. Es una clase sobre lo que ya
+   hay, para que el editor abierto no se vuelva a montar; lo que se quita, se quita también
+   del tabulador y del lector. La barra de la suite cuelga de la shell, un nivel más arriba. */
+.sytue-shell:has(.notes-concentrado) {
+  --spacing-topbar: 0px;
+}
+.sytue-shell:has(.notes-concentrado) > :is(header, .sytue-native-safe-top),
+.notes-concentrado .sytue-nav-drawer,
+.notes-concentrado .sytue-sheet-column > :not(.sytue-sheet),
+.notes-concentrado .sytue-sheet > :not(#contenido),
+.notes-concentrado
+  :is(.notes-notebook-toolbar, .notes-day, .notes-dashboard-docked, .notes-capture-dock) {
+  display: none;
+}
+.notes-concentrado {
+  padding-top: var(--sytue-safe-top, 0px);
 }
 
 /* Buscar en la nota: las coincidencias se pintan con la API de resaltados de CSS
@@ -1078,7 +1181,7 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  margin-inline: calc((1.25rem - 24px) / 2);
+  margin-inline: calc((1.5rem - 24px) / 2);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -1089,10 +1192,10 @@
     background-color 120ms;
 }
 .notes-stream-bullet-btn:is(:hover, :focus-visible) .notes-stream-bullet {
-  width: 1rem;
-  height: 1rem;
+  width: 1.25rem;
+  height: 1.25rem;
   border: 1.5px solid var(--sytue-border-strong);
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
 }
 @media (prefers-reduced-motion: reduce) {

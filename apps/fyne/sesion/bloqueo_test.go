@@ -53,6 +53,32 @@ func TestElBloqueoSinVerificadorPideLaCuentaDeSytue(t *testing.T) {
 	}
 }
 
+// TestEnElMovilElRechazoPideLaCuentaDeSytueYNoCierraLaApp: en iOS y Android una app no
+// se cierra sola (para quien la usa es una caída). Si el dueño no pasa Face ID, la app
+// abre sin sesión y su login pide la contraseña de Sytue, como sin verificador.
+func TestEnElMovilElRechazoPideLaCuentaDeSytueYNoCierraLaApp(t *testing.T) {
+	aparte(t)
+	antes, cerrar := verificarDueno, cerrarAlRechazar
+	verificarDueno = func(context.Context, string) error { return errors.New("cancelado") }
+	cerrarAlRechazar = false
+	t.Cleanup(func() { verificarDueno, cerrarAlRechazar = antes, cerrar })
+	a := test.NewApp()
+	defer a.Quit()
+	primera := Abrir(a, "sytue.eu")
+	primera.Sesion.Adoptar(auth.Tokens{Access: "a", Refresh: "r", Subject: "ada", Expiry: time.Now().Add(time.Hour)})
+	if err := ajustes.Cambiar(func(x *ajustes.Ajustes) { x.Bloqueo = true }); err != nil {
+		t.Fatal(err)
+	}
+
+	otra := Abrir(a, "sytue.eu") // rechazado: antes, os.Exit(0)
+	if e := otra.Estado(); e.Dentro() {
+		t.Fatalf("sin pasar Face ID, la sesión guardada no se abre: %+v", e)
+	}
+	if otra.oidc.MaxAge <= 0 {
+		t.Fatal("el login no pide volver a escribir la contraseña de Sytue")
+	}
+}
+
 func TestReidentificacionNoSeSaltaConRefreshNiMarcaDeOtraApp(t *testing.T) {
 	aparte(t)
 	a := test.NewApp()

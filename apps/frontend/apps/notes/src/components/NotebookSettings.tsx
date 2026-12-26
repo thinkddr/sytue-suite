@@ -25,6 +25,7 @@ import {
   Modal,
   SelectorDeColor,
   Switch,
+  copiarAlPortapapeles,
   cx,
   useToast,
 } from '@sytue/ui';
@@ -285,10 +286,15 @@ export function NotebookSettings({
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => {
-                  void navigator.clipboard.writeText(enlacePublico);
-                  toast.notify({ tone: 'success', title: t('public.copied') });
-                }}
+                onClick={() =>
+                  void copiarAlPortapapeles(enlacePublico).then((ok) =>
+                    toast.notify(
+                      ok
+                        ? { tone: 'success', title: t('public.copied') }
+                        : { tone: 'danger', title: t('note.copyFailed') },
+                    ),
+                  )
+                }
               >
                 {t('public.copyLink')}
               </Button>

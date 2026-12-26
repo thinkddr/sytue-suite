@@ -102,6 +102,9 @@ type Pantalla struct {
 	barraClave   claveBarra
 	// bloqueado oculta también los datos legados hasta verificar la clave local.
 	bloqueado bool
+	// puerta es la tarjeta del cuaderno cerrado (tarjetaBloqueado) y puertaDe, de cuál.
+	puerta   *ui.Desbloqueo
+	puertaDe string
 
 	// hist es el deshacer y rehacer del cuaderno: crear, editar, mover y eliminar.
 	hist Historial
@@ -164,7 +167,7 @@ type Pantalla struct {
 	// entrante es lo que un enlace entrante pide y todavía no se ha podido hacer
 	// (entrante.go).
 	entrante *Entrante
-	// vinculoPendiente es la nota vinculada que pide un enlace entrante y todavía no se
+	// vinculoPendiente es la nota que pide un enlace entrante, u otra app, y todavía no se
 	// ha creado: está preguntada, y la crea `aceptarVinculo` si se dice que sí.
 	vinculoPendiente *api.NoteInput
 	// nuevaPendiente: se ha preguntado «Nueva nota» por la acción del widget y aún no se
@@ -220,6 +223,31 @@ type Pantalla struct {
 	// Org es la organización activa: la cola y los borradores se guardan por persona Y
 	// organización (claveAlmacen), o lo capturado en una saldría con el token de otra.
 	Org func() string
+	// recuerdos es lo que este equipo recuerda (recuerdos.go) y camino, el atrás y
+	// adelante de esta sesión (recorrido.go). cuadernoLeido es aquel cuyas notas ya se han
+	// leído y llegada, la nota a la que se ha ido a propósito —un enlace, «Ir a»—, que es
+	// lo que cuenta como reciente.
+	recuerdos     recuerdos
+	camino        camino
+	cuadernoLeido string
+	llegada       string
+	// posiciones es por dónde iba cada cuaderno en esta sesión, y volverA, la del que se está
+	// abriendo (indice_lectura.go).
+	posiciones map[string]float32
+	volverA    float32
+	// escribirAlLlegar es la nota que se abre en el editor en cuanto lleguen las de su cuaderno.
+	escribirAlLlegar string
+	// fueraDelTablero deja de ver ESTE cuaderno como tablero sin olvidar que se mira así: se
+	// ha abierto una de sus notas (tablero.go).
+	fueraDelTablero bool
+	// lote son las notas que se están eligiendo; nil, no se está eligiendo (seleccion.go).
+	lote *loteNotas
+	// propia es lo desplazada que está la elección o el tablero, que ocupan el sitio del lienzo.
+	propia sitioPropio
+	// duplicando corta la segunda copia de un cuaderno mientras se hace la primera.
+	duplicando bool
+	// recordadas es la vista «Recordatorios» (recordadas.go).
+	recordadas estadoRecordadas
 	// comp es «Compartido conmigo» (compartidas.go).
 	comp estadoCompartidas
 	// tareas es la vista «Tareas» (tareas.go).
@@ -249,6 +277,16 @@ type Pantalla struct {
 	// N-07, ficheros_locales.go): la nota de imagen con la imagen dentro y el enlace al
 	// soltar un fichero. Nil: como siempre.
 	FicherosLocales *FicherosLocales
+	// concentrado es el modo concentración y notaConcentrada, la nota que se ve sola en él; vacía,
+	// las del cuaderno (concentracion.go).
+	concentrado     bool
+	notaConcentrada string
+	// inactivo vigila cuánto hace que no se toca nada (autobloqueo.go). subiendo son los adjuntos
+	// a medio guardar y dialogos y menu, lo que puede haber encima: bloquear los cierra.
+	inactivo inactividad
+	subiendo atomic.Int32
+	dialogos []*ui.Dialogo
+	menu     *ui.Menu
 }
 
 // ConServiciosVinculados añade el acceso a las páginas del proveedor sin copiarlas
@@ -261,10 +299,10 @@ func (p *Pantalla) ConServiciosVinculados(abrir func()) {
 	p.Repintar()
 }
 
-// clavePrefOrden es donde se recuerda el orden de lectura, el `sytue.notes.orden` que la
-// web guarda en `localStorage`. Va con guiones y no con puntos: es una preferencia, no
-// una clave del catálogo, y con forma de clave el guardián de `catalogos` la buscaría
-// en los mensajes.
+// clavePrefOrden es donde estaba el orden de todos los cuadernos, el `sytue.notes.orden` de
+// la web: ya solo se lee, para el que no tiene uno propio (recuerdos.go). Va con guiones y
+// no con puntos: es una preferencia, no una clave del catálogo, y con forma de clave el
+// guardián de `catalogos` la buscaría en los mensajes.
 const clavePrefOrden = "sytue-notes-orden"
 
 // clavePrefOcultarTerminadas recuerda «Ocultar completadas» (el `localStorage` de la web).
@@ -292,9 +330,7 @@ func nuevaPantalla(parent context.Context, work *colaNotas.LocalWork, tr *i18n.T
 		lifetime: vidaPantalla{parent: parent, work: work},
 		Plazo:    30 * time.Second, avisos: ui.NuevaPilaAvisos(), orden: OrdenManual,
 	}
-	if o := fyne.CurrentApp().Preferences().String(clavePrefOrden); EsOrden(o) {
-		p.orden = Orden(o)
-	}
+	p.orden = p.ordenDe(Cuaderno{})
 	p.ocultarTerminadas = fyne.CurrentApp().Preferences().Bool(clavePrefOcultarTerminadas)
 	p.lateral = NuevoLateral(tr)
 	p.barra = NuevaBarra(tr)
@@ -372,7 +408,7 @@ func (p *Pantalla) armarEn(a *ui.Armazon, v tema.Variante) *ui.Armazon {
 	// El panel secundario SOLO existe en la vista de árbol, que es cuando hay una lista
 	// de notas a la izquierda y una nota a la derecha. En las otras tres disposiciones
 	// el lienzo ocupa el panel entero.
-	conPanel := p.vista == VistaCuaderno && p.activo.Vista == VistaArbol
+	conPanel := p.vista == VistaCuaderno && p.activo.Vista == VistaArbol && !p.enVistaPropia()
 	if conPanel {
 		// `border-border bg-surface border-r`: el panel es papel blanco con su filete.
 		refresco := p.refrescoNotas()
@@ -384,6 +420,10 @@ func (p *Pantalla) armarEn(a *ui.Armazon, v tema.Variante) *ui.Armazon {
 	}
 	a.BarraMovil = p.barraMovil(conPanel, a.DetalleAbierto)
 	a.CajonAbierto = p.cajon
+	a.OcultarBarraMovil = func() bool { return p.concentrado }
+	if p.concentrado {
+		p.armarConcentrado(a)
+	}
 	a.AlCajon = func(abierto bool) { p.cajon = abierto } // el velo lo cierra solo
 	return a
 }
@@ -424,19 +464,26 @@ func (p *Pantalla) barraMovil(conPanel, detalle bool) *ui.BarraMovil {
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}
-	// El título va solo en la vista de un cuaderno que no es un día ni una página en lista
-	// (`NotesApp.tsx:2770`): en Buscar, Tareas, Fijadas, Archivo, Papelera o Compartidas no
-	// debe arrastrarse el del cuaderno anterior.
-	if p.vista == VistaCuaderno && p.activo.ID != "" && p.activo.Crudo.DailyDate == "" && !enPagina(p.activo) {
-		b.Titulo = p.activo.Titulo
-	}
+	b.Titulo = p.tituloMovil()
 	return b
+}
+
+// tituloMovil es el que lleva la barra móvil, o "". Va solo en la vista de un cuaderno que
+// no es un día ni una página en lista (`!enDia` de NotesApp.tsx) —mirado como tablero sí:
+// entonces no hay página que lo escriba—: en Buscar, Tareas, Fijadas, Archivo, Papelera o
+// Compartidas no debe arrastrarse el del cuaderno anterior.
+func (p *Pantalla) tituloMovil() string {
+	if p.vista != VistaCuaderno || p.activo.ID == "" || p.activo.Crudo.DailyDate != "" || enPagina(p.activo) && !p.enTablero() {
+		return ""
+	}
+	return p.activo.Titulo
 }
 
 // contenido es el panel principal de la vista activa, con su barra si la lleva.
 func (p *Pantalla) contenido(v tema.Variante) fyne.CanvasObject {
 	switch p.vista {
 	case VistaBusqueda:
+		p.busqueda.Ancho = p.anchoVentana()
 		return p.busqueda.Objeto(v)
 	case VistaPapelera:
 		return p.papelera.Objeto(v)
@@ -449,9 +496,22 @@ func (p *Pantalla) contenido(v tema.Variante) fyne.CanvasObject {
 	case VistaArchivo:
 		p.archivo.Cuadernos = raicesArchivadas(p.cuadernos)
 		return p.archivo.Objeto(v)
+	case VistaRecordatorios:
+		return p.vistaRecordatorios(v)
 	case VistaCuaderno:
 	}
 	return p.contenidoCuaderno(v)
+}
+
+// franjasDeEstado son las de «sin conexión» y la petición de acceso, si tocan.
+func (p *Pantalla) franjasDeEstado() (franjas []fyne.CanvasObject) {
+	if !p.hayRed() {
+		franjas = append(franjas, ui.NuevoAviso(ui.AvisoAdvertencia, p.tr.T("common.offline", nil), ""))
+	}
+	if f := p.franjaPeticion(); f != nil {
+		franjas = append(franjas, f)
+	}
+	return franjas
 }
 
 // contenidoCuaderno monta las franjas y el lienzo del cuaderno activo.
@@ -468,7 +528,10 @@ func (p *Pantalla) contenidoCuaderno(v tema.Variante) fyne.CanvasObject {
 	// Un día y un cuaderno en lista son páginas: su título y sus acciones los escribe el
 	// panel (dashboard), sin barra encima.
 	var franjas []fyne.CanvasObject
-	if !enPagina(p.activo) {
+	sola, haySola := p.solaConcentrada()
+	if p.concentrado {
+		franjas = append(franjas, p.salidaConcentracion())
+	} else if !p.eligiendo() && (p.enTablero() || !enPagina(p.activo)) {
 		franjas = append(franjas, p.barraConservada(v))
 	}
 	// El aviso de «sin conexión» va SOBRE el contenido y debajo de la barra, que es
@@ -476,44 +539,50 @@ func (p *Pantalla) contenidoCuaderno(v tema.Variante) fyne.CanvasObject {
 	if aviso := p.avisoMigracion(); aviso != nil {
 		franjas = append(franjas, aviso)
 	}
-	if !p.hayRed() {
-		franjas = append(franjas, ui.NuevoAviso(ui.AvisoAdvertencia,
-			p.tr.T("common.offline", nil), ""))
-	}
-	if f := p.franjaPeticion(); f != nil {
-		franjas = append(franjas, f)
-	}
+	franjas = append(franjas, p.franjasDeEstado()...)
 	// Y el cartel de SOLO LECTURA de la nota abierta, que es la regla que manda: si el
 	// documento no vuelve entero, se dice antes de que nadie escriba nada.
-	if n, ok := p.notaAbierta(); ok {
+	if n, ok := p.notaAbierta(); ok && (!p.enVistaPropia() || haySola && sola.ID == n.ID) {
 		if c := Cartel(p.tr, n, v); c != nil {
 			franjas = append(franjas, c)
 		}
 	}
 	p.lienzo.AnchoVentana = p.anchoVentana()
+	// Elegir varias notas o mirarlas como tablero ocupa el sitio del lienzo, también en árbol.
+	if o := p.vistaPropia(v); o != nil && !haySola {
+		return container.New(pilaElastica{elastico: len(franjas)}, append(franjas, o)...)
+	}
+	if p.bloqueado && (p.lienzo.Fase == Exito || p.lienzo.Fase == Vacia) {
+		return container.New(pilaElastica{elastico: len(franjas)}, append(franjas, p.tarjetaBloqueado())...)
+	}
+	contenido := ui.PilaBloques(p.bloquesDelCuaderno(v)...)
+	elastico := len(franjas)
+	franjas = append(franjas, p.desplazar(ui.AlAnchoFluido(p.anchoContenido(), contenido), p.lienzo.Cuaderno.Vista == Libre))
+	if p.activo.Vista != VistaArbol && !p.concentrado {
+		franjas = append(franjas, p.capturaFija(v))
+	}
+	return container.New(pilaElastica{elastico: elastico}, franjas...)
+}
+
+// bloquesDelCuaderno es lo que se desplaza: el título con sus filtros, y las notas o los días.
+func (p *Pantalla) bloquesDelCuaderno(v tema.Variante) []ui.Bloque {
 	// En árbol el panel es UNA nota: ni captura ni filtros encima de ella (las notas
 	// nuevas nacen en la lista de la izquierda).
 	var bloques []ui.Bloque
-	if p.activo.Vista != VistaArbol {
+	if p.activo.Vista != VistaArbol && !p.concentrado {
 		bloques = append(bloques, ui.Bloque{Obj: p.dashboard(v)})
 	}
-	if d, err := time.ParseInLocation(time.DateOnly, p.activo.Crudo.DailyDate, time.Local); err == nil && p.vistaDiario() != VistaDia {
+	if d, err := time.ParseInLocation(time.DateOnly, p.activo.Crudo.DailyDate, time.Local); err == nil && p.vistaDiario() != VistaDia && !p.concentrado {
 		bloques = append(bloques, ui.Bloque{Obj: p.vistaDias(d, v)})
 	} else {
 		// En árbol la nota es una hoja que llena el panel hasta abajo: escribir se
 		// puede en todo el alto, no solo en las líneas que ya tiene.
 		bloques = append(bloques, ui.Bloque{Obj: p.lienzo.Objeto(v), Llenar: p.lienzo.Llenar})
-		if e := p.esteDia(v); err == nil && e != nil {
+		if e := p.esteDia(v); err == nil && e != nil && !p.concentrado {
 			bloques = append(bloques, ui.Bloque{Obj: e})
 		}
 	}
-	contenido := ui.PilaBloques(bloques...)
-	elastico := len(franjas)
-	franjas = append(franjas, p.desplazar(ui.AlAnchoFluido(p.anchoContenido(), contenido), p.lienzo.Cuaderno.Vista == Libre))
-	if p.activo.Vista != VistaArbol {
-		franjas = append(franjas, p.capturaFija(v))
-	}
-	return container.New(pilaElastica{elastico: elastico}, franjas...)
+	return bloques
 }
 
 // desplazar mete el lienzo en su desplazador (`min-h-0 flex-1 overflow-auto`), que es
@@ -523,26 +592,33 @@ func (p *Pantalla) desplazar(o fyne.CanvasObject, libre bool) fyne.CanvasObject 
 	if p.desplazador == nil {
 		p.desplazador = container.NewScroll(o)
 		// Al desplazar, las columnas cuelgan las tarjetas que entran en la vista.
-		p.desplazador.OnScrolled = func(fyne.Position) { p.lienzo.alDesplazar() }
+		p.desplazador.OnScrolled = func(fyne.Position) {
+			p.lienzo.alDesplazar()
+			p.marcarApartado(p.desplazador.Offset.Y)
+		}
 	}
 	p.lienzo.desplazador = p.desplazador
-	p.desplazador.Content = o
 	p.desplazador.Direction = container.ScrollVerticalOnly
 	if libre {
 		p.desplazador.Direction = container.ScrollBoth
 	}
-	// Conservar el desplazador no bastaba: lo nuevo aún no tiene tamaño, y con el
-	// contenido más pequeño que la vista Fyne pone el desplazamiento a cero al
-	// refrescar (Scroll.updateOffset). Elegir una nota, que repinta, devolvía la lista
-	// arriba. Se le da ya el tamaño que le dará su Layout.
-	if tam := p.desplazador.Size(); tam.Height > 0 {
-		m := o.MinSize()
-		o.Resize(fyne.NewSize(max(m.Width, tam.Width), max(m.Height, tam.Height)))
-	}
-	p.desplazador.Refresh()
+	ponerEnDesplazador(p.desplazador, o)
 	refresco := p.refrescoNotas()
 	refresco.Arriba = func() bool { return p.desplazador.Offset.Y <= 0.5 }
 	return ui.RefrescarAlTirar(p.desplazador, &refresco)
+}
+
+// ponerEnDesplazador cambia lo que hay dentro de un desplazador sin moverlo de donde estaba.
+// Conservarlo no bastaba: lo nuevo aún no tiene tamaño, y con el contenido más pequeño que la
+// vista Fyne pone el desplazamiento a cero al refrescar (Scroll.updateOffset). Elegir una nota,
+// que repinta, devolvía la lista arriba. Se le da ya el tamaño que le dará su Layout.
+func ponerEnDesplazador(s *container.Scroll, o fyne.CanvasObject) {
+	s.Content = o
+	if tam := s.Size(); tam.Height > 0 {
+		m := o.MinSize()
+		o.Resize(fyne.NewSize(max(m.Width, tam.Width), max(m.Height, tam.Height)))
+	}
+	s.Refresh()
 }
 
 // notaAbierta es la seleccionada, si la hay.
@@ -592,7 +668,9 @@ func (p *Pantalla) Repintar() {
 	if p.raiz == nil {
 		return
 	}
+	p.apuntarLugar()
 	p.sincronizar()
+	p.vigilarInactividad()
 	// Repintar rehace las tarjetas: la ficha de un enlace era de una prosa que ya no está.
 	p.portal.poner(clavePrevia)
 	// Lo que se descuelga se suelta en cuanto lo nuevo está colocado (ui.SoltarArboles):
@@ -602,6 +680,9 @@ func (p *Pantalla) Repintar() {
 		// El desplazador es el mismo y se conserva; lo de antes de dentro, no, y por él
 		// ya no se llegaría: cuelga solo del contenido viejo.
 		viejos = append(viejos, p.desplazador.Content)
+	}
+	if p.propia.scroll != nil {
+		viejos = append(viejos, p.propia.scroll.Content)
 	}
 	if a, ok := p.raiz.Objects[0].(*ui.Armazon); ok {
 		viejos = append(viejos, a.Contenido, a.Menu, a.Panel, a.BarraMovil)
@@ -614,6 +695,10 @@ func (p *Pantalla) Repintar() {
 	soltarArboles(viejos, p.conservados()...)
 	if p.win != nil {
 		p.lienzo.devolverFoco(p.win.Canvas())
+	}
+	p.volverAPosicion()
+	if p.desplazador != nil {
+		p.marcarApartado(p.desplazador.Offset.Y)
 	}
 	// En el pintado en que la nota ya está —la de otro cuaderno llega después—, al título.
 	if a := p.ancla; a != "" {
@@ -633,7 +718,7 @@ var soltarArboles = ui.SoltarArboles
 // quitaría su renderer para nada.
 func (p *Pantalla) conservados() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
-		p.raiz, p.desplazador, p.lateralHecho, p.barraHecha, p.campoCaptura, p.barra.filtro,
+		p.raiz, p.desplazador, p.propia.scroll, p.lateralHecho, p.barraHecha, p.campoCaptura, p.barra.filtro,
 		p.lienzo.Editor, p.lienzo.CampoTitulo, p.arbol.desplazado, p.arbol.Campo, p.busqueda.campo, p.dia.semana,
 	}
 }
@@ -650,15 +735,14 @@ func (p *Pantalla) irAlAncla(slug string) {
 	if !ok {
 		return
 	}
-	t := p.lienzo.vivas[n.ID]
-	if t == nil || t.prosa == nil || t.prosa.maq == nil || i >= len(t.prosa.maq.Bloques) {
+	y, ok := p.sitioDeBloque(p.lienzo.vivas[n.ID], i)
+	if !ok {
 		return
 	}
-	prosa := t.prosa
-	d := fyne.CurrentApp().Driver()
-	y := d.AbsolutePositionForObject(prosa).Y - d.AbsolutePositionForObject(s.Content).Y + prosa.maq.Bloques[i].Y
 	tope := max(s.Content.MinSize().Height-s.Size().Height, 0)
-	p.animAncla = ui.DesplazarSuave(s, min(max(y, 0), tope), p.animAncla)
+	y = min(max(y, 0), tope)
+	p.animAncla = ui.DesplazarSuave(s, y, p.animAncla)
+	p.marcarApartado(y) // movido desde el código, el desplazador no avisa
 }
 
 // bloqueDeAncla es el bloque del título con ese slug, contados como `titulosDe`: en
@@ -686,11 +770,12 @@ func bloqueDeAncla(d *Documento, slug string) (int, bool) {
 // sincronizar vuelca el estado de la pantalla en cada vista antes de pintarla. Está
 // junto y no repartido para que no haya un campo que solo se actualice en un camino.
 //
-//nolint:gocyclo // Junto a propósito (ver arriba): repartido, un campo se quedaría sin actualizar en algún camino.
+//nolint:gocognit,gocyclo // Junto a propósito (ver arriba): repartido, un campo se quedaría sin actualizar en algún camino.
 func (p *Pantalla) sincronizar() {
 	if p.activo.Crudo.DailyDate == "" {
 		p.dia.semana, p.dia.marcasDestino = nil, nil
 	}
+	p.concentrado = p.concentrado && p.puedeConcentrarse()
 	p.filtroPintado = p.filtro
 	enfocadas := enfocarNotas(p.notas, p.enfoque, p.ocultarTerminadas)
 	if len(p.textos) > 4*len(p.notas)+64 {
@@ -703,16 +788,16 @@ func (p *Pantalla) sincronizar() {
 	// `notes` y no las visibles, así que ni el filtro ni el orden las tocan ahí.
 	p.lateral.Notas, p.lateral.NotaActiva = p.notas, p.lienzo.Seleccionada
 	p.lateral.Vista, p.lateral.Bloqueado = p.vista, p.bloqueado
-	p.lateral.SinCompartidas = p.SinCompartir
+	p.lateral.SinCompartidas, p.lateral.Favoritos = p.SinCompartir, p.recuerdos.favoritos
 
 	p.barra.Cuaderno, p.barra.Filtro, p.barra.Orden = p.activo, p.filtro, p.orden
 	p.barra.Etiquetas, p.barra.FiltroEstado = p.etiquetas, p.filtroEstado
 	p.barra.Bloqueado, p.barra.SinRed = p.bloqueado, !p.hayRed()
 	p.barra.Deshacer, p.barra.Rehacer = p.hist.SiguienteDeshacer(), p.hist.SiguienteRehacer()
 	p.barra.Estrecha = p.anchoVentana() < ui.CorteSM
-	// En la web `useBarraUnica()` es falso (`NotesApp.tsx:3556,3764-3771`): la franja del
-	// cuaderno conserva su título y su emoji también por debajo de `ui.Estrecho`.
-	p.barra.RepiteLaBarra = false
+	// Por debajo de `ui.Estrecho` el nombre ya lo dice la barra de la suite (`repiteLaBarra`
+	// de NotesApp.tsx, encendido desde que la cabecera móvil es la limpia).
+	p.barra.RepiteLaBarra = p.anchoVentana() < ui.Estrecho && p.tituloMovil() != ""
 	// «Compartir con personas» del cuaderno: solo su dueño, con red y con directorio.
 	p.barra.AlCompartir = nil
 	if p.Directorio != nil && p.svc != nil && p.hayRed() && p.esMio(p.activo.Crudo.OwnerSub) {
@@ -722,6 +807,17 @@ func (p *Pantalla) sincronizar() {
 	if p.puedeMoverCuaderno(p.activo) {
 		p.barra.AlMoverCuaderno = func() { p.dialogoMoverCuaderno(p.activo) }
 	}
+	p.barra.Atras, p.barra.Adelante = "", ""
+	if r, ok := p.destinoDe(-1); ok {
+		p.barra.Atras = p.nombreDeLugar(r.lugares[r.i])
+	}
+	if r, ok := p.destinoDe(1); ok {
+		p.barra.Adelante = p.nombreDeLugar(r.lugares[r.i])
+	}
+	p.barra.ConSeleccion = p.puedeEscribir() && !p.bloqueado && len(p.notas) > 0
+	p.barra.ConTablero = !p.bloqueado && len(p.etiquetas) > 0 && !p.enTablero()
+	p.barra.ConDuplicar = p.puedeDuplicarCuaderno(p.activo) && !p.duplicando
+	p.sincronizarMenu()
 	// «Añadir una imagen del equipo…» (Sytue Office, N-06).
 	p.barra.AlImagenLocal, p.barra.RotuloImagenLocal = nil, ""
 	if f := p.FicherosLocales; f != nil && f.Elegir != nil && p.puedeFicherosLocales() {
@@ -744,6 +840,21 @@ func (p *Pantalla) sincronizar() {
 	}
 
 	p.lienzo.Cuaderno, p.lienzo.Bloqueado = p.activo, p.bloqueado
+	p.lienzo.Tamano = factorTexto(p.recuerdos.texto)
+	p.lienzo.AlCopiarTitulo, p.lienzo.AlEstado, p.lienzo.FiltroEstado = nil, nil, p.filtroEstado
+	if !p.activo.Cifrado && p.AppURL != nil {
+		p.lienzo.AlCopiarTitulo = p.copiarEnlaceATitulo
+	}
+	if p.lote == nil && !p.enTablero() && !p.activo.Crudo.ReadOnly {
+		p.lienzo.AlEstado = func(estado string) {
+			if p.filtroEstado == estado {
+				estado = ""
+			}
+			p.filtroEstado = estado
+			p.Repintar()
+		}
+	}
+	p.barra.AlaVista, p.barra.Total = len(visibles), len(enfocadas)
 	// Un cuaderno público de otra persona se lee y no se escribe: su franja ofrece pedir
 	// acceso de edición (peticiones.go).
 	p.lienzo.SoloLectura = !p.hayRed() || p.activo.Crudo.ReadOnly || p.migrando
@@ -769,10 +880,42 @@ func (p *Pantalla) sincronizar() {
 		p.lienzo.Notas = nil
 		if n, ok := p.notaAbierta(); ok {
 			p.lienzo.Notas = []Nota{n}
+		} else if p.concentrado {
+			// Sin nota abierta y sin la lista de al lado, el cuaderno entero.
+			p.lienzo.Llenar, p.lienzo.Notas = false, visibles
 		}
 		return
 	}
 	p.lienzo.Llenar, p.lienzo.Notas = false, visibles
+	if n, ok := p.solaConcentrada(); ok {
+		p.lienzo.Cuaderno.Vista, p.lienzo.Llenar, p.lienzo.Notas = Lista, true, []Nota{n}
+	}
+}
+
+// sincronizarMenu pone las entradas del «…» que dependen de cómo está el cuaderno.
+func (p *Pantalla) sincronizarMenu() {
+	b := p.barra
+	b.AlReemplazar, b.AlArchivos, b.AlConcentrarse, b.AlAutobloqueo, b.AlFavorito = nil, nil, nil, nil, nil
+	b.AlTamano = p.dialogoTamanoTexto
+	if p.activo.ID == "" {
+		return
+	}
+	b.Favorito = slices.Contains(p.recuerdos.favoritos, p.activo.ID)
+	if p.activo.Crudo.DailyDate == "" { // un día no está en el carril
+		b.AlFavorito = func() { p.alternarFavorito(p.activo) }
+	}
+	if p.activo.Cifrado {
+		b.AlAutobloqueo = p.dialogoAutobloqueo
+	}
+	if p.bloqueado {
+		return
+	}
+	b.AlArchivos, b.AlConcentrarse = p.dialogoArchivos, p.alternarConcentracion
+	if p.puedeEscribir() {
+		b.AlReemplazar = func() {
+			p.trasGuardar(func() error { p.enHilo(p.dialogoReemplazar); return nil })
+		}
+	}
 }
 
 // ordenHecho es lo que dejó `ordenadas`: la lista de entrada (que la mantiene viva, para
@@ -863,6 +1006,45 @@ func (p *Pantalla) quitarFiltro() {
 	p.Repintar()
 }
 
+// sinFiltros quita además el de pendientes y hechas, para que se vea la nota a la que se va.
+func (p *Pantalla) sinFiltros() {
+	p.enfoque = "all"
+	p.quitarFiltro()
+}
+
+// conCuaderno llama a `f` con ese cuaderno. Si no está en la lista se vuelve a pedir una vez
+// —puede ser nuevo, o recién compartido—, y si sigue sin estar se dice: pulsar una nota no
+// puede no hacer nada.
+func (p *Pantalla) conCuaderno(id string, f func(Cuaderno)) {
+	es := func(c Cuaderno) bool { return c.ID == id }
+	if i := slices.IndexFunc(p.cuadernos, es); i >= 0 {
+		f(p.cuadernos[i])
+		return
+	}
+	if p.svc == nil || !p.hayRed() {
+		p.avisar(ui.AvisoPeligro, p.tr.T("common.offline", nil), "")
+		return
+	}
+	p.iniciar(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		lista, err := p.svc.ListNotebooks(ctx)
+		p.enHilo(func() {
+			if err != nil {
+				p.fallo("error.loadFailed", err)
+				return
+			}
+			p.cuadernos = DeCuadernos(lista)
+			if i := slices.IndexFunc(p.cuadernos, es); i >= 0 {
+				f(p.cuadernos[i])
+				return
+			}
+			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, p.tr.T("note.notebookGone", nil), ""))
+			p.Repintar()
+		})
+	})
+}
+
 func (p *Pantalla) ctx() (context.Context, context.CancelFunc) {
 	ctx, _ := p.contextoTrabajo()
 	return context.WithTimeout(ctx, p.Plazo)
@@ -882,20 +1064,27 @@ func (p *Pantalla) Arrancar() {
 	p.iniciar(p.cargarCuadernos)
 	p.iniciar(p.cargarEtiquetas)
 	p.iniciar(p.cargarRecordatorios)
+	p.leerRecuerdos()
 	if p.Almacen != nil {
 		p.cola = pendientesDe(p.Almacen, p.claveAlmacen())
 	}
 	p.vigilarCola()
 }
 
-//nolint:gocognit // la carga, su vigencia por época y el cuaderno que se reabre van juntos para no pintar uno de otra sesión.
+//nolint:gocognit,gocyclo // la carga, su vigencia por época y el cuaderno que se reabre van juntos para no pintar uno de otra sesión.
 func (p *Pantalla) cargarCuadernos() {
 	var generacion string
 	p.enHiloEsperar(func() { generacion = p.generacionCrypto() })
-	p.enHilo(func() { p.lateral.Fase = Cargando; p.Repintar() })
+	p.enHilo(func() {
+		// Con algo que enseñar no hay esqueleto, y la frase del fallo se queda con su botón ocupado.
+		if !p.lateral.Reintentando && len(p.cuadernos) == 0 {
+			p.lateral.Fase = Cargando
+		}
+		p.Repintar()
+	})
 	// Con almacén se pide igual sin red: el transporte sirve la última copia.
 	if p.svc == nil || !p.hayRed() && p.Almacen == nil {
-		p.enHilo(func() { p.lateral.Fase = SinConexion; p.Repintar() })
+		p.enHilo(func() { p.lateral.Fase, p.lateral.Reintentando = SinConexion, false; p.Repintar() })
 		return
 	}
 	ctx, cancelar := p.ctx()
@@ -903,10 +1092,13 @@ func (p *Pantalla) cargarCuadernos() {
 	lista, err := p.svc.ListNotebooks(ctx)
 	cuadernos := DeCuadernos(lista)
 	p.enHilo(func() {
+		p.lateral.Reintentando = false
 		if p.generacionCrypto() != generacion {
 			return
 		}
-		p.cuadernos = cuadernos
+		if err == nil {
+			p.cuadernos = cuadernos // si falla, siguen los que se veían
+		}
 		p.lateral.Fase = FaseDe(err, p.hayRed(), len(cuadernos))
 		// El abierto se queda, con sus datos frescos: es el `lista.find(n => n.id ===
 		// prev.id) ?? prev` de la web, que es lo que hace que renombrarlo se vea.
@@ -977,16 +1169,21 @@ func (p *Pantalla) abrirCuaderno(c Cuaderno) {
 	}
 	p.campoCaptura, p.capturaTexto = nil, ""
 	p.enfoque = "all"
-	p.activo, p.vista, p.cajon = c, VistaCuaderno, false
+	p.apuntarPosicion()
+	p.activo, p.vista, p.cajon, p.orden = c, VistaCuaderno, false, p.ordenDe(c)
+	p.desplegarHasta(c)
 	// AL CAMBIAR DE CUADERNO SE OLVIDA LA CLAVE, y con ella todo lo descifrado.
 	p.cancelarMigracion()
 	p.creando = false
 	p.olvidarClaveActiva()
 	p.bloqueado = c.Cifrado
 	p.notas, p.lienzo.Seleccionada = nil, ""
+	p.cuadernoLeido, p.llegada, p.lote, p.fueraDelTablero, p.propia = "", "", nil, false, sitioPropio{}
+	p.escribirAlLlegar = ""
 	p.engancharPeticion(c)
+	p.volverA = p.posiciones[c.ID]
 	if p.desplazador != nil {
-		p.desplazador.ScrollToTop() // otro cuaderno empieza por arriba
+		p.desplazador.ScrollToTop() // otro cuaderno empieza por arriba, o por donde se dejó
 	}
 	p.Repintar()
 	{
@@ -1023,8 +1220,15 @@ func (p *Pantalla) cargarNotas(c Cuaderno) {
 			p.migrarContenido()
 		}
 		p.lienzo.Fase = FaseDe(err, p.hayRed(), len(p.notas))
+		if err == nil {
+			p.cuadernoLeido = c.ID
+		}
 		p.aplicarEntrante()
 		p.Repintar()
+		if n, ok := p.nota(p.escribirAlLlegar); ok {
+			p.abrirEditor(n)
+		}
+		p.escribirAlLlegar = ""
 	})
 }
 
@@ -1061,6 +1265,9 @@ func (p *Pantalla) buscar(q string, archivados bool) {
 		}
 		p.busqueda.Resultados, p.busqueda.Buscada = res, q
 		p.busqueda.Fase = FaseDe(err, p.hayRed(), len(res))
+		if err == nil && len(res) > 0 {
+			p.apuntarBusqueda(q)
+		}
 		p.Repintar()
 	})
 }
@@ -1081,7 +1288,7 @@ func (p *Pantalla) cargarHashtags() {
 // Los dos topes de una consulta. Son los mismos que pide la web.
 const (
 	limitePapelera = 100
-	limiteBusqueda = 50
+	limiteBusqueda = 100 // el máximo del servicio: los filtros miran lo que llega
 )
 
 // enganchar conecta las acciones de las vistas con el servicio.
@@ -1090,7 +1297,12 @@ func (p *Pantalla) enganchar() {
 	l.AlIrA = p.irA
 	l.AlAbrir = p.abrirCuaderno
 	l.AlAbrirNota = p.abrirNota
-	l.AlPlegar = func(id string) { l.Cerrados[id] = !l.Cerrados[id]; p.Repintar() }
+	l.AlPlegar, l.AlFavorito = p.alternarPlegado, p.alternarFavorito
+	l.AlReintentar = func() {
+		l.Reintentando = true
+		p.Repintar()
+		p.iniciar(p.cargarCuadernos)
+	}
 	l.AlNuevoCuaderno = func() { p.dialogoAjustes(nil, "") }
 	l.AlNuevoDentro = func(c Cuaderno) { p.dialogoAjustes(nil, c.ID) }
 	l.AlAjustes = func(c Cuaderno) { p.dialogoAjustes(&c, "") }
@@ -1098,6 +1310,7 @@ func (p *Pantalla) enganchar() {
 	// página, y sin tener que abrir antes el cuaderno.
 	l.PuedeMover = p.puedeMoverCuaderno
 	l.AlMover = p.dialogoMoverCuaderno
+	l.PuedeDuplicar, l.AlDuplicar = p.puedeDuplicarCuaderno, p.duplicarCuaderno
 	l.AlMenu = p.abrirMenu
 	l.AlEtiquetas = p.dialogoEtiquetas
 	l.AlImportar = p.importar
@@ -1119,13 +1332,7 @@ func (p *Pantalla) enganchar() {
 
 	b := p.barra
 	b.AlFiltrar = p.filtrarConEspera
-	b.AlOrdenar = func(o Orden) {
-		p.orden = o
-		// Se recuerda entre sesiones: quien prefiere ver lo último tocado lo prefiere
-		// siempre. Es el `localStorage` de la web, con la misma clave.
-		fyne.CurrentApp().Preferences().SetString(clavePrefOrden, string(o))
-		p.Repintar()
-	}
+	b.AlOrdenar = p.elegirOrden
 	b.AlFiltroEstado = func(s string) { p.filtroEstado = s; p.Repintar() }
 	// La lupa de una página: abre el campo y le da el foco; con el campo vacío, lo cierra.
 	b.AlAbrirFiltro = func() {
@@ -1157,6 +1364,11 @@ func (p *Pantalla) enganchar() {
 	b.AlNuevaNota = p.nuevaNota
 	b.AlAjustes = func() { c := p.activo; p.dialogoAjustes(&c, "") }
 	b.AlAtajos = p.verAtajos
+	b.AlIrA = p.abrirIrA
+	b.AlAtras, b.AlAdelante = func() { p.recorrer(-1) }, func() { p.recorrer(1) }
+	b.AlSeleccionar = p.empezarLote
+	b.AlTablero = func() { p.verTablero(p.etiquetaDeTablero()) }
+	b.AlDuplicar = func() { p.duplicarCuaderno(p.activo) }
 	b.AlDeshacer = func() { p.iniciar(p.deshacer) }
 	b.AlRehacer = func() { p.iniciar(p.rehacer) }
 	b.AlDesbloquear = p.desbloquear
@@ -1180,6 +1392,10 @@ func (p *Pantalla) enganchar() {
 	p.lienzo.AlTeclaEspecial = p.teclaEspecial
 	p.lienzo.AlMenuNota = func(n Nota, d fyne.CanvasObject) { p.abrirMenu(d, p.menuNota(n, false)) }
 
+	p.arbol.AlReintentar = func() {
+		c := p.activo
+		p.iniciar(func() { p.cargarNotas(c) })
+	}
 	p.arbol.AlSeleccionar = p.abrirNota
 	p.arbol.AlNueva = p.nuevaNota
 	p.arbol.AlPlegar = func(n Nota, plegada bool) {
@@ -1189,6 +1405,9 @@ func (p *Pantalla) enganchar() {
 	p.arbol.AlRenombrar = p.renombrarEnArbol
 	p.lienzo.AlRenombrar = p.renombrar
 	p.lienzo.AlEnlace = p.seguirEnlace
+	p.lienzo.AlImagen, p.lienzo.AlCopiarCodigo, p.lienzo.AlTitulo = p.ampliarImagen, p.copiarCodigo, p.irAlAncla
+	p.lienzo.AlIndice = p.alternarIndice
+	p.lienzo.AlAncho = func(n Nota) { p.lanzar(func() error { return p.alternarAnchoLectura(n.ID) }) }
 	p.lienzo.Previa = p.previaDe
 	p.lienzo.AlPlegarLista = p.plegarLista
 	p.lienzo.AlMarcarTarea = p.marcarTareaNota
@@ -1218,9 +1437,15 @@ func (p *Pantalla) enganchar() {
 			p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
 		}
 	}
-	p.busqueda.AlAbrir = p.abrirResultado
+	p.busqueda.AlAbrir, p.busqueda.AlRepintar = p.abrirResultado, p.Repintar
+	p.busqueda.AlRecientes = func(lista []string) {
+		p.recuerdos.busquedas, p.busqueda.Recientes = lista, lista
+		p.guardarRecuerdo("busquedas", lista)
+		p.Repintar()
+	}
 
-	p.fijadas.AlAbrir = p.abrirResultado
+	p.fijadas.AlAbrir, p.fijadas.PuedeEscribir = p.abrirResultado, p.puedeEscribirEn
+	p.fijadas.AlDesfijar = func(h api.NoteHit) { p.iniciar(func() { p.desfijar(h, false) }) }
 	p.fijadas.ColorDe, p.busqueda.ColorDe = p.colorDeCuaderno, p.colorDeCuaderno
 	p.fijadas.AlReintentar = func() { p.iniciar(p.cargarFijadas) }
 	p.archivo.AlAbrir, p.archivo.EsMio = p.abrirCuaderno, p.esMio
@@ -1240,6 +1465,7 @@ func (p *Pantalla) enganchar() {
 		}
 	}
 	p.papelera.AlPurgar = p.purgar
+	p.papelera.AlLeer, p.papelera.AlFiltrar = p.leerDeLaPapelera, p.Repintar
 	p.papelera.AlVaciar = p.vaciarPapelera
 	p.papelera.AlReintentar = func() { p.iniciar(p.cargarPapelera) }
 }
@@ -1275,6 +1501,11 @@ func (p *Pantalla) atajos() {
 	// «Ir a» (abrir_rapido.go): Ctrl/⌘+P y Ctrl/⌘+O, como la web.
 	atajo(fyne.KeyP, fyne.KeyModifierShortcutDefault, p.abrirIrA)
 	atajo(fyne.KeyO, fyne.KeyModifierShortcutDefault, p.abrirIrA)
+	atajo(fyne.KeyF, fyne.KeyModifierShortcutDefault|fyne.KeyModifierShift, p.alternarConcentracion)
+	// Atrás y adelante por lo abierto (recorrido.go), con Mayús como en la web: Alt+flechas a
+	// solas mueve una nota.
+	atajo(fyne.KeyLeft, fyne.KeyModifierAlt|fyne.KeyModifierShift, func() { p.recorrer(-1) })
+	atajo(fyne.KeyRight, fyne.KeyModifierAlt|fyne.KeyModifierShift, func() { p.recorrer(1) })
 	c.AddShortcut(&fyne.ShortcutPaste{}, p.pegar)
 	// Alt+flechas mueve la nota seleccionada: la alternativa de teclado al arrastre
 	// (WCAG 2.1.1), que en la web escucha `document`.
@@ -1292,6 +1523,14 @@ func (p *Pantalla) atajos() {
 func (p *Pantalla) teclaEspecial(e *fyne.KeyEvent) {
 	if e.Name == fyne.KeyEscape {
 		p.cancelarArrastreNota()
+		if p.lote != nil {
+			p.acabarLote()
+			return
+		}
+		if p.concentrado {
+			p.alternarConcentracion()
+			return
+		}
 	}
 	if e.Name == fyne.KeyEscape && p.lienzo.Seleccionada != "" {
 		p.lienzo.Seleccionada = ""
@@ -1320,7 +1559,12 @@ func (p *Pantalla) moverConTeclado(k fyne.KeyName) {
 	if !ok || !p.hayRed() || p.vista != VistaCuaderno {
 		return
 	}
-	pos := posicionConTeclado(n, k, p.activo.Vista == Libre)
+	libre := p.activo.Vista == Libre
+	if punto, ok := p.lienzo.PuntoLibre(n.ID); ok && libre {
+		// Desde donde se ve, que en cascada no es lo guardado (posicionesLibres).
+		n.Crudo.X, n.Crudo.Y = int(punto.X), int(punto.Y)
+	}
+	pos := posicionConTeclado(n, k, libre)
 	p.lanzar(func() error { return p.colocar(n.ID, pos, true) })
 }
 
@@ -1413,6 +1657,12 @@ func (p *Pantalla) irA(v Vista) {
 	if p.edicion != nil {
 		return
 	}
+	if v == VistaBusqueda && p.vista != VistaBusqueda {
+		p.busqueda.vaciar("")
+	}
+	if v == VistaPapelera && p.vista != VistaPapelera {
+		p.papelera.vaciarFiltro()
+	}
 	p.vista, p.cajon = v, false
 	p.Repintar()
 	if v == VistaPapelera {
@@ -1423,6 +1673,9 @@ func (p *Pantalla) irA(v Vista) {
 	}
 	if v == VistaCompartidas {
 		p.recargarCompartidas()
+	}
+	if v == VistaRecordatorios {
+		p.recargarRecordadas()
 	}
 	if v == VistaBusqueda {
 		{
@@ -1473,59 +1726,16 @@ func (p *Pantalla) escribirSiVacia(id string) {
 // hace falta. Sin recargar nada: es lo que hace `navegarA` en la web.
 func (p *Pantalla) abrirResultado(h api.NoteHit) {
 	if h.NotebookID == p.activo.ID {
-		p.vista = VistaCuaderno
+		// Ni eligiendo ni en el tablero se ve una nota abierta.
+		p.vista, p.llegada, p.lote, p.fueraDelTablero = VistaCuaderno, h.ID, nil, true
 		p.abrirNota(h.ID)
 		return
 	}
-	for _, c := range p.cuadernos {
-		if c.ID == h.NotebookID {
-			p.abrirCuaderno(c)
-			p.lienzo.Seleccionada = h.ID
-			p.Repintar()
-			return
-		}
-	}
-}
-
-func (p *Pantalla) restaurar(n Nota) {
-	if p.svc == nil {
-		return
-	}
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	if err := p.svc.RestoreNote(ctx, n.ID); err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
-		return
-	}
-	p.cargarPapelera()
-	// Vuelve a su cuaderno: si es el abierto, que se vea ya.
-	p.releerNotas(ctx)
-}
-
-// purgar borra para siempre, con su confirmación: no hay vuelta atrás.
-func (p *Pantalla) purgar(n Nota) {
-	t := p.tr.T
-	p.confirmar(t("trash.purge", nil), t("trash.purgeConfirm", nil), t("trash.purge", nil),
-		func() {
-			{
-				notaFuncion := p.purgarYa
-				notaArgumento0 := n
-				p.iniciar(func() { notaFuncion(notaArgumento0) })
-			}
-		})
-}
-
-func (p *Pantalla) purgarYa(n Nota) {
-	if p.svc == nil {
-		return
-	}
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	if err := p.svc.PurgeNote(ctx, n.ID); err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
-		return
-	}
-	p.cargarPapelera()
+	p.conCuaderno(h.NotebookID, func(c Cuaderno) {
+		p.abrirCuaderno(c)
+		p.lienzo.Seleccionada, p.llegada, p.fueraDelTablero = h.ID, h.ID, h.ID != ""
+		p.Repintar()
+	})
 }
 
 // seguirEnlace es el clic en un enlace del cuerpo: a OTRA nota de esta app se navega
@@ -1558,6 +1768,9 @@ func (p *Pantalla) seguirEnlace(href string) {
 // hashtag pintado en una nota, y lo mismo que pulsarlo en la tira de la búsqueda.
 func (p *Pantalla) buscarHashtag(q string) {
 	p.cerrarEditor()
+	if p.vista != VistaBusqueda {
+		p.busqueda.vaciar(q)
+	}
 	p.vista, p.cajon = VistaBusqueda, false
 	p.busqueda.Campo().PonerTexto(q)
 	p.busqueda.Consulta = q
@@ -1641,6 +1854,7 @@ func (p *Pantalla) abrirMenu(disparador fyne.CanvasObject, m *ui.Menu) {
 	if p.win == nil || m == nil || disparador == nil {
 		return
 	}
+	p.menu = m
 	m.Mostrar(disparador)
 }
 

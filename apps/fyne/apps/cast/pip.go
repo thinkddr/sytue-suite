@@ -13,7 +13,9 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // # Imagen dentro de imagen
@@ -47,6 +49,7 @@ type ventanaPiP struct {
 	a      *App
 	w      fyne.Window
 	id     string
+	video  api.CastVideo
 	r      *video.Reproductor
 	f      Fuente
 	imagen *canvas.Image
@@ -82,7 +85,7 @@ func (a *App) abrirPiP() {
 	}
 	w.SetPadded(false)
 	p := &ventanaPiP{
-		a: a, w: w, id: a.ver.id, r: a.reproductor, f: a.fuente,
+		a: a, w: w, id: a.ver.id, video: a.ver.video, r: a.reproductor, f: a.fuente,
 		calidad: a.ver.calidad, enUso: a.ver.enUso, medida: a.ver.medida,
 	}
 	// La ventana es ahora la dueña: salir de Ver ya no lo suelta.
@@ -95,7 +98,7 @@ func (a *App) abrirPiP() {
 	p.barra = container.NewWithoutLayout()
 	fondo := canvas.NewRectangle(color.NRGBA{A: 255})
 	w.SetContent(container.New(&pipLayout{p: p}, fondo, p.imagen, p.barra))
-	w.Resize(tamPiP)
+	ventana.Recordar(w, "pip", tamPiP)
 	w.SetCloseIntercept(func() { a.cerrarPiP(false) })
 	w.Canvas().SetOnTypedKey(p.tecla)
 	a.pip = p
@@ -135,7 +138,9 @@ func (a *App) cerrarPiP(volver bool) {
 	if volver && a.w != nil {
 		a.w.RequestFocus()
 	}
+	ventana.Cerrada(p.w)
 	p.w.Close()
+	a.actualizarMedios()
 }
 
 // devolver pone el reproductor de la ventana en el visor de la página.

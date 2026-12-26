@@ -21,15 +21,15 @@ import (
 
 // Los nombres de antes, que el panel de revisión y otros siguen usando.
 var (
-	anchoCuerpoPanel = editor.AnchoCuerpoPanel
-	conArriba        = editor.ConArriba
-	lineaBase        = editor.LineaBase
+	anchoCuerpoPanel  = editor.AnchoCuerpoPanel
+	conArriba         = editor.ConArriba
+	lineaBase         = editor.LineaBase
+	tarjetaComentario = editor.TarjetaComentario
 )
 
 type (
-	filaAcciones      = editor.FilaAcciones
-	tarjetaComentario = editor.TarjetaComentario
-	comentarios       = editor.Comentarios
+	filaAcciones = editor.FilaAcciones
+	comentarios  = editor.Comentarios
 )
 
 func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
@@ -97,7 +97,7 @@ func (f *Folio) ResaltarAncla(id string) {
 	f.ancla = nil
 	for i, b := range f.bloques {
 		if desde, hasta, ok := b.Ancla(id); ok && id != "" {
-			f.ancla = append(f.ancla, coincidencia{i, desde, hasta})
+			f.ancla = append(f.ancla, coincidencia{b: i, desde: desde, hasta: hasta})
 		}
 	}
 	f.pag.Refresh()

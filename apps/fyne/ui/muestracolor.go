@@ -42,7 +42,9 @@ type MuestraColor struct {
 	// Color es el relleno, tal cual: NO es un token, es el color que la app va a
 	// escribir (en CertiPDF, dentro del PDF).
 	Color color.NRGBA
-	// Lado es el tamaño declarado en píxeles. Cero conserva el `h-5` compartido.
+	// Lado es el tamaño declarado en píxeles. Cero conserva el `h-5` compartido, y entonces
+	// con el dedo la muestra ocupa 44 con el mismo disco centrado; quien declara el suyo la
+	// mete en su propia diana (las paletas de CertiPDF).
 	Lado float32
 	// Elegida es `aria-pressed`: borde de `text` y un 10 % más grande. El color solo no
 	// comunica estado (WCAG 1.4.1); el borde oscuro es lo que lo dice.
@@ -77,26 +79,31 @@ func (m *MuestraColor) lado() float32 {
 	return LadoMuestraColor
 }
 
-// MinSize conserva el lado declarado, aunque la muestra esté elegida.
+// MinSize conserva el lado declarado, aunque la muestra esté elegida; sin declararlo, con el
+// suelo del dedo.
 func (m *MuestraColor) MinSize() fyne.Size {
 	m.ExtendBaseWidget(m)
 	lado := m.lado()
+	if m.Lado == 0 {
+		lado = SueloTactil(lado)
+	}
 	return fyne.NewSize(lado, lado)
 }
 
 func (m *MuestraColor) borde(v tema.Variante) color.NRGBA {
+	t := TintasDe(m, v)
 	if m.Elegida {
-		return tema.Color("text", v)
+		return t.Color("text")
 	}
 	// Una muestra que se confunde con lo de detrás —el negro en oscuro, el blanco en
 	// claro— con el filete `border` no se ve: la negra de CertiPDF quedaba a ~1,1:1 en
 	// oscuro (auditoría del 2026-11-24). Esa lleva el contorno de control, `border-strong`,
 	// que contrasta 3:1 con la superficie: el aro que se ve alrededor de la muestra.
-	fondo := tema.Color("surface", v)
+	fondo := t.Color("surface")
 	if relacionContraste(tokens.SobreSRGB(m.Color, fondo), fondo) < 3 {
-		return tema.Color("border-strong", v)
+		return t.Color("border-strong")
 	}
-	return tema.Color("border", v)
+	return t.Color("border")
 }
 
 // relacionContraste es la relación de contraste de WCAG 2 entre dos colores opacos.
@@ -142,9 +149,10 @@ func (r *muestraColorRenderer) MinSize() fyne.Size           { return r.m.MinSiz
 func (r *muestraColorRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *muestraColorRenderer) Destroy()                     {}
 
-// Layout escala alrededor del CENTRO, que es el `transform-origin` por defecto.
+// Layout escala alrededor del CENTRO, que es el `transform-origin` por defecto. El disco no
+// pasa de su lado: lo que sobra es la diana del dedo.
 func (r *muestraColorRenderer) Layout(t fyne.Size) {
-	lado := min(t.Width, t.Height)
+	lado := min(t.Width, t.Height, r.m.lado())
 	if r.m.Elegida {
 		lado *= EscalaMuestraElegida
 	}

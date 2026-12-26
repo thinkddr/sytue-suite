@@ -7,14 +7,11 @@
  * con atributos data-* + acciones del ribbon + un paso de GENERACIÓN.
  *
  * EL HTML ES EL MODELO, así que todo estado persistente vive EMBEBIDO en el folio:
- *  - Fuentes: <script type="application/json" data-sytue-sources> con un array de
- *    Source. Es texto crudo del <script>: al escribirlo se escapa «<» (→ <)
- *    para que ningún valor con «</script>» cierre el bloque (anti-XSS); JSON.parse
- *    lo revierte al leerlo. Mismo criterio que el origen de correspondencia.
+ *  - Fuentes y estilo de cita: en el valor de la propia sección (fuentes.ts).
  *  - Cita: marcador <span data-citation="id" contenteditable="false">(Autor, año)</span>
  *    insertado en el caret (citationHtml, fuente única del formato).
- *  - Bibliografía: <section data-bibliography> con las fuentes CITADAS, formateadas
- *    en APA básico y ordenadas por autor. Se (re)genera al pedirlo; si ya existe se
+ *  - Bibliografía: <section data-bibliography> con las fuentes CITADAS, en el estilo
+ *    elegido (APA, MLA, Chicago, ISO 690 o IEEE). Se (re)genera al pedirlo; si ya existe se
  *    reescribe EN SU SITIO (como el TDC). Al regenerar, refresca también el texto de
  *    cada cita desde su fuente (por si se editó autor/año).
  *
@@ -23,7 +20,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { useToast } from '@sytue/ui';
+import { Button, useToast } from '@sytue/ui';
 import { executeEditingCommand } from '@sytue/ui/browser/editing';
 import type { DocsT } from '../../../i18n';
 import type { EditorContext } from '../../types';
@@ -33,13 +30,25 @@ import { EditorIcon } from '../../icons';
 import {
   RibbonButton,
   RibbonGroup,
+  RibbonSelect,
   usePopover,
   useBloqueado,
   FIELD_CLASS as RIBBON_FIELD,
 } from '../primitives';
 import { CLASE_POPOVER } from '../popovers';
-import { buildBibliographyList, citationHtml, citationText, escapeHtml } from '../../bibliography';
-import type { Source, SourceType } from '../../bibliography';
+import {
+  buildBibliographyList,
+  citationHtml,
+  citationText,
+  escapeHtml,
+  esEstiloDeCita,
+  ESTILOS_DE_CITA,
+  NOMBRE_DE_ESTILO,
+  numerosDeCita,
+} from '../../bibliography';
+import type { EstiloDeCita, Source, SourceType } from '../../bibliography';
+import { conDeshacer } from '../../canvas/historia';
+import { escribirFuentes, leerFuentes, seccionBibliografia, type Fuentes } from '../../fuentes';
 
 // El anillo canónico vive en `@sytue/ui/styles.css` (.sytue-focus-ring): una sola
 // definición para toda la suite, en vez de la copia que cada fichero perdía a su manera.
@@ -65,9 +74,7 @@ const ACTION_CLASS =
 
 /* ---------- Pegamento con el folio (el HTML ES el modelo) ---------- */
 
-const SOURCES_SELECTOR = 'script[data-sytue-sources]';
 const CITATION_SELECTOR = 'span[data-citation]';
-const BIBLIOGRAPHY_SELECTOR = 'section[data-bibliography]';
 
 /** El autosave escucha `input` en el root; las mutaciones manuales lo emiten. */
 function emitInput(root: HTMLElement): void {
@@ -76,57 +83,9 @@ function emitInput(root: HTMLElement): void {
 
 const TYPES: readonly SourceType[] = ['libro', 'articulo', 'web'];
 
-/** Coacción tolerante a texto (un doc antiguo/corrupto no debe romper el editor). */
-function str(v: unknown): string {
-  return typeof v === 'string' ? v : '';
-}
-
-/** Normaliza un valor crudo del JSON embebido a Source (tipo válido, campos texto). */
-function normalizeSource(raw: unknown): Source {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const type = TYPES.includes(r.type as SourceType) ? (r.type as SourceType) : 'libro';
-  const url = str(r.url).trim();
-  return {
-    id: str(r.id),
-    type,
-    author: str(r.author),
-    title: str(r.title),
-    year: str(r.year),
-    publisher: str(r.publisher),
-    ...(url ? { url } : {}),
-  };
-}
-
-/** Lee las fuentes embebidas del folio; [] si no hay o el JSON está corrupto. */
-function readSources(root: HTMLElement | null): Source[] {
-  const el = root?.querySelector(SOURCES_SELECTOR);
-  if (!el?.textContent) return [];
-  try {
-    const data: unknown = JSON.parse(el.textContent);
-    if (!Array.isArray(data)) return [];
-    return data.map(normalizeSource).filter((s) => s.id !== '');
-  } catch {
-    return [];
-  }
-}
-
-/** Escribe (o retira, si queda vacío) las fuentes embebidas y dispara el autosave. */
-function writeSources(root: HTMLElement, sources: Source[]): void {
-  let el = root.querySelector(SOURCES_SELECTOR);
-  if (sources.length === 0) {
-    el?.remove();
-    emitInput(root);
-    return;
-  }
-  if (!el) {
-    el = document.createElement('script');
-    el.setAttribute('type', 'application/json');
-    el.setAttribute('data-sytue-sources', '');
-    root.appendChild(el);
-  }
-  // Seguridad: el contenido de <script> es texto crudo; escapar «<» evita que un
-  // valor con «</script>» cierre el bloque (JSON.parse revierte < → «<»).
-  el.textContent = JSON.stringify(sources).replace(/</g, '\\u003c');
+/** Escribe las fuentes y el estilo en un paso de deshacer y dispara el autosave. */
+function guardarFuentes(root: HTMLElement, f: Fuentes): void {
+  conDeshacer(root, () => escribirFuentes(root, f));
   emitInput(root);
 }
 
@@ -141,58 +100,64 @@ function nextSourceId(sources: Source[]): string {
 }
 
 /** Inserta el marcador de cita en el caret vivo del folio (como insertMergeField). */
-function insertCitation(source: Source): void {
+function insertCitation(source: Source, f: Fuentes): void {
   const root = getEditorRoot();
   if (!root) return;
   if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
   try {
-    executeEditingCommand('insertHTML', citationHtml(source));
+    // IEEE cita por número: el que ya tenga la fuente o el siguiente.
+    const n = numerosDeCita(f.fuentes, [...idsCitados(root), source.id]).get(source.id) ?? 1;
+    executeEditingCommand('insertHTML', citationHtml(source, f.estilo, n));
   } catch {
     /* navegador sin soporte: no-op */
   }
 }
 
-/**
- * (Re)genera la bibliografía: refresca el texto de cada cita desde su fuente y
- * reconstruye <section data-bibliography> con las fuentes citadas (APA, por
- * autor). Si la sección ya existe se reescribe en su sitio; si no, se coloca al
- * final (antes de las notas al pie, que son el cierre del folio). Devuelve el nº
- * de fuentes listadas (para el aviso). Camino manual: emite `input`.
- */
-function rebuildBibliography(root: HTMLElement, sources: Source[], t: DocsT): number {
-  const byId = new Map(sources.map((s) => [s.id, s] as const));
-  const cited: string[] = [];
+/** Los ids citados en el folio, en orden y con repeticiones. */
+const idsCitados = (root: HTMLElement): string[] =>
+  Array.from(root.querySelectorAll(CITATION_SELECTOR)).map(
+    (el) => el.getAttribute('data-citation') ?? '',
+  );
+
+/** Reescribe las citas que ya estén, por si cambió su fuente o el estilo. */
+function refrescarCitas(root: HTMLElement, { fuentes, estilo }: Fuentes): void {
+  const byId = new Map(fuentes.map((s) => [s.id, s] as const));
+  const numeros = numerosDeCita(fuentes, idsCitados(root));
   root.querySelectorAll<HTMLElement>(CITATION_SELECTOR).forEach((el) => {
     const id = el.getAttribute('data-citation') ?? '';
-    cited.push(id);
     const s = byId.get(id);
-    if (s) el.textContent = citationText(s); // refresca por si cambió la fuente
+    const texto = s && citationText(s, estilo, numeros.get(id));
+    if (texto && el.textContent !== texto) el.textContent = texto;
   });
+}
 
-  // El encabezado y el aviso de «sin fuentes» acaban DENTRO del folio: son texto
-  // visible del documento, así que salen del catálogo como cualquier otro rótulo.
-  const entries = buildBibliographyList(sources, cited);
-  const inner =
-    `<p><b>${escapeHtml(t('bib.heading'))}</b></p>` +
-    (entries || `<p style="color:#64748b"><i>${escapeHtml(t('bib.empty'))}</i></p>`);
-
-  let section = root.querySelector<HTMLElement>(BIBLIOGRAPHY_SELECTOR);
-  if (section) {
-    section.innerHTML = inner; // actualiza EN SU SITIO (como el TDC)
-  } else {
-    section = document.createElement('section');
-    section.setAttribute('data-bibliography', '');
-    section.innerHTML = inner;
-    const footnotes = root.querySelector('section[data-footnotes]');
-    if (footnotes) root.insertBefore(section, footnotes);
-    else root.appendChild(section);
-  }
-  section.scrollIntoView({ block: 'nearest' });
+/**
+ * (Re)genera la bibliografía: refresca el texto de cada cita desde su fuente y
+ * reconstruye <section data-bibliography> con las fuentes citadas, en el estilo
+ * elegido. Si la sección ya existe se reescribe en su sitio; si no, se coloca al
+ * final (antes de las notas al pie, que son el cierre del folio). Devuelve el nº
+ * de fuentes listadas (para el aviso). Un paso de deshacer; emite `input`.
+ */
+export function rebuildBibliography(root: HTMLElement, f: Fuentes, t: DocsT): number {
+  const section = conDeshacer(root, () => {
+    refrescarCitas(root, f);
+    // El encabezado y el aviso de «sin fuentes» acaban DENTRO del folio: son texto
+    // visible del documento, así que salen del catálogo como cualquier otro rótulo.
+    const entries = buildBibliographyList(f.fuentes, idsCitados(root), f.estilo);
+    const sec = seccionBibliografia(root); // en su sitio, como el TDC, con sus fuentes
+    sec.innerHTML =
+      `<p><b>${escapeHtml(t('bib.heading'))}</b></p>` +
+      (entries || `<p style="color:#64748b"><i>${escapeHtml(t('bib.empty'))}</i></p>`);
+    return sec;
+  });
   emitInput(root);
   return section.querySelectorAll('[data-bib-entry]').length;
 }
 
 /* ---------- Popover compartido (Escape + clic fuera) ---------- */
+
+/** En una lista de fuentes el «[1]» de IEEE no dice de quién es: se enseña el autor. */
+const estiloDeMuestra = (e: EstiloDeCita): EstiloDeCita => (e === 'ieee' ? 'apa' : e);
 
 /* ---------- Gestor de fuentes (CRUD) ---------- */
 
@@ -219,12 +184,13 @@ function publisherLabel(t: DocsT, type: SourceType): string {
 }
 
 function FuentesPopover({
-  sources,
+  datos,
   onChange,
 }: {
-  sources: Source[];
-  onChange: (next: Source[]) => void;
+  datos: Fuentes;
+  onChange: (next: Fuentes) => void;
 }): JSX.Element {
+  const sources = datos.fuentes;
   const bloqueado = useBloqueado('bibSources');
   const { open, setOpen, rootRef } = usePopover();
   const t = useT();
@@ -241,8 +207,8 @@ function FuentesPopover({
     const next = editando
       ? sources.map((s) => (s.id === clean.id ? clean : s))
       : [...sources, clean];
-    writeSources(root, next);
-    onChange(next);
+    guardarFuentes(root, { ...datos, fuentes: next });
+    onChange({ ...datos, fuentes: next });
     setDraft(BLANK_DRAFT);
   };
 
@@ -250,8 +216,8 @@ function FuentesPopover({
     const root = getEditorRoot();
     if (!root) return;
     const next = sources.filter((s) => s.id !== id);
-    writeSources(root, next);
-    onChange(next);
+    guardarFuentes(root, { ...datos, fuentes: next });
+    onChange({ ...datos, fuentes: next });
     if (draft.id === id) setDraft(BLANK_DRAFT);
   };
 
@@ -296,7 +262,7 @@ function FuentesPopover({
                       {s.title || t('bib.source.untitled')}
                     </span>
                     <span class="sytue-meta-dense block truncate">
-                      {citationText(s)} · {t(TYPE_KEY[s.type])}
+                      {citationText(s, estiloDeMuestra(datos.estilo))} · {t(TYPE_KEY[s.type])}
                     </span>
                   </button>
                   <button
@@ -398,7 +364,8 @@ function FuentesPopover({
 
 /* ---------- Insertar cita ---------- */
 
-function InsertarCitaPopover({ sources }: { sources: Source[] }): JSX.Element {
+function InsertarCitaPopover({ datos }: { datos: Fuentes }): JSX.Element {
+  const sources = datos.fuentes;
   const bloqueado = useBloqueado('bibCite');
   const { open, setOpen, rootRef } = usePopover();
   const t = useT();
@@ -438,14 +405,14 @@ function InsertarCitaPopover({ sources }: { sources: Source[] }): JSX.Element {
               }
               title={t('bib.cite.source', { name: s.title || s.author })}
               onClick={() => {
-                insertCitation(s);
+                insertCitation(s, datos);
                 setOpen(false);
               }}
             >
               <span class="text-text max-w-full min-w-0 truncate text-xs">
                 {s.title || t('bib.source.untitled')}
               </span>
-              <span class="sytue-meta-dense">{citationText(s)}</span>
+              <span class="sytue-meta-dense">{citationText(s, estiloDeMuestra(datos.estilo))}</span>
             </button>
           ))}
         </div>
@@ -454,16 +421,50 @@ function InsertarCitaPopover({ sources }: { sources: Source[] }): JSX.Element {
   );
 }
 
+/** Guarda el estilo y, si ya hay citas o bibliografía, las reescribe con él. */
+export function cambiarEstilo(root: HTMLElement, f: Fuentes, t: DocsT): void {
+  conDeshacer(root, () => {
+    escribirFuentes(root, f);
+    refrescarCitas(root, f);
+    if (root.querySelector('[data-bib-entry]')) rebuildBibliography(root, f, t);
+  });
+  emitInput(root);
+}
+
+/** El estilo de cita como lista de botones, para la hoja del teléfono. */
+export function EstiloDeCitaCuerpo(p: { ctx: EditorContext; close: () => void }): JSX.Element {
+  const { t } = p.ctx;
+  const datos = leerFuentes(getEditorRoot());
+  return (
+    <div role="group" aria-label={t('bib.style')} class="grid grid-cols-2 gap-2">
+      {ESTILOS_DE_CITA.map((v) => (
+        <Button
+          key={v}
+          variant="secondary"
+          aria-pressed={datos.estilo === v}
+          onClick={() => {
+            const root = getEditorRoot();
+            if (root) cambiarEstilo(root, { ...datos, estilo: v }, t);
+            p.close();
+          }}
+        >
+          {NOMBRE_DE_ESTILO[v]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- El grupo ---------- */
 
 export function CitasBibliografiaGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
-  const [sources, setSources] = useState<Source[]>([]);
+  const [datos, setDatos] = useState<Fuentes>({ estilo: 'apa', fuentes: [] });
   const toast = useToast();
 
   // Lee las fuentes embebidas al montar y al re-aplicarse el contenido (carga,
   // adopción remota, restauración de versión) — como CorrespondenciaGroup.
   useEffect(() => {
-    setSources(readSources(getEditorRoot()));
+    setDatos(leerFuentes(getEditorRoot()));
   }, [ctx.contentEpoch]);
 
   const t = ctx.t;
@@ -471,7 +472,8 @@ export function CitasBibliografiaGroup({ ctx }: { ctx: EditorContext }): JSX.Ele
   const actualizar = (): void => {
     const root = getEditorRoot();
     if (!root) return;
-    const n = rebuildBibliography(root, sources, t);
+    const n = rebuildBibliography(root, datos, t);
+    seccionBibliografia(root).scrollIntoView({ block: 'nearest' });
     toast.notify({
       tone: 'success',
       title: n > 0 ? t('bib.updated', { count: n }) : t('bib.updated.none'),
@@ -480,8 +482,22 @@ export function CitasBibliografiaGroup({ ctx }: { ctx: EditorContext }): JSX.Ele
 
   return (
     <RibbonGroup label={t('bib.group')}>
-      <FuentesPopover sources={sources} onChange={setSources} />
-      <InsertarCitaPopover sources={sources} />
+      <FuentesPopover datos={datos} onChange={setDatos} />
+      <InsertarCitaPopover datos={datos} />
+      {/* Cambiar de estilo rehace a la vez las citas y la bibliografía que ya estén. */}
+      <RibbonSelect
+        commandId="citationStyle"
+        width={92}
+        value={datos.estilo}
+        options={ESTILOS_DE_CITA.map((v) => ({ value: v, label: NOMBRE_DE_ESTILO[v] }))}
+        onSelect={(v) => {
+          const root = getEditorRoot();
+          if (!root || !esEstiloDeCita(v)) return;
+          const next = { ...datos, estilo: v };
+          setDatos(next);
+          cambiarEstilo(root, next, t);
+        }}
+      />
       <RibbonButton commandId="bibUpdate" icon="bibliography" onAction={actualizar} />
     </RibbonGroup>
   );

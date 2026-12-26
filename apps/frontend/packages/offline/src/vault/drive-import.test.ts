@@ -8,6 +8,7 @@
  */
 import { expect, test } from 'bun:test';
 import type { LegacyMigrationState, LegacySourceRow } from '@sytue/config/matrix';
+import type { EncryptedOfflinePort } from '../encrypted-storage.js';
 import { encryptedStorageMemory } from '../encrypted-storage-fixture.js';
 import { migrationSourceFixture } from '../matrix/private-drive-migration-fixture.js';
 import { driveItemKind, json } from '../matrix/private-drive-codec.js';
@@ -16,9 +17,10 @@ import { encodeStorageJSON, storageJSONBytes } from '../matrix/storage.js';
 import {
   consumerPrivateDriveFailure,
   createPrivateDriveGate,
+  openConsumerPrivateDrive,
   type PrivateDriveSource,
 } from './drive.js';
-import { PqVault } from './pq-vault.js';
+import { PqVault, type PqVaultOpenOptions } from './pq-vault.js';
 import { createHarness, createMockCore } from './pq-vault-fixture.js';
 
 const scope = { tenant: 'acme', subject: 'user-1', product: 'drive' as const };
@@ -80,13 +82,17 @@ async function bench() {
         return { id, product: 'drive', size_bytes: copy.length, sha256: await digest(copy) };
       },
     }) as unknown as PrivateDriveSource;
-  /** Un cliente nuevo (otra pestaña u otro navegador): su propio diario, vacío. */
-  const client = async () => {
-    const vault = await PqVault.open({
+  /**
+   * Abre la bóveda contra este servidor. Con `puerto`, sobre ese almacén del dispositivo
+   * (el mismo diario que otra app del mismo navegador); sin él, sobre uno nuevo y vacío.
+   */
+  const abrir = (options: Partial<PqVaultOpenOptions> = {}, puerto?: EncryptedOfflinePort) =>
+    PqVault.open({
       actor: 'user-1',
       tenant: 'acme',
       product: 'drive',
       basePath: '/drive',
+      ...options,
       fetchImpl,
       bridge: server.bridge,
       // El núcleo de pruebas guarda sus identidades: lo comparten los clientes.
@@ -96,8 +102,11 @@ async function bench() {
           close: () => {},
           closeAndDrain: () => Promise.resolve(),
         }) as never,
-      offlinePort: encryptedStorageMemory().port,
+      offlinePort: puerto ?? encryptedStorageMemory().port,
     });
+  /** Un cliente nuevo (otra pestaña u otro navegador): su propio diario, vacío, o `puerto`. */
+  const client = async (puerto?: EncryptedOfflinePort) => {
+    const vault = await abrir({}, puerto);
     const gate = createPrivateDriveGate({ actor: 'user-1', tenant: 'acme', source });
     const open = async () => {
       await gate.host.prepare(vault, new AbortController().signal);
@@ -128,6 +137,8 @@ async function bench() {
   return {
     server,
     origin,
+    source,
+    abrir,
     client,
     duplicated,
     failAt: (n: number) => {
@@ -301,4 +312,51 @@ test('reanudar con la fusión en curso dice qué sigue esperando sin rojo; otro 
   expect(sesion.uploadFailed).toBe(false);
   expect((await drive.children(root)).files.map((f) => f.name)).toContain('acta.txt');
   await c.close();
+});
+
+// Photos y la ofimática abren el Drive de la bóveda como apps que solo lo consumen, y
+// abrirlo reanuda el diario del dispositivo: lo que Drive (u otra app) dejó a medias.
+// Antes lo reanudaban en silencio, porque `ConsumerPrivateDrive` no decía qué seguía sin
+// subir; solo Drive lo enseñaba. Ahora `diario` lo dice como a Drive: nombre, tamaño y si
+// es la fusión. Y `uploadRetained` dice si la subida que chocó quedó a cargo del diario
+// (la termina cualquier reanudación) o ya se publicó.
+//
+// VISTO EN ROJO (2026-12-14), con `openConsumerPrivateDrive` anterior: «undefined is not
+// an object (evaluating 'consumidora.diario.pendientes')»; y sin `uploadRetained` en el
+// repositorio, «drive.uploadRetained is not a function».
+test('una app que consume el Drive ve lo que su reanudación deja en el diario', async () => {
+  const b = await bench();
+  const puerto = encryptedStorageMemory().port;
+  const c = await b.client(puerto);
+  const drive = await c.open();
+  b.server.setAdmissionClosed(true);
+  await expect(
+    drive.upload(root, 'acta.txt', 'text/plain', new Blob(['acta de la junta'])),
+  ).rejects.toThrow();
+  expect(await drive.uploadRetained(root, 'acta.txt', 'text/plain', 16)).toBe(true);
+  // Otra subida con el mismo nombre y otro tamaño es otra identidad: no está.
+  expect(await drive.uploadRetained(root, 'acta.txt', 'text/plain', 17)).toBe(false);
+  await c.close();
+
+  const consumidora = await openConsumerPrivateDrive({
+    actor: 'user-1',
+    tenant: 'acme',
+    basePath: '/drive',
+    source: b.source,
+    open: (o) => b.abrir(o, puerto),
+  });
+  await consumidora.reanudado;
+  expect(consumidora.diario.pendientes).toEqual([{ nombre: 'acta.txt', tamano: 16, fusion: true }]);
+  expect(consumidora.diario.uploadFailed).toBe(false);
+
+  b.server.setAdmissionClosed(false);
+  await consumidora.diario.resume();
+  expect(consumidora.diario.pendientes).toEqual([]);
+  expect((await consumidora.repository.children(root)).files.map((f) => f.name)).toContain(
+    'acta.txt',
+  );
+  expect(await consumidora.repository.uploadRetained(root, 'acta.txt', 'text/plain', 16)).toBe(
+    false,
+  );
+  await consumidora.close();
 });

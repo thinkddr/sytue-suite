@@ -348,4 +348,143 @@ export const pl: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Zmieniono opcje odzyskiwania',
   'activity.kind.username_changed': 'Zmieniono nazwę użytkownika',
   'activity.kind.other': 'Zmiana konta',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'W porządku: {ok} z {total}',
+  'checkup.unknown': 'Nie udało się sprawdzić: {what}',
+  'checkup.ok.recuperacion': 'Możesz odzyskać dostęp, jeśli zapomnisz hasła',
+  'checkup.ok.sesiones': 'Brak sesji na innych urządzeniach',
+  'checkup.ok.contrasenas_app': 'Brak haseł aplikacji nieużywanych od 90 dni',
+  'checkup.ok.dispositivos': 'Brak zaufanych urządzeń niewidzianych od 90 dni',
+
+  // --- Buscador del índice ---
+  'search.label': 'Znajdź ustawienie',
+  'search.empty': 'Żadne ustawienie nie pasuje.',
+  'search.results': 'Znalezione ustawienia: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Pokaż: {field}',
+  'password.caps': 'Caps Lock jest włączony.',
+  'password.unset':
+    'To konto nie ma hasła: logujesz się kluczem dostępu lub przez swoją organizację.',
+  'password.unknown':
+    'Nie wiemy, czy hasło zostało zmienione. Zanim spróbujesz ponownie, sprawdź, czy da się zalogować nowym.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Niezapisane zmiany',
+  'profile.discard': 'Odrzuć zmiany',
+  'profile.email.hint_plain': 'Jego zmiana to osobny proces.',
+  'verify.pending':
+    'Ten adres nie jest jeszcze zweryfikowany: otwórz link z wiadomości, którą wysyłamy.',
+  'verify.send': 'Wyślij link ponownie',
+  'verify.sent': 'Link wysłany. Otwórz go z tej skrzynki i odśwież tę stronę.',
+  'verify.failed': 'Nie udało się wysłać linku. Spróbuj później.',
+  'verify.unknown':
+    'Nie wiemy, czy link został wysłany. Sprawdź pocztę, zanim poprosisz o kolejny.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Twoja wizytówka',
+  'card.hint':
+    'Plik z Twoim imieniem i nazwiskiem, stanowiskiem i adresem e-mail, do przekazania, komu chcesz.',
+  'card.phone': 'Dołącz mój numer komórkowy: {phone}',
+  'card.download': 'Pobierz .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Wykadruj zdjęcie',
+  'crop.hint':
+    'Przeciągnij zdjęcie lub użyj suwaków, które można też przesuwać klawiszami strzałek.',
+  'crop.zoom': 'Powiększenie',
+  'crop.x': 'Położenie w poziomie',
+  'crop.y': 'Położenie w pionie',
+  'crop.use': 'Użyj zdjęcia',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Twoje organizacje',
+  'orgs.hint': 'Dołączaniem do organizacji i odchodzeniem z niej zajmuje się jej administracja.',
+  'orgs.in_use': 'W użyciu',
+  'orgs.not_active': 'Nieaktywna',
+  'orgs.personal': 'Konto osobiste',
+  'orgs.switch': 'Przełącz',
+  'orgs.switch_named': 'Przełącz na {org}',
+  'orgs.switch_failed': 'Nie udało się zmienić organizacji. Spróbuj ponownie.',
+  'orgs.failed': 'Nie udało się wczytać Twoich organizacji.',
+  'orgs.empty': 'To konto nie należy do żadnej organizacji.',
+  'orgs.role.owner': 'Właściciel',
+  'orgs.role.admin': 'Administrator',
+  'orgs.role.member': 'Członek',
+  'orgs.role.billing': 'Rozliczenia',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Miejsce na dane',
+  'storage.org_hint': 'To miejsce należy do całej organizacji i zarządza nim jej administracja.',
+  'storage.failed': 'Nie udało się wczytać zajętego miejsca.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Szczegóły',
+  'sessions.close_rest': 'Zamknij pozostałe sesje',
+  'sessions.close_rest_confirm':
+    'Otwarte sesje: {total}. Zostaną zamknięte wszystkie oprócz tej, z której teraz korzystasz.',
+  'sessions.close_rest_done': 'Gotowe: pozostałe sesje są zamknięte.',
+  'sessions.close_rest_failed':
+    'Nie zostały zamknięte. Inne sesje, które są nadal otwarte: {count}',
+  'sessions.maybe_this': 'Wygląda na tę przeglądarkę',
+  'sessions.how': 'Zalogowano przez',
+  'sessions.amr.org': 'Twoja organizacja',
+  'sessions.expires': 'Wygasa',
+  'sessions.browser': 'Przeglądarka',
+  'devices.first_seen': 'Widziane po raz pierwszy',
+  'devices.last_seen': 'Widziane ostatnio',
+  'devices.forget_old': 'Zapomnij niewidziane od 90 dni',
+  'devices.forget_old_confirm':
+    'Urządzenia, które zostaną zapomniane: {count}. Przestaną być zaufane i znów poproszą o weryfikację dwuetapową.',
+  'devices.forget_old_kept': 'Pozostają, bo przypominają tę przeglądarkę: {device}',
+  'cleanup.working': 'W toku: {done} z {total}',
+  'cleanup.done': 'Usunięte: {done}',
+  'cleanup.partial': 'Usunięte: {done}. Pozostało: {left}.',
+  'cleanup.wait': 'Zbyt wiele żądań z rzędu: można kontynuować za {seconds} s.',
+  'cleanup.unknown': 'Nie nadeszła odpowiedź i nie wiemy, czy operacja się powiodła.',
+  'cleanup.check': 'Sprawdź ponownie',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Unieważnij nieużywane od 90 dni',
+  'app_passwords.revoke_old_confirm':
+    'Hasła, które zostaną unieważnione: {count}. Aplikacje, które ich używają, przestaną się łączyć.',
+  'connect.title': 'Dane połączenia',
+  'connect.hint': 'O to aplikacja prosi oprócz tego hasła. Oba serwery poczty używają SSL/TLS.',
+  'connect.failed': 'Nie udało się wczytać danych połączenia.',
+  'connect.user': 'Twój adres (nazwa użytkownika)',
+  'connect.imap_host': 'Serwer poczty przychodzącej (IMAP)',
+  'connect.imap_port': 'Port poczty przychodzącej',
+  'connect.smtp_host': 'Serwer poczty wychodzącej (SMTP)',
+  'connect.smtp_port': 'Port poczty wychodzącej',
+  'connect.caldav': 'Kalendarz (CalDAV)',
+  'connect.carddav': 'Kontakty (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Pozostałe kody odzyskiwania: {count}',
+  'security.codes.low': 'Poproś o nowe, zanim się skończą.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtruj według typu',
+  'activity.filter.all': 'Wszystko',
+  'activity.new_ip': 'Adres IP niewidziany wcześniej na tej liście',
+  'activity.export_hint': 'Wiersze: {count}, z datą, zdarzeniem i adresem IP.',
+  'activity.csv.date': 'Data',
+  'activity.csv.event': 'Zdarzenie',
+  'activity.export': 'Pobierz .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'To nie ja',
+  'notme.sessions':
+    'Zacznij tutaj: każda osoba, która weszła na konto, zostanie wylogowana, a otwarta zostanie tylko Twoja sesja.',
+  'notme.devices':
+    'Zaznacz te, których nie rozpoznajesz: zaufane urządzenie pomija weryfikację dwuetapową.',
+  'notme.apps':
+    'Zaznacz te, których nie rozpoznajesz: otwierają Twoją pocztę bez weryfikacji dwuetapowej, a zmiana hasła ich nie unieważnia.',
+  'notme.second':
+    'Sprawdź, czy weryfikacja dwuetapowa jest włączona i czy wszystko, co tu widać, należy do Ciebie.',
+  'notme.elsewhere':
+    'Usuwanie i zmiany odbywają się w odpowiedniej sekcji. Po powrocie zaczniesz od tego kroku.',
+  'notme.password': 'Zostaw to na koniec: zmiana zamyka wszystkie sesje, także tę.',
+  'notme.remove': 'Usuń zaznaczone',
 };

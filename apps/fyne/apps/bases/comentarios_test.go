@@ -124,11 +124,11 @@ func TestUnComentaristaEscribeSinEditar(t *testing.T) {
 func TestElEnlaceDeUnAvisoAbreElHilo(t *testing.T) {
 	const base, tabla, reg = "0b7e4c1a-2f3d-4a5b-8c6d-7e8f9a0b1c2d", "1b7e4c1a-2f3d-4a5b-8c6d-7e8f9a0b1c2d", "2b7e4c1a-2f3d-4a5b-8c6d-7e8f9a0b1c2d"
 	u, _ := url.Parse("sytue-bases:/bases/base/" + base + "?table=" + strings.ToUpper(tabla) + "&record=" + reg)
-	if ta, re := RegistroDeEnlace(u); ta != tabla || re != reg {
+	if ta, re, _ := RegistroDeEnlace(u); ta != tabla || re != reg {
 		t.Fatalf("RegistroDeEnlace = %q, %q", ta, re)
 	}
 	u, _ = url.Parse("sytue-bases:/bases/base/" + base + "?table=x&record=" + reg)
-	if ta, re := RegistroDeEnlace(u); ta != "" || re != "" {
+	if ta, re, _ := RegistroDeEnlace(u); ta != "" || re != "" {
 		t.Fatalf("un enlace con una tabla que no es un id da %q, %q", ta, re)
 	}
 

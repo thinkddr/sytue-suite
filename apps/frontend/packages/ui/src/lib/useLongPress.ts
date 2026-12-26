@@ -5,6 +5,25 @@
 import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { useUltimo } from './useUltimo.js';
 
+/** Levantar el dedo tras mantenerlo no es un toque: sin esto, el clic que inventa el navegador
+ *  caía en lo que se acaba de abrir debajo, la primera opción de un menú. */
+function alSoltarNoSeToca(): void {
+  const fuera = new AbortController();
+  const o = { capture: true, signal: fuera.signal };
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      if (e.cancelable) e.preventDefault();
+      fuera.abort();
+    },
+    { ...o, passive: false },
+  );
+  // Sin `touchend` que esperar (se canceló, o era un lápiz), el siguiente gesto es otro.
+  for (const n of ['touchcancel', 'pointerdown']) {
+    document.addEventListener(n, () => fuera.abort(), o);
+  }
+}
+
 /** Mantener para seleccionar. No captura el puntero ni impide desplazar la lista. */
 export function useLongPress<T>(onHold?: (data: T) => void) {
   const callbackRef = useUltimo(onHold);
@@ -20,7 +39,9 @@ export function useLongPress<T>(onHold?: (data: T) => void) {
   useEffect(() => () => cancelar(), [cancelar]);
 
   const iniciar = useCallback(
-    (e: PointerEvent, data: T): void => {
+    /** `editable`: vale también sobre un `contenteditable` que no se está editando —la celda de
+     *  una hoja—; en los demás, mantener es elegir texto. */
+    (e: PointerEvent, data: T, editable = false): void => {
       omitirClickRef.current = false;
       if (!callbackRef.current || e.button !== 0 || !['touch', 'pen'].includes(e.pointerType))
         return;
@@ -28,7 +49,9 @@ export function useLongPress<T>(onHold?: (data: T) => void) {
       const root = e.currentTarget as HTMLElement;
       const target =
         e.target instanceof Element
-          ? e.target.closest('button,a,input,select,textarea,[contenteditable="true"]')
+          ? e.target.closest(
+              `button,a,input,select,textarea${editable ? '' : ',[contenteditable="true"]'}`,
+            )
           : null;
       if (target && target !== root) return;
       cancelar();
@@ -58,6 +81,7 @@ export function useLongPress<T>(onHold?: (data: T) => void) {
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
         omitirClickRef.current = true;
+        alSoltarNoSeToca();
         accion(data);
       }, 450);
     },

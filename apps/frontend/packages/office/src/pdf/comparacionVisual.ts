@@ -33,7 +33,8 @@ export function toleranciaDe(s: Sensibilidad): number {
 
 /** Un sitio al que ir: una región de una página, o una página entera si no tiene cajas. */
 export interface Parada {
-  pagina: number;
+  /** Cuál de las páginas con diferencias. */
+  cual: number;
   /** Índice de la región dentro de la página, o -1 si la parada es la página entera. */
   region: number;
 }
@@ -45,11 +46,11 @@ export interface Parada {
  */
 export function paradasDe(paginas: readonly DiferenciaVisual[]): Parada[] {
   const out: Parada[] = [];
-  for (const p of paginas) {
+  paginas.forEach((p, cual) => {
     const n = p.regiones?.length ?? 0;
-    if (n === 0) out.push({ pagina: p.pagina, region: -1 });
-    for (let i = 0; i < n; i++) out.push({ pagina: p.pagina, region: i });
-  }
+    if (n === 0) out.push({ cual, region: -1 });
+    for (let region = 0; region < n; region++) out.push({ cual, region });
+  });
   return out;
 }
 

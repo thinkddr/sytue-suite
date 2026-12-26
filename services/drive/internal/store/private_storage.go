@@ -281,7 +281,10 @@ func (s *Store) PrivateStorageSourceBlob(ctx context.Context, epoch uuid.UUID, k
 		if err := privateEpochTx(ctx, tx, tenant, owner, epoch); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT storage_key,size_bytes,checksum FROM drive_private_storage_source_blobs WHERE tenant=$1 AND owner_sub=$2 AND epoch=$3 AND kind=$4 AND id=$5`, tenant, owner, epoch, kind, id).Scan(&blob.StorageKey, &blob.SizeBytes, &blob.Checksum)
+		// Lo que la persona eliminó del todo en la bóveda (0056) ya no se lee, aunque el
+		// barrido aún no se haya llevado el objeto.
+		return tx.QueryRow(ctx, `SELECT storage_key,size_bytes,checksum FROM drive_private_storage_source_blobs WHERE tenant=$1 AND owner_sub=$2 AND epoch=$3 AND kind=$4 AND id=$5
+			 AND NOT EXISTS (SELECT 1 FROM drive_fuente_borrada x WHERE x.organizacion=$1 AND x.persona=$2 AND x.kind=$4 AND x.id=$5)`, tenant, owner, epoch, kind, id).Scan(&blob.StorageKey, &blob.SizeBytes, &blob.Checksum)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PrivateSourceBlob{}, domain.ErrNotFound

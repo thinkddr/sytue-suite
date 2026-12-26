@@ -32,6 +32,13 @@ func TestValidateRepoURL(t *testing.T) {
 		"https://postgres/repo",               // nombre "desnudo" (servicio interno)
 		"git@10.0.0.5:acme/app.git",           // SSH a IP privada
 		"git@localhost:acme/app.git",          // SSH a loopback
+		"https://ana:clave@github.com/acme/a", // contraseña en claro
+		"https://ghp_1234@github.com/acme/a",  // token en claro
+		"https://localhost./repo",             // loopback con el punto final
+		"https://sytue-id.sytue.svc/repo",     // servicio interno sin el sufijo entero
+		"https://sytue-id.sytue.svc.cluster.local./repo",
+		"https://0xa9.254.43518/repo", // 169.254.169.254 escrita para inet_aton
+		"https://2852039166/repo",     // la misma, en un número
 	}
 	for _, s := range ok {
 		if err := ValidateRepoURL(s); err != nil {
@@ -151,24 +158,24 @@ func TestValidSlug(t *testing.T) {
 	}
 }
 
-func TestValidHostname(t *testing.T) {
-	ok := []string{"sytue.eu", "app.sytue.eu", "a.b.c.example.com", "MI-APP.sytue.eu"}
-	bad := []string{"", "localhost", "sin-punto", ".sytue.eu", "sytue.eu.", "-x.sytue.eu", "espacio .eu"}
-	for _, h := range ok {
-		if !ValidHostname(h) {
-			t.Errorf("ValidHostname(%q) = false, want true", h)
-		}
-	}
-	for _, h := range bad {
-		if ValidHostname(h) {
-			t.Errorf("ValidHostname(%q) = true, want false", h)
+func TestNormalizeHostname(t *testing.T) {
+	for in, want := range map[string]string{
+		"example.eu": "example.eu", "a.b.c.example.com": "a.b.c.example.com", "MI-APP.example.eu": "mi-app.example.eu",
+		" example.eu. ": "example.eu", "España.eu": "xn--espaa-rta.eu", "xn--espaa-rta.eu": "xn--espaa-rta.eu",
+		"εταιρεία.ευ": "xn--kxadbnbx0dva.xn--qxa6a", "straße.de": "xn--strae-oqa.de",
+		"": "", "localhost": "", "sin-punto": "", ".example.eu": "", "-x.example.eu": "", "espacio .eu": "",
+		"*.example.eu": "", "10.0.0.1": "", "https://example.eu": "", "a..eu": "", "a.eu\nb.eu": "", "a_b.example.eu": "",
+		strings.Repeat("a", 64) + ".eu": "",
+	} {
+		if got, err := NormalizeHostname(in); got != want || (err == nil) != (want != "") {
+			t.Errorf("NormalizeHostname(%q) = %q, %v; quiero %q", in, got, err, want)
 		}
 	}
 }
 
 func TestValidEnvKey(t *testing.T) {
-	ok := []string{"PORT", "DATABASE_URL", "_X", "A1_B2"}
-	bad := []string{"", "port", "1VAR", "MY-VAR", "MY VAR", "MY.VAR"}
+	ok := []string{"PORT", "DATABASE_URL", "_X", "A1_B2", "http_proxy", "npm_config_registry"}
+	bad := []string{"", "1VAR", "MY-VAR", "MY VAR", "MY.VAR", "A\nB", "A=B", "Ñ", strings.Repeat("A", 129)}
 	for _, k := range ok {
 		if !ValidEnvKey(k) {
 			t.Errorf("ValidEnvKey(%q) = false, want true", k)
@@ -251,10 +258,11 @@ func TestValidCronSchedule(t *testing.T) {
 
 func TestValidateImageRef(t *testing.T) {
 	const reg, slug = "rg.fr-par.scw.cloud/sytue", "web"
+	digest := "sha256:" + strings.Repeat("0a", 32)
 	ok := []string{
-		"rg.fr-par.scw.cloud/sytue/web@sha256:abc",
+		"rg.fr-par.scw.cloud/sytue/web@" + digest,
 		"rg.fr-par.scw.cloud/sytue/web:v1",
-		"rg.fr-par.scw.cloud/sytue/web:v1@sha256:abc", // tag + digest
+		"rg.fr-par.scw.cloud/sytue/web:v1@" + digest, // tag + digest
 	}
 	for _, r := range ok {
 		if err := ValidateImageRef(r, reg, slug); err != nil {
@@ -270,6 +278,10 @@ func TestValidateImageRef(t *testing.T) {
 		"rg.fr-par.scw.cloud/sytue/other:v1",  // AISLAMIENTO: repo de OTRO tenant, mismo host
 		"rg.fr-par.scw.cloud/sytue/websfx:v1", // no basta con prefijo, repo exacto
 		"rg.fr-par.scw.cloud/other/web:v1",    // otro namespace bajo el mismo host
+		"rg.fr-par.scw.cloud/sytue/web:",
+		"rg.fr-par.scw.cloud/sytue/web:v1 --insecure",
+		"rg.fr-par.scw.cloud/sytue/web:v1\nkind: Secret",
+		"rg.fr-par.scw.cloud/sytue/web@sha256:abc", // digest a medias
 	}
 	for _, r := range bad {
 		if err := ValidateImageRef(r, reg, slug); !errors.Is(err, ErrInvalidInput) {
@@ -343,5 +355,17 @@ func TestValidateHealthPath(t *testing.T) {
 		if err := ValidateHealthPath(bad); err == nil {
 			t.Fatalf("ruta %q debería fallar", bad)
 		}
+	}
+}
+
+func TestValidateProjectText(t *testing.T) {
+	if err := ValidateProjectText(strings.Repeat("ñ", MaxNameLen), "npm ci", strings.Repeat("a", MaxReleaseCommandLen)); err != nil {
+		t.Errorf("en el tope: %v", err)
+	}
+	if err := ValidateProjectText(strings.Repeat("ñ", MaxNameLen+1)); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("nombre larguísimo: %v", err)
+	}
+	if err := ValidateProjectText("web", "", strings.Repeat("a", MaxReleaseCommandLen+1)); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("comando larguísimo: %v", err)
 	}
 }

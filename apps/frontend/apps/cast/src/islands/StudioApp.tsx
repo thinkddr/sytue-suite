@@ -16,9 +16,9 @@ import {
   Button,
   Card,
   FieldGroup,
+  Icon,
   Input,
   Radio,
-  SectionHeader,
   Select,
   Skeleton,
   Textarea,
@@ -27,6 +27,7 @@ import {
   useToast,
   EmptyState,
 } from '@sytue/ui';
+import { CabeceraDePagina } from '../components/Cabecera.js';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { useT, type T } from '../i18n/index.js';
@@ -34,10 +35,13 @@ import { Marco } from '../components/Marco.js';
 import { Fallo, useEnLinea } from '../components/Estados.js';
 import { StudioPanel } from '../components/StudioPanel.js';
 import { EmitirAqui } from '../components/EmitirAqui.js';
+import { Grabadora, TOPE_MIN } from '../components/Grabadora.js';
+import { puedeGrabar } from '../client/grabable.js';
+import { SubirFicheros } from './UploadApp.js';
 import { VisibilityPicker } from '../components/VisibilityPicker.js';
 import { biblioteca, programar, publicacion, terminar } from '../client/castApi.js';
 import { tipoDeFallo, type TipoDeFallo } from '../lib/fallo.js';
-import { rutaPublica } from '../lib/rutas.js';
+import { ruta, rutaPublica } from '../lib/rutas.js';
 import { VISIBILIDADES, type Video, type Visibilidad } from '../lib/tipos.js';
 
 interface Props {
@@ -63,6 +67,16 @@ export function StudioApp({ locale, user, hubBaseUrl }: Props): JSX.Element {
   const deDiapos = useRef(
     typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('live'),
   );
+
+  // Grabar sin emitir. Con `?record` (el botón de «Subir») el diálogo sale abierto, pero
+  // no enciende nada: la cámara y la pantalla siguen esperando su botón.
+  const [grabable, setGrabable] = useState(false);
+  const [grabando, setGrabando] = useState(false);
+  const [grabado, setGrabado] = useState<File | null>(null);
+  useEffect(() => {
+    setGrabable(puedeGrabar());
+    if (puedeGrabar() && new URLSearchParams(location.search).has('record')) setGrabando(true);
+  }, []);
 
   const cargar = (): void => {
     biblioteca('mine')
@@ -120,10 +134,17 @@ export function StudioApp({ locale, user, hubBaseUrl }: Props): JSX.Element {
     }
   };
 
+  // Lo grabado pasa a «Antes de subir» sin cambiar de página, que lo perdería.
+  if (grabado) {
+    return (
+      <SubirFicheros locale={locale} user={user} hubBaseUrl={hubBaseUrl} iniciales={[grabado]} />
+    );
+  }
+
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="studio">
       {/* A sangre, fuera de la caja centrada: ver HomeApp. */}
-      <SectionHeader level={1} title={t('studio.title')} />
+      <CabeceraDePagina level={1} title={t('studio.title')} />
       <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
         {fallo === 'sinPermiso' ? (
           <Fallo t={t} tipo="sinPermiso" />
@@ -172,6 +193,21 @@ export function StudioApp({ locale, user, hubBaseUrl }: Props): JSX.Element {
                   terminar={acabar}
                 />
               </Card>
+              {grabable ? (
+                <Card class="flex flex-wrap items-center justify-between gap-3 p-5">
+                  <div class="min-w-0 flex-1 basis-60">
+                    <h2 class="text-text text-base font-semibold">{t('record.title')}</h2>
+                    <p class="text-text-muted text-sm">{t('record.hint', { count: TOPE_MIN })}</p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    leadingIcon={<Icon name="camera" size={16} />}
+                    onClick={() => setGrabando(true)}
+                  >
+                    {t('record.open')}
+                  </Button>
+                </Card>
+              ) : null}
               <StudioPanel t={t} />
             </div>
             <div class="flex min-w-0 flex-col gap-6">
@@ -195,6 +231,17 @@ export function StudioApp({ locale, user, hubBaseUrl }: Props): JSX.Element {
           </div>
         )}
       </div>
+      {grabando ? (
+        <Grabadora
+          t={t}
+          locale={locale}
+          cerrar={() => setGrabando(false)}
+          usar={(f) => {
+            history.replaceState(null, '', ruta('/upload'));
+            setGrabado(f);
+          }}
+        />
+      ) : null}
       {dialogo}
     </Marco>
   );

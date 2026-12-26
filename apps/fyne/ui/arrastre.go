@@ -20,6 +20,9 @@ type AsaArrastre struct {
 	AlArrastrar func(fyne.Position)
 	AlSoltar    func(fyne.Position)
 	AlCancelar  func()
+	// AlTeclear ve la tecla antes que el botón y devuelve true si se la queda: lo que se
+	// arrastra, movido con las flechas.
+	AlTeclear   func(*fyne.KeyEvent) bool
 	fin         fyne.Position
 	arrastrando bool
 	cancelado   bool
@@ -50,6 +53,7 @@ func (a *AsaArrastre) Dragged(e *fyne.DragEvent) {
 		if c := lienzoDe(a); c != nil {
 			enfocar(c, a)
 		}
+		a.pista.alPulsar() // taparía dónde se va a soltar
 	}
 	a.fin = e.AbsolutePosition
 	a.pulsacionDePuntero(true)
@@ -76,6 +80,7 @@ func (a *AsaArrastre) DragEnd() {
 	if a.AlSoltar != nil {
 		a.AlSoltar(a.fin)
 	}
+	a.pista.alPulsar()
 }
 
 func (a *AsaArrastre) FocusLost() {
@@ -100,6 +105,9 @@ func (a *AsaArrastre) CancelarArrastre() { a.Cancelar() }
 func (a *AsaArrastre) TypedKey(e *fyne.KeyEvent) {
 	if e.Name == fyne.KeyEscape && a.arrastrando {
 		a.Cancelar()
+		return
+	}
+	if a.AlTeclear != nil && a.AlTeclear(e) {
 		return
 	}
 	a.Boton.TypedKey(e)

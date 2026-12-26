@@ -21,8 +21,10 @@ import { Glifo, Icon, type IconName } from '@sytue/ui';
 
 const PATHS = {
   notebook: 'M6 4h11a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8.5 4v16',
-  note: 'M7 4h8.5a1.5 1.5 0 0 1 1.5 1.5v6.5L12.5 17H7a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 7 4ZM17 12h-3a1.5 1.5 0 0 0-1.5 1.5V17',
-  todo: 'M4.5 6.5h3v3h-3zM4.5 14.5h3v3h-3zM11 8h9M11 16h9',
+  // La hoja y las casillas llenan la caja como las demás (de 4 a 20): dibujadas en la mitad,
+  // a 16 px se quedaban en 8 y no se distinguían.
+  note: 'M5.5 4h13A1.5 1.5 0 0 1 20 5.5V14l-6 6H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4ZM20 14h-4.5a1.5 1.5 0 0 0-1.5 1.5V20',
+  todo: 'M4 5h5v5H4zM4 14h5v5H4zM12.5 7.5H20M12.5 16.5H20',
   file: 'M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5ZM13.5 3.5V8.5h5',
   palette:
     'M12 3.5a8.5 8.5 0 0 0 0 17c1.4 0 2-.9 2-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6h1.4A4.5 4.5 0 0 0 20.5 10c0-3.6-3.8-6.5-8.5-6.5ZM7.5 12h.01M9.5 8.5h.01M14 7.5h.01',
@@ -34,7 +36,6 @@ const PATHS = {
   numberedList: 'M4 5h1.5v4M4 9h3M4 13.5h3v2H4v3h3M10 7h10M10 14.5h10',
   unlock:
     'M8 10V7a4 4 0 0 1 7.5-2M5 11a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8Z',
-  pin: 'M9.5 3.5h5l-.8 5.5 3.3 3.5H7l3.3-3.5ZM12 12.5V20.5',
   archive: 'M3.5 5h17v4h-17zM5 9v10h14V9M10 13h4',
   // Dos hojas iguales, la de detrás asomando lo mismo por arriba que por la izquierda y
   // con sus dos esquinas: antes asomaba 3 de lado y 6,5 de alto, sin esquinas, y no se
@@ -115,6 +116,7 @@ const DEL_COMUN = [
   'table',
   'download',
   'upload',
+  'pin',
 ] as const satisfies readonly IconName[];
 
 type Propio = keyof typeof PATHS;

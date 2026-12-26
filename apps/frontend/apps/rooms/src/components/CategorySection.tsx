@@ -141,7 +141,7 @@ export function CategorySection({
               : t('category.collapse', { name: title })
           }
           onClick={onToggleCollapse}
-          class="sytue-overline text-sidebar-fg-muted hover:text-sidebar-fg sytue-focus-ring-chrome flex min-w-0 flex-1 items-center gap-1 rounded px-2.5 pt-1 pb-1.5 text-left transition-colors duration-150 focus-visible:outline-none"
+          class="sytue-overline text-sidebar-fg-muted hover:text-sidebar-fg sytue-focus-ring-chrome flex min-w-0 flex-1 items-center gap-1 rounded px-2.5 pt-1 pb-1.5 text-left transition-colors duration-150 focus-visible:outline-none pointer-coarse:-my-2.5 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           <Chevron collapsed={collapsed} />
           <span class="min-w-0 flex-1 truncate">{title}</span>

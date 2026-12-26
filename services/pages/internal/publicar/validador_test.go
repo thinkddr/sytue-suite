@@ -256,3 +256,35 @@ func TestLaSalidaDelRenderizadorPasa(t *testing.T) {
 		t.Fatalf("la salida de oro de REN no pasó el validador: %v", err)
 	}
 }
+
+// Lo que el renderizador emite desde que la web se puede compartir con su imagen y su icono,
+// abrir enlaces en otra pestaña y enseñar el catálogo. Todo estaba ya en la lista: si alguien
+// la recorta, publicar dejaría de funcionar para esos sitios.
+func TestValidarLoQueEmiteElRenderizador(t *testing.T) {
+	p, err := CargarPermitido()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cabeza = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>T</title><link rel="icon" type="image/png" href="/_astro/icono.png"><meta property="og:image" content="https://demo.example.test/_astro/foto.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="robots" content="noindex"></head><body><main id="contenido">`
+	const pie = `</main></body></html>`
+	bueno := cabeza + `<a class="sp-button" href="https://example.test/" target="_blank" rel="noopener noreferrer">Ir</a><section class="sp-product_grid sp-cols-3" data-node="grid000001" aria-label="Productos"><article class="sp-producto"><img src="/_astro/foto.jpg" alt="" width="800" height="600" loading="lazy" decoding="async"><h3 class="t-h4">Taza</h3><p class="sp-precio t-body">9,00 € <del>15,00 €</del></p></article></section>` + pie
+	validar := func(html string) error {
+		return ValidarSalida(p, []FicheroSalida{{Ruta: "es/index.html", Contenido: []byte(html)}}, OpcionesValidacion{
+			Kind:            "live",
+			Idiomas:         []string{"es"},
+			RecursosValidos: map[string]bool{"/_astro/icono.png": true, "/_astro/foto.jpg": true},
+		})
+	}
+	if err := validar(bueno); err != nil {
+		t.Fatalf("lo que emite el renderizador no se puede publicar: %v", err)
+	}
+	for _, malo := range []string{
+		`<a href="javascript:alert(1)">x</a>`,
+		`<a href="data:text/html,x">x</a>`,
+		`<a href="https://example.test/" target="_top">x</a>`,
+	} {
+		if validar(cabeza+malo+pie) == nil {
+			t.Errorf("se ha dejado publicar %s", malo)
+		}
+	}
+}

@@ -19,8 +19,8 @@ import (
 // (`apps/nucleo/saneado`, la que aplica el servicio al guardar), se reduce a lo que el
 // folio entiende (`rico.ReducirPegado`) y entra en el cursor en un solo paso de deshacer.
 // Sin HTML, con ⌘/Ctrl + Mayús + V, o donde el formato no cabe —el encabezado y el pie,
-// una caja de otro lienzo, el control de cambios, varios bloques dentro de una celda—, se
-// pega el texto, como hasta ahora.
+// una caja de otro lienzo, el control de cambios, varios bloques dentro de una celda— o no
+// conviene ([aMedias]), se pega el texto, como hasta ahora.
 //
 // El HTML se lee, se sanea y se reduce fuera del hilo de la interfaz: en X11, si quien
 // copió es esta misma ventana, su bucle tiene que poder contestar; y un documento de Word
@@ -48,7 +48,7 @@ func (f *Folio) pegar(texto string) {
 	if !f.editable() {
 		return
 	}
-	if f.caja != nil || f.enRegion() || f.rastreando() {
+	if f.caja != nil || f.enRegion() || f.rastreando() || texto != "" && texto == aMedias {
 		f.pegarTexto(texto)
 		return
 	}

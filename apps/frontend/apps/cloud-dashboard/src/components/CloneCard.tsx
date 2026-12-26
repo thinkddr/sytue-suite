@@ -110,7 +110,7 @@ function Inner({ project, live, locale }: Props) {
       </CardHeader>
       <CardBody>
         <p class="text-text-muted mb-4 text-sm">{t('clone.desc')}</p>
-        <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void clone(e)}>
+        <form class="cloud-fila" onSubmit={(e) => void clone(e)}>
           <FieldGroup
             label={t('clone.slug')}
             htmlFor="clone-slug"

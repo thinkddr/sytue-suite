@@ -29,8 +29,10 @@ import {
   Wizard,
 } from '@sytue/ui';
 import type { ReviewItem, WizardStep } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
+import GenerarContrasena from './GenerarContrasena.js';
 import type { SytueRole } from '../lib/types.js';
 import type { InviteBatchResult, InviteBatchStatus } from '../lib/admin.js';
 import { roleLabelKey } from '../lib/format.js';
@@ -171,6 +173,9 @@ export default function InviteUserWizard({
   const [role, setRole] = useState<SytueRole>('member');
   const [error, setError] = useState<ErrorPaso | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  // Con la sesión caída no es «No se pudo invitar»: es volver a entrar, en otra pestaña
+  // para no perder la lista de direcciones escrita.
+  const sesion = useSesionCaida({ locale });
 
   const correo = email.trim();
   const buzon = mailbox.trim();
@@ -207,11 +212,12 @@ export default function InviteUserWizard({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/invitations', {
+      const res = await sesion.mandar('/api/admin/invitations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ emails: direcciones, role }),
       });
+      if (!res) return;
       if (!res.ok) {
         const code = String(res.status);
         const paso = res.status === 429 ? PASO_REPASO : pasoDelError(code);
@@ -250,7 +256,7 @@ export default function InviteUserWizard({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/invitations', {
+      const res = await sesion.mandar('/api/admin/invitations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -260,6 +266,7 @@ export default function InviteUserWizard({
           ...(password ? { password } : {}),
         }),
       });
+      if (!res) return;
       const code = String(res.status);
       if (res.status === 502 || res.status === 503) {
         // La invitación ESTÁ creada y lo que falló es el envío: no es un error que
@@ -435,6 +442,7 @@ export default function InviteUserWizard({
           />
           <FieldHint id="invite-password-hint">{t('users.invitePasswordHint')}</FieldHint>
         </FieldGroup>
+        <GenerarContrasena valor={password} locale={locale} onGenerada={setPassword} />
       </>
     );
   }
@@ -534,6 +542,7 @@ export default function InviteUserWizard({
     content: (
       <div class="flex max-w-2xl flex-col gap-4">
         <ReviewSummary items={summary} />
+        {sesion.aviso}
         {errRepaso ? (
           <InlineHelp tone="danger" title={t('users.toast.inviteFailed')}>
             {errRepaso}

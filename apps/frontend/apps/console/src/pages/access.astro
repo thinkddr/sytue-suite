@@ -5,7 +5,13 @@ import AccessPolicyPanel from '../components/AccessPolicyPanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
-import { loadAccessPolicies, loadAdminGroups, loadUsers } from '../lib/admin.js';
+import {
+  loadAccessPolicies,
+  loadAdminGroups,
+  loadUsers,
+  paraElegir,
+  personasParaElegir,
+} from '../lib/admin.js';
 
 export const prerender = false;
 
@@ -25,7 +31,11 @@ const [policies, groups, usersPage] = await Promise.all([
   loadAdminGroups(guard.session),
   loadUsers(guard.session, undefined, { limit: 200 }),
 ]);
-const users = usersPage.data.items.map((u) => ({ id: u.id, email: u.email, name: u.fullName }));
+const users = personasParaElegir(usersPage).map((u) => ({
+  id: u.id,
+  email: u.email,
+  name: u.fullName,
+}));
 
 // El idioma lo negoció el middleware; la isla lo recibe por props (nunca lo detecta).
 const locale = Astro.locals.locale;
@@ -37,7 +47,7 @@ const t = useT(locale);
     client:load
     locale={locale}
     policies={policies.data}
-    groups={groups.data}
+    groups={paraElegir(groups)}
     users={users}
     live={policies.live}
   />

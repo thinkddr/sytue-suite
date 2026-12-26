@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // Importación del formato de una hoja OOXML (ver sheet_formato.go): el reverso de
@@ -84,6 +86,8 @@ type xlsxEstilos struct {
 	dxfFill, dxfTinta []string
 	tema              []string
 	indices           []string
+	// desde1904: el libro cuenta los días desde 1904, como los de Excel para Mac de antes.
+	desde1904 bool
 }
 
 // paleta por defecto de los colores indexados (ECMA-376 §18.8.27).
@@ -307,6 +311,9 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 				H    string `xml:"horizontal,attr"`
 				V    string `xml:"vertical,attr"`
 				Wrap string `xml:"wrapText,attr"`
+				Giro string `xml:"textRotation,attr"`
+				Sang string `xml:"indent,attr"`
+				Red  string `xml:"shrinkToFit,attr"`
 			} `xml:"alignment"`
 			Proteger struct {
 				Locked string `xml:"locked,attr"`
@@ -381,6 +388,8 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 		}
 		x.estilo.Valign = map[string]string{"top": "top", "center": "middle", "bottom": "bottom"}[xf.Alinear.V]
 		x.estilo.Wrap = xf.Alinear.Wrap == "1" || xf.Alinear.Wrap == "true"
+		x.estilo.Rot, x.estilo.Shrink = giroDeXlsx(xf.Alinear.Giro), verdadero(xf.Alinear.Red)
+		x.estilo.Indent = min(max(atoiDefault(xf.Alinear.Sang, 0), 0), maxSangria)
 		if !verdad(xf.Proteger.Locked, true) { // por omisión una celda está bloqueada
 			no := false
 			x.estilo.Locked = &no
@@ -467,6 +476,10 @@ type reglaXlsxEntrada struct {
 	Percent   string   `xml:"percent,attr"`
 	Bottom    string   `xml:"bottom,attr"`
 	Text      string   `xml:"text,attr"`
+	Encima    string   `xml:"aboveAverage,attr"`
+	Igual     string   `xml:"equalAverage,attr"`
+	Desv      string   `xml:"stdDev,attr"`
+	Periodo   string   `xml:"timePeriod,attr"`
 	Formulas  []string `xml:"formula"`
 	DataBar   struct {
 		Color colorXlsx `xml:"color"`
@@ -490,6 +503,8 @@ type validacionXlsxEntrada struct {
 	ErrorStyle string `xml:"errorStyle,attr"`
 	ShowError  string `xml:"showErrorMessage,attr"`
 	Error      string `xml:"error,attr"`
+	Titulo     string `xml:"promptTitle,attr"`
+	Mensaje    string `xml:"prompt,attr"`
 	Sqref      string `xml:"sqref,attr"`
 	F1         string `xml:"formula1"`
 	F2         string `xml:"formula2"`
@@ -541,7 +556,7 @@ func reglasDeXlsx(cf []formatoCondXlsx, e *xlsxEstilos) []condRule {
 				if len(out) >= maxReglasHoja {
 					break
 				}
-				if r, ok := reglaDeXlsx(rx, rg, pinta, e); ok {
+				if r, ok := reglaDeXlsx(rx, rg, pinta, e, rangos[0]); ok {
 					out = append(out, conPrio{rx.Prioridad, r})
 				}
 			}
@@ -556,11 +571,12 @@ func reglasDeXlsx(cf []formatoCondXlsx, e *xlsxEstilos) []condRule {
 }
 
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
-func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos) (condRule, bool) {
+func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos, base rango) (condRule, bool) {
 	r := condRule{Range: rg.a1()}
 	f := func(i int) string {
 		if i < len(rx.Formulas) {
-			return strings.TrimSpace(rx.Formulas[i])
+			// Las referencias relativas cuentan desde la primera celda del primer tramo.
+			return correrFormula(formulaDeXlsx(rx.Formulas[i]), rg.c1-base.c1, rg.r1-base.r1)
 		}
 		return ""
 	}
@@ -599,7 +615,23 @@ func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos) 
 		}
 		r.Op, r.Value = "contains", rx.Text
 		return r, true
-	case "expression", "beginsWith", "endsWith", "notContainsText", "containsBlanks", "notContainsBlanks", "containsErrors", "notContainsErrors", "timePeriod":
+	case "aboveAverage":
+		if !conRelleno() {
+			return r, false
+		}
+		r.Kind, r.Formula = mediaDeXlsx(rx, rg, celda)
+		return r, true
+	case "timePeriod":
+		if !conRelleno() {
+			return r, false
+		}
+		if _, ok := periodos[rx.Periodo]; ok {
+			r.Kind, r.Value = "date", rx.Periodo
+			return r, true
+		}
+		r.Kind, r.Formula = "formula", "="+f(0)
+		return r, f(0) != ""
+	case "expression", "beginsWith", "endsWith", "notContainsText", "containsBlanks", "notContainsBlanks", "containsErrors", "notContainsErrors":
 		if !conRelleno() || f(0) == "" {
 			return r, false
 		}
@@ -658,19 +690,84 @@ func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos) 
 	return r, false
 }
 
+// mediaDeXlsx es la clase (o la fórmula) de una regla `aboveAverage`: «por encima» y «por
+// debajo» son del editor; con la media incluida o a n desviaciones, que no lo son, la regla
+// queda como la fórmula que hace lo mismo.
+func mediaDeXlsx(rx reglaXlsxEntrada, rg rango, celda string) (clase, f string) {
+	encima := verdad(rx.Encima, true)
+	desv := atoiDefault(rx.Desv, 0)
+	if desv <= 0 && !verdadero(rx.Igual) {
+		return map[bool]string{true: "above", false: "below"}[encima], ""
+	}
+	abs := func(fila, col int) string { return "$" + ColumnToLetters(col) + "$" + strconv.Itoa(fila) }
+	todo := abs(rg.r1, rg.c1) + ":" + abs(rg.r2, rg.c2)
+	op, signo := ">", "+"
+	if !encima {
+		op, signo = "<", "-"
+	}
+	if verdadero(rx.Igual) {
+		op += "="
+	}
+	limite := "AVERAGE(" + todo + ")"
+	if desv > 0 {
+		limite += signo + strconv.Itoa(desv) + "*STDEVP(" + todo + ")"
+	}
+	return "formula", "=" + celda + op + limite
+}
+
+// validacionesX14 son las listas de otra hoja, que Excel guarda en la extensión x14 de la hoja y
+// no entre las validaciones de siempre.
+func validacionesX14(inner []byte) []validacionXlsxEntrada {
+	var x struct {
+		V []struct {
+			Tipo    string `xml:"type,attr"`
+			Oper    string `xml:"operator,attr"`
+			Estilo  string `xml:"errorStyle,attr"`
+			Ver     string `xml:"showErrorMessage,attr"`
+			Error   string `xml:"error,attr"`
+			Titulo  string `xml:"promptTitle,attr"`
+			Mensaje string `xml:"prompt,attr"`
+			F1      string `xml:"formula1>f"`
+			F2      string `xml:"formula2>f"`
+			Sqref   string `xml:"sqref"`
+		} `xml:"dataValidations>dataValidation"`
+	}
+	if xml.Unmarshal([]byte("<x>"+string(inner)+"</x>"), &x) != nil {
+		return nil
+	}
+	out := make([]validacionXlsxEntrada, len(x.V))
+	for i, v := range x.V {
+		out[i] = validacionXlsxEntrada{
+			Tipo: v.Tipo, Operador: v.Oper, ErrorStyle: v.Estilo, ShowError: v.Ver, Error: v.Error,
+			Titulo: v.Titulo, Mensaje: v.Mensaje, Sqref: v.Sqref, F1: v.F1, F2: v.F2,
+		}
+	}
+	return out
+}
+
+// casilla convierte en casilla de verificación la lista de los dos valores lógicos, que es
+// como se escribe al exportar.
+func (v dataValidation) casilla() dataValidation {
+	if len(v.Values) == 2 && strings.EqualFold(v.Values[0], "TRUE") && strings.EqualFold(v.Values[1], "FALSE") {
+		v.Type, v.Values = "checkbox", nil
+	}
+	return v
+}
+
 // validacionesDeXlsx pasa los `dataValidation` de la hoja al modelo.
 //
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
 func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 	var out []dataValidation
 	for _, vx := range dv {
-		for _, rg := range partesSqref(vx.Sqref) {
+		partes := partesSqref(vx.Sqref)
+		for _, rg := range partes {
 			if len(out) >= maxValidacionesHoja {
 				return out
 			}
-			v := dataValidation{Range: rg.a1(), Error: strings.TrimSpace(vx.Error)}
+			v := dataValidation{Range: rg.a1(), Error: strings.TrimSpace(vx.Error), PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje), base: [2]int{partes[0].c1 - 1, partes[0].r1 - 1}}
 			v.Strict = (vx.ErrorStyle == "" || vx.ErrorStyle == "stop") && vx.ShowError != "0" && vx.ShowError != "false"
-			f1 := strings.TrimSpace(vx.F1)
+			f1 := formulaDeXlsx(vx.F1)
 			op := vx.Operador
 			if op == "" {
 				op = "between"
@@ -690,7 +787,7 @@ func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 					continue
 				}
 				v.Type, v.Formula = "formula", "="+f1
-			case "whole", "decimal", "date", "textLength":
+			case "whole", "decimal", "date", "time", "textLength":
 				v.Type = map[string]string{"whole": "number", "decimal": "number", "date": "date", "textLength": "textLength"}[vx.Tipo]
 				v.Integer = vx.Tipo == "whole"
 				var ok bool
@@ -704,13 +801,17 @@ func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 				if ok && (v.Op == "between" || v.Op == "notBetween") {
 					v.B, ok = operandoDeValidacion(v.Type, strings.TrimSpace(vx.F2))
 				}
-				if !ok || v.Op == "" {
+				if !ok || vx.Tipo == "time" {
+					if v, ok = v.calculada(f1, formulaDeXlsx(vx.F2)); !ok {
+						continue
+					}
+				} else if v.Op == "" {
 					continue
 				}
 			default:
 				continue
 			}
-			out = append(out, v)
+			out = append(out, v.en(rg.c1-1, rg.r1-1).casilla())
 		}
 	}
 	return out
@@ -741,18 +842,19 @@ func operandoDeValidacion(tipo, f string) (string, bool) {
 	return textoNumEs(n), true
 }
 
-// resolverListas da valores a las validaciones de lista que apuntan a un rango («$A$1:$A$9»,
-// «Hoja2!$B$2:$B$5»): los de las celdas del libro, que es lo que Excel enseña.
+// resolverListas ata a su rango («$A$1:$A$9», «Hoja2!$B$2:$B$5») o a su nombre las
+// validaciones de lista que lo citan, con los valores que tienen ahora sus celdas. La que cita
+// algo que no se sabe leer (un INDIRECT) se queda con nada que enseñar y se descarta.
 func resolverListas(m *sheetModel) {
 	for i := range m.Sheets {
 		sd := &m.Sheets[i]
 		var ok []dataValidation
 		for _, v := range sd.Validations {
 			if v.listaDe != "" {
-				v.Values = valoresDeRango(m, sd, v.listaDe)
-				v.listaDe = ""
-				if len(v.Values) == 0 {
-					continue
+				ref, conocida := origenDeLista(m, sd, v.listaDe)
+				v.Formula, v.listaDe = "="+v.listaDe, ""
+				if conocida { // si no, sale de una fórmula (=INDIRECT($A2)): la calcula el editor
+					v.Values = valoresDeRango(m, sd, ref)
 				}
 			}
 			ok = append(ok, v)
@@ -761,12 +863,31 @@ func resolverListas(m *sheetModel) {
 	}
 }
 
+// origenDeLista es el rango que cita una lista: el suyo, o el del nombre definido que dice.
+func origenDeLista(m *sheetModel, aqui *sheetData, origen string) (string, bool) {
+	esRango := func(s string) bool {
+		_, ok := leerRango(s[strings.LastIndexByte(s, '!')+1:])
+		return ok
+	}
+	if esRango(origen) {
+		return origen, true
+	}
+	for _, ambito := range []string{aqui.Name, ""} { // el de la hoja tapa al del libro
+		for _, n := range m.Names {
+			if n.Sheet == ambito && strings.EqualFold(n.Name, origen) && esRango(strings.TrimPrefix(n.Ref, "=")) {
+				return strings.TrimPrefix(n.Ref, "="), true
+			}
+		}
+	}
+	return "", false
+}
+
 // valoresDeRango son los textos de las celdas de un rango A1 (con hoja opcional), de uno
 // en uno y sin repetir, hasta 500.
 func valoresDeRango(m *sheetModel, aqui *sheetData, ref string) []string {
 	hoja := aqui
 	if i := strings.LastIndexByte(ref, '!'); i >= 0 {
-		nombre := strings.Trim(ref[:i], "'")
+		nombre := strings.ReplaceAll(strings.Trim(ref[:i], "'"), "''", "'")
 		hoja = nil
 		for j := range m.Sheets {
 			if strings.EqualFold(m.Sheets[j].Name, nombre) {
@@ -785,7 +906,7 @@ func valoresDeRango(m *sheetModel, aqui *sheetData, ref string) []string {
 	var out []string
 	for r := rg.r1; r <= rg.r2 && len(out) < 500; r++ {
 		for c := rg.c1; c <= rg.c2 && len(out) < 500; c++ {
-			if t := strings.ReplaceAll(strings.TrimSpace(cellRaw(hoja.Cells[A1Ref(r, c)])), ",", ";"); t != "" && !slices.Contains(out, t) {
+			if t := strings.TrimSpace(formula.TextoDeLiteral(cellRaw(hoja.Cells[A1Ref(r, c)]))); t != "" && !slices.Contains(out, t) {
 				out = append(out, t)
 			}
 		}

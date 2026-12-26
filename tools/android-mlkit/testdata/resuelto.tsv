@@ -1,0 +1,18 @@
+androidx.annotation:annotation:1.3.0	jar	google	9965f144b8f4678fa28e4463d699782d1dfd9a03acd0d66e75ae944003c2c9fc	The Apache Software License, Version 2.0
+androidx.collection:collection:1.1	jar	google	b2b17b8e8582d876c7be93926dc40e7b6928421ca04c754e38afb8162a9bdc39	-
+androidx.core:core:1.2.0	aar	google	767171a0e6195b8cf93c17eaaf763b8aacf3f06ef9353ef7f915b6cdcfce0828	The Apache Software License, Version 2.0
+com.google.android.gms:play-services-basement:18.1.0	aar	google	2ae61077318ca168cf402933273936593631654f3417693db18118364770d84b	Android Software Development Kit License
+com.google.firebase:solo-central:1.0	aar	central	c6ddaeb922a43dd848e353d8b199ac1cc183991154d72fa9404d2cdefc87b0c1	Solo en Central
+com.google.mlkit:common:18.11.0	aar	google	d21425f303b50fb4b87c22c44a7922b00af193a9fa98923ea4076e9c2e5acb1b	ML Kit Terms of Service
+com.google.mlkit:genai-prompt:1.0.0-beta5	aar	google	9638feac3d414bdf9c16cea7cbd7f3087690da58603c37530bdfcdb7ca6f3c41	ML Kit Terms of Service
+org.example:bom-tipo:1.0	pom	central	-	Apache 2.0
+org.example:con-grupo:3	jar	central	8b19844c7909c7c84b8dba7bb0e2c229a9f6db140c1984fb92463598772cc314	Apache 2.0
+org.example:lib-a:1.0	jar	central	a4e664745c7de109b49232225729ca9b1adf21ab3cbcff7457e4f0f1802780ce	Apache 2.0
+org.example:lib-b:2.5	jar	central	8f5ed1353b91e5593c39247bb036102cbc275fc90512991952e84d57def0c3a2	MIT
+org.example:lib-c:1.4	jar	central	14e2df5e741e492749682f8c82e7aa04c78891d38a218084f1516c9332dfb83e	EPL 2.0
+org.example:lib-d:0.9	jar	central	5dcea0f899f8f1a09257733ddf8c01e38b6531334bbd849e3ce3facdc40ee9a2	BSD
+org.example:misma-version:1	jar	central	4933462f982443b32dc56e78e2492a0a9315778737bcba2c985b16fe583508c6	Apache 2.0
+org.jetbrains:annotations:13.0	jar	central	7dccdac5b760b1d922025de1c5261297087cdb479d84eeb07112e0920cab3d2f	The Apache Software License, Version 2.0
+org.jetbrains.kotlin:kotlin-stdlib:2.0.0	jar	central	001f2a4c5448e79fedf10cf553f9fa3ed9e17d70475c7b48040c23da91328e11	The Apache License, Version 2.0
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0	jar	central	96c996ef35139db4049b90963c1fa9df21683a6d2c80ba357d88ce360cfab30b	The Apache License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0	jar	central	f8b89bedd919d80e9694f7ce255fa2a20b31d6545cfaf404ff16546d1514bbfa	Apache 2.0

@@ -26,18 +26,22 @@ export function fechaHoraLocal(d: Date): string {
   return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
 }
 
-/** El texto del fichero: la cabecera con el canal y cada mensaje en su línea. */
-export function conversacionEnTexto(canal: string, mensajes: readonly MensajeParaTexto[]): string {
-  const lineas = [`# ${canal}`, ''];
-  for (const m of mensajes) {
+/** Cada mensaje en su línea: lo del fichero y lo que se copia al seleccionar varios. */
+export function mensajesEnTexto(mensajes: readonly MensajeParaTexto[]): string {
+  const lineas = mensajes.map((m) => {
     const d = new Date(m.createdAt);
     const cuando = Number.isNaN(d.getTime()) ? '' : `[${fechaHoraLocal(d)}] `;
     // Un mensaje de varias líneas sigue sangrado bajo su autor: así cada línea que
     // empieza por «[» es un mensaje nuevo.
     const cuerpo = m.body.trim().replace(/\r?\n/g, '\n    ');
-    lineas.push(`${cuando}${m.author.name}: ${cuerpo}`);
-  }
-  return lineas.join('\n') + '\n';
+    return `${cuando}${m.author.name}: ${cuerpo}\n`;
+  });
+  return lineas.join('');
+}
+
+/** El texto del fichero: la cabecera con el canal y los mensajes. */
+export function conversacionEnTexto(canal: string, mensajes: readonly MensajeParaTexto[]): string {
+  return `# ${canal}\n\n${mensajesEnTexto(mensajes)}`;
 }
 
 /** Nombre del fichero: el del canal sin lo que un sistema de ficheros rechaza, y la fecha. */

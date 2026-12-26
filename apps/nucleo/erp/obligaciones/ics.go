@@ -6,8 +6,9 @@ package obligaciones
 import (
 	"bytes"
 	"fmt"
-	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ics"
 )
 
 // Evento es una fila del calendario ya traducida: el manejador resuelve los
@@ -37,7 +38,7 @@ type Evento struct {
 func ICS(nombre string, eventos []Evento, ahora time.Time) []byte {
 	var b bytes.Buffer
 	linea := func(s string) {
-		b.WriteString(plegar(s))
+		b.WriteString(ics.Plegar(s))
 		b.WriteString("\r\n")
 	}
 	linea("BEGIN:VCALENDAR")
@@ -45,7 +46,7 @@ func ICS(nombre string, eventos []Evento, ahora time.Time) []byte {
 	linea("PRODID:-//Sytue//ERP//ES")
 	linea("CALSCALE:GREGORIAN")
 	linea("METHOD:PUBLISH")
-	linea("X-WR-CALNAME:" + escapar(nombre))
+	linea("X-WR-CALNAME:" + ics.Escapar(nombre))
 	sello := ahora.UTC().Format("20060102T150405Z")
 	for _, e := range eventos {
 		linea("BEGIN:VEVENT")
@@ -64,21 +65,21 @@ func ICS(nombre string, eventos []Evento, ahora time.Time) []byte {
 				}
 			}
 		}
-		linea("SUMMARY:" + escapar(e.Resumen))
+		linea("SUMMARY:" + ics.Escapar(e.Resumen))
 		if e.Descripcion != "" {
-			linea("DESCRIPTION:" + escapar(e.Descripcion))
+			linea("DESCRIPTION:" + ics.Escapar(e.Descripcion))
 		}
 		if e.URL != "" {
 			linea("URL:" + e.URL)
 		}
 		if e.Categoria != "" {
-			linea("CATEGORIES:" + escapar(e.Categoria))
+			linea("CATEGORIES:" + ics.Escapar(e.Categoria))
 		}
 		linea("TRANSP:TRANSPARENT")
 		for _, disparo := range avisos {
 			linea("BEGIN:VALARM")
 			linea("ACTION:DISPLAY")
-			linea("DESCRIPTION:" + escapar(e.Resumen))
+			linea("DESCRIPTION:" + ics.Escapar(e.Resumen))
 			linea("TRIGGER:" + disparo)
 			linea("END:VALARM")
 		}
@@ -86,30 +87,4 @@ func ICS(nombre string, eventos []Evento, ahora time.Time) []byte {
 	}
 	linea("END:VCALENDAR")
 	return b.Bytes()
-}
-
-func escapar(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`)
-	return r.Replace(s)
-}
-
-// plegar corta la línea en trozos de como mucho 75 octetos sin partir ninguna
-// secuencia UTF-8; cada continuación empieza por un espacio.
-func plegar(s string) string {
-	const tope = 75
-	if len(s) <= tope {
-		return s
-	}
-	var b strings.Builder
-	largo := 0
-	for _, r := range s {
-		n := len(string(r))
-		if largo+n > tope {
-			b.WriteString("\r\n ")
-			largo = 1
-		}
-		b.WriteRune(r)
-		largo += n
-	}
-	return b.String()
 }

@@ -5,6 +5,9 @@ package erp
 
 import (
 	"image/color"
+	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -56,9 +59,6 @@ func anchoProsa() float32 { return ProsaObligaciones }
 // HolguraReparto es ese píxel.
 const HolguraReparto float32 = 1
 
-// AltoFilaTarea es una fila: dos líneas (15,75 + 14) y el `py-3`. Medido: 50,75.
-var AltoFilaTarea = tema.TextoSM.Linea + tema.TextoXS.Linea + 2*FilaTareaPY
-
 // Tareas es el estado de la pantalla.
 type Tareas struct {
 	tr  *i18n.Translator
@@ -78,6 +78,8 @@ type Tareas struct {
 	AlAbrir  func(modelo, id string)
 	AlCerrar func(a api.ERPActividad, como string)
 	AlSubir  func(a api.ERPActividad)
+	// AlCrear abre «Planificar tarea»: una tarea suelta, que no cuelga de ningún registro.
+	AlCrear func()
 }
 
 // NuevaTareas crea la pantalla con el filtro de «Mías».
@@ -157,16 +159,29 @@ func (t *Tareas) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 			t.AlMias(mias)
 		}
 	})
-	return cabeceraConGrupo(v, t.Ventana, ancho, t.t("tasks.title"), t.t("tasks.subtitle"), grupo)
+	if t.AlCrear == nil {
+		return cabeceraConGrupo(v, t.Ventana, ancho, t.t("tasks.title"), t.t("tasks.subtitle"), grupo)
+	}
+	crear := ui.NuevoBoton(t.t("tasks.plan"), t.AlCrear).Con(ui.Primario, ui.TallaSM).ConIcono(iconos.Mas, 14)
+	crear.MargenIcono = tema.Espacio(1)
+	return cabeceraConGrupo(v, t.Ventana, ancho, t.t("tasks.title"), t.t("tasks.subtitle"), grupo, crear)
 }
 
 // cabeceraConGrupo es la cabecera de Tareas y de Aprobaciones: título `text-lg`, frase
 // `text-sm` con `max-w-prose` y, a la derecha, el grupo de filtro; `pb-4` y filete. En el
 // móvil el grupo baja (`flex-col sm:flex-row`).
-func cabeceraConGrupo(v tema.Variante, ventana, ancho float32, texto, subtitulo string, grupo *GrupoFiltro) (fyne.CanvasObject, float32) {
+func cabeceraConGrupo(v tema.Variante, ventana, ancho float32, texto, subtitulo string, grupo *GrupoFiltro, botones ...fyne.CanvasObject) (fyne.CanvasObject, float32) {
 	titulo := ui.Texto(texto, tema.TextoLG, ui.SemiNegrita, tema.Color("text", v))
 	frase := ui.NuevoParrafo(subtitulo, tema.TextoSM, ui.Normal, "text-muted", v)
-	g := grupo.MinSize()
+	acciones := append([]fyne.CanvasObject{grupo}, botones...)
+	der := container.New(ui.Flujo{Hueco: HuecoCabecera, Ancho: ancho}, acciones...)
+	// Lo que ocupan en una fila; si no caben (el teléfono, un idioma largo), se parten.
+	g := fyne.NewSize(HuecoCabecera*float32(len(acciones)-1), 0)
+	for _, o := range acciones {
+		g.Width += o.MinSize().Width
+	}
+	g.Width = min(g.Width, ancho)
+	g.Height = ui.AltoA(der, g.Width)
 	sm := ventana == 0 || ventana >= ui.CorteSM
 	anchoTexto := ancho
 	if sm {
@@ -180,12 +195,12 @@ func cabeceraConGrupo(v tema.Variante, ventana, ancho float32, texto, subtitulo 
 		alto = izq + HuecoCabeceraFila + g.Height
 	}
 	l := &cabeceraTareas{
-		titulo: titulo, frase: frase, grupo: grupo, anchoFrase: anchoFrase, altoFrase: altoFrase, sm: sm,
+		titulo: titulo, frase: frase, grupo: der, tamGrupo: g, anchoFrase: anchoFrase, altoFrase: altoFrase, sm: sm,
 		filete: canvas.NewRectangle(tema.Color("border", v)), altoIzq: izq,
 	}
 	alto += CabeceraPB + tema.Borde
 	l.alto = alto
-	return container.New(l, titulo, frase, grupo, l.filete), alto
+	return container.New(l, titulo, frase, der, l.filete), alto
 }
 
 // TituloMT es el `mt-1` de la frase y CabeceraPB el `pb-4` de la cabecera.
@@ -197,7 +212,8 @@ const (
 type cabeceraTareas struct {
 	titulo                *canvas.Text
 	frase                 *ui.Parrafo
-	grupo                 *GrupoFiltro
+	grupo                 fyne.CanvasObject
+	tamGrupo              fyne.Size
 	anchoFrase, altoFrase float32
 	altoIzq, alto         float32
 	sm                    bool
@@ -209,7 +225,7 @@ func (c *cabeceraTareas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	ui.ColocarTexto(c.titulo, tema.TextoLG, 0, 0)
 	c.frase.Move(fyne.NewPos(0, tema.TextoLG.Linea+TituloMT))
 	c.frase.Resize(fyne.NewSize(c.anchoFrase+HolguraReparto, c.altoFrase))
-	g := c.grupo.MinSize()
+	g := c.tamGrupo
 	c.grupo.Resize(g)
 	if c.sm {
 		c.grupo.Move(fyne.NewPos(t.Width-g.Width, 0))
@@ -263,7 +279,6 @@ func (t *Tareas) fila(v tema.Variante, a api.ERPActividad, hoy string) (fyne.Can
 	d.Inerte = ocupada
 	der = append(der, piezaDe(h, h.MinSize()), piezaDe(d, d.MinSize()))
 
-	resumen := ui.Texto(a.Resumen, tema.TextoSM, ui.Medio, tema.Color("text", v))
 	// La segunda línea: el tipo, el registro (subrayado, abre su ficha) y, en «De todos»,
 	// quién la tiene.
 	sub := []pieza{textoPieza(RotuloTipo(a.Tipo, t.tr), tema.TextoXS, ui.Normal, "text-subtle", v)}
@@ -283,55 +298,94 @@ func (t *Tareas) fila(v tema.Variante, a api.ERPActividad, hoy string) (fyne.Can
 	if !t.Mias && a.ResponsableNombre != "" {
 		sub = append(sub, textoPieza(" · "+a.ResponsableNombre, tema.TextoXS, ui.Normal, "text-subtle", v))
 	}
-	pos := make([]fyne.Position, 0, len(sub))
-	x := float32(0)
-	for _, p := range sub {
-		pos = append(pos, fyne.NewPos(x, 0))
-		x += p.ancho
-	}
 	sm := t.Ventana == 0 || t.Ventana >= ui.CorteSM
-	alto := AltoFilaTarea
-	var anchoDer float32
-	for i, p := range der {
-		anchoDer += p.ancho
-		if i > 0 {
-			anchoDer += HuecoAccionesTarea
+	ancho := anchoUtilDe(t.Ventana, AnchoContenidoLista) - 2*tema.Borde
+	return filaConAcciones(ancho, sm, der, func(cabe float32) (arriba, abajo []pieza) {
+		return []pieza{textoOParrafo(a.Resumen, tema.TextoSM, ui.Medio, "text", v, cabe)}, sub
+	})
+}
+
+// textoOParrafo es un texto suelto si cabe en `cabe` y, si no, el párrafo que lo parte en
+// las líneas que hagan falta, como el `<p>` de la web.
+func textoOParrafo(s string, e tema.Escalon, p ui.Peso, token string, v tema.Variante, cabe float32) pieza {
+	if ui.Medir(s, e, p).Width <= cabe {
+		return textoPieza(s, e, p, token, v)
+	}
+	par := ui.NuevoParrafo(s, e, p, token, v)
+	return pieza{par, cabe, ui.AltoParrafo(par, cabe), false}
+}
+
+// filaConAcciones es la fila `px-4 py-3` de Tareas y de Aprobaciones: dos renglones y, a
+// su derecha, las acciones; en el teléfono bajan (`flex-col gap-2 sm:flex-row`) y ocupan
+// las líneas que hagan falta (`flex-wrap gap-1.5`). `renglones` recibe el ancho que les queda.
+func filaConAcciones(ancho float32, sm bool, der []pieza, renglones func(cabe float32) (arriba, abajo []pieza)) (fyne.CanvasObject, float32) {
+	cabe := max(ancho-2*FilaTareaPX, 0)
+	l := &filaAcciones{sm: sm, der: der, hueco: HuecoCabecera, fondo: canvas.NewRectangle(color.NRGBA{})}
+	anchos, altos := medidasDe(der)
+	paraAcciones := cabe
+	if sm {
+		paraAcciones = math.MaxFloat32
+	}
+	l.posDer, l.tamDer = Envolver(anchos, altos, HuecoAccionesTarea, HuecoAccionesTarea, paraAcciones)
+	if sm {
+		cabe = max(cabe-l.tamDer.Width-HuecoCabeceraFila, 0)
+	}
+	l.arriba, l.abajo = renglones(cabe)
+	var a1, a2 fyne.Size
+	l.posArriba, a1 = envolverRenglon(l.arriba, cabe)
+	l.posAbajo, a2 = envolverRenglon(l.abajo, cabe)
+	l.altoArriba, l.altoIzq = a1.Height, a1.Height+a2.Height
+	alto := max(l.altoIzq, l.tamDer.Height)
+	if !sm {
+		if ui.EsTactil() && hayEnlace(l.abajo) {
+			// Del centro del enlace al de los botones, 44: sus dianas no se pisan.
+			l.hueco = (ui.SueloTactilBarra - tema.TextoXS.Linea) / 2
+		}
+		alto = l.altoIzq + l.hueco + l.tamDer.Height
+	}
+	objs := append([]fyne.CanvasObject{l.fondo}, objetosDe(l.arriba, l.abajo, der)...)
+	return container.New(l, objs...), alto + 2*FilaTareaPY
+}
+
+// envolverRenglon coloca las piezas de un renglón, que salta de línea entre ellas; la que
+// no cabe ni sola se recorta.
+func envolverRenglon(ps []pieza, cabe float32) ([]fyne.Position, fyne.Size) {
+	for i, p := range ps {
+		if _, enlace := p.obj.(*ui.Enlace); enlace {
+			ps[i].ancho = min(p.ancho, cabe)
 		}
 	}
-	if !sm {
-		alto += HuecoCabecera + ui.LadoIconoSM
-	}
-	l := &filaTarea{
-		resumen: resumen, sub: sub, pos: pos, der: der, anchoDer: anchoDer, sm: sm,
-		fondo: canvas.NewRectangle(color.NRGBA{}),
-	}
-	objs := append([]fyne.CanvasObject{l.fondo, resumen}, objetosDe(sub, der)...)
-	return container.New(l, objs...), alto
+	anchos, altos := medidasDe(ps)
+	return Envolver(anchos, altos, 0, 0, cabe)
 }
 
-type filaTarea struct {
-	fondo    *canvas.Rectangle
-	resumen  *canvas.Text
-	sub, der []pieza
-	pos      []fyne.Position
-	anchoDer float32
-	sm       bool
+func hayEnlace(ps []pieza) bool {
+	return slices.ContainsFunc(ps, func(p pieza) bool { _, si := p.obj.(*ui.Enlace); return si })
 }
 
-func (f *filaTarea) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
-func (f *filaTarea) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+type filaAcciones struct {
+	fondo                       *canvas.Rectangle
+	arriba, abajo, der          []pieza
+	posArriba, posAbajo, posDer []fyne.Position
+	tamDer                      fyne.Size
+	altoArriba, altoIzq, hueco  float32
+	sm                          bool
+}
+
+func (f *filaAcciones) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
+func (f *filaAcciones) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.fondo.Resize(t)
 	x0, y0 := FilaTareaPX, FilaTareaPY
-	ui.ColocarTexto(f.resumen, tema.TextoSM, x0, y0)
-	colocarPiezas(f.sub, f.pos, x0, y0+tema.TextoSM.Linea)
-	xd, yd := t.Width-FilaTareaPX-f.anchoDer, (t.Height-ui.LadoIconoSM)/2
+	if f.sm {
+		y0 = (t.Height - f.altoIzq) / 2
+	}
+	colocarPiezas(f.arriba, f.posArriba, x0, y0)
+	colocarPiezas(f.abajo, f.posAbajo, x0, y0+f.altoArriba)
+	xd, yd := t.Width-FilaTareaPX-f.tamDer.Width, (t.Height-f.tamDer.Height)/2
 	if !f.sm {
-		xd, yd = x0, y0+tema.TextoSM.Linea+tema.TextoXS.Linea+HuecoCabecera
+		xd, yd = x0, y0+f.altoIzq+f.hueco
 	}
-	for _, p := range f.der {
-		colocarPieza(p, xd, yd+(ui.LadoIconoSM-p.alto)/2)
-		xd += p.ancho + HuecoAccionesTarea
-	}
+	colocarPiezas(f.der, f.posDer, xd, yd)
 }
 
 // GrupoFiltro es el grupo de botones pegados dentro de un perfil, con UNO elegido en
@@ -391,7 +445,7 @@ func (c *GrupoFiltro) MinSize() fyne.Size {
 	for i := range c.Opciones {
 		ancho += c.anchoOpcion(i)
 	}
-	return fyne.NewSize(ancho, tema.TextoSM.Linea+2*MiasPY+2*tema.Borde)
+	return fyne.NewSize(ancho, ui.SueloTactil(tema.TextoSM.Linea+2*MiasPY+2*tema.Borde))
 }
 
 // Tapped elige el botón que cae bajo el puntero.
@@ -451,7 +505,7 @@ func (r *grupoFiltroRenderer) Layout(t fyne.Size) {
 	// El velo sigue la esquina de dentro del perfil por su lado de fuera: cuadrado,
 	// tapaba el borde redondeado en las esquinas de su extremo. Por dentro va recto.
 	d := max(tema.RadioMD-tema.Borde, 0)
-	x, y := tema.Borde, tema.Borde+MiasPY
+	x, y := tema.Borde, (t.Height-tema.TextoSM.Linea)/2
 	ultima := len(r.c.Opciones) - 1
 	for i, rot := range r.rotulos {
 		a := r.c.anchoOpcion(i)
@@ -477,4 +531,87 @@ func (r *grupoFiltroRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.aro.Ver(r.c.Enfocado())
 	r.aro.Pintar(v)
+}
+
+// nuevaTarea es el diálogo de «Planificar tarea» desde Tareas: el mismo formulario que el de
+// una ficha, sin registro del que colgar. Si no se puede crear, lo escrito se queda.
+func (p *Pantalla) nuevaTarea() {
+	if p.svc == nil || p.lienzo == nil {
+		return
+	}
+	plan := nuevoPlan(p.tr, nil)
+	d := p.nuevoDialogoVivo(p.t("tasks.plan"), ui.DialogoSM)
+	fallo, guardando := "", false
+	guardar := func() {
+		resumen := strings.TrimSpace(plan.resumen.Texto())
+		if resumen == "" || guardando {
+			return
+		}
+		guardando, fallo = true, ""
+		d.pintar()
+		tipo, vence, para := plan.tipo(), plan.vence(), plan.responsable()
+		p.fondo(func() {
+			ctx, cancelar := p.ctx()
+			defer cancelar()
+			err := p.svc.CrearActividad(ctx, "", "", tipo, resumen, vence, para)
+			enHilo(func() {
+				guardando = false
+				if err != nil {
+					fallo = MensajeDeError(err, p.tr)
+					d.pintar()
+					return
+				}
+				d.Cerrar()
+				p.avisar(ui.AvisoExito, p.t("toast.created"))
+				p.cargarTareas()
+				p.contarTareas()
+			})
+		})
+	}
+	var boton *ui.Boton
+	plan.resumen.AlTeclear = alIntro(guardar)
+	plan.resumen.AlCambiar(func(s string) {
+		if boton != nil {
+			boton.Inerte = strings.TrimSpace(s) == ""
+			boton.Refresh()
+		}
+	})
+	d.Cuerpo = func(_ tema.Variante, ancho float32) fyne.CanvasObject {
+		var hijos []fyne.CanvasObject
+		if fallo != "" {
+			hijos = append(hijos, avisoEn(fallo, ui.AyudaPeligro, ancho))
+		}
+		campo := func(clave string, obligatorio bool, o fyne.CanvasObject) {
+			hijos = append(hijos, ui.GrupoCampo(p.t(clave), obligatorio, o, "", ""))
+		}
+		plan.selector.Ancho, plan.fecha.Ancho = ancho, 0
+		campo("tasks.type", false, plan.selector)
+		campo("tasks.summary", true, plan.resumen)
+		campo("tasks.due", false, plan.fecha)
+		if plan.quien != nil {
+			plan.quien.Ancho = ancho
+			campo("tasks.owner", false, plan.quien)
+		}
+		return columna(tema.Espacio(3), hijos...)
+	}
+	d.Pie = func() []fyne.CanvasObject {
+		boton = ui.NuevoBoton(p.t("action.save"), guardar).Con(ui.Primario, ui.TallaMD)
+		boton.Cargando, boton.Inerte = guardando, strings.TrimSpace(plan.resumen.Texto()) == ""
+		return []fyne.CanvasObject{ui.NuevoBoton(p.t("action.close"), d.Cerrar).Con(ui.Fantasma, ui.TallaMD), boton}
+	}
+	d.Foco = plan.resumen
+	d.abrir()
+	p.fondo(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		equipo, err := p.svc.Equipo(ctx)
+		if err != nil || len(equipo) == 0 {
+			return // sin directorio la tarea es de quien la crea, como en la ficha
+		}
+		enHilo(func() {
+			con := nuevoPlan(p.tr, equipo)
+			plan.quien, plan.equipo = con.quien, con.equipo
+			d.pintar()
+		})
+	})
 }

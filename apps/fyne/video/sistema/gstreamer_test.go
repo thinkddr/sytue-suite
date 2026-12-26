@@ -10,6 +10,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -171,5 +172,44 @@ func TestGStreamerSacaElVP9QueGoNo(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("el reproductor no enseñó el primer fotograma del VP9 de perfil 1")
+	}
+}
+
+// Si GStreamer no arranca al buscar, el fichero queda acabado: Siguiente da io.EOF y no
+// un puntero nulo (la pista quedaba sin terminar y sin proceso).
+func TestUnLanzarFallidoAcabaSinPanico(t *testing.T) {
+	f := &Fichero{
+		p:    Programas{Lanzar: "/no/existe/gst-launch-1.0"},
+		ruta: corto,
+		d:    Datos{Duracion: time.Second, Ancho: 2, Alto: 2, Cadencia: 25, Video: true, Audio: true},
+	}
+	if _, err := f.Buscar(0); err == nil {
+		t.Fatal("un gst-launch que no existe arranca")
+	}
+	if _, err := f.Siguiente(); !errors.Is(err, io.EOF) {
+		t.Fatalf("tras un lanzar fallido: %v", err)
+	}
+	// Y una pista sin terminar y sin proceso tampoco cae.
+	f.finVid, f.finAud = false, false
+	if _, err := f.Siguiente(); !errors.Is(err, io.EOF) {
+		t.Fatalf("sin procesos: %v", err)
+	}
+}
+
+// Un fotograma de más de 1 MiB (720p en I420 son 1,38 MB) cabe entero en el lector: el
+// Peek de Abrir daba ErrBufferFull y el vídeo se quitaba.
+func TestElLectorCabeUnFotogramaGrande(t *testing.T) {
+	ruta, err := exec.LookPath("true")
+	if err != nil {
+		t.Skip(err)
+	}
+	f := &Fichero{p: Programas{Lanzar: ruta}, d: Datos{Ancho: 1280, Alto: 720, Cadencia: 25, Video: true}}
+	pr, err := f.p.proceso(f.tamCuadro(), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.cerrar()
+	if pr.datos.Size() < f.tamCuadro() {
+		t.Fatalf("lector de %d para fotogramas de %d", pr.datos.Size(), f.tamCuadro())
 	}
 }

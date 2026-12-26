@@ -245,6 +245,7 @@ func NewRouter(d Deps) http.Handler {
 
 		api.Post("/tpv/cobrar", h.CobrarTPV)
 		api.Post("/tpv/presupuesto", h.PresupuestoTPV)
+		api.Post("/tpv/cerrar", h.CerrarTPV)
 
 		mountERPPrivateSource(api, d.Store)
 		soltarfuente.Montar(api, soltarfuente.Config{Product: "erp", Soltar: d.Store.ReleasePrivateStorage, Avisar: h.hub.Send})
@@ -274,6 +275,7 @@ func NewRouter(d Deps) http.Handler {
 			mod.Post("/{id}/restaurar", h.Restaurar)
 			mod.Post("/{id}/duplicar", h.Duplicar)
 			mod.Post("/{id}/convertir", h.ConvertirVenta)
+			mod.Post("/{id}/rectificar", h.Rectificar)
 			// Confirmar un documento contable: lo lleva al libro. Verbo propio —
 			// quien crea la factura no tiene por qué ser quien la asienta.
 			mod.With(h.exigirVerbo(permisos.Asentar)).Post("/{id}/asentar", h.Asentar)

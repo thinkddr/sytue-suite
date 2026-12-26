@@ -218,16 +218,22 @@ func TestPrivateMailSettingsUpgradeRetriesAcceptedLostACKWithoutReimport(t *test
 	}
 }
 
-func TestPrivateMailSettingsConflictingBranchesBlockReadsAndWrites(t *testing.T) {
+// Dos dispositivos que cambian a la vez la misma regla: queda la de uno de los dos, entera, y
+// se puede seguir cambiando. Hasta el 2026-12-24 ninguna regla se listaba nunca más.
+func TestReglaCambiadaEnDosDispositivos(t *testing.T) {
 	f := setup(t, true)
 	f.open(t)
 	first := f.crypto.seed(t, "filter", "conflict", api.MailFilter{ID: "conflict", MatchFrom: "first", MarkRead: true})
 	f.crypto.seed(t, "filter", "conflict", api.MailFilter{ID: "conflict", MatchFrom: "left", MarkRead: true}, first)
-	f.crypto.seed(t, "filter", "conflict", api.MailFilter{ID: "conflict", MatchFrom: "right", MarkRead: true}, first)
-	if _, err := f.repo.Filters(t.Context()); !errors.Is(err, ErrConflict) {
-		t.Fatal("conflict chose a visible winner", err)
+	f.crypto.seed(t, "filter", "conflict", api.MailFilter{ID: "conflict", MatchSubject: "right", MarkRead: true}, first)
+	got, err := f.repo.Filters(t.Context())
+	if err != nil || len(got) != 1 || (got[0].MatchFrom == "left") == (got[0].MatchSubject == "right") {
+		t.Fatalf("%+v %v", got, err)
 	}
-	if err := f.repo.DeleteFilter(t.Context(), "conflict"); !errors.Is(err, ErrConflict) {
-		t.Fatal("delete merged conflicting branches", err)
+	if err := f.repo.DeleteFilter(t.Context(), "conflict"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.repo.Filters(t.Context()); err != nil || len(got) != 0 {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

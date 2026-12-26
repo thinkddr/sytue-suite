@@ -11,6 +11,7 @@ import (
 	fcanvas "fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
+	fynetheme "fyne.io/fyne/v2/theme"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
@@ -67,6 +68,44 @@ func TestElEditorPlanoEscribeConLaTintaPropia(t *testing.T) {
 	if rojos < 20 {
 		t.Errorf("solo %d píxeles rojos: el texto no sale con la tinta propia", rojos)
 	}
+}
+
+// TestElCursorVaDeSuTinta: mientras parpadea, y aunque la tinta cambie; sin una propia, el del tema.
+func TestElCursorVaDeSuTinta(t *testing.T) {
+	p := NuevoEditorPlano(tema.TextoXL, nil)
+	p.Tinta(color.White, color.White)
+	w := test.NewTempWindow(t, p.Objeto())
+	if _, parpadeo := p.cursorQueParpadea(); parpadeo != nil {
+		t.Fatal("sin el foco parpadea")
+	}
+	w.Canvas().Focus(p)
+	cursor, parpadeo := p.cursorQueParpadea()
+	if parpadeo == nil {
+		t.Fatal("no se llega a la animación del cursor")
+	}
+	es := func(que string, r, g, b, a uint8) {
+		t.Helper()
+		if got := color.NRGBAModel.Convert(cursor.FillColor); got != (color.NRGBA{R: r, G: g, B: b, A: a}) {
+			t.Errorf("%s va de %v", que, got)
+		}
+	}
+	const tenue = 0x16 // el de Fyne, a la mitad del parpadeo
+	es("al llegar el foco", 255, 255, 255, 255)
+	parpadeo.Tick(0)
+	es("al principio", 255, 255, 255, 255)
+	p.Tinta(color.White, color.NRGBA{R: 200, A: 255})
+	parpadeo.Tick(1)
+	es("con otra tinta", 200, 0, 0, tenue)
+	p.Tinta(nil, nil)
+	parpadeo.Tick(0)
+	c := color.NRGBAModel.Convert(fyne.CurrentApp().Settings().Theme().Color(fynetheme.ColorNamePrimary, fyne.CurrentApp().Settings().ThemeVariant())).(color.NRGBA)
+	es("sin tinta propia", c.R, c.G, c.B, c.A)
+	w.Canvas().Unfocus()
+	w.Canvas().Focus(p)
+	p.Tinta(color.White, color.White)
+	_, otro := p.cursorQueParpadea()
+	otro.Tick(0)
+	es("al volver", 255, 255, 255, 255)
 }
 
 // TestElEditorPlanoSabeSiHayMayus: el gancho `Tecla` puede quedarse Intro y dejar
@@ -228,4 +267,105 @@ func TestElAreaAvanzaUnaLineaDeCSSPorFila(t *testing.T) {
 	}
 }
 
+// TestLaSeleccionEnRunas: de dos palabras iguales dice cuál, con el texto repartido y se
+// seleccione hacia donde se seleccione; y sin seleccionar nada, dónde está el cursor. Leerla no
+// mueve ni el cursor ni lo seleccionado.
+func TestLaSeleccionEnRunas(t *testing.T) {
+	p := NuevoEditorPlanoMultilinea(tema.TextoSM, nil)
+	w := test.NewTempWindow(t, p.Objeto())
+	w.Resize(fyne.NewSize(60, 300))
+	w.Canvas().Focus(p)
+	p.PonerTexto("año sol año sol año sol\nñu sol")
+	if p.CursorRow < 3 {
+		t.Fatalf("en 60 px el cursor acaba en la fila %d", p.CursorRow)
+	}
+	if a, b := p.Seleccion(); a != 30 || b != 30 {
+		t.Errorf("sin seleccionar: %d y %d", a, b)
+	}
+	for _, c := range []struct {
+		desde int
+		tecla fyne.KeyName
+	}{{12, fyne.KeyRight}, {15, fyne.KeyLeft}} {
+		p.PonerCursor(c.desde)
+		p.KeyDown(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})
+		for range 3 {
+			p.TypedKey(&fyne.KeyEvent{Name: c.tecla})
+		}
+		p.KeyUp(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})
+		for range 2 {
+			if a, b := p.Seleccion(); a != 12 || b != 15 || p.SelectedText() != "sol" {
+				t.Errorf("desde %d: %d a %d, %q", c.desde, a, b, p.SelectedText())
+			}
+		}
+		p.FocusLost()
+		if a, b := p.Seleccion(); a != 12 || b != 15 {
+			t.Errorf("al irse el foco queda de %d a %d", a, b)
+		}
+		p.FocusGained()
+		p.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
+	}
+	p.TypedShortcut(&fyne.ShortcutSelectAll{})
+	if a, b := p.Seleccion(); a != 0 || b != 30 {
+		t.Errorf("todo: de %d a %d", a, b)
+	}
+}
+
+// TestElInterlineadoConOtraLetra: con una letra que no es de la suite las filas avanzan lo mismo:
+// el hueco entre ellas sale de la caja de la que se pinta. LineaBase, también.
+func TestElInterlineadoConOtraLetra(t *testing.T) {
+	e := tema.Escalon{Tam: 14, Linea: 18}
+	alto, base := fyne.CurrentApp().Driver().RenderedTextSize("Hg", e.Tam, fyne.TextStyle{}, tema.Mono)
+	if casiIgual(alto.Height, altoFuente(e)) || alto.Height <= e.Linea {
+		t.Fatalf("con %v de alto la prueba no distingue nada", alto.Height)
+	}
+	p := NuevoEditorPlanoMultilinea(e, nil)
+	p.Cara(tema.Mono, fyne.TextStyle{})
+	w := test.NewTempWindow(t, p.Objeto())
+	w.Resize(fyne.NewSize(300, 200))
+	p.PonerTexto("uno\ndos")
+	abajo := p.CursorPosition().Y
+	p.PonerCursor(0)
+	if paso := abajo - p.CursorPosition().Y; !casiIgual(paso, e.Linea) {
+		t.Errorf("avanza %v y no %v", paso, e.Linea)
+	}
+	if got, quiero := p.AltoTexto(), e.Linea+alto.Height; !casiIgual(got, quiero) || p.CursorRow != 0 {
+		t.Errorf("dos filas ocupan %v y no %v, con el cursor en la %d", got, quiero, p.CursorRow)
+	}
+	if !casiIgual(p.LineaBase(), base) {
+		t.Errorf("la línea base cae en %v y no en %v", p.LineaBase(), base)
+	}
+}
+
 func casiIgual(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
+
+// Lo que se sustituye desde fuera se deshace, y seleccionar suelta lo de antes.
+func TestSustituirYSeleccionar(t *testing.T) {
+	p := NuevoEditorPlanoMultilinea(tema.TextoSM, nil)
+	w := test.NewWindow(p.Objeto())
+	defer w.Close()
+	w.Resize(fyne.NewSize(80, 200))
+	cambios := 0
+	p.AlCambiar(func(string) { cambios++ })
+	p.PonerTexto("la casa de la montaña\ny el río")
+	cambios = 0
+	for _, c := range [][3]int{{3, 7, 4}, {0, 21, 21}, {21, 22, 1}, {14, 25, 11}, {5, 5, 0}, {29, 29, 0}} {
+		p.Seleccionar(c[0], c[1])
+		if a, b := p.Seleccion(); a != c[0] || b != c[1] || len([]rune(p.SelectedText())) != c[2] {
+			t.Errorf("de %d a %d: %d a %d, %q", c[0], c[1], a, b, p.SelectedText())
+		}
+	}
+	p.Seleccionar(0, 9)
+	p.Sustituir(3, 7, "aldea")
+	if p.Texto() != "la aldea de la montaña\ny el río" || cambios != 1 || p.CursorTextOffset() != 8 {
+		t.Errorf("queda %q, con %d avisos y el cursor en %d", p.Texto(), cambios, p.CursorTextOffset())
+	}
+	p.Sustituir(0, 3, "")
+	if p.Texto() != "aldea de la montaña\ny el río" || cambios != 2 {
+		t.Errorf("al quitar queda %q, con %d avisos", p.Texto(), cambios)
+	}
+	p.Sustituir(5, 5, "")
+	p.Undo()
+	if p.Texto() != "la aldea de la montaña\ny el río" {
+		t.Errorf("deshecho queda %q", p.Texto())
+	}
+}

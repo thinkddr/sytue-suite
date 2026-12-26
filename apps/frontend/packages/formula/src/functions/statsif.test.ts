@@ -63,7 +63,7 @@ test('COUNTIF: texto exacto (sin distinguir caja) y comodines', () => {
   expect(val(e, '=COUNTIF(C1:C6,"a?ple")')).toBe(2); // apple, Apple
   expect(val(e, '=COUNTIF(C1:C6,"*a*")')).toBe(4); // apple, apricot, banana, Apple
   expect(val(e, '=COUNTIF(C1:C6,"*")')).toBe(5); // solo texto, no el blanco
-  expect(val(e, '=COUNTIF(C1:C6,"<>apple")')).toBe(3); // apricot, banana, cherry
+  expect(val(e, '=COUNTIF(C1:C6,"<>apple")')).toBe(4); // apricot, banana, cherry y el blanco
 });
 
 test('COUNTIF: orden textual (<,>,>=,<=) segrega por tipo', () => {
@@ -100,7 +100,7 @@ test('COUNTIF: blanco, tipos mixtos y booleanos', () => {
   expect(val(e, '=COUNTIF(F1:F5,"")')).toBe(1); // solo el blanco
   expect(val(e, '=COUNTIF(F1:F5,"<>")')).toBe(4); // los no-blancos
   expect(val(e, '=COUNTIF(F1:F5,">0")')).toBe(2); // 1 y 3 (no texto, no bool, no blanco)
-  expect(val(e, '=COUNTIF(F1:F5,"<>x")')).toBe(3); // 1, 3, TRUE (no blanco)
+  expect(val(e, '=COUNTIF(F1:F5,"<>x")')).toBe(4); // 1, 3, TRUE y el blanco
   expect(val(e, '=COUNTIF(F1:F5,"*")')).toBe(1); // solo el texto "x"
   expect(val(e, '=COUNTIF(F1:F5,TRUE)')).toBe(1); // criterio booleano directo
   expect(val(e, '=COUNTIF(F1:F5,"TRUE")')).toBe(1); // criterio "TRUE" como texto→bool
@@ -155,8 +155,8 @@ test('MAXIFS / MINIFS incluido el caso sin coincidencias → 0', () => {
 
 test('propagación de errores: criterio y rango de valores', () => {
   const e = grid();
-  // criterio que es un error → se propaga
-  expect(disp(e, '=COUNTIF(A1:A5,1/0)')).toBe('#DIV/0!');
+  // un criterio que es un error cuenta los de ese tipo
+  expect(disp(e, '=COUNTIF(A1:A5,1/0)')).toBe('0');
   // error en una celda del rango de valores QUE COINCIDE → se propaga
   e.setCell('Hoja1', 'B3', '=1/0'); // fila A3=3 coincide con ">2"
   expect(disp(e, '=SUMIF(A1:A5,">2",B1:B5)')).toBe('#DIV/0!');

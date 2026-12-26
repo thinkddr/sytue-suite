@@ -35,3 +35,49 @@ export const RUTA = withBase(
   import.meta.env.BASE_URL,
   rutaConOrg('', orgActual(import.meta.env.BASE_URL), '/'),
 );
+
+/** La página de un álbum: la tarjeta, «Ver el álbum» y la vuelta del editor. */
+export const rutaDelAlbum = (id: string): string => `${RUTA}album?id=${encodeURIComponent(id)}`;
+
+/**
+ * El editor de una foto. `album`: el álbum del que se sale, para volver a él. Quien lo lee
+ * lo toma como un id y compone el enlace con `RUTA`; nunca como una ruta (ver `edit.astro`).
+ */
+export const rutaDelEditor = (id: string, album?: string): string =>
+  `${RUTA}edit?id=${encodeURIComponent(id)}${album ? `&album=${encodeURIComponent(album)}` : ''}`;
+
+/**
+ * El álbum del que se vino al editor, o `undefined`. Llega en la URL: solo vale lo que
+ * parece un id, y nunca se usa como ruta.
+ */
+export const albumDeVuelta = (valor: string | null): string | undefined =>
+  valor && /^[A-Za-z0-9-]{1,64}$/.test(valor) ? valor : undefined;
+
+/** La vuelta del editor al álbum, con la foto que se editaba para dejarla a la vista. */
+export const rutaDeVueltaAlAlbum = (album: string, foto: string): string =>
+  `${rutaDelAlbum(album)}&foto=${encodeURIComponent(foto)}`;
+
+/** La vuelta del editor a la galería, con la búsqueda que tenía si se vino de ella. */
+export function rutaDeVueltaALaGaleria(anterior: string): string {
+  try {
+    const u = new URL(anterior);
+    const suya = u.pathname === RUTA || `${u.pathname}/` === RUTA;
+    return u.origin === location.origin && suya ? `${RUTA}${u.search}` : RUTA;
+  } catch {
+    // Sin página anterior (una pestaña nueva) se vuelve a la galería sin más.
+    return RUTA;
+  }
+}
+
+/**
+ * «Ver en la galería» desde otra página: el día de la foto —en UTC, que es como agrupa la
+ * galería— y cuál es. `PhotosApp` lo lee al entrar y lo quita de la barra.
+ */
+export const rutaEnLaGaleria = (foto: { id: string; takenAt: string }): string =>
+  `${RUTA}?desde=${diaDe(foto.takenAt)}&foto=${encodeURIComponent(foto.id)}`;
+
+/** El día en UTC de un instante (`AAAA-MM-DD`), o vacío si no se entiende. */
+export function diaDe(iso: string): string {
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? '' : new Date(ms).toISOString().slice(0, 10);
+}

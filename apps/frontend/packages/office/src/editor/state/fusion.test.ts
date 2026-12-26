@@ -10,6 +10,7 @@ import {
   CoedicionModelo,
   diferencias,
   fusionar3,
+  fusionarTextos,
   igual,
   mismoContenido,
   type Cambio,
@@ -64,6 +65,28 @@ test('renombrar una hoja con id mientras otra persona escribe en ella: sigue sie
 const diapo = (id: string, ...cajas: [string, string][]): object => ({
   id,
   boxes: cajas.map(([bid, html]) => ({ id: bid, x: 0, y: 0, w: 10, h: 10, html })),
+});
+
+test('uno quita el último campo nuevo y otro añade uno: la marca de forma no falta', () => {
+  const hoja = (styles: object, forma?: number): string =>
+    JSON.stringify({ active: 0, sheets: [{ id: 'h1', name: 'H', cells: {}, styles, forma }] });
+  const con = (v: string): unknown => (JSON.parse(v) as { sheets: { forma?: number }[] }).sheets[0];
+  const base = hoja({ A1: { rot: 45 } }, 2);
+  const quita = hoja({});
+  const anade = hoja({ A1: { rot: 45 }, B2: { indent: 1 } }, 2);
+  // Da igual quién guarde primero.
+  for (const [mio, suyo] of [
+    [quita, anade],
+    [anade, quita],
+  ] as const)
+    expect(con(fusionarTextos(base, mio, suyo))).toMatchObject({
+      styles: { B2: { indent: 1 } },
+      forma: 2,
+    });
+  // Y si los dos quitan los suyos, puede sobrar, que es lo que no hace daño.
+  const dos = hoja({ A1: { rot: 45 }, B2: { indent: 1 } }, 2);
+  const r = fusionarTextos(dos, hoja({ B2: { indent: 1 } }, 2), hoja({ A1: { rot: 45 } }, 2));
+  expect(con(r)).toMatchObject({ styles: {}, forma: 2 });
 });
 
 test('diapositivas: cajas distintas, diapositivas añadidas por los dos y orden', () => {

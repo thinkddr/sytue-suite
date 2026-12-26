@@ -166,7 +166,7 @@ func TestUnVideoElegidoSeCopia(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := importarVideoElegido(t.Context(), repo, ruta); err != nil {
+		if _, err := importarVideoElegido(t.Context(), repo, ruta); err != nil {
 			t.Fatal("importar el vídeo:", err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestUnVideoElegidoSeCopia(t *testing.T) {
 	if err := os.WriteFile(txt, []byte("hola"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := importarVideoElegido(t.Context(), repo, txt); err == nil {
+	if _, err := importarVideoElegido(t.Context(), repo, txt); err == nil {
 		t.Fatal("un texto no es un vídeo")
 	}
 	if got := extensionesParaAnadir(); len(got) < 10 || got[len(got)-1] != "avi" {

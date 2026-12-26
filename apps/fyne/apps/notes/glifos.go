@@ -32,16 +32,14 @@ const (
 	CuadernoD = "M6 4h11a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8.5 4v16"
 	// NotaD es el `note`: la hoja con la esquina doblada. Es el icono de una nota en el
 	// árbol y la ilustración del estado «elige una nota».
-	NotaD = "M7 4h8.5a1.5 1.5 0 0 1 1.5 1.5v6.5L12.5 17H7a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 7 4ZM17 12h-3a1.5 1.5 0 0 0-1.5 1.5V17"
+	NotaD = "M5.5 4h13A1.5 1.5 0 0 1 20 5.5V14l-6 6H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4ZM20 14h-4.5a1.5 1.5 0 0 0-1.5 1.5V20"
 	// TareaD es el `todo`: dos casillas con sus renglones.
-	TareaD = "M4.5 6.5h3v3h-3zM4.5 14.5h3v3h-3zM11 8h9M11 16h9"
+	TareaD = "M4 5h5v5H4zM4 14h5v5H4zM12.5 7.5H20M12.5 16.5H20"
 	// OrdenD es el `sort`: dos flechas en sentidos opuestos. En el móvil este botón se
 	// queda sin rótulo y el dibujo tiene que decirlo solo.
 	OrdenD = "M7.5 4.5v15M7.5 4.5 4 8M7.5 4.5 11 8M16.5 19.5v-15M16.5 19.5 13 16M16.5 19.5 20 16"
 	// FiltroD es el `filter`: el embudo de «filtrar por etiqueta».
 	FiltroD = "M3.5 5.5h17l-6.5 7.5v6l-4 2v-8Z"
-	// FijarD es el `pin`: la chincheta de una nota fijada.
-	FijarD = "M9.5 3.5h5l-.8 5.5 3.3 3.5H7l3.3-3.5ZM12 12.5V20.5"
 	// ArchivoD es el `archive`: la caja de la vista «Archivo».
 	ArchivoD = "M3.5 5h17v4h-17zM5 9v10h14V9M10 13h4"
 	// AbiertoD es el `unlock`: el candado abierto de un cuaderno cifrado ya
@@ -81,6 +79,7 @@ var (
 	ImagenD   = iconos.Imagen.Ruta()    // `image`
 	CitaD     = iconos.Cita.Ruta()      // `quote`
 	TablaD    = iconos.Tabla.Ruta()     // `table`
+	FijarD    = iconos.Chincheta.Ruta() // `pin`: una nota fijada
 )
 
 // FuenteGlifos es el `.tsx` del que salen, relativo a la raíz del repositorio. Lo usa
@@ -95,7 +94,6 @@ var Glifos = map[string]string{
 	"todo":     TareaD,
 	"sort":     OrdenD,
 	"filter":   FiltroD,
-	"pin":      FijarD,
 	"archive":  ArchivoD,
 	"unlock":   AbiertoD,
 	"file":     FicheroD,

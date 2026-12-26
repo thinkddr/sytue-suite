@@ -5,6 +5,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 // PDF es el cliente de Sytue certiDocs, y habla con DOS servicios porque certiDocs no
@@ -177,18 +179,29 @@ func (p *PDF) Subir(ctx context.Context, nombre string, cuerpo io.Reader, tamano
 		}
 		carpeta = creada.ID
 	}
-	return p.guardar(ctx, carpeta, NombrePDF(nombre), "", io.MultiReader(bytes.NewReader(cabecera), cuerpo), tamano)
+	return p.guardar(ctx, carpeta, NombrePDF(nombre), "", extensionPDF, io.MultiReader(bytes.NewReader(cabecera), cuerpo), tamano)
 }
 
 // GuardarCopia deja el resultado de una operación JUNTO al original, con una palabra que
 // dice qué se hizo: «contrato (girado).pdf». El original no se toca nunca.
 func (p *PDF) GuardarCopia(ctx context.Context, original File, sufijo string, datos []byte) (File, error) {
-	return p.guardar(ctx, original.FolderID, original.Name, sufijo, bytes.NewReader(datos), int64(len(datos)))
+	return p.GuardarCopiaComo(ctx, original, sufijo, extensionPDF, datos)
 }
+
+// GuardarCopiaComo es [PDF.GuardarCopia] de lo que ya no es un PDF: «contrato (girado).docx».
+func (p *PDF) GuardarCopiaComo(ctx context.Context, original File, sufijo, extension string, datos []byte) (File, error) {
+	return p.guardar(ctx, original.FolderID, original.Name, sufijo, extension, bytes.NewReader(datos), int64(len(datos)))
+}
+
+const (
+	extensionPDF = "pdf"
+	extensionZIP = "zip"
+	tipoZIP      = "application/zip"
+)
 
 // guardar sube con el primer nombre libre de la carpeta: «base.pdf», «base (2).pdf»… o,
 // con sufijo, «base (sufijo).pdf», «base (sufijo 2).pdf»…, como cualquier gestor de archivos.
-func (p *PDF) guardar(ctx context.Context, carpeta, nombre, sufijo string, cuerpo io.Reader, tamano int64) (File, error) {
+func (p *PDF) guardar(ctx context.Context, carpeta, nombre, sufijo, extension string, cuerpo io.Reader, tamano int64) (File, error) {
 	hay, err := p.ficheros(ctx, carpeta)
 	if err != nil {
 		return File{}, err
@@ -196,16 +209,17 @@ func (p *PDF) guardar(ctx context.Context, carpeta, nombre, sufijo string, cuerp
 	ocupado := func(n string) bool {
 		return slices.ContainsFunc(hay, func(f File) bool { return strings.EqualFold(f.Name, n) })
 	}
-	return p.drive.Upload(ctx, carpeta, NombreLibre(nombre, sufijo, ocupado, time.Now()), "application/pdf", cuerpo, tamano)
+	tipo := cmp.Or(pdfoficina.TipoDe(pdfoficina.Formato(extension)), "application/pdf")
+	if extension == extensionZIP {
+		tipo = tipoZIP
+	}
+	return p.drive.Upload(ctx, carpeta, NombreLibre(nombre, sufijo, extension, ocupado, time.Now()), tipo, cuerpo, tamano)
 }
 
-// NombreLibre es el primer nombre que `ocupado` no reconoce. Tras diez intentos cae al
+// NombreLibre es el primer nombre con esa extensión que `ocupado` no reconoce. Tras diez intentos cae al
 // sello de tiempo, que no choca con nada.
-func NombreLibre(nombre, sufijo string, ocupado func(string) bool, ahora time.Time) string {
-	base := nombre
-	if esPDF(nombre) {
-		base = nombre[:len(nombre)-len(".pdf")]
-	}
+func NombreLibre(nombre, sufijo, extension string, ocupado func(string) bool, ahora time.Time) string {
+	base := sinExtensionPDF(nombre)
 	for n := 1; n <= 10; n++ {
 		cola := ""
 		switch {
@@ -216,11 +230,18 @@ func NombreLibre(nombre, sufijo string, ocupado func(string) bool, ahora time.Ti
 		case n > 1:
 			cola = " (" + strconv.Itoa(n) + ")"
 		}
-		if candidato := base + cola + ".pdf"; !ocupado(candidato) {
+		if candidato := base + cola + "." + extension; !ocupado(candidato) {
 			return candidato
 		}
 	}
-	return base + " (" + strings.TrimSpace(sufijo+" "+ahora.UTC().Format("2006-01-02-15-04-05")) + ").pdf"
+	return base + " (" + strings.TrimSpace(sufijo+" "+ahora.UTC().Format("2006-01-02-15-04-05")) + ")." + extension
+}
+
+func sinExtensionPDF(nombre string) string {
+	if esPDF(nombre) {
+		return nombre[:len(nombre)-len(".pdf")]
+	}
+	return nombre
 }
 
 // NombrePDF deja un nombre que Drive acepta y que la lista reconoce: la última parte de la
@@ -320,6 +341,8 @@ func (p *PDF) DescargarVersion(ctx context.Context, id string, n int) ([]byte, e
 type PDFFichero struct {
 	Nombre string
 	Datos  []byte
+	// Clave es la suya, si no es la que se dice para todos: comparar dos, cada uno con su contraseña.
+	Clave string
 }
 
 // PDFPagina es una página tal y como la describe el motor. Ancho y alto van en puntos
@@ -534,8 +557,17 @@ func formularioPDFCon(ruta string, campos map[string]string, partes []PDFParte, 
 			return Request{}, err
 		}
 	}
+	// Si llegan varias, el motor las toma por el orden de los ficheros.
+	suyas := slices.ContainsFunc(docs, func(d PDFFichero) bool { return d.Clave != "" })
+	if suyas {
+		for _, d := range docs {
+			if err := w.WriteField("clave", cmp.Or(d.Clave, campos["clave"])); err != nil {
+				return Request{}, err
+			}
+		}
+	}
 	for k, v := range campos {
-		if v == "" {
+		if v == "" || suyas && k == "clave" {
 			continue
 		}
 		if err := w.WriteField(k, v); err != nil {

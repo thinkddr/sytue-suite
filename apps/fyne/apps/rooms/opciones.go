@@ -91,10 +91,10 @@ func NuevaFilaEmergente(rotulo string, glifo *iconos.Dibujo, alPulsar func()) *F
 	return f
 }
 
-// MedidaFilaEmergente es la fila: `py-1.5` y la caja de línea de `text-sm`.
+// MedidaFilaEmergente es la fila: `py-1.5` y la caja de línea de `text-sm`, y 44 con el dedo.
 func MedidaFilaEmergente(rotulo string) fyne.Size {
 	return fyne.NewSize(2*CanalonOpcion+GlifoOpcion+tema.Espacio(2)+ui.Medir(rotulo, tema.TextoSM, ui.Normal).Width,
-		2*RellenoOpcion+tema.TextoSM.Linea)
+		ui.SueloTactil(2*RellenoOpcion+tema.TextoSM.Linea))
 }
 
 func (f *FilaEmergente) Tapped(*fyne.PointEvent) {
@@ -172,7 +172,7 @@ func (r *filaEmergenteRenderer) Layout(t fyne.Size) {
 		g.Resize(fyne.NewSize(GlifoOpcion, GlifoOpcion))
 		x += GlifoOpcion + tema.Espacio(2)
 	}
-	ui.ColocarTexto(f.texto, tema.TextoSM, x, RellenoOpcion)
+	ui.ColocarTexto(f.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 }
 
 func (r *filaEmergenteRenderer) Refresh() {
@@ -211,10 +211,14 @@ func notaNoDisponible(texto string, anchoPanel float32, v tema.Variante) fyne.Ca
 }
 
 // opcionElegible es POPOVER_OPTION: la casilla o el radio con su etiqueta en `text-sm`,
-// en el mismo `px-1.5 py-1.5`.
+// en el mismo `px-1.5 py-1.5`. Con el dedo la elección ya mide 44 y el relleno va dentro.
 func opcionElegible(e *ui.Eleccion) fyne.CanvasObject {
 	e.Escalon = tema.TextoSM
-	return container.New(ui.Margen{Izq: CanalonOpcion, Arr: RellenoOpcion, Der: CanalonOpcion, Abj: RellenoOpcion}, e)
+	aire := RellenoOpcion
+	if ui.EsTactil() {
+		aire = 0
+	}
+	return container.New(ui.Margen{Izq: CanalonOpcion, Arr: aire, Der: CanalonOpcion, Abj: aire}, e)
 }
 
 // anchoFijo deja el contenido a ese ancho: los `w-56` y `w-60` de los paneles.
@@ -435,8 +439,10 @@ func (r *fichaRenderer) Layout(t fyne.Size) {
 	f := r.f
 	f.caja.Resize(t)
 	ui.ColocarTexto(f.texto, tema.TextoXS, tema.Espacio(2), (t.Height-tema.TextoXS.Linea)/2)
-	f.quitar.Move(fyne.NewPos(t.Width-tema.Espacio(0.5)-LadoQuitarFicha, (t.Height-LadoQuitarFicha)/2))
-	f.quitar.Resize(fyne.NewSize(LadoQuitarFicha, LadoQuitarFicha))
+	// Con el dedo la diana es de 44 y la ficha sigue igual: las tres juntas apenas caben
+	// en el compositor del teléfono más estrecho.
+	ui.ColocarDiana(f.quitar, fyne.NewPos(t.Width-tema.Espacio(0.5)-LadoQuitarFicha, (t.Height-LadoQuitarFicha)/2),
+		fyne.NewSquareSize(LadoQuitarFicha))
 }
 
 func (r *fichaRenderer) Refresh() {

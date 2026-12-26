@@ -355,3 +355,31 @@ func TestCloneExigeSlug(t *testing.T) {
 		t.Errorf("sin --slug debería fallar pidiéndolo, got %v", err)
 	}
 }
+
+// La misma variable puede tener un valor por entorno: quitarla sin decir cuál borraba la
+// primera que contestara la API, que podía ser la de producción.
+func TestEnvUnsetNoEligePorSuCuenta(t *testing.T) {
+	var borrada string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			borrada = r.URL.Path
+			return
+		}
+		_, _ = w.Write([]byte(`{"env":[{"id":"e-pro","key":"API_URL","scope":"production"},
+			{"id":"e-pre","key":"API_URL","scope":"preview"},{"id":"e-otra","key":"LOG","scope":"all"}]}`))
+	}))
+	defer srv.Close()
+	unset := func(args ...string) error {
+		return envUnset(append(args, "--project", "p-1", "--api", srv.URL, "--token", "scl_test"))
+	}
+
+	if err := unset("API_URL"); err == nil || !strings.Contains(err.Error(), "--scope") || borrada != "" {
+		t.Fatalf("debe pedir el entorno y no borrar nada: err=%v borrada=%q", err, borrada)
+	}
+	if err := unset("API_URL", "--scope", "preview"); err != nil || borrada != "/api/v1/env/e-pre" {
+		t.Fatalf("err=%v borrada=%q, want la de preview", err, borrada)
+	}
+	if err := unset("LOG"); err != nil || borrada != "/api/v1/env/e-otra" {
+		t.Fatalf("err=%v borrada=%q, want la única que hay", err, borrada)
+	}
+}

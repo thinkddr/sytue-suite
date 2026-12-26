@@ -14,9 +14,11 @@ package pdf
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
@@ -222,8 +224,23 @@ type ladoXFA struct {
 type bordeXFA struct {
 	lados    [4]ladoXFA // arriba, derecha, abajo, izquierda
 	radio    float64
-	relleno  [3]float64
+	fondo    rellenoXFA
 	hayFondo bool
+	// mano es el `hand`: dónde va el trazo respecto del borde de la caja.
+	// "even" (el de omisión) lo centra, "right" lo mete dentro y "left" lo
+	// saca fuera, como quien lo recorre en el sentido de las agujas del reloj.
+	mano string
+}
+
+// fuera es lo que un lado de grosor g sale de la caja según la mano.
+func (b bordeXFA) fuera(g float64) float64 {
+	switch b.mano {
+	case "right":
+		return 0
+	case "left":
+		return g
+	}
+	return g / 2
 }
 
 func ladoDe(e *nodoXML) ladoXFA {
@@ -240,7 +257,7 @@ func ladoDe(e *nodoXML) ladoXFA {
 
 // bordeDe lee un <border> o un <rectangle>. Sin <edge>, los cuatro lados son el
 // de por defecto (medio punto, negro); con menos de cuatro, el último se repite.
-func bordeDe(b *nodoXML) (bordeXFA, bool) {
+func (m *maquetadorXFA) bordeDe(b *nodoXML) (bordeXFA, bool) {
 	if b == nil || b.attr("presence") == "hidden" || b.attr("presence") == "invisible" {
 		return bordeXFA{}, false
 	}
@@ -256,12 +273,190 @@ func bordeDe(b *nodoXML) (bordeXFA, bool) {
 	if c := b.primero("corner"); c != nil {
 		out.radio = math.Min(maxMedidaXFA, math.Max(0, c.medidaO("radius", 0)))
 	}
-	if f := b.primero("fill"); f != nil && f.attr("presence") != "hidden" && f.attr("presence") != "invisible" {
-		out.hayFondo = true
-		out.relleno = colorXFA(f, [3]float64{1, 1, 1})
-	}
+	out.fondo, out.hayFondo = m.rellenoDe(b.primero("fill"))
+	out.mano = b.attr("hand")
 	return out, true
 }
+
+// --- Rellenos ----------------------------------------------------------------
+
+// rellenoXFA es un <fill>: un color liso, o un degradado, una trama o un
+// punteado que va del color del propio <fill> —blanco si no lo trae— al de su
+// hijo <linear>, <radial>, <pattern> o <stipple> —negro si no lo trae—. Así lo
+// pinta PDFium: `<fill><linear><color value="0,128,0"/></linear></fill>` va de
+// blanco a verde hacia la derecha, y una trama son líneas del color del hijo
+// sobre el del <fill>.
+type rellenoXFA struct {
+	tipo, sub string // "linear", "radial" o "pattern", y su `type`; "" es liso
+	c0, c1    [3]float64
+	m         *maquetadorXFA
+}
+
+func (m *maquetadorXFA) rellenoDe(f *nodoXML) (rellenoXFA, bool) {
+	if f == nil || f.attr("presence") == "hidden" || f.attr("presence") == "invisible" {
+		return rellenoXFA{}, false
+	}
+	r := rellenoXFA{c0: colorXFA(f, [3]float64{1, 1, 1}), m: m}
+	for _, tipo := range [...]string{"linear", "radial", "pattern", "stipple"} {
+		h := f.primero(tipo)
+		if h == nil {
+			continue
+		}
+		c1 := colorXFA(h, [3]float64{})
+		if tipo == "stipple" {
+			// Un punteado es la mezcla de los dos colores en la proporción de
+			// `rate`, que es la parte del segundo: 50 si no lo dice.
+			t := 0.5
+			if v, err := strconv.Atoi(strings.TrimSpace(h.attr("rate"))); err == nil {
+				t = float64(min(max(v, 0), 100)) / 100
+			}
+			for i := range r.c0 {
+				r.c0[i] += (c1[i] - r.c0[i]) * t
+			}
+			break
+		}
+		r.tipo, r.sub, r.c1 = tipo, h.attr("type"), c1
+		break
+	}
+	return r, true
+}
+
+// separacionTramaXFA es la distancia entre las líneas de una trama, en
+// horizontal también para las diagonales: la de PDFium a escala 1.
+const separacionTramaXFA = 8
+
+// pintar rellena lo que traza `camino`, que cabe en la caja (x, y, w, h): un
+// degradado se estira a la caja y una trama se recorta a la figura.
+func (r rellenoXFA) pintar(l *lapizXFA, camino func(), x, y, w, h float64) {
+	if w > 0 && h > 0 {
+		switch r.tipo {
+		case "linear", "radial":
+			if nombre := r.m.sombra(r); nombre != "" {
+				l.op("q")
+				camino()
+				l.op("W n")
+				if r.tipo == "linear" {
+					l.nums(w, 0, 0, h, x, y)
+				} else {
+					l.nums(w/2, 0, 0, h/2, x+w/2, y+h/2)
+				}
+				l.op("cm")
+				l.op("/" + nombre + " sh")
+				l.op("Q")
+				return
+			}
+		case "pattern":
+			l.op("q")
+			camino()
+			l.op("W n")
+			l.relleno(r.c0)
+			l.rect(x, y, w, h)
+			l.op("f")
+			r.trama(l, x, y, w, h)
+			l.op("Q")
+			return
+		}
+	}
+	l.relleno(r.c0)
+	camino()
+	l.op("f")
+}
+
+// trama traza las líneas de un <pattern> sobre la caja: `crossHatch` (la de
+// omisión) son horizontales y verticales, y `crossDiagonal`, las dos
+// diagonales. Un `\` es `diagonalLeft` y un `/`, `diagonalRight`.
+func (r rellenoXFA) trama(l *lapizXFA, x, y, w, h float64) {
+	const paso = separacionTramaXFA
+	rectas := r.sub == "horizontal" || r.sub == "vertical" || r.sub == "crossHatch" || r.sub == ""
+	grosor := 1.0
+	if !rectas {
+		grosor = math.Sqrt2 / 2 // la misma tinta por línea que una recta de un punto
+	}
+	l.trazo(r.c1, grosor)
+	l.op("[] 0 d")
+	// Una caja enorme no lleva miles de líneas: a partir de ahí, se espacian.
+	n := (w + h) / paso
+	sep := paso * math.Max(1, n/maxLineasTramaXFA)
+	if r.sub == "horizontal" || r.sub == "crossHatch" || r.sub == "" {
+		for v := 0.0; v <= h; v += sep {
+			l.mover(x, y+v)
+			l.linea(x+w, y+v)
+		}
+	}
+	if r.sub == "vertical" || r.sub == "crossHatch" || r.sub == "" {
+		for v := 0.0; v <= w; v += sep {
+			l.mover(x+v, y)
+			l.linea(x+v, y+h)
+		}
+	}
+	if r.sub == "diagonalLeft" || r.sub == "crossDiagonal" {
+		for v := -h; v <= w; v += sep {
+			l.mover(x+v, y)
+			l.linea(x+v+h, y+h)
+		}
+	}
+	if r.sub == "diagonalRight" || r.sub == "crossDiagonal" {
+		for v := -h; v <= w; v += sep {
+			l.mover(x+v, y+h)
+			l.linea(x+v+h, y)
+		}
+	}
+	l.op("S")
+}
+
+// maxLineasTramaXFA acota las líneas de una trama.
+const maxLineasTramaXFA = 400
+
+// sombra registra el degradado de un relleno y devuelve su nombre de recurso.
+// Va en una caja de lado 1 —la recta de 0 a 1, o el círculo de radio 1— y el
+// contenido lo estira a la de la figura, así que dos rellenos con los mismos
+// colores comparten uno. Vacío si ya hay demasiados.
+func (m *maquetadorXFA) sombra(r rellenoXFA) string {
+	if m == nil {
+		return ""
+	}
+	clave := fmt.Sprint(r.tipo, r.sub, r.c0, r.c1)
+	if n, ok := m.sombraDe[clave]; ok {
+		return n
+	}
+	if len(m.sombras) >= maxSombrasXFA {
+		return ""
+	}
+	c0, c1 := r.c0, r.c1
+	d := pdfDict{"ColorSpace": pdfName("DeviceRGB"), "Extend": pdfArray{true, true}}
+	if r.tipo == "linear" {
+		d["ShadingType"] = int64(2)
+		// El eje Y de la caja va hacia abajo, como el de XFA.
+		coords := map[string]pdfArray{
+			"toLeft": {1.0, 0.0, 0.0, 0.0}, "toBottom": {0.0, 0.0, 0.0, 1.0}, "toTop": {0.0, 1.0, 0.0, 0.0},
+		}[r.sub]
+		if coords == nil {
+			coords = pdfArray{0.0, 0.0, 1.0, 0.0} // toRight, el de omisión
+		}
+		d["Coords"] = coords
+	} else {
+		// `toEdge`, el de omisión, va del centro al borde; `toCenter`, al revés.
+		d["ShadingType"] = int64(3)
+		d["Coords"] = pdfArray{0.0, 0.0, 0.0, 0.0, 0.0, 1.0}
+		if r.sub == "toCenter" {
+			c0, c1 = c1, c0
+		}
+	}
+	d["Function"] = pdfDict{
+		"FunctionType": int64(2), "Domain": pdfArray{0.0, 1.0}, "N": 1.0,
+		"C0": pdfArray{c0[0], c0[1], c0[2]}, "C1": pdfArray{c1[0], c1[1], c1[2]},
+	}
+	if m.sombraDe == nil {
+		m.sombraDe = map[string]string{}
+	}
+	nombre := "XS" + strconv.Itoa(len(m.sombras))
+	m.sombras = append(m.sombras, d)
+	m.sombraDe[clave] = nombre
+	return nombre
+}
+
+// maxSombrasXFA acota los degradados distintos de un formulario.
+const maxSombrasXFA = 256
 
 // guiones es el patrón de discontinuidad de un trazo de XFA.
 func guiones(trazo string, grosor float64) string {
@@ -272,9 +467,11 @@ func guiones(trazo string, grosor float64) string {
 	case "dotted":
 		return "[" + num(g) + " " + num(g) + "] 0 d"
 	case "dashDot":
-		return "[" + num(3*g) + " " + num(g) + " " + num(g) + " " + num(g) + "] 0 d"
+		return "[" + num(4*g) + " " + num(g) + " " + num(2*g) + " " + num(g) + "] 0 d"
 	case "dashDotDot":
-		return "[" + num(3*g) + " " + num(g) + " " + num(g) + " " + num(g) + " " + num(g) + " " + num(g) + "] 0 d"
+		// Lo que pinta PDFium en resolve_nodes_0: raya de cuatro grosores, y
+		// puntos de dos, separados por uno.
+		return "[" + num(4*g) + " " + num(g) + " " + num(2*g) + " " + num(g) + " " + num(2*g) + " " + num(g) + "] 0 d"
 	}
 	return "[] 0 d"
 }
@@ -286,9 +483,8 @@ func (b bordeXFA) dibujar(l *lapizXFA, x, y, w, h float64) {
 		return
 	}
 	if b.hayFondo {
-		l.relleno(b.relleno)
-		l.rectRedondo(x, y, math.Max(0, w), math.Max(0, h), b.radio)
-		l.op("f")
+		w, h := math.Max(0, w), math.Max(0, h)
+		b.fondo.pintar(l, func() { l.rectRedondo(x, y, w, h, b.radio) }, x, y, w, h)
 	}
 	iguales := b.lados[0] == b.lados[1] && b.lados[1] == b.lados[2] && b.lados[2] == b.lados[3]
 	if iguales {
@@ -296,6 +492,14 @@ func (b bordeXFA) dibujar(l *lapizXFA, x, y, w, h float64) {
 		if !lado.visible || lado.grosor <= 0 {
 			return
 		}
+		// Lo que sale fuera según la mano agranda la caja, y el trazo va por
+		// dentro de esa.
+		if (lado.trazo == "lowered" || lado.trazo == "raised") && b.radio == 0 && w > 2*lado.grosor && h > 2*lado.grosor {
+			b.relieve(l, lado, x, y, w, h)
+			return
+		}
+		e := b.fuera(lado.grosor)
+		x, y, w, h = x-e, y-e, w+2*e, h+2*e
 		m := lado.grosor / 2
 		l.trazo(lado.color, lado.grosor)
 		l.op(guiones(lado.trazo, lado.grosor))
@@ -303,7 +507,19 @@ func (b bordeXFA) dibujar(l *lapizXFA, x, y, w, h float64) {
 		l.op("S")
 		return
 	}
-	// Lados distintos: cada uno con su raya. Los extremos van al borde de la caja.
+	b.ladosDistintos(l, x, y, w, h)
+}
+
+// ladosDistintos pinta cada lado con su raya. Los extremos van al borde de la
+// caja, agrandada por cada lado lo que ese lado sale.
+func (b bordeXFA) ladosDistintos(l *lapizXFA, x, y, w, h float64) {
+	var e [4]float64
+	for i, lado := range b.lados {
+		if lado.visible && lado.grosor > 0 {
+			e[i] = b.fuera(lado.grosor)
+		}
+	}
+	x, y, w, h = x-e[3], y-e[0], w+e[1]+e[3], h+e[0]+e[2]
 	for i, lado := range b.lados {
 		if !lado.visible || lado.grosor <= 0 {
 			continue
@@ -329,6 +545,47 @@ func (b bordeXFA) dibujar(l *lapizXFA, x, y, w, h float64) {
 	}
 }
 
+// relieve pinta un borde hundido (`lowered`, el «cuadro hundido» de los campos
+// de Designer) o en relieve (`raised`, el de sus botones) como los widgets
+// hundidos y biselados de AcroForm: la mitad de fuera del grosor es un marco del
+// color del lado, y la de dentro, un bisel en dos L. Hundido es gris al 50 %
+// arriba a la izquierda y al 75 % abajo a la derecha; en relieve, blanco y el
+// fondo a la mitad.
+func (b bordeXFA) relieve(l *lapizXFA, lado ladoXFA, x, y, w, h float64) {
+	// Todo va relleno y no trazado: un trazo de menos de un píxel se pinta de
+	// uno, y con 0,5 pt —el grosor de Designer— el marco saldría negro entero.
+	t := lado.grosor / 2
+	l.relleno(lado.color)
+	l.rect(x, y, w, h)
+	l.rect(x+t, y+t, w-2*t, h-2*t)
+	l.op("f*")
+	claro, oscuro := [3]float64{0.5, 0.5, 0.5}, [3]float64{0.75, 0.75, 0.75}
+	if lado.trazo == "raised" {
+		claro, oscuro = [3]float64{1, 1, 1}, [3]float64{0.5, 0.5, 0.5}
+		if b.hayFondo && b.fondo.tipo == "" {
+			oscuro = [3]float64{b.fondo.c0[0] / 2, b.fondo.c0[1] / 2, b.fondo.c0[2] / 2}
+		}
+	}
+	// La Y de XFA va hacia abajo: y0 es el lado de arriba.
+	x0, y0, x1, y1 := x+t, y+t, x+w-t, y+h-t
+	l.relleno(claro)
+	l.mover(x0, y1)
+	l.linea(x0, y0)
+	l.linea(x1, y0)
+	l.linea(x1-t, y0+t)
+	l.linea(x0+t, y0+t)
+	l.linea(x0+t, y1-t)
+	l.op("h f")
+	l.relleno(oscuro)
+	l.mover(x1, y0)
+	l.linea(x1, y1)
+	l.linea(x0, y1)
+	l.linea(x0+t, y1-t)
+	l.linea(x1-t, y1-t)
+	l.linea(x1-t, y0+t)
+	l.op("h f")
+}
+
 // --- Letras ------------------------------------------------------------------
 
 // letraXFA es un <font> reducido a lo que se pinta con las fuentes estándar.
@@ -338,10 +595,52 @@ type letraXFA struct {
 	tam              float64
 	color            [3]float64
 	subraya          bool
+	// tipo es la `typeface` sin espacios ni mayúsculas («myriadpro») y doc,
+	// las fuentes que declara el documento: si trae esa, se mide con sus anchos.
+	tipo string
+	doc  *fuentesDocXFA
+}
+
+// fuentesDocXFA son los anchos de las fuentes que el documento declara en el
+// /DR de su /AcroForm, por familia y variante. Designer pone ahí la Myriad Pro
+// con sus /Widths aunque no la incruste, y con ellos maqueta: medida con los de
+// Helvetica, que es un 8 % más ancha, una caja ajustada al texto lo parte en
+// dos líneas («Tes t»). pdf.js maqueta con las mismas.
+type fuentesDocXFA struct {
+	anchos map[string]*[256]float64 // en milésimas, por código WinAnsi; 0 es que no lo dice
+}
+
+func (f *fuentesDocXFA) de(tipo string, variante int) *[256]float64 {
+	if f == nil || tipo == "" {
+		return nil
+	}
+	return f.anchos[tipo+"|"+strconv.Itoa(variante)]
+}
+
+// anchosDoc son los anchos de esta letra que trae el documento, o nil.
+func (le letraXFA) anchosDoc() *[256]float64 { return le.doc.de(le.tipo, le.variante()) }
+
+// claveFamiliaXFA es el nombre de una familia sin espacios, guiones ni
+// mayúsculas: la `typeface` «Myriad Pro» y la /BaseFont MyriadPro dan lo mismo.
+func claveFamiliaXFA(nombre string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '-', '_':
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, nombre)
 }
 
 // letraPorDefecto es la de la especificación: Courier de 10 puntos, en negro.
 var letraPorDefecto = letraXFA{fam: 'C', tam: 10}
+
+// letraBase es letraPorDefecto con las fuentes del documento a mano.
+func (m *maquetadorXFA) letraBase() letraXFA {
+	l := letraPorDefecto
+	l.doc = m.fuentesDoc
+	return l
+}
 
 // familiaXFA lleva un nombre de letra a la estándar que más se le parece.
 func familiaXFA(nombre string) byte {
@@ -371,6 +670,7 @@ func letraDe(font *nodoXML, base letraXFA) letraXFA {
 	l := base
 	if t := font.attr("typeface"); t != "" {
 		l.fam = familiaXFA(t)
+		l.tipo = claveFamiliaXFA(t)
 	}
 	if v, ok := medidaXFA(font.attr("size"), 1); ok && v >= 1 {
 		l.tam = math.Min(v, maxLetraXFA)
@@ -429,20 +729,27 @@ func (le letraXFA) reservaXFA() *pdffuente.Fuente {
 // ancho mide `s` con esta letra, en puntos.
 func (le letraXFA) ancho(s string) float64 {
 	tabla, def := tablaEstandar(le.nombreBase())
+	doc := le.anchosDoc()
 	var mil float64
 	for _, r := range s {
-		mil += le.milesimas(r, tabla, def)
+		mil += le.milesimas(r, tabla, def, doc)
 	}
 	return mil * le.tam / 1000
 }
 
-func (le letraXFA) milesimas(r rune, tabla *[95]uint16, def float64) float64 {
-	if _, ok := winAnsiDe(r); !ok {
+// milesimas es el ancho de r: el que dice el documento (`doc`) si lo dice, y
+// si no el de la fuente estándar o el de la Liberation para lo que no es WinAnsi.
+func (le letraXFA) milesimas(r rune, tabla *[95]uint16, def float64, doc *[256]float64) float64 {
+	c, ok := winAnsiDe(r)
+	if !ok {
 		f := le.reservaXFA()
 		if g := f.Glifo(r); g != 0 {
 			return float64(f.Avance(g))
 		}
 		return 0
+	}
+	if doc != nil && doc[c] > 0 {
+		return doc[c]
 	}
 	switch {
 	case tabla == nil:
@@ -588,7 +895,9 @@ func estiloCSS(style string, le *letraXFA, alinea *byte) {
 			}
 		case "font-family":
 			primera, _, _ := strings.Cut(valor, ",")
-			le.fam = familiaXFA(strings.Trim(strings.TrimSpace(primera), `'"`))
+			primera = strings.Trim(strings.TrimSpace(primera), `'"`)
+			le.fam = familiaXFA(primera)
+			le.tipo = claveFamiliaXFA(primera)
 		case "color":
 			le.color = colorCSS(valor, le.color)
 		case "text-decoration":
@@ -913,13 +1222,32 @@ func (m *maquetadorXFA) escribirTexto(l *lapizXFA, le letraXFA, x, base float64,
 			l.op("Tf")
 			l.nums(1, 0, 0, -1, x, base)
 			l.op("Tm")
+			// Con los anchos del documento, el tramo se estrecha (o se
+			// ensancha) hasta lo que se midió: así ocupa lo maquetado, y
+			// las letras no se pisan ni se separan.
+			doc := le.anchosDoc()
+			var estandarW float64
+			for _, r := range tramo {
+				w += le.milesimas(r, tabla, def, doc)
+				estandarW += le.milesimas(r, tabla, def, nil)
+			}
+			escala := 100.0
+			if doc != nil && estandarW > 0 {
+				escala = math.Min(200, math.Max(50, 100*w/estandarW))
+			}
+			if escala != 100 {
+				l.nums(escala)
+				l.op("Tz")
+			}
 			l.b.WriteByte('(')
 			for _, r := range tramo {
 				c, _ := winAnsiDe(r)
 				escribirByteLiteral(&l.b, c)
-				w += le.milesimas(r, tabla, def)
 			}
 			l.op(") Tj")
+			if escala != 100 {
+				l.op("100 Tz")
+			}
 		} else {
 			f := le.reservaXFA()
 			sub := m.subconjunto(le.variante())

@@ -85,6 +85,33 @@ type odpBuild struct {
 	total         int
 	posterWritten bool
 	headSty       map[string]string // firma de título → estilo, por fichero
+	fondos        map[string]string // imagen de fondo → sus atributos en la página (slides_odf.go)
+	defs          string            // los trazos y las imágenes de fondo que usa la presentación
+	nObj          int               // gráficos incrustados
+	// invertida dice si la diapositiva que se escribe lleva la tinta invertida
+	// (TintaSobreFondoPropio); alguna, si la lleva cualquiera de la presentación.
+	invertida, alguna bool
+}
+
+// odpTintaInvertida es el estilo común con la tinta del texto invertida: el fondo del tema.
+// Cuelgan de él, en vez de «standard», los estilos de las cajas y los conectores de una
+// diapositiva cuyo fondo propio no deja leer la tinta del tema.
+const odpTintaInvertida = "Sytue_20_tinta_20_invertida"
+
+// padre es el estilo del que cuelgan los gráficos de la diapositiva que se escribe.
+func (b *odpBuild) padre() string {
+	if b.invertida {
+		return odpTintaInvertida
+	}
+	return "standard"
+}
+
+// tinta es el color del texto y de los conectores de la diapositiva que se escribe.
+func (b *odpBuild) tinta() string {
+	if b.invertida {
+		return b.th.Bg
+	}
+	return b.th.Ink
 }
 
 func cmStr(v float64) string {
@@ -117,6 +144,11 @@ func odpPackage(title string, s *State) (styles, body, stylesDoc string, media m
 	b.pw, b.ph = float64(wEMU)/360000, float64(hEMU)/360000
 	if m.Master != nil {
 		b.layouts = disenosValidos(m.Master.Layouts)
+	}
+
+	b.defs = b.definicionesODP()
+	for _, sl := range m.Slides {
+		b.alguna = b.alguna || m.tintaInvertida(sl)
 	}
 
 	// Maestra: patrón del editor. Sus estilos van en styles.xml.
@@ -157,9 +189,14 @@ func odpPackage(title string, s *State) (styles, body, stylesDoc string, media m
 	b.headSty = map[string]string{}
 	var st strings.Builder
 	st.WriteString(odpFrameStyle + odpListStyles(b.font))
+	if b.alguna {
+		st.WriteString(strings.Replace(strings.Replace(odpFrameStyle, `"Sytue_20_marco"`, `"`+odpMarcoInvertido+`"`, 1),
+			`parent-style-name="standard"`, `parent-style-name="`+odpTintaInvertida+`"`, 1))
+	}
 	var out strings.Builder
 	out.WriteString(`<office:presentation>`)
 	for i, sl := range m.Slides {
+		b.invertida = m.tintaInvertida(sl)
 		dp := b.pageStyle(&st, sl)
 		maestra := cmp.Or(b.maestras[sl.Layout], "Default")
 		out.WriteString(`<draw:page draw:name="Diapositiva ` + strconv.Itoa(i+1) + `" draw:master-page-name="` + xmlEscape(maestra) + `"` + b.layoutAttr(sl.Layout))
@@ -181,6 +218,7 @@ func odpPackage(title string, s *State) (styles, body, stylesDoc string, media m
 		}
 		out.WriteString(`</draw:page>`)
 	}
+	b.invertida = false
 	out.WriteString(`</office:presentation>`)
 	maps.Copy(b.media, w.media)
 	maps.Copy(b.media, mw.media)
@@ -214,15 +252,20 @@ func (b *odpBuild) boxes(boxes []slideBox, w *odtWriter, st *strings.Builder, fi
 				}
 				b.imgs[box.Src] = name
 			}
-			x = `<draw:frame draw:style-name="Sytue_20_marco" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `>` +
+			x = `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `>` +
 				`<draw:image xlink:href="` + name + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` +
 				odpAlt(box) + `</draw:frame>`
 		case "media":
-			x = b.mediaFrame(n, box)
+			x = b.mediaFrame(n, box, st)
+		case "chart":
+			x = b.graficoODP(n, box, st)
 		case "shape":
 			x = b.shape(n, box, w, st, fields)
 		default: // texto
-			x = `<draw:frame draw:style-name="Sytue_20_marco" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `><draw:text-box>` +
+			if x = b.tablaODP(n, box, w, st); x != "" {
+				break
+			}
+			x = `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `><draw:text-box>` +
 				b.paras(w, box.HTML, fields) + `</draw:text-box></draw:frame>`
 		}
 		if x == "" {
@@ -230,7 +273,7 @@ func (b *odpBuild) boxes(boxes []slideBox, w *odtWriter, st *strings.Builder, fi
 		}
 		b.idN = n
 		ids[i] = n
-		out.WriteString(x)
+		out.WriteString(enlazarODP(box, x))
 	}
 	return out.String(), ids
 }
@@ -246,11 +289,12 @@ func (b *odpBuild) shape(n int, box slideBox, w *odtWriter, st *strings.Builder,
 		gp.WriteString(`draw:fill="none" `)
 	}
 	if c := shapeColor(box.Stroke, shapeStrokeDefault); c != "" {
-		gp.WriteString(`draw:stroke="solid" svg:stroke-width="0.053cm" svg:stroke-color="#` + c + `" `)
+		gp.WriteString(b.trazoODP(c, box.StrokeWidth, box.Dash))
 	} else {
 		gp.WriteString(`draw:stroke="none" `)
 	}
-	st.WriteString(`<style:style style:name="` + sty + `" style:family="graphic" style:parent-style-name="standard">` +
+	gp.WriteString(aspectoODP(box))
+	st.WriteString(`<style:style style:name="` + sty + `" style:family="graphic" style:parent-style-name="` + b.padre() + `">` +
 		`<style:graphic-properties ` + gp.String() + `draw:textarea-vertical-align="middle" draw:auto-grow-height="false" ` +
 		`fo:padding-top="0.127cm" fo:padding-bottom="0.127cm" fo:padding-left="0.254cm" fo:padding-right="0.254cm" fo:wrap-option="wrap"/></style:style>`)
 	head := ` draw:style-name="` + sty + `" ` + odpIDAttrs(n) + ` `
@@ -276,7 +320,7 @@ func (b *odpBuild) shape(n int, box slideBox, w *odtWriter, st *strings.Builder,
 
 // mediaFrame es un vídeo o un audio: el objeto multimedia de ODF con su póster. "" si
 // el origen no vale (ni data:URL de audio/vídeo ni URL http/https).
-func (b *odpBuild) mediaFrame(n int, box slideBox) string {
+func (b *odpBuild) mediaFrame(n int, box slideBox, st *strings.Builder) string {
 	var href string
 	if ext, _, data, ok := decodeMediaDataURL(box.Src); ok {
 		b.medN++
@@ -299,7 +343,7 @@ func (b *odpBuild) mediaFrame(n int, box slideBox) string {
 			b.media[poster] = posterPNG()
 		}
 	}
-	return `<draw:frame draw:style-name="Sytue_20_marco" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `>` +
+	return `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `>` +
 		`<draw:plugin xlink:href="` + xmlEscape(href) + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" ` +
 		`draw:mime-type="application/vnd.sun.star.media"><draw:param draw:name="Loop" draw:value="` + strconv.FormatBool(box.Loop) + `"/>` +
 		`<draw:param draw:name="Mute" draw:value="false"/><draw:param draw:name="VolumeDB" draw:value="0"/>` +
@@ -387,16 +431,16 @@ func (b *odpBuild) listItem(w *odtWriter, p xpara) {
 	for len(w.lists) > lvl+1 {
 		w.popList()
 	}
-	if len(w.lists) == lvl+1 && w.lists[lvl] != p.list {
+	style := "Lbullet"
+	if p.list == "number" {
+		style = "Lnumber"
+	}
+	if len(w.lists) == lvl+1 && w.lists[lvl].estilo != style {
 		w.popList()
 	}
 	if len(w.lists) == lvl {
-		style := "Lbullet"
-		if p.list == "number" {
-			style = "Lnumber"
-		}
 		w.body.WriteString(`<text:list text:style-name="` + style + `">`)
-		w.lists = append(w.lists, p.list)
+		w.lists = append(w.lists, listaODT{estilo: style})
 		w.inItem = false
 	}
 	if w.inItem {
@@ -473,22 +517,25 @@ func (b *odpBuild) runs(w *odtWriter, runs []xrun, fields bool) {
 // normal (fondo del tema, patrón visible, sin transición).
 func (b *odpBuild) pageStyle(st *strings.Builder, sl slideT) string {
 	var p strings.Builder
-	bg := normalizeColor(sl.Bg)
-	if bg != "" {
+	if img := b.fondos[fondoImagen(sl)]; img != "" {
+		p.WriteString(img)
+	} else if bg := normalizeColor(sl.Bg); bg != "" {
 		p.WriteString(`draw:fill="solid" draw:fill-color="#` + bg + `" `)
 	}
 	if sl.HideMaster {
 		p.WriteString(`presentation:background-objects-visible="false" `)
 	}
+	vel := `presentation:transition-speed="` + velocidadODP(sl) + `" `
 	switch sl.Transition {
 	case "fade":
-		p.WriteString(`presentation:transition-speed="fast" smil:type="fade" smil:subtype="crossfade" `)
+		p.WriteString(vel + `smil:type="fade" smil:subtype="crossfade" `)
 	case "slide":
-		p.WriteString(`presentation:transition-speed="fast" smil:type="pushWipe" smil:subtype="fromRight" `)
+		p.WriteString(vel + `smil:type="pushWipe" smil:subtype="fromRight" `)
 	case "morph":
 		// ODF no tiene morph: fundido para quien no lo entiende, y la marca propia.
-		p.WriteString(`presentation:transition-speed="fast" smil:type="fade" smil:subtype="crossfade" sytue:transition="morph" `)
+		p.WriteString(vel + `smil:type="fade" smil:subtype="crossfade" sytue:transition="morph" `)
 	}
+	p.WriteString(avanceODP(sl))
 	if p.Len() == 0 {
 		return ""
 	}
@@ -531,7 +578,7 @@ func (b *odpBuild) connectors(sl slideT, ids []int, st *strings.Builder) string 
 		a, z := from.at(to.target()), to.at(from.target())
 		b.nG++
 		sty := "gr" + strconv.Itoa(b.nG)
-		color := b.th.Ink
+		color := b.tinta()
 		if v := normalizeColor(c.Stroke); v != "" {
 			color = v
 		}
@@ -542,8 +589,8 @@ func (b *odpBuild) connectors(sl slideT, ids []int, st *strings.Builder) string 
 		if c.EndArrow {
 			marks += `draw:marker-end="Sytue_20_flecha" draw:marker-end-width="0.25cm" draw:marker-end-center="false" `
 		}
-		st.WriteString(`<style:style style:name="` + sty + `" style:family="graphic" style:parent-style-name="standard">` +
-			`<style:graphic-properties draw:stroke="solid" svg:stroke-width="0.053cm" svg:stroke-color="#` + color + `" ` +
+		st.WriteString(`<style:style style:name="` + sty + `" style:family="graphic" style:parent-style-name="` + b.padre() + `">` +
+			`<style:graphic-properties ` + b.trazoODP(color, c.StrokeWidth, c.Dash) +
 			marks + `draw:fill="none"/></style:style>`)
 		typ := ""
 		switch c.Kind {
@@ -639,6 +686,10 @@ func odpEffect(a slideAnim, id int, node string) (string, int) {
 	if !ok { // trayectoria
 		fx = animFx{class: "path", dur: motionDurMS}
 	}
+	if d := duracionAnim(a); d > 0 && fx.dur > 0 {
+		fx.dur = d
+	}
+	retardo := retardoAnim(a)
 	set := func(val string, atMS int) string {
 		return `<anim:set smil:begin="` + secs(atMS) + `" smil:dur="0.001s" smil:fill="hold"` + tgt +
 			` smil:attributeName="visibility" smil:to="` + val + `"/>`
@@ -695,14 +746,17 @@ func odpEffect(a slideAnim, id int, node string) (string, int) {
 	if sub != "" {
 		sub = ` presentation:preset-sub-type="` + sub + `"`
 	}
-	return `<anim:par smil:begin="0s" smil:fill="hold" presentation:node-type="` + node + `" presentation:preset-class="` + class +
-		`" presentation:preset-id="` + preset + `"` + sub + `>` + beh + `</anim:par>`, fx.dur
+	return `<anim:par smil:begin="` + secs(retardo) + `" smil:fill="hold" presentation:node-type="` + node + `" presentation:preset-class="` + class +
+		`" presentation:preset-id="` + preset + `"` + sub + `>` + beh + `</anim:par>`, retardo + fx.dur
 }
 
 // --- Estilos y maestra (styles.xml) ---
 
 // odpFrameStyle es el estilo de los marcos de texto, imagen y medio: sin relleno ni
 // trazo, con el margen interior de un cuadro de texto de PowerPoint.
+// odpMarcoInvertido es Sytue_20_marco colgado de odpTintaInvertida.
+const odpMarcoInvertido = "Sytue_20_marco_20_invertido"
+
 const odpFrameStyle = `<style:style style:name="Sytue_20_marco" style:family="graphic" style:parent-style-name="standard">` +
 	`<style:graphic-properties draw:fill="none" draw:stroke="none" draw:textarea-vertical-align="top" draw:auto-grow-height="false" ` +
 	`fo:padding-top="0.127cm" fo:padding-bottom="0.127cm" fo:padding-left="0.254cm" fo:padding-right="0.254cm" fo:wrap-option="wrap"/></style:style>`
@@ -718,6 +772,15 @@ const odpStylesNS = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:
 	`xmlns:smil="urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0" ` +
 	`xmlns:sytue="` + odpNSSytue + `"`
 
+// estiloInvertido es el estilo común odpTintaInvertida, si alguna diapositiva lo usa.
+func (b *odpBuild) estiloInvertido() string {
+	if !b.alguna {
+		return ""
+	}
+	return `<style:style style:name="` + odpTintaInvertida + `" style:family="graphic" style:parent-style-name="standard">` +
+		`<style:text-properties fo:color="#` + b.th.Bg + `"/></style:style>`
+}
+
 // stylesXML es styles.xml: la fuente, el estilo «standard» (tinta y fuente del tema), las
 // listas, la flecha de los conectores, el tamaño de página y la página maestra con el
 // fondo del tema y las cajas del patrón.
@@ -729,7 +792,8 @@ func (b *odpBuild) stylesXML(autoStyles, masterShapes, maestrasDiseno string) st
 		`<office:styles>` +
 		`<style:style style:name="standard" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/>` +
 		`<style:text-properties style:font-name="` + font + `" fo:font-size="20pt" fo:color="#` + ink + `" fo:language="es" fo:country="ES"/></style:style>` +
-		`<draw:marker draw:name="Sytue_20_flecha" svg:viewBox="0 0 20 30" svg:d="m10 0-10 30h20z"/>` +
+		b.estiloInvertido() +
+		`<draw:marker draw:name="Sytue_20_flecha" svg:viewBox="0 0 20 30" svg:d="m10 0-10 30h20z"/>` + b.defs +
 		odpListStyles(b.font) + b.layoutStyles() +
 		`</office:styles><office:automatic-styles>` +
 		`<style:page-layout style:name="PL1"><style:page-layout-properties fo:page-width="` + cmStr(b.pw) + `" fo:page-height="` + cmStr(b.ph) +
@@ -743,12 +807,13 @@ func (b *odpBuild) stylesXML(autoStyles, masterShapes, maestrasDiseno string) st
 
 // odpListStyles son las dos listas del editor: con viñeta y numerada.
 func odpListStyles(font string) string {
-	return odpListStyle("Lbullet", false, xmlEscape(font)) + odpListStyle("Lnumber", true, xmlEscape(font))
+	return odpListStyle("Lbullet", "", "", xmlEscape(font)) + odpListStyle("Lnumber", "1", ".", xmlEscape(font))
 }
 
-// odpListStyle es la lista con viñeta o numerada de nueve niveles (la sangría del
-// .pptx: 0,79 cm por nivel).
-func odpListStyle(name string, numbered bool, font string) string {
+// odpListStyle es la lista con viñeta o, con un formato de número («1», «a», «i»…) y lo que va
+// detrás, numerada, de nueve niveles (la sangría del .pptx: 0,79 cm por nivel). Sin letra, la
+// viñeta va en la del documento.
+func odpListStyle(name, formato, sufijo, font string) string {
 	var s strings.Builder
 	s.WriteString(`<text:list-style style:name="` + name + `">`)
 	for lvl := 1; lvl <= 9; lvl++ {
@@ -756,12 +821,16 @@ func odpListStyle(name string, numbered bool, font string) string {
 		// a la sangría; el de «alineación de etiqueta» lo ignora en un cuadro de texto.
 		props := `<style:list-level-properties text:space-before="` + cmStr(0.8*float64(lvl-1)) + `" text:min-label-width="0.8cm"/>`
 		l := strconv.Itoa(lvl)
-		if numbered {
-			s.WriteString(`<text:list-level-style-number text:level="` + l + `" style:num-suffix="." style:num-format="1">` + props +
+		if formato != "" {
+			s.WriteString(`<text:list-level-style-number text:level="` + l + `" style:num-suffix="` + sufijo + `" style:num-format="` + formato + `">` + props +
 				`<style:text-properties fo:font-size="100%"/></text:list-level-style-number>`)
 		} else {
+			letra := ""
+			if font != "" {
+				letra = `<style:text-properties style:font-name="` + font + `"/>`
+			}
 			s.WriteString(`<text:list-level-style-bullet text:level="` + l + `" text:bullet-char="•" text:bullet-relative-size="100%">` + props +
-				`<style:text-properties style:font-name="` + font + `"/></text:list-level-style-bullet>`)
+				letra + `</text:list-level-style-bullet>`)
 		}
 	}
 	s.WriteString(`</text:list-style>`)

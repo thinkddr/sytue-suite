@@ -46,6 +46,9 @@ func TestEscribirEnLaBovedaDuranteUnaFusionEsEsperar(t *testing.T) {
 		{"poner la marca de copia", func(h *Handlers) *httptest.ResponseRecorder {
 			return pedirBoveda(t, h.PutPQVaultCopy, http.MethodPut, "/api/v1/pq-vault/drive/copy", `{"id":"m","holder":"native-linux","kind":"matrix-copy","epoch":"e","ttl_seconds":300}`)
 		}},
+		{"borrado definitivo", func(h *Handlers) *httptest.ResponseRecorder {
+			return pedirBoveda(t, h.ErasePQVault, http.MethodPost, "/api/v1/pq-vault/drive/erase", `{"vault_id":"!pqv_a","version":7,"commits":[],"records":["$pqe_a"],"blobs":[]}`)
+		}},
 		{"retirar la marca de copia", func(h *Handlers) *httptest.ResponseRecorder {
 			return pedirBoveda(t, h.DeletePQVaultCopy, http.MethodDelete, "/api/v1/pq-vault/drive/copy?id=m", "")
 		}},

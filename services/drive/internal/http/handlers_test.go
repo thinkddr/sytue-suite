@@ -497,6 +497,18 @@ func (f *fakeSvc) TeamDeleteFile(context.Context, uuid.UUID, string, uuid.UUID) 
 	return f.teamDelFileErr
 }
 
+func (f *fakeSvc) TeamListTrash(context.Context, uuid.UUID, string) ([]domain.Folder, []domain.File, error) {
+	return nil, []domain.File{{Name: "tirado.txt"}}, f.teamDelFileErr
+}
+
+func (f *fakeSvc) TeamRestoreFile(_ context.Context, _ uuid.UUID, _ string, id uuid.UUID) (domain.File, error) {
+	return domain.File{ID: id}, f.teamDelFileErr
+}
+
+func (f *fakeSvc) TeamRestoreFolder(_ context.Context, _ uuid.UUID, _ string, id uuid.UUID) (domain.Folder, error) {
+	return domain.Folder{ID: id}, f.teamDelFileErr
+}
+
 // Adjuntos de canal de Rooms: el fake reproduce la verja (chanErr = no-miembro o
 // fichero de otro canal ⇒ ErrNotFound); su enforcement REAL se prueba por
 // integración contra Postgres (service/channelfiles_integration_test.go).
@@ -1744,6 +1756,25 @@ func TestBatchZipStreams(t *testing.T) {
 	}
 }
 
+// Si un fichero falla a mitad, la descarga tiene que fallar: acabada bien, el navegador
+// guarda como bueno un ZIP al que le falta contenido.
+func TestBatchZipCortadoNoPasaPorEntero(t *testing.T) {
+	h := newHandlers(&fakeSvc{
+		zipEntries:   []service.ZipEntry{{StorageKey: "k", Path: "a.txt"}},
+		zipStreamErr: errors.New("s3 caído"),
+	})
+	srv := httptest.NewServer(http.HandlerFunc(h.BatchZip))
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/x?file_ids=" + uuid.NewString()) //nolint:noctx // prueba
+	if err != nil {
+		return // cortada antes de las cabeceras: también falla
+	}
+	defer resp.Body.Close()
+	if datos, err := io.ReadAll(resp.Body); err == nil {
+		t.Fatalf("la descarga cortada acaba bien con %d bytes", len(datos))
+	}
+}
+
 func TestBatchZipDefaultName(t *testing.T) {
 	fid := uuid.New()
 	h := newHandlers(&fakeSvc{zipEntries: []service.ZipEntry{{StorageKey: "k", Path: "a"}}})
@@ -2032,6 +2063,12 @@ func TestCreateShareBadExpires(t *testing.T) {
 	h.CreateShare(rec, mkReq(http.MethodPost, "/x", body, nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expires_at inválido => %d, quiero 400", rec.Code)
+	}
+	// Uno que ya pasó crearía un enlace que no abre a nadie, sin decirlo.
+	rec = httptest.NewRecorder()
+	h.CreateShare(rec, mkReq(http.MethodPost, "/x", strings.Replace(body, "ayer", "2020-01-02T03:04:05Z", 1), nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expires_at pasado => %d, quiero 400", rec.Code)
 	}
 }
 

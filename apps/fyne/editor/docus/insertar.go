@@ -70,8 +70,8 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 	emergente := func(i iconos.Ed, clave string, cuerpo func(cerrar func()) fyne.CanvasObject) *editor.BotonCinta {
 		return inerte(editor.NuevoBotonEmergente(i, c.Traducir(clave), cuerpo))
 	}
-	grupos := []fyne.CanvasObject{
-		editor.NuevoGrupo(c.Traducir("settings.table"), emergente(iconos.EdTabla, "insert.table", func(cerrar func()) fyne.CanvasObject {
+	tabla := []fyne.CanvasObject{
+		emergente(iconos.EdTabla, "insert.table", func(cerrar func()) fyne.CanvasObject {
 			return editor.NuevoPanelTabla(c, func(filas, cols int, cabecera bool) {
 				cerrar()
 				valor := strconv.Itoa(filas) + "x" + strconv.Itoa(cols)
@@ -80,34 +80,15 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 				}
 				c.Mandar(editor.InsertarTabla, valor)
 			})
-		})),
+		}),
 	}
+	if !formato.EnTabla {
+		tabla = append(tabla, botonCuerpo(c, iconos.EdTablaTexto, "table.fromText", cuerpoConvertir(editor.TextoATabla)))
+	}
+	grupos := []fyne.CanvasObject{editor.NuevoGrupo(c.Traducir("settings.table"), tabla...)}
 	if formato.EnTabla {
 		// Herramientas de celda, solo con el cursor dentro de una tabla (`fmt.inTable`).
-		verticales := []editor.Opcion{
-			{Valor: "top", Rotulo: c.Traducir("sheet.valign.top")},
-			{Valor: "middle", Rotulo: c.Traducir("sheet.valign.middle")},
-			{Valor: "bottom", Rotulo: c.Traducir("sheet.valign.bottom")},
-		}
-		vertical := editor.NuevoSelectorCinta(c.Traducir("table.cellVAlign"), AnchoSelectorVertical, verticales, "top",
-			func(v string) { c.Mandar(editor.TablaVertical, v) })
-		vertical.Inerte = c.SoloLectura
-		fondo := editor.NuevaMuestraCinta(c, iconos.EdResaltado, c.Traducir("table.cellColor"), editor.PaletaResaltado[0],
-			editor.PaletaResaltado, func(v string) { c.Mandar(editor.TablaFondo, v) })
-		fondo.Inerte = c.SoloLectura
-		accion := func(i iconos.Ed, clave string, cmd editor.Comando) *editor.BotonCinta {
-			return inerte(editor.NuevoBotonCinta(i, c.Traducir(clave), mandar(cmd, "")))
-		}
-		grupos = append(grupos, editor.SeparadorGrupos(), editor.NuevoGrupo(c.Traducir("group.tableTools"),
-			accion(iconos.EdFilaArriba, "table.rowAbove", editor.TablaFilaEncima),
-			accion(iconos.EdFilaAbajo, "table.rowBelow", editor.TablaFilaDebajo),
-			accion(iconos.EdColIzq, "table.colLeft", editor.TablaColIzq),
-			accion(iconos.EdColDer, "table.colRight", editor.TablaColDer),
-			accion(iconos.EdCombinar, "sheet.merge", editor.TablaCombinar),
-			accion(iconos.EdDividirCeldas, "table.splitCell", editor.TablaDividir),
-			fondo, vertical,
-			accion(iconos.EdPapelera, "table.delete", editor.TablaBorrar),
-		))
+		grupos = append(grupos, editor.SeparadorGrupos(), GrupoTabla(c, f, false))
 	}
 	imagen := inerte(editor.NuevoBotonCinta(iconos.EdImagen, c.Traducir("insert.image"), func() {
 		ElegirImagen(func(src string) {
@@ -122,10 +103,6 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 	}))
 	comentario := editor.NuevoBotonCinta(iconos.EdComentarioNuevo, c.Traducir("insert.comment"), c.NuevoComentario)
 	comentario.Inerte = c.NuevoComentario == nil || c.SinRed
-	seleccion := ""
-	if f != nil {
-		seleccion = f.textoSeleccionado()
-	}
 	grupos = append(grupos,
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("slides.box.image"), imagen),
@@ -142,22 +119,12 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		}
 	}
 	grupos = append(grupos,
-		editor.NuevoGrupo(c.Traducir("group.link"), emergente(iconos.EdEnlace, "insert.link", func(cerrar func()) fyne.CanvasObject {
-			return editor.NuevoPanelEnlace(c, seleccion, func(href, texto string) {
-				cerrar()
-				c.Mandar(editor.InsertarEnlace, href+"\n"+texto)
-			})
-		})),
+		editor.NuevoGrupo(c.Traducir("group.link"), botonEnlace(c), botonCuerpo(c, iconos.EdMarcador, "bookmark.title", cuerpoMarcadores)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.elements"),
 			inerte(editor.NuevoBotonCinta(iconos.EdSeparador, c.Traducir("insert.horizontalRule"), mandar(editor.InsertarRegla, ""))),
 			inerte(editor.NuevoBotonCinta(iconos.EdSaltoPagina, c.Traducir("insert.pageBreak"), mandar(editor.SaltoPagina, ""))),
-			emergente(iconos.EdSimbolo, "insert.symbol", func(cerrar func()) fyne.CanvasObject {
-				return editor.NuevoPanelSimbolos(c, func(s string) {
-					cerrar()
-					c.Mandar(editor.InsertarTexto, s)
-				})
-			}),
+			botonCuerpo(c, iconos.EdSimbolo, "insert.symbol", cuerpoSimbolos),
 			botonFechaHora(c, inerte),
 		),
 		editor.SeparadorGrupos(),
@@ -167,6 +134,7 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 			// El texto del campo va resuelto al insertarlo, como en la web; luego lo pone la vista.
 			inerte(editor.NuevoBotonCinta(iconos.EdNumeroPagina, c.Traducir("insert.pageNumber"),
 				mandar(editor.InsertarNumeroPagina, c.Traducir("status.pageOf")))),
+			botonCuerpo(c, iconos.EdAjustes, "pagenum.format", cuerpoNumeroPagina),
 			inerte(editor.NuevoBotonCinta(iconos.EdVertical, c.Traducir("insert.differentFirstPage"), mandar(editor.PrimeraPaginaDistinta, ""))),
 		),
 		editor.SeparadorGrupos(),
@@ -185,6 +153,63 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		grupos = append(grupos, editor.SeparadorGrupos(), c.Bloques.Grupo(c))
 	}
 	return editor.Grupos(grupos...)
+}
+
+// GrupoTabla son las herramientas de la tabla del cursor (`TablaContextualGroup`), en el folio
+// y en el texto de una caja de Diapos. `borrar` añade quitar la fila y la columna, que Docus
+// tiene en su menú contextual y una caja no.
+func GrupoTabla(c *editor.Contexto, f *Folio, borrar bool) fyne.CanvasObject {
+	inerte := func(o *editor.BotonCinta) *editor.BotonCinta {
+		o.Inerte = o.Inerte || c.SoloLectura
+		return o
+	}
+	accion := func(i iconos.Ed, clave string, cmd editor.Comando) *editor.BotonCinta {
+		return inerte(editor.NuevoBotonCinta(i, c.Traducir(clave), func() { c.Mandar(cmd, "") }))
+	}
+	desplegable := func(i iconos.Ed, clave string, cuerpo fabricaCuerpo) *editor.BotonCinta {
+		return inerte(editor.NuevoBotonEmergente(i, c.Traducir(clave), func(cerrar func()) fyne.CanvasObject { return cuerpo(c, f, cerrar) }))
+	}
+	verticales := []editor.Opcion{
+		{Valor: "top", Rotulo: c.Traducir("sheet.valign.top")},
+		{Valor: "middle", Rotulo: c.Traducir("sheet.valign.middle")},
+		{Valor: "bottom", Rotulo: c.Traducir("sheet.valign.bottom")},
+	}
+	vertical := editor.NuevoSelectorCinta(c.Traducir("table.cellVAlign"), AnchoSelectorVertical, verticales, "top",
+		func(v string) { c.Mandar(editor.TablaVertical, v) })
+	vertical.Inerte = c.SoloLectura
+	fondo := editor.NuevaMuestraCinta(c, iconos.EdResaltado, c.Traducir("table.cellColor"), editor.PaletaResaltado[0],
+		editor.PaletaResaltado, func(v string) { c.Mandar(editor.TablaFondo, v) })
+	fondo.Inerte = c.SoloLectura
+	cabecera := accion(iconos.EdEncabezado, "table.header", editor.TablaCabecera)
+	cabecera.Activo = f.Formato().Cabecera
+	botones := []fyne.CanvasObject{
+		accion(iconos.EdFilaArriba, "table.rowAbove", editor.TablaFilaEncima),
+		accion(iconos.EdFilaAbajo, "table.rowBelow", editor.TablaFilaDebajo),
+		accion(iconos.EdColIzq, "table.colLeft", editor.TablaColIzq),
+		accion(iconos.EdColDer, "table.colRight", editor.TablaColDer),
+	}
+	if borrar {
+		botones = append(botones,
+			accion(iconos.EdBorrarFila, "table.deleteRows", editor.TablaBorrarFila),
+			accion(iconos.EdBorrarColumna, "table.deleteCols", editor.TablaBorrarCol))
+	}
+	return editor.NuevoGrupo(c.Traducir("group.tableTools"), append(botones,
+		accion(iconos.EdCombinar, "sheet.merge", editor.TablaCombinar),
+		accion(iconos.EdDividirCeldas, "table.splitCell", editor.TablaDividir),
+		fondo, vertical, cabecera,
+		desplegable(iconos.EdOrdenAsc, "table.sortBy", cuerpoOrdenarTabla),
+		desplegable(iconos.EdTablaTexto, "table.toText", cuerpoConvertir(editor.TablaATexto)),
+		accion(iconos.EdPapelera, "table.delete", editor.TablaBorrar),
+	)...)
+}
+
+// botonEnlace pone un enlace, o cambia el del cursor.
+func botonEnlace(c *editor.Contexto) *editor.BotonCinta {
+	clave := "insert.link"
+	if f, ok := c.Lienzo.(*Folio); ok && f.Formato().Enlace {
+		clave = "link.edit"
+	}
+	return botonCuerpo(c, iconos.EdEnlace, clave, cuerpoEnlace)
 }
 
 // AnchoSelectorVertical es el `width={92}` de la alineación vertical de la celda.
@@ -311,17 +336,6 @@ func (in *inicio) cuerpoReferencias(c *editor.Contexto) fyne.CanvasObject {
 	titulo := c.Traducir("ref.toc")
 	comentario := editor.NuevoBotonCinta(iconos.EdComentarioNuevo, c.Traducir("comments.add"), c.NuevoComentario)
 	comentario.Inerte = c.NuevoComentario == nil || c.SinRed
-	enlace := editor.NuevoBotonEmergente(iconos.EdEnlace, c.Traducir("insert.link"), func(cerrar func()) fyne.CanvasObject {
-		seleccion := ""
-		if f, ok := c.Lienzo.(*Folio); ok {
-			seleccion = f.textoSeleccionado()
-		}
-		return editor.NuevoPanelEnlace(c, seleccion, func(href, texto string) {
-			cerrar()
-			c.Mandar(editor.InsertarEnlace, href+"\n"+texto)
-		})
-	})
-	enlace.Inerte = c.SoloLectura
 	return editor.Grupos(
 		editor.NuevoGrupo(titulo,
 			accion(iconos.EdIndice, "ref.tocInsert", editor.InsertarIndice, titulo),
@@ -336,6 +350,8 @@ func (in *inicio) cuerpoReferencias(c *editor.Contexto) fyne.CanvasObject {
 			in.botonLeyenda(c, iconos.EdLeyenda, "ref.captionTable", rico.LeyendaTabla, "dialog.caption.table"),
 			in.botonLeyenda(c, iconos.EdImagen, "ref.captionFigure", rico.LeyendaFigura, "dialog.caption.figure"),
 			in.botonReferencia(c),
+			accion(iconos.EdIndice, "ref.figureIndex", editor.IndiceDeLeyendas, "figura"),
+			accion(iconos.EdTabla, "ref.tableIndex", editor.IndiceDeLeyendas, "tabla"),
 			accion(iconos.EdHistorial, "ref.captionsUpdate", editor.ActualizarLeyendas, ""),
 		),
 		editor.SeparadorGrupos(),
@@ -347,7 +363,7 @@ func (in *inicio) cuerpoReferencias(c *editor.Contexto) fyne.CanvasObject {
 		editor.SeparadorGrupos(),
 		in.grupoCitas(c),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.links"), enlace),
+		editor.NuevoGrupo(c.Traducir("group.links"), botonEnlace(c)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.comment"), comentario),
 		editor.SeparadorGrupos(),
@@ -424,14 +440,15 @@ func (f *Folio) referencias(c editor.Comando, valor string) bool {
 	hacer := f.hacerReferencia
 	switch c {
 	case editor.InsertarIndice:
+		f.ponerIndice(rico.TablaIndice{Titulo: valor})
+	case editor.ActualizarIndice: // los tres que haya; sin ninguno, pone el de contenidos
 		hacer(func() (rico.Lugar, bool) {
-			f.borrarSeleccion()
-			return f.doc.InsertarIndice(f.doc.Bloques(), f.cur.b, f.cur.p, valor)
-		}, false)
-	case editor.ActualizarIndice:
-		hacer(func() (rico.Lugar, bool) {
-			if !f.doc.ActualizarIndice(valor) {
-				return f.doc.InsertarIndice(f.doc.Bloques(), f.cur.b, f.cur.p, valor)
+			ix, alguno := rico.TablaIndice{Titulo: valor}, false
+			for _, i := range []rico.TablaIndice{ix, f.indiceDe("figura"), f.indiceDe("tabla")} {
+				alguno = f.doc.ActualizarIndice(i) || alguno
+			}
+			if !alguno {
+				return f.doc.InsertarIndice(f.doc.Bloques(), f.cur.b, f.cur.p, ix)
 			}
 			return f.bloques[min(f.cur.b, len(f.bloques)-1)].Lugar, true
 		}, false)

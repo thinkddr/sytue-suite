@@ -2,7 +2,7 @@
 # Example: manage a Sytue Cloud project end to end.
 #
 #   export SYTUE_CLOUD_TOKEN=scl_...            # API token (scope write/deploy)
-#   export SYTUE_CLOUD_API=https://cloud-api.sytue.eu   # optional (this is the default)
+#   export SYTUE_CLOUD_API=https://cloud.sytue.eu   # optional (this is the default)
 #   terraform init && terraform apply
 
 terraform {
@@ -14,7 +14,7 @@ terraform {
 }
 
 provider "sytuecloud" {
-  # endpoint = "https://cloud-api.sytue.eu"  # or $SYTUE_CLOUD_API
+  # endpoint = "https://cloud.sytue.eu"  # or $SYTUE_CLOUD_API
   # token    = "scl_..."                     # or $SYTUE_CLOUD_TOKEN (keep it out of VCS)
 }
 
@@ -50,7 +50,7 @@ resource "sytuecloud_managed_service" "db" {
   kind       = "postgres"
   name       = "blog-db"
   config = {
-    version = "16"
+    backup_schedule = "30 3 * * *"
   }
 }
 

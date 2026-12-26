@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
@@ -63,10 +64,11 @@ type vectores struct {
 			Cabeceras map[string]string
 			Casos     []struct {
 				Q struct {
-					Table   string
-					Column  *string
-					Area    string
-					ThisRow bool `json:"thisRow"` //nolint:tagliatelle // el nombre lo fija la web
+					Table    string
+					Column   *string
+					ColumnTo string `json:"columnTo"` //nolint:tagliatelle // el nombre lo fija la web
+					Area     string
+					ThisRow  bool `json:"thisRow"` //nolint:tagliatelle // el nombre lo fija la web
 				}
 				Aqui struct {
 					Sheet    string
@@ -148,6 +150,13 @@ type vectores struct {
 			Sale json.RawMessage
 		}
 	} `json:"referenciasAjenas"` //nolint:tagliatelle // el nombre lo fija la web
+	RenombrarHoja struct {
+		Libro json.RawMessage
+		Casos []struct {
+			Nuevo string
+			Sale  json.RawMessage
+		}
+	} `json:"renombrarHoja"` //nolint:tagliatelle // el nombre lo fija la web
 	Minigraficos struct {
 		Geometria []struct {
 			Valores []float64
@@ -285,7 +294,9 @@ func TestVectoresDeEstructuradas(t *testing.T) {
 	v := leerVectores(t)
 	libro := libroDeVectores(v)
 	for _, c := range v.Tablas.Resolver.Casos {
-		q := formula.TableQuery{Table: c.Q.Table, Area: formula.TableArea(c.Q.Area), ThisRow: c.Q.ThisRow}
+		q := formula.TableQuery{
+			Table: c.Q.Table, Area: formula.TableArea(c.Q.Area), ThisRow: c.Q.ThisRow, ColumnTo: c.Q.ColumnTo,
+		}
 		if c.Q.Column != nil {
 			q.Column, q.HasColumn = *c.Q.Column, true
 		}
@@ -323,6 +334,8 @@ func TestVectoresDeEstructuradas(t *testing.T) {
 		}
 		for i, r := range got {
 			w := c.Sale[i]
+			// Aquí las posiciones son de bytes; en la web, de unidades UTF-16.
+			r.Fin = r.Inicio + utf8.RuneCountInString(r.Texto)
 			if r.Texto != w.Text || r.Inicio != w.Start || r.Fin != w.End || r.Hoja != w.Sheet || r.Color != w.ColorIndex ||
 				r.Rect != (formula.Rect{C1: w.Rect.C1, R1: w.Rect.R1, C2: w.Rect.C2, R2: w.Rect.R2}) {
 				t.Errorf("extractRefs(%q)[%d] = %+v, la web dice %+v", c.Texto, i, r, w)
@@ -420,7 +433,7 @@ func TestVectoresDeGraficos(t *testing.T) {
 		if !ok {
 			t.Fatalf("el gráfico %s no se sanea", c.Spec)
 		}
-		vista := verGrafico(g, get, "Otros")
+		vista := verGrafico(g, get, "Otros", nil, nil)
 		marcas := make([]any, len(vista.Escena.Marcas))
 		for i, m := range vista.Escena.Marcas {
 			marcas[i] = m.aJSON()
@@ -570,6 +583,24 @@ func TestVectoresDeReferenciasAjenas(t *testing.T) {
 		delete(m, "name")
 		if want := crudoJSON(c.Sale); !reflect.DeepEqual(m, want) {
 			t.Errorf("moverReferenciasAjenas(hoja %d, %+v):\n  aquí:   %v\n  la web: %v", c.Hoja, c.D, m, want)
+		}
+	}
+}
+
+// TestVectoresDeRenombrarHoja: lo que cita a una hoja por su nombre —las fórmulas de las
+// celdas, del formato condicional y de las validaciones, las tablas dinámicas y los nombres
+// definidos— sigue a la hoja al renombrarla, igual que en la web.
+func TestVectoresDeRenombrarHoja(t *testing.T) {
+	v := leerVectores(t).RenombrarHoja
+	if len(v.Casos) == 0 {
+		t.Fatal("calcus.json no trae la sección «renombrarHoja»")
+	}
+	for _, c := range v.Casos {
+		lz := libroDePrueba(t, string(v.Libro))
+		lz.Libro.Renombrar(0, c.Nuevo)
+		quiere, _ := crudoJSON(c.Sale).(map[string]any)
+		if got := crudoJSON(json.RawMessage(lz.Serializar())); !reflect.DeepEqual(got, any(quiere)) {
+			t.Errorf("Renombrar a %q:\n  aquí:   %v\n  la web: %v", c.Nuevo, got, quiere)
 		}
 	}
 }

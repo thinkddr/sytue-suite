@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // # Las otras dos formas de la lista: tarjetas y, en móvil, filas de resumen
@@ -41,20 +42,33 @@ const (
 // 29,5.
 var AltoGrupoVista = ui.LadoIconoSM + 2*GrupoVistaP + 2*tema.Borde
 
-// GrupoVista es el selector Tabla/Tarjetas de la cabecera. Dos botones con
-// `aria-pressed` dentro de una caja perfilada: el elegido lleva `bg-selected` y peso
-// 600, el otro va apagado.
+// OpcionDeVista es una de las formas de la lista: su rótulo, ya traducido, y su icono.
+type OpcionDeVista struct {
+	Rotulo string
+	Icono  iconos.Icono
+}
+
+// GrupoVista es el selector de la forma de la lista: Tabla, Tarjetas y, en los modelos que
+// los tienen, Tablero y Calendario. Botones con `aria-pressed` dentro de una caja
+// perfilada: el elegido lleva `bg-selected` y peso 600, los otros van apagados. Con el
+// teclado, las flechas pasan de uno a otro.
 type GrupoVista struct {
 	ui.Pulsable
-	Tabla, Tarjetas string
-	EnTarjetas      bool
-	AlElegir        func(tarjetas bool)
+	Opciones []OpcionDeVista
+	Elegida  int
+	// SoloIconos esconde los rótulos (`max-lg:sr-only` con más de dos formas): los dice el
+	// nombre accesible.
+	SoloIconos bool
+	AlElegir   func(int)
 }
 
 // NuevoGrupoVista crea el grupo. `nombre` es su `aria-label`.
-func NuevoGrupoVista(nombre, tabla, tarjetas string, enTarjetas bool, alElegir func(bool)) *GrupoVista {
-	g := &GrupoVista{Tabla: tabla, Tarjetas: tarjetas, EnTarjetas: enTarjetas, AlElegir: alElegir}
+func NuevoGrupoVista(nombre string, opciones []OpcionDeVista, elegida int, soloIconos bool, alElegir func(int)) *GrupoVista {
+	g := &GrupoVista{Opciones: opciones, Elegida: elegida, SoloIconos: soloIconos, AlElegir: alElegir}
 	g.Nombre = nombre
+	if elegida >= 0 && elegida < len(opciones) {
+		g.Nombre += ": " + opciones[elegida].Rotulo
+	}
 	g.ExtendBaseWidget(g)
 	return g
 }
@@ -66,27 +80,58 @@ func pesoOpcion(activa bool) ui.Peso {
 	return ui.Medio
 }
 
-// anchoOpcion es un botón: `px-2.5`, icono de 13, `gap-1` y rótulo.
-func anchoOpcion(rotulo string, activa bool) float32 {
-	return 2*OpcionVistaPX + IconoOpcionVista + HuecoOpcionVista + ui.Medir(rotulo, tema.TextoXS, pesoOpcion(activa)).Width
+// anchoOpcion es un botón: `px-2.5`, icono de 13 y, si se escribe, `gap-1` y su rótulo.
+func (g *GrupoVista) anchoOpcion(i int) float32 {
+	ancho := 2*OpcionVistaPX + IconoOpcionVista
+	if !g.SoloIconos {
+		ancho += HuecoOpcionVista + ui.Medir(g.Opciones[i].Rotulo, tema.TextoXS, pesoOpcion(i == g.Elegida)).Width
+	}
+	return max(ancho, ui.SueloTactil(0))
 }
 
-// MinSize es el grupo con sus dos botones. Medido: 59,03 + 71,27 dentro de 135,8.
+// altoOpcion es el botón: 24, o los 44 del dedo.
+func altoOpcion() float32 { return ui.SueloTactil(ui.LadoIconoSM) }
+
+// MinSize es el grupo con sus botones. Medido: 59,03 + 71,27 dentro de 135,8.
 func (g *GrupoVista) MinSize() fyne.Size {
 	g.ExtendBaseWidget(g)
-	ancho := anchoOpcion(g.Tabla, !g.EnTarjetas) + anchoOpcion(g.Tarjetas, g.EnTarjetas)
-	return fyne.NewSize(ancho+2*GrupoVistaP+2*tema.Borde, AltoGrupoVista)
+	ancho := 2*GrupoVistaP + 2*tema.Borde
+	for i := range g.Opciones {
+		ancho += g.anchoOpcion(i)
+	}
+	return fyne.NewSize(ancho, altoOpcion()+2*GrupoVistaP+2*tema.Borde)
+}
+
+func (g *GrupoVista) elegir(i int) {
+	if g.AlElegir != nil && i >= 0 && i < len(g.Opciones) && i != g.Elegida {
+		g.AlElegir(i)
+	}
 }
 
 // Tapped elige el botón que cae bajo el puntero.
 func (g *GrupoVista) Tapped(e *fyne.PointEvent) {
-	tarjetas := e.Position.X > tema.Borde+GrupoVistaP+anchoOpcion(g.Tabla, !g.EnTarjetas)
-	if g.AlElegir != nil && tarjetas != g.EnTarjetas {
-		g.AlElegir(tarjetas)
+	x := tema.Borde + GrupoVistaP
+	for i := range g.Opciones {
+		if x += g.anchoOpcion(i); e.Position.X < x || i == len(g.Opciones)-1 {
+			g.elegir(i)
+			return
+		}
 	}
 }
 
-// CreateRenderer construye la caja y los dos botones.
+// TypedKey pasa a la forma de al lado con las flechas.
+func (g *GrupoVista) TypedKey(e *fyne.KeyEvent) {
+	switch e.Name {
+	case fyne.KeyLeft:
+		g.elegir(g.Elegida - 1)
+	case fyne.KeyRight:
+		g.elegir(g.Elegida + 1)
+	default:
+		g.Pulsable.TypedKey(e)
+	}
+}
+
+// CreateRenderer construye la caja y los botones.
 func (g *GrupoVista) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &grupoVistaRenderer{
@@ -95,24 +140,23 @@ func (g *GrupoVista) CreateRenderer() fyne.WidgetRenderer {
 		caja: ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	for i, rot := range []string{g.Tabla, g.Tarjetas} {
-		activa := (i == 1) == g.EnTarjetas
-		ic := iconos.Tabla
-		if i == 1 {
-			ic = iconos.Rejilla
-		}
+	for i, o := range g.Opciones {
+		activa := i == g.Elegida
 		op := &opcionVista{
 			sombra: ui.NuevaSombra(tema.SombraXS, RadioOpcionVista),
 			fondo:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, RadioOpcionVista),
-			icono:  iconos.Trazo(ic, IconoOpcionVista, tintaOpcion(activa, v), v),
-			texto:  ui.Texto(rot, tema.TextoXS, pesoOpcion(activa), tema.Color(tintaOpcion(activa, v), v)),
-			rotulo: rot, activa: activa,
+			icono:  iconos.Trazo(o.Icono, IconoOpcionVista, tintaOpcion(activa, v), v),
+			texto:  ui.Texto(o.Rotulo, tema.TextoXS, pesoOpcion(activa), tema.Color(tintaOpcion(activa, v), v)),
+			activa: activa,
 		}
 		if activa {
 			r.objetos = append(r.objetos, op.sombra.Objeto())
 		}
 		r.objetos = append(r.objetos, op.fondo.Objetos()...)
-		r.objetos = append(r.objetos, op.icono.Objeto(), op.texto)
+		r.objetos = append(r.objetos, op.icono.Objeto())
+		if !g.SoloIconos {
+			r.objetos = append(r.objetos, op.texto)
+		}
 		r.ops = append(r.ops, op)
 	}
 	r.Refresh()
@@ -131,7 +175,6 @@ type opcionVista struct {
 	fondo  *ui.Caja
 	icono  *iconos.Dibujo
 	texto  *canvas.Text
-	rotulo string
 	activa bool
 }
 
@@ -151,16 +194,18 @@ func (r *grupoVistaRenderer) Layout(t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	x := tema.Borde + GrupoVistaP
-	y := tema.Borde + GrupoVistaP
-	for _, op := range r.ops {
-		ancho := anchoOpcion(op.rotulo, op.activa)
-		tam := fyne.NewSize(ancho, ui.LadoIconoSM)
+	x, y, alto := tema.Borde+GrupoVistaP, tema.Borde+GrupoVistaP, altoOpcion()
+	for i, op := range r.ops {
+		ancho := r.g.anchoOpcion(i)
+		tam := fyne.NewSize(ancho, alto)
 		op.sombra.Ajustar(fyne.NewPos(x, y), tam, v)
 		ui.MoverCaja(op.fondo, fyne.NewPos(x, y), tam)
-		op.icono.Colocar(x+OpcionVistaPX, y+(ui.LadoIconoSM-IconoOpcionVista)/2, IconoOpcionVista)
-		ui.ColocarTexto(op.texto, tema.TextoXS, x+OpcionVistaPX+IconoOpcionVista+HuecoOpcionVista,
-			y+(ui.LadoIconoSM-tema.TextoXS.Linea)/2)
+		icono := x + OpcionVistaPX
+		if r.g.SoloIconos {
+			icono = x + (ancho-IconoOpcionVista)/2
+		}
+		op.icono.Colocar(icono, y+(alto-IconoOpcionVista)/2, IconoOpcionVista)
+		ui.ColocarTexto(op.texto, tema.TextoXS, icono+IconoOpcionVista+HuecoOpcionVista, y+(alto-tema.TextoXS.Linea)/2)
 		x += ancho
 	}
 }
@@ -193,9 +238,11 @@ const (
 type par struct{ rotulo, valor string }
 
 // pares son los campos de la lista de una fila (ni `ref` ni `estado`), sin los vacíos.
-func (l *Lista) pares(r Registro, tope int) []par {
+func (l *Lista) pares(r Registro, tope int) []par { return l.paresCon(r, tope, l.Pagina.Etiquetas) }
+
+func (l *Lista) paresCon(r Registro, tope int, etiquetas map[string]string) []par {
 	var out []par
-	for _, clave := range l.Modelo.Lista {
+	for _, clave := range l.columnas() {
 		if clave == "ref" || clave == "estado" {
 			continue
 		}
@@ -203,7 +250,7 @@ func (l *Lista) pares(r Registro, tope int) []par {
 			if c.Clave != clave {
 				continue
 			}
-			if v := Celda(c, r.Data[clave], l.loc, l.Pagina.Etiquetas); v != SinValor {
+			if v := Celda(c, r.Data[clave], l.loc, etiquetas); v != SinValor {
 				out = append(out, par{c.Etiqueta + ":", v})
 			}
 		}
@@ -263,15 +310,16 @@ func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 			objs = append(objs, fila.vencida)
 		}
 		var ps []pieza
+		disponible := max(ancho-izq-FilaMovilPX, 0)
 		for _, p := range l.pares(r, 0) {
-			ps = append(ps, parPieza(p, v))
+			ps = append(ps, parPieza(p, v, disponible))
 		}
 		for _, p := range ps {
 			objs = append(objs, p.obj)
 		}
 		fila.campos = ps
 		anchos, altos := medidasDe(ps)
-		fila.pos, fila.tam = Envolver(anchos, altos, HuecoCamposMv, 0, max(ancho-izq-FilaMovilPX, 0))
+		fila.pos, fila.tam = Envolver(anchos, altos, HuecoCamposMv, 0, disponible)
 		alto := 2*FilaMovilPY + ui.MedidaInsignia("·").Height
 		if len(ps) > 0 {
 			alto += FilaMovilMT + fila.tam.Height
@@ -291,12 +339,17 @@ func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 	return container.New(lay, hijos...), lay.alto()
 }
 
-// parPieza arma «Rótulo: valor» como un contenedor de dos textos.
-func parPieza(p par, v tema.Variante) pieza {
+// parPieza arma «Rótulo: valor» como un contenedor de dos textos. Un valor que no cabe
+// en `cabe` —una razón social de noventa letras— se recorta con «…»: la línea no parte,
+// y sin recortar salía de la fila cortado a media letra (auditoría del 2026-12-20).
+func parPieza(p par, v tema.Variante, cabe float32) pieza {
 	rot := ui.Texto(p.rotulo+" ", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	val := ui.Texto(p.valor, tema.TextoXS, ui.Medio, tema.Color("text", v))
 	ar := ui.Medir(p.rotulo+" ", tema.TextoXS, ui.Normal).Width
 	av := ui.Medir(p.valor, tema.TextoXS, ui.Medio).Width
+	if cabe > 0 && ar+av > cabe {
+		av = ui.Truncar(val, p.valor, tema.TextoXS, ui.Medio, max(cabe-ar, 0))
+	}
 	c := container.New(&dosTextos{a: rot, b: val, xb: ar}, rot, val)
 	return pieza{c, ar + av, tema.TextoXS.Linea, false}
 }
@@ -510,6 +563,10 @@ func (l *Lista) tarjeta(v tema.Variante, r Registro) fyne.CanvasObject {
 		}
 	}
 	fondo := NuevaTarjetaReg(NombreDe(r), abrir)
+	// Elegida es `seleccionados.has(r.id)`. No hace falta seguirle el paso a mano: marcar
+	// pasa por `AlMarcar`, que repinta la pantalla entera (`Pantalla.Repintar`), y la
+	// tarjeta se vuelve a construir con la marca nueva, igual que su casilla.
+	fondo.Elegida = l.Marcadas[r.ID]
 	fondo.AlMarcar = func() {
 		if l.AlMarcar != nil {
 			l.AlMarcar(r.ID)
@@ -538,7 +595,10 @@ func (l *Lista) tarjeta(v tema.Variante, r Registro) fyne.CanvasObject {
 		tj.campos = append(tj.campos, [2]*canvas.Text{rot, val})
 		objs = append(objs, rot, val)
 	}
-	tj.filete = canvas.NewRectangle(tema.Color("border", v))
+	// El filete del pie (`border-border border-t`) se pinta sobre el fondo de la tarjeta,
+	// que en la elegida es el `bg-selected`: compuesto sobre `surface`, ahí sería una raya
+	// clara sobre el tinte.
+	tj.filete = canvas.NewRectangle(sobre(tokens.Crudo("border", v), fondo.relleno(v)))
 	objs = append(objs, tj.filete)
 	if l.AlDuplicar != nil {
 		tj.dup = ui.NuevoBoton(l.t("action.duplicate"), func() { l.AlDuplicar(r) }).Con(ui.Fantasma, ui.TallaXS)
@@ -607,11 +667,33 @@ func (t *tarjetaReg) Layout(_ []fyne.CanvasObject, tam fyne.Size) {
 	t.abrir.Move(fyne.NewPos(x0+util-m.Width, pieY))
 }
 
-// TarjetaReg es el fondo pulsable de una tarjeta: `rounded-lg border bg-surface` y el
-// borde a `border-strong` con el puntero encima.
+// TarjetaReg es el fondo pulsable de una tarjeta: el Card de la casa (`rounded-lg
+// border`, y de `.sytue-card` el `surface` con el `border-subtle`) con su `shadow-xs`; el
+// borde a `border-strong` con el puntero encima y, elegida, `border-primary bg-selected`.
+//
+// Hasta que Card.tsx pasó sus colores a `.sytue-card` (`@layer components`), el
+// `bg-selected` de la elegida no se pintaba: la hoja emitía `.bg-surface` después. Ahora
+// las utilidades de quien llama ganan, y la elegida va teñida y con el borde primario.
+// Las variantes `hover:` van detrás de las utilidades sin variante, así que con el puntero
+// encima el borde es `border-strong` también en la elegida. Medido en Chromium: ver
+// TestLaTarjetaDeRegistroPintaSuEstado.
 type TarjetaReg struct {
 	ui.Pulsable
 	AlMarcar func()
+	// Elegida es la tarjeta marcada para las acciones en lote.
+	Elegida bool
+}
+
+// relleno es el fondo de la tarjeta: `surface` o, elegida, `bg-selected`. El elegido es
+// translúcido y SUSTITUYE al `surface` del Card (es otro `background-color`, no una capa
+// encima), así que se compone sobre lo que hay DETRÁS de la tarjeta: el `bg` de
+// `.erp-main` (styles/app.css del ERP), porque ni la rejilla ni el `mx-auto max-w-5xl
+// px-6 py-6` que la envuelve llevan fondo propio.
+func (t *TarjetaReg) relleno(v tema.Variante) color.NRGBA {
+	if t.Elegida {
+		return sobre(tema.Color("selected", v), tema.Color("bg", v))
+	}
+	return tema.Color("surface", v)
 }
 
 func (t *TarjetaReg) TappedSecondary(*fyne.PointEvent) {
@@ -634,21 +716,26 @@ func (t *TarjetaReg) MinSize() fyne.Size {
 	return fyne.NewSize(0, 0)
 }
 
-// CreateRenderer construye la caja y el aro.
+// CreateRenderer construye la sombra, la caja y el aro.
 func (t *TarjetaReg) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &tarjetaRegRenderer{
-		t:    t,
-		aro:  ui.NuevoAro(tema.RadioLG, ui.SinHueco, v),
-		caja: ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
+		t: t,
+		// `shadow-[var(--shadow-xs)]` del Card, de hermana y la primera, como en
+		// `ui.Tarjeta`: dentro de la caja la taparía el propio relleno.
+		sombra: ui.NuevaSombra(tema.SombraXS, tema.RadioLG),
+		aro:    ui.NuevoAro(tema.RadioLG, ui.SinHueco, v),
+		caja:   ui.NuevaCaja(t.relleno(v), tema.Color("border-subtle", v), tema.RadioLG),
 	}
-	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
+	r.objetos = append(r.objetos, r.caja.Objetos()...)
 	r.Refresh()
 	return r
 }
 
 type tarjetaRegRenderer struct {
 	t       *TarjetaReg
+	sombra  *ui.Sombra
 	aro     *ui.Aro
 	caja    *ui.Caja
 	objetos []fyne.CanvasObject
@@ -659,17 +746,26 @@ func (r *tarjetaRegRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *tarjetaRegRenderer) Destroy()                     {}
 
 func (r *tarjetaRegRenderer) Layout(t fyne.Size) {
+	r.sombra.Ajustar(fyne.NewPos(0, 0), t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
 }
 
+// Refresh pinta el estado. Los bordes `border-subtle` y `border-strong` van como el token
+// aplanado y la caja los vuelve a componer sobre el relleno que se le da (`ui.Caja`): el
+// `border-strong` de la elegida bajo el puntero cae sobre el tinte, no sobre `surface`. El
+// primario es opaco y se pinta tal cual.
 func (r *tarjetaRegRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	borde := tema.Color("border", v)
+	borde := tema.Color("border-subtle", v)
+	if r.t.Elegida {
+		borde = tema.Color("primary", v)
+	}
 	if r.t.Encima() {
 		borde = tema.Color("border-strong", v)
 	}
-	r.caja.Pintar(tema.Color("surface", v), borde)
+	r.sombra.Ajustar(fyne.NewPos(0, 0), r.t.Size(), v)
+	r.caja.Pintar(r.t.relleno(v), borde)
 	r.aro.Ver(r.t.Enfocado())
 	r.aro.Pintar(v)
 }

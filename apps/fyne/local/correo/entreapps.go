@@ -6,7 +6,6 @@ package correo
 import (
 	"context"
 	"errors"
-	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -100,8 +99,8 @@ func AbrirEnCalendar(a api.Abridor, dir, nombre string, ics []byte) error {
 	return api.AbrirEnOffice(a, espacio.Esquema("calendar")+":/abrir?"+url.Values{"local": {storage.NewFileURI(ruta).String()}}.Encode())
 }
 
-// LeerEnlace desarma un enlace que pide redactar: `mailto:` (RFC 6068: `to`, `subject`,
-// `body`; las direcciones del propio enlace y de `to`, juntas) y el de Sytue Office,
+// LeerEnlace desarma un enlace que pide redactar: `mailto:` ([api.LeerMailto]) y el de Sytue
+// Office,
 // `sytueoffice-mail:/redactar?para=…&asunto=…&cuerpo=…&adjunto=…`, que también entiende
 // las claves de la suite (`?action=compose&to=…&subject=…&body=…`). Devuelve false si no
 // es uno.
@@ -116,37 +115,22 @@ func LeerEnlace(u *url.URL, salida almacen.ParaEnviar) (api.Redactar, bool) {
 	if u == nil {
 		return api.Redactar{}, false
 	}
-	q := u.Query()
-	var r api.Redactar
-	var para []string
-	switch {
-	case strings.EqualFold(u.Scheme, "mailto"):
-		if a, err := url.PathUnescape(u.Opaque); err == nil && a != "" {
-			para = append(para, a)
-		}
-		para = append(para, q["to"]...)
-		r.Asunto, r.Cuerpo = q.Get("subject"), q.Get("body")
-	case u.Scheme == espacio.Esquema("mail"):
-		ruta := strings.Trim(cmpOr(u.Opaque, u.Path), "/")
-		if ruta != "redactar" && ruta != "compose" && q.Get("action") != "compose" {
-			return api.Redactar{}, false
-		}
-		para = append(para, q["para"]...)
-		para = append(para, q["to"]...)
-		r.Asunto, r.Cuerpo = cmpOr(q.Get("asunto"), q.Get("subject")), cmpOr(q.Get("cuerpo"), q.Get("body"))
-		r.Adjuntos, r.SinAdjuntar = recogerAdjuntos(salida, q[almacen.ParamAdjunto])
-	default:
+	if r, ok := api.LeerMailto(u); ok {
+		return r, true
+	}
+	if u.Scheme != espacio.Esquema("mail") {
 		return api.Redactar{}, false
 	}
-	var limpias []string
-	for _, p := range para {
-		for d := range strings.SplitSeq(p, ",") {
-			if a, err := mail.ParseAddress(strings.TrimSpace(d)); err == nil {
-				limpias = append(limpias, a.Address)
-			}
-		}
+	q := u.Query()
+	ruta := strings.Trim(cmpOr(u.Opaque, u.Path), "/")
+	if ruta != "redactar" && ruta != "compose" && q.Get("action") != "compose" {
+		return api.Redactar{}, false
 	}
-	r.Para = strings.Join(limpias, ", ")
+	r := api.Redactar{
+		Para:   api.SoloDirecciones(append(q["para"], q["to"]...)...),
+		Asunto: cmpOr(q.Get("asunto"), q.Get("subject")), Cuerpo: cmpOr(q.Get("cuerpo"), q.Get("body")),
+	}
+	r.Adjuntos, r.SinAdjuntar = recogerAdjuntos(salida, q[almacen.ParamAdjunto])
 	return r, true
 }
 

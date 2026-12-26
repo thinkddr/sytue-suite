@@ -11,7 +11,7 @@ import "time"
 // trimestre, el año— sin teclear fechas. El servicio acota por `desde`/`hasta`.
 
 // Periodos son los de la web, en su orden: el del `<select>`.
-var Periodos = []string{"todo", "mes", "mesAnterior", "trimestre", "anio", "anioAnterior"}
+var Periodos = []string{"todo", "mes", "mesAnterior", "trimestre", "anio", "anioAnterior", "propio"}
 
 // rotuloPeriodo es `ROTULO_PERIODO`: la clave del catálogo de cada uno.
 var rotuloPeriodo = map[string]string{
@@ -21,6 +21,7 @@ var rotuloPeriodo = map[string]string{
 	"trimestre":    "ledger.periodQuarter",
 	"anio":         "ledger.periodYear",
 	"anioAnterior": "ledger.periodLastYear",
+	"propio":       "ledger.periodCustom",
 }
 
 // iso es el `YYYY-MM-DD` de un día del calendario LOCAL de `hoy`. `time.Date`
@@ -47,6 +48,24 @@ func RangoDePeriodo(p string, hoy time.Time) (desde, hasta string) {
 		return iso(hoy, a-1, time.January, 1), iso(hoy, a-1, time.December, 31)
 	}
 	return "", ""
+}
+
+// Corte es lo elegido en el selector: un período con nombre o, con «propio», sus dos fechas
+// (AAAA-MM-DD, o vacías: por ese lado no se acota).
+type Corte struct{ Periodo, Desde, Hasta string }
+
+// RangoDeCorte es `rangoDeCorte`: el rango que se le pide al servicio.
+func RangoDeCorte(c Corte, hoy time.Time) (desde, hasta string) {
+	if c.Periodo != "propio" {
+		return RangoDePeriodo(c.Periodo, hoy)
+	}
+	return c.Desde, c.Hasta
+}
+
+// CorteAlReves es `corteAlReves`: con las dos fechas al revés no hay nada que pedir, y un
+// libro vacío parecería cierto.
+func CorteAlReves(c Corte) bool {
+	return c.Periodo == "propio" && c.Desde != "" && c.Hasta != "" && c.Desde > c.Hasta
 }
 
 // PropuestaCierre es una fecha que se propone al cerrar el libro, con su rótulo.

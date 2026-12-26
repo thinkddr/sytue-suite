@@ -95,6 +95,7 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 		MontarBoveda: func(_ context.Context, resources cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
 			return mountDrive(resources, repository), nil
 		},
+		Franja: true, // render la pone encima de la galería
 	})
 	montar := func(almacen almacenPhotos) (cifrado.ApplicationView, error) {
 		presenter, err := newPhotosPresenter(application, window, suite, translate, almacen)
@@ -176,7 +177,9 @@ func (h *photosStorage) render(text func(string) string) {
 	}
 	h.slot.Objects = []fyne.CanvasObject{h.photos.Objeto()}
 	if h.needed {
-		var status fyne.CanvasObject = ui.NuevoVacioError(text("matrix.failed"), "")
+		fallo := cifrado.PantallaDeFallo(text, "drive", "el Drive de Photos", h.driveFailure)
+		fallo.Franja = true
+		var status fyne.CanvasObject = fallo
 		if h.drive != nil {
 			status = h.drive.Objeto()
 		}

@@ -103,6 +103,8 @@ export function PanelCapas({
               iniciarRenombrar(nodo.id, nombreMostrado);
             } else if (e.key === 'Delete' || e.key === 'Backspace') {
               e.preventDefault();
+              // Sin esto la misma pulsación llega también al atajo del editor y borra dos veces.
+              e.stopPropagation();
               if (!estaBloqueado) onEliminarNodo(nodo.id);
             } else if (e.key === 'ArrowUp' && e.altKey) {
               e.preventDefault();
@@ -144,6 +146,8 @@ export function PanelCapas({
                 onInput={(e) => setNombreEdicion((e.target as HTMLInputElement).value)}
                 onBlur={() => confirmarRenombrar(nodo.id)}
                 onKeyDown={(e) => {
+                  // Lo que se escribe aquí no es para la fila: con Retroceso borraba la capa.
+                  e.stopPropagation();
                   if (e.key === 'Enter') confirmarRenombrar(nodo.id);
                   if (e.key === 'Escape') setNodoEnEdicion(null);
                 }}

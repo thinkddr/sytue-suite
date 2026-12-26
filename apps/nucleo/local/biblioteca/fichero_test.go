@@ -207,7 +207,10 @@ func TestFicheroCambiadoFueraNoSePisa(t *testing.T) {
 }
 
 // libroGrande es un .xlsx que no cabe entero y se importa recortado.
-func libroGrande(t *testing.T, filas int) []byte {
+func libroGrande(t *testing.T, filas int) []byte { return libroDe(t, filas, "") }
+
+// libroDe es un .xlsx de esas filas con algo detrás de los datos de su hoja.
+func libroDe(t *testing.T, filas int, detras string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -227,7 +230,7 @@ func libroGrande(t *testing.T, filas int) []byte {
 		f := strconv.Itoa(i + 1)
 		s.WriteString(`<row r="` + f + `"><c r="A` + f + `" t="inlineStr"><is><t>` + strings.Repeat("relleno ", 12) + f + `</t></is></c></row>`)
 	}
-	s.WriteString(`</sheetData></worksheet>`)
+	s.WriteString(`</sheetData>` + detras + `</worksheet>`)
 	poner("xl/worksheets/sheet1.xml", s.String())
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
@@ -274,6 +277,36 @@ func TestImportacionRecortadaNoSeGuardaDeVuelta(t *testing.T) {
 	}
 	if re, _ := b.AbrirFichero(ctx, otra, false); re.Documento.ID != a.Documento.ID {
 		t.Fatal("el fichero nuevo no abre el mismo documento")
+	}
+}
+
+// TestUnLibroConAlgoQueNoSeGuardaNoSePisa: uno que cabe entero pero trae ajustes de impresión
+// (o macros, o imágenes) no se escribe encima ni aceptando la conversión: los perdería.
+func TestUnLibroConAlgoQueNoSeGuardaNoSePisa(t *testing.T) {
+	ctx := t.Context()
+	ruta := filepath.Join(t.TempDir(), "informe.xlsx")
+	datos := libroDe(t, 3, `<pageSetup orientation="landscape"/>`)
+	if err := os.WriteFile(ruta, datos, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := abrir(t, t.TempDir(), "sheets")
+	a, err := b.AbrirFichero(ctx, ruta, false)
+	if err != nil || a.Fichero.Bloqueo != BloqueoPerdidas {
+		t.Fatalf("bloqueo %q (%v)", a.Fichero.Bloqueo, err)
+	}
+	_ = b.AceptarConversion(a.Documento.ID)
+	if _, err := b.GuardarEnFichero(ctx, a.Documento.ID, true); !errors.Is(err, ErrGuardadoBloqueado) {
+		t.Fatalf("guardar encima: %v", err)
+	}
+	if !bytes.Equal(mustLeer(t, ruta), datos) {
+		t.Fatal("el original se tocó")
+	}
+	otra := filepath.Join(filepath.Dir(ruta), "informe 2.xlsx")
+	if f, err := b.GuardarComo(ctx, a.Documento.ID, otra); err != nil || f.Bloqueo != "" {
+		t.Fatalf("guardar como: %+v %v", f, err)
+	}
+	if _, err := b.GuardarEnFichero(ctx, a.Documento.ID, false); err != nil {
+		t.Fatalf("tras guardar como, Ctrl+S: %v", err)
 	}
 }
 

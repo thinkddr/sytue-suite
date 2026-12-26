@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	_ "image/jpeg" // las miniaturas que sirve el servicio son JPEG
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -74,17 +75,11 @@ func (p *Pantalla) objetoGaleria(v tema.Variante, puedeEditar bool) fyne.CanvasO
 		hijos = append(hijos, ui.NuevoRotulo(p.t("grid.empty"), tema.TextoSM, ui.Normal, "text-muted"))
 		return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...)
 	}
-	// Como en el tablero, sin enlaces ni casillas, y sin los adjuntos, que ya son la portada.
-	otros := make([]api.BasesField, 0, len(b.Campos))
-	for _, c := range b.Campos {
-		if c.Kind != api.BasesKindLink && c.Kind != api.BasesKindCheckbox && c.Kind != api.BasesKindAttachment {
-			otros = append(otros, c)
-		}
-	}
+	que := b.camposDeTarjeta("")
 	ancho := rejillaGaleria.AnchoColumna(p.anchoContenido())
 	tarjetas := make([]fyne.CanvasObject, len(registros))
 	for i, r := range registros {
-		tarjetas[i] = p.tarjetaDeGaleria(v, r, otros, ancho)
+		tarjetas[i] = p.tarjetaDeGaleria(v, r, que, ancho)
 	}
 	hijos = append(hijos, container.New(rejillaGaleria, tarjetas...))
 	pie := []fyne.CanvasObject{}
@@ -102,27 +97,12 @@ func (p *Pantalla) objetoGaleria(v tema.Variante, puedeEditar bool) fyne.CanvasO
 
 // tarjetaDeGaleria es `<li class="rounded-lg border bg-surface overflow-hidden">` con el
 // botón que la llena: la portada a sangre y, debajo, el nombre y dos campos con valor.
-func (p *Pantalla) tarjetaDeGaleria(v tema.Variante, r api.BasesRecord, otros []api.BasesField, ancho float32) fyne.CanvasObject {
+func (p *Pantalla) tarjetaDeGaleria(v tema.Variante, r api.BasesRecord, que loDeTarjeta, ancho float32) fyne.CanvasObject {
 	b := p.abierta
 	nombre := etiquetaDeRegistro(b.Campos, r)
 	interior := ancho - 2*margenGaleria
-	textos := []fyne.CanvasObject{ui.NuevoParrafo(nombre, tema.TextoSM, ui.SemiNegrita, "text", v).A(interior)}
-	// Como la web (`.slice(1, 3)`): el primero con valor suele ser el propio nombre.
-	conValor := 0
-	for _, c := range otros {
-		texto := textoVisible(c, r.Data[c.ID], p.tr.Locale())
-		if texto == "" {
-			continue
-		}
-		conValor++
-		if conValor == 1 {
-			continue
-		}
-		if conValor > 3 {
-			break
-		}
-		textos = append(textos, ui.NuevoParrafo(c.Name+": "+texto, tema.TextoXS, ui.Normal, "text-muted", v).A(interior).Recortado(1))
-	}
+	textos := slices.Insert(p.lineasDeTarjeta(r, que, interior, v), 0,
+		fyne.CanvasObject(ui.NuevoParrafo(nombre, tema.TextoSM, ui.SemiNegrita, "text", v).A(interior)))
 	cuerpo := container.New(ui.Columna{},
 		p.portadaDeTarjeta(v, r, ancho),
 		container.New(ui.Margen{Izq: margenGaleria, Arr: margenGaleria, Der: margenGaleria, Abj: margenGaleria},

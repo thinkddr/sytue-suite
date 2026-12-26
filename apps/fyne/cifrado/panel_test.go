@@ -176,7 +176,7 @@ func TestElPanelNuncaEnsenaNiPideNingunaClave(t *testing.T) {
 	// La clave desconocida lo explica y solo ofrece verificar (y, en Rooms, restablecer).
 	c.diag, c.status = Diagnostico{Paso: PasoVerificar}, mx.VerificationStatus{HasIdentity: true}
 	c.pintar()
-	if textos(c)[1] != c.t("matrix.unknownKey") {
+	if textos(c)[0] != c.t("matrix.unknownKey") {
 		t.Fatalf("falta la explicación: %q", textos(c))
 	}
 	boton(t, c, "matrix.verify")

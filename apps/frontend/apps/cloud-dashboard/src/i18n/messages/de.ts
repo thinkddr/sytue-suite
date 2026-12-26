@@ -12,7 +12,7 @@ export const de: AppCatalog<typeof en> = {
   'common.edit': 'Bearbeiten',
   'common.add': 'Hinzufügen',
   'common.total': 'Gesamt',
-  'common.retry': 'Versuche es in ein paar Sekunden erneut.',
+  'common.retry': 'Versuchen Sie es in ein paar Sekunden erneut.',
   'common.notFound': 'Projekt nicht gefunden.',
   'common.name': 'Name',
   'common.create': 'Anlegen',
@@ -28,7 +28,7 @@ export const de: AppCatalog<typeof en> = {
 
   'layout.meta.description': 'Sytue DevX — souveräne Anwendungsplattform, 100 % Europa.',
   'layout.pwa.region': 'App installieren',
-  'layout.pwa.text': 'Installiere Sytue DevX für schnellen Zugriff vom Desktop aus.',
+  'layout.pwa.text': 'Installieren Sie Sytue DevX für schnellen Zugriff vom Desktop aus.',
   'layout.pwa.notNow': 'Jetzt nicht',
   'layout.pwa.install': 'Installieren',
   'page.titleWithProject': '{section} · {project}',
@@ -72,7 +72,7 @@ export const de: AppCatalog<typeof en> = {
   'palette.createProject.keywords': 'neu Repository verbinden deploy git',
   'palette.redeploy': 'Erneut deployen',
   'palette.redeploy.keywords': 'deploy build Produktion veröffentlichen',
-  'palette.deployQueued.desc': 'Öffne Deployments, um den Build zu verfolgen.',
+  'palette.deployQueued.desc': 'Öffnen Sie Deployments, um den Build zu verfolgen.',
 
   'deploy.status.building': 'Build läuft',
   'deploy.status.ready': 'Bereit',
@@ -80,13 +80,12 @@ export const de: AppCatalog<typeof en> = {
   'deploy.status.queued': 'In Warteschlange',
   'deploy.status.canceled': 'Abgebrochen',
   'deploy.newDeployment': 'Neues Deployment',
-  'deploy.you': 'Du',
+  'deploy.you': 'Sie',
 
   'denied.title': 'Keine Berechtigung',
   'demo.denied':
-    'Du hast keine Berechtigung, diese Daten zu sehen. Bitte die Administration der Organisation um Zugriff.',
-  'demo.loadError':
-    'Die Daten konnten nicht geladen werden ({error}). Versuche es in ein paar Sekunden erneut.',
+    'Sie haben keine Berechtigung, diese Daten zu sehen. Bitten Sie die Administration der Organisation um Zugriff.',
+  'demo.loadError': 'Die Daten konnten nicht geladen werden. {error}',
   'demo.banner':
     'Demomodus — die Daten sind Beispieldaten. Änderungen werden erst gespeichert, wenn die Control Plane verbunden ist.',
 
@@ -99,30 +98,34 @@ export const de: AppCatalog<typeof en> = {
   'toast.demoNotDeployed': 'Im Demomodus simuliert; es wurde nichts deployt.',
 
   'error.unauthorized':
-    'Deine Sitzung ist abgelaufen. Lade die Seite neu, um dich erneut anzumelden.',
-  'error.forbidden': 'Dir fehlt die Berechtigung dafür.',
+    'Ihre Sitzung ist abgelaufen. Laden Sie die Seite neu, um sich erneut anzumelden.',
+  'error.forbidden': 'Ihnen fehlt die Berechtigung dafür.',
   'error.not_found': 'Diese Ressource existiert nicht mehr.',
   'error.conflict': 'Eine Ressource mit diesem Namen existiert bereits.',
   'error.quota_exceeded':
-    'Das Kontingent deines Tarifs ist aufgebraucht. Wechsle den Tarif oder gib Ressourcen frei.',
+    'Das Kontingent Ihres Tarifs ist aufgebraucht. Wechseln Sie den Tarif oder geben Sie Ressourcen frei.',
   'error.spend_limit_exceeded':
-    'Das monatliche Ausgabenlimit ist erreicht. Erhöhe es unter Abrechnung, um fortzufahren.',
+    'Das monatliche Ausgabenlimit ist erreicht. Erhöhen Sie es unter Abrechnung, um fortzufahren.',
   'error.suite_subscription_required':
     'Dieser Tarif erfordert ein aktives Abonnement der Sytue-Suite.',
-  'error.too_many_requests': 'Zu viele Anfragen. Warte ein paar Sekunden und versuche es erneut.',
-  'error.unprocessable': 'Einige Daten sind ungültig. Prüfe das Formular und versuche es erneut.',
+  'error.too_many_requests':
+    'Zu viele Anfragen. Warten Sie ein paar Sekunden und versuchen Sie es erneut.',
+  'error.unprocessable':
+    'Einige Daten sind ungültig. Prüfen Sie das Formular und versuchen Sie es erneut.',
   'error.bad_request': 'Die Anfrage war ungültig.',
   'error.unavailable': 'Die Control Plane ist gerade nicht verfügbar.',
   'error.internal':
-    'Die Control Plane hat einen Fehler gemeldet. Versuche es in ein paar Sekunden erneut.',
+    'Die Control Plane hat einen Fehler gemeldet. Versuchen Sie es in ein paar Sekunden erneut.',
   'error.unknown': 'Die Control Plane hat einen Fehler zurückgegeben ({status}: {code}).',
 
   'metric.build_minutes.label': 'Build-Zeit',
-  'metric.build_minutes.hint': 'Minuten, die deine Deployments zum Bauen brauchen.',
+  'metric.build_minutes.hint': 'Minuten, die Ihre Deployments zum Bauen brauchen.',
   'metric.compute_gb_hours.label': 'Rechenzeit der Apps',
-  'metric.compute_gb_hours.hint': 'Arbeitsspeicher deiner Apps mal die Stunden, die sie laufen.',
+  'metric.compute_gb_hours.hint': 'Arbeitsspeicher Ihrer Apps mal die Stunden, die sie laufen.',
   'metric.storage_gb.label': 'Speicher',
-  'metric.storage_gb.hint': 'Platz, den die Dateien deiner Projekte belegen.',
+  'metric.storage_gb.hint':
+    'Platz, den die Dateien Ihrer Projekte belegen. 10 GB, die den ganzen Monat gespeichert sind, ergeben 10 GB·Monat.',
+  'metric.storage_gb.unit': 'GB·Monat',
   'pricing.included': 'Enthält {parts}; darüber hinaus wird pro Einheit abgerechnet.',
   'pricing.includedPart': '{quantity} {unit} {label}',
 
@@ -145,32 +148,31 @@ export const de: AppCatalog<typeof en> = {
   'service.managed.app': 'Quelloffene App',
   'service.status.running': 'läuft',
   'service.status.provisioning': 'wird bereitgestellt',
-  'service.status.paused': 'pausiert',
 
   'projects.subtitle': 'Repository verbinden und in Sekunden deployen. 100 % EU-Souveränität.',
   'projects.searchLabel': 'Projekt suchen',
   'projects.new': 'Neues Projekt',
   'projects.noResults.title': 'Keine Ergebnisse',
   'projects.noResults.desc':
-    'Kein Projekt passt zu „{query}“. Versuche einen anderen Namen oder prüfe das Repository.',
+    'Kein Projekt passt zu „{query}“. Versuchen Sie einen anderen Namen oder prüfen Sie das Repository.',
   'projects.noResults.clear': 'Suche zurücksetzen',
-  'projects.empty.title': 'Deploye deine erste App',
-  'projects.empty.desc': 'Drei Schritte und du bist produktiv – alles in der EU gehostet.',
+  'projects.empty.title': 'Deployen Sie Ihre erste App',
+  'projects.empty.desc': 'Drei Schritte und Sie sind produktiv – alles in der EU gehostet.',
   'projects.empty.cta': 'Repository verbinden',
-  'projects.step1.title': 'Verbinde dein Git-Repository',
-  'projects.step1.detail': 'Du verknüpfst GitHub und wählst den Branch zum Deployen.',
+  'projects.step1.title': 'Verbinden Sie Ihr Git-Repository',
+  'projects.step1.detail': 'Sie verknüpfen GitHub und wählen den Branch zum Deployen.',
   'projects.step2.title': 'Wir erkennen das Framework',
   'projects.step2.detail': 'Astro, Next, Preact, Node… ohne Handarbeit.',
-  'projects.step3.title': 'Wir veröffentlichen dein erstes Deployment',
+  'projects.step3.title': 'Wir veröffentlichen Ihr erstes Deployment',
   'projects.step3.detail': 'Mit URL auf *.apps.sytue.eu und TLS, in Sekunden.',
   'projects.modal.title': 'Neues Projekt',
   'projects.modal.template':
-    'Du startest mit den Einstellungen der Vorlage {name}. Ergänze nur dein Repository und einen Slug; den Build kannst du unten anpassen.',
+    'Sie starten mit den Einstellungen der Vorlage {name}. Ergänzen Sie nur Ihr Repository und einen Slug; den Build können Sie unten anpassen.',
   'projects.field.slug': 'Slug',
   'projects.field.slug.help': 'Subdomain auf *.apps.sytue.eu',
   'projects.field.slug.placeholder': 'meine-app',
   'projects.field.slug.format': 'Nur Kleinbuchstaben, Ziffern und Bindestriche (max. 40).',
-  'projects.field.slug.taken': 'Dieser Name ist bereits vergeben. Probiere eine Alternative.',
+  'projects.field.slug.taken': 'Dieser Name ist bereits vergeben. Probieren Sie eine Alternative.',
   'projects.slug.checking': 'Verfügbarkeit wird geprüft…',
   'projects.slug.free': '{slug} ist frei.',
   'projects.slug.busy': '{slug} gehört bereits einem anderen Projekt der Plattform.',
@@ -181,15 +183,15 @@ export const de: AppCatalog<typeof en> = {
   'projects.slug.suggest': 'Freien Namen vorschlagen',
   'projects.suggest.failNow': 'Gerade konnte kein Name vorgeschlagen werden.',
   'projects.suggest.fail': 'Es konnte kein Name vorgeschlagen werden.',
-  'projects.suggest.try': 'Probiere {slug}',
+  'projects.suggest.try': 'Probieren Sie {slug}',
   'projects.suggest.tryDesc':
     'Wir konnten nicht bestätigen, dass er frei ist; beim Anlegen wird das geprüft.',
   'projects.field.name': 'Name',
   'projects.field.name.placeholder': 'Meine Anwendung',
   'projects.field.repo': 'Git-Repository (HTTPS)',
-  'projects.field.repo.error': 'Verwende eine HTTPS-Git-URL.',
-  'projects.detecting': 'Wir schauen in dein Repository…',
-  'projects.detected.title': 'Wir haben dein Repository gelesen',
+  'projects.field.repo.error': 'Verwenden Sie eine HTTPS-Git-URL.',
+  'projects.detecting': 'Wir schauen in Ihr Repository…',
+  'projects.detected.title': 'Wir haben Ihr Repository gelesen',
   'projects.detected.desc':
     '{framework}, wegen {evidence}. Die Build-Einstellungen sind schon gesetzt.',
   'projects.detected.change': 'Lieber selbst einstellen',
@@ -215,24 +217,21 @@ export const de: AppCatalog<typeof en> = {
   'projects.created.demo': '{slug} im Demomodus hinzugefügt.',
   'projects.create.fail': 'Projekt konnte nicht angelegt werden',
   'projects.hook.title': 'Ein letzter Schritt für {name}',
-  'projects.hook.ready': 'Dein Projekt ist angelegt',
+  'projects.hook.ready': 'Ihr Projekt ist angelegt',
   'projects.hook.ready.desc':
-    'Es wird bei jedem Push von allein deployt, sobald du deinem Git-Anbieter sagst, wohin er sie schicken soll.',
-  'projects.hook.once': 'Kopiere das Secret jetzt: wir können es nicht noch einmal zeigen',
-  'projects.hook.once.desc':
-    'Damit wird nachgewiesen, dass ein Push wirklich aus deinem Repository kommt. Wir speichern es verschlüsselt und zeigen es kein zweites Mal. Wenn du es verlierst, kannst du in den Projekteinstellungen ein neues erzeugen.',
+    'Es wird bei jedem Push von allein deployt, sobald Sie Ihrem Git-Anbieter sagen, wohin er sie schicken soll.',
   'projects.hook.url': 'Adresse, die benachrichtigt wird',
   'projects.hook.secret': 'Signatur-Secret',
   'projects.hook.next': 'Was jetzt zu tun ist',
-  'projects.hook.step1': 'Öffne die Einstellungen deines Repositorys',
+  'projects.hook.step1': 'Öffnen Sie die Einstellungen Ihres Repositorys',
   'projects.hook.step1.desc':
     'Bei GitHub: Settings › Webhooks › Add webhook. Bei GitLab: Einstellungen › Webhooks.',
-  'projects.hook.step2': 'Füge beide Werte ein',
+  'projects.hook.step2': 'Fügen Sie beide Werte ein',
   'projects.hook.step2.desc':
-    'Die Adresse gehört in das URL-Feld, das Secret in das Secret-Feld. Wähle das Ereignis „push“ und JSON als Inhaltstyp.',
-  'projects.hook.step3': 'Mach einen Push',
+    'Die Adresse gehört in das URL-Feld, das Secret in das Secret-Feld. Wählen Sie das Ereignis „push“ und JSON als Inhaltstyp.',
+  'projects.hook.step3': 'Pushen Sie einen Commit',
   'projects.hook.step3.desc':
-    'Das Deployment startet von allein und du kannst es live im Projekt verfolgen.',
+    'Das Deployment startet von allein, und Sie können es live im Projekt verfolgen.',
   'projects.hook.done': 'Zum Projekt',
 
   'overview.subtitle': '{repo} · {region} · 100 % EU',
@@ -240,11 +239,11 @@ export const de: AppCatalog<typeof en> = {
   'overview.redeploy': 'Erneut deployen',
   'overview.setup.title': '{name} fertig einrichten',
   'overview.setup.repo': 'Repository verbunden',
-  'overview.setup.repo.help': 'Verknüpfe dein Git-Repository',
+  'overview.setup.repo.help': 'Verknüpfen Sie Ihr Git-Repository',
   'overview.setup.deploy': 'Erstes Deployment',
-  'overview.setup.deploy.help': 'Veröffentliche deinen Hauptbranch in der Produktion',
+  'overview.setup.deploy.help': 'Veröffentlichen Sie Ihren Hauptbranch in der Produktion',
   'overview.setup.domain': 'Eigene Domain',
-  'overview.setup.domain.help': 'Füge deine Domain mit automatischem TLS hinzu',
+  'overview.setup.domain.help': 'Fügen Sie Ihre Domain mit automatischem TLS hinzu',
   'overview.setup.service': 'Managed Service',
   'overview.setup.service.help': 'Datenbank, Speicher, Cache…',
   'overview.setup.done': 'Erledigt',
@@ -257,7 +256,7 @@ export const de: AppCatalog<typeof en> = {
   'overview.recent': 'Letzte Deployments',
   'overview.viewAll': 'Alle ansehen',
   'overview.noDeployments':
-    'Noch keine Deployments. Pushe ins Repository, um das erste zu erzeugen.',
+    'Noch keine Deployments. Pushen Sie ins Repository, um das erste zu erzeugen.',
   'overview.prod': 'prod',
   'overview.deployQueued.desc':
     'Der Build steht unter „Letzte Deployments“ und ist in wenigen Sekunden fertig.',
@@ -265,15 +264,13 @@ export const de: AppCatalog<typeof en> = {
   'duration.minutes': '{count} Min.',
   'duration.minutesSeconds': '{minutes} Min. {seconds} s',
 
-  'deployments.subtitle':
-    'Jeder Push auf {project} erzeugt eine Preview; veröffentlichen oder zurückrollen mit einem Klick.',
   'deployments.redeploy': 'Erneut deployen',
   'deployments.tab.all': 'Alle ({count})',
   'deployments.tab.production': 'Produktion ({count})',
   'deployments.tab.previews': 'Previews ({count})',
   'deployments.empty.title': 'Noch keine Deployments',
   'deployments.empty.desc':
-    'Pushe auf deinen Hauptbranch oder öffne einen Pull Request – es erscheint hier in Sekunden.',
+    'Pushen Sie auf Ihren Hauptbranch oder öffnen Sie einen Pull Request – es erscheint hier in Sekunden.',
   'deployments.empty.cta': 'Jetzt deployen',
   'deployments.noMessage': 'Manuelles Deployment',
   'deployments.production': 'Produktion',
@@ -284,7 +281,7 @@ export const de: AppCatalog<typeof en> = {
   'deployments.canceled': 'Bereitstellung abgebrochen',
   'deployments.publish': 'In Produktion veröffentlichen',
   'deployments.promoted.preview.desc':
-    'Dasselbe Image, das du geprüft hast — ohne neuen Build. Es gelten die Produktionsvariablen.',
+    'Dasselbe Image, das Sie geprüft haben — ohne neuen Build. Es gelten die Produktionsvariablen.',
   'deployments.promote': 'In die Produktion übernehmen',
   'deployments.rollback': 'Auf dieses Deployment zurückrollen',
   'deployments.promoted': 'In die Produktion übernommen',
@@ -306,40 +303,40 @@ export const de: AppCatalog<typeof en> = {
   'domains.add': 'Hinzufügen',
   'domains.empty.title': 'Keine eigenen Domains',
   'domains.empty.desc':
-    'Dieses Projekt läuft bereits auf seiner Plattform-Domain. Füge oben eine eigene Domain hinzu, um es auch dort zu veröffentlichen.',
+    'Dieses Projekt läuft bereits auf seiner Plattform-Domain. Fügen Sie oben eine eigene Domain hinzu, um es auch dort zu veröffentlichen.',
   'domains.primary': 'primär',
   'domains.platform': 'Plattform',
   'domains.setPrimary': 'Primär',
   'domains.verified': 'verifiziert',
   'domains.unverified': 'nicht verifiziert',
   'domains.added': 'Domain hinzugefügt',
-  'domains.added.desc': 'Unten stehen die beiden DNS-Einträge, die du für {host} anlegen musst.',
+  'domains.added.desc': 'Unten stehen die beiden DNS-Einträge, die Sie für {host} anlegen müssen.',
   'domains.add.fail': 'Domain konnte nicht hinzugefügt werden',
-  'domains.dns.title': 'Lege diese Einträge in deinem DNS an',
+  'domains.dns.title': 'Legen Sie diese Einträge in Ihrem DNS an',
   'domains.dns.desc':
-    'Zwei Einträge mit je einer Aufgabe: Der TXT beweist, dass die Domain dir gehört, und der CNAME schickt den Verkehr zu uns, damit wir das Zertifikat ausstellen können.',
+    'Zwei Einträge mit je einer Aufgabe: Der TXT beweist, dass die Domain Ihnen gehört, und der CNAME schickt den Verkehr zu uns, damit wir das Zertifikat ausstellen können.',
   'domains.dns.cname': 'CNAME · zeigt auf',
   'domains.dns.txtName': 'TXT · Name des Eintrags',
   'domains.dns.txtValue': 'TXT · Wert',
   'domains.dns.after':
-    'Wir prüfen alle paar Minuten. Sobald dein DNS propagiert ist, wechselt die Domain auf verifiziert und das Zertifikat wird von allein ausgestellt.',
+    'Wir prüfen alle paar Minuten. Sobald Ihr DNS propagiert ist, wechselt die Domain auf verifiziert und das Zertifikat wird von allein ausgestellt.',
   'domains.check': 'Jetzt prüfen',
   'domains.check.ok.title': 'Domain verifiziert',
   'domains.check.ok.desc':
     'Der TXT-Eintrag ist vorhanden und {host} zeigt auf Sytue. Das Zertifikat wird gerade ausgestellt.',
   'domains.check.txtMissing.title': 'TXT-Eintrag nicht gefunden',
   'domains.check.txtMissing.desc':
-    'Wir finden {record} nicht. Lege ihn mit dem Wert oben an; wenn du das gerade getan hast, kann die DNS-Verbreitung ein paar Minuten dauern.',
+    'Wir finden {record} nicht. Legen Sie ihn mit dem Wert oben an; wenn Sie das gerade getan haben, kann die DNS-Verbreitung ein paar Minuten dauern.',
   'domains.check.txtMismatch.title': 'Der TXT-Eintrag hat einen anderen Wert',
   'domains.check.txtMismatch.desc':
-    '{record} existiert, aber sein Wert ist nicht das Token dieser Domain. Ersetze ihn durch den Wert oben.',
+    '{record} existiert, aber sein Wert ist nicht das Token dieser Domain. Ersetzen Sie ihn durch den Wert oben.',
   'domains.check.cname.title': 'Verifiziert, aber der Verkehr geht woandershin',
   'domains.check.cname.desc':
-    '{host} zeigt auf {found}. Richte seinen CNAME auf {expected}: Erst dann wird das Zertifikat ausgestellt.',
+    '{host} zeigt auf {found}. Richten Sie seinen CNAME auf {expected}: Erst dann wird das Zertifikat ausgestellt.',
   'domains.check.cname.descNone':
-    '{host} wird noch nicht aufgelöst. Richte seinen CNAME auf {expected}: Erst dann wird das Zertifikat ausgestellt.',
-  'domains.check.tooSoon': 'Warte ein paar Sekunden, bevor du erneut prüfst.',
-  'domains.check.fail': 'Die Domain konnte nicht geprüft werden. Versuche es erneut.',
+    '{host} wird noch nicht aufgelöst. Richten Sie seinen CNAME auf {expected}: Erst dann wird das Zertifikat ausgestellt.',
+  'domains.check.tooSoon': 'Warten Sie ein paar Sekunden, bevor Sie erneut prüfen.',
+  'domains.check.fail': 'Die Domain konnte nicht geprüft werden. Versuchen Sie es erneut.',
   'domains.check.demo': 'Im Demo-Modus gibt es kein DNS zu prüfen.',
   'domains.deleted': 'Domain entfernt',
   'domains.deleted.desc': '{host} bedient in diesem Projekt keinen Traffic mehr.',
@@ -352,7 +349,7 @@ export const de: AppCatalog<typeof en> = {
     '{host} bedient dann keinen Traffic mehr in diesem Projekt und das TLS-Zertifikat wird widerrufen. Das lässt sich nicht rückgängig machen.',
 
   'env.subtitle':
-    'Sie werden in die Deployments injiziert; Secrets werden im Secret Manager verschlüsselt und landen nie im Repository.',
+    'Sie werden in die Deployments injiziert; Secrets werden verschlüsselt und landen nie im Repository.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -360,7 +357,7 @@ export const de: AppCatalog<typeof en> = {
   'env.field.key': 'Schlüssel',
   'env.field.value': 'Wert',
   'env.field.value.placeholder': 'Wert',
-  'env.field.value.help': 'Der aktuelle Wert wird nicht angezeigt; gib den neuen ein.',
+  'env.field.value.help': 'Der aktuelle Wert wird nicht angezeigt; geben Sie den neuen ein.',
   'env.error.keyRequired': 'Der Schlüssel ist erforderlich.',
   'env.error.keyFormat': 'Nur Buchstaben, Ziffern und „_“, nicht mit einer Ziffer beginnend.',
   'env.error.valueRequired': 'Der Wert ist erforderlich.',
@@ -370,7 +367,7 @@ export const de: AppCatalog<typeof en> = {
   'env.export': '.env herunterladen',
   'env.count': { one: '{count} Variable', other: '{count} Variablen' },
   'env.caption': 'Umgebungsvariablen',
-  'env.empty': 'Noch keine Variablen. Lege die erste mit dem Formular oben an.',
+  'env.empty': 'Noch keine Variablen. Legen Sie die erste mit dem Formular oben an.',
   'env.col.scopes': 'Bereiche',
   'env.col.source': 'Herkunft',
   'env.col.actions': 'Aktionen',
@@ -388,7 +385,7 @@ export const de: AppCatalog<typeof en> = {
     '{key} wird künftig nicht mehr in die Deployments injiziert. Das lässt sich nicht rückgängig machen.',
   'env.import.open': 'Eine .env importieren',
   'env.import.title': 'Variablen importieren',
-  'env.import.paste': 'Füge deine .env ein',
+  'env.import.paste': 'Fügen Sie Ihre .env ein',
   'env.import.paste.help':
     'Eine SCHLÜSSEL=Wert pro Zeile. Kommentare, Leerzeilen, «export » und Anführungszeichen werden verstanden.',
   'env.import.secret': 'Als Secrets speichern',
@@ -396,7 +393,7 @@ export const de: AppCatalog<typeof en> = {
   'env.import.overwrite': '{count} davon gibt es schon und werden überschrieben.',
   'env.import.nothing': 'Hier ist keine brauchbare SCHLÜSSEL=Wert-Zeile.',
   'env.import.action': '{count} Variablen importieren',
-  'env.import.progress': 'Importiere {done} von {total}…',
+  'env.import.progress': 'Import: {done} von {total}…',
   'env.import.done': '{count} Variablen importiert',
   'env.import.partial': 'Bei {done} von {total} gestoppt. Die bereits gespeicherten bleiben.',
   'env.scopeField': 'Wo sie gilt',
@@ -412,9 +409,8 @@ export const de: AppCatalog<typeof en> = {
   // ---- Sytue DB Studio ----
   'db.provision.title': 'Dieses Projekt hat noch keine Datenbank',
   'db.provision.desc':
-    'Wir legen ein verwaltetes Postgres 16 mit automatischen Backups und REST-API an. Es bleibt in der EU und verbindet sich von allein mit deiner Anwendung.',
+    'Wir legen ein verwaltetes Postgres 18 mit automatischen Backups und REST-API an. Es bleibt in der EU und verbindet sich von allein mit Ihrer Anwendung.',
   'db.provision.cta': 'Datenbank anlegen',
-  'db.provision.started': 'Datenbank wird angelegt…',
   'db.provision.fail': 'Datenbank konnte nicht angelegt werden',
   'db.backup.download': 'Herunterladen',
   'db.backup.download.aria': 'Sicherung {backup} herunterladen',
@@ -428,18 +424,15 @@ export const de: AppCatalog<typeof en> = {
   'db.backup.schedule.help':
     'Fünf Cron-Felder oder ein Makro wie @daily. Standard: täglich um 3:00.',
   'db.backup.schedule.invalid':
-    'Nimm ein Makro (@daily) oder fünf durch Leerzeichen getrennte Felder.',
+    'Verwenden Sie ein Makro (@daily) oder fünf durch Leerzeichen getrennte Felder.',
   'db.backup.schedule.saved': 'Zeitplan gespeichert',
   'db.backup.schedule.fail': 'Der Zeitplan konnte nicht gespeichert werden',
   'db.drop.title': 'Diese Datenbank löschen',
   'db.drop.desc': 'Das Volume geht mit: Tabellen, Zeilen und bereits erstellte Backups.',
-  'db.drop.action': 'Datenbank löschen',
   'db.drop.fail': 'Die Datenbank konnte nicht gelöscht werden',
-  'db.drop.confirm.title': 'Datenbank löschen?',
   'db.drop.confirm.body':
     'Alles darin geht verloren, und jede App, die darauf zeigt, funktioniert sofort nicht mehr. Ein Backup wiederherzustellen ist danach auch nicht möglich.',
-  'db.drop.confirm.action': 'Endgültig löschen',
-  'db.subtitle': 'Managed Postgres 16 mit automatischer REST-API — Daten, SQL und Zugangsdaten.',
+  'db.subtitle': 'Managed Postgres 18 mit automatischer REST-API — Daten, SQL und Zugangsdaten.',
   'db.tab.tables': 'Tabellen',
   'db.tab.sql': 'SQL-Editor',
   'db.tab.api': 'API & Zugangsdaten',
@@ -456,7 +449,7 @@ export const de: AppCatalog<typeof en> = {
   'db.tab.definition': 'Definition',
   'db.loadingRows': 'Zeilen aus {table} werden geladen…',
   'db.rowsFail.title': 'Zeilen konnten nicht geladen werden',
-  'db.rowsFail.desc': 'Prüfe die Verbindung zur Datenbank und versuch es erneut.',
+  'db.rowsFail.desc': 'Prüfen Sie die Verbindung zur Datenbank und versuchen Sie es erneut.',
   'db.rows.caption': 'Zeilen aus {table}',
   'db.rows.empty': 'Keine Zeilen zum Anzeigen.',
   'db.rows.showing': '{shown} von {total} Zeilen werden angezeigt.',
@@ -466,8 +459,9 @@ export const de: AppCatalog<typeof en> = {
   'db.col.default': 'Standard',
   'db.col.references': 'Referenz',
   'db.columns.caption': 'Spalten von {table}',
-  'db.pickTable.title': 'Wähle eine Tabelle',
-  'db.pickTable.desc': 'Wähle links eine Tabelle aus, um ihre Daten und ihre Definition zu sehen.',
+  'db.pickTable.title': 'Wählen Sie eine Tabelle',
+  'db.pickTable.desc':
+    'Wählen Sie links eine Tabelle aus, um ihre Daten und ihre Definition zu sehen.',
 
   'db.sql.snippet.customers': 'Kunden auswählen',
   'db.sql.snippet.orders': 'Aktuelle Bestellungen',
@@ -483,23 +477,19 @@ export const de: AppCatalog<typeof en> = {
   'db.sql.caption': 'Ergebnis der Abfrage',
   'db.sql.noRows': 'Die Abfrage hat keine Zeilen geliefert.',
   'db.sql.idle':
-    'Führe eine Abfrage aus, um das Ergebnis zu sehen. Schreibende Abfragen (INSERT/UPDATE/DELETE) laufen in der Sytue DevX API mit einer eng gefassten Rolle.',
+    'Führen Sie eine Abfrage aus, um das Ergebnis zu sehen. Schreibende Abfragen (INSERT/UPDATE/DELETE) laufen in der Sytue DevX API mit einer eng gefassten Rolle.',
 
   'db.api.title': 'Automatische REST-API (PostgREST)',
   'db.api.exposed': { one: '{count} Tabelle exponiert', other: '{count} Tabellen exponiert' },
   'db.api.desc':
     'Jede exponierte Tabelle erzeugt automatisch REST-Endpunkte. Die Zugangsdaten werden ohne weitere Konfiguration in die Deployments des Projekts injiziert.',
   'db.api.restUrl': 'URL des REST-Endpunkts',
-  'db.api.anonKey': 'anon-Key (öffentlich)',
-  'db.api.serviceKey': 'service-Key (serverseitig)',
   'db.api.reveal': 'Anzeigen',
   'db.api.reveal.fail': 'Die Verbindungszeichenfolge konnte nicht geladen werden.',
   'db.api.reveal.forbidden':
     'Das Passwort ist nur mit Eigentums- oder Administrationsrechten sichtbar.',
   'db.api.connectionString': 'Verbindungszeichenfolge',
   'db.api.examples': 'Anwendungsbeispiele',
-  'db.api.secretsNote':
-    'Die echten Keys liegen in den Umgebungsvariablen (Scaleway Secret Manager). Sie landen nie im Repository.',
 
   'db.restore.action': 'Wiederherstellen',
   'db.restore.loadFail': 'Backups konnten nicht geladen werden',
@@ -513,35 +503,30 @@ export const de: AppCatalog<typeof en> = {
   'db.restore.empty.title': 'Noch keine Backups',
   'db.restore.empty.desc':
     'Sobald der Dienst sein erstes automatisches Backup erzeugt, taucht es hier zum Wiederherstellen auf.',
-  'db.restore.legend': 'Wähle das Backup zum Wiederherstellen (neuestes zuerst):',
+  'db.restore.legend': 'Wählen Sie das Backup zum Wiederherstellen (neuestes zuerst):',
   'db.restore.warning':
     'Beim Wiederherstellen wird die aktuelle Datenbank mit dem gewählten Backup überschrieben. Das lässt sich nicht rückgängig machen.',
   'db.restore.from': 'Wiederhergestellt wird aus {backup}.',
-  'db.restore.confirmLabel': 'Tippe {name} zur Bestätigung',
+  'db.restore.confirmLabel': 'Geben Sie zur Bestätigung {name} ein',
 
   'storage.subtitle': 'Bucket {bucket} · {region} · 100 % EU',
   'storage.access': 'S3-kompatibler Zugriff',
   'storage.injected': 'ins Projekt injiziert',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Access Key',
   'storage.empty.title': 'Leerer Bucket',
   'storage.empty.desc':
-    'Noch keine Objekte. Lade sie über die S3-kompatible API mit Endpoint und Access Key von oben hoch.',
+    'Noch keine Objekte. Laden Sie sie über die S3-kompatible API mit Endpoint und Access Key von oben hoch.',
   'storage.col.object': 'Objekt',
   'storage.col.size': 'Größe',
   'storage.col.modified': 'Geändert',
   'storage.caption': 'Objekte im Bucket',
   'storage.col.actions': 'Aktionen',
   'storage.justNow': 'gerade eben',
-  'storage.upload.title': 'Datei hochladen',
   'storage.upload.prefix': 'Ordner (optional)',
   'storage.upload.file': 'Datei',
   'storage.upload.limit':
     'Bis 25 MB pro Datei von hier aus. Größere: mit den S3-Zugangsdaten oben.',
   'storage.upload.done': '{key} hochgeladen',
-  'storage.upload.fail': 'Die Datei konnte nicht hochgeladen werden',
-  'storage.upload.tooLarge':
-    'Diese Datei ist größer als 25 MB. Lade sie mit den S3-Zugangsdaten oben hoch.',
   'storage.download': 'Herunterladen',
   'storage.download.aria': '{key} herunterladen',
   'storage.download.fail': 'Der Download-Link konnte nicht erstellt werden',
@@ -563,23 +548,22 @@ export const de: AppCatalog<typeof en> = {
   'svclogs.empty.demo': 'Das Protokoll erscheint, sobald eine Control Plane antwortet.',
   'svclogs.fail': 'Das Protokoll konnte nicht gelesen werden',
 
-  'functions.subtitle': 'Serverless-Code, der neben deinem Projekt läuft – in der EU.',
+  'functions.subtitle': 'Serverless-Code, der neben Ihrem Projekt läuft – in der EU.',
   'functions.empty.title': 'Noch keine Functions',
   'functions.empty.desc':
-    'Eine Function ist ein HTTP-Container mit eigener Adresse und eigenem TLS-Zertifikat, der eines der bereits gebauten Images deines Projekts ausführt.',
+    'Eine Function ist ein HTTP-Container mit eigener Adresse und eigenem TLS-Zertifikat, der eines der bereits gebauten Images Ihres Projekts ausführt.',
   'functions.empty.cta': 'Zu den Deployments',
   'functions.new': 'Neue Function',
   'functions.field.name': 'Name',
   'functions.field.name.hint':
     'Er wird zur Adresse, also: Kleinbuchstaben, Ziffern und Bindestriche.',
   'functions.field.image': 'Code',
-  'functions.field.image.hint': 'Eines der bereits gebauten Images deines Projekts.',
+  'functions.field.image.hint': 'Eines der bereits gebauten Images Ihres Projekts.',
   'functions.field.command': 'Startbefehl',
   'functions.field.command.hint': 'Optional: nur wenn das Image nicht von selbst startet.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Noch nichts gebaut',
   'functions.noImages.desc':
-    'Eine Function führt bereits gebauten Code aus. Deploye dieses Projekt einmal, dann erscheint sein Image hier.',
+    'Eine Function führt bereits gebauten Code aus. Deployen Sie dieses Projekt einmal, dann erscheint sein Image hier.',
   'functions.url.pending': 'Die Adresse steht bereit, sobald die Bereitstellung fertig ist.',
   'functions.credentials':
     'Jede Function bekommt die Zugangsdaten des Projekts (Datenbank, Storage) als Umgebungsvariablen – nichts zu kopieren.',
@@ -588,7 +572,7 @@ export const de: AppCatalog<typeof en> = {
   'functions.create.fail': 'Die Function konnte nicht erstellt werden',
   'functions.create.forbidden':
     'Functions erstellen erfordert Administrations- oder Eigentumsrechte.',
-  'functions.create.quota': 'Dein Tarif hat keinen Platz für einen weiteren verwalteten Dienst.',
+  'functions.create.quota': 'Ihr Tarif hat keinen Platz für einen weiteren verwalteten Dienst.',
   'functions.create.conflict': 'In diesem Projekt gibt es bereits eine Function mit diesem Namen.',
   'functions.error.name':
     'Kleinbuchstaben, Ziffern und Bindestriche (1–40 Zeichen), am Anfang und Ende ein Buchstabe oder eine Ziffer.',
@@ -596,14 +580,14 @@ export const de: AppCatalog<typeof en> = {
   'functions.delete.fail': 'Die Function konnte nicht entfernt werden',
   'functions.confirm.title': 'Diese Function entfernen?',
   'functions.confirm.body':
-    'Die öffentliche Adresse von {name} antwortet sofort nicht mehr. Das Image bleibt im Registry, du kannst sie also neu anlegen.',
+    'Die öffentliche Adresse von {name} antwortet sofort nicht mehr. Das Image bleibt im Registry, Sie können sie also neu anlegen.',
 
   // ---- Tareas programadas y trabajos puntuales ----
   'tasks.subtitle': 'Code, der von selbst läuft: nach Zeitplan oder genau einmal.',
   'tasks.count': '{count} eingerichtet',
   'tasks.cron.heading': 'Geplante Aufgaben',
   'tasks.cron.desc':
-    'Sie rufen eine URL deiner Anwendung auf oder führen eines deiner Images aus – im gewählten Takt.',
+    'Sie rufen eine URL Ihrer Anwendung auf oder führen eines Ihrer Images aus – im gewählten Takt.',
   'tasks.cron.new': 'Neue geplante Aufgabe',
   'tasks.cron.created': 'Aufgabe {name} erstellt',
   'tasks.cron.empty.title': 'Keine geplanten Aufgaben',
@@ -615,15 +599,14 @@ export const de: AppCatalog<typeof en> = {
   'tasks.job.created': 'Job {name} gestartet',
   'tasks.job.created.desc': 'Er läuft einmal und beendet sich von selbst.',
   'tasks.run.action': 'Jetzt ausführen',
-  'tasks.run.aria': '{name} jetzt ausführen',
   'tasks.run.done': '{name} gestartet',
   'tasks.run.done.desc':
     'Läuft mit demselben Image und Befehl wie der geplante Lauf. Die Ausgabe steht unter „Protokoll“.',
   'tasks.run.fail': '{name} konnte nicht ausgeführt werden.',
   'tasks.job.empty.title': 'Keine Jobs',
-  'tasks.job.empty.desc': 'Das, was du sonst von Hand gegen die Produktion laufen lässt.',
+  'tasks.job.empty.desc': 'Das, was Sie sonst von Hand gegen die Produktion laufen lassen.',
   'tasks.job.noImages.desc':
-    'Ein Job führt bereits gebauten Code aus. Deploye dieses Projekt einmal, dann erscheint sein Image hier.',
+    'Ein Job führt bereits gebauten Code aus. Deployen Sie dieses Projekt einmal, dann erscheint sein Image hier.',
   'tasks.worker.heading': 'Hintergrundprozesse',
   'tasks.worker.desc':
     'Ein Prozess, der dauerhaft läuft und kein HTTP bedient: der eine Queue abarbeitet, Video verarbeitet oder Mails im Hintergrund verschickt.',
@@ -632,7 +615,7 @@ export const de: AppCatalog<typeof en> = {
   'tasks.worker.empty.title': 'Keine Hintergrundprozesse',
   'tasks.worker.empty.desc': 'Queue-Consumer und alles, was ohne URL laufen muss.',
   'tasks.worker.noImages.desc':
-    'Ein Prozess führt bereits gebauten Code aus. Deploye dieses Projekt einmal, dann erscheint sein Image hier.',
+    'Ein Prozess führt bereits gebauten Code aus. Deployen Sie dieses Projekt einmal, dann erscheint sein Image hier.',
   'tasks.worker.replicas': 'Kopien',
   'tasks.worker.replicas.help': '0 hält ihn an, ohne ihn zu löschen.',
   'tasks.field.frequency': 'Wie oft',
@@ -641,7 +624,7 @@ export const de: AppCatalog<typeof en> = {
   'tasks.field.what': 'Was sie tut',
   'tasks.field.url': 'Aufzurufende URL',
   'tasks.field.url.help':
-    'Eine öffentliche Adresse deiner Anwendung. Interne Adressen werden abgelehnt.',
+    'Eine öffentliche Adresse Ihrer Anwendung. Interne Adressen werden abgelehnt.',
   'tasks.field.command': 'Befehl',
   'tasks.mode.url': 'Eine URL aufrufen',
   'tasks.mode.image': 'Ein Image ausführen',
@@ -655,11 +638,12 @@ export const de: AppCatalog<typeof en> = {
   'tasks.target.unknown': 'Kein Ziel hinterlegt',
   'tasks.error.name':
     'Kleinbuchstaben, Ziffern und Bindestriche (1–40 Zeichen), am Anfang und Ende ein Buchstabe oder eine Ziffer.',
-  'tasks.error.schedule': 'Nimm ein Makro (@daily) oder fünf durch Leerzeichen getrennte Felder.',
-  'tasks.error.url': 'Gib eine vollständige http(s)-Adresse an.',
+  'tasks.error.schedule':
+    'Verwenden Sie ein Makro (@daily) oder fünf durch Leerzeichen getrennte Felder.',
+  'tasks.error.url': 'Geben Sie eine vollständige http(s)-Adresse an.',
   'tasks.create.fail': 'Konnte nicht erstellt werden',
   'tasks.create.forbidden': 'Das zu erstellen erfordert Administrations- oder Eigentumsrechte.',
-  'tasks.create.quota': 'Dein Tarif hat keinen Platz für einen weiteren verwalteten Dienst.',
+  'tasks.create.quota': 'Ihr Tarif hat keinen Platz für einen weiteren verwalteten Dienst.',
   'tasks.create.conflict': 'In diesem Projekt gibt es bereits eines mit diesem Namen.',
   'tasks.deleted': '{name} entfernt',
   'tasks.delete.fail': 'Konnte nicht entfernt werden',
@@ -667,12 +651,10 @@ export const de: AppCatalog<typeof en> = {
   'tasks.confirm.body':
     '{name} läuft ab sofort nicht mehr. Bereits Gelaufenes wird nicht rückgängig gemacht.',
 
-  'copy.manage': 'Verwalten',
-  'copy.manageLabel': '{label} unter Variablen und Secrets verwalten',
   'copy.copy': 'Kopieren',
 
   'billing.subtitle':
-    'Dein Tarif, die Ausgaben dieses Zeitraums und deine Rechnungen. Einfache Preise pro Einheit, ohne Überraschungen.',
+    'Ihr Tarif, die Ausgaben dieses Zeitraums und Ihre Rechnungen. Einfache Preise pro Einheit, ohne Überraschungen.',
   'billing.planBadge': 'Tarif {plan}',
   'billing.quota': 'Tarifgrenzen',
   'billing.quota.projects': 'Projekte',
@@ -686,9 +668,9 @@ export const de: AppCatalog<typeof en> = {
   'billing.unitPrices': 'Preise pro Einheit',
   'billing.noVat': 'zzgl. MwSt.',
   'billing.pricesNote':
-    'Marktdurchschnitt (EUR zzgl. MwSt.). Du zahlst nur, was du verbrauchst; den gültigen Preis legt dein Konto fest.',
+    'Marktdurchschnitt (EUR zzgl. MwSt.). Sie zahlen nur, was Sie verbrauchen; den gültigen Preis legt Ihr Konto fest.',
   'billing.plans': 'Tarife',
-  'billing.yourPlan': 'Dein Tarif',
+  'billing.yourPlan': 'Ihr Tarif',
   'billing.noBaseFee': 'Ohne Grundgebühr',
   'billing.perMonth': '/Monat',
   'billing.requiresSuite':
@@ -712,10 +694,10 @@ export const de: AppCatalog<typeof en> = {
   'spend.barLabel': '{percent} % des Ausgabenlimits verbraucht',
   'spend.field': 'Monatliches Ausgabenlimit (€)',
   'spend.field.help':
-    '0 = ohne Limit. Darüber pausieren wir neue Deployments; bereits laufende Dienste bleiben aktiv und du kannst zurückrollen.',
-  'spend.invalid': 'Gib einen gültigen Betrag ein (≥ 0).',
+    '0 = ohne Limit. Darüber pausieren wir neue Deployments; bereits laufende Dienste bleiben aktiv, und Sie können zurückrollen.',
+  'spend.invalid': 'Geben Sie einen gültigen Betrag ein (≥ 0).',
   'spend.saved': 'Ausgabenlimit aktualisiert',
-  'spend.saved.desc': 'Wir melden uns, sobald du dich {limit} näherst.',
+  'spend.saved.desc': 'Wir melden uns, sobald Sie sich {limit} nähern.',
   'spend.save.fail': 'Limit konnte nicht gespeichert werden.',
 
   'invoice.status.paid': 'Bezahlt',
@@ -789,10 +771,10 @@ export const de: AppCatalog<typeof en> = {
 
   'templates.title': 'Mit einer Vorlage starten',
   'templates.subtitle':
-    'Wähle einen Startpunkt und wir richten alles ein: das Projekt, die Datenbank oder den Speicher, den es braucht, seine Einstellungen und das erste Deployment. Du gibst den Namen und dein Repository an.',
+    'Wählen Sie einen Startpunkt, und wir richten alles ein: das Projekt, die Datenbank oder den Speicher, den es braucht, seine Einstellungen und das erste Deployment. Sie geben den Namen und Ihr Repository an.',
   'templates.empty.title': 'Noch keine Vorlagen verfügbar',
   'templates.empty.desc':
-    'Der Katalog der Startvorlagen wird geladen, sobald die Control Plane verbunden ist. Bis dahin kannst du ein Projekt von Grund auf anlegen, indem du dein Repository verbindest.',
+    'Der Katalog der Startvorlagen wird geladen, sobald die Control Plane verbunden ist. Bis dahin können Sie ein Projekt von Grund auf anlegen, indem Sie Ihr Repository verbinden.',
   'templates.autoDetect': 'Automatische Erkennung',
   'templates.docs': 'Dokumentation',
   'templates.docsLabel': 'Dokumentation zu {name}',
@@ -801,68 +783,68 @@ export const de: AppCatalog<typeof en> = {
   'tplw.next': 'Weiter',
   'tplw.create': 'Anlegen und deployen',
   'tplw.license': 'Lizenz {license}',
-  'tplw.provisions': 'Enthält {services}, für dich eingerichtet.',
-  'tplw.provisions.none': 'Nur deine Anwendung, sonst gibt es nichts einzurichten.',
+  'tplw.provisions': 'Enthält {services}, für Sie eingerichtet.',
+  'tplw.provisions.none': 'Nur Ihre Anwendung, sonst gibt es nichts einzurichten.',
   'tplw.step.template': 'Vorlage',
-  'tplw.step.template.heading': 'Was möchtest du online stellen?',
+  'tplw.step.template.heading': 'Was möchten Sie online stellen?',
   'tplw.step.template.desc':
-    'Wähle einen Startpunkt. Wir legen alles Nötige an, du musst nichts konfigurieren.',
-  'tplw.step.project': 'Dein Projekt',
-  'tplw.step.project.heading': 'Gib ihm einen Namen und sag uns, wo dein Code liegt',
+    'Wählen Sie einen Startpunkt. Wir legen alles Nötige an, Sie müssen nichts konfigurieren.',
+  'tplw.step.project': 'Ihr Projekt',
+  'tplw.step.project.heading': 'Geben Sie ihm einen Namen und sagen Sie uns, wo Ihr Code liegt',
   'tplw.step.project.desc':
-    'Zwei Dinge: wie du es nennen willst und welches Repository wir bauen sollen.',
+    'Zwei Dinge: wie Sie es nennen wollen und welches Repository wir bauen sollen.',
   'tplw.step.answers': 'Details',
   'tplw.step.answers.heading': 'Diese Vorlage braucht ein paar Angaben',
   'tplw.step.answers.desc': 'Nur diese. Alles andere entscheidet die Vorlage.',
   'tplw.step.review': 'Prüfen',
   'tplw.step.review.heading': 'Das wird jetzt passieren',
-  'tplw.step.review.desc': 'Sieh es dir an. Es wurde noch nichts angelegt.',
+  'tplw.step.review.desc': 'Sehen Sie es sich an. Es wurde noch nichts angelegt.',
   'tplw.step.done': 'Fertig',
   'tplw.step.done.heading': '{name} ist unterwegs',
   'tplw.field.name': 'Projektname',
   'tplw.field.name.help':
-    'Der Name, den du in deiner Übersicht siehst. Du kannst ihn jederzeit ändern.',
+    'Der Name, den Sie in Ihrer Übersicht sehen. Sie können ihn jederzeit ändern.',
   'tplw.field.name.placeholder': 'Mein Shop',
   'tplw.field.slug.placeholder': 'mein-shop',
   'tplw.field.slug': 'Web-Adresse',
   'tplw.field.slug.help':
-    'Deine App wird unter {host} laufen. Nur Kleinbuchstaben, Ziffern und Bindestriche.',
-  'tplw.repoChoice': 'Dein Code',
+    'Ihre App wird unter {host} laufen. Nur Kleinbuchstaben, Ziffern und Bindestriche.',
+  'tplw.repoChoice': 'Ihr Code',
   'tplw.createRepo': 'Ich habe kein Repository — legt es für mich an',
   'tplw.createRepo.help':
-    'Wir legen es in deinem Sytue-Git-Konto an, mit diesem Stack startklar. Du erlaubst es mit einem Klick, und mehr wird nicht gespeichert.',
+    'Wir legen es in Ihrem Sytue-Git-Konto an, mit diesem Stack startklar. Sie erlauben es mit einem Klick, und mehr wird nicht gespeichert.',
   'tplw.createRepo.unavailable':
-    'Diese Vorlage hat noch kein Startprojekt: bring dein eigenes Repository mit.',
-  'tplw.field.repo': 'Dein Code-Repository',
+    'Diese Vorlage hat noch kein Startprojekt: Bringen Sie Ihr eigenes Repository mit.',
+  'tplw.field.repo': 'Ihr Code-Repository',
   'tplw.field.repo.help':
-    'Füge die Adresse deines Repositories ein, zum Beispiel https://git.sytue.eu/dein-konto/dein-repo.',
-  'tplw.field.repo.error': 'Füge eine https://-Adresse ein (oder git@server:konto/repo).',
+    'Fügen Sie die Adresse Ihres Repositorys ein, zum Beispiel https://git.sytue.eu/ihr-konto/ihr-repo.',
+  'tplw.field.repo.error': 'Fügen Sie eine https://-Adresse ein (oder git@server:konto/repo).',
   'tplw.answer.secret': 'Wird verschlüsselt als {key} gespeichert und nicht erneut angezeigt.',
   'tplw.review.template': 'Vorlage',
   'tplw.review.project': 'Projekt',
   'tplw.review.address': 'Web-Adresse',
   'tplw.review.repo': 'Repository',
-  'tplw.review.services': 'Wird für dich angelegt',
-  'tplw.review.services.none': 'Sonst nichts: nur deine Anwendung.',
+  'tplw.review.services': 'Wird für Sie angelegt',
+  'tplw.review.services.none': 'Sonst nichts: nur Ihre Anwendung.',
   'tplw.review.secrets': 'Passwörter',
   'tplw.review.secrets.value': {
-    one: 'Sytue erzeugt und speichert das nötige Passwort verschlüsselt. Du musst dir nie eines ausdenken.',
+    one: 'Sytue erzeugt und speichert das nötige Passwort verschlüsselt. Sie müssen sich nie eines ausdenken.',
     other:
-      'Sytue erzeugt und speichert die {count} nötigen Passwörter verschlüsselt. Du musst dir nie eines ausdenken.',
+      'Sytue erzeugt und speichert die {count} nötigen Passwörter verschlüsselt. Sie müssen sich nie eines ausdenken.',
   },
   'tplw.review.secrets.none': 'Diese Vorlage braucht keines.',
   'tplw.review.deploy': 'Erstes Deployment',
-  'tplw.review.deploy.value': 'Startet, sobald du anlegst. Es gibt nichts weiter zu drücken.',
+  'tplw.review.deploy.value': 'Startet, sobald Sie anlegen. Es gibt nichts weiter zu drücken.',
   'tplw.review.answer.secret': 'Verschlüsselt gespeichert (nicht angezeigt)',
   'tplw.review.atomic': 'Alles, oder nichts',
   'tplw.review.atomic.desc':
     'Wenn etwas schiefgeht, bleibt nichts halb fertig: kein verwaistes Projekt, keine halb angelegte Datenbank.',
-  'tplw.done.building': 'Dein Projekt existiert und wird gerade gebaut',
+  'tplw.done.building': 'Ihr Projekt existiert und wird gerade gebaut',
   'tplw.done.building.desc':
-    'Das erste Deployment läuft bereits. Du kannst es im Projekt verfolgen.',
+    'Das erste Deployment läuft bereits. Sie können es im Projekt verfolgen.',
   'tplw.done.created': 'Das haben wir angelegt',
   'tplw.done.project': 'Das Projekt {name}, mit fertigen Build-Einstellungen.',
-  'tplw.done.services': '{services}, angelegt und schon mit deiner App verbunden.',
+  'tplw.done.services': '{services}, angelegt und schon mit Ihrer App verbunden.',
   'tplw.done.secrets': {
     one: '{count} Passwort, von Sytue erzeugt und verschlüsselt gespeichert.',
     other: '{count} Passwörter, von Sytue erzeugt und verschlüsselt gespeichert.',
@@ -871,36 +853,36 @@ export const de: AppCatalog<typeof en> = {
   'tplw.done.open': 'Zum Projekt',
   'tplw.create.fail': 'Das Projekt konnte nicht angelegt werden',
   'tplw.demo': 'Keine Control Plane verbunden',
-  'tplw.demo.desc': 'Es wurde nichts angelegt. Versuche es erneut, sobald das Backend da ist.',
-  'npw.subtitle': 'Von deinem Repository zu einer Live-Adresse, Schritt für Schritt.',
+  'tplw.demo.desc': 'Es wurde nichts angelegt. Versuchen Sie es erneut, sobald das Backend da ist.',
+  'npw.subtitle': 'Von Ihrem Repository zu einer Live-Adresse, Schritt für Schritt.',
   'npw.step.origin': 'Quelle',
-  'npw.step.origin.heading': 'Wo liegt dein Code?',
+  'npw.step.origin.heading': 'Wo liegt Ihr Code?',
   'npw.step.origin.desc':
-    'Füge die Adresse deines Git-Repositorys ein. Wir schauen hinein und füllen den Rest für dich aus.',
+    'Fügen Sie die Adresse Ihres Git-Repositorys ein. Wir schauen hinein und füllen den Rest für Sie aus.',
   'npw.step.configure': 'Konfigurieren',
-  'npw.step.configure.heading': 'Gib ihm einen Namen und prüfe, wie es gebaut wird',
+  'npw.step.configure.heading': 'Geben Sie ihm einen Namen und prüfen Sie, wie es gebaut wird',
   'npw.step.configure.desc':
-    'Der Name wird zu seiner Webadresse. Die Build-Einstellungen stammen aus deinem Repository: Ändere sie nur, wenn sie falsch sind.',
+    'Der Name wird zu seiner Webadresse. Die Build-Einstellungen stammen aus Ihrem Repository: Ändern Sie sie nur, wenn sie falsch sind.',
   'npw.step.variables': 'Variablen',
-  'npw.step.variables.heading': 'Braucht deine App Variablen?',
+  'npw.step.variables.heading': 'Braucht Ihre App Variablen?',
   'npw.step.variables.desc':
-    'API-Schlüssel, Datenbankadressen … Füge sie jetzt hinzu, dann hat sie schon das erste Deployment. Du kannst sie auch später hinzufügen.',
+    'API-Schlüssel, Datenbankadressen … Fügen Sie sie jetzt hinzu, dann hat sie schon das erste Deployment. Sie können sie auch später hinzufügen.',
   'npw.vars.add': 'Variable hinzufügen',
   'npw.vars.skip': 'Ohne Variablen weiter',
-  'npw.vars.empty': 'Noch keine Variablen. Das ist in Ordnung, wenn deine App keine braucht.',
+  'npw.vars.empty': 'Noch keine Variablen. Das ist in Ordnung, wenn Ihre App keine braucht.',
   'npw.vars.keyLabel': 'Schlüssel von Variable {n}',
   'npw.vars.valueLabel': 'Wert von Variable {n}',
   'npw.vars.remove': 'Variable {n} entfernen',
-  'npw.vars.duplicate': 'Dieser Schlüssel kommt mehrfach vor: Behalte nur einen.',
+  'npw.vars.duplicate': 'Dieser Schlüssel kommt mehrfach vor: Behalten Sie nur einen.',
   'npw.vars.scope':
-    'Sie gelten für Produktion und Vorschauen. Unter Variablen kannst du jede später einschränken.',
+    'Sie gelten für Produktion und Vorschauen. Unter Variablen können Sie jede später einschränken.',
   'npw.review.vars': 'Variablen',
   'npw.review.vars.none': 'Vorerst keine',
   'npw.review.deploy.value':
-    'Startet, sobald das Projekt angelegt ist, und du kannst es hier verfolgen.',
+    'Startet, sobald das Projekt angelegt ist, und Sie können es hier verfolgen.',
   'npw.review.order': 'In dieser Reihenfolge',
   'npw.review.order.desc':
-    'Wir legen das Projekt an, speichern seine Variablen und starten das erste Deployment. Schlägt ein Schritt fehl, halten wir dort an und sagen dir warum; nichts bereits Erledigtes geht verloren.',
+    'Wir legen das Projekt an, speichern seine Variablen und starten das erste Deployment. Schlägt ein Schritt fehl, halten wir dort an und sagen Ihnen, warum; nichts bereits Erledigtes geht verloren.',
   'npw.step.deploy': 'Bereitstellen',
   'npw.task.project': 'Projekt anlegen',
   'npw.task.vars': 'Variablen speichern ({done} von {total})',
@@ -915,15 +897,15 @@ export const de: AppCatalog<typeof en> = {
   'npw.fail.deploy': 'Das erste Deployment konnte nicht starten',
   'npw.fail.keep': 'Das Projekt existiert bereits: Ein neuer Versuch macht hier weiter.',
   'npw.logs.title': 'Build-Log',
-  'npw.logs.waiting': 'Warte darauf, dass der Build startet …',
-  'npw.result.ready': 'Deine App ist online',
+  'npw.logs.waiting': 'Warten auf den Start des Builds …',
+  'npw.result.ready': 'Ihre App ist online',
   'npw.result.ready.desc': 'Sie antwortet unter {url}.',
   'npw.result.error': 'Der Build ist fehlgeschlagen',
   'npw.result.error.desc':
-    'Die letzten Zeilen des Logs sagen meist, was fehlt. Behebe es und pushe einen Commit oder stelle aus dem Projekt neu bereit.',
+    'Die letzten Zeilen des Logs sagen meist, was fehlt. Beheben Sie es und pushen Sie einen Commit oder stellen Sie aus dem Projekt neu bereit.',
 
   'monitoring.subtitle':
-    'Uptime-Checks für deine URLs und Alerts pro Ereignis an Slack, Discord oder einen Webhook.',
+    'Uptime-Checks für Ihre URLs und Alerts pro Ereignis an Slack, Discord oder einen Webhook.',
   'monitoring.status.up': 'Online',
   'monitoring.status.down': 'Ausgefallen',
   'monitoring.status.unknown': 'Noch keine Daten',
@@ -935,7 +917,7 @@ export const de: AppCatalog<typeof en> = {
   'monitoring.error.nameRequired': 'Der Name ist erforderlich.',
   'monitoring.error.urlRequired': 'Die URL ist erforderlich.',
   'monitoring.error.urlHttps': 'Die URL muss mit https:// beginnen',
-  'monitoring.error.urlInvalid': 'Gib eine gültige URL ein (https://…).',
+  'monitoring.error.urlInvalid': 'Geben Sie eine gültige URL ein (https://…).',
   'monitoring.field.name.placeholder': 'Produktions-API',
   'monitoring.field.url': 'Zu überwachende URL',
   'monitoring.field.url.placeholder': 'https://meinedomain.de/health',
@@ -943,11 +925,11 @@ export const de: AppCatalog<typeof en> = {
   'monitoring.add': 'Check hinzufügen',
   'monitoring.updated': 'Check aktualisiert',
   'monitoring.created': 'Check angelegt',
-  'monitoring.created.desc': 'Wir prüfen sie regelmäßig, und du siehst ihren Status hier.',
+  'monitoring.created.desc': 'Wir prüfen sie regelmäßig, und Sie sehen ihren Status hier.',
   'monitoring.deleted': 'Check gelöscht',
   'monitoring.empty.title': 'Keine Uptime-Checks',
   'monitoring.empty.desc':
-    'Füge eine öffentliche URL hinzu, um Verfügbarkeit und Latenz zu überwachen. Mit einem Alert sagen wir dir Bescheid, sobald sich der Status ändert.',
+    'Fügen Sie eine öffentliche URL hinzu, um Verfügbarkeit und Latenz zu überwachen. Mit einem Alert sagen wir Ihnen Bescheid, sobald sich der Status ändert.',
   'monitoring.paused': 'pausiert',
   'monitoring.pause': 'Pausieren',
   'monitoring.resume': 'Fortsetzen',
@@ -961,11 +943,11 @@ export const de: AppCatalog<typeof en> = {
   'monitoring.confirm.title': 'Check löschen?',
   'monitoring.confirm.body':
     '{name} wird nicht mehr überwacht, und der Statusverlauf geht verloren. Das lässt sich nicht rückgängig machen.',
-  'monitoring.denied': 'Dir fehlt die Berechtigung',
+  'monitoring.denied': 'Ihnen fehlt die Berechtigung',
   'monitoring.denied.checks': 'Checks zu verwalten erfordert die Admin-Rolle im Projekt.',
   'monitoring.denied.alerts': 'Alerts zu verwalten erfordert die Admin-Rolle in der Organisation.',
   'monitoring.failed': 'Hat nicht geklappt',
-  'monitoring.failed.desc': 'Prüf die Angaben und versuch es erneut.',
+  'monitoring.failed.desc': 'Prüfen Sie die Angaben und versuchen Sie es erneut.',
 
   'monitoring.event.deployFailed': 'Deployment fehlgeschlagen',
   'monitoring.event.deployReady': 'Deployment bereit',
@@ -982,9 +964,9 @@ export const de: AppCatalog<typeof en> = {
     'Sie gelten für alle Projekte der Organisation: Wer hier einen Alert anlegt oder löscht, ändert ihn für alle. Sie leiten das Ereignis an einen eingehenden Webhook von Slack oder Discord weiter — oder an jeden Endpunkt, der JSON annimmt.',
   'monitoring.alerts.field.event': 'Wenn dies passiert',
   'monitoring.alerts.field.channel': 'Ziel-Webhook',
-  'monitoring.alerts.error.mail': 'Gib nach mailto: eine gültige Adresse an.',
+  'monitoring.alerts.error.mail': 'Geben Sie nach mailto: eine gültige Adresse an.',
   'monitoring.alerts.error.urlProtocol': 'Die URL muss mit http(s):// beginnen',
-  'monitoring.alerts.error.urlInvalid': 'Gib die Webhook-URL ein (https://…).',
+  'monitoring.alerts.error.urlInvalid': 'Geben Sie die Webhook-URL ein (https://…).',
   'monitoring.alerts.add': 'Alert hinzufügen',
   'monitoring.alerts.created': 'Alert angelegt',
   'monitoring.alerts.error.forbidden.title': 'Keine Berechtigung',
@@ -995,7 +977,7 @@ export const de: AppCatalog<typeof en> = {
   'monitoring.alerts.deleted': 'Alert gelöscht',
   'monitoring.alerts.empty.title': 'Keine Alerts eingerichtet',
   'monitoring.alerts.empty.desc':
-    'Leg einen Alert an, um in deinem Kanal Bescheid zu bekommen, wenn ein Deployment scheitert oder ein Check den Status wechselt.',
+    'Legen Sie einen Alert an, um in Ihrem Kanal Bescheid zu bekommen, wenn ein Deployment scheitert oder ein Check den Status wechselt.',
   'monitoring.alerts.scope.org': 'Organisation',
   'monitoring.alerts.scope.project': 'Projekt',
   'monitoring.alerts.disabled': 'deaktiviert',
@@ -1004,10 +986,10 @@ export const de: AppCatalog<typeof en> = {
     'Wir haben einen Bestätigungslink an diese Adresse geschickt. Alerts treffen ein, sobald sie bestätigt ist.',
   'monitoring.alerts.confirm.title': 'E-Mail-Alerts bestätigen',
   'monitoring.alerts.confirm.desc':
-    'Bestätige, dass diese Adresse Ereignis-Alerts von Sytue DevX erhalten soll.',
+    'Bestätigen Sie, dass diese Adresse Ereignis-Alerts von Sytue DevX erhalten soll.',
   'monitoring.alerts.confirm.submit': 'Adresse bestätigen',
   'monitoring.alerts.confirm.done':
-    'Adresse bestätigt. Du erhältst ab sofort Ereignis-Alerts an diese E-Mail-Adresse.',
+    'Adresse bestätigt. Sie erhalten ab sofort Ereignis-Alerts an diese E-Mail-Adresse.',
   'monitoring.alerts.confirm.invalid':
     'Dieser Bestätigungslink ist ungültig oder der Alert wurde bereits entfernt.',
   'monitoring.alerts.delete': 'Alert „{event}“ löschen',
@@ -1017,7 +999,8 @@ export const de: AppCatalog<typeof en> = {
   'members.added': 'Mitglied hinzugefügt',
   'members.added.desc': 'Das schlägt mit einem Suite-Platz auf die Monatsrechnung.',
   'members.add.fail': 'Hinzufügen nicht möglich',
-  'members.add.fail.desc': 'Prüfe die E-Mail-Adresse oder versuche es gleich noch einmal.',
+  'members.add.fail.desc':
+    'Prüfen Sie die E-Mail-Adresse oder versuchen Sie es gleich noch einmal.',
   'members.remove': 'Entfernen',
   'members.remove.title': 'Aus der Organisation entfernen',
   'members.remove.confirm': '{sub} aus der Organisation entfernen? Der Zugang ist sofort weg.',
@@ -1042,7 +1025,7 @@ export const de: AppCatalog<typeof en> = {
   },
   'members.empty.title': 'Noch keine Mitglieder',
   'members.empty.desc':
-    'Füge die Menschen hinzu, die in dieser Organisation arbeiten werden. Jede Person belegt einen Suite-Platz.',
+    'Fügen Sie die Menschen hinzu, die in dieser Organisation arbeiten werden. Jede Person belegt einen Suite-Platz.',
   'members.field.role': 'Rolle',
   'members.since': 'Seit {date}',
   'members.invited': 'Einladung gesendet',
@@ -1050,7 +1033,7 @@ export const de: AppCatalog<typeof en> = {
   'members.field.email': 'Geschäftliche E-Mail',
   'members.field.email.placeholder': 'name@unternehmen.eu',
   'members.field.email.help': 'Sytue ID sendet eine einmalig verwendbare Einladung.',
-  'members.field.email.error': 'Gib eine gültige E-Mail-Adresse ein.',
+  'members.field.email.error': 'Geben Sie eine gültige E-Mail-Adresse ein.',
   'members.inviteSeatNote':
     'Die Einladung ist kostenlos. Der Platz für {amount}/Monat beginnt erst nach Annahme und Anmeldung.',
   'members.sendInvitation': 'Einladung senden',
@@ -1070,11 +1053,11 @@ export const de: AppCatalog<typeof en> = {
   'members.invitation.revoke.fail': 'Einladung konnte nicht widerrufen werden',
 
   'tokens.subtitle':
-    'Die Zugangsdaten für CLI, Terraform und deine CI. Werden nur einmal angezeigt.',
+    'Die Zugangsdaten für CLI, Terraform und Ihre CI. Werden nur einmal angezeigt.',
   'tokens.create': 'Token anlegen',
   'tokens.create.fail': 'Token konnte nicht angelegt werden',
   'tokens.create.fail.desc':
-    'Die Control Plane hat die Anfrage abgelehnt. Versuch es in ein paar Sekunden erneut.',
+    'Die Control Plane hat die Anfrage abgelehnt. Versuchen Sie es in ein paar Sekunden erneut.',
   'tokens.revoke': 'Widerrufen',
   'tokens.revoke.title': 'Token widerrufen',
   'tokens.revoke.confirm':
@@ -1089,23 +1072,23 @@ export const de: AppCatalog<typeof en> = {
   'tokens.scope.deploy.hint': 'Zusätzlich deployen und zurückrollen. Die höchste Stufe.',
   'tokens.empty.title': 'Noch keine Tokens',
   'tokens.empty.desc':
-    'Leg einen an, um die CLI sytue-cloud, den Terraform-Provider oder Deployments aus deiner CI zu nutzen.',
+    'Legen Sie einen an, um die CLI sytue-cloud, den Terraform-Provider oder Deployments aus Ihrer CI zu nutzen.',
   'tokens.lastUsed': 'Zuletzt genutzt: {date}',
   'tokens.neverUsed': 'Noch nie genutzt',
   'tokens.scopedProject': 'auf ein Projekt begrenzt',
   'tokens.scopedOrg': 'gesamte Organisation',
   'tokens.modal.title': 'API-Token anlegen',
   'tokens.field.name.placeholder': 'Produktions-CI',
-  'tokens.field.name.help': 'Damit du ihn beim Widerrufen wiedererkennst.',
+  'tokens.field.name.help': 'Damit Sie ihn beim Widerrufen wiedererkennen.',
   'tokens.field.scope': 'Berechtigungen',
-  'tokens.fresh.title': 'Kopier deinen Token jetzt',
+  'tokens.fresh.title': 'Kopieren Sie Ihren Token jetzt',
   'tokens.fresh.desc':
-    'Das ist der einzige Moment, in dem du ihn sehen kannst: Die Control Plane speichert nur einen Hash und kann ihn nicht noch einmal zeigen. Wenn er weg ist, widerrufe ihn und leg einen neuen an.',
+    'Das ist der einzige Moment, in dem Sie ihn sehen können: Die Control Plane speichert nur einen Hash und kann ihn nicht noch einmal zeigen. Wenn er weg ist, widerrufen Sie ihn und legen Sie einen neuen an.',
   'tokens.copied': 'Token kopiert',
   'tokens.saved': 'Hab ich gespeichert',
 
   'audit.subtitle':
-    'Wer was in der Organisation getan hat. Filtere nach Person, Aktion oder Datum und lade das Ergebnis herunter.',
+    'Wer was in der Organisation getan hat. Filtern Sie nach Person, Aktion oder Datum und laden Sie das Ergebnis herunter.',
   'audit.action.member.upsert': 'Mitglied hinzugefügt oder dessen Rolle geändert',
   'audit.action.member.remove': 'Mitglied entfernt',
   'audit.action.token.create': 'API-Token ausgestellt',
@@ -1137,10 +1120,10 @@ export const de: AppCatalog<typeof en> = {
   'audit.filter.until': 'Bis Datum (einschließlich)',
   'audit.apply': 'Anwenden',
   'audit.exportCsv': 'CSV exportieren',
-  'audit.loadFail': 'Das Audit-Log konnte nicht geladen werden. Versuch es erneut.',
+  'audit.loadFail': 'Das Audit-Log konnte nicht geladen werden. Versuchen Sie es erneut.',
   'audit.empty.filtered.title': 'Kein Ereignis passt dazu',
   'audit.empty.filtered.desc':
-    'Versuch eine andere Person, eine andere Aktion oder einen weiteren Zeitraum.',
+    'Versuchen Sie eine andere Person, eine andere Aktion oder einen weiteren Zeitraum.',
   'audit.empty.title': 'Noch keine Ereignisse',
   'audit.empty.desc':
     'Änderungen an Team, Zugangsdaten, Projekten, Domains und Abrechnung tauchen hier auf.',
@@ -1151,7 +1134,7 @@ export const de: AppCatalog<typeof en> = {
   'logs.title': 'Logs und Analyse',
   'logs.subtitle': 'Build- und Laufzeitereignisse des Projekts, nahezu in Echtzeit.',
   'logs.live.forbidden':
-    'Dir fehlt die Berechtigung für Live-Logs: Dafür braucht es mindestens die Rolle Mitglied in der Organisation.',
+    'Ihnen fehlt die Berechtigung für Live-Logs: Dafür braucht es mindestens die Rolle Mitglied in der Organisation.',
   'logs.live.notFound': 'Das Deployment gibt es nicht mehr, oder es laufen keine Pods.',
   'logs.live.unavailable':
     'Die Control Plane ist nicht verbunden: Es gibt keine Live-Logs zu zeigen.',
@@ -1173,7 +1156,7 @@ export const de: AppCatalog<typeof en> = {
   },
   'logs.offline': 'Keine Verbindung',
   'logs.connectionLost':
-    'Die Verbindung zum Log-Stream ist abgerissen. Verbinde dich neu, um es erneut zu versuchen.',
+    'Die Verbindung zum Log-Stream ist abgerissen. Verbinden Sie sich neu, um es erneut zu versuchen.',
   'logs.empty.liveError': 'Es kam kein einziges Live-Log an.',
   'logs.empty.liveQuery': 'Keine empfangene Zeile passt zur Suche.',
   'logs.empty.liveWaiting': 'Warten auf die erste Zeile des laufenden Dienstes…',
@@ -1190,7 +1173,7 @@ export const de: AppCatalog<typeof en> = {
   'logs.clearFilters': 'Filter zurücksetzen',
   'logs.empty.build': 'Noch keine Build-Logs für dieses Projekt.',
   'logs.noRuntime':
-    'Dieses Projekt hat noch kein laufendes Deployment, also gibt es keine Laufzeit-Logs zu verfolgen. Deploye und komm zurück.',
+    'Dieses Projekt hat noch kein laufendes Deployment, also gibt es keine Laufzeit-Logs zu verfolgen. Deployen Sie es und kommen Sie zurück.',
   'logs.tab.build': 'Build',
   'logs.tab.live': 'Live',
   'logs.build.desc':
@@ -1215,8 +1198,7 @@ export const de: AppCatalog<typeof en> = {
   'runtime.contract': 'Vertrag der App',
   'runtime.port': 'Port',
   'runtime.port.help':
-    'Wo deine App lauscht. Wir geben ihn dir auch in der Variable PORT — hältst du dich daran, musst du nichts anfassen.',
-  'runtime.port.use': 'Üblichen Port von {framework} nehmen ({port})',
+    'Wo Ihre App lauscht. Wir geben ihn Ihnen auch in der Variable PORT — halten Sie sich daran, müssen Sie nichts anfassen.',
   'runtime.healthPath': 'Health-Pfad',
   'runtime.healthPath.help':
     'Readiness und Liveness fragen ihn ab. Er muss ohne Authentifizierung 2xx liefern.',
@@ -1243,18 +1225,18 @@ export const de: AppCatalog<typeof en> = {
   'source.saved.desc': 'Das nächste Deployment verwendet sie.',
   'source.save.fail': 'Die Quelle konnte nicht aktualisiert werden',
   'source.save.forbidden': 'Die Quelle ändern erfordert Administrations- oder Eigentumsrechte.',
-  'source.error.repo': 'Gib eine https-URL an.',
+  'source.error.repo': 'Geben Sie eine https-URL an.',
   'source.error.ref': 'Branch oder Tag, ohne Leerzeichen und ohne «..».',
   'source.preview.title': 'Preview-Schutz',
   'source.preview.desc':
-    'Eine Preview veröffentlicht einen ungeprüften Branch unter einer öffentlichen URL. Schließe sie mit einem Passwort; die Produktion bleibt unangetastet.',
+    'Eine Preview veröffentlicht einen ungeprüften Branch unter einer öffentlichen URL. Schließen Sie sie mit einem Passwort; die Produktion bleibt unangetastet.',
   'source.preview.enable': 'Previews mit Passwort schließen',
   'source.preview.rotate': 'Neues Passwort',
   'source.preview.disable': 'Offen lassen',
   'source.preview.user': 'Benutzer',
   'source.preview.password': 'Passwort',
   'source.preview.once':
-    'Kopiere es jetzt: gespeichert wird nur der Hash, es lässt sich nicht erneut anzeigen. Laufende Previews übernehmen es beim nächsten Deployment.',
+    'Kopieren Sie es jetzt: gespeichert wird nur der Hash, es lässt sich nicht erneut anzeigen. Laufende Previews übernehmen es beim nächsten Deployment.',
   'source.preview.closed': 'Previews geschlossen',
   'source.preview.opened': 'Previews wieder offen',
   'source.preview.fail': 'Der Schutz konnte nicht geändert werden',
@@ -1273,7 +1255,7 @@ export const de: AppCatalog<typeof en> = {
     'Eine Deploy-URL erstellen erfordert Eigentums- oder Administrationsrechte.',
   'source.push.title': 'Bei jedem Push deployen',
   'source.push.desc':
-    'Trage diesen Webhook bei deinem Git-Anbieter ein: Jeder Push auf den Produktionszweig deployt dann von selbst.',
+    'Tragen Sie diesen Webhook bei Ihrem Git-Anbieter ein: Jeder Push auf den Produktionszweig deployt dann von selbst.',
   'source.push.url': 'Ziel-URL',
   'source.push.secret': 'Signatur-Secret',
   'source.push.how': 'Wohin damit',
@@ -1282,13 +1264,13 @@ export const de: AppCatalog<typeof en> = {
   'source.push.rotate': 'Secret erneuern',
   'source.push.rotate.title': 'Das aktuelle Secret gilt sofort nicht mehr',
   'source.push.rotate.body':
-    'Pushes deines Git-Anbieters scheitern an der Signaturprüfung, bis du dort das neue Secret einträgst. Mach das, wenn das aktuelle geleakt sein könnte.',
+    'Pushes Ihres Git-Anbieters scheitern an der Signaturprüfung, bis Sie dort das neue Secret eintragen. Tun Sie das, wenn das aktuelle geleakt sein könnte.',
   'source.push.rotate.confirm': 'Neues Secret ausstellen',
   'source.push.rotate.fail': 'Das Secret konnte nicht erneuert werden',
   'source.push.rotate.forbidden':
     'Das Secret erneuern erfordert Administrations- oder Eigentumsrechte.',
   'source.push.rotated': 'Neues Secret ausgestellt',
-  'source.push.rotated.desc': 'Kopiere es und trage es jetzt bei deinem Git-Anbieter ein.',
+  'source.push.rotated.desc': 'Kopieren Sie es und tragen Sie es jetzt bei Ihrem Git-Anbieter ein.',
   'source.push.needsAdmin':
     'Das Webhook-Secret ist nur mit Administrations- oder Eigentumsrechten in der Organisation sichtbar.',
   'source.push.noBackend': 'Die Verbindungsdaten erscheinen, sobald die Control Plane antwortet.',
@@ -1296,7 +1278,7 @@ export const de: AppCatalog<typeof en> = {
   // ---- Redirecciones y cabeceras ----
   'rules.title': 'Weiterleitungen und Header',
   'rules.subtitle':
-    'Werden am Edge angewendet, bevor die Anfrage deine App erreicht. Funktioniert auch bei statischen Seiten.',
+    'Werden am Edge angewendet, bevor die Anfrage Ihre App erreicht. Funktioniert auch bei statischen Seiten.',
   'rules.redirects': 'Weiterleitungen',
   'rules.headers': 'Response-Header',
   'rules.from': 'Von (Pfad)',
@@ -1310,7 +1292,7 @@ export const de: AppCatalog<typeof en> = {
   'rules.applyNote': 'Gilt ab dem nächsten Abgleich; kein Redeploy nötig.',
   'rules.saved': 'Regeln gespeichert',
   'rules.saved.desc': 'Ein «*» am Ende des Pfads deckt alles darunter ab.',
-  'rules.invalid': 'Eine Regel ist ungültig (prüfe Pfad, Ziel und Header-Namen).',
+  'rules.invalid': 'Eine Regel ist ungültig (prüfen Sie Pfad, Ziel und Header-Namen).',
   'rules.forbidden': 'Die Regeln ändern erfordert Administrations- oder Eigentumsrechte.',
   'rules.fail': 'Die Regeln konnten nicht gespeichert werden',
 
@@ -1329,7 +1311,7 @@ export const de: AppCatalog<typeof en> = {
   },
   'restart.done.desc': 'Sie kommen nacheinander zurück, die App bleibt also erreichbar.',
   'restart.none': 'Nichts neu zu starten: Es läuft keine Instanz.',
-  'restart.paused': 'Das Projekt ist pausiert. Setze es fort, bevor du neu startest.',
+  'restart.paused': 'Das Projekt ist pausiert. Setzen Sie es fort, bevor Sie neu starten.',
   'restart.fail': 'Die App konnte nicht neu gestartet werden.',
   'clone.title': 'Projekt duplizieren',
   'clone.desc':
@@ -1345,9 +1327,9 @@ export const de: AppCatalog<typeof en> = {
     one: '{count} Umgebungsvariable kopiert.',
     other: '{count} Umgebungsvariablen kopiert.',
   },
-  'clone.error.slug': 'Nutze Kleinbuchstaben, Ziffern und Bindestriche.',
+  'clone.error.slug': 'Verwenden Sie Kleinbuchstaben, Ziffern und Bindestriche.',
   'clone.error.taken': 'Dieser Name ist schon vergeben.',
-  'clone.error.quota': 'Du hast das Projektlimit deiner Organisation erreicht.',
+  'clone.error.quota': 'Sie haben das Projektlimit Ihrer Organisation erreicht.',
   'clone.error.generic': 'Das Projekt konnte nicht dupliziert werden.',
   'pause.keeps':
     'Domain, TLS, Umgebungsvariablen, Datenbank und Verlauf bleiben genau so, wie sie sind.',
@@ -1372,36 +1354,37 @@ export const de: AppCatalog<typeof en> = {
   'danger.confirm.warning': 'Das lässt sich nicht rückgängig machen',
   'danger.confirm.body':
     'Die öffentliche Adresse antwortet nicht mehr, die verwalteten Dienste werden abgebaut (Datenbanken inklusive) und die auf dieses Projekt beschränkten Tokens werden widerrufen.',
-  'danger.confirm.label': 'Tippe {slug} zur Bestätigung',
+  'danger.confirm.label': 'Geben Sie zur Bestätigung {slug} ein',
   'danger.confirm.action': 'Endgültig löschen',
   'runtime.discard': 'Verwerfen',
   'runtime.live': 'Die Änderungen greifen ohne erneutes Deployment.',
   'runtime.demo':
     'Keine Control Plane verbunden: Die Änderungen verlassen diesen Bildschirm nicht.',
-  'runtime.probe.found': 'Deine App antwortet unter {path}',
+  'runtime.probe.found': 'Ihre App antwortet unter {path}',
   'runtime.probe.weak':
     'Das ist die Wurzel: Sie taugt, antwortet aber auch, wenn die App innen kaputt ist.',
-  'runtime.probe.checked': 'Gerade eben gegen deine App in Produktion geprüft.',
+  'runtime.probe.checked': 'Gerade eben gegen Ihre App in Produktion geprüft.',
   'runtime.probe.none': 'Kein Health-Pfad antwortet',
-  'runtime.probe.unreachable': 'Deine App war nicht erreichbar',
-  'runtime.probe.fail': 'Deine App konnte nicht geprüft werden.',
+  'runtime.probe.unreachable': 'Ihre App war nicht erreichbar',
+  'runtime.probe.fail': 'Ihre App konnte nicht geprüft werden.',
   'runtime.probe.unreachable.body':
-    'Unter {url} kam keine Antwort. Mit der App im Aus lässt sich nicht sagen, welcher Pfad taugt — deshalb schlagen wir keinen vor: Deploye sie und probier es erneut.',
+    'Unter {url} kam keine Antwort. Mit der App im Aus lässt sich nicht sagen, welcher Pfad taugt — deshalb schlagen wir keinen vor: Deployen Sie sie und versuchen Sie es erneut.',
   'runtime.probe.noResponse': 'keine Antwort',
   'runtime.probe.use': 'Nehmen',
   'runtime.probe.usePath': '{path} nehmen',
   'runtime.probe.none.body':
-    'Deine App antwortet, aber keiner dieser Pfade liefert 2xx. Füge einen hinzu (/healthz ist die Konvention) und erkenne erneut; bis dahin ist der bisherige besser als einer, den es nicht gibt.',
+    'Ihre App antwortet, aber keiner dieser Pfade liefert 2xx. Fügen Sie einen hinzu (/healthz ist die Konvention) und erkennen Sie erneut; bis dahin ist der bisherige besser als einer, den es nicht gibt.',
   'runtime.probe.weak.body':
-    'Nur die Wurzel antwortet. Das taugt, ist aber ein schlechtes Gesundheitssignal: Sie antwortet auch mit ausgefallener Datenbank. Wenn du kannst, füge einen eigenen Pfad hinzu.',
+    'Nur die Wurzel antwortet. Das taugt, ist aber ein schlechtes Gesundheitssignal: Sie antwortet auch mit ausgefallener Datenbank. Wenn Sie können, fügen Sie einen eigenen Pfad hinzu.',
 
   'terminal.forbidden':
-    'Dir fehlt die Berechtigung, das Terminal zu öffnen: Dafür braucht es Admin- oder Eigentümerrechte in der Organisation (API-Tokens können das nicht).',
+    'Ihnen fehlt die Berechtigung, das Terminal zu öffnen: Dafür braucht es Admin- oder Eigentümerrechte in der Organisation (API-Tokens können das nicht).',
   'terminal.notFound':
     'Das Terminal steht für dieses Deployment nicht bereit: Es laufen keine Pods, oder die Control Plane hat es deaktiviert.',
   'terminal.unavailable':
     'Die Control Plane ist nicht verbunden: Es gibt keinen Container zum Reden.',
-  'terminal.netFail': 'Das Dashboard war nicht erreichbar. Versuch es in ein paar Sekunden erneut.',
+  'terminal.netFail':
+    'Das Dashboard war nicht erreichbar. Versuchen Sie es in ein paar Sekunden erneut.',
   'terminal.noOutput': '(keine Ausgabe)',
   'terminal.truncated': 'Ausgabe auf 256 KiB gekürzt.',
   'terminal.timedOut':
@@ -1409,11 +1392,12 @@ export const de: AppCatalog<typeof en> = {
   'terminal.subtitle': 'Shell im Produktionscontainer von {project} ({deployment}).',
   'terminal.subtitle.none': 'Ohne laufendes Deployment gibt es keinen Container zum Verbinden.',
   'terminal.noDeployment':
-    'Dieses Projekt hat noch kein fertiges Deployment. Deploye und komm zurück, um ein Terminal im Container zu öffnen.',
+    'Dieses Projekt hat noch kein fertiges Deployment. Deployen Sie es und kommen Sie zurück, um ein Terminal im Container zu öffnen.',
   'terminal.sessionNote':
     'Jeder Befehl öffnet eine neue /bin/sh-Sitzung: Verzeichnis und Variablen bleiben zwischen Befehlen nicht erhalten (verkette sie mit &&). Fehler des Befehls stehen neben der Ausgabe.',
   'terminal.outputLabel': 'Ausgabe des Terminals',
-  'terminal.hint': 'Tipp unten einen Befehl ein (zum Beispiel ls -la) und drück die Eingabetaste.',
+  'terminal.hint':
+    'Tippen Sie unten einen Befehl ein (zum Beispiel ls -la) und drücken Sie die Eingabetaste.',
   'terminal.running': 'Wird ausgeführt…',
   'terminal.commandLabel': 'Im Container auszuführender Befehl',
 
@@ -1422,22 +1406,22 @@ export const de: AppCatalog<typeof en> = {
   'analytics.unavailable.title': 'Analytics ist hier nicht verfügbar',
   'analytics.unavailable.desc':
     'In dieser Umgebung ist kein Analytics-Dienst verbunden. In Produktion erscheint er von selbst.',
-  'analytics.off.title': 'Miss die Besuche deiner App',
-  'analytics.off.desc': 'Fang an, die Besuche von {host} zu zählen. Ein Klick genügt.',
+  'analytics.off.title': 'Messen Sie die Besuche Ihrer App',
+  'analytics.off.desc': 'Fangen Sie an, die Besuche von {host} zu zählen. Ein Klick genügt.',
   'analytics.privacy.title': 'Privat by Design, ohne Cookie-Banner',
-  'analytics.privacy.noCookies':
-    'Keine Cookies, und nichts im Browser deiner Besucher gespeichert.',
+  'analytics.privacy.noCookies': 'Keine Cookies, und nichts im Browser Ihrer Besucher gespeichert.',
   'analytics.privacy.firstParty':
-    'Wird von deiner eigenen Domain ausgeliefert: verfolgt niemanden außerhalb deiner App.',
+    'Wird von Ihrer eigenen Domain ausgeliefert: verfolgt niemanden außerhalb Ihrer App.',
   'analytics.privacy.daily':
     'Die Kennung wird täglich mit einem Schlüssel neu berechnet, der danach zerstört wird. Gestern lässt sich nicht mit heute verknüpfen.',
   'analytics.enable': 'Messung starten',
   'analytics.enabling': 'Wird aktiviert…',
   'analytics.enabled': 'Wir messen jetzt {host}.',
-  'analytics.enableFailed': 'Die Messung konnte nicht aktiviert werden. Versuch es noch einmal.',
+  'analytics.enableFailed':
+    'Die Messung konnte nicht aktiviert werden. Versuchen Sie es noch einmal.',
   'analytics.disable': 'Messung beenden',
   'analytics.disabled': 'Messung aus und Daten gelöscht.',
-  'analytics.disableFailed': 'Konnte nicht deaktiviert werden. Versuch es noch einmal.',
+  'analytics.disableFailed': 'Konnte nicht deaktiviert werden. Versuchen Sie es noch einmal.',
   'analytics.badge.active': 'Wird gemessen',
   'analytics.on.title': 'Besuche',
   'analytics.on.desc': '{host} · letzte {days} Tage',
@@ -1453,10 +1437,10 @@ export const de: AppCatalog<typeof en> = {
   'analytics.top.empty': 'Noch nichts.',
   'analytics.snippet.title': 'Es kommt noch kein Besuch an',
   'analytics.snippet.desc':
-    'Sytue DevX fügt diese Zeile ab deinem nächsten Deploy in jede Seite ein, die es baut. Einfügen musst du sie nur, wenn du dein eigenes Image mitbringst (Dockerfile oder Go).',
-  'analytics.snippet.label': 'Das in dein HTML einfügen',
+    'Sytue DevX fügt diese Zeile ab Ihrem nächsten Deploy in jede Seite ein, die es baut. Einfügen müssen Sie sie nur, wenn Sie Ihr eigenes Image mitbringen (Dockerfile oder Go).',
+  'analytics.snippet.label': 'Das in Ihr HTML einfügen',
   'analytics.snippet.sameOrigin':
-    'Der Pfad liegt auf deiner eigenen Domain, also blockiert ihn kein Blocker.',
+    'Der Pfad liegt auf Ihrer eigenen Domain, also blockiert ihn kein Blocker.',
   // Acciones (dimension `event`) y la verja de nombres declarados.
   'analytics.events.title': 'Aktionen',
   'analytics.events.desc':
@@ -1483,19 +1467,19 @@ export const de: AppCatalog<typeof en> = {
     'Die Ereignisse konnten nicht gespeichert werden. Bitte erneut versuchen.',
 
   // --- Katalog quelloffener Apps (ADR 0029) --------------------------------
-  'apps.title': 'Ergänze deine App um einen Baustein',
+  'apps.title': 'Ergänzen Sie Ihre App um einen Baustein',
   'apps.desc':
     'Ein Cache, eine Suche, ein CMS… Wähl mehrere auf einmal: sie starten zusammen und, wo ihre offizielle Doku es beschreibt, schon miteinander verbunden.',
-  'apps.why.title': 'Warum du aus einer Liste wählst statt ein Image einzutippen',
+  'apps.why.title': 'Warum Sie aus einer Liste wählen statt ein Image einzutippen',
   'apps.why.curated':
     'Jede App ist geprüft und auf eine exakte Version festgenagelt — es läuft also genau das, was geprüft wurde.',
   'apps.why.licenses':
     'Nur wirklich freie Lizenzen. Nichts, was genau das verbietet: es als Dienst anzubieten.',
   'apps.why.private':
-    'Was nicht öffentlich sein soll, wird nicht veröffentlicht: nur dein Projekt erreicht es. Das entscheidet der Katalog, nie ein verirrter Klick.',
+    'Was nicht öffentlich sein soll, wird nicht veröffentlicht: nur Ihr Projekt erreicht es. Das entscheidet der Katalog, nie ein verirrter Klick.',
   'apps.needs.db.ok': 'Nutzt das PostgreSQL dieses Projekts.',
   'apps.needs.db.missing':
-    'Braucht ein PostgreSQL in diesem Projekt. Lege zuerst eines unter Datenbank an.',
+    'Braucht ein PostgreSQL in diesem Projekt. Legen Sie zuerst eines unter Datenbank an.',
   'apps.filter': 'Nach Kategorie filtern',
   'apps.filter.all': 'Alle Kategorien ({count})',
   'apps.filter.clear': 'Filter entfernen',
@@ -1507,15 +1491,15 @@ export const de: AppCatalog<typeof en> = {
   'apps.cat.observability': 'Dashboards und Monitoring',
   'apps.cat.productivity': 'Produktivität im Team',
   'apps.cat.tools': 'Werkzeuge',
-  'apps.injects': 'Deine App bekommt:',
+  'apps.injects': 'Ihre App bekommt:',
   'apps.homepage': 'Projektwebsite',
   'apps.source': 'Quellcode',
   'apps.public': 'Bekommt eine eigene Webadresse.',
-  'apps.internal': 'Nur dein Projekt erreicht sie.',
+  'apps.internal': 'Nur Ihr Projekt erreicht sie.',
   'apps.alreadyInstalled': 'Schon hinzugefügt',
   'apps.create': 'Hinzufügen',
   'apps.creating': 'Wird hinzugefügt…',
-  'apps.createFailed': 'Konnte nicht hinzugefügt werden. Versuch es noch einmal.',
+  'apps.createFailed': 'Konnte nicht hinzugefügt werden. Versuchen Sie es noch einmal.',
   'apps.selected.title': '{count} ausgewählt',
   'apps.selected.desc': 'Sie starten zusammen — und verbunden.',
   'apps.createSelected': '{count} hinzufügen',
@@ -1523,25 +1507,25 @@ export const de: AppCatalog<typeof en> = {
   'apps.integrations.title': 'Diese werden miteinander verbunden',
   'apps.integrations.line': '{from} nutzt {to} über',
   'apps.integrations.docs': 'offizielle Doku',
-  'apps.installed.title': 'Schon in deinem Projekt',
-  'apps.installed.desc': 'Die Zugangsdaten erreichen deine App beim nächsten Deploy.',
+  'apps.installed.title': 'Schon in Ihrem Projekt',
+  'apps.installed.desc': 'Die Zugangsdaten erreichen Ihre App beim nächsten Deploy.',
   'apps.removed': '{name} entfernt',
   'apps.remove.fail': 'Die App konnte nicht entfernt werden',
   'apps.remove.aria': '{name} entfernen',
   'apps.remove.title': 'Diese App entfernen?',
   'apps.remove.body':
-    '{name} wird samt Daten abgebaut. Was in deinem Projekt darauf zeigt, funktioniert ab dem nächsten Deployment nicht mehr.',
+    '{name} wird samt Daten abgebaut. Was in Ihrem Projekt darauf zeigt, funktioniert ab dem nächsten Deployment nicht mehr.',
   'apps.pending': 'Bald verfügbar: {list}.',
   'apps.empty.title': 'Noch keine Apps verfügbar',
-  'apps.empty.desc': 'Wir bereiten den Katalog vor. Schau in ein paar Tagen wieder vorbei.',
+  'apps.empty.desc': 'Wir bereiten den Katalog vor. Schauen Sie in ein paar Tagen wieder vorbei.',
 
-  'sizing.badge.save': 'Spare Geld',
+  'sizing.badge.save': 'Geld sparen',
   'sizing.badge.risk': 'Wird knapp',
-  'sizing.down.title': 'Spare {amount} im Monat',
+  'sizing.down.title': 'Sparen Sie {amount} im Monat',
   'sizing.down.body':
-    'Deine App nutzt {percent} % dessen, wofür du zahlst. {from} ist zu groß — {to} reicht locker.',
+    'Ihre App nutzt {percent} % dessen, wofür Sie zahlen. {from} ist zu groß — {to} reicht locker.',
   'sizing.action.down': 'Auf {size} wechseln',
-  'sizing.up.title': 'Erhöhe sie auf {size}',
+  'sizing.up.title': 'Erhöhen Sie sie auf {size}',
   'sizing.up.body':
     'Sie nutzt {percent} % ihres Speichers und könnte ausfallen. Das sind {amount} mehr im Monat.',
   'sizing.action.up': 'Auf {size} wechseln',
@@ -1562,25 +1546,25 @@ export const de: AppCatalog<typeof en> = {
     'Der Verbrauch wird alle 15 Minuten erfasst, sobald die App in der Produktion läuft.',
 
   'sizing.measuring': 'Wir messen noch, wie viel sie nutzt. Bisher {hours} h.',
-  'sizing.cohort.title': 'Spare {amount} im Monat',
+  'sizing.cohort.title': 'Sparen Sie {amount} im Monat',
   'sizing.cohort.body':
-    'Deine App haben wir noch nicht gemessen, aber Apps wie deine nutzen {percent} % von {from}. Wir haben {tenants} Unternehmen angeschaut. Du kannst mit {to} starten und jederzeit hochgehen.',
+    'Ihre App haben wir noch nicht gemessen, aber Apps wie Ihre nutzen {percent} % von {from}. Wir haben {tenants} Unternehmen angeschaut. Sie können mit {to} starten und jederzeit hochgehen.',
   'sizing.cohort.hint':
-    'In der Zwischenzeit: Apps wie deine nutzen {percent} % ihres Speichers ({tenants} Unternehmen).',
+    'In der Zwischenzeit: Apps wie Ihre nutzen {percent} % ihres Speichers ({tenants} Unternehmen).',
   'sizing.restartWarning':
-    'Die Größe zu ändern startet deine App neu. Das dauert ein paar Sekunden.',
+    'Die Größe zu ändern startet Ihre App neu. Das dauert ein paar Sekunden.',
   'sizing.confirm': 'Ja, ändern',
   'sizing.applying': 'Wird geändert…',
   'sizing.applied': 'Läuft jetzt auf {size}.',
-  'sizing.applyFailed': 'Die Größe konnte nicht geändert werden. Versuche es erneut.',
+  'sizing.applyFailed': 'Die Größe konnte nicht geändert werden. Versuchen Sie es erneut.',
   'sizing.applyAria': 'Instanzgröße auf {size} ändern',
   'sizing.evidence': 'Aus {samples} Messwerten der letzten {hours} Std.',
-  'sizing.down.risk.title': 'Was du riskierst',
+  'sizing.down.risk.title': 'Was Sie riskieren',
   'sizing.down.risk.body':
-    'Der höchste Messwert lag bei {peak} % von {from}. Wenn sie einmal mehr braucht, als {to} hergibt, startet deine App neu und kann ein paar Sekunden ausfallen.',
+    'Der höchste Messwert lag bei {peak} % von {from}. Wenn sie einmal mehr braucht, als {to} hergibt, startet Ihre App neu und kann ein paar Sekunden ausfallen.',
   'sizing.cohort.risk.body':
-    'Wir haben deine App noch nicht gemessen: Das stammt von ähnlichen Apps. Wenn deine mehr braucht, als {to} hergibt, startet sie neu und kann ein paar Sekunden ausfallen.',
-  'sizing.down.reversible': 'Du kannst jederzeit mit einem Klick zurück auf {from}.',
+    'Wir haben Ihre App noch nicht gemessen: Das stammt von ähnlichen Apps. Wenn Ihre mehr braucht, als {to} hergibt, startet sie neu und kann ein paar Sekunden ausfallen.',
+  'sizing.down.reversible': 'Sie können jederzeit mit einem Klick zurück auf {from}.',
   'sizing.down.ack': 'Mir ist klar, dass sie ausfallen kann, wenn sie mehr braucht.',
 
   // --- Armazón del asistente (@sytue/ui Wizard) ----------------------------
@@ -1590,7 +1574,7 @@ export const de: AppCatalog<typeof en> = {
 
   // --- «Tu app aún no ve este servicio» (OverviewPanel) ---------------------
   'overview.servicesNotLive':
-    'Deine laufende App kann {services} noch nicht nutzen: die Zugangsdaten werden beim Deployen übergeben. Deploye erneut, dann übernimmt sie sie.',
+    'Ihre laufende App kann {services} noch nicht nutzen: die Zugangsdaten werden beim Deployen übergeben. Deployen Sie erneut, dann übernimmt sie sie.',
   'overview.servicesNotLive.action': 'Erneut deployen',
   'runtime.size.basic': 'Basis',
   'runtime.size.standard': 'Standard',
@@ -1634,7 +1618,7 @@ export const de: AppCatalog<typeof en> = {
     'Pushes auf den Produktions-Branch landen im Audit-Log, werden aber nicht veröffentlicht. Previews und Rollbacks funktionieren weiter.',
   'deployments.frozen.blocked': 'Die Produktion ist eingefroren',
   'deployments.frozen.blocked.desc':
-    'Gib sie auf dieser Seite frei oder rolle auf ein früheres Deployment zurück.',
+    'Geben Sie sie auf dieser Seite frei oder rollen Sie auf ein früheres Deployment zurück.',
   'deployments.ref.open': 'Branch oder Commit deployen',
   'deployments.ref.title': 'Branch oder Commit in Produktion deployen',
   'deployments.ref.desc':
@@ -1643,7 +1627,7 @@ export const de: AppCatalog<typeof en> = {
   'deployments.ref.commit': 'Commit (optional)',
   'deployments.ref.commit.help':
     'Kurzer oder vollständiger SHA. Leer lassen, um den neuesten Commit des Branches zu deployen.',
-  'deployments.ref.required': 'Gib einen Branch, ein Tag oder einen Commit an.',
+  'deployments.ref.required': 'Geben Sie einen Branch, ein Tag oder einen Commit an.',
   'deployments.ref.invalid': 'Das ist kein gültiger Branch- oder Tag-Name.',
   'deployments.ref.commitInvalid': 'Ein Commit besteht aus 7 bis 64 Hexadezimalzeichen.',
   'deployments.ref.submit': 'Deployen',
@@ -1665,4 +1649,243 @@ export const de: AppCatalog<typeof en> = {
   'projects.sort.recent': 'Neueste zuerst',
   'projects.sort.name': 'Name (A–Z)',
   'projects.sort.paused': 'Pausierte zuerst ({count})',
+  'analytics.compare': 'Verglichen mit den {days} Tagen davor.',
+  'analytics.compare.none': 'Kein Vergleich: Es sind noch keine {days} Tage davor gemessen.',
+  'build.error.dir': 'Ein relativer Pfad, ohne führendes „/“ und ohne „..“.',
+  'build.title': 'Build-Einstellungen',
+  'db.explain': 'Erklären',
+  'db.explain.invalid':
+    'Es kann nur eine Anweisung erklärt werden: SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES oder WITH.',
+  'db.explain.note': 'Das ist eine Schätzung der Datenbank: Die Abfrage wurde nicht ausgeführt.',
+  'db.explain.title': 'Ausführungsplan',
+  'db.explain.unavailable': 'Der Ausführungsplan ist gerade nicht verfügbar.',
+  'db.saved.clear': 'Leeren',
+  'db.saved.clear.confirm': 'Ja, Verlauf und gespeicherte Abfragen löschen',
+  'db.saved.empty': 'Noch keine Abfragen.',
+  'db.saved.fail':
+    'Speichern nicht möglich: Die Abfrage ist zu lang oder es sind schon 50 gespeichert.',
+  'db.saved.list': 'Gespeichert',
+  'db.saved.name': 'Abfrage im Editor speichern als',
+  'db.saved.privacy':
+    'Sie bleiben nur in diesem Browser und werden beim Abmelden gelöscht. Eine Abfrage kann personenbezogene Daten enthalten; Ergebnisse werden nie gespeichert.',
+  'db.saved.recent': 'Zuletzt ausgeführt',
+  'db.saved.secret':
+    'Nicht gespeichert: Sie enthält anscheinend ein Passwort oder eine Verbindungszeichenfolge.',
+  'db.saved.title': 'Meine Abfragen',
+  'db.sql.download.note': 'Angezeigte Zeilen herunterladen:',
+  'db.types.copied': 'Typen kopiert',
+  'db.types.desc':
+    'Die aktuellen Tabellen und Spalten, damit Ihr Editor sie kennt. Kopieren Sie sie erneut, wenn sich das Schema ändert.',
+  'db.types.title': 'TypeScript-Typen',
+  'deployments.changes.in': 'Neue Commits gegenüber der anderen Version: {count}',
+  'deployments.changes.none': 'Zwischen den beiden gibt es keine unterschiedlichen Commits.',
+  'deployments.changes.note':
+    'Das sind die Commits, die zum Deployment geschickt wurden, nicht alle aus dem Repository.',
+  'deployments.changes.out':
+    'Eine frühere Version wurde wiederhergestellt. Commits, die nicht mehr live sind: {count}',
+  'deployments.changes.repo': 'Vollständigen Vergleich im Repository ansehen',
+  'deployments.changes.title': 'Was sich in der Produktion geändert hat',
+  'deployments.changes.with': 'Vergleichen mit',
+  'deployments.finished.error': '{sha} ist fehlgeschlagen',
+  'deployments.finished.ok': '{sha} ist bereit',
+  'deployments.live': 'Diese Liste aktualisiert sich von selbst, solange noch etwas gebaut wird.',
+  'deployments.live.fail': 'Die Liste konnte nicht aktualisiert werden. Es wird erneut versucht.',
+  'deployments.notify.denied': 'Der Browser blockiert die Benachrichtigungen dieser Seite.',
+  'deployments.notify.on': 'Bei Abschluss benachrichtigen',
+  'deployments.notify.waiting':
+    'Wir benachrichtigen Sie bei Abschluss, solange dieser Tab sichtbar bleibt.',
+  'deployments.retry.aria': 'Deployment von {sha} erneut versuchen',
+  'env.compare.add': '{key} hinzufügen',
+  'env.compare.missing': 'Fehlen in diesem Projekt: {count}',
+  'env.compare.none': 'Es fehlt keine.',
+  'env.compare.paste': 'Eine eingefügte .env.example',
+  'env.compare.paste.help':
+    'Es werden nur die Namen gelesen, und sie verlassen diesen Browser nicht.',
+  'env.compare.project': 'Vergleichen mit',
+  'env.compare.title': 'Welche Variablen fehlen',
+  'invoice.planFee': 'Grundgebühr des Tarifs',
+  'invoice.print': 'Drucken',
+  'invoice.print.note':
+    'Verbrauchsübersicht des Zeitraums. Sie enthält keine steuerlichen Angaben und ersetzt nicht die Rechnung.',
+  'invoice.ref': 'Referenz',
+  'invoice.status.issued': 'Ausgestellt',
+  'logs.older': 'Frühere laden',
+  'logs.range.invalid': 'Das Ende muss nach dem Anfang liegen.',
+  'monitoring.alerts.edit.note':
+    'Das betrifft die ganze Organisation. Wenn Sie eine neue E-Mail-Adresse angeben, schicken wir ihr einen Bestätigungslink.',
+  'name.help': 'Es ändert sich nur der angezeigte Name. Die Adresse bleibt {slug}.',
+  'name.title': 'Projektname',
+  'rules.paste': 'Eine _redirects einfügen',
+  'rules.paste.add': 'Zum Formular hinzufügen ({count})',
+  'rules.paste.bad.code': 'Statuscode nicht unterstützt (301, 302, 307 oder 308)',
+  'rules.paste.bad.format': 'entspricht nicht der Form „Quelle Ziel Code“',
+  'rules.paste.bad.limit': 'es gibt schon {max} Regeln, das Maximum',
+  'rules.paste.bad.repeated': 'es gibt schon eine Regel mit dieser Quelle',
+  'rules.paste.bad.wildcard':
+    'hier behält „*“ immer den Rest des Pfads: Das Ziel muss auf :splat enden',
+  'rules.paste.help':
+    'Eine Regel pro Zeile. Ihre vorhandenen bleiben unverändert, und nichts gilt, bevor Sie speichern.',
+  'rules.paste.preview': 'Werden hinzugefügt',
+  'rules.paste.skipped': 'Diese Zeilen werden nicht hinzugefügt',
+  'rules.security': 'Sicherheits-Header',
+  'rules.security.help':
+    'Ergänzt HSTS, nosniff, X-Frame-Options und Referrer-Policy, falls sie fehlen. Prüfen Sie sie und speichern Sie.',
+  'runtime.autoscale': 'Autoskalierung',
+  'runtime.autoscale.cost':
+    'Höchstkosten nach Tarif, wenn die Obergrenze ({count}) den ganzen Monat läuft: {cost}, ohne MwSt.',
+  'runtime.autoscale.cpu': 'CPU-Ziel (%)',
+  'runtime.autoscale.cpu.help':
+    'Über dieser mittleren Auslastung kommen Instanzen hinzu. Leer = {cpu}.',
+  'runtime.autoscale.error.cpu': 'Zwischen {min} und {max}.',
+  'runtime.autoscale.error.max': 'Darf nicht kleiner sein als die Anzahl der Instanzen ({count}).',
+  'runtime.autoscale.max': 'Höchstzahl an Instanzen',
+  'runtime.autoscale.max.help':
+    'Wie weit die App von selbst wachsen darf. Leer = automatisch, das Fünffache der Instanzen.',
+  'storage.folder.empty': 'Dieser Ordner ist leer',
+  'storage.open': '{name} öffnen',
+  'storage.path': 'Ordner',
+  'storage.replace.action': 'Ersetzen',
+  'storage.replace.body':
+    'Diese gibt es hier schon, sie werden ersetzt: {names}. Der Bucket bewahrt keine Versionen auf.',
+  'storage.search': 'In diesem Ordner suchen',
+  'storage.search.empty': 'Keine Treffer in diesem Ordner.',
+  'storage.upload.doneMany': 'Hochgeladene Dateien: {count}',
+  'storage.upload.empty': 'Leer oder ein Ordner.',
+  'storage.upload.failed': 'Nicht hochgeladen',
+  'storage.upload.many': 'Dateien hochladen (auswählen oder hierher ziehen)',
+  'storage.upload.progress': 'Wird hochgeladen: {done} von {total}',
+  'tokens.expired': 'abgelaufen am {date}',
+  'tokens.expires': 'läuft am {date} ab',
+  'tokens.expiry.never': 'läuft nicht ab',
+  'tokens.field.expiry': 'Ablauf',
+  'tokens.field.project.help': 'Ist eines gewählt, kann das Token auf kein anderes zugreifen.',
+  'tokens.onlyProject': 'nur {project}',
+  'usage.csv.unit': 'Einheit',
+  'usage.forecast': 'Prognose zum Monatsende',
+  'usage.forecast.line': '{amount} {unit} erwartet · {included} inklusive',
+  'usage.forecast.noLimit': 'Kein Ausgabenlimit: In der Abrechnung festlegen',
+  'usage.forecast.note':
+    'Schätzung ohne MwSt. im Tempo des laufenden Monats (volle Tage: {days} von {total}). Grundgebühr und Inklusivleistungen sind eingerechnet.',
+  'usage.forecast.over': 'Würde das Limit von {limit} überschreiten',
+  'usage.forecast.soon': 'Für eine Prognose gibt es noch nicht genug Daten.',
+  'usage.forecast.within': 'Innerhalb des Limits von {limit}',
+  'service.status.failed': 'mit Problemen',
+  'service.status.deleting': 'wird gelöscht',
+  'storage.truncated':
+    'Es sind mehr als {count}: Geben Sie den Anfang des Namens ein, um die übrigen zu finden.',
+  'db.sql.truncated': 'Es gibt weitere Zeilen: Nur die ersten werden angezeigt.',
+  'db.sql.timedOut': 'Die Abfrage hat zu lange gedauert und wurde abgebrochen.',
+  'error.invalid_state':
+    'Das ist im aktuellen Zustand nicht möglich. Laden Sie die Seite neu, um zu sehen, was sich geändert hat.',
+  'error.domain_taken': 'Diese Domain wird bereits von einem anderen Projekt verwendet.',
+  'error.public_rest_taken':
+    'Dieses Projekt veröffentlicht unter derselben Adresse bereits eine andere Datenbank. Deren Veröffentlichung muss zuerst beendet werden.',
+  'error.deploy_frozen': 'Die Produktion ist eingefroren. Heben Sie das unter „Deployments“ auf.',
+  'env.scopeField.help.allSecret':
+    'Ein Secret für alles erreicht nur die Produktion. Damit Previews es bekommen, fügen Sie ein weiteres mit demselben Schlüssel nur für sie hinzu.',
+  'person.apiToken': 'API-Token',
+  'audit.action.deploy.create': 'Bereitstellung gestartet',
+  'audit.action.deploy.rollback': 'Zu einer früheren Version zurückgekehrt',
+  'audit.action.env.set': 'Variable gespeichert',
+  'audit.action.env.delete': 'Variable gelöscht',
+  'audit.action.env.export': 'Alle Variablen heruntergeladen',
+  'audit.action.exec.open': 'Terminal in der App geöffnet',
+  'audit.action.db.query': 'SQL-Abfrage ausgeführt',
+  'audit.action.db.credentials.reveal': 'Datenbankpasswort angezeigt',
+  'audit.action.service.provision': 'Dienst angelegt',
+  'audit.action.service.delete': 'Dienst samt Daten gelöscht',
+  'audit.action.storage.delete': 'Datei gelöscht',
+  'audit.action.project.update': 'Projekteinstellungen geändert',
+  'audit.action.domain.add': 'Domain hinzugefügt',
+  'audit.action.member.invite': 'Einladung verschickt',
+  'audit.action.deploy.freeze': 'Produktion eingefroren',
+  'storage.provision.title': 'Dieses Projekt hat noch keinen Speicher',
+  'storage.provision.desc':
+    'Wir legen einen S3-kompatiblen Bucket für die Dateien Ihrer Anwendung an. Er bleibt in der EU und verbindet sich von allein mit ihr.',
+  'storage.provision.cta': 'Speicher anlegen',
+  'storage.provision.fail': 'Speicher konnte nicht angelegt werden',
+  'storage.drop.title': 'Diesen Speicher löschen',
+  'storage.drop.desc': 'Der Bucket und alle seine Dateien werden gelöscht.',
+  'storage.drop.fail': 'Der Speicher konnte nicht gelöscht werden',
+  'storage.drop.confirm.body':
+    'Alle Dateien gehen verloren, und jede App, die sie verwendet, findet sie sofort nicht mehr.',
+  'service.preparing': 'Das dauert meist ein paar Minuten. Die Seite aktualisiert sich von selbst.',
+  'db.noTables.title': 'Noch keine Tabellen',
+  'db.noTables.desc': 'Sie entstehen im SQL-Editor oder durch die Migrationen Ihrer Anwendung.',
+  'members.tokensRevoked': 'Die von dieser Person erstellten API-Tokens funktionieren nicht mehr.',
+  'deployments.subtitle':
+    'Jeder Push auf den Hauptbranch wird veröffentlicht, und jeder PR bekommt seine Preview.',
+  'audit.action.deploy.unfreeze': 'Produktion wieder freigegeben',
+  'audit.action.deploy.cancel': 'Deployment abgebrochen',
+  'audit.action.deploy.promote_preview': 'Preview in die Produktion übernommen',
+  'audit.action.deploy.blocked_frozen': 'Deployment angehalten: Produktion eingefroren',
+  'audit.action.app.restart': 'App neu gestartet',
+  'audit.action.alert.create': 'Alert angelegt',
+  'audit.action.alert.update': 'Alert geändert',
+  'audit.action.alert.delete': 'Alert gelöscht',
+  'audit.action.uptime.create': 'Uptime-Check angelegt',
+  'audit.action.uptime.update': 'Uptime-Check geändert',
+  'audit.action.uptime.delete': 'Uptime-Check gelöscht',
+  'audit.action.domain.verify': 'Domain geprüft',
+  'audit.action.db.explain': 'SQL-Abfrage analysiert',
+  'audit.action.exec.close': 'Terminal geschlossen',
+  'audit.action.member.invitation.accept': 'Einladung angenommen',
+  'audit.action.member.invitation.revoke': 'Einladung zurückgezogen',
+  'audit.action.org.update': 'Organisationseinstellungen geändert',
+  'audit.action.project.clone': 'Projekt dupliziert',
+  'audit.action.project.create_from_template': 'Projekt aus Vorlage angelegt',
+  'audit.action.project.preview_protection.enable': 'Previews mit Passwort geschützt',
+  'audit.action.project.preview_protection.disable': 'Passwortschutz der Previews aufgehoben',
+  'audit.action.project.webhook_secret.rotate': 'Signatur-Secret des Webhooks erneuert',
+  'audit.action.service.backup': 'Backup erstellt',
+  'audit.action.service.backup.download': 'Backup heruntergeladen',
+  'audit.action.service.run': 'Aufgabe von Hand gestartet',
+  'audit.action.service.update': 'Dienst geändert',
+  'audit.action.storage.presign': 'Link zu einer Datei angefordert',
+  'spend.belowPlan':
+    'Mindestens die Grundgebühr Ihres Plans ({base}): Darunter ließe sich nichts mehr bereitstellen.',
+  'projects.hook.once': 'Signatur-Secret kopieren',
+  'projects.hook.once.desc':
+    'Es belegt, dass ein Push wirklich aus Ihrem Repository kommt. Wir speichern es verschlüsselt; wer die Organisation verwaltet, findet es auch in den Projekteinstellungen.',
+  'db.api.signNote':
+    'Ohne Signatur liefert diese API nur, was Sie mit GRANT SELECT … TO web_anon freigeben. In Ihrer Anwendung ist nichts zu tun: @sytue/cloud signiert jede Anfrage mit dem Schlüssel, den die Anwendung beim Deployment erhält (PGRST_JWT).',
+  'db.api.internalNote': 'Diese Adresse antwortet nur Ihren Deployments, nicht dem Internet.',
+  'source.github.title': 'GitHub-Verbindung',
+  'source.github.desc':
+    'Verbinden Sie es, um ein privates Repository zu klonen und den Preview-Link in jeden Pull Request zu schreiben. GitHub fragt, auf welche Repositorys Sytue DevX zugreifen darf; deren Code wird nur gelesen.',
+  'source.github.on':
+    'Verbunden: Der Code wird über die GitHub-App gelesen, und jeder Pull Request erhält seinen Preview-Link.',
+  'source.github.connect': 'GitHub verbinden',
+  'source.github.disconnect': 'Trennen',
+  'source.github.off': 'GitHub getrennt',
+  'source.github.off.desc':
+    'Ist das Repository privat, können die nächsten Deployments es nicht mehr klonen.',
+  'source.github.fail': 'Die GitHub-Verbindung konnte nicht geändert werden',
+  'source.github.pending':
+    'Anfrage gesendet. Sobald sie in dieser GitHub-Organisation genehmigt ist, klicken Sie erneut auf „GitHub verbinden“.',
+  'source.github.denied':
+    'Nichts wurde verbunden: Sie haben auf GitHub keine Berechtigung erteilt.',
+  'source.github.unreachable':
+    'Nicht verbunden: Ihr GitHub-Konto oder die App von Sytue DevX erreicht dieses Repository nicht.',
+  'source.github.failed':
+    'Nicht verbunden: GitHub hat nicht geantwortet oder die Autorisierung ist abgelaufen. Versuchen Sie es erneut.',
+  'source.github.again':
+    'Wenn Sie auf GitHub gerade Zugriff auf ein Repository gegeben haben, klicken Sie in den Einstellungen des Projekts erneut auf „GitHub verbinden“.',
+  'tplw.back.denied':
+    'Es wurde nichts angelegt: Sie haben in Sytue Git keine Berechtigung erteilt.',
+  'tplw.back.failed':
+    'Das Projekt konnte nicht angelegt werden. Sehen Sie nach, ob das Repository schon in Ihrem Sytue-Git-Konto liegt: Falls ja, beginnen Sie mit diesem Code von vorn.',
+  'db.public.open': 'Im Internet veröffentlichen',
+  'db.public.close': 'Nicht mehr veröffentlichen',
+  'db.public.on': 'Diese API antwortet allen im Internet',
+  'db.public.warn':
+    'Die Adresse antwortet allen, die sie kennen, ohne die Anmeldung Ihrer Organisation.',
+  'db.public.read': 'Tabellen, die alle lesen können: {tables}',
+  'db.public.write': 'Tabellen, die alle ändern können: {tables}',
+  'db.public.closed': 'Keine Tabelle ist für Anfragen ohne Signatur offen.',
+  'db.public.more':
+    'Dazu gehören auch die Views, die Sie für web_anon freigegeben haben, und die Funktionen im Schema public: Postgres lässt sie alle aufrufen, solange Sie das nicht entziehen.',
+  'db.public.key':
+    'Mit dem Schlüssel PGRST_JWT lässt sich alles lesen und ändern: Er gehört weder in eine Webseite noch in eine App zum Herunterladen.',
+  'db.public.fail': 'Der Zugriff konnte nicht geändert werden',
 };

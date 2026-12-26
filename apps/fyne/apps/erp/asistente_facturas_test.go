@@ -486,3 +486,51 @@ func TestElPieDelAsistenteEnElTelefono(t *testing.T) {
 		}
 	}
 }
+
+// TestLaCajaDelContactoDejaVerElPanel: la caja del contacto propuesto es un `div` con
+// `border-border rounded-md border p-3` y sin fondo (AsistenteFacturas.tsx:315), dentro
+// del panel del Modal, que pinta `panel-surface`. Lo que se ve es el panel, y el borde va
+// compuesto sobre él. Puntos, sobre una caja de 430 pintada sobre `panel-surface`: el
+// relleno a 5 del canto izquierdo (el texto empieza a 13) y el canto, a media altura.
+//
+// Medido en Chromium (2026-12-13; el método, en tarjetas_casa_test.go): la caja dentro
+// de un panel con la cadena de clases de Modal.tsx, `background-color` rgba(0,0,0,0),
+// `border-top-color` rgba(15,29,32,.14) y rgba(229,235,236,.14), radio 6. La cuenta, a
+// mano desde colors.css, con el alfa en un byte (.14 → 36/255):
+//
+//	claro    relleno panel-surface (255,255,255); Chromium (255,255,255)
+//	         borde 255 − 36/255·(240,226,223) = (221,12 223,09 223,52) → (221,223,224);
+//	         Chromium (221,223,224)
+//	oscuro   relleno panel-surface #24292b = (36,41,43); Chromium (36,41,43)
+//	         borde (36,41,43) + 36/255·(193,194,193) = (63,25 68,39 70,25) → (63,68,70);
+//	         Chromium (62,68,69)
+//
+// En claro no se distingue de lo que había: `surface` y `panel-surface` son blancos.
+//
+// VISTO EN ROJO (2026-12-13, con `go test -overlay`) con la caja de antes, `surface` con
+// `border`: en oscuro el relleno sale (29,34,36), un hueco más hondo que el panel, y el
+// borde (57,62,64).
+func TestLaCajaDelContactoDejaVerElPanel(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, caso := range []struct {
+		tema           string
+		relleno, borde [3]uint32
+	}{
+		{"claro", [3]uint32{255, 255, 255}, [3]uint32{221, 223, 224}},
+		{"oscuro", [3]uint32{36, 41, 43}, [3]uint32{63, 68, 70}},
+	} {
+		tema.Elegir(caso.tema)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		si := func(string) bool { return true }
+		x := NuevoAsistenteFacturas(traductor(t), nil, si, si)
+		x.Contacto = map[string]any{"nombre": "Acme SL", "nif": "B12345678"}
+		const ancho = 430
+		o, alto := x.tarjetaContacto(v, ancho)
+		img := sobreFondo(v, "panel-surface", o, fyne.NewSize(ancho, alto), nil)
+		m := margenLienzo
+		mirarPixeles(t, caso.tema, img, []puntoColor{
+			{"el relleno", m + 5, m + int(alto/2), caso.relleno[0], caso.relleno[1], caso.relleno[2]},
+			{"el borde", m, m + int(alto/2), caso.borde[0], caso.borde[1], caso.borde[2]},
+		})
+	}
+}

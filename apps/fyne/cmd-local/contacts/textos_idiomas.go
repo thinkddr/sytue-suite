@@ -54,8 +54,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	"de": {
 		"libreta":                "Kontakte",
 		"migrar":                 "Kontakte werden aktualisiert",
-		"migrar.texto":           "Sytue Contacts verschiebt deine Kontakte in das neue, schnellere Adressbuch. Das passiert nur einmal, und das alte Adressbuch bleibt erhalten.",
-		"migrar.fallo":           "Deine Kontakte konnten nicht in das neue Adressbuch verschoben werden. Sie sind unverändert; beim nächsten Öffnen von Sytue Contacts wird es erneut versucht.",
+		"migrar.texto":           "Sytue Contacts verschiebt Ihre Kontakte in das neue, schnellere Adressbuch. Das passiert nur einmal, und das alte Adressbuch bleibt erhalten.",
+		"migrar.fallo":           "Ihre Kontakte konnten nicht in das neue Adressbuch verschoben werden. Sie sind unverändert; beim nächsten Öffnen von Sytue Contacts wird es erneut versucht.",
 		"sync.ahora":             "Jetzt synchronisieren",
 		"sync.reconectar":        "Melden Sie sich erneut bei diesem Konto an (Einstellungen → Konten).",
 		"sync.copia":             "(Konfliktkopie)",
@@ -80,8 +80,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	"et": {
 		"libreta":                "Kontaktid",
 		"migrar":                 "Kontaktide uuendamine",
-		"migrar.texto":           "Sytue Contacts tõstab sinu kontaktid uude, kiiremasse aadressiraamatusse. See juhtub ainult üks kord ja vana aadressiraamat jääb alles.",
-		"migrar.fallo":           "Sinu kontakte ei õnnestunud uude aadressiraamatusse tõsta. Need on endised; Sytue Contactsi järgmisel avamisel proovitakse uuesti.",
+		"migrar.texto":           "Sytue Contacts tõstab teie kontaktid uude, kiiremasse aadressiraamatusse. See juhtub ainult üks kord ja vana aadressiraamat jääb alles.",
+		"migrar.fallo":           "Teie kontakte ei õnnestunud uude aadressiraamatusse tõsta. Need on endised; Sytue Contactsi järgmisel avamisel proovitakse uuesti.",
 		"sync.ahora":             "Sünkrooni kohe",
 		"sync.reconectar":        "Logige sellesse kontosse uuesti sisse (Seaded → Kontod).",
 		"sync.copia":             "(konfliktne koopia)",
@@ -145,8 +145,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	"hu": {
 		"libreta":                "Névjegyek",
 		"migrar":                 "A névjegyek frissítése",
-		"migrar.texto":           "A Sytue Contacts áthelyezi a névjegyeidet az új, gyorsabb címjegyzékébe. Ez csak egyszer történik meg, és a régi címjegyzék megmarad.",
-		"migrar.fallo":           "A névjegyeidet nem sikerült áthelyezni az új címjegyzékbe. Úgy maradtak, ahogy voltak; a Sytue Contacts következő megnyitásakor újra megpróbálja.",
+		"migrar.texto":           "A Sytue Contacts áthelyezi a névjegyeit az új, gyorsabb címjegyzékébe. Ez csak egyszer történik meg, és a régi címjegyzék megmarad.",
+		"migrar.fallo":           "A névjegyeit nem sikerült áthelyezni az új címjegyzékbe. Úgy maradtak, ahogy voltak; a Sytue Contacts következő megnyitásakor újra megpróbálja.",
 		"sync.ahora":             "Szinkronizálás most",
 		"sync.reconectar":        "Jelentkezzen be újra ebbe a fiókba (Beállítások → Fiókok).",
 		"sync.copia":             "(ütköző másolat)",
@@ -275,8 +275,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	"ro": {
 		"libreta":                "Contacte",
 		"migrar":                 "Se actualizează contactele",
-		"migrar.texto":           "Sytue Contacts îți mută contactele în noua sa agendă, mai rapidă. Se întâmplă o singură dată, iar agenda veche se păstrează.",
-		"migrar.fallo":           "Contactele tale nu au putut fi mutate în noua agendă. Au rămas cum erau; se va încerca din nou când deschizi Sytue Contacts.",
+		"migrar.texto":           "Sytue Contacts vă mută contactele în noua sa agendă, mai rapidă. Se întâmplă o singură dată, iar agenda veche se păstrează.",
+		"migrar.fallo":           "Contactele dumneavoastră nu au putut fi mutate în noua agendă. Au rămas cum erau; se va încerca din nou când deschideți Sytue Contacts.",
 		"sync.ahora":             "Sincronizează acum",
 		"sync.reconectar":        "Conectați-vă din nou la acest cont (Setări → Conturi).",
 		"sync.copia":             "(copie în conflict)",

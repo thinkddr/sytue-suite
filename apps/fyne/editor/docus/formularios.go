@@ -43,7 +43,13 @@ const (
 	huecoFlecha       = 6    // el `margin-left: 6px` del `▾`
 	anchoFlecha       = 0.5  // el `▾`, en em: se dibuja (Figtree no lo tiene)
 	aroFicha          = 2    // `box-shadow: 0 0 0 2px var(--sytue-focus-ring)` al enfocar
+	aireFicha         = 0.15 // el aire, en em, entre el aro y la letra de al lado
 )
+
+// margenFicha es el `margin: 0 calc(0.15em + 2px)` de cada lado del campo: el sitio del
+// aro del foco y algo de aire. Sin él, el aro se pintaba sobre el único espacio entre la
+// palabra y la casilla, y rellenando «Acepto ☑ las bases» la caja tocaba las dos.
+func margenFicha(e rico.Estilo) float32 { return aroFicha + aireFicha*e.Tamano }
 
 // textoFicha es lo que se lee dentro del campo: su valor o, vacío, su marcador.
 func textoFicha(c *rico.CampoFormulario) (texto string, marcador bool) {
@@ -104,7 +110,7 @@ func (f *Folio) fichasCampo() []fichaCampo {
 				if p.campo == nil {
 					continue
 				}
-				x := c.izq + l.x0 + p.x
+				x := c.izq + l.x0 + p.x + margenFicha(p.est)
 				y, w, h := cajaFicha(p.campo, p.est, c.y+c.arribaTexto+l.y+l.base+desplazamientoVertical(p.est))
 				out = append(out, fichaCampo{campo: p.campo, lugar: c.b.Lugar, desde: p.desde, indice: len(out), x: x, y: y, w: w, h: h})
 			}
@@ -113,11 +119,12 @@ func (f *Folio) fichasCampo() []fichaCampo {
 	return out
 }
 
-// pintarFicha añade el campo pintado en (x, y) de maqueta: la caja tenue con su borde (de
-// latón, rellenando), el valor o el marcador, el `▾` del desplegable o el `✓` de la casilla,
-// y el aro si tiene el foco del teclado.
+// pintarFicha añade el campo de la pieza que empieza en x (de maqueta): la caja tenue con
+// su borde (de latón, rellenando), el valor o el marcador, el `▾` del desplegable o el `✓`
+// de la casilla, y el aro si tiene el foco del teclado.
 func (f *Folio) pintarFicha(objs []fyne.CanvasObject, p pieza, x, base, ox, oy, z float32, enfocada bool) []fyne.CanvasObject {
 	c, e := p.campo, p.est
+	x += margenFicha(e)
 	y, w, h := cajaFicha(c, e, base)
 	pos := func(px, py float32) fyne.Position { return fyne.NewPos(ox+px*z, oy+py*z) }
 	if enfocada {
@@ -132,6 +139,14 @@ func (f *Folio) pintarFicha(objs []fyne.CanvasObject, p pieza, x, base, ox, oy, 
 	caja.StrokeColor, caja.StrokeWidth, caja.CornerRadius = rico.BordeCampo, max(bordeFicha*z, 1), radioFicha*z
 	if f.rellenando {
 		caja.FillColor, caja.StrokeColor = rico.FondoRellenar, rico.BordeRellenar
+	}
+	if c.Tipo == rico.CampoCasilla {
+		// Sin texto que la anuncie, la casilla pide 3:1 en su borde (WCAG 1.4.11): con el
+		// filete del folio se quedaba en 1,4:1, y con el latón al 35 % en 1,7:1.
+		caja.StrokeColor = rico.BordeCasilla
+		if f.rellenando {
+			caja.StrokeColor = rico.BordeCasillaRellenar
+		}
 	}
 	caja.Move(pos(x, y))
 	caja.Resize(fyne.NewSize(w*z, h*z))

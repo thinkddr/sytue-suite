@@ -17,11 +17,9 @@ import type { JSX } from 'preact';
 import type { Locale } from '@sytue/i18n';
 import type {
   DatosRender,
-  Estilo,
   Idioma,
   Layout,
   Nodo,
-  Pagina,
   Seccion,
   Sitio,
   Tamano,
@@ -59,9 +57,9 @@ import {
   eliminarNodo,
   eliminarPagina,
   encontrarNodo,
+  elementosDePaginas,
   envolverEnMarco,
   insertarNodo,
-  insertarSeccionEnPagina,
   ocultarNodo,
   redimensionarNodo,
   renombrarNodo,
@@ -69,18 +67,30 @@ import {
   reordenarPaginas,
   restablecerOverrideBreakpoint,
 } from './modelo/operaciones';
-import type { TablaDeBases } from './modelo/operaciones';
-import { Modal, usePrompt } from '@sytue/ui';
-import type { BloqueInsertable } from './modelo/operaciones';
+import type {
+  AjustesPagina,
+  BloqueInsertable,
+  ParcheEstilo,
+  TablaDeBases,
+} from './modelo/operaciones';
+import { avisosDeDiseno, type AvisoDiseno } from './modelo/avisos';
+import { empeora, insertarSeccion } from './modelo/insertar';
+import { copiarBloque, pegarBloque } from './modelo/portapapeles';
+import { Icon, IconButton, Modal, usePrompt } from '@sytue/ui';
+import type { ContextoEditor } from './contexto';
 import { BarraSuperior } from './componentes/BarraSuperior';
 import { BarraEstado } from './componentes/BarraEstado';
+import { BuscarReemplazar } from './componentes/BuscarReemplazar';
 import { DialogoConflicto } from './componentes/DialogoConflicto';
+import { ListaAvisos } from './componentes/ListaAvisos';
 import { ModoContenido } from './componentes/ModoContenido';
 import { Lienzo } from './lienzo/Lienzo';
+import { BibliotecaSecciones } from './paneles/BibliotecaSecciones';
 import { PanelCapas } from './paneles/PanelCapas';
 import { PanelInsertar } from './paneles/PanelInsertar';
 import { PanelPaginas } from './paneles/PanelPaginas';
 import { PanelSitio } from './paneles/PanelSitio';
+import { menuPrincipal } from './propiedades/EditorMenu';
 import { PanelPropiedades } from './propiedades/PanelPropiedades';
 import { DisenarConIA } from '../ia/DisenarConIA';
 import { TraducirConIA } from '../ia/TraducirConIA';
@@ -88,7 +98,10 @@ import { procesarAtajo } from './atajos';
 import { Alerta, IconoCapas, IconoInsertar, IconoPaginas, IconoSitio, Spinner } from './iconos';
 import { ruta } from '../lib/rutas.js';
 import { ejecutarPublicacion, mensajeDePublicacion } from '../lib/ficha.js';
-import { t } from '../i18n/index.js';
+import { t, type ClaveMensaje } from '../i18n/index.js';
+
+/** Lo que se teclea sin parar más que esto es una sola edición. */
+const PAUSA_TECLEO_MS = 1500;
 
 export interface EditorAppProps {
   siteId: string;
@@ -136,6 +149,9 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   const [resultadoVista, setResultadoVista] = useState<
     { ok: true; url: string } | { ok: false; texto: string } | null
   >(null);
+  const [panel, setPanel] = useState<'biblioteca' | 'avisos' | 'reemplazar' | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null);
+  const [destacado, setDestacado] = useState<string | null>(null);
 
   const irRef = useRef<Sitio | null>(null);
   const revRef = useRef<number>(0);
@@ -189,17 +205,58 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
     void cargarDatos();
   }, [cargarDatos]);
 
-  // Actualiza el IR anotando en el historial
-  const aplicarCambioIR = useCallback((nuevoIR: Sitio) => {
+  // Actualiza el IR anotando en el historial. Con `fusion`, lo que se teclea seguido en el mismo
+  // campo es un solo paso: letra a letra, los cien pasos del historial se iban en una frase.
+  const fusionRef = useRef<{ clave: string; hora: number } | null>(null);
+  const aplicarCambioIR = useCallback((nuevoIR: Sitio, fusion?: string) => {
     const actual = irRef.current;
+    if (nuevoIR === actual) return;
+    const ahora = Date.now();
+    const seguido =
+      fusion !== undefined &&
+      fusionRef.current?.clave === fusion &&
+      ahora - fusionRef.current.hora < PAUSA_TECLEO_MS;
+    fusionRef.current = fusion === undefined ? null : { clave: fusion, hora: ahora };
     irRef.current = nuevoIR;
     setIr(nuevoIR);
+    setAviso(null);
+    setEstadoGuardado('pendiente');
+    if (seguido) return;
     setHistorial((prev: HistorialPages | null) => {
       if (!prev) return crearHistorialPages();
       return actual ? registrarCambioPages(prev, actual) : prev;
     });
-    setEstadoGuardado('pendiente');
   }, []);
+
+  const avisar = useCallback(
+    (clave: ClaveMensaje, error = true) => setAviso({ texto: t(locale, clave), error }),
+    [locale],
+  );
+
+  /** Aplica un cambio que podría no poder guardarse (insertar, enlazar): si lo es, no entra. */
+  const aplicarSiVale = useCallback(
+    (nuevoIR: Sitio, fusion?: string): boolean => {
+      const actual = irRef.current;
+      if (!actual) return false;
+      if (empeora(actual, nuevoIR)) {
+        avisar('editor.rejected');
+        return false;
+      }
+      aplicarCambioIR(nuevoIR, fusion);
+      return true;
+    },
+    [aplicarCambioIR, avisar],
+  );
+
+  // Tras subir o borrar un fichero, el lienzo y los selectores necesitan la lista nueva.
+  const recargarRecursos = useCallback(async () => {
+    try {
+      const res = await fetch(ruta(`/api/sites/${encodeURIComponent(siteId)}/render-data`));
+      if (res.ok) setDatosRender((await res.json()) as DatosRender);
+    } catch {
+      // Sin red se sigue con los datos que había; al volver a abrir el editor se piden otra vez.
+    }
+  }, [siteId]);
 
   // Guardado en backend con concurrencia optimista (PUT /api/sites/:id/draft).
   // El autosave y la preparación de IA comparten el mismo PUT y su confirmación.
@@ -321,6 +378,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
     const res = deshacerPages(historial, ir);
     if (res) {
       setHistorial(res.historial);
+      fusionRef.current = null;
       irRef.current = res.modelo;
       setIr(res.modelo);
       setEstadoGuardado('pendiente');
@@ -332,6 +390,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
     const res = rehacerPages(historial, ir);
     if (res) {
       setHistorial(res.historial);
+      fusionRef.current = null;
       irRef.current = res.modelo;
       setIr(res.modelo);
       setEstadoGuardado('pendiente');
@@ -348,12 +407,46 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
     }
   }, [ir, nodoSeleccionadoId, aplicarCambioIR]);
 
-  const handleEliminar = useCallback(() => {
-    if (!ir || !nodoSeleccionadoId) return;
-    const nuevoIR = eliminarNodo(ir, nodoSeleccionadoId);
-    aplicarCambioIR(nuevoIR);
-    setNodoSeleccionadoId(null);
-  }, [ir, nodoSeleccionadoId, aplicarCambioIR]);
+  // Borra el bloque indicado, no «el seleccionado»: la papelera de una capa es la de esa capa.
+  const handleEliminar = useCallback(
+    (id: string) => {
+      const ref = ir && encontrarNodo(ir, id);
+      if (!ref) return;
+      if (ref.nodo.locked) return avisar('editor.clip.locked');
+      const nuevoIR = eliminarNodo(ir, id);
+      aplicarCambioIR(nuevoIR);
+      // La selección se conserva salvo que se haya ido con lo borrado.
+      if (nodoSeleccionadoId && !encontrarNodo(nuevoIR, nodoSeleccionadoId)) {
+        setNodoSeleccionadoId(null);
+      }
+    },
+    [ir, nodoSeleccionadoId, aplicarCambioIR, avisar],
+  );
+
+  const handleCopiar = useCallback((): boolean => {
+    const ref = ir && nodoSeleccionadoId ? encontrarNodo(ir, nodoSeleccionadoId) : null;
+    if (!ref) return false;
+    const copiado = copiarBloque(siteId, ref.nodo);
+    avisar(copiado ? 'editor.clip.copied' : 'editor.clip.copy_error', !copiado);
+    return copiado;
+  }, [ir, nodoSeleccionadoId, siteId, avisar]);
+
+  const handleCortar = useCallback(() => {
+    const ref = ir && nodoSeleccionadoId ? encontrarNodo(ir, nodoSeleccionadoId) : null;
+    if (!ref) return;
+    if (ref.nodo.locked) return avisar('editor.clip.locked');
+    // Si no se ha podido copiar, cortar sería borrar.
+    if (handleCopiar()) handleEliminar(ref.nodo.id);
+  }, [ir, nodoSeleccionadoId, handleCopiar, handleEliminar, avisar]);
+
+  const handlePegar = useCallback(() => {
+    if (!ir) return;
+    const res = pegarBloque(ir, siteId, paginaActivaId, nodoSeleccionadoId);
+    if (!res.ok) return avisar(res.motivo === 'vacio' ? 'editor.clip.empty' : 'editor.rejected');
+    aplicarCambioIR(res.ir);
+    setNodoSeleccionadoId(res.id);
+    if (res.sinImagenes) avisar('editor.clip.no_images', false);
+  }, [ir, siteId, paginaActivaId, nodoSeleccionadoId, aplicarCambioIR, avisar]);
 
   const handleEnvolverMarco = useCallback(() => {
     if (!ir || !nodoSeleccionadoId) return;
@@ -434,7 +527,14 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   );
 
   const handleInsertarNodo = useCallback(
-    (tipo: BloqueInsertable) => insertarEnSeleccion(crearNodoPorTipo(tipo, idiomaActual)),
+    (tipo: BloqueInsertable) =>
+      insertarEnSeleccion(
+        crearNodoPorTipo(
+          tipo,
+          irRef.current?.languages.default ?? idiomaActual,
+          irRef.current?.pages ?? [],
+        ),
+      ),
     [insertarEnSeleccion, idiomaActual],
   );
 
@@ -498,12 +598,17 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   );
 
   const handleInsertarSeccion = useCallback(
-    (sec: Seccion) => {
-      if (!ir) return;
-      aplicarCambioIR(insertarSeccionEnPagina(ir, paginaActivaId, sec));
-      setNodoSeleccionadoId(sec.id);
+    (sec: Seccion): boolean => {
+      const actual = irRef.current;
+      if (!actual) return false;
+      const secciones = actual.pages.find((p) => p.id === paginaActivaId)?.sections ?? [];
+      const detrasDe = secciones.find((s) => s.id === nodoSeleccionadoId)?.id ?? null;
+      const res = insertarSeccion(actual, paginaActivaId, sec, { detrasDe });
+      if (!aplicarSiVale(res.ir)) return false;
+      setNodoSeleccionadoId(res.id);
+      return true;
     },
-    [ir, paginaActivaId, aplicarCambioIR],
+    [paginaActivaId, nodoSeleccionadoId, aplicarSiVale],
   );
 
   const handleCrearPagina = useCallback(
@@ -551,17 +656,37 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   );
 
   const handleActualizarAjustesPagina = useCallback(
-    (id: string, ajustes: Partial<Pagina>) => {
+    (id: string, ajustes: AjustesPagina, tecleo = false) => {
       if (!ir) return;
-      aplicarCambioIR(actualizarAjustesPagina(ir, id, ajustes));
+      aplicarCambioIR(
+        actualizarAjustesPagina(ir, id, ajustes),
+        tecleo ? `pagina:${id}:${Object.keys(ajustes).join()}:${idiomaActual}` : undefined,
+      );
     },
-    [ir, aplicarCambioIR],
+    [ir, idiomaActual, aplicarCambioIR],
+  );
+
+  const handleAnadirAlMenu = useCallback(
+    (paginaId: string) => {
+      const actual = irRef.current;
+      const menu = actual && menuPrincipal(actual);
+      const pagina = actual?.pages.find((p) => p.id === paginaId);
+      if (!menu || !pagina) return;
+      const nuevos = elementosDePaginas([pagina], actual.languages.default);
+      aplicarSiVale(
+        actualizarContenidoNodo(actual, menu.id, { items: [...menu.items, ...nuevos] }),
+      );
+    },
+    [aplicarSiVale],
   );
 
   const handleActualizarTema = useCallback(
-    (tema: Partial<Sitio['theme']>) => {
+    (tema: Partial<Sitio['theme']>, tecleo = false) => {
       if (!ir) return;
-      aplicarCambioIR(actualizarTema(ir, tema));
+      aplicarCambioIR(
+        actualizarTema(ir, tema),
+        tecleo ? `tema:${Object.keys(tema).join()}` : undefined,
+      );
     },
     [ir, aplicarCambioIR],
   );
@@ -575,31 +700,37 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   );
 
   const handleActualizarSeo = useCallback(
-    (seo: Partial<Sitio['seo']>) => {
+    (seo: { [K in keyof Sitio['seo']]?: Sitio['seo'][K] | undefined }, tecleo = false) => {
       if (!ir) return;
-      aplicarCambioIR(actualizarSeo(ir, seo));
+      aplicarCambioIR(
+        actualizarSeo(ir, seo),
+        tecleo ? `seo:${Object.keys(seo).join()}` : undefined,
+      );
     },
     [ir, aplicarCambioIR],
   );
 
-  const handleActualizarContenido = useCallback(
-    (parche: Record<string, unknown>) => {
-      if (!ir || !nodoSeleccionadoId) return;
-      aplicarCambioIR(actualizarContenidoNodo(ir, nodoSeleccionadoId, parche, idiomaActual));
-    },
-    [ir, nodoSeleccionadoId, idiomaActual, aplicarCambioIR],
-  );
-
-  const handleActualizarContenidoMovil = useCallback(
-    (id: string, parche: Record<string, unknown>) => {
+  const handleActualizarContenidoDe = useCallback(
+    (id: string, parche: Record<string, unknown>, tecleo = false) => {
       if (!ir) return;
-      aplicarCambioIR(actualizarContenidoNodo(ir, id, parche, idiomaActual));
+      const nuevo = actualizarContenidoNodo(ir, id, parche, idiomaActual);
+      if (tecleo) {
+        return aplicarCambioIR(nuevo, `${id}:${Object.keys(parche).join()}:${idiomaActual}`);
+      }
+      // Un enlace dentro de otro, un ancla repetida: lo que no se podría guardar no entra.
+      aplicarSiVale(nuevo);
     },
-    [ir, idiomaActual, aplicarCambioIR],
+    [ir, idiomaActual, aplicarCambioIR, aplicarSiVale],
+  );
+  const handleActualizarContenido = useCallback(
+    (parche: Record<string, unknown>, tecleo = false) => {
+      if (nodoSeleccionadoId) handleActualizarContenidoDe(nodoSeleccionadoId, parche, tecleo);
+    },
+    [nodoSeleccionadoId, handleActualizarContenidoDe],
   );
 
   const handleActualizarEstilo = useCallback(
-    (parche: Partial<Estilo>) => {
+    (parche: ParcheEstilo) => {
       if (!ir || !nodoSeleccionadoId) return;
       aplicarCambioIR(actualizarEstiloNodo(ir, nodoSeleccionadoId, parche, puntoDeCorte));
     },
@@ -609,7 +740,12 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   const handleActualizarLayout = useCallback(
     (parche: Partial<Layout>) => {
       if (!ir || !nodoSeleccionadoId) return;
-      aplicarCambioIR(actualizarLayoutNodo(ir, nodoSeleccionadoId, parche, puntoDeCorte));
+      const clave = Object.keys(parche).join();
+      aplicarCambioIR(
+        actualizarLayoutNodo(ir, nodoSeleccionadoId, parche, puntoDeCorte),
+        // La separación se arrastra y el margen se teclea: cada tramo seguido es un paso.
+        clave === 'gap' || clave === 'padding' ? `${nodoSeleccionadoId}:${clave}` : undefined,
+      );
     },
     [ir, nodoSeleccionadoId, puntoDeCorte, aplicarCambioIR],
   );
@@ -664,7 +800,12 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
         onDeshacer: handleDeshacer,
         onRehacer: handleRehacer,
         onDuplicar: handleDuplicar,
-        onEliminar: handleEliminar,
+        onCopiar: handleCopiar,
+        onCortar: handleCortar,
+        onPegar: handlePegar,
+        onEliminar: () => {
+          if (nodoSeleccionadoId) handleEliminar(nodoSeleccionadoId);
+        },
         onEnvolverMarco: handleEnvolverMarco,
         onDesenvolverMarco: handleDesenvolverMarco,
         onZoomMas: handleZoomMas,
@@ -681,7 +822,11 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
     handleDeshacer,
     handleRehacer,
     handleDuplicar,
+    handleCopiar,
+    handleCortar,
+    handlePegar,
     handleEliminar,
+    nodoSeleccionadoId,
     handleEnvolverMarco,
     handleDesenvolverMarco,
     handleZoomMas,
@@ -745,13 +890,22 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
   };
 
   // Cálculo de tamaño del IR y avisos de validación
-  const { tamanoBytes, avisosCount } = useMemo(() => {
-    if (!ir) return { tamanoBytes: 0, avisosCount: 0 };
-    const bytes = bytesIR(ir);
-    const probs = validar(ir, { modo: 'borrador' });
-    const avisos = probs.filter((p) => p.severity === 'warning').length;
-    return { tamanoBytes: bytes, avisosCount: avisos };
-  }, [ir]);
+  const tamanoBytes = useMemo(() => (ir ? bytesIR(ir) : 0), [ir]);
+  const avisos = useMemo(
+    () =>
+      ir && datosRender ? avisosDeDiseno(ir, validar(ir, { modo: 'borrador' }), datosRender) : [],
+    [ir, datosRender],
+  );
+
+  /** Lleva al bloque, a la página o al panel donde se arregla el aviso. */
+  const handleIrAviso = (a: AvisoDiseno) => {
+    setPanel(null);
+    if (a.pagina) setPaginaActivaId(a.pagina);
+    if (a.idioma) setIdiomaActivo(a.idioma);
+    setNodoSeleccionadoId(a.nodo);
+    setDestacado(a.nodo);
+    setPestanaActiva(a.zona === 'pagina' ? 'paginas' : a.zona === 'sitio' ? 'sitio' : 'capas');
+  };
 
   // Nodo seleccionado
   const nodoSeleccionado: Nodo | Seccion | null = useMemo(() => {
@@ -791,6 +945,16 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
       </div>
     );
   }
+
+  const ctx: ContextoEditor = {
+    siteId,
+    locale,
+    ir,
+    idioma: idiomaActual,
+    paginaId: paginaActivaId,
+    datosRender,
+    recargarRecursos,
+  };
 
   return (
     <div class="sytue-safe-fullscreen bg-bg text-text flex h-[100dvh] w-full flex-col overflow-hidden">
@@ -848,6 +1012,20 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
           ) : (
             resultadoVista.texto
           )}
+        </div>
+      ) : null}
+
+      {aviso ? (
+        <div
+          role={aviso.error ? 'alert' : 'status'}
+          class={`border-border flex items-center justify-between gap-3 border-b px-4 py-2 text-sm ${
+            aviso.error ? 'bg-danger-bg text-danger-text' : 'bg-success-bg text-success-text'
+          }`}
+        >
+          <span>{aviso.texto}</span>
+          <IconButton label={t(locale, 'forms.close')} onClick={() => setAviso(null)}>
+            <Icon name="close" size={14} />
+          </IconButton>
         </div>
       ) : null}
 
@@ -927,7 +1105,12 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
               <PanelInsertar
                 componentes={ir.components}
                 onInsertarNodo={handleInsertarNodo}
-                onInsertarSeccion={handleInsertarSeccion}
+                secciones={{
+                  titulo: t(locale, 'editor.sections.title'),
+                  abrir: t(locale, 'editor.sections.open'),
+                  desc: t(locale, 'editor.sections.help'),
+                  onAbrir: () => setPanel('biblioteca'),
+                }}
                 onInsertarComponente={handleInsertarComponente}
                 bases={{
                   titulo: t(locale, 'editor.bases.insert'),
@@ -939,9 +1122,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
             )}
             {pestanaActiva === 'paginas' && (
               <PanelPaginas
-                ir={ir}
-                paginaActivaId={paginaActivaId}
-                locale={locale}
+                ctx={ctx}
                 onCambiarPagina={(id) => {
                   setPaginaActivaId(id);
                   setNodoSeleccionadoId(null);
@@ -951,12 +1132,12 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
                 onEliminarPagina={handleEliminarPagina}
                 onReordenarPaginas={handleReordenarPaginas}
                 onActualizarAjustesPagina={handleActualizarAjustesPagina}
+                onAnadirAlMenu={handleAnadirAlMenu}
               />
             )}
             {pestanaActiva === 'sitio' && (
               <PanelSitio
-                ir={ir}
-                datosRender={datosRender}
+                ctx={ctx}
                 onActualizarTema={handleActualizarTema}
                 onActualizarIdiomas={handleActualizarIdiomas}
                 onActualizarSeo={handleActualizarSeo}
@@ -999,32 +1180,65 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
           )}
           <PanelPropiedades
             nodo={nodoSeleccionado}
-            ir={ir}
+            ctx={ctx}
             puntoDeCorte={puntoDeCorte}
             onActualizarContenido={handleActualizarContenido}
             onActualizarEstilo={handleActualizarEstilo}
             onActualizarLayout={handleActualizarLayout}
             onActualizarTamano={handleActualizarTamano}
             onRestablecerOverride={handleRestablecerOverride}
+            onCopiar={handleCopiar}
+            onCortar={handleCortar}
+            onPegar={handlePegar}
           />
         </aside>
       </main>
 
       <main class="flex flex-1 overflow-hidden lg:hidden" aria-label="Editor en modo contenido">
-        <ModoContenido
-          ir={ir}
-          paginaActivaId={paginaActivaId}
-          idioma={idiomaActual}
-          onActualizar={handleActualizarContenidoMovil}
-        />
+        <ModoContenido ctx={ctx} destacado={destacado} onActualizar={handleActualizarContenidoDe} />
       </main>
 
       {/* Barra de estado inferior */}
       <BarraEstado
         nodoSeleccionado={nodoSeleccionado}
         tamanoBytes={tamanoBytes}
-        avisosCount={avisosCount}
+        avisosCount={avisos.length}
+        hayErrores={avisos.some((a) => a.grave)}
+        locale={locale}
+        onAvisos={() => setPanel('avisos')}
+        onBuscar={() => setPanel('reemplazar')}
       />
+
+      {panel === 'biblioteca' ? (
+        <BibliotecaSecciones
+          ctx={ctx}
+          onCerrar={() => setPanel(null)}
+          onInsertar={(sec) => {
+            const entra = handleInsertarSeccion(sec);
+            if (entra) setPanel(null);
+            return entra;
+          }}
+        />
+      ) : null}
+      {panel === 'avisos' ? (
+        <ListaAvisos
+          locale={locale}
+          avisos={avisos}
+          onIr={handleIrAviso}
+          onCerrar={() => setPanel(null)}
+        />
+      ) : null}
+      {panel === 'reemplazar' ? (
+        <BuscarReemplazar
+          ctx={ctx}
+          onCerrar={() => setPanel(null)}
+          onReemplazar={(nuevo, count) => {
+            if (!aplicarSiVale(nuevo)) return false;
+            setAviso({ texto: t(locale, 'editor.replace.done', { count }), error: false });
+            return true;
+          }}
+        />
+      ) : null}
 
       {/* Diálogo modal de conflicto de concurrencia */}
       <DialogoConflicto
@@ -1059,10 +1273,10 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
             onAplicar={(secciones) => {
               const actual = irRef.current;
               if (!actual) return;
-              aplicarCambioIR(
+              // Lo que escribe la IA entra por la misma puerta que lo pegado: adaptado y validado.
+              aplicarSiVale(
                 secciones.reduce<Sitio>(
-                  (actual, seccion) =>
-                    insertarSeccionEnPagina(actual, paginaActivaId, seccion as Seccion),
+                  (ir, seccion) => insertarSeccion(ir, paginaActivaId, seccion as Seccion).ir,
                   actual,
                 ),
               );

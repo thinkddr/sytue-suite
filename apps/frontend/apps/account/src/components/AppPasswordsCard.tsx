@@ -11,13 +11,19 @@
  * Revocar también es irreversible —el cliente que la use deja de entrar al
  * momento—, así que se confirma nombrándola, y si el servicio lo rechaza se dice.
  *
+ * Junto a la recién creada van los datos que pide el programa donde se pega —servidor,
+ * puerto y usuario—, los que publica Sytue ID: la contraseña sola no configura nada, y se
+ * va a buscar lo demás justo cuando ya no se puede volver a ver.
+ *
+ * Las que llevan 90 días sin usarse se revocan de una vez, diciendo cuáles.
+ *
  * Crear una pide haberse identificado hace poco (D21): una contraseña de aplicación
  * entra en el correo sin segundo factor, así que vale lo que una passkey. Pasados
  * los cinco minutos Sytue ID contesta `app_password_reauth`, y aquí eso no es «no se
  * ha podido» sino el aviso de volver a entrar con su botón.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import {
   Button,
   Card,
@@ -29,25 +35,40 @@ import {
   copiarAlPortapapeles,
   useConfirm,
 } from '@sytue/ui';
+import type { Locale } from '@sytue/i18n';
 import { pideVolverAEntrar } from '@sytue/auth';
+import { contrasenaOlvidada } from '@sytue/shell';
 import type { T } from '../i18n/index.js';
-import { primeraLectura } from '../lib/primeraLectura.js';
+import { useRecurso } from '../lib/recurso.js';
+import { ConfirmarLista } from './ConfirmarLista.js';
+import { DatosParaConfigurar } from './DatosParaConfigurar.js';
 import { FilasCargando } from './FilasCargando.js';
 import { FILA_CON_ACCIONES, LISTA, TEXTO_DE_FILA } from './filas.js';
-import { VolverAEntrar } from './VolverAEntrar.js';
+import { AvisoDeLimpieza, useLimpieza } from './Limpieza.js';
+import { VolverAEntrar } from '@sytue/shell';
 
-interface AppPassword {
+export interface AppPassword {
   id: string;
   label: string;
   created_at: string;
   last_used_at?: string | null;
 }
 
-export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.Element {
-  const [lista, setLista] = useState<AppPassword[] | null>(null);
+export const LISTA_DE_CONTRASENAS = ['/api/app-passwords', 'app_passwords'] as const;
+
+export function AppPasswordsCard({
+  t,
+  locale,
+  email = '',
+}: {
+  t: T;
+  locale: Locale;
+  /** El usuario con el que se configura el programa de correo. */
+  email?: string;
+}): JSX.Element {
+  const { valor: lista, error, releer } = useRecurso<AppPassword[]>(...LISTA_DE_CONTRASENAS);
   const [etiqueta, setEtiqueta] = useState('');
   const [creada, setCreada] = useState<{ label: string; password: string } | null>(null);
-  const [error, setError] = useState(false);
   // Separado de `error` (la CARGA): un alta o una revocación que fallan no son
   // «no se ha podido cargar», y antes lo decían así.
   const [falloAccion, setFalloAccion] = useState(false);
@@ -59,25 +80,11 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
   const [copia, setCopia] = useState<'nada' | 'hecha' | 'fallo'>('nada');
   const { confirmar, dialogo } = useConfirm();
 
-  // `inicial`: la del montaje se comparte con la revisión de seguridad.
-  async function cargar(inicial = false): Promise<void> {
-    setError(false);
-    try {
-      const res = await (inicial
-        ? primeraLectura('/api/app-passwords')
-        : fetch('/api/app-passwords'));
-      if (!res.ok) throw new Error(String(res.status));
-      const datos = (await res.json()) as { app_passwords?: AppPassword[] };
-      setLista(datos.app_passwords ?? []);
-      setError(false);
-    } catch {
-      setError(true);
-    }
-  }
-
-  useEffect(() => {
-    void cargar(true);
-  }, []);
+  const [preguntando, setPreguntando] = useState(false);
+  const limpieza = useLimpieza(
+    (id) => fetch(`/api/app-passwords/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    releer,
+  );
 
   async function crear(e: Event): Promise<void> {
     e.preventDefault();
@@ -99,7 +106,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
       setCreada({ label: d.label, password: d.password });
       setCopia('nada');
       setEtiqueta('');
-      await cargar();
+      await releer();
     } catch {
       setFalloAccion(true);
     } finally {
@@ -123,13 +130,20 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
     } catch {
       setFalloAccion(true);
     }
-    await cargar();
+    await releer();
   }
 
   const fecha = (iso: string): string => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale, { dateStyle: 'medium' });
   };
+
+  const usada = (p: AppPassword): string =>
+    p.last_used_at
+      ? t('app_passwords.last_used', { date: fecha(p.last_used_at) })
+      : t('app_passwords.never_used');
+  const [ahora] = useState(() => new Date());
+  const viejas = (lista ?? []).filter((p) => contrasenaOlvidada(p, ahora));
 
   return (
     <Card id="contrasenas-app">
@@ -142,7 +156,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
         {error && (
           <div role="alert" class="flex items-center justify-between gap-3">
             <p class="text-danger-text text-sm">{t('app_passwords.failed')}</p>
-            <Button variant="ghost" onClick={() => void cargar()}>
+            <Button variant="ghost" onClick={() => void releer()}>
               {t('common.retry')}
             </Button>
           </div>
@@ -152,7 +166,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
             {t('security.failed')}
           </p>
         )}
-        {volverAEntrar && <VolverAEntrar t={t} motivo={t('app_passwords.reautenticar')} />}
+        {volverAEntrar && <VolverAEntrar motivo={t('app_passwords.reautenticar')} />}
         {!error && lista === null && (
           <FilasCargando etiqueta={t('common.loading')} accion="boton" />
         )}
@@ -195,6 +209,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
                   ? t('common.copy_failed')
                   : ''}
             </p>
+            <DatosParaConfigurar t={t} locale={locale} email={email} />
           </div>
         )}
 
@@ -203,11 +218,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
             <li key={p.id} class={FILA_CON_ACCIONES}>
               <div class={TEXTO_DE_FILA}>
                 <p class="truncate text-sm font-medium">{p.label || t('app_passwords.unnamed')}</p>
-                <p class="text-text-muted text-xs">
-                  {p.last_used_at
-                    ? t('app_passwords.last_used', { date: fecha(p.last_used_at) })
-                    : t('app_passwords.never_used')}
-                </p>
+                <p class="text-text-muted text-xs">{usada(p)}</p>
               </div>
               {/* El texto visible es el verbo; el nombre accesible dice CUÁL. */}
               <Button
@@ -223,6 +234,25 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
             </li>
           ))}
         </ul>
+
+        {viejas.length > 0 && (
+          <div class="flex flex-col gap-2">
+            <p class="text-text-muted text-sm">
+              {t('checkup.contrasenas_app', { count: viejas.length })}
+            </p>
+            <div>
+              <Button
+                variant="secondary"
+                multilinea
+                disabled={limpieza.ocupada}
+                onClick={() => setPreguntando(true)}
+              >
+                {t('app_passwords.revoke_old')}
+              </Button>
+            </div>
+          </div>
+        )}
+        <AvisoDeLimpieza t={t} limpieza={limpieza} />
 
         <form onSubmit={(e) => void crear(e)} class="flex flex-col gap-3">
           <FieldGroup
@@ -245,6 +275,21 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
         </form>
       </div>
       {dialogo}
+      <ConfirmarLista
+        abierta={preguntando}
+        titulo={t('app_passwords.revoke_old')}
+        mensaje={t('app_passwords.revoke_old_confirm', { count: viejas.length })}
+        filas={viejas.map((p) => ({
+          id: p.id,
+          nombre: p.label || t('app_passwords.unnamed'),
+          detalle: usada(p),
+        }))}
+        onConfirmar={() => {
+          setPreguntando(false);
+          void limpieza.limpiar(viejas.map((p) => p.id));
+        }}
+        onCerrar={() => setPreguntando(false)}
+      />
     </Card>
   );
 }

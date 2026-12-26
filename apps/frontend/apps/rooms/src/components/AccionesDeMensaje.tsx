@@ -11,12 +11,15 @@
  * aquí solo está lo que se pinta y qué entrada llama a qué.
  */
 import type { JSX } from 'preact';
-import { Button, Icon, cx, useToast } from '@sytue/ui';
+import { useEffect, useRef } from 'preact/hooks';
+import { Button, Icon, cx } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { Locale } from '@sytue/i18n';
 import { messageLink, type ChatMessage } from '../client/chatApi.js';
 import { appUrl, orgActual } from '@sytue/config';
 import type { T } from '../i18n/index.js';
 import { copyToClipboard } from '../lib/clipboard.js';
+import { DIANA_DE_ENLACE, DIANA_DE_LA_TIRA } from '../lib/dianas.js';
 import { reactedByLabel } from '../lib/reactions.js';
 import {
   PinGlyph,
@@ -34,6 +37,9 @@ import {
 import type { MenuEntry } from './MessageMenu.js';
 import { EmojiToken } from './MessageBody.js';
 import { EmojiPickerButton } from './EmojiPicker.js';
+import { CLAVE_RECIENTES, rapidas, SIN_RECIENTES } from '../lib/emojiRecientes.js';
+import { cuerpoPlegado } from '../lib/plegar.js';
+import { useLocal } from '../lib/local.js';
 
 /**
  * La barra de acciones de un mensaje tiene DOS sitios, según con qué se abra.
@@ -54,12 +60,9 @@ export const BARRA_FLOTANTE =
  */
 export const BARRA_EN_LINEA = 'order-last flex basis-full flex-wrap items-center pt-1';
 
-/** Reacciones rápidas de la barra de acciones (paridad Mattermost). */
-export const QUICK_REACTIONS = ['👍', '❤️', '😄', '🎉'] as const;
-
 /** Copia un texto al portapapeles y avisa con un toast del resultado. */
 export function useCopiarConAviso(t: T): (texto: string, okTitle: string) => void {
-  const toast = useToast();
+  const toast = useToastConSesion();
   return (texto, okTitle) => {
     void copyToClipboard(texto).then((ok) =>
       toast.notify(
@@ -90,7 +93,14 @@ export interface ContextoDelMenu {
   onReaders?: ((m: ChatMessage) => void) | undefined;
   /** Abre la edición inline del mensaje propio. */
   onEdit?: ((m: ChatMessage) => void) | undefined;
-  /** Pide confirmar el borrado del mensaje propio. */
+  /** Lleva el mensaje citado a la caja del canal. */
+  onQuote?: ((m: ChatMessage) => void) | undefined;
+  /** Pide un aviso para este mensaje, o quita el que tiene (`recordado`). */
+  recordado?: boolean | undefined;
+  onRemind?: ((m: ChatMessage, recordado: boolean) => void) | undefined;
+  /** Empieza a seleccionar mensajes por este. */
+  onSelectMany?: ((m: ChatMessage) => void) | undefined;
+  /** Pide el borrado del mensaje propio. */
   onDelete?: ((m: ChatMessage) => void) | undefined;
   onReport?: ((m: ChatMessage) => void) | undefined;
   onToggleBlock?: ((m: ChatMessage, blocked: boolean) => void) | undefined;
@@ -130,6 +140,25 @@ export function entradasDelMenu(m: ChatMessage, c: ContextoDelMenu): MenuEntry[]
       label: following ? t('thread.unfollowShort') : t('message.follow'),
       icon: <ThreadsGlyph size={16} />,
       onSelect: () => onToggleFollow(m, following),
+    });
+  }
+  if (c.onQuote) {
+    const onQuote = c.onQuote;
+    items.push({
+      key: 'quote',
+      label: t('message.quote'),
+      icon: <Icon name="quote" size={16} />,
+      onSelect: () => onQuote(m),
+    });
+  }
+  if (c.onRemind) {
+    const recordado = c.recordado ?? false;
+    const onRemind = c.onRemind;
+    items.push({
+      key: 'remind',
+      label: recordado ? t('remind.cancel') : t('remind.action'),
+      icon: <Icon name="clock" size={16} />,
+      onSelect: () => onRemind(m, recordado),
     });
   }
   items.push({
@@ -182,6 +211,15 @@ export function entradasDelMenu(m: ChatMessage, c: ContextoDelMenu): MenuEntry[]
       label: t('message.markUnread'),
       icon: <UnreadGlyph size={16} />,
       onSelect: () => onMarkUnread(m),
+    });
+  }
+  if (c.onSelectMany) {
+    const onSelectMany = c.onSelectMany;
+    items.push({
+      key: 'select',
+      label: t('select.action'),
+      icon: <Icon name="check" size={16} />,
+      onSelect: () => onSelectMany(m),
     });
   }
   // «Visto por» solo en los PROPIOS: saber quién ha leído lo que escribió otro
@@ -250,7 +288,7 @@ export function entradasDelMenu(m: ChatMessage, c: ContextoDelMenu): MenuEntry[]
 export const BOTON_DE_BARRA =
   'flex h-7 w-7 items-center justify-center rounded text-text-muted transition-colors duration-150 hover:bg-bg-subtle hover:text-text sytue-focus-ring';
 
-/** Reacciones rápidas + selector de emoji completo, para la barra flotante. */
+/** Los cuatro últimos emoji usados + selector completo, para la barra flotante. */
 export function ReaccionesRapidas({
   m,
   onReact,
@@ -260,9 +298,10 @@ export function ReaccionesRapidas({
   onReact: (messageId: string, emoji: string) => void;
   t: T;
 }): JSX.Element {
+  const [recientes] = useLocal(CLAVE_RECIENTES, SIN_RECIENTES);
   return (
     <>
-      {QUICK_REACTIONS.map((emoji) => (
+      {rapidas(recientes).map((emoji) => (
         <button
           key={emoji}
           type="button"
@@ -318,7 +357,8 @@ export function FilaDeReacciones({
             {...(who ? { title: who } : {})}
             onClick={() => onReact?.(m.id, r.emoji)}
             class={cx(
-              'rounded-control sytue-focus-ring inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors duration-150 pointer-coarse:min-h-[36px] pointer-coarse:px-2.5',
+              'rounded-control sytue-focus-ring inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors duration-150 pointer-coarse:px-2.5',
+              DIANA_DE_LA_TIRA,
               r.mine
                 ? // Texto coloreado con el rol -text (AA sobre su tinte, §1.6);
                   // el hover del borde tambien remapea bien en oscuro.
@@ -340,7 +380,10 @@ export function FilaDeReacciones({
           t={t}
           label={t('reaction.addOne')}
           title={t('reaction.addOne')}
-          triggerClass="inline-flex h-6 items-center justify-center rounded-control border border-border bg-surface px-2 text-text-muted transition-colors duration-150 hover:border-border-strong hover:bg-bg-subtle pointer-coarse:min-h-[36px] pointer-coarse:min-w-[36px] sytue-focus-ring"
+          triggerClass={cx(
+            'inline-flex h-6 items-center justify-center rounded-control border border-border bg-surface px-2 text-text-muted transition-colors duration-150 hover:border-border-strong hover:bg-bg-subtle pointer-coarse:min-w-[max(44px,2.75rem)] sytue-focus-ring',
+            DIANA_DE_LA_TIRA,
+          )}
         >
           <span class="text-sm leading-none font-semibold" aria-hidden="true">
             +
@@ -402,6 +445,78 @@ export function CajaDeEdicion({
   );
 }
 
+/**
+ * El cuerpo de un mensaje con lo largo plegado y su «Ver más» debajo. Quién está
+ * desplegado lo sabe la vista: en el histórico la fila se desmonta al salir de la pantalla
+ * y se volvería a plegar sola.
+ */
+export function CuerpoPlegable({
+  cuerpo,
+  desplegado,
+  onAlternar,
+  pinta,
+  t,
+}: {
+  cuerpo: string;
+  desplegado: boolean;
+  onAlternar: () => void;
+  /** Pinta el texto que toque (el `<p>` con sus marcas es de cada vista). */
+  pinta: (texto: string) => JSX.Element;
+  t: T;
+}): JSX.Element {
+  const corto = cuerpoPlegado(cuerpo);
+  return (
+    <>
+      {pinta(corto === null || desplegado ? cuerpo : corto)}
+      {corto === null ? null : (
+        <button
+          type="button"
+          aria-expanded={desplegado}
+          onClick={(e) => {
+            // Con el dedo, el toque no despliega además la barra del mensaje.
+            e.stopPropagation();
+            onAlternar();
+          }}
+          class="text-primary-text sytue-focus-ring mt-0.5 rounded-sm text-sm font-medium hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+        >
+          {t(desplegado ? 'message.showLess' : 'message.showMore')}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * Lo que ocupa el sitio de un mensaje mientras corre el plazo para deshacer su borrado
+ * (`lib/borradoPendiente.ts`). Dice que SE VA A borrar: todavía existe.
+ */
+export function BorradoEnEspera({ onDeshacer, t }: { onDeshacer: () => void; t: T }): JSX.Element {
+  const ref = useRef<HTMLButtonElement>(null);
+  // El menú desde el que se borró se ha ido con la barra del mensaje: sin esto el foco
+  // caería al <body> y deshacer con el teclado sería ir a buscarlo.
+  useEffect(() => {
+    if (!document.activeElement || document.activeElement === document.body) {
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, []);
+  return (
+    <p class="text-text-muted flex flex-wrap items-center gap-x-2 text-sm italic" role="status">
+      {t('message.deleting')}
+      <button
+        ref={ref}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDeshacer();
+        }}
+        class="text-primary-text sytue-focus-ring rounded-sm font-semibold not-italic hover:underline pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-1"
+      >
+        {t('message.undo')}
+      </button>
+    </p>
+  );
+}
+
 /** Aviso de envío fallido con «Reintentar»: icono + texto (nunca solo color), igual
  *  en el canal que en el hilo. */
 export function AvisoDeEnvioFallido({
@@ -420,7 +535,10 @@ export function AvisoDeEnvioFallido({
       {onResend ? (
         <button
           type="button"
-          class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150"
+          class={cx(
+            'hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150',
+            DIANA_DE_ENLACE,
+          )}
           onClick={() => onResend(m)}
         >
           {t('action.retry')}

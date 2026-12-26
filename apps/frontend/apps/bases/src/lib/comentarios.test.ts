@@ -2,7 +2,7 @@
 // solo abre ids con forma de UUID. Ejecutar: `bun test`.
 import { expect, test } from 'bun:test';
 import type { BasesComment } from '@sytue/api-clients/bases';
-import { hilosDe, registroDelEnlace } from './comentarios.js';
+import { hilosDe, consultaDeRegistro, registroDelEnlace } from './comentarios.js';
 import { puedeComentar } from './valores.js';
 
 const c = (id: string, parent_id?: string): BasesComment => ({
@@ -29,10 +29,24 @@ test('una respuesta sin su raíz no se pierde: sale como hilo propio', () => {
 
 test('el enlace de un aviso solo abre una tabla y un registro con forma de UUID', () => {
   const u = '0b6a4c8e-1f2d-4e3a-9b5c-7d8e9f0a1b2c';
-  expect(registroDelEnlace(`?record=${u}&table=${u}`)).toEqual({ tabla: u, registro: u });
+  expect(registroDelEnlace(`?record=${u}&table=${u}`)).toEqual({
+    tabla: u,
+    registro: u,
+    ficha: false,
+  });
   expect(registroDelEnlace(`?record=${u}`)).toBeNull();
   expect(registroDelEnlace(`?record=${u}&table=../x`)).toBeNull();
   expect(registroDelEnlace('')).toBeNull();
+});
+
+test('el enlace que se copia de una ficha abre la ficha, no los comentarios', () => {
+  const tabla = '0b6a4c8e-1f2d-4e3a-9b5c-7d8e9f0a1b2c';
+  const registro = '1b6a4c8e-1f2d-4e3a-9b5c-7d8e9f0a1b2c';
+  expect(registroDelEnlace(`?${consultaDeRegistro(tabla, registro)}`)).toEqual({
+    tabla,
+    registro,
+    ficha: true,
+  });
 });
 
 test('comenta el comentarista y quien escribe; el lector no', () => {

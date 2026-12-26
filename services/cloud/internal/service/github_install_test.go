@@ -4,49 +4,47 @@
 package service
 
 import (
-	"context"
 	"errors"
 	"testing"
 
-	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
 
-	"git.sytue.eu/sytue/one/platform/pkg/cache"
+	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 )
 
-// CLOUD-18: el `state` de la instalación de la GitHub App lo emite el servidor,
-// vale una vez y solo para quien lo pidió.
+// CLOUD-18: el `state` de la conexión con GitHub lo emite el servidor, vale una vez y solo
+// para quien lo pidió, en la organización en la que lo pidió.
 func TestEstadoDeInstalacionDeGitHub(t *testing.T) {
-	mr := miniredis.RunT(t)
-	c, err := cache.New(context.Background(), "redis://"+mr.Addr())
-	if err != nil {
-		t.Fatalf("cache: %v", err)
-	}
-	t.Cleanup(func() { _ = c.Close() })
-	s := newTestService(&fakeStore{}, nil)
-	s.UsarCache(c)
+	s, fs := conGitHub(t, &githubDePrueba{
+		suyas: map[int64]string{999: "acme"}, lee: []string{"acme/web"}, llega: map[string]int64{"acme/web": 999},
+	}, "https://github.com/acme/web")
 	ctx := tenantCtx(t)
-	pid := uuid.New()
-
-	state, err := s.StartGitHubInstall(ctx, pid, "ana")
-	if err != nil || state == "" || state == pid.String() {
-		t.Fatalf("state = %q, err = %v", state, err)
+	vuelve := func(state, sub string) error {
+		_, err := s.FinishGitHubInstall(ctx, GitHubReturn{State: state, Code: "c"}, sub)
+		return err
 	}
-	if _, err := s.ConsumeGitHubInstall(ctx, state, "mallory"); !errors.Is(err, domain.ErrPermission) {
+
+	state := empezar(t, s)
+	if err := vuelve(state, "mallory"); !errors.Is(err, domain.ErrPermission) {
 		t.Fatalf("otra persona canjea el state: %v", err)
 	}
 	// Se consumió aunque no valiera: ni la dueña puede reutilizarlo.
-	if _, err := s.ConsumeGitHubInstall(ctx, state, "ana"); !errors.Is(err, domain.ErrInvalidInput) {
+	if err := vuelve(state, "ana"); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("state reutilizado: %v", err)
 	}
-
-	state, _ = s.StartGitHubInstall(ctx, pid, "ana")
-	got, err := s.ConsumeGitHubInstall(ctx, state, "ana")
-	if err != nil || got != pid {
-		t.Fatalf("canje legítimo: %v %v", got, err)
+	// La misma persona, con la sesión en otra de sus organizaciones.
+	otra := tenancy.Into(ctx, tenancy.Tenant{Slug: "otra"})
+	if _, err := s.FinishGitHubInstall(otra, GitHubReturn{State: empezar(t, s), Code: "c"}, "ana"); !errors.Is(err, domain.ErrPermission) {
+		t.Fatalf("state de otra organización: %v", err)
 	}
-	if _, err := s.ConsumeGitHubInstall(ctx, pid.String(), "ana"); err == nil {
-		t.Fatal("el id del proyecto como state no puede valer")
+	if err := vuelve(uuid.NewString(), "ana"); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("un id de proyecto como state: %v", err)
+	}
+	if fs.setInstallID != 0 {
+		t.Fatalf("se ha ligado la %d", fs.setInstallID)
+	}
+	if err := vuelve(empezar(t, s), "ana"); err != nil || fs.setInstallID != 999 {
+		t.Fatalf("canje legítimo: %v (ligada %d)", err, fs.setInstallID)
 	}
 }

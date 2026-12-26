@@ -101,15 +101,25 @@ func (e *Editor) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 	organizar := editor.NuevoBotonCinta(iconos.EdOrganizar, c.Traducir("slides.arrange"), nil)
 	organizar.AlPulsar = func() { e.abrirOrganizar(organizar) }
 	organizar.Inerte = ro
+	objeto := editor.NuevoBotonCinta(iconos.EdObjeto, c.Traducir("slides.object.format"), func() { e.alternarAbajo(abajoObjeto) })
+	objeto.Activo = e.abajo == abajoObjeto
+
+	f := e.Formato()
+	deshacer := c.Boton(iconos.EdDeshacer, "action.undo", false, editor.Deshacer)
+	deshacer.Inerte = deshacer.Inerte || !f.PuedeDeshacer
+	rehacer := c.Boton(iconos.EdRehacer, "action.redo", false, editor.Rehacer)
+	rehacer.Inerte = rehacer.Inerte || !f.PuedeRehacer
 
 	return editor.Grupos(
+		editor.NuevoGrupo(c.Traducir("group.clipboard"), deshacer, rehacer),
+		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.slide"), nueva, disp),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.font"), e.grupoFuente(c, fuentes, tallas, selector)...),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.paragraph"), e.grupoParrafo(c, interlineas, estilos, selector)...),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.arrange"), organizar),
+		editor.NuevoGrupo(c.Traducir("group.arrange"), organizar, objeto),
 	)
 }
 
@@ -133,27 +143,45 @@ func (e *Editor) cuerpoDiseno(c *editor.Contexto) fyne.CanvasObject {
 	return editor.Grupos(grupos...)
 }
 
-// cuerpoPresentar es `PresentarTab`: arrancar la presentación, desde la diapositiva activa
-// o con la vista del moderador.
+// cuerpoPresentar es `PresentarTab`: arrancar la presentación, desde el principio, desde la
+// diapositiva activa o con la vista del moderador; ensayarla, y el avance automático.
 func (e *Editor) cuerpoPresentar(c *editor.Contexto) fyne.CanvasObject {
-	presentar := editor.NuevoBotonCinta(iconos.EdPresentar, c.Traducir("slides.present"), func() { e.Presentar(false) })
-	moderador := editor.NuevoBotonCinta(iconos.EdCompleta, c.Traducir("slides.presenterView"), func() { e.Presentar(true) })
-	botones := []fyne.CanvasObject{presentar, moderador}
-	if e.Cast != nil && e.Cast.Cliente != nil {
-		botones = append(botones, editor.NuevoBotonCinta(iconos.EdEmitirCast, c.Traducir("slides.cast.present"), e.PresentarConCast))
+	boton := func(i iconos.Ed, clave string, f func()) *editor.BotonCinta {
+		return editor.NuevoBotonCinta(i, c.Traducir(clave), f)
 	}
-	// Avance automático en bucle (`slides/presentar.ts`): de quien presenta en este
-	// dispositivo, en el Almacen, como el tamaño de las notas del moderador.
-	opciones := make([]editor.Opcion, len(SegundosAvance))
-	for i, s := range SegundosAvance {
+	botones := []fyne.CanvasObject{
+		boton(iconos.EdPresentarInicio, "slides.present.fromStart", e.PresentarDesdeElPrincipio),
+		boton(iconos.EdPresentar, "slides.present.fromHere", func() { e.Presentar(false) }),
+		boton(iconos.EdCompleta, "slides.presenterView", func() { e.Presentar(true) }),
+	}
+	if e.Cast != nil && e.Cast.Cliente != nil {
+		botones = append(botones, boton(iconos.EdEmitirCast, "slides.cast.present", e.PresentarConCast))
+	}
+	botones = append(botones, boton(iconos.EdCronometro, "slides.rehearse", func() { e.Ensayar() }))
+	// Avance automático (`slides/presentar.ts`): de quien presenta en este dispositivo, en el
+	// Almacen, como el tamaño de las notas del moderador. Los tiempos ensayados sí son de la
+	// presentación; la opción sale cuando los hay.
+	segundos := SegundosAvance
+	if hayEnsayo(e.m.Diapos) {
+		segundos = append(slices.Clone(segundos), TiemposEnsayados)
+	}
+	opciones := make([]editor.Opcion, len(segundos))
+	for i, s := range segundos {
 		rotulo := c.Traducir("slides.autoAdvance.off")
-		if s > 0 {
+		switch {
+		case s == TiemposEnsayados:
+			rotulo = c.Traducir("slides.autoAdvance.rehearsed")
+		case s > 0:
 			rotulo = c.Traducir("slides.autoAdvance.every", i18n.Vars{"n": s})
 		}
 		opciones[i] = editor.Opcion{Valor: strconv.Itoa(s), Rotulo: rotulo}
 	}
+	guardado := LeerAvance(e.Almacen)
+	if !slices.Contains(segundos, guardado) {
+		guardado = 0 // «con los tiempos ensayados», y esta presentación no los tiene
+	}
 	avance := editor.NuevoSelectorCinta(c.Traducir("slides.autoAdvance"), AnchoSelectorAvance, opciones,
-		strconv.Itoa(LeerAvance(e.Almacen)), func(v string) {
+		strconv.Itoa(guardado), func(v string) {
 			if e.Almacen != nil {
 				e.Almacen.Poner(ClaveAvance, v)
 			}
@@ -164,7 +192,7 @@ func (e *Editor) cuerpoPresentar(c *editor.Contexto) fyne.CanvasObject {
 	)
 }
 
-// grupoParrafo es «Párrafo»: la alineación, las listas, el interlineado y el estilo del
+// grupoParrafo es «Párrafo»: la alineación, las listas, la sangría, el interlineado y el estilo del
 // bloque, sobre los bloques de lo elegido en la caja que se escribe, que enseñan los
 // suyos; sin caja, apagados.
 //
@@ -198,8 +226,11 @@ func (e *Editor) grupoParrafo(c *editor.Contexto, interlineas, estilos []editor.
 		boton(iconos.EdAlinearIzq, "align.left", f.Alineacion == editor.Izquierda, editor.AlinearIzq),
 		boton(iconos.EdAlinearCentro, "align.center", f.Alineacion == editor.Centro, editor.AlinearCen),
 		boton(iconos.EdAlinearDer, "align.right", f.Alineacion == editor.Derecha, editor.AlinearDer),
+		boton(iconos.EdJustificar, "align.justify", f.Alineacion == editor.Justificado, editor.Justificar),
 		boton(iconos.EdListaPuntos, "list.bullet", f.Puntos, editor.ListaPuntos),
 		boton(iconos.EdListaNumeros, "list.number", f.Numeros, editor.ListaNumero),
+		boton(iconos.EdMenosSangria, "indent.decrease", false, editor.MenosSangria),
+		boton(iconos.EdMasSangria, "indent.increase", false, editor.MasSangria),
 		// El último aplicado, y «1,25» (el de `.sytue-slidebox`, que no está entre las
 		// opciones) hasta que se aplique uno, como el `useState('1.25')` de la web.
 		selector("paragraph.lineHeight", anchoSelectorInterlinea, interlineas, e.interlinea, enInterlinea),
@@ -207,8 +238,9 @@ func (e *Editor) grupoParrafo(c *editor.Contexto, interlineas, estilos []editor.
 	}
 }
 
-// grupoFuente es «Fuente»: la familia, el peldaño de tamaño, las cuatro marcas, el color,
-// el resaltado y «Borrar formato», sobre lo elegido en la caja que se escribe.
+// grupoFuente es «Fuente»: la familia, el peldaño de tamaño, las cuatro marcas, el color, el
+// resaltado, el superíndice, el subíndice y «Borrar formato», sobre lo elegido en la caja que
+// se escribe; y «Copiar formato», que además vale para un objeto entero (pincel.go).
 //
 // La familia y el tamaño enseñan los de lo elegido (o «Inter» y «12» si no son de la
 // lista, como la web); el color y el resaltado, el último aplicado, porque `FormatState`
@@ -254,30 +286,57 @@ func (e *Editor) grupoFuente(c *editor.Contexto, fuentes, tallas []editor.Opcion
 		marca(iconos.EdTachado, "format.strike", f.Tachado, editor.Tachado),
 		muestra(iconos.EdColorTexto, "format.textColor", &e.colorTexto, nil, editor.ColorTexto),
 		muestra(iconos.EdResaltado, "format.highlight", &e.resalte, editor.PaletaResaltado, editor.Resaltado),
+		marca(iconos.EdSuperindice, "format.superscript", false, editor.Superindice),
+		marca(iconos.EdSubindice, "format.subscript", false, editor.Subindice),
 		marca(iconos.EdSinFormato, "format.clear", false, editor.SinFormato),
+		e.botonPincel(c, f.Brocha),
 	}
 }
 
-// Presentar abre el modo presentación desde la diapositiva activa, que es lo que hace
-// el botón de la cinta de la web.
+// botonPincel es «Copiar formato»: pulsado mientras está armado, con el rótulo que dice qué
+// hacer con él.
+func (e *Editor) botonPincel(c *editor.Contexto, armado bool) *editor.BotonCinta {
+	b := c.Boton(iconos.EdBrocha, "format.painter", armado, editor.CopiarFormato)
+	switch {
+	case armado && e.escribiendo == nil:
+		b.Rotulo = c.Traducir("slides.painter.on")
+	case armado:
+		b.Rotulo = c.Traducir("format.painterOn")
+	}
+	return b
+}
+
+// Presentar abre el modo presentación desde la diapositiva activa.
 func (e *Editor) Presentar(moderador bool) {
 	Presentar(e.m, e.activa, moderador, e.Idioma, e.ctx.T, e.Almacen)
 }
 
+// PresentarDesdeElPrincipio lo abre desde la primera diapositiva que se enseña.
+func (e *Editor) PresentarDesdeElPrincipio() {
+	Presentar(e.m, e.primeraVisible(), false, e.Idioma, e.ctx.T, e.Almacen)
+}
+
+// primeraVisible es la primera sin ocultar; si lo están todas, la primera.
+func (e *Editor) primeraVisible() int {
+	return max(SiguienteVisible(Saltables(e.m.Diapos), -1, 1), 0)
+}
+
 // ---- Organizar objetos ----
 
-// opsOrganizar son ORDER_ITEMS, ALIGN_ITEMS y DIST_ITEMS, con su cabecera.
+// opsOrganizar son ORDER_ITEMS, ALIGN_ITEMS, DIST_ITEMS, SIZE_ITEMS, ROTATE_ITEMS y FLIP_ITEMS,
+// con su cabecera y las cajas elegidas que hacen falta (0: que alguna se pueda voltear).
 var opsOrganizar = []struct {
 	cabecera string
+	minimo   int
 	ops      [][2]string
 }{
-	{"slides.arrange.order", [][2]string{
+	{"slides.arrange.order", 1, [][2]string{
 		{"front", "slides.order.front"},
 		{"forward", "slides.order.forward"},
 		{"backward", "slides.order.backward"},
 		{"back", "slides.order.back"},
 	}},
-	{"slides.arrange.align", [][2]string{
+	{"slides.arrange.align", 1, [][2]string{
 		{"align-left", "align.left"},
 		{"align-hcenter", "align.hcenter"},
 		{"align-right", "align.right"},
@@ -285,18 +344,27 @@ var opsOrganizar = []struct {
 		{"align-vmiddle", "align.vmiddle"},
 		{"align-bottom", "align.bottom"},
 	}},
-	{"slides.arrange.distribute", [][2]string{{"dist-h", "slides.distribute.h"}, {"dist-v", "slides.distribute.v"}}},
+	{"slides.arrange.distribute", 3, [][2]string{{"dist-h", "slides.distribute.h"}, {"dist-v", "slides.distribute.v"}}},
+	{"slides.same", 2, [][2]string{
+		{"size-w", "slides.same.width"}, {"size-h", "slides.same.height"}, {"size-wh", "slides.same.size"},
+	}},
+	{"slides.arrange.rotate", 1, [][2]string{
+		{"rot-right", "slides.rotate.right"}, {"rot-left", "slides.rotate.left"}, {"rot-reset", "slides.rotate.reset"},
+	}},
+	{"", 0, [][2]string{{"flip-h", "slides.flip.h"}, {"flip-v", "slides.flip.v"}}},
 }
 
 // abrirOrganizar es `OrganizarMenu`: el emergente `w-56 p-1` con los comandos de orden,
-// alineación, distribución y grupos, cada uno encendido según la selección (ordenar y
-// alinear con una, distribuir con tres, agrupar con dos, desagrupar si hay grupo).
+// alineación, distribución, tamaño, giro, volteo y grupos, cada uno encendido según la
+// selección (ordenar, alinear y girar con una, distribuir con tres, igualar y agrupar con
+// dos, voltear si hay una imagen o una forma, desagrupar si hay grupo).
 func (e *Editor) abrirOrganizar(disparador *editor.BotonCinta) {
 	cuantas := len(e.explicita())
-	hayGrupo := false
+	hayGrupo, volteable := false, false
 	for _, id := range e.efectiva() {
-		if c := e.m.caja(e.objetivo(), id); c != nil && c.Grupo != "" {
-			hayGrupo = true
+		if c := e.m.caja(e.objetivo(), id); c != nil {
+			hayGrupo = hayGrupo || c.Grupo != ""
+			volteable = volteable || seVoltea(*c)
 		}
 	}
 	var em *ui.Emergente
@@ -309,10 +377,12 @@ func (e *Editor) abrirOrganizar(disparador *editor.BotonCinta) {
 		return it
 	}
 	var filas []fyne.CanvasObject
-	for k, g := range opsOrganizar {
-		filas = append(filas, nuevaCabeceraMenu(e.t(g.cabecera)))
+	for _, g := range opsOrganizar {
+		if g.cabecera != "" { // voltear sigue a girar, bajo la misma
+			filas = append(filas, nuevaCabeceraMenu(e.t(g.cabecera)))
+		}
 		for _, o := range g.ops {
-			filas = append(filas, item(o[0], o[1], []bool{cuantas >= 1, cuantas >= 1, cuantas >= 3}[k]))
+			filas = append(filas, item(o[0], o[1], cuantas >= g.minimo && (g.minimo > 0 || volteable)))
 		}
 	}
 	filas = append(filas, ui.NuevoSeparadorMenu(),

@@ -99,6 +99,7 @@ const PATHS = {
   hand: 'M15 12V7a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-3.5-1.5l-3.2-3.2a1.5 1.5 0 0 1 2.1-2.1L9 15V6a1.5 1.5 0 0 1 3 0v6M12 12V4.5a1.5 1.5 0 0 1 3 0V12',
   // Rotulador de punta biselada sobre su trazo.
   highlighter: 'M13.5 2.5 20.5 9.5 10.5 19.5H4v-6.5ZM4 22h16',
+  highlightArea: 'M3.5 5h17v14h-17ZM3.5 12l7-7M3.5 19l14-14M10.5 19l10-10M17.5 19l3-3',
   // La letra y su regla: subrayar y tachar se distinguen por DÓNDE cae la línea.
   underline: 'M7 4v6a5 5 0 0 0 10 0V4M5.5 20.5h13',
   strikethrough:
@@ -112,10 +113,20 @@ const PATHS = {
   square: 'M4.5 5.5h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z',
   circle: 'M12 5.5c4.7 0 8.5 2.9 8.5 6.5s-3.8 6.5-8.5 6.5S3.5 15.6 3.5 12 7.3 5.5 12 5.5Z',
   line: 'M4.5 19.5 19.5 4.5',
+  // Un cuadro y un círculo que se montan: las formas de una página.
+  formas: 'M3.5 9.5h10v10h-10ZM10.6 9.5a5.2 5.2 0 1 1 2.9 5',
   arrowUpRight: 'M5 19 19 5M9.5 5H19v9.5',
   // Escuadra con sus marcas: medir distancias sobre el documento.
   ruler:
     'M2.9 16.2 16.2 2.9a1.5 1.5 0 0 1 2.1 0l2.8 2.8a1.5 1.5 0 0 1 0 2.1L7.8 21.1a1.5 1.5 0 0 1-2.1 0l-2.8-2.8a1.5 1.5 0 0 1 0-2.1ZM7 12l2 2M10 9l2 2M13 6l2 2',
+  iman: 'M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4ZM6 8h4M14 8h4',
+  // Una caja dentro de otra: las medidas de una página.
+  cajas: 'M3.5 3.5h17v17h-17ZM7.5 7.5h9v9h-9Z',
+  // Las esquinas de un recuadro, y lo que se hace con él.
+  ampliarRecuadro: 'M3.5 8V3.5H8M16 3.5h4.5V8M20.5 16v4.5H16M8 20.5H3.5V16M12 8.5v7M8.5 12h7',
+  // Del trazo que manda el documento al que no pasa de un píxel.
+  lineasFinas: 'M3.5 4.5h17v4h-17ZM3.5 13.5h17M3.5 19h17',
+  lupa: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.8-3.8M11 8v6M8 11h6',
   // La T mayúscula con su base: insertar texto.
   text: 'M5 4.5h14M12 4.5v15M9 19.5h6',
   bold: 'M7 4.5h6.5a3.75 3.75 0 0 1 0 7.5H7zM7 12h7.5a3.75 3.75 0 0 1 0 7.5H7z',
@@ -126,6 +137,27 @@ const PATHS = {
   // Sello de mano sobre su base.
   stamp:
     'M4.5 20.5h15M6.5 17.5h11v-1.8a2 2 0 0 0-1.5-1.9l-2.2-.6a1.3 1.3 0 0 1-.9-1.5l.5-2.9A3.4 3.4 0 0 0 12 3.5a3.4 3.4 0 0 0-3.4 4.3l.5 2.9a1.3 1.3 0 0 1-.9 1.5l-2.2.6a2 2 0 0 0-1.5 1.9Z',
+  // La U de subrayar con la regla ondulada.
+  squiggle: 'M7 3.5v6a5 5 0 0 0 10 0v-6M4 20l2.7-2.2L9.3 20l2.7-2.2 2.7 2.2 2.6-2.2L20 20',
+  // Un renglón tachado y, debajo, el circunflejo de lo que lo sustituye.
+  replaceText: 'M4.5 5h14.5M4.5 10h14.5M3.5 7.5h17M13.5 20l3.5-6.5 3.5 6.5',
+  // El circunflejo entre dos trozos de renglón: aquí falta algo.
+  insertText: 'M4 7.5h6M14 7.5h6M8.5 19.5 12 11.5l3.5 8',
+  // Dibujar por puntos: abierta, cerrada, y lo que miden.
+  polyline: 'M3.5 18.5 8.5 6.5l6 9 6-10',
+  polygon: 'M12 3.5 20.5 9.8l-3.2 10H6.7l-3.2-10Z',
+  perimeter: 'M5 20V6h14v9M3 20h4M17 15h4',
+  area: 'M4.5 4.5h15v15h-15ZM4.5 11l6.5-6.5M4.5 18 18 4.5M7.5 19.5l12-12M14 19.5l5.5-5.5',
+  angle: 'M19.5 19.5h-15L15.5 5M11.5 19.5a7 7 0 0 0-2.8-5.6',
+  diameter: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM6 18 18 6',
+  radius: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 12l6-6M9.8 12H12v2.2',
+  // Los tres puntos del arco por los que se mide su radio.
+  arcRadius: 'M4 18a8 8 0 0 1 16 0M2.5 18h3M18.5 18h3M12 8.5v3',
+  circleArea:
+    'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM3.6 13.4l9.8-9.8M6 18 18 6M10.6 20.4l9.8-9.8',
+  volume: 'M12 3.5l7.5 4v9l-7.5 4-7.5-4v-9ZM4.5 7.5l7.5 4 7.5-4M12 11.5v9',
+  // El cuadro de texto y la línea que señala de qué habla.
+  callout: 'M9.5 4h11v8.5h-11ZM9.5 8.5H7.5L4 19.5M3 15.8l1 3.7 2.8-2.6',
   // Campo de formulario: la caja vacía con el cursor dentro. Es lo que se
   // dibuja sobre un impreso para que otro pueda rellenarlo.
   formField: 'M3.5 7.5h17v9h-17ZM8 10.5h4M10 10.5v3',
@@ -200,6 +232,10 @@ const PATHS = {
     'M10 5.7A9.5 9.5 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.4 3.2M6.3 6.8C3.9 8.4 2.5 12 2.5 12s3.5 6.5 9.5 6.5a9 9 0 0 0 4.7-1.3M10.2 10.2a2.5 2.5 0 0 0 3.6 3.6M4 4l16 16',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   teclado: 'M3.5 6.5h17v11h-17zM7 10h.01M10.33 10h.01M13.67 10h.01M17 10h.01M8 14h8',
+  // Un clip de papelería: el alambre doblado tres veces. Adjuntar un fichero.
+  clip: 'M16.5 7.5v8.5a4.5 4.5 0 0 1-9 0V6a3 3 0 0 1 6 0v9.5a1.5 1.5 0 0 1-3 0V8',
+  // Una chincheta: lo que se queda puesto.
+  pin: 'M9.5 3.5h5l-.8 5.5 3.3 3.5H7l3.3-3.5ZM12 12.5V20.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -249,6 +249,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 				abrirJSON(d, os.Args[1])
 			}
 		},
+		// Lo último que se ha escrito se guarda antes de cerrar.
+		AntesDeCerrar: func() bool { return d.AntesDeCerrar(c.Cerrar) },
 		Cerrar: func() {
 			private.Close()
 			driveBoveda.Close()

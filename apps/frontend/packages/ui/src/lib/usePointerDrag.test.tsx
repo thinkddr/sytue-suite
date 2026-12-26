@@ -7,6 +7,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { describe, expect, test } from 'bun:test';
 import { render } from 'preact';
+import { useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { usePointerDrag } from './usePointerDrag';
 
@@ -340,4 +341,28 @@ test('una fila virtualizada conserva el origen y cada evento se entrega una sola
     act(() => render(null, host));
     host.remove();
   }
+});
+
+test('se suelta con lo que se pintó al pulsar, aunque sea en el mismo fotograma', async () => {
+  const host = document.createElement('div');
+  const soltados: string[] = [];
+  function Fixture() {
+    const [pulsado, setPulsado] = useState('nada');
+    const drag = usePointerDrag<null>({ onEnd: () => void soltados.push(pulsado) });
+    return (
+      <button
+        onPointerDown={(e) => {
+          if (drag.iniciarArrastre(e, null)) setPulsado('algo');
+        }}
+        onPointerUp={drag.onPointerUp}
+      />
+    );
+  }
+  act(() => render(<Fixture />, host));
+  const el = host.firstElementChild!;
+  el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true }));
+  await Promise.resolve(); // pintado; los efectos de después de pintar aún no han corrido
+  el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }));
+  expect(soltados).toEqual(['algo']);
+  act(() => render(null, host));
 });

@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/tools/guiontest"
+	"git.sytue.eu/sytue/one/tools/internal/plist"
+	"git.sytue.eu/sytue/one/tools/internal/toml"
 )
 
 // Traducción de apps/fyne/scripts/apple-keychain-test.sh: E/S REAL del Keychain
@@ -23,13 +25,29 @@ import (
 // perfiles existentes (SYTUE_PERFILES_DIR). Fuera de ahí se salta; con la
 // identidad preparada exige, como el original, el runner de CI y macOS.
 
-const appleKeychainPlist = `import pathlib,plistlib,sys,tomllib
-metadata=tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
-with open(sys.argv[2],'wb') as out:
- plistlib.dump({'CFBundleIdentifier':metadata['Details']['ID'],'CFBundleExecutable':'probe',
-  'CFBundleName':'Sytue Keychain QA','CFBundlePackageType':'APPL',
-  'CFBundleURLTypes':[{'CFBundleURLSchemes':[metadata['Development']['esquema']]}]},out)
-`
+// appleKeychainPlist es el Info.plist de la sonda con el ID y el esquema de esa app,
+// lo que escribe `apple-guion info-sonda` en el guion.
+func appleKeychainPlist(t *testing.T, fyneApp, destino string) {
+	t.Helper()
+	meta, err := toml.Decodificar(guiontest.Leer(t, fyneApp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	detalles, _ := meta["Details"].(map[string]any)
+	desarrollo, _ := meta["Development"].(map[string]any)
+	if detalles["ID"] == nil || desarrollo["esquema"] == nil {
+		t.Fatalf("%s: falta Details.ID o Development.esquema", fyneApp)
+	}
+	datos, err := plist.Escribir(map[string]any{
+		"CFBundleIdentifier": detalles["ID"], "CFBundleExecutable": "probe", "CFBundleName": "Sytue Keychain QA",
+		"CFBundlePackageType": "APPL",
+		"CFBundleURLTypes":    []any{map[string]any{"CFBundleURLSchemes": []any{desarrollo["esquema"]}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guiontest.Escribir(t, destino, string(datos))
+}
 
 func appleKeychainDebe(t *testing.T, que string, r guiontest.Resultado) guiontest.Resultado {
 	t.Helper()
@@ -83,10 +101,9 @@ func TestAppleKeychainDosAppsFirmadasCompartenElLlaveroReal(t *testing.T) {
 		bundle := filepath.Join(qa, slot+".app")
 		appleKeychainDebe(t, "copiar la sonda", guiontest.Ejecutar(t, guiontest.Opciones{}, "bash", "-c",
 			`mkdir -p "$1/Contents/MacOS" && cp "$2" "$1/Contents/MacOS/probe"`, "bash", bundle, filepath.Join(qa, "probe")))
-		plist := filepath.Join(bundle, "Contents", "Info.plist")
-		appleKeychainDebe(t, "Info.plist", guiontest.Ejecutar(t, guiontest.Opciones{Entrada: appleKeychainPlist}, "python3", "-",
-			filepath.Join(raiz, "apps", "fyne", "cmd", producto, "FyneApp.toml"), plist))
-		appid := appleKeychainDebe(t, "PlistBuddy", guiontest.Ejecutar(t, guiontest.Opciones{}, "/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier", plist)).Texto()
+		info := filepath.Join(bundle, "Contents", "Info.plist")
+		appleKeychainPlist(t, filepath.Join(raiz, "apps", "fyne", "cmd", producto, "FyneApp.toml"), info)
+		appid := appleKeychainDebe(t, "PlistBuddy", guiontest.Ejecutar(t, guiontest.Opciones{}, "/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier", info)).Texto()
 		derechos := appleKeychainDebe(t, "derechos-sesion", guiontest.Guion(t, guiontest.Opciones{}, filepath.Join(scripts, "empaquetar.sh"),
 			"derechos-sesion", producto, equipo, "developerid"))
 		derechosPlist := filepath.Join(qa, slot+".plist")

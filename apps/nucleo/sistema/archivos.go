@@ -28,7 +28,7 @@ import (
 const (
 	// GrupoLlaveroArchivos es el keychain-access-group que comparten la app de Drive y su
 	// extensión: lo declaran los dos en sus derechos (empaquetar.sh, derechos-tienda y
-	// derechos-archivos). El equipo es el de generar.py (EQUIPO).
+	// derechos-archivos). El equipo es el de tools/internal/catalogo (Equipo).
 	GrupoLlaveroArchivos = "VHC5QW7BZ3.eu.sytue.drive.shared"
 	servicioArchivos     = "eu.sytue.drive.archivos"
 	cuentaArchivos       = "webdav"

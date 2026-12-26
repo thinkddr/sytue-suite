@@ -640,11 +640,28 @@ paths:
         una página; `borrar` se niega a dejar el documento sin ninguna.
 
 
+        `insertar` y `reemplazar` ponen páginas en el PRIMER documento, que sigue
+        siendo el mismo: sus marcadores, enlaces, rótulos y adjuntos se conservan,
+        y lo que llevaba a una página reemplazada lleva a la que ocupa su sitio.
+        `insertar` pone, detrás de la página `tras`, hojas en `blancas`, copias de
+        sus `paginas` y las páginas de los demás ficheros; `reemplazar` pone las de
+        los demás ficheros en el sitio de `paginas`.
+
+
+        `intercalar`, `partir` y `varias` recomponen el documento, que también sigue
+        siendo el mismo. `intercalar` alterna las páginas de los dos ficheros: los
+        anversos y los reversos de un escáner sin dúplex. `partir` hace dos páginas
+        de cada doble página escaneada, escondiendo la otra mitad como `recortar`.
+        `varias` pone `porhoja` páginas en cada hoja, o las ordena para un `folleto`:
+        los comentarios y los campos se funden con la página, y las etiquetas de
+        accesibilidad no viajan.
+
+
         Las **de capa** (`marca-agua`, `numerar`, `bates`, `encabezado`, `pie`)
-        superponen texto en TODAS las páginas sin tocar el contenido original: se
-        añade un flujo detrás del que ya había, así que lo de debajo se sigue
-        dibujando. No llevan `paginas`; llevan `texto`, que admite los marcadores
-        `{pagina}` y `{total}`.
+        superponen texto en las `paginas` pedidas, o en todas, sin tocar el contenido
+        original: se añade un flujo detrás del que ya había, así que lo de debajo se
+        sigue dibujando. Llevan `texto`, que admite los marcadores `{pagina}` y
+        `{total}`.
       requestBody:
         required: true
         content:
@@ -655,27 +672,98 @@ paths:
               properties:
                 file:
                   description: >
-                    El PDF. Varios ficheros solo tienen sentido con `combinar`;
-                    el resto de operaciones exigen uno.
+                    El PDF. Varios ficheros solo tienen sentido con `combinar`,
+                    `insertar`, `reemplazar` e `intercalar`, que lleva dos; el resto
+                    de operaciones exigen uno.
                   type: array
                   items: { type: string, format: binary }
                 op:
                   type: string
                   enum:
-                    [combinar, extraer, borrar, rotar, marca-agua, numerar, bates, encabezado, pie]
+                    [
+                      combinar,
+                      extraer,
+                      borrar,
+                      rotar,
+                      insertar,
+                      reemplazar,
+                      intercalar,
+                      partir,
+                      varias,
+                      marca-agua,
+                      fondo,
+                      numerar,
+                      bates,
+                      encabezado,
+                      pie,
+                    ]
                 paginas:
                   description: >
                     Lista 1-based con números y rangos, «1,3,5-8». Un rango al
                     revés («8-5») son esas páginas invertidas. Obligatorio en las
-                    operaciones de página salvo `combinar`; las de capa no la usan.
+                    operaciones de página salvo `combinar` e `insertar`, donde son
+                    las páginas propias que se copian; en `partir`, sin decir nada, son
+                    las apaisadas, y en `varias` y en las de capa, todas.
                   type: string
                   example: "1,3,5-8"
+                tras:
+                  description: >
+                    Solo con `insertar`. La página detrás de la que van las nuevas: 0
+                    es delante de la primera y, sin decir nada, al final.
+                  type: integer
+                  example: 3
+                blancas:
+                  description: Solo con `insertar`. Cuántas hojas en blanco (de 1 a 100).
+                  type: integer
+                  example: 1
+                de:
+                  description: >
+                    Con `insertar` y `reemplazar`: qué páginas entran de cada uno de los
+                    demás ficheros, escritas como `paginas`. Sin decir nada, todas.
+                  type: string
+                  example: "2-3"
+                conservar:
+                  description: >
+                    Solo con `reemplazar`. Con «1», los campos, enlaces y comentarios de
+                    las páginas que se quitan se quedan sobre las nuevas. Exige tantas
+                    nuevas como quitadas; sin él pueden ser más o menos si las quitadas
+                    van seguidas (si no, 422 `pdf_pages_mismatch`).
+                  type: string
+                  enum: ["1"]
                 grados:
                   description: >
-                    Solo con `rotar`: múltiplo de 90 (90, 180, 270 o -90). Se
-                    SUMA a la rotación que ya tuviera cada página.
+                    Con `rotar`: múltiplo de 90 (90, 180, 270 o -90). Se SUMA a la
+                    rotación que ya tuviera cada página. Con `extraer` se puede dar uno
+                    por página, separados por comas y en el orden de `paginas`.
+                  type: string
+                  example: "90"
+                invertir:
+                  description: >
+                    Solo con `intercalar`. Con «1», el segundo fichero va de la última
+                    página a la primera, como salen los reversos al dar la vuelta al taco.
+                  type: string
+                  enum: ["1"]
+                corte:
+                  description: >
+                    Solo con `partir`. Por dónde se corta, en tanto por ciento del ancho
+                    de la página como se ve (de 10 a 90; 50 por defecto).
+                  type: number
+                  example: 50
+                derecha:
+                  description: Solo con `partir`. Con «1», la mitad derecha va delante.
+                  type: string
+                  enum: ["1"]
+                porhoja:
+                  description: Solo con `varias`. Cuántas páginas en cada hoja (2 por defecto).
                   type: integer
-                  example: 90
+                  enum: [2, 4, 6, 8, 9, 16]
+                folleto:
+                  description: >
+                    Solo con `varias`. Con «1», dos páginas por hoja en el orden en que hay
+                    que imprimirlas a doble cara, doblarlas y graparlas; las que falten
+                    hasta un múltiplo de cuatro van en blanco.
+                  type: string
+                  enum: ["1"]
                 texto:
                   description: >
                     El texto de la capa (máximo 500 caracteres). Admite `{pagina}`
@@ -686,9 +774,10 @@ paths:
                   example: "Página {pagina} de {total}"
                 posicion:
                   description: >
-                    Solo con `numerar`. Un valor desconocido cae en el pie
-                    centrado en vez de dar error: es una preferencia estética y
-                    fallar por ella tiraría el trabajo entero.
+                    Con `numerar`, `bates`, `encabezado` (las de arriba) y `pie` (las de
+                    abajo). Un valor desconocido cae en su sitio de siempre en vez de dar
+                    error: es una preferencia estética y fallar por ella tiraría el
+                    trabajo entero.
                   type: string
                   enum:
                     - superior-izquierda
@@ -698,15 +787,28 @@ paths:
                     - inferior-centro
                     - inferior-derecha
                 desde:
-                  description: Solo con `bates`. Número de la primera página (1 por defecto).
+                  description: >
+                    Con `numerar` y `bates`. Número de la primera página (1 por defecto). Si
+                    además se dan `paginas`, el de la primera de ellas, y se cuentan solo esas.
                   type: integer
                   example: 1
                 digitos:
                   description: >
-                    Solo con `bates`. Ceros a la izquierda hasta esa anchura (6 por
-                    defecto, entre 1 y 12). Es lo que hace que ordenen bien como texto.
+                    Con `numerar` y `bates`. Ceros a la izquierda hasta esa anchura (6 por
+                    defecto en `bates`, entre 1 y 12). Es lo que hace que ordenen bien como
+                    texto.
                   type: integer
                   example: 6
+                tamano:
+                  description: >
+                    Con las de capa. Cuerpo de la letra en puntos (de 4 a 240). Si el texto no
+                    cabe a lo ancho, se achica.
+                  type: number
+                  example: 9
+                opacidad:
+                  description: Con las de capa. Tanto por ciento de opacidad (de 1 a 100).
+                  type: number
+                  example: 20
       responses:
         '200':
           description: El PDF resultante

@@ -74,8 +74,9 @@ func TestEditarIndicoReutilizaSilabas(t *testing.T) {
 		nuevo, linea    string
 		contiene, falta []string
 	}{
-		// La de «समिति»: la matra delante, con su desplazamiento, y la marca nueva.
-		{0, "मि", "मिताब हिंदी समिति", []string{"[<01> 33 <0c>] TJ", "/ActualText <FEFF092E093F>"}, nil},
+		// La de «समिति»: la matra delante, con su desplazamiento, y la marca nueva;
+		// es más estrecha que «कि», y lo que sobra queda detrás.
+		{0, "मि", "मिताब हिंदी समिति", []string{"[<01> 33 <0c> -25] TJ", "/ActualText <FEFF092E093F>"}, nil},
 		// Dos sílabas aprendidas seguidas.
 		{0, "तामि", "तामिताब हिंदी समिति", []string{"<03> 25 <0401> 33 <0c>"}, nil},
 		// «क्ष» es un glifo cuya /ToUnicode es la sílaba entera, fuera de marca.

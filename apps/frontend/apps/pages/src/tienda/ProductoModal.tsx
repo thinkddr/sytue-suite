@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Alta y edición de un producto del catálogo (PAGES-PLAN §10.2): datos generales, ficha de
+ * Alta y edición de un producto del catálogo (PAGES-PLAN §10.2): datos generales, fotos, ficha de
  * seguridad GPSR o ficha alimentaria, y la variante única de precio y existencias.
  */
 import type { JSX } from 'preact';
@@ -12,6 +12,7 @@ import { formatPercent, type Locale } from '@sytue/i18n';
 import { ruta } from '../lib/rutas.js';
 import { Aviso } from './Aviso.js';
 import { CampoImporte } from './CampoImporte.js';
+import { FotosProducto } from './FotosProducto.js';
 import {
   ALERGENOS_UE,
   detalleDeError,
@@ -72,13 +73,28 @@ export function ProductoModal({
   const food = p.food ?? { ingredients: { es: '' }, allergens: [], net_quantity: '' };
 
   const sinNombre = !(p.name.es ?? '').trim();
-  const importeInvalido = Number.isNaN(v0.price_cents);
+  // Un precio de cero no lo admite el servicio: contestaría un fallo sin decir por qué.
+  const importeInvalido = Number.isNaN(v0.price_cents) || (intentado && !(v0.price_cents > 0));
+  const skuInvalido = !/^[A-Za-z0-9._-]{1,64}$/.test(v0.sku);
+  const anterior = v0.compare_at_cents;
+  const anteriorInvalido = anterior !== undefined && !(anterior > v0.price_cents);
+  const maximoInvalido = !(
+    Number.isInteger(p.max_per_order) &&
+    p.max_per_order >= 1 &&
+    p.max_per_order <= 99
+  );
 
   const guardar = async () => {
     setIntentado(true);
-    if (sinNombre || importeInvalido) return;
+    if (sinNombre || !(v0.price_cents > 0) || skuInvalido || anteriorInvalido || maximoInvalido) {
+      return;
+    }
     setGuardando(true);
     setError(null);
+    // Un alta va sin `id`, y las fotos van siempre como lista: con el identificador vacío o sin
+    // `images`, el servicio rechaza el producto entero.
+    const { id: _, ...datos } = p;
+    const cuerpo = { ...(esNuevo ? datos : p), images: p.images ?? [] };
     try {
       const res = await fetch(
         esNuevo
@@ -87,7 +103,7 @@ export function ProductoModal({
         {
           method: esNuevo ? 'POST' : 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(p),
+          body: JSON.stringify(cuerpo),
         },
       );
       if (!res.ok) {
@@ -161,10 +177,31 @@ export function ProductoModal({
           </FieldGroup>
         </div>
 
+        <FieldGroup label={t('store.description')} htmlFor="prod-descripcion">
+          <Textarea
+            id="prod-descripcion"
+            rows={4}
+            maxLength={2000}
+            value={p.description?.es || ''}
+            onInput={(e) =>
+              setP({ ...p, description: { ...p.description, es: e.currentTarget.value } })
+            }
+          />
+        </FieldGroup>
+
+        <FotosProducto
+          siteId={siteId}
+          locale={locale}
+          t={t}
+          fotos={p.images ?? []}
+          onChange={(images) => setP({ ...p, images })}
+        />
+
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <FieldGroup label={t('store.product_category')} htmlFor="prod-categoria">
             <Input
               id="prod-categoria"
+              maxLength={60}
               value={p.category || ''}
               onInput={(e) => setP({ ...p, category: e.currentTarget.value })}
             />
@@ -276,9 +313,14 @@ export function ProductoModal({
             {t('store.price_stock_title')}
           </legend>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <FieldGroup label={t('store.sku')} htmlFor="prod-sku">
+            <FieldGroup
+              label={t('store.sku')}
+              htmlFor="prod-sku"
+              {...(intentado && skuInvalido ? { error: t('store.sku_invalid') } : {})}
+            >
               <Input
                 id="prod-sku"
+                invalid={intentado && skuInvalido}
                 value={v0.sku || ''}
                 onInput={(e) => setV0({ sku: e.currentTarget.value })}
               />
@@ -310,8 +352,51 @@ export function ProductoModal({
                 }}
               />
             </FieldGroup>
+            <FieldGroup
+              label={t('store.compare_at')}
+              htmlFor="prod-precio-anterior"
+              help={t('store.compare_at_help')}
+              {...(intentado && anteriorInvalido ? { error: t('store.compare_at_invalid') } : {})}
+            >
+              <CampoImporte
+                id="prod-precio-anterior"
+                locale={locale}
+                cents={anterior}
+                onChange={(cents) => setV0({ compare_at_cents: cents })}
+                onVacio={() => {
+                  const { compare_at_cents: _, ...resto } = v0;
+                  setP({ ...p, variants: [resto, ...(p.variants?.slice(1) ?? [])] });
+                }}
+              />
+            </FieldGroup>
+            <FieldGroup
+              label={t('store.max_per_order')}
+              htmlFor="prod-maximo"
+              {...(intentado && maximoInvalido ? { error: t('store.max_per_order_invalid') } : {})}
+            >
+              <Input
+                id="prod-maximo"
+                type="number"
+                min={1}
+                max={99}
+                step={1}
+                inputMode="numeric"
+                invalid={intentado && maximoInvalido}
+                value={Number.isNaN(p.max_per_order) ? '' : p.max_per_order}
+                onInput={(e) => setP({ ...p, max_per_order: e.currentTarget.valueAsNumber })}
+              />
+            </FieldGroup>
           </div>
         </fieldset>
+
+        <div>
+          <Checkbox
+            label={t('store.visible')}
+            checked={p.active}
+            onChange={(e) => setP({ ...p, active: e.currentTarget.checked })}
+          />
+          <p class="text-text-muted mt-1 text-xs">{t('store.republish_help')}</p>
+        </div>
       </div>
     </Modal>
   );

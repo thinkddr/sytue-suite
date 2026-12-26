@@ -12,6 +12,7 @@
 import type { JSX } from 'preact';
 import { EmptyState, Avatar, Button, Icon, Skeleton, cx, IconButton } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { whenLabel } from '../lib/fechas.js';
 import type { ThreadSummary } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
@@ -79,7 +80,10 @@ export function ThreadsPanel({
               {onRetry ? (
                 <button
                   type="button"
-                  class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+                  class={cx(
+                    'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+                    DIANA_DE_ENLACE,
+                  )}
                   onClick={onRetry}
                 >
                   {t('action.retry')}

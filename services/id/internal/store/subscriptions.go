@@ -87,7 +87,7 @@ func (s *Store) GetOrgSubscription(ctx context.Context, orgID string) (domain.Or
 func (s *Store) ActiveMemberCount(ctx context.Context, orgID string) (int, error) {
 	var n int
 	err := s.DB().QueryRow(ctx, `SELECT count(*) FROM memberships m
-		JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 AND u.status='active'`, orgID).Scan(&n)
+		JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 AND u.status='active' AND m.suspended_at IS NULL`, orgID).Scan(&n)
 	return n, errf("ActiveMemberCount", err)
 }
 

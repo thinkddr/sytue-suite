@@ -2,18 +2,19 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Comparación VISUAL de dos PDF dentro del diálogo «Comparar»: cada página se compara
+ * Comparación VISUAL de dos PDF, en «Visual» de la vista de comparar: cada página se compara
  * por píxeles y las regiones que cambian se pintan sobre la página, con navegación
  * entre ellas. El motor (`/api/v1/pdf/compare?modo=visual`) da los números y las
  * cajas; la imagen de una página —con lo quitado en rojo y lo añadido en verde— se pide
- * cuando se mira, no toda de golpe. El modo de texto sigue siendo el de siempre.
+ * cuando se mira, no toda de golpe.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { cx } from '@sytue/ui';
+import { cx, Spinner } from '@sytue/ui';
 import { documentLocale } from '@sytue/i18n';
 import type { docsT } from '../i18n';
 import type { ComparacionVisual, DiferenciaVisual } from './api';
-import { useFuentePdf } from './fuente';
+import { parejasDe, type FilaComparada, type Lado } from './comparado';
+import type { Comparador } from './fuente';
 import {
   SENSIBILIDADES,
   SENSIBILIDAD_POR_DEFECTO,
@@ -27,129 +28,117 @@ import {
   type Sensibilidad,
 } from './comparacionVisual.js';
 
-type Estado = 'listo' | 'trabajando' | 'error';
 type Pagina = DiferenciaVisual | 'cargando' | 'error';
 
 export function CompararVisual({
   t,
-  path,
-  otro,
-  onOtro,
+  con,
+  filas,
+  alReves,
+  nombres,
 }: {
   t: ReturnType<typeof docsT>;
-  path: string;
-  otro: string;
-  onOtro: (v: string) => void;
+  con: Comparador;
+  /** Qué página va con cuál. */
+  filas: readonly FilaComparada[];
+  /** Los dos documentos, cambiados de sitio. */
+  alReves: boolean;
+  /** Cómo se llama cada página en cada documento. */
+  nombres: Record<Lado, (n: number) => string>;
 }) {
   const [sens, setSens] = useState<Sensibilidad>(SENSIBILIDAD_POR_DEFECTO);
-  const [estado, setEstado] = useState<Estado>('listo');
+  const [fallo, setFallo] = useState(false);
   const [res, setRes] = useState<ComparacionVisual | null>(null);
   const [parada, setParada] = useState(0);
-  // La imagen de cada página que se ha mirado, por número. Se vacía al comparar de nuevo.
-  const [paginas, setPaginas] = useState<Record<number, Pagina>>({});
+  // La imagen de cada una que se ha mirado, por su orden. Se vacía al comparar otra vez.
+  const [imagenes, setImagenes] = useState<Record<number, Pagina>>({});
   // Quién pidió la última comparación: una respuesta que llega tarde no pisa a la nueva.
   const vuelta = useRef(0);
-  const fuente = useFuentePdf(path);
 
   const lista = res?.paginas ?? [];
   const paradas = paradasDe(lista);
   const actual = paradas[parada];
   const locale = documentLocale();
 
-  const comparar = () => {
+  useEffect(() => {
     const mia = ++vuelta.current;
-    setEstado('trabajando');
+    setFallo(false);
     setRes(null);
-    setPaginas({});
+    setImagenes({});
     setParada(0);
-    void fuente
-      .compararVisual(otro, toleranciaDe(sens))
+    void con
+      .visual(parejasDe(filas), toleranciaDe(sens), alReves)
       .then((r) => {
-        if (mia !== vuelta.current) return;
-        setRes(r);
-        setEstado('listo');
+        if (mia === vuelta.current) setRes(r);
       })
       .catch(() => {
-        if (mia === vuelta.current) setEstado('error');
+        if (mia === vuelta.current) setFallo(true);
       });
-  };
+  }, [con, filas, alReves, sens]);
 
   // Al llegar a una página nueva se pide su imagen.
-  const paginaActual = actual?.pagina;
+  const cual = actual?.cual;
   useEffect(() => {
-    if (paginaActual === undefined || paginas[paginaActual] !== undefined) return;
+    if (cual === undefined || imagenes[cual] !== undefined) return;
     // Una página que solo está en un documento, o que no se pudo comparar, no tiene
     // imagen que pedir: el aviso de arriba ya lo dice todo.
-    const resumen = lista.find((p) => p.pagina === paginaActual);
-    if (resumen !== undefined && (resumen.solo_en !== undefined || resumen.omitida === true))
-      return;
+    const { pagina, pagina_b = 0, solo_en, omitida } = lista[cual]!;
+    if (solo_en !== undefined || omitida) return;
     const mia = vuelta.current;
-    setPaginas((p) => ({ ...p, [paginaActual]: 'cargando' }));
-    void fuente
-      .compararVisualPagina(otro, paginaActual, toleranciaDe(sens))
+    setImagenes((p) => ({ ...p, [cual]: 'cargando' }));
+    void con
+      .visualDePagina(`${pagina}-${pagina_b}`, toleranciaDe(sens), alReves)
       .then((r) => {
-        if (mia === vuelta.current) setPaginas((p) => ({ ...p, [paginaActual]: r.pagina }));
+        if (mia === vuelta.current) setImagenes((p) => ({ ...p, [cual]: r.pagina }));
       })
       .catch(() => {
-        if (mia === vuelta.current) setPaginas((p) => ({ ...p, [paginaActual]: 'error' }));
+        if (mia === vuelta.current) setImagenes((p) => ({ ...p, [cual]: 'error' }));
       });
-    // `paginas` se lee solo para no repetir la petición: depender de él la repetiría.
+    // `imagenes` se lee solo para no repetir la petición: depender de él la repetiría.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paginaActual, res]);
+  }, [cual, res]);
 
   const ir = (paso: 1 | -1) => setParada((p) => moverParada(p, paradas.length, paso));
-  const irARegion = (pagina: number, region: number) => {
-    const i = paradas.findIndex((x) => x.pagina === pagina && x.region === region);
+  const irARegion = (region: number) => {
+    const i = paradas.findIndex((x) => x.cual === cual && x.region === region);
     if (i >= 0) setParada(i);
   };
+  /** «3», o «3 → 4» si en el otro es otra. */
+  const nombreDe = ({ pagina, pagina_b = 0 }: DiferenciaVisual): string => {
+    const [a, b] = [pagina && nombres.a(pagina), pagina_b && nombres.b(pagina_b)];
+    return [...new Set([a, b].filter((x) => x !== 0))].join(' → ');
+  };
 
-  const pagina = paginaActual === undefined ? undefined : paginas[paginaActual];
+  const pagina = cual === undefined ? undefined : imagenes[cual];
   const regiones = typeof pagina === 'object' ? (pagina.regiones ?? []) : [];
 
   return (
     <div class="flex flex-col gap-3">
       <p class="text-text-muted text-xs">{t('pdf.dialog.comparar.visual.help')}</p>
-      <form
-        class="flex flex-wrap items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          comparar();
-        }}
-      >
-        <input
-          required
-          value={otro}
-          onInput={(e) => onOtro((e.target as HTMLInputElement).value)}
-          placeholder="/Documentos/contrato-v2.pdf"
-          aria-label={t('pdf.dialog.comparar.path')}
-          class="border-border bg-surface text-text sytue-focus-ring min-w-48 flex-1 rounded-md border px-2 py-1.5 text-sm"
-        />
-        <label class="text-text-muted flex items-center gap-1.5 text-xs">
-          {t('pdf.dialog.comparar.visual.sens')}
-          <select
-            value={sens}
-            onChange={(e) => setSens((e.target as HTMLSelectElement).value as Sensibilidad)}
-            class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
-          >
-            {SENSIBILIDADES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {t(s.clave)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          disabled={estado === 'trabajando'}
-          class="bg-primary sytue-focus-ring rounded-control px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+      <label class="text-text-muted flex items-center gap-1.5 text-xs">
+        {t('pdf.dialog.comparar.visual.sens')}
+        <select
+          value={sens}
+          onChange={(e) => setSens(e.currentTarget.value as Sensibilidad)}
+          class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
         >
-          {t('pdf.dialog.comparar.run')}
-        </button>
-      </form>
+          {SENSIBILIDADES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {t(s.clave)}
+            </option>
+          ))}
+        </select>
+      </label>
 
-      {estado === 'error' && (
+      {fallo && (
         <p class="text-danger-text text-xs" role="alert">
-          {t('pdf.dialog.comparar.error')}
+          {t('pdf.compare.failed')}
+        </p>
+      )}
+      {res === null && !fallo && (
+        <p role="status" class="text-text-muted flex items-center gap-2 text-xs">
+          <Spinner size={14} />
+          {t('pdf.working')}
         </p>
       )}
 
@@ -162,7 +151,7 @@ export function CompararVisual({
             <p class="text-text text-xs font-medium">
               {t('pdf.dialog.comparar.visual.summary', {
                 n: lista.length,
-                total: Math.max(res.paginas_a, res.paginas_b),
+                total: filas.length,
               })}
             </p>
           )}
@@ -171,11 +160,11 @@ export function CompararVisual({
               {t('pdf.dialog.comparar.visual.truncado', { n: res.comparadas })}
             </p>
           )}
-          {lista.map((p) => {
+          {lista.map((p, i) => {
             const aviso = claveDeAviso(p);
             return aviso === null ? null : (
-              <p key={p.pagina} class="text-warning-text bg-warning-bg text-2xs rounded p-2">
-                {t(aviso, { n: p.pagina })}
+              <p key={i} class="text-warning-text bg-warning-bg text-2xs rounded p-2">
+                {t(aviso, { n: nombreDe(p) })}
               </p>
             );
           })}
@@ -186,7 +175,7 @@ export function CompararVisual({
         <div class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-text text-xs font-medium" aria-live="polite">
-              {t('pdf.page.n', { n: actual.pagina })}
+              {t('pdf.page.n', { n: nombreDe(lista[actual.cual]!) })}
               {typeof pagina === 'object' && pagina.solo_en === undefined && !pagina.omitida
                 ? ` · ${t('pdf.dialog.comparar.visual.pct', {
                     pct: porcentajeLegible(pagina.porcentaje, locale),
@@ -222,15 +211,16 @@ export function CompararVisual({
           {pagina === 'cargando' && <p class="text-text-muted text-xs">{t('pdf.page.loading')}</p>}
           {pagina === 'error' && (
             <p class="text-danger-text text-xs" role="alert">
-              {t('pdf.dialog.comparar.error')}
+              {t('pdf.compare.failed')}
             </p>
           )}
           {typeof pagina === 'object' && (
             <VistaDePagina
               t={t}
               pagina={pagina}
-              region={actual.pagina === pagina.pagina ? actual.region : -1}
-              onRegion={(i) => irARegion(pagina.pagina, i)}
+              nombre={nombreDe(pagina)}
+              region={actual.region}
+              onRegion={irARegion}
             />
           )}
         </div>
@@ -242,11 +232,13 @@ export function CompararVisual({
 function VistaDePagina({
   t,
   pagina,
+  nombre,
   region,
   onRegion,
 }: {
   t: ReturnType<typeof docsT>;
   pagina: DiferenciaVisual;
+  nombre: string;
   region: number;
   onRegion: (i: number) => void;
 }) {
@@ -265,12 +257,14 @@ function VistaDePagina({
         </p>
       )}
       <div
+        // Cada una mide lo que ha cambiado; con el dedo están «Anterior» y «Siguiente».
+        data-sin-tactil
         class="border-border relative w-full overflow-hidden border bg-white"
         style={{ aspectRatio: `${pagina.ancho} / ${pagina.alto}` }}
       >
         <img
           src={srcDeImagen(pagina.imagen)}
-          alt={t('pdf.dialog.comparar.visual.alt', { n: pagina.pagina })}
+          alt={t('pdf.dialog.comparar.visual.alt', { n: nombre })}
           class="absolute inset-0 h-full w-full"
           draggable={false}
         />

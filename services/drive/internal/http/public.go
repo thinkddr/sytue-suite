@@ -19,7 +19,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -112,9 +111,14 @@ func (h *Handlers) servePublic(w http.ResponseWriter, r *http.Request, token, su
 	}
 	if !node.IsDir {
 		defer node.Body.Close()
-		// Sin sesión: el actor es el enlace y el tenant, el que lo resolvió.
+		// Sin sesión: el actor es el enlace y el tenant, el que lo resolvió. Un HEAD
+		// solo pregunta el tamaño.
+		if r.Method == http.MethodHead {
+			servirContenido(w, r, node.File, node.Body)
+			return
+		}
 		auditlog.AnotarComo(r.Context(), tenant, "link:"+share.ID.String(), "link.download", node.File.ID.String(), nil)
-		writePublicFile(w, node.File, node.Body)
+		servirContenido(w, r, node.File, node.Body)
 		return
 	}
 	h.renderListing(w, token, subpath, node)
@@ -190,17 +194,6 @@ func publicStatus(err error) int {
 	default:
 		return http.StatusInternalServerError
 	}
-}
-
-// writePublicFile transmite un fichero como descarga (attachment, nosniff): nunca
-// inline, para no renderizar HTML/SVG hostiles en el origen del Drive.
-func writePublicFile(w http.ResponseWriter, f domain.File, body io.Reader) {
-	w.Header().Set("Content-Type", f.ContentType)
-	w.Header().Set("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(f.Name))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, body)
 }
 
 // ---------------------------------------------------------------------------

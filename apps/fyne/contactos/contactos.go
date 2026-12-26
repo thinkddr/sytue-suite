@@ -30,7 +30,6 @@ import (
 	"image"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
@@ -77,6 +76,12 @@ type Pantalla struct {
 	Contactos []api.Contact
 	// Total es cuántos hay sin filtrar, para el «X de Y» del recuento.
 	Total int
+	// Libreta son los de la libreta activa SIN filtrar: de ahí salen los compañeros de la
+	// ficha, las personas relacionadas con ficha propia y el «ya existe» del formulario.
+	Libreta []api.Contact
+	// Recientes son las últimas fichas abiertas que siguen en la libreta: la sección
+	// «Vistos recientemente» del menú.
+	Recientes []api.Contact
 	// Seleccionado es el de la ficha de la derecha. nil: el estado vacío de la ficha.
 	Seleccionado *api.Contact
 	// Foto es la del contacto de la ficha, si la tiene y ha llegado.
@@ -134,14 +139,19 @@ type Pantalla struct {
 	AlCrearEtiqueta  func()
 	AlVerDestacados  func()
 	AlVerCumpleanos  func()
-	// AlCopiarCorreos es «Copiar los correos» de la barra de selección; nil, no sale.
-	AlCopiarCorreos func([]api.Contact)
+	// AlCopiarCorreos y AlCopiarTelefonos son «Copiar los correos» y «Copiar los
+	// teléfonos» de la barra de selección; nil, no salen.
+	AlCopiarCorreos, AlCopiarTelefonos func([]api.Contact)
 	// PorApellido ordena y agrupa la libreta por el apellido (orden.go); AlCambiarOrden
 	// lo alterna. Nil: el menú no lo ofrece.
 	PorApellido    bool
 	AlCambiarOrden func()
-	AlVerPapelera  func()
-	AlEditar       func(api.Contact)
+	// PorOrganizacion agrupa la lista por empresa, también con un filtro puesto: ahí la
+	// cabecera no sitúa, dice de qué empresa es cada uno, que es lo que se ha pedido ver.
+	PorOrganizacion       bool
+	AlAgruparOrganizacion func()
+	AlVerPapelera         func()
+	AlEditar              func(api.Contact)
 	// AlEnviarCorreo abre Sytue Mail con ese destinatario.
 	AlEnviarCorreo func(correo string)
 	// Lo del menú «⋯» de la ficha: crear una reunión en Sytue Calendar, exportar la
@@ -151,6 +161,16 @@ type Pantalla struct {
 	AlCompartir func(c api.Contact)
 	AlExportar  func(api.Contact)
 	AlCombinar  func(api.Contact)
+	// AlDuplicar abre el formulario de uno nuevo con los datos de este, y AlCopiarEnlace
+	// copia la dirección que abre esta ficha; nil (sin web a la que apuntar), no sale.
+	AlDuplicar, AlCopiarEnlace func(api.Contact)
+	// AlNota guarda la nota del contacto sin pasar por el editor; nil, no se ofrece.
+	AlNota func(c api.Contact, nota string, listo func(error))
+	// AlVerOrganizacion enseña en la lista a todos los de una organización.
+	AlVerOrganizacion func(organizacion string)
+	// AlCrearEtiquetaPara es «Crear etiqueta…» desde una ficha o la selección: la crea y
+	// se la pone.
+	AlCrearEtiquetaPara func([]api.Contact)
 	// AlCopiar deja un valor de la ficha en el portapapeles y avisa con la clave de lo
 	// copiado (`detail.emailCopied`, `detail.phoneCopied`, `detail.addressCopied`): el
 	// «Copiar el correo» del menú «⋯» y el botón de copiar de cada valor.
@@ -189,6 +209,9 @@ type Pantalla struct {
 	AlCorreoATodos                       func(sel []api.Contact)
 	AlExportarSeleccion                  func(sel []api.Contact)
 	AlCorreoEtiqueta, AlExportarEtiqueta func()
+	// «Crear una reunión con todos», de los marcados y de la etiqueta activa.
+	AlReunionATodos   func(sel []api.Contact)
+	AlReunionEtiqueta func()
 	// MiembrosEtiqueta cuenta los contactos cargados que llevan la etiqueta activa: con
 	// cero, el correo y el .vcf de su menú van apagados.
 	MiembrosEtiqueta func() int
@@ -243,6 +266,8 @@ type Pantalla struct {
 	// alAnchoFicha son las piezas de la ficha montada que toman el ancho de su tarjeta
 	// al armarse (ver ajustarAnchoFicha).
 	alAnchoFicha []func(ancho float32)
+	// notaRapida es la que se está escribiendo en la ficha (ver nota_rapida.go).
+	notaRapida *notaRapida
 	// listaPendiente es la lista que la ventana cambió de ancho mientras no se veía: se
 	// rehace al volver a verse (medidorVentana).
 	listaPendiente bool
@@ -369,19 +394,12 @@ func (p *Pantalla) capaFlotante() fyne.CanvasObject {
 	}
 	fab := ui.NuevoBotonFlotante(p.t("nav.newContact", nil), p.AlCrearContacto)
 	fab.Inerte = p.Activa == nil
-	capa := []fyne.CanvasObject{fab}
-	if p.CajonAbierto {
-		// En la web el velo del cajón (z 1020) va POR ENCIMA del botón (z 20): se ve
-		// atenuado. Aquí el botón va encima del armazón, así que se le pone su trozo de
-		// velo, del mismo color, y deja de recibir el toque.
-		fab.Inerte = true
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		velo := canvas.NewRectangle(ui.ColorVelo(v, 1))
-		velo.CornerRadius = ui.LadoBotonFlotante / 2 // el círculo del «+»
-		velo.SetMinSize(fab.MinSize())
-		capa = append(capa, velo)
-	}
-	return container.New(ui.CapaFlotante{}, capa...)
+	// Con el cajón abierto, el velo y el toque que lo cierra los pone el propio botón,
+	// que mira el armazón en cada pintado (en la web el velo del cajón, z 1020, va por
+	// encima del botón, z 20). Hasta el 2026-12-20 la capa llevaba su trozo de velo y el
+	// botón inerte, construidos al abrir: al ensanchar, el armazón cerraba el cajón y el
+	// «+» se quedaba gris y muerto en escritorio.
+	return container.New(ui.CapaFlotante{}, fab)
 }
 
 // barraMovil es la de AppShell: el menú (o «volver», con la ficha abierta) y, en la
@@ -435,7 +453,11 @@ func (p *Pantalla) enMenu(f func()) func() {
 // solo con libreta activa, como en la web). «Nuevo contacto» ya no va arriba: es el «+»
 // flotante (`capaFlotante`), en todos los anchos.
 func (p *Pantalla) menu() fyne.CanvasObject {
-	bloques := []fyne.CanvasObject{p.seccionVistas(), p.seccionLibretas()}
+	bloques := []fyne.CanvasObject{p.seccionVistas()}
+	if len(p.Recientes) > 0 {
+		bloques = append(bloques, p.seccionRecientes())
+	}
+	bloques = append(bloques, p.seccionLibretas())
 	if !p.CargandoLibretas && !p.ErrorLibretas {
 		for _, g := range p.Cuentas {
 			bloques = append(bloques, p.seccionCuenta(g))
@@ -481,6 +503,21 @@ func (p *Pantalla) seccionVistas() *ui.SeccionLateral {
 	}
 	s := ui.NuevaSeccionLateral(p.t("nav.views", nil), filas...)
 	return s
+}
+
+// seccionRecientes es «Vistos recientemente»: las últimas fichas abiertas, con su avatar.
+func (p *Pantalla) seccionRecientes() *ui.SeccionLateral {
+	filas := make([]fyne.CanvasObject, 0, len(p.Recientes))
+	for _, c := range p.Recientes {
+		f := ui.NuevaFilaLateral(c.DisplayName(), ui.NuevoAvatar(c.DisplayName()).Con(ui.AvatarXS), p.enMenu(func() {
+			if p.AlElegirContacto != nil {
+				p.AlElegirContacto(c)
+			}
+		}))
+		f.Activa = p.Seleccionado != nil && p.Seleccionado.ID == c.ID
+		filas = append(filas, f)
+	}
+	return ui.NuevaSeccionLateral(p.t("nav.recent", nil), filas...)
 }
 
 // estrella es el `StarGlyph` de la fila «Destacados»: relleno cuando el filtro está

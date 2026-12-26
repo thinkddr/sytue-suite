@@ -484,3 +484,27 @@ func FuzzValidacionGuion(f *testing.F) {
 		conMascara(guion, valor)
 	})
 }
+
+// El ejemplo es un valor que se admite: si el rango de AFRange_Validate deja
+// fuera el de siempre, se enseña el extremo del que se sale, y nada si el rango
+// no admite ningún número (xfdfJavaScriptForms.pdf de iText: de 1 a 4).
+func TestEjemploDentroDelRango(t *testing.T) {
+	for _, c := range []struct{ formato, pulsacion, validacion, quiero string }{
+		{`AFNumber_Format(3, 3, 0, 0, "$ ", true);`, `AFNumber_Keystroke(3, 3, 0, 0, "$ ", true);`, `AFRange_Validate(true, 1, true, 4);`, "4 → $ 4,000"},
+		{`AFNumber_Format(2, 0, 0, 0, "", true);`, "", `AFRange_Validate(true, 5000, false, 0);`, "5000 → 5,000.00"},
+		{"", `AFPercent_Keystroke(1, 0);`, `AFRange_Validate(false, 0, true, 0.1);`, "0.1"},
+		{"", `AFNumber_Keystroke(2, 2, 0, 0, "", true);`, `AFRange_Validate(true, -2.5, true, -1);`, "-1"},
+		{"", `AFNumber_Keystroke(2, 2, 0, 0, "", true);`, `AFRange_Validate(true, 0, true, 9999);`, "1234,56"},
+		{"", `AFNumber_Keystroke(2, 2, 0, 0, "", true);`, `AFRange_Validate(true, 10, true, 5);`, ""},
+		{"", "", `AFRange_Validate(true, 1, true, 4);`, ""},
+	} {
+		f := formatoEsperado(c.formato, c.pulsacion, c.validacion)
+		if f == nil || f.Ejemplo != c.quiero {
+			t.Errorf("%s %s: ejemplo %s, quería %q", c.pulsacion, c.validacion, textoDeFormato(f), c.quiero)
+			continue
+		}
+		if ej, _, _ := strings.Cut(f.Ejemplo, " → "); !dentroDeRango(ej, f.Minimo, f.Maximo) {
+			t.Errorf("%s: el ejemplo %q se sale del rango", c.validacion, ej)
+		}
+	}
+}

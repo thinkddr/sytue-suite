@@ -52,7 +52,7 @@ func DiasDisponibles(huecos []api.Hueco, loc *time.Location, l i18n.Locale) []Di
 		}
 		ini, fin := h.Start.In(loc), h.End.In(loc)
 		dia := i18n.FormatWeekdayDayMonthShort(l, ini)
-		tramo := i18n.FormatTimeDigits(l, ini) + "–" + i18n.FormatTimeDigits(l, fin)
+		tramo := textoHora(l, ini) + "–" + textoHora(l, fin)
 		if n := len(out); n > 0 && out[n-1].Dia == dia {
 			out[n-1].Tramos = append(out[n-1].Tramos, tramo)
 			continue

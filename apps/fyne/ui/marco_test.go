@@ -242,6 +242,7 @@ func TestElMarcoCubreLasAreasSegurasSinEstirarElDegradado(t *testing.T) {
 func TestCarrilProlongaLaBarraSobreElAreaSegura(t *testing.T) {
 	tema.ElegirForma("carril")
 	tema.ElegirColor("app")
+	tema.ElegirApp(iconos.Mail.Clave()) // el de su barra: el carril se pinta antes de montarla
 	antes := tactilDePrueba
 	tactil := true
 	tactilDePrueba = &tactil
@@ -992,5 +993,30 @@ func TestTodasLasAppsNativasCompartenMargenDeHojaEnMarco(t *testing.T) {
 			t.Errorf("%v borde inferior de la hoja = %v, quiero %v", p, got, quiero)
 		}
 		b.Parar()
+	}
+}
+
+// TestElFondoDeLaHojaTieneNombreEnLasDosFormas: FondoHojaEn es el color de FondoHoja con un
+// token que también existe en Carril, porque la tira que se funde en él lo busca después de
+// cambiar de forma.
+//
+// EN ROJO, deducido leyendo y sin ejecutar: con `bg` a secas falla el traslúcido con el
+// cromo de color, donde la hoja es `surface-raised`; con `sheet-bg`, entra en pánico en Carril.
+func TestElFondoDeLaHojaTieneNombreEnLasDosFormas(t *testing.T) {
+	t.Cleanup(func() { tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
+	for _, forma := range []string{"marco", tokens.FormaCarril} {
+		for _, cromo := range []string{tema.CromoPapel, ""} {
+			tema.ElegirForma(forma)
+			tema.ElegirCromo(cromo)
+			for _, v := range []tema.Variante{tema.Claro, tema.Oscuro, tema.Translucido} {
+				nombre := FondoHojaEn(v)
+				if got, quiero := tema.Color(nombre, v), tema.Color(FondoHoja(), v); got != quiero {
+					t.Errorf("%s/%s/%v: %q es %v y la hoja, %v", forma, cromo, v, nombre, got, quiero)
+				}
+				tema.ElegirForma(tokens.FormaCarril)
+				_ = tema.Color(nombre, v) // el nombre guardado sigue valiendo en la otra forma
+				tema.ElegirForma(forma)
+			}
+		}
 	}
 }

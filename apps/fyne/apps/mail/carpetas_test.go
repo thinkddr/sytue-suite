@@ -7,9 +7,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -90,6 +92,28 @@ func TestLasCarpetasSeCreanRenombranYBorran(t *testing.T) {
 	g.borrar(g.propias()[0])
 	if _, titulo := ultimoAviso(b); titulo != tr.T("folders.deleteFailed", nil) {
 		t.Errorf("la avería dice %q", titulo)
+	}
+}
+
+// TestLaAyudaDeCarpetaNuevaSaleUnaVez: «Aparecerá en el lateral y en «Mover a…».» iba
+// dos veces seguidas, como descripción de «Carpeta nueva» y como pista del campo (las
+// dos claves dicen lo mismo en 25 de los 26 idiomas). Se queda la pista, que es la que
+// cambia a «Ya existe…» sin mover nada al escribir un nombre repetido.
+//
+// Visto en ROJO a mano el 2026-12-22: salía 2 veces.
+func TestLaAyudaDeCarpetaNuevaSaleUnaVez(t *testing.T) {
+	b, w, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	tr := traductor(t)
+	b.verCarpetas()
+	ayuda := tr.T("folderNew.help", nil)
+	veces := 0
+	recorrer(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
+		if x, ok := o.(*canvas.Text); ok && x.Visible() && strings.TrimSpace(x.Text) == ayuda {
+			veces++
+		}
+	})
+	if veces != 1 {
+		t.Errorf("«%s» sale %d veces en el diálogo de carpetas", ayuda, veces)
 	}
 }
 

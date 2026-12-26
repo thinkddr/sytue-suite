@@ -268,6 +268,21 @@ type Avisos struct {
 	SoloSinLeer bool
 	Producto    string
 
+	// Consulta es lo que se busca en lo cargado. Eligiendo cambia los avisos por casillas:
+	// es un modo aparte para que la lista de siempre no se llene de ellas. Lote es cómo ha
+	// ido lo último que se marcó en bloque.
+	Consulta       string
+	Eligiendo      bool
+	Elegidos       map[string]bool
+	Marcando       bool
+	Lote           *ResultadoDeLote
+	AlMarcarVarios func(ids []string, leidos bool)
+	// desplegados son los grupos de repetidos abiertos, por el id de su aviso más nuevo.
+	desplegados map[string]bool
+	// desplazado es por dónde va la lista, y alDesplazar recoloca lo que se queda arriba.
+	desplazado  float32
+	alDesplazar func()
+
 	// HayMas: quedan avisos más antiguos; AlCargarMas los pide («Cargar más»).
 	HayMas      bool
 	AlCargarMas func()
@@ -359,6 +374,8 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 		a:            a,
 		fondo:        ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
 		conmutadores: map[string]*ui.Conmutador{},
+
+		enlacesPliegue: map[string]*ui.Enlace{},
 	}
 	for _, clave := range OrigenesSilenciables {
 		nombre := clave
@@ -381,6 +398,18 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 	r.fijo = ui.NuevoConmutador(nombreFijo, nil)
 	r.fijo.Encendido = true
 	r.fijo.Disable()
+	r.campo = nuevoCampoDeFiltro(a.T.T("inbox.search", nil), nil)
+	r.campo.AlCambiar(func(s string) {
+		if s != a.Consulta {
+			a.Consulta = s
+			a.Refresh()
+		}
+	})
+	r.elegirB = ui.NuevoBoton("", func() {
+		a.Eligiendo, a.Elegidos, a.Lote = !a.Eligiendo, nil, nil
+		a.Refresh()
+	}).Con(ui.Secundario, ui.TallaMD)
+	a.alDesplazar = r.pegarLote
 	r.rehacer()
 	return r
 }
@@ -388,14 +417,24 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 type avisosRenderer struct {
 	a *Avisos
 
-	fondo     *ui.FondoSuite
-	cabecera  *cabecera
-	filtros   []*Pildora
-	marcar    *ui.Boton
-	esqueleto []fyne.CanvasObject
-	carga     *ui.BloquesEsqueleto // el grupo de `esqueleto`
-	aviso     *ui.Vacio
-	filas     []*FilaAviso
+	fondo    *ui.FondoSuite
+	cabecera *cabecera
+	filtros  []*Pildora
+	marcar   *ui.Boton
+	// Entre los filtros y la lista (avisos_lote.go). El campo y «Seleccionar» son siempre
+	// los mismos: la pantalla se rehace con cada letra.
+	campo          *ui.Entrada
+	elegirB        *ui.Boton
+	busqueda       bloque
+	resultado      bloque
+	lote           *loteDeAvisos
+	sitioLote      fyne.Position
+	finLista       float32
+	enlacesPliegue map[string]*ui.Enlace
+	esqueleto      []fyne.CanvasObject
+	carga          *ui.BloquesEsqueleto // el grupo de `esqueleto`
+	aviso          *ui.Vacio
+	filas          []*FilaAviso
 	// leidos es el botón del punto de cada fila sin leer, a su par en `filas` (nil en
 	// las leídas). Van FUERA de la fila, como en la web: hermanos, y encima.
 	leidos []*BotonLeido
@@ -404,6 +443,10 @@ type avisosRenderer struct {
 	filetes []*canvas.Rectangle
 	// menus es el «…» de cada fila, a su par en `filas` (nil si no hay nada que ofrecer).
 	menus []*ui.BotonIcono
+	// casillas y pliegues van a su par en `filas`: la casilla, al elegir, y «4 más como
+	// este» debajo de la primera de un grupo de repetidos.
+	casillas []*ui.Eleccion
+	pliegues []*pliegue
 	// divFilas es el filete de encima de cada fila, a su par en `filas`: nil en la
 	// primera de cada día, que lleva encima el encabezado del día.
 	divFilas []*canvas.Rectangle
@@ -459,9 +502,10 @@ func (r *avisosRenderer) rehacer() {
 	r.cabecera.preparar(v, ancho)
 	r.hacerBarra(t)
 	r.esqueleto, r.carga, r.aviso, r.filas, r.filetes, r.mas, r.leidos, r.ids = nil, nil, nil, nil, nil, nil, nil, nil
-	r.menus, r.divFilas, r.dias = nil, nil, nil
+	r.menus, r.divFilas, r.dias, r.casillas, r.pliegues = nil, nil, nil, nil, nil
 
-	visibles := Visibles(a.Items, a.SoloSinLeer, a.Producto)
+	visibles := a.visibles()
+	r.ponerBusqueda(v, visibles)
 	switch {
 	case a.Estado == Cargando:
 		// Las cuatro filas son UN grupo, que se anuncia con `inbox.loading` como el
@@ -484,6 +528,11 @@ func (r *avisosRenderer) rehacer() {
 		}
 	case a.Estado == SinConexion || a.Estado == Prohibido:
 		r.aviso = Aviso(t, v, a.Estado, textosAvisos(false), a.AlReintentar)
+	case len(visibles) == 0 && len(a.Items) > 0 && strings.TrimSpace(a.Consulta) != "":
+		r.aviso = sinCoincidencias(t, v, func() {
+			a.Consulta, a.SoloSinLeer, a.Producto = "", false, ""
+			a.Refresh()
+		})
 	case len(visibles) == 0:
 		textos := textosAvisos(a.SoloSinLeer)
 		if a.HayMas {
@@ -517,7 +566,6 @@ func (r *avisosRenderer) rehacer() {
 // «Ayer» y fechas, cada aviso con su punto (sin leer) y su «…» (si hay qué ofrecer).
 func (r *avisosRenderer) filasPorDia(v tema.Variante, visibles []api.HubNotification, ancho float32) {
 	a, t := r.a, r.a.T
-	puesto := 0
 	for _, dia := range PorDiaAvisos(visibles, a.ahora().Location()) {
 		r.dias = append(r.dias, diaPintado{
 			titulo: ui.NuevoVersal(EtiquetaDia(t, dia.Grupo, a.ahora()), tema.TextoXS, ui.SemiNegrita,
@@ -525,32 +573,15 @@ func (r *avisosRenderer) filasPorDia(v tema.Variante, visibles []api.HubNotifica
 			filete: canvas.NewRectangle(tema.Color("border", v)),
 			desde:  len(r.filas),
 		})
-		for i, n := range dia.Avisos {
-			f := r.filaDe(n, ancho)
-			menu := r.menuDe(n)
-			f.ConMenu = menu != nil
-			r.filas = append(r.filas, f)
-			r.ids = append(r.ids, n.ID)
-			r.menus = append(r.menus, menu)
-			var div *canvas.Rectangle
-			if i > 0 {
-				div = canvas.NewRectangle(tema.Color("border", v)) // `divide-y`
+		grupos := AgruparRepetidos(dia.Avisos)
+		if a.Eligiendo { // se ven todos: lo plegado se marcaría a ciegas
+			grupos = nil
+			for _, n := range dia.Avisos {
+				grupos = append(grupos, []api.HubNotification{n})
 			}
-			r.divFilas = append(r.divFilas, div)
-			var b *BotonLeido
-			enPuesto := puesto
-			if !n.Read {
-				b = NuevoBotonLeido(t.T("inbox.markRead", nil), func() {
-					if b.Enfocado() {
-						a.enfocarTras, a.enfocarPuesto = n.ID, enPuesto
-					}
-					if a.AlMarcarLeido != nil {
-						a.AlMarcarLeido(n)
-					}
-				})
-			}
-			r.leidos = append(r.leidos, b)
-			puesto++
+		}
+		for i, g := range grupos {
+			r.ponerRepetidos(v, g, ancho, i == 0)
 		}
 	}
 }
@@ -679,6 +710,11 @@ func (r *avisosRenderer) recomponer() {
 	if r.marcar != nil {
 		r.objetos = append(r.objetos, r.marcar)
 	}
+	for _, b := range []bloque{r.busqueda, r.resultado} {
+		if b != nil {
+			r.objetos = append(r.objetos, b.objetos()...)
+		}
+	}
 	if r.carga != nil {
 		r.objetos = append(r.objetos, r.carga)
 	}
@@ -688,6 +724,9 @@ func (r *avisosRenderer) recomponer() {
 	// Cada punto justo detrás de SU fila: Fyne recorre el foco en el orden de Objects(),
 	// y el de la web es el del DOM, fila, punto, fila, punto (docs/design.md §2.6).
 	r.objetos = append(r.objetos, r.objetosDeLista()...)
+	if r.lote != nil { // detrás de la lista: se pinta encima de ella al desplazarla
+		r.objetos = append(r.objetos, r.lote.objetos()...)
+	}
 	if r.mas != nil {
 		r.objetos = append(r.objetos, r.mas)
 	}
@@ -728,12 +767,18 @@ func (r *avisosRenderer) objetosDeLista() []fyne.CanvasObject {
 		out = append(append(out, d.titulo.Objetos()...), d.filete)
 	}
 	for i, f := range r.filas {
+		if c := r.casillas[i]; c != nil {
+			out = append(out, c)
+		}
 		out = append(out, f)
 		if b := r.leidos[i]; b != nil {
 			out = append(out, b)
 		}
 		if m := r.menus[i]; m != nil {
 			out = append(out, m)
+		}
+		if p := r.pliegues[i]; p != nil {
+			out = append(out, p.flecha.Objeto(), p.enlace)
 		}
 	}
 	for _, f := range r.filetes {
@@ -816,35 +861,40 @@ func (r *avisosRenderer) Destroy()                     {}
 
 // Refresh rehace la pantalla con los datos de ahora (ver el comentario del lanzador).
 func (r *avisosRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.a, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.a.Size())
 	canvas.Refresh(r.a)
-	r.devolverFoco()
+	if !r.devolverFoco() {
+		foco.Devolver(r.Objects())
+	}
 }
 
 // devolverFoco lleva el foco a la fila del aviso que se acaba de marcar desde su punto
 // (`enfocarTras`), como `MarcarLeido` en la web. Si la fila ya no se ve —con «Sin leer»
 // el aviso leído sale de la lista—, va a la del aviso siguiente, que ocupa ahora su
-// puesto, o a la del anterior si era el último; como en la web.
-func (r *avisosRenderer) devolverFoco() {
+// puesto, o a la del anterior si era el último; como en la web. Dice si lo ha movido.
+func (r *avisosRenderer) devolverFoco() bool {
 	id := r.a.enfocarTras
 	if id == "" {
-		return
+		return false
 	}
 	r.a.enfocarTras = ""
 	c := fyne.CurrentApp().Driver().CanvasForObject(r.a)
 	if c == nil {
-		return
+		return false
 	}
 	for i, f := range r.filas {
 		if r.ids[i] == id {
 			c.Focus(f)
-			return
+			return true
 		}
 	}
 	if n := len(r.filas); n > 0 {
 		c.Focus(r.filas[min(r.a.enfocarPuesto, n-1)])
+		return true
 	}
+	return false
 }
 
 // AltoFilaEsqueleto es una fila de carga: `py-3` y la columna de dos barras con `gap-2`.
@@ -857,6 +907,7 @@ func (r *avisosRenderer) alto(ventana float32) float32 {
 	x, ancho := CajaContenido(ventana)
 	y := MargenY + r.cabecera.alto(ancho) + MargenCabeceraActividad
 	y += r.barra(x, y, ancho, false) + HuecoBandeja
+	y += r.colocarBusqueda(x, y, ancho, false)
 	y += r.altoLista(ancho) + HuecoBandeja
 	return y + r.altoReglas() + MargenY
 }
@@ -873,9 +924,8 @@ func (r *avisosRenderer) altoLista(ancho float32) float32 {
 		return r.aviso.MedidaVacio(ancho) + extra
 	}
 	var alto float32
-	for i, f := range r.filas {
-		alto += r.antesDeFila(i)
-		alto += AltoFilaAviso(f, ancho)
+	for i := range r.filas {
+		alto += r.antesDeFila(i) + r.altoFila(i, ancho)
 	}
 	return alto + extra
 }
@@ -976,6 +1026,7 @@ func (r *avisosRenderer) Layout(t fyne.Size) {
 	x, ancho := CajaContenido(t.Width)
 	y := r.cabecera.colocar(x) + MargenCabeceraActividad
 	y += r.barra(x, y, ancho, true) + HuecoBandeja
+	y += r.colocarBusqueda(x, y, ancho, true)
 
 	switch {
 	case len(r.esqueleto) > 0:
@@ -986,7 +1037,7 @@ func (r *avisosRenderer) Layout(t fyne.Size) {
 	}
 	fy := y
 	dia := 0
-	for i, f := range r.filas {
+	for i := range r.filas {
 		if d := r.divFilas[i]; d != nil {
 			ColocarDivisor(d, x, fy, ancho)
 			fy += tema.Borde
@@ -1003,23 +1054,25 @@ func (r *avisosRenderer) Layout(t fyne.Size) {
 				dia++
 			}
 		}
-		h := AltoFilaAviso(f, ancho)
-		f.Move(fyne.NewPos(x, fy))
-		f.Resize(fyne.NewSize(anchoFilaAviso(f, ancho), h))
+		siguiente := r.colocarFila(i, x, fy, ancho)
 		derecha := x + ancho
 		if m := r.menus[i]; m != nil {
 			// `mt-2`, lo último de la fila.
-			derecha -= ui.LadoIconoSM
-			m.Move(fyne.NewPos(derecha, fy+SangriaMenuAviso))
-			m.Resize(fyne.NewSize(ui.LadoIconoSM, ui.LadoIconoSM))
+			lado := ladoMenuAviso()
+			derecha -= lado
+			m.Move(fyne.NewPos(derecha, fy+sangriaMandoAviso(SangriaMenuAviso)))
+			m.Resize(fyne.NewSquareSize(lado))
 		}
 		if b := r.leidos[i]; b != nil {
 			// `mt-3`, a la derecha de la fila (y a la izquierda del menú).
-			b.Move(fyne.NewPos(derecha-LadoBotonLeido, fy+MargenYAviso))
-			b.Resize(fyne.NewSize(LadoBotonLeido, LadoBotonLeido))
+			lado := ladoBotonLeido()
+			b.Move(fyne.NewPos(derecha-lado, fy+sangriaMandoAviso(MargenYAviso)))
+			b.Resize(fyne.NewSquareSize(lado))
 		}
-		fy += h
+		fy = siguiente
 	}
+	r.finLista = fy
+	r.pegarLote()
 	if r.mas != nil {
 		if r.aviso != nil {
 			fy += r.aviso.MedidaVacio(ancho)
@@ -1186,9 +1239,20 @@ type FilaAviso struct {
 	RotuloPunto string
 	// ConMenu deja sitio a la derecha para el «…» del aviso, que va fuera de la fila.
 	ConMenu bool
+	// Elegible es una fila con su casilla al lado, que es la que toma el foco.
+	Elegible bool
 	// Ancho es el de la lista, que es el que decide en cuántas líneas cae el texto.
 	Ancho float32
 }
+
+// Disabled la saca del tabulador al elegir: la parada es su casilla, que hace lo mismo.
+func (f *FilaAviso) Disabled() bool { return f.Elegible }
+
+// Enable y Disable completan fyne.Disableable; quien decide es Elegible.
+func (f *FilaAviso) Enable() {}
+
+// Disable no hace nada (ver Enable).
+func (f *FilaAviso) Disable() {}
 
 var _ fyne.Widget = (*FilaAviso)(nil)
 
@@ -1232,14 +1296,31 @@ func (f *FilaAviso) peso() ui.Peso {
 	return ui.Medio
 }
 
+// ladoBotonLeido y ladoMenuAviso son lo que miden el punto y el «…» de un aviso: 24, y 44
+// con el dedo.
+func ladoBotonLeido() float32 { return ui.SueloTactil(LadoBotonLeido) }
+func ladoMenuAviso() float32  { return ui.SueloTactil(ui.LadoIconoSM) }
+
+// sangriaMandoAviso es el margen de arriba de los dos: el suyo con el ratón y, con el
+// dedo, el `pointer-coarse:mt-0.5` que deja el centro de la diana donde estaba el punto.
+func sangriaMandoAviso(suya float32) float32 {
+	if ui.EsTactil() {
+		return 0.5 * 0.25 * tema.Rem
+	}
+	return suya
+}
+
 // anchoFilaAviso es lo que ocupa la fila en una lista de ese ancho: `flex-1`, menos el
 // botón del punto si está sin leer.
 func anchoFilaAviso(f *FilaAviso, ancho float32) float32 {
 	if f.SinLeer {
-		ancho -= LadoBotonLeido
+		ancho -= ladoBotonLeido()
+		if ui.EsTactil() {
+			ancho += MargenXAviso // `pointer-coarse:-ml-3`: se come el `px-3` de la fila
+		}
 	}
 	if f.ConMenu {
-		ancho -= ui.LadoIconoSM
+		ancho -= ladoMenuAviso()
 	}
 	return max(ancho, 1)
 }
@@ -1261,10 +1342,10 @@ func AltoFilaAviso(f *FilaAviso, ancho float32) float32 {
 	texto += SangriaMetaAviso + tema.TextoXS.Linea
 	alto := 2*MargenYAviso + max(texto, SangriaMarca+LadoMarcaAviso)
 	if f.SinLeer {
-		alto = max(alto, MargenYAviso+LadoBotonLeido)
+		alto = max(alto, sangriaMandoAviso(MargenYAviso)+ladoBotonLeido())
 	}
 	if f.ConMenu {
-		alto = max(alto, SangriaMenuAviso+ui.LadoIconoSM)
+		alto = max(alto, sangriaMandoAviso(SangriaMenuAviso)+ladoMenuAviso())
 	}
 	return alto
 }
@@ -1384,7 +1465,7 @@ func (b *BotonLeido) CreateRenderer() fyne.WidgetRenderer {
 	r := &botonLeidoRenderer{
 		b:     b,
 		fondo: canvas.NewCircle(color.NRGBA{}),
-		aro:   ui.NuevoAro(LadoBotonLeido/2, ui.SinHueco, v),
+		aro:   ui.NuevoAro(ladoBotonLeido()/2, ui.SinHueco, v),
 		punto: canvas.NewCircle(tema.Color("primary", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.fondo, r.punto)
@@ -1400,7 +1481,7 @@ type botonLeidoRenderer struct {
 }
 
 func (r *botonLeidoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(LadoBotonLeido, LadoBotonLeido)
+	return fyne.NewSquareSize(ladoBotonLeido())
 }
 func (r *botonLeidoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *botonLeidoRenderer) Destroy()                     {}

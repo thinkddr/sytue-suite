@@ -507,7 +507,7 @@ test('abierto en el teléfono, el filtro ocupa su línea entera', async () => {
   const clases = grupo.className.split(/\s+/);
   expect(clases).toContain('max-sm:w-full');
   expect(clases).toContain('max-sm:order-last');
-  expect(clases).toContain('sm:w-44');
+  expect(grupo.querySelector('input')!.className).toContain('sm:w-36');
   expect(clases.filter((c) => /^(max-w-|w-)/.test(c))).toEqual([]);
   const campo = grupo.querySelector('input')!;
   expect(campo.className.split(/\s+/).some((c) => /rounded-(full|pill)/.test(c))).toBe(false);

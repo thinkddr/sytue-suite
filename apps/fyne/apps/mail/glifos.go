@@ -99,6 +99,7 @@ var (
 	RehacerD   = iconos.Rehacer.Ruta()   // `redo`
 	TablaD     = iconos.Tabla.Ruta()     // `table`
 	ImagenD    = iconos.Imagen.Ruta()    // `image`
+	ChinchetaD = iconos.Chincheta.Ruta() // `pin`: una conversación fijada arriba
 )
 
 // glifosPropios es la tabla que el guardián compara contra `glyphs.tsx`, por la CLAVE

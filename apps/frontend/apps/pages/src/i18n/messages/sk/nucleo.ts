@@ -424,4 +424,40 @@ export const nucleo = {
   'seo.site_noindex': 'Celý web je skrytý pred vyhľadávačmi (noindex).',
   'seo.share_image_missing':
     'Web nemá obrázok na zdieľanie: odkazy v správach a sociálnych sieťach sa zobrazia bez obrázka.',
+  'releases.title': 'Zverejnenia',
+  'releases.intro':
+    'Všetko, čo sa doteraz zverejnilo. Návrat k niektorému z nich zmení web, nie koncept.',
+  'releases.load_error': 'Zverejnenia sa nepodarilo načítať',
+  'releases.empty': 'Zatiaľ nebolo nič zverejnené.',
+  'releases.number': 'Zverejnenie {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Vrátiť sa k tomuto',
+  'releases.restore_named': 'Vrátiť sa k zverejneniu {numero}',
+  'releases.confirm_title': 'Vrátiť sa k zverejneniu {numero}?',
+  'releases.confirm': 'Na adrese {direccion} sa zobrazí web tak, ako bol zverejnený {fecha}.',
+  'releases.confirm_extra':
+    'Vrátane vtedajších právnych textov a produktov. Koncept v editore sa nezmení.',
+  'releases.done': 'Zverejnenie {numero} je online.',
+  'releases.error': 'K tomuto zverejneniu sa nepodarilo vrátiť. Skúste to znova.',
+  'settings.unpublish': 'Stiahnuť web',
+  'settings.unpublish_desc': 'Web prestane byť viditeľný. Nič sa neodstráni.',
+  'settings.unpublish_confirm':
+    '{direccion} prestane web zobrazovať: kto ho otvorí, uvidí, že neexistuje. Prestanú fungovať aj náhľady. Koncept, objednávky a odpovede zostanú zachované a web môžete kedykoľvek znova zverejniť.',
+  'settings.unpublished': 'Web už nie je viditeľný. Kedykoľvek ho môžete znova zverejniť.',
+  'settings.unpublish_error': 'Web sa nepodarilo stiahnuť. Skúste to znova.',
+  'settings.unpublish_pending':
+    'Web môže byť stále viditeľný. Skúste to znova, aby sa stiahnutie dokončilo.',
+  'analytics.period': 'Obdobie',
+  'analytics.days': {
+    one: '{count} deň',
+    few: '{count} dni',
+    many: '{count} dňa',
+    other: '{count} dní',
+  },
+  'analytics.top_pages': 'Najnavštevovanejšie stránky',
+  'analytics.sources': 'Odkiaľ návštevy prichádzajú',
+  'analytics.sources_help': 'Weby s odkazom, na ktorý niekto klikol. Priame návštevy tu nie sú.',
+  'analytics.no_data': 'V tomto období nič.',
+  'analytics.other': 'Ostatné',
+  'analytics.old_service': 'Zatiaľ sú k dispozícii len súčty za posledných 30 dní.',
 };

@@ -167,7 +167,7 @@ func TestElRecordatorioDeNotesNoRecortaCamposNiAcciones(t *testing.T) {
 				capturar(t, w, fmt.Sprintf("recordatorio-movil-%gx%g", ancho, alto))
 			}
 			col := d.Cuerpo.(*fyne.Container)
-			todoElDia := col.Objects[1].(*fyne.Container).Objects[0].(*ui.Conmutador)
+			todoElDia := col.Objects[2].(*fyne.Container).Objects[0].(*ui.Conmutador)
 			todoElDia.Tapped(nil)
 			fecha := col.Objects[0].(*fyne.Container).Objects[1].(*fyne.Container).Objects[0].(*fyne.Container)
 			if len(fecha.Objects) != 1 || fecha.Objects[0].Size().Width != fecha.Size().Width {

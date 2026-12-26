@@ -482,7 +482,7 @@ func TestInvitation_ListarYRevocar(t *testing.T) {
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})
 
 	rr, _ := l.do(t, http.MethodPost, "/api/v1/admin/invitations", adminTok,
-		map[string]string{"email": "pendiente@acme.test", "role": "member"})
+		map[string]string{"email": "pendiente@acme.test", "role": "member", "mailbox_local": "pen.diente"})
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("invitar: status=%d cuerpo=%s", rr.Code, rr.Body)
 	}
@@ -495,9 +495,10 @@ func TestInvitation_ListarYRevocar(t *testing.T) {
 	}
 	var lista struct {
 		Items []struct {
-			Email     string `json:"email"`
-			Role      string `json:"role"`
-			ExpiresAt string `json:"expires_at"`
+			Email        string `json:"email"`
+			Role         string `json:"role"`
+			MailboxLocal string `json:"mailbox_local"`
+			ExpiresAt    string `json:"expires_at"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(rr.Body.Bytes(), &lista); err != nil {
@@ -508,6 +509,11 @@ func TestInvitation_ListarYRevocar(t *testing.T) {
 	}
 	if lista.Items[0].Role != "member" || lista.Items[0].ExpiresAt == "" {
 		t.Fatalf("la fila no trae rol y caducidad: %+v", lista.Items[0])
+	}
+	// El buzón elegido viaja en la fila: quien la reenvía lo manda otra vez, y sin
+	// él la invitación nueva sustituiría a la vieja perdiendo la dirección.
+	if lista.Items[0].MailboxLocal != "pen.diente" {
+		t.Fatalf("mailbox_local=%q, quiero pen.diente", lista.Items[0].MailboxLocal)
 	}
 
 	// Un no-admin no ve el listado: mismo deny-by-default que el resto.

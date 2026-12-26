@@ -10,54 +10,51 @@
  * marcarlo: el servicio devuelve cuál era. Un dispositivo robado no se marca a
  * distancia; se olvida.
  *
+ * Los que llevan 90 días sin verse se pueden olvidar de una vez: son los mismos que cuenta
+ * la revisión de seguridad (`dispositivoDormido`). Como no se sabe cuál es este, el que se
+ * parezca a este navegador se queda fuera de la tanda y se dice.
+ *
  * Olvidar es irreversible (quita la confianza y el dispositivo vuelve a ser un
  * desconocido), así que se confirma nombrándolo, y si el servicio lo rechaza la
  * tarjeta lo dice.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Button, Card, EmptyState, Icon, IconButton, cx, useConfirm } from '@sytue/ui';
+import { dispositivoDormido } from '@sytue/shell';
 import type { T } from '../i18n/index.js';
-import { primeraLectura } from '../lib/primeraLectura.js';
+import { pareceEste } from '../lib/esteNavegador.js';
+import { useRecurso } from '../lib/recurso.js';
+import { ConfirmarLista } from './ConfirmarLista.js';
+import { Detalle } from './Detalle.js';
 import { FilasCargando } from './FilasCargando.js';
 import { FILA, LISTA } from './filas.js';
+import { AvisoDeLimpieza, useLimpieza } from './Limpieza.js';
 
-interface Dispositivo {
+export interface Dispositivo {
   id: string;
   name: string;
   user_agent: string;
   trusted: boolean;
+  first_seen?: string;
   last_seen: string;
   last_ip: string;
   current: boolean;
 }
 
 export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.Element {
-  const [equipos, setEquipos] = useState<Dispositivo[] | null>(null);
-  const [error, setError] = useState(false);
+  const { valor: equipos, error, releer } = useRecurso<Dispositivo[]>('/api/devices', 'devices');
   const [actual, setActual] = useState<string | null>(null);
   // Confiar y olvidar comparten aviso: los dos dicen «no se ha podido» con el
   // mismo texto y nunca ocurren a la vez.
   const [falloAccion, setFalloAccion] = useState(false);
   const { confirmar, dialogo } = useConfirm();
 
-  // `inicial`: la del montaje se comparte con la revisión de seguridad.
-  async function cargar(inicial = false): Promise<void> {
-    setError(false);
-    try {
-      const res = await (inicial ? primeraLectura('/api/devices') : fetch('/api/devices'));
-      if (!res.ok) throw new Error(String(res.status));
-      const datos = (await res.json()) as { devices?: Dispositivo[] };
-      setEquipos(datos.devices ?? []);
-      setError(false);
-    } catch {
-      setError(true);
-    }
-  }
-
-  useEffect(() => {
-    void cargar(true);
-  }, []);
+  const [preguntando, setPreguntando] = useState(false);
+  const limpieza = useLimpieza(
+    (id) => fetch(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    releer,
+  );
 
   // Se relee en vez de tocar la lista en memoria, por lo mismo que en sesiones: si
   // el servicio rechaza la operación, lo que se ve sigue siendo lo que hay.
@@ -75,7 +72,7 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
     } catch {
       setFalloAccion(true);
     }
-    await cargar();
+    await releer();
   }
 
   // Ruta de Go, no del BFF: absoluta a propósito, sin el prefijo de la app. Es de
@@ -89,13 +86,19 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
     } catch {
       setFalloAccion(true);
     }
-    await cargar();
+    await releer();
   }
 
   const fecha = (iso: string): string => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale, { dateStyle: 'medium' });
   };
+
+  const [ahora] = useState(() => new Date());
+  const esEste = (d: Dispositivo): boolean => d.current || d.id === actual;
+  const dormidos = (equipos ?? []).filter((d) => dispositivoDormido(d, ahora) && !esEste(d));
+  const parecidos = dormidos.filter((d) => pareceEste(d.user_agent));
+  const olvidables = dormidos.filter((d) => !pareceEste(d.user_agent));
 
   return (
     <Card id="dispositivos">
@@ -105,7 +108,7 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
         {error && (
           <div role="alert" class="flex items-center justify-between gap-3">
             <p class="text-danger-text text-sm">{t('devices.failed')}</p>
-            <Button variant="ghost" onClick={() => void cargar()}>
+            <Button variant="ghost" onClick={() => void releer()}>
               {t('common.retry')}
             </Button>
           </div>
@@ -137,7 +140,7 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
                   title={d.user_agent}
                 >
                   <span class="min-w-0 truncate">{d.name}</span>
-                  {(d.current || d.id === actual) && (
+                  {esEste(d) && (
                     <span class="text-success-text shrink-0 text-xs">{t('devices.current')}</span>
                   )}
                   {d.trusted && (
@@ -149,6 +152,15 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
                   {d.last_ip && fecha(d.last_seen) ? ' · ' : ''}
                   <span class="whitespace-nowrap">{fecha(d.last_seen)}</span>
                 </p>
+                <Detalle
+                  rotulo={t('common.details')}
+                  nombre={d.name}
+                  datos={[
+                    [t('devices.first_seen'), fecha(d.first_seen ?? '')],
+                    [t('devices.last_seen'), fecha(d.last_seen)],
+                    [t('sessions.browser'), d.user_agent],
+                  ]}
+                />
               </div>
               <div class="flex shrink-0 items-center gap-1">
                 <IconButton
@@ -163,8 +175,49 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
             </li>
           ))}
         </ul>
+
+        {dormidos.length > 0 && (
+          <div class="flex flex-col gap-2">
+            <p class="text-text-muted text-sm">
+              {t('checkup.dispositivos', { count: dormidos.length })}
+            </p>
+            {olvidables.length > 0 && (
+              <div>
+                <Button
+                  variant="secondary"
+                  multilinea
+                  disabled={limpieza.ocupada}
+                  onClick={() => setPreguntando(true)}
+                >
+                  {t('devices.forget_old')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        <AvisoDeLimpieza t={t} limpieza={limpieza} />
       </div>
       {dialogo}
+      <ConfirmarLista
+        abierta={preguntando}
+        titulo={t('devices.forget_old')}
+        mensaje={t('devices.forget_old_confirm', { count: olvidables.length })}
+        filas={olvidables.map((d) => ({
+          id: d.id,
+          nombre: d.name,
+          detalle: [d.last_ip, fecha(d.last_seen)].filter(Boolean).join(' · '),
+        }))}
+        nota={
+          parecidos.length > 0
+            ? t('devices.forget_old_kept', { device: parecidos.map((d) => d.name).join(', ') })
+            : undefined
+        }
+        onConfirmar={() => {
+          setPreguntando(false);
+          void limpieza.limpiar(olvidables.map((d) => d.id));
+        }}
+        onCerrar={() => setPreguntando(false)}
+      />
     </Card>
   );
 }

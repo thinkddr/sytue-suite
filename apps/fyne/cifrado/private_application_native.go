@@ -10,7 +10,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -194,30 +193,26 @@ func (a *PrivateApplication[R]) State() ApplicationState { return a.state }
 func (a *PrivateApplication[R]) renderState(cfg PrivateApplicationConfig[R], state ApplicationState, failure error) {
 	a.state = state
 	if state != ApplicationReady {
-		title, body := cfg.Translate("matrix.title"), cfg.Translate("matrix.subtitle")
-		if state == ApplicationFailed {
-			title, body = cfg.Translate("matrix.failed"), ""
+		t := cfg.Translate
+		boton := func(clave string, hacer func()) *ui.Boton {
+			return botonDesbloqueo(t(clave), ui.Primario, false, hacer)
 		}
-		view := ui.NuevoVacio(title, body)
-		if state == ApplicationFailed {
-			view.Tono = ui.VacioError // DS-06: es un fallo, no una lista vacía
+		var d *ui.Desbloqueo
+		switch state {
+		case ApplicationPreparing, ApplicationRetiring:
+			d = PantallaAbriendo(t, cfg.Product)
+		case ApplicationFailed:
+			d = PantallaDeFallo(t, cfg.Product, "la app privada", failure).Con(boton("action.retry", a.Retry))
+		case ApplicationSignedOut:
+			d = ui.NuevoDesbloqueo(ui.DesbloqueoLlave, t("matrix.title"), t("matrix.subtitle")).
+				Con(boton("account.signIn", func() { go func() { _ = cfg.Suite.Entrar(context.Background()) }() }))
+		case ApplicationLocked, ApplicationReady:
+			d = ui.NuevoDesbloqueo(ui.DesbloqueoCerrado, t("matrix.title"), t("matrix.subtitle")).Con(boton("matrix.connect", a.Show))
+		default:
+			d = PantallaAbriendo(t, cfg.Product)
 		}
-		if state == ApplicationPreparing || state == ApplicationRetiring {
-			loading := widget.NewProgressBarInfinite()
-			a.slot.Objects = []fyne.CanvasObject{container.NewBorder(nil, loading, nil, nil, view)}
-		} else {
-			label, action := cfg.Translate("matrix.connect"), a.Show
-			switch state {
-			case ApplicationSignedOut:
-				label = cfg.Translate("account.signIn")
-				action = func() { go func() { _ = cfg.Suite.Entrar(context.Background()) }() }
-			case ApplicationFailed:
-				label, action = cfg.Translate("action.retry"), a.Retry
-			case ApplicationLocked, ApplicationPreparing, ApplicationReady, ApplicationRetiring:
-			}
-			view.Accion = ui.NuevoBoton(label, action)
-			a.slot.Objects = []fyne.CanvasObject{view}
-		}
+		d.Marca = marcaDe(cfg.Product)
+		a.slot.Objects = []fyne.CanvasObject{d}
 		a.slot.Refresh()
 		ui.RecolocarBarraSuite(a.slot)
 	}

@@ -11,7 +11,6 @@ import { useState } from 'preact/hooks';
 import {
   Button,
   Checkbox,
-  Dropdown,
   EmptyState,
   FieldGroup,
   Icon,
@@ -19,14 +18,18 @@ import {
   Input,
   MenuItem,
   Modal,
+  Select,
   SkeletonRows,
   cx,
 } from '@sytue/ui';
 import { contiene, intlTag, type Locale } from '@sytue/i18n';
+import type { Notebook } from '@sytue/api-clients';
 import type { Task, TaskState } from '../client/notesApi.js';
 import type { T } from '../i18n/index.js';
-import { diaLocal, terminada, vecesTrasladada } from '../client/diario.js';
+import { MAX_TITULO_TAREA, diaLocal, terminada, vecesTrasladada } from '../client/diario.js';
+import { diaRapido } from '../client/recordatorios.js';
 import { FalloDePagina, VacioDePagina } from './EstadosPagina.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 
 const ESTADOS = [
   ['open', 'filter.unchecked'],
@@ -47,6 +50,7 @@ export function PanelTareas({
   onPosponer,
   onManana,
   onHoy,
+  onNueva,
   colorDe,
 }: {
   t: T;
@@ -65,6 +69,8 @@ export function PanelTareas({
   onManana: (t: Task) => void;
   /** «Hoy» de una tarea atrasada: la trae al diario de hoy. */
   onHoy: (t: Task) => void;
+  /** «Nueva tarea», en el día o el cuaderno que se elija; sin red no se ofrece. */
+  onNueva?: (() => void) | undefined;
   /** El color del cuaderno (ya resuelto) para el punto de cada sitio, si se conoce. */
   colorDe?: (notebookId: string) => string | undefined;
 }): JSX.Element {
@@ -103,6 +109,17 @@ export function PanelTareas({
     <div class="notes-col notes-page">
       <div class="notes-page-head">
         <h2 class="notes-page-title">{t('tasks.title')}</h2>
+        {onNueva ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            class="ms-auto"
+            leadingIcon={<Icon name="plus" size={16} />}
+            onClick={onNueva}
+          >
+            {t('tasks.add')}
+          </Button>
+        ) : null}
         <div class="notes-seg -mr-2" role="group" aria-label={t('tasks.title')}>
           {ESTADOS.map(([e, rotulo]) => (
             <button
@@ -174,22 +191,26 @@ export function PanelTareas({
               </h3>
               <ul class="notes-rows">
                 {g.tareas.map((x) => (
-                  <li key={x.id} class="notes-row">
+                  // Con el dedo los botones de la derecha miden 44: la casilla y el título
+                  // van centrados con ellos, no pegados arriba.
+                  <li key={x.id} class="notes-row pointer-coarse:items-center">
                     <span class="notes-stream-glyph">
-                      <Checkbox
-                        checked={x.checked}
-                        aria-label={x.title || t('note.untitled')}
-                        onChange={(e) =>
-                          onCambio(x, { checked: (e.target as HTMLInputElement).checked })
-                        }
-                        class="border-border h-4 w-4 shrink-0 rounded accent-[var(--sytue-primary)]"
-                      />
+                      <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-m-3 pointer-coarse:p-3">
+                        <Checkbox
+                          checked={x.checked}
+                          aria-label={x.title || t('note.untitled')}
+                          onChange={(e) =>
+                            onCambio(x, { checked: (e.target as HTMLInputElement).checked })
+                          }
+                          class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
+                        />
+                      </label>
                     </span>
                     <button
                       type="button"
                       onClick={() => onAbrir(x)}
                       class={cx(
-                        'sytue-focus-ring text-text min-w-0 flex-1 truncate rounded-sm text-left text-base',
+                        'sytue-focus-ring text-text min-w-0 flex-1 truncate rounded-sm text-left text-base pointer-coarse:min-h-[max(44px,2.75rem)]',
                         terminada(x) && 'text-text-muted line-through',
                       )}
                     >
@@ -217,7 +238,7 @@ export function PanelTareas({
                           {t('task.tomorrow')}
                         </Button>
                       ) : null}
-                      <Dropdown
+                      <MenuDeAcciones
                         label={t('common.more')}
                         align="end"
                         trigger={(props) => (
@@ -233,7 +254,7 @@ export function PanelTareas({
                         <MenuItem onClick={() => onCambio(x, { cancelled: !x.cancelled_at })}>
                           {t(x.cancelled_at ? 'task.reopen' : 'task.cancel')}
                         </MenuItem>
-                      </Dropdown>
+                      </MenuDeAcciones>
                     </span>
                   </li>
                 ))}
@@ -246,7 +267,7 @@ export function PanelTareas({
   );
 }
 
-/** «Posponer»: mañana con un clic, o el día que se elija. */
+/** «Posponer»: mañana, el lunes o en una semana con un clic, o el día que se elija. */
 export function PosponerModal({
   t,
   abierto,
@@ -283,6 +304,12 @@ export function PosponerModal({
         <Button variant="secondary" onClick={() => onPick(manana)}>
           {t('task.tomorrow')}
         </Button>
+        <Button variant="secondary" onClick={() => onPick(diaRapido('lunes'))}>
+          {t('when.nextMonday')}
+        </Button>
+        <Button variant="secondary" onClick={() => onPick(diaRapido('semana'))}>
+          {t('when.in1Week')}
+        </Button>
         <FieldGroup label={t('task.postponeDate')} htmlFor="notes-posponer-dia">
           <Input
             id="notes-posponer-dia"
@@ -293,6 +320,101 @@ export function PosponerModal({
           />
         </FieldGroup>
       </div>
+    </Modal>
+  );
+}
+
+/** Dónde nace una tarea añadida desde «Tareas»: un día del diario o un cuaderno. */
+export type DestinoDeTarea = { dia: string } | { cuaderno: string };
+
+/**
+ * «Nueva tarea» desde «Tareas»: qué hay que hacer y dónde. Empieza en el día de hoy, que es
+ * lo corriente; si no se puede crear, el diálogo sigue abierto con lo escrito.
+ */
+export function NuevaTareaModal({
+  t,
+  cuadernos,
+  onClose,
+  onCrear,
+}: {
+  t: T;
+  /** Donde se puede escribir sin clave: ni cifrados, ni de solo lectura, ni diarios. */
+  cuadernos: readonly Notebook[];
+  onClose: () => void;
+  /** `true` si ha entrado. */
+  onCrear: (titulo: string, destino: DestinoDeTarea) => Promise<boolean>;
+}): JSX.Element {
+  const [titulo, setTitulo] = useState('');
+  const [donde, setDonde] = useState('');
+  const [dia, setDia] = useState(diaLocal());
+  const [guardando, setGuardando] = useState(false);
+  const vale = titulo.trim() !== '' && (donde !== '' || /^\d{4}-\d{2}-\d{2}$/.test(dia));
+  const crear = async () => {
+    if (!vale || guardando) return;
+    setGuardando(true);
+    const hecha = await onCrear(titulo.trim(), donde ? { cuaderno: donde } : { dia });
+    if (hecha) onClose();
+    else setGuardando(false);
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('tasks.add')}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form="notes-nueva-tarea" disabled={!vale || guardando}>
+            {t('capture.add')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="notes-nueva-tarea"
+        class="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void crear();
+        }}
+      >
+        <FieldGroup label={t('note.newTodo')} htmlFor="notes-nueva-tarea-titulo">
+          <Input
+            id="notes-nueva-tarea-titulo"
+            value={titulo}
+            maxLength={MAX_TITULO_TAREA}
+            autocomplete="off"
+            onInput={(e) => setTitulo(e.currentTarget.value)}
+          />
+        </FieldGroup>
+        <FieldGroup label={t('tasks.where')} htmlFor="notes-nueva-tarea-donde">
+          <Select
+            id="notes-nueva-tarea-donde"
+            value={donde}
+            onChange={(e) => setDonde(e.currentTarget.value)}
+          >
+            <option value="">{t('tasks.inDay')}</option>
+            {cuadernos.map((nb) => (
+              <option key={nb.id} value={nb.id}>
+                {nb.title || t('notebook.untitled')}
+              </option>
+            ))}
+          </Select>
+        </FieldGroup>
+        {donde === '' ? (
+          <FieldGroup label={t('task.postponeDate')} htmlFor="notes-nueva-tarea-dia">
+            <Input
+              id="notes-nueva-tarea-dia"
+              type="date"
+              value={dia}
+              onInput={(e) => setDia(e.currentTarget.value)}
+            />
+          </FieldGroup>
+        ) : null}
+      </form>
     </Modal>
   );
 }

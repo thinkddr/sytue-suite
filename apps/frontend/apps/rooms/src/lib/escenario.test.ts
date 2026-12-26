@@ -1,6 +1,6 @@
 // Checks de quién ocupa el escenario grande. Ejecutar: `bun test`.
 import { expect, test } from 'bun:test';
-import { protagonista, ordenarPorProtagonista, type Escena } from './escenario.js';
+import { protagonista, ordenarPorProtagonista, sePuedeFijar, type Escena } from './escenario.js';
 
 function escena(over: Partial<Escena> = {}): Escena {
   return {
@@ -51,4 +51,10 @@ test('el protagonista pasa al frente sin alterar el orden del resto', () => {
   expect(ordenarPorProtagonista(tiles, 'ana')).toBe(tiles);
   expect(ordenarPorProtagonista(tiles, null)).toBe(tiles);
   expect(ordenarPorProtagonista(tiles, 'nadie')).toBe(tiles);
+});
+
+test('sin nadie más en la llamada no hay a quién fijar', () => {
+  expect(sePuedeFijar(1)).toBe(false);
+  // Con alguien más, o con tu propia pantalla compartida al lado, sí.
+  expect(sePuedeFijar(2)).toBe(true);
 });

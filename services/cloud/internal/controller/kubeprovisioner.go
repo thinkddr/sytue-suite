@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -24,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
 
 	"git.sytue.eu/sytue/one/platform/pkg/log"
@@ -51,13 +53,20 @@ const (
 //   - postgrestAnonRole ("web_anon") es el rol de las peticiones SIN JWT: NOLOGIN y
 //     con USAGE sobre el esquema public y nada más. Lo que se publique de forma
 //     anónima tiene que concederlo el cliente (GRANT SELECT ... TO web_anon).
+//   - postgrestServiceRole ("service_role") es el rol de la aplicación del proyecto:
+//     el de las peticiones que llegan firmadas con PGRST_JWT_SECRET, que es lo que
+//     hace @sytue/cloud. NOLOGIN; lee y escribe filas de public (también las de tablas
+//     que se creen después) y no pasa por las políticas de fila, igual que
+//     DATABASE_URL, que la aplicación tiene al lado en su entorno. No puede crear ni
+//     borrar tablas.
 //
 // Antes PostgREST conectaba —y resolvía el rol anónimo— como "app", que es el
 // POSTGRES_USER del entrypoint, o sea el DUEÑO de la base de datos: el JWT era
 // decorativo porque la ruta sin token ya tenía CRUD completo sobre todo.
 const (
-	postgrestRole     = "authenticator"
-	postgrestAnonRole = "web_anon"
+	postgrestRole        = "authenticator"
+	postgrestAnonRole    = "web_anon"
+	postgrestServiceRole = "service_role"
 	// postgrestInitScript es la clave/fichero del script de arranque que crea esos
 	// roles. El entrypoint de la imagen oficial de Postgres ejecuta
 	// /docker-entrypoint-initdb.d/* en la primera inicialización del clúster.
@@ -78,25 +87,55 @@ const (
 // agujero. La única diferencia entre ambos caminos es el destino de la conexión,
 // que viaja por PGHOST/PGPASSWORD (mecanismo nativo de libpq), no en el script.
 //
+// Al final avisa a PostgREST de cada cambio de esquema (NOTIFY pgrst): guarda en
+// memoria qué tablas hay y no vuelve a mirar por su cuenta, así que una tabla creada
+// desde el panel «no existía» para la API hasta el siguiente reinicio. Las temporales
+// no cuentan: ninguna sale por la API.
+//
+// Las comillas de dólar van SIEMPRE con etiqueta ($roles$, nunca dobles y vacías):
+// Kubernetes reduce dos dólares seguidos a uno en el `command` de un pod, y por el
+// camino del Job el bloque llegaba roto y no creaba ningún rol.
+//
 // Sin `set -e` a propósito: si el fichero no llega ejecutable, el entrypoint lo
 // hace `source` y un `set -e` contaminaría el resto del arranque; ON_ERROR_STOP ya
 // aborta con código != 0.
 const postgrestRolesSQL = `#!/bin/sh
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   -v pw="$` + authPasswordKey + `" <<'EOSQL'
-DO $$
+DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '` + postgrestAnonRole + `') THEN
     CREATE ROLE ` + postgrestAnonRole + ` NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '` + postgrestServiceRole + `') THEN
+    CREATE ROLE ` + postgrestServiceRole + ` NOLOGIN BYPASSRLS;
   END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '` + postgrestRole + `') THEN
     CREATE ROLE ` + postgrestRole + ` LOGIN NOINHERIT;
   END IF;
 END
-$$;
+$roles$;
 ALTER ROLE ` + postgrestRole + ` PASSWORD :'pw';
 GRANT ` + postgrestAnonRole + ` TO ` + postgrestRole + `;
+GRANT ` + postgrestServiceRole + ` TO ` + postgrestRole + `;
 GRANT USAGE ON SCHEMA public TO ` + postgrestAnonRole + `;
+GRANT USAGE ON SCHEMA public TO ` + postgrestServiceRole + `;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ` + postgrestServiceRole + `;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ` + postgrestServiceRole + `;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ` + postgrestServiceRole + `;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ` + postgrestServiceRole + `;
+CREATE SCHEMA IF NOT EXISTS sytue_devx;
+CREATE OR REPLACE FUNCTION sytue_devx.avisar_api() RETURNS event_trigger LANGUAGE plpgsql AS $aviso$
+BEGIN
+  IF tg_tag LIKE 'DROP %' OR EXISTS (
+    SELECT FROM pg_event_trigger_ddl_commands() WHERE schema_name IS DISTINCT FROM 'pg_temp'
+  ) THEN
+    NOTIFY pgrst, 'reload schema';
+  END IF;
+END
+$aviso$;
+DROP EVENT TRIGGER IF EXISTS sytue_devx_api;
+CREATE EVENT TRIGGER sytue_devx_api ON ddl_command_end EXECUTE FUNCTION sytue_devx.avisar_api();
 EOSQL
 `
 
@@ -246,61 +285,70 @@ func (p *KubeProvisioner) Provision(ctx context.Context, svc domain.ManagedServi
 	}
 }
 
+// retirada junta lo que no se pudo borrar. Que algo ya no esté no es un fallo; que el
+// clúster no conteste, sí: quien la pide da el objeto por borrado para siempre, así que
+// callárselo dejaba andando —y a la vista— lo que el cliente ya no ve.
+type retirada struct{ errs []error }
+
+func (r *retirada) borra(kind, name string, err error) {
+	// Sin permiso sobre los ConfigMap tampoco se pudo crear: esperar a borrarlo dejaría el
+	// servicio eliminándose para siempre.
+	if kind == "configmap" && apierrors.IsForbidden(err) {
+		return
+	}
+	if err != nil && !apierrors.IsNotFound(err) {
+		r.errs = append(r.errs, fmt.Errorf("controller: retirar %s %s: %w", kind, name, err))
+	}
+}
+
+func (r *retirada) err() error { return errors.Join(r.errs...) }
+
 // Deprovision elimina los recursos de un servicio gestionado. Implementa
-// ServiceProvisioner.
+// ServiceProvisioner. Lo intenta con todos: si alguno falla, el servicio sigue en
+// «deleting» y el siguiente ciclo repite.
 func (p *KubeProvisioner) Deprovision(ctx context.Context, svc domain.ManagedService) error {
-	namespace := "tenant-" + svc.Tenant
+	ns := "tenant-" + svc.Tenant
 	name := svcResourceName(svc)
+	bg := metav1.DeletePropagationBackground
+	opts := metav1.DeleteOptions{PropagationPolicy: &bg}
+	batch, apps, core := p.cs.BatchV1(), p.cs.AppsV1(), p.cs.CoreV1()
+	var r retirada
 	switch svc.Kind {
 	case domain.ServicePostgres:
-		bg := metav1.DeletePropagationBackground
-		opts := metav1.DeleteOptions{PropagationPolicy: &bg}
-		_ = p.cs.BatchV1().CronJobs(namespace).Delete(ctx, name+"-pg-backup", opts)
-		_ = p.cs.BatchV1().Jobs(namespace).Delete(ctx, name+"-pg-restore", opts)
-		_ = p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name+"-postgrest", opts)
-		_ = p.cs.AppsV1().Deployments(namespace).Delete(ctx, name+"-postgres", opts)
-		_ = p.cs.AppsV1().Deployments(namespace).Delete(ctx, name+"-postgrest", opts)
-		_ = p.cs.CoreV1().Services(namespace).Delete(ctx, name+"-postgres", opts)
-		_ = p.cs.CoreV1().Services(namespace).Delete(ctx, name+"-postgrest", opts)
-		_ = p.cs.CoreV1().Secrets(namespace).Delete(ctx, name+"-creds", opts)
-		_ = p.cs.CoreV1().ConfigMaps(namespace).Delete(ctx, name+"-init", opts)
-		_ = p.cs.CoreV1().PersistentVolumeClaims(namespace).Delete(ctx, name+"-data", opts)
-		return nil
+		r.borra("ingress", name, p.cs.NetworkingV1().Ingresses(ns).Delete(ctx, name+"-postgrest", opts))
+		r.borra("cronjob", name, batch.CronJobs(ns).Delete(ctx, name+"-pg-backup", opts))
+		r.borra("job", name, batch.Jobs(ns).Delete(ctx, name+"-pg-restore", opts))
+		r.borra("deployment", name, apps.Deployments(ns).Delete(ctx, name+"-postgres", opts))
+		r.borra("deployment", name, apps.Deployments(ns).Delete(ctx, name+"-postgrest", opts))
+		r.borra("service", name, core.Services(ns).Delete(ctx, name+"-postgres", opts))
+		r.borra("service", name, core.Services(ns).Delete(ctx, name+"-postgrest", opts))
+		r.borra("secret", name, core.Secrets(ns).Delete(ctx, name+"-creds", opts))
+		r.borra("configmap", name, core.ConfigMaps(ns).Delete(ctx, name+"-init", opts))
+		r.borra("pvc", name, core.PersistentVolumeClaims(ns).Delete(ctx, name+"-data", opts))
 	case domain.ServiceStorage:
 		if p.storage != nil {
-			bucket := storageBucketName(svc)
-			if err := p.storage.DeleteBucket(ctx, bucket, p.cfg.S3Region); err != nil {
+			if err := p.storage.DeleteBucket(ctx, storageBucketName(svc), p.cfg.S3Region); err != nil {
 				return fmt.Errorf("controller: eliminar bucket: %w", err)
 			}
 		}
-		return nil
 	case domain.ServiceCron:
-		bg := metav1.DeletePropagationBackground
-		_ = p.cs.BatchV1().CronJobs(namespace).Delete(ctx, name+"-cron", metav1.DeleteOptions{PropagationPolicy: &bg})
-		return nil
+		r.borra("cronjob", name, batch.CronJobs(ns).Delete(ctx, name+"-cron", opts))
 	case domain.ServiceJob:
-		bg := metav1.DeletePropagationBackground
-		_ = p.cs.BatchV1().Jobs(namespace).Delete(ctx, name+"-job", metav1.DeleteOptions{PropagationPolicy: &bg})
-		return nil
+		r.borra("job", name, batch.Jobs(ns).Delete(ctx, name+"-job", opts))
 	case domain.ServiceWorker:
-		bg := metav1.DeletePropagationBackground
-		opts := metav1.DeleteOptions{PropagationPolicy: &bg}
-		_ = p.cs.AppsV1().Deployments(namespace).Delete(ctx, name+"-worker", opts)
-		_ = p.cs.CoreV1().Secrets(namespace).Delete(ctx, name+"-worker-creds", opts)
-		return nil
+		r.borra("deployment", name, apps.Deployments(ns).Delete(ctx, name+"-worker", opts))
+		r.borra("secret", name, core.Secrets(ns).Delete(ctx, name+"-worker-creds", opts))
 	case domain.ServiceApp:
-		return p.deprovisionApp(ctx, namespace, name)
+		return p.deprovisionApp(ctx, ns, name)
 	case domain.ServiceFunctions:
-		bg := metav1.DeletePropagationBackground
-		opts := metav1.DeleteOptions{PropagationPolicy: &bg}
-		_ = p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name+"-fn", opts)
-		_ = p.cs.AppsV1().Deployments(namespace).Delete(ctx, name+"-fn", opts)
-		_ = p.cs.CoreV1().Services(namespace).Delete(ctx, name+"-fn", opts)
-		_ = p.cs.CoreV1().Secrets(namespace).Delete(ctx, name+"-fn-creds", opts)
-		return nil
-	default:
-		return nil
+		r.borra("ingress", name, p.cs.NetworkingV1().Ingresses(ns).Delete(ctx, name+"-fn", opts))
+		r.borra("deployment", name, apps.Deployments(ns).Delete(ctx, name+"-fn", opts))
+		r.borra("service", name, core.Services(ns).Delete(ctx, name+"-fn", opts))
+		r.borra("secret", name, core.Secrets(ns).Delete(ctx, name+"-fn-creds", opts))
+	case domain.ServiceAuth:
+		// Vive en Sytue ID: aquí no se creó nada.
 	}
+	return r.err()
 }
 
 // provisionCron materializa un batchv1.CronJob por servicio cron en el namespace
@@ -393,35 +441,42 @@ func (p *KubeProvisioner) provisionJob(ctx context.Context, svc domain.ManagedSe
 	name := svcResourceName(svc)
 	labels := managedLabels(svc)
 
-	parallelism := configInt32(svc.Config["parallelism"], 1, 1, 50)
-	completions := configInt32(svc.Config["completions"], 1, 1, 50)
-	backoff := configInt32(svc.Config["backoff_limit"], 3, 0, 20)
-	ttl := int32(86400) // recolecta el Job + sus pods 24 h tras terminar (no retiene la cuota del tenant).
 	job := &batchv1.Job{
 		Name: name + "-job", Namespace: namespace, Labels: labels,
-		Spec: batchv1.JobSpec{
-			Parallelism:             &parallelism,
-			Completions:             &completions,
-			BackoffLimit:            &backoff,
-			TTLSecondsAfterFinished: &ttl,
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: labels},
-				Spec:       managedTaskPodSpec(svc.Config["image"], shellCommand(svc.Config["command"])),
-			},
-		},
-	}
-	if d := configInt64(svc.Config["active_deadline_seconds"], 0, 86400); d > 0 {
-		job.Spec.ActiveDeadlineSeconds = &d
+		Spec: jobSpec(svc),
 	}
 	if err := p.upsertJob(ctx, namespace, job); err != nil {
 		return ProvisionResult{}, err
 	}
-	log.From(ctx).Info("Job gestionado aprovisionado", "service_id", svc.ID, "parallelism", parallelism)
+	log.From(ctx).Info("Job gestionado aprovisionado", "service_id", svc.ID)
 	return ProvisionResult{Config: map[string]string{
 		"runtime": "kube-job",
 		"job":     job.Name,
 		"state":   "running",
 	}}, nil
+}
+
+// jobSpec construye lo que ejecuta un job puntual a partir de su configuración ACTUAL.
+// La usan el aprovisionamiento y «ejecutar ahora».
+func jobSpec(svc domain.ManagedService) batchv1.JobSpec {
+	parallelism := configInt32(svc.Config["parallelism"], 1, 1, 50)
+	completions := configInt32(svc.Config["completions"], 1, 1, 50)
+	backoff := configInt32(svc.Config["backoff_limit"], 3, 0, 20)
+	ttl := int32(86400) // recolecta el Job + sus pods 24 h tras terminar (no retiene la cuota del tenant).
+	spec := batchv1.JobSpec{
+		Parallelism:             &parallelism,
+		Completions:             &completions,
+		BackoffLimit:            &backoff,
+		TTLSecondsAfterFinished: &ttl,
+		Template: corev1.PodTemplateSpec{
+			ObjectMeta: metav1.ObjectMeta{Labels: managedLabels(svc)},
+			Spec:       managedTaskPodSpec(svc.Config["image"], shellCommand(svc.Config["command"])),
+		},
+	}
+	if d := configInt64(svc.Config["active_deadline_seconds"], 0, 86400); d > 0 {
+		spec.ActiveDeadlineSeconds = &d
+	}
+	return spec
 }
 
 // provisionWorker materializa un proceso PERMANENTE: un Deployment con la imagen
@@ -865,19 +920,11 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 	name := svcResourceName(svc)
 	dbName := fmt.Sprintf("svc_%s", shortID(svc.ID.String()))
 	user := "app"
-	password, err := randToken(24)
+	secrets, err := p.postgresSecrets(ctx, namespace, name+"-creds")
 	if err != nil {
 		return ProvisionResult{}, err
 	}
-	// Contraseña PROPIA del rol de conexión de PostgREST: nunca la del dueño.
-	restPassword, err := randToken(24)
-	if err != nil {
-		return ProvisionResult{}, err
-	}
-	jwtSecret, err := randToken(32)
-	if err != nil {
-		return ProvisionResult{}, err
-	}
+	password, restPassword, jwtSecret := secrets.owner, secrets.rest, secrets.jwt
 
 	pgHost := name + "-postgres." + namespace + ".svc.cluster.local"
 	dsn := fmt.Sprintf("postgres://%s:%s@%s:5432/%s?sslmode=disable", user, password, pgHost, dbName)
@@ -894,7 +941,7 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 			retentionDays = n
 		}
 	}
-	publicREST := configTruthy(svc.Config["public_rest"])
+	publicREST := domain.PublicREST(svc.Config)
 	labels := managedLabels(svc)
 
 	// Secret con las credenciales (montado por Postgres y PostgREST). PGRST_DB_URI
@@ -903,8 +950,10 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 	secret := &corev1.Secret{
 		Name: name + "-creds", Namespace: namespace, Labels: labels,
 		// Nace ya marcada: la reparación de instancias heredadas (pgroles.go) la
-		// salta sin tocarla.
-		Annotations: map[string]string{pgRolesAnnotation: pgRolesVersion},
+		// salta sin tocarla. Si la base ya existía conserva la marca que tuviera: el
+		// script de arranque no vuelve a correr sobre un volumen con datos, y darla
+		// por puesta al día aquí la dejaría sin los roles nuevos para siempre.
+		Annotations: map[string]string{pgRolesAnnotation: secrets.roles},
 		Type:        corev1.SecretTypeOpaque,
 		StringData: map[string]string{
 			"POSTGRES_DB":       dbName,
@@ -970,6 +1019,10 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 		if err := p.ensurePostgRESTIngress(ctx, namespace, name, labels, host); err != nil {
 			return ProvisionResult{}, err
 		}
+	} else if err := p.cs.NetworkingV1().Ingresses(namespace).Delete(ctx, name+"-postgrest", metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		// Apagar public_rest tiene que RETIRAR lo publicado: dejar de crearlo no lo
+		// quita, y la base seguiría abierta a Internet con el panel diciendo que no.
+		return ProvisionResult{}, fmt.Errorf("controller: retirar la API REST pública: %w", err)
 	}
 
 	log.From(ctx).Info("Sytue Postgres + PostgREST aprovisionados", "service_id", svc.ID, "namespace", namespace)
@@ -998,10 +1051,64 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 	}, nil
 }
 
+// pgSecrets son los tres secretos de un Sytue Postgres: la contraseña del dueño, la
+// del rol de conexión de PostgREST (PROPIA: nunca la del dueño) y la clave que firma
+// sus JWT.
+//
+// roles es la versión de los roles que tiene puesta la base (pgRolesAnnotation).
+type pgSecrets struct{ owner, rest, jwt, roles string }
+
+// postgresSecrets devuelve los secretos de la instancia: los que ya tiene, si existe,
+// y otros al azar solo si nace ahora.
+//
+// Provision se repite sobre bases VIVAS —cada cambio de nombre o de horario de copia
+// devuelve el servicio a la cola—, y las contraseñas de los roles viven dentro del
+// volumen: el entrypoint solo las fija al inicializarlo. Generarlas de nuevo aquí deja
+// la base intacta y a todo el mundo fuera (la app, PostgREST, DB Studio y las copias),
+// con la contraseña buena pisada y sin sitio de donde sacarla.
+//
+// Un Secret que no se puede LEER es un error, no una instancia nueva: confundirlos por
+// un tropiezo de la API es el mismo destrozo.
+func (p *KubeProvisioner) postgresSecrets(ctx context.Context, namespace, secretName string) (pgSecrets, error) {
+	var prev map[string][]byte
+	out := pgSecrets{roles: pgRolesVersion}
+	sec, err := p.cs.CoreV1().Secrets(namespace).Get(ctx, secretName, metav1.GetOptions{})
+	switch {
+	case err == nil:
+		prev, out.roles = sec.Data, sec.Annotations[pgRolesAnnotation]
+	case !apierrors.IsNotFound(err):
+		return pgSecrets{}, fmt.Errorf("controller: leer credenciales de Sytue Postgres: %w", err)
+	}
+	for _, f := range []struct {
+		dst *string
+		key string
+		n   int
+	}{
+		{&out.owner, "POSTGRES_PASSWORD", 24},
+		{&out.rest, authPasswordKey, 24},
+		{&out.jwt, "PGRST_JWT_SECRET", 32},
+	} {
+		if v := prev[f.key]; len(v) > 0 {
+			*f.dst = string(v)
+			continue
+		}
+		if *f.dst, err = randToken(f.n); err != nil {
+			return pgSecrets{}, err
+		}
+	}
+	return out, nil
+}
+
 // provisionStorage crea un bucket S3 dedicado (Scaleway Object Storage) y
 // devuelve las claves de acceso.
 func (p *KubeProvisioner) provisionStorage(ctx context.Context, svc domain.ManagedService) (ProvisionResult, error) {
 	bucket := storageBucketName(svc)
+	cfg := map[string]string{"bucket": bucket, "region": p.cfg.S3Region}
+	// Con la credencial ya entregada no se acuña otra: acuñar ROTA, y la app
+	// desplegada se quedaría con una clave revocada hasta su siguiente despliegue.
+	if svc.HasCredentials {
+		return ProvisionResult{Config: cfg}, nil
+	}
 	var accessKey, secretKey string
 	if p.storage != nil {
 		ak, sk, err := p.storage.CreateBucket(ctx, bucket, p.cfg.S3Region)
@@ -1027,15 +1134,17 @@ func (p *KubeProvisioner) provisionStorage(ctx context.Context, svc domain.Manag
 		"S3_ACCESS_KEY": accessKey,
 		"S3_SECRET_KEY": secretKey,
 	})
-	return ProvisionResult{
-		Config:      map[string]string{"bucket": bucket, "region": p.cfg.S3Region},
-		Credentials: creds,
-	}, nil
+	return ProvisionResult{Config: cfg, Credentials: creds}, nil
 }
 
 // provisionAuth aísla por tenant/claim en Sytue ID (sin sub-issuer; issuer nativo).
 func (p *KubeProvisioner) provisionAuth(svc domain.ManagedService) (ProvisionResult, error) {
 	tenant := fmt.Sprintf("project-%s", svc.ProjectID)
+	cfg := map[string]string{"tenant": tenant, "provider": "sytue-id"}
+	// El client_secret ya entregado se conserva: la app corre con él.
+	if svc.HasCredentials {
+		return ProvisionResult{Config: cfg}, nil
+	}
 	clientSecret, err := randToken(32)
 	if err != nil {
 		return ProvisionResult{}, err
@@ -1046,10 +1155,7 @@ func (p *KubeProvisioner) provisionAuth(svc domain.ManagedService) (ProvisionRes
 		"OIDC_CLIENT_SECRET": clientSecret,
 		"OIDC_TENANT":        tenant,
 	})
-	return ProvisionResult{
-		Config:      map[string]string{"tenant": tenant, "provider": "sytue-id"},
-		Credentials: creds,
-	}, nil
+	return ProvisionResult{Config: cfg, Credentials: creds}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1398,15 +1504,6 @@ func randToken(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func configTruthy(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
-	}
-}
-
 func s3EndpointURL(cfg config.Config) string {
 	scheme := "https"
 	if !cfg.S3UseSSL {
@@ -1504,17 +1601,9 @@ rclone delete --min-age %dd "scw:$S3_BUCKET/%s/" 2>/dev/null || true
 							ImagePullSecrets:             tenantImagePullSecrets(),
 							SecurityContext:              podSC,
 							InitContainers: []corev1.Container{{
-								Name:  "dump",
-								Image: p.postgresImage(),
-								Command: []string{
-									"sh", "-c",
-									// --clean --if-exists: el dump emite DROP ... IF EXISTS antes de
-									// cada CREATE, así el restore (psql -v ON_ERROR_STOP=1) es
-									// re-aplicable sobre una DB viva (esquema+datos ya presentes),
-									// que es el caso normal de recuperación; sin esto psql aborta
-									// en el primer 'relation already exists'.
-									"PGPASSWORD=\"$POSTGRES_PASSWORD\" pg_dump --clean --if-exists -h " + name + "-postgres -U \"$POSTGRES_USER\" \"$POSTGRES_DB\" | gzip > /work/backup.sql.gz",
-								},
+								Name:    "dump",
+								Image:   p.postgresImage(),
+								Command: []string{"sh", "-c", pgDumpScript(name + "-postgres")},
 								EnvFrom: []corev1.EnvFromSource{{
 									SecretRef: &corev1.SecretEnvSource{
 										Name: name + "-creds",
@@ -1548,6 +1637,34 @@ rclone delete --min-age %dd "scw:$S3_BUCKET/%s/" 2>/dev/null || true
 		},
 	}
 	return p.upsertCronJob(ctx, namespace, cron)
+}
+
+// pgDumpScript vuelca la base en /work/backup.sql.gz.
+//
+// Comprime el propio pg_dump, sin tubería a gzip: en `sh` el resultado de una tubería
+// es el del ÚLTIMO, así que un volcado que fallaba salía bien, subía un fichero vacío
+// como la copia del día y la retención iba borrando las buenas.
+//
+// --clean --if-exists: el volcado emite DROP ... IF EXISTS antes de cada CREATE, así
+// se puede restaurar sobre una base viva, que es el caso normal de una recuperación.
+func pgDumpScript(host string) string {
+	return `PGPASSWORD="$POSTGRES_PASSWORD" pg_dump --clean --if-exists -Z 6 -f /work/backup.sql.gz -h ` +
+		host + ` -U "$POSTGRES_USER" "$POSTGRES_DB"`
+}
+
+// pgRestoreScript restaura /work/backup.sql.gz.
+//
+// Antes de tocar nada comprueba que la copia está entera —pg_dump cierra el volcado con
+// una línea que lo dice, y una copia cortada no la trae aunque el gzip sea válido—, y
+// después lo aplica TODO en una transacción: si algo falla, la base se queda como
+// estaba y no a medio borrar.
+func pgRestoreScript(host string) string {
+	return `if ! gunzip -c /work/backup.sql.gz | tail -n 20 | grep -q "PostgreSQL database dump complete"; then
+  echo "la copia está incompleta o dañada: no se restaura nada" >&2
+  exit 1
+fi
+gunzip -c /work/backup.sql.gz | PGPASSWORD="$POSTGRES_PASSWORD" psql -q -1 -v ON_ERROR_STOP=1 -h ` +
+		host + ` -U "$POSTGRES_USER" "$POSTGRES_DB"`
 }
 
 // BackupPostgresNow dispara un backup INMEDIATO del Sytue Postgres del servicio.
@@ -1629,27 +1746,13 @@ func (p *KubeProvisioner) RunServiceNow(ctx context.Context, svc domain.ManagedS
 		spec = *cron.Spec.JobTemplate.Spec.DeepCopy()
 		labels = cron.Spec.JobTemplate.Labels
 	case domain.ServiceJob:
-		prev, err := p.cs.BatchV1().Jobs(namespace).Get(ctx, name+"-job", metav1.GetOptions{})
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return fmt.Errorf("%w: la tarea aún no está aprovisionada", domain.ErrNotFound)
-			}
-			return fmt.Errorf("controller: leer Job: %w", err)
+		// Desde la configuración de AHORA y no clonando el Job del alta: aquel no cambia
+		// al editar la tarea (su spec es inmutable) y se recoge a las 24 h de terminar,
+		// así que «ejecutar otra vez» corría lo de antes o decía que no existía.
+		if svc.Config["image"] == "" {
+			return fmt.Errorf("%w: la tarea no tiene imagen; edítala y vuelve a elegirla", domain.ErrInvalidInput)
 		}
-		spec = *prev.Spec.DeepCopy()
-		labels = prev.Labels
-		// Un Job ya materializado trae el selector y las etiquetas que le puso el
-		// controlador de batch. Copiarlas tal cual crea un Job cuyos pods pertenecen
-		// —según las etiquetas— al Job viejo: el API server lo rechaza, y si no lo
-		// hiciera sería peor (dos Jobs peleándose por los mismos pods).
-		spec.Selector = nil
-		spec.ManualSelector = nil
-		for _, k := range []string{
-			"controller-uid", "job-name",
-			"batch.kubernetes.io/controller-uid", "batch.kubernetes.io/job-name",
-		} {
-			delete(spec.Template.Labels, k)
-		}
+		spec, labels = jobSpec(svc), managedLabels(svc)
 	default:
 		return fmt.Errorf("%w: solo se pueden ejecutar tareas programadas y puntuales", domain.ErrInvalidInput)
 	}
@@ -1681,7 +1784,7 @@ func (p *KubeProvisioner) RunServiceNow(ctx context.Context, svc domain.ManagedS
 // Está cableado de punta a punta: la capa service (RestoreServiceBackup) valida,
 // audita y emite EventServiceRestore; el suscriptor de cloud-controller
 // (cmd/cloud-controller/main.go) resuelve el servicio bajo el tenant del evento con
-// controller.DispatchServiceRestore y llama aquí.
+// controller.Orders y llama aquí.
 func (p *KubeProvisioner) RestorePostgres(ctx context.Context, svc domain.ManagedService, backupName string) error {
 	if p.cfg.S3Bucket == "" || p.cfg.S3BackupAccessKey == "" || p.cfg.S3BackupSecretKey == "" {
 		return fmt.Errorf("controller: restore sin credenciales S3 dedicadas de backup (S3_BACKUP_*)")
@@ -1707,9 +1810,6 @@ export RCLONE_CONFIG_SCW_ACCESS_KEY_ID="$S3_ACCESS_KEY"
 export RCLONE_CONFIG_SCW_SECRET_ACCESS_KEY="$S3_SECRET_KEY"
 rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 `
-	restoreCmd := "gunzip -c /work/backup.sql.gz | PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -v ON_ERROR_STOP=1 -h " +
-		name + "-postgres -U \"$POSTGRES_USER\" \"$POSTGRES_DB\""
-
 	// MISMA postura que el backup: el namespace del tenant fuerza PodSecurity
 	// 'restricted'. UID 999 = usuario postgres de la imagen (psql corre non-root); rclone
 	// corre con ese mismo UID. FSGroup 999 hace /work escribible por ambos. Sin token
@@ -1782,7 +1882,7 @@ rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 					Containers: []corev1.Container{{
 						Name:    "restore",
 						Image:   p.postgresImage(),
-						Command: []string{"sh", "-c", restoreCmd},
+						Command: []string{"sh", "-c", pgRestoreScript(name + "-postgres")},
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
 								Name: name + "-creds",
@@ -1800,19 +1900,40 @@ rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 			},
 		},
 	}
-	// Un Job es inmutable y run-to-completion: para permitir re-restaurar, se borra el
-	// Job de restore previo (y sus pods) antes de crear el nuevo. Best-effort: si no
-	// existe, el Delete es un no-op.
-	// ponytail: el Delete es asíncrono (Background); un re-restore MUY seguido (antes de
-	// que el Job previo se elimine) puede chocar y quedar en no-op por ignoreAlreadyExists.
-	// Aceptable mientras el subscriber del evento de restore NO esté cableado (diferido a
-	// Kapsule): al cablearlo, o el consumidor reintenta ante error (y devolvemos error en
-	// AlreadyExists), o se usa borrado en foreground + espera acotada a NotFound. El caso
-	// vivo hoy (primer restore) siempre crea el Job.
-	bg := metav1.DeletePropagationBackground
-	_ = p.cs.BatchV1().Jobs(namespace).Delete(ctx, job.Name, metav1.DeleteOptions{PropagationPolicy: &bg})
-	if _, err := p.cs.BatchV1().Jobs(namespace).Create(ctx, job, metav1.CreateOptions{}); err != nil {
-		return ignoreAlreadyExists(err, "crear Job de restore")
+	return p.replaceJob(ctx, namespace, job)
+}
+
+// replaceJob crea el Job quitando antes el terminado con el mismo nombre (la spec de un
+// Job no se puede cambiar).
+//
+// El borrado es asíncrono: hay que ESPERAR a que el viejo desaparezca, o el nuevo choca
+// con su nombre y la restauración que alguien pidió no llega a ocurrir. Y si el
+// anterior sigue corriendo no se toca: cortar una restauración a mitad para empezar
+// otra encima es peor que decir que ya hay una en marcha.
+func (p *KubeProvisioner) replaceJob(ctx context.Context, namespace string, job *batchv1.Job) error {
+	jobs := p.cs.BatchV1().Jobs(namespace)
+	prev, err := jobs.Get(ctx, job.Name, metav1.GetOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("controller: leer Job %s: %w", job.Name, err)
+	}
+	if err == nil {
+		if prev.Status.Active > 0 {
+			return fmt.Errorf("%w: ya hay una ejecución de %s en marcha", domain.ErrConflict, job.Name)
+		}
+		bg := metav1.DeletePropagationBackground
+		if derr := jobs.Delete(ctx, job.Name, metav1.DeleteOptions{PropagationPolicy: &bg}); derr != nil && !apierrors.IsNotFound(derr) {
+			return fmt.Errorf("controller: retirar Job %s: %w", job.Name, derr)
+		}
+		werr := wait.PollUntilContextTimeout(ctx, 200*time.Millisecond, 30*time.Second, true, func(c context.Context) (bool, error) {
+			_, gerr := jobs.Get(c, job.Name, metav1.GetOptions{})
+			return apierrors.IsNotFound(gerr), nil
+		})
+		if werr != nil {
+			return fmt.Errorf("controller: el Job %s anterior no termina de retirarse: %w", job.Name, werr)
+		}
+	}
+	if _, err := jobs.Create(ctx, job, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("controller: crear Job %s: %w", job.Name, err)
 	}
 	return nil
 }

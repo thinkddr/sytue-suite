@@ -189,16 +189,15 @@ test('el resumen enseña solo la suma hasta que se elige otra cosa, y se recuerd
   expect(resumen(h)).toBe('Recuento: 3 · Máx.: 3');
 });
 
-test('la barra fx se despliega en un textarea de tres líneas, se recuerda y Enter escribe', () => {
+test('la barra fx se despliega en tres líneas, se recuerda y Enter escribe', () => {
   const largo = '=SUMA(A1;A2)+' + 'A3*2+'.repeat(30) + '1';
   let h = montar(hoja({ A1: '1', B1: largo }));
   pulsar(celda(h, 'B1'));
   const abrir = boton(h, 'Desplegar la barra de fórmulas');
   expect(abrir.getAttribute('aria-expanded')).toBe('false');
-  expect(h.querySelector('textarea')).toBeNull();
-  clic(abrir);
   const area = h.querySelector<HTMLTextAreaElement>('textarea[aria-label="Barra de fórmulas"]')!;
-  expect(area).not.toBeNull();
+  expect(area.getAttribute('rows')).toBe('1');
+  clic(abrir);
   expect(area.getAttribute('rows')).toBe('3');
   expect(area.value).toBe(largo);
   const recoger = boton(h, 'Recoger la barra de fórmulas');
@@ -208,16 +207,7 @@ test('la barra fx se despliega en un textarea de tres líneas, se recuerda y Ent
   render(null, host!);
   h = montar(hoja({ A1: '1' }));
   const fx = h.querySelector<HTMLTextAreaElement>('textarea[aria-label="Barra de fórmulas"]')!;
-  expect(fx).not.toBeNull();
-  // Lo pegado con saltos de línea entra en una línea, como en el `<input>`.
-  act(() => {
-    fx.focus();
-    fx.value = 'ho\r\nla\n';
-    fx.setSelectionRange(4, 4);
-    fx.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(fx.value).toBe('hola');
-  expect(fx.selectionStart).toBe(2);
+  expect(fx.getAttribute('rows')).toBe('3');
   // Enter escribe la celda y no mete un salto de línea.
   act(() => {
     fx.value = 'hola';
@@ -229,8 +219,6 @@ test('la barra fx se despliega en un textarea de tres líneas, se recuerda y Ent
   });
   expect(ev.defaultPrevented).toBe(true);
   expect(guardado!.sheets[0]!.cells['A1']).toBe('hola');
-  // Recogerla vuelve al `<input>` de una línea.
   clic(boton(h, 'Recoger la barra de fórmulas'));
-  expect(h.querySelector('textarea')).toBeNull();
-  expect(h.querySelector('input[aria-label="Barra de fórmulas"]')).not.toBeNull();
+  expect(fx.getAttribute('rows')).toBe('1');
 });

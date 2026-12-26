@@ -36,8 +36,8 @@ import (
 //     primera vez y guardando antes una copia del original, `nombre (original).ext`;
 //   - si el fichero cambió por fuera desde que se leyó (otra huella), no se pisa: se
 //     devuelve [ErrCambioFuera] y la pantalla pregunta;
-//   - lo que vino recortado o de una plantilla no se escribe de vuelta nunca: solo
-//     «Guardar como» ([Biblioteca.GuardarComo]).
+//   - lo que vino recortado, sin algo del original o de una plantilla no se escribe de
+//     vuelta nunca: solo «Guardar como» ([Biblioteca.GuardarComo]).
 //
 // Toda escritura es a un temporal en la misma carpeta y renombrado encima (R-NO-CORROMPE).
 
@@ -45,6 +45,9 @@ import (
 const (
 	// BloqueoRecortado: el fichero no cabía entero y se importó recortado.
 	BloqueoRecortado = "recortado"
+	// BloqueoPerdidas: el fichero trae cosas que el documento no guarda (macros, imágenes,
+	// ajustes de impresión): escribir encima las borraría.
+	BloqueoPerdidas = "perdidas"
 	// BloqueoPlantilla: era una plantilla (.dotx, .ott…): se abre como documento nuevo.
 	BloqueoPlantilla = "plantilla"
 	// BloqueoSinVuelta: el formato se lee pero no se escribe (.csv, .txt, .pages…).
@@ -223,6 +226,8 @@ func (b *Biblioteca) leerContenido(ruta string, datos []byte, comentarios bool) 
 		c.bloqueo = BloqueoPlantilla
 	case imp.Truncated:
 		c.bloqueo = BloqueoRecortado
+	case len(imp.Lost) > 0:
+		c.bloqueo = BloqueoPerdidas
 	case errF != nil:
 		c.bloqueo = BloqueoSinVuelta
 	}

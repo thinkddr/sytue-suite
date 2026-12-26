@@ -119,7 +119,7 @@ func TestElSelectorDeGif(t *testing.T) {
 			rotulos = append(rotulos, it.Texto)
 		}
 	}
-	if got := strings.Join(rotulos, " | "); !strings.HasSuffix(got, tr.T("card.newTask", nil)+" | "+tr.T("gif.title", nil)) {
+	if got := strings.Join(rotulos, " | "); !strings.Contains(got, tr.T("card.newTask", nil)+" | "+tr.T("gif.title", nil)+" | "+tr.T("snippets.title", nil)) {
 		t.Errorf("el menú «+» lleva %s", got)
 	}
 	sa.menuMas.Cerrar()

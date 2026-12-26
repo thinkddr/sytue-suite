@@ -12,6 +12,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
@@ -29,22 +30,6 @@ func (l *Libro) leerFila(f, c1, c2 int) filaDeCeldas {
 		out = append(out, l.celdaCopia(c, f))
 	}
 	return out
-}
-
-func (l *Libro) ponerFila(f, c1 int, fila filaDeCeldas) {
-	h := l.h()
-	for i, cc := range fila {
-		k := Celda{C: c1 + i, F: f}
-		l.poner(l.f.activa, k.C, k.F, cc.html)
-		delete(h.formatos, k)
-		delete(h.estilos, k)
-		if cc.num != nil {
-			h.formatos[k] = *cc.num
-		}
-		if cc.est != nil {
-			h.estilos[k] = *cc.est
-		}
-	}
 }
 
 // usado es el rectángulo que ocupan las celdas con algo de la hoja activa.
@@ -96,8 +81,8 @@ func compararOrden(a, b formula.Value, dir int) int {
 }
 
 // Ordenar es el comando `sort`: las filas del rango por la columna de la celda ancla.
-// Con una celda suelta se ordena el rectángulo usado de la hoja entera. Las fórmulas se
-// mueven con su texto tal cual, como en Excel. Devuelve false si no había nada que mover.
+// Con una celda suelta se ordena el rectángulo usado de la hoja entera. Las fórmulas van
+// con su fila (moverFilas). Devuelve false si no había nada que mover.
 func (l *Libro) Ordenar(desc bool, ancla Celda, c1, f1, c2, f2 int) bool {
 	if c1 == c2 && f1 == f2 {
 		var ok bool
@@ -110,22 +95,13 @@ func (l *Libro) Ordenar(desc bool, ancla Celda, c1, f1, c2, f2 int) bool {
 		dir = -1
 	}
 	clave := clamp(ancla.C-c1, c2-c1) + c1
-	orden := make([]int, 0, f2-f1+1)
-	for f := f1; f <= f2; f++ {
-		orden = append(orden, f)
-	}
+	filas := visiblesEntre(f1, f2, nadie)
+	orden := slices.Clone(filas)
 	slices.SortStableFunc(orden, func(a, b int) int { return compararOrden(l.Valor(clave, a), l.Valor(clave, b), dir) })
 	if slices.IsSorted(orden) {
 		return false // ya estaba ordenado
 	}
-	filas := make([]filaDeCeldas, len(orden))
-	for i, desde := range orden {
-		filas[i] = l.leerFila(desde, c1, c2)
-	}
-	l.anotar()
-	for i, fila := range filas {
-		l.ponerFila(f1+i, c1, fila)
-	}
+	l.aplicar(l.moverFilas(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}, orden, filas))
 	return true
 }
 
@@ -153,18 +129,7 @@ func (l *Libro) QuitarDuplicados(c1, f1, c2, f2 int) int {
 	if quitadas == 0 {
 		return 0
 	}
-	filas := make([]filaDeCeldas, len(quedan))
-	for i, desde := range quedan {
-		filas[i] = l.leerFila(desde, c1, c2)
-	}
-	l.anotar()
-	for i, fila := range filas {
-		l.ponerFila(f1+i, c1, fila)
-	}
-	vacia := make(filaDeCeldas, c2-c1+1)
-	for f := f1 + len(quedan); f <= f2; f++ {
-		l.ponerFila(f, c1, vacia)
-	}
+	l.aplicar(l.dejarFilas(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}, quedan))
 	return quitadas
 }
 
@@ -201,23 +166,32 @@ func (l *Libro) TextoEnColumnas(sep string, c1, f1, f2 int) {
 	}
 }
 
+// cuantas se insertan con [a, b] elegidas: una, si están todas.
+func cuantas(a, b, tope int) int {
+	if a == 0 && b == tope-1 {
+		return 1
+	}
+	return b - a + 1
+}
+
 // Estructura es el comando `insrow`, `inscol`, `delrow` o `delcol` sobre el rango: se
 // mueven las celdas con su formato y se reescriben las fórmulas de la hoja activa, y las
 // de las otras hojas que la citan, para que sigan apuntando a su dato
 // (`formula.Desplazamiento`, las reglas de Excel).
-// `lado` es "above"/"below" o "left"/"right" al insertar.
+// `lado` es "above"/"below" o "left"/"right" al insertar. Se insertan tantas como hay elegidas,
+// como en Excel; con columnas enteras elegidas, una sola fila, y al revés.
 func (l *Libro) Estructura(cmd, lado string, c1, f1, c2, f2 int) {
 	var d formula.Desplazamiento
 	switch cmd {
 	case "insrow":
-		d = formula.Desplazamiento{Filas: true, Desde: f1, Cantidad: 1, Tope: MaxFilas}
+		d = formula.Desplazamiento{Filas: true, Desde: f1, Cantidad: cuantas(f1, f2, MaxFilas), Tope: MaxFilas}
 		if lado == "below" {
 			d.Desde = f2 + 1
 		}
 	case "delrow":
 		d = formula.Desplazamiento{Filas: true, Desde: f1, Cantidad: -(f2 - f1 + 1), Tope: MaxFilas}
 	case "inscol":
-		d = formula.Desplazamiento{Desde: c1, Cantidad: 1, Tope: MaxColumnas}
+		d = formula.Desplazamiento{Desde: c1, Cantidad: cuantas(c1, c2, MaxColumnas), Tope: MaxColumnas}
 		if lado == "right" {
 			d.Desde = c2 + 1
 		}
@@ -328,6 +302,40 @@ func moverReferenciasAjenas(h *hojaLibro, d formula.Desplazamiento) {
 			vals[i].Formula = d.ReescribirFormulaEn(vals[i].Formula, h.nombre)
 		}
 		h.validaciones = vals
+	}
+}
+
+// seguirHojaRenombrada es `renombrarHoja` de nombres.ts en una hoja del libro: lo que cita a
+// `viejo` por su nombre —las fórmulas de las celdas, del formato condicional y de las
+// validaciones, y las tablas dinámicas que leen de ella— pasa a decir `nuevo`. Sin esto,
+// cada `=Ventas!B4` se quedaba apuntando a una hoja que no existe.
+func seguirHojaRenombrada(h *hojaLibro, viejo, nuevo string) {
+	var celdas map[Celda]string
+	for k, html := range h.celdas {
+		if n := formula.RenombrarHojaEnCelda(html, viejo, nuevo); n != html {
+			if celdas == nil {
+				celdas = maps.Clone(h.celdas)
+			}
+			celdas[k] = n
+		}
+	}
+	if celdas != nil {
+		h.celdas = celdas
+	}
+	// Las listas son inmutables y la foto las comparte: se ponen nuevas.
+	h.condiciones = slices.Clone(h.condiciones)
+	for i := range h.condiciones {
+		h.condiciones[i].Formula = formula.RenombrarHoja(h.condiciones[i].Formula, viejo, nuevo)
+	}
+	h.validaciones = slices.Clone(h.validaciones)
+	for i := range h.validaciones {
+		h.validaciones[i].Formula = formula.RenombrarHoja(h.validaciones[i].Formula, viejo, nuevo)
+	}
+	h.dinamicas = slices.Clone(h.dinamicas)
+	for i := range h.dinamicas {
+		if h.dinamicas[i].SourceSheet == viejo {
+			h.dinamicas[i].SourceSheet = nuevo
+		}
 	}
 }
 
@@ -580,7 +588,7 @@ func compacto(r string) string {
 // está escrita respecto a la celda de arriba a la izquierda de su rango; si lo borrado se
 // lleva esa celda, la fórmula pasa a ser la de la primera superviviente —se «copia» a
 // ella, como el autorrelleno— antes de aplicar el desplazamiento. Si no, borrar la primera
-// fila de `=B2>5` sobre `B2:B10` la dejaría en `=#¡REF!>5`, apagada.
+// fila de `=B2>5` sobre `B2:B10` la dejaría en `=#REF!>5`, apagada.
 func moverFormulaAnclada(f, rango string, d formula.Desplazamiento) string {
 	r, ok := formula.ParseRangeRef(rango)
 	if ok && strings.HasPrefix(f, "=") && d.Cantidad < 0 {
@@ -594,9 +602,7 @@ func moverFormulaAnclada(f, rango string, d formula.Desplazamiento) string {
 			if d.Filas {
 				dc, dr = 0, salto
 			}
-			if copiada := formula.ShiftRefs(f, dc, dr); strings.HasPrefix(copiada, "=") {
-				return d.ReescribirFormula(copiada)
-			}
+			return d.ReescribirFormula(formula.ShiftRefs(f, dc, dr))
 		}
 	}
 	return d.ReescribirFormula(f)
@@ -715,40 +721,19 @@ func reescribirCeldaEn(html string, d formula.Desplazamiento, base string) strin
 	return d.ReescribirCeldaEn(html, base)
 }
 
-// Rellenar es `applyFill` (el asa de autorrelleno): copia el bloque origen sobre el
-// destino en MOSAICO —no es una serie: «1» arrastrado hacia abajo es «1, 1, 1»—,
-// desplazando las referencias relativas de las fórmulas como al pegar; el formato de
-// número y el visual viajan tal cual. El destino está a un lado del origen, en UNA
-// dirección.
-func (l *Libro) Rellenar(origen, destino [4]int) {
-	oc1, of1, oc2, of2 := origen[0], origen[1], origen[2], origen[3]
-	dc1, df1, dc2, df2 := destino[0], destino[1], destino[2], destino[3]
-	nc, nf := oc2-oc1+1, of2-of1+1
-	type pieza struct {
-		k  Celda
-		cc celdaCopia
+// rellenar es `applyFill`: lleva el rango `o` al `d`, que está a uno de sus lados. En serie, si
+// lo es (el asa); si no, copiado (Ctrl+D, y el asa con Ctrl).
+func (r *Rejilla) rellenar(o, d [4]int, serie bool) {
+	rc := func(x [4]int) formula.Rect { return formula.Rect{C1: x[0], R1: x[1], C2: x[2], R2: x[3]} }
+	r.L.aplicar(r.L.rellenarArrastrando(rc(o), rc(d), serie, r.listasDeSeries(), dentroDe(r.L.FilasOcultas())))
+}
+
+// listasDeSeries son los días y los meses que siguen al arrastrar: los del idioma de la
+// interfaz, en español y en inglés.
+func (r *Rejilla) listasDeSeries() [][]string {
+	out := make([][]string, 0, 12) // cuatro listas por idioma
+	for _, loc := range []i18n.Locale{i18n.Locale(region.Idioma), "es", "en"} {
+		out = append(out, listasDelIdioma(loc)...)
 	}
-	var piezas []pieza
-	for f := df1; f <= df2; f++ {
-		for c := dc1; c <= dc2; c++ {
-			sc, sf := c, f
-			switch {
-			case df1 > of2:
-				sf = of1 + (f-of1)%nf // hacia abajo
-			case df2 < of1:
-				sf = of2 - (of2-f)%nf // hacia arriba
-			case dc1 > oc2:
-				sc = oc1 + (c-oc1)%nc // a la derecha
-			default:
-				sc = oc2 - (oc2-c)%nc // a la izquierda
-			}
-			cc := l.celdaCopia(sc, sf)
-			cc.html = desplazarCelda(cc.html, c-sc, f-sf)
-			piezas = append(piezas, pieza{Celda{C: c, F: f}, cc})
-		}
-	}
-	l.anotar()
-	for _, p := range piezas {
-		l.ponerFila(p.k.F, p.k.C, filaDeCeldas{p.cc})
-	}
+	return out
 }

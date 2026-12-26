@@ -69,6 +69,8 @@ type Lienzo struct {
 	SinMenu bool
 	// Llenar es la vista de árbol: UNA nota a todo el panel.
 	Llenar bool
+	// Tamano es por cuánto se multiplica la letra del cuerpo (tamano_texto.go); 0, tal cual.
+	Tamano float32
 	// Renombrando es la nota cuyo título se está cambiando, y CampoTitulo su campo, que
 	// sobrevive a los repintados con el foco y lo escrito.
 	Renombrando string
@@ -104,9 +106,21 @@ type Lienzo struct {
 	AlRenombrar     func(Nota)
 	AlEditar        func(Nota)
 	AlEnlace        func(href string)
-	AlEnsanchar     func()
-	Imagen          func(url string) imagenRemota
-	Documento       func(id string) docRemoto
+	// AlImagen, AlCopiarCodigo y AlTitulo son los de Tarjeta (lectura.go). Indice es la nota
+	// con el índice abierto, y AlIndice y AlAncho, sus botones en la hoja.
+	AlImagen       func(img image.Image, alt string)
+	AlCopiarCodigo func(codigo string)
+	AlTitulo       func(slug string)
+	Indice         string
+	// AlCopiarTitulo, AlEstado y FiltroEstado son los de Tarjeta.
+	AlCopiarTitulo func(Nota, string)
+	AlEstado       func(estado string)
+	FiltroEstado   string
+	AlIndice       func(id string)
+	AlAncho        func(Nota)
+	AlEnsanchar    func()
+	Imagen         func(url string) imagenRemota
+	Documento      func(id string) docRemoto
 	// ImagenAdjunta es la imagen que una nota de imagen lleva dentro (Sytue Office,
 	// N-06). Nil: no se busca.
 	ImagenAdjunta func(Adjunto) imagenRemota
@@ -323,6 +337,10 @@ func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 		// Cada nota donde se soltó, con su propio ancho. El lienzo CRECE con lo que
 		// haya abajo del todo (`min-h-full`): con un alto fijo, una nota arrastrada al
 		// fondo quedaría fuera de alcance.
+		puntos := posicionesLibres(notas)
+		for _, t := range tarjetas {
+			t.puntoLibre = puntos[t.nota.ID]
+		}
 		c := container.New(&libre{}, objetosDe(tarjetas)...)
 		for _, t := range arrastrables {
 			t.alEmpezar = func() { alFrente(c, t) }
@@ -538,7 +556,7 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 	// una nota cuyo HTML no vuelve entero se abre en SOLO LECTURA, aunque haya red y
 	// el cuaderno esté abierto.
 	t.SoloLectura = !n.Editable(l.SoloLectura, l.Bloqueado)
-	t.Llenar = l.Llenar
+	t.Llenar, t.Tamano = l.Llenar, l.Tamano
 	t.SinAcciones = l.SoloLectura
 	t.SinMenu = l.SinMenu
 	t.AlSeleccionar = func() { llamar1(l.AlSeleccionar, n.ID) }
@@ -558,7 +576,16 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 	if l.AlEditar != nil {
 		t.AlEditar = func() { l.AlEditar(n) }
 	}
-	t.AlEnlace = l.AlEnlace
+	t.AlEnlace, t.AlImagen, t.AlCopiarCodigo, t.AlTitulo = l.AlEnlace, l.AlImagen, l.AlCopiarCodigo, l.AlTitulo
+	if l.AlCopiarTitulo != nil {
+		t.AlCopiarTitulo = func(slug string) { l.AlCopiarTitulo(n, slug) }
+	}
+	t.AlEstado, t.FiltroEstado = l.AlEstado, l.FiltroEstado
+	t.Indice = l.Indice == n.ID
+	t.AlIndice = func() { llamar1(l.AlIndice, n.ID) }
+	if l.AlAncho != nil && !l.SoloLectura {
+		t.AlAncho = func() { l.AlAncho(n) }
+	}
 	t.Previa, t.portal, t.pagina = l.Previa, l.portal, l.pagina
 	t.AlPlegar = func(i int) { llamar2(l.AlPlegarLista, n, i) }
 	if l.AlMarcarTarea != nil {
@@ -588,8 +615,11 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 type claveTarjeta struct {
 	v                                                        tema.Variante
 	diario, seleccionada, bloqueada, soloLectura, llenar     bool
+	indice, copiarTitulo, conFiltroEstado                    bool
+	filtroEstado                                             string
 	sinAcciones, sinMenu, alConvertir, alEditar, alRenombrar bool
 	arrastre                                                 int
+	tamano                                                   float32
 	imagenLista, imagenFallo                                 bool
 	imagen                                                   image.Image
 	docListo, docFallo                                       bool
@@ -604,8 +634,13 @@ func (l *Lienzo) claveDe(n Nota, v tema.Variante) (claveTarjeta, bool) {
 		v: v, diario: l.filas(),
 		seleccionada: n.ID == l.Seleccionada, bloqueada: l.Bloqueado,
 		soloLectura: !n.Editable(l.SoloLectura, l.Bloqueado), llenar: l.Llenar,
-		sinAcciones: l.SoloLectura, sinMenu: l.SinMenu, alConvertir: l.AlConvertir != nil,
+		indice: l.Indice == n.ID, tamano: l.Tamano, copiarTitulo: l.AlCopiarTitulo != nil,
+		conFiltroEstado: l.AlEstado != nil,
+		sinAcciones:     l.SoloLectura, sinMenu: l.SinMenu, alConvertir: l.AlConvertir != nil,
 		alEditar: l.AlEditar != nil, alRenombrar: l.AlRenombrar != nil,
+	}
+	if len(n.Estados) > 0 {
+		c.filtroEstado = l.FiltroEstado
 	}
 	switch {
 	case l.Cuaderno.Vista == Libre && !l.SoloLectura && !l.Bloqueado:
@@ -813,10 +848,8 @@ func (a *acotado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(fyne.NewSize(w, max(objs[0].MinSize().Height, t.Height)))
 }
 
-// libre coloca cada nota en su (x, y) con su ancho, que es la disposición de corcho.
-//
-// Las coordenadas se acotan a cero por arriba y por la izquierda: una nota guardada con
-// una posición negativa quedaría inalcanzable, y aquí no hay «deshacer» que la traiga.
+// libre coloca cada nota en su punto (posicionesLibres) con su ancho, que es la
+// disposición de corcho.
 //
 // La nota de cada objeto sale de su tarjeta y no del orden: la que se arrastra pasa al
 // final para pintarse encima (`z-10`), y mientras se arrastra se queda donde la lleva el
@@ -832,7 +865,7 @@ func (l *libre) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		if !ok {
 			continue
 		}
-		x, y := float32(max(t.nota.X, 0)), float32(max(t.nota.Y, 0))
+		x, y := t.puntoLibre.X, t.puntoLibre.Y
 		m := o.MinSize()
 		ancho = max(ancho, x+anchoLibre(t.nota, m.Width))
 		alto = max(alto, y+m.Height)
@@ -847,10 +880,50 @@ func (l *libre) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
 			continue
 		}
 		if !t.arrastrando {
-			o.Move(fyne.NewPos(MargenLienzo+float32(max(t.nota.X, 0)), MargenLienzo+float32(max(t.nota.Y, 0))))
+			o.Move(fyne.NewPos(MargenLienzo+t.puntoLibre.X, MargenLienzo+t.puntoLibre.Y))
 		}
 		o.Resize(fyne.NewSize(anchoLibre(t.nota, o.MinSize().Width), o.MinSize().Height))
 	}
+}
+
+// PasoCascada es lo que baja y se aparta en el tablero libre la nota que cae donde ya
+// hay otra: el mismo paso que las notas nuevas (`PASO_CASCADA` de client/libre.ts).
+const PasoCascada = 28
+
+// posicionesLibres es dónde se PINTA cada nota en el tablero libre (client/libre.ts).
+// Una nota que nunca se ha colocado —creada en columnas o en lista, importada— trae
+// (0, 0), y al pasar el cuaderno a libre todas caían en el mismo punto: un montón del
+// que solo se veía la de arriba. La que cae donde ya hay otra baja PasoCascada a la
+// derecha y abajo hasta dar con un sitio libre. Solo al pintar: lo guardado no cambia
+// hasta que alguien la mueve. Va en el orden de las notas y no en el de pintado (la
+// que se arrastra se pinta la última), para que arrastrar una no recoloque a las demás.
+//
+// Las coordenadas se acotan a cero por arriba y por la izquierda: una nota guardada con
+// una posición negativa quedaría inalcanzable, y aquí no hay «deshacer» que la traiga.
+func posicionesLibres(notas []Nota) map[string]fyne.Position {
+	type punto struct{ x, y int }
+	ocupados := make(map[punto]bool, len(notas))
+	out := make(map[string]fyne.Position, len(notas))
+	for _, n := range notas {
+		p := punto{max(n.X, 0), max(n.Y, 0)}
+		for ocupados[p] {
+			p.x, p.y = p.x+PasoCascada, p.y+PasoCascada
+		}
+		ocupados[p] = true
+		out[n.ID] = fyne.NewPos(float32(p.x), float32(p.y))
+	}
+	return out
+}
+
+// PuntoLibre es dónde está pintada la nota id en el tablero libre, si lo está.
+// Alt+flechas parte de ahí y no de lo guardado: si no, la nota en cascada saltaría a la
+// posición de la que tiene debajo.
+func (l *Lienzo) PuntoLibre(id string) (fyne.Position, bool) {
+	t, ok := l.vivas[id]
+	if !ok || l.Cuaderno.Vista != Libre {
+		return fyne.Position{}, false
+	}
+	return t.puntoLibre, true
 }
 
 // anchoLibre es el `note.width` guardado, o el de una tarjeta nueva si el servicio no lo da.

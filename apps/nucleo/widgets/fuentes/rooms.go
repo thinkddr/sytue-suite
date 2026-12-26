@@ -4,8 +4,10 @@
 package fuentes
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -48,6 +50,9 @@ func Rooms(_ Comunes, r *api.Rooms) widgets.Fuente {
 	}
 }
 
+// detalleRooms: los canales públicos de la casa, delante los que te mencionan y los que
+// tienen algo pendiente. En el orden del servicio, lo pendiente se quedaba fuera de las
+// filas en cuanto había más canales que sitio.
 func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientesCompletos bool) widgets.Detail {
 	porCanal := make(map[string]api.RoomsUnread, len(pend))
 	for _, p := range pend {
@@ -56,6 +61,7 @@ func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientes
 	visto := make(map[string]bool, len(canales))
 	var sinLeer int64
 	var items []widgets.Item
+	peso := map[string]int{} // por ruta: lo pendiente, y encima de todo las menciones
 	for _, c := range canales {
 		if c.Archived || c.ID == "" || visto[c.ID] {
 			continue
@@ -64,10 +70,14 @@ func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientes
 		p := porCanal[c.ID]
 		n := api.PendientesRooms(c.Muted, c.NotifyLevel, p.Unread, p.Mentions)
 		sinLeer += int64(n)
-		if c.Kind == "public" && !c.External && c.Name != "" && !llenos(items) {
+		if c.Kind == "public" && !c.External && c.Name != "" {
 			insignia := ""
 			if pendientesCompletos && n > 0 {
 				insignia = strconv.Itoa(n)
+				peso[RutaCanal(c.ID)] = n
+				if p.Mentions > 0 {
+					peso[RutaCanal(c.ID)] += 1 << 30
+				}
 			}
 			items = append(items, widgets.Item{
 				Title: "#" + c.Name, Subtitle: c.Topic, Badge: insignia, Unread: pendientesCompletos && n > 0,
@@ -75,6 +85,7 @@ func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientes
 			})
 		}
 	}
+	slices.SortStableFunc(items, func(a, b widgets.Item) int { return cmp.Compare(peso[b.Route], peso[a.Route]) })
 	contadores := []widgets.Counter{{Kind: "channels", Value: int64(len(visto))}}
 	if pendientesCompletos {
 		contadores = append([]widgets.Counter{{Kind: "unread", Value: min(sinLeer, 1_000_000_000_000)}}, contadores...)

@@ -796,7 +796,7 @@ func (s *Store) BuzonesDeLaPersona(ctx context.Context, userID string) ([]string
 	rows, err := s.DB().Query(ctx, `
 		SELECT mb.address
 		FROM org_mailboxes mb
-		JOIN memberships m ON m.org_id = mb.org_id AND m.user_id = mb.user_id
+		JOIN memberships m ON m.org_id = mb.org_id AND m.user_id = mb.user_id AND m.suspended_at IS NULL
 		JOIN organizations o ON o.id = mb.org_id AND o.status = 'active'
 		WHERE mb.user_id = $1 AND mb.primary_address AND mb.removed_at IS NULL
 		ORDER BY mb.address

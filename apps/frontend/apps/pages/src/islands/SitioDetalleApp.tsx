@@ -13,7 +13,7 @@ import {
   Textarea,
   type BadgeTone,
 } from '@sytue/ui';
-import { formatDateTime, formatList, formatNumber, type Locale } from '@sytue/i18n';
+import { formatDateTime, formatList, type Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { Marco } from '../components/Marco.js';
 import { Aviso, Seccion } from '../components/FichaUI.js';
@@ -22,6 +22,9 @@ import { Tienda } from '../tienda/Tienda.js';
 import { Pedidos } from '../tienda/Pedidos.js';
 import { Bandeja } from '../formularios/Bandeja.js';
 import { RevisionSEO } from '../components/RevisionSEO.js';
+import { AnaliticaSitio } from '../components/AnaliticaSitio.js';
+import { Publicaciones, RetirarWeb } from '../components/Publicaciones.js';
+import { useCarga } from '../lib/carga.js';
 import { ruta } from '../lib/rutas.js';
 import { administra } from '../lib/roles.js';
 import { detalleDominio, progresoDominio, type DominioSitio } from '../lib/dominios.js';
@@ -116,52 +119,6 @@ function comoDominios(valor: unknown): DominioSitio[] | null {
     );
   });
   return validos ? (valor as DominioSitio[]) : null;
-}
-
-function comoResumen(valor: unknown): { pageviews: number; visitors: number } | null {
-  if (!valor || typeof valor !== 'object') return null;
-  const totales = (valor as { totals?: { pageviews?: number; visitors?: number } }).totals;
-  return { pageviews: totales?.pageviews ?? 0, visitors: totales?.visitors ?? 0 };
-}
-
-/** Carga un GET con sus tres estados y el motivo del fallo; `cargar(true)` refresca sin parpadear. */
-function useCarga<D>(url: string, leer: (json: unknown) => D | null) {
-  const [estado, setEstado] = useState<'cargando' | 'ok' | 'error'>('cargando');
-  const [datos, setDatos] = useState<D | null>(null);
-  const [fallo, setFallo] = useState<FalloApi | null>(null);
-
-  const cargar = useCallback(
-    async (silencioso = false) => {
-      if (!silencioso) setEstado('cargando');
-      try {
-        const res = await fetch(ruta(url));
-        if (!res.ok) {
-          setFallo(await leerFallo(res));
-          setEstado('error');
-          return;
-        }
-        const leido = leer((await res.json()) as unknown);
-        if (leido === null) {
-          setFallo({ status: res.status, code: '' });
-          setEstado('error');
-          return;
-        }
-        setDatos(leido);
-        setEstado('ok');
-      } catch {
-        setFallo({ status: 0, code: '' });
-        setEstado('error');
-      }
-    },
-    // Las lectoras del módulo conservan su referencia entre renders.
-    [url, leer],
-  );
-
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
-
-  return { estado, datos, fallo, cargar };
 }
 
 /** Un `PUT /sites/{id}` con el cuerpo dado: el sitio actualizado, o el motivo del fallo. */
@@ -940,68 +897,6 @@ export function Dominios({
 /* Analítica                                                                                   */
 /* ------------------------------------------------------------------------------------------ */
 
-function Resumen({ siteId, locale, t }: { siteId: string; locale: Locale; t: T }): JSX.Element {
-  const { estado, datos, fallo, cargar } = useCarga(
-    `/api/sites/${siteId}/analytics/summary`,
-    comoResumen,
-  );
-  if (estado === 'cargando') {
-    return (
-      <div
-        class="grid grid-cols-1 gap-4 sm:grid-cols-2"
-        aria-busy="true"
-        aria-label={t('analytics.loading')}
-      >
-        <Skeleton height="5.5rem" class="rounded-lg" />
-        <Skeleton height="5.5rem" class="rounded-lg" />
-      </div>
-    );
-  }
-  if (estado === 'error' || !datos) {
-    return (
-      <EmptyState
-        tone="error"
-        title={t('analytics.load_error')}
-        description={t(fallo?.status === 503 ? 'analytics.unavailable' : 'sites.load_error_help')}
-        action={
-          <Button
-            variant="secondary"
-            onClick={() => {
-              void cargar();
-            }}
-          >
-            {t('sites.retry')}
-          </Button>
-        }
-      />
-    );
-  }
-  const tarjeta = (rotulo: string, valor: number) => (
-    <div class="bg-bg-subtle rounded-lg p-4">
-      <dt class="text-text-muted text-sm">{rotulo}</dt>
-      <dd class="sytue-h2 text-text mt-1 tabular-nums">{formatNumber(locale, valor)}</dd>
-    </div>
-  );
-  return (
-    <>
-      <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {tarjeta(t('analytics.visits'), datos.pageviews)}
-        {tarjeta(t('analytics.visitors'), datos.visitors)}
-      </dl>
-      <Button
-        class="mt-4"
-        size="sm"
-        variant="secondary"
-        onClick={() => {
-          void cargar(true);
-        }}
-      >
-        {t('analytics.refresh')}
-      </Button>
-    </>
-  );
-}
-
 function Analitica({
   siteId,
   sitio,
@@ -1018,7 +913,7 @@ function Analitica({
   return (
     <Seccion titulo={t('analytics.title')} descripcion={t('analytics.intro')}>
       {sitio.analytics_enabled ? (
-        <Resumen siteId={siteId} locale={locale} t={t} />
+        <AnaliticaSitio siteId={siteId} locale={locale} t={t} />
       ) : (
         <EmptyState
           title={t('analytics.disabled')}
@@ -1399,14 +1294,18 @@ function Legal({
 function Ajustes({
   siteId,
   sitio,
+  direccion,
   t,
   onSitio,
+  onCambio,
   administra: puedeCambiar,
 }: {
   siteId: string;
   sitio: Sitio;
+  direccion: string | null;
   t: T;
   onSitio: (s: Sitio) => void;
+  onCambio: () => void;
   /** La dirección del sitio y su borrado son de quien administra: el servicio niega al resto. */
   administra: boolean;
 }): JSX.Element {
@@ -1520,7 +1419,14 @@ function Ajustes({
           <h2 id="zona-peligro" class="sytue-h4 text-danger-text">
             {t('settings.danger_zone')}
           </h2>
-          <p class="text-text-muted mt-1 text-sm">{t('settings.delete_desc')}</p>
+          <RetirarWeb
+            siteId={siteId}
+            publicada={sitio.published_number != null}
+            direccion={direccion}
+            t={t}
+            onCambio={onCambio}
+          />
+          <p class="text-text-muted mt-4 text-sm">{t('settings.delete_desc')}</p>
           <Button
             class="mt-4"
             variant="danger"
@@ -1644,14 +1550,25 @@ export function SitioDetalleApp({ siteId, locale, user, hubBaseUrl }: Props): JS
   const contenido = (s: Sitio): JSX.Element => {
     const paneles: Record<Pestana, JSX.Element> = {
       publicar: (
-        <Publicar
-          siteId={siteId}
-          sitio={s}
-          locale={locale}
-          t={t}
-          irA={elegir}
-          onCambio={refrescar}
-        />
+        <div class="space-y-6">
+          <Publicar
+            siteId={siteId}
+            sitio={s}
+            locale={locale}
+            t={t}
+            irA={elegir}
+            onCambio={refrescar}
+          />
+          <Publicaciones
+            siteId={siteId}
+            enLinea={s.published_number ?? null}
+            direccion={direccion}
+            locale={locale}
+            t={t}
+            administra={administra(user)}
+            onCambio={refrescar}
+          />
+        </div>
       ),
       versiones: <Versiones siteId={siteId} locale={locale} t={t} onCambio={refrescar} />,
       dominios: administra(user) ? (
@@ -1670,7 +1587,9 @@ export function SitioDetalleApp({ siteId, locale, user, hubBaseUrl }: Props): JS
       tienda: (
         <Tienda siteId={siteId} t={(k) => t(k as ClaveMensaje)} administra={administra(user)} />
       ),
-      pedidos: <Pedidos siteId={siteId} locale={locale} />,
+      pedidos: (
+        <Pedidos siteId={siteId} locale={locale} {...(s.legal ? { remitente: s.legal } : {})} />
+      ),
       formularios: <Bandeja siteId={siteId} locale={locale} />,
       analitica: <Analitica siteId={siteId} sitio={s} locale={locale} t={t} irA={elegir} />,
       exportar: <Exportar siteId={siteId} sitio={s} t={t} onSitio={setSitio} />,
@@ -1685,7 +1604,15 @@ export function SitioDetalleApp({ siteId, locale, user, hubBaseUrl }: Props): JS
         />
       ),
       ajustes: (
-        <Ajustes siteId={siteId} sitio={s} t={t} onSitio={setSitio} administra={administra(user)} />
+        <Ajustes
+          siteId={siteId}
+          sitio={s}
+          direccion={direccion}
+          t={t}
+          onSitio={setSitio}
+          onCambio={refrescar}
+          administra={administra(user)}
+        />
       ),
     };
     const rotulos: Record<Pestana, ClaveMensaje> = {

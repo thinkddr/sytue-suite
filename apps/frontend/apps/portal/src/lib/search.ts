@@ -58,12 +58,55 @@ export interface Paginas {
   fallidos: { source: ProductKey; error: string }[];
 }
 
+/** Los periodos de «cuándo», en la búsqueda y en la actividad, en días hacia atrás. */
+export const PERIODOS = { dia: 1, semana: 7, mes: 30, ano: 365 } as const;
+export type Periodo = keyof typeof PERIODOS;
+
+/** `?periodo=` leído como dato no confiable: uno de `PERIODOS` o ninguno. */
+export const periodoPedido = (raw: string | null): Periodo | undefined =>
+  raw !== null && Object.hasOwn(PERIODOS, raw) ? (raw as Periodo) : undefined;
+
+/** Desde cuándo cuenta un periodo. Son horas hacia atrás y no días naturales: la página la
+ *  compone el servidor, que no sabe en qué zona horaria vive quien la lee. */
+export const desdeDe = (periodo: Periodo, ahora: Date): Date =>
+  new Date(ahora.getTime() - PERIODOS[periodo] * 86_400_000);
+
+/** Las apps en las que el Hub sabe buscar (`domain.Sources`), en el orden de la suite. */
+export const APPS_BUSCABLES = [
+  'mail',
+  'calendar',
+  'contacts',
+  'rooms',
+  'drive',
+  'docs',
+  'notes',
+  'bases',
+  'erp',
+  'pages',
+  'cloud',
+] as const satisfies readonly ProductKey[];
+
+/** Los filtros puestos a mano, tal y como van en la URL. */
+export interface Filtros {
+  app?: ProductKey | undefined;
+  periodo?: Periodo | undefined;
+}
+
+/** `?app=` y `?periodo=`. Una app en la que no se busca se ignora: el Hub contestaría 400 y
+ *  la página entera se caería por un parámetro escrito a mano. */
+export function filtrosPedidos(query: URLSearchParams): Filtros {
+  return {
+    app: APPS_BUSCABLES.find((a) => a === query.get('app')),
+    periodo: periodoPedido(query.get('periodo')),
+  };
+}
+
 /** Lo que `buscarPaginas` necesita del cliente del Hub (el SDK lo cumple). */
 export interface BuscadorDelHub {
   search: (
     query: string,
-    sources: undefined,
-    page: { limit: number; offset: number },
+    sources: ProductKey[] | undefined,
+    page: { limit: number; offset: number; from?: Date },
   ) => Promise<Paginas>;
 }
 
@@ -80,8 +123,11 @@ export async function buscarPaginas(
   hub: BuscadorDelHub,
   q: string,
   paginas: number,
+  { app, periodo }: Filtros = {},
 ): Promise<{ res: Paginas; paginas: number; cortada: boolean }> {
-  const pedir = (n: number) => hub.search(q, undefined, { limit: n * POR_PAGINA, offset: 0 });
+  const from = periodo && desdeDe(periodo, new Date());
+  const pedir = (n: number) =>
+    hub.search(q, app && [app], { limit: n * POR_PAGINA, offset: 0, ...(from ? { from } : {}) });
   try {
     return { res: await pedir(paginas), paginas, cortada: false };
   } catch (err) {
@@ -142,7 +188,13 @@ export function enlaceCargarMas(
   q: string,
   paginas: number,
   mostrados: number,
+  { app, periodo }: Filtros = {},
 ): string {
-  const query = new URLSearchParams({ q, paginas: String(paginas + 1) });
+  const query = new URLSearchParams({
+    q,
+    ...(app ? { app } : {}),
+    ...(periodo ? { periodo } : {}),
+    paginas: String(paginas + 1),
+  });
   return `${ruta(`/buscar?${query}`)}#${idResultado(mostrados)}`;
 }

@@ -36,6 +36,7 @@ import {
   ConfirmDialog,
   CopyField,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { OrgMailDomain, OrgMailDomainsState } from '../lib/admin.js';
@@ -141,6 +142,9 @@ function Inner({ state, live, t }: { state: OrgMailDomainsState | null; live: bo
   const [actual, setActual] = useState<OrgMailDomainsState | null>(state);
   const [host, setHost] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  // Con la sesión caída, conectar o cambiar un dominio no es «No se pudo»: es volver a
+  // entrar, en otra pestaña para no perder el dominio escrito (useSesionCaida).
+  const sesion = useSesionCaida();
   const dominios = actual?.items ?? [];
 
   function fallo(e?: string) {
@@ -163,11 +167,12 @@ function Inner({ state, live, t }: { state: OrgMailDomainsState | null; live: bo
     if (!limpio || ocupado) return;
     setOcupado(true);
     try {
-      const res = await fetch('/api/admin/org/mail-domains', {
+      const res = await sesion.mandar('/api/admin/org/mail-domains', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ domain: limpio }),
       });
+      if (!res) return;
       const body = (await res.json().catch(() => ({}))) as OrgMailDomain & { message?: string };
       if (!res.ok) {
         fallo(body.message);
@@ -210,7 +215,10 @@ function Inner({ state, live, t }: { state: OrgMailDomainsState | null; live: bo
     if (ocupado) return;
     setOcupado(true);
     try {
-      const res = await fetch(`/api/admin/org/mail-domains/${d.id}/primary`, { method: 'POST' });
+      const res = await sesion.mandar(`/api/admin/org/mail-domains/${d.id}/primary`, {
+        method: 'POST',
+      });
+      if (!res) return;
       const body = (await res.json().catch(() => ({}))) as OrgMailDomain & { message?: string };
       if (!res.ok) {
         fallo(body.message);
@@ -242,7 +250,8 @@ function Inner({ state, live, t }: { state: OrgMailDomainsState | null; live: bo
     if (ocupado) return;
     setOcupado(true);
     try {
-      const res = await fetch(`/api/admin/org/mail-domains/${d.id}`, { method: 'DELETE' });
+      const res = await sesion.mandar(`/api/admin/org/mail-domains/${d.id}`, { method: 'DELETE' });
+      if (!res) return;
       if (!res.ok && res.status !== 204) throw new Error(String(res.status));
       // Quitar el principal asciende a otro verificado (lo decide el servicio), y
       // adivinar aquí a cuál sería contar algo que puede no ser cierto: se recarga.
@@ -276,6 +285,7 @@ function Inner({ state, live, t }: { state: OrgMailDomainsState | null; live: bo
       <CardBody class="flex flex-col gap-4">
         <p class="text-text-muted text-sm">{t('orgDomain.description')}</p>
         {!live ? <p class="text-warning-text text-xs">{t('orgDomain.offline')}</p> : null}
+        {sesion.aviso}
 
         {/* El cimiento: existe siempre y no se puede quitar, así que no se enseña
             como un campo editable que invite a intentarlo. */}

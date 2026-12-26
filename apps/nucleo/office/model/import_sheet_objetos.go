@@ -75,6 +75,8 @@ func objetosDeHojaXlsx(files map[string][]byte, parte string, sd *sheetData, ws 
 			sd.Sparklines = minigraficosDeXlsx(e.Inner)
 		case uriSytue:
 			sd.Slicers = segmentacionesDeXlsx(e.Inner)
+		case uriValidaciones:
+			sd.Validations = append(sd.Validations, validacionesDeXlsx(validacionesX14(e.Inner))...)
 		}
 	}
 }
@@ -354,6 +356,10 @@ type serieLeida struct {
 		Val valXlsx `xml:"showVal"`
 		Pct valXlsx `xml:"showPercent"`
 	} `xml:"dLbls"`
+	Tend *struct {
+		Tipo    valXlsx `xml:"trendlineType"`
+		Periodo valXlsx `xml:"period"`
+	} `xml:"trendline"`
 	Cat  string `xml:"cat>strRef>f"`
 	CatN string `xml:"cat>numRef>f"`
 	Val  string `xml:"val>numRef>f"`
@@ -438,6 +444,14 @@ func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 	for _, s := range series { // Calc las escribe por serie
 		if s.Etiq != nil && (s.Etiq.Val.Val == "1" || s.Etiq.Pct.Val == "1") {
 			g.Labels = true
+		}
+		// La tendencia es del gráfico entero: la de la primera serie que lleve una. Las que el
+		// editor no pinta (logarítmica, potencial, polinómica) se quedan sin línea.
+		if s.Tend != nil && g.Trend == "" {
+			g.Trend = tendenciasDeXlsx[s.Tend.Tipo.Val]
+			if g.Trend == "avg" {
+				g.TrendPeriod = min(max(s.Tend.Periodo.entero(), minPeriodo), maxPeriodo)
+			}
 		}
 	}
 	rangoYSentido(&g, series)

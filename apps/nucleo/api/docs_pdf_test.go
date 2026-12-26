@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
@@ -32,6 +33,7 @@ type driveDePrueba struct {
 		ruta     string
 		campos   map[string]string
 		ficheros []string // «nombre=contenido», en el orden en que llegaron
+		tipo     string   // el de lo que contesta; vacío, un PDF
 	}
 }
 
@@ -81,7 +83,8 @@ func (d *driveDePrueba) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/files/img1/content":
 		_, _ = io.WriteString(w, "JPEG")
 	case "POST /api/v1/pdf/content", "POST /api/v1/pdf/text", "POST /api/v1/pdf/pages", "POST /api/v1/pdf/render",
-		"POST /api/v1/pdf/annotate", "POST /api/v1/pdf/protect", "POST /api/v1/pdf/sign", "POST /api/v1/pdf/tools":
+		"POST /api/v1/pdf/annotate", "POST /api/v1/pdf/protect", "POST /api/v1/pdf/sign", "POST /api/v1/pdf/tools",
+		"POST /api/v1/pdf/edit":
 		d.motorHTTP(w, r)
 	default:
 		d.t.Errorf("petición inesperada: %s %s", r.Method, r.URL)
@@ -130,6 +133,9 @@ func (d *driveDePrueba) motorHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/v1/pdf/text":
 		_, _ = io.WriteString(w, `{"paginas":[[{"texto":"Hola","x":72,"y":700,"tamano":12}],null]}`)
 	default:
+		if d.motor.tipo != "" {
+			w.Header().Set("Content-Type", d.motor.tipo)
+		}
 		_, _ = io.WriteString(w, "%PDF-resultado")
 	}
 }
@@ -259,6 +265,32 @@ func TestElMotorDePDF(t *testing.T) {
 	}
 }
 
+// Las contraseñas llegan al motor en el orden de los ficheros, y una sola si vale para todos.
+func TestCadaPDFVaConSuClave(t *testing.T) {
+	uno, otro := PDFFichero{Nombre: "a.pdf"}, PDFFichero{Nombre: "b.pdf", Clave: "suya"}
+	for _, x := range []struct {
+		docs   []PDFFichero
+		quiero string
+	}{
+		{[]PDFFichero{uno, otro}, "la de todos|suya"},
+		{[]PDFFichero{otro, uno}, "suya|la de todos"},
+		{[]PDFFichero{uno, uno}, "la de todos"},
+	} {
+		f, err := formularioPDFCon("/pdf/compare", map[string]string{"clave": "la de todos"}, nil, x.docs...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(f.Body))
+		r.Header = f.Header
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(r.MultipartForm.Value["clave"], "|"); got != x.quiero {
+			t.Errorf("llega %q; quiero %q", got, x.quiero)
+		}
+	}
+}
+
 func TestNombreLibre(t *testing.T) {
 	ahora := time.Date(2026, 9, 21, 8, 5, 0, 0, time.UTC)
 	hay := func(nombres ...string) func(string) bool {
@@ -272,19 +304,21 @@ func TestNombreLibre(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		nombre, sufijo string
-		ocupado        func(string) bool
-		quiero         string
+		nombre, sufijo, extension string
+		ocupado                   func(string) bool
+		quiero                    string
 	}{
-		{"a.pdf", "", hay(), "a.pdf"},
-		{"a.pdf", "", hay("A.PDF"), "a (2).pdf"},
-		{"a.pdf", "", hay("a.pdf", "a (2).pdf"), "a (3).pdf"},
-		{"Contrato.PDF", "extraído", hay("Contrato.PDF"), "Contrato (extraído).pdf"},
-		{"a.pdf", "girado", hay("a (girado).pdf"), "a (girado 2).pdf"},
-		{"a.pdf", "girado", func(string) bool { return true }, "a (girado 2026-09-21-08-05-00).pdf"},
-		{"a.pdf", "", func(string) bool { return true }, "a (2026-09-21-08-05-00).pdf"},
+		{"a.pdf", "", "pdf", hay(), "a.pdf"},
+		{"a.pdf", "", "pdf", hay("A.PDF"), "a (2).pdf"},
+		{"a.pdf", "", "pdf", hay("a.pdf", "a (2).pdf"), "a (3).pdf"},
+		{"Contrato.PDF", "extraído", "pdf", hay("Contrato.PDF"), "Contrato (extraído).pdf"},
+		{"a.pdf", "girado", "pdf", hay("a (girado).pdf"), "a (girado 2).pdf"},
+		{"a.pdf", "girado", "pdf", func(string) bool { return true }, "a (girado 2026-09-21-08-05-00).pdf"},
+		{"a.pdf", "", "pdf", func(string) bool { return true }, "a (2026-09-21-08-05-00).pdf"},
+		{"Contrato.PDF", "girado", "docx", hay("Contrato (girado).pdf", "Contrato (girado).docx"), "Contrato (girado 2).docx"},
+		{"a.pdf", "girado", "txt", func(string) bool { return true }, "a (girado 2026-09-21-08-05-00).txt"},
 	} {
-		if got := NombreLibre(c.nombre, c.sufijo, c.ocupado, ahora); got != c.quiero {
+		if got := NombreLibre(c.nombre, c.sufijo, c.extension, c.ocupado, ahora); got != c.quiero {
 			t.Errorf("NombreLibre(%q, %q) = %q, quiero %q", c.nombre, c.sufijo, got, c.quiero)
 		}
 	}
@@ -305,8 +339,8 @@ func TestCertiDocsHablaComoSusServicios(t *testing.T) {
 			`pr.Post("/api/v1/pdf/render", h.pdfRender)`,
 		},
 		"services/docs/internal/http/pdfpages.go": {
-			`r.MultipartForm.File["file"]`, `r.FormValue("clave")`, `r.FormValue("op")`, `r.FormValue("paginas"), r.FormValue("grados")`,
-			`case "combinar", "extraer", "borrar", "rotar":`, `domain.ApplyPageOperation(op, paginas, grados, docs...)`, `domain.DescribeReadError(err, nombre)`,
+			`r.MultipartForm.File["file"]`, `r.MultipartForm.Value["clave"]`, `r.FormValue("op")`, `r.FormValue("paginas"), r.FormValue("grados")`,
+			`case "extraer", "borrar", "rotar", domain.PageReversal:`, `domain.ApplyPageCombination(r.FormValue("marcadores"), docs...)`, `domain.ApplyPageOperation(op, paginas, grados, docs...)`, `domain.DescribeReadError(err, nombre)`,
 		},
 		"services/docs/internal/http/pdfstudio.go": {
 			`domain.Summary(doc, presupuestoExtractos)`, `domain.RenderView(r.Context(), doc, fields)`, `domain.TextSpans(r.Context(), doc)`,
@@ -371,6 +405,15 @@ func TestElBFFDelPDFEnElCliente(t *testing.T) {
 		t.Fatalf("RenderPNG = %v", png)
 	}
 
+	if d.motor.campos["firma"] != "" {
+		t.Errorf("RenderPNG pide la versión firmada: %+v", d.motor.campos)
+	}
+	// El mismo, como estaba al firmarlo.
+	png, err = p.RenderPNGFirmado(ctx, doc, "2", 1, "k", 3)
+	if err != nil || len(png) != 1 || d.motor.campos["firma"] != "3" || d.motor.campos["paginas"] != "2" || d.motor.campos["clave"] != "k" {
+		t.Fatalf("RenderPNGFirmado: %v; llegó %+v", err, d.motor.campos)
+	}
+
 	// Anotar SOBRESCRIBE: mismo nombre, misma carpeta; el JSON va en el campo de la tabla.
 	a, err := p.Aplicar(ctx, File{ID: "f1", FolderID: "cpdf", Name: "viejo.pdf"}, doc, "", PDFCambio{
 		Op: "anotar", Datos: []map[string]any{{"tipo": "nota"}}, Sufijo: "no se usa",
@@ -392,6 +435,19 @@ func TestElBFFDelPDFEnElCliente(t *testing.T) {
 		Op: "firmar", Partes: []PDFParte{{Campo: "imagen", Nombre: "firma.png", Datos: []byte("png")}},
 	}); err != nil || strings.Join(d.motor.ficheros, "|") != "viejo.pdf=%PDF-a|imagen:firma.png=png" {
 		t.Fatalf("Aplicar(firmar): %v; llegó %v", err, d.motor.ficheros)
+	}
+	// Exportado, la copia es de su formato.
+	if _, err = p.Aplicar(ctx, File{FolderID: "cpdf", Name: "viejo.pdf"}, doc, "", PDFCambio{
+		Op: "exportar", Sufijo: "x", Datos: pdfoficina.Opciones{Formato: pdfoficina.XLSX, SoloTablas: true},
+	}); err != nil || d.subido.nombre != "viejo (x).xlsx" || d.subido.tipo != pdfoficina.TipoDe(pdfoficina.XLSX) || d.motor.campos["exportar"] != `{"formato":"xlsx","solo_tablas":true}` {
+		t.Errorf("exportar: %v; llegó %q %q, pidió %q", err, d.subido.nombre, d.subido.tipo, d.motor.campos)
+	}
+	// Y si son varias imágenes, un ZIP.
+	d.motor.tipo = "application/zip"
+	if _, err = p.Aplicar(ctx, File{FolderID: "cpdf", Name: "viejo.pdf"}, doc, "", PDFCambio{
+		Op: "exportar", Sufijo: "x", Datos: pdfoficina.Opciones{Formato: pdfoficina.PNG},
+	}); err != nil || d.subido.nombre != "viejo (x).zip" || d.subido.tipo != "application/zip" {
+		t.Errorf("exportar en imágenes: %v; llegó %q %q", err, d.subido.nombre, d.subido.tipo)
 	}
 	if _, err := p.Aplicar(ctx, File{}, doc, "", PDFCambio{Op: "inventada"}); err == nil {
 		t.Error("una operación que no está en la tabla no se manda")
@@ -485,6 +541,46 @@ func TestEscanearEsUnSoloPDF(t *testing.T) {
 	}
 }
 
+// Lo copiado va entero en su fichero, y no se guarda.
+func TestDeTexto(t *testing.T) {
+	d := &driveDePrueba{t: t, conCarpeta: true}
+	srv := httptest.NewServer(d)
+	defer srv.Close()
+	p := NewPDF(srv.URL, srv.URL, nil, nil)
+	datos, completo, err := p.DeTexto(context.Background(), "uno\ndos")
+	if err != nil || !completo || d.motor.ruta != "/api/v1/pdf/tools" || d.motor.campos["op"] != "texto-a-pdf" ||
+		strings.Join(d.motor.ficheros, "|") != "texto.txt=uno\ndos" || string(datos) != "%PDF-resultado" || d.subido.nombre != "" {
+		t.Fatalf("DeTexto = %q, %v, %v; motor %+v, subido %+v", datos, completo, err, d.motor, d.subido)
+	}
+}
+
+// TestUnaCarteraLlevaLasRutasTalCual: en una cartera la imagen NO se convierte (va el
+// fichero, no una página), y cada ruta lleva su carpeta; lo que se salta —el propio
+// documento— se lleva la suya, y el actual va en la raíz.
+func TestUnaCarteraLlevaLasRutasTalCual(t *testing.T) {
+	d := &driveDePrueba{t: t, conCarpeta: true}
+	srv := httptest.NewServer(d)
+	defer srv.Close()
+	p, ctx := NewPDF(srv.URL, srv.URL, nil, nil), context.Background()
+	original := File{ID: "f2", FolderID: "cpdf", Name: "Contrato.PDF"}
+	doc := PDFFichero{Nombre: "Contrato.PDF", Datos: []byte("%PDF-actual")}
+	_, err := p.Aplicar(ctx, original, doc, "", PDFCambio{
+		Op: "cartera", Campos: map[string]string{"titulo": "Expediente"}, Sufijo: "cartera",
+		Rutas:    []string{"/Fotos/recibo.JPG", "  ", "/PDF/Contrato.PDF", "/PDF/viejo.pdf"},
+		Carpetas: []string{"Fotos", "nada", "Otra", "Anexos/2025"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiero := []string{"Contrato.PDF=%PDF-actual", "recibo.JPG=JPEG", "viejo.pdf=%PDF-1.7 hola"}
+	if d.motor.ruta != "/api/v1/pdf/tools" || d.motor.campos["op"] != "cartera" || !slices.Equal(d.motor.ficheros, quiero) {
+		t.Errorf("al motor le llega %s %v %v; quiero %v", d.motor.ruta, d.motor.campos, d.motor.ficheros, quiero)
+	}
+	if c := d.motor.campos["carpetas"]; c != `["","Fotos","Anexos/2025"]` || d.motor.campos["titulo"] != "Expediente" {
+		t.Errorf("carpetas %s, campos %v", c, d.motor.campos)
+	}
+}
+
 // TestCombinarTraeLasRutasEnSuOrden es el bucle de la combinación de `pdf-aplicar.ts`:
 // detrás del actual, cada ruta en el orden escrito; la imagen, convertida antes en PDF
 // (`op=imagenes-a-pdf`); las líneas vacías y el propio documento, fuera. Y con más de
@@ -506,6 +602,27 @@ func TestCombinarTraeLasRutasEnSuOrden(t *testing.T) {
 	quiero := []string{"Contrato.PDF=%PDF-actual", "recibo.JPG.pdf=%PDF-resultado", "viejo.pdf=%PDF-1.7 hola"}
 	if d.motor.ruta != "/api/v1/pdf/pages" || !slices.Equal(d.motor.ficheros, quiero) {
 		t.Errorf("al motor le llega %s %v; quiero %v", d.motor.ruta, d.motor.ficheros, quiero)
+	}
+	if _, hay := d.motor.campos["marcadores"]; hay {
+		t.Error("sin pedirlos, manda marcadores")
+	}
+	// Lo pegado va en su sitio sin bajarse, y cada marcador con el suyo: el de lo que se salta, fuera.
+	if _, err := p.Aplicar(ctx, original, doc, "", PDFCambio{
+		Op: "paginas", Campos: map[string]string{"op": "combinar"},
+		Rutas:      []string{"/PDF/Contrato.PDF", " ", "pegado", "/PDF/viejo.pdf"},
+		Pegados:    map[string][]byte{"pegado": []byte("%PDF-pegado")},
+		Marcadores: []string{"Uno", "Repetido", "Nada", "Pegado"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	quiero = []string{"Contrato.PDF=%PDF-actual", "pegado.pdf=%PDF-pegado", "viejo.pdf=%PDF-1.7 hola"}
+	if m := d.motor.campos["marcadores"]; m != `["Uno","Pegado",""]` || !slices.Equal(d.motor.ficheros, quiero) {
+		t.Errorf("al motor le llegan %s y %v", m, d.motor.ficheros)
+	}
+	if _, err := p.Aplicar(ctx, original, doc, "", PDFCambio{
+		Op: "paginas", Rutas: []string{"pegado"}, Pegados: map[string][]byte{"pegado": make([]byte, PDFMaxBytes)},
+	}); !errors.Is(err, ErrPDFGrande) || !strings.Contains(err.Error(), "pegado") {
+		t.Errorf("si no cabe lo pegado devuelve %v", err)
 	}
 	muchas := make([]string, PDFMaxCombinar+1)
 	for i := range muchas {

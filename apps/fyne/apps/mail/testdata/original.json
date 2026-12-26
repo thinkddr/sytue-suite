@@ -1,0 +1,26 @@
+[
+  {
+    "nombre": "cabeceras y cuerpo",
+    "datos": "From: ana@acme.eu\r\nSubject: Hola\r\n\r\nBuenas.\r\n\r\nAna\r\n",
+    "tope": 1000,
+    "cabeceras": "From: ana@acme.eu\nSubject: Hola",
+    "cuerpo": "Buenas.\n\nAna\n",
+    "cortado": false
+  },
+  {
+    "nombre": "sin cuerpo",
+    "datos": "From: ana@acme.eu\n",
+    "tope": 1000,
+    "cabeceras": "From: ana@acme.eu",
+    "cuerpo": "",
+    "cortado": false
+  },
+  {
+    "nombre": "cortado por el tope y sin controles",
+    "datos": "A: 1\n\nb\u0007\u001b[31mc y mucho más",
+    "tope": 14,
+    "cabeceras": "A: 1",
+    "cuerpo": "b··[31mc",
+    "cortado": true
+  }
+]

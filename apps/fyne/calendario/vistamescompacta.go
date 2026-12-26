@@ -39,7 +39,7 @@ import (
 // salvo con `ui.MenosMovimiento()` (el `prefers-reduced-motion` de la web).
 //
 // Tocar un día lo ELIGE (no crea: crear es el «+» de la barra, sobre el día elegido).
-// Teclado: ←→ un día, ↑↓ una semana, Inicio/Fin lunes/domingo, RePág/AvPág un mes
+// Teclado: ←→ un día, ↑↓ una semana, Inicio/Fin los extremos de la semana, RePág/AvPág un mes
 // (recortando el día); el foco sigue a la selección. Con el dedo, deslizar sobre los DÍAS
 // cambia de mes (plegado, de semana) con `ui.DecidirDeslizamiento`; la columna de semana
 // no desliza. Los 24 px del borde izquierdo son además el gesto de abrir el menú de toda
@@ -59,11 +59,15 @@ const (
 	LadoPastillaSemana float32 = 22 // h-5.5 w-5.5, la pastilla del número de semana
 	LadoPuntoCompacto  float32 = 5  // h-1.25 w-1.25, cada punto
 	HuecoPuntos        float32 = 3  // gap-[3px]
-	AltoAsaMes         float32 = 32 // h-8, el botón del asa
+	AltoAsaMes         float32 = 32 // h-8, el botón del asa (con el dedo, medidaAsaMes)
 	AnchoBarritaAsa    float32 = 36 // w-9
 	AltoBarritaAsa     float32 = 4  // h-1
 	LadoPuntoFila      float32 = 10 // h-2.5 w-2.5, el punto de una fila de la lista
 )
+
+// medidaAsaMes es el alto del asa: los 44 del dedo (`pointer-coarse:h-…`), que es con lo
+// que se arrastra.
+func medidaAsaMes() float32 { return ui.SueloTactil(AltoAsaMes) }
 
 // DuracionHoja es el `duration-200 ease-out` con que la hoja llega a su posición.
 const DuracionHoja = 200 * time.Millisecond
@@ -184,6 +188,7 @@ type claveCompacta struct {
 	fallo        string
 	consulta     string
 	filtroAgenda string
+	fechas       [2]int32
 }
 
 func (p *Pantalla) claveCompacta() claveCompacta {
@@ -191,7 +196,7 @@ func (p *Pantalla) claveCompacta() claveCompacta {
 		n: len(p.Eventos), cursor: p.Cursor, hoy: inicioDelDia(p.ahora(), p.zona()), zona: p.zona(), t: p.T,
 		v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), pos: p.posicion(), estado: p.Estado,
 		recargando: p.Recargando, sinConexion: p.SinConexion, fallo: p.Fallo, consulta: p.consultaAgenda,
-		filtroAgenda: p.filtroAgenda,
+		filtroAgenda: p.filtroAgenda, fechas: marcaFechas(),
 	}
 	if len(p.Eventos) > 0 {
 		k.primer = &p.Eventos[0]
@@ -363,13 +368,13 @@ func (p *Pantalla) cuandoFila(f FilaDia) string {
 		return p.t("event.allDay", nil)
 	case f.Cruza:
 		return p.t("when.rangeAcross", i18n.Vars{
-			"startDate": i18n.FormatDayMonthLong(l, f.Inicio), "startTime": i18n.FormatTimeDigits(l, f.Inicio),
-			"endDate": i18n.FormatDayMonthLong(l, f.Fin), "endTime": i18n.FormatTimeDigits(l, f.Fin),
+			"startDate": i18n.FormatDayMonthLong(l, f.Inicio), "startTime": textoHora(l, f.Inicio),
+			"endDate": i18n.FormatDayMonthLong(l, f.Fin), "endTime": textoHora(l, f.Fin),
 		})
 	case !f.Fin.IsZero() && f.Fin.After(f.Inicio):
-		return p.t("when.timeRange", i18n.Vars{"start": i18n.FormatTimeDigits(l, f.Inicio), "end": i18n.FormatTimeDigits(l, f.Fin)})
+		return p.t("when.timeRange", i18n.Vars{"start": textoHora(l, f.Inicio), "end": textoHora(l, f.Fin)})
 	}
-	return i18n.FormatTimeDigits(l, f.Inicio)
+	return textoHora(l, f.Inicio)
 }
 
 // renglon es el `<h2 class="px-4 pt-4 pb-2">` y el `<p>` del vacío: un `ui.Rotulo`
@@ -620,7 +625,7 @@ func (p *Pantalla) moverCompacto(paso int) {
 
 // MinSize es la geometría de la posición (o del dedo): no depende de los datos.
 func (m *mesCompacto) MinSize() fyne.Size {
-	return fyne.NewSize(AnchoColSemana, m.alto()+AltoAsaMes)
+	return fyne.NewSize(AnchoColSemana, m.alto()+medidaAsaMes())
 }
 
 func (m *mesCompacto) CreateRenderer() fyne.WidgetRenderer {
@@ -642,7 +647,7 @@ func (m *mesCompacto) CreateRenderer() fyne.WidgetRenderer {
 		}
 	}
 	r.objetos = append(r.objetos, r.fondoDias)
-	for _, n := range i18n.WeekdaysShort(m.p.locale()) {
+	for _, n := range enOrdenDeSemana(i18n.WeekdaysShort(m.p.locale())) {
 		t := ui.Texto(n, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v))
 		r.iniciales = append(r.iniciales, t)
 		r.objetos = append(r.objetos, t)
@@ -710,9 +715,9 @@ func (r *mesCompactoRenderer) Layout(t fyne.Size) {
 		}
 	}
 	r.fondoAsa.Move(fyne.NewPos(0, h))
-	r.fondoAsa.Resize(fyne.NewSize(t.Width, AltoAsaMes))
+	r.fondoAsa.Resize(fyne.NewSize(t.Width, medidaAsaMes()))
 	m.asa.Move(fyne.NewPos(0, h))
-	m.asa.Resize(fyne.NewSize(t.Width, AltoAsaMes))
+	m.asa.Resize(fyne.NewSize(t.Width, medidaAsaMes()))
 }
 
 // mostrar enseña o esconde sin repintar si ya estaba así.
@@ -862,7 +867,7 @@ func (d *diaCompacto) AccessibilityLabel() string {
 // TestUnDiaNoEsShortcutable.
 func (d *diaCompacto) TypedKey(e *fyne.KeyEvent) {
 	c := d.d.Fecha
-	lunes := LunesDe(c)
+	primero := InicioSemana(c)
 	var destino time.Time
 	switch e.Name {
 	case fyne.KeyLeft:
@@ -874,9 +879,9 @@ func (d *diaCompacto) TypedKey(e *fyne.KeyEvent) {
 	case fyne.KeyDown:
 		destino = c.AddDate(0, 0, 7)
 	case fyne.KeyHome:
-		destino = lunes
+		destino = primero
 	case fyne.KeyEnd:
-		destino = lunes.AddDate(0, 0, 6)
+		destino = primero.AddDate(0, 0, 6)
 	case fyne.KeyPageUp:
 		destino = MoverMes(c, -1)
 	case fyne.KeyPageDown:
@@ -1109,7 +1114,7 @@ type asaRenderer struct {
 	barrita *canvas.Rectangle
 }
 
-func (r *asaRenderer) MinSize() fyne.Size { return fyne.NewSize(AnchoBarritaAsa, AltoAsaMes) }
+func (r *asaRenderer) MinSize() fyne.Size { return fyne.NewSize(AnchoBarritaAsa, medidaAsaMes()) }
 func (r *asaRenderer) Objects() []fyne.CanvasObject {
 	return r.aro.Antes(r.barrita)
 }

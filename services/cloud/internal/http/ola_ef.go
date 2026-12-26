@@ -87,13 +87,13 @@ func (h *Handlers) ListStorageObjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := r.URL.Query().Get("prefix")
-	objects, err := h.svc.ListStorageObjects(r.Context(), id, prefix)
+	objects, more, err := h.svc.ListStorageObjects(r.Context(), id, prefix)
 	if err != nil {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
 	info, _ := h.svc.ProjectStorage(r.Context(), id)
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"storage": info, "objects": objects})
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"storage": info, "objects": objects, "truncated": more})
 }
 
 // DeleteStorageObject borra un objeto del bucket del proyecto.

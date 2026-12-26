@@ -94,6 +94,9 @@ var (
 	// la lista.
 	RellenoTarjetaReunion = tema.Espacio(3)
 	HuecoReuniones        = tema.Espacio(2)
+	// HuecoAccionesReunion separa «Copiar enlace», «Compartir»…: el `px-1.5` de los dos
+	// vecinos más el `gap-1`. Con el `gap-1` solo, los rótulos se leían seguidos.
+	HuecoAccionesReunion = 2*tema.Espacio(1.5) + tema.Espacio(1)
 )
 
 // HojaReuniones es el `<aside>` del panel.
@@ -305,7 +308,7 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		b.Inerte = p.Buscando || p.Ocupado != "" || len(p.Invitados) >= MaxInvitados
 		nueva = append(nueva, bloqueReunion{o: b, arriba: tema.Espacio(1)})
 		if p.ErrorBuscar != "" {
-			nueva = append(nueva, bloqueReunion{o: ui.NuevoRotulo(p.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text"), arriba: tema.Espacio(1)})
+			nueva = append(nueva, bloqueReunion{o: ui.NuevoParrafo(p.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text", v), arriba: tema.Espacio(1)})
 		}
 	}
 	if len(p.Invitados) > 0 {
@@ -376,7 +379,7 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 func (p *HojaReuniones) tarjeta(m api.RoomsMeeting, v tema.Variante) fyne.CanvasObject {
 	t := p.T
 	boton := func(s, token string, f func()) fyne.CanvasObject {
-		return ui.NuevoEnlace(s, escalonMeta, ui.Normal, token, f)
+		return ui.NuevoEnlace(s, escalonMeta, ui.Normal, token, f).ConDiana()
 	}
 	copiar := t.T("meetings.copyLink", nil)
 	if p.Copiado == m.ID {
@@ -429,14 +432,12 @@ func (p *HojaReuniones) tarjeta(m api.RoomsMeeting, v tema.Variante) fyne.Canvas
 			ui.NuevoRotulo(m.Titulo(), tema.TextoSM, ui.Medio, "text"),
 			ui.NuevoRotulo(cuando, escalonMeta, ui.Normal, "text-muted")),
 		unirse)
-	partes := []fyne.CanvasObject{cabeza, container.New(&filaEnvuelta{hueco: tema.Espacio(1)}, acciones...)}
+	partes := []fyne.CanvasObject{cabeza, container.New(&filaEnvuelta{hueco: HuecoAccionesReunion}, acciones...)}
 	if p.DetalleDe == m.ID {
 		partes = append(partes, p.detalle(m, v))
 	}
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), tema.RadioLG)
-	dentro := container.New(ui.Margen{Izq: RellenoTarjetaReunion, Arr: RellenoTarjetaReunion, Der: RellenoTarjetaReunion, Abj: RellenoTarjetaReunion},
-		container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...))
-	return container.New(enCaja{caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(RellenoTarjetaReunion, RellenoTarjetaReunion), container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...))
 }
 
 // detalle es el plegable: quién está y qué se grabó.
@@ -536,10 +537,9 @@ type columnaReuniones struct {
 }
 
 func (c *columnaReuniones) altoDe(o fyne.CanvasObject, ancho float32) float32 {
-	if pa, ok := o.(*ui.Parrafo); ok {
-		return ui.AltoParrafo(pa, ancho)
-	}
-	return o.MinSize().Height
+	// Al ancho de la columna: una tarjeta nueva, medida sin él, reservaba una línea por
+	// cada acción y dejaba el hueco debajo.
+	return ui.AltoA(o, ancho)
 }
 
 func (c *columnaReuniones) colocar(ancho float32, mover bool) float32 {
@@ -579,35 +579,6 @@ func (c *columnaReuniones) MinSize([]fyne.CanvasObject) fyne.Size {
 func (c *columnaReuniones) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	c.ancho = t.Width
 	c.colocar(t.Width, true)
-}
-
-// enCaja pone la caja debajo del último hijo, a su tamaño; sin hijo, es la caja sola.
-//
-// container.NewStack no vale para esto: lleva cada rectángulo de la caja a (0,0) y al
-// tamaño entero, así que con relleno opaco el de dentro tapa el borde, y con relleno
-// transparente el de fuera queda macizo. Caja.Redimensionar sabe dónde va cada uno.
-type enCaja struct{ caja *ui.Caja }
-
-// dentro es el hijo que va encima de la caja, o nil si no hay.
-func (e enCaja) dentro(objs []fyne.CanvasObject) fyne.CanvasObject {
-	if len(objs) <= len(e.caja.Objetos()) {
-		return nil
-	}
-	return objs[len(objs)-1]
-}
-
-func (e enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	if d := e.dentro(objs); d != nil {
-		return d.MinSize()
-	}
-	return fyne.Size{}
-}
-
-func (e enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	if d := e.dentro(objs); d != nil {
-		d.Resize(t)
-	}
 }
 
 // filaFlexible es `flex items-center gap-2` con el primer hijo en `flex-1`: los demás a

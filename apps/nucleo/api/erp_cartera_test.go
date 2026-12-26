@@ -53,10 +53,10 @@ func TestERPCarteraHablaElCableDelServicio(t *testing.T) {
 	if m, err := e.Mayor(ctx, "430000", "2026-01-01", ""); err != nil || m.SaldoFinal != 15 || len(m.Apuntes) != 1 {
 		t.Fatalf("Mayor = %+v, %v", m, err)
 	}
-	if s, err := e.EstadisticasDe(ctx, "factura_venta", "acme", "pagado"); err != nil || s.Total != 9 {
+	if s, err := e.EstadisticasDe(ctx, "factura_venta", ERPFiltro{Q: "acme", Estado: "pagado"}); err != nil || s.Total != 9 {
 		t.Fatalf("EstadisticasDe = %+v, %v", s, err)
 	}
-	cuerpo, nombre, err := e.ExportarEnOrden(ctx, "factura_venta", "", "pagado", nil, "total", false)
+	cuerpo, nombre, err := e.ExportarEnOrden(ctx, "factura_venta", ERPFiltro{Estado: "pagado", Orden: "total"}, nil)
 	if err != nil || nombre != "facturas.csv" {
 		t.Fatalf("ExportarEnOrden = %q, %v", nombre, err)
 	}

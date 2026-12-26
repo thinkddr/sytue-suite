@@ -4,8 +4,8 @@
  *
  * Los atajos de Notepads FUERA del editor, para la hoja de «?» de la suite
  * (`useAtajosDeApp` de @sytue/shell, que añade al final los de toda la suite). Son los
- * que escuchan NotesApp (`n`, Ctrl/⌘+P u O, deshacer y rehacer, los del diario) y
- * NoteCanvas (Alt+flechas, Esc), más la tecla que cada cual le haya dado a un estado de
+ * que escuchan NotesApp (`n`, Ctrl/⌘+P u O, el modo concentración, deshacer y rehacer, los
+ * del diario) y NoteCanvas (Alt+flechas, Esc), más la tecla que cada cual le haya dado a un estado de
  * etiqueta: esos son SUYOS y la hoja los enseña con su nombre. Antes Notepads no
  * declaraba ninguno y «?» solo enseñaba los de la suite. Los del editor tienen su hoja
  * (Ctrl/⌘+/, atajos-editor.ts). Su espejo nativo es `atajos_app.go`.
@@ -23,8 +23,11 @@ export function atajosDeNotepads(t: T, tags: readonly Tag[], mac?: boolean): Gru
       atajos: [
         { teclas: ['n'], descripcion: t('note.new') },
         { teclas: k('Ctrl+P', 'Ctrl+O'), descripcion: t('quickOpen.title') },
+        { teclas: ['Alt+Shift+←'], descripcion: t('nav.back') },
+        { teclas: ['Alt+Shift+→'], descripcion: t('nav.forward') },
         { teclas: ['Alt+↑', 'Alt+↓', 'Alt+←', 'Alt+→'], descripcion: t('shortcuts.moveNote') },
         { teclas: ['Esc'], descripcion: t('shortcuts.deselect') },
+        { teclas: k('Ctrl+Shift+F'), descripcion: t('note.focusMode') },
         { teclas: k('Ctrl+Z'), descripcion: t('history.undo') },
         { teclas: k('Ctrl+Y'), descripcion: t('history.redo') },
       ],

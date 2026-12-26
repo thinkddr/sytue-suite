@@ -33,7 +33,7 @@ import (
 //
 // Medidas de las clases de la web, de fuera adentro:
 //
-//	<section class="mb-4"><Card>                   borde de 1 y sombra `shadow-sm`
+//	<section class="mb-4"><Card>                   borde de 1 y sombra `shadow-xs`
 //	  <div class="px-4 pt-3 flex items-center">    título `text-sm font-semibold` y
 //	                                               «Ocultar» `ghost sm` (`max-sm:min-h-11`)
 //	  <ul class="grid gap-1 p-2 sm:grid-cols-2">

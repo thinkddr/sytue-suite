@@ -9,10 +9,16 @@
  *
  * No toca el estado del lienzo: devuelve la hoja nueva y la definición con su rango.
  */
-import { formatNumber, numToCol, type CellValue, type Engine } from '@sytue/formula/motor';
+import {
+  formatNumber,
+  numToCol,
+  textoForzado,
+  type CellValue,
+  type Engine,
+} from '@sytue/formula/motor';
 import type { NumFmt, SheetData, SheetModel } from '../types';
 import type { DocsKey } from '../../i18n';
-import { applyNumFmt, escapeHtml, formatCellValue, parseRangeRef } from './format';
+import { applyNumFmt, escapeHtml, formatCellValue, parseRangeRef, verCelda } from './format';
 import { formatWithMask } from './numfmt-mask';
 import { computePivotTable } from './pivot';
 import { MAX_COLS, MAX_ROWS } from './rejilla';
@@ -124,7 +130,7 @@ export function pivotSource(
   return {
     grid,
     fieldFmt,
-    labels: { ...labels, show: (v, f) => formatCellValue(v, f >= 0 ? fieldFmt(f) : undefined) },
+    labels: { ...labels, show: (v, f) => verCelda(v, f >= 0 ? fieldFmt(f) : undefined) },
     rect: { c1: rr.c1, r1: rr.r1, c2, r2 },
     sheet: src,
   };
@@ -183,7 +189,7 @@ export function writePivot(
             ? cell.v
               ? 'TRUE'
               : 'FALSE'
-            : cell.v;
+            : textoForzado(cell.v);
       if (raw === '') return;
       cells[k] = cell.bold ? `<b>${escapeHtml(raw)}</b>` : escapeHtml(raw);
       const f = cell.fmt;

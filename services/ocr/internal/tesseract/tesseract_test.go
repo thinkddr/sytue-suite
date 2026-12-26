@@ -135,3 +135,14 @@ func TestDemasiadosIdiomasSeRechaza(t *testing.T) {
 		t.Error("con cinco idiomas a la vez el reconocimiento empeora y tarda: debe rechazarse")
 	}
 }
+
+// Con el modelo de orientación instalado, Tesseract endereza el papel que entró de
+// lado; pedírselo sin él es un error en cada página.
+func TestModoDePagina(t *testing.T) {
+	if got := motorDePrueba("spa", "osd").modoDePagina(); got != "1" {
+		t.Errorf("con osd, modo %s", got)
+	}
+	if got := motorDePrueba("spa").modoDePagina(); got != "3" {
+		t.Errorf("sin osd, modo %s", got)
+	}
+}

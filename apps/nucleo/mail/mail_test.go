@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/filesdk"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
 const testEpoch = "c2236155-0c17-4d4f-ad5b-6b657d44286a"
@@ -240,6 +241,47 @@ func (c *cryptoFixture) seed(t *testing.T, typ, id string, value any, parents ..
 	return index.Reference
 }
 
+// eliminar deja un objeto como lo deja el borrado real: sus commits y uno que dice que se
+// eliminó, sin el contenido de ninguna revisión.
+func (c *cryptoFixture) eliminar(t *testing.T, typ, id string) {
+	t.Helper()
+	c.perderContenido(t, typ, id)
+	catalogo, err := storage.LoadAtomicCatalog(t.Context(), c, testScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cabezas := heads(catalogo, objectID(typ, id))
+	parents := make([]storage.Reference, len(cabezas))
+	for i, cabeza := range cabezas {
+		parents[i] = cabeza.Reference
+	}
+	metadata, _ := json.Marshal(header{Kind: kind, Type: typ, ID: id})
+	if _, err := c.PutStorageObjectAt(t.Context(), c.binding.Target, "erase_"+typ+id, objectID(typ, id), "erase_"+typ+id, storage.ObjectCommit{Kind: storage.ObjectKind, State: "deleted", Metadata: metadata, Parents: parents}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// perderContenido quita del servidor el contenido de un objeto sin que conste como eliminado.
+func (c *cryptoFixture) perderContenido(t *testing.T, typ, id string) {
+	t.Helper()
+	quitados := 0
+	for ref, record := range c.records {
+		if record.Role != "index" && record.ObjectID == objectID(typ, id) {
+			c.records[ref] = storage.Record{} // vacío y no fuera: las referencias se numeran por su cuenta
+			quitados++
+		}
+	}
+	for ref, file := range c.files {
+		if file.request.ObjectID == objectID(typ, id) {
+			delete(c.files, ref)
+			quitados++
+		}
+	}
+	if quitados == 0 {
+		t.Fatalf("%s/%s no tenía contenido", typ, id)
+	}
+}
+
 type fixture struct {
 	repo    *Repository
 	crypto  *cryptoFixture
@@ -455,7 +497,10 @@ func TestPrivateMailRepeatedValuesAndReturningToAnOldValueUseFreshTransactions(t
 	}
 }
 
-func TestPrivateMailConcurrentDeleteAndEditNeverBecomeAChosenVisibleWinner(t *testing.T) {
+// Eliminar del todo gana a un cambio hecho a la vez (ADR 0097): el contenido ya no está en
+// el servidor, así que no hay conflicto que la persona pueda resolver. Antes eran dos
+// cabezas y el buzón entero dejaba de listarse.
+func TestPrivateMailUnaEliminacionGanaAUnCambioSimultaneo(t *testing.T) {
 	f := setup(t, true)
 	f.open(t)
 	before := f.crypto.records[f.message]
@@ -476,8 +521,88 @@ func TestPrivateMailConcurrentDeleteAndEditNeverBecomeAChosenVisibleWinner(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.repo.Messages(t.Context(), "inbox", "", 50); !errors.Is(err, ErrConflict) {
-		t.Fatal("deletion/edit conflict silently chose a branch", err)
+	messages, _, err := f.repo.Messages(t.Context(), "inbox", "", 50)
+	if err != nil || slices.ContainsFunc(messages, func(m api.MailMessage) bool { return m.ID == "message" }) {
+		t.Fatal("lo eliminado sigue a la vista", messages, err)
+	}
+	changes, err := f.repo.Changes(t.Context(), "antes")
+	if err != nil || !slices.Contains(changes.Destroyed, "message") {
+		t.Fatal("no consta como eliminado", changes, err)
+	}
+	if err := f.repo.SetFlagMany(t.Context(), []string{"message"}, api.MailFlagSeen, true); !errors.Is(err, ErrNotFound) {
+		t.Fatal("se pudo cambiar lo eliminado", err)
+	}
+}
+
+// Lo que dejó solo marcado una versión anterior se limpia una vez: lo que publica el borrado
+// real, en la app nativa o en la web, no se vuelve a borrar en cada eliminación.
+func TestPrivateMailSoloLimpiaLoQueNoSeBorro(t *testing.T) {
+	for revision, queda := range map[string]bool{
+		"7c0e_index":                           true,
+		"erase_0a1b_index":                     false,
+		"5f0c9a52-9d0b-4c53-8f0e-1c5a5b0f7d11": false,
+	} {
+		if got := soloMarcado([]storage.ObjectVersion{{RevisionID: revision}}); got != queda {
+			t.Errorf("%s: %v", revision, got)
+		}
+	}
+}
+
+// Una escritura que llegó y cuya respuesta se perdió se da por terminada aunque otro
+// dispositivo eliminara después el mensaje: antes ninguna operación del buzón pasaba de ahí.
+func TestPrivateMailEscrituraPerdidaDeUnMensajeEliminado(t *testing.T) {
+	f := setup(t, true)
+	f.open(t)
+	f.crypto.loseIndex = true
+	if err := f.repo.SetFlagMany(t.Context(), []string{"message"}, api.MailFlagFlagged, true); err == nil {
+		t.Fatal("la prueba no perdió la respuesta")
+	}
+	f.crypto.eliminar(t, "message", "message")
+	f.crypto.eliminar(t, "mime", "message")
+	if messages, _, err := f.repo.Messages(t.Context(), "inbox", "", 50); err != nil || len(messages) != 0 {
+		t.Fatal("el buzón no se lista", messages, err)
+	}
+}
+
+// La cola entrega otra vez un correo que la persona ya eliminó del todo: no vuelve.
+func TestPrivateMailLoEliminadoNoVuelveDeLaCola(t *testing.T) {
+	f := setup(t, true)
+	f.open(t)
+	entregar := func() {
+		if err := f.recibir(t, "uno", "inbox", "Subject: Uno"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entregar()
+	f.crypto.eliminar(t, "message", "uno")
+	f.crypto.eliminar(t, "mime", "uno")
+	entregar()
+	if messages, _, err := f.repo.Messages(t.Context(), "inbox", "", 50); err != nil || len(messages) != 1 || messages[0].ID != "message" {
+		t.Fatal("lo eliminado volvió", messages, err)
+	}
+}
+
+// Lo eliminado no se queda en la memoria del dispositivo mientras la app sigue abierta.
+func TestPrivateMailLoEliminadoSaleDeLaMemoria(t *testing.T) {
+	f := setup(t, true)
+	f.open(t)
+	if _, _, err := f.repo.Messages(t.Context(), "inbox", "", 50); err != nil {
+		t.Fatal(err)
+	}
+	recuerda := func() bool {
+		for clave := range f.repo.documentos.datos {
+			if clave.objeto == objectID("message", "message") {
+				return true
+			}
+		}
+		return false
+	}
+	if !recuerda() {
+		t.Fatal("la prueba no leyó el mensaje")
+	}
+	f.repo.olvidar(t.Context(), f.repo.catalogo, []pqvault.EraseObject{borrable("message", "message")})
+	if recuerda() {
+		t.Fatal("el mensaje eliminado sigue en memoria")
 	}
 }
 

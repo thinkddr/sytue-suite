@@ -12,24 +12,25 @@
  *
  * Solo tipos y funciones puras: sin `lib/cloud.ts` (es de servidor) ni DOM.
  */
+import type { T } from '../i18n/index.js';
 import type { DeployStatus, Project } from './types.js';
 
-/**
- * Nombres propios de framework: no se traducen (solo «estático» y «automático»,
- * que son palabras, salen del catálogo). Incluye los que devuelve la detección
- * del repositorio aunque no tengan opción en el desplegable: sin nombre saldrían
- * en minúscula y con pinta de erratas. Lo comparten la lista de proyectos y los
- * dos asistentes de alta.
- */
-export const FRAMEWORK_NAME: Readonly<Record<string, string>> = {
+const FRAMEWORK_NAME: Readonly<Record<string, string>> = {
   astro: 'Astro',
-  next: 'Next.js',
-  preact: 'Preact',
-  node: 'Node',
-  sveltekit: 'SvelteKit',
+  node: 'Node.js',
   go: 'Go',
-  docker: 'Docker',
+  docker: 'Dockerfile',
 };
+
+/**
+ * Cómo se llama un framework en pantalla: los nombres propios no se traducen, «estático» y
+ * «automático» sí. Uno que aquí no se conozca (una plantilla nueva) sale como venga.
+ */
+export function frameworkLabel(t: T, fw: string): string {
+  if (fw === 'static') return t('framework.static');
+  if (!fw || fw === 'auto') return t('templates.autoDetect');
+  return FRAMEWORK_NAME[fw] ?? fw;
+}
 
 /** Etiqueta DNS: es el subdominio público, así que el formato no es negociable. */
 export const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;

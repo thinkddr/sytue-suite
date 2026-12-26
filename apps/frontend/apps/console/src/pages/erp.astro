@@ -13,7 +13,7 @@ import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
 import { loadErpPermisos } from '../lib/erp.js';
-import { loadUsers } from '../lib/admin.js';
+import { loadUsers, personasParaElegir } from '../lib/admin.js';
 
 export const prerender = false;
 
@@ -38,7 +38,7 @@ const [permisos, usuarios] = await Promise.all([
 
 // Directorio + quien tiene nivel en el ERP aunque ya no esté en el directorio.
 // Sin Sytue ID vivo, `loadUsers` devuelve el directorio de demostración: aquí no vale.
-const directorio = usuarios.live ? usuarios.data.items : [];
+const directorio = personasParaElegir(usuarios);
 const personas = new Map(
   directorio.map((u) => [
     u.id,

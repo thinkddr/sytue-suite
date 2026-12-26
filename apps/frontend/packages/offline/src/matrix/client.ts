@@ -84,7 +84,7 @@ import type {
   SignedStorageControlAction,
 } from '@sytue/config/matrix';
 import { recoveryUILifetime } from './recovery-ui.js';
-import { privateDeviceFetch, matrixLifetimeFetch } from './private-policy.js';
+import { privateDeviceFetch, matrixLifetimeFetch, matrixScheduler } from './private-policy.js';
 import type { StorageBlobPort } from './storage-files.js';
 import {
   StorageRepository,
@@ -378,6 +378,7 @@ export class SuiteMatrix {
     let ownerKeys: MatrixOwnerKeyCache | undefined = undefined;
     const client = createClient({
       disableVoip: true,
+      scheduler: matrixScheduler(),
       baseUrl: bootstrap.homeserver_url,
       userId: session.user_id,
       deviceId: session.device_id,

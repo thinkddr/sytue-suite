@@ -20,7 +20,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -264,7 +263,7 @@ func run() error {
 	// —y el panel lo DICE, porque un botón que desaparece sin explicación es
 	// indistinguible de una función que nunca existió—.
 	if f := forge.New(cfg.ForgeURL, cfg.ForgeClientID, cfg.ForgeClientSecret,
-		strings.TrimSuffix(cfg.PublicURL, "/")+"/api/forge/callback"); f != nil {
+		cfg.PanelURL()+"/api/forge/callback"); f != nil {
 		svc.SetForge(f)
 		logger.Info("Alta con repositorio nuevo habilitada", "forja", cfg.ForgeURL)
 	} else {

@@ -126,3 +126,31 @@ func TestElPanelArrancaTrasElPtCuatro(t *testing.T) {
 		t.Errorf("el panel empieza en y=%v y tras la tira con el `pt-4` son %v", got, quiero)
 	}
 }
+
+// TestLasPestanasQueNoCabenSeDeslizan: en Bases hay una por tabla. La tira no pide el ancho
+// de todas, trae a la vista la elegida —al montar y al cambiar— y no pinta fuera del suyo.
+//
+// ROJO DEDUCIDO con las pestañas puestas en fila a secas: pedían 700 px y la última se
+// pintaba fuera de un teléfono de 360.
+func TestLasPestanasQueNoCabenSeDeslizan(t *testing.T) {
+	p := NuevasPestanas([]string{"Clientes", "Proveedores", "Facturas emitidas", "Facturas recibidas", "Productos", "Almacenes"}, nil)
+	p.Activa = 4
+	if got := MedidaPestanas(p).Width; got != 0 {
+		t.Errorf("la tira pide %v de ancho y se lleva el que le den", got)
+	}
+	w := test.NewTempWindow(t, p)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(360, 200))
+	ver := func(i int) {
+		t.Helper()
+		a := p.pestanas[i]
+		if x := a.Position().X; x < 0 || x+a.Size().Width > 360 {
+			t.Errorf("la pestaña %d va de %v a %v y no se ve entera en 360", i, x, x+a.Size().Width)
+		}
+	}
+	ver(4)
+	p.Elegir(0)
+	ver(0)
+	p.Elegir(5)
+	ver(5)
+}

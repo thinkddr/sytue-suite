@@ -6,7 +6,6 @@ package pdf
 import "git.sytue.eu/sytue/one/apps/nucleo/pdfsimple"
 
 var (
-	ftoa      = pdfsimple.Ftoa
-	pdfEscape = pdfsimple.Escapar
-	pad10     = pdfsimple.Pad10
+	ftoa  = pdfsimple.Ftoa
+	pad10 = pdfsimple.Pad10
 )

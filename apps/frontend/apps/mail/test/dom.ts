@@ -12,6 +12,12 @@ export function setupJsdom(): void {
     HTMLInputElement: dom.window.HTMLInputElement,
     HTMLTableCellElement: dom.window.HTMLTableCellElement,
     HTMLTableElement: dom.window.HTMLTableElement,
+    // jsdom no lo trae, y sin él la barra del editor falla al montarse y se lleva por
+    // delante el resto de sus efectos.
+    ResizeObserver: class {
+      observe(): void {}
+      disconnect(): void {}
+    },
   };
   const previous = new Map<string, PropertyDescriptor | undefined>();
   beforeAll(() => {

@@ -4,7 +4,7 @@
  * (manual o inyectado por un servicio gestionado). Añadir, editar y eliminar
  * (con confirmación) vía POST /api/env — el borrado también por POST con
  * {delete:true} porque el checkOrigin CSRF de Astro bloquea DELETE. Los secretos
- * jamás se muestran en claro ni se guardan en git (Secret Manager). §10, §14.
+ * jamás se muestran en claro ni se guardan en git. §10, §14.
  */
 import { useMemo, useState } from 'preact/hooks';
 import {
@@ -27,15 +27,28 @@ import {
   withBase,
 } from '@sytue/ui';
 import type { TableColumn } from '@sytue/ui';
+import { descargarTexto } from '@sytue/ui/browser/descargar';
 import type { Locale } from '@sytue/i18n';
 import type { EnvScope as ApiEnvScope } from '@sytue/api-clients';
+import type { ProjectRef } from '../lib/cloud.js';
 import type { EnvVar, EnvScope } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import CompararVariables from './CompararVariables.js';
 import DemoBanner from './DemoBanner.js';
-import EnvImport, { type ParsedVar } from './EnvImport.js';
-import { filtrarVariables, plantillaEnvExample, type FiltroAmbito } from '../lib/variables.js';
+import CampoValor from './CampoValor.js';
+import EnvImport from './EnvImport.js';
+import {
+  ambitoApi,
+  filtrarVariables,
+  llegaA,
+  pistaDeAmbito,
+  plantillaEnvExample,
+  ponerVariable,
+  vistaDeAmbito,
+  type FiltroAmbito,
+} from '../lib/variables.js';
 
 function scopeLabel(t: T, scope: EnvScope): string {
   switch (scope) {
@@ -68,31 +81,6 @@ function sourceLabel(t: T, source: string): string {
   }
 }
 
-const MASK = '••••••••••••';
-
-/**
- * Ámbitos de VISTA que corresponden a cada ámbito de la API. Es lo que hace útil
- * el ámbito: `preview` deja poner una credencial DISTINTA en las previews de una
- * rama sin revisar, en vez de prestarle la de producción.
- */
-const SCOPE_VIEW: Record<ApiEnvScope, EnvScope[]> = {
-  all: ['production', 'preview'],
-  production: ['production'],
-  preview: ['preview'],
-};
-
-/** Explicación en llano de lo que implica cada ámbito (no su nombre técnico). */
-function scopeHint(t: T, scope: ApiEnvScope): string {
-  switch (scope) {
-    case 'production':
-      return t('env.scopeField.help.production');
-    case 'preview':
-      return t('env.scopeField.help.preview');
-    case 'all':
-      return t('env.scopeField.help.all');
-  }
-}
-
 /** Clave válida: letras/dígitos/_, sin empezar por dígito (misma regla que el BFF). */
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -109,14 +97,18 @@ function validate(t: T, key: string, value: string): FieldErrors {
   return errs;
 }
 
-/** POST al BFF (/api/env). Devuelve live=false en modo demostración. */
-async function postEnv(body: Record<string, unknown>): Promise<{ ok: boolean; live: boolean }> {
+/** POST al BFF (/api/env). Devuelve live=false en modo demostración, y entonces sin `variable`. */
+async function postEnv(
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; live: boolean; variable?: EnvVar }> {
   return postBff('/api/env', body);
 }
 
 interface Props {
   vars: EnvVar[];
   project: string;
+  /** Los otros proyectos de la organización, con los que se puede comparar. */
+  projects: ProjectRef[];
   live: boolean;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
@@ -132,7 +124,7 @@ export default function EnvPanel(props: Props) {
   );
 }
 
-function EnvInner({ vars, project, live, locale, error }: Props) {
+function EnvInner({ vars, project, projects, live, locale, error }: Props) {
   const t = useT(locale);
   const toast = useToast();
   const [items, setItems] = useState<EnvVar[]>(vars);
@@ -141,14 +133,15 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
   const [secret, setSecret] = useState(true);
   /** Ámbito elegido. `all` es el mismo defecto que aplica el control-plane. */
   const [scope, setScope] = useState<ApiEnvScope>('all');
-  /** Clave en edición (la clave no se puede cambiar: es el identificador). */
-  const [editing, setEditing] = useState<string | null>(null);
+  /** La que se está editando. El nombre no se puede cambiar: es lo que lee la aplicación. */
+  const [editing, setEditing] = useState<EnvVar | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<EnvVar | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [q, setQ] = useState('');
   const [ambito, setAmbito] = useState<FiltroAmbito>('');
+  const [comparando, setComparando] = useState(false);
   const visibles = useMemo(() => filtrarVariables(items, q, ambito), [items, q, ambito]);
   const filtrando = q.trim() !== '' || ambito !== '';
 
@@ -165,42 +158,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
       soloPreview: t('env.example.onlyPreview'),
       gestionadas: t('env.example.managed'),
     });
-    const url = URL.createObjectURL(new Blob([texto], { type: 'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '.env.example';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  }
-
-  /**
-   * Recoge en la tabla lo que acaba de importarse. Las que ya existían se
-   * actualizan en su sitio y las nuevas entran arriba: recargar la página para
-   * verlo sería perder el formulario a medio escribir.
-   */
-  function onImported(nuevas: ParsedVar[], esSecreto: boolean, ambito: ApiEnvScope) {
-    if (nuevas.length === 0) return;
-    const now = new Date().toISOString();
-    const scopes = SCOPE_VIEW[ambito];
-    setItems((prev) => {
-      const out = [...prev];
-      for (const v of nuevas) {
-        const fila: EnvVar = {
-          key: v.key,
-          preview: esSecreto ? MASK : v.value,
-          secret: esSecreto,
-          scopes,
-          source: 'manual',
-          updatedAt: now,
-        };
-        const i = out.findIndex((x) => x.key === v.key);
-        if (i >= 0) out[i] = fila;
-        else out.unshift(fila);
-      }
-      return out;
-    });
+    descargarTexto('.env.example', texto);
   }
 
   function resetForm() {
@@ -213,43 +171,29 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
   }
 
   function startEdit(v: EnvVar) {
-    setEditing(v.key);
+    setEditing(v);
     setKey(v.key);
     setValue('');
     setSecret(v.secret);
     // Se reedita con el ámbito que la variable YA tiene: guardarla sin tocarlo no
     // debe ampliarla en silencio a los dos entornos.
-    setScope(
-      v.scopes.length === 1 && (v.scopes[0] === 'production' || v.scopes[0] === 'preview')
-        ? v.scopes[0]
-        : 'all',
-    );
+    setScope(ambitoApi(v));
     setErrors({});
     requestAnimationFrame(() => document.getElementById('env-value')?.focus());
   }
 
   async function submit(e: Event) {
     e.preventDefault();
-    const k = (editing ?? key).trim();
+    const k = (editing?.key ?? key).trim();
     const errs = validate(t, k, value);
     setErrors(errs);
     if (errs.key || errs.value) return;
 
     setBusy(true);
     try {
-      const res = await postEnv({ project, key: k, value, secret, scope });
-      const preview = secret ? MASK : value;
-      const now = new Date().toISOString();
-      // Los ámbitos de la fila salen del ámbito que se acaba de GUARDAR; antes se
-      // escribían a mano como «producción y preview» pasara lo que pasara, así que
-      // una credencial acotada a preview se anunciaba como si también estuviera en
-      // producción —justo al revés de lo que se había pedido—.
-      const scopes = SCOPE_VIEW[scope];
-      setItems((prev) =>
-        prev.some((i) => i.key === k)
-          ? prev.map((i) => (i.key === k ? { ...i, preview, secret, scopes, updatedAt: now } : i))
-          : [{ key: k, preview, secret, scopes, source: 'manual', updatedAt: now }, ...prev],
-      );
+      const res = await postEnv({ project, id: editing?.id, key: k, value, secret, scope });
+      const fila = res.variable ?? vistaDeAmbito(k, value, secret, scope);
+      setItems((prev) => ponerVariable(prev, fila, editing?.id));
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
         tone: 'success',
@@ -257,11 +201,11 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
         ...demoDesc(t, res.live, t('env.saved.desc', { key: k })),
       });
       resetForm();
-    } catch {
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('env.save.fail'),
-        description: t('common.retry'),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setBusy(false);
@@ -270,12 +214,12 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
 
   async function confirmDelete() {
     if (!pendingDelete) return;
-    const k = pendingDelete.key;
+    const { id, key: k } = pendingDelete;
     setDeleting(true);
     try {
-      const res = await postEnv({ project, key: k, delete: true });
-      setItems((prev) => prev.filter((i) => i.key !== k));
-      if (editing === k) resetForm();
+      const res = await postEnv({ id, delete: true });
+      setItems((prev) => prev.filter((i) => i.id !== id));
+      if (editing?.id === id) resetForm();
       setPendingDelete(null);
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
@@ -283,11 +227,11 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
         title: t('env.deleted'),
         ...demoDesc(t, res.live, t('env.deleted.desc', { key: k })),
       });
-    } catch {
+    } catch (err) {
       toast.notify({
         tone: 'danger',
         title: t('env.delete.fail'),
-        description: t('common.retry'),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setDeleting(false);
@@ -324,7 +268,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
       header: t('env.col.scopes'),
       cell: (v) => (
         <span class="flex flex-wrap gap-1">
-          {v.scopes.map((s) => (
+          {llegaA(v).map((s) => (
             <Badge key={s} tone="neutral">
               {scopeLabel(t, s)}
             </Badge>
@@ -388,8 +332,11 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
           <EnvImport
             project={project}
             t={t}
-            existing={items.map((i) => i.key)}
-            onImported={onImported}
+            existing={items}
+            // A la tabla sin recargar: perdería el formulario a medio escribir.
+            onImported={(nuevas) =>
+              setItems((prev) => nuevas.reduce((lista, v) => ponerVariable(lista, v), prev))
+            }
           />
           {/* Y la vuelta: sin descarga, arrancar el proyecto en local significaba
               copiar los valores a mano de una pantalla que además oculta los
@@ -411,6 +358,9 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
               clone sepa qué rellenar. No revela nada, así que no pide rol. */}
           <Button variant="ghost" disabled={items.length === 0} onClick={descargarPlantilla}>
             {t('env.example.download')}
+          </Button>
+          <Button variant="ghost" onClick={() => setComparando(true)}>
+            {t('env.compare.title')}
           </Button>
         </div>
         <Card class="mb-6">
@@ -440,12 +390,11 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
                 {...(errors.value ? { error: errors.value } : {})}
                 {...(editing && !errors.value ? { help: t('env.field.value.help') } : {})}
               >
-                <Input
+                <CampoValor
                   id="env-value"
-                  type={secret ? 'password' : 'text'}
+                  secreto={secret}
                   value={value}
                   placeholder={t('env.field.value.placeholder')}
-                  class="font-mono"
                   invalid={Boolean(errors.value)}
                   aria-describedby={describedBy(
                     'env-value',
@@ -473,9 +422,6 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
                   <option value="production">{t('env.scopeField.production')}</option>
                   <option value="preview">{t('env.scopeField.preview')}</option>
                 </Select>
-                <FieldHint id="env-scope-hint" class="mt-1.5">
-                  {scopeHint(t, scope)}
-                </FieldHint>
               </FieldGroup>
               <Checkbox
                 label={t('env.secret')}
@@ -497,6 +443,9 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
                   {editing ? t('common.saveChanges') : t('common.add')}
                 </Button>
               </span>
+              <FieldHint id="env-scope-hint" class="basis-full">
+                {pistaDeAmbito(t, scope, secret)}
+              </FieldHint>
             </form>
           </CardBody>
         </Card>
@@ -548,11 +497,26 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
         <Table
           columns={columns}
           rows={visibles}
-          rowKey={(v) => v.key}
+          rowKey={(v) => v.id}
           caption={t('env.caption')}
           emptyContent={filtrando ? t('env.filter.empty') : t('env.empty')}
         />
       </div>
+
+      {comparando ? (
+        <CompararVariables
+          vars={items}
+          projects={projects}
+          t={t}
+          onAnadir={(clave) => {
+            resetForm();
+            setKey(clave);
+            setComparando(false);
+            requestAnimationFrame(() => document.getElementById('env-value')?.focus());
+          }}
+          onClose={() => setComparando(false)}
+        />
+      ) : null}
 
       {/* Confirmación de borrado (acción destructiva: nunca directa). */}
       <Modal

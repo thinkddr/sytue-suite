@@ -9,6 +9,7 @@ import { MatrixSecurityError } from '../matrix/types.js';
 import {
   falloAjenoALoGuardado,
   fusionEnCurso,
+  motivoDeRetencion,
   rechazoDelServidor,
   vaciarArreglaDrive,
   vaultFailureCode,
@@ -441,4 +442,23 @@ test('el rechazo de un servidor se reconoce por el estado que dice el núcleo', 
   ];
   for (const error of otros)
     expect({ error, rechazo: rechazoDelServidor(error) }).toEqual({ error, rechazo: undefined });
+});
+
+// La retención legal la explica el servicio con su texto, y es lo único que evita reintentar
+// en vano: tiene que llegar igual desde la bóveda (Drive) que a través del núcleo (Mail),
+// que solo sabe que su puerto dijo que no.
+test('el texto de una retención legal llega desde la bóveda y a través del núcleo', () => {
+  const texto = 'Hay una retención legal sobre esta cuenta.';
+  const held = new PqVaultError('held', texto);
+  expect(motivoDeRetencion(held)).toBe(texto);
+  expect(motivoDeRetencion(rechazoDelNucleo('messages.delete', held))).toBe(texto);
+  for (const otro of [
+    new PqVaultError('copy'),
+    rechazoDelNucleo('messages.delete', new PqVaultError('merging')),
+    rechazoDelNucleo('messages.delete', new Error(secret)),
+    new Error(secret),
+    texto,
+    null,
+  ])
+    expect(motivoDeRetencion(otro)).toBe('');
 });

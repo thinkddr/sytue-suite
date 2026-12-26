@@ -54,6 +54,8 @@ type localPrepared struct {
 	// service es que la preparación anunció el sello de la autoridad del despliegue
 	// (PDFLocal.Servicio): completar solo lo pide entonces, como se dijo.
 	service bool
+	// needsStamp: el campo en que se firma pide sello; sin él no se completa.
+	needsStamp bool
 }
 
 // localSignatures guarda las preparaciones abiertas de una fachada.
@@ -200,10 +202,12 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 		Rect                    [4]float64
 		Trazos                  [][][2]float64
 		Bloquear                bool
+		Campo                   string
+		TodasLasPaginas         bool
+		Paginas                 string
 	}
 	if err := localpdf.DecodeOperationJSON(fields["firma"], "firma", &options); err != nil {
-		failure := localpdf.DescribeOperationError(err)
-		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
 	}
 	var prepared *localpdf.FirmaPreparada
 	var pages int
@@ -213,6 +217,7 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 		prepared, err = localpdf.PrepararFirmaPDF(doc, localpdf.OpcionesFirma{
 			Motivo: options.Motivo, Lugar: options.Lugar, Contacto: options.Contacto,
 			Pagina: options.Pagina, Rect: options.Rect, Trazos: options.Trazos, Bloquear: options.Bloquear,
+			Campo: options.Campo, TodasLasPaginas: options.TodasLasPaginas, Paginas: options.Paginas,
 		}, chain)
 		// La respuesta es JSON: el preparado no se cuenta como PDF de salida.
 		return PDFRespuesta{Cabecera: http.Header{}}, err
@@ -228,10 +233,18 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 		stamp = s.Autoridad(ctx)
 		service = stamp != ""
 	}
+	// Se dice antes de pedir el PIN: sin autoridad que selle, la firma no se podría
+	// completar.
+	if prepared.ExigeSello && stamp == "" {
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(&localpdf.SemillaIncumplida{
+			Que: localpdf.SemillaSello, Detalle: "pide sello de tiempo y no hay autoridad de sellado elegida",
+		}))
+	}
 	expires := time.Now().Add(localPreparedLife)
 	id, err := p.signatures.save(localPrepared{
 		expires: expires, digest: sha256.Sum256(prepared.PDF),
 		start: prepared.Inicio, end: prepared.Fin, attributes: prepared.PorFirmar, chain: chain, service: service,
+		needsStamp: prepared.ExigeSello,
 	})
 	if err != nil {
 		return PDFRespuesta{}, err
@@ -296,6 +309,7 @@ func (p *PDF) localSignComplete(ctx context.Context, fields map[string]string, d
 	}
 	signed, stamped, err := localpdf.CompletarFirmaPDF(localpdf.FirmaPreparada{
 		PDF: docs[0].Datos, Inicio: prepared.start, Fin: prepared.end, PorFirmar: prepared.attributes,
+		ExigeSello: prepared.needsStamp,
 	}, prepared.chain, signature, stamp)
 	switch {
 	case errors.Is(err, localpdf.ErrSelloNoDisponible):
@@ -305,8 +319,7 @@ func (p *PDF) localSignComplete(ctx context.Context, fields map[string]string, d
 	case errors.Is(err, localpdf.ErrPreparadoAlterado):
 		return PDFRespuesta{}, errLocalPreparedMismatch
 	case err != nil:
-		failure := localpdf.DescribeOperationError(err)
-		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
 	}
 	p.signatures.spend(id)
 	if err := p.authorizeLocalPDF(ctx); err != nil {

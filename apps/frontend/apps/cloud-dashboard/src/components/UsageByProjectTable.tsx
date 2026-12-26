@@ -17,7 +17,7 @@ import type { TableColumn } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { r } from '../lib/rutas.js';
 import type { ProjectUsage } from '../lib/cloud.js';
-import { estimateCost } from '../lib/pricing.js';
+import { estimateCost, metricUnit } from '../lib/pricing.js';
 import { metricLabel, useT } from '../i18n/index.js';
 import { formatEur, formatNumber } from '../lib/format.js';
 
@@ -81,7 +81,7 @@ export default function UsageByProjectTable({
         <span class="text-text-muted block text-sm">
           {f.detalle
             .map((m) =>
-              `${metricLabel(t, m.metric)}: ${formatNumber(locale, m.total)} ${m.unit}`.trim(),
+              `${metricLabel(t, m.metric)}: ${formatNumber(locale, m.total)} ${metricUnit(t, m.metric, m.unit)}`.trim(),
             )
             .join(' · ')}
         </span>

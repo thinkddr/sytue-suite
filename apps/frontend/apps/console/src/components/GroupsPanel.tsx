@@ -24,12 +24,18 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { contiene, formatNumber, type Locale } from '@sytue/i18n';
 import { useT } from '../i18n/index.js';
 import type { AdminGroup, AdminGroupMember, DirectoryUser } from '../lib/types.js';
 import { builderToRule, emptyBuilderRule, ruleToBuilder, type BuilderRule } from '../lib/rules.js';
 import { fetchPreview, PreviewBlock, RuleBuilder, type PreviewResult } from './GroupRule.js';
 import CreateGroupWizard from './CreateGroupWizard.js';
+import MiembrosEnBloque from './MiembrosEnBloque.js';
+import UsoDeGrupo from './UsoDeGrupo.js';
+import { useTGestion } from '../i18n/gestion/index.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
+import { descargarCsv } from '../lib/csv.js';
 import { useUserSearch } from '../lib/useUserSearch.js';
 import { accionPedida } from '../lib/paleta.js';
 
@@ -64,10 +70,16 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
   const [pieCrear, setPieCrear] = useState<HTMLDivElement | null>(null);
   // Con una petición del asistente en vuelo el diálogo no se cierra (ver onBusyChange).
   const [creandoGrupo, setCreandoGrupo] = useState(false);
+  // Con la sesión caída, guardar el nombre, la regla o los miembros no es «No se pudo»: es
+  // volver a entrar, en otra pestaña para no perder lo escrito (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
 
   // Detalle del grupo seleccionado.
   const [selected, setSelected] = useState<AdminGroup | null>(null);
   const [members, setMembers] = useState<AdminGroupMember[]>([]);
+  const tg = useTGestion(locale);
+  const th = useTHerramientas(locale);
+  const [enBloque, setEnBloque] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
@@ -161,11 +173,12 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (!name) return;
     setSavingEdit(true);
     try {
-      const res = await fetch(`/api/admin/groups/${encodeURIComponent(selected.id)}`, {
+      const res = await sesion.mandar(`/api/admin/groups/${encodeURIComponent(selected.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, description: editDesc.trim() }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const group = (await res.json()) as AdminGroup;
       setItems((prev) => prev.map((it) => (it.id === group.id ? { ...it, ...group } : it)));
@@ -186,7 +199,8 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (previewingEdit) return;
     setPreviewingEdit(true);
     try {
-      setEditPreview(await fetchPreview(editRule));
+      const p = await fetchPreview(editRule, sesion.mandar);
+      if (p) setEditPreview(p);
     } catch {
       toast.notify({
         tone: 'danger',
@@ -207,10 +221,14 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (!selected || recomputing) return;
     setRecomputing(true);
     try {
-      const res = await fetch(`/api/admin/groups/${encodeURIComponent(selected.id)}/recompute`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-      });
+      const res = await sesion.mandar(
+        `/api/admin/groups/${encodeURIComponent(selected.id)}/recompute`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const out = (await res.json()) as { added: number; removed: number; member_count: number };
       const count = out.member_count;
@@ -257,10 +275,11 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (recomputingAll) return;
     setRecomputingAll(true);
     try {
-      const res = await fetch('/api/admin/groups/recompute', {
+      const res = await sesion.mandar('/api/admin/groups/recompute', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const out = (await res.json()) as { groups: number; added: number; removed: number };
       const moved = out.added + out.removed;
@@ -289,11 +308,12 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (!selected || savingRule) return;
     setSavingRule(true);
     try {
-      const res = await fetch(`/api/admin/groups/${encodeURIComponent(selected.id)}`, {
+      const res = await sesion.mandar(`/api/admin/groups/${encodeURIComponent(selected.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ membership_rule: builderToRule(editRule) }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const group = (await res.json()) as AdminGroup;
       setItems((prev) => prev.map((it) => (it.id === group.id ? { ...it, ...group } : it)));
@@ -332,11 +352,15 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (!selected || busyUser) return;
     setBusyUser(u.id);
     try {
-      const res = await fetch(`/api/admin/groups/${encodeURIComponent(selected.id)}/members`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ user_id: u.id }),
-      });
+      const res = await sesion.mandar(
+        `/api/admin/groups/${encodeURIComponent(selected.id)}/members`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ user_id: u.id }),
+        },
+      );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setMembers((prev) => [...prev, { userId: u.id, email: u.email, name: u.fullName }]);
       bump(selected.id, 1);
@@ -356,10 +380,11 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (!selected || busyUser) return;
     setBusyUser(m.userId);
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         `/api/admin/groups/${encodeURIComponent(selected.id)}/members/${encodeURIComponent(m.userId)}`,
         { method: 'DELETE' },
       );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setMembers((prev) => prev.filter((it) => it.userId !== m.userId));
       bump(selected.id, -1);
@@ -378,9 +403,10 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
     if (!selected || deleting) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/admin/groups/${encodeURIComponent(selected.id)}`, {
+      const res = await sesion.mandar(`/api/admin/groups/${encodeURIComponent(selected.id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.filter((it) => it.id !== selected.id));
       toast.notify({
@@ -424,6 +450,8 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
           {t('groups.offline')}
         </InlineHelp>
       ) : null}
+
+      {sesion.aviso ? <div class="mx-4 mt-3">{sesion.aviso}</div> : null}
 
       <div class="border-border bg-surface mt-3 flex shrink-0 flex-wrap items-center gap-2 border-y px-4 py-2.5">
         <Input
@@ -557,6 +585,7 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
       >
         {selected ? (
           <div class="flex flex-col gap-4">
+            {sesion.aviso}
             <div class="flex flex-col gap-3">
               <div>
                 <label class="text-text mb-1 block text-sm font-medium" for="edit-group-name">
@@ -705,6 +734,35 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
               )}
             </div>
 
+            {!loadingDetail && live && (members.length > 0 || !selected.dynamic) ? (
+              <div class="flex flex-col gap-1">
+                <div class="flex flex-wrap gap-2">
+                  {selected.dynamic ? null : (
+                    <Button size="sm" variant="secondary" onClick={() => setEnBloque(true)}>
+                      {th('herr.bloque.abrir')}
+                    </Button>
+                  )}
+                  {members.length > 0 ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        descargarCsv(selected.name, [
+                          ['email', 'name'],
+                          ...members.map((m) => [m.email, m.name]),
+                        ])
+                      }
+                    >
+                      {tg('gestion.directorio.exportar')}
+                    </Button>
+                  ) : null}
+                </div>
+                {members.length > 0 ? (
+                  <p class="text-text-muted text-sm">{th('herr.avisoCsv')}</p>
+                ) : null}
+              </div>
+            ) : null}
+
             {!loadingDetail && !selected.dynamic ? (
               <div class="border-border border-t pt-3">
                 <label class="text-text mb-1 block text-sm font-medium" for="member-picker">
@@ -756,6 +814,17 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
               </div>
             ) : null}
 
+            {live ? (
+              <div class="border-border border-t pt-3">
+                <UsoDeGrupo
+                  key={selected.id}
+                  grupo={selected.id}
+                  borrando={confirmingDelete}
+                  locale={locale}
+                />
+              </div>
+            ) : null}
+
             <div class="border-border border-t pt-3">
               {confirmingDelete ? (
                 <div class="flex flex-col gap-2">
@@ -796,6 +865,19 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
           </div>
         ) : null}
       </Modal>
+
+      {enBloque && selected ? (
+        <MiembrosEnBloque
+          grupo={selected}
+          miembros={members}
+          locale={locale}
+          onMiembros={(m) => {
+            setMembers(m);
+            bump(selected.id, m.length - members.length);
+          }}
+          onCerrar={() => setEnBloque(false)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -718,9 +718,15 @@ func TestDriveBatchTrashAndZip(t *testing.T) {
 			t.Fatalf("un fichero en papelera no debe entrar en el zip: %+v", e)
 		}
 	}
-	// Aislamiento: otro tenant no ve ningún fichero por esos ids.
-	if e, _ := st.CollectZip(tenantCtx("otro"), []uuid.UUID{loose.ID}, []uuid.UUID{docs.ID}, 100); len(e) != 0 {
-		t.Fatalf("otro tenant no debe recolectar nada: %+v", e)
+	// «sub» se queda vacía: sigue en el ZIP, como carpeta y sin blob.
+	if !slices.ContainsFunc(entries, func(e store.ZipEntry) bool {
+		return e.Path == "Docs/sub/" && e.StorageKey == "" && !e.Modified.IsZero()
+	}) || len(entries) != 2 {
+		t.Fatalf("el ZIP pierde la carpeta vacía: %+v", entries)
+	}
+	// Aislamiento: otro tenant no ve ningún fichero por esos ids, y se dice que no están.
+	if e, err := st.CollectZip(tenantCtx("otro"), []uuid.UUID{loose.ID}, []uuid.UUID{docs.ID}, 100); len(e) != 0 || !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("otro tenant no debe recolectar nada: %+v, %v", e, err)
 	}
 	// Restaurar deep para la fase de papelera en lote.
 	if _, err := st.RestoreFile(ctx, deep.ID); err != nil {
@@ -869,7 +875,9 @@ func TestDriveSharedWithMe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	dir, err := st.CreateFolder(ctx, root.ID, "Equipo", "alice", false)
+	// Dentro de otra carpeta: su nombre no lo ha compartido nadie y no puede salir.
+	reservada := carpeta(ctx, t, st, root.ID, "Reservada")
+	dir, err := st.CreateFolder(ctx, reservada.ID, "Equipo", "alice", false)
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
@@ -888,7 +896,7 @@ func TestDriveSharedWithMe(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	mkShare(store.NewShareRecord{FolderID: &dir.ID, Kind: domain.ShareUser, Subject: "carol", Permission: domain.PermRead, CreatedBy: "alice", ExpiresAt: &past})
 
-	// bob: ve la carpeta compartida (editor, con ruta y dueño).
+	// bob: ve la carpeta compartida (editor y dueño), sin las que la contienen.
 	entries, err := st.ListSharedWithMe(ctx, "bob", nil)
 	if err != nil {
 		t.Fatalf("ListSharedWithMe(bob): %v", err)
@@ -912,7 +920,7 @@ func TestDriveSharedWithMe(t *testing.T) {
 		t.Fatalf("ListSharedWithMe(dave): %v", err)
 	}
 	if len(engEntries) != 1 || engEntries[0].IsDir || engEntries[0].ID != file.ID ||
-		engEntries[0].Permission != domain.PermRead || engEntries[0].Path != "/Equipo/plan.pdf" {
+		engEntries[0].Permission != domain.PermRead || engEntries[0].Path != "/plan.pdf" {
 		t.Fatalf("dave (eng) shared-with-me: %+v", engEntries)
 	}
 	if sh, err := st.ShareForResource(ctx, "dave", []string{"eng"}, file.ID); err != nil || sh.Permission != domain.PermRead {

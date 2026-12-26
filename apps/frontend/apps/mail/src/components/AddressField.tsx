@@ -14,6 +14,13 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, Input, cx, useMobileBack } from '@sytue/ui';
 import { searchContacts, type ContactSuggestion } from '../client/mailApi.js';
+import {
+  leerDireccion,
+  partirFuera,
+  partirPegado,
+  repetidas,
+  tieneFormaDeCorreo,
+} from '../lib/direcciones.js';
 
 interface Props {
   id: string;
@@ -29,13 +36,19 @@ interface Props {
   etiquetaQuitar: (nombre: string) => string;
   /** Título de una ficha cuyo correo no tiene forma de correo. */
   avisoNoValida: string;
+  /** Lo que se dice de una dirección que ya estaba puesta. */
+  avisoRepetida: string;
+  /** Las de los otros campos: la que esté también ahí se marca, pero vale. */
+  otras?: readonly string[];
 }
 
-const SEPARADOR = /[,;]/;
+/** Lo que se queda a la vista el aviso de que una repetida no se ha añadido. */
+const AVISO_MS = 4000;
+const NINGUNA: readonly string[] = [];
 
 /** Divide el valor en fichas (todo hasta el último separador) y el texto en curso. */
 function partir(value: string): { fichas: string[]; actual: string } {
-  const partes = value.split(SEPARADOR);
+  const partes = partirFuera(value);
   const actual = partes.pop() ?? '';
   return {
     fichas: partes.map((p) => p.trim()).filter(Boolean),
@@ -46,15 +59,6 @@ function partir(value: string): { fichas: string[]; actual: string } {
 function unir(fichas: string[], actual: string): string {
   return fichas.length > 0 ? `${fichas.join(', ')}, ${actual}` : actual;
 }
-
-/** «Nombre <correo>» → nombre y correo; un correo suelto → solo correo. */
-function leer(ficha: string): { nombre: string; correo: string } {
-  const m = /^(.*?)\s*<([^>]+)>\s*$/.exec(ficha);
-  if (m) return { nombre: (m[1] ?? '').replace(/^"|"$/g, '').trim(), correo: (m[2] ?? '').trim() };
-  return { nombre: '', correo: ficha.trim() };
-}
-
-const tieneFormaDeCorreo = (s: string): boolean => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 
 export function AddressField({
   id,
@@ -67,6 +71,8 @@ export function AddressField({
   desnudo,
   etiquetaQuitar,
   avisoNoValida,
+  avisoRepetida,
+  otras = NINGUNA,
 }: Props): JSX.Element {
   const [suggestions, setSuggestions] = useState<ContactSuggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -99,10 +105,30 @@ export function AddressField({
     return () => clearTimeout(timerRef.current);
   }, [token, focused]);
 
+  const [hayRepetida, setHayRepetida] = useState(false);
+  const relojAviso = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(relojAviso.current), []);
+
+  /** Añade fichas, menos las que ya están en este campo, y deja `resto` a medio escribir. */
+  function anadir(nuevas: string[], resto: string): void {
+    const juntas = [...fichas, ...nuevas.map((n) => n.trim()).filter(Boolean)];
+    const sobran = repetidas(juntas).filter((i) => i >= fichas.length);
+    if (sobran.length > 0) {
+      setHayRepetida(true);
+      clearTimeout(relojAviso.current);
+      relojAviso.current = setTimeout(() => setHayRepetida(false), AVISO_MS);
+    }
+    onChange(
+      unir(
+        juntas.filter((_, i) => !sobran.includes(i)),
+        resto,
+      ),
+    );
+  }
+
   /** Cierra una ficha con ese texto y deja el campo vacío para la siguiente. */
   function fijar(texto: string): void {
-    const limpio = texto.trim();
-    onChange(unir(limpio ? [...fichas, limpio] : fichas, ''));
+    anadir([texto], '');
     setOpen(false);
     setSuggestions([]);
     setActive(-1);
@@ -119,6 +145,15 @@ export function AddressField({
         actual,
       ),
     );
+  }
+
+  /** Pegar una lista (de un correo o de una hoja de cálculo) la reparte en fichas. */
+  function onPaste(e: ClipboardEvent): void {
+    const nuevas = partirPegado(e.clipboardData?.getData('text/plain') ?? '');
+    // Una palabra suelta, o algo pegado en medio de lo escrito, es texto como siempre.
+    if (token || !nuevas.some((n) => tieneFormaDeCorreo(leerDireccion(n).correo))) return;
+    e.preventDefault();
+    anadir(nuevas, '');
   }
 
   function onKeyDown(e: KeyboardEvent): void {
@@ -156,7 +191,9 @@ export function AddressField({
     }
   }
 
+  const deOtras = new Set(otras.map((o) => leerDireccion(o).correo.toLowerCase()));
   const listId = `${id}-listbox`;
+  const avisoId = `${id}-repetida`;
   return (
     <div class="relative">
       {/* La fila entera es la zona de escribir: pulsar entre fichas enfoca el campo. */}
@@ -172,20 +209,24 @@ export function AddressField({
         }}
       >
         {fichas.map((ficha, i) => {
-          const { nombre, correo } = leer(ficha);
+          const { nombre, correo } = leerDireccion(ficha);
           const valida = tieneFormaDeCorreo(correo);
+          const repetida = valida && deOtras.has(correo.toLowerCase());
           return (
             <span
               key={`${ficha}-${i}`}
               class={cx(
                 'inline-flex h-7 max-w-[18rem] items-center gap-1 rounded-sm border pr-1 pl-2.5 text-sm',
-                valida
-                  ? 'border-border bg-bg-subtle text-text'
-                  : 'border-danger bg-danger-bg text-danger-text',
+                repetida
+                  ? 'border-warning bg-warning-bg text-warning-text'
+                  : valida
+                    ? 'border-border bg-bg-subtle text-text'
+                    : 'border-danger bg-danger-bg text-danger-text',
               )}
-              title={valida ? correo : avisoNoValida}
+              title={repetida ? `${correo}. ${avisoRepetida}` : valida ? correo : avisoNoValida}
             >
               <span class="truncate">{nombre || correo}</span>
+              {repetida ? <span class="sr-only">{avisoRepetida}</span> : null}
               <button
                 type="button"
                 aria-label={etiquetaQuitar(nombre || correo)}
@@ -217,8 +258,14 @@ export function AddressField({
           // fuera y `cx` no resuelve conflictos. Se apaga la CAJA, no el aro: el
           // foco sigue en el control, 2px ajustados, como en el resto de la suite.
           class="!h-7 min-w-[10rem] flex-1 !border-0 !bg-transparent !px-0 !shadow-none"
-          aria-describedby={describedBy}
-          onInput={(e) => onChange(unir(fichas, e.currentTarget.value))}
+          aria-describedby={hayRepetida ? avisoId : describedBy}
+          onInput={(e) => {
+            // Con el teclado del teléfono la coma llega escrita, y no como una tecla.
+            const escrito = partir(e.currentTarget.value);
+            if (escrito.fichas.length > 0) anadir(escrito.fichas, escrito.actual);
+            else onChange(unir(fichas, e.currentTarget.value));
+          }}
+          onPaste={onPaste}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
@@ -228,6 +275,13 @@ export function AddressField({
           onKeyDown={onKeyDown}
         />
       </div>
+      <p
+        id={avisoId}
+        role="status"
+        class={hayRepetida ? 'text-warning-text pb-1 text-xs' : 'sr-only'}
+      >
+        {hayRepetida ? avisoRepetida : ''}
+      </p>
       {open && suggestions.length > 0 ? (
         <ul
           id={listId}

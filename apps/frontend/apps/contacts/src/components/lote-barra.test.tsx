@@ -18,12 +18,12 @@ import { BatchBar, LabelActions } from './ContactsApp.js';
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const t = ((k: string) => k) as never;
-const contacto = (uid: string, nombre: string, correo: string): Contact => ({
+const contacto = (uid: string, nombre: string, correo: string, phones: string[] = []): Contact => ({
   href: `/${uid}.vcf`,
   uid,
   fullName: nombre,
   emails: [correo],
-  phones: [],
+  phones,
   vcard: `BEGIN:VCARD\r\nVERSION:4.0\r\nUID:${uid}\r\nFN:${nombre}\r\nEND:VCARD`,
 });
 const ana = contacto('u-ana', 'Ana', 'ana@x.eu');
@@ -70,15 +70,21 @@ function montar(nodo: preact.ComponentChild): HTMLElement {
   return host;
 }
 
-function barra(onRefresh: () => void = () => undefined): HTMLElement {
+function barra(
+  onRefresh: () => void = () => undefined,
+  contacts: Contact[] = [ana, luis],
+  onCrearEtiqueta: () => void = () => undefined,
+): HTMLElement {
   return montar(
     <BatchBar
       t={t}
       count={2}
       uids={['u-ana', 'u-luis']}
-      contacts={[ana, luis]}
+      contacts={contacts}
       mailBase="https://mail.example.eu/"
+      calendarBase="https://calendar.example.eu"
       groups={[]}
+      onCrearEtiqueta={onCrearEtiqueta}
       onRun={async (fn) => {
         await fn();
       }}
@@ -126,7 +132,8 @@ test('si vuelven menos de los que el servicio tiró, el aviso lo dice', async ()
   expect(document.body.textContent).not.toContain('trash.undone');
 });
 
-test('«Enviar correo a todos» abre Mail con los correos de los marcados', () => {
+/** Lo que se abre en otra pestaña mientras corre `hacer`. */
+function abiertosAl(hacer: () => void): string[] {
   const abiertos: string[] = [];
   const open = window.open;
   window.open = ((u: string) => {
@@ -134,10 +141,63 @@ test('«Enviar correo a todos» abre Mail con los correos de los marcados', () =
     return null;
   }) as typeof window.open;
   try {
-    botonConTexto(barra(), 'batch.emailAll').click();
+    hacer();
   } finally {
     window.open = open;
   }
+  return abiertos;
+}
+
+test('«Crear una reunión» abre Calendar con los marcados ya invitados', () => {
+  const abiertos = abiertosAl(() => botonConTexto(barra(), 'batch.meeting').click());
+  expect(abiertos).toHaveLength(1);
+  const u = new URL(abiertos[0]!);
+  expect(u.origin).toBe('https://calendar.example.eu');
+  expect(u.searchParams.get('action')).toBe('create');
+  expect(u.searchParams.get('attendees')).toBe('ana@x.eu,luis@x.eu');
+});
+
+test('«Copiar los teléfonos» copia uno por persona y no repite el mismo número', async () => {
+  const copiado: string[] = [];
+  const antes = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (x: string) => void copiado.push(x) },
+  });
+  try {
+    const marcados = [
+      contacto('u-1', 'Uno', 'uno@x.eu', ['600 11 22 33', '911 000 000']),
+      contacto('u-2', 'Dos', 'dos@x.eu', ['600112233']),
+      contacto('u-3', 'Tres', 'tres@x.eu'),
+    ];
+    botonConTexto(barra(undefined, marcados), 'batch.copyPhones').click();
+    await esperar();
+    expect(copiado).toHaveLength(1);
+    expect(copiado[0]).toContain('600 11 22 33');
+    expect(copiado[0]).not.toContain('600112233');
+    expect(copiado[0]).not.toContain('911');
+    expect(document.body.textContent).toContain('batch.phonesCopied');
+  } finally {
+    if (antes) Object.defineProperty(navigator, 'clipboard', antes);
+    else delete (navigator as { clipboard?: unknown }).clipboard;
+  }
+});
+
+test('«Crear etiqueta» se ofrece aunque todavía no haya ninguna', async () => {
+  let pedidas = 0;
+  const host = barra(undefined, undefined, () => pedidas++);
+  expect(host.textContent).not.toContain('batch.removeFromLabel');
+  botonConTexto(host, 'batch.addToLabel').click();
+  await esperar();
+  const crear = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) =>
+    e.textContent?.includes('label.createAndAdd'),
+  );
+  crear!.click();
+  expect(pedidas).toBe(1);
+});
+
+test('«Enviar correo a todos» abre Mail con los correos de los marcados', () => {
+  const abiertos = abiertosAl(() => botonConTexto(barra(), 'batch.emailAll').click());
   expect(abiertos).toHaveLength(1);
   expect(decodeURIComponent(abiertos[0] ?? '')).toContain('ana@x.eu');
   expect(decodeURIComponent(abiertos[0] ?? '')).toContain('luis@x.eu');
@@ -175,6 +235,7 @@ test('el menú de una etiqueta sin miembros cargados ofrece correo y .vcf apagad
       group={grupo}
       members={[]}
       mailBase="https://mail.example.eu/"
+      calendarBase="https://calendar.example.eu"
       onRename={() => undefined}
       onDeleted={() => undefined}
     />,
@@ -182,6 +243,7 @@ test('el menú de una etiqueta sin miembros cargados ofrece correo y .vcf apagad
   host.querySelector<HTMLButtonElement>('button[aria-label="label.actions"]')!.click();
   await esperar();
   expect(botonConTexto(document.body, 'batch.emailAll').disabled).toBe(true);
+  expect(botonConTexto(document.body, 'batch.meeting').disabled).toBe(true);
   expect(botonConTexto(document.body, 'batch.exportVcf').disabled).toBe(true);
   expect(botonConTexto(document.body, 'label.rename').disabled).toBe(false);
 });
@@ -196,6 +258,7 @@ test('el glifo de las acciones de la etiqueta mide 16, como el de la libreta', (
       group={grupo}
       members={[]}
       mailBase="https://mail.example.eu/"
+      calendarBase="https://calendar.example.eu"
       onRename={() => undefined}
       onDeleted={() => undefined}
     />,

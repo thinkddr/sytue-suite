@@ -83,13 +83,26 @@ export const esDeColor = (p: Paso): boolean =>
   p.tipo === 'temperatura';
 
 export const esDeGeometria = (p: Paso): boolean =>
-  p.tipo === 'recorte' || p.tipo === 'giro' || p.tipo === 'espejo';
+  p.tipo === 'recorte' || p.tipo === 'giro' || p.tipo === 'espejo' || p.tipo === 'enderezar';
+
+/**
+ * Lo que queda de una foto al girarla `grados`: el mayor rectángulo de su misma proporción
+ * que cabe dentro sin enseñar las esquinas vacías. La misma cuenta que `CajaEnderezada`
+ * (`apps/nucleo/photos/render/receta.go`), con los mismos casos en `enderezar.json`.
+ */
+export function cajaEnderezada(ancho: number, alto: number, grados: number): [number, number] {
+  if (grados === 0 || ancho <= 0 || alto <= 0) return [ancho, alto];
+  const rad = (Math.abs(grados) * Math.PI) / 180;
+  const k = Math.cos(rad) + Math.sin(rad) * Math.max(ancho / alto, alto / ancho);
+  // Hacia abajo: redondear hacia arriba dejaría una esquina vacía.
+  return [Math.max(1, Math.floor(ancho / k + 1e-6)), Math.max(1, Math.floor(alto / k + 1e-6))];
+}
 
 /**
  * La GEOMETRÍA se resuelve en un solo Canvas 2D, paso a paso y en orden:
  * recortar y luego girar no da lo mismo que girar y luego recortar. Cada paso
- * pinta el canvas anterior en uno nuevo con la transformación aplicada; son a
- * lo sumo tres copias de la previa (2048 px), que es barato.
+ * pinta el canvas anterior en uno nuevo con la transformación aplicada; son
+ * unas pocas copias de la previa (2048 px), que es barato.
  */
 export function aplicarGeometria(
   origen: CanvasImageSource,
@@ -133,9 +146,36 @@ export function aplicarGeometria(
       }
       ctx.drawImage(actual, 0, 0);
       actual = c;
+    } else if (p.tipo === 'enderezar') {
+      const grados = p.params?.grados ?? 0;
+      if (grados === 0) continue;
+      const c = lienzo(...cajaEnderezada(w, h, grados));
+      const ctx = c.getContext('2d')!;
+      ctx.translate(c.width / 2, c.height / 2);
+      ctx.rotate((grados * Math.PI) / 180);
+      ctx.drawImage(actual, -w / 2, -h / 2);
+      actual = c;
     }
   }
   return actual;
+}
+
+/** El lado de la muestra: con más píxeles el histograma sale igual y tarda más. */
+const LADO_MUESTRA = 256;
+
+/**
+ * Los píxeles de `fuente` reducida, con el color de la receta (o sin él). Se pinta en CPU y
+ * no se lee el lienzo de WebGL: leerlo de vuelta para la GPU en cada fotograma.
+ */
+export function muestraDe(fuente: HTMLCanvasElement, r?: Receta): Uint8ClampedArray | null {
+  const k = Math.min(1, LADO_MUESTRA / Math.max(1, fuente.width, fuente.height));
+  const c = lienzo(Math.round(fuente.width * k), Math.round(fuente.height * k));
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(fuente, 0, 0, c.width, c.height);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  if (r) aplicarColorCPU(img, r);
+  return img.data;
 }
 
 function lienzo(w: number, h: number): HTMLCanvasElement {

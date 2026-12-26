@@ -41,7 +41,7 @@ func TestPrivateWorkLeasePreservesRefreshAndRejectsAnotherAccount(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(plazoCuelgue):
 		t.Fatal("OIDC refresh waited for a private work lease")
 	}
 	if err := witness.Validar(); err != nil {

@@ -11,48 +11,53 @@ import (
 )
 
 // El aviso de privacidad del pie de Sytue ID es el mismo texto que el del pie de
-// www (footer.privacyNotice en apps/frontend/apps/www/src/i18n/messages), que es el
-// que se corrigió cuando los avisos con la app cerrada empezaron a enseñar el
-// aparato y la hora al servicio de push (ADR 0039). El de Sytue ID se había quedado
-// con la versión de antes en los 26 idiomas: decía que los datos solo salen de la
-// infraestructura europea para cobrar y en las integraciones, y un texto legal que
-// no se cumple es peor que una excepción escrita.
+// www (footer.privacyNotice en apps/frontend/apps/www/src/i18n/messages) y que el de
+// la portada del portal (privacy.notice en apps/frontend/apps/portal/src/i18n/messages),
+// que es el que se corrigió cuando los avisos con la app cerrada empezaron a enseñar el
+// aparato y la hora al servicio de push (ADR 0039). Sytue ID y el portal se habían
+// quedado con la versión de antes en los 26 idiomas: decían que los datos solo salen de
+// la infraestructura europea para cobrar y en las integraciones, y un texto legal que no
+// se cumple es peor que una excepción escrita.
 //
-// La única diferencia es el trato en alemán: Sytue ID tutea en todo su catálogo
-// (trato_test.go) y www todavía no. Se compara después de pasar a du las cinco
-// formas de Sie del texto de www, así que un cambio de contenido en alemán también
-// se ve.
+// Se compara sin retocar nada, también en alemán: cada idioma trata a la persona de la
+// misma forma en toda la suite (trato_test.go aquí y trato.test.ts en la web), así que
+// el texto es el mismo carácter a carácter.
 //
-// VISTO EN ROJO (2026-12-14): con el catalogo.go de antes de este cambio fallaron
-// los 26 idiomas; por ejemplo, «es: el aviso de Sytue ID no es el de www: "No
-// vendemos tus datos […] para cobrarte y en las integraciones que tú actives, […]";
-// en www, "[…] para cobrarte, para avisarte con la app cerrada (el servicio de push
-// solo ve tu aparato y la hora, nunca el contenido) y en las integraciones […]"».
+// VISTO EN ROJO (2026-12-14): con el catalogo.go de antes de que www tuviera la frase
+// del push fallaron los 26 idiomas; por ejemplo, «es: el aviso de Sytue ID no es el de
+// www: "No vendemos tus datos […] para cobrarte y en las integraciones que tú actives,
+// […]"». Con la comparación ampliada al portal fallaron de nuevo los 26 por el portal
+// («es: el aviso de Sytue ID no es el del portal») y el alemán también contra www, que
+// trata de Sie: «de: el aviso de Sytue ID no es el de www: "Wir verkaufen deine Daten
+// […]"».
 func TestElAvisoDePrivacidadEsElDeWww(t *testing.T) {
-	aDu := strings.NewReplacer(
-		"Wir verkaufen Ihre Daten", "Wir verkaufen deine Daten",
-		"um Sie bei geschlossener App", "um dich bei geschlossener App",
-		"nur Ihr Gerät", "nur dein Gerät",
-		"die Sie aktivieren", "die du aktivierst",
-		"bittet Sie der", "bittet dich der",
-	)
-	dir := filepath.Join("..", "..", "..", "..", "apps", "frontend", "apps", "www", "src", "i18n", "messages")
-	for _, loc := range Locales {
-		fuente, err := os.ReadFile(filepath.Join(dir, loc+".ts"))
-		if err != nil {
-			t.Fatalf("%s: no se encuentra el catálogo de www (%v): ¿se movió de sitio? la comparación habría quedado desactivada", loc, err)
-		}
-		web, ok := cadenaTS(string(fuente), "footer.privacyNotice")
-		if !ok {
-			t.Fatalf("%s: el catálogo de www no tiene footer.privacyNotice", loc)
-		}
-		if loc == "de" {
-			web = aDu.Replace(web)
-		}
-		if got := T(loc, "common.privacy_notice"); got != web {
-			t.Errorf("%s: el aviso de Sytue ID no es el de www:\n  Sytue ID: %q\n  www:      %q", loc, got, web)
+	webs := []struct{ nombre, dir, clave string }{
+		{"www", filepath.Join("..", "..", "..", "..", "apps", "frontend", "apps", "www", "src", "i18n", "messages"), "footer.privacyNotice"},
+		{"portal", filepath.Join("..", "..", "..", "..", "apps", "frontend", "apps", "portal", "src", "i18n", "messages"), "privacy.notice"},
+	}
+	for _, w := range webs {
+		for _, loc := range Locales {
+			fuente, err := os.ReadFile(filepath.Join(w.dir, loc+".ts"))
+			if err != nil {
+				t.Fatalf("%s: no se encuentra el catálogo de %s (%v): ¿se movió de sitio? la comparación habría quedado desactivada", loc, w.nombre, err)
+			}
+			web, ok := cadenaTS(string(fuente), w.clave)
+			if !ok {
+				t.Fatalf("%s: el catálogo de %s no tiene %s", loc, w.nombre, w.clave)
+			}
+			if got := T(loc, "common.privacy_notice"); got != web {
+				t.Errorf("%s: el aviso de Sytue ID no es el %s:\n  Sytue ID: %q\n  %s: %q", loc, delDe(w.nombre), got, w.nombre, web)
+			}
 		}
 	}
+}
+
+// delDe es «del portal» o «de www», para que el mensaje se lea bien.
+func delDe(nombre string) string {
+	if nombre == "portal" {
+		return "del portal"
+	}
+	return "de " + nombre
 }
 
 // cadenaTS saca el valor de una clave de un catálogo de la web ('clave': 'texto' o

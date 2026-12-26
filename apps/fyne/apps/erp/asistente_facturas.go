@@ -358,7 +358,7 @@ func (x *AsistenteFacturas) Cuerpo(v tema.Variante, ancho float32) fyne.CanvasOb
 	if x.Paso < PasoFacturaAdjuntar && !x.Ocupado && !x.creada() {
 		pasos.AlElegir = x.IrA
 	}
-	add(pasos, ui.AltoPasos)
+	add(pasos, ui.AltoPasos())
 
 	titulo := ui.NuevoParrafo(x.Titulos()[x.Paso], ui.EscalonTitulo(3), ui.PesoTitulo(3), "text", v).A(ancho)
 	alto := ui.AltoParrafo(titulo, ancho)
@@ -513,7 +513,7 @@ func listaDefiniciones(filas [][2]string, v tema.Variante, ancho float32) (fyne.
 	l := &lienzo{}
 	filete := func(y float32) {
 		f := ui.NuevaCaja(tema.Color("border", v), tema.Color("border", v), 0)
-		l.poner(container.New(&soloCaja{f}, f.Objetos()...), 0, y, ancho, tema.Borde)
+		l.poner(ui.DentroDeCaja(f, ui.Margen{}, nil), 0, y, ancho, tema.Borde)
 	}
 	py := tema.Espacio(2)
 	y := float32(0)
@@ -551,7 +551,11 @@ func (x *AsistenteFacturas) tarjetaContacto(v tema.Variante, ancho float32) (fyn
 	o, alto := p.objeto()
 	l := &lienzo{}
 	total := alto + 2*pad + 2*tema.Borde
-	l.caja(ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD), ancho, total)
+	// La caja de la web no tiene fondo propio: deja ver el panel del Modal
+	// (`panel-surface`), y su `border-border` se compone sobre él. En oscuro el `surface`
+	// que llevaba era un hueco más hondo dentro del panel (#1d2224 en #24292b). Medido en
+	// Chromium: ver TestLaCajaDelContactoDejaVerElPanel.
+	l.caja(ui.NuevaCaja(tema.Color("panel-surface", v), ui.BordeSobre("border", "panel-surface", v), tema.RadioMD), ancho, total)
 	l.poner(o, pad+tema.Borde, pad+tema.Borde, dentro, alto)
 	return l.objeto(total)
 }

@@ -37,13 +37,14 @@ type Federado interface {
 
 var _ Federado = (*api.Hub)(nil)
 
-// Agendable es lo que la tarjeta «Hoy» necesita: la agenda del día (los eventos que
-// caben, cuántos hay y si falta algún calendario) y los correos sin leer. Son DOS
+// Agendable es lo que la tarjeta «Hoy» necesita: la agenda de unos días (los eventos que
+// caben, cuántos hay y si falta algún calendario) y los correos sin leer, cuántos y los
+// últimos. Son DOS
 // servicios distintos y por eso es una interfaz y no `*api.Hub`: en la web las pide el
 // BFF con un `Promise.all` de dos `catch`, y cada mitad falla por su lado.
 type Agendable interface {
-	Hoy(ctx context.Context, desde, hasta time.Time) (api.AgendaDeHoy, error)
-	SinLeer(ctx context.Context) (int, error)
+	Dias(ctx context.Context, desde, hasta time.Time, tope int) (api.AgendaDeHoy, error)
+	SinLeer(ctx context.Context) (int, []CorreoDeHoy, error)
 }
 
 // Buzon es lo que la bandeja le pide al Hub: los avisos, su flujo en vivo, marcarlos y
@@ -85,7 +86,9 @@ var _ Integrable = (*api.Integraciones)(nil)
 // parámetro y el Hub acota por su cuenta; la actividad pide 20 (`limit: 20`), y la
 // búsqueda enseña lo que venga diciendo cuántos hay en total.
 const (
-	MaxRecientes = 8
+	//
+	// De lo reciente se piden veinte aunque quepan menos: quitar uno deja sitio al siguiente.
+	MaxRecientes = 20
 	MaxActividad = 20
 	// MaxTermino es lo que la web recorta en el borde antes de llamar al Hub
 	// (`buscar.astro`), aunque el Hub también valide.
@@ -145,6 +148,13 @@ type Vista struct {
 	// anterior dejaría mudo el de la nueva hasta su plazo.
 	generacionBusqueda  int
 	cargandoMasBusqueda bool
+
+	// personal es lo que la persona ha elegido en este equipo, y cuota pide el espacio de
+	// Drive (vista_personal.go). generacionAgenda sube en cada carga de la agenda: la de un
+	// alcance que ya no se mira no pisa la de ahora.
+	personal         Personal
+	cuota            func(context.Context) (api.DriveQuota, error)
+	generacionAgenda int
 
 	// alCambiarHoy vuelve a montar la bandeja del sistema ([Vista.AlCambiarHoy]).
 	alCambiarHoy func()
@@ -216,6 +226,7 @@ func NuevaVista(t *i18n.Translator, a fyne.App, ahora time.Time) *Vista {
 	v.lanzador.AlConectarApps = v.conectarApp
 	v.lanzador.AlOcultarPasos = v.ocultarPrimerosPasos
 	v.lanzador.AlAbrirPaso = v.abrirPaso
+	v.conectarPersonal()
 	v.pasosOcultos, v.ocultarPasos = ajustes.PrimerosPasosOcultos, ajustes.OcultarPrimerosPasos
 
 	v.actividad = NuevaActividad(t, ahora)
@@ -226,6 +237,7 @@ func NuevaVista(t *i18n.Translator, a fyne.App, ahora time.Time) *Vista {
 
 	v.buscar = NuevoBuscar(t)
 	v.buscar.AlAbrirURL = v.AbrirURL
+	v.conectarBusqueda()
 
 	v.avisos = NuevaAvisos(t)
 	v.avisos.Estado = Cargando
@@ -343,6 +355,12 @@ func (v *Vista) Ir(d Destino) {
 	}
 	if d == AActividad && v.hub != nil {
 		go v.cargarActividad(v.actividad.Origen)
+	}
+	if d == ABuscar {
+		v.prepararBusqueda()
+	}
+	if d == AInicio { // en la bandeja se ha podido leer de todo
+		v.RecargarPendientes()
 	}
 	// «Tus datos» pide mis organizaciones al montarse, como `TusDatos.tsx`.
 	if d == ADatos {
@@ -748,7 +766,10 @@ func (v *Vista) Arrancar() {
 		go v.cargarReciente()
 		go v.cargarDesplegadas()
 	}
+	v.RecargarPersonal()
 	go v.cargarAgenda()
+	go v.cargarCuota()
+	go v.cargarPendientes()
 	go v.cargarCuenta()
 	go v.cargarIntegraciones()
 }
@@ -831,17 +852,25 @@ func (v *Vista) cargarDesplegadas() {
 	if err != nil {
 		return
 	}
-	v.enUI(func() { v.lanzador.Apps = SoloDentro(Presentables(apps), v.dentro) })
+	v.enUI(func() {
+		v.lanzador.Levantados = Presentables(apps)
+		v.lanzador.Apps = SoloDentro(v.lanzador.Levantados, v.dentro)
+	})
+	v.avisarHoy()
 }
 
-// cargarAgenda pide la agenda del día y el correo sin leer. Cada mitad falla por su
-// lado, como en el BFF de la web: un Mail caído no deja la agenda a oscuras.
+// cargarAgenda pide la agenda de los días que se miran y el correo sin leer. Cada mitad
+// falla por su lado, como en el BFF de la web: un Mail caído no deja la agenda a oscuras.
 //
 // SIN fuente conectada la tarjeta queda en «la agenda no está disponible», que es
 // exactamente lo que la web enseña cuando el servicio no contesta. Lo que NO puede
 // quedarse es en «cargando» para siempre: un esqueleto eterno es una pantalla que
 // miente.
-func (v *Vista) cargarAgenda() {
+func (v *Vista) cargarAgenda() { v.pedirAgenda(true) }
+
+// pedirAgenda es cargarAgenda; sin `conCorreo`, el correo se queda como está: no cambia al
+// mirar otro día.
+func (v *Vista) pedirAgenda(conCorreo bool) {
 	if v.agenda == nil {
 		v.enUI(func() { v.lanzador.Agenda = Agenda{Estado: Fallo} })
 		return
@@ -849,25 +878,35 @@ func (v *Vista) cargarAgenda() {
 	ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancelar()
 
-	desde, hasta := api.LimitesDelDia(v.ahora)
+	v.mu.Lock()
+	v.generacionAgenda++
+	gen, alcance, ahora := v.generacionAgenda, v.lanzador.Alcance, v.ahora
+	v.mu.Unlock()
+	desde, hasta := alcance.Rango(ahora, v.t.Locale())
 	var sinLeer int
+	var ultimos []CorreoDeHoy
 	var errCorreo error
 	var lecturas sync.WaitGroup
-	lecturas.Go(func() { sinLeer, errCorreo = v.agenda.SinLeer(ctx) })
-	hoy, errEventos := v.agenda.Hoy(ctx, desde, hasta)
+	if conCorreo {
+		lecturas.Go(func() { sinLeer, ultimos, errCorreo = v.agenda.SinLeer(ctx) })
+	}
+	dias, errEventos := v.agenda.Dias(ctx, desde, hasta, alcance.Tope())
 	lecturas.Wait()
 	v.enUI(func() {
-		a := Agenda{
-			Eventos: hoy.Eventos, Total: hoy.Total, Parcial: hoy.Parcial,
-			SinLeer: sinLeer, HayCorreo: errCorreo == nil,
+		a := v.lanzador.Agenda
+		if conCorreo {
+			a.HayCorreo, a.SinLeer, a.Ultimos = errCorreo == nil, sinLeer, ultimos
 		}
-		switch e := EstadoDe(errEventos); {
-		case e != Listo:
-			a.Estado = e
-		case len(hoy.Eventos) == 0:
-			a.Estado = SinNada
-		default:
-			a.Estado = Listo
+		if gen == v.generacionAgenda { // si no, ya se miran otros días
+			a.Eventos, a.Total, a.Parcial = dias.Eventos, dias.Total, dias.Parcial
+			switch e := EstadoDe(errEventos); {
+			case e != Listo:
+				a.Estado = e
+			case len(dias.Eventos) == 0:
+				a.Estado = SinNada
+			default:
+				a.Estado = Listo
+			}
 		}
 		v.lanzador.Agenda = a
 	})
@@ -925,27 +964,31 @@ func (v *Vista) cargarActividad(origen string) {
 // buscarTermino lanza la búsqueda federada.
 func (v *Vista) buscarTermino(termino string) {
 	if termino == "" {
-		v.enUI(func() {
-			v.buscar.Termino, v.buscar.Items, v.buscar.Estado = "", nil, Listo
-			v.buscar.HayMas, v.buscar.Paginas, v.buscar.SinNovedad = false, 0, false
-			v.generacionBusqueda++
-			v.cargandoMasBusqueda = false
-		})
+		v.enUI(v.olvidarBusqueda)
 		return
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelar()
 
+	v.mu.Lock()
+	v.generacionBusqueda++
+	gen, filtro := v.generacionBusqueda, v.buscar.filtro()
+	v.mu.Unlock()
 	v.enUI(func() {
+		if gen != v.generacionBusqueda {
+			return
+		}
 		v.buscar.Termino, v.buscar.Estado = termino, Cargando
 		v.buscar.HayMas, v.buscar.Paginas, v.buscar.SinNovedad = false, 0, false
-		v.generacionBusqueda++
 		v.cargandoMasBusqueda = false
 	})
-	res, err := v.hub.Search(ctx, termino, PorPaginaBusqueda)
+	res, err := v.pedirBusqueda(ctx, termino, filtro, 0)
 	v.enUI(func() {
-		if v.buscar.Termino != termino {
-			return // otra búsqueda la ha adelantado
+		if gen != v.generacionBusqueda {
+			return // otra búsqueda, o la misma con otros filtros, la ha adelantado
+		}
+		if err == nil {
+			v.ponerBusquedas(ConBusqueda(v.personal.Busquedas(), termino))
 		}
 		v.buscar.Items, v.buscar.Fallidos = res.Hits, res.Fallidos()
 		v.buscar.Total = TotalAMostrar(res, 1, res.Total, len(res.Hits))
@@ -965,12 +1008,12 @@ func (v *Vista) cargarMasBusqueda() {
 		return
 	}
 	v.cargandoMasBusqueda = true
-	termino, paginas, gen := v.buscar.Termino, v.buscar.Paginas, v.generacionBusqueda
+	termino, paginas, gen, filtro := v.buscar.Termino, v.buscar.Paginas, v.generacionBusqueda, v.buscar.filtro()
 	v.mu.Unlock()
 
 	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelar()
-	res, err := v.hub.SearchDesde(ctx, termino, PorPaginaBusqueda, paginas*PorPaginaBusqueda)
+	res, err := v.pedirBusqueda(ctx, termino, filtro, paginas*PorPaginaBusqueda)
 	v.enUI(func() {
 		if gen != v.generacionBusqueda {
 			return // de una búsqueda que ya no está: ni se pega ni suelta el bloqueo de otra

@@ -1,0 +1,108 @@
+{
+  "formatVersion": "1.1",
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.usage": "java-api"
+      },
+      "dependencyConstraints": [
+        {
+          "group": "androidx.collection",
+          "module": "collection",
+          "version": {
+            "requires": "9.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.usage": "java-runtime",
+        "org.gradle.category": "library"
+      },
+      "dependencyConstraints": [
+        {
+          "group": "androidx.annotation",
+          "module": "annotation",
+          "version": {
+            "requires": "1.3.0"
+          }
+        },
+        {
+          "group": "androidx.collection",
+          "module": "collection",
+          "version": {}
+        }
+      ]
+    },
+    {
+      "name": "documentacion",
+      "attributes": {
+        "org.gradle.usage": "java-runtime",
+        "org.gradle.category": "documentation"
+      },
+      "dependencyConstraints": [
+        {
+          "group": "androidx.collection",
+          "module": "collection",
+          "version": {
+            "requires": "9.1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "enOtroSitio",
+      "attributes": {
+        "org.gradle.usage": "java-runtime"
+      },
+      "available-at": {
+        "url": "x"
+      },
+      "dependencyConstraints": [
+        {
+          "group": "androidx.collection",
+          "module": "collection",
+          "version": {
+            "requires": "9.2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "js",
+      "attributes": {
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "dependencyConstraints": [
+        {
+          "group": "androidx.collection",
+          "module": "collection",
+          "version": {
+            "requires": "9.3"
+          }
+        }
+      ]
+    },
+    {
+      "name": "android",
+      "attributes": {
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencyConstraints": [
+        {
+          "group": "androidx.collection",
+          "module": "collection",
+          "version": {
+            "strictly": "1.1",
+            "requires": "9.4"
+          }
+        }
+      ]
+    }
+  ]
+}

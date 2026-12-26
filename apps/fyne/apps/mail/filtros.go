@@ -29,6 +29,8 @@ const (
 	FiltroNoLeidas
 	FiltroDestacadas
 	FiltroConAdjuntos
+	// FiltroImportantes solo se ofrece con alguien en la lista de importantes.
+	FiltroImportantes
 )
 
 // rotuloFiltro es `ROTULO_FILTRO` de MessageList.tsx.
@@ -37,7 +39,12 @@ var rotuloFiltro = map[FiltroRapido]string{
 	FiltroNoLeidas:    "filter.unread",
 	FiltroDestacadas:  "filter.starred",
 	FiltroConAdjuntos: "filter.attachments",
+	FiltroImportantes: "vip.filter",
 }
+
+// cruzaCategorias dice si un filtro mira toda la bandeja y no solo la categoría puesta en el
+// teléfono: allí van como una categoría más.
+func (f FiltroRapido) cruzaCategorias() bool { return f != FiltroTodas && f != FiltroNoLeidas }
 
 // FiltrarConversaciones es `filtrarConversaciones`: lo que deja ver un filtro. La
 // conversación ABIERTA se queda aunque deje de cumplirlo —abrir una sin leer la marca
@@ -49,7 +56,7 @@ func FiltrarConversaciones(cs []Conversacion, f FiltroRapido, abierta string) []
 	out := make([]Conversacion, 0, len(cs))
 	for _, c := range cs {
 		cumple := (f == FiltroNoLeidas && c.SinLeer) || (f == FiltroDestacadas && c.Destacada) ||
-			(f == FiltroConAdjuntos && c.ConAdjunto)
+			(f == FiltroConAdjuntos && c.ConAdjunto) || (f == FiltroImportantes && c.Importante)
 		if cumple || (abierta != "" && c.HiloID == abierta) {
 			out = append(out, c)
 		}
@@ -63,6 +70,7 @@ type ConteosFiltro struct {
 	NoLeidas    int
 	Destacadas  int
 	ConAdjuntos int
+	Importantes int
 }
 
 // ContarFiltros calcula cuántas conversaciones cumplen cada filtro sobre la lista sin filtrar.
@@ -78,6 +86,9 @@ func ContarFiltros(cs []Conversacion) ConteosFiltro {
 		if h.ConAdjunto {
 			c.ConAdjuntos++
 		}
+		if h.Importante {
+			c.Importantes++
+		}
 	}
 	return c
 }
@@ -90,6 +101,8 @@ func (c ConteosFiltro) de(f FiltroRapido) int {
 		return c.Destacadas
 	case FiltroConAdjuntos:
 		return c.ConAdjuntos
+	case FiltroImportantes:
+		return c.Importantes
 	default:
 		return 0
 	}
@@ -113,8 +126,8 @@ var escalonCuentaFiltro = tema.Escalon{Tam: tema.Texto2XS.Tam, Linea: tema.Texto
 // AltoFiltros es lo que ocupa la franja con su filete en escritorio (41 px).
 var AltoFiltros = 2*rellenoFiltros + altoBotonFiltro + tema.Borde
 
-// filtrosDeLaFranja son los tres conmutadores, en su orden.
-var filtrosDeLaFranja = []FiltroRapido{FiltroNoLeidas, FiltroDestacadas, FiltroConAdjuntos}
+// filtrosDeLaFranja son los conmutadores, en su orden.
+var filtrosDeLaFranja = []FiltroRapido{FiltroNoLeidas, FiltroDestacadas, FiltroConAdjuntos, FiltroImportantes}
 
 func margenBotonFiltro() float32 {
 	if esTactil() {
@@ -269,7 +282,7 @@ func (r *botonFiltroRenderer) Refresh() {
 	}
 }
 
-// botonesFiltro monta los tres conmutadores de la franja. Pulsar el activo vuelve a
+// botonesFiltro monta los conmutadores de la franja. Pulsar el activo vuelve a
 // «todas»; cuál está activo se lee al pulsar, no al montar.
 func (b *Bandeja) botonesFiltro() []*botonFiltro {
 	out := make([]*botonFiltro, 0, len(filtrosDeLaFranja))
@@ -300,6 +313,9 @@ func (r *bandejaRenderer) pintarFiltros() {
 	for i, f := range filtrosDeLaFranja {
 		r.filtros[i].Activo = r.b.Filtro == f
 		r.filtros[i].Cuenta = conteos.de(f)
+		if f == FiltroImportantes {
+			verlo(r.filtros[i], r.b.ConImportantes)
+		}
 	}
 }
 

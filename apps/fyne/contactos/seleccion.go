@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -47,6 +48,28 @@ func CorreosParaCopiar(cs []api.Contact) []string {
 		correos = append(correos, correo)
 	}
 	return correos
+}
+
+// TelefonosParaCopiar es `telefonosParaCopiar`: el principal de cada uno, sin repetir.
+// «600 11 22 33» y «600112233» son el mismo; se queda la primera grafía.
+func TelefonosParaCopiar(cs []api.Contact) []string {
+	var telefonos []string
+	vistos := map[string]bool{}
+	for _, c := range cs {
+		tel := strings.TrimSpace(telefonoPrincipal(c))
+		clave := strings.Map(func(r rune) rune {
+			if r == '+' || r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, tel)
+		if clave == "" || vistos[clave] {
+			continue
+		}
+		vistos[clave] = true
+		telefonos = append(telefonos, tel)
+	}
+	return telefonos
 }
 
 // TextoDeFicha es `textoDeFicha` de la web: el nombre, el cargo con la organización, y
@@ -92,19 +115,54 @@ func (a *App) copiarCorreos(cs []api.Contact) {
 	a.avisar(ui.AvisoExito, "batch.emailsCopied", "")
 }
 
+// copiarTelefonos es «Copiar los teléfonos» de la selección.
+func (a *App) copiarTelefonos(cs []api.Contact) {
+	telefonos := TelefonosParaCopiar(cs)
+	if len(telefonos) == 0 {
+		a.avisar(ui.AvisoInfo, "batch.noPhone", "")
+		return
+	}
+	a.copiar(strings.Join(telefonos, ", "), "batch.phonesCopied")
+}
+
+// destinatarios son los correos de `cs` para un enlace a otra app, con sus dos avisos: que
+// no hay ninguno (entonces no hay nada que abrir) y que solo caben los primeros.
+func (a *App) destinatarios(cs []api.Contact) []string {
+	correos, recortado := CorreosDe(cs)
+	switch {
+	case len(correos) == 0:
+		a.avisar(ui.AvisoInfo, "batch.noEmail", "")
+	case recortado:
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia,
+			a.Pantalla.t("batch.emailCapped", i18n.Vars{"count": len(correos)}), ""))
+	}
+	return correos
+}
+
+// reunirATodos es «Crear una reunión con todos»: Sytue Calendar con la gente ya invitada,
+// por el mismo intent que la reunión de la ficha y con el tope del correo.
+func (a *App) reunirATodos(cs []api.Contact, titulo string) {
+	correos := a.destinatarios(cs)
+	if len(correos) == 0 {
+		return
+	}
+	q := url.Values{"action": {"create"}, "attendees": {strings.Join(correos, ",")}}
+	if titulo != "" {
+		q.Set("title", titulo)
+	}
+	if err := api.AbrirEn(a.abridor(), a.Apex, "calendar", a.org(), "/?"+q.Encode()); err != nil {
+		slog.Warn("contactos: no se pudo abrir Sytue Calendar", "error", err)
+	}
+}
+
 // correoATodos es «Enviar correo a todos»: el redactor de Sytue Mail con un correo por
 // persona en «Para» (`api.RutaRedactar`, el `action=compose` que lee Mail). Sin ningún
 // correo no abre un redactor vacío: lo dice; con más de los que caben, avisa de que van
 // los primeros.
 func (a *App) correoATodos(cs []api.Contact) {
-	correos, recortado := CorreosDe(cs)
+	correos := a.destinatarios(cs)
 	if len(correos) == 0 {
-		a.avisar(ui.AvisoInfo, "batch.noEmail", "")
 		return
-	}
-	if recortado {
-		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia,
-			a.Pantalla.t("batch.emailCapped", i18n.Vars{"count": len(correos)}), ""))
 	}
 	ruta := api.RutaRedactar(api.Redactar{Para: strings.Join(correos, ", ")})
 	if err := api.AbrirEn(a.abridor(), a.Apex, "mail", a.org(), ruta); err != nil {
@@ -129,7 +187,7 @@ func (a *App) miembrosEtiquetaActiva() (api.ContactGroup, []api.Contact) {
 	p := a.Pantalla
 	for _, g := range p.Etiquetas {
 		if g.ID == p.EtiquetaActiva {
-			return g, filtrar(a.todos, "", g.Members, true, false, nil)
+			return g, filtrar(a.todos, "", g.Members, true, false, nil, nil)
 		}
 	}
 	return api.ContactGroup{}, nil

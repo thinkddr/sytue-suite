@@ -4,7 +4,7 @@ import StoragePanel from '../../../components/StoragePanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../../../server/bff.js';
-import { firstSourceError, loadProject, loadStorage } from '../../../lib/cloud.js';
+import { firstSourceError, loadProject, loadService, loadStorage } from '../../../lib/cloud.js';
 
 import { useT } from '../../../i18n/index.js';
 
@@ -26,7 +26,14 @@ const { slug } = Astro.params;
 const projectSourced = slug ? await loadProject(guard.session, slug) : undefined;
 if (!projectSourced) return new Response(t('common.notFound'), { status: 404 });
 const project = projectSourced.data;
-const storageSourced = await loadStorage(guard.session, locale, project.slug);
+const servicioSourced = await loadService(guard.session, project.slug, 'storage');
+const servicio = servicioSourced.data;
+// Sin un bucket en marcha no hay nada que listar, y que el control-plane diga que no existe
+// no es un fallo: es la pantalla de crearlo o de esperar a que arranque.
+const storageSourced =
+  servicio?.status === 'running'
+    ? await loadStorage(guard.session, locale, project.slug)
+    : undefined;
 ---
 
 <DashboardLayout
@@ -38,9 +45,14 @@ const storageSourced = await loadStorage(guard.session, locale, project.slug);
   <StoragePanel
     client:load
     project={project.slug}
-    storage={storageSourced.data}
-    live={storageSourced.live}
+    {...(storageSourced && !storageSourced.error ? { storage: storageSourced.data } : {})}
+    {...(servicio ? { service: servicio } : {})}
+    live={servicioSourced.live && (storageSourced?.live ?? true)}
     locale={locale}
-    error={firstSourceError(projectSourced, storageSourced)}
+    error={firstSourceError(
+      projectSourced,
+      servicioSourced,
+      ...(storageSourced ? [storageSourced] : []),
+    )}
   />
 </DashboardLayout>

@@ -14,7 +14,9 @@ import {
   enfocarNotas,
   expandirAtajos,
   expandirCaptura,
+  desplazarMes,
   lineasDeCaptura,
+  mesDe,
   primeraLinea,
   resumenNota,
   semanaDe,
@@ -305,4 +307,18 @@ test('convertir: texto a tarea con su primera línea, y tarea a texto sin perder
     title: '',
     content: '<p>Comprar pan</p>',
   });
+});
+
+test('el mes: sus días, los huecos desde el lunes y el salto de un mes a otro', () => {
+  // El 1 de octubre de 2026 es jueves: tres huecos.
+  const octubre = mesDe('2026-10-17');
+  expect([octubre.huecos, octubre.dias.length, octubre.dias[0], octubre.dias.at(-1)]).toEqual([
+    3,
+    31,
+    '2026-10-01',
+    '2026-10-31',
+  ]);
+  expect(mesDe('2028-02-10').dias).toHaveLength(29);
+  expect(desplazarMes('2026-01-31', 1)).toBe('2026-02-28');
+  expect(desplazarMes('2026-01-15', -1)).toBe('2025-12-15');
 });

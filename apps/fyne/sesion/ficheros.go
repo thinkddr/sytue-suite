@@ -135,6 +135,10 @@ func (s *Suite) predeterminarUnaVez() {
 	}()
 }
 
+// alReciente es la puerta a los documentos recientes del sistema. Cada sesión se queda la
+// que hay al abrirse; las pruebas la cambian una vez, en TestMain.
+var alReciente = escritorio.ApuntarReciente
+
 // abrirLocal es la rama de AlAbrirFichero para un fichero de la máquina.
 func (s *Suite) abrirLocal(producto string, uri fyne.URI, cargar func(context.Context, api.Apertura) error) {
 	s.mu.Lock()
@@ -172,6 +176,12 @@ func (s *Suite) abrirLocal(producto string, uri fyne.URI, cargar func(context.Co
 			if err := cargar(ctx, api.Apertura{Local: uri.String()}); err != nil {
 				slog.Info("sesion: el fichero de la máquina no se ha podido abrir", "fichero", uri.Name(), "motivo", err)
 				fyne.Do(alFallar)
+				return
+			}
+			// Solo los del equipo y solo los que se han abierto: el nombre de uno de Drive va
+			// cifrado, y en los recientes del sistema quedaría en claro.
+			if uri.Scheme() == "file" {
+				_ = s.alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
 			}
 		}()
 	}
@@ -198,6 +208,9 @@ func (s *Suite) abrirLocal(producto string, uri fyne.URI, cargar func(context.Co
 	})
 }
 
+// FicheroLocal es ficheroLocal para quien no abre el fichero sino que lo adjunta: Mail.
+func FicheroLocal(u *url.URL) (fyne.URI, bool) { return ficheroLocal(u) }
+
 // ficheroLocal dice si un enlace entrante es un fichero de esta máquina, y cuál.
 //
 // Una letra sola como esquema es una unidad de Windows: el fork de Fyne entrega cada
@@ -211,9 +224,26 @@ func ficheroLocal(u *url.URL) (fyne.URI, bool) {
 		uri, err := storage.ParseURI(u.String())
 		return uri, err == nil
 	case len(u.Scheme) == 1 && u.Opaque != "":
-		return storage.NewFileURI(u.Scheme + ":" + u.Opaque), true
+		ruta := u.Scheme + ":" + u.Opaque
+		if u.Fragment != "" {
+			ruta += "#" + u.Fragment // «Notas de C#.pdf»: en una ruta no es un ancla
+		}
+		return storage.NewFileURI(ruta), true
 	}
 	return nil, false
+}
+
+// comoFichero deja la ruta de Windows que llega como `c:` en el `file:` que reciben todas las
+// apps: las que miran el esquema por su cuenta (Drive) tomaban la unidad por un enlace ajeno.
+func comoFichero(u *url.URL) *url.URL {
+	if u != nil && len(u.Scheme) == 1 {
+		if uri, ok := ficheroLocal(u); ok {
+			if f, err := url.Parse(uri.String()); err == nil {
+				return f
+			}
+		}
+	}
+	return u
 }
 
 // ficheroDeArg es un argumento de la línea de órdenes que nombra un fichero que existe,

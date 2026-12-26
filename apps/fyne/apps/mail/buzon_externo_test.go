@@ -95,8 +95,10 @@ func TestUnaCarpetaExternaSeAbreConLaListaYElLector(t *testing.T) {
 		t.Fatal("lo movido sigue en la lista o abierto")
 	}
 
-	// Volver a una carpeta de Sytue devuelve el lector entero.
-	b.cargarCarpetas()
+	// Volver a una carpeta de Sytue devuelve el lector entero. (Recargar las carpetas ya
+	// no lo hace: deja la vista que hay, carpeta_recordada.go.)
+	entrada, _ := b.carpetaDeRol("inbox")
+	b.ElegirCarpeta(entrada)
 	b.Abrir(b.P.Bandeja.Conversaciones[0])
 	if b.externa != nil || b.P.Lector.AlOriginal == nil || b.P.Menu.Externa != nil {
 		t.Fatal("al volver a Sytue el lector sigue sin el original o la vista externa no se suelta")
@@ -237,7 +239,8 @@ func TestUnaCuentaPOP3SeLeeSinTriaje(t *testing.T) {
 	if !b.P.Bandeja.SoloLectura || b.P.Franja == nil || !strings.Contains(textosDe(b.P.Franja), b.P.T.T("externalMail.pop3Note", nil)) {
 		t.Fatal("la carpeta POP3 ofrece triaje o no avisa")
 	}
-	b.cargarCarpetas()
+	entrada, _ := b.carpetaDeRol("inbox")
+	b.ElegirCarpeta(entrada)
 	if b.P.Bandeja.SoloLectura || b.P.Franja != nil {
 		t.Fatal("al volver a Sytue sigue en solo lectura o con la franja")
 	}

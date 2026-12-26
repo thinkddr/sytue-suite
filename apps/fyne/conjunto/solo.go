@@ -12,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -36,8 +37,8 @@ func Solo(sec Seccion) { SoloCon(app.New(), sec) }
 //  1. el tema de la suite, la sesión (`sesion.Abrir`, que puede pasarle el enlace a la
 //     copia ya abierta y salir) y el cromo «papel»;
 //  2. el catálogo de la sección;
-//  3. la ventana: con el nombre del `FyneApp.toml` (o el de la marca), sin relleno y de
-//     1280×800;
+//  3. la ventana: con el nombre del `FyneApp.toml` (o el de la marca), sin relleno y donde
+//     la persona la dejó (la primera vez, de 1280×800);
 //  4. el widget nativo (Seccion.Widget);
 //  5. la sección (Seccion.Montar). Si falla, el fallo del almacenamiento cifrado en lugar
 //     de la app, bajo la barra como en el conjunto (antes iba sin ella, como hacía cada
@@ -71,7 +72,7 @@ func SoloCon(a fyne.App, sec Seccion) {
 	nombre := nombreDe(a, sec)
 	w := a.NewWindow(nombre)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	enMarcha(a, w, sec, t)
 
 	// El widget nativo lo lee su propia Fuente, sin depender de la pantalla, y se
 	// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
@@ -84,13 +85,23 @@ func SoloCon(a fyne.App, sec Seccion) {
 	if err != nil || m == nil {
 		m = nil
 	}
-	_, contenido := contenidoSolo(t, s, sec, m)
+	if m != nil && m.AntesDeCerrar != nil {
+		c.cerrar = func() { intentarCerrar(w, m.AntesDeCerrar) }
+	}
+	barra, contenido := contenidoSolo(t, s, sec, m)
 	w.SetContent(contenido)
+	barra.PonerMenu(w, sec.Producto, t)
 	if m != nil {
 		if m.Titulo != "" {
 			w.SetTitle(m.Titulo)
 		}
 		w.SetOnClosed(m.Cerrar)
+		atenderServicios(w, func(producto string) *Montada {
+			if producto != sec.Producto {
+				return nil
+			}
+			return m
+		})
 		// Con interfaz: lanzada por iOS solo para el widget no se carga nada.
 		s.CuandoHayaEscena(func() { conEscena(w, m) })
 	}
@@ -100,6 +111,15 @@ func SoloCon(a fyne.App, sec Seccion) {
 		return
 	}
 	w.ShowAndRun()
+}
+
+// enMarcha pone la ventana donde la persona la dejó, con sus teclas, y las acciones del
+// icono. Con la ventana de VERDAD, la del driver: el apoderado de una sección no llega a la
+// del sistema.
+func enMarcha(a fyne.App, w fyne.Window, sec Seccion, t *i18n.Translator) {
+	ventanas.Recordar(w, ventanas.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventanas.Teclas(w)
+	ventanas.PonerAccionesRapidas(a, sec.Producto, false, t)
 }
 
 // contenidoSolo es lo que va en la ventana de la app suelta (pasos 5 y 6 de
@@ -154,11 +174,14 @@ type cerrable interface {
 // gesto de cerrar vuelve a preguntar, y solo cuando dice que sí se quita la
 // intercepción y se cierra.
 func interceptarCierre(w cerrable, preparar func() bool) {
-	w.SetCloseIntercept(func() {
-		if !preparar() {
-			return
-		}
-		w.SetCloseIntercept(nil)
-		w.Close()
-	})
+	w.SetCloseIntercept(func() { intentarCerrar(w, preparar) })
+}
+
+// intentarCerrar es ese gesto de cerrar.
+func intentarCerrar(w cerrable, preparar func() bool) {
+	if !preparar() {
+		return
+	}
+	w.SetCloseIntercept(nil)
+	w.Close()
 }

@@ -137,7 +137,7 @@ func (r *Repository) ensureSharedOutbound(ctx context.Context, _ storage.AtomicC
 	if err := r.cfg.AuthorizeSubmission(ctx); err != nil {
 		return err
 	}
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func (r *Repository) registerSharedOutbound(ctx context.Context, current storage
 		return err
 	}
 	// Reload after publishing: another device may already have proposed a change.
-	current, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err = r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -335,7 +335,7 @@ func (r *Repository) stageSharedOutbound(ctx context.Context, work *outboundInte
 	if work.Source != nil {
 		return nil
 	}
-	snapshot, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	snapshot, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -433,7 +433,7 @@ func (r *Repository) proposeOutboundControl(ctx context.Context, s storage.Atomi
 	} else if work.Proposal.Cancel != cancel || !work.Proposal.ReleaseAt.Equal(release) {
 		return ErrConflict
 	}
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -442,7 +442,7 @@ func (r *Repository) proposeOutboundControl(ctx context.Context, s storage.Atomi
 	if err := r.writeSharedJob(ctx, current, work); err != nil {
 		return err
 	}
-	current, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err = r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -454,10 +454,7 @@ func (r *Repository) DiscoverOutbound(parent context.Context) error {
 		// Primero se cancela lo de otro catálogo. Sus fallos (el relevo no contesta)
 		// no cierran el descubrimiento ni «Programados»: esa fila espera y se lista.
 		_ = r.resolverEnviosDeOtroCatalogo(ctx, s)
-		seen, failures, err := r.discoverCatalogOutbound(ctx, s)
-		if err != nil {
-			return err
-		}
+		seen, failures := r.discoverCatalogOutbound(ctx, s)
 		localFailures, err := r.discoverLocalOutbound(ctx, s, seen)
 		if err != nil {
 			return err
@@ -467,16 +464,13 @@ func (r *Repository) DiscoverOutbound(parent context.Context) error {
 }
 
 // sharedOutboundIDs son los envíos que el catálogo tiene vivos, cada uno una vez.
-func sharedOutboundIDs(s storage.AtomicCatalogSnapshot) ([]string, error) {
+func sharedOutboundIDs(s storage.AtomicCatalogSnapshot) []string {
 	seen := map[string]bool{}
 	var ids []string
 	for _, version := range s.Heads {
 		header, err := decodeHeader(version)
-		if errors.Is(err, errTipoDesconocido) {
-			continue // de una versión más nueva: no se lee (ver tiposConocidos)
-		}
 		if err != nil {
-			return nil, err
+			continue // de una versión más nueva (tiposConocidos), o ilegible (apartado.go)
 		}
 		if header.Type != "outbound" || seen[header.ID] || version.Commit.State == "deleted" {
 			continue
@@ -484,17 +478,13 @@ func sharedOutboundIDs(s storage.AtomicCatalogSnapshot) ([]string, error) {
 		seen[header.ID] = true
 		ids = append(ids, header.ID)
 	}
-	return ids, nil
+	return ids
 }
 
-func (r *Repository) discoverCatalogOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot) (map[string]bool, []error, error) {
-	ids, err := sharedOutboundIDs(s)
-	if err != nil {
-		return nil, nil, err
-	}
+func (r *Repository) discoverCatalogOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot) (map[string]bool, []error) {
 	seen := map[string]bool{}
 	var failures []error
-	for _, id := range ids {
+	for _, id := range sharedOutboundIDs(s) {
 		seen[id] = true
 		err := r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, id, func() error {
 			return r.discoverSharedOutbound(ctx, s, id)
@@ -503,7 +493,7 @@ func (r *Repository) discoverCatalogOutbound(ctx context.Context, s storage.Atom
 			failures = append(failures, err)
 		}
 	}
-	return seen, failures, nil
+	return seen, failures
 }
 
 // discoverSharedOutbound reconcilia un envío vivo del catálogo con el diario, con
@@ -532,7 +522,7 @@ func (r *Repository) discoverSharedOutbound(ctx context.Context, s storage.Atomi
 	}
 	job, err := r.readSharedJob(ctx, s, id)
 	defer clear(job.Envelope)
-	if errors.Is(err, ErrRecord) {
+	if ilegible(ctx, err) {
 		return nil
 	}
 	if err != nil {

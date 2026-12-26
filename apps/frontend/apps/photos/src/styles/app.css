@@ -44,7 +44,8 @@
     flex-wrap: wrap;
     gap: 0.25rem;
     --fila-max: 9rem;
-    --fila: min(var(--fila-max), (100cqw - 0.25rem) / 3.6);
+    /* `--fila-escala`: el tamaño que elige la persona (lib/vista.ts). */
+    --fila: calc(min(var(--fila-max), (100cqw - 0.25rem) / 3.6) * var(--fila-escala, 1));
   }
   .filas::after {
     content: '';

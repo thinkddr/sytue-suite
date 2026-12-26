@@ -119,3 +119,26 @@ func TestEncodeEventUTCStaysUTC(t *testing.T) {
 		t.Errorf("falta DTSTART UTC (...Z):\n%s", data)
 	}
 }
+
+// Una invitación de Outlook trae la zona con su nombre de Windows. Antes no entraba
+// («unknown time zone Romance Standard Time»), y una EXDATE así se leía en UTC.
+func TestDecodeZonaDeWindows(t *testing.T) {
+	outlook := strings.NewReplacer(
+		"TZID=Europe/Madrid", `TZID="Romance Standard Time"`,
+		"SUMMARY:", "RRULE:FREQ=DAILY;COUNT=3\r\nEXDATE;TZID=Romance Standard Time:20250401T090000\r\nSUMMARY:",
+	).Replace(madridEventCEST)
+	po, err := DecodeCalendarObject(outlook, "cal-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := po.Master
+	if want := time.Date(2025, 3, 31, 7, 0, 0, 0, time.UTC); !m.DTStart.Equal(want) || m.TZID != "Europe/Paris" {
+		t.Errorf("empieza %v en %q, quiero %v en Europe/Paris", m.DTStart, m.TZID, want)
+	}
+	if want := time.Date(2025, 4, 1, 7, 0, 0, 0, time.UTC); len(m.ExDate) != 1 || !m.ExDate[0].Equal(want) {
+		t.Errorf("quitadas %v, quiero %v", m.ExDate, want)
+	}
+	if _, err := DecodeCalendarObject(strings.ReplaceAll(outlook, "Romance Standard Time", "Customized Time Zone"), "cal-1"); err == nil {
+		t.Error("una zona que no se conoce entra, con la hora corrida")
+	}
+}

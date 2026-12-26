@@ -100,6 +100,7 @@ const DEL_COMUN = [
   'tag',
   'users',
   'search',
+  'pin',
 ] as const satisfies readonly IconName[];
 
 type Propio = keyof typeof PATHS;

@@ -7,6 +7,7 @@ import { render } from 'preact';
 import type { NoteInput, Notebook } from '@sytue/api-clients';
 import { NotebookDashboard, textoPendiente } from './NotebookDashboard.js';
 import type { CapturaPendiente } from '../client/cola.js';
+import { hasta } from './edicion-de-prueba.js';
 if (typeof document === 'undefined') GlobalRegistrator.register();
 const t = ((key: string) => key) as never;
 let host: HTMLElement | null = null;
@@ -244,10 +245,6 @@ function montarCaptura(
   );
   return { input: host.querySelector('input')!, enviadas, drafts };
 }
-
-const hasta = async (ok: () => boolean) => {
-  for (let i = 0; i < 50 && !ok(); i++) await tick();
-};
 
 test('pegar varias líneas crea una nota por línea, en orden y con la sintaxis de la captura', async () => {
   const { input, enviadas } = montarCaptura(async () => true);

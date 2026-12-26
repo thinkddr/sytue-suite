@@ -98,21 +98,21 @@ func copiarVideo(ctx context.Context, repo *fototeca.Fototeca, medir func(contex
 
 // importarVideoElegido es App.ImportarVideo: el vídeo elegido con «Añadir fotos» o
 // soltado en la ventana se copia a la fototeca, salvo que ya esté (por su huella).
-func importarVideoElegido(ctx context.Context, repo *fototeca.Fototeca, ruta string) error {
+func importarVideoElegido(ctx context.Context, repo *fototeca.Fototeca, ruta string) (string, error) {
 	nombre := filepath.Base(ruta)
 	tipo := tipoDeVideo(nombre)
 	if tipo == "" {
-		return errors.New("photos: " + nombre + " no es un vídeo que la galería sepa enseñar")
+		return "", errors.New("photos: " + nombre + " no es un vídeo que la galería sepa enseñar")
 	}
 	suma, err := huellaDeRuta(ruta)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if _, ya, err := repo.FotoPorHuella(ctx, suma); err != nil || ya {
-		return err
+	if f, ya, err := repo.FotoPorHuella(ctx, suma); err != nil || ya {
+		return f.ID, err
 	}
-	_, err = copiarVideo(ctx, repo, medirVideo, ruta, nombre, tipo, nil)
-	return err
+	f, err := copiarVideo(ctx, repo, medirVideo, ruta, nombre, tipo, nil)
+	return f.ID, err
 }
 
 // huellaDeRuta es el SHA-256 en hexadecimal del fichero de ruta.

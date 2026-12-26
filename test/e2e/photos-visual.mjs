@@ -110,6 +110,22 @@ async function mockBff(context, diagnostics) {
       return json(route, { error: "unmocked_fixture_auth" }, 501);
     },
   );
+  // Crear un álbum abre su página (`/photos/prueba/album?id=…`): el banco la sirve
+  // con la misma vista real `AlbumView` sin pasar por el middleware de sesión.
+  await context.route(
+    (url) =>
+      url.origin === fixture.origin &&
+      (url.pathname === "/photos/prueba/album" ||
+        url.pathname === "/photos/prueba/album/"),
+    async (route) => {
+      const target = new URL(fixture.href);
+      target.searchParams.set("vista", "album");
+      const id = new URL(route.request().url()).searchParams.get("id") ?? "";
+      if (id) target.searchParams.set("id", id);
+      const response = await route.fetch({ url: target.href });
+      return route.fulfill({ response });
+    },
+  );
   await context.route(
     (url) =>
       url.origin === fixture.origin && url.pathname.startsWith("/photos/api/"),
@@ -157,6 +173,17 @@ async function mockBff(context, diagnostics) {
         };
         albums = [album, ...albums];
         return json(route, album, 201);
+      }
+      const albumGet = /^v1\/albums\/([^/]+)$/.exec(path);
+      if (albumGet && request.method() === "GET") {
+        const found = albums.find((candidate) => candidate.id === albumGet[1]);
+        return found
+          ? json(route, found)
+          : json(route, { error: "not_found" }, 404);
+      }
+      const albumAssets = /^v1\/albums\/([^/]+)\/assets$/.exec(path);
+      if (albumAssets && request.method() === "GET") {
+        return json(route, { items: [] });
       }
       // The real shell uses the synthetic Hub under the SAME BFF prefix.
       if (path === "fixture-hub/api/v1/notifications/stream") {
@@ -563,9 +590,10 @@ try {
             await page
               .getByRole("button", { name: es["albums.create"], exact: true })
               .click();
-            await expect(
-              page.locator('main a[href$="id=album-creado"]'),
-            ).toContainText(title);
+            await expect(page).toHaveURL(
+              /\/photos\/prueba\/album\/?\?id=album-creado$/,
+            );
+            await expect(page.locator("main h1")).toHaveText(title);
           }
           await viewportBounds(page);
           expect(diagnostics.unexpected).toEqual([]);

@@ -143,7 +143,7 @@ var (
 
 // sanearConectores es `sanitizeConnectors`: trazado con reserva a 'straight', extremos
 // anclados solo a cajas que existen (si no, punto libre dentro del lienzo), puntas solo
-// si son `true` y color solo en #rrggbb.
+// si son `true`, color solo en #rrggbb, y el grosor y el tipo de trazo que se saben pintar.
 func sanearConectores(crudo json.RawMessage, ids map[string]bool) []Conector {
 	var lista []any
 	if json.Unmarshal(crudo, &lista) != nil {
@@ -172,6 +172,12 @@ func sanearConectores(crudo json.RawMessage, ids map[string]bool) []Conector {
 		}
 		if s, _ := o["stroke"].(string); reHex.MatchString(s) {
 			c.Trazo = s
+		}
+		if n, ok := o["strokeWidth"].(float64); ok && n > 0 {
+			c.Grosor = puntero(acotar(n, grosorMin, grosorMax))
+		}
+		if d, _ := o["dash"].(string); rayas[d] != nil {
+			c.Raya = d
 		}
 		fuera = append(fuera, c)
 	}

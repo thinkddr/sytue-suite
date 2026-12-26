@@ -5,7 +5,7 @@ import RolesPanel from '../components/RolesPanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
-import { loadCustomRoles, loadUsers } from '../lib/admin.js';
+import { loadCustomRoles, loadUsers, personasParaElegir } from '../lib/admin.js';
 
 export const prerender = false;
 
@@ -32,7 +32,7 @@ const t = useT(locale);
     client:load
     locale={locale}
     roles={roles.data}
-    users={usersPage.data.items}
+    users={personasParaElegir(usersPage)}
     live={roles.live}
   />
 </ConsoleLayout>

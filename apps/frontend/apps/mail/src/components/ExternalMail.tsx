@@ -6,6 +6,7 @@ import {
   HttpError,
   ICLOUD_MAIL,
   cuerpoDeError,
+  LINKED_SERVICE_LABEL,
   MAIL_PROVIDERS,
   forgetMailConsent,
   isICloudMail,
@@ -415,7 +416,7 @@ export function ExternalMail({
               {offeredServices.map((capability) => (
                 <div key={capability.service}>
                   <Checkbox
-                    label={commonT(`app.${capability.service}.description`)}
+                    label={commonT(LINKED_SERVICE_LABEL[capability.service])}
                     checked={services.includes(capability.service)}
                     disabled={busy || !capability.available || capability.service === 'mail'}
                     onChange={(event) => {
@@ -783,7 +784,7 @@ export function ExternalMail({
                     <p class="text-text-muted mt-1 text-xs">
                       {commonT('linkedServices.connected')}:{' '}
                       {(account.services ?? ['mail'])
-                        .map((service) => commonT(`app.${service}.description`))
+                        .map((service) => commonT(LINKED_SERVICE_LABEL[service]))
                         .join(' · ')}
                     </p>
                   ) : null}

@@ -11,6 +11,7 @@
 package anfitrion
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -48,11 +49,12 @@ func LeerLocalHasta(crudo string, tope int) (string, []byte, error) {
 	// del núcleo que maneja security scopes en iOS y lectura limpia sin depender
 	// de punteros nativos efímeros.
 	if uri.Scheme() == "file" || strings.HasPrefix(crudo, "/") {
-		datos, errSeguro := ficheros.LeerLocalSeguro(crudo)
+		// Con el tope: lo que pasa de él no se lee entero para descartarlo después.
+		datos, errSeguro := ficheros.LeerLocalSeguroHasta(crudo, int64(tope))
+		if errors.Is(errSeguro, ficheros.ErrDemasiadoGrande) {
+			return "", nil, demasiado(nombre, tope)
+		}
 		if errSeguro == nil && len(datos) > 0 {
-			if len(datos) > tope {
-				return "", nil, demasiado(nombre, tope)
-			}
 			return nombre, datos, nil
 		}
 	}

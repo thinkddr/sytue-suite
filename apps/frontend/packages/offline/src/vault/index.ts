@@ -21,6 +21,7 @@ export {
 export {
   falloAjenoALoGuardado,
   fusionEnCurso,
+  motivoDeRetencion,
   rechazoDelServidor,
   vaciarArreglaDrive,
   vaultFailureCode,

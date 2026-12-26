@@ -29,14 +29,15 @@
 # 2026-11-25: su dirección pasó a apps/nucleo/local/asistente y su fila, a
 # conexiones-del-dispositivo.tsv.)
 # Decisión de la edición local: ADR 0083 (docs/decisions.md#0083).
-# 2026-11-25: apps/fyne/scripts/android-mlkit.py baja al EMPAQUETAR el árbol de ML Kit
+# 2026-11-25: apps/fyne/scripts/android-mlkit.py (hoy tools/android-mlkit, en Go; las
+# direcciones, en su maven.go) baja al EMPAQUETAR el árbol de ML Kit
 # GenAI (la IA del sistema de Sytue Office en Android) del repositorio Maven de Google
 # (dl.google.com, ya inventariado para el SDK de Android) y de Maven Central
 # (repo1.maven.org). Es ENTRADA de artefactos públicos, cada uno con su sha256 fijado
 # en apps/fyne/android/mlkit/dependencias.tsv; no sale nada nuestro. Rutas exactas.
 # Ver «ML Kit GenAI» en docs/operations.md.
-dl.google.com	apps/fyne/scripts/android-mlkit.py
-repo1.maven.org	apps/fyne/scripts/android-mlkit.py
+dl.google.com	tools/android-mlkit/maven.go
+repo1.maven.org	tools/android-mlkit/maven.go
 eur-lex.europa.eu	scripts/certipdf-compat/ue.py
 online-forms.e-justice.europa.eu	scripts/certipdf-compat/ue.py
 www.sede.fnmt.gob.es	scripts/certipdf-compat/ue.py
@@ -45,10 +46,9 @@ acme-staging-v02.api.letsencrypt.org	deploy/helm/sytue-one/values.yaml
 acme-v02.api.letsencrypt.org	deploy/helm/sytue-one/values-prod.yaml
 acme-v02.api.letsencrypt.org	deploy/helm/sytue-one/values.yaml
 androidpublisher.googleapis.com	apps/fyne/scripts/play-publicar.sh
-api.appstoreconnect.apple.com	apps/fyne/scripts/apple-cms-existing-validate.py
 api.push.apple.com	platform/pkg/apns/apns.go
 api.sandbox.push.apple.com	platform/pkg/apns/apns.go
-api.appstoreconnect.apple.com	apps/fyne/scripts/appstore-publicar.py
+api.appstoreconnect.apple.com	tools/internal/appstore/cliente.go
 www.apple.com	apps/fyne/scripts/apple-firma.sh
 charts.jetstack.io	deploy/hybrid-production/bin/deploy-cloud.sh
 charts.jetstack.io	deploy/hybrid-production/bin/deploy-core.sh
@@ -190,7 +190,7 @@ www.googleapis.com	apps/nucleo/cuentas/enlazadas/catalog.go
 www.googleapis.com	apps/nucleo/cuentas/enlazadas/client.go
 openidconnect.googleapis.com	apps/nucleo/cuentas/correo/cloud.go
 api.login.yahoo.com	apps/nucleo/cuentas/correo/cloud.go
-android.googlesource.com	apps/fyne/scripts/android-work-context-test.py
+android.googlesource.com	tools/android-contexto-trabajo/main.go
 api.anthropic.com	apps/nucleo/ia/proveedor/provider.go
 api.openai.com	apps/nucleo/ia/proveedor/provider.go
 api.z.ai	apps/nucleo/ia/proveedor/provider.go

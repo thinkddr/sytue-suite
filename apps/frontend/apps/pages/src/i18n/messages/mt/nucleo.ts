@@ -432,4 +432,41 @@ export const nucleo = {
   'seo.site_noindex': 'Is-sit kollu huwa moħbi mill-magni tat-tiftix (noindex).',
   'seo.share_image_missing':
     "Is-sit m'għandux stampa għall-qsim: il-links fil-messaġġi u fin-netwerks soċjali se jidhru mingħajr stampa.",
+  'releases.title': 'Pubblikazzjonijiet',
+  'releases.intro':
+    'Dak kollu li ġie ppubblikat s’issa. Jekk tmur lura għal waħda jinbidel is-sit, mhux l-abbozz.',
+  'releases.load_error': 'Il-pubblikazzjonijiet ma setgħux jitgħabbew',
+  'releases.empty': 'Għadu ma ġie ppubblikat xejn.',
+  'releases.number': 'Pubblikazzjoni {numero}',
+  'releases.live': 'Online',
+  'releases.restore': 'Mur lura għal din',
+  'releases.restore_named': 'Mur lura għall-pubblikazzjoni {numero}',
+  'releases.confirm_title': 'Tmur lura għall-pubblikazzjoni {numero}?',
+  'releases.confirm': 'Fuq {direccion} se jidher is-sit kif ġie ppubblikat fi {fecha}.',
+  'releases.confirm_extra':
+    'Dan jinkludi t-testi legali u l-prodotti ta’ dak iż-żmien. L-abbozz fl-editur ma jinbidilx.',
+  'releases.done': 'Il-pubblikazzjoni {numero} hi online.',
+  'releases.error': 'Ma stajniex immorru lura għal dik il-pubblikazzjoni. Erġa’ pprova.',
+  'settings.unpublish': 'Neħħi s-sit minn online',
+  'settings.unpublish_desc': 'Is-sit ma jibqax jidher. Ma jitħassar xejn.',
+  'settings.unpublish_confirm':
+    '{direccion} ma jibqax juri s-sit: min jidħol jara li ma jeżistix. Il-previews ukoll ma jibqgħux jaħdmu. L-abbozz, l-ordnijiet u r-risposti jinżammu, u tista’ terġa’ tippubblikah meta trid.',
+  'settings.unpublished': 'Is-sit m’għadux jidher. Tista’ terġa’ tippubblikah meta trid.',
+  'settings.unpublish_error': 'Is-sit ma setax jitneħħa. Erġa’ pprova.',
+  'settings.unpublish_pending':
+    'Is-sit jista’ jkun li għadu jidher. Erġa’ pprova biex tlesti t-tneħħija.',
+  'analytics.period': 'Perjodu',
+  'analytics.days': {
+    one: '{count} jum',
+    two: '{count} ijiem',
+    few: '{count} ijiem',
+    many: '{count}-il jum',
+    other: '{count} jum',
+  },
+  'analytics.top_pages': 'L-aktar paġni li dehru',
+  'analytics.sources': 'Minn fejn ġejjin iż-żjarat',
+  'analytics.sources_help': 'Siti b’link li xi ħadd segwa. Iż-żjarat diretti ma jidhrux.',
+  'analytics.no_data': 'Xejn f’dan il-perjodu.',
+  'analytics.other': 'Oħrajn',
+  'analytics.old_service': 'Għalissa hemm biss it-totali tal-aħħar 30 jum.',
 };

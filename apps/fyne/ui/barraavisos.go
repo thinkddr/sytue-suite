@@ -84,10 +84,16 @@ type avisosBarra struct {
 	propia *int
 	// callar dice si los avisos de la app están en pausa ([BarraSuite.CallarAvisosSi]).
 	callar func() bool
-	estado estadoBarra
-	parada context.CancelFunc
-	// dormida: en iOS, con la app fuera del primer plano el flujo está cerrado y se abre
-	// al volver (sesion.Suite.PausaEnFondo; ver dormir).
+	// alActuar son las apps apuntadas a los botones de sus avisos, por tipo
+	// ([BarraSuite.AlActuarEnAviso]).
+	alActuar map[string]func(n api.HubNotification, id, texto string) bool
+	// calendario es de donde salen los recordatorios y sus reuniones (accionesaviso.go); los
+	// guardianes lo sustituyen.
+	calendario func() *api.Calendars
+	estado     estadoBarra
+	parada     context.CancelFunc
+	// dormida: con el equipo dormido y, en iOS, con la app fuera del primer plano, el flujo
+	// está cerrado y se abre al volver (sesion.Suite.PausaEnFondo; ver dormir).
 	dormida bool
 	// irA lleva al destino de un aviso: su app nativa si está instalada y, si no, la
 	// web (`api.AbrirURL`). Los guardianes la sustituyen para ver a dónde va.
@@ -105,6 +111,7 @@ func nuevoAvisosBarra(t *i18n.Translator, s *suiteSesion) *avisosBarra {
 	a.irA = func(producto, u string) { _ = api.AbrirURL(fyne.CurrentApp(), producto, u) }
 	if s != nil {
 		a.alDatos = s.AvisoDelHub
+		a.calendario = func() *api.Calendars { return api.NewCalendars(s.URL("calendar"), s.Sesion, nil) }
 	}
 	a.boton = NuevoBotonIcono(iconos.Campana, t.T("notifications.title", nil), a.abrir).SobreBanda()
 	a.boton.Trazo = "topbar-fg" // `text-topbar-fg` de TopBarButton, no el blanco entero de la banda
@@ -235,12 +242,17 @@ func (a *avisosBarra) arrancar() {
 	a.s.AlCambiar(a.sesionCambio) // siempre en el hilo de la interfaz
 	if a.s.PausaEnFondo() {
 		a.s.AlFondo(a.dormir)
-		a.s.AlVolver(a.despertar)
 	}
+	// Con el equipo dormido el flujo se muere sin decirlo: se cierra antes y se vuelve a
+	// abrir al despertar. Volver a la app también lo abre, por si el sistema avisó de que
+	// se dormía y no de que despertaba.
+	a.s.AlDormirElEquipo(a.dormir, a.despertar)
+	a.s.AlVolver(a.despertar)
 	a.sesionCambio(a.s.Estado())
 }
 
-// dormir cierra el flujo y lo que estuviera cargando al dejar el primer plano en iOS.
+// dormir cierra el flujo y lo que estuviera cargando, al dormirse el equipo y al dejar el
+// primer plano en iOS.
 // Allí la app suspendida vuelve a correr cuando el sistema la despierta para su widget,
 // y el flujo se reconectaba en segundo plano, sin nadie mirando: la barra hacía de app
 // en cada refresco. Lo que se tenía se queda; al volver, despertar lo repesca.
@@ -251,7 +263,7 @@ func (a *avisosBarra) dormir() {
 	a.parar()
 }
 
-// despertar vuelve a abrir el flujo al volver al primer plano, si hay sesión, y vuelve a
+// despertar vuelve a abrir el flujo que cerró dormir, si hay sesión, y vuelve a
 // pedir la lista: lo que llegó con el flujo cerrado se anuncia como tras un corte.
 func (a *avisosBarra) despertar() {
 	a.mu.Lock()
@@ -347,7 +359,7 @@ func (a *avisosBarra) cargar(ctx context.Context, repesca bool) {
 	a.mu.Unlock()
 	a.refrescar()
 	for _, n := range nuevos {
-		a.anunciar(n)
+		a.anunciar(n) //nolint:contextcheck // el aviso tiene su propio plazo (plazoReunion), no el de esta carga.
 	}
 }
 
@@ -648,12 +660,14 @@ func (a *avisosBarra) ponerInsignia() {
 	a.enIcono = n
 	a.mu.Unlock()
 	if cambia {
+		describirInsignia(func(n int) string { return a.t.T("notifications.unread", i18n.Vars{"count": n}) })
 		_ = insigniaSistema(id, n)
 	}
 }
 
-// insigniaSistema es quien pone el número de verdad; los guardianes lo sustituyen.
-var insigniaSistema = escritorio.Insignia
+// insigniaSistema es quien pone el número de verdad, y describirInsignia cómo lo lee el
+// lector de pantalla de Windows; los guardianes los sustituyen.
+var insigniaSistema, describirInsignia = escritorio.Insignia, escritorio.DescribirInsignia
 
 // ProcedenciaAviso es lo que va delante de cuándo llegó un aviso, con su « · »: la
 // organización que lo mandó si no es la de la sesión (ADR 0053) y, si se reconstruyó

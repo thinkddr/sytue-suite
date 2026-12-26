@@ -7,13 +7,16 @@
  * panel lateral del sistema cerrado— eso cuesta. El navegador da los ficheros de la
  * carpeta elegida en una lista plana, cada uno con su `webkitRelativePath`
  * («Proyecto/planos/a.dwg»); de ahí sale la misma forma `{file, dir}` que produce
- * `collectDropEntries` al soltar, y por tanto el mismo camino de subida, que crea las
+ * `entradasDelArrastre` al soltar, y por tanto el mismo camino de subida, que crea las
  * subcarpetas antes de subir.
  */
 
-/** Lo que consume la subida: el fichero y su subcarpeta relativa ('' = la abierta). */
+/**
+ * Lo que consume la subida: el fichero y su subcarpeta relativa ('' = la abierta). Sin
+ * fichero, `dir` es una carpeta vacía: se crea igual.
+ */
 export interface EntradaCarpeta {
-  file: File;
+  file: File | null;
   dir: string;
 }
 
@@ -32,6 +35,53 @@ export function entradasDeCarpeta(files: ArrayLike<File>): EntradaCarpeta[] {
     tramos.pop(); // el propio fichero
     return { file, dir: tramos.join('/') };
   });
+}
+
+/**
+ * Lo que se suelta encima. Con la API de entradas (`webkitGetAsEntry`) conserva las
+ * carpetas, también las vacías; si no está, cae a la lista plana de ficheros. Lo que no se
+ * deja leer (un enlace roto, una carpeta sin permiso) se dice por su nombre y no impide
+ * subir lo demás.
+ */
+export async function entradasDelArrastre(
+  dt: DataTransfer,
+): Promise<{ entradas: EntradaCarpeta[]; ilegibles: string[] }> {
+  // Antes de esperar a nada: la lista solo vale durante el evento.
+  const raices = Array.from(dt.items ?? [], (item) => item.webkitGetAsEntry?.()).filter(
+      (entrada) => entrada !== null && entrada !== undefined,
+    ),
+    entradas: EntradaCarpeta[] = [],
+    ilegibles: string[] = [];
+  if (raices.length === 0)
+    return { entradas: Array.from(dt.files, (file) => ({ file, dir: '' })), ilegibles };
+  const recorrer = async (entrada: FileSystemEntry, dir: string): Promise<void> => {
+    const ruta = dir ? `${dir}/${entrada.name}` : entrada.name;
+    try {
+      if (entrada.isFile) {
+        const file = await new Promise<File>((bien, mal) =>
+          (entrada as FileSystemFileEntry).file(bien, mal),
+        );
+        entradas.push({ file, dir });
+        return;
+      }
+      // `readEntries` devuelve por tandas: se llama hasta vaciar.
+      const lector = (entrada as FileSystemDirectoryEntry).createReader(),
+        dentro: FileSystemEntry[] = [];
+      for (;;) {
+        const tanda = await new Promise<FileSystemEntry[]>((bien, mal) =>
+          lector.readEntries(bien, mal),
+        );
+        if (tanda.length === 0) break;
+        dentro.push(...tanda);
+      }
+      if (dentro.length === 0) entradas.push({ file: null, dir: ruta });
+      for (const hija of dentro) await recorrer(hija, ruta);
+    } catch {
+      ilegibles.push(ruta);
+    }
+  };
+  for (const raiz of raices) await recorrer(raiz, '');
+  return { entradas, ilegibles };
 }
 
 /**

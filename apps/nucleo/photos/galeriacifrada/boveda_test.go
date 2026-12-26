@@ -78,7 +78,11 @@ func nuevoDriveDeBoveda(t *testing.T) *driveDeBoveda {
 	}
 }
 
-func (d *driveDeBoveda) Root(context.Context) (api.Folder, error) { return d.carpetas["raiz"], nil }
+func (d *driveDeBoveda) Root(context.Context) (api.Folder, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.carpetas["raiz"], nil
+}
 
 func (d *driveDeBoveda) Children(_ context.Context, carpeta, _ string) (api.Children, error) {
 	d.mu.Lock()

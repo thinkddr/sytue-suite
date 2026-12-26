@@ -19,6 +19,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // PDFFragmento es un trozo de texto con el punto donde empieza, en el sistema de
@@ -60,28 +62,69 @@ func (d *PDFDoc) textoDePagina(i int, conAnotaciones bool) ([]PDFFragmento, erro
 	if err != nil {
 		return nil, err
 	}
-	contenido, err := d.contenidoDePagina(p)
-	if err != nil {
+	l := &lienzo{fuentes: map[string]*fuentePDF{}, texto: &recolectorTexto{}}
+	if err := d.recorrerTexto(p, l, conAnotaciones); err != nil {
 		return nil, err
+	}
+	for k := range l.texto.frags {
+		t := l.texto.frags[k].Texto
+		if !l.texto.frags[k].izquierda {
+			t = ordenLogico(t)
+		}
+		l.texto.frags[k].Texto = sinFormasDePresentacion(t)
+	}
+	return l.texto.frags, nil
+}
+
+// recorrerTexto pasa el intérprete por la página sin pintarla, con lo que `l` traiga para
+// recoger su texto, en coordenadas del PDF y no en las del SVG.
+func (d *PDFDoc) recorrerTexto(p PDFPagina, l *lienzo, conAnotaciones bool) error {
+	// El texto se lee como se pinta: un flujo de /Contents que no se puede
+	// decodificar se salta y se lee el resto (contenidoParaPintar).
+	contenido, err := d.contenidoParaPintar(p)
+	if err != nil {
+		return err
 	}
 	// Sin SVG (soloRaster sin rasterizador) y sin decodificar imágenes
 	// (recolectando): solo se quiere el texto.
-	l := &lienzo{
-		d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{},
-		soloRaster: true, recolectando: true, texto: &recolectorTexto{},
-	}
+	l.d, l.soloRaster, l.recolectando = d, true, true
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
-	// Matriz base identidad: coordenadas del PDF, no las del SVG.
 	l.ejecutar(contenido, recursos, estadoInicial(identidad))
 	if conAnotaciones {
 		l.anotacionesDePagina(p, identidad)
 	}
-	for k := range l.texto.frags {
-		if !l.texto.frags[k].izquierda {
-			l.texto.frags[k].Texto = ordenLogico(l.texto.frags[k].Texto)
+	return nil
+}
+
+// sinFormasDePresentacion pasa a letras las ligaduras latinas («ﬁ», «ﬀ»,
+// «ﬃ»…) y las formas de presentación hebreas y árabes, como PDFium al extraer
+// el texto: «oﬁcina» no casaba con «oficina» al buscarla, ni «ﻣﺮﺣﺒﺎ» con
+// «مرحبا». Va después de ordenLogico, que se guía por esas formas, y así la
+// lam-alef «ﻻ» sale «لا» ya en orden de lectura. Lo demás de compatibilidad se
+// queda como en PDFium: el ancho completo, «①», «½», las ligaduras armenias y
+// el signo «﬩» (U+FB29), que no es una letra hebrea.
+func sinFormasDePresentacion(s string) string {
+	if !strings.ContainsFunc(s, esFormaDePresentacion) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case esPresentacionArabe(r):
+			b.WriteString(letrasDePresentacion(r))
+		case esFormaDePresentacion(r):
+			b.WriteString(norm.NFKC.String(string(r)))
+		default:
+			b.WriteRune(r)
 		}
 	}
-	return l.texto.frags, nil
+	return b.String()
+}
+
+// esFormaDePresentacion: una ligadura latina (U+FB00–FB06) o una forma de
+// presentación hebrea (U+FB1D–FB4F, salvo U+FB29) o árabe.
+func esFormaDePresentacion(r rune) bool {
+	return (r >= 0xFB00 && r <= 0xFB06) || (r >= 0xFB1D && r <= 0xFB4F && r != 0xFB29) || esPresentacionArabe(r)
 }
 
 // ordenLogico pasa a orden de lectura un fragmento con árabe o hebreo. Si sus
@@ -290,10 +333,19 @@ type recolectorTexto struct {
 	// Donde acabó la última cadena (espacio de usuario), la dirección de su
 	// línea base y el tamaño de su letra.
 	finX, finY, dirX, dirY, tam float64
+	// aprieta es lo que el espaciado negativo de la última letra (Tc) echa atrás a la que
+	// venga: el hueco de un TJ que solo lo deshace no separa palabras.
+	aprieta float64
 	// Posición y longitud en bytes de la última marca de avance cero (para los
 	// generadores como FOP que emiten el diacrítico antes de su consonante base).
 	marcaX, marcaY float64
 	marcaLen       int
+	// sitios es dónde cae cada fragmento, y solo se llena con conSitios: lo pide la capa
+	// que se selecciona en el visor (pdfsvgseleccion.go).
+	conSitios bool
+	sitios    []sitioDeFragmento
+	// puestas es dónde empieza cada cadena que ya salió, por lo que dice.
+	puestas map[string][]ptPDF
 }
 
 // Umbrales en ems del tamaño de la letra. Un hueco de más de 0,15 em entre dos
@@ -304,14 +356,31 @@ const (
 	emEspacioFragmento = 0.10
 	emOtraColumna      = 3.0
 	emOtraLinea        = 0.5
+	// emRepetida es lo más que se aparta la sombra de un texto, o su segunda pasada.
+	emRepetida = 0.12
+	// maxPuestas son los sitios que se recuerdan de una misma cadena.
+	maxPuestas = 4096
 )
 
 // avX y avY son el desplazamiento de la cadena en el espacio de texto: avY solo
 // en escritura vertical, donde la línea corre hacia abajo.
 func (r *recolectorTexto) anadir(e *ejecucion, glifos []glifo, avX, avY float64) {
-	seguida := e.marcaYaEmitida()
-	texto := e.textoDeLaMarca(textoConHuecos(e, glifos, avX >= 0))
 	escala := matriz{e.estado.escalaH, 0, 0, 1, 0, e.estado.subida}
+	ini := escala.por(e.tm).por(e.estado.ctm)
+	if sinEjeXNiTrazo(e, ini) {
+		return
+	}
+	seguida := e.marcaYaEmitida()
+	var cortes []int
+	if r.conSitios {
+		cortes = make([]int, len(glifos))
+	}
+	crudo := textoConHuecos(e, glifos, avX >= 0, cortes)
+	tam := math.Abs(e.estado.tamano) * math.Hypot(ini[2], ini[3])
+	if r.repetida(crudo, ini, tam) {
+		return
+	}
+	texto := e.textoDeLaMarca(crudo)
 	fin := escala.por(matriz{1, 0, 0, 1, avX, avY}.por(e.tm)).por(e.estado.ctm)
 	if texto == "" {
 		// El texto de la marca ya está en el último fragmento, pero sus
@@ -319,42 +388,107 @@ func (r *recolectorTexto) anadir(e *ejecucion, glifos []glifo, avX, avY float64)
 		// siguiente lo vería lejos y metería un espacio en mitad de la palabra.
 		if seguida && len(r.frags) > 0 {
 			r.finX, r.finY = fin[4], fin[5]
+			r.alargarSitio(fin)
 		}
 		return
 	}
-	ini := escala.por(e.tm).por(e.estado.ctm)
-	tam := math.Abs(e.estado.tamano) * math.Hypot(ini[2], ini[3])
-	if len(glifos) > 0 {
-		if avMedio := math.Abs(avX) * math.Hypot(ini[0], ini[1]) / float64(len(glifos)); avMedio > tam {
-			tam = avMedio
-		}
-	}
-	dx, dy := ini[0], ini[1]
 	vertical := avY != 0 || (e.estado.fuente != nil && e.estado.fuente.vertical)
-	if vertical {
-		dx, dy = -ini[2], -ini[3] // la línea baja por el eje y del texto
-	} else if avX < 0 {
-		dx, dy = -dx, -dy
+	if !vertical {
+		// Una letra más ancha que alta cuenta por lo que avanza.
+		tam = max(tam, math.Hypot(fin[4]-ini[4], fin[5]-ini[5])/float64(max(1, len(glifos))))
 	}
-	if n := math.Hypot(dx, dy); n > 0 {
-		dx, dy = dx/n, dy/n
-	} else {
-		dx, dy = 1, 0
-	}
+	dx, dy := rumboDe(ini, avX < 0, vertical)
 
-	if len(r.frags) > 0 && r.tam > 0 && r.unirAlUltimo(texto, ini, fin, avX, avY, math.Max(r.tam, tam)) {
+	var trozos []trozoDeTexto
+	if r.conSitios {
+		trozos = e.trozosDeCadena(ini, glifos, crudo, cortes)
+	}
+	unida := len(r.frags) > 0 && r.tam > 0 && r.unirAlUltimo(texto, ini, fin, avX, avY, math.Max(r.tam, tam), trozos)
+	r.aprieta = 0
+	if !vertical && avX >= 0 {
+		r.aprieta = min(0, e.estado.espCar) * math.Hypot(ini[0], ini[1])
+	}
+	if unida {
 		return
 	}
-	r.frags = append(r.frags, PDFFragmento{Texto: texto, X: ini[4], Y: ini[5], Tamano: tam, izquierda: !vertical && dx < 0})
+	izquierda := !vertical && haciaLaIzquierda(ini, dx, dy, e.estado.tamano)
+	r.frags = append(r.frags, PDFFragmento{Texto: texto, X: ini[4], Y: ini[5], Tamano: tam, izquierda: izquierda})
+	if r.conSitios {
+		r.sitios = append(r.sitios, sitioNuevo(ini, dx, dy, e.estado.tamano, vertical))
+		r.apuntarSitio(trozos, 0, 0)
+	}
 	r.finX, r.finY, r.dirX, r.dirY, r.tam = fin[4], fin[5], dx, dy, tam
+	r.marcaX, r.marcaY, r.marcaLen = ini[4], ini[5], 0
 	if avX == 0 && avY == 0 {
-		r.marcaX, r.marcaY, r.marcaLen = ini[4], ini[5], len(texto)
-	} else {
-		r.marcaLen = 0
+		r.marcaLen = len(texto)
 	}
 }
 
-func (r *recolectorTexto) unirAlUltimo(texto string, ini, fin matriz, avX, avY, em float64) bool {
+// repetida dice si la cadena vuelve a pintar otra casi en el mismo sitio: la sombra o la falsa
+// negrita de un texto, que se lee una vez, como en PDFium.
+func (r *recolectorTexto) repetida(texto string, ini matriz, tam float64) bool {
+	if strings.TrimSpace(texto) == "" {
+		return false
+	}
+	for _, q := range r.puestas[texto] {
+		if math.Abs(q.x-ini[4]) < emRepetida*tam && math.Abs(q.y-ini[5]) < emRepetida*tam {
+			return true
+		}
+	}
+	if r.puestas == nil {
+		r.puestas = map[string][]ptPDF{}
+	}
+	if ps := r.puestas[texto]; len(ps) < maxPuestas {
+		r.puestas[texto] = append(ps, ptPDF{ini[4], ini[5]})
+	}
+	return false
+}
+
+// haciaLaIzquierda dice si un texto se escribe de derecha a izquierda. Boca abajo también avanza
+// hacia la izquierda de la página, pero no hacia la suya.
+func haciaLaIzquierda(ini matriz, dx, dy, tamano float64) bool {
+	return dx < 0 && (dx*ini[3]-dy*ini[2])*tamano < 0
+}
+
+// rumboDe es hacia dónde avanza la línea en la página, como vector unidad.
+func rumboDe(ini matriz, atras, vertical bool) (dx, dy float64) {
+	dx, dy = ini[0], ini[1]
+	if vertical {
+		dx, dy = -ini[2], -ini[3] // la línea baja por el eje y del texto
+	} else if atras {
+		dx, dy = -dx, -dy
+	}
+	if n := math.Hypot(dx, dy); n > 0 {
+		return dx / n, dy / n
+	}
+	return 1, 0
+}
+
+// sinEjeXNiTrazo dice si el texto no se extrae por no tener eje x —tamaño 0,
+// «0 Tz» o una matriz que lo anula—: no tiene anchura ni se ve, y PDFium no lo
+// extrae, tampoco en vertical; con altura 0 sí, y trazado, también. Un espacio
+// así en mitad de «BUTTON», con su TD llevado a x = 0 por la matriz, lo partía
+// en «BUTTO  N» (`AcroForm_TEST.pdf` de pdfminer.six).
+func sinEjeXNiTrazo(e *ejecucion, ini matriz) bool {
+	return (e.estado.tamano == 0 || (ini[0] == 0 && ini[1] == 0)) && !trazoConGrosor(e)
+}
+
+// trazoConGrosor dice si el modo de texto traza el contorno (Tr 1, 2, 5 y 6)
+// con un grosor de más de 0,01 en el espacio de usuario, sea cual sea la
+// matriz. Así PDFium extrae el texto sin eje x: lo que se traza ocupa sitio
+// aunque el glifo no lo ocupe (medido con pypdfium2; con «0.01 w», no). Es lo
+// que hace NegativeFontSize.pdf de pdf-differences con su «Times-Roman zero
+// font size via Tf operator» trazada, que PDFium extrae y aquí no salía; la
+// de Helvetica, rellena, no sale en ninguno.
+func trazoConGrosor(e *ejecucion) bool {
+	switch e.estado.modoRender {
+	case 1, 2, 5, 6:
+		return math.Abs(e.estado.grosor) > 0.01
+	}
+	return false
+}
+
+func (r *recolectorTexto) unirAlUltimo(texto string, ini, fin matriz, avX, avY, em float64, trozos []trozoDeTexto) bool {
 	hx, hy := ini[4]-r.finX, ini[5]-r.finY
 	a := hx*r.dirX + hy*r.dirY  // a lo largo de la línea
 	p := -hx*r.dirY + hy*r.dirX // de una línea a otra
@@ -376,14 +510,16 @@ func (r *recolectorTexto) unirAlUltimo(texto string, ini, fin matriz, avX, avY, 
 		_, nRuna := utf8.DecodeRuneInString(texto)
 		corte := len(ult.Texto) - r.marcaLen
 		ult.Texto = ult.Texto[:corte] + texto[:nRuna] + ult.Texto[corte:] + texto[nRuna:]
+		r.apuntarSitio(trozos, corte, r.marcaLen)
 	} else {
 		umbralEsp := emEspacioFragmento
 		if avX < 0 {
 			umbralEsp = emOtraLinea
 		}
-		if a > umbralEsp*em && !strings.HasSuffix(ult.Texto, " ") && !strings.HasPrefix(texto, " ") {
+		if a+r.aprieta > umbralEsp*em && !strings.HasSuffix(ult.Texto, " ") && !strings.HasPrefix(texto, " ") {
 			ult.Texto += " "
 		}
+		r.apuntarSitio(trozos, len(ult.Texto), 0)
 		ult.Texto += texto
 	}
 	r.marcaLen = 0
@@ -397,11 +533,15 @@ func (r *recolectorTexto) unirAlUltimo(texto string, ini, fin matriz, avX, avY, 
 // una sola «(SS) Tj» no tiene otro sitio donde decirlo.
 //
 // haciaLaDerecha dice que los glifos avanzan hacia la derecha, que es lo normal:
-// entonces la cadena va en orden visual (textoDeGlifo).
-func textoConHuecos(e *ejecucion, glifos []glifo, haciaLaDerecha bool) string {
+// entonces la cadena va en orden visual (textoDeGlifo). En `cortes`,
+// si lo hay, deja en qué byte empieza cada glifo.
+func textoConHuecos(e *ejecucion, glifos []glifo, haciaLaDerecha bool, cortes []int) string {
 	var sb strings.Builder
 	tam := math.Abs(e.estado.tamano)
 	for i, g := range glifos {
+		if cortes != nil {
+			cortes[i] = sb.Len()
+		}
 		sb.WriteString(textoDeGlifo(g.texto, haciaLaDerecha))
 		if i+1 == len(glifos) || tam == 0 {
 			continue
@@ -462,11 +602,31 @@ var winAnsiEspecial = map[byte]rune{
 	0x98: '˜', 0x99: '™', 0x9A: 'š', 0x9B: '›', 0x9C: 'œ', 0x9E: 'ž', 0x9F: 'Ÿ',
 }
 
+// vinetasWinAnsi son los seis códigos que WinAnsi deja sin asignar por encima
+// de 040 octal. La norma los manda a la viñeta (ISO 32000-1, anexo D: «all
+// unused codes greater than 40 map to the bullet character») y así los pintan
+// y los extraen PDFium y Poppler: la tabla de caracteres de TCPDF los dibujaba
+// en blanco. Van aparte de winAnsiEspecial para que el código de «•» al
+// escribir siga siendo 0x95, el único asignado. Y solo con /WinAnsiEncoding
+// declarada: una fuente sin /Encoding no es WinAnsi.
+var vinetasWinAnsi = [...]byte{0x7F, 0x81, 0x8D, 0x8F, 0x90, 0x9D}
+
 // textoWinAnsi es el texto de un código de una fuente simple de la que no se sabe
 // más: WinAnsi, que fuera de 0x80-0x9F coincide con Latin-1.
 func textoWinAnsi(c byte) string {
-	if r, ok := winAnsiEspecial[c]; ok {
-		return string(r)
-	}
-	return string(rune(c))
+	return textosWinAnsi[c]
 }
+
+// textosWinAnsi es textoWinAnsi de los 256 códigos, ya escrito: se consulta
+// en cada letra que se pinta, y un mapa y una cadena nueva por letra eran una
+// octava parte del tiempo de un campo de texto largo.
+var textosWinAnsi = func() (t [256]string) {
+	for c := range t {
+		r, ok := winAnsiEspecial[byte(c)]
+		if !ok {
+			r = rune(c)
+		}
+		t[c] = string(r)
+	}
+	return t
+}()

@@ -89,6 +89,8 @@ type PanelHilo struct {
 	EditandoID        string
 	AlGuardarEdicion  func(Mensaje, string)
 	AlCancelarEdicion func()
+	// Extras es el mismo del historial del canal (extrasfila.go).
+	Extras *ExtrasFila
 
 	fondo, filete *canvas.Rectangle
 	cabecera      *CabeceraPanel
@@ -256,8 +258,12 @@ func (p *PanelHilo) alternarTocado(id string) {
 
 // fila crea la fila de un mensaje del hilo con sus acciones.
 func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
+	seBorra := p.Extras.borrandose(m.ID)
+	if seBorra {
+		m = enEspera(p.T, m)
+	}
 	f := NuevaFilaMensaje(p.T, p.Locale, m, false, p.AlReaccionar)
-	f.EnHilo, f.Cifrado = true, p.Cifrado
+	f.EnHilo, f.Cifrado, f.Extras, f.borrandose = true, p.Cifrado, p.Extras, seBorra
 	f.tocado = m.ID != "" && m.ID == p.tocadoID
 	// La barra desplegada con el dedo estira la fila: se vuelve a repartir la columna.
 	f.AlCambiarAlto = func() {
@@ -266,6 +272,7 @@ func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
 			s.Refresh()
 		}
 	}
+	f.AlDesplegar = f.AlCambiarAlto
 	f.AlTocar = func() { p.alternarTocado(m.ID) }
 	f.AlEmojis, f.Menu = p.AlEmojis, p.Menu
 	if m.ID != "" && m.ID == p.EditandoID {
@@ -442,7 +449,7 @@ func (c *CabeceraPanel) CreateRenderer() fyne.WidgetRenderer {
 	c.cerrar.Lado, c.cerrar.TamIcono = ui.LadoIconoLG, GlifoCerrarPanel
 	c.objetos = []fyne.CanvasObject{c.fondo, c.titulo, c.subtit, c.cerrar}
 	if c.Volver != nil {
-		c.volver = ui.NuevoBotonIcono(iconos.ChevronIzquierda, c.RotuloVolver, c.Volver).SobreBanda()
+		c.volver = ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, c.RotuloVolver, c.Volver).SobreBanda())
 		c.volver.Lado, c.volver.TamIcono = ui.LadoIconoLG, GlifoCerrarPanel
 		c.objetos = append(c.objetos, c.volver)
 	}
@@ -480,10 +487,11 @@ func (r *cabeceraPanelRenderer) Layout(t fyne.Size) {
 	}
 	x := CanalonCabecera
 	if c.volver != nil {
-		x -= tema.Espacio(1) // `-ml-1`
-		c.volver.Move(fyne.NewPos(x, (t.Height-ui.LadoIconoLG)/2))
-		c.volver.Resize(fyne.NewSize(ui.LadoIconoLG, ui.LadoIconoLG))
-		x += ui.LadoIconoLG + tema.Espacio(2)
+		x -= tema.Espacio(1)     // `-ml-1`
+		mv := c.volver.MinSize() // 32, y 44 con el dedo
+		c.volver.Move(fyne.NewPos(x, (t.Height-mv.Height)/2))
+		c.volver.Resize(mv)
+		x += mv.Width + tema.Espacio(2)
 	}
 	cabe := max(der-tema.Espacio(2)-x, 0)
 	alto := escalonNombre.Linea
@@ -549,7 +557,7 @@ func NuevoBotonBanda(rotulo string, glifo *iconos.Dibujo, alPulsar func()) *Boto
 // MedidaBotonBanda es lo que ocupa el de glifo. Es la única cuenta.
 func MedidaBotonBanda(rotulo string) fyne.Size {
 	return fyne.NewSize(2*CanalonSeguir+GlifoSeguir+HuecoSeguir+ui.Medir(rotulo, tema.TextoSM, ui.Medio).Width,
-		LadoAccionCabecera)
+		ui.SueloTactil(LadoAccionCabecera))
 }
 
 // CanalonBandaTexto es el `px-2` del de solo texto.
@@ -557,7 +565,7 @@ var CanalonBandaTexto = tema.Espacio(2)
 
 // MedidaBotonBandaTexto es lo que ocupa el de solo texto.
 func MedidaBotonBandaTexto(rotulo string) fyne.Size {
-	return fyne.NewSize(2*CanalonBandaTexto+ui.Medir(rotulo, tema.TextoXS, ui.Medio).Width, LadoAccionCabecera)
+	return fyne.NewSize(2*CanalonBandaTexto+ui.Medir(rotulo, tema.TextoXS, ui.Medio).Width, ui.SueloTactil(LadoAccionCabecera))
 }
 
 // escalon es el del rótulo: `text-sm` con glifo, `text-xs` sin él.
@@ -737,19 +745,21 @@ func (r *separadorHiloRenderer) Refresh() {
 }
 
 // AvisoHilo es el `role="alert"` de «No se pudo cargar el hilo.» con su «Reintentar»
-// subrayado: `px-4 py-3 text-sm text-danger-text`, aviso de 14 y `gap-1.5`.
+// subrayado: `px-4 py-3 text-sm text-danger-text`, aviso de 14 y `gap-1.5`. Si no caben
+// en la línea, el texto se parte a la izquierda del enlace, como el `<span>` de la web.
 type AvisoHilo struct {
 	widget.BaseWidget
 	Texto string
 
 	reintentar *ui.Enlace
 	glifo      *iconos.Dibujo
-	texto      *canvas.Text
+	texto      *ui.Parrafo
 }
 
 // NuevoAvisoHilo crea el aviso.
 func NuevoAvisoHilo(texto, reintentar string, alReintentar func()) *AvisoHilo {
-	a := &AvisoHilo{Texto: texto}
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	a := &AvisoHilo{Texto: texto, texto: ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "danger-text", v)}
 	if reintentar != "" {
 		a.reintentar = ui.NuevoEnlace(reintentar, tema.TextoSM, ui.SemiNegrita, "danger-text", alReintentar)
 		a.reintentar.Boton, a.reintentar.Subrayado = true, true
@@ -768,14 +778,34 @@ func (a *AvisoHilo) AccessibilityRole() fyne.AccessibleRole { return fyne.Access
 func (a *AvisoHilo) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	a.glifo = iconos.Trazo(iconos.Aviso, iconos.TallaXS, "danger-text", v)
-	a.texto = ui.Texto(a.Texto, tema.TextoSM, ui.Normal, tema.Color("danger-text", v))
 	return &avisoHiloRenderer{a: a}
 }
+
+// cabeTexto es lo que le queda al texto a ese ancho, sin el glifo ni el enlace.
+func (a *AvisoHilo) cabeTexto(ancho float32) float32 {
+	cabe := ancho - 2*CanalonFilaHilo - iconos.TallaXS - tema.Espacio(1.5)
+	if a.reintentar != nil {
+		cabe -= tema.Espacio(1.5) + ui.MedidaEnlace(a.reintentar).Width
+	}
+	return max(cabe, 0)
+}
+
+// AltoPara es lo que ocupa a ese ancho; sin saberlo, una línea.
+func (a *AvisoHilo) AltoPara(ancho float32) float32 {
+	alto := tema.TextoSM.Linea
+	if ancho > 0 {
+		alto = max(alto, ui.AltoParrafo(a.texto, a.cabeTexto(ancho)))
+	}
+	return 2*tema.Espacio(3) + alto
+}
+
+// altoA es lo mismo para la columna de los paneles.
+func (a *AvisoHilo) altoA(ancho float32) float32 { return a.AltoPara(ancho) }
 
 type avisoHiloRenderer struct{ a *AvisoHilo }
 
 func (r *avisoHiloRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, 2*tema.Espacio(3)+tema.TextoSM.Linea)
+	return fyne.NewSize(0, r.a.AltoPara(r.a.Size().Width))
 }
 
 func (r *avisoHiloRenderer) Objects() []fyne.CanvasObject {
@@ -786,18 +816,22 @@ func (r *avisoHiloRenderer) Objects() []fyne.CanvasObject {
 }
 func (r *avisoHiloRenderer) Destroy() {}
 
-func (r *avisoHiloRenderer) Layout(fyne.Size) {
+func (r *avisoHiloRenderer) Layout(t fyne.Size) {
 	a := r.a
-	x, y := CanalonFilaHilo, tema.Espacio(3)
-	a.glifo.Colocar(x, y+(tema.TextoSM.Linea-iconos.TallaXS)/2, iconos.TallaXS)
+	x := CanalonFilaHilo
+	a.glifo.Colocar(x, (t.Height-iconos.TallaXS)/2, iconos.TallaXS)
 	x += iconos.TallaXS + tema.Espacio(1.5)
-	ui.ColocarTexto(a.texto, tema.TextoSM, x, y)
-	x += ui.Medir(a.Texto, tema.TextoSM, ui.Normal).Width + tema.Espacio(1.5)
+	// El medio píxel es holgura: a su medida justa, el redondeo partiría el texto.
+	cabe := min(ui.Medir(a.Texto, tema.TextoSM, ui.Normal).Width+0.5, a.cabeTexto(t.Width))
+	alto := ui.AltoParrafo(a.texto, cabe)
+	a.texto.Move(fyne.NewPos(x, (t.Height-alto)/2))
+	a.texto.Resize(fyne.NewSize(cabe, alto))
 	if a.reintentar == nil {
 		return
 	}
-	m := a.reintentar.MinSize()
-	a.reintentar.Move(fyne.NewPos(x, y+(tema.TextoSM.Linea-m.Height)/2))
+	m := ui.MedidaEnlace(a.reintentar)
+	m = fyne.NewSize(ui.SueloTactil(m.Width), ui.SueloTactil(m.Height))
+	a.reintentar.Move(fyne.NewPos(x+cabe+tema.Espacio(1.5), (t.Height-m.Height)/2))
 	a.reintentar.Resize(m)
 }
 
@@ -918,6 +952,7 @@ func (e *EnlaceHilo) Medida() fyne.Size {
 	if len(e.Avatares) > 0 {
 		delante, alto = anchoCaras(len(e.Avatares)), AltoEnlaceHiloCaras
 	}
+	alto = ui.SueloTactil(alto)
 	ancho := 2*tema.Espacio(1.5) + delante + tema.Espacio(1) + ui.Medir(e.Rotulo, tema.TextoXS, ui.Medio).Width
 	if e.Ultima != "" {
 		ancho += tema.Espacio(1) + ui.Medir(e.Ultima, tema.TextoXS, ui.Normal).Width
@@ -980,9 +1015,13 @@ func (r *enlaceHiloRenderer) Layout(t fyne.Size) {
 		c.Resize(fyne.NewSize(lado, lado))
 	}
 	x += anchoCaras(len(e.caras)) + tema.Espacio(1)
+	// El medio píxel es holgura: a su medida justa, el redondeo pondría puntos suspensivos.
+	fin := t.Width - tema.Espacio(1.5) + 0.5
+	ancho := ui.Truncar(e.texto, e.Rotulo, tema.TextoXS, ui.Medio, max(fin-x, 0))
 	ui.ColocarTexto(e.texto, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
 	if e.ultima != nil {
-		x += ui.Medir(e.Rotulo, tema.TextoXS, ui.Medio).Width + tema.Espacio(1)
+		x += ancho + tema.Espacio(1)
+		ui.Truncar(e.ultima, e.Ultima, tema.TextoXS, ui.Normal, max(fin-x, 0))
 		ui.ColocarTexto(e.ultima, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
 	}
 }

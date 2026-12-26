@@ -23,6 +23,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 )
@@ -90,10 +91,10 @@ func (m *motorDeFirmaDePrueba) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	}
 }
 
-// TestFirmarConElCertificadoDelSistema recorre los tres pasos: elegir, ver lo que dice
-// el SERVICIO de lo que se firma, el PIN (uno malo primero) y firmar; con la autoridad
-// caída no se firma a escondidas, y la MISMA firma sirve para seguir sin sello.
-func TestFirmarConElCertificadoDelSistema(t *testing.T) {
+// firmaConSistemaDePrueba abre «Firmar» con certificado contra `motor`, con una
+// tarjeta de prueba ya encontrada y el recuadro abajo a la derecha.
+func firmaConSistemaDePrueba(t *testing.T, motor http.Handler) (*Pantalla, *dialogoFirmar, *almacenDePrueba) {
+	t.Helper()
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	plantilla := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Irati Etxeberria"},
@@ -102,9 +103,8 @@ func TestFirmarConElCertificadoDelSistema(t *testing.T) {
 	der, _ := x509.CreateCertificate(rand.Reader, plantilla, plantilla, &k.PublicKey, k)
 	cert, _ := x509.ParseCertificate(der)
 	tarjeta := &almacenDePrueba{cert: cert, k: k}
-	motor := &motorDeFirmaDePrueba{}
 	srv := httptest.NewServer(motor)
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 
 	p, _, _ := dialogoDePrueba(t, DialogoProteger)
 	var d *dialogoFirmar
@@ -127,6 +127,15 @@ func TestFirmarConElCertificadoDelSistema(t *testing.T) {
 	if len(d.sistema.certs) != 1 {
 		t.Fatalf("certificados = %d", len(d.sistema.certs))
 	}
+	return p, d, tarjeta
+}
+
+// TestFirmarConElCertificadoDelSistema recorre los tres pasos: elegir, ver lo que dice
+// el SERVICIO de lo que se firma, el PIN (uno malo primero) y firmar; con la autoridad
+// caída no se firma a escondidas, y la MISMA firma sirve para seguir sin sello.
+func TestFirmarConElCertificadoDelSistema(t *testing.T) {
+	motor := &motorDeFirmaDePrueba{}
+	p, d, tarjeta := firmaConSistemaDePrueba(t, motor)
 	fyne.DoAndWait(d.prepararSistema)
 	hasta(t, func() bool { return d.sistema.prep != nil })
 	fyne.DoAndWait(p.dialogo.rehacer)
@@ -167,5 +176,64 @@ func TestFirmarConElCertificadoDelSistema(t *testing.T) {
 	}
 	if !strings.HasPrefix(p.Copia, "/PDF/a (") {
 		t.Errorf("copia = %q", p.Copia)
+	}
+}
+
+// motorCertificadoDePrueba finge un documento certificado: preparar la firma da el
+// 409 de «invalida las firmas» hasta que llega el permiso.
+type motorCertificadoDePrueba struct {
+	mu        sync.Mutex
+	invalidar []string
+}
+
+func (m *motorCertificadoDePrueba) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method+" "+r.URL.Path != "POST /api/v1/pdf/sign/prepare" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	_ = r.ParseMultipartForm(1 << 20)
+	m.mu.Lock()
+	m.invalidar = append(m.invalidar, r.FormValue("invalidar_firmas"))
+	m.mu.Unlock()
+	if r.FormValue("invalidar_firmas") != "1" {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"error":{"code":"pdf_invalidates_signatures","message":"x"}}`)
+		return
+	}
+	_, _ = io.WriteString(w, `{"id":"p1","preparado":"`+base64.StdEncoding.EncodeToString([]byte("%PDF-hueco"))+
+		`","resumen":"`+base64.StdEncoding.EncodeToString(make([]byte, 32))+`","algoritmo":"ecdsa","paginas":1}`)
+}
+
+// Firmar con el certificado del sistema encima de una certificación que no lo admite
+// se pregunta, como al firmar con un fichero: sin el sí no se prepara nada, y con él
+// se repite con el permiso.
+func TestFirmarConElSistemaSobreUnaCertificacionPregunta(t *testing.T) {
+	motor := &motorCertificadoDePrueba{}
+	p, d, _ := firmaConSistemaDePrueba(t, motor)
+	fyne.DoAndWait(d.prepararSistema)
+	var aplicar *ui.Boton
+	hasta(t, func() bool {
+		fyne.DoAndWait(func() {
+			c := fyne.CurrentApp().Driver().CanvasForObject(p.raiz)
+			if c == nil || c.Overlays().Top() == nil {
+				return
+			}
+			todos(c.Overlays().Top(), func(o fyne.CanvasObject) {
+				if b, ok := o.(*ui.Boton); ok && b.Texto == p.t("pdf.signatures.invalidate.apply") {
+					aplicar = b
+				}
+			})
+		})
+		return aplicar != nil
+	})
+	if d.sistema.prep != nil || d.sistema.error != "" {
+		t.Fatalf("antes del sí: prep=%v error=%q", d.sistema.prep, d.sistema.error)
+	}
+	fyne.DoAndWait(func() { aplicar.Tapped(nil) })
+	hasta(t, func() bool { return d.sistema.prep != nil })
+	motor.mu.Lock()
+	defer motor.mu.Unlock()
+	if len(motor.invalidar) != 2 || motor.invalidar[0] != "" || motor.invalidar[1] != "1" {
+		t.Errorf("invalidar_firmas en cada intento = %q; quiero [\"\" \"1\"]", motor.invalidar)
 	}
 }

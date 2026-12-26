@@ -163,3 +163,17 @@ func (d *Drive) DownloadTeamDrive(ctx context.Context, id, fichero string) (io.R
 func (d *Drive) DeleteTeamDriveItem(ctx context.Context, id string, k DriveKind, elemento string) error {
 	return d.mandar(ctx, http.MethodDelete, equipo(id, "/"+string(k)+"/"+url.PathEscape(elemento)), nil)
 }
+
+// TeamDriveTrash es la papelera de una unidad de equipo (quien puede escribir en ella).
+func (d *Drive) TeamDriveTrash(ctx context.Context, id string) (DriveTrash, error) {
+	return JSON[DriveTrash](ctx, d.c, Request{Path: equipo(id, "/trash")})
+}
+
+// RestoreTeamDriveItem lo devuelve de la papelera de la unidad y dice cómo se llama ahora:
+// si su nombre ya lo tiene otro, no es el de antes.
+func (d *Drive) RestoreTeamDriveItem(ctx context.Context, id string, k DriveKind, elemento string) (string, error) {
+	out, err := PostJSON[struct {
+		Name string `json:"name"`
+	}](ctx, d.c, equipo(id, "/"+string(k)+"/"+url.PathEscape(elemento)+"/restore"), struct{}{})
+	return out.Name, err
+}

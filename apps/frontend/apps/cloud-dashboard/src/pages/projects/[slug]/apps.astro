@@ -1,4 +1,5 @@
 ---
+import { Icon, SectionHeader } from '@sytue/ui';
 import DashboardLayout from '../../../layouts/DashboardLayout.astro';
 import AppCatalogPanel from '../../../components/AppCatalogPanel';
 import { requireSession } from '@sytue/auth/server';
@@ -39,13 +40,18 @@ const [catalog, services] = await Promise.all([
   section="apps"
   hasDb={project.services.includes('postgres')}
 >
-  <AppCatalogPanel
-    client:load
-    projectSlug={project.slug}
-    catalog={catalog.data}
-    installed={services.data.filter((s) => s.kind === 'app')}
-    hayPostgres={services.data.some((s) => s.kind === 'postgres' && s.status === 'running')}
-    live={catalog.live}
-    locale={locale}
-  />
+  <SectionHeader level={1} title={t('nav.apps')}>
+    <Icon slot="icon" name="grid" size={20} />
+  </SectionHeader>
+  <div class="cloud-content">
+    <AppCatalogPanel
+      client:load
+      projectSlug={project.slug}
+      catalog={catalog.data}
+      installed={services.data.filter((s) => s.kind === 'app')}
+      hayPostgres={services.data.some((s) => s.kind === 'postgres' && s.status === 'running')}
+      live={catalog.live}
+      locale={locale}
+    />
+  </div>
 </DashboardLayout>

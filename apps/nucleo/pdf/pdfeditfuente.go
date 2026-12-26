@@ -17,9 +17,10 @@
 //     de su diccionario, con el mismo programa por referencia, que añade esas
 //     anchuras y esas letras. El texto nuevo sale con su tipografía.
 //  2. SUSTITUIR por Liberation Sans (pdffuente, SIL OFL 1.1, la misma que usan
-//     las apariencias de los campos y las anotaciones) lo que el programa no
-//     tiene, incrustada en subconjunto con su /ToUnicode, al mismo tamaño y en
-//     la misma línea, con el estilo de la original (negrita, cursiva). Se
+//     las apariencias de los campos y las anotaciones), o por Liberation Serif si
+//     la original es de remate, lo que el programa no tiene, incrustada en
+//     subconjunto con su /ToUnicode, al mismo tamaño y en la misma línea, con el
+//     estilo de la original (negrita, cursiva). Se
 //     sustituyen SOLO las letras que faltan: el resto del texto conserva la letra
 //     del documento, que es lo que se ve alrededor. Si faltan más de la mitad, la
 //     mezcla parecería un anónimo de recortes y se escribe la frase entera con la
@@ -29,9 +30,8 @@
 //     (árabe, devanagari…) necesitan un modelado que aquí no hay, y una letra
 //     suelta y aislada en su forma básica no es la palabra que se quería escribir.
 //     El hebreo va de derecha a izquierda pero no une sus letras: se escribe en
-//     orden visual (fragmentoDe, sustitucionDeTexto) y Liberation Sans lo trae.
+//     orden visual (fragmentoDe, sustitucionDeTexto) y las dos Liberation lo traen.
 //
-// No hay fuente con remates en el repositorio: un Times sustituido sale en sans.
 // El avance lo sigue mandando el hueco original (`Tc`), así que la línea no se
 // descuadra aunque la letra sea otra.
 package pdf
@@ -107,6 +107,8 @@ type informeEdicion struct {
 	// ampliadas son las que salieron con la fuente del documento tras añadir a
 	// su copia el glifo que su programa sí traía.
 	ampliadas int
+	// comoTexto son las que no se han podido pasar a trazados (pdftrazar.go).
+	comoTexto int
 }
 
 // editorFuentes reúne, para todo el documento, las fuentes que la edición añade:
@@ -115,10 +117,14 @@ type informeEdicion struct {
 // página nombra las que usa.
 type editorFuentes struct {
 	doc       *PDFDoc
-	reservas  [4]*letraAnot // por estilo: bit 0 negrita, bit 1 cursiva
+	reservas  [8]*letraAnot // por estilo: bit 0 negrita, bit 1 cursiva, bit 2 remate
 	ampliadas []*fuenteAmpliada
 	porClave  map[string]*fuenteAmpliada
 	informe   informeEdicion
+	// vistas son las letras que ya pinta la página que se cambia (letrasVistas).
+	vistas map[letraDeFuente]letraPuesta
+	// parientes son los estilos con que se escribe lo que a otro le falta.
+	parientes map[[2]*estiloDeTexto]*estiloDeTexto
 }
 
 func nuevoEditorFuentes(doc *PDFDoc) *editorFuentes {
@@ -154,6 +160,11 @@ type contextoFuente struct {
 	formas *aprendizArabe
 	// silabas son las sílabas índicas que la página ya dibuja (pdfeditsilabas.go).
 	silabas *silabasAprendidas
+	// espaciosComoHuecos: los espacios del texto se escriben como huecos del TJ,
+	// no como letras (tramosConHuecos).
+	espaciosComoHuecos bool
+	inversas           map[*fuentePDF]map[rune]uint32 // tablaInversa, ya hechas
+	delBloque          []*estiloDeTexto               // los del bloque que se compone
 }
 
 // tramo es un trozo del texto nuevo que se escribe con una sola fuente.
@@ -163,6 +174,8 @@ type tramo struct {
 	hex    string  // operando de Tj, ya entre < >
 	ancho  float64 // avance en espacio de texto, sin espaciados
 	glifos int
+	// huecos es cuántos huecos de palabra seguidos son, en un tramo sin letras.
+	huecos int
 }
 
 // Clases de letra al planificar.
@@ -170,7 +183,16 @@ const (
 	letraOriginal = iota
 	letraAmpliada
 	letraSustituida
+	letraHueco // un espacio que se escribe como hueco del TJ
 )
+
+// tramosConHuecos es tramos con los espacios hechos huecos de palabra, para el
+// texto de un fragmento que los traía así (FragmentoEditable.huecoPalabra).
+func (c *contextoFuente) tramosConHuecos(nuevo string, fuente *fuentePDF, st estadoG) ([]tramo, error) {
+	c.espaciosComoHuecos = true
+	defer func() { c.espaciosComoHuecos = false }()
+	return c.tramos(nuevo, fuente, st)
+}
 
 // tramos decide cómo se escribe `nuevo` cuando la fuente vigente no tiene alguna
 // de sus letras, o devuelve por qué no se puede.
@@ -184,6 +206,10 @@ func (c *contextoFuente) tramos(nuevo string, fuente *fuentePDF, st estadoG) ([]
 	anchos := map[uint32]float64{}
 	hayAmpliada, haySustituida := false, false
 	for i, r := range runas {
+		if r == ' ' && c.espaciosComoHuecos {
+			clases[i] = letraHueco
+			continue
+		}
 		if cod, ok := fuente.codigoDeRuna(r, inversa); ok {
 			codigos[i] = cod
 			continue
@@ -236,9 +262,12 @@ func (c *contextoFuente) prepararSustitucion(runas []rune, clases []int, fuente 
 	if _, ok := tamanoDeSustitucion(fuente, st); !ok {
 		return &errorLetra{letra: primera, motivo: motivoType3}
 	}
-	cara := c.ed.cara(fuente)
+	cara := caraParecida(fuente)
 	visibles, sustituidas, todas := 0, 0, true
 	for i, r := range runas {
+		if clases[i] == letraHueco {
+			continue
+		}
 		tiene := cara.Glifo(r) != 0
 		if clases[i] == letraSustituida && !tiene {
 			return &errorLetra{letra: r, motivo: motivoSinReserva}
@@ -258,7 +287,9 @@ func (c *contextoFuente) prepararSustitucion(runas []rune, clases []int, fuente 
 	}
 	if todas && 2*sustituidas > visibles {
 		for i := range clases {
-			clases[i] = letraSustituida
+			if clases[i] != letraHueco {
+				clases[i] = letraSustituida
+			}
 		}
 	}
 	return nil
@@ -279,13 +310,23 @@ func tamanoDeSustitucion(fuente *fuentePDF, st estadoG) (float64, bool) {
 	return st.tamano * m[3] * 1000, true
 }
 
-// cara es la Liberation Sans del estilo de la fuente original.
-func (ed *editorFuentes) cara(fuente *fuentePDF) *pdffuente.Fuente {
-	return pdffuente.Pila(fuente.negrita, fuente.italica)[1]
+// caraParecida es la Liberation del estilo de la fuente original: Serif si la original
+// es de remate —una Times, una Garamond—, Sans si no. Foxit también sustituye
+// con una de la misma clase, y una frase en Times que cambia a palo seco a
+// media línea se ve más que el glifo que faltaba.
+func caraParecida(fuente *fuentePDF) *pdffuente.Fuente { return pdffuenteDeReserva(estilo(fuente)) }
+
+// pdffuenteDeReserva es la Liberation de ese número de estilo.
+func pdffuenteDeReserva(n int) *pdffuente.Fuente {
+	negrita, cursiva := n&1 != 0, n&2 != 0
+	if n&4 != 0 {
+		return pdffuente.Serif(negrita, cursiva)
+	}
+	return pdffuente.Pila(negrita, cursiva)[1]
 }
 
-// estilo es el índice de la sustitución: bit 0 negrita, bit 1 cursiva, el mismo
-// orden que pdffuente.Pila.
+// estilo es el índice de la sustitución: bit 0 negrita, bit 1 cursiva (el mismo
+// orden que pdffuente.Pila) y bit 2 remate.
 func estilo(fuente *fuentePDF) int {
 	i := 0
 	if fuente.negrita {
@@ -293,6 +334,9 @@ func estilo(fuente *fuentePDF) int {
 	}
 	if fuente.italica {
 		i |= 2
+	}
+	if fuente.conRemate {
+		i |= 4
 	}
 	return i
 }
@@ -366,8 +410,16 @@ func (c *contextoFuente) tramosOriginales(runas []rune, clases []int, codigos []
 	var out []tramo
 	for i := 0; i < len(runas); {
 		j := i
+		if clases[i] == letraHueco {
+			for j < len(runas) && clases[j] == letraHueco {
+				j++
+			}
+			out = append(out, tramo{huecos: j - i})
+			i = j
+			continue
+		}
 		sustituida := clases[i] == letraSustituida
-		for j < len(runas) && (clases[j] == letraSustituida) == sustituida {
+		for j < len(runas) && clases[j] != letraHueco && (clases[j] == letraSustituida) == sustituida {
 			j++
 		}
 		if sustituida {
@@ -402,16 +454,11 @@ func (c *contextoFuente) tramoDeFuente(codigos []uint32, clases []int, fuente *f
 
 func (c *contextoFuente) tramoSustituido(runas []rune, fuente *fuentePDF, st estadoG) tramo {
 	e := estilo(fuente)
-	l := c.ed.reservas[e]
-	if l == nil {
-		cara := c.ed.cara(fuente)
-		l = &letraAnot{f: cara, sub: cara.NuevoSubconjunto()}
-		c.ed.reservas[e] = l
-	}
+	l := c.ed.reserva(e)
 	nombre := c.nombreDe(letraSustituida, fuente, nil)
 	c.usar(nombre, destinoFuente{reserva: e})
 	tam, _ := tamanoDeSustitucion(fuente, st)
-	t := tramo{nombre: nombre, tamano: tam, glifos: len(runas), hex: l.tj(string(runas))}
+	t := tramo{nombre: nombre, tamano: tam, glifos: len(runas), hex: l.glifos(string(runas))}
 	for _, r := range runas {
 		t.ancho += float64(l.f.Avance(l.f.Glifo(r))) / 1000 * tam
 		if !unicode.IsSpace(r) {
@@ -421,19 +468,19 @@ func (c *contextoFuente) tramoSustituido(runas []rune, fuente *fuentePDF, st est
 	return t
 }
 
-// escribirTramos emite los tramos con el ajuste de espaciado que hace que el texto
-// nuevo ocupe el hueco del viejo (en el espacio del texto: anchoEnTexto), y deja
-// puesta la fuente original detrás: lo que siga en el flujo la da por seleccionada.
-func escribirTramos(b *strings.Builder, ts []tramo, f FragmentoEditable, st estadoG, original pdfName) {
-	anchoNuevo, n := 0.0, 0
-	for _, t := range ts {
-		anchoNuevo += t.ancho
-		n += t.glifos
+// escribirTramos emite los tramos en el hueco del viejo (en el espacio del
+// texto: anchoEnTexto) como escribirAjustado —apretados con Tc si falta sitio,
+// y si sobra, con el sobrante al final, o al principio con aLaDerecha—, y deja
+// puesta la fuente original detrás: lo que siga en el flujo la da por
+// seleccionada.
+func escribirTramos(b *strings.Builder, ts []tramo, f FragmentoEditable, st estadoG, original pdfName, aLaDerecha bool) {
+	if slices.ContainsFunc(ts, func(t tramo) bool { return t.huecos > 0 }) {
+		escribirTramosConHuecos(b, ts, f, st, original)
+		return
 	}
-	ajustado := false
-	if objetivo, ok := f.anchoEnTexto(st); n > 1 && ok && anchoNuevo > 0 {
-		b.WriteString(numPDFDecimales(st.espCar+(objetivo-anchoNuevo)/float64(n), 5) + " Tc ")
-		ajustado = true
+	tc, sobra := ajusteDeTramos(ts, f, st)
+	if tc != st.espCar {
+		b.WriteString(numPDFDecimales(tc, 5) + " Tc ")
 	}
 	vigente := original
 	for i, t := range ts {
@@ -441,19 +488,214 @@ func escribirTramos(b *strings.Builder, ts []tramo, f FragmentoEditable, st esta
 			b.WriteString("/" + escaparNombrePDF(string(t.nombre)) + " " + numPDF(t.tamano) + " Tf ")
 			vigente = t.nombre
 		}
-		if i == 0 {
-			b.WriteString(f.operadorTexto(t.hex, 0) + " ") // con el prefijo del TJ, si lo había
-			continue
-		}
-		b.WriteString(t.hex + " Tj ")
+		lleva := sobra != 0 && t.tamano != 0 && ((aLaDerecha && i == 0) || (!aLaDerecha && i == len(ts)-1))
+		b.WriteString(operadorDeTramo(f, t, i == 0, aLaDerecha, lleva, sobra) + " ")
 	}
 	if vigente != original {
 		b.WriteString("/" + escaparNombrePDF(string(original)) + " " + numPDF(st.tamano) + " Tf")
 	}
-	if ajustado {
+	if tc != st.espCar {
 		b.WriteString(" " + numPDF(st.espCar) + " Tc")
 	}
 	b.WriteString("\n")
+}
+
+// ajusteDeTramos dice con qué Tc se escriben los tramos y cuánto sobra para el
+// hueco del texto viejo: si falta sitio, se aprieta con Tc; si sobra, el Tc se
+// queda como estaba.
+func ajusteDeTramos(ts []tramo, f FragmentoEditable, st estadoG) (tc, sobra float64) {
+	anchoNuevo, n := 0.0, 0
+	for _, t := range ts {
+		anchoNuevo += t.ancho // ya con el Tw de sus espacios
+		n += t.glifos
+	}
+	objetivo, ok := f.anchoEnTexto(st)
+	if !ok {
+		return st.espCar, 0
+	}
+	holgura := objetivo - anchoNuevo - float64(n)*st.espCar
+	switch {
+	case math.Abs(holgura) <= 1e-6*objetivo:
+		return st.espCar, 0
+	case holgura < 0 && n > 1:
+		return st.espCar + holgura/float64(n), 0
+	}
+	return st.espCar, holgura
+}
+
+// operadorDeTramo pinta un tramo; si lleva el sobrante, este va en milésimas
+// de su cuerpo, delante con aLaDerecha y detrás si no. El primero lleva el
+// prefijo del TJ, si lo había.
+func operadorDeTramo(f FragmentoEditable, t tramo, primero, aLaDerecha, lleva bool, sobra float64) string {
+	milesimas := 0.0
+	if lleva {
+		milesimas = -sobra * 1000 / t.tamano
+	}
+	switch {
+	case primero && aLaDerecha:
+		return f.operadorTexto(t.hex, milesimas)
+	case primero:
+		return f.operadorConCola(t.hex, false, milesimas)
+	case milesimas != 0:
+		return "[" + t.hex + " " + numPDFDecimales(milesimas, 5) + "] TJ"
+	}
+	return t.hex + " Tj"
+}
+
+// escribirTramosConHuecos es escribirTramos para un texto cuyas palabras van
+// separadas por huecos del TJ, como las escribe pdfTeX. El texto nuevo ocupa
+// el hueco del viejo como lo justificaría TeX: la diferencia se reparte entre
+// los huecos de palabra, y las letras se quedan como son. Los huecos no bajan
+// de 0,2 em —por debajo ya no se leen como espacio— y lo que falte se aprieta
+// entonces con Tc entre letras; ni pasan del doble del original, y lo que sobre se queda al
+// final, que es el hueco honesto de un texto más corto. Antes se escribía todo
+// con Tc, y la línea salía con las palabras pegadas y las letras separadas.
+func escribirTramosConHuecos(b *strings.Builder, ts []tramo, f FragmentoEditable, st estadoG, original pdfName) {
+	hueco, tc, final := repartoDeHuecos(ts, f, st)
+	if tc != st.espCar {
+		b.WriteString(numPDFDecimales(tc, 5) + " Tc ")
+	}
+	// milesimas pasa un desplazamiento en espacio de texto a lo que se escribe
+	// en el TJ con el cuerpo del tramo.
+	milesimas := func(d, tam float64) string {
+		if tam == 0 {
+			return "0"
+		}
+		return numPDFDecimales(-d/tam*1000, 3)
+	}
+	ultimo := -1
+	for i, t := range ts {
+		if t.huecos == 0 {
+			ultimo = i
+		}
+	}
+	// Las palabras seguidas de una misma fuente van en un solo TJ, con sus
+	// huecos dentro: así la línea sigue siendo un fragmento, y otra edición
+	// tiene dónde repartir.
+	vigente := original
+	var dentro strings.Builder
+	abierto, primero := false, true
+	cerrar := func() {
+		if !abierto {
+			return
+		}
+		if primero {
+			b.WriteString(f.operadorTJ(dentro.String(), 0) + " ") // con el prefijo del TJ, si lo había
+			primero = false
+		} else {
+			b.WriteString("[" + dentro.String() + "] TJ ")
+		}
+		dentro.Reset()
+		abierto = false
+	}
+	pendiente, tamVigente := 0.0, st.tamano
+	for i, t := range ts {
+		if t.huecos > 0 {
+			pendiente += float64(t.huecos) * hueco
+			continue
+		}
+		if t.nombre != vigente || t.tamano != tamVigente {
+			cerrar()
+			b.WriteString("/" + escaparNombrePDF(string(t.nombre)) + " " + numPDF(t.tamano) + " Tf ")
+			vigente, tamVigente = t.nombre, t.tamano
+		}
+		if abierto {
+			dentro.WriteByte(' ')
+		}
+		if pendiente != 0 {
+			dentro.WriteString(milesimas(pendiente, t.tamano) + " ")
+			pendiente = 0
+		}
+		dentro.WriteString(t.hex)
+		abierto = true
+		if i == ultimo && final+pendienteTras(ts[i+1:], hueco) != 0 {
+			// Lo que quede detrás —el sobrante y un espacio final— cierra el
+			// último, para que lo que siga en la línea empiece donde empezaba.
+			dentro.WriteString(" " + milesimas(final+pendienteTras(ts[i+1:], hueco), t.tamano))
+		}
+	}
+	cerrar()
+	if vigente != original {
+		b.WriteString("/" + escaparNombrePDF(string(original)) + " " + numPDF(st.tamano) + " Tf")
+	}
+	if tc != st.espCar {
+		b.WriteString(" " + numPDF(st.espCar) + " Tc")
+	}
+	b.WriteString("\n")
+}
+
+// repartoDeHuecos decide cómo ocupa el texto nuevo la anchura del viejo: el
+// hueco de cada palabra, el Tc entre letras y lo que sobre al final, todo en
+// espacio de texto.
+func repartoDeHuecos(ts []tramo, f FragmentoEditable, st estadoG) (hueco, tc, final float64) {
+	anchoNuevo, n, huecos := 0.0, 0, 0
+	for _, t := range ts {
+		anchoNuevo += t.ancho
+		n += t.glifos
+		huecos += t.huecos
+	}
+	natural := -f.huecoPalabra / 1000 * st.tamano // el hueco medio, en espacio de texto
+	hueco, tc = natural, st.espCar
+	objetivo, ok := f.anchoEnTexto(st)
+	if !ok {
+		return hueco, tc, 0
+	}
+	letras := anchoNuevo + float64(n)*st.espCar
+	hueco = (objetivo - letras) / float64(huecos)
+	minimo, maximo := math.Min(natural, 0.2*math.Abs(st.tamano)), 2*natural
+	switch {
+	case hueco < minimo && n > huecos:
+		// Tc también separa la letra de antes del hueco: si se aprieta con él,
+		// el hueco se agranda lo mismo para que entre palabras siga habiendo
+		// minimo. Sin eso, PDFium dejaba de ver el espacio.
+		d := (objetivo - letras - float64(huecos)*minimo) / float64(n-huecos)
+		hueco = minimo - d
+		tc += d
+	case hueco > maximo:
+		hueco = maximo
+		final = objetivo - letras - float64(huecos)*maximo
+	}
+	return hueco, tc, final
+}
+
+// pendienteTras es lo que ocupan los huecos que quedan detrás de la última
+// palabra: un espacio final del texto nuevo.
+func pendienteTras(ts []tramo, hueco float64) float64 {
+	total := 0.0
+	for _, t := range ts {
+		total += float64(t.huecos) * hueco
+	}
+	return total
+}
+
+// escribirPorTramos prueba los caminos que escriben el texto nuevo por tramos
+// —sílabas índicas, o palabras con los huecos del TJ— y dice si alguno lo ha
+// escrito.
+func (c *contextoFuente) escribirPorTramos(b *strings.Builder, nuevo, logico string, f FragmentoEditable, st estadoG, fuente *fuentePDF) (bool, error) {
+	if hecho, err := c.escribirSilabas(b, logico, f, st, fuente); hecho || err != nil {
+		return hecho, err
+	}
+	return c.escribirConHuecos(b, nuevo, logico, f, st, fuente)
+}
+
+// escribirConHuecos escribe el texto nuevo de un fragmento cuyas palabras iban
+// separadas por huecos del TJ (huecoPalabra), y los espacios vuelven a ser
+// huecos: escritos como letra se pegaban las palabras en una fuente sin
+// espacio, o salía la anchura de otro espacio que no es el de la línea. Dice
+// false si el fragmento no es de esos, y el texto sigue el camino de siempre.
+func (c *contextoFuente) escribirConHuecos(b *strings.Builder, nuevo, logico string, f FragmentoEditable, st estadoG, fuente *fuentePDF) (bool, error) {
+	if f.huecoPalabra >= 0 || c == nil || !strings.Contains(nuevo, " ") || necesitaModelado(logico) {
+		return false, nil
+	}
+	if _, err := fuente.codificar(strings.ReplaceAll(nuevo, " ", "")); errors.Is(err, ErrLetrasDesconocidas) {
+		return true, err
+	}
+	ts, err := c.tramosConHuecos(nuevo, fuente, st)
+	if err != nil {
+		return true, err
+	}
+	escribirTramos(b, ts, f, st, c.nombre, false)
+	return true, nil
 }
 
 // --- Ampliar la fuente del documento -----------------------------------------
@@ -552,7 +794,7 @@ func (f *fuentePDF) cidDeGlifo(gid uint16) (uint32, bool) {
 
 // numerosFuentes son los objetos ya escritos de cada fuente nueva.
 type numerosFuentes struct {
-	reservas  [4]int
+	reservas  [8]int
 	ampliadas []int
 }
 
@@ -694,18 +936,20 @@ func (ed *editorFuentes) colgar(e *PDFEnsamblador, usos map[pdfName]destinoFuent
 	if len(usos) == 0 || pp == nil {
 		return
 	}
-	nombres := make([]pdfName, 0, len(usos))
-	for n := range usos {
-		nombres = append(nombres, n)
-	}
-	slices.Sort(nombres)
-	for _, n := range nombres {
-		d := usos[n]
+	pp.dict["Resources"] = e.recursosCon(pp, map[pdfName]pdfDict{"Font": ed.referencias(usos, nums)})
+	e.reserializarPendiente(pp)
+}
+
+// referencias son las fuentes nuevas que nombra un texto, con el objeto de
+// cada una en el documento que se escribe.
+func (ed *editorFuentes) referencias(usos map[pdfName]destinoFuente, nums numerosFuentes) pdfDict {
+	out := make(pdfDict, len(usos))
+	for n, d := range usos {
 		num := nums.reservas[d.reserva]
 		if d.ampliada != nil {
 			num = nums.ampliadas[d.ampliada.indice]
 		}
-		pp.dict["Resources"] = e.recursosConFuente(pp, n, pdfRef{Num: num})
+		out[n] = pdfRef{Num: num}
 	}
-	e.reserializarPendiente(pp)
+	return out
 }

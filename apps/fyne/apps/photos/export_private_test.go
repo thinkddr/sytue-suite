@@ -48,7 +48,7 @@ func TestPrivatePhotoDownloadSavesDeviceExportWithoutLegacyHTTP(t *testing.T) {
 		saved = bytes.Clone(raw)
 		return "/synthetic/private-export.png", nil
 	}
-	if err := application.bajar(t.Context(), api.Photo{ID: "private-photo", Name: "retained.jpeg"}, "png"); err != nil {
+	if _, err := application.bajarDe(t.Context(), fuenteServidor{cli: application.cli}, api.Photo{ID: "private-photo", Name: "retained.jpeg"}, "png"); err != nil {
 		t.Fatal(err)
 	}
 	if data.calls != 1 || filename != "retained.png" || !bytes.Equal(saved, data.raw) || len(service.vistas()) != 0 {

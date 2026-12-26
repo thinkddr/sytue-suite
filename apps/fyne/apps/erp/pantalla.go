@@ -5,6 +5,7 @@ package erp
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -110,6 +111,9 @@ type Pantalla struct {
 	// CobrosTPV es donde el punto de venta guarda el cobro enviado y sin confirmar
 	// (AlmacenCobroTPVDe); nil, solo en memoria.
 	CobrosTPV AlmacenCobroTPV
+	// AparcadasTPV es donde guarda las ventas dejadas a un lado (NuevasAparcadasTPV); nil, no
+	// se ofrece aparcar.
+	AparcadasTPV *AparcadasTPV
 	// AbrirApp abre otra app de la suite por su esquema (o la web): el correo que pide
 	// una factura se escribe en Sytue Mail. nil, no se ofrece.
 	AbrirApp func(producto, ruta string)
@@ -160,6 +164,13 @@ type Pantalla struct {
 	// scrollMain es el desplazador de `main`: se lleva lo vertical de lo que se desplaza
 	// de lado dentro de él.
 	scrollMain *container.Scroll
+	// contada es lo que contó el último recuento pedido (pedirEstadisticas).
+	contada string
+	// alPonerMas se llama una vez, cuando llegue la página que se ha pedido (`vecina`).
+	alPonerMas func()
+	// Recuerdos es donde se guardan las vistas y las columnas de cada lista: de la persona,
+	// de su organización y de este dispositivo. nil, no se ofrecen.
+	Recuerdos Recuerdos
 	// peticionesLista includes cached background refreshes, whose visible phase is
 	// already Listo. A pull must not duplicate any of those requests.
 	peticionesLista int
@@ -329,7 +340,7 @@ func (p *Pantalla) principal(v tema.Variante) fyne.CanvasObject {
 	desplaza := ui.RefrescarAlTirar(container.NewThemeOverride(p.scrollMain, temaSinSombra{}), &ui.RefrescoLista{
 		Arriba:     func() bool { return p.scrollMain.Offset.Y <= 0.5 },
 		Puede:      p.puedeRefrescarLista,
-		Actualizar: p.recargar,
+		Actualizar: func() { p.contada = ""; p.recargar() },
 	})
 	if p.Vista == VistaTPV && p.tpv != nil {
 		if barra := p.tpv.BarraTicketMovil(p.irAlTicketTPV); barra != nil {
@@ -410,6 +421,9 @@ func (p *Pantalla) vista(v tema.Variante) fyne.CanvasObject {
 	case VistaBalance:
 		p.libro.Ventana = p.Ventana.Width
 		return p.libro.ObjetoBalance(v)
+	case VistaResultados:
+		p.libro.Ventana = p.Ventana.Width
+		return p.libro.ObjetoResultados(v)
 	case VistaAsistente:
 		return p.objetoAsistente(v)
 	case VistaBanco:
@@ -429,6 +443,7 @@ func (p *Pantalla) vista(v tema.Variante) fyne.CanvasObject {
 	}
 	if p.lista.Modelo.Clave != "" {
 		p.lista.Ventana = p.Ventana.Width
+		p.prepararLista()
 		p.engancharAsistenteFacturas()
 		lista := p.lista.Objeto(v)
 		if p.lista.Modelo.Clave == api.ERPFacturaVenta && p.facturae() && !p.lista.Papelera && p.verifactu != nil {
@@ -556,6 +571,7 @@ func (p *Pantalla) rellenarMenu() {
 		m.Fijas = append(m.Fijas,
 			Destino{Rotulo: p.t("nav.ledger"), Activa: p.Vista == VistaLibro, AlPulsar: func() { p.IrA(VistaLibro) }},
 			Destino{Rotulo: p.t("nav.balance"), Activa: p.Vista == VistaBalance, AlPulsar: func() { p.IrA(VistaBalance) }},
+			Destino{Rotulo: p.t("nav.results"), Activa: p.Vista == VistaResultados, AlPulsar: func() { p.IrA(VistaResultados) }},
 		)
 	}
 	// ⌘K lleva a las mismas pantallas que el menú, con sus mismas condiciones: la
@@ -572,6 +588,7 @@ const (
 	VistaAprobaciones = "aprobaciones"
 	VistaLibro        = "libro"
 	VistaBalance      = "balance"
+	VistaResultados   = "resultados"
 	VistaObligaciones = "obligaciones"
 	VistaAsistente    = "onboarding"
 	VistaBanco        = "banco"
@@ -596,15 +613,15 @@ func (p *Pantalla) irA(vista string) {
 		p.contarAprobaciones()
 	case VistaLibro:
 		// Cada pantalla abre sin corte, como en la web, que la monta de nuevo.
-		p.libro.Asientos, p.libro.Fallo, p.libro.Periodo = nil, "", ""
-		p.libro.AlPeriodo = p.cambiarPeriodo
+		p.abrirContabilidad("")
 		p.cargarLibro()
 		p.prepararCierre()
 	case VistaBalance:
-		p.libro.Balance, p.libro.Fallo, p.libro.Periodo = nil, "", ""
-		p.libro.AlPeriodo = p.cambiarPeriodo
-		p.libro.AlMayor = p.verMayor
+		p.abrirContabilidad("")
 		p.cargarBalance()
+	case VistaResultados:
+		p.abrirContabilidad("anio")
+		p.cargarResultados()
 	case VistaObligaciones:
 		if p.SabeOrg && p.Organizacion == nil {
 			p.abrirAsistente()
@@ -645,14 +662,19 @@ func (p *Pantalla) recordar(clave string) {
 // Cambiar de modelo cierra la ficha: si tiene cambios sin guardar, pregunta antes.
 func (p *Pantalla) Abrir(m Modelo) { p.dejarFicha(func() { p.abrir(m) }) }
 
-func (p *Pantalla) abrir(m Modelo) {
+func (p *Pantalla) abrir(m Modelo) { p.abrirCon(m, FiltroCampo{}) }
+
+// abrirCon abre la lista de un modelo ya acotada por un campo («Ver todos» de una ficha).
+func (p *Pantalla) abrirCon(m Modelo, filtro FiltroCampo) {
 	l := p.lista
 	p.pararEspera()
 	l.Modelo = m
-	l.Busqueda, l.Estado, l.Papelera = "", "", false
+	l.Busqueda, l.Estado, l.Papelera, l.Filtro = "", "", false, filtro
 	l.limpiarBuscador()
 	l.Orden = Orden{}
-	l.Total, l.SumaDinero, l.PorEstado = -1, 0, nil
+	l.Total, l.Todos, l.SumaDinero, l.PorEstado = -1, -1, 0, nil
+	l.Columnas = ColumnasGuardadas(p.recuerdo("columnas", m.Clave))
+	p.contada = ""
 	l.CargandoMas = false
 	l.Marcadas = map[string]bool{}
 	p.cajon, p.ficha, p.Vista = false, nil, ""
@@ -669,9 +691,6 @@ func (p *Pantalla) abrir(m Modelo) {
 		p.cargarVerifactu()
 	}
 	p.pedirLista()
-	if p.svc != nil {
-		p.fondo(func() { p.cargarEstadisticas(m.Clave) })
-	}
 }
 
 // enganchar conecta las vistas con el servicio. Es la ÚNICA costura: ni el menú ni la
@@ -693,7 +712,7 @@ func (p *Pantalla) enganchar() {
 	l.AlPapelera = func(b bool) { l.Papelera = b; p.recargar() }
 	l.AlOrdenar = func(o Orden) { l.Orden = o; p.recargar() }
 	l.AlLimpiar = func() {
-		l.Estado, l.Papelera, l.Busqueda = "", false, ""
+		l.Estado, l.Papelera, l.Busqueda, l.Filtro = "", false, "", FiltroCampo{}
 		l.limpiarBuscador()
 		p.recargar()
 	}
@@ -722,11 +741,12 @@ func (p *Pantalla) enganchar() {
 	}
 	l.AlDesmarcar = func() { l.Marcadas = map[string]bool{}; p.Repintar() }
 	l.AlLote = p.lote
-	l.AlVista = func(tarjetas bool) { l.Tarjetas = tarjetas; p.Repintar() }
+	p.engancharVistas()
 	l.AlExportar = p.exportar
 	p.tareas.AlMias = func(mias bool) { p.tareas.Mias, p.tareas.Lista = mias, nil; p.Repintar(); p.cargarTareas() }
 	p.tareas.AlCerrar = p.cerrarTareaDeLista
 	p.tareas.AlAbrir = p.abrirRegistro
+	p.tareas.AlCrear = p.nuevaTarea
 	p.engancharAprobaciones()
 	o := p.oblig
 	o.AlCambio = p.Repintar
@@ -951,10 +971,9 @@ const LimitePagina = 50
 
 // filtro es lo que se le pide al servicio con los filtros de ahora.
 func (l *Lista) filtro(cursor string) api.ERPFiltro {
-	return api.ERPFiltro{
-		Q: l.Busqueda, Estado: l.Estado, Orden: l.Orden.Campo, Asc: l.Orden.Asc,
-		Papelera: l.Papelera, Cursor: cursor, Limite: LimitePagina,
-	}
+	f := l.acota()
+	f.Papelera, f.Cursor, f.Limite = l.Papelera, cursor, LimitePagina
+	return f
 }
 
 // pedirLista pinta la lista del modelo abierto con los filtros de ahora y la pide al
@@ -977,10 +996,12 @@ func (p *Pantalla) pedirLista() {
 	} else {
 		l.Fase = Cargando
 	}
+	p.pedirForma()
 	p.Repintar()
 	if p.svc == nil {
 		return
 	}
+	p.pedirEstadisticas()
 	if !p.hayRed() {
 		if !visto {
 			l.Fase = SinConexion
@@ -1056,6 +1077,39 @@ func (p *Pantalla) pedirMas() {
 	})
 }
 
+// vecina es abrir el registro de al lado en la lista de detrás, con la misma pregunta que
+// cerrar la ficha; nil, no hay. Al final de lo cargado se trae la página siguiente: la lista
+// sigue aunque no se vea.
+func (p *Pantalla) vecina(paso int) func() {
+	f, l := p.ficha, p.lista
+	if f == nil || f.Registro == nil {
+		return nil
+	}
+	id := f.Registro.ID
+	i := slices.IndexFunc(l.registros(), func(r Registro) bool { return r.ID == id })
+	switch otra := i + paso; {
+	case i < 0 || otra < 0:
+		return nil
+	case otra < len(l.registros()):
+		r := l.registros()[otra]
+		return func() { p.AbrirFicha(r) }
+	case l.Pagina.Siguiente == "" || l.CargandoMas:
+		return nil
+	default:
+		return func() {
+			p.dejarFicha(func() {
+				p.alPonerMas = func() {
+					if p.esta(f) && otra < len(l.registros()) {
+						r := l.registros()[otra]
+						p.abrirFicha(&r, nil)
+					}
+				}
+				p.pedirMas()
+			})
+		}
+	}
+}
+
 func (p *Pantalla) ponerMas(clave string, mas Pagina, err error) {
 	l := p.lista
 	if l.clave() != clave {
@@ -1063,6 +1117,7 @@ func (p *Pantalla) ponerMas(clave string, mas Pagina, err error) {
 	}
 	l.CargandoMas = false
 	if err != nil {
+		p.alPonerMas = nil
 		l.Aviso = textoDeFase(FaseDe(err, p.hayRed(), 0), p.tr)
 		p.Repintar()
 		return
@@ -1072,6 +1127,10 @@ func (p *Pantalla) ponerMas(clave string, mas Pagina, err error) {
 	p.mu.Lock()
 	p.cache[clave] = l.Pagina
 	p.mu.Unlock()
+	if al := p.alPonerMas; al != nil {
+		p.alPonerMas = nil
+		al()
+	}
 	p.Repintar()
 }
 
@@ -1088,31 +1147,38 @@ func unirPaginas(pag, mas Pagina) Pagina {
 	return out
 }
 
-// cargarEstadisticas pide el recuento del servidor: el número de la cabecera, el de
-// cada píldora y el importe acumulado. Su fallo es silencioso, como en la web: sin él
-// se cuenta lo que hay a la vista.
-func (p *Pantalla) cargarEstadisticas(modelo string) {
-	if p.svc == nil {
+// pedirEstadisticas pide el recuento del servidor de lo que acota la lista de ahora: el
+// número de la cabecera, el de cada píldora y el importe acumulado. Ordenar no lo cambia,
+// así que no lo vuelve a pedir. Su fallo no se enseña: queda lo que hay a la vista.
+func (p *Pantalla) pedirEstadisticas() {
+	l := p.lista
+	modelo, f := l.Modelo.Clave, l.acota()
+	f.Orden, f.Asc = "", false
+	clave := fmt.Sprint(modelo, f, l.Papelera, p.revision)
+	if p.svc == nil || modelo == "" || p.contada == clave {
 		return
 	}
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	// Con la búsqueda y el estado de la lista: el recuento y la suma cuentan lo que se ve.
-	l0 := p.lista
-	st, err := p.svc.EstadisticasDe(ctx, modelo, l0.Busqueda, l0.Estado)
-	if err != nil {
+	p.contada = clave
+	if l.Papelera {
+		// El servicio cuenta lo que no está en la papelera: ahí se cuenta lo que se ve.
+		l.Total, l.Todos, l.SumaDinero, l.PorEstado = -1, -1, 0, nil
 		return
 	}
-	enHilo(func() {
-		l := p.lista
-		if l.Modelo.Clave != modelo {
-			return
-		}
-		l.Total, l.PorEstado, l.SumaDinero = st.Total, st.PorEstado, st.SumaDinero
-		if st.Filtrados > 0 || l.Busqueda != "" || l.Estado != "" {
-			l.Total = st.Filtrados
-		}
-		p.Repintar()
+	p.fondo(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		st, err := p.svc.EstadisticasDe(ctx, modelo, f)
+		enHilo(func() {
+			// Entre que se pidió y llegó pudo cambiarse de filtro: ese recuento ya es de otra.
+			if err != nil || p.contada != clave {
+				return
+			}
+			l.Total, l.Todos, l.PorEstado, l.SumaDinero = st.Total, st.Total, st.PorEstado, st.SumaDinero
+			if f.Estado != "" {
+				l.Total = st.PorEstado[f.Estado]
+			}
+			p.Repintar()
+		})
 	})
 }
 
@@ -1140,6 +1206,14 @@ func (p *Pantalla) Atajos(c fyne.Canvas, pa *ui.PaletaDeLaSuite) {
 			f.atajoGuardar(s)
 		}
 	})
+	// Alt+flechas, el registro de al lado: con una capa delante son suyas.
+	for _, k := range []fyne.KeyName{fyne.KeyUp, fyne.KeyDown} {
+		c.AddShortcut(&desktop.CustomShortcut{KeyName: k, Modifier: fyne.KeyModifierAlt}, func(s fyne.Shortcut) {
+			if f := p.ficha; f != nil && c.Overlays().Top() == nil {
+				f.atajo(s)
+			}
+		})
+	}
 	c.SetOnTypedRune(func(r rune) {
 		// La hoja de atajos no depende de tener una lista abierta: se pide también
 		// desde la bienvenida, que es donde más falta hace.

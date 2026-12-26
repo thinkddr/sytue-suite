@@ -107,6 +107,7 @@ func suiteConSesion(t *testing.T) *sesion.Suite { t.Helper(); return suiteConSes
 // producción con un token de mentira (401 en cada ejecución, también desde el CI).
 func suiteConSesionEn(t *testing.T, dominio string) *sesion.Suite {
 	t.Helper()
+	reponerApariencia(t)
 	casa := t.TempDir()
 	t.Setenv("HOME", casa)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(casa, ".config"))

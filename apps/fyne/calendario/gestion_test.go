@@ -82,7 +82,7 @@ func TestElMenuDeUnCalendarioEsElDeLaWeb(t *testing.T) {
 	p := a.P
 	propio := api.Calendar{ID: "mio", DisplayName: "Personal", IsDefault: true}
 	a.menuCalendario(propio, a.raiz)
-	quiero := []string{p.t("nav.rename", nil), p.t("nav.changeColour", nil), p.t("cal.share", nil), p.t("cal.downloadIcs", nil)}
+	quiero := []string{p.t("cal.useForNew", nil), p.t("nav.rename", nil), p.t("nav.changeColour", nil), p.t("cal.share", nil), p.t("cal.downloadIcs", nil)}
 	if got := elementosMenu(w.Canvas()); !iguales(got, quiero) {
 		t.Errorf("menú del calendario por defecto: %q, y la web da %q", got, quiero)
 	}
@@ -811,5 +811,48 @@ func TestElAsistenteDiceCuandoNoEntiende(t *testing.T) {
 	})
 	if !visto || frase.Texto() != "algo" {
 		t.Errorf("sin propuesta: error visto=%v, frase=%q", visto, frase.Texto())
+	}
+}
+
+// TestEnElTelefonoElAroDelConmutadorSeVeEntero: la cabecera del teléfono se desplaza de
+// lado, y la web lo hace en la propia barra (`FILA_UNICA_EN_MOVIL` sobre `px-4 py-2.5`):
+// el navegador recorta en la caja de RELLENO, así que el aro de foco —1 de hueco y 2 de
+// anillo por fuera— cabe en el relleno y se ve entero. La tira de Fyne iba DENTRO del
+// relleno, del alto justo de los botones, y su recorte se comía el aro por arriba, por
+// abajo y por la derecha: del conmutador enfocado quedaba una raya suelta a su izquierda.
+//
+// Visto en ROJO el 2026-12-22: el aro salía 3 px por arriba de la tira.
+func TestEnElTelefonoElAroDelConmutadorSeVeEntero(t *testing.T) {
+	a, w := appConVentana(t, &escrituras{})
+	a.P.Invitaciones = 0
+	a.P.Vista = VistaDia
+	a.pintar()
+	w.Resize(fyne.NewSize(390, 740))
+	var cab *CabeceraVista
+	recorrer(a.raiz, func(o fyne.CanvasObject) {
+		if c, ok := o.(*CabeceraVista); ok {
+			cab = c
+		}
+	})
+	if cab == nil {
+		t.Fatal("no está la cabecera")
+	}
+	r := test.WidgetRenderer(cab).(*cabeceraVistaRenderer)
+	grupo := cab.Derecha[len(cab.Derecha)-1].(*ui.Segmentado)
+	grupo.FocusGained()
+	d := fyne.CurrentApp().Driver()
+	pt, tt := d.AbsolutePositionForObject(r.tira), r.tira.Size()
+	pg, tg := d.AbsolutePositionForObject(grupo), grupo.Size()
+	const m = 1 + tema.AnilloFoco // `ConHueco`: 1 de hueco y el anillo
+	if pg.X-m < pt.X || pg.Y-m < pt.Y || pg.X+tg.Width+m > pt.X+tt.Width || pg.Y+tg.Height+m > pt.Y+tt.Height {
+		t.Errorf("el aro del conmutador (%v, %v, más %v por lado) se sale de lo que recorta la tira (%v, %v)",
+			pg, tg, m, pt, tt)
+	}
+	// Y los controles siguen donde estaban: dentro del `px-4 py-2.5` de la barra.
+	if y := pg.Y - d.AbsolutePositionForObject(cab).Y; y != cabeceraPY+(cab.altoFila()-tg.Height)/2 {
+		t.Errorf("el conmutador está a %v de lo alto de la barra y va dentro de su `py-2.5`", y)
+	}
+	if r.tira.Desplazamiento() <= 0 {
+		t.Error("enfocar el conmutador no ha desplazado la tira")
 	}
 }

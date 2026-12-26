@@ -31,6 +31,8 @@ se salía del papel.
 
 Todo en coordenadas del PDF (origen abajo-izquierda, sin /Rotate), que es lo que espera
 el motor, y respecto a la MediaBox: si no empieza en 0,0, un recuadro fijo caía fuera.
+En una página GIRADA (`giro`, su /Rotate) se coloca sobre la hoja como se ve —«abajo a la
+izquierda» es la de la pantalla— y el motor dibuja la firma derecha dentro.
 */
 
 // PosicionFirma es una de las cuatro esquinas que se ofrecen.
@@ -62,13 +64,55 @@ const (
 // cajaA4 es lo que se supone cuando aún no se sabe cómo es la página.
 var cajaA4 = Rect{0, 0, 595, 842}
 
-// posicionFirma es el recuadro de la firma en una página de MediaBox `caja`.
+// hojaVista es la hoja como se ve: sin giro, su caja tal cual; girada, desde 0,0 y con
+// sus lados.
+func hojaVista(caja Rect, giro int) Rect {
+	w, h := math.Max(0, caja[2]-caja[0]), math.Max(0, caja[3]-caja[1])
+	switch giro {
+	case 90, 270:
+		return Rect{0, 0, h, w}
+	case 180:
+		return Rect{0, 0, w, h}
+	}
+	return caja
+}
+
+// aLaVista lleva un recuadro del PDF a la hoja como se ve, con el origen abajo a la
+// izquierda.
+func aLaVista(caja Rect, giro int, r Rect) Rect {
+	switch giro {
+	case 90:
+		return Rect{r[1] - caja[1], caja[2] - r[2], r[3] - caja[1], caja[2] - r[0]}
+	case 180:
+		return Rect{caja[2] - r[2], caja[3] - r[3], caja[2] - r[0], caja[3] - r[1]}
+	case 270:
+		return Rect{caja[3] - r[3], r[0] - caja[0], caja[3] - r[1], r[2] - caja[0]}
+	}
+	return r
+}
+
+// alPDF es la inversa de [aLaVista].
+func alPDF(caja Rect, giro int, v Rect) Rect {
+	switch giro {
+	case 90:
+		return Rect{caja[2] - v[3], caja[1] + v[0], caja[2] - v[1], caja[1] + v[2]}
+	case 180:
+		return Rect{caja[2] - v[2], caja[3] - v[3], caja[2] - v[0], caja[3] - v[1]}
+	case 270:
+		return Rect{caja[0] + v[1], caja[3] - v[2], caja[0] + v[3], caja[3] - v[0]}
+	}
+	return v
+}
+
+// posicionFirma es el recuadro de la firma en una página de MediaBox `caja` girada
+// `giro` grados.
 //
 // Si no cabe con el margen entero —un tique, una etiqueta—, el margen se encoge y el
 // recuadro se ESCALA sin deformarse: la rúbrica se dibuja estirada al recuadro, y
 // cambiarle la proporción la aplastaría.
-func posicionFirma(caja Rect, p PosicionFirma) Rect {
-	cx0, cy0, cx1, cy1 := caja[0], caja[1], caja[2], caja[3]
+func posicionFirma(caja Rect, p PosicionFirma, giro int) Rect {
+	hoja := hojaVista(caja, giro)
+	cx0, cy0, cx1, cy1 := hoja[0], hoja[1], hoja[2], hoja[3]
 	anchoPagina, altoPagina := math.Max(0, cx1-cx0), math.Max(0, cy1-cy0)
 	// En cualquier hoja donde cabe (A4, carta, A5, apaisadas) el margen es el de siempre;
 	// solo en una diminuta baja al 10 % del lado más corto, para dejar papel a la firma.
@@ -92,27 +136,14 @@ func posicionFirma(caja Rect, p PosicionFirma) Rect {
 	if p == FirmaArribaDerecha {
 		y0 = cy1 - margen - h
 	}
-	return Rect{redondearFirma(x0), redondearFirma(y0), redondearFirma(x0 + w), redondearFirma(y0 + h)}
+	r := alPDF(caja, giro, Rect{x0, y0, x0 + w, y0 + h})
+	return Rect{redondearFirma(r[0]), redondearFirma(r[1]), redondearFirma(r[2]), redondearFirma(r[3])}
 }
 
 // redondearFirma deja medio punto: más decimales solo ensucian el PDF. Es el
 // `Math.round(n * 2) / 2` de la web, que redondea los medios hacia arriba también en
 // negativo (una MediaBox puede empezar por debajo de cero); `math.Round` no.
 func redondearFirma(n float64) float64 { return math.Floor(n*2+0.5) / 2 }
-
-// cajaComun es la caja que tienen TODAS las páginas: «firmar en todas» pone el mismo
-// recuadro en cada una, así que se calcula sobre la zona común para que no se salga de
-// la más pequeña de un documento con hojas de varios tamaños.
-func cajaComun(paginas []Pagina) (Rect, bool) {
-	if len(paginas) == 0 {
-		return Rect{}, false
-	}
-	r := paginas[0].Caja
-	for _, p := range paginas[1:] {
-		r = Rect{math.Max(r[0], p.Caja[0]), math.Max(r[1], p.Caja[1]), math.Min(r[2], p.Caja[2]), math.Min(r[3], p.Caja[3])}
-	}
-	return r, true
-}
 
 // paginaParaFirmar es la página elegida (1-based) o, si no existe, la primera: el motor
 // la rechazaría con un error más claro que un recuadro raro.
@@ -126,19 +157,18 @@ func paginaParaFirmar(paginas []Pagina, pagina int) (Pagina, bool) {
 	return Pagina{}, false
 }
 
-// cajaParaFirmar es la caja sobre la que se coloca la firma: la de la página elegida o,
-// si se firma en todas, la común. Sin páginas, la de un A4, como la web.
-func cajaParaFirmar(paginas []Pagina, pagina int, todas bool) Rect {
-	if todas {
-		if c, ok := cajaComun(paginas); ok {
-			return c
-		}
-		return cajaA4
-	}
+// cajaParaFirmar es la caja de la página donde se coloca. Sin páginas, la de un A4, como la web.
+func cajaParaFirmar(paginas []Pagina, pagina int) Rect {
 	if p, ok := paginaParaFirmar(paginas, pagina); ok {
 		return p.Caja
 	}
 	return cajaA4
+}
+
+// giroParaFirmar es el /Rotate de la página donde se coloca, la de [paginaParaFirmar].
+func giroParaFirmar(paginas []Pagina, pagina int) int {
+	p, _ := paginaParaFirmar(paginas, pagina)
+	return p.Rotacion
 }
 
 // ---- El recuadro dibujado (`firmaPosicion.ts`) ----
@@ -150,26 +180,30 @@ const proporcionFirma = anchoFirma / altoFirma
 // anchoMinimoFirma es lo más pequeño que se deja dibujar, en puntos.
 const anchoMinimoFirma = 48.0
 
-// aFracciones pasa un recuadro a fracciones (0-1) de la caja. Así se guarda el
-// dibujado: si cambia la página o se marca «firmar en todas», sigue en el mismo sitio
-// de la hoja en vez de quedarse fuera.
-func aFracciones(caja, r Rect) Rect {
-	w, h := math.Max(1e-9, caja[2]-caja[0]), math.Max(1e-9, caja[3]-caja[1])
-	return Rect{(r[0] - caja[0]) / w, (r[1] - caja[1]) / h, (r[2] - caja[0]) / w, (r[3] - caja[1]) / h}
+// aFracciones pasa un recuadro a fracciones (0-1) de la hoja como se ve. Así se guarda el
+// dibujado: si cambia la página, sigue en el mismo sitio de la hoja en vez de quedarse
+// fuera.
+func aFracciones(caja, r Rect, giro int) Rect {
+	c, v := hojaVista(caja, giro), aLaVista(caja, giro, r)
+	w, h := math.Max(1e-9, c[2]-c[0]), math.Max(1e-9, c[3]-c[1])
+	return Rect{(v[0] - c[0]) / w, (v[1] - c[1]) / h, (v[2] - c[0]) / w, (v[3] - c[1]) / h}
 }
 
 // deFracciones es el recuadro en puntos sobre `caja`: la esquina de abajo a la izquierda
 // y el ancho relativos, y el alto de la proporción de la firma.
-func deFracciones(caja, f Rect) Rect {
-	w := caja[2] - caja[0]
+func deFracciones(caja, f Rect, giro int) Rect {
+	c := hojaVista(caja, giro)
+	w := c[2] - c[0]
 	ancho := (f[2] - f[0]) * w
-	x0, y0 := caja[0]+f[0]*w, caja[1]+f[1]*(caja[3]-caja[1])
-	return encajarFirma(caja, Rect{x0, y0, x0 + ancho, y0 + ancho/proporcionFirma})
+	x0, y0 := c[0]+f[0]*w, c[1]+f[1]*(c[3]-c[1])
+	return encajarFirma(caja, alPDF(caja, giro, Rect{x0, y0, x0 + ancho, y0 + ancho/proporcionFirma}))
 }
 
 // recuadroArrastrado es el que sale de arrastrar de `a` a `b` (puntos del PDF): manda el
 // lado que más se ha estirado, con un mínimo para que un toque suelto deje uno usable.
-func recuadroArrastrado(caja Rect, a, b [2]float64) Rect {
+func recuadroArrastrado(caja Rect, desde, hasta [2]float64, giro int) Rect {
+	a := aLaVista(caja, giro, Rect{desde[0], desde[1], desde[0], desde[1]})
+	b := aLaVista(caja, giro, Rect{hasta[0], hasta[1], hasta[0], hasta[1]})
 	dx, dy := b[0]-a[0], b[1]-a[1]
 	w := math.Max(math.Max(math.Abs(dx), math.Abs(dy)*proporcionFirma), anchoMinimoFirma)
 	h := w / proporcionFirma
@@ -180,7 +214,7 @@ func recuadroArrastrado(caja Rect, a, b [2]float64) Rect {
 	if dy < 0 {
 		y0 -= h
 	}
-	return encajarFirma(caja, Rect{x0, y0, x0 + w, y0 + h})
+	return encajarFirma(caja, alPDF(caja, giro, Rect{x0, y0, x0 + w, y0 + h}))
 }
 
 // moverRecuadro lo desplaza sin dejarlo salir del papel.
@@ -189,11 +223,12 @@ func moverRecuadro(caja, r Rect, dx, dy float64) Rect {
 }
 
 // escalarRecuadro lo agranda o encoge por su centro, sin bajar del mínimo.
-func escalarRecuadro(caja, r Rect, factor float64) Rect {
-	w := math.Max(anchoMinimoFirma, (r[2]-r[0])*factor)
+func escalarRecuadro(caja, r Rect, factor float64, giro int) Rect {
+	v := aLaVista(caja, giro, r)
+	w := math.Max(anchoMinimoFirma, (v[2]-v[0])*factor)
 	h := w / proporcionFirma
-	cx, cy := (r[0]+r[2])/2, (r[1]+r[3])/2
-	return encajarFirma(caja, Rect{cx - w/2, cy - h/2, cx + w/2, cy + h/2})
+	cx, cy := (v[0]+v[2])/2, (v[1]+v[3])/2
+	return encajarFirma(caja, alPDF(caja, giro, Rect{cx - w/2, cy - h/2, cx + w/2, cy + h/2}))
 }
 
 // encajarFirma mete el recuadro en la caja: si es más grande que la hoja lo encoge sin
@@ -216,14 +251,14 @@ func encajarFirma(caja, r Rect) Rect {
 
 // rectElegido es el recuadro de lo elegido: el de la posición o el dibujado; uno
 // dibujado que aún no existe sale donde siempre, que es de donde se empieza a moverlo.
-func rectElegido(p PosicionFirma, caja Rect, dibujo *Rect) Rect {
+func rectElegido(p PosicionFirma, caja Rect, dibujo *Rect, giro int) Rect {
 	if p != FirmaDibujada {
-		return posicionFirma(caja, p)
+		return posicionFirma(caja, p, giro)
 	}
 	if dibujo != nil {
-		return deFracciones(caja, *dibujo)
+		return deFracciones(caja, *dibujo, giro)
 	}
-	return posicionFirma(caja, posicionesFirma[0])
+	return posicionFirma(caja, posicionesFirma[0], giro)
 }
 
 // ---- El selector ----
@@ -311,9 +346,9 @@ func (d *dialogoFirmar) dibujarRecuadro(pagina Pagina, ancho float32) fyne.Canva
 		n := pagina.Numero
 		imagen = func() image.Image { return a.p.imagenDe(n) }
 	}
-	caja := cajaParaFirmar(d.paginas(), d.numeroDePagina(), d.todas)
+	caja := cajaParaFirmar(d.paginas(), d.numeroDePagina())
 	d.dibujo = nuevoDibujoFirma(pagina, caja, d.rectVisible(), min(anchoDibujoFirma, ancho), imagen, func(r Rect) {
-		f := aFracciones(caja, r)
+		f := aFracciones(caja, r, pagina.Rotacion)
 		d.recuadro = &f
 		// La miniatura de al lado sigue al trazo, como en la web, que la repinta con el
 		// mismo estado: sin esto enseñaría la posición de antes hasta rehacer el diálogo.
@@ -520,7 +555,7 @@ func (d *dibujoFirma) poner(r Rect) {
 // Tapped es un toque suelto: el recuadro mínimo desde ahí.
 func (d *dibujoFirma) Tapped(e *fyne.PointEvent) {
 	p := d.puntoPDF(e.Position)
-	d.poner(recuadroArrastrado(d.caja, p, p))
+	d.poner(recuadroArrastrado(d.caja, p, p, d.m.pagina.Rotacion))
 }
 
 // Dragged dibuja desde donde empezó el arrastre.
@@ -529,7 +564,7 @@ func (d *dibujoFirma) Dragged(e *fyne.DragEvent) {
 		p := d.puntoPDF(e.Position.Subtract(e.Dragged))
 		d.inicio = &p
 	}
-	d.poner(recuadroArrastrado(d.caja, *d.inicio, d.puntoPDF(e.Position)))
+	d.poner(recuadroArrastrado(d.caja, *d.inicio, d.puntoPDF(e.Position), d.m.pagina.Rotacion))
 }
 
 func (d *dibujoFirma) DragEnd() { d.inicio = nil }
@@ -542,9 +577,9 @@ func (d *dibujoFirma) FocusLost()   { d.enfocado = false; d.Refresh() }
 func (d *dibujoFirma) TypedRune(r rune) {
 	switch r {
 	case '+', '=':
-		d.poner(escalarRecuadro(d.caja, d.m.rect, 1.1))
+		d.poner(escalarRecuadro(d.caja, d.m.rect, 1.1, d.m.pagina.Rotacion))
 	case '-', '−':
-		d.poner(escalarRecuadro(d.caja, d.m.rect, 1/1.1))
+		d.poner(escalarRecuadro(d.caja, d.m.rect, 1/1.1, d.m.pagina.Rotacion))
 	}
 }
 

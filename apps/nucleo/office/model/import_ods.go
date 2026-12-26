@@ -49,6 +49,8 @@ type libroOds struct {
 	objs     []objetosHoja
 	tablas   [][]byte // cada <table:table>…</table:table> de content.xml
 	resto    []byte   // <office:body> sin las tablas: validaciones, filtros, nombres y dinámicas
+	vistas   vistasODS
+	perdidas []string
 }
 
 func abrirLibroOds(files map[string][]byte) (*libroOds, error) {
@@ -64,6 +66,8 @@ func abrirLibroOds(files map[string][]byte) (*libroOds, error) {
 		objs:     objetosODS(files),
 		tablas:   tablas,
 		resto:    resto,
+		vistas:   leerVistasODS(files["settings.xml"]),
+		perdidas: perdidasODS(files),
 	}, nil
 }
 
@@ -102,8 +106,12 @@ func (l *libroOds) modelo(p *presupuesto) *sheetModel {
 		model.Sheets = []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}
 	}
 	resolverListas(model)
+	l.vistas.poner(model)
+	model.Lost = l.perdidas
+	model.mostrarAlguna()
 	attachOdsPivots(l.resto, model)
 	desgemelarHojas(model) // «Ventas» y «VENTAS»: la segunda, «VENTAS (2)»
+	ajustarMatrices(model)
 	return model
 }
 
@@ -189,6 +197,7 @@ func parseODSTableSlice(raw []byte, numHoja int, names *[]definedName, ctx *odsC
 		sd := parseODSTable(dec, raw, name, names, ctx)
 		sd.Protect = protectDeODS(se)
 		sd.TabColor = ctx.estilos.pestanas[attrLocal(se, "style-name")]
+		sd.Hidden = ctx.estilos.ocultas[attrLocal(se, "style-name")]
 		return sd, true
 	}
 }
@@ -216,6 +225,7 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 		sd.Merges = combinadasDeRangos(sanearCombinadas(sd.Merges))
 		return sd
 	}
+	var abiertas matricesAbiertas
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -235,7 +245,7 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 				}
 				// ponytail: una fila repetida con contenido se escribe solo en su
 				// primera posición; las filas vacías repetidas solo avanzan el índice.
-				if !parseODSRow(dec, &sd, row+1, ctx, validas, colDef) {
+				if !parseODSRow(dec, &sd, row+1, ctx, validas, colDef, &abiertas) {
 					for len(filaGrupos) > 0 {
 						filaGrupos = cerrarGrupoODS(filaGrupos, row, &sd.RowGroups)
 					}
@@ -342,7 +352,7 @@ const maxFilasConAlto = 1024
 // (1-based). Devuelve false si la fila cae fuera del recorte y tiene contenido.
 //
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
-func parseODSRow(dec *xml.Decoder, sd *sheetData, rowNum int, ctx *odsCtx, validas map[string]string, colDef []tramoEstiloODS) bool {
+func parseODSRow(dec *xml.Decoder, sd *sheetData, rowNum int, ctx *odsCtx, validas map[string]string, colDef []tramoEstiloODS, abiertas *matricesAbiertas) bool {
 	col := 0
 	for {
 		tok, err := dec.Token()
@@ -370,6 +380,12 @@ func parseODSRow(dec *xml.Decoder, sd *sheetData, rowNum int, ctx *odsCtx, valid
 					// Calc escribe el formato de una columna entera una sola vez y la celda lo hereda.
 					nombreEstilo = estiloDeColumna(colDef, col)
 				}
+				switch {
+				case leida.matrizCols*leida.matrizFilas > 1 && len(*abiertas) < maxMatricesAbiertas:
+					*abiertas = append(*abiertas, rango{c1: col + 1, r1: rowNum, c2: col + leida.matrizCols, r2: rowNum + leida.matrizFilas - 1})
+				case leida.matrizCols == 0 && leida.conValor && strings.HasPrefix(text, "=") && rowNum <= maxFilasHoja && col < maxColumnasHoja:
+					sd.mirarSuelta(A1Ref(rowNum, col+1), text[1:])
+				}
 				estilo := ctx.estilos.visual(nombreEstilo)
 				spec := ctx.formatos[estilo.datos]
 				if spec == nil && text != "" {
@@ -384,11 +400,20 @@ func parseODSRow(dec *xml.Decoder, sd *sheetData, rowNum int, ctx *odsCtx, valid
 					sd.Merges = append(sd.Merges, rango{c1: col + 1, r1: rowNum, c2: col + cs, r2: rowNum + rs - 1}.a1())
 				}
 				if escribe {
-					for k := 0; k < min(rep, 1024) && col+k < maxColumnasHoja && rowNum <= maxFilasHoja; k++ {
+					tope := maxRepeticionVacia
+					if text != "" {
+						tope = maxColumnasHoja // un valor repetido son celdas de verdad
+					}
+					for k := 0; k < min(rep, tope) && col+k < maxColumnasHoja && rowNum <= maxFilasHoja; k++ {
 						ref := A1Ref(rowNum, col+k+1)
 						if text != "" {
-							sd.Cells[ref] = envolverCelda(escaparCelda(text), estilo.negrita, estilo.cursiva, estilo.alinear)
-							ctx.presupuesto.gastar(len(ref) + len(sd.Cells[ref]))
+							celda := envolverCelda(escaparCelda(text), estilo.negrita, estilo.cursiva, estilo.alinear)
+							ctx.presupuesto.gastar(len(ref) + len(celda))
+							if !esFormulaCruda(text) && abiertas.cubre(rowNum, col+k+1) {
+								sd.cubierta(ref, celda)
+							} else {
+								sd.Cells[ref] = celda
+							}
 						}
 						if estilo.visible() && len(sd.Styles) < maxEstilosHoja {
 							if sd.Styles == nil {
@@ -593,6 +618,9 @@ type celdaLeidaODS struct {
 	texto, tipo string
 	enlace      string
 	nota        *notaCelda
+	// matriz son las columnas y las filas que cubre su fórmula, si es de matriz.
+	matrizCols, matrizFilas int
+	conValor                bool // una fórmula con su resultado
 }
 
 // leerHijo lee la nota (office:annotation) o el primer hipervínculo (text:a) de la celda.
@@ -621,15 +649,18 @@ func odsCellText(dec *xml.Decoder, se xml.StartElement) celdaLeidaODS {
 	if valueType == "time" {
 		fecha = attrLocal(se, "time-value")
 	}
-	out := celdaLeidaODS{tipo: valueType}
+	out := celdaLeidaODS{tipo: valueType, conValor: formula != "" && valueType != ""}
+	if c, f := attrLocal(se, "number-matrix-columns-spanned"), attrLocal(se, "number-matrix-rows-spanned"); c != "" || f != "" {
+		out.matrizCols, out.matrizFilas = repeticionesODS(c), repeticionesODS(f)
+	}
 	fin := func(texto string) celdaLeidaODS {
 		out.texto = odsResolveValue(formula, valueType, officeValue, boolValue, fecha, texto)
 		return out
 	}
 
-	// Texto interno de los <text:p> de la celda (para tipo string).
+	// Texto interno de los <text:p> de la celda (para tipo string): uno por línea.
 	var text strings.Builder
-	depth := 0
+	depth, parrafos := 0, 0
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -638,15 +669,23 @@ func odsCellText(dec *xml.Decoder, se xml.StartElement) celdaLeidaODS {
 		switch t := tok.(type) {
 		case xml.CharData:
 			if depth > 0 {
-				text.Write(t)
+				text.WriteString(blancosODF.Replace(string(t)))
 			}
 		case xml.StartElement:
-			if t.Name.Local == "p" {
-				if text.Len() > 0 {
+			switch t.Name.Local {
+			case "p":
+				if parrafos > 0 {
 					text.WriteByte('\n')
 				}
+				parrafos++
 				depth++
-			} else {
+			case "s": // ODF junta los espacios seguidos y escribe aparte cuántos son
+				text.WriteString(strings.Repeat(" ", min(repeticionesODS(attrLocal(t, "c")), 1024)))
+			case "tab":
+				text.WriteByte('\t')
+			case "line-break":
+				text.WriteByte('\n')
+			default:
 				out.leerHijo(dec, t)
 			}
 		case xml.EndElement:
@@ -662,6 +701,9 @@ func odsCellText(dec *xml.Decoder, se xml.StartElement) celdaLeidaODS {
 	}
 	return fin(text.String())
 }
+
+// blancosODF: un salto o un tabulador del propio XML es un espacio (ODF 1.3 §6.1.2).
+var blancosODF = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
 
 func odsResolveValue(formula, valueType, officeValue, boolValue, fecha, text string) string {
 	if strings.TrimSpace(formula) != "" {
@@ -684,75 +726,7 @@ func odsResolveValue(formula, valueType, officeValue, boolValue, fecha, text str
 			return "FALSE"
 		}
 	}
-	return strings.TrimSpace(text)
-}
-
-var reODFRef = regexp.MustCompile(`\[([^\]]*)\]`)
-
-// odfFormulaToA1 convierte una fórmula OpenFormula (of:=[.A1]+SUM([.B1:.B3])) a
-// estilo A1 (A1+SUM(B1:B3)). Reverso de a1FormulaToODF (export_sheet.go).
-func odfFormulaToA1(f string) string {
-	f = strings.TrimSpace(f)
-	f = strings.TrimPrefix(f, "of:")
-	f = strings.TrimPrefix(f, "=")
-	f = matricesODFaA1(f)
-	return reODFRef.ReplaceAllStringFunc(f, func(m string) string {
-		inner := m[1 : len(m)-1] // sin corchetes
-		parts := strings.Split(inner, ":")
-		for i, p := range parts {
-			parts[i] = odfRefToA1(p)
-		}
-		return strings.Join(parts, ":")
-	})
-}
-
-// matricesODFaA1 pasa las matrices constantes de OpenFormula («{1;2|3;4}»: «;» entre columnas
-// y «|» entre filas) a la sintaxis del editor, que es la de Excel («{1,2;3,4}»). Reverso de lo
-// que hace separadorArgumentos al exportar. Lo que va entre comillas (cadenas, nombres de hoja)
-// no se toca.
-func matricesODFaA1(f string) string {
-	if !strings.ContainsRune(f, '{') {
-		return f
-	}
-	b := []byte(f)
-	var cierre byte
-	llaves := 0
-	for i, ch := range b {
-		switch {
-		case cierre != 0:
-			if ch == cierre {
-				cierre = 0
-			}
-		case ch == '"' || ch == '\'':
-			cierre = ch
-		case ch == '{':
-			llaves++
-		case ch == '}' && llaves > 0:
-			llaves--
-		case llaves > 0 && ch == ';':
-			b[i] = ','
-		case llaves > 0 && ch == '|':
-			b[i] = ';'
-		}
-	}
-	return string(b)
-}
-
-// odfRefToA1 convierte una referencia OpenFormula (".A1", "Hoja.A1", "$Hoja.$A$1" o
-// "$'Mi hoja'.A1") a A1 ("A1", "Hoja!A1", "Hoja!$A$1" o "'Mi hoja'!A1"). El «$» de la
-// hoja (hoja absoluta) no tiene equivalente en A1 y se quita; las comillas se ponen
-// como las lee el editor.
-func odfRefToA1(ref string) string {
-	dot := strings.LastIndexByte(ref, '.')
-	if dot < 0 {
-		return ref
-	}
-	sheet := sinComillas(strings.TrimPrefix(ref[:dot], "$"))
-	cell := ref[dot+1:]
-	if sheet == "" {
-		return cell
-	}
-	return hojaEditor(sheet) + "!" + cell
+	return textoImportado(text)
 }
 
 // formatoPorTipoODS es el formato de una celda cuyo estilo no trae uno (o no se entiende) y
@@ -794,6 +768,8 @@ type odsEstilos struct {
 	medidas map[string]*odsMedida // estilos de columna y de fila
 	// pestanas es el color de la pestaña de cada estilo de tabla (`tab-color`).
 	pestanas map[string]string
+	// ocultas son los estilos de tabla de una hoja oculta (`table:display="false"`).
+	ocultas map[string]bool
 }
 
 // odsMedida es el ancho de un estilo de columna o el alto de uno de fila, en px; `optimo`
@@ -821,7 +797,7 @@ type odsEstiloCrudo struct {
 //
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
 func parseODSEstilos(docs ...[]byte) *odsEstilos {
-	e := &odsEstilos{crudo: map[string]*odsEstiloCrudo{}, alias: map[string]string{}, cache: map[string]odsVisual{}, medidas: map[string]*odsMedida{}, pestanas: map[string]string{}}
+	e := &odsEstilos{crudo: map[string]*odsEstiloCrudo{}, alias: map[string]string{}, cache: map[string]odsVisual{}, medidas: map[string]*odsMedida{}, pestanas: map[string]string{}, ocultas: map[string]bool{}}
 	for _, doc := range docs {
 		dec := xml.NewDecoder(bytes.NewReader(doc))
 		var actual *odsEstiloCrudo
@@ -861,6 +837,9 @@ func parseODSEstilos(docs ...[]byte) *odsEstilos {
 					// La pestaña: `tableooo:tab-color`, el que escribe LibreOffice, o el de ODF 1.3.
 					if c := colorHex(attrLocal(t, "tab-color")); tabla != "" && c != "" && len(e.pestanas) < maxEstilosHoja {
 						e.pestanas[tabla] = c
+					}
+					if tabla != "" && attrLocal(t, "display") == "false" && len(e.ocultas) < maxEstilosHoja {
+						e.ocultas[tabla] = true
 					}
 				case "table-column-properties", "table-row-properties":
 					if medida != nil {
@@ -1009,6 +988,13 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 	}
 	v.estilo.Valign = map[string]string{"top": "top", "middle": "middle", "bottom": "bottom"}[p["vertical-align"]]
 	v.estilo.Wrap = p["wrap-option"] == "wrap"
+	v.estilo.Shrink = p["shrink-to-fit"] == "true"
+	if g := atoiDefault(p["rotation-angle"], 0) % 360; g > 0 && g <= maxGiro {
+		v.estilo.Rot = g
+	} else if g >= 360-maxGiro {
+		v.estilo.Rot = g - 360
+	}
+	v.estilo.Indent = min(int(longitudPx(p["margin-left"])*0.75/sangriaPt+0.5), maxSangria)
 	// Protección de celda: por omisión protegida; «none» y «formula-hidden» la desbloquean.
 	switch cp := p["cell-protect"]; {
 	case cp == "none" || cp == "formula-hidden":
@@ -1031,7 +1017,7 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 // --- Validaciones de ODF ---
 
 var (
-	reODSTipoNum = regexp.MustCompile(`^cell-content-is-(whole-number|decimal-number|date)\(\)\s+and\s+(.*)$`)
+	reODSTipoNum = regexp.MustCompile(`^cell-content-is-(whole-number|decimal-number|date|time)\(\)\s+and\s+(.*)$`)
 	reODSCmp     = regexp.MustCompile(`^(cell-content|cell-content-text-length)\(\)\s*(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
 	reODSEntre   = regexp.MustCompile(`^(cell-content-is-between|cell-content-is-not-between|cell-content-text-length-is-between|cell-content-text-length-is-not-between)\((.*)\)$`)
 	reODSLista   = regexp.MustCompile(`^cell-content-is-in-list\((.*)\)$`)
@@ -1054,19 +1040,23 @@ func argumentosODS(s string) []string {
 	return partes
 }
 
-// validacionDeODS pasa un `table:condition` al modelo; false si no tiene equivalente.
-func validacionDeODS(cond string) (dataValidation, bool) {
+// validacionDeODS pasa un `table:condition` al modelo; false si no tiene equivalente. `base` es
+// su `table:base-cell-address`.
+func validacionDeODS(cond, base string) (dataValidation, bool) {
 	c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(cond), "of:"))
 	var v dataValidation
+	if r, ok := leerRango(strings.ReplaceAll(base[strings.LastIndexByte(base, '.')+1:], "$", "")); ok && r.valido() {
+		v.base = [2]int{r.c1 - 1, r.r1 - 1}
+	}
 	if m := reODSLista.FindStringSubmatch(c); m != nil {
 		if cs := reODSCadenas.FindAllStringSubmatch(m[1], -1); len(cs) > 0 && !strings.Contains(reODSCadenas.ReplaceAllString(m[1], ""), "[") {
 			for _, x := range cs {
 				v.Values = append(v.Values, strings.ReplaceAll(x[1], `""`, `"`))
 			}
-			return v, true
+			return v.casilla(), true
 		}
-		v.listaDe = odfFormulaToA1(m[1]) // un rango («[.A1:.A9]»)
-		return v, strings.Contains(m[1], ".")
+		v.listaDe = strings.TrimSpace(odfFormulaToA1(m[1])) // un rango («[.A1:.A9]») o un nombre
+		return v, v.listaDe != ""
 	}
 	if m := reODSFormula.FindStringSubmatch(c); m != nil {
 		v.Type, v.Formula = "formula", "="+odfFormulaToA1(m[1])
@@ -1094,7 +1084,10 @@ func validacionDeODS(cond string) (dataValidation, bool) {
 		var ok1, ok2 bool
 		v.A, ok1 = operando(args[0])
 		v.B, ok2 = operando(args[1])
-		return v, ok1 && ok2
+		if !ok1 || !ok2 || tipo == "time" {
+			return v.calculada(odfFormulaToA1(args[0]), odfFormulaToA1(args[1]))
+		}
+		return v, true
 	}
 	if m := reODSCmp.FindStringSubmatch(c); m != nil {
 		if m[1] == "cell-content-text-length" {
@@ -1103,7 +1096,10 @@ func validacionDeODS(cond string) (dataValidation, bool) {
 		v.Op = opDeODS[m[2]]
 		var ok bool
 		v.A, ok = operando(m[3])
-		return v, ok
+		if !ok || tipo == "time" {
+			return v.calculada(odfFormulaToA1(m[3]), "")
+		}
+		return v, true
 	}
 	return v, false
 }
@@ -1123,8 +1119,11 @@ func leerValidacionesODS(dec *xml.Decoder, ctx *odsCtx) {
 			switch t.Name.Local {
 			case "content-validation":
 				nombre = attrLocal(t, "name")
-				v, ok = validacionDeODS(attrLocal(t, "condition"))
+				v, ok = validacionDeODS(attrLocal(t, "condition"), attrLocal(t, "base-cell-address"))
 				v.Strict = false
+			case "help-message":
+				v.PromptTitle = strings.TrimSpace(attrLocal(t, "title"))
+				v.Prompt = textoHijoODS(dec)
 			case "error-message":
 				// LibreOffice enseña el aviso; solo `stop` rechaza.
 				v.Strict = attrLocal(t, "message-type") == "stop" && attrLocal(t, "display") != "false"
@@ -1213,7 +1212,7 @@ func validacionesDeCeldas(por map[string]string, plantillas map[string]dataValid
 			if len(out) >= maxValidacionesHoja {
 				return out
 			}
-			v := plantillas[n]
+			v := plantillas[n].en(t.c1-1, t.r1-1)
 			v.Range = rango{c1: t.c1, r1: t.r1, c2: t.c2, r2: t.r2}.a1()
 			out = append(out, v)
 		}
@@ -1297,6 +1296,9 @@ func reglaDeCondicionODS(valor string, rg rango, pinta condRule) (condRule, bool
 		return r, true
 	}
 	switch v {
+	case "above-average", "below-average":
+		r.Kind = strings.TrimSuffix(v, "-average")
+		return r, true
 	case "duplicate":
 		r.Kind = "dup"
 		return r, true
@@ -1389,6 +1391,16 @@ func leerFormatosCondicionalesODS(dec *xml.Decoder, ctx *odsCtx) []condRule {
 				for _, rg := range rangos {
 					if r, ok := reglaDeCondicionODS(attrLocal(t, "value"), rg, pinta); ok && len(out) < maxReglasHoja {
 						out = append(out, r)
+					}
+				}
+			case "date-is":
+				e := ctx.estilos.visual(attrLocal(t, "style")).estilo
+				for periodo, p := range periodos {
+					if p.ods != attrLocal(t, "date") || e.Fill == "" && e.Color == "" {
+						continue
+					}
+					for _, rg := range rangos {
+						out = append(out, condRule{Range: rg.a1(), Kind: "date", Value: periodo, Fill: e.Fill, TextColor: e.Color})
 					}
 				}
 			case "data-bar":

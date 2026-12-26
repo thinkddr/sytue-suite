@@ -98,7 +98,7 @@ func (p *KubePlatform) ensurePreviewAuth(ctx context.Context, spec AppSpec) (str
 					"secret": name,
 					// El navegador enseña este texto en su ventana de credenciales:
 					// que diga de qué sitio es, no «Restricted».
-					"realm": "Sytue Cloud preview",
+					"realm": "Sytue DevX preview",
 					// Sin esto, Traefik pasa la cabecera Authorization a la app, que
 					// vería una credencial que no es suya y podría confundirla con la
 					// de su propio login.

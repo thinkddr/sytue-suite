@@ -35,6 +35,9 @@ import (
 //	`lg` y `disabled:opacity-50`; a `right-4` y `bottom-4` (o el borde seguro).
 type BotonFlotante struct {
 	Pulsable
+	// Sobre es el token de lo que hay detrás del botón, contra lo que se compone al
+	// apagarse. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 }
 
 // LadoBotonFlotante es el `h-14 w-14`: 56 con el rem de 16.
@@ -137,8 +140,9 @@ func (r *flotanteRenderer) Refresh() {
 		relleno = tema.Color("primary-hover", v)
 	}
 	// `disabled:opacity-50`: el círculo y el «+» se apagan juntos (Contacts sin libreta).
-	r.fondo.FillColor = atenuar(relleno, r.b.Inerte)
-	r.glifo.TenirCon(atenuar(tema.Color("on-primary", v), r.b.Inerte))
+	detras := FondoDe(r.b.Sobre, v)
+	r.fondo.FillColor = atenuar(relleno, r.b.Inerte, detras)
+	r.glifo.TenirCon(atenuar(tema.Color("on-primary", v), r.b.Inerte, detras))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.b.Enfocado())
 	var a *Armazon

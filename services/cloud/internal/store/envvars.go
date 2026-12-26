@@ -26,25 +26,36 @@ type EnvVarRecord struct {
 	Scope      domain.EnvScope
 }
 
-// CloneEnvVars copia TODAS las variables de un proyecto a otro del mismo tenant
-// y devuelve cuántas copió.
+// CloneProjectSettings lleva al proyecto `to` lo que el alta no copia de `from`: sus
+// variables, la clave o la GitHub App con la que se lee el repositorio, la contraseña de las
+// previews, la orden previa, las reglas HTTP y el aviso. Devuelve cuántas variables copió.
 //
-// Es un INSERT ... SELECT a propósito: los secretos viajan por su columna cifrada
-// sin pasar por la memoria del proceso ni por el sobre de cifrado. Leerlos para
-// volver a sellarlos daría el mismo resultado y añadiría una ventana en la que
-// los valores en claro existen, para nada.
+// Todo o nada: la contraseña de las previews que no llegara dejaría abiertas las del clon,
+// con las mismas variables que las del original.
 //
-// El tenant sale del contexto y se usa en las DOS puntas de la consulta: no hay
-// forma de copiar variables desde el proyecto de otra organización aunque se
-// pasara su id (RLS lo cortaría igual, esto es defensa en profundidad).
+// Son INSERT/UPDATE … SELECT a propósito: los secretos viajan por su columna cifrada sin
+// pasar por la memoria del proceso. El tenant va en las DOS puntas: no hay forma de copiar
+// del proyecto de otra organización aunque se pasara su id (RLS lo cortaría igual).
 //
-// ON CONFLICT DO NOTHING: un destino que ya tenga esa clave conserva la suya. El
-// clonado no pisa lo que alguien haya escrito.
-func (s *Store) CloneEnvVars(ctx context.Context, from, to uuid.UUID) (int, error) {
+// ON CONFLICT DO NOTHING: un destino que ya tenga esa clave conserva la suya.
+func (s *Store) CloneProjectSettings(ctx context.Context, from, to uuid.UUID) (int, error) {
 	t := tenancy.MustFrom(ctx)
 	n := 0
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
+			UPDATE projects d SET
+				repo_creds_enc = o.repo_creds_enc, github_installation_id = o.github_installation_id,
+				preview_auth_hash = o.preview_auth_hash, release_command = o.release_command,
+				http_rules = o.http_rules, notify_webhook_url = o.notify_webhook_url
+			FROM projects o
+			WHERE o.tenant=$1 AND o.id=$2 AND o.deleted_at IS NULL AND d.tenant=$1 AND d.id=$3`, t.Slug, from, to)
+		if err != nil {
+			return fmtErr("clonar ajustes", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.ErrNotFound
+		}
+		tag, err = tx.Exec(ctx, `
 			INSERT INTO env_vars (tenant, project_id, key, value_plain, value_enc, is_secret, scope)
 			SELECT tenant, $3, key, value_plain, value_enc, is_secret, scope
 			  FROM env_vars WHERE tenant=$1 AND project_id=$2
@@ -154,19 +165,22 @@ func (s *Store) EnvVarScope(ctx context.Context, id uuid.UUID) (domain.EnvScope,
 	return scope, err
 }
 
-// DeleteEnvVar borra una variable por ID.
-func (s *Store) DeleteEnvVar(ctx context.Context, id uuid.UUID) error {
+// DeleteEnvVar borra una variable por ID y devuelve cuál era, sin su valor.
+func (s *Store) DeleteEnvVar(ctx context.Context, id uuid.UUID) (domain.EnvVar, error) {
 	t := tenancy.MustFrom(ctx)
-	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `DELETE FROM env_vars WHERE tenant=$1 AND id=$2`, t.Slug, id)
+	v := domain.EnvVar{ID: id}
+	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `DELETE FROM env_vars WHERE tenant=$1 AND id=$2 RETURNING project_id, key, scope`,
+			t.Slug, id).Scan(&v.ProjectID, &v.Key, &v.Scope)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
 		if err != nil {
 			return fmtErr("borrar env var", err)
 		}
-		if tag.RowsAffected() == 0 {
-			return domain.ErrNotFound
-		}
 		return nil
 	})
+	return v, err
 }
 
 // ResolvedEnvVar es una variable con su valor en claro (secretos descifrados),

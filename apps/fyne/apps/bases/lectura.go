@@ -73,7 +73,8 @@ func (p *Pantalla) cambiarLectura(l lectura) {
 		return
 	}
 	b.lectura, b.vent = l, sinVentanas()
-	b.rejilla.Poner(b.Campos, nil)
+	b.desmarcar()
+	p.ponerRejilla()
 	b.lado.Mostrar(0, 0)
 	p.Repintar()
 	p.cargarRegistros("inicio")

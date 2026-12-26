@@ -40,6 +40,7 @@ type DesplazaLado struct {
 	// dedo sigue desplazando. Nil: el ratón desplaza, como el dedo.
 	Raton fyne.Draggable
 
+	paginaDebajo
 	x float32
 }
 
@@ -119,17 +120,24 @@ func (d *DesplazaLado) Dragged(e *fyne.DragEvent) {
 		return
 	}
 	dx, dy := e.Dragged.DX, e.Dragged.DY
-	if max(dy, -dy) > max(dx, -dx) && d.Afuera != nil {
-		if f := d.Afuera(); f != nil {
-			f.Scrolled(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.NewDelta(0, dy)})
+	if max(dy, -dy) > max(dx, -dx) {
+		if d.Afuera != nil {
+			if f := d.Afuera(); f != nil {
+				f.Scrolled(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.NewDelta(0, dy)})
+				return
+			}
+		}
+		// Con el dedo no hace falta que nadie lo diga: la página es la que hay debajo.
+		if EsTactil() && d.ceder(lienzoDe(d), e) {
 			return
 		}
 	}
 	d.mover(dx)
 }
 
-// DragEnd no hace nada: el contenido queda donde se soltó. El del ratón, a Raton.
+// DragEnd olvida la página: el contenido queda donde se soltó. El del ratón, a Raton.
 func (d *DesplazaLado) DragEnd() {
+	d.soltar()
 	if r := d.raton(); r != nil {
 		r.DragEnd()
 	}
@@ -170,7 +178,13 @@ func (d *DesplazaLado) MinSize() fyne.Size {
 // CreateRenderer pone el contenido corrido y recortado.
 func (d *DesplazaLado) CreateRenderer() fyne.WidgetRenderer { return &desplazaLadoRenderer{d: d} }
 
-type desplazaLadoRenderer struct{ d *DesplazaLado }
+type desplazaLadoRenderer struct {
+	d *DesplazaLado
+	// ancho y visto son lo que medían el contenido y la ventana en el último Layout: si
+	// cambian sin que cambie el desplazamiento —otra pestaña elegida, más ancha, en una
+	// tira del mismo tamaño—, lo que queda escondido también cambia y AlDesplazar avisa.
+	ancho, visto float32
+}
 
 // IsClip es el recorte de `overflow-x-auto`.
 func (r *desplazaLadoRenderer) IsClip() {}
@@ -184,8 +198,8 @@ func (r *desplazaLadoRenderer) Destroy() {}
 func (r *desplazaLadoRenderer) Layout(t fyne.Size) {
 	ancho := r.d.ancho()
 	x := min(r.d.x, max(ancho-t.Width, 0))
-	cambio := x != r.d.x
-	r.d.x = x
+	cambio := x != r.d.x || ancho != r.ancho || t.Width != r.visto
+	r.d.x, r.ancho, r.visto = x, ancho, t.Width
 	r.d.Contenido.Resize(fyne.NewSize(max(ancho, t.Width), t.Height))
 	r.d.Contenido.Move(fyne.NewPos(-r.d.x, 0))
 	if cambio && r.d.AlDesplazar != nil {

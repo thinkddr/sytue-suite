@@ -23,16 +23,22 @@ export function fechaLarga(fecha: Date): string {
   return `${fechaCorta(fecha)} ${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
 }
 
+/** Un texto que puede ir en el nombre de un fichero en cualquier sistema. */
+export function paraNombreDeFichero(texto: string): string {
+  return texto
+    .trim()
+    .replace(/[\\/:*?"<>|\s]+/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 80);
+}
+
 /**
  * Nombre del fichero: `sytue-recovery-codes-<cuenta>-<fecha>.txt`. La cuenta se
  * sanea (sin barras ni caracteres que Windows rechaza) y, si no se conoce, no se
  * inventa: queda solo la fecha.
  */
 export function nombreFicheroCodigos(cuenta: string, fecha: Date): string {
-  const limpia = cuenta
-    .trim()
-    .replace(/[\\/:*?"<>|\s]+/g, '_')
-    .slice(0, 80);
+  const limpia = paraNombreDeFichero(cuenta);
   return ['sytue-recovery-codes', limpia, fechaCorta(fecha)].filter(Boolean).join('-') + '.txt';
 }
 
@@ -70,8 +76,8 @@ export function textoCodigos(
 }
 
 /** Guarda un texto como fichero en el equipo. */
-export function descargarTexto(nombre: string, texto: string): void {
-  const blob = new Blob([texto], { type: 'text/plain;charset=utf-8' });
+export function descargarTexto(nombre: string, texto: string, tipo = 'text/plain'): void {
+  const blob = new Blob([texto], { type: `${tipo};charset=utf-8` });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

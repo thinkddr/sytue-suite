@@ -80,6 +80,8 @@ func (f *fakeNotifier) PublishEvent(_ context.Context, _, _, evento string, dato
 
 type fakeStore struct {
 	olvidado string
+	// retirado es la última retirada de avisos de correo: organización, persona y hasta cuándo.
+	retirado string
 	items    []domain.Notification
 	unread   int
 	updated  int64
@@ -126,6 +128,11 @@ func (f *fakeStore) SetNotificationPref(_ context.Context, _ string, p domain.No
 func (f *fakeStore) OlvidarBuzon(_ context.Context, subject string) (int64, error) {
 	f.olvidado = subject
 	return 0, nil
+}
+
+func (f *fakeStore) RetirarAvisosDeCorreo(ctx context.Context, subject string, hasta time.Time) (int64, error) {
+	f.retirado = tenancy.MustFrom(ctx).Slug + " " + subject + " " + hasta.UTC().Format(time.RFC3339)
+	return f.updated, f.markErr
 }
 
 type fakePresence struct {

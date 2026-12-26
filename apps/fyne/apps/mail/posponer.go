@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -393,15 +394,7 @@ func (x *Lector) botonPosponerEn(enDock bool) *ui.Boton {
 		if x.Ahora != nil {
 			ahora = x.Ahora()
 		}
-		opciones := OpcionesDePosponer(ahora.In(time.Local))
-		els := make([]fyne.CanvasObject, 0, len(opciones)+1)
-		for _, o := range opciones {
-			e := ui.NuevoElementoMenu(t.T(o.Clave, nil)+" · "+FechaDeOpcion(x.Locale, o.Cuando), iconos.Ninguno,
-				func() { a.Posponer(x.Conversacion, o.Cuando) })
-			els = append(els, e)
-		}
-		els = append(els, ui.NuevoElementoMenu(t.T("snooze.custom", nil), iconos.Ninguno, x.elegirFechaDePosponer))
-		m := ui.NuevoMenu(els...)
+		m := ui.NuevoMenu(x.fechasDelMenu(ahora, func(d time.Time) { a.Posponer(x.Conversacion, d) }, x.elegirFechaDePosponer)...)
 		m.Rotulo = t.T(clave, nil)
 		if enDock {
 			m.Arriba = true
@@ -415,6 +408,18 @@ func (x *Lector) botonPosponerEn(enDock bool) *ui.Boton {
 	}
 	b = botonIconoCabecera(t.T(clave, nil), RelojD, "", false, abrir)
 	return b
+}
+
+// fechasDelMenu son las fechas fijas de posponer, cada una con su día y su hora, y «Elegir
+// fecha y hora…». Las usan posponer y «Recordármelo».
+func (x *Lector) fechasDelMenu(ahora time.Time, elegida func(time.Time), otra func()) []fyne.CanvasObject {
+	opciones := OpcionesDePosponer(ahora.In(time.Local))
+	els := make([]fyne.CanvasObject, 0, len(opciones)+1)
+	for _, o := range opciones {
+		els = append(els, ui.NuevoElementoMenu(x.T.T(o.Clave, nil)+" · "+FechaDeOpcion(x.Locale, o.Cuando), iconos.Ninguno,
+			func() { elegida(o.Cuando) }))
+	}
+	return append(els, ui.NuevoElementoMenu(x.T.T("snooze.custom", nil), iconos.Ninguno, otra))
 }
 
 // elementosPosponer son, en «Más acciones», «Volver a Recibidos» (que también está en
@@ -441,8 +446,18 @@ func (x *Lector) elementosPosponer() []fyne.CanvasObject {
 // elegirFechaDePosponer es el diálogo «Posponer hasta»: fecha y hora, validadas junto
 // al campo con lo mismo que exige el servicio.
 func (x *Lector) elegirFechaDePosponer() {
+	if x.Acciones == nil || x.Acciones.Posponer == nil {
+		return
+	}
+	conv := x.Conversacion
+	x.elegirFecha("snooze.customTitle", "snooze.confirm", "", func(cuando time.Time) { x.Acciones.Posponer(conv, cuando) })
+}
+
+// elegirFecha pide una fecha y una hora futuras (las de posponer y las de «Recordármelo»);
+// `explica`, si no está vacía, va encima del campo.
+func (x *Lector) elegirFecha(titulo, confirmar, explica string, elegida func(time.Time)) {
 	c := fyne.CurrentApp().Driver().CanvasForObject(x)
-	if c == nil || x.Acciones == nil || x.Acciones.Posponer == nil {
+	if c == nil {
 		return
 	}
 	t := x.T
@@ -450,20 +465,27 @@ func (x *Lector) elegirFechaDePosponer() {
 	grupo := func(err string) fyne.CanvasObject {
 		return ui.GrupoCampo(t.T("snooze.dateTime", nil), false, campo.objeto(), "", err)
 	}
-	cuerpo := container.New(ui.Columna{}, grupo(""))
-	conv := x.Conversacion
+	hijos := func(err string) []fyne.CanvasObject {
+		if explica == "" {
+			return []fyne.CanvasObject{grupo(err)}
+		}
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		return []fyne.CanvasObject{ui.NuevoParrafo(t.T(explica, nil), tema.TextoSM, ui.Normal, "text-muted", v).
+			A(AnchoCuerpoDialogo(ui.DialogoSM, c.Size().Width)), grupo(err)}
+	}
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos("")...)
 	var d *ui.Dialogo
-	d = ui.Confirmacion(t.T("snooze.customTitle", nil), t.T("common.cancel", nil), t.T("snooze.confirm", nil),
+	d = ui.Confirmacion(t.T(titulo, nil), t.T("common.cancel", nil), t.T(confirmar, nil),
 		false, cuerpo, nil, func() {
 			cuando, ok := campo.leer()
 			if !ok || !FechaDePosponerValida(cuando, time.Now()) {
-				cuerpo.Objects = []fyne.CanvasObject{grupo(t.T("snooze.invalid", nil))}
+				cuerpo.Objects = hijos(t.T("snooze.invalid", nil))
 				cuerpo.Refresh()
 				d.Recolocar()
 				return
 			}
 			d.Cerrar()
-			x.Acciones.Posponer(conv, cuando)
+			elegida(cuando)
 		})
 	d.RotuloCerrar = t.T("ui.close", nil)
 	d.Mostrar(c)
@@ -483,6 +505,14 @@ func (x *Lector) franjas() []*fyne.Container {
 	t, a := x.T, x.Acciones
 	puede := a != nil && !x.SoloLectura
 	var out []*fyne.Container
+	if x.FalloHilo {
+		ayuda := ui.NuevaAyudaEnLinea(t.T("list.errorTitle", nil)).ConTono(ui.AyudaAviso)
+		var boton *ui.Boton
+		if x.AlReintentar != nil {
+			boton = ui.NuevoBoton(t.T("common.retry", nil), x.AlReintentar).Con(ui.Secundario, ui.TallaSM)
+		}
+		out = append(out, nuevaFranja(ayuda, boton))
+	}
 	if !x.PospuestaHasta.IsZero() {
 		fecha := FechaLarga(x.Locale, x.PospuestaHasta.In(time.Local))
 		ayuda := ui.NuevaAyudaEnLinea(t.T("snooze.banner", i18n.Vars{"date": fecha})).ConTono(ui.AyudaInfo)
@@ -502,6 +532,18 @@ func (x *Lector) franjas() []*fyne.Container {
 		}
 		out = append(out, nuevaFranja(ayuda, boton))
 	}
+	if !x.AvisaEl.IsZero() && x.AlNoSeguir != nil {
+		fecha := FechaLarga(x.Locale, x.AvisaEl.In(time.Local))
+		ayuda := ui.NuevaAyudaEnLinea(t.T("followUp.banner", i18n.Vars{"date": fecha})).ConTono(ui.AyudaInfo)
+		out = append(out, nuevaFranja(ayuda,
+			ui.NuevoBoton(t.T("followUp.remove", nil), x.AlNoSeguir).Con(ui.Secundario, ui.TallaSM)))
+	}
+	if !x.RecordarEl.IsZero() && x.AlNoRecordar != nil {
+		fecha := FechaLarga(x.Locale, x.RecordarEl.In(time.Local))
+		ayuda := ui.NuevaAyudaEnLinea(t.T("remind.banner", i18n.Vars{"date": fecha})).ConTono(ui.AyudaInfo)
+		out = append(out, nuevaFranja(ayuda,
+			ui.NuevoBoton(t.T("remind.remove", nil), x.AlNoRecordar).Con(ui.Secundario, ui.TallaSM)))
+	}
 	return out
 }
 
@@ -512,13 +554,22 @@ func nuevaFranja(ayuda *ui.AyudaEnLinea, boton *ui.Boton) *fyne.Container {
 	return container.New(franjaLayout{}, ayuda, boton)
 }
 
-// franjaLayout es el `flex items-center gap-2` de la franja: el aviso es `min-w-0
-// flex-1` (base 0, así que el botón no salta de línea: el aviso se estrecha y reparte
-// su texto) y el botón conserva su ancho, centrado en el alto del aviso.
+// baseAvisoFranja es el `basis-64` del aviso: con menos sitio al lado del botón, el botón
+// baja a su línea. En un teléfono, «Remettre dans la boîte de réception» le dejaba 61 px y
+// el aviso se leía a palabra por renglón.
+const baseAvisoFranja float32 = 64 * 0.25 * tema.Rem
+
+// franjaLayout es el `flex flex-wrap items-center gap-2` de la franja: el aviso es
+// `min-w-0 flex-1 basis-64` y el botón conserva su ancho, centrado en el alto del aviso o,
+// si no caben los dos, debajo.
 type franjaLayout struct{}
 
-func (franjaLayout) anchoAyuda(objs []fyne.CanvasObject, ancho float32) float32 {
-	if len(objs) > 1 {
+func (franjaLayout) apilada(objs []fyne.CanvasObject, ancho float32) bool {
+	return len(objs) > 1 && ancho-objs[1].MinSize().Width-HuecoAcciones < baseAvisoFranja
+}
+
+func (l franjaLayout) anchoAyuda(objs []fyne.CanvasObject, ancho float32) float32 {
+	if len(objs) > 1 && !l.apilada(objs, ancho) {
 		return max(ancho-objs[1].MinSize().Width-HuecoAcciones, 0)
 	}
 	return ancho
@@ -531,6 +582,9 @@ func (l franjaLayout) alto(objs []fyne.CanvasObject, ancho float32) float32 {
 		return 0
 	}
 	alto := ui.AltoAyudaEnLinea(a, l.anchoAyuda(objs, ancho))
+	if l.apilada(objs, ancho) {
+		return alto + HuecoAcciones + objs[1].MinSize().Height
+	}
 	if len(objs) > 1 {
 		alto = max(alto, objs[1].MinSize().Height)
 	}
@@ -553,6 +607,12 @@ func (l franjaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	ha := ui.AltoAyudaEnLinea(a, wa)
 	objs[0].Resize(fyne.NewSize(wa, ha))
+	if l.apilada(objs, t.Width) {
+		objs[0].Move(fyne.NewPos(0, 0))
+		objs[1].Resize(objs[1].MinSize())
+		objs[1].Move(fyne.NewPos(0, ha+HuecoAcciones))
+		return
+	}
 	objs[0].Move(fyne.NewPos(0, (t.Height-ha)/2))
 	if len(objs) > 1 {
 		m := objs[1].MinSize()

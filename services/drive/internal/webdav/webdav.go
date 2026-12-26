@@ -49,6 +49,14 @@ func manejador(prefix string, fs *FileSystem) http.Handler {
 		acotarBloqueo(r)
 		ctx := normalizarCabecerasCliente(r.Context(), r, prefix)
 		r = r.WithContext(ctx)
+		if estado := antesDeEscribir(r, prefix, fs); estado != 0 {
+			http.Error(w, webdav.StatusText(estado), estado)
+			return
+		}
+		switch r.Method {
+		case http.MethodPut, "MKCOL", "MOVE", "COPY":
+			w, r = conRespuesta(w, r)
+		}
 		(&webdav.Handler{
 			Prefix:     prefix,
 			FileSystem: fs,

@@ -77,8 +77,8 @@ func TestLaFilaDeCuadernoMide30Coma5(t *testing.T) {
 	}
 	casi(t, "la fila de un cuaderno", ui.MedidaFilaLateral(filas[0]).Height, 34)
 
-	// Y el botón que la explica: 20 × 20, medido en el DOM con `padding: 3.5px`.
-	casi(t, "el botón de acción del árbol", notes.LadoAccionArbol, 21)
+	// Y el botón del candado: 24, con `p-1` alrededor de un glifo de 16.
+	casi(t, "el botón de acción del árbol", notes.LadoAccionArbol, 24)
 	// Desde el PR #834 de la web, el botón del cuaderno es la acción del carril
 	// (24) con `-my-[2px]`: se pinta más grande y la fila NO crece. VISTO EN ROJO con
 	// DesbordeAccion a 0: la fila sube a 34,5.

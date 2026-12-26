@@ -230,7 +230,8 @@ TOKENS="$(grep -oE '^[[:space:]]*--color-[a-z0-9-]+' \
 FAMILIAS="$(printf '%s\n' "$TOKENS" | cut -d- -f1 | sort -u | paste -sd'|' -)"
 COLOR_HUERFANO=""
 if [ -n "$TOKENS" ] && [ -n "$FAMILIAS" ]; then
-  USOS="$(grep -rhoE "(bg|text|border|ring|fill|stroke|divide)-($FAMILIAS)(-[a-z0-9]+)*" \
+  # Palabras enteras: `plaintext-only` no es la clase `text-on`.
+  USOS="$(grep -rhoE "\b(bg|text|border|ring|fill|stroke|divide)-($FAMILIAS)(-[a-z0-9]+)*\b" \
     "${BUSCAR[@]}" 2>/dev/null | sed -E 's/^(bg|text|border|ring|fill|stroke|divide)-//' | sort -u)"
   for uso in $USOS; do
     # Here-string y no `printf | grep -q`: grep sale al primer acierto y el printf,
@@ -392,6 +393,53 @@ MIN6="$(grep -rnE "(^|[\"'\` :])min-[hw]-6([\"'\` ]|$)" "${BUSCAR[@]}" 2>/dev/nu
 if [ -n "$MIN6" ]; then
   echo "✗ 'min-h-6'/'min-w-6' dependen de la base de letra (con 14 son 21 px, no 24). Usa 'min-h-[24px]'/'min-w-[24px]':"
   printf '%s\n' "$MIN6" | sed 's/^/    /'
+  fallos=$((fallos + 1))
+  echo
+fi
+
+# --- 10) Tira que se desliza sin el difuminado que lo dice -------------------
+# `data-scroll-x` declara una fila que se desliza de lado a propósito (lib/scrollX).
+# En iOS no hay barra que lo insinúe, así que una tira de MANDOS que no cabe tiene que
+# decirlo con `mascaraScrollX`/`MASCARA_SCROLL_X`: sin ello el botón del canto se corta
+# a tijera y parece roto, y lo que sigue no existe. El 2026-12-22 había seis así: la
+# navegación de Fotos («Compartido conmigo» cortado, y en Papelera la pestaña activa
+# entera fuera), los filtros de tipo de Drive, las dos barras del editor de Mail, la
+# barra de formato móvil de Office y las pestañas de hoja de Calcus.
+# Se mira por fichero. Fuera, con su porqué, los que solo deslizan CONTENIDO —una foto
+# o una tarjeta cortada ya dice que sigue—, la galería de estilos de Docs, que se para
+# en fichas enteras con `snap`, y el gesto de refrescar, que solo LEE el atributo.
+SIN_MASCARA_OK='^(apps/photos/src/components/Recuerdos|packages/office/src/components/GaleriaPlantillas|apps/bases/src/components/(Rejilla|Tablero)|apps/notes/src/components/TableroDeNotas|apps/erp/src/components/(Cartera|TableroEtapas)|packages/office/src/editor/ribbon/tabs/Inicio|packages/ui/src/lib/usePullToRefresh)\.tsx$'
+SIN_MASCARA="$(grep -rlE "^[[:space:]]*data-scroll-x([[:space:]]|$|=)|<[A-Za-z]+[^>]*[[:space:]]data-scroll-x[[:space:]>]" \
+  apps packages --include=*.tsx --exclude-dir=dist --exclude-dir=node_modules --exclude-dir=.astro 2>/dev/null |
+  grep -v "\.test\." | grep -vE "$SIN_MASCARA_OK" |
+  while IFS= read -r f; do grep -qE "mascaraScrollX|MASCARA_SCROLL_X" "$f" || echo "$f"; done || true)"
+if [ -n "$SIN_MASCARA" ]; then
+  echo "✗ Tira con 'data-scroll-x' sin difuminado: en un teléfono el mando del canto se corta a tijera"
+  echo "  y nada dice que siguen otros. Usa 'useScrollRestante' + 'mascaraScrollX(antes, queda)'"
+  echo "  de @sytue/ui (lib/scrollX). Si la tira solo desliza contenido, añádela a SIN_MASCARA_OK:"
+  printf '%s\n' "$SIN_MASCARA" | sed 's/^/    /'
+  fallos=$((fallos + 1))
+  echo
+fi
+
+# --- 11) Clase `sy-*` que ninguna hoja define ----------------------------------
+# Las clases propias de la suite (`sy-hint`, `sy-form`…) viven en una hoja; una que no
+# esté en ninguna no da error en ningún sitio: el elemento sale sin estilo. Así estaba
+# «Descargar» en Descargas hasta el 2026-12-22, `sy-btn sy-btn--primary` sin regla
+# alguna, y la única acción de la página se pintaba como texto suelto. Un botón que
+# navega es `<Button href>`; una clase nueva, con su regla en la hoja.
+SY_USADAS="$(grep -rhoE "class(Name)?=[\"{][^\"}]*" apps packages --include=*.tsx --include=*.astro \
+  --exclude-dir=dist --exclude-dir=node_modules --exclude-dir=.astro 2>/dev/null |
+  grep -oE "\bsy-[a-z0-9-]+" | sort -u || true)"
+SY_MUERTAS="$(printf '%s\n' "$SY_USADAS" | while IFS= read -r c; do
+  [ -z "$c" ] && continue
+  grep -rqE "\.$c([^a-z0-9-]|$)" apps packages --include=*.css --include=*.astro \
+    --exclude-dir=dist --exclude-dir=node_modules --exclude-dir=.astro 2>/dev/null || echo "$c"
+done || true)"
+if [ -n "$SY_MUERTAS" ]; then
+  echo "✗ Clase 'sy-*' sin regla en ninguna hoja: el elemento sale sin estilo y nada avisa."
+  echo "  Un enlace con aspecto de botón es '<Button href>' de @sytue/ui; si no, define la clase:"
+  printf '%s\n' "$SY_MUERTAS" | sed 's/^/    /'
   fallos=$((fallos + 1))
   echo
 fi

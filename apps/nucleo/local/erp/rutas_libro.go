@@ -82,7 +82,7 @@ func (s *Servidor) libro(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limite, _ := strconv.Atoi(r.URL.Query().Get("limite"))
-	as, err := s.alm.Libro(r.Context(), desde, hasta, limite)
+	as, err := s.alm.Libro(r.Context(), desde, hasta, limite, r.URL.Query().Get("tras"))
 	if err != nil {
 		falloDe(w, err)
 		return

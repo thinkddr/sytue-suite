@@ -161,6 +161,52 @@ func altoAjustado(tamanosPt []float64, serie float32) float32 {
 	return min(AltoMax, max(serie, float32(math.Ceil(mayor*4/3*1.3+6))))
 }
 
+// interlineado es el de un texto ajustado (`INTERLINEADO`), y aireLineas, el aire de arriba y
+// de abajo (`AIRE_LINEAS`).
+const (
+	interlineado float32 = 1.25
+	aireLineas   float32 = 3
+)
+
+// altoDeLineas es el alto de una fila en la que una celda se lee en `lineas` líneas de `px` de
+// letra.
+func altoDeLineas(lineas int, px float32) float32 {
+	return min(AltoMax, float32(math.Ceil(float64(float32(lineas)*px*interlineado+2*aireLineas))))
+}
+
+// lineasAjustadas son las líneas en las que se lee `texto` en `ancho` px: parte por los
+// espacios, y una palabra que no cabe entera, por donde toque.
+func lineasAjustadas(texto string, ancho float32, medir func(string) float32) []string {
+	var out []string
+	cabe := func(s string) bool { return medir(strings.TrimRight(s, " \t")) <= ancho }
+	for parrafo := range strings.SplitSeq(texto, "\n") {
+		if ancho <= 0 || medir(parrafo) <= ancho {
+			out = append(out, parrafo)
+			continue
+		}
+		actual := ""
+		for palabra := range strings.SplitAfterSeq(parrafo, " ") {
+			if cabe(actual + palabra) {
+				actual += palabra
+				continue
+			}
+			if actual != "" {
+				out = append(out, actual)
+			}
+			actual = ""
+			for _, letra := range palabra {
+				if actual != "" && !cabe(actual+string(letra)) {
+					out = append(out, actual)
+					actual = ""
+				}
+				actual += string(letra)
+			}
+		}
+		out = append(out, actual)
+	}
+	return out
+}
+
 // eje es la geometría de un eje de la rejilla en px de la HOJA (sin zoom), contada desde
 // el origen de las celdas: los puestos que se ven (el mapa de lo oculto) y, con medidas
 // propias, sus posiciones acumuladas.

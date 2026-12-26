@@ -56,6 +56,7 @@ export function SelectorOrden({
 }) {
   return (
     <Dropdown
+      cierraAlElegir
       label={t('files.sort.label')}
       align="end"
       trigger={({ onClick, ...aria }) => (

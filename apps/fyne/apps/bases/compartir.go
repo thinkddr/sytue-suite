@@ -261,7 +261,13 @@ func (f *formCompartir) rehacer() {
 	parrafo := func(clave string) fyne.CanvasObject {
 		return ui.NuevoParrafo(p.t(clave), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoDialogo(560))
 	}
-	conceder := []fyne.CanvasObject{container.New(mitades{Hueco: tema.Espacio(3)},
+	// `grid gap-3 sm:grid-cols-2`: en un teléfono, uno debajo de otro. En dos mitades «Toda la
+	// organización» salía cortada en el propio selector.
+	var reparto fyne.Layout = mitades{Hueco: tema.Espacio(3)}
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
+		reparto = ui.Columna{Hueco: tema.Espacio(3)}
+	}
+	conceder := []fyne.CanvasObject{container.New(reparto,
 		ui.GrupoCampo(p.t("share.who"), false, f.clase, "", ""),
 		ui.GrupoCampo(p.t("share.role"), false, f.rol, "", ""))}
 	if quien := f.campoQuien(); quien != nil {

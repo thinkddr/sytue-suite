@@ -11,7 +11,7 @@ import type { en } from './en.js';
 export const hu: AppCatalog<typeof en> = {
   'privacidad.titulo': 'Adatvédelmi kérelmek',
   'privacidad.descripcion':
-    'Amit az emberek a szervezetedtől kérnek a személyes adataikkal kapcsolatban (GDPR, 15–21. cikk). Rögzíts minden kérelmet, válaszolj egy hónapon belül, a törlést pedig itt hajtsd végre.',
+    'Amit az emberek a szervezetétől kérnek a személyes adataikkal kapcsolatban (GDPR, 15–21. cikk). Rögzítsen minden kérelmet, válaszoljon egy hónapon belül, a törlést pedig itt hajtsa végre.',
   'privacidad.registrar': 'Kérelem rögzítése',
   'privacidad.filtro': 'Megjelenítés',
   'privacidad.filtro.abiertas': 'Nyitott',
@@ -48,7 +48,7 @@ export const hu: AppCatalog<typeof en> = {
   'privacidad.alta.quien': 'Ki kéri',
   'privacidad.alta.miembro': 'Valaki a szervezetből',
   'privacidad.alta.fuera': 'Valaki kívülről',
-  'privacidad.alta.elegirMiembro': 'Válaszd ki a személyt',
+  'privacidad.alta.elegirMiembro': 'Válassza ki a személyt',
   'privacidad.alta.correo': 'Az e-mail-címe',
   'privacidad.alta.nombre': 'A neve (nem kötelező)',
   'privacidad.alta.tipo': 'Mit kér',
@@ -59,8 +59,8 @@ export const hu: AppCatalog<typeof en> = {
   'privacidad.alta.identidad': 'Személyazonosság ellenőrizve',
   'privacidad.alta.metodo': 'Hogyan ellenőrizték',
   'privacidad.alta.notas': 'Jegyzetek',
-  'privacidad.alta.error.subject': 'Add meg, ki nyújtja be a kérelmet.',
-  'privacidad.alta.error.email': 'Adj meg érvényes e-mail-címet.',
+  'privacidad.alta.error.subject': 'Adja meg, ki nyújtja be a kérelmet.',
+  'privacidad.alta.error.email': 'Adjon meg érvényes e-mail-címet.',
   'privacidad.alta.error.date': 'A dátumnak az elmúlt egy évbe kell esnie, és nem lehet jövőbeli.',
   'privacidad.alta.error.upstream': 'A kérelmet nem sikerült rögzíteni.',
   'privacidad.alta.hecha': 'Kérelem rögzítve.',
@@ -72,7 +72,7 @@ export const hu: AppCatalog<typeof en> = {
   'privacidad.detalle.cerrada': 'Ez a kérelem lezárult, és már nem módosítható.',
   'privacidad.detalle.prorroga': 'Meghosszabbítás két hónappal',
   'privacidad.detalle.prorrogaAyuda':
-    'Csak egyszer, a határidő lejárta előtt. Az okot közölni kell a személlyel: írd ide.',
+    'Csak egyszer, a határidő lejárta előtt. Az okot közölni kell a személlyel: írja ide.',
   'privacidad.detalle.prorrogar': 'Meghosszabbítás',
   'privacidad.detalle.historia': 'Előzmények',
   'privacidad.evento.created': 'Rögzítve',
@@ -83,16 +83,16 @@ export const hu: AppCatalog<typeof en> = {
   'privacidad.copia.titulo': 'Az adatok másolata',
   'privacidad.copia.explica':
     'A másolatot maga a személy készíti el „Az Ön adatai” oldalon, a saját bejelentkezésével: így benne van a végpontok között titkosított tartalom is, amely csak az ő eszközein nyílik meg, és a szervezetben senki sem látja. Kap egy e-mailt a hivatkozással, az előzmények pedig rögzítik, mikor készítette el.',
-  'privacidad.copia.pedir': 'Kérd meg a másolatra',
+  'privacidad.copia.pedir': 'Kérje meg a másolatra',
   'privacidad.copia.pedida': 'E-mail elküldve: a személy most már elkészítheti a másolatát.',
   'privacidad.copia.sinCuenta':
-    'Ennek a személynek nincs fiókja a szervezetedben: készítsd el a másolatot kézzel, és írd be a döntésbe, mit kapott.',
+    'Ennek a személynek nincs fiókja a szervezetében: készítse el a másolatot kézzel, és írja be a döntésbe, mit kapott.',
   'privacidad.evento.copyRequested': 'Megkérték a másolat elkészítésére',
   'privacidad.evento.copyExported': 'Elkészítette a másolatát',
   'privacidad.supresion.titulo': 'Fiók törlése',
   'privacidad.supresion.explica':
     'A fiók azonnal és visszavonhatatlanul megszűnik, a bejelentkezési módjai törlődnek. Néhány percen belül a profilja anonimizálódik, és törlődik, amit más szolgáltatások tárolnak a személyről. Amit a személy a szervezet számára hozott létre (postafiók, fájlok, események), a szervezetnél marad.',
-  'privacidad.supresion.confirmar': 'A megerősítéshez írd be: {correo}',
+  'privacidad.supresion.confirmar': 'A megerősítéshez írja be: {correo}',
   'privacidad.supresion.iniciada': 'A törlés elindult. Néhány percen belül befejeződik.',
   'privacidad.supresion.roomsPendiente': 'A törlés elindult. A Rooms még nem erősítette meg.',
   'privacidad.supresion.roomsPendienteExplica':

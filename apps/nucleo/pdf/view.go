@@ -19,6 +19,8 @@ const (
 	// MaxPNGViewPages bounds the larger raster output and its working memory.
 	MaxPNGViewPages = 8
 	maxViewBytes    = 4 * MaxPDFBytes
+	// ThinLines, in «lineas», draws the page's strokes one pixel wide at any zoom.
+	ThinLines = "finas"
 )
 
 // ViewResult is a local rendering result, ready for either UI or HTTP transport.
@@ -77,7 +79,15 @@ func renderOptions(fields map[string]string) (OpcionesRender, string, error) {
 	if format != "" && format != "svg" && format != "png" {
 		return OpcionesRender{}, "", inputError(`The format must be "svg" or "png".`)
 	}
-	return OpcionesRender{Escala: scale, SinAnotaciones: fields["sin_anotaciones"] == "1"}, format, nil
+	lines := fields["lineas"]
+	if lines != "" && lines != ThinLines {
+		return OpcionesRender{}, "", inputError(fmt.Sprintf("The lines must be %q or nothing.", ThinLines))
+	}
+	ver, err := leerQueSeImprime(fields["anotaciones"])
+	return OpcionesRender{
+		Escala: scale, SinAnotaciones: fields["sin_anotaciones"] == "1", Ver: ver,
+		LineasFinas: lines == ThinLines, Pintada: fields["pintada"] == "1",
+	}, format, err
 }
 
 // RenderView preserves the studio's SVG, PNG and JSON-batch formats without I/O.
@@ -86,6 +96,13 @@ func renderOptions(fields map[string]string) (OpcionesRender, string, error) {
 func RenderView(ctx context.Context, doc *PDFDoc, fields map[string]string) (ViewResult, error) {
 	if err := ctx.Err(); err != nil {
 		return ViewResult{}, err
+	}
+	if s := strings.TrimSpace(fields["firma"]); s != "" { // la versión que se firmó con ella
+		signed, err := doc.versionPedida(s)
+		if err != nil {
+			return ViewResult{}, err
+		}
+		doc = signed
 	}
 	doc = doc.Vista()
 	opts, format, err := renderOptions(fields)

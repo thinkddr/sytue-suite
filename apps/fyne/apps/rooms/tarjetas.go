@@ -177,7 +177,7 @@ func MedidaTarjeta(v *VistaTarjeta, ancho float32) fyne.Size {
 	v.ancho = ancho
 	c := v.construir()
 	v.ancho = previo
-	return fyne.NewSize(ancho, AireCajaTarjeta+c.MinSize().Height)
+	return fyne.NewSize(ancho, AireCajaTarjeta+ui.AltoA(c, ancho))
 }
 
 func (v *VistaTarjeta) CreateRenderer() fyne.WidgetRenderer {
@@ -245,8 +245,7 @@ func (v *VistaTarjeta) construir() *fyne.Container {
 		dentro = container.New(ui.Columna{Hueco: AireCajaTarjeta}, dentro, nota)
 	}
 	caja := ui.NuevaCaja(tema.Color("surface-sunken", tm), tema.Color("border", tm), tema.RadioMD)
-	return container.New(enCaja{caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: RellenoCajaTarjeta, Arr: RellenoCajaTarjeta, Der: RellenoCajaTarjeta, Abj: RellenoCajaTarjeta}, dentro))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(RellenoCajaTarjeta, RellenoCajaTarjeta), dentro)
 }
 
 // tarea es `Task`: la casilla-botón, «Para Ana» y «Para el 3 oct. 2026», en rojo y con
@@ -305,9 +304,35 @@ func NuevaOpcionEncuesta(rotulo, resultado string, mia bool, pct int, soloLectur
 	return o
 }
 
-// MinSize es `py-1.5` y la línea de `text-base`; la casilla, lo que mide su texto.
+// rotulo es el texto de la opción, que parte en líneas (`break-words`).
+func (o *OpcionEncuesta) rotulo(tinta color.NRGBA) *ui.Parrafo {
+	p := ui.NuevoParrafoConTinta(o.Rotulo, tema.TextoBase, ui.Normal, tinta)
+	p.PartirPalabras = true
+	return p
+}
+
+// cabeRotulo es el sitio del texto: el ancho sin los bordes, los canalones, el resultado
+// ni el tic de lo votado.
+func (o *OpcionEncuesta) cabeRotulo(ancho float32) float32 {
+	cabe := ancho - 2*(tema.Borde+CanalonOpcionTarjeta) - ui.Medir(o.Resultado, escalonMeta, ui.Normal).Width - tema.Espacio(2)
+	if o.Mia {
+		cabe -= iconos.TallaXS + tema.Espacio(2)
+	}
+	return max(cabe, 0)
+}
+
+// AltoPara es lo que ocupa a ese ancho: `py-1.5` y las líneas del texto.
+func (o *OpcionEncuesta) AltoPara(ancho float32) float32 {
+	texto := tema.TextoBase.Linea
+	if !o.Casilla {
+		texto = max(texto, ui.AltoParrafo(o.rotulo(color.NRGBA{}), o.cabeRotulo(ancho)))
+	}
+	return ui.SueloTactil(2*RellenoOpcionTarjeta + texto + 2*tema.Borde)
+}
+
+// MinSize es el alto al ancho que tenga; la casilla, lo que mide su texto.
 func (o *OpcionEncuesta) MinSize() fyne.Size {
-	alto := 2*RellenoOpcionTarjeta + tema.TextoBase.Linea + 2*tema.Borde
+	alto := o.AltoPara(o.Size().Width)
 	if o.Casilla {
 		return fyne.NewSize(2*CanalonOpcionTarjeta+2*tema.Borde+iconos.TallaXS+tema.Espacio(2)+
 			ui.Medir(o.Rotulo, tema.TextoBase, ui.Normal).Width, alto)
@@ -348,13 +373,12 @@ func (r *opcionEncuestaRenderer) Layout(t fyne.Size) {
 		alfa = 0.7 // `disabled:opacity-70`
 	}
 	x := tema.Borde + CanalonOpcionTarjeta
-	y := (t.Height - tema.TextoBase.Linea) / 2
 	if o.Casilla {
 		g := iconos.Trazo(o.Icono, iconos.TallaXS, o.TintaIcono, v).Objeto()
 		g.Move(fyne.NewPos(x, (t.Height-iconos.TallaXS)/2))
 		g.Resize(fyne.NewSize(iconos.TallaXS, iconos.TallaXS))
 		tx := ui.Texto(o.Rotulo, tema.TextoBase, ui.Normal, tokenConAlfa("text", alfa, v))
-		ui.ColocarTexto(tx, tema.TextoBase, x+iconos.TallaXS+tema.Espacio(2), y)
+		ui.ColocarTexto(tx, tema.TextoBase, x+iconos.TallaXS+tema.Espacio(2), (t.Height-tema.TextoBase.Linea)/2)
 		r.objs = append(r.objs, g, tx)
 		return
 	}
@@ -380,9 +404,10 @@ func (r *opcionEncuestaRenderer) Layout(t fyne.Size) {
 		der -= tema.Espacio(2)
 		r.objs = append(r.objs, g)
 	}
-	tx := ui.Texto("", tema.TextoBase, ui.Normal, tokenConAlfa("text", alfa, v))
-	ui.Truncar(tx, o.Rotulo, tema.TextoBase, ui.Normal, max(der-x, 0))
-	ui.ColocarTexto(tx, tema.TextoBase, x, y)
+	tx := o.rotulo(tokenConAlfa("text", alfa, v))
+	m := ui.MedidaParrafo(tx, max(der-x, 0))
+	tx.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
+	tx.Resize(m)
 	r.objs = append(r.objs, tx)
 }
 
@@ -644,12 +669,43 @@ func (sa *Sala) MenuMas(disparador fyne.CanvasObject) {
 		gif.Glifo = dibujo(glifoImagen, iconos.TallaSM, "text-muted", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 		es = append(es, gif)
 	}
+	es = append(append(es, ui.NuevoSeparadorMenu()), sa.entradasDeEscribir(sa.P.Canal.Compositor)...)
 	if _, ok := sa.S.(Integrador); ok {
 		es = append(es, ui.NuevoSeparadorMenu(),
 			ui.NuevoElementoMenu(t.T("integrations.apps", nil), iconos.Rejilla, sa.AbrirIntegraciones))
 	}
+	sa.mostrarMenuMas(es, disparador)
+}
+
+// entradasDeEscribir son las del «+» que valen en cualquier caja: las respuestas guardadas
+// y la tecla de enviar, que es de este dispositivo.
+func (sa *Sala) entradasDeEscribir(c *Compositor) []fyne.CanvasObject {
+	t, v := sa.P.T, tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	tecla := ui.NuevoElementoMenu(t.T("composer.sendWithCtrl", i18n.Vars{"key": ui.AtajoDelSistema("Ctrl+" + t.T("key.enter", nil))}),
+		iconos.Ninguno, func() { sa.EnviarConCtrl(!c.ConCtrl) })
+	tecla.Glifo, tecla.Marcada = dibujo(glifoEnviar, iconos.TallaSM, "text-muted", v), c.ConCtrl
+	return []fyne.CanvasObject{
+		ui.NuevoElementoMenu(t.T("snippets.title", nil), iconos.Texto, func() { sa.AbrirRespuestas(c) }),
+		tecla,
+	}
+}
+
+// EnviarConCtrl cambia la tecla que envía, en las dos cajas.
+func (sa *Sala) EnviarConCtrl(si bool) {
+	sa.ponerJSON(ClaveCtrlIntro, si)
+	cajas := []*Compositor{sa.P.Canal.Compositor}
+	if sa.hilo != nil {
+		cajas = append(cajas, sa.hilo.Compositor)
+	}
+	for _, c := range cajas {
+		c.ConCtrl = si
+		c.Refresh()
+	}
+}
+
+func (sa *Sala) mostrarMenuMas(es []fyne.CanvasObject, disparador fyne.CanvasObject) {
 	m := ui.NuevoMenu(es...)
-	m.Rotulo, m.AlInicio, m.Arriba = t.T("composer.messageActions", nil), true, true
+	m.Rotulo, m.AlInicio, m.Arriba = sa.P.T.T("composer.messageActions", nil), true, true
 	for _, e := range m.Elementos {
 		if it, ok := e.(*ui.ElementoMenu); ok {
 			it.Denso = true

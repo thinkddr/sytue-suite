@@ -6,16 +6,16 @@ package rooms
 import (
 	"encoding/json"
 	"slices"
-	"time"
 )
 
 // Lo que la web guarda en `localStorage` y aquí va al almacén POR PERSONA de la sesión
-// (`sesion.PorPersona`): las secciones por defecto plegadas, si la barra de formato se
-// ve y cuándo caduca el estado personalizado. Las claves son las de la web.
+// (`sesion.PorPersona`): las secciones por defecto plegadas y si la barra de formato se
+// ve. Las claves son las de la web.
 const (
 	ClavePlegadas = "sytue-rooms-collapsed-sections"
 	ClaveFormato  = "sytue-rooms-formato"
-	ClaveEstado   = "sytue-rooms:custom-status"
+	// ClaveSoloSinLeer es el filtro «Solo sin leer» del carril.
+	ClaveSoloSinLeer = "sytue-rooms-solo-sin-leer"
 )
 
 // Almacen es donde se guardan; lo cumple `sesion.PorPersona`. Sin él, viven lo que dure
@@ -25,14 +25,7 @@ type Almacen interface {
 	Poner(clave, valor string)
 }
 
-// estadoGuardado es `StoredStatus`: el estado y su caducidad en milisegundos, o null.
-type estadoGuardado struct {
-	Status    string `json:"status"`
-	ExpiresAt *int64 `json:"expiresAt"` //nolint:tagliatelle // Clave persistida compartida con la web.
-}
-
-// restaurarPreferencias lee lo guardado al arrancar: las secciones plegadas, la barra de
-// formato y la caducidad del estado.
+// restaurarPreferencias lee lo guardado al arrancar.
 func (sa *Sala) restaurarPreferencias() {
 	if sa.Almacen == nil {
 		return
@@ -49,7 +42,13 @@ func (sa *Sala) restaurarPreferencias() {
 		sa.P.Canal.Compositor.FormatoVisible = true
 		sa.P.Canal.Compositor.Refresh()
 	}
-	sa.restaurarCaducidad()
+	sa.leerJSON(ClaveRecientes, &sa.extras.Recientes)
+	sa.leerJSON(ClaveRecordatorios, &sa.recordatorios)
+	sa.leerJSON(ClaveRespuestas, &sa.respuestas)
+	sa.leerJSON(ClaveSoloSinLeer, &sa.P.Lateral.SoloSinLeer)
+	sa.leerJSON(ClaveCtrlIntro, &sa.P.Canal.Compositor.ConCtrl)
+	sa.P.Lateral.Recordatorios = len(sa.recordatorios)
+	sa.ponerSuyas()
 }
 
 // guardarPlegadas guarda las secciones por defecto plegadas, en orden estable.
@@ -81,56 +80,4 @@ func (sa *Sala) guardarFormato(visible bool) {
 		v = "1"
 	}
 	sa.Almacen.Poner(ClaveFormato, v)
-}
-
-// guardarEstado es `saveCustomStatus`: el estado con su caducidad (el cero, que no
-// caduca); sin estado se borra.
-func (sa *Sala) guardarEstado(texto string, caduca time.Time) {
-	if sa.Almacen == nil {
-		return
-	}
-	if texto == "" {
-		sa.Almacen.Poner(ClaveEstado, "")
-		return
-	}
-	g := estadoGuardado{Status: texto}
-	if !caduca.IsZero() {
-		ms := caduca.UnixMilli()
-		g.ExpiresAt = &ms
-	}
-	datos, _ := json.Marshal(g)
-	sa.Almacen.Poner(ClaveEstado, string(datos))
-}
-
-// caducidadGuardada es `storedExpiry`: cuándo caduca el estado guardado, o el cero.
-func (sa *Sala) caducidadGuardada() (string, time.Time) {
-	if sa.Almacen == nil {
-		return "", time.Time{}
-	}
-	var g estadoGuardado
-	if json.Unmarshal([]byte(sa.Almacen.Leer(ClaveEstado)), &g) != nil || g.ExpiresAt == nil {
-		return g.Status, time.Time{}
-	}
-	return g.Status, time.UnixMilli(*g.ExpiresAt)
-}
-
-// restaurarCaducidad es `loadCustomStatus` y el temporizador de la web: si el estado que
-// se tiene es el guardado y ya venció, se borra; si no, se programa su borrado.
-func (sa *Sala) restaurarCaducidad() {
-	l := sa.P.Lateral
-	texto, caduca := sa.caducidadGuardada()
-	if texto == "" || caduca.IsZero() || texto != l.EstadoPersonal {
-		return
-	}
-	if !caduca.After(sa.ahora()) {
-		sa.CambiarPresencia(presenciaAPI(l.Presencia), "", true, time.Time{})
-		return
-	}
-	if sa.pararCaducidad != nil {
-		sa.pararCaducidad()
-	}
-	sa.pararCaducidad = sa.Esperar(caduca.Sub(sa.ahora()), func() {
-		sa.pararCaducidad = nil
-		sa.CambiarPresencia(presenciaAPI(sa.P.Lateral.Presencia), "", true, time.Time{})
-	})
 }

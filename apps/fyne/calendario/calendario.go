@@ -31,6 +31,7 @@
 package calendario
 
 import (
+	"image/color"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -63,7 +64,7 @@ type Pantalla struct {
 	Cursor time.Time
 	// Zona es la de visualización; nil, la del sistema.
 	Zona *time.Location
-	// Vista es cuál de las cuatro se enseña.
+	// Vista es cuál de las cinco se enseña.
 	Vista Vista
 	// Estado son los seis del encargo. `ui.EstadoExito` pinta los datos.
 	Estado Estado
@@ -86,6 +87,16 @@ type Pantalla struct {
 	Eventos []Ocurrencia
 	// Invitaciones es el contador de la cabecera. 0: sin insignia.
 	Invitaciones int
+	// Conjuntos son las selecciones de calendarios guardadas; ConConjuntos, que hay dónde
+	// guardarlas y la sección se ofrece (conjuntos.go).
+	Conjuntos    []Conjunto
+	ConConjuntos bool
+	// hueco es el rato pulsado con la creación rápida abierta, que se ve pintado en la
+	// rejilla; nil, ninguna (creacionrapida.go).
+	hueco *Hueco
+	ancla *anclaHueco
+	// puntosMini son los colores de los eventos de cada día del mini-mes, por `claveDia`.
+	puntosMini map[int][]color.NRGBA
 	// Recordatorios son los vencidos sin descartar: el contador de la campana.
 	Recordatorios []api.Reminder
 	// SinConexion apaga las escrituras, como hace `useConnectivity` en la web.
@@ -181,8 +192,10 @@ type Pantalla struct {
 	saltarRec, descartRec func(api.Reminder)
 	// posponerRec pospone un recordatorio esos minutos y alternarRec abre o cierra sus
 	// opciones de «Posponer»; recPosponiendo es el que las tiene abiertas («» ninguno).
-	posponerRec    func(api.Reminder, int)
-	alternarRec    func(api.Reminder)
+	posponerRec func(api.Reminder, int)
+	alternarRec func(api.Reminder)
+	// unirseRec es entrar en la reunión del recordatorio; nil si no tiene.
+	unirseRec      func(api.Reminder) func()
 	recPosponiendo string
 
 	// Los avisos hacia fuera. Todos pueden ser nil.
@@ -231,6 +244,15 @@ type Pantalla struct {
 	AlCerrarAjustes  func()
 	// AlCompartirDisponibilidad abre «Compartir mi disponibilidad»; nil, la fila no sale.
 	AlCompartirDisponibilidad func()
+	// AlPonerConjunto enciende esos calendarios y apaga los demás; AlGuardarConjunto pide
+	// el nombre para guardar los que hay a la vista; AlQuitarConjunto lo borra.
+	AlPonerConjunto   func(ids []string)
+	AlGuardarConjunto func()
+	AlQuitarConjunto  func(nombre string)
+	// AlImportarICS pide el fichero a importar y AlImprimir guarda el periodo en PDF; nil,
+	// la fila no sale.
+	AlImportarICS func()
+	AlImprimir    func()
 	// AlRehacer pide reconstruir la pantalla FUERA del Layout: la ventana cruzó el corte
 	// del mes del teléfono.
 	AlRehacer func()
@@ -331,6 +353,7 @@ func (p *Pantalla) Construir() fyne.CanvasObject {
 // ConstruirEn es Construir sobre un armazón que ya está en la ventana: la App repinta
 // así, con el armazón de siempre, en vez de colgar uno nuevo con cada cambio.
 func (p *Pantalla) ConstruirEn(a *ui.Armazon) *ui.Armazon {
+	ajustarFechas(p.ajustes())
 	a.Contenido = p.contenido()
 	a.AlMedir = p.medirVentana
 	a.Menu = p.menuConservado()
@@ -359,6 +382,9 @@ func (p *Pantalla) Titulo() string {
 	case VistaSemana:
 		desde, _ := Rango(VistaSemana, p.Cursor, p.zona())
 		return capitalizar(i18n.FormatDateRange(l, desde, desde.AddDate(0, 0, 6)))
+	case VistaDias:
+		desde, hasta := p.rango()
+		return capitalizar(i18n.FormatDateRange(l, desde, hasta.AddDate(0, 0, -1)))
 	case VistaMes:
 	}
 	return capitalizar(i18n.FormatMonthYear(l, p.Cursor))
@@ -401,11 +427,17 @@ func (p *Pantalla) cabecera() *CabeceraVista {
 	if p.SinPersonas {
 		derecha = derecha[:2]
 	}
-	derecha = append(derecha, NuevoGrupoVista(p.t("view.label", nil), [4]string{
-		p.t("view.month", nil), p.t("view.week", nil),
-		p.t("view.day", nil), p.t("view.agenda", nil),
-	}, p.Vista, p.cambiarVista))
+	derecha = append(derecha, NuevoGrupoVista(p.t("view.label", nil), p.rotulosVista(), p.Vista, p.cambiarVista))
 	return NuevaCabeceraVista(p.Titulo(), izquierda, derecha)
+}
+
+// rotulosVista son los del conmutador; el de varios días dice cuántos.
+func (p *Pantalla) rotulosVista() [5]string {
+	return [5]string{
+		p.t("view.month", nil), p.t("view.week", nil),
+		p.t("findTime.windowDays", i18n.Vars{"count": diasDeVista()}),
+		p.t("view.day", nil), p.t("view.agenda", nil),
+	}
 }
 
 // navegar es «anterior/siguiente» (los botones de la cabecera y las teclas `p`/`n`). En
@@ -471,6 +503,7 @@ type claveCabecera struct {
 	titulo              string
 	vista               Vista
 	invitaciones, nRecs int
+	dias                int
 }
 
 // cabeceraConservada es la cabecera del último repintado mientras su clave no cambie,
@@ -480,6 +513,7 @@ func (p *Pantalla) cabeceraConservada() *CabeceraVista {
 	k := claveCabecera{
 		v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), locale: p.locale(), titulo: p.Titulo(),
 		vista: p.Vista, invitaciones: p.Invitaciones, nRecs: len(p.Recordatorios),
+		dias: diasDeVista(),
 	}
 	if p.cabeceraHecha == nil || k != p.cabeceraClave {
 		p.cabeceraHecha, p.cabeceraClave = p.cabecera(), k
@@ -509,14 +543,14 @@ func (p *Pantalla) cuerpo() fyne.CanvasObject {
 
 // vista es la vista activa con sus datos.
 func (p *Pantalla) vista() fyne.CanvasObject {
-	if p.Vista != VistaSemana && p.Vista != VistaDia {
+	if p.Vista != VistaSemana && p.Vista != VistaDias && p.Vista != VistaDia {
 		// Volver a semana o día vuelve a encuadrar la jornada, como un montaje nuevo.
 		p.scrollPuesto, p.cuerpoHorario = false, nil
 	}
 	switch p.Vista {
 	case VistaAgenda:
 		return p.vistaAgenda()
-	case VistaSemana, VistaDia:
+	case VistaSemana, VistaDias, VistaDia:
 		return p.vistaHoraria()
 	case VistaMes:
 	}
@@ -549,7 +583,7 @@ func (p *Pantalla) vistaMes() fyne.CanvasObject {
 	if p.ajustes().NumeroSemana {
 		m.NumeroSemana = func(n int) string { return p.t("grid.weekNumber", i18n.Vars{"week": n}) }
 	}
-	m.AlCrear = p.AlCrearEvento
+	m.AlCrear, m.AlAnclar = p.AlCrearEvento, p.anclarEn
 	m.AlAbrirDia, m.RotuloAbrirDia = p.AlAbrirDia, p.rotuloAbrirDia
 	m.AlAbrir = p.AlAbrirEvento
 	m.AlMas = func(d time.Time, ancla fyne.CanvasObject) { p.mostrarDiaMes(d, ancla) }

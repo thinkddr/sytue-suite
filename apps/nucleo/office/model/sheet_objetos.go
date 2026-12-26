@@ -7,6 +7,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // Los OBJETOS de una hoja de Calcus —tablas con formato, minigráficos, gráficos y
@@ -59,7 +61,22 @@ type sheetChart struct {
 	XTitle        string   `json:"xTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
 	YTitle        string   `json:"yTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
 	Colors        []string `json:"colors,omitempty"`
+	// Trend es la línea de tendencia de cada serie (linear, avg, exp) y TrendPeriod, los
+	// puntos de la media móvil.
+	Trend       string `json:"trend,omitempty"`
+	TrendPeriod int    `json:"trendPeriod,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
 }
+
+// Los puntos de una media móvil: con uno sería la propia serie.
+const (
+	minPeriodo = 2
+	maxPeriodo = 99
+)
+
+var (
+	tendenciasXlsx   = map[string]string{"linear": "linear", "avg": "movingAvg", "exp": "exp"}
+	tendenciasDeXlsx = map[string]string{"linear": "linear", "movingAvg": "avg", "exp": "exp"}
+)
 
 type sheetSlicer struct {
 	ID  string `json:"id"`
@@ -163,7 +180,7 @@ func hojaCitada(h string) string {
 			simple = false
 		}
 	}
-	if simple && (h[0] < '0' || h[0] > '9') {
+	if simple && (h[0] < '0' || h[0] > '9') && !formula.HojaDudosa(h) {
 		return h
 	}
 	return "'" + strings.ReplaceAll(h, "'", "''") + "'"

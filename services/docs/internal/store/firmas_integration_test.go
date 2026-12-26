@@ -27,13 +27,16 @@ func preparadaDePrueba(sujeto string, caduca time.Time) store.FirmaPreparada {
 func TestUnaFirmaPreparadaSoloLaCompletaQuienLaPreparoYUnaVez(t *testing.T) {
 	st := newStore(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
-	id, err := st.GuardarFirmaPreparada(acme, preparadaDePrueba("ana", time.Now().Add(10*time.Minute)), 5)
+	// En un campo que exige sello: el requisito vuelve con lo preparado.
+	preparada := preparadaDePrueba("ana", time.Now().Add(10*time.Minute))
+	preparada.ExigeSello = true
+	id, err := st.GuardarFirmaPreparada(acme, preparada, 5)
 	if err != nil {
 		t.Fatalf("Guardar: %v", err)
 	}
 
 	f, err := st.TomarFirmaPreparada(acme, id, "ana", time.Minute)
-	if err != nil || f.HuecoInicio != 100 || f.HuecoFin != 200 || len(f.Huella) != 32 {
+	if err != nil || f.HuecoInicio != 100 || f.HuecoFin != 200 || len(f.Huella) != 32 || !f.ExigeSello {
 		t.Fatalf("Tomar: %+v %v", f, err)
 	}
 	if _, err := st.TomarFirmaPreparada(acme, id, "ana", time.Minute); !errors.Is(err, store.ErrFirmaNoDisponible) {

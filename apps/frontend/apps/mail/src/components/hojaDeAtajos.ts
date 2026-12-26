@@ -51,6 +51,10 @@ export function destinoDeIr(
   return ROL_DE_IR[tecla] ?? null;
 }
 
+/** «g» y «l»: elegir a dónde ir escribiendo su nombre. */
+export const abreIrA = (tecla: string, pendiente: number, ahora: number): boolean =>
+  tecla === 'l' && pendiente > 0 && ahora - pendiente <= VENTANA_IR_MS;
+
 export function gruposDeAtajos(t: T): GrupoDeAtajos[] {
   const mayus = teclaMayus(t);
   return [
@@ -65,6 +69,8 @@ export function gruposDeAtajos(t: T): GrupoDeAtajos[] {
         { teclas: ['g', 't'], descripcion: t('shortcuts.goSent') },
         { teclas: ['g', 'd'], descripcion: t('shortcuts.goDrafts') },
         { teclas: ['g', 'a'], descripcion: t('shortcuts.goArchive') },
+        { teclas: ['g', 'l'], descripcion: t('goTo.title') },
+        { teclas: [mayus, 'F'], descripcion: t('find.action') },
       ],
     },
     {

@@ -52,6 +52,9 @@ type Store struct {
 
 var ErrEncryptedStore = errors.New("offline: an encrypted store with native record locking is required")
 
+// ErrCacheKey es de todas las plataformas: `cifrado` lo nombra también al tipar para wasm.
+var ErrCacheKey = errors.New("offline: secure cache key is missing, locked or inconsistent")
+
 // Encrypted lets private-key journals reject a plaintext backend, including the
 // legacy browser store. It exposes no key material.
 func (s *Store) Encrypted() bool {

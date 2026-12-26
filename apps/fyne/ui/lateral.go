@@ -59,17 +59,12 @@ var (
 	margenAbajo = tema.Espacio(4)   // mb-4 al final de cada sección
 )
 
-// enTinta es el `disabled:opacity-50` de lo que va SOBRE EL CARRIL: el 50 % compuesto
-// sobre la tinta del menú, que es lo que hay detrás. `atenuar` lo compone sobre
-// `surface`, que es el fondo de los controles corrientes, y aquí aclaraba en vez de
-// apagar: un rótulo casi blanco al 50 % sobre blanco sigue casi blanco, cuando en la web
-// se hunde hacia la tinta.
+// enTinta es el `disabled:opacity-50` de lo que va SOBRE EL CARRIL: `atenuar` contra lo
+// que hay detrás, que es la tinta del menú (FondoCarril) y no `surface`. Contra `surface`
+// aclaraba en vez de apagar: un rótulo casi blanco al 50 % sobre blanco sigue casi
+// blanco, cuando en la web se hunde hacia la tinta.
 func enTinta(c color.NRGBA, inerte bool) color.NRGBA {
-	if !inerte || c.A == 0 {
-		return c
-	}
-	c.A = uint8(float32(c.A) * 0.5)
-	return tokens.SobreSRGB(c, FondoCarril(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	return atenuar(c, inerte, FondoCarril(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
 }
 
 // TokenCarril es el token del color que hay DETRÁS de lo que va en el menú lateral:
@@ -115,6 +110,25 @@ func BordeSobre(nombre, fondo string, v tema.Variante) color.NRGBA {
 		return tokens.SobreConAlfa(tokens.Crudo(nombre, v), relleno)
 	}
 	return tokens.SobreSRGB(tokens.Crudo(nombre, v), relleno)
+}
+
+// BordeConOpacidad es el `border-<nombre>/N` de Tailwind (`divide-border/60`): la tinta
+// CRUDA del token con su alfa por `opacidad`, compuesta sobre `fondo`, que es lo que hay
+// detrás de la línea. Chromium guarda el .14 de `border` como 36/255 y el modificador lo
+// multiplica sin redondear (,0847), así que se aplana de una vez con `Aplanar`: con
+// `ConAlfa` y luego `SobreSRGB` se cuantiza dos veces a byte y se va a un 8,6 %, que ya es
+// un nivel. Sobre un fondo translúcido (o transparente: «lo que haya detrás») conserva el
+// alfa combinado y la compone el pintor.
+//
+// Estaba escrito en Drive, Docus, Rooms, Notes, Mail, Contacts, «Compartir» y aquí, y la
+// mitad partía del borde YA aplanado sobre `surface` y lo pintaba al 60 %, que solo
+// acierta encima de `surface`.
+func BordeConOpacidad(nombre string, opacidad float64, fondo color.NRGBA, v tema.Variante) color.NRGBA {
+	crudo := tokens.Crudo(nombre, v)
+	if fondo.A != 0xff {
+		return tokens.SobreConAlfa(tokens.ConAlfa(crudo, opacidad), fondo)
+	}
+	return tokens.Aplanar(crudo, float64(crudo.A)/255*opacidad, fondo)
 }
 
 // Medidas de las piezas de dentro de una fila.
@@ -785,7 +799,9 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			// cabecera mide lo mismo que antes (web, PR #836).
 			// Y `items-center`: la caja de 14 que deja el margen negativo se centra en
 			// la línea, que con acciones mide 24.
-			alto := max(m.Height, LadoIconoSM)
+			// Con el dedo la zona es de 44 y sigue saliéndose por igual: la cabecera no
+			// crece (`pointer-coarse:min-h` con su `-my-[15px]`).
+			alto := max(m.Height, SueloTactil(LadoIconoSM))
 			px := max(inicio-tema.Espacio(1), 0)
 			if s.Delantero != nil {
 				px = inicio
@@ -922,6 +938,9 @@ type FilaLateral struct {
 	Punto color.NRGBA
 	// Contador es el `<Badge count>` de la derecha: los no leídos. Vacío, no se pinta.
 	Contador string
+	// RotuloContador es lo que oye un lector de pantalla tras el rótulo cuando el número no
+	// son los no leídos («12 mensajes» en Borradores). Vacío: solo el rótulo.
+	RotuloContador string
 	// Activa es `aria-current="page"`: fondo propio y barra de cobre a la izquierda.
 	Activa bool
 	// Plegada es el carril estrecho: solo el icono, centrado.
@@ -1085,7 +1104,12 @@ func NuevaFilaLateral(rotulo string, icono fyne.CanvasObject, alPulsar func()) *
 }
 
 // AccessibilityLabel es el rótulo, que es lo que anuncia la web con su `title`.
-func (f *FilaLateral) AccessibilityLabel() string { return f.Rotulo }
+func (f *FilaLateral) AccessibilityLabel() string {
+	if f.RotuloContador != "" {
+		return f.Rotulo + ". " + f.RotuloContador
+	}
+	return f.Rotulo
+}
 
 // metrica son los cinco números que cambian entre las tres clases de fila.
 type metricaFila struct {
@@ -1106,6 +1130,9 @@ func (f *FilaLateral) metrica() metricaFila {
 	}
 	if f.conAccion() {
 		m.pxDer = tema.Espacio(9) // `action && !collapsed && 'pr-9'`
+		if EsTactil() {
+			m.pxDer = MargenAccionFila + SueloTactil(LadoAccionLateral) // `pointer-coarse:pr-12`
+		}
 	}
 	return m
 }
@@ -1610,9 +1637,12 @@ func NuevaAccionLateral(nombre string, icono fyne.CanvasObject, alPulsar func())
 	return a
 }
 
-// MedidaAccionLateral es el cuadrado de 24 de SIDEBAR_ACTION_CLASS.
+// MedidaAccionLateral es el cuadrado de 24 de SIDEBAR_ACTION_CLASS, y de 44 con el dedo
+// (`pointer-coarse:min-h/min-w-[max(44px,2.75rem)]`). El encabezado de la sección no crece
+// con él: su línea sigue en [LadoAccionLateral] y el botón sobresale lo mismo por arriba
+// que por abajo (el `pointer-coarse:-my-2.5` de la hoja).
 func MedidaAccionLateral() fyne.Size {
-	return fyne.NewSize(LadoAccionLateral, LadoAccionLateral)
+	return fyne.NewSquareSize(SueloTactil(LadoAccionLateral))
 }
 
 // CreateRenderer construye el botón: fondo, anillo y el icono centrado.

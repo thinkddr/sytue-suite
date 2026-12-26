@@ -3,12 +3,10 @@
 
 // EBCOT Tier-1 (ISO 15444-1 §D): decodificar UN code-block.
 //
-// Aquí es donde JPEG 2000 se gana la fama de complicado, y también donde este
-// decodificador sale casi gratis: el descompresor aritmético es el MQ que ya
-// estaba escrito para JBIG2 (`pdfjbig2.go`). Lo que falta encima es contabilidad.
-//
-// Un code-block se decodifica plano de bits a plano de bits, del más
-// significativo al menos, y cada plano en TRES pasadas:
+// El descompresor aritmético es el MQ que ya estaba escrito para JBIG2
+// (`pdfjbig2.go`); lo que hay encima es contabilidad. Un code-block se
+// decodifica plano de bits a plano de bits, del más significativo al menos, y
+// cada plano en TRES pasadas:
 //
 //  1. propagación de significancia: los coeficientes aún en cero que tienen
 //     algún vecino ya significativo — son los que probablemente despierten ahora;
@@ -16,9 +14,14 @@
 //  3. limpieza: todo lo demás, con una codificación de rachas para las columnas
 //     de cuatro que siguen enteras a cero.
 //
-// El orden importa hasta el último detalle: cada pasada mira el estado que
-// dejaron las anteriores, así que confundirlas no da un error sino una imagen
-// con la basura bien repartida.
+// Lo que manda es el NÚMERO DE PASADAS que trae el bloque, no el de planos: una
+// capa de calidad puede cortar a mitad de un plano, y decodificar el plano
+// entero lee basura de relleno como si fueran bits.
+//
+// Los coeficientes salen con UN bit fraccionario de más: cada valor es el doble
+// del real, y el último plano leído deja su punto medio (§E.1.1.2, r = ½). Es
+// lo que hace que una imagen truncada se reconstruya centrada y no sesgada
+// hacia cero, y lo que se deshace al cuantificar.
 package pdf
 
 // Contextos del decodificador (§D.3): 0-8 significancia, 9-13 signo, 14-16
@@ -28,37 +31,6 @@ const (
 	ctxUniforme    = 18
 	numContextosT1 = 19
 )
-
-// Banderas de estado de cada coeficiente.
-const (
-	bitSignificativo = 1 << 0
-	bitVisitado      = 1 << 1 // ya tratado en la pasada de significancia de ESTE plano
-	bitRefinado      = 1 << 2 // ya ha pasado por refinamiento alguna vez
-	bitSigno         = 1 << 3 // negativo
-)
-
-// bloqueT1 es el estado de un code-block mientras se decodifica.
-type bloqueT1 struct {
-	ancho, alto int
-	// magnitud y banderas van en rejillas con UN borde de una celda alrededor,
-	// para que mirar a los ocho vecinos no tenga que comprobar los límites en
-	// cada acceso —que es el bucle más caliente de todo el códec—.
-	mag  []int32
-	flag []uint8
-	paso int // anchura de la rejilla con borde
-}
-
-func nuevoBloqueT1(ancho, alto int) *bloqueT1 {
-	paso := ancho + 2
-	return &bloqueT1{
-		ancho: ancho, alto: alto, paso: paso,
-		mag:  make([]int32, paso*(alto+2)),
-		flag: make([]uint8, paso*(alto+2)),
-	}
-}
-
-// idx da la posición de (x, y) dentro de la rejilla con borde.
-func (b *bloqueT1) idx(x, y int) int { return (y+1)*b.paso + (x + 1) }
 
 // Orientaciones de subbanda, que cambian la tabla de contextos: una subbanda HL
 // tiene los bordes verticales y la LH los horizontales, así que lo que predice
@@ -70,17 +42,82 @@ const (
 	bandaHH = 3
 )
 
-// contextoSignificancia devuelve el contexto (0-8) según cuántos vecinos
-// significativos hay y en qué dirección, para la orientación de la subbanda.
-//
-// Es la tabla D.1 de la norma escrita como código. Se cuenta aparte horizontal,
-// vertical y diagonal porque de eso va: un coeficiente rodeado en horizontal es
-// mucho más probable que despierte que uno con dos vecinos en diagonal.
+// Banderas de cada coeficiente. Las doce bajas son de los VECINOS —cuál es
+// significativo y, de los cuatro en cruz, cuál negativo—, y se actualizan cuando
+// un vecino despierta: así el contexto es una consulta a una tabla y no ocho
+// lecturas por coeficiente y pasada, que es el bucle más caliente del códec.
+const (
+	fSigO  = 1 << 0 // oeste
+	fSigE  = 1 << 1 // este
+	fSigN  = 1 << 2 // norte
+	fSigS  = 1 << 3 // sur
+	fSigNO = 1 << 4
+	fSigNE = 1 << 5
+	fSigSO = 1 << 6
+	fSigSE = 1 << 7
+	fNegO  = 1 << 8
+	fNegE  = 1 << 9
+	fNegN  = 1 << 10
+	fNegS  = 1 << 11
+
+	fSig       = 1 << 12 // el propio coeficiente es significativo
+	fVisitado  = 1 << 13 // ya tratado en la pasada de significancia de ESTE plano
+	fRefinado  = 1 << 14 // ya ha pasado por refinamiento alguna vez
+	fNegativo  = 1 << 15
+	fVecinos   = 0xFF
+	fDelSur    = fSigS | fSigSO | fSigSE | fNegS
+	fSignoCruz = 0x0F
+)
+
+// tablaZC da el contexto de significancia por clase de subbanda —0 LL y LH, 1
+// HL, 2 HH— y patrón de vecinos.
+var tablaZC = func() (t [3][256]uint8) {
+	for nb := 0; nb < 256; nb++ {
+		bit := func(f int) int {
+			if nb&f != 0 {
+				return 1
+			}
+			return 0
+		}
+		h := bit(fSigO) + bit(fSigE)
+		v := bit(fSigN) + bit(fSigS)
+		d := bit(fSigNO) + bit(fSigNE) + bit(fSigSO) + bit(fSigSE)
+		t[0][nb] = uint8(contextoLL(h, v, d))
+		// En HL se intercambian los papeles de horizontal y vertical: la
+		// subbanda guarda detalle vertical, así que la correlación va por el
+		// otro eje.
+		t[1][nb] = uint8(contextoLL(v, h, d))
+		t[2][nb] = uint8(contextoHH(h+v, d))
+	}
+	return t
+}()
+
+// contextoLL es la tabla D.1 para LL y LH.
+func contextoLL(h, v, d int) int {
+	switch {
+	case h == 2:
+		return 8
+	case h == 1 && v >= 1:
+		return 7
+	case h == 1 && d >= 1:
+		return 6
+	case h == 1:
+		return 5
+	case v == 2:
+		return 4
+	case v == 1:
+		return 3
+	case d >= 2:
+		return 2
+	case d == 1:
+		return 1
+	}
+	return 0
+}
+
 // contextoHH es la mitad de la tabla §D.1 que corresponde a la subbanda HH,
 // donde manda la DIAGONAL: ahí el detalle es diagonal por construcción, así que
-// los vecinos en cruz solo desempatan. Está aparte porque la tabla completa pasa
-// de 20 de complejidad ciclomática y el CI la rechaza; son dos mitades sin nada
-// en común salvo el nombre.
+// los vecinos en cruz solo desempatan.
 func contextoHH(hv, d int) int {
 	switch {
 	case d >= 3:
@@ -103,68 +140,31 @@ func contextoHH(hv, d int) int {
 	return 0
 }
 
-func (b *bloqueT1) contextoSignificancia(x, y, banda int) int {
-	sig := func(dx, dy int) int {
-		if b.flag[b.idx(x+dx, y+dy)]&bitSignificativo != 0 {
+// tablaSC da contexto y XOR del signo para el patrón de los cuatro vecinos en
+// cruz: los cuatro bits de significancia y, encima, los cuatro de signo.
+var tablaSC = func() (t [256]struct {
+	ctx uint8
+	xor uint8
+},
+) {
+	for i := 0; i < 256; i++ {
+		f := i&fSignoCruz | (i>>4)<<8
+		contrib := func(sig, neg int) int {
+			if f&sig == 0 {
+				return 0
+			}
+			if f&neg != 0 {
+				return -1
+			}
 			return 1
 		}
-		return 0
+		h := recorta1(contrib(fSigO, fNegO) + contrib(fSigE, fNegE))
+		v := recorta1(contrib(fSigN, fNegN) + contrib(fSigS, fNegS))
+		e := tablaSigno[(h+1)*3+(v+1)]
+		t[i].ctx, t[i].xor = uint8(e.ctx), e.xor
 	}
-	h := sig(-1, 0) + sig(1, 0)
-	v := sig(0, -1) + sig(0, 1)
-	d := sig(-1, -1) + sig(1, -1) + sig(-1, 1) + sig(1, 1)
-
-	// En HL se intercambian los papeles de horizontal y vertical: la subbanda
-	// guarda detalle vertical, así que la correlación va por el otro eje.
-	if banda == bandaHL {
-		h, v = v, h
-	}
-	if banda == bandaHH {
-		return contextoHH(h+v, d)
-	}
-	switch {
-	case h == 2:
-		return 8
-	case h == 1 && v >= 1:
-		return 7
-	case h == 1 && d >= 1:
-		return 6
-	case h == 1:
-		return 5
-	case v == 2:
-		return 4
-	case v == 1:
-		return 3
-	case d >= 2:
-		return 2
-	case d == 1:
-		return 1
-	}
-	return 0
-}
-
-// contextoDelSigno devuelve el contexto (10-13) y si el bit leído hay que
-// invertirlo (§D.3.2).
-//
-// El signo se predice por los vecinos de arriba/abajo e izquierda/derecha: dos
-// coeficientes contiguos de un borde suelen tener el mismo signo. Cuando la
-// predicción dice «negativo», se codifica el bit AL REVÉS, y por eso hace falta
-// devolver también el XOR.
-func (b *bloqueT1) contextoDelSigno(x, y int) (int, uint8) {
-	contrib := func(dx, dy int) int {
-		f := b.flag[b.idx(x+dx, y+dy)]
-		if f&bitSignificativo == 0 {
-			return 0
-		}
-		if f&bitSigno != 0 {
-			return -1
-		}
-		return 1
-	}
-	h := recorta1(contrib(-1, 0) + contrib(1, 0))
-	v := recorta1(contrib(0, -1) + contrib(0, 1))
-	return tablaSigno[(h+1)*3+(v+1)].ctx, tablaSigno[(h+1)*3+(v+1)].xor
-}
+	return t
+}()
 
 // recorta1 lleva la suma de dos vecinos al rango {-1, 0, 1} de la tabla D.3.
 func recorta1(n int) int {
@@ -179,10 +179,6 @@ func recorta1(n int) int {
 
 // tablaSigno es la tabla D.3 —(h, v) → contexto y XOR— indexada por
 // `(h+1)*3 + (v+1)`, con h y v ya recortados a {-1, 0, 1}.
-//
-// Se escribe como TABLA porque en la norma es una tabla: el `switch` equivalente
-// eran nueve ramas encadenadas, pasaba de 20 de complejidad ciclomática —el CI lo
-// rechaza— y además obligaba a leer nueve condiciones para comprobar una casilla.
 var tablaSigno = [9]struct {
 	ctx int
 	xor uint8
@@ -192,191 +188,304 @@ var tablaSigno = [9]struct {
 	{11, 0}, {12, 0}, {13, 0}, // h = +1
 }
 
-// contextoRefinamiento devuelve 14, 15 o 16 (§D.3.3).
-//
-// El primer refinamiento de un coeficiente se codifica distinto del resto, y
-// además mira si tiene vecinos: un bit de precisión sobre algo aislado no se
-// parece al de algo dentro de un borde.
-func (b *bloqueT1) contextoRefinamiento(x, y int) int {
-	f := b.flag[b.idx(x, y)]
-	if f&bitRefinado != 0 {
-		return 16
-	}
-	// ¿Algún vecino significativo?
-	for _, d := range [8][2]int{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}} {
-		if b.flag[b.idx(x+d[0], y+d[1])]&bitSignificativo != 0 {
-			return 15
+// lectorCrudoT1 lee los bits de una pasada en bypass: sin MQ, con un 0 de
+// relleno tras cada 0xFF.
+type lectorCrudoT1 struct {
+	datos []byte
+	pos   int
+	c     uint32
+	ct    int
+}
+
+func (r *lectorCrudoT1) bit() uint32 {
+	if r.ct == 0 {
+		b := uint32(0xFF)
+		if r.pos < len(r.datos) {
+			b = uint32(r.datos[r.pos])
+		}
+		if r.c == 0xFF {
+			if b > 0x8F {
+				r.c, r.ct = 0xFF, 8
+			} else {
+				r.c, r.ct = b, 7
+				r.pos++
+			}
+		} else {
+			r.c, r.ct = b, 8
+			r.pos++
 		}
 	}
-	return 14
+	r.ct--
+	return (r.c >> uint(r.ct)) & 1
 }
 
-// marcarSignificativo enciende el bit y apunta el signo.
-func (b *bloqueT1) marcarSignificativo(x, y int, negativo bool) {
-	f := bitSignificativo
-	if negativo {
-		f |= bitSigno
-	}
-	b.flag[b.idx(x, y)] |= uint8(f)
+// t1JPX es el estado de un code-block mientras se decodifica.
+type t1JPX struct {
+	ancho, alto int
+	paso        int // anchura de la rejilla con borde
+	// banderas y magnitudes van en rejillas con UN borde de una celda alrededor,
+	// para que actualizar a los ocho vecinos no tenga que comprobar los límites.
+	flags  []uint32
+	mag    []int32
+	clase  int
+	causal bool
+	cx     [numContextosT1]contextoMQ
+	mq     *decodificadorMQ
+	crudo  lectorCrudoT1
 }
 
-// decodificarCodeBlock decodifica un code-block entero y devuelve sus
-// coeficientes con signo.
-//
-// `planos` es cuántos planos de bits trae; `banda` la orientación de la subbanda.
-// El recorrido es por BANDAS DE CUATRO FILAS —no fila a fila—, que es como está
-// escrito el flujo: recorrerlo en el orden natural leería los bits de otro sitio.
-func decodificarCodeBlock(datos []byte, ancho, alto, planos, banda int) []int32 {
-	b := nuevoBloqueT1(ancho, alto)
-	if ancho <= 0 || alto <= 0 || planos <= 0 {
-		return nil
-	}
-	mq := nuevoMQ(datos)
-	cx := make([]contextoMQ, numContextosT1)
+func (t *t1JPX) reiniciarContextos() {
+	t.cx = [numContextosT1]contextoMQ{}
 	// Estados iniciales de la norma (tabla D.7): la mayoría a cero, pero el de
-	// racha, el uniforme y el contexto 0 arrancan sesgados. Sin esto los primeros
-	// símbolos salen mal y el bloque entero se desvía.
-	cx[0] = contextoMQ{i: 4}
-	cx[ctxRacha] = contextoMQ{i: 3}
-	cx[ctxUniforme] = contextoMQ{i: 46}
+	// racha, el uniforme y el contexto 0 arrancan sesgados.
+	t.cx[0] = contextoMQ{i: 4}
+	t.cx[ctxRacha] = contextoMQ{i: 3}
+	t.cx[ctxUniforme] = contextoMQ{i: 46}
+}
 
-	// El primer plano solo lleva pasada de limpieza: no hay nada significativo
-	// todavía, así que las otras dos no tendrían a quién mirar.
-	for p := range planos {
-		if p > 0 {
-			b.pasadaSignificancia(mq, cx, banda)
-			b.pasadaRefinamiento(mq, cx)
-		}
-		b.pasadaLimpieza(mq, cx, banda)
-		b.desplazar()
+// decodificar decodifica un code-block y devuelve sus coeficientes con signo,
+// al doble de su valor (ver el comentario del paquete), en `salida`. Reutiliza
+// las rejillas del bloque anterior: un tile grande tiene miles de bloques y
+// reservarlas en cada uno costaba más memoria que la imagen decodificada.
+//
+// `planos` es cuántos planos de bits tiene el bloque —Mb más el desplazamiento
+// de ROI, menos los planos que el paquete declaró vacíos—.
+func (t *t1JPX) decodificar(segs []segmentoCB, ancho, alto, planos, banda int, estilo byte, salida []int32) {
+	if ancho <= 0 || alto <= 0 || planos <= 0 || planos > 30 {
+		return
 	}
+	paso := ancho + 2
+	n := paso * (alto + 2)
+	if cap(t.flags) < n {
+		t.flags, t.mag = make([]uint32, n), make([]int32, n)
+	}
+	t.flags, t.mag = t.flags[:n], t.mag[:n]
+	clear(t.flags)
+	clear(t.mag)
+	t.ancho, t.alto, t.paso = ancho, alto, paso
+	t.causal = estilo&cbCausal != 0
+	t.clase = 0
+	switch banda {
+	case bandaHL:
+		t.clase = 1
+	case bandaHH:
+		t.clase = 2
+	}
+	t.reiniciarContextos()
 
-	out := make([]int32, ancho*alto)
-	for y := range alto {
-		for x := range ancho {
-			v := b.mag[b.idx(x, y)]
-			if b.flag[b.idx(x, y)]&bitSigno != 0 {
+	pasada, tipo, plano := 0, 2, planos-1
+	for _, s := range segs {
+		if s.pasadas == 0 {
+			continue
+		}
+		crudo := estilo&cbBypass != 0 && pasada >= 10 && tipo != 2
+		if crudo {
+			t.crudo = lectorCrudoT1{datos: s.datos}
+		} else {
+			t.mq = nuevoMQ(s.datos)
+		}
+		for k := 0; k < s.pasadas && plano >= 0; k++ {
+			t.pasada(tipo, plano, crudo, estilo)
+			pasada++
+			if tipo == 2 {
+				tipo, plano = 0, plano-1
+			} else {
+				tipo++
+			}
+		}
+	}
+	t.volcar(salida)
+}
+
+// pasada decodifica una pasada: 0 significancia, 1 refinamiento, 2 limpieza.
+func (t *t1JPX) pasada(tipo, plano int, crudo bool, estilo byte) {
+	switch tipo {
+	case 0:
+		t.pasadaSignificancia(plano, crudo)
+	case 1:
+		t.pasadaRefinamiento(plano, crudo)
+	default:
+		t.pasadaLimpieza(plano)
+		if estilo&cbSegmentos != 0 {
+			// Cuatro símbolos en el contexto uniforme (1010) que solo
+			// sirven para detectar errores.
+			for range 4 {
+				t.mq.decodificar(&t.cx[ctxUniforme])
+			}
+		}
+	}
+	if estilo&cbReset != 0 {
+		t.reiniciarContextos()
+	}
+}
+
+// volcar escribe los coeficientes con su signo, sin el marco de vecinos.
+func (t *t1JPX) volcar(salida []int32) {
+	for y := 0; y < t.alto; y++ {
+		for x := 0; x < t.ancho; x++ {
+			i := (y+1)*t.paso + x + 1
+			v := t.mag[i]
+			if t.flags[i]&fNegativo != 0 {
 				v = -v
 			}
-			out[y*ancho+x] = v
+			salida[y*t.ancho+x] = v
 		}
 	}
-	return out
 }
 
-// desplazar deja hueco para el siguiente plano y limpia las marcas de «visitado»,
-// que valen solo dentro de un plano.
-func (b *bloqueT1) desplazar() {
-	for i := range b.mag {
-		b.mag[i] <<= 1
+// vecinos devuelve las banderas de los vecinos, sin los del sur si el contexto
+// es causal en vertical y el coeficiente está en la última fila de su banda de
+// cuatro: esos son de la banda siguiente, que aún no se ha visto.
+func (t *t1JPX) vecinos(f uint32, y int) uint32 {
+	if t.causal && y&3 == 3 {
+		return f &^ fDelSur
 	}
-	for i := range b.flag {
-		b.flag[i] &^= bitVisitado
+	return f
+}
+
+// marcar pone el coeficiente como significativo y se lo cuenta a sus vecinos.
+func (t *t1JPX) marcar(i int, negativo bool, plano int) {
+	p := t.paso
+	t.mag[i] = 3 << uint(plano) // 1,5 × 2^plano, al doble
+	t.flags[i] |= fSig
+	if negativo {
+		t.flags[i] |= fNegativo
+		t.flags[i-1] |= fSigE | fNegE
+		t.flags[i+1] |= fSigO | fNegO
+		t.flags[i-p] |= fSigS | fNegS
+		t.flags[i+p] |= fSigN | fNegN
+	} else {
+		t.flags[i-1] |= fSigE
+		t.flags[i+1] |= fSigO
+		t.flags[i-p] |= fSigS
+		t.flags[i+p] |= fSigN
 	}
+	t.flags[i-p-1] |= fSigSE
+	t.flags[i-p+1] |= fSigSO
+	t.flags[i+p-1] |= fSigNE
+	t.flags[i+p+1] |= fSigNO
+}
+
+// leerSigno decodifica el signo con su contexto (§D.3.2) y marca el coeficiente.
+func (t *t1JPX) leerSigno(i, y, plano int) {
+	f := t.vecinos(t.flags[i], y)
+	e := tablaSC[f&fSignoCruz|(f>>8&fSignoCruz)<<4]
+	bit := t.mq.decodificar(&t.cx[e.ctx]) ^ e.xor
+	t.marcar(i, bit == 1, plano)
 }
 
 // pasadaSignificancia (§D.3.1): los que aún son cero pero tienen vecinos.
-func (b *bloqueT1) pasadaSignificancia(mq *decodificadorMQ, cx []contextoMQ, banda int) {
-	b.porBandas(func(x, y int) {
-		i := b.idx(x, y)
-		if b.flag[i]&bitSignificativo != 0 {
-			return
+func (t *t1JPX) pasadaSignificancia(plano int, crudo bool) {
+	zc := &tablaZC[t.clase]
+	for y0 := 0; y0 < t.alto; y0 += 4 {
+		for x := 0; x < t.ancho; x++ {
+			for y := y0; y < y0+4 && y < t.alto; y++ {
+				i := (y+1)*t.paso + x + 1
+				f := t.flags[i]
+				if f&fSig != 0 {
+					continue
+				}
+				nb := t.vecinos(f, y) & fVecinos
+				if nb == 0 {
+					// Sin vecinos significativos no entra en esta pasada: le toca
+					// a la de limpieza.
+					continue
+				}
+				if crudo {
+					if t.crudo.bit() == 1 {
+						t.marcar(i, t.crudo.bit() == 1, plano)
+					}
+				} else if t.mq.decodificar(&t.cx[zc[nb]]) == 1 {
+					t.leerSigno(i, y, plano)
+				}
+				// Visitado tanto si despertó como si no: la limpieza no debe volver
+				// a mirarlo en este plano.
+				t.flags[i] |= fVisitado
+			}
 		}
-		c := b.contextoSignificancia(x, y, banda)
-		if c == 0 {
-			// Sin vecinos significativos no entra en esta pasada: le toca a la de
-			// limpieza. Marcarlo aquí lo sacaría de las dos.
-			return
-		}
-		if mq.decodificar(&cx[c]) == 1 {
-			b.leerSigno(mq, cx, x, y)
-		}
-		// Visitado tanto si despertó como si no: la pasada de limpieza no debe
-		// volver a mirarlo en este plano.
-		b.flag[i] |= bitVisitado
-	})
+	}
 }
 
 // pasadaRefinamiento (§D.3.3): un bit más para los que ya eran significativos.
-func (b *bloqueT1) pasadaRefinamiento(mq *decodificadorMQ, cx []contextoMQ) {
-	b.porBandas(func(x, y int) {
-		i := b.idx(x, y)
-		if b.flag[i]&bitSignificativo == 0 || b.flag[i]&bitVisitado != 0 {
-			return
+func (t *t1JPX) pasadaRefinamiento(plano int, crudo bool) {
+	medio := int32(1) << uint(plano)
+	for y0 := 0; y0 < t.alto; y0 += 4 {
+		for x := 0; x < t.ancho; x++ {
+			for y := y0; y < y0+4 && y < t.alto; y++ {
+				i := (y+1)*t.paso + x + 1
+				f := t.flags[i]
+				if f&(fSig|fVisitado) != fSig {
+					continue
+				}
+				var bit uint32
+				if crudo {
+					bit = t.crudo.bit()
+				} else {
+					ctx := 14
+					switch {
+					case f&fRefinado != 0:
+						ctx = 16
+					case t.vecinos(f, y)&fVecinos != 0:
+						ctx = 15
+					}
+					bit = uint32(t.mq.decodificar(&t.cx[ctx]))
+				}
+				// El punto medio del plano anterior se mueve medio escalón arriba o
+				// abajo según el bit.
+				if bit == 1 {
+					t.mag[i] += medio
+				} else {
+					t.mag[i] -= medio
+				}
+				t.flags[i] |= fRefinado
+			}
 		}
-		c := b.contextoRefinamiento(x, y)
-		if mq.decodificar(&cx[c]) == 1 {
-			b.mag[i] |= 1
-		}
-		b.flag[i] |= bitRefinado
-	})
+	}
 }
 
 // pasadaLimpieza (§D.3.4): el resto, con codificación de rachas.
 //
 // La racha es lo que hace que una zona vacía casi no ocupe: si una columna de
-// cuatro está entera a cero, sin vecinos y alineada, se dice con UN símbolo en
-// vez de con cuatro.
-func (b *bloqueT1) pasadaLimpieza(mq *decodificadorMQ, cx []contextoMQ, banda int) {
-	for y0 := 0; y0 < b.alto; y0 += 4 {
-		for x := 0; x < b.ancho; x++ {
+// cuatro está entera a cero, sin vecinos, se dice con UN símbolo en vez de
+// con cuatro.
+func (t *t1JPX) pasadaLimpieza(plano int) {
+	zc := &tablaZC[t.clase]
+	for y0 := 0; y0 < t.alto; y0 += 4 {
+		for x := 0; x < t.ancho; x++ {
 			y := y0
-			// ¿Cabe la columna entera y está toda en cero, sin vecinos?
-			if y0+3 < b.alto && b.columnaLimpia(x, y0, banda) {
-				if mq.decodificar(&cx[ctxRacha]) == 0 {
+			if y0+3 < t.alto && t.columnaLimpia(x, y0) {
+				if t.mq.decodificar(&t.cx[ctxRacha]) == 0 {
 					continue // las cuatro siguen a cero
 				}
 				// Dos bits en el contexto uniforme dicen CUÁL de las cuatro
 				// despierta; las de encima siguen a cero.
-				y = y0 + int(mq.decodificar(&cx[ctxUniforme])<<1|mq.decodificar(&cx[ctxUniforme]))
-				b.leerSigno(mq, cx, x, y)
+				y = y0 + int(t.mq.decodificar(&t.cx[ctxUniforme]))<<1
+				y += int(t.mq.decodificar(&t.cx[ctxUniforme]))
+				t.leerSigno((y+1)*t.paso+x+1, y, plano)
 				y++
 			}
-			for ; y < y0+4 && y < b.alto; y++ {
-				i := b.idx(x, y)
-				if b.flag[i]&(bitSignificativo|bitVisitado) != 0 {
-					continue
+			for ; y < y0+4 && y < t.alto; y++ {
+				i := (y+1)*t.paso + x + 1
+				f := t.flags[i]
+				if f&(fSig|fVisitado) == 0 {
+					if t.mq.decodificar(&t.cx[zc[t.vecinos(f, y)&fVecinos]]) == 1 {
+						t.leerSigno(i, y, plano)
+					}
 				}
-				c := b.contextoSignificancia(x, y, banda)
-				if mq.decodificar(&cx[c]) == 1 {
-					b.leerSigno(mq, cx, x, y)
-				}
+				t.flags[i] &^= fVisitado
 			}
 		}
 	}
 }
 
-// columnaLimpia dice si las cuatro celdas están a cero, sin visitar y sin ningún
-// vecino significativo, que es la condición para usar la racha.
-func (b *bloqueT1) columnaLimpia(x, y0, banda int) bool {
-	for k := range 4 {
-		i := b.idx(x, y0+k)
-		if b.flag[i]&(bitSignificativo|bitVisitado) != 0 {
-			return false
-		}
-		if b.contextoSignificancia(x, y0+k, banda) != 0 {
+// columnaLimpia dice si las cuatro celdas están a cero, sin visitar y sin
+// ningún vecino significativo, que es la condición para usar la racha.
+func (t *t1JPX) columnaLimpia(x, y0 int) bool {
+	for k := 0; k < 4; k++ {
+		f := t.flags[(y0+k+1)*t.paso+x+1]
+		if f&(fSig|fVisitado) != 0 || t.vecinos(f, y0+k)&fVecinos != 0 {
 			return false
 		}
 	}
 	return true
-}
-
-// leerSigno marca el coeficiente como significativo y lee su signo.
-func (b *bloqueT1) leerSigno(mq *decodificadorMQ, cx []contextoMQ, x, y int) {
-	c, xorBit := b.contextoDelSigno(x, y)
-	bit := mq.decodificar(&cx[c]) ^ xorBit
-	b.mag[b.idx(x, y)] |= 1
-	b.marcarSignificativo(x, y, bit == 1)
-}
-
-// porBandas recorre el bloque en bandas de cuatro filas, columna a columna, que
-// es el orden en que está escrito el flujo.
-func (b *bloqueT1) porBandas(f func(x, y int)) {
-	for y0 := 0; y0 < b.alto; y0 += 4 {
-		for x := 0; x < b.ancho; x++ {
-			for y := y0; y < y0+4 && y < b.alto; y++ {
-				f(x, y)
-			}
-		}
-	}
 }

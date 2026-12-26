@@ -32,8 +32,8 @@ func TestLaPaletaLlevaSuAire(t *testing.T) {
 	if len(xs) != len(ColoresAnotacion) {
 		t.Fatalf("hay %d muestras; la paleta tiene %d", len(xs), len(ColoresAnotacion))
 	}
-	if math.Abs(float64(xs[0]-196)) > 0.05 {
-		t.Errorf("la primera muestra está en x=%g; la web, 196", xs[0])
+	if math.Abs(float64(xs[0]-332)) > 0.05 {
+		t.Errorf("la primera muestra está en x=%g; la web, 332", xs[0])
 	}
 	for i := 1; i < len(xs); i++ {
 		if d := xs[i] - xs[i-1]; math.Abs(float64(d-30)) > 0.05 {

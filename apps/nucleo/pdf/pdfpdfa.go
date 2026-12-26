@@ -47,13 +47,22 @@ func (e *PDFEnsamblador) incumplePDFA(origen *PDFDoc, dec declaracionPDFA, catal
 	if dec.conformidad == "A" && catalogo["StructTreeRoot"] == nil {
 		dec.conformidad = "B"
 	}
+	if e.sinSusFuentes {
+		return dec, "fuentes a las que se ha quitado su fichero"
+	}
+	if e.ocultaCampos {
+		return dec, "campos que se ocultan"
+	}
 	// Reescribir un documento firmado (con permiso) deja sus firmas sin cubrir el
 	// fichero, y desde la parte 2 eso incumple (6.4.3).
 	if dec.parte != "1" && len(origen.camposDeFirma()) > 0 {
 		return dec, "firmas que ya no cubren el fichero"
 	}
 	copiados := make(map[int]bool, len(e.copiados))
-	for _, n := range e.copiados {
+	for o, n := range e.copiados {
+		if o.doc != origen {
+			return dec, "algo dibujado en otro documento, que nadie ha comprobado"
+		}
 		copiados[n] = true
 	}
 	nuevos := map[int]objetoSalida{}
@@ -78,23 +87,28 @@ func (e *PDFEnsamblador) incumplenObjetos(objs map[int]objetoSalida, parte strin
 // firmado: pdfanexo.go). El catálogo no se toca —tocarlo rompería la firma—, así
 // que si lo anexado no cumple, la marca se quita reescribiendo SOLO el flujo de
 // metadatos, que es un cambio que admiten los validadores de firmas (y
-// cambiosTras). Devuelve el objeto que hay que anexar, o false si nada cambia.
-func (e *PDFEnsamblador) marcaPDFAEnAnexo(doc *PDFDoc, nuevos map[int]objetoSalida) (int, objetoSalida, bool) {
+// cambiosTras).
+func (e *PDFEnsamblador) marcaPDFAEnAnexo(doc *PDFDoc, nuevos map[int]objetoSalida) {
 	dec, ok := doc.declaraPDFA()
-	if !ok {
-		return 0, objetoSalida{}, false
+	if !ok || e.incumplenObjetos(nuevos, dec.parte, componentesIntencion(doc)) == "" {
+		return
 	}
-	e.origenAnexo = doc
-	if e.incumplenObjetos(nuevos, dec.parte, componentesIntencion(doc)) == "" {
-		return 0, objetoSalida{}, false
+	if num, xmp, quitar := doc.xmpSinDeclaracionPDFA(); quitar {
+		nuevos[num] = xmp
 	}
-	raiz, _ := doc.resolver(doc.trailer["Root"]).(pdfDict)
+}
+
+// xmpSinDeclaracionPDFA es el flujo de metadatos del catálogo reescrito en su
+// sitio sin la marca PDF/A, para un anexo que deja de cumplir. Falso si no se
+// puede reescribir así.
+func (d *PDFDoc) xmpSinDeclaracionPDFA() (int, objetoSalida, bool) {
+	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	ref, ok := raiz["Metadata"].(pdfRef)
-	st, esFlujo := doc.resolver(ref).(*pdfStream)
-	if !ok || !esFlujo || doc.generacion(ref.Num) != 0 {
+	st, esFlujo := d.resolver(ref).(*pdfStream)
+	if !ok || !esFlujo || d.generacion(ref.Num) != 0 {
 		return 0, objetoSalida{}, false
 	}
-	xmp, err := doc.datosDeFlujo(st)
+	xmp, err := d.datosDeFlujo(st)
 	if err != nil {
 		return 0, objetoSalida{}, false
 	}
@@ -153,6 +167,9 @@ func (e *PDFEnsamblador) incumpleObjeto(num int, o objetoSalida, parte string, c
 	}
 	tipo, _ := dict["Type"].(pdfName)
 	sub, _ := dict["Subtype"].(pdfName)
+	if tipo == "OCG" && parte == "1" {
+		return "una capa en PDF/A-1"
+	}
 	if o.esFlujo && dict["Filter"] == nil && dict["Length1"] == nil && (sub == "Form" || (sub == "" && tipo == "")) {
 		cs := e.espaciosColorDeFlujo(num, dict)
 		if motivo := colorSinIntencion(o.flujo, componentes, cs); motivo != "" {
@@ -164,9 +181,37 @@ func (e *PDFEnsamblador) incumpleObjeto(num int, o objetoSalida, parte string, c
 			return motivo
 		}
 	}
+	if campoConAccion(dict, parte) && !e.yaTeniaAccion(num, parte) {
+		return "un campo que hace algo"
+	}
 	// Los recursos de una apariencia suelen ir DIRECTOS dentro de ella (la
 	// fuente, el estado gráfico): se mira todo lo que cuelga del objeto.
 	return e.incumpleValor(dict, parte, 0)
+}
+
+// campoConAccion: un campo no lleva guiones ni, desde la parte 2, ninguna acción (6.4.1). En la 1
+// un botón puede llevar a un sitio, pero no restablecer ni ocultar (6.6.1).
+func campoConAccion(dict pdfDict, parte string) bool {
+	if sub, _ := dict["Subtype"].(pdfName); sub != "Widget" && dict["FT"] == nil {
+		return false
+	}
+	a, hay := dict["A"].(pdfDict)
+	tipo, _ := a["S"].(pdfName)
+	return dict["AA"] != nil || hay && (parte != "1" || tipo == "JavaScript" || tipo == "ResetForm" || tipo == "Hide")
+}
+
+// yaTeniaAccion: en lo que se anexa van también los campos que solo se rellenan. Del fichero, que
+// el documento abierto ya puede estar cambiado.
+func (e *PDFEnsamblador) yaTeniaAccion(num int, parte string) bool {
+	if e.origenAnexo == nil {
+		return false
+	}
+	antes, err := e.origenAnexo.releer(e.origenAnexo.buf)
+	if err != nil {
+		return false
+	}
+	dict, _ := antes.resolver(pdfRef{Num: num}).(pdfDict)
+	return campoConAccion(dict, parte)
 }
 
 // espaciosColorDeFlujo devuelve el diccionario /ColorSpace de los /Resources
@@ -253,7 +298,7 @@ func (e *PDFEnsamblador) incumpleDict(dict pdfDict, parte string) string {
 }
 
 // anotacionIncumple: toda anotación salvo /Popup se imprime y no se oculta
-// (6.5.3), y en la parte 1 no es transparente.
+// (6.5.3), y en la parte 1 no es transparente. De vídeo o de sonido no puede ser.
 func anotacionIncumple(dict pdfDict, sub pdfName, parte string) string {
 	f, _ := comoEntero(dict["F"])
 	if sub != "Popup" && (f&4 == 0 || f&(1|2|32) != 0) {
@@ -261,6 +306,9 @@ func anotacionIncumple(dict pdfDict, sub pdfName, parte string) string {
 	}
 	if parte == "1" && transparente(dict) {
 		return "anotación transparente en PDF/A-1"
+	}
+	if sub == "Screen" || sub == "Movie" || sub == "Sound" {
+		return "vídeo o sonido en la página" // no los admite ninguna parte
 	}
 	return ""
 }
@@ -344,22 +392,32 @@ func imagenSinIntencion(cs pdfObj, componentes int) string {
 	return ""
 }
 
-// calRGBDefecto es el /DefaultRGB calibrado (iluminante D65) con el que un
-// flujo de apariencia en RGB cumple PDF/A (§6.2.4.3) aunque el documento no
-// lleve intención de salida RGB o lleve una CMYK o gris.
+// calRGBDefecto es el /DefaultRGB calibrado con el que un flujo de apariencia
+// en RGB cumple PDF/A (§6.2.4.3) aunque el documento no lleve intención de
+// salida RGB o lleve una CMYK o gris. Es el sRGB que escribe Distiller: blanco
+// D65, gamma 2,2 y la matriz de sus primarios. Solo con el blanco, la gamma es
+// 1 y la matriz la identidad, y RGB pasa a ser XYZ lineal: Poppler, que aplica
+// /DefaultRGB también a `rg` (la norma lo pide; PDFium no), pintaba el rojo de
+// una anotación magenta, el azul cian y el blanco rosado.
 func calRGBDefecto() pdfArray {
 	return pdfArray{
 		pdfName("CalRGB"),
-		pdfDict{"WhitePoint": pdfArray{0.9505, int64(1), 1.089}},
+		pdfDict{
+			"WhitePoint": pdfArray{0.9505, int64(1), 1.089},
+			"Gamma":      pdfArray{2.2, 2.2, 2.2},
+			"Matrix":     pdfArray{0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505},
+		},
 	}
 }
 
 // calGrayDefecto es el /DefaultGray calibrado (D65) para los recuadros negros
-// («0 g») de una página censurada cuando el PDF/A no declara OutputIntents.
+// («0 g») de una página censurada cuando el PDF/A no declara OutputIntents. Con
+// la gamma 2,2 de sRGB, un gris intermedio sigue siendo el mismo: sin ella, el
+// 25 % salía al 50 % en Poppler.
 func calGrayDefecto() pdfArray {
 	return pdfArray{
 		pdfName("CalGray"),
-		pdfDict{"WhitePoint": pdfArray{0.9505, int64(1), 1.089}},
+		pdfDict{"WhitePoint": pdfArray{0.9505, int64(1), 1.089}, "Gamma": 2.2},
 	}
 }
 

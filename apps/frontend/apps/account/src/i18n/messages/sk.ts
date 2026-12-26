@@ -13,7 +13,7 @@ export const sk: AppCatalog<typeof en> = {
   // --- Revisión de seguridad ---
   'checkup.title': 'Kontrola zabezpečenia',
   'checkup.all_good': 'Všetko v poriadku: váš účet je dobre chránený.',
-  'checkup.dos_pasos': 'Dvojstupňové overenie je vypnuté: na účet stačí samotné heslo.',
+  'checkup.dos_pasos': 'Dvojkrokové overenie je vypnuté: na účet stačí samotné heslo.',
   'checkup.recuperacion':
     'Bez prístupového kľúča alebo e-mailu na obnovenie mimo Sytue vás zabudnuté heslo môže nechať vonku: schránka v Sytue sa bez prihlásenia neotvorí. Pridajte jedno alebo druhé; s prístupovým kľúčom sa prihlásite bez hesla.',
   'checkup.sesiones': 'Relácie otvorené na iných zariadeniach: {count}',
@@ -127,7 +127,7 @@ export const sk: AppCatalog<typeof en> = {
   'security.mfa.title': 'Dvojkrokové overenie',
   'security.mfa.off': 'Nenastavené. Účet otvorí samotné heslo.',
   'security.mfa.required':
-    'Táto akcia vyžaduje dvojstupňové overenie. Nastavte ho nižšie a potom sa znova prihláste.',
+    'Táto akcia vyžaduje dvojkrokové overenie. Nastavte ho nižšie a potom sa znova prihláste.',
   'security.mfa.on': 'Zapnuté. Pri prihlásení sa od vás žiada kód.',
   'security.mfa.on_passkeys':
     'Zapnuté pomocou vašich prístupových kľúčov. Môžete si nastaviť aj overovaciu aplikáciu.',
@@ -142,7 +142,7 @@ export const sk: AppCatalog<typeof en> = {
   'security.mfa.code_or_password': 'Kód z aplikácie',
   'security.mfa.new_codes': 'Nové kódy na obnovenie',
   'security.mfa.reautenticar':
-    'Zapnúť dvojstupňové overenie alebo vytvoriť nové záchranné kódy sa dá len krátko po prihlásení. Prihláste sa znova a skúste to ešte raz.',
+    'Zapnúť dvojkrokové overenie alebo vytvoriť nové záchranné kódy sa dá len krátko po prihlásení. Prihláste sa znova a skúste to ešte raz.',
   'security.codes.title': 'Kódy na obnovenie',
   'security.codes.once':
     'Zobrazia sa iba raz. Uložte si ich na bezpečné miesto: každý funguje len jedenkrát.',
@@ -333,8 +333,8 @@ export const sk: AppCatalog<typeof en> = {
   'activity.kind.signin': 'Prihlásenie',
   'activity.kind.signin_locked': 'Prihlásenie zablokované po neúspešných pokusoch',
   'activity.kind.password_changed': 'Heslo zmenené',
-  'activity.kind.mfa_enabled': 'Dvojstupňové overenie zapnuté',
-  'activity.kind.mfa_disabled': 'Dvojstupňové overenie vypnuté',
+  'activity.kind.mfa_enabled': 'Dvojkrokové overenie zapnuté',
+  'activity.kind.mfa_disabled': 'Dvojkrokové overenie vypnuté',
   'activity.kind.recovery_codes': 'Nové kódy na obnovenie',
   'activity.kind.passkey_added': 'Prístupový kľúč pridaný',
   'activity.kind.passkey_removed': 'Prístupový kľúč odstránený',
@@ -347,4 +347,141 @@ export const sk: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Možnosti obnovenia zmenené',
   'activity.kind.username_changed': 'Používateľské meno zmenené',
   'activity.kind.other': 'Zmena účtu',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'V poriadku: {ok} z {total}',
+  'checkup.unknown': 'Nepodarilo sa skontrolovať: {what}',
+  'checkup.ok.recuperacion': 'Ak zabudnete heslo, dostanete sa späť',
+  'checkup.ok.sesiones': 'Žiadne relácie na iných zariadeniach',
+  'checkup.ok.contrasenas_app': 'Žiadne heslá aplikácií nepoužité 90 dní',
+  'checkup.ok.dispositivos': 'Žiadne dôveryhodné zariadenia nevidené 90 dní',
+
+  // --- Buscador del índice ---
+  'search.label': 'Nájsť nastavenie',
+  'search.empty': 'Žiadne nastavenie nezodpovedá.',
+  'search.results': 'Nájdené nastavenia: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Zobraziť: {field}',
+  'password.caps': 'Je zapnutý Caps Lock.',
+  'password.unset':
+    'Tento účet nemá heslo: prihlasujete sa prístupovým kľúčom alebo cez svoju organizáciu.',
+  'password.unknown':
+    'Nevieme, či sa heslo zmenilo. Skôr než to skúsite znova, vyskúšajte prihlásenie s novým.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Neuložené zmeny',
+  'profile.discard': 'Zahodiť zmeny',
+  'profile.email.hint_plain': 'Zmena je samostatný proces.',
+  'verify.pending':
+    'Táto adresa ešte nie je overená: otvorte odkaz v e-maile, ktorý vám posielame.',
+  'verify.send': 'Poslať odkaz znova',
+  'verify.sent': 'Odkaz bol odoslaný. Otvorte ho v danej schránke a načítajte túto stránku znova.',
+  'verify.failed': 'Odkaz sa nepodarilo odoslať. Skúste to neskôr.',
+  'verify.unknown':
+    'Nevieme, či bol odkaz odoslaný. Skôr než požiadate o ďalší, pozrite sa do pošty.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Vaša vizitka',
+  'card.hint': 'Súbor s vaším menom, pracovnou pozíciou a e-mailom, ktorý môžete dať, komu chcete.',
+  'card.phone': 'Zahrnúť moje mobilné číslo: {phone}',
+  'card.download': 'Stiahnuť .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Orezať fotku',
+  'crop.hint':
+    'Potiahnite fotku alebo použite posúvače, ktoré sa ovládajú aj šípkami na klávesnici.',
+  'crop.zoom': 'Zväčšenie',
+  'crop.x': 'Vodorovná poloha',
+  'crop.y': 'Zvislá poloha',
+  'crop.use': 'Použiť fotku',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Vaše organizácie',
+  'orgs.hint': 'Vstup do organizácie aj odchod z nej rieši jej správa.',
+  'orgs.in_use': 'Používa sa',
+  'orgs.not_active': 'Neaktívna',
+  'orgs.personal': 'Osobný účet',
+  'orgs.switch': 'Prepnúť',
+  'orgs.switch_named': 'Prepnúť na {org}',
+  'orgs.switch_failed': 'Organizáciu sa nepodarilo prepnúť. Skúste to znova.',
+  'orgs.failed': 'Vaše organizácie sa nepodarilo načítať.',
+  'orgs.empty': 'Tento účet nepatrí do žiadnej organizácie.',
+  'orgs.role.owner': 'Vlastník',
+  'orgs.role.admin': 'Správca',
+  'orgs.role.member': 'Člen',
+  'orgs.role.billing': 'Fakturácia',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Úložisko',
+  'storage.org_hint': 'Tento priestor patrí celej organizácii a spravuje ho jej správa.',
+  'storage.failed': 'Využité miesto sa nepodarilo načítať.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Podrobnosti',
+  'sessions.close_rest': 'Ukončiť ostatné relácie',
+  'sessions.close_rest_confirm':
+    'Otvorené relácie: {total}. Ukončia sa všetky okrem tej, ktorú práve používate.',
+  'sessions.close_rest_done': 'Hotovo: ostatné relácie sú ukončené.',
+  'sessions.close_rest_failed': 'Neboli ukončené. Ďalšie stále otvorené relácie: {count}',
+  'sessions.maybe_this': 'Vyzerá to na tento prehliadač',
+  'sessions.how': 'Prihlásenie pomocou',
+  'sessions.amr.org': 'Vaša organizácia',
+  'sessions.expires': 'Platnosť do',
+  'sessions.browser': 'Prehliadač',
+  'devices.first_seen': 'Prvýkrát videné',
+  'devices.last_seen': 'Naposledy videné',
+  'devices.forget_old': 'Zabudnúť tie, ktoré 90 dní nebolo vidieť',
+  'devices.forget_old_confirm':
+    'Zariadenia, ktoré budú zabudnuté: {count}. Prestanú byť dôveryhodné a znova si vyžiadajú dvojkrokové overenie.',
+  'devices.forget_old_kept': 'Zostávajú, pretože sa podobajú tomuto prehliadaču: {device}',
+  'cleanup.working': 'Prebieha: {done} z {total}',
+  'cleanup.done': 'Odobraté: {done}',
+  'cleanup.partial': 'Odobraté: {done}. Zostáva: {left}.',
+  'cleanup.wait': 'Príliš veľa požiadaviek za sebou: pokračovať môžete o {seconds} s.',
+  'cleanup.unknown': 'Neprišla odpoveď a nevieme, či sa to vykonalo.',
+  'cleanup.check': 'Skontrolovať znova',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Zneplatniť nepoužité 90 dní',
+  'app_passwords.revoke_old_confirm':
+    'Heslá, ktoré budú zneplatnené: {count}. Aplikácie, ktoré ich používajú, sa prestanú pripájať.',
+  'connect.title': 'Údaje na pripojenie',
+  'connect.hint': 'Čo aplikácia vyžaduje okrem tohto hesla. Oba poštové servery používajú SSL/TLS.',
+  'connect.failed': 'Údaje na pripojenie sa nepodarilo načítať.',
+  'connect.user': 'Vaša adresa (používateľské meno)',
+  'connect.imap_host': 'Server prichádzajúcej pošty (IMAP)',
+  'connect.imap_port': 'Port prichádzajúcej pošty',
+  'connect.smtp_host': 'Server odchádzajúcej pošty (SMTP)',
+  'connect.smtp_port': 'Port odchádzajúcej pošty',
+  'connect.caldav': 'Kalendár (CalDAV)',
+  'connect.carddav': 'Kontakty (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Zostávajúce kódy na obnovenie: {count}',
+  'security.codes.low': 'Vyžiadajte si nové, skôr než sa vám minú.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtrovať podľa typu',
+  'activity.filter.all': 'Všetko',
+  'activity.new_ip': 'IP adresa, ktorá sa v tomto zozname predtým neobjavila',
+  'activity.export_hint': 'Riadky: {count}, s dátumom, udalosťou a IP adresou.',
+  'activity.csv.date': 'Dátum',
+  'activity.csv.event': 'Udalosť',
+  'activity.export': 'Stiahnuť .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Toto nie som ja',
+  'notme.sessions':
+    'Začnite tu: odhlási sa každý, kto sa dostal dnu, a otvorená zostane len vaša relácia.',
+  'notme.devices':
+    'Označte tie, ktoré nepoznáte: dôveryhodné zariadenie preskakuje dvojkrokové overenie.',
+  'notme.apps':
+    'Označte tie, ktoré nepoznáte: otvárajú vašu poštu bez dvojkrokového overenia a zmena hesla ich nezneplatní.',
+  'notme.second':
+    'Skontrolujte, či je dvojkrokové overenie zapnuté a či je všetko, čo tu vidíte, vaše.',
+  'notme.elsewhere':
+    'Odobrať alebo zmeniť niečo môžete v príslušnej časti. Po návrate budete pokračovať týmto krokom.',
+  'notme.password': 'Nechajte to na koniec: zmena ukončí všetky relácie vrátane tejto.',
+  'notme.remove': 'Odobrať označené',
 };

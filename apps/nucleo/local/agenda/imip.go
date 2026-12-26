@@ -28,6 +28,7 @@ import (
 
 	"github.com/emersion/go-ical"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 	calical "git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
 )
 
@@ -421,15 +422,14 @@ func leerReunion(datos string) (reunion, error) {
 	if p := ev.Props.Get(ical.PropDateTimeStart); p != nil {
 		r.todoElDia = p.ValueType() == ical.ValueDate
 		r.zona = p.Params.Get(ical.ParamTimezoneID)
-		loc := time.UTC
 		if r.zona != "" {
-			if l, err := time.LoadLocation(r.zona); err == nil {
-				loc = l
+			if l, err := event.CargarZona(r.zona); err == nil {
+				r.zona = l.String()
 			} else {
 				r.zona = ""
 			}
 		}
-		r.inicio, _ = p.DateTime(loc)
+		r.inicio, _ = calical.FechaDe(p)
 	}
 	return r, nil
 }

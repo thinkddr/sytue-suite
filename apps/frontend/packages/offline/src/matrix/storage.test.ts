@@ -140,6 +140,62 @@ test('catalog keeps concurrent edit/delete, resolves only explicit parents and s
   ).toBe(precise);
 });
 
+test('un segundo recorrido no vuelve a validar lo ya validado, y lo que no es igual sí', async () => {
+  const device = new Memory(),
+    repository = new StorageRepository(scope, device);
+  const serve = (entries: StorageRecordEntry[]): void => {
+    device.pages.set(JSON.stringify([room, null]), {
+      entries: structuredClone(entries),
+      scanned: entries.length,
+      next: null,
+    });
+  };
+  const one = entry('one', [], 'live', 'first'),
+    two = entry('two', [], 'live', 'second');
+  serve([two, one]);
+  const [first, second] = await repository.catalog();
+  // La misma versión, no otra igual; y congelada, porque la comparten todos los recorridos.
+  expect(
+    (await repository.catalog()).map((version) => [version === first, version === second]),
+  ).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  expect(Object.isFrozen(first)).toBe(true);
+  expect(() => {
+    first!.commit.state = 'deleted';
+  }).toThrow(TypeError);
+  expect(() => {
+    first!.commit.content!.reference.event_id = '$other';
+  }).toThrow(TypeError);
+  // Con la misma referencia y otro contenido, se valida entero: lo que vale se ve y lo que no, falla.
+  const swapped = { ...entry('one', [], 'trash', 'first'), reference: one.reference };
+  serve([two, swapped]);
+  expect((await repository.catalog()).map((version) => version.commit.state)).toEqual([
+    'trash',
+    'live',
+  ]);
+  for (const record of [
+    { ...one.record, payload: btoa('{') },
+    { ...one.record, scope: { ...scope, subject: 'another' } },
+    { ...one.record, object_id: '../private' },
+    { ...one.record, previous: ['$foreign'] },
+    { ...one.record, v: 2 },
+    null,
+  ]) {
+    serve([two, one]);
+    await repository.catalog();
+    serve([two, { reference: one.reference, record: record as StorageRecord }]);
+    await expect(repository.catalog()).rejects.toThrow(StorageRecordError);
+  }
+  // Y lo que falta en la historia de ahora no se rellena con lo recordado.
+  const next = entry('next', ['one'], 'live', 'first');
+  serve([next, two, one]);
+  await repository.catalog();
+  serve([next, two]);
+  await expect(repository.catalog()).rejects.toThrow('storage_incomplete');
+});
+
 test('missing or foreign parents, cycles, duplicate events and unbound tombstones fail instead of hiding objects', () => {
   expect(() => storageCatalogHeads(scope, [entry('edit', ['missing'])])).toThrow(
     'storage_incomplete',

@@ -28,7 +28,8 @@ import { useEffect } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';
 import { esAtajoDeApp } from '../lib/atajos.js';
-import { FILA_UNICA_EN_MOVIL, MASCARA_SCROLL_X, useScrollRestante } from '../lib/scrollX.js';
+import { FILA_UNICA_EN_MOVIL, mascaraScrollX, useScrollRestante } from '../lib/scrollX.js';
+import { FlechasTira } from './FlechasTira.js';
 import { Button } from './Button.js';
 import { Icon } from './Icon.js';
 import { Toolbar } from './Toolbar.js';
@@ -63,7 +64,7 @@ export function BulkActionBar({
   // acciones de Mail o Drive, `flex-wrap` a secas apilaba tres filas sobre la
   // lista recién marcada. El hook depende de `count` porque la barra SOLO
   // existe con selección: sin él, su efecto correría con el ref vacío.
-  const { ref, queda } = useScrollRestante<HTMLDivElement>(count > 0);
+  const { ref, queda, antes } = useScrollRestante<HTMLDivElement>(count > 0);
 
   // Escape vacía la selección, como en cualquier explorador de archivos. Se
   // escucha en el documento y no en la barra porque el foco está en la LISTA, que
@@ -135,18 +136,26 @@ export function BulkActionBar({
           la izquierda (lo que sí pasaría con `justify-end`). Desde `md` el grupo es
           `contents` y la barra es la de siempre: cada acción, un elemento más del
           `flex-wrap`. */}
-      <div
-        ref={ref}
-        data-scroll-x
-        class={cx(
-          'md:contents',
-          'max-md:flex max-md:min-w-0 max-md:flex-1 max-md:items-center max-md:gap-1.5',
-          'max-md:[&>*:first-child]:ms-auto',
-          FILA_UNICA_EN_MOVIL,
-          queda && MASCARA_SCROLL_X,
-        )}
-      >
-        {children}
+      <div class="relative max-md:flex max-md:min-w-0 max-md:flex-1 md:contents">
+        <div
+          ref={ref}
+          data-scroll-x
+          class={cx(
+            'md:contents',
+            'max-md:flex max-md:min-w-0 max-md:flex-1 max-md:items-center max-md:gap-1.5',
+            'max-md:[&>*:first-child]:ms-auto',
+            FILA_UNICA_EN_MOVIL,
+            mascaraScrollX(antes, queda),
+          )}
+        >
+          {children}
+        </div>
+        <FlechasTira
+          tira={ref}
+          antes={antes}
+          queda={queda}
+          fondo="bg-bg-subtle marco:bg-surface-raised"
+        />
       </div>
       <Button
         size="sm"

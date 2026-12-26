@@ -35,6 +35,19 @@ test('con href es un <a> de verdad, no un botón que navega con JS', () => {
   expect(host.querySelector('button')).toBeNull();
 });
 
+test('con href y download es el <a download> de un instalador', () => {
+  // Descargas lo pintaba con dos clases `sy-btn` que no existían en ninguna hoja:
+  // «Descargar» salía como texto suelto. Con `Button` se ve como botón y sigue bajando.
+  const host = mount(
+    <Button href="/descargas/sytue-hub.dmg" download>
+      Descargar
+    </Button>,
+  );
+  const a = host.querySelector('a');
+  expect(a?.hasAttribute('download')).toBe(true);
+  expect(a?.getAttribute('href')).toBe('/descargas/sytue-hub.dmg');
+});
+
 test('un enlace deshabilitado PIERDE el href, que es lo único que lo desactiva', () => {
   // `<a disabled>` no existe en HTML: el atributo se ignora y el enlace seguiría
   // navegando y saliendo en el orden de tabulación. Quitar el href es lo que lo saca.

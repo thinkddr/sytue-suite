@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"slices"
 	"time"
 
@@ -158,15 +159,55 @@ func (r *Repository) prepareOutboundLocked(ctx context.Context, s storage.Atomic
 	if work.Source != nil {
 		return nil
 	}
+	// Desde aquí la intención está en el diario sin el mensaje. Si guardarlo falla, no
+	// se puede quedar así: sin fuente nadie la puede enviar (publishQueueOutbound la
+	// pide), cancelarla pedía al relevo un recibo que no hay, porque nunca llegó a él, y
+	// el trabajador la reintentaba sin fin. Se descarta (descartarSinFuente), que no
+	// pierde nada: el mensaje solo estaba en estos bytes, que siguen en el redactor con
+	// su borrador, y reintentar con lo mismo la vuelve a preparar entera.
 	staged, err := r.cfg.Journal.StageFile(ctx, r.outboundOwner(), outboundStage, bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
-		return err
+		return r.descartarSinFuente(&work, err)
 	}
 	if staged.SHA256 != work.SHA256 {
-		return ErrRecord
+		return r.descartarSinFuente(&work, ErrRecord, staged)
 	}
 	work.Source = &staged
-	return r.cfg.Journal.Write(r.outboundOwner(), outboundNamespace, input.Operation, work)
+	if err := r.cfg.Journal.Write(r.outboundOwner(), outboundNamespace, input.Operation, work); err != nil {
+		work.Source = nil
+		return r.descartarSinFuente(&work, err, staged)
+	}
+	return nil
+}
+
+// sinFuente: la intención no tiene el mensaje y nunca ha salido del diario de este
+// dispositivo. Sin fuente no se publicó en la cola del catálogo (publishQueueOutbound
+// la pide antes de nada), así que ni el catálogo, ni el relevo, ni el servidor de
+// envío saben de ella: no hay nada que cancelar fuera, y nadie la puede enviar. Solo
+// la deja así un preparar que falló al guardar el mensaje.
+func (w *outboundIntent) sinFuente() bool {
+	return w.Source == nil && !w.Published && !w.Shared && !w.Attempted && !w.Canceled && w.Receipt == nil && w.Proposal == nil && w.Input.Generation == 0 && !w.MIME.Valid()
+}
+
+// descartarSinFuente quita del diario la intención de work si se quedó sin fuente
+// (sinFuente) y devuelve causa, con lo que fallara al quitarla. Una que ya salió de
+// aquí no se toca. El mensaje ya guardado de un intento que no llegó a apuntarse
+// (staged) se borra solo si la intención se quitó: si quitarla falló, puede ser la
+// que lo apunta.
+func (r *Repository) descartarSinFuente(work *outboundIntent, causa error, staged ...offline.StagedFile) error {
+	if !work.sinFuente() {
+		return causa
+	}
+	owner := r.outboundOwner()
+	if err := r.cfg.Journal.Delete(owner, outboundNamespace, work.Attempt.Operation); err != nil {
+		return errors.Join(causa, err)
+	}
+	for _, file := range staged {
+		if err := r.cfg.Journal.DeleteStagedFile(owner, outboundStage, file); err != nil {
+			return errors.Join(causa, err)
+		}
+	}
+	return causa
 }
 
 // OutboundMessageID es el mensaje de un envío: el que se ve en «Programados» mientras
@@ -330,17 +371,13 @@ func (r *Repository) EnviosSaltados(parent context.Context) ([]api.MailEnvioSalt
 			clear(work.Envelope)
 			out = append(out, api.MailEnvioSaltado{MailScheduled: programado(row.ID, work.Input, work.Message, work.ReleaseAt), Descartable: true})
 		}
-		ids, err := sharedOutboundIDs(s)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
+		for _, id := range sharedOutboundIDs(s) {
 			if aqui[id] || vale[id] {
 				continue
 			}
 			job, err := r.readSharedJob(ctx, s, id)
 			clear(job.Envelope)
-			if errors.Is(err, ErrRecord) {
+			if ilegible(ctx, err) {
 				out = append(out, api.MailEnvioSaltado{MailScheduled: programado(id, job.Input, job.Message, job.ReleaseAt)})
 			}
 		}
@@ -398,17 +435,17 @@ func (r *Repository) DescartarEnvioSaltado(parent context.Context, id string) er
 			if !(&ajenas{r: r, s: s}).es(work) {
 				return ErrConflict
 			}
-			return r.descartarAjeno(ctx, s, id)
+			return r.descartarAjeno(ctx, id)
 		})
 	})
 }
 
 // descartarAjeno cancela ya un envío de otro catálogo que la persona quiere quitar.
-func (r *Repository) descartarAjeno(ctx context.Context, s storage.AtomicCatalogSnapshot, id string) error {
+func (r *Repository) descartarAjeno(ctx context.Context, id string) error {
 	if r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil {
 		return ErrNotReady
 	}
-	if err := r.resolverAjenoBloqueado(ctx, s, id); err != nil {
+	if err := r.resolverAjenoBloqueado(ctx, id); err != nil {
 		return err
 	}
 	var registro envioCancelado
@@ -443,26 +480,11 @@ func (r *Repository) CommitOutbound(parent context.Context, attempt api.MailOutg
 
 func (r *Repository) commitOutboundLocked(ctx context.Context, s storage.AtomicCatalogSnapshot, attempt api.MailOutgoingAttempt) (api.MailOutgoingStatus, *outboundIntent, error) {
 	status := api.MailOutgoingStatus{Attempt: attempt}
-	work, err := r.loadOutbound(attempt.Operation)
-	if errors.Is(err, ErrNotFound) {
-		var receipt api.MailOutgoingStatus
-		found, readErr := r.cfg.Journal.Read(r.outboundOwner(), outboundReceipts, attempt.Operation, &receipt)
-		if readErr != nil {
-			return status, nil, readErr
+	work, hecho, err := r.cargarParaConfirmar(ctx, s, attempt)
+	if err != nil || hecho != nil {
+		if hecho != nil {
+			status = *hecho
 		}
-		switch {
-		case !found:
-			work, err = r.adoptSharedOutbound(ctx, s, attempt.Operation)
-			if err != nil {
-				return status, nil, err
-			}
-		case receipt.Attempt != attempt || !receipt.Receipt.Accepted() && !receipt.Receipt.Canceled:
-			return status, nil, ErrNotFound
-		default:
-			return receipt, nil, nil
-		}
-	}
-	if err != nil {
 		return status, nil, err
 	}
 	defer clear(work.Envelope)
@@ -488,6 +510,44 @@ func (r *Repository) commitOutboundLocked(ctx context.Context, s storage.AtomicC
 	return status, nil, nil
 }
 
+// cargarParaConfirmar es la intención de attempt para confirmarla: la del diario o,
+// si no está, la del trabajo compartido. Si ya se completó, hecho es su estado
+// recordado y no hay nada más que hacer.
+func (r *Repository) cargarParaConfirmar(ctx context.Context, s storage.AtomicCatalogSnapshot, attempt api.MailOutgoingAttempt) (outboundIntent, *api.MailOutgoingStatus, error) {
+	work, err := r.loadOutbound(attempt.Operation)
+	if errors.Is(err, ErrNotFound) {
+		var receipt api.MailOutgoingStatus
+		found, readErr := r.cfg.Journal.Read(r.outboundOwner(), outboundReceipts, attempt.Operation, &receipt)
+		switch {
+		case readErr != nil:
+			return work, nil, readErr
+		case !found:
+			work, err = r.adoptSharedOutbound(ctx, s, attempt.Operation)
+		case receipt.Attempt != attempt || !receipt.Receipt.Accepted() && !receipt.Receipt.Canceled:
+			return work, nil, ErrNotFound
+		default:
+			return work, &receipt, nil
+		}
+	}
+	if err != nil {
+		clear(work.Envelope)
+		return outboundIntent{}, nil, err
+	}
+	if work.sinFuente() {
+		// La dejó así un preparar de antes que fallaba al guardar el mensaje y no la
+		// descartaba. No sale nunca (no hay bytes que enviar) y solo la conoce este
+		// diario: el trabajador la reintentaba cada pocos segundos para siempre, y
+		// seguía en «Programados» como si fuera a salir. Se quita; el redactor que aún
+		// tenga los bytes la vuelve a preparar entera con la misma operación.
+		clear(work.Envelope)
+		if err := r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, attempt.Operation); err != nil {
+			return outboundIntent{}, nil, err
+		}
+		return outboundIntent{}, nil, ErrNotFound
+	}
+	return work, nil, nil
+}
+
 func (r *Repository) finalizeCommittedOutbound(parent context.Context, attempt api.MailOutgoingAttempt, completed *outboundIntent) error {
 	// Publish Sent only after the durable external receipt accepts every recipient.
 	// Drafts remain intact: a scheduled operation must not delete a newer editor.
@@ -495,19 +555,31 @@ func (r *Repository) finalizeCommittedOutbound(parent context.Context, attempt a
 	if completed.Receipt.Canceled {
 		destination = completed.DraftMailbox
 	}
-	if err := r.changeMessage(parent, []string{completed.Message.ID}, "mailbox", destination, func(message api.MailMessage) (api.MailMessage, error) {
+	err := r.changeMessage(parent, []string{completed.Message.ID}, "mailbox", destination, func(message api.MailMessage) (api.MailMessage, error) {
 		message.MailboxID = destination
 		if completed.Receipt.Canceled && !message.Has("\\Draft") {
 			message.Keywords = append(message.Keywords, "\\Draft")
 		}
 		return message, nil
-	}); err != nil {
+	})
+	// Si la persona lo eliminó del todo mientras salía no hay nada que pasar a Enviados,
+	// pero el envío ha terminado: sin retirarlo se intentaba acabar en cada pasada.
+	if err != nil && (!errors.Is(err, errEliminado) || !r.mensajeEliminado(parent, completed.Message.ID)) {
 		return err
 	}
 	if err := r.retireSharedOutbound(parent, attempt); err != nil {
 		return err
 	}
 	return r.cleanupOutbound(parent, attempt)
+}
+
+func (r *Repository) mensajeEliminado(parent context.Context, id string) bool {
+	hecho := false
+	err := r.run(parent, true, func(_ context.Context, s storage.AtomicCatalogSnapshot) error {
+		hecho = eliminado(s, objectID("message", id))
+		return nil
+	})
+	return err == nil && hecho
 }
 
 func (r *Repository) publishQueueOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot, work *outboundIntent) error {
@@ -642,9 +714,29 @@ func (r *Repository) PendingOutbound(parent context.Context) ([]api.MailOutgoing
 }
 
 func (r *Repository) CancelPrivateOutbound(parent context.Context, attempt api.MailOutgoingAttempt) error {
-	if !r.validOutgoing(attempt) {
-		return ErrRecord
+	_, err := r.cancelarEnvio(parent, attempt)
+	return err
+}
+
+// CancelarProgramado cancela el envío id, como CancelOutbound, y dice qué borrador
+// dejó: el mensaje entero vuelve a Borradores con OutboundMessageID, y la web lo
+// reabre o el redactor lo adopta como suyo en vez de quedar dos. Vacío si no dejó
+// ninguno: el envío se había quedado sin fuente en el diario (sinFuente), nunca se
+// guardó en el catálogo, y cancelarlo solo lo quita de aquí.
+func (r *Repository) CancelarProgramado(ctx context.Context, id string) (string, error) {
+	volvio, err := r.cancelarEnvio(ctx, api.MailOutgoingAttempt{Scope: r.cfg.Scope, Epoch: r.cfg.MigrationState.Epoch, Operation: id})
+	if err != nil || !volvio {
+		return "", err
 	}
+	return OutboundMessageID(id), nil
+}
+
+// cancelarEnvio cancela attempt y dice si su mensaje volvió a Borradores.
+func (r *Repository) cancelarEnvio(parent context.Context, attempt api.MailOutgoingAttempt) (bool, error) {
+	if !r.validOutgoing(attempt) {
+		return false, ErrRecord
+	}
+	descartada := false
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
 		return r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, attempt.Operation, func() error {
 			work, err := r.loadOutbound(attempt.Operation)
@@ -657,57 +749,101 @@ func (r *Repository) CancelPrivateOutbound(parent context.Context, attempt api.M
 				if found && completed.Attempt == attempt && completed.Receipt.Canceled {
 					return nil
 				}
+				// Ya salió y se completó: lo único que queda en el diario es su recibo.
+				// Antes se seguía buscando en el catálogo, donde su trabajo ya está
+				// retirado, y cancelar no decía «ya ha salido» sino que no lo encontraba,
+				// como si nunca se hubiera pedido: el redactor que lo reemplaza por la
+				// versión corregida la habría enviado también.
+				if found && completed.Attempt == attempt && completed.Receipt.Accepted() {
+					return api.ErrDemasiadoTarde
+				}
 				work, err = r.adoptSharedOutbound(ctx, s, attempt.Operation)
 			}
 			if err != nil {
 				return err
 			}
 			defer clear(work.Envelope)
+			if work.sinFuente() {
+				// Nunca salió de este diario: no hay recibo que pedir ni control que
+				// proponer, y antes cancelarla fallaba para siempre pidiéndolos. Se quita.
+				descartada = true
+				return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, attempt.Operation)
+			}
 			return r.proposeOutboundControl(ctx, s, &work, work.ReleaseAt, true)
 		})
 	})
 	if err != nil {
-		return err
+		return false, yaSalio(err)
+	}
+	if descartada {
+		return false, nil
 	}
 	status, err := r.CommitOutbound(parent, attempt)
 	if err != nil {
-		return err
+		return false, yaSalio(err)
 	}
 	if !status.Receipt.Canceled {
-		return api.ErrDemasiadoTarde
+		return false, envioYaSalido{api.ErrDemasiadoTarde}
 	}
-	return nil
+	return true, nil
+}
+
+// envioYaSalido: cancelar ya no puede, porque el correo salió o empezó a salir. Es
+// api.ErrDemasiadoTarde con un motivo fijo para la web (paquete fallo), que sin él solo
+// recibe `crypto_rejected` y no distingue «ya ha salido» de «no se pudo cancelar»: el
+// redactor que reemplaza un envío por su versión corregida tiene que saberlo para no
+// mandar las dos sin decirlo.
+type envioYaSalido struct{ causa error }
+
+func (e envioYaSalido) Error() string       { return api.ErrDemasiadoTarde.Error() }
+func (e envioYaSalido) Unwrap() []error     { return []error{api.ErrDemasiadoTarde, e.causa} }
+func (envioYaSalido) MotivoFallo() []string { return []string{"demasiado_tarde"} }
+
+// yaSalio da err como envioYaSalido si dice que el correo ya salió o empezó a salir: el
+// centinela del núcleo, el del relevo de prueba o el 409 con el que contesta el relevo
+// real (`private_mail_delivery_started`, services/mail). Cualquier otro sigue igual.
+func yaSalio(err error) error {
+	var ya envioYaSalido
+	if errors.As(err, &ya) {
+		return err
+	}
+	var relevo *api.Error
+	if errors.Is(err, api.ErrDemasiadoTarde) || errors.Is(err, model.ErrSubmissionStarted) || errors.As(err, &relevo) && relevo.Status == http.StatusConflict && relevo.Code() == "private_mail_delivery_started" {
+		return envioYaSalido{err}
+	}
+	return err
 }
 
 // Scheduled is a client-owned E2E mailbox, not a legacy SQL account setting.
 // Existing accounts may predate it (or Sent/Drafts); connecting a mailbox must
 // not require manual folder setup before the first private send.
 func (r *Repository) ensureOutboundMailboxes(ctx context.Context, s storage.AtomicCatalogSnapshot) (storage.AtomicCatalogSnapshot, error) {
-	documents, err := r.list(ctx, s, "mailbox")
+	hay, roles, repetido := map[string]bool{}, map[string]bool{}, false
+	apartadas, err := r.recorrer(ctx, s, "mailbox", func(id string, raw []byte) error {
+		var box api.Mailbox
+		if err := propio(raw, id, &box); err != nil {
+			return err
+		}
+		repetido = repetido || box.Role != "" && roles[box.Role]
+		hay[id], roles[box.Role] = true, true
+		return nil
+	})
 	if err != nil {
 		return s, err
 	}
-	defer clearDocuments(documents)
-	roles := map[string]bool{}
-	for _, raw := range documents {
-		var box api.Mailbox
-		if json.Unmarshal(raw, &box) != nil {
-			return s, ErrRecord
-		}
-		if box.Role != "" {
-			if roles[box.Role] {
-				return s, ErrConflict
-			}
-			roles[box.Role] = true
-		}
+	if repetido {
+		return s, ErrConflict
 	}
 	changed := false
 	for _, role := range []struct{ id, name string }{{"drafts", "Drafts"}, {"sent", "Sent"}, {"scheduled", "Scheduled"}} {
 		if roles[role.id] {
 			continue
 		}
+		if apartadas > 0 {
+			return s, ErrRecord // puede ser una de las que no se pueden leer: no se crea otra
+		}
 		id := "builtin_" + role.id
-		if _, exists := documents[id]; exists {
+		if hay[id] {
 			return s, ErrConflict
 		}
 		raw, err := json.Marshal(api.Mailbox{ID: id, Name: role.name, Role: role.id})
@@ -720,7 +856,7 @@ func (r *Repository) ensureOutboundMailboxes(ctx context.Context, s storage.Atom
 		changed = true
 	}
 	if changed {
-		return storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+		return r.cargar(ctx)
 	}
 	return s, nil
 }

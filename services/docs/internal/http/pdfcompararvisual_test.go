@@ -10,10 +10,12 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/pdfsimple"
+	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 )
 
 func dosPDF(t *testing.T, campos map[string]string, a, b string, sesion bool) *http.Request {
@@ -149,5 +151,96 @@ func TestCompararVisualExigeSesionYDosFicheros(t *testing.T) {
 	h.pdfComparar(rec, r)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("con un solo PDF: %d", rec.Code)
+	}
+
+	// Con uno solo y `firma` se compara con lo que se firmó, que en uno sin firmar no está.
+	r = unPDFCon(t, map[string]string{"modo": "lado", "firma": "1"})
+	rec = httptest.NewRecorder()
+	h.pdfComparar(rec, r)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "pdf_signed_version") {
+		t.Errorf("con uno solo y sin firmar: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.pdfRender(rec, unPDFCon(t, map[string]string{"pagina": "1", "firma": "1"}))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("pintar lo firmado de uno sin firmar: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func unPDFCon(t *testing.T, campos map[string]string) *http.Request {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	e := pdfsimple.Nuevo()
+	e.Texto("solo uno", "F1", 12)
+	p, _ := w.CreateFormFile("file", "uno.pdf")
+	_, _ = p.Write(e.Bytes())
+	for k, v := range campos {
+		_ = w.WriteField(k, v)
+	}
+	_ = w.Close()
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/pdf/compare", &buf)
+	r.Header.Set("Content-Type", w.FormDataContentType())
+	return r.WithContext(authn.Into(r.Context(), authn.Claims{Subject: "irati", Tenant: "acme"}))
+}
+
+// Dónde está cada cambio, y qué página se compara con cuál, llegan hasta el motor.
+func TestCompararLadoPorHTTP(t *testing.T) {
+	h := &Handler{}
+	rec := httptest.NewRecorder()
+	h.pdfComparar(rec, dosPDF(t, map[string]string{"modo": "lado"}, "El plazo es de treinta dias", "El plazo es de sesenta dias", true))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "sesenta") || !strings.Contains(rec.Body.String(), `"filas"`) {
+		t.Fatalf("lado: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.pdfComparar(rec, dosPDF(t, map[string]string{"modo": "visual", "parejas": "1-0 0-1"}, "Uno", "Uno", true))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"pagina_b":1`) {
+		t.Fatalf("parejas: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Dos versiones, cada una con su contraseña; con una sola, la misma para las dos.
+func TestCompararDosConContrasena(t *testing.T) {
+	protegido := func(texto, clave string) []byte {
+		e := pdfsimple.Nuevo()
+		e.Texto(texto, "F1", 14)
+		doc, err := domain.LeerPDF(e.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		datos, err := domain.ProtegerPDF(doc, domain.OpcionesProteccion{ContrasenaUsuario: clave, Permitir: domain.PermisosTodos()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return datos
+	}
+	for _, c := range []struct {
+		nombre, a, b string
+		claves       []string
+		codigo       int
+	}{
+		{"cada una la suya", "uno", "dos", []string{"uno", "dos"}, http.StatusOK},
+		{"la misma", "uno", "uno", []string{"uno"}, http.StatusOK},
+		{"cambiadas", "uno", "dos", []string{"dos", "uno"}, http.StatusBadRequest},
+		{"ninguna", "uno", "dos", nil, http.StatusBadRequest},
+	} {
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		for i, clave := range []string{c.a, c.b} {
+			p, _ := w.CreateFormFile("file", "doc.pdf")
+			_, _ = p.Write(protegido([]string{"El plazo es de treinta dias", "El plazo es de sesenta dias"}[i], clave))
+		}
+		for _, clave := range c.claves {
+			_ = w.WriteField("clave", clave)
+		}
+		_ = w.WriteField("modo", "lado")
+		_ = w.Close()
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/pdf/compare", &buf)
+		r.Header.Set("Content-Type", w.FormDataContentType())
+		rec := httptest.NewRecorder()
+		(&Handler{}).pdfComparar(rec, r.WithContext(authn.Into(r.Context(), authn.Claims{Subject: "irati", Tenant: "acme"})))
+		if rec.Code != c.codigo || c.codigo == http.StatusOK && !strings.Contains(rec.Body.String(), "sesenta") {
+			t.Errorf("%s: %d %s", c.nombre, rec.Code, rec.Body)
+		}
 	}
 }

@@ -243,6 +243,8 @@ const (
 	estDeCanal
 	// estAutorEmote es el nombre de «* Autor acción»: en cursiva, `text-text font-medium`.
 	estAutorEmote
+	// estCanal es un `#canal` de quien lee: un enlace que lo abre.
+	estCanal
 	// estEmojiPropio es un `:nombre:` del catálogo de la organización: su imagen.
 	estEmojiPropio
 )
@@ -279,6 +281,7 @@ var (
 type maquetador struct {
 	ancho     float32
 	menciones *regexp.Regexp
+	canales   []string
 	piezas    []pieza
 	cajas     []fondoCuerpo
 	codigos   []bloqueCodigo
@@ -369,8 +372,12 @@ func (m *maquetador) conMenciones(s string) []trozo {
 	}
 	partir(s, reDeCanal, estDeCanal, func(t string) {
 		partir(t, m.menciones, estMencion, func(u string) {
-			if u != "" {
-				out = append(out, trozo{u, estNormal})
+			for _, c := range PartirCanales(u, m.canales) {
+				e := estNormal
+				if c.Canal != "" {
+					e = estCanal
+				}
+				out = append(out, trozo{c.Texto, e})
 			}
 		})
 	})
@@ -386,7 +393,7 @@ func estiloDe(e estilo, base ui.Peso, tinta string) (tema.Escalon, ui.Peso, stri
 		return tema.TextoSM, ui.Normal, tinta
 	case estEnlace:
 		return tema.TextoBase, base, "primary-text"
-	case estMencion:
+	case estMencion, estCanal:
 		return tema.TextoBase, ui.Medio, "primary-text"
 	case estDeCanal:
 		return tema.TextoBase, ui.Medio, "warning-text"
@@ -408,9 +415,10 @@ func (m *maquetador) fluir(trozos []trozo, x0 float32, esc tema.Escalon, base ui
 		if esc.Tam != tema.TextoBase.Tam && tz.estilo != estCodigo {
 			e = esc
 		}
-		atomico := tz.estilo == estCodigo || tz.estilo == estMencion || tz.estilo == estDeCanal
+		chip := esChip(tz.estilo)
+		atomico := chip || tz.estilo == estCanal
 		extra := float32(0)
-		if atomico {
+		if chip {
 			extra = 2 * CanalonChipCuerpo
 		}
 		palabras := []string{tz.texto}
@@ -439,7 +447,7 @@ func (m *maquetador) fluir(trozos []trozo, x0 float32, esc tema.Escalon, base ui
 			if x == x0 && strings.TrimSpace(w) == "" {
 				continue // un espacio al principio de línea no se ve
 			}
-			if atomico {
+			if chip {
 				m.cajas = append(m.cajas, fondoChip(tz.estilo, x, m.y+(esc.Linea-e.Linea)/2, ancho, e.Linea))
 			}
 			m.piezas = append(m.piezas, pieza{
@@ -451,6 +459,9 @@ func (m *maquetador) fluir(trozos []trozo, x0 float32, esc tema.Escalon, base ui
 	}
 	m.finX = x
 }
+
+// esChip dice si el trozo va en su caja, sin partirse.
+func esChip(e estilo) bool { return e == estCodigo || e == estMencion || e == estDeCanal }
 
 // fluirPropio coloca un emoji de la organización, que no se parte, y dice dónde sigue
 // la línea.
@@ -608,9 +619,12 @@ func MaquetarCuerpo(cuerpo string, menciones []string, ancho float32) (alto, fin
 
 // MaquetarCuerpoDe es MaquetarCuerpo sabiendo el autor, que es quien sale en un «/me».
 func MaquetarCuerpoDe(cuerpo, autor string, menciones []string, ancho float32) (alto, finX float32) {
-	m := maquetadorDe(cuerpo, autor, menciones, ancho)
-	return m.y + tema.TextoBase.Linea, m.finX
+	m := maquetadorDe(cuerpo, autor, menciones, nil, ancho)
+	return m.alto(), m.finX
 }
+
+// alto es lo que ocupa lo repartido.
+func (m *maquetador) alto() float32 { return m.y + tema.TextoBase.Linea }
 
 // maquetaciones guarda los cuerpos ya repartidos. El historial rehacía y medía todas sus
 // filas con cada mensaje que llega (hoy solo las que cambian: filasguardadas.go), cada
@@ -627,9 +641,9 @@ var maquetaciones struct {
 }
 
 type claveMaquetacion struct {
-	cuerpo, autor, menciones string
-	ancho                    float32
-	generacion               uint64
+	cuerpo, autor, menciones, canales string
+	ancho                             float32
+	generacion                        uint64
 }
 
 // topeMaquetaciones vacía la caché al llenarse: un historial tiene como mucho 200
@@ -644,15 +658,20 @@ func olvidarMaquetaciones() {
 	maquetaciones.hechos = nil
 }
 
-func maquetadorDe(cuerpo, autor string, menciones []string, ancho float32) *maquetador {
+func maquetadorDe(cuerpo, autor string, menciones, canales []string, ancho float32) *maquetador {
+	if !strings.Contains(cuerpo, "#") {
+		canales = nil // casi todos: que un canal nuevo no obligue a repartirlos otra vez
+	}
 	maquetaciones.Lock()
-	clave := claveMaquetacion{cuerpo, autor, strings.Join(menciones, "\x00"), ancho, maquetaciones.generacion}
+	clave := claveMaquetacion{
+		cuerpo, autor, strings.Join(menciones, "\x00"), strings.Join(canales, "\x00"), ancho, maquetaciones.generacion,
+	}
 	m, hecho := maquetaciones.hechos[clave]
 	maquetaciones.Unlock()
 	if hecho {
 		return m
 	}
-	m = maquetadorNuevo(cuerpo, autor, menciones, ancho)
+	m = maquetadorNuevo(cuerpo, autor, menciones, canales, ancho)
 	if m.solo != "" {
 		return m
 	}
@@ -668,8 +687,8 @@ func maquetadorDe(cuerpo, autor string, menciones []string, ancho float32) *maqu
 	return m
 }
 
-func maquetadorNuevo(cuerpo, autor string, menciones []string, ancho float32) *maquetador {
-	m := &maquetador{ancho: ancho, menciones: reMenciones(menciones)}
+func maquetadorNuevo(cuerpo, autor string, menciones, canales []string, ancho float32) *maquetador {
+	m := &maquetador{ancho: ancho, menciones: reMenciones(menciones), canales: canales}
 	if ancho <= 0 {
 		m.ancho = 1 << 20 // sin ancho aún: no se parte, como `Repartir`
 	}
@@ -721,9 +740,15 @@ type CuerpoRico struct {
 	AlCopiar func(string)
 	// Tinta es la del texto corriente: `text`, o `text-muted` mientras se envía.
 	Tinta string
+	// Canales son los de quien lee: un `#canal` de estos se vuelve enlace, y AlCanal lo abre.
+	Canales []string
+	AlCanal func(nombre string)
 
-	objetos []fyne.CanvasObject
-	ancho   float32
+	// alEncima avisa a la fila de que el puntero está sobre uno de esos enlaces.
+	alEncima func(bool)
+	enlaces  []*enlaceDeFila
+	objetos  []fyne.CanvasObject
+	ancho    float32
 }
 
 var _ fyne.Widget = (*CuerpoRico)(nil)
@@ -747,8 +772,7 @@ func (c *CuerpoRico) CreateRenderer() fyne.WidgetRenderer { return &cuerpoRender
 type cuerpoRenderer struct{ c *CuerpoRico }
 
 func (r *cuerpoRenderer) MinSize() fyne.Size {
-	alto, _ := MaquetarCuerpoDe(r.c.Cuerpo, r.c.Autor, r.c.Menciones, r.c.ancho)
-	return fyne.NewSize(0, alto)
+	return fyne.NewSize(0, maquetadorDe(r.c.Cuerpo, r.c.Autor, r.c.Menciones, r.c.Canales, r.c.ancho).alto())
 }
 func (r *cuerpoRenderer) Objects() []fyne.CanvasObject { return r.c.objetos }
 func (r *cuerpoRenderer) Destroy()                     {}
@@ -757,8 +781,9 @@ func (r *cuerpoRenderer) Layout(t fyne.Size) {
 	c := r.c
 	c.ancho = t.Width
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	m := maquetadorDe(c.Cuerpo, c.Autor, c.Menciones, t.Width)
+	m := maquetadorDe(c.Cuerpo, c.Autor, c.Menciones, c.Canales, t.Width)
 	c.objetos = c.objetos[:0]
+	enlaces := 0
 	if m.solo != "" {
 		if img := imagenPropia(m.solo); img != nil {
 			ci := canvas.NewImageFromImage(img) // `max-h-48 max-w-full rounded-md`
@@ -790,6 +815,11 @@ func (r *cuerpoRenderer) Layout(t fyne.Size) {
 			}
 			continue
 		}
+		if p.estilo == estCanal {
+			c.objetos = append(c.objetos, c.enlaceCanal(enlaces, p, t.Width))
+			enlaces++
+			continue
+		}
 		tinta := p.tinta
 		if tinta == "text" {
 			tinta = c.Tinta
@@ -805,7 +835,7 @@ func (r *cuerpoRenderer) Layout(t fyne.Size) {
 				break
 			}
 			ui.Truncar(tx, p.texto, p.escalon, p.peso, max(t.Width-p.x-tema.Espacio(2.5), 0))
-		case estNormal, estNegrita, estTachado, estMencion, estDeCanal, estEmojiPropio:
+		case estNormal, estNegrita, estTachado, estMencion, estDeCanal, estCanal, estEmojiPropio:
 		}
 		if p.estilo == estCodigo {
 			tx.FontSource, tx.TextStyle = caraMono()
@@ -825,3 +855,27 @@ func (r *cuerpoRenderer) Layout(t fyne.Size) {
 }
 
 func (r *cuerpoRenderer) Refresh() { r.Layout(r.c.Size()) }
+
+// enlaceCanal coloca el i-ésimo `#canal` del cuerpo. Se reutiliza el que hubiera: el cuerpo
+// se recoloca a menudo y rehacerlo soltaría el foco.
+func (c *CuerpoRico) enlaceCanal(i int, p pieza, ancho float32) fyne.CanvasObject {
+	if i == len(c.enlaces) {
+		c.enlaces = append(c.enlaces, &enlaceDeFila{alEncima: func(si bool) {
+			if c.alEncima != nil {
+				c.alEncima(si)
+			}
+		}})
+	}
+	e := c.enlaces[i]
+	if e.Texto != p.texto {
+		e.preparar(p.texto, p.escalon, p.peso, func() {
+			if c.AlCanal != nil {
+				c.AlCanal(strings.TrimPrefix(p.texto, "#"))
+			}
+		})
+		e.Refresh()
+	}
+	e.Move(fyne.NewPos(p.x, p.y))
+	e.Resize(fyne.NewSize(min(p.ancho, max(ancho-p.x, 0)), p.escalon.Linea))
+	return e
+}

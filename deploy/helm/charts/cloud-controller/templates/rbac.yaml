@@ -85,6 +85,20 @@ rules:
   - apiGroups: ["cert-manager.io"]
     resources: ["certificates"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Desde aquí, los verbos que pide el código y ninguno más.
+  # El script de arranque de cada Postgres y la configuración de las apps gestionadas.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "create", "update", "delete"]
+  # Por qué no arranca una app: el motivo está en sus pods (whyNotStarting).
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  # Redirecciones y cabeceras del cliente (httprules.go), que se borran por etiqueta, y
+  # la contraseña de las previews (previewguard.go).
+  - apiGroups: ["traefik.io"]
+    resources: ["middlewares"]
+    verbs: ["get", "create", "update", "delete", "deletecollection"]
 ---
 # El `delete` de namespaces del ClusterRole, acotado: esta cuenta solo puede borrar
 # un namespace que se llame `tenant-*` y que lleve la etiqueta de namespace de

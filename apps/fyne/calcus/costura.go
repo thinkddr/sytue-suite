@@ -34,23 +34,29 @@ type modelo struct {
 	Sheets  []hoja           `json:"sheets"`
 	Protect *ProteccionLibro `json:"protect,omitempty"`
 	Names   []Nombre         `json:"names,omitempty"`
+	// Lost es lo que traía el fichero del que salió y el libro no guarda (perdidas.go).
+	Lost []string `json:"lost,omitempty"`
 }
 
 // hoja es una `SheetData` tal y como se ESCRIBE: solo con los mapas que tienen algo,
 // como la web (un documento viejo {name, cells} sale igual que entró).
 type hoja struct {
 	// La identidad de la hoja, de sus filas y de sus columnas (anclas.go).
-	ID       string                `json:"id,omitempty"`
-	RowIDs   []anclaID             `json:"rowIds,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
-	RowBase  int                   `json:"rowBase,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
-	ColIDs   []anclaID             `json:"colIds,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
-	ColBase  int                   `json:"colBase,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
-	Name     string                `json:"name"`
-	TabColor string                `json:"tabColor,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
-	Cells    map[string]string     `json:"cells"`
-	Formats  map[string]FormatoNum `json:"formats,omitempty"`
-	Styles   map[string]Estilo     `json:"styles,omitempty"`
-	Freeze   *Fijas                `json:"freeze,omitempty"`
+	ID       string    `json:"id,omitempty"`
+	RowIDs   []anclaID `json:"rowIds,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
+	RowBase  int       `json:"rowBase,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	ColIDs   []anclaID `json:"colIds,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
+	ColBase  int       `json:"colBase,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Name     string    `json:"name"`
+	TabColor string    `json:"tabColor,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	// La hoja oculta, sin cuadrícula y sin encabezados (visibilidad.go).
+	Hidden       bool                  `json:"hidden,omitempty"`
+	HideGrid     bool                  `json:"hideGrid,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
+	HideHeadings bool                  `json:"hideHeadings,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Cells        map[string]string     `json:"cells"`
+	Formats      map[string]FormatoNum `json:"formats,omitempty"`
+	Styles       map[string]Estilo     `json:"styles,omitempty"`
+	Freeze       *Fijas                `json:"freeze,omitempty"`
 	// El contrato es el SheetData de la web, que va en camelCase.
 	CondFormats []ReglaCond          `json:"condFormats,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	Validations []Validacion         `json:"validations,omitempty"`
@@ -73,6 +79,8 @@ type hoja struct {
 	RowHeights map[string]float64 `json:"rowHeights,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// Las celdas combinadas (`merges`: rangos A1), que la rejilla pinta (fusiones.go).
 	Merges []string `json:"merges,omitempty"`
+	// La marca para las apps sin actualizar (forma.go).
+	Forma int `json:"forma,omitempty"`
 }
 
 // hojaLeida es una `SheetData` tal y como se LEE: el formato llega sin sanear, y se
@@ -85,6 +93,9 @@ type hojaLeida struct {
 	ColBase  any                     `json:"colBase"` //nolint:tagliatelle // el nombre lo fija la web
 	Name     string                  `json:"name"`
 	TabColor string                  `json:"tabColor"` //nolint:tagliatelle // el nombre lo fija la web
+	Hidden   any                     `json:"hidden"`
+	HideGrid any                     `json:"hideGrid"`     //nolint:tagliatelle // el nombre lo fija la web
+	HideHead any                     `json:"hideHeadings"` //nolint:tagliatelle // el nombre lo fija la web
 	Cells    map[string]string       `json:"cells"`
 	Formats  map[string]formatoCrudo `json:"formats"`
 	Styles   map[string]estiloCrudo  `json:"styles"`
@@ -113,12 +124,12 @@ type hojaLeida struct {
 // Las únicas claves que este lienzo sabe leer. Cualquier otra en el JSON significa que
 // el documento tiene algo que no sabemos volver a escribir.
 var (
-	clavesModelo = map[string]bool{"active": true, "sheets": true, "protect": true, "names": true}
+	clavesModelo = map[string]bool{"active": true, "sheets": true, "protect": true, "names": true, "lost": true}
 	clavesHoja   = map[string]bool{
 		"id": true, "rowIds": true, "rowBase": true, "colIds": true, "colBase": true,
-		"name": true, "tabColor": true, "cells": true, "formats": true, "styles": true, "freeze": true, "condFormats": true,
+		"name": true, "tabColor": true, "hidden": true, "hideGrid": true, "hideHeadings": true, "cells": true, "formats": true, "styles": true, "freeze": true, "condFormats": true,
 		"validations": true, "autofilter": true, "protect": true, "rowGroups": true, "colGroups": true, "hiddenRows": true, "hiddenCols": true, "pivots": true, "scenarios": true,
-		"sparklines": true, "tables": true, "charts": true, "slicers": true, "colWidths": true, "rowHeights": true, "merges": true,
+		"sparklines": true, "tables": true, "charts": true, "slicers": true, "colWidths": true, "rowHeights": true, "merges": true, "forma": true,
 	}
 )
 
@@ -139,6 +150,8 @@ func (c *Lienzo) Objeto() fyne.CanvasObject { return c }
 //
 //   - cualquier clave del JSON que no esté en `clavesModelo` (libro) o `clavesHoja`
 //     (hoja): lo que la web añada mañana y este lienzo no sepa volver a escribir;
+//   - cualquier hoja con una `forma` más nueva que la que conoce, que es como la web dice
+//     que ha añadido algo DENTRO de una clave de las de siempre (forma.go);
 //   - cualquier celda cuyo HTML no sea el envoltorio canónico de la web —alineación,
 //     negrita y cursiva alrededor de texto escapado— (ver `celdaEntendida`): un
 //     `<span>`, un `<br>` o una entidad que `stripHtml` no decodifica es algo que la
@@ -168,7 +181,9 @@ func (c *Lienzo) Cargar(contenido string) bool {
 		c.poner(*m)
 	}
 	c.SoloLectura(!entendido)
+	c.tam = c.Libro.tamaño()
 	c.avisar()
+	c.decirPerdidas()
 	return entendido
 }
 
@@ -183,11 +198,12 @@ func leer(contenido string) (*leido, bool) {
 		Sheets  []hojaLeida `json:"sheets"`
 		Protect any         `json:"protect"`
 		Names   any         `json:"names"`
+		Lost    any         `json:"lost"`
 	}
 	if err := json.Unmarshal([]byte(contenido), &m); err != nil || len(m.Sheets) == 0 {
 		return nil, false
 	}
-	return &leido{activa: m.Active, hojas: m.Sheets, proteccion: protegerLibroDe(m.Protect), nombres: sanearNombres(m.Names)}, entendido(contenido, m.Sheets)
+	return &leido{activa: m.Active, hojas: m.Sheets, proteccion: protegerLibroDe(m.Protect), nombres: sanearNombres(m.Names), perdidas: sanearPerdidas(m.Lost)}, entendido(contenido, m.Sheets)
 }
 
 // leido es el documento ya interpretado, antes de montarlo en el libro.
@@ -196,10 +212,11 @@ type leido struct {
 	hojas      []hojaLeida
 	proteccion *ProteccionLibro
 	nombres    []Nombre
+	perdidas   []string
 }
 
-// entendido son las tres comprobaciones de Cargar: ninguna clave desconocida, ninguna
-// celda fuera del envoltorio canónico y ninguna fuera de la rejilla.
+// entendido son las comprobaciones de Cargar: ninguna clave desconocida ni forma más nueva,
+// ninguna celda fuera del envoltorio canónico y ninguna fuera de la rejilla.
 func entendido(contenido string, leidas []hojaLeida) bool {
 	var libro map[string]json.RawMessage
 	var hojas []map[string]json.RawMessage
@@ -208,7 +225,7 @@ func entendido(contenido string, leidas []hojaLeida) bool {
 		return false
 	}
 	for _, h := range hojas {
-		if !soloClaves(h, clavesHoja) {
+		if !soloClaves(h, clavesHoja) || !formaConocida(h["forma"]) {
 			return false
 		}
 	}
@@ -253,6 +270,8 @@ func (c *Lienzo) poner(m leido) {
 	}
 	c.Libro.f.proteccion = m.proteccion
 	c.Libro.f.nombres = m.nombres
+	c.Libro.perdidas = m.perdidas
+	c.Libro.f.activaVisible()
 	// El motor de NuevoLibroCon resuelve las estructuradas contra el libro TEMPORAL que
 	// se acaba de copiar; se rehace sobre este, que ya tiene sus tablas.
 	c.Libro.rehacerMotor()
@@ -338,6 +357,7 @@ func cargarObjetos(dest *hojaLibro, h hojaLeida) {
 func cargarAnalisis(dest *hojaLibro, h hojaLeida) {
 	dest.anchos, dest.altos = sanearMedidas(h.ColWidths), sanearMedidas(h.RowHeights)
 	dest.fusiones = h.Merges
+	dest.oculta, dest.sinCuadricula, dest.sinEncabezados = h.Hidden == true, h.HideGrid == true, h.HideHead == true
 	if reColorPestana.MatchString(h.TabColor) { // `sanitizeSheet`: solo un #RRGGBB
 		dest.pestana = h.TabColor
 	}
@@ -425,7 +445,7 @@ func enteroJS(v any) int {
 // celdas no vacías»), y cada una con su HTML: la que no se ha tocado sale con los
 // mismos bytes con los que entró.
 func (c *Lienzo) Serializar() string {
-	m := modelo{Active: c.Libro.Activa(), Protect: c.Libro.f.proteccion, Names: c.Libro.f.nombres}
+	m := modelo{Active: c.Libro.Activa(), Protect: c.Libro.f.proteccion, Names: c.Libro.f.nombres, Lost: c.Libro.perdidas}
 	for _, h := range c.Libro.f.hojas {
 		m.Sheets = append(m.Sheets, h.serializar())
 	}
@@ -437,9 +457,11 @@ func (c *Lienzo) Serializar() string {
 }
 
 // Estadisticas son las tres cifras de la barra de estado. En Calcus la unidad es la
-// HOJA, y las palabras son 0, igual que en la web.
+// HOJA —de las que se ven: contar las ocultas diría que falta alguna en la barra—, y las
+// palabras son 0, igual que en la web.
 func (c *Lienzo) Estadisticas() (unidad, total, palabras int) {
-	return c.Libro.Activa() + 1, len(c.Libro.Hojas()), 0
+	vistas := c.Libro.HojasVisibles()
+	return slices.Index(vistas, c.Libro.Activa()) + 1, len(vistas), 0
 }
 
 // soloClaves dice si el objeto no trae ninguna clave fuera de las conocidas.
@@ -465,6 +487,7 @@ func enLaRejilla(ref string) bool {
 // formato y los paneles solo si tienen algo.
 func (h hojaLibro) serializar() hoja {
 	out := hoja{Name: h.nombre, TabColor: h.pestana, Cells: make(map[string]string, len(h.celdas))}
+	out.Hidden, out.HideGrid, out.HideHeadings = h.oculta, h.sinCuadricula, h.sinEncabezados
 	out.ID = h.id
 	out.RowIDs, out.RowBase = h.filasA.escribir()
 	out.ColIDs, out.ColBase = h.colsA.escribir()
@@ -492,5 +515,6 @@ func (h hojaLibro) serializar() hoja {
 	out.HiddenRows, out.HiddenCols = h.ocultFilas, h.ocultCols
 	out.Sparklines, out.Tables, out.Charts, out.Slicers = h.minis, h.tablas, h.graficos, h.segs
 	out.ColWidths, out.RowHeights, out.Merges = h.anchos, h.altos, h.fusiones
+	out.Forma = h.forma()
 	return out
 }

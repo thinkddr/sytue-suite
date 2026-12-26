@@ -91,7 +91,7 @@ func (est *estadoJBIG2) regionDeRefinamiento(cab cabeceraSegmento, cuerpo []byte
 		return int(uint32(cuerpo[i])<<24 | uint32(cuerpo[i+1])<<16 | uint32(cuerpo[i+2])<<8 | uint32(cuerpo[i+3]))
 	}
 	ancho, alto, x0, y0 := be(0), be(4), be(8), be(12)
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesJBIG2 {
+	if ancho <= 0 || alto <= 0 || areaExcede(ancho, alto, maxPixelesJBIG2) {
 		return nil, ErrJBIG2NoSoportado
 	}
 	op := int(cuerpo[16] & 7)

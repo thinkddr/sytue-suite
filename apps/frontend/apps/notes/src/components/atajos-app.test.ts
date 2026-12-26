@@ -36,8 +36,11 @@ test('la hoja cuenta los atajos de Notepads con las teclas del sistema', () => {
   expect(filas).toEqual([
     'n = note.new',
     'Ctrl+P Ctrl+O = quickOpen.title',
+    'Alt+Shift+← = nav.back',
+    'Alt+Shift+→ = nav.forward',
     'Alt+↑ Alt+↓ Alt+← Alt+→ = shortcuts.moveNote',
     'Esc = shortcuts.deselect',
+    'Ctrl+Shift+F = note.focusMode',
     'Ctrl+Z = history.undo',
     'Ctrl+Y = history.redo',
     'Ctrl+D = daily.today',

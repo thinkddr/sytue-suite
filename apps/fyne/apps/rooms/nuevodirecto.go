@@ -261,14 +261,14 @@ func (d *NuevoDirecto) construir(v tema.Variante) {
 		b.Inerte = d.Buscando || d.Ocupado || d.lleno()
 		hijos = append(hijos, b)
 		if d.ErrorBuscar != "" {
-			hijos = append(hijos, ui.NuevoRotulo(d.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text"))
+			hijos = append(hijos, ui.NuevoParrafo(d.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text", v))
 		}
 	}
 	if d.Fallo {
-		hijos = append(hijos, ui.NuevoRotulo(t.T(d.claveFallo(), nil), tema.TextoSM, ui.Normal, "danger-text"))
+		hijos = append(hijos, ui.NuevoParrafo(t.T(d.claveFallo(), nil), tema.TextoSM, ui.Normal, "danger-text", v))
 	}
 	if d.lleno() {
-		hijos = append(hijos, ui.NuevoRotulo(t.T("dm.maxPeople", i18n.Vars{"count": d.tope()}), tema.TextoXS, ui.Normal, "text-muted"))
+		hijos = append(hijos, ui.NuevoParrafo(t.T("dm.maxPeople", i18n.Vars{"count": d.tope()}), tema.TextoXS, ui.Normal, "text-muted", v))
 	}
 	candidatas := d.Candidatas()
 	switch {
@@ -311,6 +311,14 @@ func (d *NuevoDirecto) vacio(q string, v tema.Variante) fyne.CanvasObject {
 	return vac
 }
 
+// AltoPara es lo que ocupa a ese ancho: los errores parten en líneas en un teléfono.
+func (d *NuevoDirecto) AltoPara(ancho float32) float32 {
+	if d.cuerpo == nil {
+		d.MinSize() // monta el cuerpo
+	}
+	return ui.AltoA(d.cuerpo, ancho)
+}
+
 // CreateRenderer monta la columna.
 func (d *NuevoDirecto) CreateRenderer() fyne.WidgetRenderer {
 	r := &nuevoDirectoRenderer{d: d}
@@ -320,7 +328,7 @@ func (d *NuevoDirecto) CreateRenderer() fyne.WidgetRenderer {
 
 type nuevoDirectoRenderer struct{ d *NuevoDirecto }
 
-func (r *nuevoDirectoRenderer) MinSize() fyne.Size           { return r.d.cuerpo.MinSize() }
+func (r *nuevoDirectoRenderer) MinSize() fyne.Size           { return minimoA(r.d.cuerpo, r.d.Size().Width) }
 func (r *nuevoDirectoRenderer) Objects() []fyne.CanvasObject { return r.d.objetos }
 func (r *nuevoDirectoRenderer) Destroy()                     {}
 func (r *nuevoDirectoRenderer) Layout(t fyne.Size)           { r.d.cuerpo.Resize(t) }
@@ -341,6 +349,11 @@ func (f *filaEnvuelta) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, f.colocar(objs, f.ancho, false))
 }
 
+// AltoCon es lo que ocupa a un ancho que aún no le han dado (`ui.AltoA`).
+func (f *filaEnvuelta) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return f.colocar(objs, ancho, false)
+}
+
 func (f *filaEnvuelta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	f.ancho = t.Width
 	f.colocar(objs, t.Width, true)
@@ -349,20 +362,13 @@ func (f *filaEnvuelta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // colocar reparte los hijos en líneas de `ancho` y devuelve el alto total. Sin ancho
 // todavía, cada hijo va en su línea.
 func (f *filaEnvuelta) colocar(objs []fyne.CanvasObject, ancho float32, mover bool) float32 {
-	var x, y, linea float32
-	for _, o := range objs {
-		m := o.MinSize()
-		if x > 0 && (ancho <= 0 || x+m.Width > ancho) {
-			x, y, linea = 0, y+linea+f.hueco, 0
-		}
-		if mover {
-			o.Move(fyne.NewPos(x, y))
-			o.Resize(m)
-		}
-		x += m.Width + f.hueco
-		linea = max(linea, m.Height)
-	}
-	return y + linea
+	return colocarEnvuelto(objs, 0, 0, max(ancho, 0), f.hueco, mover)
+}
+
+// minimoA es el mínimo de un cuerpo con el alto del ancho que ya tiene: un párrafo sin
+// colocar se mide a un píxel, una palabra por línea.
+func minimoA(o fyne.CanvasObject, ancho float32) fyne.Size {
+	return fyne.NewSize(o.MinSize().Width, ui.AltoA(o, ancho))
 }
 
 // ---- Las piezas del diálogo ----
@@ -406,7 +412,8 @@ func (c *ChipQuitable) anchoRotulo() float32 {
 	return min(ui.Medir(c.Rotulo, tema.TextoSM, ui.Medio).Width, AnchoRotuloChip)
 }
 
-// MinSize es la medida de la píldora: manda el avatar de 24 o la línea de 15,75.
+// MinSize es la medida de la píldora: manda el avatar de 24 o la línea de 15,75, y 44 con
+// el dedo.
 func (c *ChipQuitable) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
 	izq, alto := CanalonChip, tema.TextoSM.Linea
@@ -416,7 +423,7 @@ func (c *ChipQuitable) MinSize() fyne.Size {
 		izq, alto = CanalonChipAvatar, max(alto, m.Height)
 		ancho += m.Width + HuecoChip
 	}
-	return fyne.NewSize(2*tema.Borde+izq+ancho+tema.Espacio(2), 2*tema.Borde+2*RellenoChip+alto)
+	return fyne.NewSize(2*tema.Borde+izq+ancho+tema.Espacio(2), ui.SueloTactil(2*tema.Borde+2*RellenoChip+alto))
 }
 
 // CreateRenderer compone la píldora.
@@ -518,7 +525,7 @@ func (f *FilaPersona) CreateRenderer() fyne.WidgetRenderer {
 	// Sin marcar es `border` sobre transparente: con ConTrazo, y no un cuadrado macizo
 	// del color del borde.
 	f.casilla = ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioSM).ConTrazo()
-	f.cuadro = container.New(enCaja{f.casilla}, f.casilla.Objetos()...)
+	f.cuadro = ui.DentroDeCaja(f.casilla, ui.Margen{}, nil)
 	f.tic = iconos.Trazo(iconos.Tic, iconos.TallaXXS, "on-primary", v)
 	f.avatar = ui.NuevoAvatar(f.Persona.NombreDePersona()).Con(ui.AvatarSM)
 	f.nombre = ui.Texto(f.Persona.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v))

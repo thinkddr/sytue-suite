@@ -284,3 +284,19 @@ func TestTenantAllowedPorDefectoEsLaOrganizacionDeLaPlataforma(t *testing.T) {
 		t.Fatal("con la lista vacía solo debe entrar corporate")
 	}
 }
+
+// El panel va bajo /cloud: un enlace a la raíz del host, o la vuelta de otro sitio a ella,
+// no encuentra nada.
+func TestPanelURL(t *testing.T) {
+	for publica, quiero := range map[string]string{
+		"https://cloud.sytue.localhost":        "https://cloud.sytue.localhost/cloud",
+		"https://cloud.sytue.localhost/":       "https://cloud.sytue.localhost/cloud",
+		"https://acme.sytue.localhost/cloud/":  "https://acme.sytue.localhost/cloud",
+		"  https://cloud.sytue.localhost/  \n": "https://cloud.sytue.localhost/cloud",
+		"":                                     "https://cloud.sytue.eu/cloud",
+	} {
+		if got := (Config{PublicURL: publica}).PanelURL(); got != quiero {
+			t.Errorf("PanelURL con %q = %q, se esperaba %q", publica, got, quiero)
+		}
+	}
+}

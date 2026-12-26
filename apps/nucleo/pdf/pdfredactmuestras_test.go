@@ -309,3 +309,54 @@ func TestRedactarDoSinResolverEnLaZonaSeQuita(t *testing.T) {
 		t.Error("un `Do` sin resolver fuera de la zona no cambia nada y se queda")
 	}
 }
+
+// Un fax con paleta se censura en SU espacio. Por el camino de siempre (a RGBA)
+// la paleta dice de qué color es cada bit; por el de las muestras —aquí lo fuerza
+// la máscara por color— la imagen nueva lleva la paleta y la zona va a la entrada
+// más oscura, que es el 1. Leído como gris, el 0 habría sido el negro y lo de
+// fuera de la zona habría salido en negativo.
+func TestRedactarFaxConPaletaNoLaInvierte(t *testing.T) {
+	fax := bitsAByte(t, "001"+"1011"+"011") // 11110000
+	conFax := func(extra string) []byte {
+		return pdfDe200(t, "q 200 0 0 200 0 0 cm /Im0 Do Q\n", recursosConImagen, "",
+			flujoPDF(`/Type /XObject /Subtype /Image /Width 8 /Height 1 /BitsPerComponent 1 `+
+				`/ColorSpace [/Indexed /DeviceRGB 1 <ffffff000000>] /Filter /CCITTFaxDecode `+
+				`/DecodeParms << /K -1 /Columns 8 /Rows 1 >>`+extra, fax))
+	}
+
+	t.Run("a RGBA", func(t *testing.T) {
+		d, err := LeerPDF(redactarOK(t, conFax(""), zonaCentral))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Cada píxel de la imagen son 25 puntos. Los 1 son negros; la zona
+		// (píxeles 2-5), negra; los dos últimos, que son 0, blancos.
+		for _, c := range []struct {
+			x     int
+			negro bool
+		}{{12, true}, {37, true}, {87, true}, {137, true}, {162, false}, {187, false}} {
+			if p := img.RGBAAt(c.x, 20); (p.R < 128) != c.negro {
+				t.Errorf("x=%d: %v, quería negro=%v", c.x, p, c.negro)
+			}
+		}
+	})
+
+	t.Run("por muestras", func(t *testing.T) {
+		imgs := imagenesDelFichero(t, redactarOK(t, conFax(" /Mask [0 0]"), zonaCentral))
+		if len(imgs) != 1 {
+			t.Fatalf("imágenes = %d", len(imgs))
+		}
+		if cs, _ := imgs[0].dict["ColorSpace"].(pdfArray); len(cs) != 4 || cs[0] != pdfName("Indexed") {
+			t.Errorf("la imagen nueva debe llevar la paleta: %v", imgs[0].dict["ColorSpace"])
+		}
+		// Píxeles 2-5 en la zona (de x=50 a 150), a la entrada negra (1); 0-1
+		// siguen en 1 y 6-7 en 0.
+		if len(imgs[0].datos) != 1 || imgs[0].datos[0] != 0b11111100 {
+			t.Errorf("muestras %08b, quería 11111100", imgs[0].datos)
+		}
+	})
+}

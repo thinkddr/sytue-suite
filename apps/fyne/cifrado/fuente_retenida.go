@@ -50,6 +50,10 @@ type FuenteRetenidaConfig struct {
 	// «Mi cuenta» y «Tus datos», que se abren en la web). Van debajo de la salida y
 	// responden siempre, también con «Soltar» en marcha: no sueltan nada.
 	Atajos []AtajoRetenida
+	// Producto es la clave del producto, para nombrarlo encima del título. Vacío: no.
+	Producto string
+	// Franja la pinta encima de lo que sigue a la vista (ui.Desbloqueo.Franja).
+	Franja bool
 }
 
 // AtajoRetenida es un botón de la fuente retenida (y del fallo de leer su modo) que no
@@ -83,78 +87,59 @@ type fuenteRetenida struct {
 
 func (f *fuenteRetenida) pintar() {
 	t := f.cfg.Translate
-	titulo := t("vault.releaseTitle")
-	var v *ui.Vacio
+	boton := func(texto string, variante ui.Variante, hacer func()) *ui.Boton {
+		return botonDesbloqueo(texto, variante, f.cfg.Franja, hacer)
+	}
+	d := ui.NuevoDesbloqueo(ui.DesbloqueoEspera, t("vault.releaseTitle"), "")
+	d.Marca, d.Franja = marcaDe(f.cfg.Producto), f.cfg.Franja
 	switch {
-	case f.cfg.Modo == FuenteConstruyendose:
-		v = ui.NuevoVacio(titulo, t("vault.releaseBuilding"))
-		if f.cfg.Reintentar != nil {
-			v.Accion = ui.NuevoBoton(t("action.retry"), f.cfg.Reintentar)
+	case f.cfg.Modo == FuenteConstruyendose, f.cfg.Soltar == nil:
+		d.Descripcion = t("vault.releaseBuilding")
+		if f.cfg.Modo != FuenteConstruyendose {
+			d.Descripcion = t("vault.releaseElsewhere")
 		}
-	case f.cfg.Soltar == nil:
-		v = ui.NuevoVacio(titulo, t("vault.releaseElsewhere"))
-		// La salida está en otra app: quien vuelve de soltar allí tiene que poder
-		// mirar otra vez sin cerrar esta del todo (One se queda semanas en la bandeja).
+		// La salida está en otra app, o en esperar: quien vuelve de soltar allí tiene que
+		// poder mirar otra vez sin cerrar esta del todo (One se queda semanas en la bandeja).
 		if f.cfg.Reintentar != nil {
-			v.Accion = ui.NuevoBoton(t("action.retry"), f.cfg.Reintentar)
+			d.Con(boton(t("action.retry"), ui.Primario, f.cfg.Reintentar))
 		}
 	default:
-		// Un solo párrafo: el reparto del estado vacío junta las palabras y no guarda
-		// los saltos de línea.
-		v = ui.NuevoVacio(titulo, t("vault.retiredBody")+" "+t("vault.releaseSignIn"))
+		d.Descripcion = t("vault.retiredBody") + " " + t("vault.releaseSignIn")
 		var soltar *ui.Boton
-		entiendo := ui.NuevaCasilla(t("vault.releaseUnderstood"), func(marcada bool) {
+		entiendo := casillaDesbloqueo(t("vault.releaseUnderstood"), func(marcada bool) {
 			f.marcada = marcada
-			soltar.Inerte = f.ocupada || !marcada
+			soltar.Inerte = !marcada
 			soltar.Refresh()
 		})
 		entiendo.Marcada = f.marcada
-		entiendo.Escalon = tema.TextoSM
-		entiendo.AnchoEtiqueta = ui.AnchoDescripcion
-		soltar = ui.NuevoBoton(t("vault.release"), f.soltar)
-		soltar.Variante = ui.Peligro
-		soltar.Inerte = f.ocupada || !f.marcada
-		accion := container.NewVBox(entiendo, container.NewCenter(soltar))
+		soltar = boton(t("vault.release"), ui.Peligro, f.soltar)
+		soltar.Inerte, soltar.Cargando = !f.marcada, f.ocupada
+		d.Con(soltar)
+		d.Cuerpo = objetosDe(entiendo)
+		variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		switch {
 		case f.fusion:
 			// No es un fallo de nadie: basta con esperar a que acabe la fusión. Con el
 			// tono de un aviso, como la web (SourceReleaseNotice, `merging`).
-			variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-			accion.Add(ui.NuevoParrafo(t("vault.releaseMerging"), tema.TextoSM, ui.Normal, "text-muted", variante).A(ui.AnchoDescripcion))
+			d.Cuerpo = append(d.Cuerpo, ui.NuevoParrafo(t("vault.releaseMerging"), tema.TextoSM, ui.Normal, "text-muted", variante))
 		case f.fallo:
-			variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-			accion.Add(ui.NuevoParrafo(t("vault.releaseFailed"), tema.TextoSM, ui.Normal, "danger-text", variante).A(ui.AnchoDescripcion))
+			d.Cuerpo = append(d.Cuerpo, ui.NuevoParrafo(t("vault.releaseFailed"), tema.TextoSM, ui.Normal, "danger-text", variante))
 		}
-		v.Accion = accion
 	}
-	v.Accion = conAtajos(v.Accion, f.cfg.Atajos)
-	f.raiz.Objects = []fyne.CanvasObject{v}
+	d.Acciones = append(d.Acciones, botonesAtajo(f.cfg.Atajos, f.cfg.Franja)...)
+	f.raiz.Objects = []fyne.CanvasObject{d}
 	f.raiz.Refresh()
 	ui.RecolocarBarraSuite(f.raiz)
 }
 
-// conAtajos pone los atajos debajo de `accion`, cada uno en su botón secundario, uno
-// encima de otro y centrados: en un teléfono no caben al lado. Siempre responden; ni
-// «Soltar» en marcha los apaga. Sin atajos devuelve `accion` tal cual, y la vista no
-// cambia de forma.
-//
-// Cada pieza va centrada SIN pasar del ancho de la columna (ui.Columna con Tope), que
-// es el que le da el estado vacío: el de la pantalla menos su margen. Con
-// container.NewCenter, que da siempre el mínimo, la acción de soltar —la casilla de
-// «Entiendo…» con su rótulo a 384— se salía por los dos lados en un teléfono. El hueco
-// entre piezas es el de las acciones del estado vacío cuando no caben en una fila.
-func conAtajos(accion fyne.CanvasObject, atajos []AtajoRetenida) fyne.CanvasObject {
-	if len(atajos) == 0 {
-		return accion
-	}
-	columna := container.New(ui.Columna{Hueco: ui.HuecoAccionesVacio, Encaja: true, Tope: true})
-	if accion != nil {
-		columna.Add(accion)
-	}
+// botonesAtajo son los atajos, cada uno en su botón secundario y debajo de la salida.
+// Siempre responden: ni «Soltar» en marcha los apaga.
+func botonesAtajo(atajos []AtajoRetenida, franja bool) []fyne.CanvasObject {
+	out := make([]fyne.CanvasObject, 0, len(atajos))
 	for _, a := range atajos {
-		columna.Add(ui.NuevoBoton(a.Etiqueta, a.Abrir).Con(ui.Secundario, ui.TallaMD))
+		out = append(out, botonDesbloqueo(a.Etiqueta, ui.Secundario, franja, a.Abrir))
 	}
-	return columna
+	return out
 }
 
 // soltar pide al servidor volver a `legacy`. Corre fuera del hilo de la interfaz; un

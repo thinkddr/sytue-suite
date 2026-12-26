@@ -84,15 +84,15 @@ func (a *App) pantallaPublica() *fyne.Container {
 	return PantallaPublica(v, p.album.Title, p.album.Count, p.album.Items, a.verPublica)
 }
 
-// verPublica abre una foto del álbum sola, como el navegador al seguir el enlace de la
-// tesela. Es una capa sobre la ventana entera, igual que el visor.
+// verPublica abre una foto del álbum compartido. Es una capa sobre la ventana entera, igual
+// que el visor.
 func (a *App) verPublica(f api.Photo) {
 	if a.pub.grande != nil && (a.pub.abierta == nil || a.pub.abierta.ID != f.ID) {
 		a.pub.grande.Cancelar()
 	}
 	a.pub.abierta, a.pub.real = &f, false
 	if a.pub.capa == nil {
-		a.pub.capa = nuevaCapaVisor(a.cerrarPublica)
+		a.pub.capa = nuevaCapaVisor(a.cerrarPublicaYVolver)
 		if a.w != nil {
 			c := a.w.Canvas()
 			a.pub.capa.mostrar(c)
@@ -114,21 +114,17 @@ func (a *App) pintarPublica() {
 		a.pub.real = !a.pub.real
 		a.pintarPublica()
 	}
-	if a.ruta != RutaCompartido {
-		p.capa.poner(VisorPublico(v, *p.abierta, p.real, zoom))
-		return
-	}
-	// La de un álbum compartido conmigo lleva la cabecera de la web: anterior,
-	// siguiente, cerrar y, si puedo editarlo, «Quitar del álbum».
+	// La cabecera de la web: anterior, siguiente, cerrar y, si es un álbum compartido
+	// conmigo para editar, «Quitar del álbum».
 	anterior, siguiente := a.vecinaCompartida(-1), a.vecinaCompartida(1)
 	var quitar func(api.Photo)
-	if a.cmp.editable {
+	if a.ruta == RutaCompartido && a.cmp.editable {
 		quitar = a.quitarCompartida
 	}
-	p.capa.poner(VisorCompartido(v, *p.abierta, a.posicionCompartida(), p.real, zoom, anterior, siguiente, a.cerrarPublica, quitar))
+	p.capa.poner(VisorCompartido(v, *p.abierta, a.posicionCompartida(), p.real, zoom, anterior, siguiente, a.cerrarPublicaYVolver, quitar))
 }
 
-// posicionCompartida es el «5 / 30» de la foto abierta de un álbum compartido conmigo.
+// posicionCompartida es el «5 / 30» de la foto abierta de un álbum compartido.
 // El álbum llega entero, sin páginas por pedir: nunca lleva el «+».
 func (a *App) posicionCompartida() string {
 	if a.pub.abierta == nil {
@@ -137,7 +133,7 @@ func (a *App) posicionCompartida() string {
 	return a.textoDePosicion(posicion(a.pub.album.Items, a.pub.abierta.ID), len(a.pub.album.Items), false)
 }
 
-// saltoCompartido es Inicio y Fin en un álbum compartido conmigo: la primera o la
+// saltoCompartido es Inicio y Fin en un álbum compartido: la primera o la
 // última foto. false: esa tecla no salta, o ya está ahí.
 func (a *App) saltoCompartido(tecla fyne.KeyName) bool {
 	if a.pub.abierta == nil {
@@ -167,6 +163,15 @@ func (a *App) vecinaCompartida(paso int) func() {
 		return nil
 	}
 	return nil
+}
+
+// cerrarPublicaYVolver cierra la foto y deja a la vista, y con el foco, su tesela.
+func (a *App) cerrarPublicaYVolver() {
+	f := a.pub.abierta
+	a.cerrarPublica()
+	if f != nil {
+		a.enfocarFoto(f.ID)
+	}
 }
 
 func (a *App) cerrarPublica() {

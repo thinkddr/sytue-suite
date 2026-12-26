@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
@@ -210,5 +211,42 @@ func TestSoloUnOwnerTocaAOtroOwner(t *testing.T) {
 	newHandlers(&fakeSvc{rolesBySub: owner}).RemoveMember(rr, memberReq(http.MethodDelete, "jefa", ""))
 	if rr.Code != http.StatusNoContent {
 		t.Errorf("owner quita a otro owner: code=%d", rr.Code)
+	}
+}
+
+// La dirección de un aviso de Slack o Discord es su contraseña: entera, solo para quien
+// administra. La leía cualquier miembro y cualquier token de lectura.
+func TestLaDireccionDelAvisoSoloLaVeQuienAdministra(t *testing.T) {
+	const url = "https://avisos.example/hook/SECRETO"
+	id := uuid.NewString()
+	for _, c := range []struct {
+		nombre string
+		como   func(*http.Request) *http.Request
+		role   domain.Role
+		entera bool
+	}{
+		{"owner", comoPersona, domain.RoleOwner, true},
+		{"member", comoPersona, domain.RoleMember, false},
+		{"billing", comoPersona, domain.RoleBilling, false},
+		{"token", func(r *http.Request) *http.Request { return comoToken(r, domain.ScopeDeploy) }, "", false},
+	} {
+		f := conRol(c.role)
+		f.org.NotifyWebhookURL, f.project.NotifyWebhookURL = url, url
+		f.projects = []domain.Project{{NotifyWebhookURL: url}}
+		h := newHandlers(f)
+		for ruta, sirve := range map[string]http.HandlerFunc{
+			"GET /org": h.GetOrg, "GET /projects": h.ListProjects,
+			"GET /projects/{id}": h.GetProject, "PATCH /projects/{id}": h.UpdateProject,
+		} {
+			r := httptest.NewRequest(strings.Fields(ruta)[0], "/x", strings.NewReader("{}"))
+			rctx := chi.NewRouteContext()
+			rctx.URLParams.Add("id", id)
+			r = c.como(r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx)))
+			rr := httptest.NewRecorder()
+			sirve(rr, r)
+			if b := rr.Body.String(); strings.Contains(b, "SECRETO") != c.entera || !strings.Contains(b, "https://avisos.example/") {
+				t.Errorf("%s, %s: %d %s", ruta, c.nombre, rr.Code, b)
+			}
+		}
 	}
 }

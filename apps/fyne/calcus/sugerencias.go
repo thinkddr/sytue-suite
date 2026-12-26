@@ -5,6 +5,7 @@ package calcus
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -69,6 +70,7 @@ var (
 	_ fyne.Widget       = (*sugerencias)(nil)
 	_ fyne.Tappable     = (*sugerencias)(nil)
 	_ fyne.Scrollable   = (*sugerencias)(nil)
+	_ fyne.Draggable    = (*sugerencias)(nil)
 	_ desktop.Mouseable = (*sugerencias)(nil)
 )
 
@@ -78,21 +80,44 @@ func nuevasSugerencias(lz *Lienzo) *sugerencias {
 	return s
 }
 
+// altoFila es el alto de una fila: 44 con el dedo.
+func (s *sugerencias) altoFila() float32 { return ui.SueloTactil(AltoFilaAC) }
+
+// topeAncho es ese `max-w`, o lo que da la pantalla del teléfono si es menos.
+func (s *sugerencias) topeAncho(tope float32) float32 {
+	if ui.EsTactil() && s.lz.Size().Width > 0 {
+		return min(tope, s.lz.Size().Width-2*MargenFilaAC)
+	}
+	return tope
+}
+
 // poner decide qué se enseña. false si no hay nada que enseñar.
 func (s *sugerencias) poner() bool {
+	antes := s.items
 	s.items, s.clases, s.pista, s.valores = nil, nil, firma{}, false
 	if v := s.lz.valoresAbiertos(); v != nil {
 		s.items, s.valores, s.elegido = v.Valores, true, -1
-		actual := strings.TrimSpace(s.lz.Libro.Crudo(s.lz.Rejilla.sel.C, s.lz.Rejilla.sel.F))
+		actual := strings.TrimSpace(s.lz.Libro.Edicion(s.lz.Rejilla.sel.C, s.lz.Rejilla.sel.F))
 		for i, x := range v.Valores {
 			if x == actual {
 				s.elegido = i // `aria-selected` del valor que ya tiene
 			}
 		}
+		if !slices.Equal(antes, s.items) {
+			s.desY = 0
+		}
 		return true
 	}
 	if ac, ok := s.lz.ac(); ok {
 		s.items, s.clases, s.elegido = ac.items, ac.clases, min(s.lz.fx.indice, len(ac.items)-1)
+		if ui.EsTactil() {
+			// Sin flechas que mover, la lista se queda donde la dejó el dedo: el teclado del
+			// teléfono, al irse, recoloca el lienzo, y volver arriba cambiaba la fila tocada.
+			if !slices.Equal(antes, s.items) {
+				s.desY = 0
+			}
+			return true
+		}
 		// La elegida siempre a la vista.
 		y := float32(s.elegido) * AltoFilaAC
 		visible := AltoMaxLista - 2*RellenoLista - 2*tema.Borde
@@ -118,7 +143,7 @@ func (s *sugerencias) descripcion(i int) string {
 			return s.lz.t("sheet.ac.column", nil)
 		}
 	}
-	f, _ := buscarFirma(s.items[i])
+	f, _ := buscarFirma(region.NombreIngles(s.items[i]))
 	return f.Resumen
 }
 
@@ -130,8 +155,8 @@ func (s *sugerencias) MinSize() fyne.Size {
 		for _, n := range s.items {
 			ancho = max(ancho, ui.Medir(n, tema.TextoSM, ui.Normal).Width)
 		}
-		return fyne.NewSize(max(ancho+2*MargenFilaAC+2*tema.Borde, AnchoMinValores),
-			min(float32(len(s.items))*AltoFilaAC+2*RellenoLista+2*tema.Borde, AltoMaxLista))
+		return fyne.NewSize(s.topeAncho(max(ancho+2*MargenFilaAC+2*tema.Borde, AnchoMinValores)),
+			min(float32(len(s.items))*s.altoFila()+2*RellenoLista+2*tema.Borde, AltoMaxLista))
 	}
 	if len(s.items) > 0 {
 		var ancho float32
@@ -142,8 +167,8 @@ func (s *sugerencias) MinSize() fyne.Size {
 			}
 			ancho = max(ancho, w)
 		}
-		ancho = min(max(ancho+2*MargenFilaAC+2*tema.Borde, AnchoMinLista), AnchoMaxLista)
-		alto := min(float32(len(s.items))*AltoFilaAC+2*RellenoLista+2*tema.Borde, AltoMaxLista)
+		ancho = min(max(ancho+2*MargenFilaAC+2*tema.Borde, AnchoMinLista), s.topeAncho(AnchoMaxLista))
+		alto := min(float32(len(s.items))*s.altoFila()+2*RellenoLista+2*tema.Borde, AltoMaxLista)
 		return fyne.NewSize(ancho, alto)
 	}
 	if s.pista.Args == "" {
@@ -158,7 +183,7 @@ func (s *sugerencias) MinSize() fyne.Size {
 // anchoPista es el ancho de CONTENIDO de la pista: `w-max`, lo que pida la firma o el
 // resumen en una línea, hasta el `max-w-[400px]`.
 func (s *sugerencias) anchoPista() float32 {
-	cabe := AnchoMaxPista - 2*MargenFilaAC - 2*tema.Borde
+	cabe := s.topeAncho(AnchoMaxPista) - 2*MargenFilaAC - 2*tema.Borde
 	return min(max(s.anchoFirma(), ui.Medir(s.pista.Resumen, tema.TextoXS, ui.Normal).Width), cabe)
 }
 
@@ -208,7 +233,7 @@ func (s *sugerencias) MouseUp(*desktop.MouseEvent) {}
 func (s *sugerencias) Tapped(e *fyne.PointEvent) {
 	s.lz.mantenerFx = false
 	if s.valores {
-		if i := int((e.Position.Y - tema.Borde - RellenoLista + s.desY) / AltoFilaAC); i >= 0 && i < len(s.items) {
+		if i := int((e.Position.Y - tema.Borde - RellenoLista + s.desY) / s.altoFila()); i >= 0 && i < len(s.items) {
 			s.lz.elegirValor(s.items[i])
 		}
 		return
@@ -217,7 +242,7 @@ func (s *sugerencias) Tapped(e *fyne.PointEvent) {
 		s.lz.devolverFoco()
 		return
 	}
-	i := int((e.Position.Y - tema.Borde - RellenoLista + s.desY) / AltoFilaAC)
+	i := int((e.Position.Y - tema.Borde - RellenoLista + s.desY) / s.altoFila())
 	if i >= 0 && i < len(s.items) {
 		s.lz.fx.indice = i
 		s.lz.aceptarAC(i)
@@ -227,9 +252,22 @@ func (s *sugerencias) Tapped(e *fyne.PointEvent) {
 
 // Scrolled desplaza la lista.
 func (s *sugerencias) Scrolled(e *fyne.ScrollEvent) {
-	total := float32(len(s.items))*AltoFilaAC - (s.Size().Height - 2*RellenoLista - 2*tema.Borde)
+	total := float32(len(s.items))*s.altoFila() - (s.Size().Height - 2*RellenoLista - 2*tema.Borde)
 	s.desY = clampF(s.desY-e.Scrolled.DY, 0, max(total, 0))
 	s.Refresh()
+}
+
+// Dragged corre la lista con el dedo, que no tiene rueda: lo que no cabía no se alcanzaba.
+func (s *sugerencias) Dragged(e *fyne.DragEvent) {
+	if ui.EsTactil() {
+		s.Scrolled(&fyne.ScrollEvent{Scrolled: e.Dragged})
+	}
+}
+
+// DragEnd devuelve el foco al editor, que Fyne se lo quitó al tocar la lista.
+func (s *sugerencias) DragEnd() {
+	s.lz.mantenerFx = false
+	s.lz.devolverFoco()
 }
 
 // CreateRenderer compone la caja, las filas y la pista. La sombra NO va aquí: la lista
@@ -295,16 +333,18 @@ func (r *sugerenciasRenderer) lista(t fyne.Size, v tema.Variante) int {
 	s := r.s
 	arriba := tema.Borde + RellenoLista
 	abajo := t.Height - tema.Borde - RellenoLista
+	alto := s.altoFila()
+	relleno := (alto - tema.TextoSM.Linea) / 2 // el `py-0.5`; con el dedo, centrado en los 44
 	n := 0
 	for i, nombre := range s.items {
-		y := arriba + float32(i)*AltoFilaAC - s.desY
-		if y+AltoFilaAC <= arriba || y >= abajo {
+		y := arriba + float32(i)*alto - s.desY
+		if y+alto <= arriba || y >= abajo {
 			continue
 		}
 		if i == s.elegido {
 			r.marca.FillColor = tema.Color("menu-selected", v)
 			r.marca.Move(fyne.NewPos(tema.Borde, max(y, arriba)))
-			r.marca.Resize(fyne.NewSize(t.Width-2*tema.Borde, min(y+AltoFilaAC, abajo)-max(y, arriba)))
+			r.marca.Resize(fyne.NewSize(t.Width-2*tema.Borde, min(y+alto, abajo)-max(y, arriba)))
 			r.marca.Show()
 		}
 		etiqueta := r.texto(n)
@@ -316,7 +356,7 @@ func (r *sugerenciasRenderer) lista(t fyne.Size, v tema.Variante) int {
 		etiqueta.Color, etiqueta.TextSize, etiqueta.FontSource = tema.Color("text", v), tema.TextoSM.Tam, peso.Cara()
 		etiqueta.Text = nombre
 		x := tema.Borde + MargenFilaAC
-		ui.ColocarTexto(etiqueta, tema.TextoSM, x, y+RellenoFilaAC)
+		ui.ColocarTexto(etiqueta, tema.TextoSM, x, y+relleno)
 		etiqueta.Show()
 		d := s.descripcion(i)
 		if d == "" || s.valores {
@@ -329,7 +369,7 @@ func (r *sugerenciasRenderer) lista(t fyne.Size, v tema.Variante) int {
 		x += ui.Medir(nombre, tema.TextoSM, ui.Medio).Width + HuecoFilaAC
 		ui.Truncar(desc, d, tema.TextoXS, ui.Normal, t.Width-tema.Borde-MargenFilaAC-x)
 		base := (tema.TextoSM.Linea - tema.TextoXS.Linea) / 2
-		ui.ColocarTexto(desc, tema.TextoXS, x, y+RellenoFilaAC+base)
+		ui.ColocarTexto(desc, tema.TextoXS, x, y+relleno+base)
 		desc.Show()
 	}
 	return n

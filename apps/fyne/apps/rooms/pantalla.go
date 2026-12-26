@@ -72,6 +72,9 @@ type VistaCanal struct {
 	// ofrecerle unirse a la que tiene abierta sería invitarle a donde ya está.
 	Llamada         *FranjaLlamada
 	DentroDeLlamada bool
+	// Lote es la barra de los mensajes seleccionados, entre lo de arriba y el historial;
+	// nil, no se está seleccionando.
+	Lote *ui.BarraDeLote
 	// Vacio es lo que se ve sin canal abierto.
 	Vacio *ui.Vacio
 	// Escribiendo son los nombres de quien está escribiendo en el canal abierto.
@@ -347,6 +350,14 @@ func (c *VistaCanal) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
+// conLote añade la barra de los seleccionados, si la hay.
+func (c *VistaCanal) conLote(objs ...fyne.CanvasObject) []fyne.CanvasObject {
+	if c.Lote != nil {
+		objs = append(objs, c.Lote)
+	}
+	return objs
+}
+
 type canalRenderer struct {
 	c     *VistaCanal
 	flujo columnaConversacion
@@ -374,6 +385,9 @@ func (r *canalRenderer) altoMinimo(ancho float32) float32 {
 	alto := r.c.altoArriba() + AltoFilaMensaje(false) + AltoEscribiendo + r.c.Compositor.medidaPara(ancho).Height
 	if r.c.ViendoHistorial {
 		alto += MedidaBarraRecientes().Height
+	}
+	if r.c.Lote != nil {
+		alto += r.c.Lote.AltoPara(ancho)
 	}
 	return alto
 }
@@ -406,6 +420,9 @@ func (r *canalRenderer) Layout(t fyne.Size) {
 		}
 		o.Show()
 	}
+	if c.Lote != nil {
+		c.Lote.Hidden = c.sinCanal || tapado
+	}
 	if tapado {
 		r.flujo.desbordando = false
 		c.Vacio.Hide()
@@ -424,7 +441,7 @@ func (r *canalRenderer) Layout(t fyne.Size) {
 		c.Cabecera.menuYaVisible = menuVisible
 		c.Cabecera.Refresh()
 	}
-	r.flujo.repartir(t, []fyne.CanvasObject{c.Cabecera, c.Llamada, c.Historial, c.alFinal, c.escribiendo, c.Compositor})
+	r.flujo.repartir(t, c.conLote(c.Cabecera, c.Llamada, c.Historial, c.alFinal, c.escribiendo, c.Compositor))
 }
 
 func (r *canalRenderer) colocarContenido(t fyne.Size) {
@@ -456,6 +473,12 @@ func (r *canalRenderer) colocarContenido(t fyne.Size) {
 		c.alFinal.Move(fyne.NewPos(0, fin))
 		c.alFinal.Resize(fyne.NewSize(t.Width, MedidaBarraRecientes().Height))
 	}
+	if c.Lote != nil {
+		alto := c.Lote.AltoPara(t.Width)
+		c.Lote.Move(fyne.NewPos(0, arriba))
+		c.Lote.Resize(fyne.NewSize(t.Width, alto))
+		arriba += alto
+	}
 	c.Historial.Move(fyne.NewPos(0, arriba))
 	c.Historial.Resize(fyne.NewSize(t.Width, max(fin-arriba, 0)))
 }
@@ -467,7 +490,7 @@ func (r *canalRenderer) Refresh() {
 	if r.c.sinCanal {
 		r.c.Vacio = r.c.vacioSinCanal(v)
 	}
-	r.c.objetos = []fyne.CanvasObject{r.c.fondo, r.c.Cabecera, r.c.Llamada, r.c.Historial, r.c.alFinal, r.c.escribiendo, r.c.Compositor, r.c.Vacio}
+	r.c.objetos = r.c.conLote(r.c.fondo, r.c.Cabecera, r.c.Llamada, r.c.Historial, r.c.alFinal, r.c.escribiendo, r.c.Compositor, r.c.Vacio)
 	if r.c.Derecho != nil {
 		r.c.objetos = append(r.c.objetos, r.c.Derecho)
 	}

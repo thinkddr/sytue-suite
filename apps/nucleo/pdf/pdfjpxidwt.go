@@ -27,13 +27,13 @@ const (
 )
 
 /*
-idwt53Linea deshace una línea con la wavelet 5/3 entera.
+idwt53Linea deshace una línea con la wavelet 5/3 entera, en el sitio.
 
-`y` llega ENTRELAZADO: en las posiciones pares los coeficientes de baja
-frecuencia y en las impares los de alta, que es como los deja la descomposición.
-`i0` es el índice de la primera muestra en la rejilla de la imagen, y no siempre
-es par: una subbanda puede empezar en impar, y ahí se invierten los papeles de
-par e impar. Darlo por hecho descoloca la línea media píxel.
+`y` llega ENTRELAZADO: en las posiciones de paridad par (contando desde `i0`,
+el índice de la primera muestra en la rejilla) los coeficientes de baja
+frecuencia y en las impares los de alta. `i0` no siempre es par: una subbanda
+puede empezar en impar, y ahí se invierten los papeles. Darlo por hecho
+descoloca la línea medio píxel.
 */
 func idwt53Linea(y []int32, i0 int) {
 	n := len(y)
@@ -43,31 +43,37 @@ func idwt53Linea(y []int32, i0 int) {
 	if n == 1 {
 		// Una sola muestra: si es de alta frecuencia se divide, si es de baja se
 		// queda igual (§F.3.7).
-		if i0%2 != 0 {
+		if i0&1 != 0 {
 			y[0] /= 2
 		}
 		return
 	}
-	en := func(i int) int32 { return y[reflejar(i, n)] }
+	par := i0 & 1 // índice de la primera muestra de baja frecuencia
+	// Paso 1: las bajas se corrigen con sus altas vecinas.
+	for i := par; i < n; i += 2 {
+		y[i] -= pisoDiv(vecinoIzq(y, i)+vecinoDer(y, i)+2, 4)
+	}
+	// Paso 2: las altas se corrigen con las bajas YA corregidas.
+	for i := 1 - par; i < n; i += 2 {
+		y[i] += pisoDiv(vecinoIzq(y, i)+vecinoDer(y, i), 2)
+	}
+}
 
-	// Paso 1: las pares (baja) se corrigen con sus impares vecinas.
-	pares := make([]int32, n)
-	copy(pares, y)
-	for i := range n {
-		if (i+i0)%2 != 0 {
-			continue
-		}
-		pares[i] = y[i] - pisoDiv(en(i-1)+en(i+1)+2, 4)
+// vecinoIzq y vecinoDer leen con extensión SIMÉTRICA: el borde se refleja, que
+// es continuar la señal como si estuviera espejada. Extenderlo con ceros deja
+// una línea oscura en cada borde de cada tile, o sea una cuadrícula.
+func vecinoIzq[T int32 | float32](y []T, i int) T {
+	if i == 0 {
+		return y[1]
 	}
-	// Paso 2: las impares (alta) se corrigen con las pares YA corregidas.
-	enP := func(i int) int32 { return pares[reflejar(i, n)] }
-	for i := range n {
-		if (i+i0)%2 == 0 {
-			continue
-		}
-		pares[i] = y[i] + pisoDiv(enP(i-1)+enP(i+1), 2)
+	return y[i-1]
+}
+
+func vecinoDer[T int32 | float32](y []T, i int) T {
+	if i == len(y)-1 {
+		return y[i-1]
 	}
-	copy(y, pares)
+	return y[i+1]
 }
 
 /*
@@ -76,8 +82,7 @@ pisoDiv divide redondeando SIEMPRE hacia abajo.
 Go trunca hacia cero: `-5/4` da -1 y la norma pide -2. Los coeficientes de una
 wavelet son negativos la mitad de las veces, así que usar la división de Go
 rompe la reversibilidad de la 5/3 —el modo SIN PÉRDIDA deja de serlo— y siembra
-la imagen de píxeles desviados en uno. Es la clase de fallo que no se ve en una
-foto y sí en un plano.
+la imagen de píxeles desviados en uno.
 */
 func pisoDiv(a, b int32) int32 {
 	q := a / b
@@ -87,58 +92,44 @@ func pisoDiv(a, b int32) int32 {
 	return q
 }
 
-// idwt97Linea deshace una línea con la wavelet 9/7 en coma flotante.
-func idwt97Linea(y []float64, i0 int) {
+// idwt97Linea deshace una línea con la wavelet 9/7, en el sitio.
+func idwt97Linea(y []float32, i0 int) {
 	n := len(y)
 	if n == 0 {
 		return
 	}
 	if n == 1 {
-		if i0%2 != 0 {
+		if i0&1 != 0 {
 			y[0] /= 2
 		}
 		return
 	}
-	// Escalado (F-11): las bajas por 1/K y las altas por K.
-	for i := range n {
-		if (i+i0)%2 == 0 {
-			y[i] /= jpxK
-		} else {
-			y[i] *= jpxK
-		}
+	par := i0 & 1
+	// Escalado (§F.3.8.2): las bajas por K y las altas por 1/K. Al revés es la
+	// transformada DIRECTA, y la imagen sale con el contraste desbocado.
+	for i := par; i < n; i += 2 {
+		y[i] *= jpxK
+	}
+	for i := 1 - par; i < n; i += 2 {
+		y[i] *= 1 / jpxK
 	}
 	// Cuatro pasos de lifting, en el orden inverso al de la descomposición y con
 	// el signo cambiado. Invertir el orden es lo que lo hace exacto.
-	liftingInverso(y, i0, 0, -jpxDelta)
-	liftingInverso(y, i0, 1, -jpxGama)
-	liftingInverso(y, i0, 0, -jpxBeta)
-	liftingInverso(y, i0, 1, -jpxAlfa)
+	liftingInverso(y, par, jpxDelta)
+	liftingInverso(y, 1-par, jpxGama)
+	liftingInverso(y, par, jpxBeta)
+	liftingInverso(y, 1-par, jpxAlfa)
 }
 
-// liftingInverso aplica un paso a las muestras de una paridad, usando las de la
-// otra. `paridad` 0 = pares, 1 = impares.
-func liftingInverso(y []float64, i0, paridad int, k float64) {
-	n := len(y)
-	en := func(i int) float64 { return y[reflejar(i, n)] }
-	nuevo := make([]float64, n)
-	copy(nuevo, y)
-	for i := range n {
-		if (i+i0)%2 != paridad {
-			continue
-		}
-		nuevo[i] = y[i] + k*(en(i-1)+en(i+1))
+// liftingInverso resta k·(vecinos) a las muestras que empiezan en `desde`.
+func liftingInverso(y []float32, desde int, k float32) {
+	for i := desde; i < len(y); i += 2 {
+		y[i] -= k * (vecinoIzq(y, i) + vecinoDer(y, i))
 	}
-	copy(y, nuevo)
 }
 
-/*
-reflejar devuelve el índice dentro del array usando extensión SIMÉTRICA.
-
-Los bordes de una wavelet necesitan muestras que no existen. Extenderlos con
-ceros deja una línea oscura en cada borde de la imagen —y en cada borde de cada
-tile, o sea una cuadrícula—; la norma manda reflejar, que es continuar la señal
-como si estuviera espejada.
-*/
+// reflejar devuelve el índice dentro del array usando extensión simétrica. Lo
+// usa la transformada directa de los checks.
 func reflejar(i, n int) int {
 	if n == 1 {
 		return 0
@@ -154,50 +145,62 @@ func reflejar(i, n int) int {
 	return i
 }
 
-// idwt53 deshace UN nivel de descomposición sobre una rejilla entera.
-//
-// Primero las columnas y luego las filas —o al revés, da lo mismo mientras sean
-// los dos—: la transformada 2D es separable, y hacer solo uno de los dos ejes
-// deja la imagen con rayas.
-func idwt53(datos []int32, ancho, alto, x0, y0 int) {
-	col := make([]int32, alto)
-	for x := range ancho {
-		for y := range alto {
-			col[y] = datos[y*ancho+x]
-		}
-		idwt53Linea(col, y0)
-		for y := range alto {
-			datos[y*ancho+x] = col[y]
+/*
+idwtNivel deshace UN nivel sobre el búfer del tile-componente.
+
+El búfer va en la disposición de Mallat: en la esquina superior izquierda de
+`ancho × alto` están la LL (`bajasX × bajasY`) y a su derecha la HL, debajo la
+LH y en diagonal la HH. Cada fila se entrelaza —bajas en la paridad de x0,
+altas en la otra— y se transforma; después, cada columna. La norma manda
+primero las filas (2D_SR, §F.3.2): con la 5/3 el redondeo hace que el orden
+importe.
+*/
+func idwtNivel[T int32 | float32](buf []T, paso, ancho, alto, bajasX, bajasY, x0, y0 int, linea func([]T, int)) {
+	tmp := make([]T, max(ancho, alto))
+	if ancho > 1 || x0&1 != 0 {
+		for y := 0; y < alto; y++ {
+			fila := buf[y*paso : y*paso+ancho]
+			entrelazar(tmp[:ancho], fila, bajasX, x0)
+			linea(tmp[:ancho], x0)
+			copy(fila, tmp[:ancho])
 		}
 	}
-	for y := range alto {
-		idwt53Linea(datos[y*ancho:(y+1)*ancho], x0)
+	if alto > 1 || y0&1 != 0 {
+		col := make([]T, alto)
+		for x := 0; x < ancho; x++ {
+			for y := 0; y < alto; y++ {
+				col[y] = buf[y*paso+x]
+			}
+			entrelazar(tmp[:alto], col, bajasY, y0)
+			linea(tmp[:alto], y0)
+			for y := 0; y < alto; y++ {
+				buf[y*paso+x] = tmp[y]
+			}
+		}
 	}
 }
 
-// idwt97 hace lo mismo con la wavelet irreversible.
-func idwt97(datos []float64, ancho, alto, x0, y0 int) {
-	col := make([]float64, alto)
-	for x := range ancho {
-		for y := range alto {
-			col[y] = datos[y*ancho+x]
+// entrelazar pasa de «bajas | altas» a la intercalación según la paridad del
+// primer índice.
+func entrelazar[T int32 | float32](dst, src []T, bajas, i0 int) {
+	par := i0 & 1
+	b, a := 0, bajas
+	for i := range dst {
+		if i&1 == par {
+			dst[i] = src[b]
+			b++
+		} else {
+			dst[i] = src[a]
+			a++
 		}
-		idwt97Linea(col, y0)
-		for y := range alto {
-			datos[y*ancho+x] = col[y]
-		}
-	}
-	for y := range alto {
-		idwt97Linea(datos[y*ancho:(y+1)*ancho], x0)
 	}
 }
 
 /*
 rctInversa deshace la transformada reversible de componentes (§G.2).
 
-Es la que acompaña a la wavelet 5/3, y es entera y exacta: se usa cuando el
-documento no puede perder ni un bit. Convierte el YUV reversible del códec de
-vuelta a RGB.
+Es la que acompaña a la wavelet 5/3, y es entera y exacta. Convierte el YUV
+reversible del códec de vuelta a RGB.
 */
 func rctInversa(y, u, v []int32) {
 	for i := range y {
@@ -214,7 +217,7 @@ func rctInversa(y, u, v []int32) {
 ictInversa deshace la transformada irreversible (§G.3): el YCbCr de toda la
 vida, el mismo que usa JPEG.
 */
-func ictInversa(y, cb, cr []float64) {
+func ictInversa(y, cb, cr []float32) {
 	for i := range y {
 		r := y[i] + 1.402*cr[i]
 		g := y[i] - 0.34413*cb[i] - 0.71414*cr[i]

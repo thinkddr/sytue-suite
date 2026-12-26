@@ -18,9 +18,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// TestElCuadernoNoRepiteSuNombreBajoLaBarra: como en la web (`useBarraUnica` es false),
-// la franja del cuaderno conserva su nombre y acciones también a 390; el campo
-// `RepiteLaBarra` sigue permitiendo ocultarlo si alguna vista lo pide.
+// TestElCuadernoNoRepiteSuNombreBajoLaBarra: a 390 el nombre lo dice la barra de la suite y
+// la franja se queda con las acciones, como `repiteLaBarra` de NotesApp.tsx.
+//
+// ROJO DEDUCIDO con `RepiteLaBarra = false` fijo: «Mudanza» salía dos veces seguidas.
 func TestElCuadernoNoRepiteSuNombreBajoLaBarra(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
 	p, w := montarCaptura(t, 390, 844, "columns")
@@ -33,11 +34,11 @@ func TestElCuadernoNoRepiteSuNombreBajoLaBarra(t *testing.T) {
 	w.SetContent(suite.Montar(w.Content()))
 	p.Repintar()
 
-	if p.barra.RepiteLaBarra {
-		t.Error("a 390 la franja no debe ocultar el nombre del cuaderno")
+	if !p.barra.RepiteLaBarra {
+		t.Error("a 390 la franja repite el nombre del cuaderno")
 	}
-	if n := vistos(w, "Mudanza"); n != 2 {
-		t.Errorf("a 390 se ve «Mudanza» %d veces; tocaban 2 (barra móvil y cabecera del cuaderno)", n)
+	if n := vistos(w, "Mudanza"); n != 1 {
+		t.Errorf("a 390 se ve «Mudanza» %d veces; tocaba 1, en la barra de la suite", n)
 	}
 	if n := vistos(w, p.tr.T("note.new", nil)); n != 1 {
 		t.Errorf("a 390 la franja pierde «Nueva nota» (%d)", n)

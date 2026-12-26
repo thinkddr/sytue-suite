@@ -31,10 +31,17 @@ type Base struct {
 	Tablas   []api.BasesTable
 	Activa   string
 	Cargando bool
-	// irA es la tabla y el registro que pide abrir un enlace (el aviso de un
-	// comentario): la ficha y sus comentarios se abren cuando llega la tabla.
-	irA   struct{ tabla, registro string }
+	// irA es la tabla y el registro que pide abrir un enlace: el aviso de un comentario
+	// abre la ficha con su hilo; el copiado de una ficha (`ficha`), solo la ficha. Se abren
+	// cuando llega la tabla.
+	irA struct {
+		tabla, registro string
+		ficha           bool
+	}
 	Fallo string
+	// Aviso es cómo acabó un trabajo de muchas filas o una copia: se queda hasta que se
+	// cierra, que una recarga limpia Fallo y Estado.
+	Aviso string
 	// Estado es lo último que ha pasado (el `role="status"` de la web): un registro
 	// añadido, qué registros se ven tras cargar otra ventana, un valor pisado, dónde ha
 	// quedado lo exportado. En la web solo lo oye un lector de pantalla; aquí se lee.
@@ -62,6 +69,21 @@ type Base struct {
 	// la celda que se edita y lo desplazado no se pierden al guardar.
 	rejilla *rejilla
 	lado    *ui.DesplazaLado
+
+	// Lo que este dispositivo recuerda de la base y de la tabla abierta (recuerdos.go).
+	baseRec  recuerdosBase
+	tablaRec recuerdosTabla
+	// marcadas son las filas marcadas para hacer algo con todas a la vez (lotes.go), y
+	// marcada, la última: desde ella marca el tramo Mayús+clic.
+	marcadas map[string]bool
+	marcada  string
+	// hechos y rehechos son los cambios de celda que se pueden deshacer y rehacer, el
+	// último al final: cada paso, las celdas que tocó (deshacer.go).
+	hechos, rehechos [][]cambioDeCelda
+	// lote es el trabajo de muchas filas en marcha (lote.go), con su línea y su barra.
+	lote      *loteEnMarcha
+	lineaLote *ui.Rotulo
+	barraLote *ui.BarraProgreso
 
 	// Los enlaces públicos de la vista de formulario que se mira (compartir.go): los que
 	// hay, el cupo del que se va a crear y la dirección del recién creado, que solo se
@@ -93,12 +115,18 @@ func (b *Base) tabla() *api.BasesTable {
 }
 
 // Abrir abre una base por su id y pide su estructura.
-func (p *Pantalla) Abrir(id string) { p.AbrirEnlace(id, "", "") }
+func (p *Pantalla) Abrir(id string) { p.abrirEn(id, "", "", false) }
 
 // AbrirEnlace abre una base y, si llegan, la tabla y el registro de un aviso de
 // comentario (`?table=&record=`): la ficha de ese registro con su hilo abierto. Si la
 // tabla no se ve, se queda en la primera, como en la web.
-func (p *Pantalla) AbrirEnlace(id, tabla, registro string) {
+func (p *Pantalla) AbrirEnlace(id, tabla, registro string) { p.abrirEn(id, tabla, registro, false) }
+
+// AbrirFicha abre la ficha de un registro: el enlace que se copia desde ella
+// (`?table=&record=&open=record`). Es AbrirEnlace sin ponerle el hilo de comentarios delante.
+func (p *Pantalla) AbrirFicha(id, tabla, registro string) { p.abrirEn(id, tabla, registro, true) }
+
+func (p *Pantalla) abrirEn(id, tabla, registro string, ficha bool) {
 	p.dejarDeSeguir(p.abierta)
 	p.abierta = &Base{
 		ID: id, Cargando: true, vent: sinVentanas(),
@@ -107,8 +135,9 @@ func (p *Pantalla) AbrirEnlace(id, tabla, registro string) {
 	p.abierta.cupo.Rotulo, p.abierta.cupo.Ancho = p.t("formlink.cupo"), 8*tema.Rem
 	p.abierta.cupo.PonerTexto("500")
 	if tabla != "" && registro != "" {
-		p.abierta.irA.tabla, p.abierta.irA.registro = tabla, registro
+		p.abierta.irA.tabla, p.abierta.irA.registro, p.abierta.irA.ficha = tabla, registro, ficha
 	}
+	p.abierta.baseRec = baseDe(p.recordado(claveBase + id))
 	p.seguir(p.abierta)
 	p.Repintar()
 	p.cargarEstructura()
@@ -118,7 +147,7 @@ func (p *Pantalla) AbrirEnlace(id, tabla, registro string) {
 // AbrirEnlace sin registro, que deja la tabla de siempre: aquí se elige esa tabla una sola
 // vez, al llegar la estructura.
 func (p *Pantalla) AbrirTabla(id, tabla string) {
-	p.AbrirEnlace(id, "", "")
+	p.Abrir(id)
 	if p.abierta != nil && tabla != "" {
 		p.abierta.irA.tabla = tabla
 	}
@@ -169,8 +198,9 @@ func (p *Pantalla) cargarEstructura() {
 }
 
 // tablaInicial es la tabla que se abre al llegar la estructura: la del enlace si se
-// ve, la activa si sigue existiendo, o la primera. Un enlace a una tabla que no se ve
-// se olvida, para no abrir la ficha de otro registro.
+// ve, la activa si sigue existiendo, la última que se miró en este dispositivo, o la
+// primera. Un enlace a una tabla que no se ve se olvida, para no abrir la ficha de otro
+// registro.
 func (b *Base) tablaInicial() string {
 	if slices.ContainsFunc(b.Tablas, func(t api.BasesTable) bool { return t.ID == b.irA.tabla }) {
 		t := b.irA.tabla
@@ -180,8 +210,10 @@ func (b *Base) tablaInicial() string {
 		return t
 	}
 	b.irA.tabla, b.irA.registro = "", ""
-	if b.tabla() != nil {
-		return b.Activa
+	for _, id := range []string{b.Activa, b.baseRec.Tabla} {
+		if slices.ContainsFunc(b.Tablas, func(t api.BasesTable) bool { return t.ID == id }) {
+			return id
+		}
 	}
 	if len(b.Tablas) > 0 {
 		return b.Tablas[0].ID
@@ -263,7 +295,7 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 		nombre = p.t("nav.title")
 	}
 	estrecha := p.tam.Width > 0 && p.tam.Width < ui.CorteSM
-	volver := ui.NuevoBotonIcono(iconos.ChevronIzquierda, p.t("base.back"), p.volverALista)
+	volver := ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, p.t("base.back"), p.volverALista))
 	volver.Lado, volver.TamIcono = ui.SueloTactil(ui.LadoIconoLG), 18
 
 	izq := []fyne.CanvasObject{volver}
@@ -288,22 +320,7 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 			comp.Rotulo = p.t("share.open")
 			der = append(der, comp)
 		}
-		der = append(der, p.menuMas(p.t("actions.more")+" · "+nombre, func() []fyne.CanvasObject {
-			borrar := ui.NuevoElementoMenu(p.t("base.delete"), iconos.Papelera, p.borrarBase)
-			borrar.Peligro = true
-			menu := []fyne.CanvasObject{
-				ui.NuevoElementoMenu(p.t("base.rename"), iconos.Lapiz, p.renombrarBase),
-				ui.NuevoElementoMenu(p.t("base.editDescription"), iconos.Ninguno, p.editarDescripcion),
-			}
-			if !p.SinServidor || p.ActividadLocal {
-				menu = append(menu, ui.NuevoElementoMenu(p.t("activity.open"), iconos.Reloj, func() { p.abrirActividad() }))
-			}
-			menu = append(menu, ui.NuevoElementoMenu(p.t("table.add"), iconos.Mas, p.nuevaTabla))
-			if p.Elegir != nil {
-				menu = append(menu, ui.NuevoElementoMenu(p.t("import.open"), iconos.Subir, p.importarCSV))
-			}
-			return append(menu, ui.NuevoSeparadorMenu(), borrar)
-		}))
+		der = append(der, p.menuMas(p.t("actions.more")+" · "+nombre, p.menuDeBase))
 	}
 
 	huecoCab := tema.Espacio(3)
@@ -331,6 +348,9 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 	if b.Fallo != "" {
 		hijos = append(hijos, alerta(b.Fallo, v))
 	}
+	if b.Aviso != "" {
+		hijos = append(hijos, p.avisoDeBase(b, v))
+	}
 	hijos = append(hijos, p.objetoEnVivo(b, v)...)
 	// Arriba, con el fallo: al pie de una rejilla de cien filas no lo vería nadie.
 	if b.Estado != "" {
@@ -339,6 +359,8 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 	switch {
 	case b.Cargando:
 		hijos = append(hijos, ui.NuevoEsqueleto(0, 12*tema.Rem))
+	case b.Fallo != "" && b.Datos.ID == "":
+		// No ha llegado: ya lo dice el fallo de arriba, y no se sabe si tiene tablas.
 	case len(b.Tablas) == 0:
 		// Sin tablas, añadir la primera (o importarla) es lo único que hay que hacer: va
 		// a la vista, y no solo en el menú.
@@ -360,6 +382,34 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 	}
 	return container.New(acotado{Margen: p.margenPagina()},
 		container.New(ui.Columna{Hueco: huecoPagina}, hijos...))
+}
+
+// menuDeBase son las acciones del «⋯» de la base abierta.
+func (p *Pantalla) menuDeBase() []fyne.CanvasObject {
+	borrar := ui.NuevoElementoMenu(p.t("base.delete"), iconos.Papelera, p.borrarBase)
+	borrar.Peligro = true
+	menu := []fyne.CanvasObject{
+		ui.NuevoElementoMenu(p.t("base.rename"), iconos.Lapiz, p.renombrarBase),
+		ui.NuevoElementoMenu(p.t("base.editDescription"), iconos.Texto, p.editarDescripcion),
+	}
+	if !p.SinServidor || p.ActividadLocal {
+		menu = append(menu, ui.NuevoElementoMenu(p.t("activity.open"), iconos.Reloj, func() { p.abrirActividad() }))
+	}
+	menu = append(menu, ui.NuevoElementoMenu(p.t("table.add"), iconos.Mas, p.nuevaTabla))
+	if p.Elegir != nil {
+		menu = append(menu, ui.NuevoElementoMenu(p.t("import.open"), iconos.Subir, p.importarCSV))
+	}
+	return append(menu, ui.NuevoSeparadorMenu(), borrar)
+}
+
+// avisoDeBase es el aviso de la base abierta, con su aspa para cerrarlo.
+func (p *Pantalla) avisoDeBase(b *Base, v tema.Variante) fyne.CanvasObject {
+	cerrar := ui.NuevoBotonIcono(iconos.Cerrar, p.t("common.close"), func() { b.Aviso = ""; p.Repintar() })
+	cerrar.Lado = ui.SueloTactil(ui.LadoIconoSM)
+	ancho := p.anchoContenido() - 2*(tema.Espacio(2)+tema.Borde) - cerrar.MinSize().Width - tema.Espacio(2)
+	return caja(tema.Color("bg-subtle", v), tema.RadioMD, tema.Espacio(2), v,
+		container.New(extremos{Hueco: tema.Espacio(2), Centro: true},
+			ui.NuevoParrafo(b.Aviso, tema.TextoSM, ui.Normal, "text", v).A(ancho), cerrar))
 }
 
 // iconoCabeceraBase es el `CardIcon size="md"` (`h-9 w-9 rounded-lg`) de BaseApp.tsx.
@@ -473,7 +523,10 @@ func (p *Pantalla) pestanasDeTablas() fyne.CanvasObject {
 	pest := ui.NuevasPestanas(rotulos, nil)
 	pest.Nombre = p.t("base.tables")
 	pest.Activa = activa
-	pest.AlCambiar = func(i int) { p.elegirTabla(b.Tablas[i].ID) }
+	pest.AlCambiar = func(i int) {
+		p.elegirTabla(b.Tablas[i].ID)
+		p.recordarSitio()
+	}
 	return pest
 }
 

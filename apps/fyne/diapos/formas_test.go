@@ -115,9 +115,9 @@ func TestElGraficoDeArranqueEsElDeLaWeb(t *testing.T) {
 		series[0].Nombre != "Serie 1" || !slices.Equal(series[0].Valores, []float64{10, 15, 7, 12}) {
 		t.Fatalf("datos = %v %+v", rotulos, series)
 	}
-	gc := componerGrafico(g, 576, 345.6)
-	textos := make([]string, 0, len(gc.rotulos))
-	for _, r := range gc.rotulos {
+	escritos := escenaDeGrafico(g, 576, 345.6).rotulos("#0A0A0A")
+	textos := make([]string, 0, len(escritos))
+	for _, r := range escritos {
 		textos = append(textos, r.Texto)
 	}
 	if !slices.Equal(textos, []string{"0", "5", "10", "15", "Ene", "Feb", "Mar", "Abr"}) {

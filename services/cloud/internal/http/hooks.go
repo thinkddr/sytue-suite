@@ -56,6 +56,12 @@ func (h *Handlers) DeployHook(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
 	}
+	// La misma puerta que pasan la sesión y los tokens de la API: quitar a una organización
+	// de CLOUD_ALLOWED_TENANTS le cerraba el panel, pero sus URLs seguían publicando.
+	if !h.cfg.TenantAllowed(rt.Tenant) {
+		httpx.Fail(w, r, httpx.ErrNotFound)
+		return
+	}
 	t, err := tenancy.New(rt.Tenant)
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrNotFound)

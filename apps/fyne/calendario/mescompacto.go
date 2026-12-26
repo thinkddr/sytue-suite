@@ -17,8 +17,8 @@ import (
 // EL MES COMPACTO DEL TELÉFONO, como datos. Sin widgets: lo pinta vistamescompacta.go.
 // Los vectores de test (V1–V14) son los mismos, con el mismo nombre, a los dos lados.
 //
-//   - La semana empieza en lunes (`PrimerDia`) y su número es el ISO 8601 de ese lunes
-//     (`time.ISOWeek`).
+//   - La semana empieza donde diga Ajustes (`PrimerDia`) y su número es el ISO 8601
+//     (`numeroSemana`).
 //   - Solo las filas que tocan el mes (4, 5 o 6); los días de otro mes son HUECO.
 //     Plegado, la semana del cursor va COMPLETA: los días del mes vecino llevan fecha,
 //     puntos y se pueden elegir (`OtroMes`).
@@ -48,7 +48,7 @@ type DiaCompacto struct {
 	Eventos int
 }
 
-// SemanaCompacta es una fila: su número ISO y sus siete días, de lunes a domingo.
+// SemanaCompacta es una fila: su número ISO y sus siete días, desde el primero de la semana.
 type SemanaCompacta struct {
 	Numero int
 	Dias   [7]DiaCompacto
@@ -115,7 +115,7 @@ func nuevoDiaDelModelo(fecha, hoy, cursor time.Time, filas []FilaDia, otroMes bo
 	return d
 }
 
-// DiasDelMes son los días (lunes → domingo) de las semanas que tocan el mes del cursor:
+// DiasDelMes son los días de las semanas enteras que tocan el mes del cursor:
 // 28, 35 o 42.
 func DiasDelMes(cursor time.Time, loc *time.Location) []time.Time {
 	c := cursor.In(loc)
@@ -137,7 +137,7 @@ func SemanasCompactas(cursor, hoy time.Time, loc *time.Location, eventos []Ocurr
 	cubos := porDia(dias, loc, eventos)
 	semanas := make([]SemanaCompacta, len(dias)/7)
 	for w := range semanas {
-		_, semanas[w].Numero = dias[w*7].ISOWeek()
+		semanas[w].Numero = numeroSemana(dias[w*7])
 		for c := range 7 {
 			i := w*7 + c
 			if dias[i].Month() != cursor.Month() {
@@ -155,14 +155,14 @@ func SemanasCompactas(cursor, hoy time.Time, loc *time.Location, eventos []Ocurr
 func SemanaPlegada(cursor, hoy time.Time, loc *time.Location, eventos []Ocurrencia) SemanaCompacta {
 	cursor, hoy = cursor.In(loc), hoy.In(loc)
 	dia := inicioDelDia(cursor, loc)
-	lunes := LunesDe(dia)
+	primero := InicioSemana(dia)
 	dias := make([]time.Time, 7)
 	for i := range dias {
-		dias[i] = lunes.AddDate(0, 0, i)
+		dias[i] = primero.AddDate(0, 0, i)
 	}
 	cubos := porDia(dias, loc, eventos)
 	var s SemanaCompacta
-	_, s.Numero = lunes.ISOWeek()
+	s.Numero = numeroSemana(primero)
 	for i, f := range dias {
 		s.Dias[i] = nuevoDiaDelModelo(f, hoy, cursor, cubos[i], f.Month() != cursor.Month())
 	}

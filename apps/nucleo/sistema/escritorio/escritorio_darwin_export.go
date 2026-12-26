@@ -13,8 +13,8 @@ import "C"
 import "net/url"
 
 //export sytueAvisoPulsado
-func sytueAvisoPulsado(enlace *C.char) {
+func sytueAvisoPulsado(enlace, accion, texto *C.char) {
 	if u, err := url.Parse(C.GoString(enlace)); err == nil {
-		Pulsado(u)
+		pulsadoCon(u, C.GoString(accion), C.GoString(texto))
 	}
 }

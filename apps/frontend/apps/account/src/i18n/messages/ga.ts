@@ -358,4 +358,148 @@ export const ga: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Roghanna aisghabhála athraithe',
   'activity.kind.username_changed': 'Ainm úsáideora athraithe',
   'activity.kind.other': 'Athrú ar an gcuntas',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'I gceart: {ok} as {total}',
+  'checkup.unknown': 'Níorbh fhéidir a sheiceáil: {what}',
+  'checkup.ok.recuperacion':
+    'Is féidir leat filleadh ar an gcuntas má dhéanann tú dearmad ar do phasfhocal',
+  'checkup.ok.sesiones': 'Níl aon seisiún ar ghléasanna eile',
+  'checkup.ok.contrasenas_app': 'Níl aon phasfhocal aipe gan úsáid le 90 lá',
+  'checkup.ok.dispositivos': 'Níl aon ghléas iontaofa nach bhfacthas le 90 lá',
+
+  // --- Buscador del índice ---
+  'search.label': 'Aimsigh socrú',
+  'search.empty': 'Níl aon socrú ag teacht leis sin.',
+  'search.results': 'Socruithe a aimsíodh: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Taispeáin: {field}',
+  'password.caps': 'Tá Caps Lock ar siúl.',
+  'password.unset':
+    'Níl pasfhocal ag an gcuntas seo: logálann tú isteach le pas-eochair nó trí d’eagraíocht.',
+  'password.unknown':
+    'Níl a fhios againn ar athraíodh an pasfhocal. Bain triail as logáil isteach leis an gceann nua sula ndéanann tú arís é.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Athruithe gan sábháil',
+  'profile.discard': 'Caith na hathruithe uait',
+  'profile.email.hint_plain': 'Is próiseas ar leith é a athrú.',
+  'verify.pending':
+    'Níl an seoladh seo fíoraithe fós: oscail an nasc sa ríomhphost a sheolaimid chugat.',
+  'verify.send': 'Seol an nasc arís',
+  'verify.sent': 'Seoladh an nasc. Oscail é ón mbosca poist sin agus athlódáil an leathanach seo.',
+  'verify.failed': 'Níorbh fhéidir an nasc a sheoladh. Bain triail eile as níos déanaí.',
+  'verify.unknown':
+    'Níl a fhios againn ar seoladh an nasc. Féach ar do bhosca isteach sula n-iarrann tú ceann eile.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Do chárta teagmhála',
+  'card.hint':
+    'Comhad le d’ainm, do theideal poist agus do sheoladh ríomhphoist, le tabhairt do cibé duine is mian leat.',
+  'card.phone': 'Cuir m’uimhir fóin phóca san áireamh: {phone}',
+  'card.download': 'Íoslódáil .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Frámaigh do ghrianghraf',
+  'crop.hint':
+    'Tarraing an grianghraf nó úsáid na sleamhnáin, a bhogann leis na saigheadeochracha freisin.',
+  'crop.zoom': 'Méadú',
+  'crop.x': 'Suíomh cothrománach',
+  'crop.y': 'Suíomh ingearach',
+  'crop.use': 'Úsáid an grianghraf',
+
+  // --- Organizaciones ---
+  'orgs.title': 'D’eagraíochtaí',
+  'orgs.hint': 'Is é riarachán na heagraíochta a láimhseálann teacht isteach agus imeacht.',
+  'orgs.in_use': 'In úsáid',
+  'orgs.not_active': 'Neamhghníomhach',
+  'orgs.personal': 'Cuntas pearsanta',
+  'orgs.switch': 'Athraigh',
+  'orgs.switch_named': 'Athraigh go {org}',
+  'orgs.switch_failed': 'Níorbh fhéidir an eagraíocht a athrú. Bain triail eile as.',
+  'orgs.failed': 'Níorbh fhéidir d’eagraíochtaí a lódáil.',
+  'orgs.empty': 'Ní bhaineann an cuntas seo le haon eagraíocht.',
+  'orgs.role.owner': 'Úinéir',
+  'orgs.role.admin': 'Riarthóir',
+  'orgs.role.member': 'Ball',
+  'orgs.role.billing': 'Billeáil',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Stóras',
+  'storage.org_hint':
+    'Is leis an eagraíocht ar fad an spás seo, agus is é a riarachán a bhainistíonn é.',
+  'storage.failed': 'Níorbh fhéidir an spás úsáidte a lódáil.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Sonraí',
+  'sessions.close_rest': 'Dún na seisiúin eile',
+  'sessions.close_rest_confirm':
+    'Seisiúin oscailte: {total}. Dúntar iad uile ach an ceann atá in úsáid agat anois.',
+  'sessions.close_rest_done': 'Déanta: tá na seisiúin eile dúnta.',
+  'sessions.close_rest_failed': 'Níor dúnadh iad. Seisiúin eile atá fós oscailte: {count}',
+  'sessions.maybe_this': 'Is cosúil gurb é an brabhsálaí seo é',
+  'sessions.how': 'Logáladh isteach le',
+  'sessions.amr.org': 'D’eagraíocht',
+  'sessions.expires': 'Rachaidh in éag',
+  'sessions.browser': 'Brabhsálaí',
+  'devices.first_seen': 'Chonacthas den chéad uair',
+  'devices.last_seen': 'Chonacthas go deireanach',
+  'devices.forget_old': 'Déan dearmad orthu siúd nach bhfacthas le 90 lá',
+  'devices.forget_old_confirm':
+    'Gléasanna a ndéanfar dearmad orthu: {count}. Ní bheidh siad iontaofa a thuilleadh agus iarrfaidh siad an fíorú dhá chéim arís.',
+  'devices.forget_old_kept':
+    'Coinnithe mar go bhfuil siad cosúil leis an mbrabhsálaí seo: {device}',
+  'cleanup.working': 'Ar siúl: {done} as {total}',
+  'cleanup.done': 'Bainte: {done}',
+  'cleanup.partial': 'Bainte: {done}. Fós le déanamh: {left}.',
+  'cleanup.wait':
+    'An iomarca iarratas i ndiaidh a chéile: is féidir leat leanúint ar aghaidh i gceann {seconds} s.',
+  'cleanup.unknown': 'Níor tháinig freagra agus níl a fhios againn an ndearnadh é.',
+  'cleanup.check': 'Seiceáil arís',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Cúlghair na cinn gan úsáid le 90 lá',
+  'app_passwords.revoke_old_confirm':
+    'Pasfhocail a chúlghairfear: {count}. Stopfaidh na haipeanna a úsáideann iad de bheith ag nascadh.',
+  'connect.title': 'Sonraí ceangail',
+  'connect.hint':
+    'An méid a iarrann an aip chomh maith leis an bpasfhocal sin. Úsáideann an dá fhreastalaí ríomhphoist SSL/TLS.',
+  'connect.failed': 'Níorbh fhéidir na sonraí ceangail a lódáil.',
+  'connect.user': 'Do sheoladh (ainm úsáideora)',
+  'connect.imap_host': 'Freastalaí isteach (IMAP)',
+  'connect.imap_port': 'Port isteach',
+  'connect.smtp_host': 'Freastalaí amach (SMTP)',
+  'connect.smtp_port': 'Port amach',
+  'connect.caldav': 'Féilire (CalDAV)',
+  'connect.carddav': 'Teagmhálaithe (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Cóid athshlánaithe fágtha: {count}',
+  'security.codes.low': 'Iarr cinn nua sula mbeidh siad ídithe.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Scag de réir cineáil',
+  'activity.filter.all': 'Gach rud',
+  'activity.new_ip': 'Seoladh IP nach bhfacthas roimhe seo sa liosta seo',
+  'activity.export_hint': 'Sraitheanna: {count}, leis an dáta, an teagmhas agus an seoladh IP.',
+  'activity.csv.date': 'Dáta',
+  'activity.csv.event': 'Teagmhas',
+  'activity.export': 'Íoslódáil .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Níorbh mise é',
+  'notme.sessions':
+    'Tosaigh anseo: logáiltear amach aon duine a tháinig isteach agus fágtar do sheisiún féin amháin oscailte.',
+  'notme.devices':
+    'Marcáil na cinn nach n-aithníonn tú: scipeálann gléas iontaofa an fíorú dhá chéim.',
+  'notme.apps':
+    'Marcáil na cinn nach n-aithníonn tú: osclaíonn siad do ríomhphost gan fíorú dhá chéim, agus ní chúlghaireann athrú pasfhocail iad.',
+  'notme.second':
+    'Seiceáil go bhfuil an fíorú dhá chéim ar siúl agus gur leatsa gach a bhfuil anseo.',
+  'notme.elsewhere':
+    'Baintear nó athraítear rud ina rannán féin. Nuair a fhilleann tú, leanann tú ar aghaidh ón gcéim seo.',
+  'notme.password':
+    'Fág é seo go deireadh: dúnann an t-athrú gach seisiún, an ceann seo san áireamh.',
+  'notme.remove': 'Bain na cinn mharcáilte',
 };

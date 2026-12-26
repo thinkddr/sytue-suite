@@ -5,8 +5,12 @@ package builder
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,11 +61,13 @@ type JobSpec struct {
 	// la app en /workspace (respeta el root_dir del monorepo) y RunImage la imagen
 	// base de ejecución (vacío ⇒ se deriva del builder).
 	Buildpacks bool
-	GitImage   string
-	RepoURL    string
-	GitRef     string
-	AppDir     string
-	RunImage   string
+	// BuildEnv son las variables que ven los buildpacks (/platform/env).
+	BuildEnv map[string]string
+	GitImage string
+	RepoURL  string
+	GitRef   string
+	AppDir   string
+	RunImage string
 
 	// CacheSecret es el Secret con la credencial del registry ACOTADA a la caché de
 	// builds de ESTE tenant (internal/buildcache) y CacheImage su imagen de caché. Ese
@@ -75,13 +81,26 @@ type JobSpec struct {
 	CNBIntermedia string
 }
 
+// JobOutcome es cómo acabó un Job de build.
+type JobOutcome struct {
+	Succeeded bool
+	// Logs son los de todos sus pasos, en orden.
+	Logs []byte
+	// Digest es el de la imagen publicada, si se sabe.
+	Digest string
+	// Commit es el que se clonó, y CommitMessage su asunto sin sanear.
+	Commit, CommitMessage string
+	// Reason dice en qué paso falló y cómo, para enseñarlo.
+	Reason string
+}
+
 // JobClient programa y espera Jobs de Kaniko en Kapsule. La implementación real
 // (KubeRunner) usa client-go; aquí definimos la interfaz para desacoplar.
 type JobClient interface {
 	// Submit crea el Job y devuelve su nombre.
 	Submit(ctx context.Context, spec JobSpec) (string, error)
-	// Wait bloquea hasta que el Job termina y devuelve éxito + logs.
-	Wait(ctx context.Context, namespace, name string, isCanceled func() bool) (succeeded bool, logs []byte, err error)
+	// Wait bloquea hasta que el Job termina y devuelve cómo acabó.
+	Wait(ctx context.Context, namespace, name string, isCanceled func() bool) (JobOutcome, error)
 	// Cleanup elimina el Job y sus Pods.
 	Cleanup(ctx context.Context, namespace, name string) error
 }
@@ -150,27 +169,38 @@ func (k *KubeRunner) Run(ctx context.Context, req KanikoRequest) KanikoResult {
 		}
 	}()
 
-	ok, logs, err := k.jobs.Wait(ctx, spec.Namespace, name, req.IsCanceled)
+	out, err := k.jobs.Wait(ctx, spec.Namespace, name, req.IsCanceled)
 	logsKey := ""
-	if len(logs) > 0 && k.logs != nil {
-		if key, lerr := k.logs.PutBuildLog(ctx, req.Tenant, req.BuildID.String(), logs); lerr != nil {
+	if len(out.Logs) > 0 && k.logs != nil {
+		// Con su propio plazo: el registro que más falta hace es el de la compilación que
+		// agotó el suyo, y con el contexto vencido no se guardaba.
+		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closingTime)
+		key, lerr := k.logs.PutBuildLog(lctx, req.Tenant, req.BuildID.String(), out.Logs)
+		cancel()
+		if lerr != nil {
 			l.Warn("no se pudo guardar el log de build", "error", lerr)
 		} else {
 			logsKey = key
 		}
 	}
+	res := KanikoResult{LogsKey: logsKey, JobName: name, Commit: out.Commit, CommitMessage: out.CommitMessage}
+	if errors.Is(err, context.DeadlineExceeded) {
+		res.Err = fmt.Errorf("la compilación ha superado el máximo de %s", k.cfg.BuildTimeout)
+		return res
+	}
 	if err != nil {
-		return KanikoResult{LogsKey: logsKey, Err: fmt.Errorf("esperar Job Kaniko: %w", err)}
+		res.Err = fmt.Errorf("esperar Job Kaniko: %w", err)
+		return res
 	}
-	if !ok {
+	if !out.Succeeded {
+		res.Err = errors.New(firstNonEmpty(out.Reason, "la compilación falló"))
 		if req.IsCanceled != nil && req.IsCanceled() {
-			return KanikoResult{LogsKey: logsKey, JobName: name, Err: fmt.Errorf("build cancelada")}
+			res.Err = errors.New("build cancelada")
 		}
-		return KanikoResult{LogsKey: logsKey, JobName: name, Err: fmt.Errorf("la build de Kaniko falló")}
+		return res
 	}
-
-	imageRef := imageRefWithDigest(req.Destination, logs, name)
-	return KanikoResult{ImageRef: imageRef, LogsKey: logsKey, JobName: name}
+	res.ImageRef = imageRefWithDigest(req.Destination, out.Digest)
+	return res
 }
 
 // specFor construye el JobSpec a partir de la solicitud de build. Kaniko usa la
@@ -204,6 +234,7 @@ func (k *KubeRunner) specFor(req KanikoRequest) JobSpec {
 		spec.Image = k.cfg.CNBBuilderImage
 		spec.AppDir = cnbAppDir(req.ContextSub)
 		spec.RunImage = k.cfg.CNBRunImage
+		spec.BuildEnv = req.BuildArgs
 		return spec
 	}
 	spec.Args = buildctlArgs(req, ref)
@@ -317,13 +348,19 @@ func buildctlArgs(req KanikoRequest, ref string) []string {
 	if sub := strings.Trim(req.ContextSub, "/"); sub != "" {
 		contexto = "/workspace/" + sub
 	}
+	// El Dockerfile viaja aparte del contexto, y `filename` es relativo a SU carpeta: el
+	// generado está siempre en la raíz, aunque el proyecto sea un subdirectorio.
+	receta := contexto
+	if req.Dockerfile == generatedDockerfilePath {
+		receta = "/workspace"
+	}
 	args := make([]string, 0, 8+len(req.BuildArgs))
 	args = append(args,
 		"build",
 		"--frontend=dockerfile.v0",
 		"--local=context="+contexto,
-		"--local=dockerfile="+contexto,
-		"--opt=filename="+req.Dockerfile,
+		"--local=dockerfile="+receta,
+		"--opt=filename="+path.Base(req.Dockerfile),
 		// type=docker + dest: la imagen sale como tarball al emptyDir compartido.
 		// Equivale al --no-push --tar-path de Kaniko y es lo que mantiene la
 		// credencial del registry fuera de este contenedor.
@@ -337,8 +374,8 @@ func buildctlArgs(req KanikoRequest, ref string) []string {
 		// distintos filtraría contenido de unos a otros.
 		"--export-cache=type=inline",
 	)
-	for kk, vv := range req.BuildArgs {
-		args = append(args, fmt.Sprintf("--opt=build-arg:%s=%s", kk, vv))
+	for _, kk := range slices.Sorted(maps.Keys(req.BuildArgs)) {
+		args = append(args, fmt.Sprintf("--opt=build-arg:%s=%s", kk, req.BuildArgs[kk]))
 	}
 	return args
 }
@@ -351,9 +388,9 @@ func sshRepoURL(raw string) string {
 	if err != nil || u.Host == "" {
 		return raw
 	}
-	path := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), ".git")
+	repo := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), ".git")
 	if strings.EqualFold(u.Hostname(), "github.com") {
-		return "git@" + u.Host + ":" + path + ".git"
+		return "git@" + u.Host + ":" + repo + ".git"
 	}
 	// Los hosts SSH adicionales se admiten solo cuando ya vienen en forma
 	// git@host:path y su host key dispone de una entrada revisada específica.
@@ -378,9 +415,8 @@ func branchRef(ref string) string {
 	return ref
 }
 
-// imageRefWithDigest combina destino:tag con digest sha256 si está en logs.
-func imageRefWithDigest(destination string, logs []byte, _ string) string {
-	digest := extractDigestFromLogs(logs)
+// imageRefWithDigest combina destino:tag con el digest sha256, si se sabe.
+func imageRefWithDigest(destination, digest string) string {
 	if digest == "" {
 		return destination
 	}
@@ -392,12 +428,4 @@ func imageRefWithDigest(destination string, logs []byte, _ string) string {
 		base = base[:i]
 	}
 	return base + "@" + digest
-}
-
-func extractDigestFromLogs(logs []byte) string {
-	s := string(logs)
-	if i := strings.LastIndex(s, "__digest__="); i >= 0 {
-		return extractDigest(s[i+len("__digest__="):])
-	}
-	return extractDigest(s)
 }

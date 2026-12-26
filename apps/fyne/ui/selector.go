@@ -76,16 +76,33 @@ type Selector struct {
 	// Propio son las medidas de un `<select>` escrito a mano (ver SelectorPropio). Nil
 	// es la talla.
 	Propio *SelectorPropio
+	// Ancla, si no es nil, es el objeto del que cuelga la lista en vez de este: el campo
+	// de un PDF, que se ve como lo dibuja el documento y no como un selector.
+	Ancla fyne.CanvasObject
+	// Sobre es el token de lo que hay detrás del selector, contra lo que se compone al
+	// apagarse. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 
 	encima, enfocado, inerte bool
 	abierto                  *Flotante
 	r                        *selectorRenderer
+	// alTocar, si no es nil, es lo que hace pulsar una de la lista (ver Sugerencias).
+	alTocar func(int)
+	// titulada es que la primera fila es el título de la lista, y conAccion, que la última
+	// no es una opción: las dos, en gris (ver Sugerencias).
+	titulada, conAccion bool
+}
+
+// apagada dice si esa fila no es una opción.
+func (s *Selector) apagada(i int) bool {
+	return s.titulada && i == 0 || s.conAccion && i == len(s.Opciones)-1
 }
 
 var (
 	_ fyne.Widget       = (*Selector)(nil)
 	_ fyne.Tappable     = (*Selector)(nil)
 	_ fyne.Focusable    = (*Selector)(nil)
+	_ fyne.Disableable  = (*Selector)(nil)
 	_ fyne.Accessible   = (*Selector)(nil)
 	_ desktop.Hoverable = (*Selector)(nil)
 )
@@ -119,6 +136,15 @@ func (s *Selector) Valor() string {
 
 // Inerte es `disabled`.
 func (s *Selector) Inerte(si bool) { s.inerte = si; s.encima = false; s.Refresh() }
+
+// Disabled saca del tabulador el selector inerte.
+func (s *Selector) Disabled() bool { return s.inerte }
+
+// Enable y Disable completan fyne.Disableable: son [Selector.Inerte].
+func (s *Selector) Enable() { s.Inerte(false) }
+
+// Disable: ver Enable.
+func (s *Selector) Disable() { s.Inerte(true) }
 
 // Con devuelve el mismo selector con otra talla.
 func (s *Selector) Con(t TallaCampo) *Selector { s.Talla = t; return s }
@@ -175,15 +201,20 @@ func (s *Selector) medidaPropia() fyne.Size {
 	p := s.Propio
 	ancho := s.Ancho
 	if ancho <= 0 {
-		var opcion float32
-		for _, o := range s.Opciones {
-			opcion = max(opcion, Medir(o, p.Campo.Texto, Normal).Width)
-		}
+		opcion := s.masLarga(p.Campo.Texto)
 		// Chromium da al `<select>` sin ancho un ancho ENTERO: medido 79 donde la
 		// suma da 79,06 (estados de un comentario) y 64 donde da 64,42 (PNG/JPEG).
 		ancho = float32(math.Round(float64(opcion + 2*p.Campo.MargenX + 2*tema.Borde + FlechaSelectNativo)))
 	}
 	return fyne.NewSize(ancho, p.Alto)
+}
+
+// masLarga es lo que ocupa su opción más larga.
+func (s *Selector) masLarga(e tema.Escalon) (ancho float32) {
+	for _, o := range s.Opciones {
+		ancho = max(ancho, Medir(o, e, Normal).Width)
+	}
+	return ancho
 }
 
 // MinSize es la medida declarada.
@@ -217,6 +248,13 @@ func (s *Selector) Tapped(*fyne.PointEvent) {
 	s.Alternar()
 }
 
+func (s *Selector) ancla() fyne.CanvasObject {
+	if s.Ancla != nil {
+		return s.Ancla
+	}
+	return s
+}
+
 // Alternar abre la lista si está cerrada y la cierra si está abierta.
 func (s *Selector) Alternar() {
 	if s.abierto != nil {
@@ -224,8 +262,8 @@ func (s *Selector) Alternar() {
 		s.abierto = nil
 		return
 	}
-	c := fyne.CurrentApp().Driver().CanvasForObject(s)
-	if c == nil || len(s.Opciones) == 0 {
+	c := fyne.CurrentApp().Driver().CanvasForObject(s.ancla())
+	if c == nil || len(s.Opciones) == 0 || s.inerte {
 		return
 	}
 	hoja := EsTactil() && enHoja(c.Size())
@@ -249,7 +287,7 @@ func (s *Selector) Alternar() {
 	// y lo que no cabe se desplaza por dentro, con la elegida a la vista: la misma
 	// cuenta que un menú (`EncajarMenu`).
 	natural := lista.MinSize()
-	pos, tope := encajarMenu(fyne.CurrentApp().Driver().AbsolutePositionForObject(s), s.Size(),
+	pos, tope := encajarMenu(fyne.CurrentApp().Driver().AbsolutePositionForObject(s.ancla()), s.ancla().Size(),
 		natural, c.Size(), true, false, tema.Espacio(1))
 	tam := fyne.NewSize(natural.Width, min(natural.Height, tope))
 	lista.centrar(s.Elegida, tam.Height)
@@ -263,7 +301,7 @@ func (s *Selector) Alternar() {
 // elegir fija la opción y avisa. Fuera de rango no hace nada: una lista vacía no tiene
 // opción que elegir y un índice pasado es un fallo de quien lo pasa, no un estado.
 func (s *Selector) elegir(i int) {
-	if i < 0 || i >= len(s.Opciones) || i == s.Elegida {
+	if i < 0 || i >= len(s.Opciones) || i == s.Elegida || s.inerte {
 		return
 	}
 	s.Elegida = i
@@ -418,12 +456,16 @@ func (s *Selector) lista() *panelLista { return s.listaConModo(false) }
 
 func (s *Selector) listaConModo(hoja bool) *panelLista {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	ancho := max(s.Size().Width, MedidaSelector(s.Talla, s.Ancho).Width)
+	ancho := max(s.ancla().Size().Width, MedidaSelector(s.Talla, s.Ancho).Width)
 	relleno := tema.Espacio(1)
 	radio := tema.RadioLG
 	if hoja {
 		relleno = rellenoHojaMenu
 		radio = tema.Forma("radius-card")
+	}
+	if s.Propio != nil && s.Ancho <= 0 {
+		// Lo que cabe en el selector, con otra letra, puede no caber en la lista.
+		ancho = max(ancho, float32(math.Ceil(float64(s.masLarga(tema.TextoBase)+2*(margenXOpcion+tema.Borde+relleno)))))
 	}
 	filas := make([]fyne.CanvasObject, len(s.Opciones))
 	for i, o := range s.Opciones {
@@ -597,10 +639,11 @@ func (r *panelRenderer) Layout(t fyne.Size) {
 	if r.p.hoja {
 		abajo = esquinaRecta
 	}
-	for _, o := range append(r.p.fondo.Objetos(), r.marco) {
-		if rect, es := o.(*canvas.Rectangle); es {
-			rect.BottomLeftCornerRadius, rect.BottomRightCornerRadius = abajo, abajo
-		}
+	r.marco.BottomLeftCornerRadius, r.marco.BottomRightCornerRadius = abajo, abajo
+	if r.p.hoja {
+		r.p.fondo.CambiarRadioAbajo(abajo)
+	} else {
+		r.p.fondo.CambiarRadioAbajo(0) // las de arriba, y el relleno un borde por dentro
 	}
 	r.marco.StrokeColor = tema.Color("border", v)
 	if r.p.hoja {
@@ -642,6 +685,8 @@ var (
 	_ desktop.Hoverable = (*opcion)(nil)
 )
 
+var margenXOpcion = tema.Espacio(3)
+
 func nuevaOpcionConModo(s *Selector, i int, rotulo string, ancho float32, hoja bool) *opcion {
 	o := &opcion{s: s, i: i, rotulo: rotulo, ancho: ancho, hoja: hoja}
 	o.ExtendBaseWidget(o)
@@ -654,6 +699,13 @@ func (o *opcion) MinSize() fyne.Size {
 }
 
 func (o *opcion) Tapped(*fyne.PointEvent) {
+	if o.s.titulada && o.i == 0 {
+		return
+	}
+	if o.s.alTocar != nil {
+		o.s.alTocar(o.i)
+		return
+	}
 	o.s.elegir(o.i)
 	o.s.Alternar()
 }
@@ -680,7 +732,7 @@ func (o *opcion) relleno(v tema.Variante) color.NRGBA {
 	switch {
 	case o.i == o.s.Elegida:
 		return tema.Color("menu-selected", v)
-	case o.encima:
+	case o.encima && (!o.s.titulada || o.i != 0):
 		return tema.Color("menu-hover", v)
 	}
 	return color.NRGBA{}
@@ -701,7 +753,7 @@ func (r *opcionRenderer) Destroy()                     {}
 func (r *opcionRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
-	padX := tema.Espacio(3)
+	padX := margenXOpcion
 	elegida := r.o.hoja && r.o.s != nil && r.o.i == r.o.s.Elegida
 	anchoTexto := max(t.Width-2*padX, 0)
 	if elegida {
@@ -719,7 +771,11 @@ func (r *opcionRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor = r.o.relleno(v)
 	r.fondo.Refresh()
-	r.texto.Color = tema.Color("text", v)
+	tinta := "text"
+	if r.o.s.apagada(r.o.i) {
+		tinta = "text-muted"
+	}
+	r.texto.Color = tema.Color(tinta, v)
 	r.tic.TenirCon(tema.Color("primary-text", v))
 	r.Layout(r.o.Size())
 	r.texto.Refresh()
@@ -746,20 +802,22 @@ func (s *Selector) radio() float32 {
 // colores son los del campo; con medidas propias, el borde es el de su token, fijo, y la
 // tinta la que diga la clase.
 func (s *Selector) colores(v tema.Variante) (relleno, borde, texto, pista color.NRGBA) {
-	relleno, borde, texto, pista = colorCampo(v, s.Invalida, s.encima, s.inerte)
+	t := TintasDe(s, v)
+	detras := t.Fondo(s.Sobre)
+	relleno, borde, texto, pista = colorCampo(t, s.Invalida, s.encima, s.inerte, detras)
 	if p := s.Propio; p != nil {
 		// La flecha del `<select>` nativo se pinta con `currentColor`: la tinta del texto
 		// (medido en Chromium, en claro y en oscuro), no la pista tenue de Form.tsx.
 		pista = texto
 		if p.Campo.Borde != "" && !s.Invalida {
-			borde = atenuar(tema.Color(p.Campo.Borde, v), s.inerte)
+			borde = atenuar(t.Color(p.Campo.Borde), s.inerte, detras)
 		}
 		if p.Campo.Tinta != "" {
-			texto = atenuar(tema.Color(p.Campo.Tinta, v), s.inerte)
+			texto = atenuar(t.Color(p.Campo.Tinta), s.inerte, detras)
 			pista = texto
 		}
 		if p.Campo.Relleno != "" {
-			relleno = atenuar(tema.Color(p.Campo.Relleno, v), s.inerte)
+			relleno = atenuar(t.Color(p.Campo.Relleno), s.inerte, detras)
 		}
 	}
 	return relleno, borde, texto, pista

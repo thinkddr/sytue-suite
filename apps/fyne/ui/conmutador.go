@@ -60,7 +60,10 @@ type Conmutador struct {
 	Escalon tema.Escalon
 	// AnchoEtiqueta limita el reparto de la etiqueta. Cero conserva su ancho natural.
 	AnchoEtiqueta float32
-	AlCambiar     func(bool)
+	// Sobre es el token de lo que hay detrás del interruptor, contra lo que se compone al
+	// apagarse. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre     string
+	AlCambiar func(bool)
 
 	inerte, enfocado bool
 }
@@ -282,13 +285,14 @@ func (r *conmutadorRenderer) Refresh() {
 	if r.c.Encendido {
 		carril, contorno = tema.Color("primary", v), color.NRGBA{}
 	}
-	r.carril.FillColor = atenuar(carril, r.c.inerte)
+	detras := FondoDe(r.c.Sobre, v)
+	r.carril.FillColor = atenuar(carril, r.c.inerte, detras)
 	r.carril.Refresh()
-	r.contorno.FillColor = atenuar(contorno, r.c.inerte)
+	r.contorno.FillColor = atenuar(contorno, r.c.inerte, detras)
 	r.contorno.Refresh()
 	// El pomo sale de `surface` y no de blanco: en tema oscuro el blanco fijo no
 	// invertía y quedaba un círculo blanco sobre un carril oscuro.
-	r.pomo.FillColor = atenuar(tema.Color("surface", v), r.c.inerte)
+	r.pomo.FillColor = atenuar(tema.Color("surface", v), r.c.inerte, detras)
 	r.pomo.Refresh()
 	// El `opacity-50` del grupo también apaga la sombra.
 	r.sombra.img.Translucency = 0
@@ -301,13 +305,13 @@ func (r *conmutadorRenderer) Refresh() {
 	if r.texto != nil {
 		r.texto.Text = r.c.Etiqueta
 		r.texto.TextSize = r.c.escalon().Tam
-		r.texto.Color = atenuar(tema.Color("text", v), r.c.inerte)
+		r.texto.Color = atenuar(tema.Color("text", v), r.c.inerte, detras)
 		r.texto.Refresh()
 		ver(r.texto, !envuelve)
 	}
 	if r.parrafo != nil {
 		r.parrafo.Texto, r.parrafo.Escalon = r.c.Etiqueta, r.c.escalon()
-		r.parrafo.Tinta = atenuar(tema.Color("text", v), r.c.inerte)
+		r.parrafo.Tinta = atenuar(tema.Color("text", v), r.c.inerte, detras)
 		r.parrafo.Ancho = r.c.AnchoEtiqueta
 		r.parrafo.Refresh()
 		ver(r.parrafo, envuelve)

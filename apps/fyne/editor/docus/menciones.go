@@ -218,7 +218,7 @@ func (o *opcionMencion) MinSize() fyne.Size {
 	if o.p.Nombre != "" {
 		alto += tema.TextoXS.Linea
 	}
-	return fyne.NewSize(0, alto)
+	return fyne.NewSize(0, ui.SueloTactil(alto))
 }
 
 func (o *opcionMencion) CreateRenderer() fyne.WidgetRenderer {
@@ -245,6 +245,9 @@ func (r *opcionMencionRenderer) MinSize() fyne.Size { return r.o.MinSize() }
 func (r *opcionMencionRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	x, y := tema.Espacio(rellenoXOpcion), tema.Espacio(rellenoYOpcion)
+	if r.o.p.Nombre == "" {
+		y = (t.Height - tema.TextoSM.Linea) / 2 // el correo solo, centrado en los 44 del dedo
+	}
 	cabe := max(t.Width-2*x, 0)
 	ui.Truncar(r.nombre, cmp.Or(r.o.p.Nombre, r.o.p.Email), tema.TextoSM, ui.Medio, cabe)
 	ui.ColocarTexto(r.nombre, tema.TextoSM, x, y)

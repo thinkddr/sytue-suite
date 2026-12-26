@@ -178,7 +178,7 @@ func (s *Server) handleAdminResolveMemberByEmail(w http.ResponseWriter, r *http.
 }
 
 // handleAdminListInvitations — GET /api/v1/admin/invitations — las invitaciones
-// PENDIENTES de la org activa: email, rol y cuándo caduca.
+// PENDIENTES de la org activa: email, rol, buzón elegido y cuándo caduca.
 //
 // Existía la de emitir y la de revocar, pero no la de mirar, así que revocar
 // exigía saberse de memoria el correo exacto de alguien a quien invitaste hace
@@ -203,9 +203,10 @@ func (s *Server) handleAdminListInvitations(w http.ResponseWriter, r *http.Reque
 	items := make([]map[string]any, 0, len(invs))
 	for _, i := range invs {
 		items = append(items, map[string]any{
-			"email":      i.Email,
-			"role":       i.Role,
-			"expires_at": i.ExpiresAt.UTC().Format(time.RFC3339),
+			"email":         i.Email,
+			"role":          i.Role,
+			"mailbox_local": i.MailboxLocal,
+			"expires_at":    i.ExpiresAt.UTC().Format(time.RFC3339),
 		})
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"items": items})

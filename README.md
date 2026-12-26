@@ -80,7 +80,8 @@ Single server or single container up and running:
 # 7881/TCP y 50000-50100/UDP (videollamadas).
 ./sytue-deploy --mode servidor --domain suite.tuempresa.eu --acme-email tu@tuempresa.eu
 
-# O todo en un contenedor:
+# O todo en un contenedor (o, sin construirlo, la imagen de la release:
+# ghcr.io/thinkddr/sytue-suite/sytue-todo-en-uno:1.0.0 en lugar de sytue-suite):
 docker build -f deploy/todo-en-uno/Dockerfile -t sytue-suite .
 docker run -d --name sytue --privileged --restart unless-stopped \
   -p 80:80 -p 443:443 -p 7881:7881 -p 50000-50100:50000-50100/udp -v sytue-datos:/datos -e SYTUE_DOMINIO=suite.tuempresa.eu \

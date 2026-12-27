@@ -10,8 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-26, app: cmd-local/notes, tags: "goolm,edicionlocal"}
-          - {os: macos-15, app: cmd-local/notes, tags: "goolm,edicionlocal"}
+          - {os: macos-26, app: cmd/mail, tags: goolm}
+          - {os: macos-26, app: cmd-local/docus, tags: "goolm,edicionlocal"}
+          - {os: macos-26, app: cmd/calendar, tags: goolm}
+          - {os: macos-15, app: cmd/rooms, tags: goolm}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -55,12 +57,13 @@ jobs:
           go mod edit -replace "github.com/go-gl/glfw/v3.4/glfw=$RUNNER_TEMP/glfw"
           go build -tags "$TAGS" -o "$RUNNER_TEMP/app" "./$APP"
           swiftc -O -o "$RUNNER_TEMP/clic" "$GITHUB_WORKSPACE/sonda/clic.swift"
+          swiftc -O -o "$RUNNER_TEMP/plana" "$GITHUB_WORKSPACE/sonda/plana.swift"
           clang -fobjc-arc -framework AppKit -undefined dynamic_lookup -o "$RUNNER_TEMP/virtual" "$GITHUB_WORKSPACE/sonda/virtual.m"
       - name: Sonda
         run: |
           vez() { # <title> <steps...>
             echo "##### $1"; shift
-            "$RUNNER_TEMP/app" 2>app.log & pid=$!
+            "$PROG" 2>app.log & pid=$!
             "$RUNNER_TEMP/clic" "$pid" "$@" || echo "exit $?"
             kill "$pid"; wait "$pid" 2>/dev/null || true
             echo "--- log"; grep -E 'GLFW .*(zoom|SetSize|didResize|didMove)' app.log | tail -n 70
@@ -68,15 +71,10 @@ jobs:
           }
           nueva() { rm -rf "$HOME/Library/Preferences/fyne"; }
           "$RUNNER_TEMP/clic" modo 1920 1080
-          echo "########## one screen, a hand that moves"
-          nueva; vez "one screen" strip strip:2 strip:2 bar bar bar:2 bar:2 bar:5 bar:5
-          echo "########## external screen is the main one, laptop on its right"
-          "$RUNNER_TEMP/virtual" 1512 982 302 196 right >v.log 2>&1 & v=$!; sleep 6; cat v.log
-          nueva; vez "opened on the external, moved to the laptop" strip strip move:1980,80,860,520 strip strip bar bar move:60,60,860,520 strip strip move:1980,80,860,520 save
-          vez "reopened on the laptop" strip strip bar bar
-          kill $v; wait $v 2>/dev/null || true; sleep 3
-          echo "########## laptop is the main one, external on its right"
-          "$RUNNER_TEMP/virtual" 1512 982 302 196 main >v.log 2>&1 & v=$!; sleep 6; cat v.log
-          nueva; vez "opened on the laptop, moved to the external" strip strip move:1600,80,860,520 strip strip bar bar move:60,60,860,520 strip strip move:1600,80,860,520 save
-          vez "reopened on the external" strip strip bar bar
-          kill $v || true
+          pasos="reset strip:0 reset strip:1 reset strip:2 reset strip:5 reset strip:0:300 reset strip:2:300"
+          atasco="reset strip:0 strip:2 strip:0 strip:0"
+          echo "########## control: plain AppKit window"
+          PROG="$RUNNER_TEMP/plana"; vez "control" $pasos $atasco
+          echo "########## app"
+          nueva; PROG="$RUNNER_TEMP/app"
+          vez "app" $pasos reset bar:0 reset bar:2 reset bar:5 reset bar:0:300 reset brand:0 reset brand:2 $atasco bar:0 bar:0

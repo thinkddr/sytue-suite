@@ -29,13 +29,13 @@ func raton(_ p: CGPoint, _ t: CGEventType, _ n: Int64) {
     if n > 0 { e.setIntegerValueField(.mouseEventClickState, value: n) }
     e.post(tap: .cghidEventTap)
 }
-func doble(_ p0: CGPoint, _ d: CGFloat) {   // d: how many points the hand moves in each press
+func doble(_ p0: CGPoint, _ d: CGFloat, _ gap: UInt32) {   // d: how many points the hand moves in each press; gap: ms between them
     var p = p0
     raton(CGPoint(x: p.x - 3, y: p.y), .mouseMoved, 0); usleep(50_000); raton(p, .mouseMoved, 0); usleep(150_000)
     for n in 1...2 {
         raton(p, .leftMouseDown, Int64(n)); usleep(40_000)
         for _ in 0..<Int(d) { p.x += 1; raton(p, .leftMouseDragged, Int64(n)); usleep(10_000) }
-        usleep(40_000); raton(p, .leftMouseUp, Int64(n)); usleep(n == 1 ? 120_000 : 10_000)
+        usleep(40_000); raton(p, .leftMouseUp, Int64(n)); usleep(n == 1 ? gap * 1000 : 10_000)
     }
 }
 func seguir(_ s: Double) -> String {
@@ -58,8 +58,8 @@ func ax(_ size: CGSize?, _ pos: CGPoint?) {
     let app = AXUIElementCreateApplication(pid)
     let r = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v)
     guard r == .success, let ws = v as? [AXUIElement], let w = ws.first else { print("  AX: \(r.rawValue)"); return }
-    if var p = pos { print("  AX pos", AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!).rawValue) }
-    if var s = size { print("  AX size", AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &s)!).rawValue) }
+    if var p = pos { _ = (AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!).rawValue) }
+    if var s = size { _ = (AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &s)!).rawValue) }
 }
 
 
@@ -77,12 +77,16 @@ for paso in args[2...] {
         ax(nil, CGPoint(x: n[0], y: n[1])); ax(CGSize(width: n[2], height: n[3]), nil); ax(nil, CGPoint(x: n[0], y: n[1]))
         sleep(2); print("moved to", marco() ?? .null); continue
     }
+    if q[0] == "reset" {
+        ax(CGSize(width: 860, height: 520), CGPoint(x: 60, y: 60)); usleep(900_000); continue
+    }
     if q[0] == "save" {
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(options: [])
         sleep(2); continue
     }
     guard let a = marco() else { print("no window"); exit(1) }
-    let d = q.count > 1 ? CGFloat(Double(q[1])!) : 0
-    doble(q[0] == "bar" ? CGPoint(x: a.maxX - 113, y: a.minY + 58) : CGPoint(x: a.midX, y: a.minY + 12), d)
+    let d = q.count > 1 ? CGFloat(Double(q[1])!) : 0, gap = q.count > 2 ? UInt32(q[2])! : 120
+    let p = q[0] == "bar" ? CGPoint(x: a.minX + 300, y: a.minY + 58) : q[0] == "brand" ? CGPoint(x: a.minX + 120, y: a.minY + 58) : CGPoint(x: a.midX, y: a.minY + 12)
+    doble(p, d, gap)
     print(String(format: "== %@ before=%.0fx%.0f+%.0f+%.0f ->", paso, a.width, a.height, a.minX, a.minY), seguir(2.0))
 }

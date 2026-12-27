@@ -10,10 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-26, app: cmd/mail, tags: goolm}
-          - {os: macos-26, app: cmd-local/docus, tags: "goolm,edicionlocal"}
-          - {os: macos-26, app: cmd/calendar, tags: goolm}
-          - {os: macos-15, app: cmd/rooms, tags: goolm}
+          - {os: macos-26, app: cmd-local/notes, tags: "goolm,edicionlocal"}
+          - {os: macos-15, app: cmd-local/notes, tags: "goolm,edicionlocal"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -56,6 +54,8 @@ jobs:
           cd "$GITHUB_WORKSPACE/apps/fyne"
           go mod edit -replace "github.com/go-gl/glfw/v3.4/glfw=$RUNNER_TEMP/glfw"
           go build -tags "$TAGS" -o "$RUNNER_TEMP/app" "./$APP"
+          cp ../../sonda/recordar.go.txt ventana/recordar.go
+          go build -tags "$TAGS" -o "$RUNNER_TEMP/fixed" "./$APP"
           swiftc -O -o "$RUNNER_TEMP/clic" "$GITHUB_WORKSPACE/sonda/clic.swift"
           swiftc -O -o "$RUNNER_TEMP/plana" "$GITHUB_WORKSPACE/sonda/plana.swift"
           clang -fobjc-arc -framework AppKit -undefined dynamic_lookup -o "$RUNNER_TEMP/virtual" "$GITHUB_WORKSPACE/sonda/virtual.m"
@@ -71,10 +71,13 @@ jobs:
           }
           nueva() { rm -rf "$HOME/Library/Preferences/fyne"; }
           "$RUNNER_TEMP/clic" modo 1920 1080
-          pasos="reset strip:0 reset strip:1 reset strip:2 reset strip:5 reset strip:0:300 reset strip:2:300"
-          atasco="reset strip:0 strip:2 strip:0 strip:0"
-          echo "########## control: plain AppKit window"
-          PROG="$RUNNER_TEMP/plana"; vez "control" $pasos $atasco
-          echo "########## app"
-          nueva; PROG="$RUNNER_TEMP/app"
-          vez "app" $pasos reset bar:0 reset bar:2 reset bar:5 reset bar:0:300 reset brand:0 reset brand:2 $atasco bar:0 bar:0
+          for accion in Fill Maximize; do
+            defaults write -g AppleActionOnDoubleClick "$accion"
+            for v in app fixed; do
+              echo "########## action=$accion version=$v"
+              nueva; PROG="$RUNNER_TEMP/$v"
+              vez "first start, left filled by a double click" strip:0 save
+              vez "reopened 1" strip:0 strip:0 strip:0 bar:0 bar:0 save
+              vez "reopened 2" strip:0 strip:0
+            done
+          done
